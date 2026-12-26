@@ -458,7 +458,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ workspacestate.W
 		global.Error(opCreate, "could not materialize the worktree", fields)
 		return workspacestate.Workspace{}, fmt.Errorf("create %q: materialize %q: %w", branch, worktreeDir, err)
 	}
-	spec.steps.Worktree(workspacesteps.WorktreeMade)
+	spec.steps.Worktree(worktreeSource(origin, workspacesteps.WorktreeMade))
 	global.Info(opCreate, "materialized the worktree", dlog.Context{
 		"branch": branch, "worktree_dir": worktreeDir, "origin": string(origin),
 		"duration_ms": v.now().Sub(materializing).Milliseconds(),

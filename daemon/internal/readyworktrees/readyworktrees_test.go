@@ -14,12 +14,13 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/recordlock"
+	"zettel/logging/clock"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	full := func() Deps {
 		return Deps{DB: &fakeDB{}, Git: newFakeGit(), Begin: func() <-chan struct{} { return begun }, Bound: time.Second,
-			Now: time.Now, Metrics: &fakeMetrics{}, Log: dlog.NewTestSurfaces()}
+			Clock: clock.System{}, Metrics: &fakeMetrics{}, Log: dlog.NewTestSurfaces()}
 	}
 	tests := []struct {
 		name  string
@@ -28,7 +29,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		{"no store", func(d *Deps) { d.DB = nil }},
 		{"no git", func(d *Deps) { d.Git = nil }},
 		{"no begin latch", func(d *Deps) { d.Begin = nil }},
-		{"no clock", func(d *Deps) { d.Now = nil }},
+		{"no clock", func(d *Deps) { d.Clock = nil }},
 		{"no metrics", func(d *Deps) { d.Metrics = nil }},
 		{"no log", func(d *Deps) { d.Log = nil }},
 		{"no bound", func(d *Deps) { d.Bound = 0 }},

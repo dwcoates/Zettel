@@ -69,11 +69,11 @@ func TestARepositorysUseDecidesWhetherItKeepsReadyWorktrees(t *testing.T) {
 		arrange func(t *testing.T, h *harness)
 		want    int
 	}{
-		{"a workspace made this week", func(*testing.T, *harness) {}, DefaultCount},
-		{"no workspace made this week", func(_ *testing.T, h *harness) { h.db.workspaces[0].CreatedAt = now.Add(-RecentFor) }, 0},
+		{"a workspace made within the day", func(*testing.T, *harness) {}, DefaultCount},
+		{"no workspace made within the day", func(_ *testing.T, h *harness) { h.db.workspaces[0].CreatedAt = now.Add(-RecentFor) }, 0},
 		{"no workspace at all", func(_ *testing.T, h *harness) { h.db.workspaces = nil }, 0},
 		{"another repository's workspace", func(_ *testing.T, h *harness) { h.db.workspaces[0].Repo = "r2" }, 0},
-		{"a workspace only reopened this week", func(t *testing.T, h *harness) {
+		{"a workspace only reopened within the day", func(t *testing.T, h *harness) {
 			h.db.workspaces[0].CreatedAt = now.Add(-10 * RecentFor)
 			if _, err := h.p.Restore(context.Background(), h.repo, h.dir("old"), "old"); err != nil {
 				t.Fatal(err)
@@ -951,12 +951,90 @@ func TestAnIdleReadyWorktreeIsAsOldAsItsLastUse(t *testing.T) {
 		t.Fatalf("the use stamp = %v, %v; want %v", info, err, now)
 	}
 	for _, tc := range []struct {
-		age  time.Duration
-		want bool
-	}{{RecentFor - time.Second, true}, {RecentFor, false}} {
-		h.p.deps.Now = func() time.Time { return now.Add(tc.age) }
-		if got, err := h.p.inUse(h.home, time.Time{}); err != nil || got != tc.want {
-			t.Fatalf("in use %s after its last use = %v, %v; want %v", tc.age, got, err, tc.want)
+		name          string
+		created, want time.Time
+	}{
+		{"no workspace made since", time.Time{}, now},
+		{"one made before it", now.Add(-time.Hour), now},
+		{"one made after it", now.Add(time.Hour), now.Add(time.Hour)},
+	} {
+		if got, err := h.p.lastUse(h.home, tc.created); err != nil || !got.Equal(tc.want) {
+			t.Fatalf("%s: last use = %v, %v; want %v", tc.name, got, err, tc.want)
 		}
 	}
+}
+
+func TestARepositoryUnusedForADayLosesItsReadyWorktreesWithNoOtherEdge(t *testing.T) {
+	// Arrange: the harness's workspace was made an hour ago.
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	removed := make(chan struct{}, DefaultCount)
+	h.metrics.told = func(event Event) {
+		if event == EventDiscarded {
+			removed <- struct{}{}
+		}
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- h.p.Run(ctx) }()
+	h.clock.AwaitArmed(RecentFor - time.Hour)
+	kept := h.ids(stateReady)
+
+	// Act
+	h.clock.Advance(RecentFor - time.Hour)
+
+	// Assert
+	<-removed
+	<-removed
+	cancel()
+	if err := <-ended; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Run = %v, want the context's end", err)
+	}
+	if left := h.ids(stateReady); len(kept) != DefaultCount || len(left) != 0 {
+		t.Fatalf("ready = %v before the day was over and %v after it; want %d and none", kept, left, DefaultCount)
+	}
+}
+
+func TestKeepAllAnswersWhenTheFirstRepositoryInUseGoesUnused(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		arrange func(h *harness)
+		want    time.Time
+	}{
+		{"one in use", func(*harness) {}, now.Add(RecentFor - time.Hour)},
+		{"the sooner of two", func(h *harness) {
+			h.addRepo("r2", now.Add(-2*time.Hour))
+		}, now.Add(RecentFor - 2*time.Hour)},
+		{"one no longer in use beside it", func(h *harness) {
+			h.addRepo("r2", now.Add(-2*RecentFor))
+		}, now.Add(RecentFor - time.Hour)},
+		{"none in use", func(h *harness) { h.db.workspaces = nil }, time.Time{}},
+		{"the pool turned off", func(h *harness) { h.p.deps.Count = 0 }, time.Time{}},
+		{"a registry that cannot be read", func(h *harness) { h.db.failRepos(errors.New("disk on fire")) }, time.Time{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tc.arrange(h)
+
+			// Act
+			got := h.p.keepAll(context.Background())
+
+			// Assert
+			if !got.Equal(tc.want) {
+				t.Fatalf("keepAll = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// addRepo registers a second repository ID on the disk, whose one workspace was
+// made at CREATED.
+func (h *harness) addRepo(id ids.RepoID, created time.Time) {
+	h.t.Helper()
+	dir := filepath.Join(filepath.Dir(h.repo), string(id))
+	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	h.db.repos = append(h.db.repos, workspacestate.Repository{ID: id, Dir: dir, DefaultBranch: "main"})
+	h.db.workspaces = append(h.db.workspaces, workspacestate.Workspace{ID: "w-" + ids.WorkspaceID(id), Repo: id, CreatedAt: created})
 }

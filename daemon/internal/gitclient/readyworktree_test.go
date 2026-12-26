@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -858,5 +860,123 @@ func TestAReadyWorktreesConfigBooleans(t *testing.T) {
 				t.Fatalf("on = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// notesLowered has the client's priority lowering answer FAILURE and note the
+// process groups it was asked for.
+func notesLowered(t *testing.T, failure error) *[]int {
+	t.Helper()
+	was, lowered := lowerPriority, &[]int{}
+	lowerPriority = func(pgid int) error {
+		*lowered = append(*lowered, pgid)
+		return failure
+	}
+	t.Cleanup(func() { lowerPriority = was })
+	return lowered
+}
+
+func TestOnlyTheGitNobodyWaitsForYieldsToEveryOther(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name   string
+		act    func(git testGit) error
+		yields bool
+	}{
+		{"making a ready worktree", func(g testGit) error { return g.AddReadyWorktree(ctx, "/repo", "/wt", "abc") }, true},
+		{"refreshing one", func(g testGit) error { return g.RefreshReadyWorktree(ctx, "/wt", "abc") }, true},
+		{"a take's new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/wt", "x", "main") }, false},
+		{"a take's existing branch", func(g testGit) error { return g.SwitchToBranch(ctx, "/wt", "x") }, false},
+		{"a workspace's own worktree", func(g testGit) error { return g.CreateWorktree(ctx, "/repo", "x", "main", "/wt") }, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			git, _ := newTestClient(t)
+			fake := newFakeGit(t, ok(""))
+			lowered := notesLowered(t, nil)
+
+			// Act.
+			err := tc.act(git)
+
+			// Assert.
+			var want []int
+			if tc.yields {
+				for i := range fake.calls() {
+					want = append(want, fake.call(i).Pid)
+				}
+			}
+			if err != nil || !slices.Equal(*lowered, want) {
+				t.Fatalf("lowered %v, %v; want %v", *lowered, err, want)
+			}
+		})
+	}
+}
+
+func TestAPriorityThatCannotBeLoweredFailsNoFilling(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failure  error
+		recorded bool
+	}{
+		{"refused", syscall.EPERM, true},
+		{"the git had already ended", syscall.ESRCH, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			git, surfaces := newTestClient(t)
+			newFakeGit(t, ok(""))
+			notesLowered(t, tc.failure)
+
+			// Act.
+			err := git.RefreshReadyWorktree(context.Background(), "/wt", "abc")
+
+			// Assert.
+			record, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.refresh_ready_worktree")
+			if err != nil || logged != tc.recorded {
+				t.Fatalf("RefreshReadyWorktree = %v, record %+v; want no failure and recorded %v", err, record, tc.recorded)
+			}
+			if logged && record.Context["niceness"] != yieldingNiceness {
+				t.Fatalf("record = %+v, want the niceness it asked for", record)
+			}
+		})
+	}
+}
+
+func TestLowerPriorityRanksTheWholeProcessGroupLast(t *testing.T) {
+	// Arrange: a git still running, in a process group of its own.
+	git, _ := newTestClient(t)
+	fifo := newFifo(t)
+	newFakeGitProcess(t, blocks(fifo, "switch"))
+	niceness := make(chan int, 1)
+	was := lowerPriority
+	lowerPriority = func(pgid int) error {
+		err := was(pgid)
+		got, readErr := syscall.Getpriority(syscall.PRIO_PGRP, pgid)
+		if readErr != nil {
+			t.Errorf("Getpriority: %v", readErr)
+		}
+		niceness <- got
+		return err
+	}
+	t.Cleanup(func() { lowerPriority = was })
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan error, 1)
+
+	// Act.
+	go func() { ended <- git.RefreshReadyWorktree(ctx, "/wt", "abc") }()
+	got := <-niceness
+	awaitOpen(t, fifo)
+	cancel()
+	<-ended
+
+	// Assert.
+	want := yieldingNiceness
+	if runtime.GOOS == "linux" {
+		// The bare system call answers 20 less the niceness there.
+		want = 20 - yieldingNiceness
+	}
+	if got != want {
+		t.Fatalf("the group's niceness reads %d, want %d", got, want)
 	}
 }

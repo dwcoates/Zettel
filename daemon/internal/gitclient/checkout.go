@@ -187,6 +187,12 @@ func (c *client) watchCheckout(operation string, args []string, pgid int, output
 // making progress (*Stalled), so no hook it started is left writing into a tree
 // about to be removed. Its caller's context is the outer bound.
 func (c *client) checkOut(ctx context.Context, operation, dir string, args ...string) (string, error) {
+	return c.watched(ctx, operation, dir, nil, args)
+}
+
+// watched is checkOut, with BEGUN, when set, called with the git's process group
+// as soon as it runs.
+func (c *client) watched(ctx context.Context, operation, dir string, begun func(pgid int), args []string) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	spec := gitSpec(gitBinary, dir, nil, args)
@@ -194,6 +200,9 @@ func (c *client) checkOut(ctx context.Context, operation, dir string, args ...st
 
 	var longestQuiet time.Duration
 	spec.watch = func(pgid int, output func() (int64, error)) (finished func()) {
+		if begun != nil {
+			begun(pgid)
+		}
 		stop, done := make(chan struct{}), make(chan struct{})
 		// inflight: joined: the function returned below waits for it.
 		go func() {

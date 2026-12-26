@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/logging/clock/clocktest"
 )
 
 // tip is what every ref of the fake git names until a test moves it.
@@ -268,12 +269,18 @@ func (d *fakeDB) ListWorkspaces(context.Context) ([]workspacestate.Workspace, er
 type fakeMetrics struct {
 	mu     sync.Mutex
 	counts map[Event]int
+	// told, when set, is told each event once it is counted.
+	told func(Event)
 }
 
 func (m *fakeMetrics) CountReadyWorktree(event Event) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.counts[event]++
+	told := m.told
+	m.mu.Unlock()
+	if told != nil {
+		told(event)
+	}
 }
 
 // now is the instant every test runs at.
@@ -287,6 +294,7 @@ type harness struct {
 	db      *fakeDB
 	metrics *fakeMetrics
 	logs    *dlog.TestSurfaces
+	clock   *clocktest.Fake
 	repo    string
 	parent  string
 	home    string
@@ -295,7 +303,7 @@ type harness struct {
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	root := t.TempDir()
-	h := &harness{t: t, git: newFakeGit(), metrics: &fakeMetrics{counts: map[Event]int{}}, logs: dlog.NewTestSurfaces(),
+	h := &harness{t: t, git: newFakeGit(), metrics: &fakeMetrics{counts: map[Event]int{}}, logs: dlog.NewTestSurfaces(), clock: clocktest.NewFake(t, now),
 		repo: filepath.Join(root, "repo"), parent: filepath.Join(root, "repo-worktrees"), home: filepath.Join(root, "repo-worktrees", ".zettel-ready")}
 	for _, dir := range []string{filepath.Join(h.repo, ".git"), h.parent} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -312,7 +320,7 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) pool() *Pool {
 	h.t.Helper()
 	p, err := New(Deps{DB: h.db, Git: h.git, Begin: func() <-chan struct{} { return begun }, Count: DefaultCount, Bound: time.Minute,
-		Now: func() time.Time { return now }, Metrics: h.metrics, Log: h.logs})
+		Clock: h.clock, Metrics: h.metrics, Log: h.logs})
 	if err != nil {
 		h.t.Fatalf("New: %v", err)
 	}

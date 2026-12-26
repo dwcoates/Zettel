@@ -236,11 +236,36 @@ func isExecutable(path string) (bool, error) {
 	return !info.IsDir() && info.Mode()&0o111 != 0, nil
 }
 
+// yieldingNiceness is the rank of the git that makes and refreshes ready
+// worktrees, the lowest there is and that of the test runs (bin/background.sh):
+// nobody waits for it, while a merge's gate, a deploy's build or somebody's own
+// work may be running beside it.
+const yieldingNiceness = 19
+
+// lowerPriority gives process group PGID yieldingNiceness, a seam as gitBinary
+// is. What the group starts later inherits it.
+var lowerPriority = func(pgid int) error {
+	return syscall.Setpriority(syscall.PRIO_PGRP, pgid, yieldingNiceness)
+}
+
+// yielding is checkOut for a git nobody waits for: it runs at yieldingNiceness.
+// One whose priority cannot be lowered is recorded and goes on as it is.
+func (c *client) yielding(ctx context.Context, operation, dir string, args ...string) error {
+	_, err := c.watched(ctx, operation, dir, func(pgid int) {
+		// ESRCH: the git has already ended.
+		if err := lowerPriority(pgid); err != nil && !errors.Is(err, syscall.ESRCH) {
+			c.log.Global().Error(operation, "a git nobody waits for could not be given the lowest priority; it runs beside everything else as an equal", dlog.Context{
+				"dir": dir, "args": args, "pid": pgid, "niceness": yieldingNiceness, "cause": err.Error()})
+		}
+	}, args)
+	return err
+}
+
 // AddReadyWorktree checks COMMIT out at DIR on a detached HEAD, locked, with no
 // reflog, and settles its index.
 func (c *client) AddReadyWorktree(ctx context.Context, repoDir, dir, commit string) error {
 	const operation = "daemon.gitclient.add_ready_worktree"
-	if _, err := c.checkOut(ctx, operation, repoDir, checkingOut("-c", noReflog,
+	if err := c.yielding(ctx, operation, repoDir, checkingOut("-c", noReflog,
 		"worktree", "add", "--lock", "--reason", readyLockReason, "--detach", dir, commit)...); err != nil {
 		return err
 	}
@@ -251,7 +276,7 @@ func (c *client) AddReadyWorktree(ctx context.Context, repoDir, dir, commit stri
 // writing only the files that differ, and settles its index.
 func (c *client) RefreshReadyWorktree(ctx context.Context, dir, commit string) error {
 	const operation = "daemon.gitclient.refresh_ready_worktree"
-	if _, err := c.checkOut(ctx, operation, dir, checkingOut("-c", noReflog, "switch", "--detach", commit)...); err != nil {
+	if err := c.yielding(ctx, operation, dir, checkingOut("-c", noReflog, "switch", "--detach", commit)...); err != nil {
 		return err
 	}
 	return c.settleIndex(ctx, operation, dir)
@@ -264,8 +289,7 @@ func (c *client) RefreshReadyWorktree(ctx context.Context, dir, commit string) e
 // Paid here, neither the take's own check nor the workspace's first status
 // pays it.
 func (c *client) settleIndex(ctx context.Context, operation, dir string) error {
-	_, err := c.run(ctx, operation, dir, "status", "--porcelain")
-	return err
+	return c.yielding(ctx, operation, dir, "status", "--porcelain")
 }
 
 // MoveReadyWorktree moves the ready worktree at FROM to the workspace directory

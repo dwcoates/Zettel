@@ -33,10 +33,13 @@
 // the ordinary way, which is a normal outcome and is recorded as one.
 //
 // FILLING is the state root's last daemon's alone (Deps.Begin, as
-// internal/owedworktrees), one tree at a time, on an edge and never on a timer:
-// this daemon beginning, a worktree made or taken, a branch landing. It never
-// runs in a repository while a workspace's worktree is being made there; one
-// that starts stops the filling, and its end begins it again. See filler.go.
+// internal/owedworktrees), one tree at a time, on an edge and never by polling:
+// this daemon beginning, a worktree made or taken, a branch landing, and a
+// repository's last use passing out of RecentFor, whose trees are then removed.
+// It never runs in a repository while a workspace's worktree is being made
+// there; one that starts stops the filling, and its end begins it again. Its
+// git yields the processor to every other process, so a merge's gate or a
+// deploy running beside it is not slowed by it. See filler.go.
 package readyworktrees
 
 import (
@@ -55,6 +58,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/worktreedir"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -71,7 +75,7 @@ const (
 	DefaultCount = 2
 	// RecentFor is how long after its last workspace was made or restored a
 	// repository keeps ready worktrees. Past it, they are removed.
-	RecentFor = 7 * 24 * time.Hour
+	RecentFor = 24 * time.Hour
 )
 
 // Origin is how a workspace got its worktree.
@@ -159,8 +163,9 @@ type Deps struct {
 	// Bound bounds the git steps of one take, of its undo, and of making or
 	// refreshing one ready worktree: the create's measured worktree bound
 	// (workspace.DefaultWorktreeBound), since each does no more than a create.
-	Bound   time.Duration
-	Now     func() time.Time
+	Bound time.Duration
+	// Clock is what those bounds and the uses' age are measured on.
+	Clock   clock.Source
 	Metrics Metrics
 	Log     dlog.Surfaces
 }
@@ -187,7 +192,7 @@ type activity struct {
 // New builds the pool. A missing collaborator, a negative count or a
 // non-positive bound is a defect, refused loudly.
 func New(deps Deps) (*Pool, error) {
-	if deps.DB == nil || deps.Git == nil || deps.Begin == nil || deps.Now == nil || deps.Metrics == nil || deps.Log == nil || deps.Count < 0 || deps.Bound <= 0 {
+	if deps.DB == nil || deps.Git == nil || deps.Begin == nil || deps.Clock == nil || deps.Metrics == nil || deps.Log == nil || deps.Count < 0 || deps.Bound <= 0 {
 		return nil, fmt.Errorf("readyworktrees: a store, git, a begin latch, a clock, metrics, a log, a count of zero or more and a positive bound are required (count %d, bound %s)", deps.Count, deps.Bound)
 	}
 	return &Pool{deps: deps, wake: make(chan struct{}, 1), repos: map[string]*activity{}}, nil
@@ -240,7 +245,7 @@ func (p *Pool) Restore(ctx context.Context, repoDir, worktreeDir, branch string)
 // of the same directory, is waited for, bounded by Deps.Bound.
 func (p *Pool) Settle(ctx context.Context, repoDir, dir string) error {
 	defer p.enter(repoDir)()
-	ctx, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	ctx, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	return p.settle(ctx, repoDir, dir)
 }
@@ -300,7 +305,7 @@ func (p *Pool) Vacate(ctx context.Context, repoDir string) (release func(), err 
 // vacate removes the repository's ready worktrees, for a caller that has
 // entered it.
 func (p *Pool) vacate(ctx context.Context, repoDir string) error {
-	ctx, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	ctx, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	if err := p.awaitFilling(ctx, repoKey(repoDir)); err != nil {
 		return err
@@ -349,13 +354,13 @@ func (p *Pool) provide(ctx context.Context, req request, make func(ctx context.C
 	done := p.enter(req.repoDir)
 	defer done()
 	log := p.deps.Log.Global()
-	started := time.Now()
+	started := p.deps.Clock.Now()
 	fields := dlog.Context{
 		"repo_dir": req.repoDir, "worktree_dir": req.dir, dlog.KeyWorkspaceDir: req.dir,
 		"branch": req.branch, "base_ref": req.baseRef, "new_branch": req.baseRef != "",
 	}
 	why, err := p.take(ctx, log, req, fields)
-	fields["duration_ms"] = time.Since(started).Milliseconds()
+	fields["duration_ms"] = p.deps.Clock.Now().Sub(started).Milliseconds()
 	if err != nil {
 		log.Info(opMake, "a workspace's worktree could not be taken from a ready one", dlog.WithCause(fields, err))
 		return Taken, err
@@ -379,7 +384,7 @@ func (p *Pool) provide(ctx context.Context, req request, make func(ctx context.C
 		return Made, err
 	}
 	p.used(log, req.repoDir)
-	fields["duration_ms"] = time.Since(started).Milliseconds()
+	fields["duration_ms"] = p.deps.Clock.Now().Sub(started).Milliseconds()
 	log.Info(opMake, "made a workspace's worktree the ordinary way", fields)
 	return Made, nil
 }
@@ -387,7 +392,7 @@ func (p *Pool) provide(ctx context.Context, req request, make func(ctx context.C
 // take gives REQ a ready worktree, or answers why it cannot have one. An error
 // is a take that began and failed; what it held is removed.
 func (p *Pool) take(ctx context.Context, log dlog.Logger, req request, fields dlog.Context) (Why, error) {
-	ctx, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	ctx, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	// A DEAD TAKE IS SETTLED WHETHER OR NOT THE POOL IS ON: its tree may hold
 	// the very branch the ordinary way would check out.
@@ -408,13 +413,13 @@ func (p *Pool) take(ctx context.Context, log dlog.Logger, req request, fields dl
 	}
 	var facts *gitclient.CheckoutFacts
 	for {
-		started := time.Now()
+		started := p.deps.Clock.Now()
 		tree, err := claimAny(readyDir, takenFor(req.dir))
 		if err != nil {
 			log.Error(opTake, "could not claim a ready worktree", dlog.WithCause(fields, err))
 			return "", err
 		}
-		claimed := time.Now()
+		claimed := p.deps.Clock.Now()
 		// THE REPOSITORY AND THE TREE ARE READ TOGETHER, being independent and
 		// most of what a take costs. The repository is read with no tree in
 		// hand too, so one that can have none is recorded as that and not as
@@ -445,7 +450,7 @@ func (p *Pool) take(ctx context.Context, log dlog.Logger, req request, fields dl
 			}
 			continue
 		}
-		judged := time.Now()
+		judged := p.deps.Clock.Now()
 		fields["ready_worktree"], fields["ready_commit"], fields["commit"] = tree.id, tree.Commit, facts.Commit
 		fields["claim_ms"], fields["check_ms"] = claimed.Sub(started).Milliseconds(), judged.Sub(claimed).Milliseconds()
 		return "", p.install(ctx, req, tree, fields)
@@ -488,9 +493,9 @@ func (p *Pool) judgeRequest(ctx context.Context, req request) (gitclient.Checkou
 // (clear). So nothing outside the ready directory is ever cleared away.
 func (p *Pool) install(ctx context.Context, req request, tree *tree, fields dlog.Context) error {
 	step := func(name string, run func() error) error {
-		started := time.Now()
+		started := p.deps.Clock.Now()
 		err := run()
-		fields[name+"_ms"] = time.Since(started).Milliseconds()
+		fields[name+"_ms"] = p.deps.Clock.Now().Sub(started).Milliseconds()
 		return err
 	}
 	tree.To = req.dir
@@ -530,7 +535,7 @@ func (p *Pool) install(ctx context.Context, req request, tree *tree, fields dlog
 // take's exactly when that tree is on it, since git makes none that exists; a
 // switch killed half way may have made it too.
 func (p *Pool) undo(ctx context.Context, req request, tree *tree, cause error) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.deps.Bound)
+	ctx, cancel := p.deps.Clock.WithTimeout(context.WithoutCancel(ctx), p.deps.Bound)
 	defer cancel()
 	err, branched := cause, false
 	for _, dir := range []string{tree.dir(), req.dir, filepath.Join(req.dir, tree.id)} {
@@ -565,7 +570,7 @@ type fitness struct {
 // remove removes the claimed TREE and its state. A CTX that ends stops it, and
 // the next filling removes what is left.
 func (p *Pool) remove(ctx context.Context, repoDir string, tree *tree) error {
-	ctx, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	ctx, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	if err := p.deps.Git.RemoveReadyWorktree(ctx, repoDir, tree.dir()); err != nil {
 		// THE STATE FILE STAYS, unlocked, so the next filling finds the tree

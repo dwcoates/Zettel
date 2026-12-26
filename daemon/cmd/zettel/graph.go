@@ -421,7 +421,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Begin:   func() <-chan struct{} { return lastDaemon() },
 		Count:   readyCount,
 		Bound:   workspace.DefaultWorktreeBound,
-		Now:     time.Now,
+		Clock:   clock.System{},
 		Metrics: p.Metrics,
 		Log:     p.Surfaces,
 	})

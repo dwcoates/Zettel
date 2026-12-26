@@ -33,8 +33,9 @@ func (p *Pool) Wake() {
 }
 
 // Run keeps the ready worktrees once this daemon is its state root's last
-// (Deps.Begin): at once, and again on every Wake, until CTX ends, answering why
-// it ended.
+// (Deps.Begin): at once, again on every Wake, and again when a repository it
+// keeps trees for has gone unused for RecentFor, until CTX ends, answering why it
+// ended.
 func (p *Pool) Run(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
@@ -42,26 +43,44 @@ func (p *Pool) Run(ctx context.Context) error {
 	case <-p.deps.Begin():
 	}
 	for {
-		p.keepAll(ctx)
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-p.wake:
+		if err := p.awaitNext(ctx, p.keepAll(ctx)); err != nil {
+			return err
 		}
 	}
 }
 
-// keepAll looks at every repository the registry holds, one after another.
-func (p *Pool) keepAll(ctx context.Context) {
+// awaitNext waits for the next Wake, or for UNUSED, when a repository that keeps
+// trees will have gone unused for RecentFor; zero is never. It answers why CTX
+// ended.
+func (p *Pool) awaitNext(ctx context.Context, unused time.Time) error {
+	var due <-chan time.Time
+	if !unused.IsZero() {
+		timer := p.deps.Clock.NewTimer(unused.Sub(p.deps.Clock.Now()))
+		defer timer.Stop()
+		due = timer.C
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.wake:
+	case <-due:
+	}
+	return nil
+}
+
+// keepAll looks at every repository the registry holds, one after another, and
+// answers when the first of those in use will have gone unused for RecentFor,
+// zero when none is in use.
+func (p *Pool) keepAll(ctx context.Context) (unused time.Time) {
 	repos, err := p.deps.DB.ListRepositories(ctx)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not read the repositories; no ready worktree is made until the next wake"), nil, err)
-		return
+		return time.Time{}
 	}
 	workspaces, err := p.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not read the workspaces; no ready worktree is made until the next wake"), nil, err)
-		return
+		return time.Time{}
 	}
 	newest := map[ids.RepoID]time.Time{}
 	for _, ws := range workspaces {
@@ -71,46 +90,51 @@ func (p *Pool) keepAll(ctx context.Context) {
 	}
 	for _, repo := range repos {
 		if ctx.Err() != nil {
-			return
+			return unused
 		}
-		p.keep(ctx, repo, newest[repo.ID])
+		ends := p.keep(ctx, repo, newest[repo.ID])
+		if !ends.IsZero() && (unused.IsZero() || ends.Before(unused)) {
+			unused = ends
+		}
 	}
+	return unused
 }
 
 // keep brings one repository to what it should have: the leavings of dead work
 // removed, the ready worktrees at the primary branch's tip, and Count of them
 // while the repository is in use, none once it is not. CREATED is when its
-// newest workspace was made.
-func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created time.Time) {
+// newest workspace was made. It answers when a repository in use will have gone
+// unused for RecentFor, and zero for one that is not or that could not be read.
+func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created time.Time) (unused time.Time) {
 	fields := dlog.Context{"repo": string(repo.ID), "repo_dir": repo.Dir}
 	if gone, err := isGone(worktreedir.Main(repo.Dir)); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell whether a repository stands"), fields, err)
-		return
+		return time.Time{}
 	} else if gone {
 		// Git went with it. Its trees go when it is let go (Vacate).
-		return
+		return time.Time{}
 	}
 	home, why, err := homeOf(repo.Dir)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell where a repository keeps its ready worktrees"), fields, err)
-		return
+		return time.Time{}
 	}
 	if why != "" {
-		return
+		return time.Time{}
 	}
 	ctx, end, ok := p.beginFilling(ctx, repoKey(repo.Dir))
 	if !ok {
 		// A workspace's worktree is being made here; its end wakes the filler.
-		return
+		return time.Time{}
 	}
 	defer end()
 	// REPO WAS READ WHEN THE PASS BEGAN, and another repository's filling may
 	// have taken minutes since.
 	if held, err := p.registered(ctx, repo.ID); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell whether a repository is still registered; no ready worktree is made in it"), fields, err)
-		return
+		return time.Time{}
 	} else if !held {
-		return
+		return time.Time{}
 	}
 	defer p.keepNoneOfTheForgotten(ctx, repo, home, fields)
 	// giveUp removes the ready worktrees of a repository that keeps none.
@@ -121,46 +145,47 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 	}
 	if err := p.clearDead(ctx, repo.Dir, home); err != nil {
 		p.unreadable(ctx, logsite.Msg("could not remove what an unfinished ready worktree left"), fields, err)
-		return
+		return time.Time{}
 	}
-	inUse, err := p.inUse(home, created)
+	last, err := p.lastUse(home, created)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not tell when a repository was last used"), fields, err)
-		return
+		return time.Time{}
 	}
-	if p.deps.Count == 0 || !inUse {
+	unused = last.Add(RecentFor)
+	if p.deps.Count == 0 || !p.deps.Clock.Now().Before(unused) {
 		giveUp("the repository keeps no ready worktrees now")
-		return
+		return time.Time{}
 	}
 	if repo.DefaultBranch == "" {
 		giveUp("the repository's primary branch is not known")
-		return
+		return unused
 	}
 	facts, err := p.deps.Git.CheckoutFacts(ctx, repo.Dir, "refs/heads/"+repo.DefaultBranch)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not read what a repository's checkout depends on; no ready worktree is made in it"), fields, err)
-		return
+		return unused
 	}
 	if why := ineligible(facts); why != "" {
 		fields["why"] = string(why)
 		p.deps.Log.Global().Info(opFill, "the repository cannot keep ready worktrees", fields)
 		giveUp("the repository cannot keep ready worktrees")
-		return
+		return unused
 	}
 	standing, err := idsIn(home, stateReady)
 	if err != nil {
 		p.unreadable(ctx, logsite.Msg("could not list a repository's ready worktrees"), fields, err)
-		return
+		return unused
 	}
 	kept := 0
 	for _, id := range standing {
 		if ctx.Err() != nil {
-			return
+			return unused
 		}
 		ok, err := p.refresh(ctx, repo.Dir, home, id, facts.Commit, facts.Settings, kept < p.deps.Count)
 		if err != nil {
 			p.unreadable(ctx, logsite.Msg("could not bring a ready worktree to the primary branch's tip"), fields, err)
-			return
+			return unused
 		}
 		if ok {
 			kept++
@@ -169,25 +194,25 @@ func (p *Pool) keep(ctx context.Context, repo workspacestate.Repository, created
 	for ; kept < p.deps.Count; kept++ {
 		if err := p.fill(ctx, repo.Dir, home, facts.Commit, facts.Settings); err != nil {
 			p.unreadable(ctx, logsite.Msg("could not make a ready worktree"), fields, err)
-			return
+			return unused
 		}
 	}
+	return unused
 }
 
-// inUse reports whether the repository keeping its trees in HOME had a
-// workspace's worktree made within RecentFor.
-func (p *Pool) inUse(home string, created time.Time) (bool, error) {
-	last := created
+// lastUse answers when the repository keeping its trees in HOME last had a
+// workspace's worktree made: CREATED, or the use stamp when that is later.
+func (p *Pool) lastUse(home string, created time.Time) (time.Time, error) {
 	info, err := os.Stat(filepath.Join(home, usedFile))
 	switch {
 	case err == nil:
-		if info.ModTime().After(last) {
-			last = info.ModTime()
+		if info.ModTime().After(created) {
+			return info.ModTime(), nil
 		}
 	case !errors.Is(err, fs.ErrNotExist):
-		return false, fmt.Errorf("readyworktrees: read when %s was last used: %w", home, err)
+		return time.Time{}, fmt.Errorf("readyworktrees: read when %s was last used: %w", home, err)
 	}
-	return p.deps.Now().Sub(last) < RecentFor, nil
+	return created, nil
 }
 
 // used dates the repository's last use to now. The worktree it is about is
@@ -206,7 +231,7 @@ func (p *Pool) used(log dlog.Logger, repoDir string) {
 		err = os.WriteFile(path, nil, 0o644)
 	}
 	if err == nil {
-		now := p.deps.Now()
+		now := p.deps.Clock.Now()
 		err = os.Chtimes(path, now, now)
 	}
 	if err != nil {
@@ -221,7 +246,7 @@ func (p *Pool) used(log dlog.Logger, repoDir string) {
 // (abandon), and a failure here is one whether or not CTX ended.
 func (p *Pool) keepNoneOfTheForgotten(ctx context.Context, repo workspacestate.Repository, home string, fields dlog.Context) {
 	lasting := context.WithoutCancel(ctx)
-	bounded, cancel := context.WithTimeout(lasting, p.deps.Bound)
+	bounded, cancel := p.deps.Clock.WithTimeout(lasting, p.deps.Bound)
 	defer cancel()
 	held, err := p.registered(bounded, repo.ID)
 	if err == nil && !held {
@@ -373,8 +398,8 @@ func (p *Pool) refresh(ctx context.Context, repoDir, home, id, commit, settings 
 	if t.Commit == commit {
 		return true, t.offer()
 	}
-	from, started := t.Commit, time.Now()
-	bounded, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	from, started := t.Commit, p.deps.Clock.Now()
+	bounded, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	if err := p.deps.Git.RefreshReadyWorktree(bounded, t.dir(), commit); err != nil {
 		return false, errors.Join(err, p.abandon(ctx, repoDir, t))
@@ -388,7 +413,7 @@ func (p *Pool) refresh(ctx context.Context, repoDir, home, id, commit, settings 
 	}
 	p.deps.Metrics.CountReadyWorktree(EventRefreshed)
 	p.deps.Log.Global().Info(opFill, "brought a ready worktree to the primary branch's tip", dlog.Context{
-		"repo_dir": repoDir, "ready_worktree": id, "from": from, "commit": commit, "duration_ms": time.Since(started).Milliseconds()})
+		"repo_dir": repoDir, "ready_worktree": id, "from": from, "commit": commit, "duration_ms": p.deps.Clock.Now().Sub(started).Milliseconds()})
 	return true, nil
 }
 
@@ -408,13 +433,13 @@ func (p *Pool) fill(ctx context.Context, repoDir, home, commit, settings string)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	started := time.Now()
+	started := p.deps.Clock.Now()
 	t, err := newTree(home)
 	if err != nil {
 		return err
 	}
 	t.Commit, t.Settings = commit, settings
-	bounded, cancel := context.WithTimeout(ctx, p.deps.Bound)
+	bounded, cancel := p.deps.Clock.WithTimeout(ctx, p.deps.Bound)
 	defer cancel()
 	if err := p.deps.Git.AddReadyWorktree(bounded, repoDir, t.dir(), commit); err != nil {
 		return errors.Join(err, p.abandon(ctx, repoDir, t))
@@ -427,7 +452,7 @@ func (p *Pool) fill(ctx context.Context, repoDir, home, commit, settings string)
 	}
 	p.deps.Metrics.CountReadyWorktree(EventFilled)
 	p.deps.Log.Global().Info(opFill, "made a ready worktree", dlog.Context{
-		"repo_dir": repoDir, "ready_worktree": t.id, "commit": commit, "duration_ms": time.Since(started).Milliseconds()})
+		"repo_dir": repoDir, "ready_worktree": t.id, "commit": commit, "duration_ms": p.deps.Clock.Now().Sub(started).Milliseconds()})
 	return nil
 }
 
