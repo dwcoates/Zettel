@@ -208,20 +208,25 @@ Either kind (a landing child's placement and version go on its own
     together and in what order. Zettel chooses none itself. They run as
     ordinary merges, each rebased onto the one before it with a merge commit
     and version of its own, are tested once, landed at once and deployed once.
-  - The lead repairs a batch's conflicts and failing tests, not the merges' own
-    workspaces. A workspace may be asked about its change. A batch whose tests
-    failed steps aside while the lead fixes it, another runs meanwhile, and the
-    fixed one goes next.
-  - A merge the lead cannot land leaves the queue with cause
+  - Each batch has a workspace of its own, its MEDIATOR, which repairs its
+    conflicts and failing tests; the merges' own workspaces do not. A workspace
+    may be asked about its change. A batch whose tests failed steps aside while
+    its mediator fixes it, another runs meanwhile, and the fixed one goes next.
+  - The mediator closes by itself once its batch's deploy is approved. The
+    sidebar draws the batch as the mediator's row with its merges beneath it.
+  - A merge that cannot be landed in its batch leaves the queue with cause
     `dropped_from_batch`, and its workspace is told why; `requeue` puts it back.
   - Turned off, a batch that has not landed is taken apart, and its merges land
     one at a time.
   - Refusals: `no_merge_queue_lead` (the lifecycle config sets no
     `deploy_checks`), `unknown_repository`.
-- `merge-queue batch` is the merge queue lead's word on a batch, given only in
-  answer to a brief that asks for it: `batch MERGE... -why TEXT` chooses the
-  next one in landing order, and
-  `batch -drop MERGE -why TEXT` takes a merge out of it and off the queue.
+- `merge-queue batch` is the merge queue lead's word on a batch.
+  - `batch MERGE... -name NAME -why TEXT` chooses the next one in landing order,
+    only in answer to a brief that asks for it. NAME names its mediator.
+  - `batch -add MERGE... -to NAME -why TEXT` puts more merges at the end of the
+    batch at the head, until its tests begin.
+  - `batch -drop MERGE -why TEXT` takes a merge out of its batch and off the
+    queue. The batch's mediator may say it too, of its own batch.
   - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`
     says what to correct, and a refused choice changed nothing.
 - `merge-queue summary [-repository here|DIR|-all] [-window AGE]` prints the
