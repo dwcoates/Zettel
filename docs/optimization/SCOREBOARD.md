@@ -67,7 +67,7 @@ shims 1.7 GB, shim tools 2.3 GB, web content 1.4 GB, daemon 0.66 GB, Emacs
 | --- | --- | --- | --- |
 | Record store (`STORE.md`) | Database 3.6 GB to under 1.2 GB; ledger 7.6 million rows and 2.1 GB to under 100,000 rows and 20 MB; written to disk 10.5 GB a day to under 1 GB a day; WAL at its largest 788 MB to under 64 MB | The ledger stops growing: a shim numbers its batches, and the ledger keeps a stream write only once another write replaces it, unless it was progress. Fewer checkpoints and a log that restarts, streamed fragments delivered and not stored, the file rewritten while it serves, long frames compressed, and the run index cut to the rows of runs | 2026-12-26, before compression: database 5.30 GB to 2.83 GB in one rewrite of 3 min 36 s, writes held 31 ms; ledger 1.32 million rows and 0.34 GB; a commit 350 KB to 178 KB; WAL at most 61 MB in that rewrite. The database, the ledger and a day's writes are short of their goals or not read yet (`STORE.md`, "Where it stands") |
 | 3 Shared setup | Daemon integration units, CPU-seconds a gate run, from the day before 2026-12-23: boots 72 to under 15; the test binary 165 to under 50; all five units 398 to under 150. `internal/wsm` 43 to under 20. Since 2026-12-26, all the integration units together under 20. | 2026-12-25: a fresh state database is created from its generated final statements (`daemon/internal/wsm/freshschema.sql`), not by replaying 216 layout steps. The same day: the migration tests carry each distinct old file forward once, every case on its own copy (`carryforward_test.go`); every other package opens its state through `wsmtest`, which closes it with the test; the CPU sampler no longer loses a test binary's use as it exits. 2026-12-26, the harness (`cheap-test-harness`): it pays for what changed. Followed files keep their registrations (production's follows too), one follow a wait, one reading of a daemon's warnings and of each log, one tick for every open bound, one linked copy of the prompts; a profiled run keeps a killed daemon's profile. The same day, the serving daemon (`cheap-serving-daemon`): a service's start, a boot's look at its services and a deploy read an unchanged installed binary's hash from the cache beside it, and a boot asks the service manager about each service once, not twice. Sixteen integration tests keep a daemon of their own, each listed with its reason by a rule that refuses a new one; the three that move what a host holds once share one. | CPU per fresh database, 20 creations each in one targeted run on the shared machine, unsynced writes, measured twice: 298 and 300 ms replayed, 8.4 and 9.0 ms from the statements. The whole `Open` of a new file is 8.7 and 9.1 ms, of an existing one 1.5 and 1.7 ms. A ready-made file image would save about 7 ms more, and was refused: it cannot be merged and would freeze a creation instant. Before the carried files, 2026-12-24: over 20 gate runs in 24 hours on the loaded shared machine, all of `internal/wsm`'s tests took 82.8 CPU-seconds a run, and 103 of the 107 tests changed 37.7. After, merge gates of 2026-12-25, CPU-seconds a run: `internal/wsm` 108 to 34, before and after the landing at 17:50; fresh daemon boots in the daemon integration units about 72 to about 40 (half-hourly readings, 65 to 126 before, 29 to 56 after, one of 97 beside it). All the integration units together show no clear change yet: 490 to 780 before, 427 to 784 after and one hour at 1,733. The planner also moved from five units to one or two that evening. The harness before, 2026-12-23, `-profile`, High Power, governor off: 25 canonical cases 23.7 CPU-s in 5 units, the test binary 7.8 of them; 7 boot-heavy tests 20.8 in 4 units, the test binary 6.1. Merge gates of 2026-12-26, all the integration units together, CPU-seconds a run: about 390 before the moved tests landed, 53 to 88 after, and 39 in the first reading after `cheap-test-harness`. Most of that fall belongs to `test-tier-moves`. Asking the state database before every operation whether the Watcher's file is attached was 12% of the CPU of the 8 daemons in one profiled run that day; `state-reads-own-connections` ended it. The gates after the serving daemon's second landing are not yet read. |
-| 1. Admission (`test-admission`) | See "Admission" below | The planner's estimates and the seats it plans on | Simulated: a gate that reruns the daemon side, 199s to 121s of unit time at 8 seats. No gate with the governor off had run when this was written |
+| 1. Admission (`test-admission`) | See "Admission" below | The planner's estimates and the seats it plans on | Real gates of 2026-12-26 under the core budget: the main run of a gate of about 1,000 units took 226 to 231s, from 355 to 373s, partly because its tests used about half the CPU. At 6 cores the goal for core use is nearly met; at 12 cores it is not met over a whole gate ("The core budget" below) |
 | 7 Reuse precision (`test-reuse`) | See "Reuse precision" below | The shim's root read (2026-12-23) | 19 shim units, about 75 CPU-s in all, reran on 284 of 286 landings |
 | 9 Production performance | Repeated switch p95 0.40 to 0.10 s; first switch 1.49 to 0.30 s; open 7.2 to 1 s; prompt echo 0.22 to 0.05 s; a tenth of the editor and page stalls; memory per open session halved; the full list is in `PRODUCTION-PERFORMANCE.md` | Nothing yet | Baseline read 2026-12-23. The daemon group's 0.66 cores above is mostly short-lived test tools: the daemon's own process used about 0.08 in a 45 s sample |
 | Tier moves (`test-tier-moves`) | Daemon integration tests: from 274 to 31, each naming what only it proves (`tier-moves/STAY.tsv`). Their CPU per gate: from about 400 CPU-s to under 100. The e2e steps from 59 to 6, the store from 188 to 10, the sidecar from 138 to 4. No test goes before a fault injected in the code it guards fails a named unit test. | Every group, by 2026-12-26: the rows below. Each count reached its goal; the daemon's stands at 33 with two tests master gained since (`tier-moves/README.md`). | CPU-seconds of a gate that runs every test: the sum of each top-level test's mean over the passing merge gates (`zettel_test_cpu_seconds`). Before is the two days to 2026-12-24 00:00, after seven hours on the morning of 2026-12-26. `daemon/integration`: 386 to 45. The after figure still counts 12 tests that left during those hours; the 33 that stand took 29 of it, read once more at 08:16, and the 30 of them that stood before took 38 then. e2e without its perf phase: 68 to 8. The daemon's unit tests: 146 to 117, so they did not get dearer as tests moved into them. `cheap-test-harness` (area 3) landed on 2026-12-26 too and lowers the after figures, so its savings and these must not be added. The store's, the sidecar's and learn's after figures: not measured yet. |
@@ -290,14 +290,14 @@ The ranked list, by wall time in one gate:
 
 | Rank | What costs the time | Size | Whose | State |
 | --- | --- | --- | --- | --- |
-| 1 | A gate that reruns the daemon side waits on one chain: `daemon:build` (73 to 95s), then `internal/wsm` as a single 103s chunk. The planner never split it, because it took overlapped tests as serial: integration chunks were planned at 153s and took 24s | 78s of 199s, simulated | test-admission | In this change |
-| 2 | No unit runs: planning before the first unit, and recording after the last | 60 to 80s in a full main gate, 20 to 27s more in its rule-suite run, recorded | test-reuse (about 55s of it), test-admission | test-reuse has the profile |
-| 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | test-admission | Ruled 2026-12-25: the core budget |
+| 1 | A gate that reruns the daemon side waits on one chain: `daemon:build` (73 to 95s), then `internal/wsm` as a single 103s chunk. The planner never split it, because it took overlapped tests as serial: integration chunks were planned at 153s and took 24s | 78s of 199s, simulated | test-admission | Done and landed |
+| 2 | No unit runs: planning before the first unit, and recording after the last | 60 to 80s in a full main gate, 20 to 27s more in its rule-suite run, recorded | test-reuse (about 55s of it), test-admission | Mostly gone: planning now runs mostly while the rule suites do, and recording takes 3 to 6s |
+| 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | test-admission | Done and landed: the core budget (ruled 2026-12-25) |
 | 4 | Every daemon test waits for the whole module build, not for its own binary | Nothing in a typical gate: median 0.0s, mean 1.6s over 63 replayed gates | test-admission with test-builds | Closed: written, measured and dropped (branch `tests-start-when-linked`) |
-| 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans and records twice, and nothing runs in between | About 37s of the 42s average gap, over 29 gates; about 57s of 63s in gates of 600 units and more | test-admission | Built, tested and reviewed on the core budget, not yet measured: one start runs both (branch `land-one-run-per-gate`, `docs/investigations/2026-12-24-one-runner-for-both-gate-phases.md`) |
+| 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans and records twice, and nothing runs in between | About 37s of the 42s average gap, over 29 gates; about 57s of 63s in gates of 600 units and more | test-admission | Done and landed: one start runs both parts, and the main run is planned while the rule suites run (`docs/investigations/2026-12-24-one-runner-for-both-gate-phases.md`) |
 | 6 | Units that hold a seat and mostly wait: `bounce-harness`, `runtime-harness`, `persistentwifi` | About 50 seat-seconds, 6s of wall | script-suites, test-pruning | Handed over, with the means of 165 gate logs |
 | 7 | A run with free seats cuts a suite into more processes for a slightly shorter wall, and each process pays its start-up again | Nothing worth building. Taking back every process the run does not wait for changed no plan of a full, webapp, ERT or rules gate, and gave a daemon gate 2 processes fewer: 24 of 690 seat-seconds, no wall. Planned at 8 seats from the host's history, 2026-12-24 | test-admission | Closed |
-| 8 | A fault measurement (`zettel test redundancy`) runs its tests outside the shared seats, beside the gates | 3 to 4 processes of about half a core each, seen at 01:20 on 2026-12-24 | test-admission, with test-pruning | Agreed, next |
+| 8 | A fault measurement (`zettel test redundancy`) runs its tests outside the shared seats, beside the gates | 3 to 4 processes of about half a core each, seen at 01:20 on 2026-12-24 | test-admission, with test-pruning | Done and landed |
 | 9 | Passes that were never saved: from 2026-12-23 23:38 no webapp, rules, WebKit or e2e pass was recorded, since a shared npm install's record disagreed with the lock | About 535 CPU-seconds in each gate that selects them | test-builds | `node-store-record` |
 | 10 | Ordinary test runs wait for a RAM disk, and hold one through all of their planning | 98 of the last 100 waited, median 641s, nine in ten under 1,454s, up to 2026-12-23. Gates: 9 of 76 waited over 15s, 379s at worst | test-admission | Disks sized to the run landed (`1dd0a8bd75`); less planning waits in `small-runs-plan-less`; a stopped run gives its disk back in `cut-runs-stop-planning` |
 | 11 | A unit that hangs is stopped only at five times its expected time | 1,130s of one gate, 2026-12-24 01:47: a harness hung on 0.1 CPU-seconds while the other 908 units had ended | test-admission; the hang itself is script-suites' | Reviewed and its tests pass; `cut-runs-stop-planning` lands after `small-runs-plan-less` |
@@ -308,8 +308,8 @@ other work using 7 to 13 cores beside them:
 
 - No unit runs for 51s on average (15 to 100s) between the last rule unit and the
   first main one, and for 27s (4 to 55s) after the last main unit. In full gates
-  of about 900 units: 62 to 79s and 49 to 55s. That is ranks 2 and 5, and one
-  runner process for both parts (`one-run-per-gate`) is being built for the first.
+  of about 900 units: 62 to 79s and 49 to 55s. That is ranks 2 and 5; one
+  start now runs both parts.
 - `daemon:build` took 120s on average and `internal/wsm` 114s after it. That is
   rank 1.
 - The two longest units of a full gate are `build-frontend-harness` (199s, 302s at
@@ -412,9 +412,40 @@ while units run, and under half of it for less than a tenth of the gate. Every
 run's log now states both (`core use, every run's tests together`), and so do
 `zettel_test_run_part_cores` and `zettel_test_run_part_under_half_ratio`.
 
-Simulated on the 957 units of one of those gates: at 12, 8 and 6 cores the units
-never exceed the budget, fill at least 93% of it, and spend at most 5% of the time
-under half. The first real gates are still to be read.
+Read from the "core use" line of real gates' main runs, 2026-12-26; "before" is each
+gate's own log. "Under half" is the share of the time spent under half the budget in
+force, or under 6 cores before, when there was no budget.
+
+| Gate | Budget, cores | Units | Tests' CPU-seconds | Whole main run | Average cores, whole run | Under half, whole run | Average cores and under half, while units ran |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Before, `9e9ccb0bae024ebd-tests-4` | none, 11 seats | 952 | 2,144 | 355s | 5.7 | 46% | - |
+| Before, `9e9ccb0bae024ebd-tests-5` | none | 959 | 2,171 | 367s | 6.0 | 36% | - |
+| Before, `9e9ccb0bae024ebd-tests-6` | none | 957 | 2,101 | 373s | 5.4 | 51% | - |
+| After, `6ba0a80201364c37-tests-1` (10:18) | 6 | 1,054 | 1,127 | 226s | 5.4 | 16% | 5.8, 13% |
+| After, `64382435eb5f4ecb-tests-1` (10:14, failed by a hung test) | 6 | 1,054 | 1,178 | 231s | 5.0 | 19% | 5.3, 16% |
+| After, `3679aaf434a74ed0-tests-1` (10:08) | 6 | 281 | 692 | 162s | 4.6 | 16% | 4.7, 15% |
+| After, `3e95c69921204aa4-tests-1` (08:32, before the planner fix below) | 12 | 1,010 | 896 | 151s | 6.2 | 45% | 9.2, 17% |
+| After, `706a1d00104b422b-tests-2` (09:24, with the planner fix) | 12 | 500 | 824 | 120s | 6.5 | 45% | 8.3, 26% |
+
+- At 6 cores the goal is nearly met. While units ran, one gate of the three was within
+  a tenth of the budget. All three spent 16 to 19% of the main run under half of it,
+  against a goal of a tenth.
+- At 12 cores it is not met over a whole gate. Units use 8 to 9 cores, but the rule
+  suites run first, at 1.5 to 5 cores for 22 to 26s, held by two one-core units:
+  `compiled-modules` and `shellcheck`, which script-suites is shortening. No large
+  gate has run at 12 cores with every fix yet: the lid has been open since about 09:28.
+- Not all of the fall from 355 to 373s to 226 to 231s is the budget's. These gates'
+  tests also used about half the CPU of those before, which is other areas' work.
+
+Found on the way, and fixed:
+
+- Planning a large gate at 12 cores took 10 to 32s, in which no unit ran. It takes 0.3s.
+- `daemon:build` works on half the budget's packages at a time: 169s to 50s in gates of
+  1,010 units.
+- A build first run at a new width was planned from small builds, at 1.7s for one that
+  took 58s. It is now planned from its own size.
+- A unit's planned cores are kept by the size it runs at, so a small run's reading no
+  longer sets a large run's.
 
 Fault measurements starved gates of it: on 2026-12-26, 02:16 to 02:22, a gate of
 435 units took 287s where 131s was planned, at 2.6 cores, and 422 units waited while
@@ -429,6 +460,11 @@ used about 2s of CPU in 35 to 100s; it is now charged what its kind has used.
 | 9 Production performance, `perf-daemon-views, restored feeds` | Decoding a workspace's recorded rows as a daemon draws them again holds up no other workspace's feed. | A feed's recorded rows are decoded before the mutex every feed shares is taken, and the restore's record says what asked for it and what the read, the decoding and the placing cost. | Restoring all 298 recorded feeds on 2026-12-24, their merges' test output still in their rows, held the shared mutex for 1.35 s of decoding and placing, and holds it for 0.59 s of placing; the feed with 737 rows, 132 ms to 44 ms, of which about 42 ms is the one INFO record written per row placed. After, live: read `place_ms` on `daemon.feed.durable` once it is deployed. |
 
 ## Measured and not done
+
+**The CPU of children a test's program loses.** A unit whose tests exec another program
+loses the CPU of the children reaped before it: 3.4% of test CPU over three days, and
+0.15 to 0.5 of a core in a handful of units. Counting it was not built, since the loss
+is small and the budget corrects itself from each unit's history.
 
 **A feed restored only when somebody reads it.** The daemon draws a workspace's
 recorded rows again as soon as anything names it, usually its session stating the
