@@ -10606,11 +10606,20 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   // -- handing the session to another shim (engine/detach.ts) ----------------
 
+  /** What may have the query unbound for the moment, with a new one to come, or absence. */
+  function queryRebinding(): string | undefined {
+    if (shimDeliveries.size > 0) return "the shim's own prompt is being delivered";
+    if (queryReopenings.size > 0) return "the vendor query is being reopened";
+    return undefined;
+  }
+
   /**
    * What is in progress that only this process can finish, or absence. Each is
    * a promise, a timer or a caller of this shim's own, which no copy carries.
    */
   function detachBlocker(): string | undefined {
+    const rebinding = queryRebinding();
+    if (rebinding !== undefined) return rebinding;
     const active = query;
     if (active === undefined || standingDeath !== undefined) return "the session has no vendor query";
     if (standingDown) return "the session is standing down";
@@ -10784,6 +10793,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     {
       refuses: () => (started ? undefined : "no_session"),
       blocker: detachBlocker,
+      rebinding: queryRebinding,
       child: () => (query === undefined ? undefined : childOf.get(query)?.held),
       copy: () => copyCarry(carried()),
       flush: async () => (await deps.persistence.flush()).lostRows,

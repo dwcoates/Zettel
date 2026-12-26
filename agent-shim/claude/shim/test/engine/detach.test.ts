@@ -27,6 +27,7 @@ function stage(over: Partial<DetachHost> = {}, options: { boundMs?: number; read
     {
       refuses: () => undefined,
       blocker: () => undefined,
+      rebinding: () => undefined,
       child: () => child,
       copy: () => {
         did.push("copy");
@@ -80,6 +81,16 @@ describe("a detach that succeeds", () => {
     const { detach, did } = stage({ blocker: () => (++looks < 3 ? "a hook runs" : undefined) });
     expect((await detach.detach("v1", "v1")).kind).toBe("detached");
     expect(did[0]).toBe("copy");
+  });
+
+  it("waits for the child of a query being replaced", async () => {
+    let looks = 0;
+    const child = new ScriptedHeldChild(REF, (token) => detach.barrierRead(token));
+    const { detach } = stage({
+      child: () => (++looks < 3 ? undefined : child),
+      rebinding: () => "the vendor query is being reopened",
+    });
+    expect((await detach.detach("v1", "v1")).kind).toBe("detached");
   });
 
   it("delivers again when something began while the barrier was read", async () => {

@@ -44,6 +44,8 @@ export interface DetachHost {
   readonly refuses: () => "no_session" | undefined;
   /** What is in progress that cannot be handed over at this instant, or absence. */
   readonly blocker: () => string | undefined;
+  /** What has the query unbound for the moment, so its next child is still to come, or absence. */
+  readonly rebinding: () => string | undefined;
   /** The running child, or absence when this session's query has none that can be let go. */
   readonly child: () => HeldChildControl | undefined;
   /** The session's state at this instant, copied. */
@@ -132,13 +134,14 @@ export class SessionDetach {
     let tried = 0;
     for (;;) {
       const child = this.host.child();
+      let blocker = child === undefined ? this.host.rebinding() : this.host.blocker();
       if (child === undefined) {
-        const detail = "the vendor child is not held outside this shim";
-        LOGGER.error({ detail }, "cannot detach: the session's vendor child is not held outside this shim");
-        return { kind: "handoff_failed", detail };
-      }
-      let blocker = this.host.blocker();
-      if (blocker === undefined) {
+        if (blocker === undefined) {
+          const detail = "the vendor child is not held outside this shim";
+          LOGGER.error({ detail }, "cannot detach: the session's vendor child is not held outside this shim");
+          return { kind: "handoff_failed", detail };
+        }
+      } else if (blocker === undefined) {
         tried += 1;
         const heldMs = performance.now();
         const copied = await this.copyAtBarrier(child, left());

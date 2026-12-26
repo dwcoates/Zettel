@@ -26556,6 +26556,35 @@ describe("handing the session to another shim", () => {
       expect(await refusal(h)).toEqual({ cause: "busy", detail: "the vendor has not taken a prompt sent to it" });
     });
 
+    it.each([
+      {
+        name: "the shim's own prompt is being delivered",
+        replace: (h: Harness): void => h.retryScheduler.fireTimeout(),
+      },
+      {
+        name: "the vendor query is being reopened",
+        replace: (h: Harness): void => {
+          void h.engine.resetKeepalives();
+        },
+      },
+    ])("is busy while $name", async ({ name, replace }) => {
+      // Arrange: one keep-alive is owed its rewind, whose new query is held.
+      const replacement = heldReplacement();
+      const h = await holding({ createQueryWaits: replacement.waits });
+      await failedTurn(h, "turn-1", [assistantMessage("a1")], OVERLOADED);
+      await keepaliveTurn(h, []);
+      replace(h);
+      await settledUntil(() => h.queries.length === 2);
+
+      // Act
+      const refused = await refusal(h);
+      replacement.release();
+      await drainTurns();
+
+      // Assert
+      expect(refused).toEqual({ cause: "busy", detail: name });
+    });
+
     it("is refused for good when no session was started", async () => {
       expect((await refusal(harness({ holdVendorChild: true }))).cause).toBe("noSession");
     });
