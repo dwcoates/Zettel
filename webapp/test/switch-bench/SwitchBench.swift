@@ -26,7 +26,8 @@
 // switch pays for the program's first web view.
 //
 // Its window is ordered front without activating, so its pages paint and the
-// keyboard focus stays where it was.
+// keyboard focus stays where it was. On a locked or sleeping screen no page is
+// ever given a frame, so it refuses to start on one.
 //
 // Usage: SwitchBench <plan.json> (run.mjs writes it).
 
@@ -324,6 +325,16 @@ guard let planData = FileManager.default.contents(atPath: CommandLine.arguments[
 }
 let plan: Plan
 do { plan = try JSONDecoder().decode(Plan.self, from: planData) } catch { fail("the plan does not parse: \(error)") }
+
+/// Why no page would be painted on this screen now, or nil when one would be.
+func unpaintedScreen() -> String? {
+  let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+  if session?["CGSSessionScreenIsLocked"] as? Bool == true { return "locked" }
+  if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return "asleep" }
+  return nil
+}
+
+if let why = unpaintedScreen() { fail("the screen is \(why), so no page would paint") }
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)

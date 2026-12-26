@@ -82,9 +82,11 @@ is lost.
 
 ## What it costs
 
-One web content process with the bundle run and nothing drawn: about 57 MB, and
-0.2 ms of processor time a second. It is one process however many workspaces
-stand. The owner approved it on 2026-12-26 for the figures below.
+One web content process with the bundle run and nothing drawn: about 57 MB, as
+measured before it was built, and one process however many workspaces stand. The
+owner approved it on 2026-12-26 for the figures measured then, below. The spare
+as built adds 1 to 3 MB to that. Its processor time is about 40 ms once, after
+its load, and nothing it repeats while it waits.
 
 ## How it is measured
 
@@ -120,6 +122,24 @@ about 15. In ms, p50 / p95:
 | rows placed to painted | 120 / 155 | 121 / 152 | 119 / 145 |
 | whole first switch | 296 / 356 | 165 / 200 | 299 / 370 |
 
-@@BENCH@@
+**Measured as built**, on 2026-12-26: 20 first switches a case over the same four
+pages, at a load of 9 to 11. The screen was locked, so no page was given a
+frame, and **the painting and the whole switch as built are not measured yet**.
+The phases before the painting wait for no frame. In ms, p50 / p95:
+
+| | no spare | spare ready | spare starting |
+| --- | --- | --- | --- |
+| switch to the page's boot | 168 / 260 | 6 / 9 | 165 / 213 |
+| boot to rows placed | 46 / 87 | 41 / 56 | 46 / 90 |
+| switch to rows placed | 212 / 347 | 48 / 62 | 211 / 276 |
+| rows placed to painted | not measured | not measured | not measured |
+
+A spare standing idle held 74 MB in the same runs. That is not the build: on the
+same locked screen the branch that had measured 57 MB held 71, and this
+one with the bench's own wait in place of the built one 72 to 73. Over 60 s of standing idle the spare took 37 ms of
+processor time and over 10 s 40 ms, so it is the end of its load.
+
+To finish the measurement, run the bench again on an unlocked screen. After the
+deploy the whole switch is also in `switch_first_spare` against `switch_first`.
 
 These leave out Emacs's own part of a switch, which the bench does not have.
