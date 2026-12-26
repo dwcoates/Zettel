@@ -6123,10 +6123,11 @@ describe("a cut watch resumed by its write mark", () => {
       const session = await reader.openAgentPage(BOOK, CUT_CALLER);
 
       // Act.
-      const frames = await nextFrames(session.tail, 5);
+      const frames = await nextFrames(session.tail, 6);
       session.close();
 
-      // Assert. The pointer is the caller's own, never one the page reached.
+      // Assert. The pointer is the caller's own, never one the page reached. The
+      // line at 5 was served off the page, so its restating is a mark alone.
       expect(openings).toEqual([
         "knownThrough 2 since m1",
         "knownThrough 2 since m1",
@@ -6136,6 +6137,7 @@ describe("a cut watch resumed by its write mark", () => {
         "retired 1 unit-a",
         "entry 5 unit-e",
         "restated 2 unit-b-done",
+        "caughtUp m6",
         "entry 6 unit-f",
       ]);
     });

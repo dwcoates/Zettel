@@ -108,9 +108,7 @@ func TestACallThatFinishedWhileTheShimWasReplacedIsDrawnFinished(t *testing.T) {
 	book.put(stamped(frameEntryAt("ptr-1", frameUpdate("main-1", activityUpdate(bashActivity("call-1")))), "turn-1"))
 	h.main.Send(t, marked(entryOf(book.lines[0].at), book.mark()))
 	h.rec.until(t, "footer.OnActivity")
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
+	h.letGo()
 	h.rec.drain()
 
 	// Act: it returns while nothing watches, and the next shim takes over.
@@ -156,9 +154,7 @@ func TestARestatedEntryNeverMovesTheWatchesPointer(t *testing.T) {
 
 	// Act: the frame is the last of its replay, so it states a mark.
 	h.main.Send(t, marked(restatedFrame(frameEntryAt("ptr-1", frameUpdate("main-1", activityUpdate(finishedBashActivity("call-1"))))), "mark-9"))
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
+	h.letGo()
 
 	// Assert.
 	held := h.w.Pointers().Main
@@ -274,9 +270,7 @@ func callAt(pointer string, atMs int64, ordinal uint32) *conversationv1.HistoryE
 // reopened replaces the watcher's shim and answers the next main watch.
 func reopened(t *testing.T, h *harness) *watchtest.Stream[*shimv1.WatchAgentResponse] {
 	t.Helper()
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
+	h.letGo()
 	next := watchtest.NewClient()
 	if err := h.w.TakeUp(next); err != nil {
 		t.Fatalf("TakeUp() = %v, want nil", err)
@@ -473,9 +467,7 @@ func TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst(t *testi
 		down func(t *testing.T, h *harness) *watch
 	}{
 		{name: "its shim was replaced", down: func(t *testing.T, h *harness) *watch {
-			h.client.StandDown()
-			h.w.LetGo()
-			h.main.AwaitDrained(t)
+			h.letGo()
 			newestPage(h, cut())
 			next := watchtest.NewClient()
 			if err := h.w.TakeUp(next); err != nil {
@@ -786,7 +778,7 @@ func TestARestatedEntryOnASubagentsWatchIsThatWatchsOwn(t *testing.T) {
 
 	// Act.
 	sub.Stream.Send(t, marked(restatedFrame(stamped(frameEntryAt("ptr-1", frameSuccess("sub-1", completed())), "turn-1")), "mark-sub"))
-	sub.Stream.AwaitDrained(t)
+	h.routed(sub.Stream)
 	got := h.quietAll()
 
 	// Assert.

@@ -21,6 +21,25 @@ func heldAt(pointer, mark string) Held {
 	return held
 }
 
+// routed returns once every frame sent on STREAM so far has been routed. The
+// watch's reader takes a frame only when it is done with the one before, so the
+// last frame's routing is over once another is taken, and this one tells the
+// watcher nothing.
+func (h *harness) routed(stream *watchtest.Stream[*shimv1.WatchAgentResponse]) {
+	h.t.Helper()
+	stream.Send(h.t, caughtUpFrame())
+}
+
+// letGo has the shim hand its session on, once every frame sent on the main
+// watch has been routed: a frame its reader holds as the watches close is
+// dropped, as one the next open brings again.
+func (h *harness) letGo() {
+	h.t.Helper()
+	h.routed(h.main)
+	h.client.StandDown()
+	h.w.LetGo()
+}
+
 // takeUpAfter routes FRAMES on a fresh watcher's main watch, replaces its shim,
 // and answers the harness with the next shim's main open.
 func takeUpAfter(t *testing.T, frames ...*shimv1.WatchAgentResponse) (*harness, watchtest.AgentOpen) {
@@ -29,9 +48,7 @@ func takeUpAfter(t *testing.T, frames ...*shimv1.WatchAgentResponse) (*harness, 
 	for _, frame := range frames {
 		h.main.Send(t, frame)
 	}
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
+	h.letGo()
 	next := watchtest.NewClient()
 	if err := h.w.TakeUp(next); err != nil {
 		t.Fatalf("TakeUp() = %v, want nil", err)
@@ -210,9 +227,7 @@ func TestAMarkHeldWithNoPointerIsStatedOnceAReadersPageGivesOne(t *testing.T) {
 	// Arrange: the watch opened on nothing, and a reader then loaded the page.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.main.Send(t, marked(pageFrame(), "mark-1"))
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
+	h.letGo()
 
 	// Act.
 	h.w.NoteHistoryLoaded(nil, &conversationv1.HistoryPage{Entries: []*conversationv1.HistoryEntryAt{promptEntry("ptr-7", "turn-1", "main-1")}}, true)
