@@ -401,7 +401,7 @@ func (w *openingWalk) finish(ctx context.Context, log dlog.Logger) error {
 				continue
 			}
 			log.Debug(opRegister, "the workspace's rows changed while the opening views were published; they are drawn again", dlog.Context{
-				"workspace": string(ws.ID),
+				dlog.KeyWorkspaceID: string(ws.ID),
 			})
 			if err := w.draw(ctx, log, ws); err != nil {
 				return err

@@ -64,6 +64,6 @@ func (k *Keeper) Draw(ws ids.WorkspaceID, drawn, stored Stored) {
 		k.deps.Topbar.SetSummary(ws, stored.Summary)
 	}
 	k.deps.Log.Debug(opDraw, "drew the workspace's stored summary and activity", dlog.Context{
-		"workspace": string(ws), "summary": stored.Summary.Short != "", "complete": stored.Summary.Complete(), "activity": stored.Activity != "",
+		dlog.KeyWorkspaceID: string(ws), "summary": stored.Summary.Short != "", "complete": stored.Summary.Complete(), "activity": stored.Activity != "",
 	})
 }
