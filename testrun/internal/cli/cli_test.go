@@ -737,8 +737,10 @@ func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
 }
 
 func TestRunSaysHowLongItsPlanTookToChoose(t *testing.T) {
-	// Arrange: the harness's clock moves a second at each reading.
+	// Arrange: a clock that moves on a second at each reading.
 	h := newHarness(t, nil, nil)
+	clk := h.deps.Clock.(*clocktest.Fake)
+	clk.OnNow(func() { clk.Advance(time.Second) })
 
 	// Act
 	code := h.run(t, "--suites", "testrun")
