@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"regexp"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -52,8 +53,17 @@ func ValidProgram(program string) bool {
 	return false
 }
 
-// NewRegistry answers a registry carrying the Go runtime collector and the
-// program's build info series. build is the binary's content hash
+// gcCPUClasses matches the runtime's own figures for the processor time garbage
+// collection takes: the total, and the parts it is the sum of. The collector's
+// MetricsGC rule leaves them out. Each class is named, so a class a later Go
+// adds is exported only once it is named here and in the metrics catalog.
+var gcCPUClasses = collectors.GoRuntimeMetricsRule{
+	Matcher: regexp.MustCompile(`^/cpu/classes/gc/(total|mark/(assist|dedicated|idle)|pause):cpu-seconds$`),
+}
+
+// NewRegistry answers a registry carrying the Go runtime collector, with the
+// processor time of garbage collection (gcCPUClasses), and the program's build
+// info series. build is the binary's content hash
 // (buildid); an empty build or an unknown program is a caller bug.
 func NewRegistry(program, build string) (*prometheus.Registry, error) {
 	if !ValidProgram(program) {
@@ -69,7 +79,8 @@ func NewRegistry(program, build string) (*prometheus.Registry, error) {
 		ConstLabels: prometheus.Labels{"program": program, "build": build},
 	})
 	info.Set(1)
-	for _, c := range []prometheus.Collector{collectors.NewGoCollector(), info} {
+	goRuntime := collectors.NewGoCollector(collectors.WithGoCollectorRuntimeMetrics(gcCPUClasses))
+	for _, c := range []prometheus.Collector{goRuntime, info} {
 		if err := reg.Register(c); err != nil {
 			return nil, fmt.Errorf("metrics: register a collector for %q: %w", program, err)
 		}

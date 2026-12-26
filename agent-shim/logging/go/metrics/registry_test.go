@@ -1,8 +1,12 @@
 package metrics
 
 import (
+	"maps"
 	"strings"
 	"testing"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 )
 
 func TestNewRegistry(t *testing.T) {
@@ -61,6 +65,53 @@ func TestNewRegistry(t *testing.T) {
 				t.Fatalf("build info present = %v, go runtime present = %v", info, goRuntime)
 			}
 		})
+	}
+}
+
+// familyTypes gathers g and answers each family's type by its exported name.
+func familyTypes(t *testing.T, g prometheus.Gatherer) map[string]string {
+	t.Helper()
+	families, err := g.Gather()
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	types := make(map[string]string, len(families))
+	for _, f := range families {
+		types[f.GetName()] = f.GetType().String()
+	}
+	return types
+}
+
+// The registry exports what the plain Go collector does, the build info and
+// the processor time of garbage collection, and nothing else.
+func TestNewRegistryAddsOnlyTheGarbageCollectionCPUClasses(t *testing.T) {
+	// Arrange
+	plain := prometheus.NewRegistry()
+	if err := plain.Register(collectors.NewGoCollector()); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	want := familyTypes(t, plain)
+	want[BuildInfoName] = "GAUGE"
+	for _, name := range []string{
+		"go_cpu_classes_gc_total_cpu_seconds_total",
+		"go_cpu_classes_gc_mark_assist_cpu_seconds_total",
+		"go_cpu_classes_gc_mark_dedicated_cpu_seconds_total",
+		"go_cpu_classes_gc_mark_idle_cpu_seconds_total",
+		"go_cpu_classes_gc_pause_cpu_seconds_total",
+	} {
+		want[name] = "COUNTER"
+	}
+
+	// Act
+	reg, err := NewRegistry(ProgramStore, "abc123")
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	got := familyTypes(t, reg)
+
+	// Assert
+	if !maps.Equal(got, want) {
+		t.Fatalf("exported families = %v, want %v", got, want)
 	}
 }
 
