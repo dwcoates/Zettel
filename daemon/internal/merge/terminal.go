@@ -441,7 +441,7 @@ var errDirectoryStillHeld = errors.New("another step still held the workspace's 
 // one is refused at its bound, taken back and offered again.
 func (o *orchestrator) holdClosing(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error) {
 	bound := o.gitStopBound() + o.terminalDrainBound()
-	bounded, cancel := context.WithTimeoutCause(ctx, bound,
+	bounded, cancel := clock.System{}.WithTimeoutCause(ctx, bound,
 		fmt.Errorf("merge: close %s: wait %s for its directory: %w", ws, bound, errDirectoryStillHeld))
 	defer cancel()
 	return o.deps.HoldDirectory(bounded, op, ws)
