@@ -19,7 +19,7 @@ import (
 // A MERGE OF A BATCH IS AN ORDINARY MERGE (process.go) that differs in four
 // things only, all of them here: it lands on the merge before it rather than on
 // the target's tip (landsOn); only the last one tests, and moves the target, for
-// all of them (bringIn, batchLanded); a repair is the batch's mediator's (fixer);
+// all of them (bringIn, batchLanded); a test repair is the batch's mediator's, and a conflict its own workspace's (fixer);
 // and the others, landed with it, only conclude (concludeLanded).
 
 // BriefBatchRepair opens a repair's brief to the workspace that repairs the batch.
@@ -451,10 +451,17 @@ func (r *run) concludeLanded(ctx context.Context, m wsm.BatchMember, targetBranc
 	return outcome{landed: m.MergeCommit, target: targetBranch, commits: commits, version: version, inBatch: true}, nil
 }
 
-// fixer answers the workspace whose session repairs R's merge: its batch's
-// mediator, the merge queue lead for a batch that has none, and its own when it is in
-// no batch.
-func (r *run) fixer(ctx context.Context) (ids.WorkspaceID, error) {
+// fixer answers the workspace whose session repairs R's merge for WHY: its own for
+// a conflict and for a merge in no batch, and for a batch's failing tests its
+// mediator, or the merge queue lead for a batch that has none.
+//
+// A CONFLICT IS ITS OWN WORKSPACE'S IN A BATCH TOO (owner ruling, 2026-12-25): that
+// workspace knows best what its change means to do. Its batch is rebased one merge
+// at a time, so no two of them resolve at once.
+func (r *run) fixer(ctx context.Context, why AsideReason) (ids.WorkspaceID, error) {
+	if why == AsideForConflicts {
+		return r.ws, nil
+	}
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
 		return "", err

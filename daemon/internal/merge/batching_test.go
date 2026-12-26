@@ -288,14 +288,15 @@ func TestTheStatusSaysWhereTheBatchStands(t *testing.T) {
 	}
 }
 
-func TestTheStatusSaysTheRepairTheLeadIsAt(t *testing.T) {
+func TestTheStatusSaysTheRepairABatchIsAt(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(b *batched)
+		brief   string
 		want    BatchStage
 	}{
-		{name: "a conflict", arrange: func(b *batched) { b.git.conflict("beta1", "alpha1", "x.go") }, want: BatchResolvingConflicts},
-		{name: "failing tests", arrange: func(b *batched) { b.runner.script(b.dirs["ws-beta"], failingSuiteRun) }, want: BatchFixingTests},
+		{name: "a conflict", arrange: func(b *batched) { b.git.conflict("beta1", "alpha1", "x.go") }, brief: BriefConflictResolve, want: BatchResolvingConflicts},
+		{name: "failing tests", arrange: func(b *batched) { b.runner.script(b.dirs["ws-beta"], failingSuiteRun) }, brief: BriefBatchRepair, want: BatchFixingTests},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -305,7 +306,7 @@ func TestTheStatusSaysTheRepairTheLeadIsAt(t *testing.T) {
 			tt.arrange(b)
 			b.chooses(t, "alpha beta")
 			var got BatchingStatus
-			b.acts[BriefBatchRepair] = []func(){func() {
+			b.acts[tt.brief] = []func(){func() {
 				queues, err := b.h.o.Status(context.Background(), nil)
 				if err != nil || len(queues) != 1 {
 					t.Errorf("Status = (%v, %v)", queues, err)

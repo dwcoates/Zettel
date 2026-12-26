@@ -215,10 +215,10 @@ type remediation struct {
 // merge remediating. A step aside that could not be made is recorded at
 // ERROR, and the merge repairs where it stands.
 //
-// A MERGE OF A BATCH IS REPAIRED BY THE BATCH'S MEDIATOR (fixer).
+// WHO REPAIRS IT is fixer's to say.
 func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
 	if r.o.stepsAside(ctx, r, why) {
-		fixer, err := r.fixer(ctx)
+		fixer, err := r.fixer(ctx, why)
 		if err != nil {
 			return wsm.CloseFailed, err
 		}
@@ -243,7 +243,7 @@ func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, tex
 // record is written, and the brief submitted at once to the session that repairs it
 // (fixer).
 func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
-	fixer, err := r.fixer(ctx)
+	fixer, err := r.fixer(ctx, why)
 	if err != nil {
 		return wsm.CloseFailed, err
 	}

@@ -383,7 +383,7 @@ func TestAMergeAddedToABatchBeforeItsTestsLandsWithIt(t *testing.T) {
 	b := batching(t, "alpha", "beta", "gamma")
 	b.git.conflict("beta1", "alpha1", "x.go")
 	b.chooses(t, "alpha beta")
-	b.acts[BriefBatchRepair] = []func(){func() {
+	b.acts[BriefConflictResolve] = []func(){func() {
 		if err := b.h.o.AddToBatch(context.Background(), "ws-fixer", "batch-1", []string{"gamma"}, "same files"); err != nil {
 			t.Errorf("AddToBatch: %v", err)
 		}

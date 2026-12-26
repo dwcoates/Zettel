@@ -182,8 +182,9 @@ func (r *run) resolutionEnded(ctx context.Context, p *replay, round tabRound, cl
 		r.conflictAttempts--
 		r.settleConflictAttempt(p, cut+" cut this resolution short; it is prompted again")
 		r.closeTab(ctx, round, "restarted")
-		fields["cut"], fields["left"] = cut, left.what
-		r.o.log(ctx, r.ws).Info(opConflicts, "{cut} cut the conflict resolution short; it is prompted again and spends no attempt", fields)
+		r.o.log(ctx, r.ws).Info(opConflicts, "{cut} cut the conflict resolution short; it is prompted again and spends no attempt", dlog.Context{
+			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "close": close.String(), "left": left.what,
+			"attempt": r.conflictAttempts, "of": MaxConflictAttempts, "replayed": p.done, "total": len(p.commits)})
 		return left, nil, nil
 	}
 	if left == nil && close.Failed() {
@@ -431,6 +432,10 @@ func (r *run) resumeConflict(ctx context.Context, p *replay, tip, targetBranch s
 	if len(p.commits) == 0 {
 		return r.contradiction(ctx, "the record of the conflict resolution names no commit the rebase replays"), nil
 	}
+	if !r.handedOver {
+		// AN EARLIER BUILD'S RECORD: its session answers for what is left.
+		r.handedOver, r.handedFrom = true, p.commitAt()
+	}
 	p.resolving = p.commitAt()
 	round := r.activeRound()
 	r.resumeReplay(p)
@@ -511,6 +516,7 @@ func (r *run) followingRebase(ctx context.Context, p *replay, wait func() (wsm.T
 		return wait()
 	}
 	over := make(chan struct{})
+	// inflight: joined: the function that starts it waits for it.
 	go func() {
 		defer close(over)
 		for {

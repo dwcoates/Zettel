@@ -5,7 +5,7 @@ The merge queue is ready for its next batch. Choose which waiting merges land to
 
 An answer is required, and it must be quick: choose from what this message says and what you already know. Do not read code, run tests or ask anyone. Nothing lands until you answer: Zettel chooses no merge itself.
 
-Zettel makes a workspace called `<batch-name>` for the batch, its mediator: every conflict and failing test in the batch goes to it, not to you and not to the merges' own workspaces. Name it for what the batch lands, in a few lowercase words joined by hyphens, as a branch is named. It closes by itself once you approve the batch's deploy.
+Zettel makes a workspace called `<batch-name>` for the batch, its mediator: every failing test in the batch goes to it, not to you and not to the merges' own workspaces, which resolve only their own conflicts. Name it for what the batch lands, in a few lowercase words joined by hyphens, as a branch is named. It closes by itself once you approve the batch's deploy.
 
 What a good batch is:
 

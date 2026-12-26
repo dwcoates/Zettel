@@ -728,7 +728,7 @@ func TestRenderBatching(t *testing.T) {
 		{"a fixed one waiting for the head", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Stage: merge.BatchWaiting}}},
 			"Batching: 2 merges together (a, b), testing; next, 1 merge together (c), waiting for the head of the queue"},
 		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
-		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), the merge queue lead resolves a conflict of b"},
+		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), b resolves its conflicts"},
 		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},
 		{"with a mediator", merge.BatchingStatus{On: true, Batch: &merge.BatchStatus{Merges: []string{"a", "b"}, Mediator: "lisp-fixes", Stage: merge.BatchFixingTests}}, "Batching: batch lisp-fixes, 2 merges together (a, b), lisp-fixes fixes its tests"},
 		{"landed", merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},

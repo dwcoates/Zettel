@@ -71,30 +71,37 @@ func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
 	}
 }
 
-func TestAConflictInABatchIsItsMediatorsToResolve(t *testing.T) {
+func TestAConflictInABatchIsItsOwnWorkspacesToResolve(t *testing.T) {
 	// Arrange
-	b := batching(t, "alpha", "beta")
+	b := batching(t, "alpha", "beta", "gamma")
 	b.git.conflict("beta1", "alpha1", "lisp/a.el")
-	b.chooses(t, "alpha beta")
+	b.git.conflict("gamma1", "beta1", "lisp/b.el")
+	b.chooses(t, "alpha beta gamma")
 
 	// Act
 	b.settle(t)
 
-	// Assert
-	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose, BriefBatchRepair}) {
-		t.Fatalf("briefs %v, want the conflict handed over", got)
-	}
-	values := b.lastBrief(t, BriefBatchRepair)
-	if values["merge"] != "beta" || values["worktree_dir"] != b.dirs["ws-beta"] || values["merges"] != "alpha, beta" || !strings.HasPrefix(values["repair"], BriefConflictResolve) {
-		t.Fatalf("brief values %v, want the ordinary conflict in beta's worktree", values)
-	}
-	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) {
-		t.Fatalf("landed %v, want both once resolved", got)
-	}
+	// Assert: each conflict went to its own merge's workspace, one after another.
+	var asked []ids.WorkspaceID
 	for _, sub := range b.h.queue.submissions {
-		if repair := strings.HasPrefix(submittedText(sub), BriefBatchRepair); sub.WS != "ws-fixer" && sub.WS != "mediator-batch-1" || repair && sub.WS != "mediator-batch-1" {
-			t.Fatalf("%s was prompted: %s, want the repair in the batch's mediator alone", sub.WS, submittedText(sub))
+		if sub.Origin.String() == conflictRepairOrigin {
+			asked = append(asked, sub.WS)
+			if !strings.HasPrefix(submittedText(sub), BriefConflictResolve) {
+				t.Fatalf("%s was prompted %q, want the ordinary conflict brief", sub.WS, submittedText(sub))
+			}
 		}
+	}
+	if !slices.Equal(asked, []ids.WorkspaceID{"ws-beta", "ws-gamma"}) {
+		t.Fatalf("the conflicts went to %v, want beta's then gamma's own workspace", asked)
+	}
+	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose}) {
+		t.Fatalf("the lead and the mediator were briefed %v, want no repair", got)
+	}
+	if values := b.lastBrief(t, BriefConflictResolve); values["worktree_dir"] != b.dirs["ws-gamma"] {
+		t.Fatalf("brief values %v, want gamma's worktree", values)
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta", "gamma"}) {
+		t.Fatalf("landed %v, want all once resolved", got)
 	}
 }
 
@@ -160,9 +167,9 @@ func TestAFixedBatchTakesTheHeadFromOneThatHasNotBegunItsTests(t *testing.T) {
 			b.fixed(t, "beta")
 		}},
 		{name: "as its last merge is about to be tested", fixedAt: func(t *testing.T, b *batched) {
-			// beta's repair ends while the other mediator resolves delta's conflict with gamma.
+			// beta's repair ends while delta's workspace resolves its conflict with gamma.
 			b.git.conflict("delta1", "gamma1", "x.go")
-			b.acts[BriefBatchRepair] = []func(){func() { b.fixed(t, "beta") }, func() {}}
+			b.acts[BriefConflictResolve] = []func(){func() { b.fixed(t, "beta") }, func() {}}
 			b.choose(t, "gamma delta")()
 		}},
 	}

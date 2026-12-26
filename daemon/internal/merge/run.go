@@ -548,11 +548,12 @@ func (r *run) address(key tabKey) {
 		r.o.deps.Feed.SetOutputAddress(r.ws, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
 		return
 	}
-	// IN ITS BATCH'S BUBBLE only a repair's turn draws, the mediator's own: a turn
-	// draws in its own workspace's feeds alone, so a configured prompt's, which runs
-	// in the merge's workspace, draws on that one's main feed.
+	// IN ITS BATCH'S BUBBLE only a test repair's turn draws, the mediator's own: a
+	// turn draws in its own workspace's feeds alone, so a conflict resolution's or a
+	// configured prompt's, which runs in the merge's workspace, draws on that one's
+	// main feed.
 	r.o.deps.Feed.SetOutputAddress(r.ws, nil)
-	if key.id != rowConflictResolution && key.id != rowTestsRunFixing {
+	if key.id != rowTestsRunFixing {
 		return
 	}
 	r.mu.Lock()

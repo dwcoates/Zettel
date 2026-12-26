@@ -123,10 +123,17 @@ Either kind (a landing child's placement and version go on its own
 
 ## 3. Answer the merge's prompts (later turns)
 
-- a. A conflict-resolution prompt: resolve the conflicted files in the worktree
-  the prompt names, so the result builds, and `git add` them. CRITICAL: NEVER
-  run `git rebase --continue`, `--abort` or `--skip`; the queue continues the
-  rebase itself.
+- a. A conflict-resolution prompt: finish the WHOLE rebase in this one turn, in
+  the worktree the prompt names. Resolve the conflicted files so the result
+  builds, `git add` them, continue with the exact command the prompt gives, and
+  do the same at every later stop until git says the rebase is done.
+  - CRITICAL: NEVER end the turn with the rebase unfinished, and NEVER run
+    `git rebase --abort`.
+  - The queue then checks the rebase. When it is not finished, or a commit is
+    missing, it prompts again saying exactly what is left; after three attempts
+    in all the merge fails.
+  - A commit the rebase drops on purpose is declared from that turn:
+    `merge-queue dropped-commit -commit SHA -reason TEXT`.
 - b. A test-failure prompt: remediate as a TARGETED loop over exactly the
   failing cases it hands over: run them with the commands it gives, fix, rerun,
   until every one passes; then commit the fix with its tests and end the turn.
@@ -143,9 +150,6 @@ Either kind (a landing child's placement and version go on its own
   declare it from the resolving turn: `merge-queue already-landed -reason TEXT`.
   The merge then ends as already on the target with nothing to land, instead of
   failing as work lost. A rebase that drops every commit undeclared still fails.
-- When a conflict's resolution drops ONE commit of the branch on purpose, declare
-  it from the resolving turn, naming the commit as the prompt lists it:
-  `merge-queue dropped-commit -commit SHA -reason TEXT`.
 - c. The line "Your child `X` deployed; this is its one update to you.": report
   it in one line, then go to step 3e for a round of an instrumentation loop;
   otherwise STOP. A merge that left without landing stays off the queue with
@@ -211,9 +215,9 @@ Either kind (a landing child's placement and version go on its own
     together and in what order. Zettel chooses none itself. They run as
     ordinary merges, each rebased onto the one before it with a merge commit
     and version of its own, are tested once, landed at once and deployed once.
-  - Each batch has a workspace of its own, its MEDIATOR, which repairs its
-    conflicts and failing tests; the merges' own workspaces do not. A workspace
-    may be asked about its change. A batch whose tests failed steps aside while
+  - Each merge's own workspace rebases it and resolves its conflicts, one merge
+    at a time. Each batch has a workspace of its own, its MEDIATOR, which repairs
+    its failing tests. A batch whose tests failed steps aside while
     its mediator fixes it, another runs meanwhile, and the fixed one goes next.
   - The mediator closes by itself once its batch's deploy is approved. The
     sidebar draws the batch as the mediator's row with its merges beneath it.

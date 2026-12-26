@@ -12,7 +12,9 @@ Work in {{worktree_dir}}, at every stop until git says the rebase is done:
 
    `{{continue_command}}`
 
-3. If it stops on another commit, go back to step 1.
+3. If it stops on another commit, go back to step 1. A file git says it "Resolved ... using previous resolution" is already edited: check it and `git add` it.
+
+Check a resolution narrowly: build what it changed, and run only the tests of the files it touched. The queue tests the whole branch once it is in. Keep what both sides mean to do, never weaken a test, and when the other side's change is unclear, read its commits.
 
 Do NOT run `git rebase --abort`, do not check out another branch, and do not end your turn while the rebase stands. When it ends, the queue checks the branch: it must stand on {{target_branch}}'s tip, with nothing uncommitted and no commit missing. Whatever is left comes back to you, and after three attempts in all the merge fails.
 

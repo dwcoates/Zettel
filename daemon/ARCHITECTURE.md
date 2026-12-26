@@ -519,7 +519,7 @@ pre-deploy hooks → the LOCAL MERGE, when the config has one → the deploy hoo
 script (`internal/scriptrunner`, from the main checkout root) or a prompt to
 the deploying workspace's own session, and a failed one fails the deploy. The
 local merge is ATTEMPTS, where one attempt is: the branch rebased onto the target's
-tip in its own worktree → conflicts (the merging workspace's session resolves each)
+tip in its own worktree → conflicts (the merging workspace's session finishes the whole rebase in one turn)
 → tests (the branch's own `bin/test-all.sh --suites <selected>`, with the handover
 check beside them, `handovergate.go` and `handoverwork.go`,
 the suites the tested tree selects from the branch's changed paths

@@ -47,13 +47,28 @@ func (f *fakeFeed) tabLabelsOf(ws ids.WorkspaceID) []string {
 	return out
 }
 
-// repairing holds the queue of a batch of alpha and beta in the mediator's turn that
-// resolves beta's conflict with alpha. RELEASE ends the turn, and answers how beta's
-// pass ended.
+// repairing holds the queue of a batch of alpha and beta in the turn, of beta's own
+// workspace, that resolves beta's conflict with alpha. RELEASE ends the turn, and
+// answers how beta's pass ended.
 func repairing(t *testing.T) (b *batched, release func() error) {
 	t.Helper()
 	b = batching(t, "alpha", "beta")
 	b.git.conflict("beta1", "alpha1", "x.go")
+	return b, heldInRepair(t, b)
+}
+
+// fixing is repairing for the mediator's turn that fixes the batch's failing tests.
+func fixing(t *testing.T) (b *batched, release func() error) {
+	t.Helper()
+	b = batching(t, "alpha", "beta")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+	return b, heldInRepair(t, b)
+}
+
+// heldInRepair runs B's batch of alpha and beta into its first repair's turn.
+func heldInRepair(t *testing.T, b *batched) (release func() error) {
+	t.Helper()
 	b.chooses(t, "alpha beta")
 	b.round()
 	b.promote(t)
@@ -62,8 +77,8 @@ func repairing(t *testing.T) (b *batched, release func() error) {
 	b.h.awaitGate, b.h.awaitStarted = gate, started
 	b.h.mu.Unlock()
 	done := admitAsync(b.h, context.Background())
-	receiveWithin(t, started, "the mediator's turn resolving beta's conflict")
-	return b, func() error {
+	receiveWithin(t, started, "the turn repairing beta")
+	return func() error {
 		close(gate)
 		return receiveWithin(t, done, "beta ending its pass")
 	}
@@ -185,7 +200,7 @@ func (o *orchestrator) redrawNow(t *testing.T, repo wsm.RepoKey) {
 
 func TestARepairsTurnDrawsInTheBatchsBubble(t *testing.T) {
 	// Arrange and act
-	b, release := repairing(t)
+	b, release := fixing(t)
 	b.h.feed.mu.Lock()
 	during := b.h.feed.addressed[mediatorOne]
 	b.h.feed.mu.Unlock()
@@ -195,8 +210,8 @@ func TestARepairsTurnDrawsInTheBatchsBubble(t *testing.T) {
 	b.settle(t)
 
 	// Assert
-	if during == nil || during.Feed.Merge == nil || *during.Feed.Merge != batchLedger(mediatorOne) || during.Parent.Row.ID != rowConflictResolution {
-		t.Fatalf("the mediator's output was addressed to %+v, want its conflict's tab in the batch's bubble", during)
+	if during == nil || during.Feed.Merge == nil || *during.Feed.Merge != batchLedger(mediatorOne) || during.Parent.Row.ID != rowTestsRunFixing {
+		t.Fatalf("the mediator's output was addressed to %+v, want its fixing tab in the batch's bubble", during)
 	}
 	b.h.feed.mu.Lock()
 	defer b.h.feed.mu.Unlock()
@@ -207,7 +222,7 @@ func TestARepairsTurnDrawsInTheBatchsBubble(t *testing.T) {
 
 func TestAnInterruptOfABatchsTabStopsItsMediator(t *testing.T) {
 	// Arrange
-	b, release := repairing(t)
+	b, release := fixing(t)
 	b.h.interruptRunning = true
 	b.h.feed.mu.Lock()
 	tab := *b.h.feed.addressed[mediatorOne].Parent
@@ -225,6 +240,35 @@ func TestAnInterruptOfABatchsTabStopsItsMediator(t *testing.T) {
 		t.Errorf("interrupted %v, want the mediator", b.h.interrupted)
 	}
 	b.h.mu.Unlock()
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnInterruptOfAConflictInABatchStopsTheMergesOwnWorkspace(t *testing.T) {
+	// Arrange
+	b, release := repairing(t)
+	b.h.interruptRunning = true
+	lease, _ := b.h.o.leaseOf("ws-beta")
+	tab := b.h.o.tabHome("ws-beta", lease, resolutionKey(1, 0))
+
+	// Act
+	running, err := b.h.o.InterruptTab(context.Background(), mediatorOne, tab)
+
+	// Assert
+	if err != nil || !running || tab.WS != mediatorOne {
+		t.Errorf("InterruptTab of %+v = %v, %v; want the turn the batch's bubble draws stopped", tab, running, err)
+	}
+	b.h.mu.Lock()
+	if !slices.Equal(b.h.interrupted, []ids.WorkspaceID{"ws-beta"}) {
+		t.Errorf("interrupted %v, want beta", b.h.interrupted)
+	}
+	b.h.mu.Unlock()
+	b.h.feed.mu.Lock()
+	if addressed := b.h.feed.addressed[mediatorOne]; addressed != nil {
+		t.Errorf("the mediator's output is addressed to %+v, want none while beta resolves", addressed)
+	}
+	b.h.feed.mu.Unlock()
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}

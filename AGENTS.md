@@ -2086,18 +2086,27 @@ like an improvement still needs that conversation. Code:
     it, and makes every build read both layouts.
 - **After remediation, the selected suites run again**, selected afresh from
   the branch's whole diff, fixing commits included.
-- **Four fixing attempts, five consecutive conflict failures, and
-  interruptions never count.**
+- **A rebase that conflicts is finished whole, in one turn** (owner ruling,
+  2026-12-25; `daemon/internal/merge/rebasehandover.go`). At the first
+  conflict the daemon hands the rebase over to the merge's own workspace, in a
+  batch too: that turn resolves every stop and continues to the end. The daemon
+  only draws how far it is, from the state git keeps, and starts no git in that
+  worktree meanwhile.
+  - Git says whether it is finished, never the turn: on the tip, nothing
+    uncommitted, and no commit missing that was not declared
+    (`merge-queue dropped-commit`, `wsm.ResolvedRebase.Dropped`). Otherwise the
+    session is told exactly what is left.
+- **Four fixing attempts, three attempts at a rebase, and interruptions never
+  count.**
   - The tests cycle gives a failing gate up to four fixing attempts, and
     fails the merge when the gate fails a fifth time in a row
     (`MaxFixAttempts`; owner ruling 2026-11-09, up from one, so a merge gets
     room to get green while one that cannot still leaves the queue and the
     next one can work).
-  - The conflict cycle fails the merge when five resolution attempts in a row
-    leave one commit's conflict unresolved (`MaxConflictAttempts`); one
-    failure is a resolution turn that failed or left files conflicted.
-  - A passing gate, a resolution that resolves, and a conflict on another
-    commit each start their cycle's count over.
+  - The conflict cycle fails the merge when three turns in all leave one rebase
+    unfinished (`MaxConflictAttempts`). A rebase still standing is left as it
+    is, and one that ended wrong has its branch put back.
+  - A passing gate and a finished rebase each start their cycle's count over.
   - A step cut by the daemon's own exit, a crash, a restart, a transfer or a
     speculative base move resumes or reruns without spending an attempt, and
     the conflict count is kept in the progress record across restarts.
@@ -2125,12 +2134,14 @@ bubble a batch's merges share),
   in its own worktree onto the merge before it and gets its own merge commit,
   version and landing. Only the last tests, on everything the batch holds, and
   one fast-forward lands them all. Never build a second path for batches.
-- **THE LEAD CHOOSES, THE BATCH'S MEDIATOR REPAIRS, THE DAEMON DOES THE MECHANICAL
-  WORK** (owner ruling, 2026-12-25). The lead chooses the batches, adds to them and
+- **THE LEAD CHOOSES, EACH MERGE'S WORKSPACE RESOLVES ITS CONFLICTS, THE BATCH'S
+  MEDIATOR FIXES ITS TESTS, THE DAEMON DOES THE MECHANICAL WORK** (owner rulings,
+  2026-12-25). The lead chooses the batches, adds to them and
   checks the deploys. Each batch gets a workspace of its own, its MEDIATOR, made
-  by the daemon with the lead's choice and named by the lead. A conflict and a
-  failing suite go to it, by the ordinary repairs, in the worktree of the merge
-  that met them; never to the merges' own workspaces.
+  by the daemon with the lead's choice and named by the lead. A failing suite goes
+  to it, by the ordinary repair, in the worktree of the merge that met it. A
+  conflict goes to the workspace of the merge that met it, which knows best what
+  its change means to do; the merges are rebased one at a time.
   - It closes by itself once its batch's deploy is approved, or its batch ended.
   - A batch made of what ran when batching was turned on has none, and the lead
     repairs it.
@@ -2166,8 +2177,9 @@ bubble a batch's merges share),
 - **A BATCH HAS ONE MERGE BUBBLE**, its mediator's (owner ruling, 2026-12-25): each
   of its merges opens that one in place of its own
   (`frontend.v1.FeedMergeHead.shared_bubble`), so all read the same. Every tab a
-  merge's run draws and every repair's turn go there; a merge's own bubble keeps
-  its queue tab and how it ended. Code: `batchbubble.go`; the page's side is
+  merge's run draws and the mediator's turns go there; a conflict resolution's turn
+  draws in its own workspace's feed. A merge's own bubble keeps its queue tab and
+  how it ended. Code: `batchbubble.go`; the page's side is
   `sharedFeed` in `webapp/src/feed/bubble.ts`.
 - **DRAWING A WORKSPACE IN A BATCH NEVER CHANGES ITS PARENT.** Where it is drawn is
   read from the queue, so one that leaves the queue is back with its family at

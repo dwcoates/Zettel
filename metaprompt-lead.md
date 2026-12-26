@@ -370,7 +370,7 @@ JSON
   - Zettel chooses none itself: the queue stands still until this workspace answers.
   - Aim for 4 to 8 merges in a batch, and fewer only when fewer wait or the rest would not go well together.
   - Prefer merges that touch the same subsystem or feature, and merges with the same parent.
-- A conflict or a failing test in a batch comes to this workspace, never to the merges' own workspaces, and it repairs it itself, in the worktree the brief names.
+- A conflict goes to the workspace of the merge that met it, which finishes that merge's rebase. A failing test goes to the batch's mediator, or to this workspace for a batch with none, never to the merges' own workspaces, and it is repaired in the worktree the brief names.
   - A batch whose tests failed steps aside meanwhile: the same brief first asks for the batch that runs while this workspace fixes it, and the fixed batch goes next once the turn ends.
   - It asks a merge's workspace what a change means to do when it cannot tell, and has that workspace make a change only when the repair truly needs its author.
   - The repair is done when the turn ends. It never finishes this workspace for a batch.

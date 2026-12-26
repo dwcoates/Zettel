@@ -160,7 +160,7 @@ func batchWords(b merge.BatchStatus) string {
 	}
 	step := map[merge.BatchStage]string{
 		merge.BatchTesting:            "testing",
-		merge.BatchResolvingConflicts: mediator + " resolves a conflict of " + b.Resolving,
+		merge.BatchResolvingConflicts: b.Resolving + " resolves its conflicts",
 		merge.BatchFixingTests:        mediator + " fixes its tests",
 		merge.BatchLanded:             "landed, its deploy is checked",
 		merge.BatchWaiting:            "waiting for the head of the queue",

@@ -394,6 +394,7 @@ func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, firs
 		r.o.log(ctx, r.ws).Info(op, "the rebase met uncommitted changes in the worktree; the workspace is prompted to commit them and the merge keeps its place", fields)
 		clean, err := r.promptUntilCommitted(ctx, commitAsk{
 			op:        op,
+			why:       AsideForConflicts,
 			brief:     BriefRebaseCommit,
 			reading:   "before its rebase starts again",
 			origin:    conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR,
@@ -1421,6 +1422,7 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 func (r *run) requireCommitted(ctx context.Context, round tabRound, n, attempt int, targetBranch string) (*outcome, error) {
 	clean, err := r.promptUntilCommitted(ctx, commitAsk{
 		op:        "daemon.merge.fixes",
+		why:       AsideForTests,
 		brief:     BriefFixCommit,
 		reading:   "after the fixing turn",
 		origin:    fixOrigin,
@@ -1453,6 +1455,9 @@ func (r *run) commitBriefVars(targetBranch string) map[string]string {
 // the record's own fields, when its clean check reads (for its error), and
 // the messages it is prompted and committed with.
 type commitAsk struct {
+	// why is the repair the changes were left by, which says whose they are to
+	// commit (fixer).
+	why                 AsideReason
 	op, brief, reading  string
 	vars                map[string]string
 	origin              conversationv1.PromptOrigin
@@ -1501,7 +1506,7 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 		if err != nil {
 			return false, fmt.Errorf("merge: composing the commit brief: %w", err)
 		}
-		fixer, err := r.fixer(ctx)
+		fixer, err := r.fixer(ctx, ask.why)
 		if err != nil {
 			return false, err
 		}
