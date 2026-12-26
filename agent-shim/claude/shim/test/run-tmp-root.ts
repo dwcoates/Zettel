@@ -32,8 +32,17 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+/**
+ * Names another directory to make the run's root in. The redundancy
+ * measurement sets it (testrun/internal/redundancy/vitestmeasure/command.go):
+ * a run it injects faults into may write only beneath a directory made for it.
+ */
+export const RUN_TMP_PARENT_ENV = "ZETTEL_VITEST_TMP_PARENT";
+
 /** Where the run's root is made. Short on purpose: see the header. */
-export const RUN_TMP_PARENT = "/tmp";
+export function runTmpParent(env: NodeJS.ProcessEnv): string {
+  return env[RUN_TMP_PARENT_ENV] ?? "/tmp";
+}
 
 /** Set to the root while a run holds it, so a test can check it is inside one. */
 export const RUN_TMP_ROOT_ENV = "ZETTEL_VITEST_TMP_ROOT";
@@ -60,7 +69,7 @@ export function makeRunTmpRoot(parent: string): () => void {
 
 /** The `globalSetup` entry. Vitest hands it a context argument, so it takes none of its own. */
 export default function setup(): () => void {
-  return makeRunTmpRoot(RUN_TMP_PARENT);
+  return makeRunTmpRoot(runTmpParent(process.env));
 }
 
 function restore(name: string, value: string | undefined): void {

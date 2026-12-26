@@ -122,6 +122,37 @@ func TestMeasureKeepsWhatNothingCanBeSaidOf(t *testing.T) {
 	}
 }
 
+// together is an adapter that saw what fault 2 changes only where both run.
+type together struct{ *laid }
+
+func (together) Together(tests []*Candidate) {
+	for _, c := range tests {
+		c.Changed.Add(1)
+		c.Reached.Add(1)
+	}
+}
+
+// WHAT TESTS CHANGE ONLY TOGETHER is each one's to answer for, a later
+// measurement of the same inputs included.
+func TestMeasureCountsWhatTestsChangeOnlyTogether(t *testing.T) {
+	// Arrange
+	m := ready(t, redundancy.Fault{Pkg: "p"}, redundancy.Fault{Pkg: "p"})
+	a := together{&laid{binary: &binary{}, tests: []*Candidate{{Name: "TestA"}, {Name: "TestB"}},
+		traces: map[string][]Traced{"": {showed(2)}, "TestA": {showed(2, 1)}, "TestB": {showed(2, 1)}}}}
+	p := &Pack{Name: "p"}
+
+	// Act
+	_, err := m.Measure(context.Background(), p, a)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(a.runs, func(r string) bool { return strings.HasPrefix(r, "2 ") || strings.Contains(r, ",2 ") }) {
+		t.Errorf("fault 2 was asked of no test: %q", a.runs)
+	}
+}
+
 // A MEASUREMENT IS WHOLE: its verdict stands on disk, the packages after it
 // are told what it catches, and a second one of the same inputs runs nothing.
 func TestMeasureWritesAndReads(t *testing.T) {

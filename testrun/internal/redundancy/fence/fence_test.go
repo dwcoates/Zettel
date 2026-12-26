@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/unitproc"
 )
 
 // bound is three times the slowest shell here, measured at 1.1s under a load
@@ -252,10 +253,10 @@ func TestAFencedProcessSeesOnlyItsOwnEnvironment(t *testing.T) {
 	f := up(t)
 
 	// Act
-	out, code := sh(t, f, `echo "[$ZETTEL_HOME][$OWN]"; test "$HOME" != "`+os.Getenv("HOME")+`"`)
+	out, code := sh(t, f, `echo "[$ZETTEL_HOME][$OWN][$BASH_COMPAT]"; test "$HOME" != "`+os.Getenv("HOME")+`"`)
 
 	// Assert
-	if code != 0 || out != "[][mine]" {
+	if code != 0 || out != "[][mine]["+unitproc.BashCompatLevel+"]" {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 }

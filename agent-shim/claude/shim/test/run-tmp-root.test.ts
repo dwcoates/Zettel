@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { RUN_TMP_PARENT, RUN_TMP_ROOT_ENV, makeRunTmpRoot } from "./run-tmp-root.js";
+import { RUN_TMP_PARENT_ENV, RUN_TMP_ROOT_ENV, makeRunTmpRoot, runTmpParent } from "./run-tmp-root.js";
 
 describe("the run's temp root, as this run sees it", () => {
   it("answers os.tmpdir() with the root the run's globalSetup made", () => {
@@ -13,8 +13,18 @@ describe("the run's temp root, as this run sees it", () => {
     // Assert
     expect({ tmpdir: tmpdir(), parent: root === undefined ? undefined : dirname(root) }).toEqual({
       tmpdir: root,
-      parent: RUN_TMP_PARENT,
+      parent: runTmpParent(process.env),
     });
+  });
+});
+
+describe("runTmpParent", () => {
+  it("is /tmp, short enough for a socket beneath it", () => {
+    expect(runTmpParent({})).toBe("/tmp");
+  });
+
+  it("is the directory the environment names", () => {
+    expect(runTmpParent({ [RUN_TMP_PARENT_ENV]: "/tmp/z1" })).toBe("/tmp/z1");
   });
 });
 

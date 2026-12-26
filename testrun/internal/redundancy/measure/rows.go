@@ -354,7 +354,7 @@ func (c *choice) dropFallen(ctx context.Context, all []*table) error {
 			c.mayFail(f.ID, tests)
 			return nil
 		}
-		e, err := c.m.inOne(ctx, c.p, f.ID, tests, 0)
+		e, err := c.m.inOne(ctx, c.second, f.ID, tests, 0)
 		if err != nil {
 			return err
 		}
@@ -443,7 +443,7 @@ func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[i
 			}
 			// They caught it and that is no proof, so something else fells them.
 			// The whole tests may know it too.
-			whole, _, err := c.jointly(ctx, c.p, f, f.Proof.Together, 2)
+			whole, _, err := c.jointly(ctx, c.second, f, f.Proof.Together, 2)
 			doubt[n] = whole == nil
 			return err
 		}); err != nil {

@@ -147,7 +147,7 @@ Example, run from the repository root:
 
 ```bash
 ~/.claude/skills/zettel-workspaces/zettel test redundancy go -module daemon -pkg ./internal/sessionwatcher -out /tmp/redundancy-sessionwatcher
-~/.claude/skills/zettel-workspaces/zettel test redundancy vitest -package agent-shim/claude/shim -mutate 'src/**/*.ts,!src/fake/**' -out /tmp/redundancy-shim
+~/.claude/skills/zettel-workspaces/zettel test redundancy vitest -package webapp -tests test/sidebar/row.test.ts -mutate 'src/**/*.ts,src/**/*.tsx' -out /tmp/redundancy-row
 ```
 
 ### Profiling a run: `-profile`

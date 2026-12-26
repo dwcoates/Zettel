@@ -31,11 +31,11 @@ func vitestArgv(args ...string) []string {
 	return append([]string{"node", vitestEntry}, args...)
 }
 
-// vitestFilesUnder lists a package's test files under CONFIG ("" is its
+// VitestFilesUnder lists a package's test files under CONFIG ("" is its
 // default config), as paths relative to the package, after making its npm
 // deps satisfy the lockfile through the one sanctioned path
 // (bin/ensure-deps.sh).
-func vitestFilesUnder(module, dir, config string) ([]string, error) {
+func VitestFilesUnder(module, dir, config string) ([]string, error) {
 	if err := ensureNpmDeps(module, dir); err != nil {
 		return nil, err
 	}
@@ -86,7 +86,7 @@ const KnipSlots = 2
 // adds chunk blobs and their merged report only when explicitly requested.
 func vitestUnits(l Layout, s roster.Suite) (Units, error) {
 	dir := l.resolve(s.Path)
-	files, err := vitestFilesUnder(l.Repo, dir, s.VitestConfig)
+	files, err := VitestFilesUnder(l.Repo, dir, s.VitestConfig)
 	if err != nil {
 		return Units{}, err
 	}
@@ -104,7 +104,7 @@ func vitestUnits(l Layout, s roster.Suite) (Units, error) {
 	if err != nil || s.IntegrationConfig == "" {
 		return u, err
 	}
-	ifiles, err := vitestFilesUnder(l.Repo, dir, s.IntegrationConfig)
+	ifiles, err := VitestFilesUnder(l.Repo, dir, s.IntegrationConfig)
 	if err != nil {
 		return Units{}, err
 	}
@@ -329,7 +329,7 @@ func vitestChecks(l Layout, s roster.Suite, dir string) []run.Spec {
 	}
 	// The typecheck is incremental, seeded from the host's newest passing
 	// typecheck of the package (internal/typecheck). Its npm hook would ensure
-	// the deps again, which listing the package's files did (vitestFilesUnder):
+	// the deps again, which listing the package's files did (VitestFilesUnder):
 	// npm runs no hook with --ignore-scripts.
 	typecheck := spec(s.Name+":typecheck", s.Name, dir, []string{l.Self, "typecheck", "-name", s.Name, "--", "npm", "run", "--ignore-scripts", "typecheck"})
 	// The native compiler checks in parallel on as many cores as GOMAXPROCS

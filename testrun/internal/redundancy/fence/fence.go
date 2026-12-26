@@ -51,6 +51,7 @@ import (
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/unitproc"
 	"zettel/testrun/reap"
 )
 
@@ -285,7 +286,7 @@ func (f *Fence) Refresh(ctx context.Context) error {
 
 // Close ends whatever the fenced processes left running and removes their
 // roots.
-func (f *Fence) Close() error { return errors.Join(f.reap(f.base), remove(f.base)) }
+func (f *Fence) Close() error { return errors.Join(f.reap(f.base), Remove(f.base)) }
 
 // reap ends every process whose command line or environment names dir. Each
 // is given both, so what escapes is only one that left its group, started
@@ -311,15 +312,15 @@ func (f *Fence) Wrap(c proc.Cmd, writable ...string) (fenced proc.Cmd, done func
 	}
 	profile, err := f.profile(append([]string{root}, writable...))
 	if err != nil {
-		return c, nil, errors.Join(err, remove(root))
+		return c, nil, errors.Join(err, Remove(root))
 	}
 	args := append([]string{"-p", profile, envProgram, "-i"}, f.env(os.Getenv, root, c.Env)...)
 	c.Path, c.Args, c.Env = sandboxExec, append(append(args, c.Path), c.Args...), nil
 	return c, func(ran proc.Result) error {
-		if !ran.TimedOut && !ran.Strays && (ran.Exit == 0 || ran.Exit == testsFailed) && remove(root) == nil {
+		if !ran.TimedOut && !ran.Strays && (ran.Exit == 0 || ran.Exit == testsFailed) && Remove(root) == nil {
 			return nil
 		}
-		return errors.Join(f.reap(root), remove(root))
+		return errors.Join(f.reap(root), Remove(root))
 	}, nil
 }
 
@@ -340,7 +341,8 @@ func (f *Fence) Exec(inner proc.Exec, writable ...string) proc.Exec {
 }
 
 // env is a fenced process's whole environment: who the user is, the Go
-// toolchain kept offline, the process's own places, then the command's own.
+// toolchain kept offline, how a bash writes a here-document (unitproc's rule
+// for every unit), the process's own places, then the command's own.
 func (f *Fence) env(getenv func(string) string, root string, own []string) []string {
 	var env []string
 	for _, name := range []string{"PATH", "USER", "LOGNAME", "SHELL"} {
@@ -352,6 +354,7 @@ func (f *Fence) env(getenv func(string) string, root string, own []string) []str
 	}
 	env = append(env,
 		"GOMODCACHE="+modules, "GOPROXY=off", "GOENV=off", "GOTOOLCHAIN=local",
+		unitproc.BashCompat,
 		"GOCACHE="+filepath.Join(root, "gocache"),
 		"HOME="+filepath.Join(root, "home"),
 		"TMPDIR="+filepath.Join(root, "tmp"),
@@ -420,9 +423,9 @@ func listening(netstat string) []int {
 	return out
 }
 
-// remove is os.RemoveAll of a tree a faulted process may have left without
+// Remove is os.RemoveAll of a tree a faulted process may have left without
 // write permission on its directories.
-func remove(root string) error {
+func Remove(root string) error {
 	if err := os.RemoveAll(root); err == nil {
 		return nil
 	}

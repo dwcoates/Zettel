@@ -291,3 +291,22 @@ updated for a while.
   (`daemon/internal/resolve/sidebar/page.go`). Nothing is built.
 - Goes ahead without it: the metric now counts these sessions as
   `held_by_allocation`, where it used to call them keep-alives.
+## May shim tests go on the new measurement, though the shim's coverage baseline is unfinished?
+
+You ruled on 2026-10-15 that no removal may count on a coverage baseline that does
+not hold every tier, and the shim's still does not. The old tool refused such a
+removal by itself. The new one has no coverage step: it keeps every injected fault
+caught and every place a fault can sit reached, which is stricter in what it
+proves but says nothing of a statement that holds no fault.
+
+- Raised by: Script suites, `shim-suite`, 2026-12-24
+- Options:
+  1. Recommended: yes, with a coverage run of the shim before and after each
+     removal, and no statement lost. The old report command and its budget code
+     then go, since nothing writes what they read.
+  2. No removal from the shim until its baseline holds every tier.
+- Waits on the answer: removing shim tests as redundant, and deleting the old report
+  code.
+- Goes ahead without it: moving tests to a cheaper tier. Nothing presses: a
+  measurement costs more CPU than its removals save the gates in a month
+  (`SCRIPT-SUITES.md`, "Measuring vitest's redundant cases").

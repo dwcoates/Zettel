@@ -231,14 +231,14 @@ func TestTestRedundancyBuildsTheRequest(t *testing.T) {
 			want: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Go{Go: &testrunv1.RedundancyGo{
 				Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/o"},
 				Subject:     &testrunv1.RedundancyGo_RosterSuites{RosterSuites: &testrunv1.RedundancyGoRosterSuites{Names: []string{"daemon"}}}}}}},
-		{name: "a vitest measurement", args: []string{"vitest", "-out", "/o", "-package", "../webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-runs", "2",
-			"-universe", "strict", "-max-coverage-drop", "0.5", "-baseline", "b.json", "-overhead", "250us"},
+		{name: "a vitest measurement", args: []string{"vitest", "-out", "/o", "-package", "../webapp", "-mutate", "src/**/*.ts,!src/fake/**", "-config", "vitest.config.ts,vitest.integration.config.ts", "-tests", "test/a.test.ts,test/b/**", "-runs", "2", "-jobs", "3"},
 			want: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: &testrunv1.RedundancyVitest{
-				Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/o", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_STRICT,
-					MaxCoverageDrop: proto.Float64(0.5), Baseline: "src/b.json", OverheadUs: proto.Int64(250)}, PackageDir: "webapp", Mutate: []string{"src/**/*.ts", "!src/fake/**"}, Runs: proto.Int32(2)}}}},
-		{name: "a report", args: []string{"report", "-in", "/o/measurement.json", "-universe", "kills-only"},
+				Measurement: &testrunv1.RedundancyMeasurement{OutDir: "/o"}, PackageDir: "webapp", Configs: []string{"vitest.config.ts", "vitest.integration.config.ts"}, TestFiles: []string{"test/a.test.ts", "test/b/**"},
+				Mutate: []string{"src/**/*.ts", "!src/fake/**"}, Runs: proto.Int32(2), Jobs: proto.Int32(3)}}}},
+		{name: "a report", args: []string{"report", "-in", "/o/measurement.json", "-universe", "kills-only", "-max-coverage-drop", "0.5", "-baseline", "b.json", "-overhead", "250us"},
 			want: &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Report{Report: &testrunv1.RedundancyReport{
-				MeasurementFile: "/o/measurement.json", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_KILLS_ONLY}}}},
+				MeasurementFile: "/o/measurement.json", Universe: testrunv1.RedundancyUniverse_REDUNDANCY_UNIVERSE_KILLS_ONLY,
+				MaxCoverageDrop: proto.Float64(0.5), Baseline: "src/b.json", OverheadUs: proto.Int64(250)}}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -256,45 +256,28 @@ func TestTestRedundancyBuildsTheRequest(t *testing.T) {
 	}
 }
 
-func TestTestRedundancyReadsItsFiles(t *testing.T) {
+func TestTestRedundancyReadsItsSuites(t *testing.T) {
 	// Arrange
-	dir := t.TempDir()
-	deleteSet := filepath.Join(dir, "delete.txt")
-	suites := filepath.Join(dir, "suites.json")
-	if err := os.WriteFile(deleteSet, []byte("# kept out\nTestA\n\nTestB/x\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	suites := filepath.Join(t.TempDir(), "suites.json")
 	if err := os.WriteFile(suites, []byte(`[{"Package":"./internal/x","Tags":"integration","Tests":["a_test.go"],"Programs":["git"]}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ends := func() *redundancyDaemon {
-		return &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{endedWith(0)}}
-	}
-	goDaemon, vitestDaemon := ends(), ends()
+	daemon := &redundancyDaemon{frames: []*zettelv1.RunRedundancyResponse{endedWith(0)}}
 
 	// Act
-	code, _, errOut := runRedundancyCLI(t, goDaemon, "go", "-out", "/o", "-suites", suites)
-	vitestCode, _, vitestErr := runRedundancyCLI(t, vitestDaemon, "vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-delete", deleteSet)
+	code, _, errOut := runRedundancyCLI(t, daemon, "go", "-out", "/o", "-suites", suites)
 
 	// Assert
-	g := goDaemon.got.GetRedundancy().GetGo()
+	g := daemon.got.GetRedundancy().GetGo()
 	want := &testrunv1.RedundancyGoSuite{Package: "./internal/x", Tags: "integration", TestFiles: []string{"a_test.go"}, Programs: []string{"git"}}
 	if code != exitSuccess || len(g.GetSuites().GetSuites()) != 1 || !proto.Equal(g.GetSuites().GetSuites()[0], want) {
 		t.Fatalf("exit %d, stderr %q, request %v", code, errOut, g)
-	}
-	v := vitestDaemon.got.GetRedundancy().GetVitest()
-	if vitestCode != exitSuccess || strings.Join(v.GetMeasurement().GetDeleteCases(), ",") != "TestA,TestB/x" {
-		t.Fatalf("exit %d, stderr %q, request %v", vitestCode, vitestErr, v)
 	}
 }
 
 func TestTestRedundancyRefuses(t *testing.T) {
 	unknownField := filepath.Join(t.TempDir(), "suites.json")
 	if err := os.WriteFile(unknownField, []byte(`[{"Package":"./x","Prebuild":true}]`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	empty := filepath.Join(t.TempDir(), "empty.txt")
-	if err := os.WriteFile(empty, []byte("# nothing\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cases := []struct {
@@ -308,11 +291,12 @@ func TestTestRedundancyRefuses(t *testing.T) {
 		{name: "no -out", args: []string{"go", "-pkg", "."}, want: "-out is required"},
 		{name: "two subjects", args: []string{"go", "-out", "/o", "-pkg", ".", "-roster-suite", "daemon"}, want: "name exactly one of -pkg, -roster-suite and -suites"},
 		{name: "no subject", args: []string{"go", "-out", "/o"}, want: "name exactly one of -pkg, -roster-suite and -suites"},
-		{name: "an unknown universe", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-universe", "wide"}, want: `unknown -universe "wide"`},
+		{name: "an unknown universe", args: []string{"report", "-in", "/o/measurement.json", "-universe", "wide"}, want: `unknown -universe "wide"`},
 		{name: "a module outside the worktree", args: []string{"go", "-out", "/o", "-pkg", ".", "-module", "/elsewhere"}, want: "outside the workspace's worktree"},
-		{name: "a deletion set naming no case", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-delete", empty}, want: "names no case"},
-		{name: "an unreadable deletion set", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-delete", "/no/such/file"}, want: "read -delete"},
+		{name: "a deletion set, which a measurement chooses itself", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-delete", "/f"}, want: "flag provided but not defined: -delete"},
 		{name: "a vitest measurement mutating nothing", args: []string{"vitest", "-out", "/o", "-package", "."}, want: "-mutate is required"},
+		{name: "a vitest measurement of no config", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-config", ","}, want: "-config names none"},
+		{name: "a vitest measurement of no test file", args: []string{"vitest", "-out", "/o", "-package", ".", "-mutate", "x", "-tests", ","}, want: "-tests names none"},
 		{name: "a vitest measurement of no package", args: []string{"vitest", "-out", "/o", "-mutate", "x"}, want: "-package is required"},
 		{name: "a report of nothing", args: []string{"report"}, want: "-in is required"},
 		{name: "a suite list with a field the request cannot carry", args: []string{"go", "-out", "/o", "-suites", unknownField}, want: `unknown field "Prebuild"`},

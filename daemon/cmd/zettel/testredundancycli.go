@@ -26,7 +26,7 @@ import (
 // tests are redundant"). A flag left off is left unset in the request, so the
 // tool's own default holds. Paths are relative to the working directory (or
 // absolute); -out and -in are made absolute, every other path relative to the
-// worktree. -delete and -suites name files here, read into the request.
+// worktree. -suites names a file here, read into the request.
 
 // redundancyFlags are one adapter's flags, bound to a request.
 type redundancyFlags struct {
@@ -94,9 +94,9 @@ func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func
 	out := fs.String("out", "", "directory the measurement and report are written to (required)")
 	pins := fs.String("pin", "", "comma-separated tests kept whatever they catch")
 	fs.BoolVar(&m.KeepScratch, "keep-scratch", false, "keep the scratch directory")
-	maxLoad := fs.Float64("max-load", 0, "the most one-minute load average a phase or mutant starts under")
+	maxLoad := fs.Float64("max-load", 0, "the most one-minute load average a faulted process starts under")
 	quietWait := fs.Duration("quiet-wait", 0, "how long to wait for the load to drop before failing")
-	procs := fs.Int("procs", 0, "GOMAXPROCS for every process the measurement runs")
+	procs := fs.Int("procs", 0, "how many cores one process of the measurement may use")
 	return func(set map[string]bool) error {
 		if *out == "" {
 			return errors.New("-out is required")
@@ -115,38 +115,6 @@ func measurementFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func
 		}
 		if set["procs"] {
 			m.Procs = proto.Int32(int32(*procs))
-		}
-		return nil
-	}
-}
-
-// minimizingFlags binds the flags of a measurement whose report is minimized
-// from its measurement.json; its finish fills m.
-func minimizingFlags(fs *flag.FlagSet, m *testrunv1.RedundancyMeasurement) func(set map[string]bool, repoPath func(string) (string, error)) error {
-	universe := fs.String("universe", "", "kills-only or strict")
-	maxDrop := fs.Float64("max-coverage-drop", 0, "the most statement-coverage points any system may lose")
-	baseline := fs.String("baseline", "", "the pinned coverage baseline")
-	deleteFile := fs.String("delete", "", "a file naming a deletion set to verify, one case per line")
-	overhead := fs.Duration("overhead", 0, "fixed weight per kept case")
-	return func(set map[string]bool, repoPath func(string) (string, error)) (err error) {
-		if m.Universe, err = redundancyUniverse(*universe); err != nil {
-			return err
-		}
-		if set["max-coverage-drop"] {
-			m.MaxCoverageDrop = proto.Float64(*maxDrop)
-		}
-		if *baseline != "" {
-			if m.Baseline, err = repoPath(*baseline); err != nil {
-				return err
-			}
-		}
-		if *deleteFile != "" {
-			if m.DeleteCases, err = caselist.ReadDeleteSet(*deleteFile); err != nil {
-				return err
-			}
-		}
-		if set["overhead"] {
-			m.OverheadUs = proto.Int64(overhead.Microseconds())
 		}
 		return nil
 	}
@@ -212,16 +180,17 @@ func goRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 
 func vitestRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 	v := &testrunv1.RedundancyVitest{Measurement: &testrunv1.RedundancyMeasurement{}}
-	common, minimizing := measurementFlags(fs, v.Measurement), minimizingFlags(fs, v.Measurement)
+	common := measurementFlags(fs, v.Measurement)
 	pkg := fs.String("package", "", "the npm package directory (required)")
-	fs.StringVar(&v.System, "system", "", "its coverage system's name in the baseline")
-	fs.StringVar(&v.Config, "config", "", "its vitest config, relative to -package")
-	mutate := fs.String("mutate", "", "comma-separated source globs Stryker mutates, relative to -package (required)")
+	configs := fs.String("config", "", "comma-separated vitest configs of it whose tests are measured together, relative to -package")
+	tests := fs.String("tests", "", "comma-separated globs of the test files measured, relative to -package; default every one of -config")
+	mutate := fs.String("mutate", "", "comma-separated globs of the sources that hold faults, relative to -package (required)")
 	runs := fs.Int("runs", 0, "traced runs per test, unioned")
+	jobs := fs.Int("jobs", 0, "how many vitest workers run at once")
 	req := &testrunv1.RedundancyRequest{Command: &testrunv1.RedundancyRequest_Vitest{Vitest: v}}
 	return redundancyFlags{fs: fs, req: req, finish: func(set map[string]bool, worktree, cwd string) error {
 		repoPath := worktreePath(worktree, cwd)
-		if err := errors.Join(common(set), minimizing(set, repoPath)); err != nil {
+		if err := common(set); err != nil {
 			return err
 		}
 		if *pkg == "" {
@@ -231,12 +200,21 @@ func vitestRedundancyFlags(fs *flag.FlagSet) redundancyFlags {
 		if err != nil {
 			return err
 		}
-		v.PackageDir = rel
+		v.PackageDir, v.Configs, v.TestFiles = rel, caselist.SplitList(*configs), caselist.SplitList(*tests)
+		if set["config"] && len(v.Configs) == 0 {
+			return errors.New("-config names none")
+		}
+		if set["tests"] && len(v.TestFiles) == 0 {
+			return errors.New("-tests names none")
+		}
 		if v.Mutate = caselist.SplitList(*mutate); len(v.Mutate) == 0 {
 			return errors.New("-mutate is required")
 		}
 		if set["runs"] {
 			v.Runs = proto.Int32(int32(*runs))
+		}
+		if set["jobs"] {
+			v.Jobs = proto.Int32(int32(*jobs))
 		}
 		return nil
 	}}

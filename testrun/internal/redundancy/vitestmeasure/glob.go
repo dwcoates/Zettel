@@ -3,36 +3,49 @@ package vitestmeasure
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// mutateMatcher answers whether a package-relative path is one Stryker
-// mutates under its -mutate globs: matched by a glob, and by no "!" glob.
-type mutateMatcher struct {
+// matcher answers whether the globs of a flag name a package-relative path:
+// matched by one, and by no "!" one.
+type matcher struct {
 	include, exclude []*regexp.Regexp
+	// named are the globs of include, as they were given.
+	named []string
 }
 
-func newMutateMatcher(globs []string) (*mutateMatcher, error) {
-	m := &mutateMatcher{}
+func newMatcher(flag string, globs []string) (*matcher, error) {
+	m := &matcher{}
 	for _, g := range globs {
 		neg := strings.HasPrefix(g, "!")
 		re, err := globRegexp(strings.TrimPrefix(g, "!"))
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("vitestmeasure: the %s glob %q: %w", flag, g, err)
 		}
 		if neg {
 			m.exclude = append(m.exclude, re)
 		} else {
-			m.include = append(m.include, re)
+			m.include, m.named = append(m.include, re), append(m.named, g)
 		}
 	}
 	if len(m.include) == 0 {
-		return nil, fmt.Errorf("vitestmeasure: the -mutate globs %v include nothing", globs)
+		return nil, fmt.Errorf("vitestmeasure: the %s globs %v include nothing", flag, globs)
 	}
 	return m, nil
 }
 
-func (m *mutateMatcher) match(rel string) bool {
+// idle is the first glob none of the paths match, "" where each has one.
+func (m *matcher) idle(paths []string) string {
+	for i, re := range m.include {
+		if !slices.ContainsFunc(paths, re.MatchString) {
+			return m.named[i]
+		}
+	}
+	return ""
+}
+
+func (m *matcher) match(rel string) bool {
 	in := false
 	for _, re := range m.include {
 		in = in || re.MatchString(rel)
@@ -45,7 +58,7 @@ func (m *mutateMatcher) match(rel string) bool {
 	return in
 }
 
-// globRegexp compiles a Stryker glob: "**" any run of directories, "*" and
+// globRegexp compiles a glob: "**" any run of directories, "*" and
 // "?" within one path segment.
 func globRegexp(glob string) (*regexp.Regexp, error) {
 	var b strings.Builder
@@ -67,9 +80,5 @@ func globRegexp(glob string) (*regexp.Regexp, error) {
 		}
 	}
 	b.WriteString("$")
-	re, err := regexp.Compile(b.String())
-	if err != nil {
-		return nil, fmt.Errorf("vitestmeasure: the -mutate glob %q: %w", glob, err)
-	}
-	return re, nil
+	return regexp.Compile(b.String())
 }

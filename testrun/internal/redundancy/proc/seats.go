@@ -27,20 +27,21 @@ import (
 // or not: charged their procs, 2 for most, the processes of the measurements
 // that ran on 2026-12-26 held most of the budget idle (vitest ones used about 2s
 // of CPU in 35 to 100s), and a merge gate took 287s where 131s was planned. So one
-// holds the CPU over the wall time of the ones of its kind that have ended.
+// holds the CPU over the wall time of the ones of its kind that have ended, and one
+// that serves run after run what its kind used while it held cores.
 
 // WideProcs is the most cores one of its processes may use, a build's: what
 // the seats of the widest unit stand for (cores.FirstUnitSeats). A wider
 // taker would hold every other one back while it gathered its seats.
 const WideProcs = cores.FirstUnitSeats * int(cores.DefaultCoresPerSlot)
 
-// chargedByUse is how many processes of a kind must have ended before the next
+// chargedByUse is how many holds of a kind must have ended before the next
 // is charged what they used: one or two may have run a test that mostly sleeps.
 const chargedByUse = 3
 
 // kind is what processes are averaged by: a build is wide, a test's process is
-// not, and Stryker's one run of hours is no traced vitest run, though npx
-// starts both.
+// not, and a vitest worker is no process of the oracle its verdicts are held to,
+// though both are node.
 type kind struct {
 	// name is the program's, and verb what it was told to do ("build", for go),
 	// empty for a program told so by flags alone.
@@ -57,7 +58,8 @@ func kindOf(cmd Cmd, procs int) kind {
 	return k
 }
 
-// used is what processes that ended used.
+// used is what the holds that ended used: one of a process's, or each of those of
+// one that serves run after run (Holder).
 type used struct {
 	ended     int
 	cpu, wall time.Duration
@@ -78,16 +80,16 @@ type Seats struct {
 	mu     sync.Mutex
 	asked  int
 	waited time.Duration
-	// uses is what the processes that ended used, by their kind, and charged
-	// the core-seconds they were charged meanwhile, all kinds together.
+	// uses is what the holds that ended used, by their kind, and charged the
+	// core-seconds they were charged meanwhile, all kinds together.
 	uses    map[kind]used
 	charged float64
 }
 
-// charge is the cores the next process of k holds: what those of its kind that
-// have ended used, within its procs and the least the budget charges, or its
-// procs while too few have. It is set as the process asks, so one that waited
-// keeps it whatever ended meanwhile. s.mu is held.
+// charge is the cores the next hold of k takes: what those of its kind that have
+// ended used, within its procs and the least the budget charges, or its procs
+// while too few have. It is set as the process asks, so one that waited keeps it
+// whatever ended meanwhile. s.mu is held.
 func (s *Seats) charge(k kind) float64 {
 	u := s.uses[k]
 	if u.ended < chargedByUse {
@@ -96,11 +98,11 @@ func (s *Seats) charge(k kind) float64 {
 	return min(max(u.cores(), sched.MinCores), float64(k.procs))
 }
 
-// count keeps what a process of k that ended with res used, charged cores. One
-// ended at its time limit counts too, though at less than it used when children
-// of it still ran: their CPU goes uncounted with the kill.
-func (s *Seats) count(k kind, res Result, cores float64) {
-	if res.Wall <= 0 {
+// count keeps what a process of k used in one hold, charged cores. One ended at
+// its time limit counts too, though at less than it used when children of it still
+// ran: their CPU goes uncounted with the kill.
+func (s *Seats) count(k kind, cpu, wall time.Duration, cores float64) {
+	if wall <= 0 {
 		return
 	}
 	s.mu.Lock()
@@ -109,38 +111,73 @@ func (s *Seats) count(k kind, res Result, cores float64) {
 		s.uses = map[kind]used{}
 	}
 	u := s.uses[k]
-	s.uses[k] = used{ended: u.ended + 1, cpu: u.cpu + res.CPU, wall: u.wall + res.Wall}
-	s.charged += cores * res.Wall.Seconds()
+	s.uses[k] = used{ended: u.ended + 1, cpu: u.cpu + cpu, wall: u.wall + wall}
+	s.charged += cores * wall.Seconds()
 }
 
-// taken is a process's hold on its seats: what marks it as their holder, the
-// cores it is charged, and what gives them back.
-type taken struct {
-	env     []string
-	cores   float64
-	release func() error
+// Holder is one process of the measurement, or one yet to start: Env marks it
+// and what it starts as the holder of the seats Hold takes.
+//
+// A process that serves one run after another holds them only while it serves:
+// one that kept them for its whole life would keep a merge gate waiting for
+// all of it.
+type Holder struct {
+	s        *Seats
+	id, path string
+	kind     kind
+	// width is its seats, by which it asks for them while the governor is on:
+	// its procs', whatever its kind used.
+	width int
 }
 
-// take waits for the seats of a process of k. Its width, by which it asks core
-// seats while the governor is on, is its procs', whatever its kind used. A
-// cancelled ctx ends the wait; seats that come after it go straight back.
-func (s *Seats) take(ctx context.Context, k kind) (taken, error) {
-	if k.procs > WideProcs {
-		return taken{}, fmt.Errorf("proc: %s would use %d cores; one process of a measurement may use at most %d", k.name, k.procs, WideProcs)
+// Holder is a new process of procs cores that runs path; of nil Seats it holds
+// none.
+func (s *Seats) Holder(path string, procs int) (*Holder, error) {
+	return s.holder(Cmd{Path: path}, procs)
+}
+
+// holder is Holder of a process known by its whole command.
+func (s *Seats) holder(cmd Cmd, procs int) (*Holder, error) {
+	if s == nil {
+		return nil, nil
+	}
+	k := kindOf(cmd, procs)
+	if procs > WideProcs {
+		return nil, fmt.Errorf("proc: %s would use %d cores; one process of a measurement may use at most %d", k.name, procs, WideProcs)
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.asked++
-	id := fmt.Sprintf("redundancy:%s#%d", k.name, s.asked)
-	charge := s.charge(k)
+	return &Holder{s: s, id: fmt.Sprintf("redundancy:%s#%d", k.name, s.asked), path: cmd.Path, kind: k, width: int(math.Ceil(float64(procs) / cores.DefaultCoresPerSlot))}, nil
+}
+
+// Env is what the process starts with.
+func (h *Holder) Env() []string {
+	if h == nil {
+		return nil
+	}
+	return []string{cores.NestedEnv + "=" + strconv.Itoa(h.s.Pid), cores.UnitEnvEntry(h.s.Pid, h.id)}
+}
+
+// Hold waits for the process's seats, answering what gives them back, told the
+// CPU the process used for them and the wall time it held them, both zero where
+// that is not known. It holds them once at a time. A cancelled ctx ends the wait;
+// seats that come after it go straight back.
+func (h *Holder) Hold(ctx context.Context) (release func(cpu, wall time.Duration) error, err error) {
+	if h == nil {
+		return func(_, _ time.Duration) error { return nil }, nil
+	}
+	s := h.s
+	s.mu.Lock()
+	charge := s.charge(h.kind)
 	s.mu.Unlock()
-	width := int(math.Ceil(float64(k.procs) / cores.DefaultCoresPerSlot))
 	type answer struct {
 		release func() error
 		err     error
 	}
 	asked, answers := s.Now(), make(chan answer, 1)
 	go func() {
-		release, err := s.Hold(id, width, charge)
+		release, err := s.Hold(h.id, h.width, charge)
 		answers <- answer{release, err}
 	}()
 	select {
@@ -149,23 +186,29 @@ func (s *Seats) take(ctx context.Context, k kind) (taken, error) {
 		s.waited += s.Now().Sub(asked)
 		s.mu.Unlock()
 		if a.err != nil {
-			return taken{}, fmt.Errorf("proc: %w", a.err)
+			return nil, fmt.Errorf("proc: %w", a.err)
 		}
-		return taken{env: []string{cores.NestedEnv + "=" + strconv.Itoa(s.Pid), cores.UnitEnvEntry(s.Pid, id)}, cores: charge, release: a.release}, nil
+		return func(cpu, wall time.Duration) error {
+			s.count(h.kind, cpu, wall, charge)
+			if err := a.release(); err != nil {
+				return fmt.Errorf("proc: give back the core seats of %s: %w", h.path, err)
+			}
+			return nil
+		}, nil
 	case <-ctx.Done():
 		go func() {
 			if a := <-answers; a.err == nil {
 				if err := a.release(); err != nil {
-					s.Log.Errorf("redundancy: give back the core seats of %s, which never started: %v", id, err)
+					s.Log.Errorf("redundancy: give back the core seats of %s, which waited for them no longer: %v", h.id, err)
 				}
 			}
 		}()
-		return taken{}, fmt.Errorf("proc: %s waited for core seats: %w", k.name, context.Cause(ctx))
+		return nil, fmt.Errorf("proc: %s waited for core seats: %w", h.kind.name, context.Cause(ctx))
 	}
 }
 
 // Say logs how long the measurement's processes waited for their seats, and the
-// cores those that ended used on average against what the core budget charges
+// cores the holds that ended used on average against what the core budget charges
 // for them, which nothing holds them to while the governor is on.
 func (s *Seats) Say() {
 	s.mu.Lock()
@@ -176,7 +219,7 @@ func (s *Seats) Say() {
 	}
 	said := "no use of them is known"
 	if all.ended > 0 {
-		said = fmt.Sprintf("the %d that ended used %.2f cores each on average, for which the core budget charges %.2f", all.ended, all.cores(), s.charged/all.wall.Seconds())
+		said = fmt.Sprintf("the %d holds that ended used %.2f cores each on average, for which the core budget charges %.2f", all.ended, all.cores(), s.charged/all.wall.Seconds())
 	}
 	s.Log.Infof("redundancy: %d processes held core seats, having waited %s for them between them; %s", s.asked, s.waited.Round(time.Second), said)
 }
@@ -211,24 +254,21 @@ func (l *SparseLog) Errorf(format string, args ...any) { l.Log.Errorf(format, ar
 // seated runs cmd, which may use procs cores, by exec while it holds its seats,
 // and keeps what it used; a nil Seats holds none, as a test's measurement does.
 func (s *Seats) seated(ctx context.Context, exec Exec, cmd Cmd, procs int) (res Result, err error) {
-	if s == nil {
-		return exec(ctx, cmd)
-	}
-	k := kindOf(cmd, procs)
-	held, err := s.take(ctx, k)
+	h, err := s.holder(cmd, procs)
 	if err != nil {
 		return Result{}, err
 	}
-	defer func() {
-		if relErr := held.release(); relErr != nil {
-			err = errors.Join(err, fmt.Errorf("proc: give back the core seats of %s: %w", cmd.Path, relErr))
-		}
-	}()
-	cmd.Env = append(held.env, cmd.Env...)
+	release, err := h.Hold(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	var cpu, wall time.Duration
+	defer func() { err = errors.Join(err, release(cpu, wall)) }()
+	cmd.Env = append(h.Env(), cmd.Env...)
 	res, err = exec(ctx, cmd)
 	// One that could not be run to its end has no CPU to its wall time.
 	if err == nil {
-		s.count(k, res, held.cores)
+		cpu, wall = res.CPU, res.Wall
 	}
 	return res, err
 }

@@ -23,7 +23,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testrun/v1/redundancy.proto.
  */
 export const file_testrun_v1_redundancy: GenFile = /*@__PURE__*/
-  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIvYCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAMgASgBSACIAQESEAoIYmFzZWxpbmUYBCABKAkSFAoMZGVsZXRlX2Nhc2VzGAUgAygJEgwKBHBpbnMYBiADKAkSGAoLb3ZlcmhlYWRfdXMYByABKANIAYgBARIUCgxrZWVwX3NjcmF0Y2gYCCABKAgSFQoIbWF4X2xvYWQYCSABKAFIAogBARIaCg1xdWlldF93YWl0X21zGAogASgDSAOIAQESEgoFcHJvY3MYCyABKAVIBIgBAUIUChJfbWF4X2NvdmVyYWdlX2Ryb3BCDgoMX292ZXJoZWFkX3VzQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3Mi/wIKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIRCgRqb2JzGAsgASgFSAKIAQFCCQoHc3ViamVjdEIHCgVfcnVuc0IHCgVfam9ic0oECAgQC1IJcGluX2NhbGxzUghlc3RpbWF0ZVINaGFuZ19ib3VuZF9tcyJaChNSZWR1bmRhbmN5R29QYWNrYWdlEg8KB3BhY2thZ2UYASABKAkSEgoKdGVzdF9maWxlcxgCIAMoCRIMCgR0YWdzGAMgASgJEhAKCHByb2dyYW1zGAQgAygJIikKGFJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlcxINCgVuYW1lcxgBIAMoCSJGChVSZWR1bmRhbmN5R29TdWl0ZUxpc3QSLQoGc3VpdGVzGAEgAygLMh0udGVzdHJ1bi52MS5SZWR1bmRhbmN5R29TdWl0ZSJyChFSZWR1bmRhbmN5R29TdWl0ZRIPCgdwYWNrYWdlGAEgASgJEgwKBHRhZ3MYAiABKAkSEgoKdGVzdF9maWxlcxgDIAMoCRIQCghwcm9ncmFtcxgEIAMoCUoECAUQBkoECAYQB1IEa2VwdFIGbW9kdWxlIqsBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDgoGc3lzdGVtGAMgASgJEg4KBmNvbmZpZxgEIAEoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBQgcKBV9ydW5zItABChBSZWR1bmRhbmN5UmVwb3J0EhgKEG1lYXN1cmVtZW50X2ZpbGUYASABKAkSMAoIdW5pdmVyc2UYAiABKA4yHi50ZXN0cnVuLnYxLlJlZHVuZGFuY3lVbml2ZXJzZRIYCgtvdmVyaGVhZF91cxgDIAEoA0gAiAEBEh4KEW1heF9jb3ZlcmFnZV9kcm9wGAQgASgBSAGIAQESEAoIYmFzZWxpbmUYBSABKAlCDgoMX292ZXJoZWFkX3VzQhQKEl9tYXhfY292ZXJhZ2VfZHJvcCp9ChJSZWR1bmRhbmN5VW5pdmVyc2USIwofUkVEVU5EQU5DWV9VTklWRVJTRV9VTlNQRUNJRklFRBAAEiIKHlJFRFVOREFOQ1lfVU5JVkVSU0VfS0lMTFNfT05MWRABEh4KGlJFRFVOREFOQ1lfVU5JVkVSU0VfU1RSSUNUEAJCI1ohemV0dGVsL3Byb3RvL3Rlc3RydW4vdjE7dGVzdHJ1bnYxYgZwcm90bzM");
+  fileDesc("Cht0ZXN0cnVuL3YxL3JlZHVuZGFuY3kucHJvdG8SCnRlc3RydW4udjEipgEKEVJlZHVuZGFuY3lSZXF1ZXN0EiYKAmdvGAEgASgLMhgudGVzdHJ1bi52MS5SZWR1bmRhbmN5R29IABIuCgZ2aXRlc3QYAiABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lWaXRlc3RIABIuCgZyZXBvcnQYAyABKAsyHC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lSZXBvcnRIAEIJCgdjb21tYW5kIooCChVSZWR1bmRhbmN5TWVhc3VyZW1lbnQSDwoHb3V0X2RpchgBIAEoCRIMCgRwaW5zGAYgAygJEhQKDGtlZXBfc2NyYXRjaBgIIAEoCBIVCghtYXhfbG9hZBgJIAEoAUgAiAEBEhoKDXF1aWV0X3dhaXRfbXMYCiABKANIAYgBARISCgVwcm9jcxgLIAEoBUgCiAEBQgsKCV9tYXhfbG9hZEIQCg5fcXVpZXRfd2FpdF9tc0IICgZfcHJvY3NKBAgCEAZKBAgHEAhSCHVuaXZlcnNlUhFtYXhfY292ZXJhZ2VfZHJvcFIIYmFzZWxpbmVSDGRlbGV0ZV9jYXNlc1ILb3ZlcmhlYWRfdXMi/wIKDFJlZHVuZGFuY3lHbxI2CgttZWFzdXJlbWVudBgBIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeU1lYXN1cmVtZW50EhIKCm1vZHVsZV9kaXIYAiABKAkSMgoHcGFja2FnZRgDIAEoCzIfLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvUGFja2FnZUgAEj0KDXJvc3Rlcl9zdWl0ZXMYBCABKAsyJC50ZXN0cnVuLnYxLlJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlc0gAEjMKBnN1aXRlcxgFIAEoCzIhLnRlc3RydW4udjEuUmVkdW5kYW5jeUdvU3VpdGVMaXN0SAASDgoGbXV0YXRlGAYgAygJEhEKBHJ1bnMYByABKAVIAYgBARIRCgRqb2JzGAsgASgFSAKIAQFCCQoHc3ViamVjdEIHCgVfcnVuc0IHCgVfam9ic0oECAgQC1IJcGluX2NhbGxzUghlc3RpbWF0ZVINaGFuZ19ib3VuZF9tcyJaChNSZWR1bmRhbmN5R29QYWNrYWdlEg8KB3BhY2thZ2UYASABKAkSEgoKdGVzdF9maWxlcxgCIAMoCRIMCgR0YWdzGAMgASgJEhAKCHByb2dyYW1zGAQgAygJIikKGFJlZHVuZGFuY3lHb1Jvc3RlclN1aXRlcxINCgVuYW1lcxgBIAMoCSJGChVSZWR1bmRhbmN5R29TdWl0ZUxpc3QSLQoGc3VpdGVzGAEgAygLMh0udGVzdHJ1bi52MS5SZWR1bmRhbmN5R29TdWl0ZSJyChFSZWR1bmRhbmN5R29TdWl0ZRIPCgdwYWNrYWdlGAEgASgJEgwKBHRhZ3MYAiABKAkSEgoKdGVzdF9maWxlcxgDIAMoCRIQCghwcm9ncmFtcxgEIAMoCUoECAUQBkoECAYQB1IEa2VwdFIGbW9kdWxlItoBChBSZWR1bmRhbmN5Vml0ZXN0EjYKC21lYXN1cmVtZW50GAEgASgLMiEudGVzdHJ1bi52MS5SZWR1bmRhbmN5TWVhc3VyZW1lbnQSEwoLcGFja2FnZV9kaXIYAiABKAkSDwoHY29uZmlncxgEIAMoCRIOCgZtdXRhdGUYBSADKAkSEQoEcnVucxgGIAEoBUgAiAEBEhEKBGpvYnMYByABKAVIAYgBARISCgp0ZXN0X2ZpbGVzGAggAygJQgcKBV9ydW5zQgcKBV9qb2JzSgQIAxAEUgZzeXN0ZW0i0AEKEFJlZHVuZGFuY3lSZXBvcnQSGAoQbWVhc3VyZW1lbnRfZmlsZRgBIAEoCRIwCgh1bml2ZXJzZRgCIAEoDjIeLnRlc3RydW4udjEuUmVkdW5kYW5jeVVuaXZlcnNlEhgKC292ZXJoZWFkX3VzGAMgASgDSACIAQESHgoRbWF4X2NvdmVyYWdlX2Ryb3AYBCABKAFIAYgBARIQCghiYXNlbGluZRgFIAEoCUIOCgxfb3ZlcmhlYWRfdXNCFAoSX21heF9jb3ZlcmFnZV9kcm9wKn0KElJlZHVuZGFuY3lVbml2ZXJzZRIjCh9SRURVTkRBTkNZX1VOSVZFUlNFX1VOU1BFQ0lGSUVEEAASIgoeUkVEVU5EQU5DWV9VTklWRVJTRV9LSUxMU19PTkxZEAESHgoaUkVEVU5EQU5DWV9VTklWRVJTRV9TVFJJQ1QQAkIjWiF6ZXR0ZWwvcHJvdG8vdGVzdHJ1bi92MTt0ZXN0cnVudjFiBnByb3RvMw");
 
 /**
  * One measurement or report.
@@ -71,67 +71,27 @@ export const RedundancyRequestSchema: GenMessage<RedundancyRequest> = /*@__PURE_
   messageDesc(file_testrun_v1_redundancy, 0);
 
 /**
- * What a measurement is told (the tool's common flags). A Go measurement takes
- * only out_dir, pins, keep_scratch, max_load, quiet_wait_ms and procs: it
- * writes its own report per package and chooses the kept tests itself, so the
- * tool refuses the rest there.
+ * What every measurement is told, whatever its language. Each one writes its own
+ * report per package and chooses the kept tests itself.
  *
  * @generated from message testrun.v1.RedundancyMeasurement
  */
 export type RedundancyMeasurement = Message<"testrun.v1.RedundancyMeasurement"> & {
   /**
    * REQUIRED. The absolute directory the measurement's files are written to
-   * (-out). A Go measurement finding its own package there, measured from the
-   * same sources, does not measure it again.
+   * (-out). A measurement finding its own package there, measured from the same
+   * sources, does not measure it again.
    *
    * @generated from field: string out_dir = 1;
    */
   outDir: string;
 
   /**
-   * Which universe the kept set covers (-universe).
-   *
-   * @generated from field: testrun.v1.RedundancyUniverse universe = 2;
-   */
-  universe: RedundancyUniverse;
-
-  /**
-   * The most statement-coverage points any system may lose
-   * (-max-coverage-drop).
-   *
-   * @generated from field: optional double max_coverage_drop = 3;
-   */
-  maxCoverageDrop?: number | undefined;
-
-  /**
-   * The pinned coverage baseline, e.g.
-   * "testrun/coverage-baseline.json" (-baseline); ""
-   * holds each system to the measured population's own coverage.
-   *
-   * @generated from field: string baseline = 4;
-   */
-  baseline: string;
-
-  /**
-   * A deletion set to VERIFY instead of minimizing, one case each (-delete).
-   *
-   * @generated from field: repeated string delete_cases = 5;
-   */
-  deleteCases: string[];
-
-  /**
-   * Cases kept whatever they cover (-pin).
+   * Cases kept whatever they catch (-pin).
    *
    * @generated from field: repeated string pins = 6;
    */
   pins: string[];
-
-  /**
-   * The fixed weight per kept case, in microseconds (-overhead).
-   *
-   * @generated from field: optional int64 overhead_us = 7;
-   */
-  overheadUs?: bigint | undefined;
 
   /**
    * Keep the scratch directory (-keep-scratch).
@@ -141,7 +101,7 @@ export type RedundancyMeasurement = Message<"testrun.v1.RedundancyMeasurement"> 
   keepScratch: boolean;
 
   /**
-   * The most one-minute load average a phase or a mutant starts under
+   * The most one-minute load average a faulted process starts under
    * (-max-load).
    *
    * @generated from field: optional double max_load = 9;
@@ -157,7 +117,7 @@ export type RedundancyMeasurement = Message<"testrun.v1.RedundancyMeasurement"> 
   quietWaitMs?: bigint | undefined;
 
   /**
-   * GOMAXPROCS for every process the measurement runs (-procs).
+   * How many cores one process of the measurement may use (-procs).
    *
    * @generated from field: optional int32 procs = 11;
    */
@@ -388,7 +348,7 @@ export const RedundancyGoSuiteSchema: GenMessage<RedundancyGoSuite> = /*@__PURE_
   messageDesc(file_testrun_v1_redundancy, 6);
 
 /**
- * A vitest measurement.
+ * A vitest measurement of one npm package.
  *
  * @generated from message testrun.v1.RedundancyVitest
  */
@@ -409,24 +369,17 @@ export type RedundancyVitest = Message<"testrun.v1.RedundancyVitest"> & {
   packageDir: string;
 
   /**
-   * Its coverage system's name in the baseline (-system); "" is the package
-   * directory's name.
+   * Its vitest configs whose tests are measured together, relative to the
+   * package (-config): a test of one may go where another's catches its faults.
+   * Empty is the tool's default, the package's own.
    *
-   * @generated from field: string system = 3;
+   * @generated from field: repeated string configs = 4;
    */
-  system: string;
+  configs: string[];
 
   /**
-   * Its vitest config, relative to the package (-config); "" is the tool's
-   * default.
-   *
-   * @generated from field: string config = 4;
-   */
-  config: string;
-
-  /**
-   * REQUIRED, at least one. Source globs Stryker mutates, relative to the
-   * package (-mutate).
+   * REQUIRED, at least one. Globs of the sources that hold faults, relative to
+   * the package (-mutate); one starting with "!" takes sources out.
    *
    * @generated from field: repeated string mutate = 5;
    */
@@ -438,6 +391,23 @@ export type RedundancyVitest = Message<"testrun.v1.RedundancyVitest"> & {
    * @generated from field: optional int32 runs = 6;
    */
   runs?: number | undefined;
+
+  /**
+   * How many long-lived vitest workers run at once (-jobs), each on the
+   * measurement's procs cores.
+   *
+   * @generated from field: optional int32 jobs = 7;
+   */
+  jobs?: number | undefined;
+
+  /**
+   * Globs of the test files measured, relative to the package (-tests); empty is
+   * every one of the configs. No other is run, so a fault only another catches
+   * counts as caught by none.
+   *
+   * @generated from field: repeated string test_files = 8;
+   */
+  testFiles: string[];
 };
 
 /**
@@ -498,7 +468,7 @@ export const RedundancyReportSchema: GenMessage<RedundancyReport> = /*@__PURE__*
   messageDesc(file_testrun_v1_redundancy, 8);
 
 /**
- * Which mutants and blocks a kept set must still cover.
+ * Which mutants and blocks a redrawn report's kept set must still cover.
  *
  * @generated from enum testrun.v1.RedundancyUniverse
  */

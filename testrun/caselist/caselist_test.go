@@ -14,6 +14,32 @@ func TestSplitListDropsEmptyEntries(t *testing.T) {
 	}
 }
 
+func TestSplitListReadsEscapes(t *testing.T) {
+	for list, want := range map[string][]string{
+		`a\,b,c`:     {"a,b", "c"},
+		`a\\,b`:      {`a\`, "b"},
+		`a\d,b\`:     {`a\d`, `b\`},
+		`src/{a\,b}`: {"src/{a,b}"},
+	} {
+		if got := SplitList(list); !reflect.DeepEqual(got, want) {
+			t.Errorf("SplitList(%q) = %q, want %q", list, got, want)
+		}
+	}
+}
+
+func TestSplitListReadsWhatJoinListWrites(t *testing.T) {
+	// Arrange
+	items := []string{"x.test.ts > a, then b", `ends in \`, `\,`, "plain"}
+
+	// Act
+	got := SplitList(JoinList(items))
+
+	// Assert
+	if !reflect.DeepEqual(got, items) {
+		t.Fatalf("%q reads back as %q", JoinList(items), got)
+	}
+}
+
 func TestReadDeleteSet(t *testing.T) {
 	tests := []struct {
 		name, body string
@@ -53,7 +79,8 @@ func TestReadDeleteSet(t *testing.T) {
 }
 
 // THE DAEMON'S COMMAND LINE READS THE LISTS THROUGH THIS PACKAGE, never a
-// copy of its own, so a request and a hand-written flag read alike.
+// copy of its own, so a request and a hand-written flag read alike. It takes no
+// deletion set: a measurement chooses its own.
 func TestTheDaemonsRedundancyCommandReadsItsListsHere(t *testing.T) {
 	// Arrange
 	src, err := os.ReadFile(filepath.Join("..", "..", "daemon", "cmd", "zettel", "testredundancycli.go"))
@@ -63,7 +90,7 @@ func TestTheDaemonsRedundancyCommandReadsItsListsHere(t *testing.T) {
 	body := string(src)
 
 	// Act
-	shared := strings.Contains(body, "caselist.ReadDeleteSet(") && strings.Contains(body, "caselist.SplitList(")
+	shared := strings.Contains(body, "caselist.SplitList(")
 	copied := strings.Contains(body, "func readDeleteSet(") || strings.Contains(body, "func commaItems(")
 
 	// Assert

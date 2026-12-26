@@ -152,7 +152,8 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
   and per file; files that need no DOM; integration cases a unit test can prove.
 - Dozens of files flush with `setTimeout(resolve, 0)`. Settle one way to await the
   work itself, following `test-waits`.
-- `zettel test redundancy vitest` exists. `test-pruning` is validating it.
+- `zettel test redundancy vitest` is validated, and one measurement costs more than
+  its removals could save: see "Measuring vitest's redundant cases" below.
 
 **What the fault measurement should judge first (2026-12-24).** No case goes
 until that measurement, rebuilt by `shim-suite`, shows that the cases left catch
@@ -272,12 +273,50 @@ The ranked list, largest saving first:
    several times (1.9 s); the golden suites folded each vendor capture about ten
    times.
 5. **The golden suites' overlap.** `convert/goldens`, `fake/goldens` and
-   `fake/golden-conformance` cost about 2 s of the 13. Prune with fault evidence,
-   once `zettel test redundancy vitest` is validated.
+   `fake/golden-conformance` cost about 2 s of the 13. Not worth a measurement:
+   see "Measuring vitest's redundant cases" below.
 
 Weighed and left alone: five cases of `test/integration/record.test.ts` wait out
 the store's retry delay, whose last step is 300 ms. The wait uses no CPU, and a
 shorter step leaves less time to restore the store before the retries run out.
+
+#### Measuring vitest's redundant cases
+
+`zettel test redundancy vitest` (`AGENTS.md`, "Which tests are redundant") holds,
+and is not worth its CPU as a way to make gates cheaper.
+
+- THE VALIDATION, 2026-12-25: `src/highlight.ts` with `test/highlight.test.ts` and
+  `test/markdown.test.ts`, 206 tests under 137 faults, against vitest itself run in
+  fresh processes for each fault. No difference. The measurement cost 137 CPU-s and
+  89 s of wall time, and with the oracle 461 CPU-s and 414 s. Another area measured
+  beside it, so its wall times are high.
+- THE VALIDATION IS OWED AGAIN: how a verdict is reached changed on 2026-12-26 (tests
+  that catch a fault only together, and a second look at weak proofs). A run that day
+  was stopped after 19 minutes, still tracing: a worker asks for its cores anew for
+  each visit, and beside two other measurements each wait took 2 to 4 minutes. Run
+  it while no other measurement runs, and before any case is removed on one.
+- THE REAL MEASUREMENT, 2026-12-26: the feed (`feed`, `feed-view` and `bubble`, with
+  the four integration files that cover them), 806 tests under the 5,825 faults of
+  `src/feed/feed.ts`, `feed-view.ts`, `bubble.ts` and `src/scroll.ts`. It was
+  stopped after 77 minutes and at least 5,573 CPU-s, before any proof, so it says
+  nothing of which cases are redundant.
+- WHAT IT COULD SAVE: those files cost the gates about 604 CPU-s in the week before,
+  61 runs, so about 2,600 CPU-s a month if EVERY case of them went. The part it ran
+  cost over twice that. So no further measurement is worth starting to save gate
+  CPU, neither the rest of `webapp-suite`'s list nor the shim's golden suites.
+- What would change that: a measurement whose groups of faults cost much less. Once
+  each fault had been asked of the tests likeliest to catch it (14 minutes), an hour
+  went on small groups of the faults left, eight at a time.
+- Before a case is removed on one: name a few test files and leave `-mutate` wide,
+  since a narrow one licenses no removal. The measurement above was narrow, to
+  learn the cost.
+- Left undone:
+  - the removals in the shim that a measurement would decide wait on
+    `OWNER-TODO.md`;
+  - `webapp` and `agent-shim/claude/shim` still install the `@stryker-mutator`
+    packages, which nothing uses;
+  - a measurement killed outright leaves its `/tmp/zettel-fence-*` and `/tmp/z?????`
+    directories, and nothing sweeps them.
 
 ### 5. `webapp-webkit-rules`: webapp-webkit, webapp-rules, knip (about 1,470 CPU-s)
 
@@ -415,8 +454,8 @@ The list:
    for jsdom and 53 of those never name it, though many of the 53 reach it through
    an import. Loading jsdom is 5% of a process's time and is saved only when every
    file of a process does without.
-5. Redundant cases, by injected faults, once `shim-suite` has a vitest measurement
-   that holds. First module: `src/sidebar/row.ts`.
+5. Redundant cases, by injected faults: measured once, on the feed, and dropped.
+   See "Measuring vitest's redundant cases" below.
 6. The guessed waits: done, sent with the next landing. 80 unit test files waited
    through a zero-delay timer or 2 to 40 empty turns; they share one `settle()`
    (`test/settled.ts`), which waits for the work itself, and a rule refuses a
@@ -464,7 +503,7 @@ landings on master did.
   - 50 other files under `webapp/rules/` and `webapp/test/` name `styles.css`. Look
     there for a second case of the same rule.
 - The CSS fault measurement: nothing makes a fault in CSS yet. `zettel test redundancy
-  vitest` breaks TypeScript only (Stryker, `testrun/internal/redundancy/vitestmeasure`).
+  vitest` breaks TypeScript only (`testrun/internal/redundancy/vitestmeasure`).
   - `test/css-text.ts` already splits a sheet into rules with their selectors and
     declarations. A fault is one of them changed: a declaration dropped, a value
     altered, a selector or a whole rule removed, a media query's condition flipped.
