@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Warmer prompt bubbles: options</title>
+<style>
+  body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; }
+  section { padding: 24px; }
+  section.dark { background: #14110e; color: #f1efe9; --response: #181512; --link: #7d4bcf; --shadow: 0 1px 3px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .05); }
+  section.light { background: #ffffff; color: #1a1a1a; --response: #f0f2f5; --link: #a21caf; --shadow: 0 1px 3px rgb(0 0 0 / .07), 0 0 0 .3px rgb(0 0 0 / .05); }
+  h2 { margin: 0 0 16px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(5, minmax(260px, 1fr)); gap: 20px; }
+  h3 { margin: 0 0 4px; font-size: 13px; }
+  .hex { font: 11px ui-monospace, monospace; opacity: .6; margin-bottom: 12px; }
+  .label { font-size: 10px; opacity: .5; margin: 10px 0 3px; text-align: right; }
+  .label.left { text-align: left; }
+  .bubble { font: 13px/1.45 ui-monospace, monospace; border-radius: 8px; box-shadow: var(--shadow); width: fit-content; max-width: 88%; margin-left: auto; padding: 7px 11px; background: var(--user); }
+  .bubble.held { background: var(--held); box-shadow: inset -1px 1px 3px color-mix(in srgb, currentColor 8%, transparent), var(--shadow); }
+  .bubble.response { background: var(--response); margin: 0 auto 0 0; box-shadow: none; padding: 7px 14px; }
+  a { color: var(--link); }
+</style>
+</head>
+<body>
+<section class="dark"><h2>Dark theme</h2><div class="grid"></div></section>
+<section class="light"><h2>Light theme</h2><div class="grid"></div></section>
+<script>
+  // Each option: [name, note, prompt fill, held fill]. The dark theme's held
+  // prompt wears the prompt fill (--held-prompt-bg: var(--user)).
+  const options = {
+    dark: [
+      ["Current", "for comparison", "#2c2924", "#2c2924"],
+      ["A. Sand", "a small step warmer", "#302a22", "#302a22"],
+      ["B. Amber", "golden brown", "#352a1d", "#352a1d"],
+      ["C. Terracotta", "reddish clay", "#372721", "#372721"],
+      ["D. Rosewood", "muted rose brown", "#332729", "#332729"],
+    ],
+    light: [
+      ["Current", "for comparison", "#ffffff", "#e0e0e0"],
+      ["A. Sand", "a small step warmer", "#f8f4ec", "#e4ded2"],
+      ["B. Amber", "golden cream", "#fcf1da", "#ebddbd"],
+      ["C. Terracotta", "soft peach", "#fbede6", "#e9d5cb"],
+      ["D. Rosewood", "soft rose", "#faedef", "#e7d6d9"],
+    ],
+  };
+  const bubbles = [
+    ["user prompt", "", "can you make the prompt bubbles a bit warmer? see <a href='#'>the feed</a>"],
+    ["agent-addressed prompt", "", "Fix the footer's stall detail and report back."],
+    ["peer message", "", "warmer-colors: the mockup is ready for review."],
+    ["held prompt", "held", "then apply the one I pick"],
+    ["response (unchanged, for contrast)", "response", "Here are the options side by side."],
+  ];
+  for (const [theme, list] of Object.entries(options)) {
+    const grid = document.querySelector(`section.${theme} .grid`);
+    for (const [name, note, user, held] of list) {
+      const column = document.createElement("div");
+      column.style.setProperty("--user", user);
+      column.style.setProperty("--held", held);
+      column.innerHTML = `<h3>${name}</h3><div class="hex">${note}<br>prompt ${user} · held ${held}</div>` +
+        bubbles.map(([label, kind, text]) =>
+          `<div class="label ${kind === "response" ? "left" : ""}">${label}</div><div class="bubble ${kind}">${text}</div>`).join("");
+      grid.append(column);
+    }
+  }
+</script>
+</body>
+</html>
