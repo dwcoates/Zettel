@@ -85,7 +85,6 @@ import (
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/vendorspend"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The test doubles. Every fake EMBEDS its interface, so a method the test never
@@ -221,7 +220,7 @@ type fakeDB struct {
 	// run's row, and runOutputErr fails its read.
 	runOutputs   map[ids.WorkspaceID]map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
 	runOutputErr error
-	wsm.DB
+	State
 	// subscribed records every workspace subscription; replacesSub,
 	// subscribeErr, endsSub and unsubscribeErr answer them.
 	subscribed     []noticestate.WorkspaceSubscription
