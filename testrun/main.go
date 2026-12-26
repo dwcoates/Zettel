@@ -95,7 +95,12 @@ func main() {
 	case "plan":
 		os.Exit(planCmd(log, os.Args[2:]))
 	case "redundancy":
-		os.Exit(redundancyCmd(log, os.Args[2:]))
+		// A MEASUREMENT IS CUT AS A RUN IS: this process is the sentinel, and
+		// the runner it starts runs `testrun redundancy` again.
+		if os.Getenv(life.EnvRole) == life.RoleRunner {
+			os.Exit(redundancyRunnerCmd(os.Args[2:]))
+		}
+		os.Exit(redundancySentinelCmd(log, os.Args[2:]))
 	case "coverage-baseline":
 		os.Exit(coverageBaselineCmd(log, os.Args[2:]))
 	default:
@@ -238,15 +243,10 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	if err != nil {
 		return aborted("resolve the testrun binary: %v", err)
 	}
-	runner, err := life.StartRunner(reap.OSTable{}, reap.OSReap(log), life.WardenCommand{Name: self, Args: []string{"warden"}}, log)
+	runner, gone, err := startRunner(log, self, cancel)
 	if err != nil {
 		return aborted("%v", err)
 	}
-	gone, err := life.Lifeline()
-	if err != nil {
-		return aborted("%v", err)
-	}
-	runner.CancelOnLifeline(gone, cancel)
 	module, err := filepath.Abs(args.Module)
 	if err != nil {
 		return runner.Finish(aborted("resolve the module root %s: %v", args.Module, err), gone, func() error { return nil })
@@ -278,6 +278,21 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	}
 	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, files, rank)
 	return runner.Finish(code, gone, release)
+}
+
+// startRunner takes up the runner's role: its warden (SELF) started, and its
+// sentinel's death (the channel it answers) cutting the run through cancel.
+func startRunner(log *run.Log, self string, cancel func()) (*life.Runner, <-chan struct{}, error) {
+	runner, err := life.StartRunner(reap.OSTable{}, reap.OSReap(log), life.WardenCommand{Name: self, Args: []string{"warden"}}, log)
+	if err != nil {
+		return nil, nil, err
+	}
+	gone, err := life.Lifeline()
+	if err != nil {
+		return nil, nil, err
+	}
+	runner.CancelOnLifeline(gone, cancel)
+	return runner, gone, nil
 }
 
 // wardenCmd watches the runner's lifeline and, if the runner dies without
@@ -673,8 +688,49 @@ func coverageBaselineCmd(log *run.Log, argv []string) int {
 	return 0
 }
 
-// redundancyCmd is `testrun redundancy go|vitest|report|prune`.
-func redundancyCmd(log *run.Log, argv []string) int {
+// redundancySentinelCmd starts a measurement's runner and stands in for it to
+// the invoker.
+func redundancySentinelCmd(log *run.Log, argv []string) int {
+	self, err := os.Executable()
+	if err != nil {
+		log.Errorf("resolve the testrun binary: %v", err)
+		return 1
+	}
+	return life.Sentinel(self, append([]string{"redundancy"}, argv...), nil, os.Stdout, os.Stderr, log)
+}
+
+// redundancyRunnerCmd runs a measurement, leading its session.
+//
+// NOTHING A MEASUREMENT STARTED OUTLIVES ITS CUT. Each process it runs leads a
+// group of its own, and the bound that ends a hung one is the measurement's,
+// so a cut that killed only the script's group left the process under way
+// running with nothing to end it. The runner reads the cut on its lifeline,
+// reaps its session and removes its scratch.
+func redundancyRunnerCmd(argv []string) int {
+	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog))
+	// The role is this process's alone, as runnerCmd's is.
+	if err := os.Unsetenv(life.EnvRole); err != nil {
+		log.Errorf("unset %s: %v", life.EnvRole, err)
+		return 1
+	}
+	self, err := os.Executable()
+	if err != nil {
+		log.Errorf("resolve the testrun binary: %v", err)
+		return 1
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runner, gone, err := startRunner(log, self, cancel)
+	if err != nil {
+		log.Errorf("%v", err)
+		return 1
+	}
+	// Its scratch is removed by the measurement itself as it returns.
+	return runner.Finish(redundancyCmd(ctx, log, argv), gone, func() error { return nil })
+}
+
+// redundancyCmd is `testrun redundancy go|vitest|report|prune`, ended with parent.
+func redundancyCmd(parent context.Context, log *run.Log, argv []string) int {
 	if len(argv) == 0 {
 		log.Errorf("usage: testrun redundancy go|vitest|report|prune ... | --request FILE --repo DIR")
 		return 2
@@ -694,15 +750,15 @@ func redundancyCmd(log *run.Log, argv []string) int {
 			return 2
 		}
 		log.Infof("redundancy: the request runs as testrun redundancy %s", strings.Join(lowered, " "))
-		return redundancyCmd(log, lowered)
+		return redundancyCmd(parent, log, lowered)
 	}
 	switch argv[0] {
 	case "go":
-		ctx, stop := proc.Interrupted(context.Background())
+		ctx, stop := proc.Interrupted(parent)
 		defer stop()
 		return measured(ctx, log, func(seats *proc.Seats) int { return gomeasure.Command(ctx, log, argv[1:], proc.OSExec, seats) })
 	case "vitest":
-		ctx, stop := proc.Interrupted(context.Background())
+		ctx, stop := proc.Interrupted(parent)
 		defer stop()
 		return measured(ctx, log, func(seats *proc.Seats) int { return vitestmeasure.Command(ctx, log, argv[1:], proc.OSExec, seats) })
 	case "report":
