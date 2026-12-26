@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/recordlock"
@@ -543,18 +542,18 @@ type runHandler struct {
 	w *runWorld
 }
 
-func (h runHandler) SubmitHeld(_ context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+func (h runHandler) SubmitHeld(_ context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
 	key := p.Key
 	running := h.w.running.Load()
 	h.w.ackedAtSubmit.Store(int32(len(h.w.fleetAcks)))
 	h.w.calls <- key
 	if running != nil {
-		return heldsubmit.Answer{}, running
+		return promptapi.HeldAnswer{}, running
 	}
 	if h.w.refusals.Add(-1) >= 0 {
-		return heldsubmit.Answer{}, promptapi.ErrMerging
+		return promptapi.HeldAnswer{}, promptapi.ErrMerging
 	}
-	return heldsubmit.Answer{Outcome: promptapi.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
+	return promptapi.HeldAnswer{Outcome: promptapi.Outcome{Turn: ids.TurnID("turn-" + key)}}, nil
 }
 
 func newRunWorld(t *testing.T, dir string) *runWorld {
@@ -894,7 +893,7 @@ func TestRunTakesASweepAShortageCutAgain(t *testing.T) {
 func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *testing.T) {
 	// Arrange: a question whose hand-off fails, and a prompt behind it.
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = &heldsubmit.HandOffFailedError{Cause: errors.New("git broke")}
+	w.handler.refuse["k-1"] = &promptapi.HandOffFailedError{Cause: errors.New("git broke")}
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
 	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
 	in := w.ingress().(*ingress)
@@ -957,7 +956,7 @@ func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			w := newWorld(t)
-			w.handler.refuse["k-1"] = &heldsubmit.HandOffFailedError{Cause: tc.cause}
+			w.handler.refuse["k-1"] = &promptapi.HandOffFailedError{Cause: tc.cause}
 			w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
 			in := w.ingress().(*ingress)
 			in.clock = clocktest.NewFake(t, time.Unix(1000, 0))
@@ -984,7 +983,7 @@ func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
 func TestAQuestionsWaitOutWakesASweep(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.handler.refuse["k-1"] = &heldsubmit.HandOffFailedError{Cause: errors.New("git broke")}
+	w.handler.refuse["k-1"] = &promptapi.HandOffFailedError{Cause: errors.New("git broke")}
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
 	in := w.ingress().(*ingress)
 	clk := clocktest.NewFake(t, time.Unix(1000, 0))
@@ -1192,9 +1191,9 @@ func TestARefusedEntryIsStatedPendingWithWhatItWaitsOn(t *testing.T) {
 		{name: "a merge", refusal: promptapi.ErrMerging, wantWait: holds.IngressWait{Kind: holds.IngressMerge}},
 		{name: "a cold gate", refusal: promptapi.ErrColdGate, wantWait: holds.IngressWait{Kind: holds.IngressColdGate}},
 		{name: "a move away", refusal: bounce.ErrMovedAway, wantWait: holds.IngressWait{Kind: holds.IngressMovedAway}},
-		{name: "a conversation not readable yet", refusal: fmt.Errorf("%w: no source", heldsubmit.ErrReferenceUnread), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "the conversation it refers to cannot be read yet"}},
-		{name: "a chat's first answer", refusal: fmt.Errorf("%w: still going", heldsubmit.ErrAwaitingFirstAnswer), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}},
-		{name: "a question its workspace did not take", refusal: &heldsubmit.NotTakenError{Reason: "merging"}, wantWait: holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace answering this card's questions did not take it yet, and the daemon keeps trying"}},
+		{name: "a conversation not readable yet", refusal: fmt.Errorf("%w: no source", promptapi.ErrReferenceUnread), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "the conversation it refers to cannot be read yet"}},
+		{name: "a chat's first answer", refusal: fmt.Errorf("%w: still going", promptapi.ErrAwaitingFirstAnswer), wantWait: holds.IngressWait{Kind: holds.IngressAwaitingIntake, Detail: "waits for the chat's first answer"}},
+		{name: "a question its workspace did not take", refusal: &promptapi.NotTakenError{Reason: "merging"}, wantWait: holds.IngressWait{Kind: holds.IngressRefused, Detail: "the workspace answering this card's questions did not take it yet, and the daemon keeps trying"}},
 		{name: "a fault", refusal: errors.New("boom"), wantWait: holds.IngressWait{Kind: holds.IngressRefused, Detail: "the daemon could not queue this prompt and keeps trying"}},
 	}
 	for _, tc := range tests {
@@ -1400,7 +1399,7 @@ const lostDetail = "The message this replied to is gone."
 
 // loseReference makes the submission of KEY answer that its reference is gone.
 func (w *world) loseReference(key string) {
-	w.handler.refuse[key] = &heldsubmit.LostReferenceError{Detail: lostDetail, Cause: errors.New("no such row")}
+	w.handler.refuse[key] = &promptapi.LostReferenceError{Detail: lostDetail, Cause: errors.New("no such row")}
 }
 
 func TestSweepSubmitsAnEntryWithWhatItReferredToInWrittenOrder(t *testing.T) {

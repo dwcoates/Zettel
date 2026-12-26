@@ -916,10 +916,10 @@ type heldPromptsForwarder struct {
 }
 
 // SubmitHeld implements heldsubmit.Submitter through the bound server.
-func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
 	target, ok := f.Load()
 	if !ok {
-		return heldsubmit.Answer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")
+		return promptapi.HeldAnswer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")
 	}
 	return target.SubmitHeld(ctx, p)
 }
