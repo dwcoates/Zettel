@@ -27,6 +27,7 @@ import {
   createPersistence,
   FIRST_ROW_LANDING_BOUND_MS,
   PlaceClock,
+  type BatchName,
   toStoreEntry as toPlacedStoreEntry,
   toWriteBatchRequest as toPlacedWriteBatchRequest,
 } from "../../src/store/writer.js";
@@ -54,11 +55,15 @@ const ROUTING_PLACE = create(conversationv1.ConversationPlaceSchema, { atMs: 1_0
 const toStoreEntry = (producer: string, entry: PersistEntry): storev1.StoreEntry =>
   toPlacedStoreEntry(producer, { entry, place: ROUTING_PLACE });
 
+/** The name the routing tests send a batch by: routing does not read it. */
+const ROUTING_NAME: BatchName = { writerId: "writer-1", number: 1n };
+
 /** A batch of entries enveloped at {@link ROUTING_PLACE}. */
 const toWriteBatchRequest = (producer: string, entries: readonly PersistEntry[]): storev1.WriteBatchRequest =>
   toPlacedWriteBatchRequest(
     producer,
     entries.map((entry) => ({ entry, place: ROUTING_PLACE })),
+    ROUTING_NAME,
   );
 
 let store: FakeStore | undefined;
@@ -243,6 +248,12 @@ describe("PersistEntry → StoreEntry routing", () => {
     const request = toWriteBatchRequest(PRODUCER, [readEntry(BOOK, "unit-1", "/tmp/a")]);
 
     expect(request.writeClass?.writeClass.case).toBe("interactive");
+  });
+
+  it("names the batch by its writer and its number", () => {
+    const request = toWriteBatchRequest(PRODUCER, [readEntry(BOOK, "unit-1", "/tmp/a")]);
+
+    expect(request.writerBatch).toMatchObject({ writerId: "writer-1", number: 1n });
   });
 
   it("mints the same write id for the same frame re-sent, so the store absorbs the replay", () => {
@@ -1676,6 +1687,24 @@ function malformed(detail: string): storev1.WriteBatchResponse {
   });
 }
 
+/** The store failing to write: the same batch may be sent again. */
+function failing(detail: string): storev1.WriteBatchResponse {
+  return create(storev1.WriteBatchResponseSchema, {
+    result: {
+      case: "failure",
+      value: create(storev1.WriteBatchFailureSchema, {
+        detail,
+        kind: { case: "storageFailure", value: create(storev1.WriteBatchStorageFailureSchema, {}) },
+      }),
+    },
+  });
+}
+
+/** The number each request carried, in order. */
+function numbersOf(requests: readonly storev1.WriteBatchRequest[]): (bigint | undefined)[] {
+  return requests.map((request) => request.writerBatch?.number);
+}
+
 /** The upsert keys one request carried, in order. */
 function keysOf(request: storev1.WriteBatchRequest | undefined): string[] {
   return (request?.batch?.entries ?? []).map((entry) => entry.upsertKey);
@@ -2208,6 +2237,88 @@ describe("a multi-row batch the store refuses as malformed", () => {
 
     // Assert.
     expect(outcome.lostRows).toBe(1);
+  });
+});
+
+describe("the number each delivery takes", () => {
+  it("rises by one from 1 with every batch delivered, under one writer id", async () => {
+    // Arrange.
+    const gated = gatedStore();
+    const plane = boundedPlane(gated.client, { maxBatchRows: 1 });
+
+    // Act.
+    plane.write(["a", "b", "c"].map((unit) => readEntry(MAIN, unit, "/tmp/a")));
+    await plane.flush();
+
+    // Assert.
+    expect(numbersOf(gated.requests)).toEqual([1n, 2n, 3n]);
+    expect(new Set(gated.requests.map((request) => request.writerBatch?.writerId)).size).toBe(1);
+    expect(gated.requests[0]?.writerBatch?.writerId).not.toBe("");
+  });
+
+  it.each([
+    { what: "the store fails the write", lose: (): storev1.WriteBatchResponse => failing("disk is gone") },
+    {
+      what: "the reply is lost",
+      lose: (): storev1.WriteBatchResponse => {
+        throw new Error("socket hang up");
+      },
+    },
+  ])("is kept on every resend when $what", async ({ lose }) => {
+    // Arrange. The first two attempts at the first batch get no durable answer.
+    let attempts = 0;
+    const gated = gatedStore(() => {
+      attempts += 1;
+      return attempts <= 2 ? lose() : durable();
+    });
+    const plane = boundedPlane(gated.client, { maxBatchRows: 1 });
+
+    // Act.
+    plane.write([readEntry(MAIN, "a", "/tmp/a"), readEntry(MAIN, "b", "/tmp/a")]);
+    await plane.flush();
+
+    // Assert.
+    expect(numbersOf(gated.requests)).toEqual([1n, 1n, 1n, 2n]);
+    expect(gated.requests.map(keysOf)).toEqual([["activity:a"], ["activity:a"], ["activity:a"], ["activity:b"]]);
+  });
+
+  it("is one per row when a refused batch is sent again row by row, and rises past them after", async () => {
+    // Arrange.
+    const picky = gatedStore((request) =>
+      keysOf(request).includes("activity:bad") ? malformed("entries[0] is malformed") : durable(),
+    );
+    const plane = boundedPlane(picky.client);
+
+    // Act.
+    plane.write([readEntry(MAIN, "good", "/tmp/a"), readEntry(MAIN, "bad", "/tmp/a")]);
+    await plane.flush();
+    plane.write([readEntry(MAIN, "later", "/tmp/a")]);
+    await plane.flush();
+
+    // Assert.
+    expect(numbersOf(picky.requests)).toEqual([1n, 2n, 3n, 4n]);
+    expect(picky.requests.map(keysOf)).toEqual([
+      ["activity:good", "activity:bad"],
+      ["activity:good"],
+      ["activity:bad"],
+      ["activity:later"],
+    ]);
+  });
+
+  it("is counted from 1 under a writer id of its own by each persistence", async () => {
+    // Arrange. A restarted shim is a second persistence on the same store.
+    const gated = gatedStore();
+
+    // Act.
+    for (const unit of ["a", "b"]) {
+      const plane = boundedPlane(gated.client);
+      plane.write([readEntry(MAIN, unit, "/tmp/a")]);
+      await plane.flush();
+    }
+
+    // Assert.
+    expect(numbersOf(gated.requests)).toEqual([1n, 1n]);
+    expect(gated.requests[0]?.writerBatch?.writerId).not.toBe(gated.requests[1]?.writerBatch?.writerId);
   });
 });
 

@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_write_batch.proto.
  */
 export const file_store_v1_endpoint_write_batch: GenFile = /*@__PURE__*/
-  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEi6gEKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcxI5Cgl0aGVuX29wZW4YBiABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uUmVxdWVzdEgAiAEBQgwKCl90aGVuX29wZW4ifQoKV3JpdGVDbGFzcxI2CgtpbnRlcmFjdGl2ZRgBIAEoCzIfLnN0b3JlLnYxLldyaXRlQ2xhc3NJbnRlcmFjdGl2ZUgAEigKBGJ1bGsYAiABKAsyGC5zdG9yZS52MS5Xcml0ZUNsYXNzQnVsa0gAQg0KC3dyaXRlX2NsYXNzIhcKFVdyaXRlQ2xhc3NJbnRlcmFjdGl2ZSIQCg5Xcml0ZUNsYXNzQnVsayJzChBTaGFwZU9ic2VydmF0aW9uEhIKCnNoYXBlX2hhc2gYASABKAkSDAoEa2luZBgCIAEoCRIVCg1rZXlfc3RydWN0dXJlGAMgASgJEhUKDWZpcnN0X2V4YW1wbGUYBCABKAwSDwoHc2Vlbl9tcxgFIAEoAyJ+ChJXcml0ZUJhdGNoUmVzcG9uc2USLgoHc3VjY2VzcxgBIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hTdWNjZXNzSAASLgoHZmFpbHVyZRgCIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hGYWlsdXJlSABCCAoGcmVzdWx0Ir8BChFXcml0ZUJhdGNoU3VjY2VzcxIxCgdza2lwcGVkGAEgAygLMiAuc3RvcmUudjEuV3JpdGVCYXRjaFNraXBwZWRFbnRyeRIzCgh1bnBsYWNlZBgCIAMoCzIhLnN0b3JlLnYxLldyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EjcKBm9wZW5lZBgDIAEoCzIiLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXNwb25zZUgAiAEBQgkKB19vcGVuZWQiPQoXV3JpdGVCYXRjaFVucGxhY2VkRW50cnkSEgoKdXBzZXJ0X2tleRgBIAEoCRIOCgZkZXRhaWwYAiABKAkiUAoWV3JpdGVCYXRjaFNraXBwZWRFbnRyeRISCgp1cHNlcnRfa2V5GAEgASgJEhEKCWZyb21fYm9vaxgCIAEoCRIPCgd0b19ib29rGAMgASgJIqkBChFXcml0ZUJhdGNoRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSPQoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaEludmFsaWRSZXF1ZXN0SAASPQoPc3RvcmFnZV9mYWlsdXJlGAMgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCIpChhXcml0ZUJhdGNoSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiGgoYV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_store_v1_endpoint_open_agent_session, file_store_v1_store]);
+  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEirQIKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcxIwCgx3cml0ZXJfYmF0Y2gYBSABKAsyFS5zdG9yZS52MS5Xcml0ZXJCYXRjaEgAiAEBEjkKCXRoZW5fb3BlbhgGIAEoCzIhLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXF1ZXN0SAGIAQFCDwoNX3dyaXRlcl9iYXRjaEIMCgpfdGhlbl9vcGVuIjAKC1dyaXRlckJhdGNoEhEKCXdyaXRlcl9pZBgBIAEoCRIOCgZudW1iZXIYAiABKAQifQoKV3JpdGVDbGFzcxI2CgtpbnRlcmFjdGl2ZRgBIAEoCzIfLnN0b3JlLnYxLldyaXRlQ2xhc3NJbnRlcmFjdGl2ZUgAEigKBGJ1bGsYAiABKAsyGC5zdG9yZS52MS5Xcml0ZUNsYXNzQnVsa0gAQg0KC3dyaXRlX2NsYXNzIhcKFVdyaXRlQ2xhc3NJbnRlcmFjdGl2ZSIQCg5Xcml0ZUNsYXNzQnVsayJzChBTaGFwZU9ic2VydmF0aW9uEhIKCnNoYXBlX2hhc2gYASABKAkSDAoEa2luZBgCIAEoCRIVCg1rZXlfc3RydWN0dXJlGAMgASgJEhUKDWZpcnN0X2V4YW1wbGUYBCABKAwSDwoHc2Vlbl9tcxgFIAEoAyJ+ChJXcml0ZUJhdGNoUmVzcG9uc2USLgoHc3VjY2VzcxgBIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hTdWNjZXNzSAASLgoHZmFpbHVyZRgCIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hGYWlsdXJlSABCCAoGcmVzdWx0Ir8BChFXcml0ZUJhdGNoU3VjY2VzcxIxCgdza2lwcGVkGAEgAygLMiAuc3RvcmUudjEuV3JpdGVCYXRjaFNraXBwZWRFbnRyeRIzCgh1bnBsYWNlZBgCIAMoCzIhLnN0b3JlLnYxLldyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EjcKBm9wZW5lZBgDIAEoCzIiLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXNwb25zZUgAiAEBQgkKB19vcGVuZWQiPQoXV3JpdGVCYXRjaFVucGxhY2VkRW50cnkSEgoKdXBzZXJ0X2tleRgBIAEoCRIOCgZkZXRhaWwYAiABKAkiUAoWV3JpdGVCYXRjaFNraXBwZWRFbnRyeRISCgp1cHNlcnRfa2V5GAEgASgJEhEKCWZyb21fYm9vaxgCIAEoCRIPCgd0b19ib29rGAMgASgJIqkBChFXcml0ZUJhdGNoRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSPQoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaEludmFsaWRSZXF1ZXN0SAASPQoPc3RvcmFnZV9mYWlsdXJlGAMgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCIpChhXcml0ZUJhdGNoSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiGgoYV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_store_v1_endpoint_open_agent_session, file_store_v1_store]);
 
 /**
  * One producer's write. The rpc is the envelope: no separate carrier message
@@ -77,8 +77,24 @@ export type WriteBatchRequest = Message<"store.v1.WriteBatchRequest"> & {
   writeClass?: WriteClass | undefined;
 
   /**
-   * TAG 5 is `writer_batch`, which another change in flight adds.
+   * WHICH BATCH OF ITS WRITER THIS IS, so a resend of a batch that already
+   * committed applies nothing and is given the answer it was given before.
+   * The shim states it on every batch.
    *
+   * UNSET IS A BATCH NOBODY NUMBERED: the sidecar's, whose re-reads its cursor
+   * and the write ledger account for, and any producer older than this field.
+   * The store then absorbs each write by its write_id alone.
+   *
+   * ONLY AN INTERACTIVE BATCH MAY STATE IT, because only an interactive batch
+   * is one transaction: a bulk batch commits in several, so one number could
+   * not say which of them landed. A bulk batch that states it is refused as an
+   * invalid request (field "writer_batch").
+   *
+   * @generated from field: optional store.v1.WriterBatch writer_batch = 5;
+   */
+  writerBatch?: WriterBatch | undefined;
+
+  /**
    * THE OPEN TO PERFORM ONCE THE BATCH IS DURABLE, answered in
    * WriteBatchSuccess.opened. It is OpenAgentSession itself, performed as if
    * its caller had sent it the moment this write was answered: the page holds
@@ -104,6 +120,53 @@ export type WriteBatchRequest = Message<"store.v1.WriteBatchRequest"> & {
  */
 export const WriteBatchRequestSchema: GenMessage<WriteBatchRequest> = /*@__PURE__*/
   messageDesc(file_store_v1_endpoint_write_batch, 0);
+
+/**
+ * One batch's place among the batches of one writer.
+ *
+ * THE STORE KEEPS EACH WRITER'S HIGHEST COMMITTED NUMBER, and the answer it
+ * gave that batch, in the batch's own transaction. A batch at that number
+ * applies nothing and is given the same answer, its `skipped` and `unplaced`
+ * included. A batch below it applies nothing and is given a success naming
+ * none: its writer has moved on, so that answer has no reader. Neither is sent
+ * to a watcher. A batch above it is applied, whether or not it is the next one.
+ *
+ * THE ANSWER KEPT HOLDS NO PAGE. A resent batch that states `then_open` has the
+ * page opened for that resend, as its first send would have. One whose caller no
+ * longer waits for the page leaves `then_open` out of the resend.
+ *
+ * A WRITER RAISES THE NUMBER BY ONE FOR EVERY BATCH IT FORMS, and keeps it on
+ * every resend of that batch. It sends a batch only once the one before is
+ * answered, so a number below the highest is always a batch it has finished
+ * with, however late the request arrives.
+ *
+ * @generated from message store.v1.WriterBatch
+ */
+export type WriterBatch = Message<"store.v1.WriterBatch"> & {
+  /**
+   * The writer: a random id one producer process makes when it starts, and
+   * never shares or keeps past its own life. REQUIRED: empty is refused as an
+   * invalid request (field "writer_batch.writer_id").
+   *
+   * @generated from field: string writer_id = 1;
+   */
+  writerId: string;
+
+  /**
+   * This batch's number, counted from 1. REQUIRED: 0 is refused as an invalid
+   * request (field "writer_batch.number").
+   *
+   * @generated from field: uint64 number = 2;
+   */
+  number: bigint;
+};
+
+/**
+ * Describes the message store.v1.WriterBatch.
+ * Use `create(WriterBatchSchema)` to create a new message.
+ */
+export const WriterBatchSchema: GenMessage<WriterBatch> = /*@__PURE__*/
+  messageDesc(file_store_v1_endpoint_write_batch, 1);
 
 /**
  * The owner's rule (2026-09-23): an interactive write never queues behind a
@@ -142,7 +205,7 @@ export type WriteClass = Message<"store.v1.WriteClass"> & {
  * Use `create(WriteClassSchema)` to create a new message.
  */
 export const WriteClassSchema: GenMessage<WriteClass> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 1);
+  messageDesc(file_store_v1_endpoint_write_batch, 2);
 
 /**
  * Live content a person is waiting to see: turn content, prompts, terminals,
@@ -159,7 +222,7 @@ export type WriteClassInteractive = Message<"store.v1.WriteClassInteractive"> & 
  * Use `create(WriteClassInteractiveSchema)` to create a new message.
  */
 export const WriteClassInteractiveSchema: GenMessage<WriteClassInteractive> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 2);
+  messageDesc(file_store_v1_endpoint_write_batch, 3);
 
 /**
  * Background copying: transcript and spool ingestion, backfills, recoveries.
@@ -182,7 +245,7 @@ export type WriteClassBulk = Message<"store.v1.WriteClassBulk"> & {
  * Use `create(WriteClassBulkSchema)` to create a new message.
  */
 export const WriteClassBulkSchema: GenMessage<WriteClassBulk> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 3);
+  messageDesc(file_store_v1_endpoint_write_batch, 4);
 
 /**
  * One distinct key structure a producer observed on a line it did not store.
@@ -243,7 +306,7 @@ export type ShapeObservation = Message<"store.v1.ShapeObservation"> & {
  * Use `create(ShapeObservationSchema)` to create a new message.
  */
 export const ShapeObservationSchema: GenMessage<ShapeObservation> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 4);
+  messageDesc(file_store_v1_endpoint_write_batch, 5);
 
 /**
  * Durable, or nothing.
@@ -274,14 +337,15 @@ export type WriteBatchResponse = Message<"store.v1.WriteBatchResponse"> & {
  * Use `create(WriteBatchResponseSchema)` to create a new message.
  */
 export const WriteBatchResponseSchema: GenMessage<WriteBatchResponse> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 5);
+  messageDesc(file_store_v1_endpoint_write_batch, 6);
 
 /**
  * The batch is DURABLE — records and cursor advance committed (as one
  * transaction for an interactive write; as bounded transactions with the
  * cursor advance in the last for a bulk one, see WriteClassBulk). A replayed batch whose write_ids all landed before is this
  * same arm: absorption is success, and the producer can retire the batch
- * from its retry buffer either way.
+ * from its retry buffer either way. A batch its writer numbered is given the
+ * answer WriterBatch states.
  *
  * @generated from message store.v1.WriteBatchSuccess
  */
@@ -331,7 +395,7 @@ export type WriteBatchSuccess = Message<"store.v1.WriteBatchSuccess"> & {
  * Use `create(WriteBatchSuccessSchema)` to create a new message.
  */
 export const WriteBatchSuccessSchema: GenMessage<WriteBatchSuccess> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 6);
+  messageDesc(file_store_v1_endpoint_write_batch, 7);
 
 /**
  * One entry the store could not place (WriteBatchSuccess.unplaced): what the
@@ -360,7 +424,7 @@ export type WriteBatchUnplacedEntry = Message<"store.v1.WriteBatchUnplacedEntry"
  * Use `create(WriteBatchUnplacedEntrySchema)` to create a new message.
  */
 export const WriteBatchUnplacedEntrySchema: GenMessage<WriteBatchUnplacedEntry> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 7);
+  messageDesc(file_store_v1_endpoint_write_batch, 8);
 
 /**
  * One entry the store skipped as a legacy book-conflict (WriteBatchSuccess.
@@ -397,7 +461,7 @@ export type WriteBatchSkippedEntry = Message<"store.v1.WriteBatchSkippedEntry"> 
  * Use `create(WriteBatchSkippedEntrySchema)` to create a new message.
  */
 export const WriteBatchSkippedEntrySchema: GenMessage<WriteBatchSkippedEntry> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 8);
+  messageDesc(file_store_v1_endpoint_write_batch, 9);
 
 /**
  * Nothing was committed: the transaction failed whole, so the producer
@@ -450,7 +514,7 @@ export type WriteBatchFailure = Message<"store.v1.WriteBatchFailure"> & {
  * Use `create(WriteBatchFailureSchema)` to create a new message.
  */
 export const WriteBatchFailureSchema: GenMessage<WriteBatchFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 9);
+  messageDesc(file_store_v1_endpoint_write_batch, 10);
 
 /**
  * The request was malformed or violated the validation invariant.
@@ -472,7 +536,7 @@ export type WriteBatchInvalidRequest = Message<"store.v1.WriteBatchInvalidReques
  * Use `create(WriteBatchInvalidRequestSchema)` to create a new message.
  */
 export const WriteBatchInvalidRequestSchema: GenMessage<WriteBatchInvalidRequest> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 10);
+  messageDesc(file_store_v1_endpoint_write_batch, 11);
 
 /**
  * The database failed; `detail` carries the driver's text.
@@ -487,5 +551,5 @@ export type WriteBatchStorageFailure = Message<"store.v1.WriteBatchStorageFailur
  * Use `create(WriteBatchStorageFailureSchema)` to create a new message.
  */
 export const WriteBatchStorageFailureSchema: GenMessage<WriteBatchStorageFailure> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_write_batch, 11);
+  messageDesc(file_store_v1_endpoint_write_batch, 12);
 

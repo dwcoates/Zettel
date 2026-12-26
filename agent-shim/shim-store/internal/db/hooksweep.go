@@ -31,8 +31,6 @@ package db
 import (
 	"context"
 
-	"google.golang.org/protobuf/proto"
-	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -146,8 +144,8 @@ func (d *DB) readHookCandidates(ctx context.Context, base logging.Fields, after 
 		}
 		scanned++
 		last = position
-		entry := &storev1.StoreEntry{}
-		if err := proto.Unmarshal(frame, entry); err != nil {
+		entry, err := readStoredFrame(frame)
+		if err != nil {
 			return nil, 0, 0, d.refuse(base, storagef(err, "the stored frame at position %d cannot be decoded to judge whether it is a hook", position))
 		}
 		if !isHookFrame(entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame()) {

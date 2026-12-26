@@ -60,7 +60,7 @@ func NewRead(store ReadStore, log *logging.Logger) *ReadServer {
 	}
 	s := &ReadServer{store: store, log: log, rpcs: newRPCMetrics(storereadv1.File_storeread_v1_service_proto.Services().ByName("StoreRead"))}
 	mux := http.NewServeMux()
-	path, handler := storereadv1connect.NewStoreReadHandler(s, connect.WithInterceptors(s.rpcs))
+	path, handler := storereadv1connect.NewStoreReadHandler(s, connect.WithInterceptors(s.rpcs), withoutCompression())
 	mux.Handle(path, handler)
 	s.http = &http.Server{Handler: h2c.NewHandler(mux, &http2.Server{}), ReadHeaderTimeout: 10 * time.Second}
 	log.Log(logging.Fields{Operation: "store.read.new"}, "storeread.v1.StoreRead ready", nil)

@@ -143,9 +143,10 @@ func (m *storeMetrics) countRows(result WriteResult) {
 }
 
 // observeCheckpoint records one checkpoint that had frames to copy, or failed
-// before it could tell. A skip ran no checkpoint and is not one.
+// before it could tell. A skip ran no checkpoint and is not one, and neither is
+// a run that SQLite answered it could not make.
 func (m *storeMetrics) observeCheckpoint(result CheckpointResult, err error, took time.Duration) {
-	if result.Skipped {
+	if result.Skipped || result.Collided {
 		return
 	}
 	outcome := checkpointCopied
@@ -163,13 +164,15 @@ func (m *storeMetrics) observeCheckpoint(result CheckpointResult, err error, too
 }
 
 // framesAppended is how many frames were committed to the log between two
-// readings of its WAL-index, taken at consecutive releases of the one writer.
+// readings of its WAL-index. The frames metric counts between consecutive
+// releases of the one writer, and the checkpoint job's growth trigger from its
+// last checkpoint.
 //
 // A LOG THAT RESTARTED BEGINS AGAIN FROM ITS FIRST FRAME, so everything it
 // holds is new. Nothing before the restart is missed when the release before it
 // read the log, since a log restarts only as a write transaction begins; frames
-// a FAILED reading left behind are lost if the log then restarts. The salt says it restarted; a count that fell says the same, which is
-// the rule the checkpoint job's growth trigger uses.
+// a FAILED reading left behind are lost if the log then restarts. The salt says it
+// restarted; a count that fell says the same.
 func framesAppended(before, after walIndex) uint32 {
 	if after.salt != before.salt || after.frames < before.frames {
 		return after.frames

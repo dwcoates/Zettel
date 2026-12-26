@@ -1396,7 +1396,7 @@ forever, and the run's announcement stayed open in the record.
   the output is `not_observed`, because every byte of it is the spool's.
 - **ONE WRITE IDENTITY PER RUN AND ARM.** The source coordinate is the run
   itself (`shell-run:<run>`), so every restatement of a start mints the same
-  write id and the store's ledger absorbs all but the first.
+  write id and the store absorbs all but the first.
 - **THE KEYS ARE THE CROSS-PLANE ONES**, the sidecar's `BashStartKey` /
   `BashTerminalKey` spellings, so a sidecar row for the same fact lands on the
   same row and a run has ONE start and ONE terminal. A sidecar terminal written
@@ -1859,6 +1859,20 @@ through (`write`, `writeDurable`). Its invariants:
   produced after it. `writeDurable` joins the same buffer: its caller is
   released at once when the store is known to be down, and the rows stay held
   — a caller must never re-queue them.
+- **EVERY BATCH IS NUMBERED** (`store.v1.WriterBatch`). One persistence draws one
+  random writer id, `deliver()` takes the next number, and the batch KEEPS THAT
+  NUMBER ON EVERY RESEND, which is how the store knows a resend and applies
+  nothing. Two things must stay true, because a batch the store reads as already
+  committed is not applied: a number names one set of rows (a refused batch
+  re-sent row by row takes a new number per row), and numbers rise in the order
+  batches are sent (one delivery at a time).
+- **A WRITE ID MUST COME FROM THE FACT, NEVER FROM THE SEND.** The store remembers
+  a replaced write by its id, so that a restarted shim minting it again is
+  absorbed, except for progress: the `update` arm of a response, a thinking block
+  or a subagent, and a tool's `progress` arm. Those ids are each the uuid of the
+  one vendor message they were read from. An arm that stops being so must stop
+  being progress in the store (`activityIsProgress`,
+  `agent-shim/shim-store/AGENTS.md`, "What the ledger holds").
 - **A PAGE COMES BACK WITH THE ROWS, IN ONE CALL.** `writeDurableThenRead` is
   `writeDurable` that also states the page to open once its rows have
   committed (`store.v1.WriteBatchRequest.then_open`), so the page holds them.
@@ -1871,7 +1885,8 @@ through (`write`, `writeDurable`). Its invariants:
   - Such a batch's time holds the page's read, so it bounds no later batch
     (`page_read` on its record), and rows produced meanwhile wait behind both.
   - A store that dies between the commit and the page is an outage to the
-    writer, though the rows are durable: the resend is absorbed by write id.
+    writer, though the rows are durable: the resend carries the batch's own
+    number, so the store applies nothing and answers it.
   - A batch resent after its caller was released states no open: nobody waits
     for the page.
 - **`flush()` never waits forever.** It resolves when the buffer is empty, or

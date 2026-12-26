@@ -57,9 +57,62 @@ Latencies are p50 and p95 over 14 days unless stated.
 | 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
 | 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
 | 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
+| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: 2.6 GB of log records were written, 75% of them repeats, into files holding 4.7 GB, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar). That is far above the six days before it: the store wrote 1 to 8 GB on five of them and 35 GB on one, the shims read 0.2 to 11 GB and the daemon 1.5 to 16 GB. The runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
+| 15 | Starting the app, and the small services | nothing measures the time from opening the app to a usable window; the learn, login, wifi, resources, news, chess board and tests services, the launcher and their energy were never looked at one by one (the resources service reads 5 GB a day) | `perf-startup-and-services` |
 
 Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
 reads what it did and does not repeat it.
+
+### Checked for gaps on 2026-12-24
+
+Every daemon call was ranked by the time it took over a day and over the 13 days
+before.
+
+- **Slow by design, left alone**: `SetWorkspaceModel` (over 10 s at the median)
+  compacts the conversation before it changes the model. `SetEffort` (2.8 s at the
+  median that day, under 1 ms on the days before) waits for the running turn to end
+  or for a new workspace's session to start. That day it was mostly agents creating
+  workspaces.
+- **Given an owner**: `AdoptHostWorkspace`, 0.54 s and 2.4 s, to `perf-switching`;
+  `FinishWorkspace`, 0.07 s and 0.62 s, and 0.21 s and 1.9 s on the busy day, to
+  `perf-workspace-open`; `UpdateMergeQueue`, 0.35 s and 0.91 s, to
+  `perf-merge-and-tools`.
+
+### What the teams found on 2026-12-24
+
+Each team's own document holds the detail and how it was measured.
+
+- **Disk reads.** The daemon's 44 GB are nearly all the state database, about two
+  thirds of it one scan of the open faults, run once per queued merge at every change
+  of the queue (`open-faults-index` ends it). The shims' 56 GB are nearly all the
+  transcript backup comparing whole files at every turn's end. The sidecar's 15 GB
+  are mostly a rescan of 8,440 files every 30 s.
+- **The daemon.** 82% of what it allocates is the sidebar drawn whole for changes it
+  does not show. A daemon that has handed its workspaces over drops nothing: 1,046 MB
+  of live heap.
+- **The queue.** Redrawing it holds up the merge itself, about 2 s each time with 70
+  waiting.
+- **The app's start** took 6.2 s from opening it to a drawn page, 2.4 s of that the
+  owner's own Emacs configuration.
+- **Web pages.** A hidden page never gives its freed memory back, because WebKit takes
+  it for visible: about 170 MB, and 123 once it has left its window for 6 s.
+- **Not worth doing.** The learn, login, wifi, news and tests services and the
+  launcher (6 to 30 MB each, idle). An instruction to agents not to search the whole
+  disk: 28 of 37,822 commands in a day did, about 20 minutes in all, so they do not
+  explain the 590 GB that sessions' tools read in five hours. What does is not known.
+
+### Calls that answer for a workspace another daemon serves
+
+`fork-across-handover` read nine places in the code where a new daemon answers from
+its own empty memory while an older one still serves the workspace. None has been
+seen to happen. `perf-prompt-path` fixes them in this order: first the two that can
+change files under a running turn (the main checkout's fast-forward, and a one-shot
+that removes another workspace's worktree as it lands), which will wait until this
+daemon serves the workspace. The second replaces a rebase in another workspace's
+worktree, which no request has been able to ask for since 2026-10-13. A landing still
+moves its target's checkout whoever serves it, as it does with a single daemon:
+otherwise one busy lead on an older daemon would stop its whole queue. Then the reads get a third answer, "served elsewhere", that every
+caller must handle. The memory popup and a missed finish are left until seen.
 
 ## The teams
 
@@ -70,9 +123,12 @@ meet in a file, the owner of the system reviews.
 - **First wave**, evidence in hand and files apart: `perf-workspace-open`,
   `perf-switching`, `perf-emacs`, `perf-prompt-path`, `perf-webapp-feed`,
   `perf-shim`, `perf-daemon-state`, `perf-store`.
-- **Second wave**: `perf-webapp-memory`, `perf-daemon-views`, `perf-sidecar`,
-  `perf-merge-and-tools`. The first two share files with the first wave, and the
-  last ranks from the corrected CPU attribution, once it holds a day of data.
+- **Second wave**, started 2026-12-24: `perf-webapp-memory`, `perf-daemon-views`,
+  `perf-sidecar`, `perf-merge-and-tools`, and two for gaps found that day,
+  `perf-logs-and-disk` and `perf-startup-and-services`. The first two share files
+  with the first wave, so they build on its queued branches. The merge queue's
+  processor time cannot be ranked before the corrected attribution is deployed,
+  but its latencies can.
 
 Files each team owns. Anyone else asks its lead first.
 
@@ -90,6 +146,8 @@ Files each team owns. Anyone else asks its lead first.
 | `perf-daemon-views` | the rest of `daemon/internal/resolve`, `daemon/internal/{server,dlog,runtimemetrics}` |
 | `perf-sidecar` | `agent-shim/claude/shim-sidecar`, `daemon/internal/sessionwatcher` |
 | `perf-merge-and-tools` | `daemon/internal/{merge,gitclient,boot}` |
+| `perf-logs-and-disk` | the shared logging module, each runtime's log sinks except `daemon/internal/dlog`, log retention and what the runtime leaves on disk; a noisy log call is changed by the file's owner |
+| `perf-startup-and-services` | `launcher`, `emacs`, `learn`, `services`, `daemon/cmd` for the services; Emacs's own boot in `lisp/` together with `perf-emacs` |
 
 Held by another area until it lands, so not to be edited:
 `daemon/internal/wsm/{open,schema,memory}.go` (`flat-schema-creation`) and
@@ -101,6 +159,40 @@ Held by another area until it lands, so not to be edited:
 file. It measured records, answer text included, picked up a median 0.52 s and up
 to 1.1 s after the vendor writes them, and aims for under 0.05 s. `perf-sidecar`
 does not repeat that.
+
+What the second wave needs from the first:
+
+- `perf-webapp-memory`: `perf-switching` keeps a page's drawn layers for three
+  minutes after it is left (about 22 MB of graphics each, a 2026-11-30 figure), for
+  the few most recently left pages only. A repeated switch falls from 54 to 32 ms,
+  and 84% of returns come within three minutes. The layers are part of the switch's
+  budget, not memory to win back. `perf-webapp-feed`'s implementers also edit
+  `webapp/src/rpc/{page-streams,streams}.ts`, `webapp/src/bubble/body.ts` and
+  `webapp/src/metaprompt-tree.ts`.
+- `perf-merge-and-tools`: `ready-made-worktrees` edits worktree creation, moves and
+  switches in `daemon/internal/gitclient`, with `owedworktrees` and `worktreereap`.
+  `lead-prompt-pause` edits `daemon/internal/merge` (`queue`, `standingchecks`,
+  `deploycheck`, `production`, `productionpause`) and `gitclient/gitclient.go`.
+- `perf-daemon-views`: `emacs-stream-at-handover`, `prompt-stage-timing` and
+  `classifier-ready-process` edit much of `daemon/internal/server`, and
+  `prompt-stage-timing` edits `daemon/internal/runtimemetrics`. `test-builds` lands
+  one client type for every forwarded call in `server/forward.go`
+  (`land-forward-client`). A request field that names a workspace must be routed or
+  declared, or `TestEveryWorkspaceACallNamesHasARule` fails.
+- `perf-webapp-memory`: `prompt-stage-timing` edits `prompt-echo`, `first-text`,
+  `main`, `lifecycle/lifecycle` and `held/section` in `webapp/src`.
+
+Not to be used as a baseline, for any team: Emacs and web page numbers from 21:38 on
+2026-12-23 until the editor's link has moved to a new daemon (zero means not
+measured), and Emacs and daemon numbers from 23:08 to 23:39 that night (a request
+loop). Processor time from before `perf-cpu-attribution` cannot be compared with
+later figures.
+The footprints of the sidebar and host pages from 01:14 on 2026-12-24, until Emacs's
+link moves to a new daemon, are of pages that receive nothing.
+
+A web page's memory reads higher in a window that is not the active one: WebKit then
+runs no idle garbage collection and keeps up to 100,000 removed nodes a document. Every
+measurement says which it was (`perf-webapp-memory`, 2026-12-24).
 
 ## The goals
 
@@ -122,3 +214,5 @@ use, by deployed version.
 | Daemon, mean footprint over 7 days | 0.66 GB | 0.25 GB |
 | Store database | 3.8 GB | 1.5 GB |
 | State database | 3.4 GB | 0.3 GB |
+| Log bytes a day | 2.6 GB on 2026-12-23, 0.37 GB on 2026-12-21 | 0.12 GB on a working day, with nothing lost that a diagnosis needs |
+| Written to disk by the runtime itself, a day | 82 GB on 2026-12-23, 2 to 41 GB on the six days before | 2 GB on an ordinary day, and no more than a few times that on a busy one |

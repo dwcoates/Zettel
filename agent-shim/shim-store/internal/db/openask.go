@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 
-	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 )
@@ -144,8 +143,8 @@ func (d *DB) liveAsks(ctx context.Context, session string) ([]*conversationv1.Se
 		if err := rows.Scan(&position, &book, &frame); err != nil {
 			return nil, storagef(err, "scanning a live ask")
 		}
-		entry := &storev1.StoreEntry{}
-		if err := proto.Unmarshal(frame, entry); err != nil {
+		entry, err := readStoredFrame(frame)
+		if err != nil {
 			return nil, storagef(err, "stored frame at position %d cannot be decoded", position)
 		}
 		ask, open := askOf(entry.GetAgentUpdate().GetServeableFrame())

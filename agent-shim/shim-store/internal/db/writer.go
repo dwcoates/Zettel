@@ -43,7 +43,8 @@ import (
 // transaction is itself bounded (see bulkBounds in write.go). Either way, the
 // longest an interactive write waits on bulk work is ONE bounded bulk
 // transaction — the one already running when it arrived, or the one fairness
-// lets through.
+// lets through. The checkpoint that holds the writer when the log passes its
+// bound (checkpoint.go) takes one bulk turn too, and records how long it held it.
 //
 // THE REFUSAL PATH SURVIVES FOR AN OUTSIDE WRITER. Nothing else is supposed to
 // open the file, but `sqlite3` at a shell, a stray second store racing the
@@ -191,9 +192,10 @@ func (d *DB) releaseWrite() {
 	d.writes.release()
 }
 
-// acquireSlot is acquireWrite without the release wrapper, for the one caller
-// whose release must not wake the checkpoint job: the checkpoint's own
-// WAL-index readings (readWALUnderWriter).
+// acquireSlot is acquireWrite without the release wrapper, for the checkpoint's
+// own turns with the writer, whose release must not wake the checkpoint job: its
+// WAL-index readings (readWALUnderWriter) and its copy at the log's bound
+// (copyWAL).
 func (d *DB) acquireSlot(ctx context.Context, class WriteClass) error {
 	if !class.valid() {
 		return invalidSitef(SiteWriteClassUnset, "write_class",

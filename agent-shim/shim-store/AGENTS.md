@@ -40,6 +40,11 @@ read them at the symbol you are implementing. Nothing here ever changes a
   &http2.Server{})}`, so HTTP/1.1 and prior-knowledge HTTP/2 both reach the
   same handler on one cleartext socket, and both Connect codecs (binary and
   JSON) come for free. `storev1connect.NewShimStoreHandler` does the routing.
+- **NO ANSWER IS COMPRESSED.** Connect offers gzip by default, and every client
+  library accepts it unasked, though both ends are on this machine. Both services
+  leave it out (`withoutCompression`, `internal/server/compression.go`), so a
+  request sent as gzip is refused as unimplemented: no client may set a send
+  compression.
 - **THERE IS NO HEALTH VERB, BY DESIGN.** Streams and the transport own
   liveness. `agent-shim-doctor` probes the Connect endpoints directly. The old
   `Subscribe`/`EntryDelivery`/`ConnectionHeartbeat`/`HealthCheck` dial
@@ -207,20 +212,24 @@ overwrites their real `shim-store.build.json`.
   is Go (`backfillTurnLines`): it decodes every stored page line and reads its
   place from `entry_place`, and an undecodable frame or a missing place fails
   the open (never nukes).
-- `write_ledger` — one row per write APPLIED AND STILL RE-READABLE (`write_id`
-  PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
-  `source_offset`), written in the same transaction as the row it applied and
-  swept once it falls past the retention window below. **ABSORPTION ASKS THIS
-  TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). `entry` holds only the
-  LATEST write applied to a row, so probing it alone answered "is this the write
-  that currently owns the row?" — and a producer replaying w1 after w2 settled
-  the same `upsert_key` read as never-seen, overwrote the newer content and
-  bumped `write_seq`, re-delivering the regression to every live watcher. The
-  entry is asked, for stream-plane rows, because a LATER build may leave a write
-  out of the ledger while its row names it, and a rollback hands this build that
-  database. A write that takes a row therefore records the id it displaces if
-  the ledger lacks it, unless it was progress (`rememberDisplaced`,
-  `internal/db/displaced.go`).
+- `write_ledger` — the applied writes the `entry` ROW CANNOT ANSWER FOR
+  (`write_id` PK, `upsert_key`, `write_seq`, `applied_at_ms`, `source_file_id`,
+  `source_offset`), each written in the transaction that applied it or displaced
+  it, and swept once it falls past the retention window below. **ABSORPTION ASKS
+  THIS TABLE AND `entry.write_id` TOGETHER** (`absorbedSQL`). Neither is enough
+  alone: `entry` names only the LATEST write applied to a row, so a producer
+  replaying w1 after w2 settled the same `upsert_key` would read as never-seen,
+  overwrite the newer content and re-deliver the regression to every live
+  watcher; and a numbered batch's stream-plane write has no ledger row while its
+  row names it. What goes in, and when, is "What the ledger holds" below.
+- `batch_writer` — one row per WRITER, which is one shim process (`writer_id`
+  PK, `number`, `answer`, `committed_at_ms`): the highest batch it has committed
+  and the serialized `WriteBatchSuccess` that batch was given.
+  `recordBatchWriter` (`internal/db/writerbatch.go`) is its one writer, in the
+  batch's own transaction. See "A numbered batch" below. An IN-PLACE table with
+  no backfill: a database that predates it holds no writer, and every write it
+  holds is in the ledger. The same holds after a rollback: the build before this
+  table records every write as it lands, so what it wrote is in the ledger too.
 - `detached_work` — **THE JOIN AND NOTHING ELSE**: `work_id`, `kind`,
   `origin_unit`, `owner_agent`, `announced_at_ms`, `ended_at_ms`, `terminal`.
   The announcement itself is a page line and is the one durable copy of what was
@@ -306,14 +315,69 @@ this system does not model.
   --example"`), because a discovery surface reachable only by `sqlite3` is one
   nobody consults. Nothing in the running system reads the catalog.
 
+### A numbered batch
+
+A writer may name its batch (`store.v1.WriterBatch`): its own id, random and one
+per process, and the batch's number, counted from 1 and UNCHANGED ON A RESEND.
+The shim does; the sidecar does not. Only an interactive batch may be numbered,
+because only that commits as one transaction one number can stand for.
+
+- **A BATCH AT OR BELOW ITS WRITER'S HIGHEST COMMITTED NUMBER APPLIES NOTHING.**
+  At that number it is given the stored answer, skipped and unplaced entries
+  included; below it, success. Nothing is published to a watcher
+  (`WriteResult.Resent`). A gap upward is legal. The number is read with the
+  write slot held, so two attempts of one batch cannot both read that it is new.
+- **THE NUMBER ANSWERS BEFORE THE CONTENT IS JUDGED** (`CommittedBatchAnswer`). A
+  batch can commit under one build, lose its reply to that build's replacement,
+  and be resent to a build whose validation is stricter. Refused, its writer
+  would send the rows again under new numbers, and a replaced progress write is
+  in no ledger to absorb it. That lookup needs no write slot: two builds never
+  hold the database at once, and within one build the same bytes validate the
+  same way. A batch that names ITSELF wrong is refused outright.
+- **THE WRITER'S ROW MOVES IN THE BATCH'S OWN TRANSACTION**, so a batch that
+  rolled back leaves it where it was.
+
+### What the ledger holds
+
+`applyEntry` (`internal/db/write.go`) and `rememberDisplaced`
+(`internal/db/displaced.go`) decide it. A write's id is recorded:
+
+- **AS IT LANDS**, for every write of a batch nobody numbered, and for every
+  file-plane write whatever the batch: only the batch that lands one says which
+  file and offset it came from, which is what the sweep reads. That is why the
+  entry half of `absorbedSQL` asks for stream-plane rows alone.
+- **WHEN ANOTHER WRITE TAKES ITS ROW**, for a stream-plane write a numbered batch
+  landed, UNLESS IT WAS PROGRESS. A restarted shim is a new writer and can mint
+  the same id again (`lost:<run>`, a gate, a question, a prompt, a shell's start),
+  so a forgotten one would be applied over the newer write.
+- **WHEN ITS OWN BATCH OVERTAKES IT** (`rememberOvertaken`), for progress whose row
+  a later write of the same batch takes, when that write is neither progress nor
+  settled. This is for a rollback: the store build before batch numbers judges a
+  resent batch write by write, and would land forgotten progress over the newer
+  write. Every piece of the batch's progress in that row is kept.
+- **WHEN IT LANDS AFTER ITS UNIT'S CONCLUSION**, progress or not: the store writes
+  the conclusion again (`concludedAfter`), so the row names the conclusion.
+
+**PROGRESS** (`activityIsProgress`) is the `update` arm of a response, a thinking
+block or a subagent, and the `progress` arm of any tool. Each one's id comes from
+the uuid of the one vendor message it was read from, so only a resend can carry
+it again, and the number absorbs a resend. A new arm is progress only once its id
+is known to come from a message of its own; `AgentBash.tail` is not.
+
+**ANY NEW STATEMENT THAT CHANGES `entry.write_id` OR DELETES AN `entry` ROW MUST
+KEEP THE ID IT DROPS.** Today a retirement and the hook sweep leave the id on the
+row, a restamp replaces one file-plane id (already recorded) with another, and
+nothing deletes an `entry` row.
+
 ### The write ledger is retained only as long as absorption can ask
 
 The ledger answers ONE question — "has this write_id already been applied?" —
 asked when a producer re-emits bytes it has already sent, so the store absorbs
 the replay instead of re-upserting the row, bumping `write_seq` and
-re-delivering a regression to every live watcher. It answered that for EVERY
-write the store had ever applied, forever: 735k rows and 204 MB with its indexes
-on the owner's box, almost none of which any producer could still ask about.
+re-delivering a regression to every live watcher. It once answered that for
+EVERY write the store had ever applied, forever: 735k rows and 204 MB with its
+indexes on the owner's box, almost none of which any producer could still ask
+about. The rule below is about the file-plane rows.
 
 **THE RULE: a ledger row whose source offset is more than
 `DefaultLedgerRetentionBytes` behind its file's COMMITTED cursor is removed.**
@@ -338,9 +402,10 @@ purpose**: the two numbers live in different modules and are bumped by different
 people, and a margin is cheaper than a cross-module coupling.
 
 **WHAT IS NEVER SWEPT.** A row with no source file — every stream-plane write,
-and any file-plane batch that advanced no cursor — is stamped NULL and kept: the
-shim re-emits from an in-memory retry buffer whose bound the store cannot see,
-and there is no structural argument for a cutoff, so there is no cutoff. A row
+and any file-plane batch that advanced no cursor — is stamped NULL and kept: a
+restarted shim can mint the same id again at any time, and a shim too old to
+number its batches re-emits from an in-memory retry buffer whose bound the store
+cannot see, so there is no cutoff. A row
 whose file has NO cursor row is kept too, because no cursor means that file is
 re-read FROM ZERO, which is exactly when the ledger is doing the most work.
 
@@ -704,7 +769,8 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 - **`DB.RunCheckpoints` (`internal/db/checkpoint.go`) is the only thing that
   folds the WAL back.** `main.go` runs it beside the ledger sweep and stops it
   BEFORE the database closes.
-- **THE CHECKPOINT NEVER HOLDS THE WRITER.** It runs on a THIRD handle, the
+- **THE CHECKPOINT RUNS BESIDE THE WRITER**, but for the one copy at the bound
+  (below). It runs on a THIRD handle, the
   checkpoint connection (`DB.ckpt`): one connection, `query_only(true)`,
   `synchronous(NORMAL)`. A PASSIVE checkpoint takes SQLite's checkpointer lock
   alone and never the WAL write lock, so producers keep committing while it
@@ -715,7 +781,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   3123ms, the sidecar's batch committing a turn's transcript waited out all of
   it, and `TestPlanModeCoalescesOntoOneBubble` ran out of its 5s for the cursor
   to advance. Reads were never in the way: they have their own pool.
-- **ONLY THE TWO WAL-INDEX READINGS TAKE THE WRITER.** A checkpoint reads the
+- **OTHERWISE ONLY THE TWO WAL-INDEX READINGS TAKE THE WRITER.** A checkpoint reads the
   header before its pass and again after it, each through the BULK tier, for
   one 136-byte read. The header is written by every commit, so it is exact only
   under the writer. The second reading's salt answers the one race the
@@ -726,20 +792,65 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
 - **GROWTH TRIGGER.** Every writer's release (`releaseWrite`, `writer.go`)
   reads the WAL-index header from `-shm` while it still holds the writer. That
   is SQLite's documented WAL-index format: `mxFrame` and `nBackfill`, with both
-  header copies compared. The job runs once `DefaultCheckpointPages` (1000)
-  frames have been appended since the last checkpoint. The mark is the frame
-  count at the last successful checkpoint, so a pass that a reader cut short
-  is not re-run on every commit.
+  header copies compared. The job runs once `DefaultCheckpointPages` (16,000,
+  about 64 MB) frames have been appended since the last checkpoint: a page
+  logged many times is copied once, and the copies are most of what the store
+  writes. The mark is the frame count at the last successful checkpoint, so a
+  pass that a reader cut short is not re-run on every commit, with the log's
+  salt, so a log that restarted since is counted from its first frame.
+- **SHORT COPIES FOLLOW A GROWTH CHECKPOINT**, at once, while frames wait and at
+  most `ShortCopies` (3) times. The log restarts only when a write begins with
+  every frame copied, and under writes that never pause one long copy never
+  ends at such a moment (788 MB on 2026-12-23). Each short copy moves only what
+  arrived during the one before, so one soon ends between two commits. They stop
+  at a copy that reached the log's end, since the next write then restarts the log
+  by itself, and at one that moved nothing, since a reader holds the log.
+- **THE BOUND.** At `CheckpointBoundFactor` (4) times the growth trigger, 256 MB,
+  the last short copy holds the writer. It is the ONE case in which a write
+  waits for a copy, and an `info` record says so with the frames copied and the
+  time the writer was held. It is taken only when the copy before it left
+  nothing it saw behind, so the writer never waits for a backlog. A pinned log
+  therefore never takes the writer, and ends in the pin's report.
+  - The job syncs the database file first, beside the writer, through a descriptor
+    of its own (`DB.dbFile`). SQLite syncs that file after a pass only when no
+    commit landed during it, so the copy at the bound would otherwise sync what
+    every earlier one wrote: the writer was held 436 and 443ms without the sync,
+    and 4 and 1ms with it (2026-12-24, 65,365 frames copied before it, no write
+    landing during the sync). What does land then is copied while the writer is held.
+  - A sync that fails is an `error` record. The writer is not taken, and the next
+    trigger tries again.
+- **EVERY PASS STARTS FROM ITS OWN READING UNDER THE WRITER, AND NOTHING ELSE
+  CHECKPOINTS.** A pass that finds nothing waiting is skipped. This is what keeps
+  out the WAL-reset bug of the bundled SQLite 3.51.2
+  (https://www.sqlite.org/wal.html, section 11), in which a commit restarts the
+  log as a checkpoint starts and a later checkpoint skips pages, so the database is
+  corrupt. The log restarts only when every frame is copied, so it cannot restart
+  under a pass that found frames waiting while this job alone copies them. Never
+  checkpoint this database beside the job
+  (`TestOnlyTheCheckpointJobsStatementCheckpoints`).
+  - A writer outside the store is not covered. A `sqlite3` shell that writes to the
+    file checkpoints it by itself once the log passes 1,000 pages, so open the live
+    database from outside with `-readonly` only.
+- **A PASS SQLITE COULD NOT START IS NO RESULT.** A pass that reads the header in the
+  instant a commit is writing it, or meets a checkpoint from outside the store, copies
+  nothing and answers -1 frames. It is one
+  `info` record (`CheckpointResult.Collided`), moves no mark, ends no pin, and the
+  next trigger tries again.
 - **IDLE TRIGGER.** The job also runs once no writer has released for
-  `DefaultCheckpointIdle` (2s) with frames still waiting. It is re-armed by
+  `DefaultCheckpointIdle` (1 minute) with frames still waiting. The log is
+  durable without the copy, and a shorter wait copies pages the next burst logs
+  again. It is re-armed by
   every release and armed once at start for a WAL left from a previous run.
   Neither trigger is a bare timer.
 - **PASSIVE, always.** FULL, RESTART and TRUNCATE take the WAL write lock and
   run the busy handler until every reader leaves the WAL, so they would block
   producers. PASSIVE never waits and never takes the write lock, and the growth
-  trigger bounds its copy.
+  trigger bounds its copy. The copy at the bound is PASSIVE too.
+- **WHAT A 64 MB LOG COSTS** (2026-12-24, a synthetic 1 GB database, load
+  averages of 40 to 80): opening after a crash took 25 to 76ms, one copy 376 to
+  645ms, and an orderly close, which copies what still waits, 352 to 368ms.
 - **NO DEADLINE, on purpose.** SQLite advances `nBackfill` only after a whole
-  pass has been copied and synced. An interrupted checkpoint therefore keeps
+  pass has been copied. An interrupted checkpoint therefore keeps
   none of its progress, and a deadline would retry it forever against a WAL
   that only grows.
 - **`journal_size_limit` (16 MiB) is what shrinks the `-wal` file.** SQLite
@@ -752,9 +863,12 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   `write_class=bulk`, `rows` (pages copied), `duration_ms`, `lock_wait_ms` (the
   two readings' bulk-tier queue, summed) and `exec_ms`, and its message names the trigger and the mode. A pass that
   copied nothing because a reader pinned the frames, and a trigger that found
-  nothing waiting, are both verbose. A failed checkpoint is one `error` record
-  and is retried at the next trigger: its mark does not move, so the next
-  release re-runs it, and the idle trigger is re-armed. A failed WAL-index read
+  nothing waiting, are both verbose; a copy that held the writer is `info`
+  whatever it moved. A failed checkpoint is one `error` record
+  and is retried at the next trigger: it moves no mark, so the next release
+  re-runs a failed growth checkpoint, and the idle trigger is re-armed, which is
+  what retries a failed short copy. A failed copy that held the writer says for
+  how long. A failed WAL-index read
   is also one `error` record, and the idle trigger retries it.
 - **A PIN THAT OUTLASTS ANY READ IS A WARNING (`store.db.wal-pin`).** One
   pass that copies nothing is a read in progress. An unbroken run of them that
@@ -769,19 +883,26 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   never ended. On 2026-09-28 that went on for four hours with nothing above
   verbose: modernc.org/sqlite before v1.40.1 leaked a stepped statement when
   its context ended mid-query.
+- **A LOG A READER CUT A CHECKPOINT SHORT OF IS CHECKED AGAIN AN IDLE INTERVAL
+  LATER**, and writes do not put that check off. So the warning comes about a minute
+  after the first checkpoint that found nothing it could copy, and that one comes at
+  most a minute after one that copied up to the reader's snapshot. On a store written
+  to at least once a minute the first checkpoint is a growth one, so the log can reach
+  64 MB before the reader is seen.
 - **A READ'S SNAPSHOT ENDS BEFORE THE READ RETURNS.** `beginRead` begins on
   `context.WithoutCancel(ctx)`, so the rollback is always the caller's own
   deferred one, not database/sql's asynchronous rollback of a cancelled
   transaction. Every transaction ends through `endTx`, which records a failed
   rollback at `error`, since a connection left inside its transaction keeps its
   snapshot. `TestEveryTransactionEndsThroughEndTx` holds every begin site to it.
-- **THE `-shm` DESCRIPTOR IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE.**
-  SQLite locks `-shm` with POSIX fcntl locks, and closing any descriptor a
-  process holds on a file drops every fcntl lock that process holds on it. The
-  store opens the descriptor once, on first use after the database is fully
-  open, and `Close` closes it only after all three handles have closed.
+- **THE STORE'S OWN DESCRIPTORS ON `-shm` AND THE DATABASE FILE ARE NEVER CLOSED
+  WHILE SQLITE HOLDS THE FILES.** SQLite locks both with POSIX fcntl locks, and
+  closing any descriptor a process holds on a file drops every fcntl lock that
+  process holds on it. The store opens each once, on first use after the database
+  is fully open, and `Close` closes them only after all three handles have closed.
 - Test seams: `runCheckpoint` makes a checkpoint fail and then succeed, or
-  holds it inside its pass, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
+  holds it inside its pass, `syncDatabase` stands in for the sync before the copy
+  at the bound, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
   idle trigger by hand. None of them sleeps.
 
 ### The page cache and the map are sized, and this is what they cost
@@ -823,6 +944,21 @@ In the mixed run, interactive latency is dominated by queueing behind bulk
 transactions of up to 100ms, which is the two-tier writer's documented bound
 and not something this change touches.
 
+## A stored frame has two forms, and one function reads both
+
+`entry.frame` holds either the serialized `store.v1.StoreEntry` or its
+compressed form: a zero byte, the plain length as a varint, and zstd bytes. No
+serialized message begins with a zero byte, so a frame says which form it is.
+
+- **`readStoredFrame` (`internal/db/storedframe.go`) is the only reader.** Never
+  `proto.Unmarshal` a frame anywhere else:
+  `TestEveryStoredFrameIsReadThroughOneFunction` refuses it.
+- **Nothing writes the compressed form yet.** The writer lands once the build
+  with this reader is the one a rollback returns to
+  (`docs/optimization/STORE.md`, "Design: large frames are stored compressed").
+- A frame that does not decompress to its stated length is damage, and fails as
+  loudly as one that does not decode.
+
 ## Routing, orderings, pointers, tokens
 
 - **Pageability is the PRODUCER's decision**, read from exactly one place:
@@ -853,7 +989,7 @@ and not something this change touches.
   stream-plane rows the shim wrote live (asks, stream-only frames), which no
   producer can rebuild.
 - One transaction per batch, and **failure commits nothing**. Per entry, in
-  producer order: absorb by `write_id` against the **write ledger** (a hit is
+  producer order: absorb by `write_id` against the **write ledger and the entry row** (a hit is
   success), else check that the upsert does not change the row's IDENTITY, then
   upsert by `upsert_key` and route by arm. `success`/`failure` frames are a DUAL
   WRITE — the page line AND the agent row's terminal columns, in the one
@@ -1229,7 +1365,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,
 `page_book_mismatch`, `residue_raw_unset`, `stale_pointer`, `unknown_agent`,
-`session_empty`, `write_class_unset`, `database_failure`, `workflow_not_implemented`, `watch_buffer_overflow`, `store_shutting_down`,
+`session_empty`, `write_class_unset`, `writer_id_empty`, `writer_batch_number_zero`, `writer_batch_not_interactive`, `database_failure`, `workflow_not_implemented`, `watch_buffer_overflow`, `store_shutting_down`,
 `listen_occupied`, `place_not_positive`, `through_not_positive`, `position_unset`,
 `run_id_empty`, `lost_over_settled`.
 
@@ -1572,7 +1708,8 @@ Per-site exception, deliberately NOT tightened by this pass:
 `zettel/proto` (generated Go for `store.v1` and `conversation.v1`, plus the
 `storev1connect` handlers and clients), `zettel/logging`,
 `connectrpc.com/connect` **v1.17.0**, `golang.org/x/net` **v0.43.0**,
-`modernc.org/sqlite`. Both pins are project rulings: keep them. The module's Go
+`github.com/klauspost/compress` (zstd alone), `modernc.org/sqlite`. The pins on
+Connect and `golang.org/x/net` are project rulings: keep them. The module's Go
 version is the workspace's (`AGENTS.md`, "The Go modules build as one workspace,
 which decides nothing a module compiles").
 

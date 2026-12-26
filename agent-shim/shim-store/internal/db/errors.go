@@ -8,6 +8,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"zettel/protohelpers/storewrite"
 )
 
 // The store's refusal classes. Each is errors.Is-able and each wraps a
@@ -93,6 +95,11 @@ const (
 	// two-tier queue needs to know whether a write is interactive or bulk, and
 	// the store refuses to guess it from content.
 	SiteWriteClassUnset = "write_class_unset"
+	// SiteWriterIDEmpty is a numbered batch that names no writer.
+	SiteWriterIDEmpty = storewrite.SiteWriterIDEmpty
+	// SiteWriterBatchNumberZero is a numbered batch whose number is 0; a
+	// writer counts from 1.
+	SiteWriterBatchNumberZero = storewrite.SiteWriterBatchNumberZero
 	// SiteConversionVersionPlane is an entry whose conversion_version
 	// disagrees with its plane: a file-plane entry with none (or zero), or a
 	// stream-plane entry with one.

@@ -267,6 +267,24 @@ updated for a while.
 - Waits on the answer: building it.
 - Goes ahead without it: everything else on the Admission list.
 
+## When a finished workspace is purged, may its conversations be deleted from the record store too?
+
+- Raised by: area 9, `perf-store`, 2026-12-24
+- Why it is asked: the purge, three days after a finish, already deletes the
+  transcripts and the workspace's record, but its conversations stay in the store
+  forever. 956 of them, about 490 MB of 4.3 GB, belong to no workspace and no fork
+  and have no transcript. Deleting them cannot be undone. The daemon would also
+  have to ask the store for the deletion, and the ruling of 2026-10-27 says that
+  the daemon only reads the store.
+- Options:
+  - Delete them with the purge, and the 956 once (recommended). Nothing in Zettel
+    can show them any more. The daemon gets one narrow call that deletes a
+    conversation and can change nothing else. What a fork still reads is kept.
+  - Delete them with the purge from now on, and keep the 956.
+  - Keep everything. The store then grows with every workspace ever made.
+- Waits on the answer: the deletion, design in `STORE.md`.
+- Goes ahead without it: everything else that makes the store smaller.
+
 ## May an idle one-shot workspace's session stop after fifteen minutes, as every other workspace's does?
 
 - Raised by: area 9, `perf-shim`, 2026-12-24
@@ -310,3 +328,17 @@ proves but says nothing of a statement that holds no fault.
 - Goes ahead without it: moving tests to a cheaper tier. Nothing presses: a
   measurement costs more CPU than its removals save the gates in a month
   (`SCRIPT-SUITES.md`, "Measuring vitest's redundant cases").
+
+## Should an interrupt also stop a retry that is still waiting?
+
+- Raised by: prompt path, `refused-prompt-keeps-retry`, 2026-12-24
+- Today: after a turn fails on a vendor or network fault, Zettel tries again every
+  30 seconds for up to two hours. An interrupt between two tries finds no turn to stop,
+  and the next try is made all the same. An interrupt during a try ends the retries.
+- Options: (recommended) an interrupt between two tries ends the retries as well,
+  because the person has asked for the work to stop, and it then no longer matters in
+  which second they ask; or leave it, so that only an interrupt during a try, or a new
+  prompt, ends them.
+- Waits on the answer: this behavior only.
+- Goes ahead without it: a prompt the vendor refuses no longer ends the retries, and a
+  rollback that removes the failed turn does.

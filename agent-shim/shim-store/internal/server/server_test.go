@@ -307,6 +307,17 @@ type fakeStore struct {
 	// in order.
 	requestIDs []string
 
+	// named is the name of every numbered batch the server handed
+	// WriteNumberedBatch, in order; those answer writeResult and writeErr too.
+	named []*storev1.WriterBatch
+	// committed answers CommittedBatchAnswer when set, committedErr is its
+	// failure, and committedAsked the names it was asked about.
+	committed      *WriteResult
+	committedErr   error
+	committedAsked []*storev1.WriterBatch
+	// committedRefusal is why the content would be refused, as last handed over.
+	committedRefusal error
+
 	closed bool
 }
 
@@ -344,6 +355,24 @@ func (f *fakeStore) WriteBatch(ctx context.Context, producer string, class Write
 		<-release
 	}
 	return result, err
+}
+
+func (f *fakeStore) WriteNumberedBatch(ctx context.Context, producer string, named *storev1.WriterBatch, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
+	f.mu.Lock()
+	f.named = append(f.named, named)
+	f.mu.Unlock()
+	return f.WriteBatch(ctx, producer, WriteInteractive, batch, shapes)
+}
+
+func (f *fakeStore) CommittedBatchAnswer(_ context.Context, named *storev1.WriterBatch, refused error) (WriteResult, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.committedAsked = append(f.committedAsked, named)
+	f.committedRefusal = refused
+	if f.committedErr != nil || f.committed == nil {
+		return WriteResult{}, false, f.committedErr
+	}
+	return *f.committed, true, nil
 }
 
 func (f *fakeStore) OpenPage(ctx context.Context, _ string, opening Opening) (OpenedPage, error) {
@@ -834,14 +863,16 @@ func catchUpPage() *storev1.OpenAgentSessionRequest {
 	}
 }
 
-// writeThenOpen writes one valid entry stating THEN as its open.
-func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionRequest) *storev1.WriteBatchResponse {
+// writeThenOpen writes one valid entry stating THEN as its open, as the batch
+// NAMED when its writer numbered it.
+func writeThenOpen(t *testing.T, h *harness, named *storev1.WriterBatch, then *storev1.OpenAgentSessionRequest) *storev1.WriteBatchResponse {
 	t.Helper()
 	req := connect.NewRequest(&storev1.WriteBatchRequest{
-		WriteClass: interactiveClass(),
-		Producer:   "claude-shim:s1",
-		Batch:      &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
-		ThenOpen:   then,
+		WriteClass:  interactiveClass(),
+		Producer:    "claude-shim:s1",
+		Batch:       &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
+		ThenOpen:    then,
+		WriterBatch: named,
 	})
 	req.Header().Set(RequestIDHeader, "req-7")
 	res, err := h.client.WriteBatch(context.Background(), req)
@@ -854,6 +885,7 @@ func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionReque
 func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 	tests := []struct {
 		name    string
+		named   *storev1.WriterBatch
 		written WriteResult
 		then    *storev1.OpenAgentSessionRequest
 		openErr error
@@ -876,6 +908,26 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 		{
 			name:      "a batch sent again after it landed answers the open too",
 			written:   WriteResult{Absorbed: 1},
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a numbered batch answers the open",
+			named:     &storev1.WriterBatch{WriterId: "writer-1", Number: 1},
+			written:   WriteResult{Written: 1},
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a numbered batch sent again answers the open too, though the answer kept for its number holds no page",
+			named:     &storev1.WriterBatch{WriterId: "writer-1", Number: 1},
+			written:   WriteResult{Resent: true},
 			then:      catchUpPage(),
 			wantOpens: []string{"known_through"},
 			want: func(opened *storev1.OpenAgentSessionResponse) bool {
@@ -920,7 +972,7 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 			h := newHarness(t, store, 0)
 
 			// Act.
-			res := writeThenOpen(t, h, test.then)
+			res := writeThenOpen(t, h, test.named, test.then)
 
 			// Assert.
 			if res.GetSuccess() == nil {
@@ -947,7 +999,7 @@ func TestWriteBatchThatFailsPerformsNoOpen(t *testing.T) {
 	h := newHarness(t, store, 0)
 
 	// Act.
-	res := writeThenOpen(t, h, catchUpPage())
+	res := writeThenOpen(t, h, nil, catchUpPage())
 
 	// Assert.
 	if res.GetFailure() == nil || len(store.openedWith) != 0 {
@@ -972,7 +1024,7 @@ func TestWriteBatchOpensOnceItsCommitOrderIsReleased(t *testing.T) {
 	}
 
 	// Act.
-	writeThenOpen(t, h, catchUpPage())
+	writeThenOpen(t, h, nil, catchUpPage())
 
 	// Assert.
 	if !free || written != 1 {
@@ -986,7 +1038,7 @@ func TestWriteBatchsOpenIsRecordedAgainstTheWritesProcedureAndRequest(t *testing
 	h := newHarness(t, store, 0)
 
 	// Act: an open the server itself refuses.
-	writeThenOpen(t, h, &storev1.OpenAgentSessionRequest{PageOnly: true})
+	writeThenOpen(t, h, nil, &storev1.OpenAgentSessionRequest{PageOnly: true})
 
 	// Assert.
 	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "warn")
@@ -1118,6 +1170,164 @@ func TestAnUnclassifiedWriteIsRefusedAndLogged(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ---- a batch its writer numbered ----
+
+// numberedWrite is a write of ENTRY its writer numbered, on CLASS.
+func numberedWrite(class *storev1.WriteClass, named *storev1.WriterBatch, entry *storev1.StoreEntry) *storev1.WriteBatchRequest {
+	return &storev1.WriteBatchRequest{WriteClass: class, WriterBatch: named, Producer: "claude-shim:s1",
+		Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{entry}}}
+}
+
+func TestWriteBatchHandsTheStoreTheNameOfANumberedBatch(t *testing.T) {
+	tests := []struct {
+		name  string
+		named *storev1.WriterBatch
+		want  int
+	}{
+		{name: "a numbered batch is written under its name", named: &storev1.WriterBatch{WriterId: "writer-1", Number: 7}, want: 1},
+		{name: "a batch nobody numbered is written under none", named: nil, want: 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			h := newHarness(t, store, 0)
+
+			// Act.
+			res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(numberedWrite(interactiveClass(), tc.named, validEntry("w1", "u1"))))
+
+			// Assert.
+			if err != nil || res.Msg.GetSuccess() == nil {
+				t.Fatalf("WriteBatch = %v, %v; want the success arm", res, err)
+			}
+			if len(store.writes) != 1 || len(store.named) != tc.want {
+				t.Fatalf("writes = %d named = %v, want 1 write and %d named", len(store.writes), store.named, tc.want)
+			}
+			if tc.want == 1 && !proto.Equal(store.named[0], tc.named) {
+				t.Fatalf("named = %v, want %v", store.named[0], tc.named)
+			}
+		})
+	}
+}
+
+// TestABatchThatNamesItselfWrongIsRefusedAndLogged: each way a writer can name
+// its batch wrong is refused outright. The store is not asked what the name is
+// owed, because a wrong name asks about nothing.
+func TestABatchThatNamesItselfWrongIsRefusedAndLogged(t *testing.T) {
+	tests := []struct {
+		name  string
+		class *storev1.WriteClass
+		named *storev1.WriterBatch
+		field string
+		site  string
+	}{
+		{"no writer id", interactiveClass(), &storev1.WriterBatch{Number: 1}, "writer_batch.writer_id", SiteWriterIDEmpty},
+		{"number 0", interactiveClass(), &storev1.WriterBatch{WriterId: "writer-1"}, "writer_batch.number", SiteWriterBatchNumberZero},
+		{"a bulk write", &storev1.WriteClass{WriteClass: &storev1.WriteClass_Bulk{Bulk: &storev1.WriteClassBulk{}}},
+			&storev1.WriterBatch{WriterId: "writer-1", Number: 1}, "writer_batch", SiteWriterBatchNotInteractive},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.committed = &WriteResult{Resent: true}
+			h := newHarness(t, store, 0)
+			h.logs.Reset()
+
+			// Act.
+			res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(numberedWrite(tc.class, tc.named, validEntry("w1", "u1"))))
+
+			// Assert.
+			if err != nil || res.Msg.GetFailure().GetInvalidRequest().GetField() != tc.field {
+				t.Fatalf("WriteBatch = %v, %v; want invalid_request naming %s", res, err, tc.field)
+			}
+			if storeTouched(store) {
+				t.Fatal("a batch that names itself wrong reached the store")
+			}
+			if rec := oneNormalRecord(t, h.logs); rec.Level != "warn" || rec.Context["refusal_site"] != tc.site {
+				t.Fatalf("record = %+v, want one warn at site %q", rec, tc.site)
+			}
+		})
+	}
+}
+
+// TestACommittedNumberAnswersBeforeItsContentIsRefused: the content of each
+// case is one the store refuses. A batch already committed under that number is
+// still given the answer it is owed, and any other is refused as ever.
+func TestACommittedNumberAnswersBeforeItsContentIsRefused(t *testing.T) {
+	refusedContent := func() *storev1.WriteBatchRequest {
+		return numberedWrite(interactiveClass(), &storev1.WriterBatch{WriterId: "writer-1", Number: 3}, validEntry("w1", ""))
+	}
+
+	t.Run("already committed: the stored answer and the page asked for, and no refusal recorded", func(t *testing.T) {
+		// Arrange.
+		store := newFakeStore()
+		store.committed = &WriteResult{Resent: true, Skipped: []SkippedEntry{{UpsertKey: "u9", FromBook: "a", ToBook: "b"}}}
+		store.opened = OpenedPage{Page: &storev1.AgentSessionPage{
+			Lines:    []*storev1.StoreLineAt{{At: &storev1.StoreItemPointer{Value: "p2"}}},
+			Boundary: &storev1.AgentSessionPage_Floor{Floor: &storev1.ReadAgentPageFloor{}},
+		}}
+		h := newHarness(t, store, 0)
+		h.logs.Reset()
+		req := refusedContent()
+		req.ThenOpen = catchUpPage()
+
+		// Act.
+		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(req))
+
+		// Assert.
+		if err != nil || len(res.Msg.GetSuccess().GetSkipped()) != 1 {
+			t.Fatalf("WriteBatch = %v, %v; want the stored answer with its one skip", res, err)
+		}
+		if lines := res.Msg.GetSuccess().GetOpened().GetSuccess().GetPage().GetLines(); len(lines) != 1 {
+			t.Fatalf("opened = %v, want the page the batch asked for", res.Msg.GetSuccess().GetOpened())
+		}
+		if len(store.writes) != 0 {
+			t.Fatalf("store writes = %d, want 0", len(store.writes))
+		}
+		if rec, ok := findRecord(t, h.logs, "store.rpc.write-batch", "warn"); ok {
+			t.Fatalf("a refusal was recorded for a committed batch: %+v", rec)
+		}
+		var ref *refusal
+		if !errors.As(store.committedRefusal, &ref) || ref.site != SiteEntryUpsertKeyEmpty {
+			t.Fatalf("the store was told %v, want the refusal at %q for its record", store.committedRefusal, SiteEntryUpsertKeyEmpty)
+		}
+	})
+
+	t.Run("a new number: refused and recorded", func(t *testing.T) {
+		// Arrange.
+		store := newFakeStore()
+		h := newHarness(t, store, 0)
+		h.logs.Reset()
+
+		// Act.
+		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(refusedContent()))
+
+		// Assert.
+		if err != nil || res.Msg.GetFailure().GetInvalidRequest().GetField() != "entries[0].upsert_key" {
+			t.Fatalf("WriteBatch = %v, %v; want invalid_request naming the entry", res, err)
+		}
+		if rec := oneNormalRecord(t, h.logs); rec.Context["refusal_site"] != SiteEntryUpsertKeyEmpty {
+			t.Fatalf("record = %+v, want site %q", rec, SiteEntryUpsertKeyEmpty)
+		}
+	})
+
+	t.Run("the lookup fails: a storage failure, which the writer resends", func(t *testing.T) {
+		// Arrange.
+		store := newFakeStore()
+		store.committedErr = fmt.Errorf("%w: disk is gone", ErrStorage)
+		h := newHarness(t, store, 0)
+
+		// Act.
+		res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(refusedContent()))
+
+		// Assert.
+		if err != nil || res.Msg.GetFailure().GetStorageFailure() == nil {
+			t.Fatalf("WriteBatch = %v, %v; want the storage_failure arm", res, err)
+		}
+	})
 }
 
 // ---- OpenAgentSession ----
@@ -4403,7 +4613,7 @@ func TestAnUnusableWatchTokenIsRefusedInOneRecordCarryingItsHash(t *testing.T) {
 func storeTouched(f *fakeStore) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.writes) != 0 || len(f.openedWith) != 0 || f.pageReadBy != "" || f.cursorsScope || f.liveAsked
+	return len(f.writes) != 0 || len(f.committedAsked) != 0 || len(f.openedWith) != 0 || f.pageReadBy != "" || f.cursorsScope || f.liveAsked
 }
 
 func TestAServerOriginRefusalNeverReachesTheStore(t *testing.T) {

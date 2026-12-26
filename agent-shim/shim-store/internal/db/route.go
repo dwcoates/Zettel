@@ -833,6 +833,13 @@ func activityIsConsequence(activity *conversationv1.AgentActivity) bool {
 	return activityArmIn(activity, consequenceArmNames)
 }
 
+// activityIsSettled reports whether an activity is its unit's conclusion or a
+// consequence after it: the words a late write never takes the row from
+// (concludedAfter).
+func activityIsSettled(activity *conversationv1.AgentActivity) bool {
+	return activityIsTerminal(activity) || activityIsConsequence(activity)
+}
+
 // progressArmNames is the arm every tool kind relays the vendor's per-call beat
 // on (conversation.v1 AgentToolCallProgress).
 var progressArmNames = map[string]bool{

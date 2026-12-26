@@ -97,7 +97,7 @@ func New(store Store, log *logging.Logger, watchBuffer int) *Server {
 
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
-	path, connectHandler := storev1connect.NewShimStoreHandler(s, connect.WithInterceptors(s.rpcs))
+	path, connectHandler := storev1connect.NewShimStoreHandler(s, connect.WithInterceptors(s.rpcs), withoutCompression())
 	// The flusher middleware is INSIDE the mux so the writer it captures is
 	// the one Connect writes the stream through.
 	mux.Handle(path, s.withResponseFlusher(connectHandler))
@@ -293,6 +293,19 @@ func (s *Server) writeBatch(ctx context.Context, req *connect.Request[storev1.Wr
 		logging.Values{"entries": len(msg.GetBatch().GetEntries()), "shapes": len(msg.GetShapes()), "cursor_advance": msg.GetBatch().GetCursorAdvance() != nil})
 
 	if ref := validateWriteBatchRequest(msg); ref != nil {
+		// A WELL-NAMED NUMBERED BATCH IS ASKED FOR FIRST: one already committed
+		// is given the answer it is owed, whatever is now wrong with its content
+		// (db.CommittedBatchAnswer says why). One that names itself wrong has no
+		// number to ask by.
+		if named := msg.GetWriterBatch(); named != nil && validateWriterBatch(msg) == nil {
+			answer, committed, err := s.store.CommittedBatchAnswer(correlated(ctx, req.Header()), named, ref)
+			if err != nil {
+				return writeBatchFailure(storeFailure(ctx, log, "store.rpc.write-batch", err, logging.Fields{Producer: msg.GetProducer()})), nil
+			}
+			if committed {
+				return writeBatchSuccess(answer), nil
+			}
+		}
 		logRefusal(log, "store.rpc.write-batch", ref, logging.Fields{Producer: msg.GetProducer()})
 		return writeBatchFailure(ref), nil
 	}
@@ -300,7 +313,13 @@ func (s *Server) writeBatch(ctx context.Context, req *connect.Request[storev1.Wr
 	class := writeClassOf(msg.GetWriteClass())
 	s.commitOrder.Lock()
 	defer s.commitOrder.Unlock()
-	result, err := s.store.WriteBatch(correlated(ctx, req.Header()), msg.GetProducer(), class, msg.GetBatch(), msg.GetShapes())
+	var result WriteResult
+	var err error
+	if named := msg.GetWriterBatch(); named != nil {
+		result, err = s.store.WriteNumberedBatch(correlated(ctx, req.Header()), msg.GetProducer(), named, msg.GetBatch(), msg.GetShapes())
+	} else {
+		result, err = s.store.WriteBatch(correlated(ctx, req.Header()), msg.GetProducer(), class, msg.GetBatch(), msg.GetShapes())
+	}
 	if err != nil {
 		// WHAT COMMITTED BEFORE THE FAILURE IS STILL PUBLISHED. A split bulk
 		// batch can fail after its leading transactions made lines durable;
@@ -319,12 +338,14 @@ func (s *Server) writeBatch(ctx context.Context, req *connect.Request[storev1.Wr
 	s.publish(log, msg.GetProducer(), result.Lines)
 	s.publishBashRows(log, msg.GetProducer(), result.BashRows)
 	s.commits.fire()
+	return writeBatchSuccess(result), nil
+}
+
+// writeBatchSuccess is the success arm for what the store did with a batch.
+func writeBatchSuccess(result WriteResult) *connect.Response[storev1.WriteBatchResponse] {
 	return connect.NewResponse(&storev1.WriteBatchResponse{
-		Result: &storev1.WriteBatchResponse_Success{Success: &storev1.WriteBatchSuccess{
-			Skipped:  skippedEntries(result.Skipped),
-			Unplaced: unplacedEntries(result.Unplaced),
-		}},
-	}), nil
+		Result: &storev1.WriteBatchResponse_Success{Success: result.Answer()},
+	})
 }
 
 // writeClassOf reads the class the caller stated. Validation has already
@@ -340,40 +361,6 @@ func writeClassOf(class *storev1.WriteClass) WriteClass {
 	default:
 		return db.WriteClassUnset
 	}
-}
-
-// unplacedEntries carries the owner-unknown entries the store could not place
-// onto the success arm, so the producer records each one at ERROR with the
-// store's own account. The batch was durable for every other entry, so they
-// ride success, exactly as a skip does.
-func unplacedEntries(unplaced []UnplacedEntry) []*storev1.WriteBatchUnplacedEntry {
-	if len(unplaced) == 0 {
-		return nil
-	}
-	out := make([]*storev1.WriteBatchUnplacedEntry, 0, len(unplaced))
-	for _, u := range unplaced {
-		out = append(out, &storev1.WriteBatchUnplacedEntry{UpsertKey: u.UpsertKey, Detail: u.Detail})
-	}
-	return out
-}
-
-// skippedEntries carries the store's per-entry legacy book-conflict skips onto
-// the success arm so the producer can fold them into its own catch-up summary.
-// A skip is not a refusal — the batch was durable — so it rides success, never
-// failure.
-func skippedEntries(skipped []SkippedEntry) []*storev1.WriteBatchSkippedEntry {
-	if len(skipped) == 0 {
-		return nil
-	}
-	out := make([]*storev1.WriteBatchSkippedEntry, 0, len(skipped))
-	for _, s := range skipped {
-		out = append(out, &storev1.WriteBatchSkippedEntry{
-			UpsertKey: s.UpsertKey,
-			FromBook:  s.FromBook,
-			ToBook:    s.ToBook,
-		})
-	}
-	return out
 }
 
 // batchAttribution names every agent and book the aggregate write concerns.

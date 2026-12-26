@@ -49,6 +49,7 @@ type readHarness struct {
 	client storereadv1connect.StoreReadClient
 	// producer is the producers' client aimed at the read-only socket's handler.
 	producer storev1connect.ShimStoreClient
+	url      string
 	logs     *syncBuffer
 }
 
@@ -72,6 +73,7 @@ func newReadHarness(t *testing.T, store ReadStore) *readHarness {
 		server:   srv,
 		client:   storereadv1connect.NewStoreReadClient(ts.Client(), ts.URL),
 		producer: storev1connect.NewShimStoreClient(ts.Client(), ts.URL),
+		url:      ts.URL,
 		logs:     sink,
 	}
 }

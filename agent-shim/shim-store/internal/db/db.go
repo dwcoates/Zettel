@@ -95,10 +95,13 @@ const (
 	// mapped region under a reader.
 	MmapSizeBytes = 256 * 1024 * 1024
 	// JournalSizeLimitBytes is the size the -wal file is cut back to when the
-	// log restarts. A checkpoint every DefaultCheckpointPages frames keeps the
-	// WAL near 4 MB, so 16 MiB is four checkpoint intervals of headroom: a
-	// normal burst never pays to shrink and regrow the file, and a 119 MB
-	// high-water left by a pinned reader goes back down at the next restart.
+	// log restarts, so the space a long log took goes back to the disk. A log
+	// that reached DefaultCheckpointPages (about 64 MB) is cut at its restart
+	// and grown again by the commits that follow. That regrowth costs a commit
+	// nothing that could be measured: in rounds of 16,000 pages taken in turns
+	// (2026-12-24, 2,670 commits each, load averages above 80), a commit took
+	// 2.36ms on average at this limit and 2.23ms at 128 MiB, and 0.29 and
+	// 0.35ms at the median.
 	JournalSizeLimitBytes = 16 * 1024 * 1024
 )
 
@@ -136,7 +139,8 @@ type DB struct {
 	// `query_only(true)`, that runs nothing but the checkpoint job's PASSIVE
 	// checkpoint (checkpoint.go). A PASSIVE checkpoint takes none of SQLite's
 	// writer locks, so running it here rather than on the write handle means a
-	// slow copy can never hold the one writer, and so never delays a write.
+	// slow copy delays no write. Only the job's short copy at the log's bound
+	// holds the writer, and it takes the store's own write slot to do so.
 	ckpt *sql.DB
 	log  *logging.Logger
 	// marks is what this open of the database mints and judges write marks by
@@ -218,6 +222,12 @@ type DB struct {
 	// the seam a test uses to make a checkpoint FAIL and then succeed — the
 	// retry path — which a real WAL will not do on demand. Nil in production.
 	runCheckpoint func(context.Context) (busy int, frames, checkpointed int64, err error)
+	// dbFile is the descriptor the checkpoint job syncs the database file
+	// through, opened at the first copy at the log's bound (syncDatabaseFile).
+	dbFile *os.File
+	// syncDatabase, when set, replaces that sync. It is the seam a test uses to
+	// make it fail and to see when it runs. Nil in production.
+	syncDatabase func() error
 	// checkpointDone, when set, is called by the checkpoint job after every
 	// checkpoint it runs, with what it returned. It is the seam a test waits
 	// on instead of sleeping. Nil in production.
@@ -742,20 +752,32 @@ func (d *DB) Close() error {
 		keep(d.closePool(d.ckpt, logsite.Msg("closing the SQLite checkpoint connection failed: {cause}"), "closing the checkpoint connection"))
 	}
 	keep(d.closePool(d.sql, logsite.Msg("closing SQLite database failed: {cause}"), "closing the database"))
-	// THE -shm DESCRIPTOR CLOSES LAST, after every SQLite connection has, so
-	// its close cannot release a lock SQLite still holds (see readWAL).
+	// THE STORE'S OWN DESCRIPTORS CLOSE LAST, after every SQLite connection
+	// has, so their close cannot release a lock SQLite still holds (see readWAL
+	// and syncDatabaseFile).
 	if d.wal.shm != nil {
-		if err := d.wal.shm.Close(); err != nil {
-			d.log.Log(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
-				"closing the WAL-index descriptor failed: {cause}", logging.Values{"cause": err.Error()})
-			keep(storagef(err, "closing the WAL-index descriptor"))
-		}
+		keep(d.closeDescriptor(d.wal.shm, logsite.Msg("closing the WAL-index descriptor failed: {cause}"), "closing the WAL-index descriptor"))
 		d.wal.shm = nil
+	}
+	if d.dbFile != nil {
+		keep(d.closeDescriptor(d.dbFile, logsite.Msg("closing the database file's descriptor failed: {cause}"), "closing the database file's descriptor"))
+		d.dbFile = nil
 	}
 	if firstErr != nil {
 		return firstErr
 	}
 	d.log.Log(logging.Fields{Operation: "store.db.close"}, "SQLite database closed", nil)
+	return nil
+}
+
+// closeDescriptor closes one of the store's own descriptors on SQLite's files,
+// recording a failure as closePool does.
+func (d *DB) closeDescriptor(f *os.File, logged logsite.Message, wrapped string) error {
+	if err := f.Close(); err != nil {
+		d.log.LogMessage(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
+			logged, logging.Values{"cause": err.Error()})
+		return storagef(err, "%s", wrapped)
+	}
 	return nil
 }
 
@@ -885,8 +907,12 @@ CREATE TABLE cursor (
   updated_at_ms INTEGER NOT NULL
 );
 
--- write_ledger answers "has this write_id already been applied?" and is
--- RETAINED ONLY AS LONG AS SOMEBODY CAN STILL ASK. source_file_id and
+-- write_ledger answers "has this write_id already been applied?" FOR THE
+-- WRITES THE entry ROW CANNOT ANSWER FOR, and is RETAINED ONLY AS LONG AS
+-- SOMEBODY CAN STILL ASK. A stream-plane write of a numbered batch is not here
+-- while entry.write_id names it; it is added when another write displaces it,
+-- unless it was progress (displaced.go). Every write of a batch nobody
+-- numbered, and every file-plane write, is added as it lands. source_file_id and
 -- source_offset are the batch's own cursor_advance — the file the rows were
 -- read from and the offset the producer's NEXT read starts at, which is above
 -- every offset the batch covered. They are what lets the sweep decide a row is
@@ -1134,6 +1160,19 @@ CREATE INDEX IF NOT EXISTS entry_place_book_order ON entry_place(book_agent_id, 
 	// served when this build returns.
 	{cursorKeepaliveTable, cursorKeepaliveDDL, "", nil},
 	{cursorKeepaliveThroughTable, cursorKeepaliveThroughDDL, "", nil},
+	// EACH WRITER'S HIGHEST COMMITTED BATCH AND THE ANSWER IT WAS GIVEN
+	// (writerbatch.go; store.v1 WriterBatch), one row per writer, which is one
+	// shim process. recordBatchWriter is its one writer, in the batch's own
+	// transaction.
+	//
+	// WHY IN PLACE AND NOT A VERSION BUMP: as for entry_place. A database that
+	// predates the table holds no writer, which reads as "nothing of this
+	// writer is committed yet", and every write it holds is in the ledger.
+	//
+	// ACROSS A ROLLBACK the build before leaves the table alone and records
+	// every write as it lands. A number it did not see is then higher than the
+	// row's, so the batch is judged write by write and the ledger answers.
+	{batchWriterTable, batchWriterDDL, "", nil},
 }
 
 // indexMigrationError is a failure to build a missing lineage index or
@@ -1152,7 +1191,7 @@ func (e *indexMigrationError) Unwrap() error { return e.err }
 // binary that crashed between DROP and CREATE — is nuked rather than trusted.
 // A database that lacks one of these is that shape. One that holds a table
 // besides them is not (compareTables).
-var schemaTables = []string{"agent", "ask_line", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
+var schemaTables = []string{"agent", "ask_line", "batch_writer", "cursor", "cursor_conversion", "cursor_keepalive", "cursor_keepalive_through", "detached_work", "entry", "entry_place", "peer_delivery", "residue_shapes", "schema_meta", "shell_run_claim", "turn_line", "turn_prompt", "vendor_task", "workflow", "write_ledger"}
 
 // compareTables sets a database's tables against the ones this build knows.
 //

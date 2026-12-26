@@ -21,9 +21,9 @@ package db
 //     would ever withdraw;
 //   - its position stays a valid pointer into its book, so a reader whose
 //     high-water mark was that row is not sent to repaint;
-//   - the write ledger is untouched: the writes that produced the row were
-//     applied and stay absorbable, so a replay of the old conversion's bytes
-//     can never resurrect it.
+//   - the write ledger is untouched, and the row goes on naming its write: the
+//     writes that produced the row were applied and stay absorbable, so a
+//     replay of the old conversion's bytes can never resurrect it.
 //
 // ONLY WHAT THE STORE CAN UNDO WHOLE IS RETIRED. A prompt, a peer message, or
 // an agent frame carrying a non-activity update touches no lifecycle table
@@ -40,7 +40,6 @@ import (
 	"errors"
 	"fmt"
 
-	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -118,8 +117,8 @@ func (d *DB) applyRetirement(ctx context.Context, tx *sql.Tx, fields logging.Fie
 		d.log.LogVerbose(fields, "row was last written by the stream plane; the file plane's re-derivation leaves it retirements_index={retirements_index}", logging.Values{"retirements_index": index})
 		return nil
 	}
-	stored := &storev1.StoreEntry{}
-	if err := proto.Unmarshal(row.frame, stored); err != nil {
+	stored, err := readStoredFrame(row.frame)
+	if err != nil {
 		return d.refuse(fields, storagef(err, "the stored frame of row %q cannot be decoded to read its conversion version", retirement.GetUpsertKey()))
 	}
 	if stored.GetConversionVersion() >= retirement.GetConversionVersion() {

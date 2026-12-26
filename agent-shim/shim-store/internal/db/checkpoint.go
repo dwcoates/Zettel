@@ -23,9 +23,12 @@ import (
 // `wal_autocheckpoint(0)`, and the checkpoint is this file's scheduled job
 // instead.
 //
-// THE CHECKPOINT NEVER HOLDS THE WRITER. It runs on its own connection
+// THE CHECKPOINT DOES NOT HOLD THE WRITER, but for the one short copy that
+// keeps the log bounded (THE BOUND, below). It runs on its own connection
 // (DB.ckpt), and a PASSIVE checkpoint takes SQLite's checkpointer lock alone,
-// never the WAL write lock, so producers keep committing while it copies. It
+// never the WAL write lock, so producers keep committing while it copies. (Should
+// it read the WAL-index header in the instant a commit is writing it, SQLite tries
+// that lock once, to read it again; see CheckpointResult.Collided.) It
 // used to take the one writer through the bulk tier for its whole pass: on a
 // host at a load average of 33 an idle checkpoint of 114 frames took 3123ms,
 // and the sidecar's batch committing a turn's transcript waited out all of it,
@@ -40,26 +43,68 @@ import (
 //   - GROWTH. Every writer's release reads the WAL-index header (see
 //     readWALIndex) while it still holds the writer, and hands the reading to
 //     the job. Once CheckpointPolicy.Pages frames have been appended since the
-//     last checkpoint, the job runs. The threshold is the same 1000 pages the
-//     autocheckpoint used, so the WAL keeps the size it always had between
-//     checkpoints; only who pays for the checkpoint changed.
+//     last checkpoint, the job runs. A page logged many times is copied once,
+//     so a larger threshold writes less (DefaultCheckpointPages).
 //   - IDLE. Once no writer has released for CheckpointPolicy.Idle and frames
 //     are still waiting to be copied, the job runs, so a quiet store folds its
 //     WAL back rather than carrying a partial one until the next burst. It is
 //     re-armed by every release, so a live turn never looks idle.
 //
+// HOW THE LOG RESTARTS UNDER WRITES THAT NEVER PAUSE. SQLite begins the log
+// again from its first frame only when a write begins with every frame copied.
+// Commits land while a long copy runs, so after it that moment never comes, and
+// the log grew to 788 MB on 2026-12-23. So a growth checkpoint that ends with
+// frames waiting is followed at once by another, up to ShortCopies of them.
+// Each copies only what arrived during the one before, so they shrink until one
+// ends between two commits, and the next write restarts the log.
+//
+// THE BOUND. Once the log holds CheckpointBoundFactor times the threshold, the
+// last short copy holds the writer, so nothing arrives while it runs. That is
+// the one case in which a write waits for a copy, and it is always recorded. It
+// is taken only after a copy that left no frame it saw behind, so the writer
+// waits for the frames of one short copy, and those that landed during the sync
+// below, and never for a backlog. A reader's
+// snapshot can still keep the log from restarting; the next growth checkpoint
+// then tries again.
+//
+// THE DATABASE FILE IS SYNCED BEFORE THE WRITER IS TAKEN. SQLite syncs it after
+// a pass only when no commit landed while it copied, so the copies before this one
+// have as a rule synced nothing, and the copy at the bound, during which nothing
+// can land, would sync everything they wrote. Measured 2026-12-24 with 65,365
+// frames copied before it, at a load average of 50: the writer was held 436 and
+// 443ms without the sync, and 4 and 1ms after one, which took 614 and 444ms
+// beside the writer. No write landed during those syncs; what does land is copied
+// while the writer is held. A sync that fails is recorded, and the writer is not
+// taken.
+//
+// NO PASS STARTS ON A LOG THAT IS COPIED WHOLE, and that keeps out the WAL-reset
+// bug of the bundled SQLite 3.51.2 (https://www.sqlite.org/wal.html, section
+// 11): a commit that restarts the log between a checkpoint's reading of the
+// header and its copy leaves the backfill mark ahead of the new log, a later
+// checkpoint skips those pages, and the database is corrupt. A commit restarts
+// the log only when every frame is copied. Every pass, the short ones and the one
+// at the bound included, begins with its own reading under the writer and is
+// skipped when nothing waits (copyWAL), and nothing but this job copies frames
+// while a writer lives, so from that reading until the pass has copied them no
+// commit of this store can restart the log. A second path that checkpoints this
+// database beside the job would break that, so there is none and none may be added.
+// A WRITER OUTSIDE THE STORE IS NOT COVERED: a `sqlite3` shell that writes to the
+// file checkpoints it by itself once the log passes 1,000 pages. The live database
+// is opened from outside read-only.
+//
 // WHY PASSIVE, ALWAYS. A PASSIVE checkpoint copies what it can and NEVER waits
 // on a reader: FULL, RESTART and TRUNCATE all run the busy handler until every
 // reader has left the WAL, and they would do it while holding the one writer —
 // up to the DSN's 5s busy_timeout of every interactive write queued behind a
-// page repaint's snapshot. PASSIVE's duration is therefore exactly the copy,
-// and the copy is bounded by the growth trigger. Frames a reader still pins are
+// page repaint's snapshot. The copy that holds the writer is PASSIVE too, for
+// that reason. PASSIVE's duration is therefore exactly the copy, and the copy
+// is bounded by the growth trigger. Frames a reader still pins are
 // left for the next run. Shrinking the -wal file is not the checkpoint's job:
 // `journal_size_limit` truncates it the next time the log restarts.
 //
 // WHY NO DEADLINE. SQLite has no page limit on a checkpoint, and an
 // interrupted one keeps NONE of its progress: the backfill mark is advanced
-// only after the whole pass has been copied and synced. A deadline would
+// only after the whole pass has been copied. A deadline would
 // therefore turn a slow checkpoint into one that is retried forever against a
 // WAL that only grows, which is the 119 MB -wal this job exists to end. The
 // bound SQLite allows is the one used: PASSIVE never waits on a lock, and the
@@ -72,18 +117,33 @@ const CheckpointOperation = "store.db.wal-checkpoint"
 const StatementWALCheckpoint = "wal_checkpoint"
 
 // DefaultCheckpointPages is the growth trigger: how many WAL frames may be
-// appended since the last checkpoint before the job runs. It is SQLite's own
-// autocheckpoint default, so the WAL between checkpoints is as large as it
-// always was (~4 MB of 4 KiB pages) and one checkpoint copies at most that
-// much plus whatever was appended while it queued in the bulk tier.
-const DefaultCheckpointPages = 1000
+// appended since the last checkpoint before the job runs, about 64 MB of 4 KiB
+// pages. A page logged many times between two checkpoints is copied once, and
+// the copies are most of what the store writes: on one live log, log and copy
+// together cost 13.7 KB a page logged at 1,000 pages and 10.0 at 16,000
+// (docs/optimization/STORE.md).
+//
+// WHAT A LOG THIS LONG COSTS, measured 2026-12-24 on a 1 GB database at load
+// averages of 40 to 80: opening after a crash, which reads the whole log, took
+// 25 to 76ms; the copy took 376 to 645ms beside the writer; and an orderly
+// close, which copies whatever still waits, took 352 to 368ms (27 to 33ms at
+// 1,000 pages).
+const DefaultCheckpointPages = 16000
+
+// ShortCopies is how many checkpoints may follow a growth checkpoint at once,
+// each copying what arrived during the one before it.
+const ShortCopies = 3
+
+// CheckpointBoundFactor is how many times the growth trigger the log may hold
+// before the last short copy holds the writer: 256 MB at the default trigger.
+const CheckpointBoundFactor = 4
 
 // DefaultCheckpointIdle is the idle trigger: how long the writer must go
-// unreleased, with frames still waiting, before the job runs. A live turn
-// writes a batch per frame, far more often than this, so a turn in progress is
-// never mistaken for a quiet store; a finished one is folded back two seconds
-// after its last write.
-const DefaultCheckpointIdle = 2 * time.Second
+// unreleased, with frames still waiting, before the job runs. Each idle
+// checkpoint copies pages the next burst logs again, and at two seconds idle
+// checkpoints were most of an ordinary day's. The log is durable without the
+// copy, so a longer wait risks nothing.
+const DefaultCheckpointIdle = time.Minute
 
 // DefaultPinWarnAfter is how long checkpoints may go on copying nothing while
 // frames wait before the store says a reader is pinning its WAL. A read holds
@@ -143,6 +203,32 @@ type CheckpointResult struct {
 	ReadMarks []uint32
 	// Skipped is true when there was nothing to copy, so no checkpoint ran.
 	Skipped bool
+	// Collided is true when SQLite could not start the pass: it read the WAL-index
+	// header in the instant a commit was writing it, or a connection outside the
+	// store was checkpointing. The run says nothing about the log or its readers,
+	// and the next trigger tries again.
+	Collided bool
+	// before and after are the readings of the log on each side of the pass.
+	before, after walIndex
+}
+
+// restarted says a producer's commit began the log again during the pass, which
+// it can only do once every frame is copied.
+func (r CheckpointResult) restarted() bool { return r.after.salt != r.before.salt }
+
+// waiting is how many frames of the log the pass saw are still to be copied:
+// those a reader pins, and those that arrived while the pass ran. A log that
+// restarted has none.
+func (r CheckpointResult) waiting() int64 {
+	if r.Skipped || r.restarted() {
+		return 0
+	}
+	return r.after.pending()
+}
+
+// mark is the log as this checkpoint left it, which growth is counted from.
+func (r CheckpointResult) mark() walIndex {
+	return walIndex{frames: uint32(r.WALFrames), salt: r.before.salt}
 }
 
 // walIndex is the part of the WAL-index header the job reads: how many frames
@@ -321,82 +407,172 @@ func (d *DB) readWAL() (walIndex, error) {
 }
 
 // Checkpoint runs one PASSIVE checkpoint as BULK work, on the checkpoint
-// connection and NEVER holding the writer. It reads the WAL-index under the
+// connection and without holding the writer. It reads the WAL-index under the
 // writer (queued in the bulk tier), releases it, copies whatever was waiting,
 // and reads the WAL-index under the writer again to learn what the pass did.
 // Nothing waiting is a skip, not a checkpoint. A failure is recorded here,
 // once, at error, and returned; the caller's cancellation is recorded at info,
 // like every other abandoned statement.
-func (d *DB) Checkpoint(ctx context.Context, trigger CheckpointTrigger) (result CheckpointResult, err error) {
+func (d *DB) Checkpoint(ctx context.Context, trigger CheckpointTrigger) (CheckpointResult, error) {
+	return d.checkpoint(ctx, trigger, false)
+}
+
+// checkpoint is Checkpoint, holding the writer from its first reading to its
+// last when holdWriter says so.
+func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWriter bool) (result CheckpointResult, err error) {
 	result.Trigger = trigger
 	base := logging.Fields{Operation: CheckpointOperation, DatabasePath: d.path, WriteClass: WriteBulk.String()}
 
 	started := d.mono()
-	var lockWait time.Duration
-	defer func() { d.metrics.observeCheckpoint(result, err, d.mono().Sub(started)-lockWait) }()
-	before, lockWait, err := d.readWALUnderWriter(ctx)
+	var pass walPass
+	defer func() { d.metrics.observeCheckpoint(result, err, d.mono().Sub(started)-pass.lockWait) }()
+	// Everything is recorded after copyWAL has returned, so no record is
+	// written while the writer is held.
+	pass, err = d.copyWAL(ctx, trigger, holdWriter)
 	if err != nil {
-		return result, d.refuse(base, walReadingFailure(err, "reading the WAL-index for the %s-triggered checkpoint", trigger))
+		if pass.holding {
+			err = fmt.Errorf("%w; the writer was held for %dms", err, pass.held.Milliseconds())
+		}
+		return result, d.refuse(base, err)
 	}
-	if before.pending() <= 0 {
+	result.before, result.after = pass.before, pass.after
+	if pass.skipped {
 		result.Skipped = true
-		result.WALFrames, result.Checkpointed = int64(before.frames), int64(before.backfilled)
+		result.WALFrames, result.Checkpointed = int64(pass.before.frames), int64(pass.before.backfilled)
 		d.log.LogVerbose(base, "nothing to checkpoint trigger={trigger} wal_frames={wal_frames} checkpointed={checkpointed}",
-			logging.Values{"trigger": string(trigger), "wal_frames": before.frames, "checkpointed": before.backfilled})
+			logging.Values{"trigger": string(trigger), "wal_frames": pass.before.frames, "checkpointed": pass.before.backfilled})
 		return result, nil
 	}
-
-	var busy int
-	run := d.runCheckpoint
-	if run == nil {
-		run = d.passiveCheckpoint
+	if pass.collided {
+		result.Collided = true
+		result.WALFrames, result.Checkpointed = int64(pass.before.frames), int64(pass.before.backfilled)
+		d.log.Log(base, "SQLite could not start the checkpoint: a commit was writing the log's header, or a connection outside the store was checkpointing; the next trigger tries again trigger={trigger} held_ms={held_ms} busy={busy}",
+			logging.Values{"trigger": string(trigger), "held_ms": pass.held.Milliseconds(), "busy": pass.busy})
+		return result, nil
 	}
-	busy, result.WALFrames, result.Checkpointed, err = run(ctx)
-	if err != nil {
-		return result, d.refuse(base, storagef(err, "running the %s-triggered checkpoint", trigger))
-	}
-	after, afterWait, err := d.readWALUnderWriter(ctx)
-	lockWait += afterWait
-	if err != nil {
-		return result, d.refuse(base, walReadingFailure(err, "reading the WAL-index after the %s-triggered checkpoint", trigger))
-	}
+	result.WALFrames, result.Checkpointed = pass.frames, pass.checkpointed
 	// A LOG THAT RESTARTED WAS COPIED WHOLE. The pass reports the backfill
 	// mark it reads once it is done, and a producer's commit may restart the
 	// log in between, putting the mark back to zero. A restart needs every
 	// frame of the log copied, and nothing but this job checkpoints, so a new
 	// salt means this pass copied every frame it saw. Without a restart the
 	// mark can only have moved by this pass, so it is exact.
-	if after.salt != before.salt {
+	if result.restarted() {
 		result.Checkpointed = result.WALFrames
 	}
 	// COPIED IS THIS RUN'S WORK. The log cannot have restarted between the
 	// first reading and the pass: a restart needs every frame copied, the
 	// first reading found frames waiting, and only this job copies them.
-	copied := result.Checkpointed - int64(before.backfilled)
+	copied := result.Checkpointed - int64(pass.before.backfilled)
 	result.Copied = copied
 	fields := base
 	fields.Statement = StatementWALCheckpoint
-	fields.LockWait = lockWait
+	fields.LockWait = pass.lockWait
 	fields.Rows = copied
 	d.observeQuery(StatementWALCheckpoint, "", fields, started, copied)
 	fields.Duration = d.mono().Sub(started)
-	fields.Exec = fields.Duration - lockWait
+	fields.Exec = fields.Duration - pass.lockWait
+	if copied <= 0 {
+		// The read marks are the second reading's, taken under the writer, so
+		// that if the pin outlasts DefaultPinWarnAfter the job's record can say
+		// which snapshot holds it (RunCheckpoints, walPinWatch).
+		result.ReadMarks = pass.after.readMarks[:]
+	}
+	if holdWriter {
+		// A WRITE MAY HAVE WAITED FOR THIS COPY, so it is recorded whatever it
+		// copied.
+		d.log.Log(fields, "WAL checkpointed holding the writer for {held_ms}ms, because the log had passed its bound trigger={trigger} mode=PASSIVE wal_frames={wal_frames} checkpointed={checkpointed} copied={copied} busy={busy} duration_ms={duration_ms} lock_wait_ms={lock_wait_ms}",
+			logging.Values{"held_ms": pass.held.Milliseconds(), "trigger": string(trigger), "wal_frames": result.WALFrames, "checkpointed": result.Checkpointed, "copied": copied, "busy": pass.busy,
+				"duration_ms": fields.Duration.Milliseconds(), "lock_wait_ms": pass.lockWait.Milliseconds()})
+		return result, nil
+	}
 	if copied <= 0 {
 		// A reader pinned every waiting frame, so nothing moved. One such run
-		// is narration, not an event: the next trigger tries again. The read
-		// marks are the second reading's, taken under the writer, so that if
-		// the pin outlasts DefaultPinWarnAfter the job's record can say which
-		// snapshot holds it (RunCheckpoints, walPinWatch).
-		result.ReadMarks = after.readMarks[:]
+		// is narration, not an event: the next trigger tries again.
 		d.log.LogVerbose(fields, "WAL checkpointed, nothing copied trigger={trigger} mode=PASSIVE wal_frames={wal_frames} checkpointed={checkpointed} copied={copied} busy={busy} duration_ms={duration_ms} lock_wait_ms={lock_wait_ms} exec_ms={exec_ms}",
-			logging.Values{"trigger": string(trigger), "wal_frames": result.WALFrames, "checkpointed": result.Checkpointed, "copied": copied, "busy": busy,
-				"duration_ms": fields.Duration.Milliseconds(), "lock_wait_ms": lockWait.Milliseconds(), "exec_ms": fields.Exec.Milliseconds()})
+			logging.Values{"trigger": string(trigger), "wal_frames": result.WALFrames, "checkpointed": result.Checkpointed, "copied": copied, "busy": pass.busy,
+				"duration_ms": fields.Duration.Milliseconds(), "lock_wait_ms": pass.lockWait.Milliseconds(), "exec_ms": fields.Exec.Milliseconds()})
 		return result, nil
 	}
 	d.log.Log(fields, "WAL checkpointed trigger={trigger} mode=PASSIVE wal_frames={wal_frames} checkpointed={checkpointed} copied={copied} busy={busy} duration_ms={duration_ms} lock_wait_ms={lock_wait_ms} exec_ms={exec_ms}",
-		logging.Values{"trigger": string(trigger), "wal_frames": result.WALFrames, "checkpointed": result.Checkpointed, "copied": copied, "busy": busy,
-			"duration_ms": fields.Duration.Milliseconds(), "lock_wait_ms": lockWait.Milliseconds(), "exec_ms": fields.Exec.Milliseconds()})
+		logging.Values{"trigger": string(trigger), "wal_frames": result.WALFrames, "checkpointed": result.Checkpointed, "copied": copied, "busy": pass.busy,
+			"duration_ms": fields.Duration.Milliseconds(), "lock_wait_ms": pass.lockWait.Milliseconds(), "exec_ms": fields.Exec.Milliseconds()})
 	return result, nil
+}
+
+// walPass is what one pass over the log read and did.
+type walPass struct {
+	before, after        walIndex
+	busy                 int
+	frames, checkpointed int64
+	// skipped is true when the first reading found nothing to copy.
+	skipped bool
+	// collided is true when SQLite answered that it did not run, which it says
+	// by counting -1 frames.
+	collided bool
+	// holding is true once the pass has taken the writer for its whole length.
+	holding bool
+	// lockWait is how long the pass queued for the writer, and held how long
+	// it then kept it: zero unless it held the writer throughout.
+	lockWait, held time.Duration
+}
+
+// copyWAL reads the WAL-index, runs the checkpoint statement when frames wait,
+// and reads the WAL-index again. Each reading takes the writer for itself,
+// unless holdWriter keeps the writer from before the first to after the second.
+// It records nothing; its caller does.
+func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter bool) (pass walPass, err error) {
+	read := d.readWALUnderWriter
+	if holdWriter {
+		queued := d.mono()
+		err := d.acquireSlot(ctx, WriteBulk)
+		taken := d.mono()
+		pass.lockWait = taken.Sub(queued)
+		if err != nil {
+			return pass, walReadingFailure(err, "taking the writer for the %s-triggered checkpoint", trigger)
+		}
+		pass.holding = true
+		// The scheduler's own release, as readWALUnderWriter's is.
+		defer func() {
+			pass.held = d.mono().Sub(taken)
+			d.writes.release()
+		}()
+		read = func(context.Context) (walIndex, time.Duration, error) {
+			index, err := d.readWAL()
+			return index, 0, err
+		}
+	}
+
+	var waited time.Duration
+	pass.before, waited, err = read(ctx)
+	pass.lockWait += waited
+	if err != nil {
+		return pass, walReadingFailure(err, "reading the WAL-index for the %s-triggered checkpoint", trigger)
+	}
+	// THE SKIP IS WHAT KEEPS THE LOG FROM RESTARTING UNDER A PASS, and with it
+	// SQLite's WAL-reset bug (see the top of this file).
+	if pass.before.pending() <= 0 {
+		pass.skipped = true
+		return pass, nil
+	}
+	run := d.runCheckpoint
+	if run == nil {
+		run = d.passiveCheckpoint
+	}
+	pass.busy, pass.frames, pass.checkpointed, err = run(ctx)
+	if err != nil {
+		return pass, storagef(err, "running the %s-triggered checkpoint", trigger)
+	}
+	if pass.frames < 0 {
+		pass.collided = true
+		return pass, nil
+	}
+	pass.after, waited, err = read(ctx)
+	pass.lockWait += waited
+	if err != nil {
+		return pass, walReadingFailure(err, "reading the WAL-index after the %s-triggered checkpoint", trigger)
+	}
+	return pass, nil
 }
 
 // readWALUnderWriter reads the WAL-index holding the writer for the read
@@ -436,6 +612,47 @@ func (d *DB) passiveCheckpoint(ctx context.Context) (busy int, frames, checkpoin
 	return busy, frames, checkpointed, err
 }
 
+// syncBeforeHold puts what earlier copies wrote to the database file on disk,
+// beside the writer, so that the copy at the bound does not do it while every
+// write waits (THE DATABASE FILE IS SYNCED, at the top of this file). A failure
+// is recorded here, once, at error, and returned.
+func (d *DB) syncBeforeHold() error {
+	fields := logging.Fields{Operation: CheckpointOperation, DatabasePath: d.path, WriteClass: WriteBulk.String()}
+	syncFile := d.syncDatabase
+	if syncFile == nil {
+		syncFile = d.syncDatabaseFile
+	}
+	started := d.mono()
+	if err := syncFile(); err != nil {
+		return d.refuse(fields, storagef(err, "syncing the database file before the checkpoint at the log's bound, so the writer is not taken for it"))
+	}
+	fields.Duration = d.mono().Sub(started)
+	d.log.Log(fields, "database file synced beside the writer before the checkpoint at the log's bound duration_ms={duration_ms}",
+		logging.Values{"duration_ms": fields.Duration.Milliseconds()})
+	return nil
+}
+
+// syncDatabaseFile syncs the database file through a descriptor of the store's
+// own, opened on first use and only ever used by the checkpoint job.
+//
+// IT IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE, for the reason readWAL's is
+// not: SQLite's locks on the database file are fcntl locks too, and closing any
+// descriptor on the file would release them. Close closes it last.
+//
+// On macOS Go's Sync also flushes the drive's own cache, which SQLite's does not
+// by default. No write waits for it. It cannot be interrupted, as a copy can, so a
+// stop waits for it to end.
+func (d *DB) syncDatabaseFile() error {
+	if d.dbFile == nil {
+		f, err := os.Open(d.path)
+		if err != nil {
+			return fmt.Errorf("opening the database file: %w", err)
+		}
+		d.dbFile = f
+	}
+	return d.dbFile.Sync()
+}
+
 // checkpointTimer is the one timer the job arms. It is an interface so a test
 // fires the idle trigger by hand instead of waiting one out.
 type checkpointTimer interface {
@@ -456,12 +673,30 @@ func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.Syst
 // GROWTH is measured from the frames the log held at the last checkpoint that
 // succeeded, so a checkpoint a reader cut short is not re-run on every commit:
 // the job waits for another Pages frames, or for the store to go idle. When the
-// log has restarted since (its frame count is below the mark), everything in it
-// is new.
+// log has restarted since, which its salt says, everything in it is new
+// (framesAppended). The frame count alone cannot say it: a new log that has
+// grown past the mark would be counted from the mark, and would reach twice the
+// threshold before its checkpoint.
 //
-// A FAILED CHECKPOINT IS RETRIED AT THE NEXT TRIGGER. Its mark does not move,
-// so the very next release re-runs it, and the idle timer is re-armed so a
-// quiet store retries too. Nothing is dropped.
+// A GROWTH CHECKPOINT IS FOLLOWED BY SHORT ONES while frames wait (see the top
+// of this file). They stop at one that reached the log's end, commits that landed
+// during it included: the next write restarts the log by itself. And they stop at
+// one that copied nothing: a reader holds the log, and copying again at once
+// would meet the same reader.
+//
+// A FAILED CHECKPOINT IS RETRIED AT THE NEXT TRIGGER. It moves no mark, so when
+// a growth checkpoint fails the very next release re-runs it; a short copy that
+// fails leaves the mark of the copy before it, so growth is counted from there.
+// Either way the idle timer is re-armed so a quiet store retries too. Nothing is
+// dropped. A sync that fails before the copy at the bound counts as that copy's
+// failure.
+//
+// A LOG A READER CUT A CHECKPOINT SHORT OF IS CHECKED AGAIN AN IDLE INTERVAL
+// LATER, WHATEVER IS WRITTEN MEANWHILE. Releases re-arm the idle timer, so on a
+// store that is written to more often than that the next checkpoint would be the
+// next growth one, hours away under light writes, and a pin's warning with it.
+// A checkpoint that copied up to the reader's snapshot counts too: the one after
+// it is the first that can find nothing to copy, which is what opens the pin.
 func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	policy = policy.resolve()
 	newTimer := d.newCheckpointTimer
@@ -485,25 +720,51 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	}
 	defer disarm()
 
-	var mark uint32
+	var mark walIndex
 	var pin walPinWatch
-	run := func(trigger CheckpointTrigger) {
-		result, err := d.Checkpoint(ctx, trigger)
-		if err == nil {
+	// readerCut says the last checkpoint that ran left frames a reader pinned.
+	readerCut := false
+	// once runs one checkpoint and folds its result into the job's state. It
+	// reports false when the checkpoint failed or did not run.
+	once := func(trigger CheckpointTrigger, holdWriter bool) (CheckpointResult, bool) {
+		result, err := d.checkpoint(ctx, trigger, holdWriter)
+		if err == nil && !result.Collided {
 			d.reportWALPin(&pin, result, policy.PinWarnAfter)
 		}
 		if d.checkpointDone != nil {
 			d.checkpointDone(result, err)
 		}
 		if err != nil {
-			if IsContextError(err) {
+			if !IsContextError(err) {
+				arm()
+			}
+			return result, false
+		}
+		if result.Collided {
+			arm()
+			return result, false
+		}
+		mark = result.mark()
+		readerCut = !result.Skipped && result.Checkpointed < result.WALFrames
+		return result, true
+	}
+	run := func(trigger CheckpointTrigger) {
+		result, ok := once(trigger, false)
+		for short := 1; ok && trigger == TriggerGrowth && short <= ShortCopies && result.Copied > 0 && result.waiting() > 0; short++ {
+			hold := short == ShortCopies &&
+				int64(result.after.frames) >= CheckpointBoundFactor*policy.Pages &&
+				result.Checkpointed == result.WALFrames
+			if hold && d.syncBeforeHold() != nil {
+				// The failure is recorded. The next trigger tries again.
+				arm()
 				return
 			}
-			arm()
+			result, ok = once(trigger, hold)
+		}
+		if !ok {
 			return
 		}
-		mark = uint32(result.WALFrames)
-		if result.Checkpointed < result.WALFrames {
+		if result.waiting() > 0 {
 			arm()
 			return
 		}
@@ -526,18 +787,17 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 				arm()
 				continue
 			}
-			grown := int64(index.frames)
-			if index.frames >= mark {
-				grown = int64(index.frames - mark)
-			}
-			if grown >= policy.Pages {
+			if int64(framesAppended(mark, index)) >= policy.Pages {
 				run(TriggerGrowth)
 				continue
 			}
-			if index.pending() > 0 {
-				arm()
-			} else {
+			switch {
+			case index.pending() <= 0:
 				disarm()
+			case readerCut && idleC != nil:
+				// The reader's own check is already due; a write does not put it off.
+			default:
+				arm()
 			}
 		case <-idleC:
 			idle, idleC = nil, nil
@@ -555,7 +815,7 @@ const WALPinOperation = "store.db.wal-pin"
 // anything, or finds nothing waiting.
 //
 // A PIN IS ONLY REPORTED ONCE IT OUTLASTS ANY READ. A checkpoint that meets a
-// read in progress copies nothing and is followed, a moment later, by one
+// read in progress copies nothing and is followed, at the next trigger, by one
 // that copies it all; that is SQLite working as designed. The owner's store
 // instead ran four hours of checkpoints that each copied 0 of up to 47,506
 // frames, and said so only at verbose level, so the WAL passed 137 MB and every

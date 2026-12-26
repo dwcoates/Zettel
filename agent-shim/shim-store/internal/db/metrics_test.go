@@ -388,6 +388,7 @@ func TestACheckpointIsRecordedByTriggerAndOutcome(t *testing.T) {
 		{name: "canceled", result: CheckpointResult{Trigger: TriggerIdle}, err: context.Canceled, want: map[string]metricstest.Sample{
 			`zettel_store_checkpoint_seconds{outcome="canceled",trigger="idle"}`: timed,
 		}},
+		{name: "a run SQLite could not make is no checkpoint", result: CheckpointResult{Trigger: TriggerGrowth, Collided: true}, want: map[string]metricstest.Sample{}},
 		{name: "a skip is no checkpoint", result: CheckpointResult{Trigger: TriggerIdle, Skipped: true}, want: map[string]metricstest.Sample{}},
 	}
 	for _, tt := range tests {

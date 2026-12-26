@@ -103,7 +103,8 @@ func (d *DB) WriteMark(ctx context.Context, agentID string, seq uint64) (*storev
 	return &storev1.StoreWriteMark{Value: writeMarkPrefix + d.marks.id + "-" + witness + "-" + strconv.FormatUint(seq, 36)}, nil
 }
 
-// rowQuerier is the one thing markWitness needs of a pool or a transaction.
+// rowQuerier is the one read markWitness and answeredBefore need of a pool or
+// a transaction.
 type rowQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
