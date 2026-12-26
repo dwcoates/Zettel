@@ -1202,6 +1202,25 @@ func TestEnsureCurrentAsksTheServiceManagerOncePerService(t *testing.T) {
 	}
 }
 
+// TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild pins the boot's
+// other cost: an installed binary the running service hashed is not hashed again.
+func TestEnsureCurrentReadsTheHashRememberedOfAnInstalledBuild(t *testing.T) {
+	// Arrange: the store runs another build than its file holds, and the file is
+	// remembered as the running one.
+	h := newRestarter(t)
+	h.running(t, StoreLabel, buildreport.ServiceStore, 10, "running store", "installed store")
+	h.running(t, SidecarLabel, buildreport.ServiceSidecar, 20, "new sidecar", "new sidecar")
+	rememberHashAs(t, filepath.Join(h.r.CacheBin, buildreport.ServiceStore), "running store")
+
+	// Act
+	err := h.r.EnsureCurrent(context.Background())
+
+	// Assert
+	if err != nil || len(h.acts()) != 0 {
+		t.Fatalf("EnsureCurrent = %v, acts %v; want the store judged by its remembered hash and left alone", err, h.acts())
+	}
+}
+
 func TestEnsureCurrentRestartsAStaleSidecarAlone(t *testing.T) {
 	// Arrange
 	h := newRestarter(t)

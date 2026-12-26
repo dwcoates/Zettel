@@ -779,7 +779,7 @@ func (r *Restarter) runningStale(held loaded, component Component, label, servic
 		return false, nil
 	}
 	installed := filepath.Join(r.CacheBin, service)
-	fresh, err := buildid.File(installed)
+	fresh, err := buildid.Binary(installed)
 	if err != nil {
 		r.Log.Error(opServices, "the service's installed build could not be read; its running build cannot be judged", dlog.WithCause(dlog.Merge(fields, dlog.Context{"installed": installed}), err))
 		return false, fmt.Errorf("deploy: read the installed %s %s: %w", service, installed, err)

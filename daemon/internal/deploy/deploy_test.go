@@ -107,6 +107,47 @@ func TestADeployInstallsOnlyWhatDiffers(t *testing.T) {
 	}
 }
 
+// TestADeployReadsTheHashesRememberedOfInstalledBinaries pins the cost: an
+// installed binary is not hashed again while it is the file that was hashed.
+func TestADeployReadsTheHashesRememberedOfInstalledBinaries(t *testing.T) {
+	// Arrange: each old binary is remembered as the build about to be staged.
+	h := newHarness(t)
+	type binary struct{ path, old, fresh string }
+	binaries := []binary{{h.live.DaemonBin(), theOld.daemon, theFresh.daemon}}
+	for name, content := range map[string][2]string{
+		buildreport.ServiceStore:          {theOld.store, theFresh.store},
+		buildreport.ServiceSidecar:        {theOld.sidecar, theFresh.sidecar},
+		buildreport.ServiceLearn:          {theOld.learn, theFresh.learn},
+		buildreport.ServiceTests:          {theOld.tests, theFresh.tests},
+		buildreport.ServicePersistentWifi: {theOld.wifiService, theFresh.wifiService},
+		buildreport.ServiceWatcher:        {theOld.watcherService, theFresh.watcherService},
+		buildreport.ServiceLogin:          {theOld.loginService, theFresh.loginService},
+		buildreport.ServiceChessboard:     {theOld.chessboardService, theFresh.chessboardService},
+		buildreport.ServiceNewsDigest:     {theOld.newsDigestService, theFresh.newsDigestService},
+		buildreport.ServiceResources:      {theOld.resources, theFresh.resources},
+		"shim-lock":                       {theOld.lock, theFresh.lock},
+		VendorHolderBinary:                {theOld.vendorHolder, theFresh.vendorHolder},
+		HolderBinary:                      {theOld.holder, theFresh.holder},
+	} {
+		binaries = append(binaries, binary{h.live.CacheBinPath(name), content[0], content[1]})
+	}
+	for _, b := range binaries {
+		rememberHashAs(t, b.path, b.fresh)
+	}
+
+	// Act
+	if _, err := h.d.Deploy(context.Background(), false); err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+
+	// Assert
+	for _, b := range binaries {
+		if got := readFile(t, b.path); got != b.old {
+			t.Errorf("%s = %q, want %q left alone: its remembered hash is the staged build's", b.path, got, b.old)
+		}
+	}
+}
+
 func TestADeployMovesAnUnchangedArtifactsStampsToTheFreshSource(t *testing.T) {
 	// Arrange: the store is already the fresh build, stamped from older source.
 	h := newHarness(t)
