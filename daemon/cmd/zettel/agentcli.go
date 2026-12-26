@@ -3214,7 +3214,7 @@ func queueBatch(c *cliCall, args []string) int {
 		return c.usageFailed("-why is required, in a sentence")
 	}
 	if *add != (strings.TrimSpace(*to) != "") || (*add && len(names) == 0) {
-		return c.usageFailed("-add MERGE... and -to NAME go together: the merges, and the batch at the head of the queue they are added to")
+		return c.usageFailed("-add MERGE... and -to NAME go together: the merges, and the batch they are added to")
 	}
 	if (len(names) > 0 && !*add) != (strings.TrimSpace(*name) != "") {
 		return c.usageFailed("-name names the next batch's mediator: it is required with that batch's merges, and goes with nothing else")

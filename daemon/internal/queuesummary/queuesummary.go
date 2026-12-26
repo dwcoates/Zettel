@@ -143,11 +143,18 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 		said = "the merge queue lead chooses the next batch, asked " + ago(now, b.AskedAt)
 	}
 	for _, behind := range b.Repairing {
-		place := "out of line"
-		if behind.Stage == merge.BatchWaiting {
-			place = "next"
+		place := "next"
+		if behind.Stage == merge.BatchFixingTests {
+			place = "out of line"
 		}
 		said += "; " + place + ", " + batchWords(behind, "waiting for the head of the queue")
+	}
+	switch {
+	case b.Batch == nil:
+	case b.Unanswered:
+		said += "; the merge queue lead has not chosen another, last asked " + ago(now, b.AskedAt)
+	case !b.AskedAt.IsZero():
+		said += "; the merge queue lead chooses another, asked " + ago(now, b.AskedAt)
 	}
 	return said
 }

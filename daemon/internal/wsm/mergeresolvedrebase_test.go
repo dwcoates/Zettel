@@ -101,7 +101,7 @@ func TestResolvesConflicts(t *testing.T) {
 		{name: "a merge aside for its conflicts resolves them", state: MergeRemediating, aside: MergeAsideConflicts, want: true},
 		{name: "a waiting merge aside for its conflicts resolves them", state: MergeRemediating, aside: MergeAsideWaitingConflicts, want: true},
 		{name: "a merge aside for its tests resolves no conflict", state: MergeRemediating, aside: MergeAsideTests},
-		{name: "a merge waiting in line rebases git-only", state: MergeQueued, aside: MergeAsideNone},
+		{name: "a merge waiting in line resolves them with its batch", state: MergeQueued, aside: MergeAsideNone, want: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,6 +122,7 @@ func TestRecordResolvedRebaseRecordsItOnAMergeResolvingItsConflicts(t *testing.T
 		kind standingKind
 	}{
 		{name: "the merge at work, resolving in place", kind: standsAtWork},
+		{name: "a merge waiting in line, rebased with its batch", kind: standsWaiting},
 		{name: "a merge stepped aside from the head for its conflicts", kind: standsAsideForConflicts},
 		{name: "a merge stepped aside from its waiting place for its conflicts", kind: standsAsideForWaitingConflicts},
 	}
@@ -170,7 +171,6 @@ func TestRecordResolvedRebaseRefusals(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "a merge stepped aside for its tests is refused", kind: standsAsideForTests, resolved: theResolvedRebase, wantErr: errResolvedRebaseRefused},
-		{name: "a merge waiting in line is refused", kind: standsWaiting, resolved: theResolvedRebase, wantErr: errResolvedRebaseRefused},
 		{name: "a resolved rebase with no branch head is refused", kind: standsAtWork, resolved: ResolvedRebase{Tip: "tip-sha", Turn: "turn-1"}},
 	}
 	for _, tc := range tests {

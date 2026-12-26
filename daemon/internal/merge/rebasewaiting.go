@@ -13,10 +13,9 @@ import (
 // This file is the RESOLVING REBASE of a merge an earlier build left out of
 // line, and the settling of a rebase standing in a merge's worktree.
 //
-// ONLY THE HEAD REBASES (owner ruling, 2026-12-25): a merge waiting in line
-// keeps its base until it heads the queue, and a head whose rebase conflicts
-// resolves it where it stands (stepsAside), so a queue has at most one merge
-// rebasing. Until then every landing rebased every waiting merge, and each
+// ONLY THE HEAD AND THE BATCHES CHOSEN BEHIND IT REBASE (owner rulings, 2026-12-25;
+// batchahead.go): any other merge waiting in line keeps its base, and a head whose rebase conflicts
+// resolves it where it stands (stepsAside). Until then every landing rebased every waiting merge, and each
 // one that conflicted was handed to its own session, up to 11 at once
 // (2026-12-24), most to be rebased again at the next landing.
 //

@@ -365,9 +365,9 @@ JSON
 ### The merge queue's batches are the lead's, from choosing them to repairing them
 
 - A repository's queue can land its merges in batches (`zettel merge-queue batching`, which only the user turns on or off). While it does, this workspace owns each batch, and Zettel does the mechanical work: it rebases each merge onto the one before it in that merge's own worktree, tests them once, lands them at once and deploys them.
-- When the queue is ready for its next batch, a brief asks for one, and the turn it starts answers with `zettel merge-queue batch NAME... -why "<why>"`.
+- Two batches stand ready at all times while merges wait: the one at the head, and one behind it that is rebased and has its conflicts resolved meanwhile. Whenever fewer do, a brief asks for one, and the turn it starts answers with `zettel merge-queue batch NAME... -why "<why>"`.
   - An answer is required and must be quick: choose from the brief and from what is already known, with no investigation.
-  - Zettel chooses none itself: the queue stands still until this workspace answers.
+  - Zettel chooses none itself: no more batches are readied, and the queue stops once it has none, until this workspace answers.
   - Aim for 4 to 8 merges in a batch, and fewer only when fewer wait or the rest would not go well together.
   - Prefer merges that touch the same subsystem or feature, and merges with the same parent.
 - A conflict goes to the workspace of the merge that met it, which finishes that merge's rebase. A failing test goes to the batch's mediator, or to this workspace for a batch with none, never to the merges' own workspaces, and it is repaired in the worktree the brief names.

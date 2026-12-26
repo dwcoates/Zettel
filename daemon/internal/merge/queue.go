@@ -1729,12 +1729,14 @@ func (o *orchestrator) kick(repo wsm.RepoKey) {
 		// head, so the merge put in line (or taken back) behind it is offered
 		// to the chain here.
 		o.extendChainAsync(repo)
+		o.tendBatches(repo)
 		return
 	}
 	o.pumping[repo] = true
 	o.kicked[repo] = false
 	o.mu.Unlock()
 	o.extendChainAsync(repo)
+	o.tendBatches(repo)
 	o.live.Add(1)
 	inflight.Standing(func() {
 		defer o.live.Done()
@@ -1778,6 +1780,8 @@ func (o *orchestrator) kick(repo wsm.RepoKey) {
 				return
 			}
 			admitted++
+			// A MERGE THAT ENDED may have moved the target, or left a batch.
+			o.tendBatches(repo)
 		}
 	})
 }

@@ -1910,10 +1910,10 @@ gate governor are gone.
   (`resolveWaiting`). An arming that finds another merge still armed for the
   same slot is recorded at ERROR and panics. A step aside the store refuses is
   recorded at ERROR and the merge repairs in place.
-- **ONLY THE HEAD REBASES** (owner ruling, 2026-12-25). A merge waiting in line
-  keeps its base until it heads the queue, and a head whose rebase conflicts
-  resolves it holding the head (`stepsAside` answers false for a conflict), so
-  a queue never has two merges rebasing. The conflict asides and
+- **ONLY THE HEAD AND THE BATCHES CHOSEN BEHIND IT REBASE** (owner rulings,
+  2026-12-25). Any other merge waiting in line keeps its base, and a head whose
+  rebase conflicts resolves it holding the head (`stepsAside` answers false for
+  a conflict). Behind the head one merge rebases at a time (`batchahead.go`). The conflict asides and
   `resolveWaiting` remain only for entries an earlier build left out of line.
 - **A MERGE BACK IN LINE IS DRAWN WAITING** (`drawBackInLine`). Its return
   settles its repairing tab, records it `BackInLine` (cleared by the next live

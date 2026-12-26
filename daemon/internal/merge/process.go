@@ -180,7 +180,7 @@ func (r *run) afterRebase(ctx context.Context, tip, targetBranch string, fromAtt
 	if r.batch != nil && !r.batch.last {
 		return r.bringIn(ctx, tip, targetBranch)
 	}
-	if fromAttempt == 0 && !resumeTests {
+	if r.background || fromAttempt == 0 && !resumeTests {
 		if err := r.untilTestable(ctx, tip); err != nil {
 			return outcome{}, false, err
 		}

@@ -397,10 +397,16 @@ func (o *orchestrator) batchingStatusOf(ctx context.Context, repo wsm.RepoKey) (
 	}
 	for _, b := range mode.Repairing {
 		stage := BatchFixingTests
+		resolving := ""
 		if batchBackInLine(b, entries) {
-			stage = BatchWaiting
+			// IT IS REBASED BESIDE THE HEAD (batchahead.go).
+			if stage, resolving = o.batchStageOf(b); stage != BatchResolvingConflicts {
+				stage = BatchWaiting
+			}
 		}
-		out.Repairing = append(out.Repairing, status(b, stage))
+		at := status(b, stage)
+		at.Resolving = resolving
+		out.Repairing = append(out.Repairing, at)
 	}
 	return out, nil
 }

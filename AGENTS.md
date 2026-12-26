@@ -2126,6 +2126,7 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
 (`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
 (the mode), `batchround.go` (choosing), `batchwalk.go` (which merge runs next),
 `batchplace.go` (what a merge does differently in a batch),
+`batchahead.go` (the batches behind the head),
 `batchmediator.go` (the workspace that repairs a batch), `batchbubble.go` (the
 bubble a batch's merges share),
 `daemon/internal/wsm/queuebatching.go` (what is recorded).
@@ -2146,8 +2147,14 @@ bubble a batch's merges share),
   - A batch made of what ran when batching was turned on has none, and the lead
     repairs it.
   - A batch waits while another daemon serves its mediator.
-- **A BATCH CAN GROW UNTIL ITS TESTS BEGIN**, by the lead's word alone
-  (`merge-queue batch -add`).
+- **TWO BATCHES STAND READY AT ALL TIMES** (owner ruling, 2026-12-25;
+  `batchahead.go`), fewer only when no other merge waits. A batch whose tests are
+  being fixed does not count, so the lead is asked for another at once. The batch
+  behind the head is rebased onto the main branch's own tip and its conflicts are
+  resolved while the head tests, and again whenever the main branch moves. NEVER
+  onto the batch ahead of it, whose tests are likelier to fail than to pass.
+- **A BATCH CAN GROW UNTIL ITS TESTS BEGIN**, at the head or behind it, by the
+  lead's word alone (`merge-queue batch -add`).
 - **THE DAEMON SCHEDULES NOTHING.** It chooses no merge for the lead. A lead that
   does not choose is asked once more, then the user is told, and the queue waits.
   By itself the daemon only closes merges the target carries already, and fails

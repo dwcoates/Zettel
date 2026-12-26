@@ -55,10 +55,10 @@ type QueueBatching struct {
 	Request *BatchRequest `json:"request,omitempty"`
 	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
-	// Repairing are the batches that stepped aside, in the order they did: one
-	// whose tests failed, while they are fixed, and one that gave way to such
-	// a batch, fixed, before its own tests began. Each goes back to the head,
-	// ahead of any new batch, once its last merge is back in line.
+	// Repairing are the batches behind the head: one whose tests failed, while
+	// they are fixed and until the head is free, and one that waits its turn,
+	// rebased meanwhile. A fixed one goes to the head first, then the rest in
+	// this order.
 	Repairing []QueueBatch `json:"repairing,omitempty"`
 	// Landed are the batches that landed, the newest last: the newest always,
 	// and an older one while a merge of it still stands in line to conclude.

@@ -235,7 +235,7 @@ func TestARoundAsksOnlyWhenThereIsSomethingToChoose(t *testing.T) {
 			arrange: func(t *testing.T, b *batched) { b.h.db.paused[scopedKey(b.h)] = true }},
 		{name: "batching is off", merges: []string{"alpha", "beta"},
 			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = false }) }},
-		{name: "a batch stands", merges: []string{"alpha", "beta"},
+		{name: "a batch holds every merge", merges: []string{"alpha"},
 			arrange: func(t *testing.T, b *batched) {
 				b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t"} })
 				b.choose(t, "alpha")()
@@ -412,9 +412,9 @@ func TestABatchThatTakesNoMoreMergesSaysWhy(t *testing.T) {
 		batch *wsm.QueueBatch
 		want  string
 	}{
-		{name: "none at the head", want: "no batch is at the head of the queue"},
-		{name: "another at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "other" }), want: "it is not the batch at the head of the queue, which is other"},
-		{name: "one with no name at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "" }), want: "it is not the batch at the head of the queue, which is one without a name"},
+		{name: "none at the head", want: "the queue has no batch"},
+		{name: "another at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "other" }), want: "no batch of the queue has this name; its batches are other"},
+		{name: "one with no name at the head", batch: batch(func(b *wsm.QueueBatch) { b.Name = "" }), want: "no batch of the queue has this name; its batches are one without a name"},
 		{name: "one that lands elsewhere", batch: batch(func(b *wsm.QueueBatch) { b.Target = "/another" }), want: "it does not land on the main branch, so it is a batch of its own"},
 		{name: "one under test", batch: batch(func(b *wsm.QueueBatch) { b.Tested = true }), want: "its tests have begun"},
 		{name: "one whose tests were fixed", batch: batch(func(b *wsm.QueueBatch) { b.Repaired = true }), want: "its tests have begun"},

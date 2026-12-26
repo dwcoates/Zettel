@@ -159,12 +159,12 @@ var errResolvedRebaseRefused = errors.New("wsm: only a merge resolving its own r
 
 // ResolvesConflicts reports whether an entry in STATE, stepped aside for
 // ASIDE, may be resolving its own rebase's conflicts: the merge at work
-// (resolving in place, before any step aside), or one stepped aside for its
-// conflicts, from the head or from its waiting place. A merge waiting in
-// line runs a git-only rebase, which prompts nothing.
+// (resolving in place, before any step aside), one waiting in line, which is
+// rebased with its batch before its turn at the head (owner ruling,
+// 2026-12-25), or one stepped aside for its conflicts.
 func ResolvesConflicts(state MergeQueueState, aside MergeAside) bool {
 	switch {
-	case state == MergeAdmitted && aside == MergeAsideNone:
+	case (state == MergeAdmitted || state == MergeQueued) && aside == MergeAsideNone:
 		return true
 	case state == MergeRemediating:
 		return aside == MergeAsideConflicts || aside == MergeAsideWaitingConflicts

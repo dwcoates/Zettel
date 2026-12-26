@@ -219,6 +219,10 @@ Either kind (a landing child's placement and version go on its own
     at a time. Each batch has a workspace of its own, its MEDIATOR, which repairs
     its failing tests. A batch whose tests failed steps aside while
     its mediator fixes it, another runs meanwhile, and the fixed one goes next.
+  - Two batches are kept ready while enough merges wait: the one at the head,
+    and one behind it that is rebased onto the main branch, its conflicts
+    resolved, while the first tests, and rebased again whenever the main branch
+    moves. A batch whose tests are being fixed does not count as one.
   - The mediator closes by itself once its batch's deploy is approved. The
     sidebar draws the batch as the mediator's row with its merges beneath it.
   - A merge that cannot be landed in its batch leaves the queue with cause
@@ -231,7 +235,7 @@ Either kind (a landing child's placement and version go on its own
   - `batch MERGE... -name NAME -why TEXT` chooses the next one in landing order,
     only in answer to a brief that asks for it. NAME names its mediator.
   - `batch -add MERGE... -to NAME -why TEXT` puts more merges at the end of the
-    batch at the head, until its tests begin.
+    batch NAME, at the head or behind it, until its tests begin.
   - `batch -drop MERGE -why TEXT` takes a merge out of its batch and off the
     queue. The batch's mediator may say it too, of its own batch.
   - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`

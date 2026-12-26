@@ -45,9 +45,16 @@ func (r *run) placeInBatch(ctx context.Context) (landed *wsm.BatchMember, ending
 		return m, false, err
 	}
 	if !mode.Enabled {
+		if r.background {
+			return nil, false, errNotItsTurn
+		}
 		return nil, false, nil
 	}
-	if !mode.Batch.Has(r.ws) {
+	batch := mode.Batch
+	if r.background {
+		batch = mode.BatchOf(r.ws)
+	}
+	if !batch.Has(r.ws) {
 		if slices.Contains(mode.Ending, r.ws) {
 			return nil, true, nil
 		}
@@ -57,7 +64,7 @@ func (r *run) placeInBatch(ctx context.Context) (landed *wsm.BatchMember, ending
 	if err != nil {
 		return nil, false, err
 	}
-	walk, found, err := r.o.walkOf(ctx, r.repo, *mode.Batch, entries)
+	walk, found, err := r.o.walkOf(ctx, r.repo, *batch, entries)
 	if err != nil {
 		return nil, false, err
 	}
@@ -281,9 +288,8 @@ func (r *run) bringIn(ctx context.Context, tip, targetBranch string) (outcome, b
 	}
 	held := false
 	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
-		if held = m.Batch.Has(r.ws); held {
-			i := slices.IndexFunc(m.Batch.Members, func(member wsm.BatchMember) bool { return member.Workspace == r.ws })
-			member := &m.Batch.Members[i]
+		member := batchMemberOf(m, r.ws)
+		if held = member != nil; held {
 			member.Base, member.Head, member.MergeCommit = tip, head, commit
 		}
 		return nil
@@ -548,7 +554,7 @@ func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo wsm.RepoKey, mo
 		}
 		fixed := m.Repairing[at]
 		gaveWay = batchNames(*m.Batch)
-		m.Repairing = append(slices.Delete(m.Repairing, at, at+1), *m.Batch)
+		m.Repairing = append([]wsm.QueueBatch{*m.Batch}, slices.Delete(m.Repairing, at, at+1)...)
 		m.Batch = &fixed
 		return nil
 	})
@@ -585,37 +591,39 @@ func (r *run) giveWayBeforeTests(ctx context.Context) error {
 }
 
 // untilTestable ends the pass of R, the last merge of its batch and rebased onto TIP,
-// while its queue is held: the batch is ready, and its tests begin once the hold
-// ends. What R stands on is recorded, so it is not begun again before then
+// while its queue is held or its batch waits behind the head: the batch is ready,
+// and its tests begin once it is at the head of a queue nothing holds. What R stands on is recorded, so it is not begun again before then
 // (batchWalk.ready).
 func (r *run) untilTestable(ctx context.Context, tip string) error {
 	if r.batch == nil {
 		return nil
 	}
-	held, err := r.o.queueHeld(ctx, r.repo)
-	if err != nil {
-		return fmt.Errorf("merge: reading whether the tests of %s's batch may begin: %w", r.repo, err)
-	}
-	if !held {
-		return nil
+	if !r.background {
+		held, err := r.o.queueHeld(ctx, r.repo)
+		if err != nil {
+			return fmt.Errorf("merge: reading whether the tests of %s's batch may begin: %w", r.repo, err)
+		}
+		if !held {
+			return nil
+		}
 	}
 	head, err := r.git.ResolveRef(ctx, r.subject.dir, r.subject.branch)
 	if err != nil {
 		return fmt.Errorf("merge: resolving %s: %w", r.subject.branch, err)
 	}
 	if _, err := r.o.updateBatching(ctx, r.repo, func(m *wsm.QueueBatching) error {
-		if !m.Batch.Has(r.ws) {
+		member := batchMemberOf(m, r.ws)
+		if member == nil {
 			return errNotItsTurn
 		}
-		at := slices.IndexFunc(m.Batch.Members, func(member wsm.BatchMember) bool { return member.Workspace == r.ws })
-		member := &m.Batch.Members[at]
 		member.Base, member.Head, member.MergeCommit = tip, head, ""
 		return nil
 	}); err != nil {
 		return err
 	}
-	r.o.log(ctx, r.ws).Info(opBatching, "the batch is rebased and ready; its tests begin once the last deploy is approved", dlog.Context{
-		"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws), "onto": tip, "head": head, "merges": len(r.batch.members)})
+	r.o.log(ctx, r.ws).Info(opBatching, "the batch is rebased and ready; its tests wait for its turn at the head", dlog.Context{
+		"behind_the_head": r.background,
+		"repo":            string(r.repo), dlog.KeyWorkspaceID: string(r.ws), "onto": tip, "head": head, "merges": len(r.batch.members)})
 	return errNotItsTurn
 }
 
