@@ -17,7 +17,6 @@ with its own.
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
-| `held-prompt-references`, queued 2026-12-26 | nothing |
 | `shim-idle-leaks`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, begun 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
@@ -34,7 +33,6 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
 | The sidecar's shutdown, below, for `perf-sidecar` | `sidecar-run-endings` |
-| `slack-reaction-workspace-missing`: three faults its review found, then its landing | `held-prompt-references` |
 | `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
 | `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
 
@@ -47,9 +45,8 @@ landing adds the test.
 
 To close, once nothing of the branch is missing from master:
 
-- `feed-release-workspace` after `release-handed-over-views` and `land-uncaught-errors`.
+- `feed-release-workspace` after `release-handed-over-views`.
 - `sweeps-keep-their-day` after `app-open-timing`.
-- `short-chats-skip-summary` after `name-from-ready-process`.
 - `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
 
 Tell `perf-switching` that no pause of
