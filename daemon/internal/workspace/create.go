@@ -1771,8 +1771,9 @@ func (v *verbs) checkDerivation(ctx context.Context, log dlog.Logger, spec Creat
 				map[string]any{"owner": &workspacev1.WorkspaceRef{Id: string(*spec.Parent)}})
 		}
 		// THE MERGE QUEUE'S SPACE IS JOINED ONLY BY A MERGE, never by a
-		// create (zettel.v1.CreateWorkspaceError.merge_queue_space).
-		if owner.LeadsMergeQueue() {
+		// create asked for (zettel.v1.CreateWorkspaceError.merge_queue_space).
+		// A batch's mediator is the queue's own, and is made there.
+		if owner.LeadsMergeQueue() && !spec.batchMediator {
 			return refuse(log, "CreateWorkspace", ArmMergeQueueSpace,
 				fmt.Sprintf("workspace %q leads the merge queue, whose space a workspace joins only by joining the queue", *spec.Parent), false)
 		}

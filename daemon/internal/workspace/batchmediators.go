@@ -26,6 +26,7 @@ func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string)
 	spec.RepoDir, spec.Name, spec.Model = repoDir, name, model
 	spec.Parent = &lead
 	spec.Landing = &wsm.LandingChoice{}
+	spec.batchMediator = true
 	return spec
 }
 
