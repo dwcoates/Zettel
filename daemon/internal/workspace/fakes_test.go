@@ -50,6 +50,7 @@ import (
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
@@ -119,7 +120,11 @@ type fakeDB struct {
 	// read and settleErr its settlement.
 	owedWork    map[ids.WorkspaceID]wsm.OwedStartWork
 	owedWorkErr error
-	settleErr   error
+	// onOwedWork, when set, runs as owed start work is read, and onBook as a
+	// workspace's book is recorded.
+	onOwedWork func()
+	onBook     func()
+	settleErr  error
 	// contextSummaries are the summaries each workspace's next prompt owes.
 	contextSummaries map[ids.WorkspaceID]string
 
@@ -747,6 +752,9 @@ func (d *fakeDB) ClearColdGate(_ context.Context, id ids.WorkspaceID) (bool, err
 }
 
 func (d *fakeDB) SetWorkspaceBook(_ context.Context, id ids.WorkspaceID, book string) error {
+	if d.onBook != nil {
+		d.onBook()
+	}
 	if d.setBookErr != nil {
 		return d.setBookErr
 	}
@@ -2179,6 +2187,9 @@ func (d *fakeDB) OweCompaction(_ context.Context, id ids.WorkspaceID) (bool, err
 
 // OwedStartWork answers the work the binding recorded as owed.
 func (d *fakeDB) OwedStartWork(_ context.Context, id ids.WorkspaceID) (wsm.OwedStartWork, bool, error) {
+	if d.onOwedWork != nil {
+		d.onOwedWork()
+	}
 	if d.owedWorkErr != nil {
 		return wsm.OwedStartWork{}, false, d.owedWorkErr
 	}
@@ -4793,6 +4804,8 @@ type fixture struct {
 	remoteEdges []ids.WorkspaceID
 	// gateAnswers records every cold gate answer the verbs counted.
 	gateAnswers fakeGateAnswers
+	// steps records every create's and open's step timing.
+	steps fakeSteps
 	// topbarPickErr fails recording a pick.
 	topbarPickErr error
 	// topbarPicked is the effort the topbar seam was handed as picked.
@@ -5012,7 +5025,7 @@ func newFixture(t *testing.T) *fixture {
 		},
 		DB: f.db, Derived: f.derived, Git: f.git, Creates: f.creates, Accounts: f.account, PullOwners: f.pullOwners, Queue: f.queue, TurnStops: f.queue, Merge: f.merge,
 		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, staged: &f.topbarStaged, inForce: &f.topbarInForce, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
-		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers,
+		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers, Steps: &f.steps,
 		Headless:   f.headless,
 		Health:     f.health,
 		PromptsDir: "/prompts", CheckoutRoot: fixtureCheckoutRoot, HomeDir: f.home, LibraryDir: filepath.Join(f.home, "zettel"), MultiRepoRoot: f.multiRepoRoot, Log: f.log,
@@ -6394,4 +6407,83 @@ func (m *fakeMerge) OnWorkspaceFinished(_ context.Context, ws ids.WorkspaceID) {
 
 func (d *fakeDB) OffQueueMergeOf(_ context.Context, ws ids.WorkspaceID) (wsm.OffQueueMerge, bool, error) {
 	return wsm.OffQueueMerge{}, d.offQueued[ws], nil
+}
+
+// fakeSteps keeps every step timing it is given, in order. The zero value is
+// ready.
+type fakeSteps struct {
+	mu      sync.Mutex
+	timings []workspacesteps.Timing
+}
+
+func (s *fakeSteps) ObserveWorkspaceSteps(timing workspacesteps.Timing) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.timings = append(s.timings, timing)
+}
+
+// recorded answers every timing so far.
+func (s *fakeSteps) recorded() []workspacesteps.Timing {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.timings)
+}
+
+// only answers the one timing of OPERATION recorded, failing the test unless
+// there is exactly one. A failed create's report opens the main worktree on a
+// goroutine of its own, which is an open timed beside the create.
+func (s *fakeSteps) only(t *testing.T, operation workspacesteps.Operation) workspacesteps.Timing {
+	t.Helper()
+	got := slices.DeleteFunc(s.recorded(), func(timing workspacesteps.Timing) bool { return timing.Operation != operation })
+	if len(got) != 1 {
+		t.Fatalf("timings of a %s = %+v, want exactly one", operation, got)
+	}
+	return got[0]
+}
+
+// work is one kind of work a verb does, and how often it was done so far.
+type work struct {
+	name string
+	done func() int
+}
+
+// workClock makes f's verbs read a clock that moves ONLY by the work done, each
+// kind in a decimal place of its own, and answers a function rendering a
+// timing's steps as "step=work+work", in the order they were first entered. So
+// a step says exactly which work was done inside it, and work done outside its
+// step shows in the step it was done in.
+func (f *fixture) workClock(t *testing.T, kinds []work) func(workspacesteps.Timing) []string {
+	t.Helper()
+	f.mutable(t).now = func() time.Time {
+		units, place := 0, 1
+		for _, kind := range kinds {
+			done := kind.done()
+			if done > 9 {
+				t.Errorf("work clock: %s was done %d times, more than its decimal place holds", kind.name, done)
+			}
+			units += done * place
+			place *= 10
+		}
+		return fixedNow.Add(time.Duration(units) * time.Millisecond)
+	}
+	return func(timing workspacesteps.Timing) []string {
+		out := make([]string, 0, len(timing.Steps))
+		for _, taken := range timing.Steps {
+			var did []string
+			units := taken.Took.Milliseconds()
+			for _, kind := range kinds {
+				if units%10 > 0 {
+					did = append(did, kind.name)
+				}
+				units /= 10
+			}
+			out = append(out, string(taken.Step)+"="+strings.Join(did, "+"))
+		}
+		return out
+	}
+}
+
+// stepLabels is TIMING's labels as "operation/outcome/naming/worktree/held".
+func stepLabels(timing workspacesteps.Timing) string {
+	return fmt.Sprintf("%s/%s/%s/%s/%s", timing.Operation, timing.Outcome, timing.Naming, timing.Worktree, timing.Hold)
 }

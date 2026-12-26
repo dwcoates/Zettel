@@ -369,3 +369,42 @@ func TestASummaryItsCallerLeftIsNoFailure(t *testing.T) {
 		t.Fatalf("records = %+v, want the cut summary stated", f.log.logger.Records())
 	}
 }
+
+// TestAsksForSummaryIsWhenASummaryIsAsked pins the predicate against the
+// requests summarizeBeforeStart makes of the shim.
+func TestAsksForSummaryIsWhenASummaryIsAsked(t *testing.T) {
+	paid := compactStart()
+	paid.GetResume().ColdRemediation = payRemediation()
+	fresh := compactStart()
+	fresh.Source = nil
+	tests := []struct {
+		name    string
+		req     *shimv1.StartSessionRequest
+		carried *wsm.OwedStartWork
+		want    bool
+	}{
+		{name: "a resume that compacts", req: compactStart(), want: true},
+		{name: "a resume that pays", req: paid, want: false},
+		{name: "a start with no resume", req: fresh, want: false},
+		{name: "a carried summary", req: fresh, carried: &wsm.OwedStartWork{SummaryOf: "queue-1"}, want: true},
+		{name: "owed work with no summary", req: fresh, carried: &wsm.OwedStartWork{}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := resumable(f)
+
+			// Act.
+			got := asksForSummary(tt.req, tt.carried)
+			if _, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, tt.req, tt.carried); err != nil {
+				t.Fatalf("summarizeBeforeStart: %v", err)
+			}
+
+			// Assert.
+			if asked := len(f.client.summaries) > 0; got != tt.want || asked != tt.want {
+				t.Fatalf("asksForSummary = %v with a summary asked %v, want both %v", got, asked, tt.want)
+			}
+		})
+	}
+}

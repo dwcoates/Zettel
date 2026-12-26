@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -191,6 +192,9 @@ type pendingCreate struct {
 	key string
 	// spec is the request the create runs, with no reporter of its own.
 	spec CreateSpec
+	// steps times the create from its entry here to its end, held waits
+	// included. Only the goroutine running or settling the create touches it.
+	steps *workspacesteps.Timer
 	// attempt is closed when the attempt in flight ends; nil while held.
 	attempt chan struct{}
 	// result is the ended attempt's outcome, read once attempt is closed.
@@ -241,7 +245,7 @@ func (v *verbs) EnterCreate(spec CreateSpec) *CreateTicket {
 	}
 	entry, standing := v.pending.byKey[key]
 	if !standing {
-		entry = &pendingCreate{id: newPendingCreateID(), key: key, spec: spec, attempt: make(chan struct{})}
+		entry = &pendingCreate{id: newPendingCreateID(), key: key, spec: spec, steps: workspacesteps.Begin(workspacesteps.Create, v.now), attempt: make(chan struct{})}
 		v.pending.byKey[key] = entry
 	}
 	ticket.entry, ticket.joined = entry, standing
@@ -284,7 +288,7 @@ func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (wsm.Worksp
 		return result.created, result.err
 	}
 	spec := entry.spec
-	spec.Progress = entryProgress{set: &v.pending, entry: entry}
+	spec.Progress, spec.steps = entryProgress{set: &v.pending, entry: entry}, entry.steps
 	created, err := v.attemptCreate(ctx, spec)
 	panicked := recordCreatePanic(log, spec, err)
 	result := v.settle(ctx, log, entry, created, err)
@@ -355,7 +359,9 @@ func (v *verbs) attemptCreate(ctx context.Context, spec CreateSpec) (wsm.Workspa
 // failure is reported to the repository's main worktree; a create held for
 // the network is not a failure and is not reported.
 func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Workspace, error) {
+	spec.steps.Enter(workspacesteps.Waiting)
 	ctx, release, err := v.deps.Creates.Hold(ctx)
+	spec.steps.Enter(workspacesteps.Checking)
 	if err != nil {
 		v.deps.Log.Global().Info(opCreate, "the daemon stood down before the create could start; nothing was named or built", dlog.Context{
 			"repo_dir": spec.RepoDir, "cause": err.Error(),
@@ -364,6 +370,7 @@ func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Wor
 	}
 	defer release()
 	created, err := v.create(ctx, spec)
+	spec.steps.Enter(workspacesteps.Other)
 	if err != nil && !isHeldWait(err) {
 		v.reportCreateFailure(ctx, spec, err)
 	}
@@ -374,6 +381,9 @@ func (v *verbs) attemptHeldCreate(ctx context.Context, spec CreateSpec) (wsm.Wor
 type holdReason struct {
 	// cause names the wait in records: "network" or "requester_turn".
 	cause string
+	// step and hold are the wait in the create's step timing.
+	step workspacesteps.Step
+	hold workspacesteps.Hold
 	// fields are the wait's own diagnostic context.
 	fields dlog.Context
 	// latch answers the latch the create resumes on. It is taken BEFORE
@@ -391,7 +401,7 @@ type holdReason struct {
 // networkHold is the wait for the network a naming call failed on.
 func (v *verbs) networkHold(network *namingNetworkError) holdReason {
 	return holdReason{
-		cause: "network",
+		cause: "network", step: workspacesteps.Network, hold: workspacesteps.HeldForNetwork,
 		fields: dlog.Context{
 			"evidence": string(network.verdict.Evidence), "detail": network.verdict.Detail, "naming_cause": network.cause,
 		},
@@ -407,7 +417,7 @@ func (v *verbs) networkHold(network *namingNetworkError) holdReason {
 // requesterTurnHold is the wait for the requester's turn a self-fork met.
 func (v *verbs) requesterTurnHold(turn *requesterTurnInFlight) holdReason {
 	return holdReason{
-		cause:  "requester_turn",
+		cause: "requester_turn", step: workspacesteps.RequesterTurn, hold: workspacesteps.HeldForRequester,
 		fields: dlog.Context{"requester": string(turn.requester)},
 		latch: func(_ context.Context, log dlog.Logger) <-chan struct{} {
 			// The daemon serving the requester sees its turn end, which may
@@ -449,6 +459,12 @@ func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreat
 		err = holdErr
 		v.reportCreateFailure(ctx, entry.spec, err)
 	}
+	stepsLog := log
+	if err == nil {
+		// A CREATED WORKSPACE'S TIMING IS ITS OWN RECORD, read with its log.
+		stepsLog = v.deps.Log.WorkspaceOrCentral(created.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(created.ID), "create_id": string(entry.id)})
+	}
+	v.endSteps(stepsLog, entry.steps, stepsOutcome(err), err)
 	v.pending.mu.Lock()
 	delete(v.pending.byKey, entry.key)
 	entry.result = attemptResult{created: created, err: err}
@@ -502,6 +518,9 @@ func (v *verbs) hold(ctx context.Context, log dlog.Logger, entry *pendingCreate,
 		log.Error(opPendingCreate, "the held create could not be recorded; it fails instead", dlog.Context{"cause": err.Error(), "held_for": why.cause})
 		return attemptResult{}, fmt.Errorf("hold the create for %s: %w", why.cause, err)
 	}
+	// TIMED AS HELD FROM HERE, before resumeOn's goroutine takes the timer.
+	entry.steps.Enter(why.step)
+	entry.steps.HeldFor(why.hold)
 	// THE LATCH IS TAKEN BEFORE ANYONE IS TOLD THE CREATE WAITS, so a
 	// release that comes after that answer is never missed.
 	released := why.latch(context.WithoutCancel(ctx), log)
@@ -544,7 +563,7 @@ func (v *verbs) resumeOn(entry *pendingCreate, released <-chan struct{}, cause s
 		v.pending.mu.Unlock()
 		log.Info(opPendingCreate, "what the create was held for is over; the held create resumes from the start", nil)
 		spec := entry.spec
-		spec.Progress = entryProgress{set: &v.pending, entry: entry}
+		spec.Progress, spec.steps = entryProgress{set: &v.pending, entry: entry}, entry.steps
 		created, err := v.attemptCreate(life, spec)
 		if err != nil && HandedOver(err) {
 			// THE DAEMON IS ENDING: the create is the next daemon's, from its
@@ -601,7 +620,13 @@ func (v *verbs) RecoverQueuedCreates(ctx context.Context) error {
 			id: PendingCreateID(row.ID), key: row.Key, spec: spec,
 			held: true, persisted: true, wasHeld: true, subscribers: reporters,
 			tellHeld: func(r CreateProgress, id PendingCreateID) { r.WaitingForNetwork(id) }, heldFor: "network",
+			// TIMED FROM HERE: how long the earlier daemon held it is not
+			// this process's to measure. ITS HOLD READS AS THE NETWORK'S, as
+			// the row keeps no cause, until it is held again.
+			steps: workspacesteps.Begin(workspacesteps.Create, v.now),
 		}
+		entry.steps.Enter(workspacesteps.Network)
+		entry.steps.HeldFor(workspacesteps.HeldForNetwork)
 		v.pending.byKey[row.Key] = entry
 		v.pending.mu.Unlock()
 		restored := v.deps.Network.Restored()

@@ -253,8 +253,14 @@ const (
 	// SessionSlotWait is one wait for a slot among the vendor starts in
 	// flight, before a StartSession attempt.
 	SessionSlotWait SessionPhase = "slot_wait"
-	// SessionVendor is one StartSession attempt: the vendor's session started
-	// or resumed, or the attempt refused.
+	// SessionCompaction is one attempt's summaries, asked of the shim before
+	// its StartSession: a cold gate's or an owed compaction, and an owed
+	// carried summary. Only an attempt that asked for one has it.
+	SessionCompaction SessionPhase = "compaction"
+	// SessionVendor is one attempt's StartSession: the vendor's session started
+	// or resumed, or the start refused. It holds the call alone: neither a
+	// summary's time (SessionCompaction) nor the daemon's own work around it.
+	// An attempt that sent none, its summary having failed, has none.
 	SessionVendor SessionPhase = "vendor"
 	// SessionWatch is the started session's watches opened and its facts
 	// recorded.
@@ -281,6 +287,11 @@ const (
 	SessionRelaunch SessionKind = "relaunch"
 	// SessionColdAnswer is the resume an answered cold gate re-opens.
 	SessionColdAnswer SessionKind = "cold_answer"
+	// SessionCompacted is the SessionTotal of a start, of whatever kind has
+	// one, that asked for a compaction, so the total under every other kind is
+	// only of starts that asked for none. The start's other phases keep its own
+	// kind. SessionRelaunch and SessionColdAnswer have no SessionTotal.
+	SessionCompacted SessionKind = "compacted"
 )
 
 // EditorMilestone is one milestone of an editor's startup, its `phase`.

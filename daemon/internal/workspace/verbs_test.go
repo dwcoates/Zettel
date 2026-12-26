@@ -54,6 +54,7 @@ func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
 		{name: "a relative home directory", strip: func(d *Deps) { d.HomeDir = "home/me" }},
 		{name: "no library directory", strip: func(d *Deps) { d.LibraryDir = "" }},
 		{name: "no log surfaces", strip: func(d *Deps) { d.Log = nil }},
+		{name: "no step recorder", strip: func(d *Deps) { d.Steps = nil }},
 		{name: "no owed worktrees' maker", strip: func(d *Deps) { d.OwedWorktrees = nil }},
 	}
 	for _, tt := range tests {

@@ -7,7 +7,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -20,6 +22,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -1346,5 +1349,203 @@ func TestAHeldRequestKeepsItsTranscriptFork(t *testing.T) {
 	unforked.ForkTranscript = ""
 	if createKey(unforked) == createKey(spec) {
 		t.Fatal("a transcript fork keys as the same create without it")
+	}
+}
+
+// heldClock is a clock the test moves by hand while a create is held; the
+// create's goroutine reads it too.
+type heldClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *heldClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *heldClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
+}
+
+// clockByHand makes f's verbs read a clock the test moves, and answers it.
+func clockByHand(t *testing.T, f *fixture) *heldClock {
+	t.Helper()
+	c := &heldClock{at: fixedNow}
+	f.mutable(t).now = c.now
+	return c
+}
+
+func TestAHeldCreatesWaitIsAStepOfItsOwn(t *testing.T) {
+	tests := []struct {
+		name string
+		// held arranges a create held for its reason, and answers its
+		// reporter and what ends the hold.
+		held       func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func())
+		wantLabels string
+		wantStep   workspacesteps.Step
+	}{
+		{
+			name: "for the network",
+			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+				f, spec := heldCreateFixture(t)
+				c := clockByHand(t, f)
+				_, rec := holdCreate(t, f, spec, "op-1")
+				return f, c, rec, f.network.restore
+			},
+			wantLabels: "create/ok/model/made/network",
+			wantStep:   workspacesteps.Network,
+		},
+		{
+			name: "for its requester's turn",
+			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+				f, parent, spec := selfForkFixture(t)
+				c := clockByHand(t, f)
+				_, rec := holdForTurn(t, f, spec, "op-1")
+				f.fleet.forkProbeErr = nil
+				return f, c, rec, func() { f.turnEnds.TurnEnded(parent) }
+			},
+			wantLabels: "create/ok/model/made/requester_turn",
+			wantStep:   workspacesteps.RequesterTurn,
+		},
+		{
+			name: "taken up from an earlier daemon",
+			held: func(t *testing.T) (*fixture, *heldClock, *recordingProgress, func()) {
+				f, spec := heldCreateFixture(t)
+				c := clockByHand(t, f)
+				script(f, headlessAnswer{text: FixtureMintedName})
+				encoded, _ := encodeHeldSpec(spec)
+				f.db.PutQueuedCreate(context.Background(), wsm.QueuedCreate{Key: createKey(spec), ID: "create-old", Spec: encoded, OpIDs: []string{"op-old"}})
+				if err := f.verbs.RecoverQueuedCreates(context.Background()); err != nil {
+					t.Fatalf("RecoverQueuedCreates: %v", err)
+				}
+				f.recoveredMu.Lock()
+				defer f.recoveredMu.Unlock()
+				return f, c, f.recovered["op-old"], f.network.restore
+			},
+			wantLabels: "create/ok/model/made/network",
+			wantStep:   workspacesteps.Network,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f, c, rec, release := tt.held(t)
+			if got := f.steps.recorded(); len(got) != 0 {
+				t.Fatalf("timings while held = %+v, want none", got)
+			}
+
+			// Act.
+			c.advance(90 * time.Second)
+			release()
+			<-rec.ended
+
+			// Assert: one timing of the whole create, the wait in its own step.
+			got := f.steps.only(t, workspacesteps.Create)
+			if labels := stepLabels(got); labels != tt.wantLabels {
+				t.Errorf("labels = %s, want %s", labels, tt.wantLabels)
+			}
+			if !slices.Contains(got.Steps, workspacesteps.Taken{Step: tt.wantStep, Took: 90 * time.Second}) || got.Total != 90*time.Second {
+				t.Errorf("timing = %+v, want the 90s wait in %s and in the total", got, tt.wantStep)
+			}
+		})
+	}
+}
+
+// TestAHeldCreatesStepsAddUpOverItsAttempts pins that a held create's second
+// attempt adds to the steps of its first, and that recording the hold is time
+// in no step of either.
+func TestAHeldCreatesStepsAddUpOverItsAttempts(t *testing.T) {
+	// Arrange.
+	f, spec := heldCreateFixture(t)
+	stepWork := f.workClock(t, []work{
+		{"named", func() int {
+			f.headless.mu.Lock()
+			defer f.headless.mu.Unlock()
+			return len(f.headless.calls)
+		}},
+		{"hold_recorded", once(func() bool {
+			f.db.queuedMu.Lock()
+			defer f.db.queuedMu.Unlock()
+			return len(f.db.queued) > 0
+		})},
+		{"cut", func() int { return len(f.git.created) }},
+	})
+	_, rec := holdCreate(t, f, spec, "op-1")
+
+	// Act.
+	f.network.restore()
+	<-rec.ended
+
+	// Assert.
+	want := []string{"other=hold_recorded", "waiting=", "checking=", "naming=named", "network=", "worktree=cut", "registration=", "session=", "prompt=", "republish="}
+	if steps := stepWork(f.steps.only(t, workspacesteps.Create)); !slices.Equal(steps, want) {
+		t.Fatalf("steps = %v, want %v", steps, want)
+	}
+}
+
+func TestACreateThatPanicsIsTimedAsFailed(t *testing.T) {
+	tests := []struct {
+		seam string
+		want string
+	}{
+		{seam: seamWorktree, want: "create/failed/given/none/none"},
+		{seam: seamRoster, want: "create/failed/given/made/none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.seam, func(t *testing.T) {
+			// Arrange: panickedCreate.
+
+			// Act.
+			f, _, _, _ := panickedCreate(t, tt.seam)
+
+			// Assert.
+			got := f.steps.only(t, workspacesteps.Create)
+			if labels := stepLabels(got); labels != tt.want {
+				t.Errorf("labels = %s, want %s", labels, tt.want)
+			}
+			if !slices.ContainsFunc(got.Steps, func(taken workspacesteps.Taken) bool { return taken.Step == workspacesteps.Undoing }) {
+				t.Errorf("steps = %v, want its undoing among them", got.Steps)
+			}
+		})
+	}
+}
+
+func TestACreateThatCannotBeHeldIsTimedAsFailed(t *testing.T) {
+	// Arrange.
+	f, spec := heldCreateFixture(t)
+	f.db.queuedPutErr = errors.New("database is locked")
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), spec)
+
+	// Assert.
+	if err == nil {
+		t.Fatal("Create = nil error, want the hold's failure")
+	}
+	if labels := stepLabels(f.steps.only(t, workspacesteps.Create)); labels != "create/failed/model/none/none" {
+		t.Fatalf("labels = %s, want a failed create that was never held", labels)
+	}
+}
+
+func TestACreateTheDaemonStoodDownBeforeIsNotTimed(t *testing.T) {
+	// Arrange: the gate is shut and the daemon's lifetime ends.
+	f := newFixture(t)
+	f.creates.Close("")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	_, err := f.verbs.Create(ctx, standardSpec(t, f))
+
+	// Assert.
+	if !HandedOver(err) {
+		t.Fatalf("Create = %v, want it handed over", err)
+	}
+	if got := f.steps.recorded(); len(got) != 0 {
+		t.Fatalf("timings = %+v, want none", got)
 	}
 }

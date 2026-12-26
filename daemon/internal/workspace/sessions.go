@@ -1713,7 +1713,7 @@ func (f *Fleet) timedStart(
 		// A START PARKED AT ITS COLD GATE IS NOT UP, and not failed either:
 		// its total is not a session start's.
 		if !parked {
-			timing.since(restarttiming.SessionTotal, began, err)
+			timing.total(began, err)
 		}
 	}()
 
@@ -3179,8 +3179,9 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 // SessionStarted with a nil error means the session is parked behind a
 // standing cold gate, which is an answer and not a failure. Every refusal is
 // LABELED (startLabel) with the shim's verdict on whether asking again can
-// help; startSession owns what follows from it.
-func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string) (*conversationv1.SessionStarted, error) {
+// help; startSession owns what follows from it. ATTEMPT is told of the summaries
+// it asks for and of the StartSession it sends.
+func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
 	settled := context.WithoutCancel(ctx) // see start
 	req, err := f.startSessionRequest(settled, log, ws, src, session, configDir)
 	if err != nil {
@@ -3192,7 +3193,11 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 	}
 	// THE SUMMARIES COME FIRST, EACH UNDER ITS OWN BOUND, so the start below
 	// is bounded by the vendor opening alone.
+	summarizing := f.now()
 	summary, err := f.summarizeBeforeStart(ctx, log, ws, client, req, carried)
+	if asksForSummary(req, carried) {
+		attempt.summarized(summarizing, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -3202,7 +3207,9 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 	// gate with it, until the process died.
 	startCtx, endStart := context.WithTimeout(ctx, f.startBound)
 	defer endStart()
+	asked := f.now()
 	response, err := client.StartSession(startCtx, req)
+	attempt.answered(asked, response, err)
 	if err != nil {
 		// AN EXPIRED BOUND IS NAMED, never left as a bare deadline. "context
 		// deadline exceeded" says nothing about which step spent it, and this
@@ -3267,7 +3274,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 				return nil, fmt.Errorf("start session for %q: %w", ws, err)
 			}
 			if isRemote {
-				return f.payInPlaceOfGate(ctx, log, ws, client, src, session, configDir, cold)
+				return f.payInPlaceOfGate(ctx, log, ws, client, src, session, configDir, attempt, cold)
 			}
 			// A READ THE USER ALREADY PAID FOR IS PAID, not asked about
 			// again: the refusal names the read a gate's pay answer recorded,
@@ -3287,7 +3294,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 						"context_tokens":     cold.GetContextTokens(),
 					})
 					src.ColdRemediation = payRemediation()
-					return f.askToStartSession(ctx, log, ws, client, src, session, configDir)
+					return f.askToStartSession(ctx, log, ws, client, src, session, configDir, attempt)
 				}
 			}
 			f.raiseColdGate(ws, src.VendorSessionID, cold, configDir, RaiseJudged)

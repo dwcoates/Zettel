@@ -61,6 +61,7 @@ type Surface struct {
 	idleBeforePark *prometheus.HistogramVec
 	pages          pageTelemetry
 	state          *stateOperations
+	workspaceSteps *prometheus.HistogramVec
 	// windows measures the processes a restart's phase watches while it
 	// runs (OpenWindow): the Resource Manager's, which measures every
 	// process (resourcesrpc.Windows); nil until SetWindows.
@@ -102,11 +103,12 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 	idleBeforePark := newIdleBeforePark()
 	pages := newPageTelemetry()
 	state := newStateOperations()
+	workspaceSteps := newWorkspaceSteps()
 	srv, err := metrics.OpenRunning(metrics.ProgramDaemon, root, func(op string, err error) {
 		log.Error(Operation, "the metrics surface failed", dlog.Context{"step": op, "error": err.Error()})
 	}, version, lat, spend, rst, rpcs, records, mrg.steps, mrg.spans, mrg.deployChecks, mrg.remediations, mrg.remediationGates, mrg.chainRedeploys, mrg.chainSpans, mrg.inARow, mrg.rounds, mrg.roundCounts, mrg.heads, mrg.changes, mrg.noticeSizes, mrg.noticesSuppressed, mrg.leadTurnTokens, mrg.leadCompactions, mrg.leadActivities, mrg.deployHolds, mrg.leadRuns, mrg.productionChecks, mrg.productionChildren, mrg.raceFindings, cache.lateness, cache.lapses, cache.coldIdle, cache.runBeats, cache.runTokens, life.starts, life.standDowns, life.gateAnswers, life.network,
 		quiet.skipped, prompts.submitted, verdicts.took, stages.seconds,
-		visibility.visible, visibility.changes, visibility.read, idleBeforePark, pages.loads, pages.unloads, state, state.holds, state.waits)
+		visibility.visible, visibility.changes, visibility.read, idleBeforePark, pages.loads, pages.unloads, state, state.holds, state.waits, workspaceSteps)
 	if err != nil {
 		return nil, fmt.Errorf("runtimemetrics: %w", err)
 	}
@@ -114,7 +116,7 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 		"address": srv.Addr(),
 		"target":  srv.TargetPath(),
 	})
-	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, counted: counted, restarts: rst, rpcs: rpcs, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, verdicts: verdicts, promptStages: stages, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages, state: state,
+	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, counted: counted, restarts: rst, rpcs: rpcs, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, verdicts: verdicts, promptStages: stages, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages, state: state, workspaceSteps: workspaceSteps,
 		emacs: NewEmacsProcess(log)}, nil
 }
 

@@ -11,16 +11,11 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/worktreereap"
 	"zettel/daemon/internal/wsm"
 )
 
-// Open opens a registered workspace: its worktree restored when gone, its
-// closed flag cleared. IT STARTS NO SHIM (owner ruling, 2026-10-28): the
-// conversation is read from the store, and the next prompt brings the shim
-// up; a parked workspace stays parked until then.
-//
-// It is idempotent: opening an open workspace changes nothing.
 // reportOpenStage relays one stage to an Open's progress reporter, if the
 // caller set one. An open with no reporter (every non-client caller) emits
 // nothing.
@@ -30,7 +25,13 @@ func reportOpenStage(progress OpenProgress, stage OpenStage) {
 	}
 }
 
-func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgress) error {
+// open is Open, timed into TIMED. It opens a registered workspace: its
+// worktree restored when gone, its closed flag cleared. IT STARTS NO SHIM
+// (owner ruling, 2026-10-28): the conversation is read from the store, and the
+// next prompt brings the shim up; a parked workspace stays parked until then.
+//
+// It is idempotent: opening an open workspace changes nothing.
+func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgress, timed *openTiming) error {
 	// ONE OPEN OF A WORKSPACE AT A TIME, AND NONE BESIDE ITS SETTLE
 	// (dirGates). Two opens raced on 2026-11-25 (webapp-reload-one-page,
 	// opened twice from one mention): the first was cutting the workspace's
@@ -40,11 +41,14 @@ func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// with no directory bound. Under the gate, the record is read only once
 	// every earlier open has finished, so a second open finds the workspace
 	// opened, bound and named, and changes nothing.
+	timed.Enter(workspacesteps.Waiting)
 	defer v.dirGates.Lock(ws)()
+	timed.Enter(workspacesteps.Checking)
 	record, log, err := v.owned(ctx, "OpenWorkspace", ws)
 	if err != nil {
 		return err
 	}
+	timed.log = log
 	// A WORKSPACE WHOSE PURGE HAS BEGUN IS NEVER OPENED (purge.go): its
 	// transcripts and record are being deleted, and nothing restores its
 	// worktree. The re-open below refuses it in its own transaction too
@@ -75,17 +79,21 @@ func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 			return fmt.Errorf("open %q: %w", ws, err)
 		}
 	}
+	timed.wasOpen = !record.Finished && record.MergedAt == nil
 	reportOpenStage(progress, OpenStageCheckingWorktree)
 	if _, statErr := os.Stat(record.Dir); errors.Is(statErr, fs.ErrNotExist) {
+		timed.Enter(workspacesteps.Worktree)
 		restored, err := v.restoreWorktree(ctx, log, record, progress, "OpenWorkspace")
 		if err != nil {
 			return err
 		}
-		log = restored
+		timed.Worktree(workspacesteps.WorktreeRestored)
+		log, timed.log, timed.wasOpen = restored, restored, false
 	}
 	// A MERGED WORKSPACE COMES BACK TO BE REVISED, so it comes back at its
 	// parent's tip, where the work it landed now lives (advanceMerged).
 	if record.MergedAt != nil {
+		timed.Enter(workspacesteps.Advancing)
 		if err := v.advanceMerged(ctx, log, record); err != nil {
 			return err
 		}
@@ -97,6 +105,7 @@ func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// row, and Emacs gives a tab only to a row that is not receded. The
 	// open leaves the record saying what the fleet says, the check and the
 	// write one step, so a stop's end cannot fall between them.
+	timed.Enter(workspacesteps.Reopening)
 	if _, err := v.deps.Sessions.ReconcileLiveTerminal(ctx, log, opOpen, ws); err != nil {
 		return fmt.Errorf("open %q: %w", ws, err)
 	}
@@ -138,6 +147,7 @@ func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// registry now — bounced at once when free, when its work ends otherwise —
 	// rather than discovering the mismatch mid-turn. The mount never waits on
 	// the bounce.
+	timed.Enter(workspacesteps.Staleness)
 	reportOpenStage(progress, OpenStageCheckingBuild)
 	check, err := v.deps.Rollout.CheckStaleness(ctx, ws, false)
 	switch {
@@ -159,11 +169,13 @@ func (v *verbs) Open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	// unattended, so its mark goes. Cleared once the row is open, because a
 	// closed workspace's standing is not asked about.
 	if record.Finished {
+		timed.Enter(workspacesteps.Reopening)
 		if err := v.TakeBackOneShot(ctx, ws, TakenBackByReopen); err != nil {
 			return fmt.Errorf("open %q: %w", ws, err)
 		}
 	}
 
+	timed.Enter(workspacesteps.Republish)
 	log.Info(opOpen, "opened the workspace", dlog.Context{"dir": record.Dir})
 	v.republishRegistry(ctx, log, opOpen)
 	return nil

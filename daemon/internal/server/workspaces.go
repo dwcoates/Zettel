@@ -986,7 +986,7 @@ func (s *server) OpenWorkspace(
 	if err := open(ctx, subject.Record.ID, progress); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
-	// THE OPEN IS TIMED TO ITS SESSION BEING UP, which is when the verb
+	// THE OPEN IS TIMED TO THE WORKSPACE BEING OPEN, which is when the verb
 	// returns: the live workspace_open latency.
 	s.deps.Latencies.ObserveLatency(subject.Record.ID, runtimemetrics.WorkspaceOpen, time.Since(began).Seconds())
 	// The verb moved the session's standing or the composer's gate; the host

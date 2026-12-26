@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -133,6 +134,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 		if script == nil {
 			continue
 		}
+		spec.steps.Enter(workspacesteps.CreationScripts)
 		logPath := merge.LifecycleLogPath(v.deps.StateDir, lifecycleconfig.StageCreation, v.now(), i)
 		fields := dlog.Context{"hook": i, "script": script.GetPath(), "log": logPath, "repo_root": stage.repoRoot,
 			"originator": spec.originator.String(), "timeout_seconds": script.GetTimeoutSeconds()}
@@ -151,6 +153,7 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 		}
 		fields["wall_ms"] = ran.Run.Wall.Milliseconds()
 		log.Info(opCreate, "a creation script hook succeeded", fields)
+		spec.steps.Enter(workspacesteps.Registration)
 	}
 	return nil
 }

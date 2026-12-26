@@ -2002,7 +2002,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StandingFinishes: standingFinishes,
 		// Every cold gate answered lands in the metrics surface.
 		ColdGateAnswers: p.Metrics,
-		Creates:         creates,
+		// Every create's and open's steps land there too.
+		Steps:   p.Metrics,
+		Creates: creates,
 		// A CREATE THE NETWORK BLOCKS IS HELD and resumes on the network's
 		// restoration; its ops are answered through the server, bound below.
 		Network:           network,

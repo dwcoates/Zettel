@@ -80,7 +80,9 @@ var EditorKinds = map[zettelv1.EditorLatencyKind]LatencyKind{
 }
 
 // WorkspaceOpen is the daemon-measured latency from an OpenWorkspace's
-// arrival to its success, when the workspace's session is up.
+// arrival to its success: the workspace registered open, with its worktree
+// there. An open starts no session. Which step an open spent its time in is
+// WorkspaceStepName.
 var WorkspaceOpen = LatencyKind{Name: "workspace_open", Buckets: []float64{0.1, 0.25, 0.5, 1, 2, 3, 5, 8, 13, 30}}
 
 // DaemonKinds are the latencies the daemon measures itself, keyed by the

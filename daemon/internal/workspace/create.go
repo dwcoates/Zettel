@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -237,7 +238,9 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	// naming rule never invents free text.
 	workspaceID := wsm.NewWorkspaceID()
 
+	spec.steps.Enter(workspacesteps.Naming)
 	branch, release, err := v.branchFor(ctx, global, spec, repoDir, workspaceID)
+	spec.steps.Enter(workspacesteps.Checking)
 	if err != nil {
 		return wsm.Workspace{}, err
 	}
@@ -313,7 +316,9 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 				fmt.Sprintf("%s has no remote %q to cut the workspace from", repoDir, originRemote), false,
 				map[string]any{"repo_dir": repoDir, "remote": originRemote})
 		}
+		spec.steps.Enter(workspacesteps.Fetching)
 		fetched, err := v.deps.Git.FetchBranch(ctx, repoDir, originRemote, defaultBranch)
+		spec.steps.Enter(workspacesteps.Checking)
 		if err != nil {
 			return wsm.Workspace{}, refuseWith(global, "CreateWorkspace", ArmOriginFetchFailed,
 				fmt.Sprintf("origin's primary branch could not be fetched in %s: %s", repoDir, err), false,
@@ -402,11 +407,13 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	var made *wsm.Workspace
 	defer func() {
 		if err != nil && made == nil {
+			spec.steps.Enter(workspacesteps.Undoing)
 			err = v.dropCreationJob(context.WithoutCancel(ctx), global, err, workspaceID, branch)
 		}
 	}()
 	defer trapCreatePanic(&err)
 
+	spec.steps.Enter(workspacesteps.Worktree)
 	reportCreateStage(spec, CreateStageCreatingWorktree)
 	// THE WORKTREE STEP IS RECORDED AT BOTH EDGES. It is git, and git runs the
 	// repository's hooks: a create once stood here for good behind a hook
@@ -440,6 +447,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		global.Error(opCreate, "could not materialize the worktree", fields)
 		return wsm.Workspace{}, fmt.Errorf("create %q: materialize %q: %w", branch, worktreeDir, err)
 	}
+	spec.steps.Worktree(workspacesteps.WorktreeMade)
 	global.Info(opCreate, "materialized the worktree", dlog.Context{
 		"branch": branch, "worktree_dir": worktreeDir,
 		"duration_ms": v.now().Sub(materializing).Milliseconds(),
@@ -456,6 +464,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		if err == nil {
 			return
 		}
+		spec.steps.Enter(workspacesteps.Undoing)
 		// A PANIC CAN CUT A REGISTRATION AFTER ITS ROW IS WRITTEN (the roster's
 		// republish inside Register), before `made` is set: the registry,
 		// not `made`, then says whether the workspace was registered, so the
@@ -478,6 +487,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	// initial prompt's submission (steps 5-7) — is the session stage. Reported
 	// before registration so a watching client stops showing the worktree line
 	// the moment git is done.
+	spec.steps.Enter(workspacesteps.Registration)
 	reportCreateStage(spec, CreateStageStartingSession)
 	record, err := v.Register(ctx, worktreeDir, wsm.RegisterFacts{
 		Name:          branch,
@@ -598,6 +608,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		if spec.forks() {
 			cause = shimlife.StartFork
 		}
+		spec.steps.Enter(workspacesteps.Session)
 		if err := v.deps.Sessions.Start(shimlife.WithStart(ctx, cause), record.ID); err != nil {
 			log.Error(opCreate, "the session did not come up", dlog.Context{"cause": err.Error()})
 			return wsm.Workspace{}, fmt.Errorf("create %q: start the session: %w", branch, err)
@@ -613,6 +624,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	log.Info(opCreate, "created the workspace", dlog.Context{
 		"branch": branch, "dir": record.Dir, "one_shot": spec.OneShot,
 	})
+	spec.steps.Enter(workspacesteps.Republish)
 	v.republishRegistry(ctx, log, opCreate)
 	v.deps.Derived.ReportCreated(record)
 	return record, nil
@@ -839,10 +851,12 @@ func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec,
 		if !standingNames[spec.Name] {
 			panic(fmt.Sprintf("workspace: standing create %q is no standing workspace's name", spec.Name))
 		}
+		spec.steps.NamedFrom(workspacesteps.NameGiven)
 		return v.claimSupplied(ctx, log, repoDir, spec.Name)
 	}
 	if supplied := strings.TrimSpace(spec.Name); supplied != "" {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: supplied := strings.TrimSpace(spec.Name); supplied != \"\"", dlog.Context{"function": "workspace", "condition": "supplied := strings.TrimSpace(spec.Name); supplied != \"\""})
+		spec.steps.NamedFrom(workspacesteps.NameGiven)
 		// A SUPPLIED NAME IS CHECKED BEFORE IT IS CLAIMED. It becomes the
 		// branch, the worktree directory and the tab label as it stands, so a
 		// name that breaks the naming rule is refused here, naming the part
@@ -875,6 +889,7 @@ func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec,
 	// workspace's own minted id.
 	if strings.TrimSpace(spec.InitialPrompt) == "" && conversation == "" {
 		branch := Name(Prefix(), UnnamedSlugPrefix+string(minted))
+		spec.steps.NamedFrom(workspacesteps.NameGiven)
 		log.Debug(opCreate, "named the branch after the minted workspace id", dlog.Context{"branch": branch})
 		return branch, func() {}, nil
 	}
@@ -884,6 +899,7 @@ func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec,
 	// create with neither a prompt nor a conversation, never derives one, so
 	// neither reports the stage.
 	reportCreateStage(spec, CreateStageDerivingName)
+	spec.steps.NamedFrom(workspacesteps.NamedByModel)
 	slug, err := v.mintName(ctx, log, repoDir, spec.InitialPrompt, conversation)
 	if err != nil {
 		var failure *namingFailure
@@ -1337,6 +1353,7 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 		}
 		return nil
 	}
+	spec.steps.Enter(workspacesteps.Prompt)
 	text := spec.InitialPrompt
 	if spec.forkedElsewhere() {
 		decorated, err := v.decorateForkedElsewhere(ctx, log, text, *spec.ForkFrom, spec.Parent, spec.RepoDir)
