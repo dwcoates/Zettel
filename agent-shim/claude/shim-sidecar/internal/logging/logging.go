@@ -243,7 +243,7 @@ type record struct {
 	Operation       string         `json:"operation"`
 	Message         string         `json:"message"`
 	Site            string         `json:"site"`
-	Template        string         `json:"template"`
+	Template        string         `json:"template,omitempty"`
 	WorkspaceDir    string         `json:"workspace_dir,omitempty"`
 	WorkspaceID     string         `json:"workspace_id,omitempty"`
 	ClaudeSessionID string         `json:"claude_session_id,omitempty"`
@@ -1023,7 +1023,7 @@ func encode(id repeats.Identity, at time.Time, message string, context map[strin
 		Operation:       id.Operation,
 		Message:         message,
 		Site:            id.Site,
-		Template:        id.Template,
+		Template:        logsite.StatedTemplate(id.Template, message),
 		WorkspaceDir:    id.WorkspaceDir,
 		WorkspaceID:     id.WorkspaceID,
 		ClaudeSessionID: id.ClaudeSessionID,

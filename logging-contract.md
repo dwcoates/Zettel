@@ -363,9 +363,10 @@ Required fields:
 - `site`: the key of the log call that wrote the record ("Log sites" below)
 - `template`: the call's unrendered message, the site's summary. A record
   with a `site` and no `template` says its `message` is its template, and
-  every reader takes it so. Every writer still writes the field, and none may
-  leave it out before every reader that takes it so has been deployed: a reader
-  a deploy behind would drop the record as malformed
+  every reader takes it so. The daemon, for its own records and those it writes
+  for a client, and the sidecar leave the field out of such a record, which said
+  one text twice (`logsite.StatedTemplate`). A client's record on the wire
+  (`zettel.v1.ClientLog`) still states it
 - `context`: JSON object containing operation-specific structured evidence
 
 Process runtimes include `pid`. The browser webapp includes `connection_id`

@@ -13,17 +13,18 @@ import (
 
 func TestResolve(t *testing.T) {
 	tests := []struct {
-		name      string
-		registry  Registry
-		idLookup  dlog.WorkspaceIDLookup
-		wantDir   string
-		wantCause string
+		name        string
+		registry    Registry
+		idLookup    dlog.WorkspaceIDLookup
+		wantDir     string
+		wantCentral bool
+		wantCause   string
 	}{
 		{name: "a registered directory resolves to its own sink",
 			registry: func(ids.WorkspaceID) (string, error) { return "/tmp/ws-lead", nil }, wantDir: "/tmp/ws-lead"},
 		{name: "a directory since removed resolves to the central sink",
 			registry: func(ids.WorkspaceID) (string, error) { return "/tmp/ws-gone", nil },
-			idLookup: func(string) (string, error) { return "", dlog.ErrWorkspaceDirGone }, wantDir: "/tmp/ws-gone"},
+			idLookup: func(string) (string, error) { return "", dlog.ErrWorkspaceDirGone }, wantDir: "/tmp/ws-gone", wantCentral: true},
 		{name: "no registry is the cause",
 			wantCause: "has no registry"},
 		{name: "a registry refusal is the cause",
@@ -43,25 +44,25 @@ func TestResolve(t *testing.T) {
 			}
 
 			// Act
-			dir, log, err := Resolve(surfaces, tt.registry, "ws-1")
+			bound, err := Resolve(surfaces, tt.registry, "ws-1")
 
 			// Assert
 			if tt.wantCause != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantCause) {
 					t.Fatalf("err = %v, want a cause naming %q", err, tt.wantCause)
 				}
-				if dir != "" || log != nil {
-					t.Fatalf("dir = %q, log = %v, want neither on a cause", dir, log)
+				if bound.Dir != "" || bound.Log != nil {
+					t.Fatalf("binding = %+v, want none on a cause", bound)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatalf("Resolve: %v", err)
 			}
-			if dir != tt.wantDir {
-				t.Fatalf("dir = %q, want %q", dir, tt.wantDir)
+			if bound.Dir != tt.wantDir || bound.Central != tt.wantCentral || bound.LogsCentrally() != tt.wantCentral {
+				t.Fatalf("binding = %+v, want %q with central %v", bound, tt.wantDir, tt.wantCentral)
 			}
-			log.Info("test.resolved", "resolved", nil)
+			bound.Log.Info("test.resolved", "resolved", nil)
 			recs := surfaces.Records()
 			if got := recs[len(recs)-1].Context["workspace_id"]; got != "ws-1" {
 				t.Fatalf("resolved logger's workspace_id = %v, want ws-1", got)

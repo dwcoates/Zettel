@@ -470,7 +470,7 @@ type sidecar struct {
 func newSidecar(options Options, log *logging.Bound) *sidecar {
 	s := &sidecar{
 		options:            options,
-		store:              storeclient.New(options.StoreSocket, log.With(logging.Context{Component: "storeclient"})),
+		store:              storeclient.New(options.StoreSocket, log.With(logging.Context{Component: "storeclient", StoreSocket: options.StoreSocket})),
 		disc:               discover.New(options.ConfigRoots, options.SpoolRoot, log.With(logging.Context{Component: "discover"})),
 		tracker:            stale.New(options.Stale, log.With(logging.Context{Component: "stale"})),
 		log:                log,

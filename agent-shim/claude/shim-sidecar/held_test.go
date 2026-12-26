@@ -210,6 +210,9 @@ func TestAClaimedSpoolStatesTheClaim(t *testing.T) {
 	if got := ctxString(t, rec, "activity_id"); got != "call-1" {
 		t.Fatalf("activity_id = %q, want call-1", got)
 	}
+	if reason, stated := rec.Context["reason"]; stated {
+		t.Fatalf("reason = %v, want none: the spool was never held", reason)
+	}
 }
 
 func TestSpoolsNothingRendersAreNeverRead(t *testing.T) {

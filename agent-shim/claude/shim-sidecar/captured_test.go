@@ -22,7 +22,7 @@ const capturedSession = "5e55104e-0001-4000-8000-000000000001"
 func ingestCaptured(t *testing.T, level sharedlogging.Level) []logRecord {
 	t.Helper()
 	h := newHarnessAtLevel(t, &fakeStore{}, level)
-	h.logContext = logging.Context{Component: "sidecar", StoreSocket: h.socket}
+	h.logContext = logging.Context{Component: "sidecar"}
 	h.restart(t)
 	h.sc.bootTimeMs = func() int64 { return 1 } // known, as on any real machine
 	path := h.transcript(t, capturedSession, linesOf(t, h.capturedRecords(t, capturedSession)...)...)
@@ -79,7 +79,9 @@ var capturedSites = []struct {
 	// says, are main_test.go's.
 	{name: "file watched", operation: "watch", keys: []string{"component", "path"}},
 	{name: "file classified", operation: "discover-classify", keys: []string{"component", "path"}},
-	{name: "cursor recovery", operation: "recover-cursors", keys: []string{"component", "store_socket"}},
+	// The record that begins a cycle names the store it recovered from. The
+	// records of one file's cursor are read under it and do not repeat it.
+	{name: "cursor recovery", operation: "recover-cursors", keys: []string{"component"}, whole: []string{"store_socket"}},
 }
 
 func TestTheCapturedSessionsRecordsKeepTheLoggingContract(t *testing.T) {

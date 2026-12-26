@@ -1378,11 +1378,11 @@ func clientInstant(raw string, now func() time.Time) (at time.Time, stamped bool
 // Surfaces.Workspace does, EXCEPT that a directory since removed is ordinary:
 // a merged or nuked workspace keeps its row with its worktree removed, and its
 // records go to the central sink naming it (Surfaces.WorkspaceOrCentral). Any
-// other refusal is the caller's.
-func WorkspaceUnlessGone(s Surfaces, dir string) (Logger, error) {
-	log, err := s.Workspace(dir)
+// other refusal is the caller's. GONE says the logger is that central one.
+func WorkspaceUnlessGone(s Surfaces, dir string) (log Logger, gone bool, err error) {
+	log, err = s.Workspace(dir)
 	if errors.Is(err, ErrWorkspaceDirGone) {
-		return s.WorkspaceOrCentral(dir), nil
+		return s.WorkspaceOrCentral(dir), true, nil
 	}
-	return log, err
+	return log, false, err
 }

@@ -63,10 +63,16 @@ var _ Observer = (*sidecar)(nil)
 
 // TaskSpawned implements Observer for the sidecar.
 func (s *sidecar) TaskSpawned(taskID, toolUseID, ownerAgentID, outputPath string, backgrounded bool, workspaceDir, workspaceID, claudeSessionID string, launch handler.LaunchSite) {
+	s.spawned("", taskID, toolUseID, ownerAgentID, outputPath, backgrounded, workspaceDir, workspaceID, claudeSessionID, launch)
+}
+
+// spawned takes one spawn. SOURCE is the reason its record states, naming where
+// the spawn was learned of when no transcript stated it ("" when one did).
+func (s *sidecar) spawned(source, taskID, toolUseID, ownerAgentID, outputPath string, backgrounded bool, workspaceDir, workspaceID, claudeSessionID string, launch handler.LaunchSite) {
 	if workspaceDir == "" || workspaceID == "" || claudeSessionID == "" {
 		s.log.With(logging.Context{
 			Operation: "record-spawn", TaskID: taskID, ActivityID: toolUseID,
-			AgentID: ownerAgentID, Path: outputPath, Level: "error",
+			AgentID: ownerAgentID, Path: outputPath, Reason: source, Level: "error",
 		}).Log("spawn observation rejected: workspace directory, workspace id, and transcript session are all required", nil)
 		return
 	}
@@ -78,6 +84,7 @@ func (s *sidecar) TaskSpawned(taskID, toolUseID, ownerAgentID, outputPath string
 		})
 	}
 	s.owners.observe(observation{
+		source:          source,
 		taskID:          taskID,
 		activityID:      toolUseID,
 		agentID:         ownerAgentID,
@@ -238,6 +245,8 @@ func (s *sidecar) spoolForTask(taskID string) (string, bool) {
 
 // observation is one authoritative spawn, as reported by the converter.
 type observation struct {
+	// source is the reason the spawn's record states (sidecar.spawned).
+	source     string
 	taskID     string
 	activityID string
 	// agentID is the agent whose book the spawn happened in — the SPAWNER. The
@@ -306,7 +315,7 @@ func newOwnerIndex(log *logging.Bound) *ownerIndex {
 func (o *ownerIndex) observe(obs observation) {
 	bound := o.log.With(logging.Context{
 		Operation: "record-spawn", TaskID: obs.taskID, ActivityID: obs.activityID,
-		AgentID: obs.agentID, Path: obs.outputPath,
+		AgentID: obs.agentID, Path: obs.outputPath, Reason: obs.source,
 		WorkspaceDir: obs.workspaceDir, WorkspaceID: obs.workspaceID,
 		ClaudeSessionID: obs.claudeSessionID,
 	})

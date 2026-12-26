@@ -31,6 +31,16 @@ func HoldDirectory(ctx context.Context, dir string, standBy func()) (release fun
 	return func() { _ = f.Close() }, nil
 }
 
+// TryHoldDirectory is HoldDirectory with no wait: a nil release with no error
+// says the lock is held elsewhere.
+func TryHoldDirectory(dir string) (release func(), err error) {
+	f, err := tryLockDirectory(dir)
+	if f == nil {
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
+}
+
 // HoldMadeDirectory is HoldDirectory for a lock that leaves nothing behind: the
 // directory DIR is made for the hold, in a parent that stands, and the answered
 // release removes it before it lets the lock go. One a crashed holder left is

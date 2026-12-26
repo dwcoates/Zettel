@@ -22,6 +22,13 @@ import (
 // workspace's durable rows, at about 200 bytes a row. The longest run in those
 // ten hours was 730 rows, some 150 KB. bin/logs-reader.go reads a line of any
 // length (eachLine), so a run is never split.
+//
+// A ROW DRAWN AGAIN FROM ITS DURABLE RECORD IS COUNTED, NOT LISTED. Its first
+// draw recorded where it landed and the store keeps that key, so a restore
+// states only how many rows it drew, what they share, and the first and the
+// last. Listed, every daemon's start wrote every durable row over again:
+// 72,528 rows, 14 of the operation's 22 MB, in two hours of 17 starts
+// (2026-12-26).
 
 // opRowPlaced is the operation a placement is recorded under, a lone row's and
 // a run's alike, so one row is found by its id whichever record names it.
@@ -39,6 +46,9 @@ type placedRow struct {
 	seq   uint64
 	turn  string
 	quiet bool
+	// recorded says the row was drawn at the rank its durable record holds
+	// (pinAsRecorded), which its first draw recorded.
+	recorded bool
 	// supersedes is the thinking row this placement superseded
 	// (superseded.go), and provesInterim the response it proved interim
 	// (interim.go); each empty when it did neither.
@@ -57,32 +67,69 @@ func (r *resolver) notePlaced(p *placedRow) *placedRow {
 	return p
 }
 
-// recordPlaced writes the rows one hold placed: a record for each workspace it
-// placed rows of, in the order it first placed one. Called with r.mu held.
+// placedRun names one run of a hold's placements: one workspace's rows, those
+// drawn again apart from the others.
+type placedRun struct {
+	ws    ids.WorkspaceID
+	again bool
+}
+
+// recordPlaced writes the rows one hold placed: a record for each run of them,
+// in the order the hold first placed a row of one. Called with r.mu held.
 func (r *resolver) recordPlaced(placed []*placedRow) {
-	var order []ids.WorkspaceID
-	runs := map[ids.WorkspaceID][]*placedRow{}
+	var order []placedRun
+	runs := map[placedRun][]*placedRow{}
 	for _, p := range placed {
-		if _, seen := runs[p.ws]; !seen {
-			order = append(order, p.ws)
+		of := placedRun{ws: p.ws, again: p.drawnAgain()}
+		if _, seen := runs[of]; !seen {
+			order = append(order, of)
 		}
-		runs[p.ws] = append(runs[p.ws], p)
+		runs[of] = append(runs[of], p)
 	}
-	for _, ws := range order {
-		run := runs[ws]
-		if len(run) == 1 {
-			r.logger(ws).Info(opRowPlaced, "a row was placed in the feed order at first draw",
+	for _, of := range order {
+		run, log := runs[of], r.logger(of.ws)
+		switch {
+		case len(run) == 1:
+			log.Info(opRowPlaced, "a row was placed in the feed order at first draw",
 				dlog.Merge(run[0].own(), run[0].shareable()))
-			continue
+		case of.again:
+			log.With(againContext(run)).Info(opRowPlaced, "{count} recorded rows were drawn again in the feed order, each at the key its first draw recorded",
+				dlog.Context{"count": len(run)})
+		default:
+			log.With(runContext(run)).Info(opRowPlaced, "{count} rows were placed in the feed order at first draw, in one entry into the resolver",
+				dlog.Context{"count": len(run)})
 		}
-		r.logger(ws).With(runContext(run)).Info(opRowPlaced, "{count} rows were placed in the feed order at first draw, in one entry into the resolver",
-			dlog.Context{"count": len(run)})
 	}
+}
+
+// drawnAgain reports whether P only repeats what the row's first draw recorded:
+// it was drawn from its durable record, and changed no other row.
+func (p *placedRow) drawnAgain() bool {
+	return p.recorded && p.supersedes == "" && p.provesInterim == ""
 }
 
 // runContext is a run's evidence: what every row of it shares stated once,
 // beside ROWS, which states for each row, in placement order, everything else.
 func runContext(run []*placedRow) dlog.Context {
+	shared := sharedOf(run)
+	rows := make([]dlog.Context, 0, len(run))
+	for _, p := range run {
+		rows = append(rows, p.beside(shared))
+	}
+	return dlog.Merge(shared, dlog.Context{"rows": rows})
+}
+
+// againContext is the evidence of a run drawn again: what every row of it
+// shares, beside its first and its last row.
+func againContext(run []*placedRow) dlog.Context {
+	shared := sharedOf(run)
+	return dlog.Merge(shared, dlog.Context{
+		"first_row": run[0].beside(shared), "last_row": run[len(run)-1].beside(shared),
+	})
+}
+
+// sharedOf is what every row of RUN shares.
+func sharedOf(run []*placedRow) dlog.Context {
 	shared := run[0].shareable()
 	for _, p := range run[1:] {
 		for field, value := range p.shareable() {
@@ -91,17 +138,18 @@ func runContext(run []*placedRow) dlog.Context {
 			}
 		}
 	}
-	rows := make([]dlog.Context, 0, len(run))
-	for _, p := range run {
-		row := p.own()
-		for field, value := range p.shareable() {
-			if _, once := shared[field]; !once {
-				row[field] = value
-			}
+	return shared
+}
+
+// beside is what P states where SHARED is already stated.
+func (p *placedRow) beside(shared dlog.Context) dlog.Context {
+	row := p.own()
+	for field, value := range p.shareable() {
+		if _, once := shared[field]; !once {
+			row[field] = value
 		}
-		rows = append(rows, row)
 	}
-	return dlog.Merge(shared, dlog.Context{"rows": rows})
+	return row
 }
 
 // own is what a placement states for its row alone.

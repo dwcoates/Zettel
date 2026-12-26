@@ -1612,7 +1612,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		WorkConfigRoot:   p.Opts.multiRepoConfigDir,
 		ShimMain:         paths.ShimMain,
 		WebappDist:       paths.WebappDist,
-		StateDir:         p.Layout.Dir(),
+		Layout:           p.Layout,
 		SelfExe:          selfExe,
 		Bundle:           shimBundle,
 		Rollout:          rolloutController,

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/storagesweep"
 )
@@ -61,16 +62,88 @@ func TestOpenProfileSessionRefusesAnUnreadableActiveFile(t *testing.T) {
 	}
 }
 
+// stateLayout is the layout of the state root DIR.
+func stateLayout(t *testing.T, dir string) stateroot.Layout {
+	t.Helper()
+	layout, err := stateroot.Root(dir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return layout
+}
+
+func TestTheStagingInUse(t *testing.T) {
+	tests := []struct {
+		name string
+		// make makes the entry "one" of the staging at PATH.
+		make       func(t *testing.T, path string)
+		wantKept   bool
+		wantErrors int
+	}{
+		{name: "one a deploy still runs in is kept", wantKept: true, make: func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			release, err := recordlock.TryHoldDirectory(path)
+			if err != nil || release == nil {
+				t.Fatalf("TryHoldDirectory = %v, %v; want a hold", release != nil, err)
+			}
+			t.Cleanup(release)
+		}},
+		{name: "one its deploy died in is not", make: func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "one that cannot be judged is kept, at error", wantKept: true, wantErrors: 1, make: func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "one no deploy made is kept", wantKept: true, make: func(t *testing.T, path string) {
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			root, log := t.TempDir(), dlog.NewTestLogger()
+			tt.make(t, filepath.Join(root, "one"))
+
+			// Act.
+			keep, err := stagingInUse(root, log)
+
+			// Assert.
+			failed := len(dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opStaging}))
+			if err != nil || keep["one"] != tt.wantKept || failed != tt.wantErrors {
+				t.Fatalf("stagingInUse = %v, %v with %d errors; want kept %v and %d", keep, err, failed, tt.wantKept, tt.wantErrors)
+			}
+		})
+	}
+}
+
+func TestAStagingThatCannotBeListedIsNotSwept(t *testing.T) {
+	// Act.
+	keep, err := stagingInUse(filepath.Join(t.TempDir(), "absent"), dlog.NewTestLogger())
+
+	// Assert.
+	if keep != nil || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("stagingInUse = %v, %v; want the listing's failure", keep, err)
+	}
+}
+
 func TestStorageAgedDirsHonorTheirWritersOverrides(t *testing.T) {
 	// Arrange.
 	env := map[string]string{envProfileRoot: "/p", envTestPasses: "/t"}
 
 	// Act.
-	dirs, err := storageAgedDirs(func(k string) string { return env[k] })
+	dirs, err := storageAgedDirs(func(k string) string { return env[k] }, stateLayout(t, "/state"), dlog.NewTestLogger())
 
 	// Assert.
-	if err != nil || len(dirs) != 2 || dirs[0].Dir != "/p" || dirs[1].Dir != "/t" {
-		t.Fatalf("storageAgedDirs = (%+v, %v), want the overrides", dirs, err)
+	if err != nil || len(dirs) != 3 || dirs[0].Dir != "/p" || dirs[1].Dir != "/t" || dirs[2].Dir != "/state/deploy/staging" {
+		t.Fatalf("storageAgedDirs = (%+v, %v), want the overrides, and the deploys' staging", dirs, err)
 	}
 }
 
@@ -79,7 +152,7 @@ func TestStorageAgedDirsDefaultUnderZettelsHome(t *testing.T) {
 	env := map[string]string{"ZETTEL_HOME": "/z"}
 
 	// Act.
-	dirs, err := storageAgedDirs(func(k string) string { return env[k] })
+	dirs, err := storageAgedDirs(func(k string) string { return env[k] }, stateLayout(t, "/state"), dlog.NewTestLogger())
 
 	// Assert.
 	if err != nil || dirs[0].Dir != "/z/profiles" || dirs[1].Dir != "/z/test-passes" {
@@ -204,10 +277,7 @@ func TestAnUnresolvableBuildCacheFailsTheSweepsBuildAndIsRecorded(t *testing.T) 
 // are two files.
 func TestTheStorageSweepIsBuiltOverItsBuildCacheAndItsRecords(t *testing.T) {
 	// Arrange.
-	layout, err := stateroot.Root("/state", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	layout := stateLayout(t, "/state")
 	env := map[string]string{"GOCACHE": "/gc"}
 
 	// Act.

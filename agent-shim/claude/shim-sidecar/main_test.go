@@ -281,7 +281,7 @@ func TestOpenLoggerCreatesItsDirectory(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "sidecar.log")
 
 	// Act.
-	logf, closeLog, err := openLogger("/private/tmp/store.sock", t.TempDir(), path)
+	logf, closeLog, err := openLogger(t.TempDir(), path)
 	if err != nil {
 		t.Fatalf("openLogger: %v", err)
 	}
@@ -308,7 +308,7 @@ func TestOpenLoggerFailureIsABootstrapError(t *testing.T) {
 	}
 
 	// Act.
-	_, _, err := openLogger("/private/tmp/store.sock", t.TempDir(), filepath.Join(blocker, "sidecar.log"))
+	_, _, err := openLogger(t.TempDir(), filepath.Join(blocker, "sidecar.log"))
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -322,7 +322,7 @@ func TestOpenLoggerRejectsAnInvalidLevelBeforeCreatingItsDirectory(t *testing.T)
 	path := filepath.Join(t.TempDir(), "nested", "sidecar.log")
 
 	// Act.
-	_, _, err := openLogger("/private/tmp/store.sock", t.TempDir(), path)
+	_, _, err := openLogger(t.TempDir(), path)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -338,7 +338,7 @@ func TestOpenLoggerRejectsAnEmptyStateDirectoryBeforeCreatingItsLog(t *testing.T
 	path := filepath.Join(t.TempDir(), "nested", "sidecar.log")
 
 	// Act.
-	_, _, err := openLogger("/private/tmp/store.sock", "", path)
+	_, _, err := openLogger("", path)
 
 	// Assert.
 	if !isBootstrapError(err) {
@@ -768,7 +768,7 @@ func TestOpenLoggerWritesNothingToTheTerminal(t *testing.T) {
 	base := t.TempDir()
 	terminal := &bytes.Buffer{}
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(terminal, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(terminal, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -805,7 +805,7 @@ func TestRefReplacedIsStatedOnceAtInfo(t *testing.T) {
 	// Arrange.
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -831,7 +831,7 @@ func TestRefReplacedIsGlobalSoItIsNeverQueuedForForwarding(t *testing.T) {
 	// Arrange.
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -856,7 +856,7 @@ func TestOpenLoggerStartsAtInfoWithNoLevelSet(t *testing.T) {
 	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "")
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -871,11 +871,10 @@ func TestOpenLoggerStartsAtInfoWithNoLevelSet(t *testing.T) {
 	kept := requireOnceIn(t, records, "kept", "info")
 	requireNoneIn(t, records, "dropped", "")
 
-	// Assert: every record of the program says whose it is and which store's.
-	for key, want := range map[string]string{"component": "sidecar", "store_socket": filepath.Join(base, "store.sock")} {
-		if got := ctxString(t, kept, key); got != want {
-			t.Errorf("the record's %s = %q, want %q", key, got, want)
-		}
+	// Assert: every record of the program says whose it is, and nothing else it
+	// does not state itself.
+	if want := map[string]any{"component": "sidecar"}; !reflect.DeepEqual(kept.Context, want) {
+		t.Errorf("the record's context = %v, want %v", kept.Context, want)
 	}
 }
 
@@ -885,7 +884,7 @@ func TestOpenLoggerStartsALeftoverDebugLevelAtInfo(t *testing.T) {
 	t.Setenv("ZETTEL_LOG_LEVEL_UNTIL", "")
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -914,7 +913,7 @@ func TestOpenLoggerRejectsAMalformedLevelWindow(t *testing.T) {
 	base := t.TempDir()
 
 	// Act.
-	_, _, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, filepath.Join(base, "sidecar.log"))
+	_, _, err := openLoggerTo(&bytes.Buffer{}, base, filepath.Join(base, "sidecar.log"))
 
 	// Assert.
 	var bootstrap bootstrapError
@@ -966,7 +965,7 @@ func TestOpenLoggerWritesAWarningOnlyToTheWarningsFile(t *testing.T) {
 	// Arrange.
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -997,7 +996,7 @@ func TestLocateFailedRecordsAGlobalErrorNamingTheDirAndTheCause(t *testing.T) {
 	// Arrange.
 	base := t.TempDir()
 	logPath := filepath.Join(base, "sidecar.log")
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatalf("openLoggerTo: %v", err)
 	}
@@ -1036,7 +1035,7 @@ func TestARollThatFailsIsRecordedAndTheSidecarGoesOnLogging(t *testing.T) {
 		t.Fatal(err)
 	}
 	rolltest.Block(t, logPath)
-	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, base, logPath)
 	if err != nil {
 		t.Fatal(err)
 	}

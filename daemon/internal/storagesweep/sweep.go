@@ -8,7 +8,8 @@
 //   - each workspace's shim state directory (<state root>/shim/<key>, see
 //     shim.go), judged by the workspace's close record in the registry;
 //   - directories of dated entries no record points at (AgedDir): the
-//     profiling sessions and the test runner's reuse records, judged by age;
+//     profiling sessions, the test runner's reuse records and the staging of
+//     deploys that died, judged by age;
 //   - the daemon-written logs of each closed workspace nobody touched for days (see
 //     logs.go), which their writers' last-write retention never reaches;
 //   - the host's Go build cache, which test runs fill (see buildcache.go): its
@@ -88,7 +89,7 @@ type AgedDir struct {
 	// After is the age past which an entry is deleted.
 	After time.Duration
 	// Keep answers the entries kept whatever their age (an open profiling
-	// session); nil keeps none. An error keeps the whole directory.
+	// session, a deploy under way); nil keeps none. An error keeps the whole directory.
 	Keep func() (map[string]bool, error)
 }
 

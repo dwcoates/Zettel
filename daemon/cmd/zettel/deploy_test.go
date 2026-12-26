@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/stateroot"
 	"zettel/logging/zettelhome"
 )
 
@@ -166,10 +167,14 @@ func deployerParamsFor(t *testing.T, selfExe string) deployerParams {
 	if err := os.WriteFile(filepath.Join(checkout, "requirements.json"), []byte(`{"requirements": []}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	layout, err := stateroot.Root(t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	return deployerParams{
 		Surfaces:   dlog.NewTestSurfaces(),
 		Checkout:   checkout,
-		StateDir:   t.TempDir(),
+		Layout:     layout,
 		SelfExe:    selfExe,
 		Bundle:     buildid.NewShimBundle(filepath.Join(t.TempDir(), "main.js"), "fake-build"),
 		Rollout:    nil,

@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/recordlock"
 )
 
 const opInstall = "daemon.deploy.install"
@@ -276,6 +278,28 @@ func removeIfPresent(path string) error {
 		return fmt.Errorf("remove %s: %w", path, err)
 	}
 	return nil
+}
+
+// holdStaging makes the deploy's staging directory and holds its lock, which
+// RELEASE lets go. THE LOCK IS WHAT SAYS A DEPLOY STILL RUNS: the kernel lets it
+// go as the deploy's process ends, however it ends, so the storage sweep takes
+// a staging directory nobody holds for one its deploy died in
+// (zettel-resources' stagingInUse).
+//
+// The directory is this deploy's alone, so all that can hold its lock first is
+// that sweep's look at it, which lets it go at once.
+func holdStaging(ctx context.Context, staging string) (release func(), err error) {
+	if err := os.MkdirAll(staging, 0o755); err != nil {
+		return nil, err
+	}
+	release, err = recordlock.HoldDirectory(ctx, staging, func() {})
+	if err != nil {
+		return nil, err
+	}
+	if release == nil {
+		return nil, fmt.Errorf("the deploy ended before it held its staging directory %q: %w", staging, context.Cause(ctx))
+	}
+	return release, nil
 }
 
 // nonceOf renders a unique suffix for one deploy's temporaries.

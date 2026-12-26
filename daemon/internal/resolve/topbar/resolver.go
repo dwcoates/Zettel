@@ -155,8 +155,7 @@ func (r *resolver) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.stateLocked(ws)
-	s.bound.Dir = dir
-	s.bound.Log = log.With(dlog.Context{"workspace_id": string(ws)})
+	s.bound.Bind(dir, log.With(dlog.Context{"workspace_id": string(ws)}))
 	s.bound.Log.Debug("daemon.topbar.bind", "the topbar resolver bound a workspace to its log sink",
 		dlog.Context{"workspace_dir": dir})
 	return nil

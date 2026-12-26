@@ -307,6 +307,16 @@ func (m Message) Forwarded() string {
 	return m.function
 }
 
+// StatedTemplate is the template a record states beside MESSAGE: none when
+// MESSAGE is the template unchanged, since a record with a site and no template
+// says its message is its template (logging-contract.md, `template`).
+func StatedTemplate(template, message string) string {
+	if template == message {
+		return ""
+	}
+	return template
+}
+
 // MustRender is a logger's record of OPERATION rendered: TEMPLATE filled
 // from FIELDS, the record's named values. A template naming a value the
 // record does not hold, or one whose braces do not parse, is a defect of the

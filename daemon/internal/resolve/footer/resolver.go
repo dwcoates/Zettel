@@ -202,8 +202,7 @@ func (r *resolver) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.stateLocked(ws)
-	s.bound.Dir = dir
-	s.bound.Log = log.With(dlog.Context{"workspace_id": string(ws)})
+	s.bound.Bind(dir, log.With(dlog.Context{"workspace_id": string(ws)}))
 	s.bound.Log.Debug("daemon.footer.bind", "the footer resolver bound a workspace to its log sink",
 		dlog.Context{"workspace_dir": dir})
 	return nil
@@ -370,8 +369,11 @@ func (r *resolver) awaitersLocked(ws ids.WorkspaceID) []ids.WorkspaceID {
 // its records need once the lock is released.
 type publication struct {
 	ws ids.WorkspaceID
-	// logger writes the publication's records, made once the lock is released.
+	// logger writes the publication's records, made once the lock is released,
+	// and central says it writes them to the central log
+	// (viewbind.Binding.LogsCentrally).
 	logger       dlog.Logger
+	central      bool
 	arm          string
 	armChanged   bool
 	previousArm  string
@@ -409,7 +411,7 @@ func (r *resolver) publishLocked(ws ids.WorkspaceID, s *wsState) publication {
 		view = r.render(ws, s)
 	}
 	log := r.logOf(ws, s)
-	p := publication{ws: ws, logger: dlog.Direct(log), jumps: s.drainJumpNotes()}
+	p := publication{ws: ws, logger: dlog.Direct(log), central: s.bound.LogsCentrally(), jumps: s.drainJumpNotes()}
 	p.arm, p.armChanged, p.previousArm = s.observeArm(view)
 	p.sub, p.subChanged, p.previousSub = s.observeSubstatus(view)
 	p.line, p.lineChanged, p.previousLine = s.observeLine(view)
@@ -550,7 +552,9 @@ func (p publication) log(operation string, message logsite.Message, ctx dlog.Con
 	p.logger.Log(dlog.LevelDebug, operation, message, ctx)
 	logArmChange(p.logger, operation, p.arm, p.armChanged, p.previousArm)
 	logSubstatusChange(p.logger, operation, p.arm, p.sub, p.subChanged, p.previousSub)
-	logLineChange(p.logger, operation, p.arm, p.line, p.lineChanged, p.previousLine)
+	if p.lineChanged {
+		p.lineChange().record(p.logger, operation)
+	}
 	logJumpNotes(p.logger, p.jumps)
 }
 
@@ -579,25 +583,6 @@ func logSubstatusChange(log dlog.Logger, operation, arm, sub string, changed boo
 		dlog.Context{"arm": arm, "substatus": sub, "previous_substatus": previous, "cause": operation})
 }
 
-// logLineChange records the PUBLISHED activity line whenever it changes — set,
-// replaced or cleared — and only then. A line that stands longer than its act
-// is diagnosable from the log alone only if the log says when it began
-// standing, what put it there, and when (and by what) it went.
-func logLineChange(log dlog.Logger, operation, arm string, line activityLine, changed bool, previous activityLine) {
-	if !changed {
-		return
-	}
-	log.Info("daemon.footer.activity_line_changed", "the footer published a new activity line",
-		dlog.Context{
-			"arm":           arm,
-			"kind":          line.name(),
-			"text":          line.text,
-			"previous_kind": previous.name(),
-			"previous_text": previous.text,
-			"cause":         operation,
-		})
-}
-
 // mutateAll applies a resolver-WIDE change and republishes every workspace
 // that has a footer, because a daemon-scoped fact stands on all of them. A
 // workspace that has observed nothing yet is left alone: its footer is not
@@ -609,7 +594,11 @@ func (r *resolver) mutateAll(operation string, message logsite.Message, ctx dlog
 		ctx = dlog.Context{}
 	}
 	dlog.Direct(r.log.Global()).Log(dlog.LevelDebug, operation, message, ctx)
+	recordCentralLines(dlog.Direct(r.log.Global()), operation, out)
 	for _, p := range out {
+		if p.central {
+			p.lineChanged = false
+		}
 		p.log(operation, message, ctx)
 	}
 	r.tellVendorServes(operation, served)

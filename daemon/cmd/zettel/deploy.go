@@ -28,6 +28,7 @@ import (
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/testsclient"
 	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
@@ -86,8 +87,8 @@ type deployerParams struct {
 	// ShimMain and WebappDist are where the daemon runs the shim bundle and
 	// serves the webapp from.
 	ShimMain, WebappDist string
-	// StateDir is the state root; staging and build logs live under it.
-	StateDir string
+	// Layout is the state root; staging and build logs live under it.
+	Layout stateroot.Layout
 	// SelfExe is this daemon's binary, whose content hash is its build.
 	SelfExe string
 	Bundle  *buildid.ShimBundle
@@ -280,10 +281,9 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 	if err != nil {
 		return nil, nil, err
 	}
-	deployDir := filepath.Join(p.StateDir, "deploy")
 	builder := &deploy.ScriptBuilder{
 		ModuleRoot:    p.Checkout,
-		LogDir:        filepath.Join(deployDir, "logs"),
+		LogDir:        filepath.Join(p.Layout.DeployDir(), "logs"),
 		Override:      p.Getenv(envDeployBuilder),
 		WifiInstalled: where.wifiApp,
 		Runner:        p.Runner,
@@ -364,7 +364,7 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		Restarts:      p.Restarts,
 		Reconnects:    p.Reconnects,
 		Live:          live,
-		StagingRoot:   filepath.Join(deployDir, "staging"),
+		StagingRoot:   p.Layout.DeployStagingDir(),
 		Builder:       builder,
 		Bundle:        p.Bundle,
 		DaemonBuild:   selfBuild,
@@ -404,7 +404,7 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		deployer.CloseEarlierFailures(ctx)
 	}
 	log.Info(graphOperation, "the deploy is wired", dlog.Context{
-		"daemon_build": selfBuild, "checkout": p.Checkout, "staging": filepath.Join(deployDir, "staging"),
+		"daemon_build": selfBuild, "checkout": p.Checkout, "staging": p.Layout.DeployStagingDir(),
 		"builder_override": builder.Override != "", "report_dir": where.reportDir,
 	})
 	return deployer, restarter, nil

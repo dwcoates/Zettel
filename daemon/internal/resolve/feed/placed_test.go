@@ -59,7 +59,7 @@ func TestAPagesRowsAreOneRecord(t *testing.T) {
 	}
 }
 
-func TestRestoredDurableRowsAreOneRecord(t *testing.T) {
+func TestRestoredDurableRowsAreCountedAndNotListed(t *testing.T) {
 	// Arrange: a predecessor recorded a head and its tab, on two feeds.
 	store := newFakeDurableRows()
 	first, _ := daemonOver(t, store)
@@ -72,13 +72,45 @@ func TestRestoredDurableRowsAreOneRecord(t *testing.T) {
 	second, log := daemonOver(t, store)
 	feedRows(second, rootFeed())
 
-	// Assert.
-	got := runRows(t, onePlacement(t, log.Records()))
+	// Assert: both rows are counted, and the two ends of the run are the two.
+	record := onePlacement(t, log.Records())
+	if _, listed := record.Context["rows"]; listed || record.Context["count"] != 2 {
+		t.Fatalf("context = %+v, want 2 rows counted and none listed", record.Context)
+	}
+	ends := []string{}
+	for _, end := range []string{"first_row", "last_row"} {
+		ends = append(ends, record.Context[end].(dlog.Context)["row"].(string))
+	}
 	want := []string{head.GetId().GetValue(), tab.GetId().GetValue()}
-	slices.Sort(got)
+	slices.Sort(ends)
 	slices.Sort(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("rows = %v, want %v", got, want)
+	if !slices.Equal(ends, want) {
+		t.Fatalf("ends = %v, want %v", ends, want)
+	}
+}
+
+func TestAHoldsRowsDrawnAgainAreApartFromTheOthers(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.resolver.prime(testWorkspace)
+
+	// Act: one hold restores two rows and one that superseded another, and
+	// places two for the first time.
+	h.resolver.mu.Lock()
+	h.resolver.notePlaced(&placedRow{ws: testWorkspace, row: "old-1", recorded: true})
+	h.resolver.notePlaced(&placedRow{ws: testWorkspace, row: "new-1"})
+	h.resolver.notePlaced(&placedRow{ws: testWorkspace, row: "old-2", recorded: true})
+	h.resolver.notePlaced(&placedRow{ws: testWorkspace, row: "old-3", recorded: true, supersedes: "think-1"})
+	h.resolver.notePlaced(&placedRow{ws: testWorkspace, row: "new-2"})
+	h.resolver.mu.Unlock()
+
+	// Assert: only the rows that repeat what is on record go unlisted.
+	records := h.recordsAt("info", opRowPlaced)
+	if len(records) != 2 || records[0].Context["count"] != 2 || records[0].Context["rows"] != nil {
+		t.Fatalf("records = %+v, want the two drawn again counted, then the others", records)
+	}
+	if got := runRows(t, records[1]); !slices.Equal(got, []string{"new-1", "old-3", "new-2"}) {
+		t.Fatalf("rows = %v, want every row that states something new", got)
 	}
 }
 

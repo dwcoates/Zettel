@@ -123,6 +123,14 @@ func (l Layout) HeldPromptDir() string { return filepath.Join(l.dir, "held-promp
 // it. The service makes it with the first file it keeps.
 func (l Layout) SweepsDir() string { return filepath.Join(l.dir, "sweeps") }
 
+// DeployDir holds what deploys keep: their builds' logs and their staging.
+func (l Layout) DeployDir() string { return filepath.Join(l.dir, "deploy") }
+
+// DeployStagingDir holds one directory for each deploy under way, which that
+// deploy holds the lock of (recordlock.HoldDirectory) and removes as it ends.
+// The storage sweep removes one a deploy died in.
+func (l Layout) DeployStagingDir() string { return filepath.Join(l.DeployDir(), "staging") }
+
 // VendorHolderDir holds the sockets and files of the processes that hold each
 // session's vendor child (agent-shim/vendor-holder), named for the workspace.
 // The shim makes it with the first child it starts.

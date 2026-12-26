@@ -25,7 +25,7 @@ func TestWorkspaceUnlessGone(t *testing.T) {
 			}
 
 			// Act
-			log, err := WorkspaceUnlessGone(s, "/tmp/ws")
+			log, gone, err := WorkspaceUnlessGone(s, "/tmp/ws")
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -40,8 +40,8 @@ func TestWorkspaceUnlessGone(t *testing.T) {
 				t.Fatalf("records = %+v, want the probe", s.Records())
 			}
 			_, central := rec.Context[KeyUnroutableWorkspace]
-			if central != tt.wantCentral {
-				t.Fatalf("record %+v central = %v, want %v", rec, central, tt.wantCentral)
+			if central != tt.wantCentral || gone != tt.wantCentral {
+				t.Fatalf("record %+v central = %v and gone = %v, want both %v", rec, central, gone, tt.wantCentral)
 			}
 		})
 	}

@@ -637,7 +637,7 @@ func (o *orchestrator) log(ctx context.Context, ws ids.WorkspaceID) dlog.Logger 
 			dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err)
 		return global
 	}
-	log, err := dlog.WorkspaceUnlessGone(o.deps.Log, dir)
+	log, _, err := dlog.WorkspaceUnlessGone(o.deps.Log, dir)
 	if err != nil {
 		global.Error(opWorkspaceLog, "could not open a workspace's log sink; its merge's record goes to the global log",
 			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws), "dir": dir}, err))

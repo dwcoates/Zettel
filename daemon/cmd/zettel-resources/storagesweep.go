@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/storagesweep"
 	"zettel/logging/clock"
@@ -51,8 +52,8 @@ const (
 )
 
 // buildStorageSweep builds the storage sweep over the state root's shim
-// directories, the host's aged cache directories, and the logs the surfaces
-// write under the state root.
+// directories, the aged directories, and the logs the surfaces write under the
+// state root.
 func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, layout stateroot.Layout, runDir string, getenv func(string) string, log dlog.Logger) (*storagesweep.Sweeper, error) {
 	deps, err := storageSweepDeps(registry, logs, layout, runDir, getenv, log)
 	if err != nil {
@@ -68,7 +69,7 @@ func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, l
 // storageSweepDeps is what the production storage sweep is built from. A cache
 // directory that cannot be resolved is a BOOT FATAL, recorded here.
 func storageSweepDeps(registry storagesweep.Registry, logs storagesweep.Logs, layout stateroot.Layout, runDir string, getenv func(string) string, log dlog.Logger) (storagesweep.Deps, error) {
-	aged, err := storageAgedDirs(getenv)
+	aged, err := storageAgedDirs(getenv, layout, log)
 	if err != nil {
 		log.Error(opBuild, "the storage sweep's cache directories could not be resolved", dlog.Context{"cause": err.Error()})
 		return storagesweep.Deps{}, err
@@ -168,8 +169,9 @@ func goEnvFileValue(key string, getenv func(string) string, readFile func(string
 	return "", nil
 }
 
-// storageAgedDirs are the cache directories swept by age.
-func storageAgedDirs(getenv func(string) string) ([]storagesweep.AgedDir, error) {
+// storageAgedDirs are the directories swept by age: the host's caches, and the
+// deploys' staging.
+func storageAgedDirs(getenv func(string) string, layout stateroot.Layout, log dlog.Logger) ([]storagesweep.AgedDir, error) {
 	home, err := zettelhome.ResolveWith(getenv)
 	if err != nil {
 		return nil, fmt.Errorf("resolve the home the caches live under: %w", err)
@@ -180,7 +182,50 @@ func storageAgedDirs(getenv func(string) string) ([]storagesweep.AgedDir, error)
 			return openProfileSession(profiles)
 		}},
 		{Name: "test-passes", Dir: cmp.Or(getenv(envTestPasses), home.Path("test-passes")), After: storagesweep.DefaultAgedAfter},
+		{Name: "deploy-staging", Dir: layout.DeployStagingDir(), After: storagesweep.DefaultAgedAfter, Keep: func() (map[string]bool, error) {
+			return stagingInUse(layout.DeployStagingDir(), log)
+		}},
 	}, nil
+}
+
+// opStaging is what the sweep's look at the deploys' staging is recorded under.
+const opStaging = "daemon.resources.service.deploy_staging"
+
+// stagingInUse answers the entries of ROOT, the deploys' staging, kept whatever
+// their age: every one that a deploy still runs in, which holds its lock, and
+// every one it cannot tell of, which is an ERROR. What is no directory was made
+// by no deploy and is kept too.
+//
+// NOTHING RESUMES A STAGING DIRECTORY, and a deploy removes its own as it ends,
+// so one nobody holds is one its deploy died in. A deploy run by a daemon from
+// before the lock holds none, and its age keeps it: no deploy lasts days.
+func stagingInUse(root string, log dlog.Logger) (map[string]bool, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("list the deploys' staging: %w", err)
+	}
+	keep := map[string]bool{}
+	for _, entry := range entries {
+		path := filepath.Join(root, entry.Name())
+		if !entry.IsDir() {
+			keep[entry.Name()] = true
+			continue
+		}
+		release, err := recordlock.TryHoldDirectory(path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			// Its deploy ended and removed it since it was listed.
+		case err != nil:
+			keep[entry.Name()] = true
+			log.Error(opStaging, "could not tell whether a deploy still runs in a staging directory; it is kept", dlog.WithCause(dlog.Context{"staging": path}, err))
+		case release == nil:
+			keep[entry.Name()] = true
+			log.Debug(opStaging, "a deploy still runs in a staging directory; it is kept", dlog.Context{"staging": path})
+		default:
+			release()
+		}
+	}
+	return keep, nil
 }
 
 // volumeFree is how many bytes the volume holding DIR has free for this user.

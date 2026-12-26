@@ -65,6 +65,44 @@ func TestHoldDirectoryStandsDownWithItsContext(t *testing.T) {
 	}
 }
 
+func TestTryHoldDirectoryAnswersWithoutWaiting(t *testing.T) {
+	tests := []struct {
+		name     string
+		absent   bool
+		taken    bool
+		wantHold bool
+		wantErr  error
+	}{
+		{name: "a free lock is held", wantHold: true},
+		{name: "a lock held elsewhere is left to its holder", taken: true},
+		{name: "a directory that is absent is the error", absent: true, wantErr: fs.ErrNotExist},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			if tt.absent {
+				dir = filepath.Join(dir, "absent")
+			}
+			if tt.taken {
+				defer holdDirectory(t, dir)()
+			}
+
+			// Act
+			release, err := TryHoldDirectory(dir)
+
+			// Assert
+			if (release != nil) != tt.wantHold || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("TryHoldDirectory() = %v, %v; want a hold %v and %v", release != nil, err, tt.wantHold, tt.wantErr)
+			}
+			if release != nil {
+				release()
+				holdDirectory(t, dir)()
+			}
+		})
+	}
+}
+
 func TestHoldDirectoryRefusesADirectoryThatIsAbsent(t *testing.T) {
 	// Act
 	release, err := HoldDirectory(context.Background(), filepath.Join(t.TempDir(), "absent"), neverStandsBy(t))
