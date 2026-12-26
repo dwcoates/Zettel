@@ -75,7 +75,7 @@ func TestStoreName(t *testing.T) {
 		want         bool
 	}{
 		{"the store's own name", "x == wsm.FaultScope{Kind: k}", true},
-		{"the row package's name", "x == viewstate.FaultScope{Kind: k}", true},
+		{"the row package's name", "x == faultstate.FaultScope{Kind: k}", true},
 		{"the shared state package's name", "x == state.FaultScope{Kind: k}", true},
 		{"another package's name", "x == health.FaultScope{Kind: k}", false},
 		{"another name of the store", "x == wsm.FaultScopes", false},
