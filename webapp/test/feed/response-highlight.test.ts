@@ -29,6 +29,7 @@ import { FINAL_RESPONSE_CLASS } from "../../src/feed/rows/turn-ended.js";
 import { scriptedAppContext } from "../rpc/app-context.js";
 import { recordingFailures } from "../failure-sink.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
+import { settle } from "../settled.js";
 
 let teardown: (() => void) | undefined;
 
@@ -72,11 +73,6 @@ function select(start: { row: string; at: number }, end: { row: string; at: numb
 /** The selection settled by a keyboard extension: no pointer is down. */
 function settled(): void {
   document.dispatchEvent(new Event("selectionchange"));
-}
-
-/** Let the RPCs the reports sent answer. */
-async function answered(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** The daemon states, on the root feed's watch, that a prompt took WORDS of ROW. */
@@ -198,7 +194,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(sent(page.calls)).toEqual(["r1:entropy"]);
   });
@@ -211,7 +207,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls[0]?.workspace?.id).toBe("ws-1");
   });
@@ -229,7 +225,7 @@ describe("installResponseHighlight", () => {
     settled();
     const duringDrag = page.calls.length;
     document.dispatchEvent(new Event("pointerup"));
-    await answered();
+    await settle();
     // Assert
     expect(duringDrag).toBe(0);
     expect(sent(page.calls)).toEqual(["r1:entropy"]);
@@ -244,7 +240,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(sent(page.calls)).toEqual(["r1:entropy"]);
   });
@@ -257,7 +253,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.painted).toEqual(["entropy"]);
   });
@@ -272,7 +268,7 @@ describe("installResponseHighlight", () => {
     // Act
     document.getSelection()?.removeAllRanges();
     settled();
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted]).toEqual([["r1:entropy"], ["entropy"]]);
   });
@@ -305,7 +301,7 @@ describe("installResponseHighlight", () => {
     // Act
     clicked();
     clicked();
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted]).toEqual([["r1:entropy", "cleared"], ["entropy", null]]);
   });
@@ -339,7 +335,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r2", at: 3 }, { row: "r2", at: 10 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(sent(page.calls)).toEqual(["r1:entropy", "cleared"]);
   });
@@ -353,7 +349,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act
     page.presses.pressed();
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted, document.getSelection()?.toString()]).toEqual([
       ["r1:entropy", "cleared"],
@@ -369,7 +365,7 @@ describe("installResponseHighlight", () => {
     page.install(host);
     // Act
     page.presses.pressed();
-    await answered();
+    await settle();
     // Assert
     expect([page.calls, page.painted]).toEqual([[], []]);
   });
@@ -384,7 +380,7 @@ describe("installResponseHighlight", () => {
     // Act: as the revising bubble does, the selection goes, then the daemon says the words were taken.
     document.getSelection()?.removeAllRanges();
     taken("r1", "entropy");
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted]).toEqual([["r1:entropy"], ["entropy", null]]);
   });
@@ -399,7 +395,7 @@ describe("installResponseHighlight", () => {
     taken("r1", "entropy");
     // Act
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(sent(page.calls)).toEqual(["r1:entropy", "r1:entropy"]);
   });
@@ -413,7 +409,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act
     taken("r9", "entropy");
-    await answered();
+    await settle();
     // Assert
     expect(page.painted).toEqual(["entropy"]);
   });
@@ -427,7 +423,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act
     taken("r1", "the entropy");
-    await answered();
+    await settle();
     // Assert
     expect(page.painted).toEqual(["entropy"]);
   });
@@ -441,7 +437,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act: the daemon restarted, and its root watch says it holds nothing.
     daemonHoldsNone();
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted]).toEqual([["r1:entropy", "r1:entropy"], ["entropy"]]);
   });
@@ -468,7 +464,7 @@ describe("installResponseHighlight", () => {
     page.install(host);
     // Act
     daemonHoldsNone();
-    await answered();
+    await settle();
     // Assert
     expect([page.calls, page.painted]).toEqual([[], []]);
   });
@@ -482,7 +478,7 @@ describe("installResponseHighlight", () => {
     settled();
     // Act
     daemonHolds("r1", "entropy");
-    await answered();
+    await settle();
     // Assert
     expect([sent(page.calls), page.painted]).toEqual([["r1:entropy"], ["entropy"]]);
   });
@@ -514,7 +510,7 @@ describe("installResponseHighlight", () => {
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
     page.presses.pressed();
-    await answered();
+    await settle();
     // Assert
     stop();
     expect(told).toEqual(["entropy", null]);
@@ -558,7 +554,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls).toEqual([]);
   });
@@ -574,7 +570,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.reported).toHaveLength(1);
     const record = await forwardedRecord(records, "feed.response-highlight.refused");
@@ -591,7 +587,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.reported).toHaveLength(1);
   });
@@ -606,7 +602,7 @@ describe("installResponseHighlight", () => {
     // Act
     select({ row: "r1", at: 4 }, { row: "r1", at: 11 });
     settled();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls).toEqual([]);
   });

@@ -29,6 +29,18 @@ describe("restoreWorkerTimers", () => {
     },
   );
 
+  it("ends a stub of a global a failing case left", () => {
+    // Arrange
+    const real: unknown = Reflect.get(globalThis, "requestAnimationFrame");
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+
+    // Act
+    restoreWorkerTimers();
+
+    // Assert
+    expect(Reflect.get(globalThis, "requestAnimationFrame")).toBe(real);
+  });
+
   it("leaves the worker's own timers as they stand", () => {
     // Arrange
     const real: unknown = Reflect.get(globalThis, "setTimeout");

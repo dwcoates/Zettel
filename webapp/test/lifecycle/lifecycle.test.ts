@@ -64,6 +64,7 @@ import { createLogger } from "../../src/log.js";
 import { captureLogRecords, forwardedRecords, recordFor } from "../log-capture.js";
 import { WebappBuildUnknown } from "../../src/webapp-build.js";
 import { recordingFailures, type RecordingFailures } from "../failure-sink.js";
+import { settle } from "../settled.js";
 
 const log = createLogger("webapp.test.lifecycle.lifecycle");
 
@@ -474,11 +475,6 @@ const NO_ECHO: Pick<PromptEcho, "echoed" | "heldEchoed"> = { echoed: () => undef
 /** The deps a lifecycle needs, raising restarts on RESTART, recording a move on MOVE. */
 function lifecycleDeps(restart: RestartStanding, move: WorkspaceMove = createWorkspaceMove()): LifecycleDeps {
   return { restart, deployPulseHost: document.createElement("div"), newsDigest: NO_DIGEST, reveals: createRevealRelay(), promptEcho: NO_ECHO, workspaceMove: move };
-}
-
-/** Let the transport's zero-delay frames land without moving the clock. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("startLifecycle: a row the daemon asks the page to reveal", () => {

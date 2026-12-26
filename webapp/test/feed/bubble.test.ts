@@ -36,6 +36,7 @@ import { DEFAULT_BACKOFF_INITIAL_MS, DEFAULT_BACKOFF_MAX_MS } from "../../src/rp
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { orderFor } from "../feed-order.js";
 import { boxRect } from "../dom-rect.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -49,10 +50,6 @@ function mergeFold(row: FeedRow): WireFold {
   const fold =
     row.row.case === "activity" && row.row.value.unit.case === "merge" ? row.row.value.unit.value.head?.fold : undefined;
   return { folded: fold?.folded ?? true, byReader: fold?.decidedBy.case === "reader" };
-}
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("mountBubble: a head redraw reads its previous head", () => {

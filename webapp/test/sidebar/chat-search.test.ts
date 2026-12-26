@@ -10,6 +10,7 @@ import { spyLog } from "../log-spy.js";
 import { CHAT_SNIPPET_CLASS, createChatSearch } from "../../src/sidebar/chat-search.js";
 import { SEARCH_MISS_CLASS } from "../../src/sidebar/search.js";
 import { appContext, fakeTimers } from "./harness.js";
+import { settle } from "../settled.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -41,11 +42,6 @@ function answer(thread: string, hit: string): SearchChatsResponse {
       value: { matches: [{ thread: { id: thread, dir: `/z/${thread}` }, snippet: { parts: [{ part: { case: "hit", value: hit } }] } }] },
     },
   });
-}
-
-/** Let the answered call's promise settle. */
-async function settle(): Promise<void> {
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
 }
 
 /** A chat search over ROOT whose daemon answers ANSWERS in turn. */

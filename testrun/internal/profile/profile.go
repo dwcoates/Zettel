@@ -80,5 +80,15 @@ func nodeOptions(env []string, getenv func(string) string, dir string) string {
 	}
 	// Quoted, as node's NODE_OPTIONS parser reads a quoted argument, so a
 	// directory with a space stays one argument.
-	return strings.TrimSpace(base + ` --cpu-prof --cpu-prof-dir="` + dir + `"`)
+	return strings.TrimSpace(base + ` --cpu-prof --cpu-prof-dir="` + dir + `" --import=` + exitOnTerm)
 }
+
+// exitOnTerm is a module every profiled node process loads first, which exits
+// a process of vitest's own on SIGTERM. NODE WRITES ITS PROFILE ONLY AS IT EXITS, never when a signal
+// ends it, and vitest stops each worker, the process that runs the tests, with
+// SIGTERM: without this a vitest unit's profiles held npm and vitest's main
+// process alone (2026-12-23). 143 is the status a shell gives a process
+// SIGTERM ended. ONLY VITEST'S OWN PROCESSES, told by the program they run: a
+// process a test starts inherits NODE_OPTIONS, and answers SIGTERM as itself. Written inline, so a confined unit reads no further file, and
+// without a space, which would end the NODE_OPTIONS argument.
+const exitOnTerm = `data:text/javascript,if(String(process.argv[1]).includes('/node_modules/vitest/'))process.once('SIGTERM',()=>process.exit(143))`

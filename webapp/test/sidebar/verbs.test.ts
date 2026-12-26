@@ -70,6 +70,7 @@ import {
 } from "../../src/sidebar/verbs.js";
 import { oneofArms } from "../arms.js";
 import { appContext, sidebarContext } from "./harness.js";
+import { settle } from "../settled.js";
 
 const TARGET_WS = create(WorkspaceRefSchema, { id: "ws-7", dir: "/w/seven" });
 
@@ -83,7 +84,7 @@ async function click(control: Element): Promise<void> {
   (control as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
   // The verb's own promise chain: let every pending microtask and the
   // transport's task drain before asserting on what it drew.
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await settle();
 }
 
 describe("the requests each verb is", () => {

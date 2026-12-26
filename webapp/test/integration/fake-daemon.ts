@@ -589,6 +589,42 @@ function flushHeadersOnAccept(req: IncomingMessage, res: ServerResponse): void {
   res.flushHeaders();
 }
 
+/**
+ * A WRITE AFTER THE CLIENT HUNG UP FAILS, INSTEAD OF NEVER ANSWERING.
+ *
+ * Node answers a hang-up by ending its side of the socket, then destroying it,
+ * then emitting `close`. In between, `res.write` never calls the write's
+ * callback (`_writeRaw`, node:_http_outgoing): on an ended socket it keeps the
+ * chunk, and answers false once it keeps more than its buffer holds; on a
+ * destroyed one it drops it and answers false. connect-node then waits for a
+ * drain that cannot come, so the rpc's generator stays suspended at its yield,
+ * its `finally` never runs, and the fake holds a page that has long since gone. A
+ * client hanging up while the daemon is still pushing to it, as a page moving
+ * away does, can land in that window. The write's own callback carries the
+ * failure, so connect-node ends the generator. Its code is the one node gives
+ * a write after `close`, by which connect-node knows a client's hang-up from a
+ * handler that failed (which it prints).
+ */
+function failWritesAfterHangUp(req: IncomingMessage, res: ServerResponse): void {
+  const write = res.write.bind(res);
+  res.write = ((chunk: Uint8Array, encoding: BufferEncoding, written: (err?: Error | null) => void) => {
+    if (req.socket.writable) return write(chunk, encoding, written);
+    const gone = new Error("fake daemon: the client's connection is gone");
+    process.nextTick(written, Object.assign(gone, { code: "ERR_STREAM_DESTROYED" }));
+    return false;
+  }) as ServerResponse["write"];
+}
+
+/** The listener the fake daemon serves ROUTES on, not yet listening. */
+export function createFakeListener(routes: (router: ConnectRouter) => void): Server {
+  const handler = connectNodeAdapter({ routes });
+  return createServer((req, res) => {
+    failWritesAfterHangUp(req, res);
+    flushHeadersOnAccept(req, res);
+    handler(req, res);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // TYPED REFUSALS, DERIVED FROM THE SCHEMAS
 // ---------------------------------------------------------------------------
@@ -1911,11 +1947,7 @@ export function createFakeDaemon(options: FakeDaemonOptions = {}): FakeDaemon {
 
   return {
     async start() {
-      const handler = connectNodeAdapter({ routes });
-      const listener = createServer((req, res) => {
-        flushHeadersOnAccept(req, res);
-        handler(req, res);
-      });
+      const listener = createFakeListener(routes);
       // A UNIX SOCKET, NOT A LOOPBACK PORT, and that is the whole point.
       //
       // Every daemon used to be a fresh 127.0.0.1 listener, so every request

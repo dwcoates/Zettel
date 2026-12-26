@@ -21,6 +21,7 @@ import {
 } from "../../src/host/load-button.js";
 import { captureLogRecords, forwardedRecords, recordFor } from "../log-capture.js";
 import { testAppContext } from "../rpc/app-context.js";
+import { settle } from "../settled.js";
 
 let el: HTMLElement;
 let load: WebhostLoadButton;
@@ -65,12 +66,6 @@ function button(): Control {
   return found;
 }
 
-/** Let the click's call settle. */
-async function settled(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 describe("the webhost's load button", () => {
   it("is the load element, hidden until a held-back page is shown", () => {
     expect([el.id, el.hidden]).toEqual([WEBHOST_LOAD_ID, true]);
@@ -101,7 +96,7 @@ describe("the webhost's load button", () => {
 
     // Act
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     expect(asked.map((r) => [r.workspace?.id, r.workspace?.dir])).toEqual([["a", "/ws/a"]]);
@@ -113,7 +108,7 @@ describe("the webhost's load button", () => {
 
     // Act
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     expect(button().disabled).toBe(true);
@@ -126,7 +121,7 @@ describe("the webhost's load button", () => {
     // Act
     button().click();
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     expect(asked).toHaveLength(1);
@@ -143,7 +138,7 @@ describe("the webhost's load button", () => {
 
     // Act
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     const record = recordFor(await forwardedRecords(capture), "webhost.load-button.refused");
@@ -160,7 +155,7 @@ describe("the webhost's load button", () => {
 
     // Act
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     const record = recordFor(await forwardedRecords(capture), "webhost.load-button.refused");
@@ -186,7 +181,7 @@ describe("the webhost's load button", () => {
 
     // Act
     button().click();
-    await settled();
+    await settle();
 
     // Assert
     expect([asked, el.hidden]).toEqual([[], true]);

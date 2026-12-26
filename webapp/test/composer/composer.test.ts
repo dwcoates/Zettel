@@ -31,6 +31,7 @@ import { MalformedView } from "../../src/rpc/malformed.js";
 import { DROPPED_EVENT } from "../../src/held/held-prompt.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { recordingFailures } from "../failure-sink.js";
+import { settle } from "../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const FEED = create(FeedIdSchema, { value: "feed-9" });
@@ -176,8 +177,6 @@ function mount(
     reports: sink.reports,
   };
 }
-
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** An answer the test releases, so a submission stays in flight until it does. */
 function heldAnswer(): { answer: () => Promise<SubmitPromptResponse>; release: () => void } {

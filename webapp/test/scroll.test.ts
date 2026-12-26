@@ -67,6 +67,7 @@ import { expandedSectionAt, installClickExpand } from "../src/expand.js";
 import { frameQueue } from "./frame-queue.js";
 import { createControl } from "../src/control.js";
 import { boxRect } from "./dom-rect.js";
+import { settle } from "./settled.js";
 
 /** An `ExpandedSectionAt` for a feed with no open section. */
 const noneOpen = (): HTMLElement | null => null;
@@ -2280,15 +2281,6 @@ describe("sectionFor detached box", () => {
  */
 describe("observeScrollBox", () => {
   /**
-   * Let the MutationObserver keeping the watched-child set in step with the
-   * DOM deliver. Its callback is a microtask checkpoint rather than a
-   * synchronous call, so a child appended a line earlier is not yet watched.
-   */
-  function flushMutations(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, 0));
-  }
-
-  /**
    * A real element that answers scroll geometry, since jsdom lays nothing out.
    * `scrollTop` clamps into the scrollable range on write, as a browser's does
    * — which is what turns the tail owner's "assign scrollHeight" into the bottom.
@@ -2792,7 +2784,7 @@ describe("observeScrollBox", () => {
     const late = document.createElement("section");
     // Act
     box.element.append(late);
-    await flushMutations();
+    await settle();
     // Assert — the child set follows the DOM, so the late root is watched.
     expect(() => fireResize(late)).not.toThrow();
   });
@@ -2805,7 +2797,7 @@ describe("observeScrollBox", () => {
     observeScrollBox(box.element, tail);
     // Act
     box.content.remove();
-    await flushMutations();
+    await settle();
     // Assert — an element the box no longer holds is nothing to re-park for.
     expect(() => fireResize(box.content)).toThrow(/no ResizeObserver/);
   });

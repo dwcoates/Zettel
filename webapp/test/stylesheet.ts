@@ -23,16 +23,73 @@
  */
 import stylesheet from "../src/styles.css?raw";
 
+/** The parsed sheet's key on the WINDOW, which outlives every file of an un-isolated run. */
+const PARSED = Symbol.for("zettel.test.parsed-stylesheet");
+
+/** What jsdom holds behind a document, as far as an install reaches into it. */
+interface JsdomDocument {
+  readonly styleSheets: { _add(sheet: object): void; _remove(sheet: object): void };
+  _clearStyleCache(): void;
+}
+
+/** The parsed sheet, and how many installs of it stand. */
+interface ParsedStylesheet {
+  readonly sheet: object;
+  installs: number;
+}
+
+/** What jsdom holds behind WRAPPER, the object a page is handed. */
+function behind(wrapper: object): object {
+  const symbol = Object.getOwnPropertySymbols(wrapper).find((own) => own.description === "impl");
+  const impl: unknown = symbol === undefined ? undefined : Reflect.get(wrapper, symbol);
+  if (typeof impl !== "object" || impl === null) throw new Error("jsdom: an object of the page has nothing behind it");
+  return impl;
+}
+
 /**
- * Install `src/styles.css` into the current document, and answer a teardown
- * that removes it. Call it inside the test that needs it, never globally: a
- * suite that does not ask about paint should not pay to parse the file.
+ * `src/styles.css` as jsdom parses it, parsed ONCE per process and kept.
+ *
+ * jsdom parses a `<style>` again at every attach, ~23ms of this file's 500KB
+ * each time, and ignores a sheet's `disabled`, so an element cannot carry one
+ * parse across cases. The parsed sheet itself can: it is put on the document's
+ * list and taken off it (`installStylesheet`), as jsdom's own attach and
+ * detach do.
  */
-export function installStylesheet(): () => void {
+function parsedStylesheet(): ParsedStylesheet {
+  const kept = Reflect.get(window, PARSED) as ParsedStylesheet | undefined;
+  if (kept !== undefined) return kept;
   const style = document.createElement("style");
   style.textContent = stylesheet;
   document.head.append(style);
-  return () => style.remove();
+  const { sheet } = style;
+  style.remove();
+  if (sheet === null) throw new Error("jsdom: the stylesheet parsed to no sheet");
+  const parsed: ParsedStylesheet = { sheet: behind(sheet), installs: 0 };
+  Reflect.set(window, PARSED, parsed);
+  return parsed;
+}
+
+/**
+ * Install `src/styles.css` into the current document, and answer a teardown
+ * that removes it. Call it inside the test that needs it, never globally: a
+ * suite that does not ask about paint should not pay to match against it. The
+ * sheet is shared, so a case reads its rules and never edits them.
+ */
+export function installStylesheet(): () => void {
+  const parsed = parsedStylesheet();
+  const page = behind(document) as JsdomDocument;
+  page.styleSheets._add(parsed.sheet);
+  page._clearStyleCache();
+  parsed.installs += 1;
+  let standing = true;
+  return () => {
+    if (!standing) return;
+    standing = false;
+    parsed.installs -= 1;
+    if (parsed.installs > 0) return;
+    page.styleSheets._remove(parsed.sheet);
+    page._clearStyleCache();
+  };
 }
 
 /**
@@ -88,8 +145,8 @@ export function inDocument<T>(drawn: HTMLElement, check: (drawn: HTMLElement) =>
 }
 
 /**
- * Parse the stylesheet once into the document, run the cascade over it once,
- * and take it straight down, answering how many rules the parse produced.
+ * Install the stylesheet, run the cascade over it once, and take it straight
+ * down, answering how many rules the parse produced.
  */
 function parseOnce(): number {
   return inDocument(document.createElement("span"), (probe) => {
@@ -100,19 +157,12 @@ function parseOnce(): number {
 }
 
 /**
- * THE COLD PARSE IS PAID HERE, ON IMPORT, NEVER INSIDE A CASE. jsdom parses
- * the sheet again on every install (it re-parses a `<style>` on each attach
- * and ignores a sheet's `disabled`, so a parsed sheet cannot be kept across
- * cases), and its CSS parser is cold the first time it reads this file's
- * ~490KB, as is its cascade the first time it matches against it. Measured
- * 2026-12-07 in jsdom 29.1.1 on a quiet host: the first install took 168ms
- * and every later one 23-26ms, the first `getComputedStyle` 35ms and every
- * later one 3-6ms; in a profiled run of
- * test/sidebar/folded-strike.test.ts the first case took 233ms and the rest
- * 23-37ms. Under a loaded host that first case took 1628ms, past the unit
- * suite's 850ms bound. A module's top level runs while vitest collects the
- * file, outside every test's and hook's bound, so the parse every case pays
- * and the cascade every case runs are warm ones. The value is the rule count
+ * THE PARSE IS PAID HERE, ON IMPORT, NEVER INSIDE A CASE: once a process, by
+ * the first file that imports this one. The first install took 168ms and the
+ * first `getComputedStyle` 35ms on a quiet host (2026-12-07, jsdom 29.1.1),
+ * and under a loaded one the first case that paid them took 1628ms, past the
+ * unit suite's 850ms bound. A module's top level runs while vitest collects
+ * the file, outside every test's and hook's bound. The value is the rule count
  * of that parse.
  */
 export const coldParseRules = parseOnce();

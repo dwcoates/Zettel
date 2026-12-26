@@ -23,6 +23,7 @@ import { drawTopbarPersistentWifi, stepOutcomeArm } from "../../src/topbar/persi
 import { oneofArms } from "../arms.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { RecordingSink, WORKSPACE, appContext, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 /** Draw the chip over a context whose rpcs nothing scripts. */
 const draw = (u: TopbarPersistentWifi): HTMLElement => drawTopbarPersistentWifi(u, topbarContext().tc);
@@ -129,9 +130,6 @@ const success = (): UpdatePersistentWifiModeResponse =>
       },
     },
   });
-
-/** Settle every microtask and the router transport's own hop. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /**
  * Mount the chip over a context whose UpdatePersistentWifiMode is ANSWER,

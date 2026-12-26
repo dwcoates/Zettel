@@ -28,6 +28,7 @@ import {
   requestCommandSupportRefusal,
 } from "../../src/panels/refused.js";
 import { recordingFailures } from "../failure-sink.js";
+import { settle } from "../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const SINK: FailureSink = { report: () => undefined, retract: () => undefined };
@@ -83,8 +84,6 @@ const refused = (withOffer: boolean): FeedCommandRefused =>
     reason: { text: "/agents is not supported here" },
     ...(withOffer ? { addSupport: {} } : {}),
   });
-
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("drawFeedCommandRefused", () => {
   it("draws the command verbatim", () => {

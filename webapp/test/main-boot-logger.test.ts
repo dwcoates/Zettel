@@ -25,7 +25,7 @@
  * both:
  *
  *   - `test/setup.ts` installs a logger before EVERY test, reproducing the
- *     invariant `boot` is itself responsible for establishing. So each test
+ *     invariant `boot` is itself responsible for establishing. So the boot
  *     here takes it back OUT, which is the only way to run the boot against
  *     the state a real page hands it.
  *   - `main.test.ts` mocks the mounts' streams. Nothing here is mocked but
@@ -34,7 +34,7 @@
  * The page's own shell comes from `index.html` itself, so this cannot drift
  * from the file the daemon serves.
  */
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -44,25 +44,23 @@ import { pageFocusLeft } from "../src/focus-left.js";
 import { resetLoggingForTests } from "../src/log.js";
 import { tearDownPage } from "../src/page-teardown.js";
 import { shellHTML } from "./shell-html.js";
+import { resetAppModules } from "./fresh-modules.js";
+import { trackPageListeners, type ListenerTrack } from "./listener-track.js";
 
 /**
- * THIS FILE'S OWN TEST BOUND, because one test here pays for the whole graph.
+ * THIS FILE'S OWN BOOT BOUND, because its one boot pays for the whole graph.
  *
  * The 850ms unit global is sized for tests that import nothing at run time.
- * Every test here does `await import("../src/main.js")` INSIDE its body — that
- * top-level `void boot()` is the production entry point, so importing it is
- * how a page is booted — and whichever test runs first compiles the entire
- * module graph on that import. Measured over three runs: the first test 661,
- * 678 and 692ms; the second and third 68-87ms each, doing identical work. So
- * the cost is the first import, not the boot, and it lands on whichever test
- * the runner happens to order first — which the shuffled run reorders. The
+ * The boot here is an `await import("../src/main.js")` — that top-level
+ * `void boot()` is the production entry point, so importing it is how a page
+ * is booted — which evaluates the entire module graph. Measured over three
+ * runs, a file's first evaluation took 661, 678 and 692ms. The
  * coverage-instrumented full graph reached 2170ms in the unified gate and
  * exhausted a three-second bound under later host contention.
  *
- * A coverage run on a contended host exhausted six seconds while the other
- * two identical imports completed, so twelve seconds keeps a 2x scheduling
- * margin and leaves the inner two-second failure deadline enough room to
- * print its own diagnostic first. This is a per-site bound,
+ * A coverage run on a contended host exhausted six seconds, so twelve seconds
+ * keeps a 2x scheduling margin and leaves the inner two-second failure deadline
+ * enough room to print its own diagnostic first. This is a per-site bound,
  * deliberately not a raised global: nothing else in the unit suite imports
  * its subject at run time, and the global stays sized for what it covers.
  */
@@ -120,7 +118,7 @@ async function awaitBootFailure(): Promise<unknown> {
  * `main.ts` ends in `void boot().catch(err => queueMicrotask(() => { throw err }))`,
  * and that rethrow is deliberate: it re-raises a boot failure as the uncaught
  * error a browser reports, which is the loudness the old synchronous throw
- * had. Both tests here drive the boot to failure ON PURPOSE, so both provoke
+ * had. The boot here is driven to failure ON PURPOSE, so it provokes
  * it — and under vitest an uncaught error is a FAILED RUN, however many
  * assertions passed. `npm test` exited 1 with 3759 tests green.
  *
@@ -160,7 +158,7 @@ function captureTheReRaise(): void {
 //
 // THE WARM SET IS READ OFF `main.ts` ITSELF (`bootImports`), never listed by
 // hand: a hand list drifted behind the entry point's imports, and every module
-// it missed was compiled inside the first test's bound, which a contended full
+// it missed was compiled inside the boot's bound, which a contended full
 // run then exhausted.
 // Each is imported by its absolute path: vitest resolves an unanalyzable
 // (`@vite-ignore`) relative specifier against the importer's root-relative id,
@@ -189,7 +187,7 @@ describe("the boot's warm set", () => {
  * A file that ran earlier in this worker may have made the page's listeners
  * (`pageFocusLeft`, `pagePresence`) through the module graph every file
  * shares. Taking that graph's logger out while they still listen, then moving
- * every later file to a fresh graph (`vi.resetModules`), left them on the
+ * every later file to a fresh graph (`resetAppModules`), left them on the
  * window with no logger, and the next file's window blur threw through one
  * (2026-11-21, a merge gate). Ending the page first disposes them.
  */
@@ -211,13 +209,30 @@ describe("taking the logger out", () => {
   });
 });
 
-describe("the webapp's boot against a real page", () => {
-  let realFetch: typeof globalThis.fetch;
-  let realQueueMicrotask: typeof globalThis.queueMicrotask;
-  let consoleError: MockInstance<typeof console.error>;
+/** What one boot whose daemon does not answer did, read off it once. */
+interface FailedBoot {
+  /** The first error it re-raised. */
+  readonly failure: unknown;
+  /** Every error it re-raised. */
+  readonly reRaised: unknown[];
+  /** Everything it said through `console.error`. */
+  readonly said: string;
+  /** The window's and the document's listeners it added that its page's teardown did not remove. */
+  readonly listenersLeft: string[];
+}
 
-  beforeEach(() => {
-    realQueueMicrotask = globalThis.queueMicrotask;
+/** Boot the real page against a daemon that does not answer, tear it down, and answer what it did. */
+async function bootAgainstNoDaemon(): Promise<FailedBoot> {
+  const realQueueMicrotask = globalThis.queueMicrotask;
+  const realFetch = globalThis.fetch;
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  let listeners: ListenerTrack | null = null;
+  let listenersLeft: string[];
+  let failure: unknown;
+  let said: string;
+  // Everything replaced is replaced INSIDE the try, so a step that throws
+  // leaves no later file of this process on this one's globals.
+  try {
     captureTheReRaise();
     // OUT, not replaced. A page has no logger; installing one is `boot`'s job.
     takeTheLoggerOut();
@@ -229,87 +244,78 @@ describe("the webapp's boot against a real page", () => {
     entry.setAttribute("src", "/assets/index-test-webapp-build.js");
     document.body.append(entry);
     window.history.replaceState(null, "", PAGE_ADDRESS);
-    realFetch = globalThis.fetch;
     // A transport that refuses drives the boot straight to its failure path,
     // which is where the guarantee this file exists for is visible. The
     // subject is what the boot does AROUND its first rpc, not the rpc.
     globalThis.fetch = vi.fn(async () => {
       throw new TypeError("the daemon is not answering in this test");
     });
-    consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.resetModules();
-  });
-
-  afterEach(async () => {
-    // The boot's page-lifetime timers and wrapped globals (src/page-teardown.ts),
-    // from the module graph the boot ran in: no reset has happened since.
-    (await import("../src/page-teardown.js")).tearDownPage();
-    globalThis.queueMicrotask = realQueueMicrotask;
-    globalThis.fetch = realFetch;
-    consoleError.mockRestore();
-    document.body.innerHTML = "";
-  });
-
-  it("files its failure rather than coming up empty and silent", async () => {
+    resetAppModules();
+    listeners = trackPageListeners();
     // `main.ts` boots itself at import time; that top-level call IS the
     // production entry point, so importing it is how a page is booted.
     await import("../src/main.js");
-    expect(String(await awaitBootFailure())).toContain("AdoptWebWorkspace");
+    failure = await awaitBootFailure();
+    // A second re-raise would be scheduled on a microtask after the first.
+    await Promise.resolve();
+  } finally {
+    try {
+      // The boot's page-lifetime timers and wrapped globals (src/page-teardown.ts),
+      // from the module graph the boot ran in: no reset has happened since.
+      (await import("../src/page-teardown.js")).tearDownPage();
+    } finally {
+      // After the page's own teardown, which puts back what the boot wrapped.
+      listenersLeft = listeners?.stop() ?? [];
+      globalThis.queueMicrotask = realQueueMicrotask;
+      globalThis.fetch = realFetch;
+      document.body.innerHTML = "";
+      // Read before the restore, which forgets the calls.
+      said = consoleError.mock.calls.flat().join(" ");
+      consoleError.mockRestore();
+    }
+  }
+  return { failure, reRaised: [...reRaised], said, listenersLeft };
+}
+
+/**
+ * ONE BOOT, FOUR FACTS. Each case below asserts one thing the same failed boot
+ * did, and an evaluation of the whole app costs about 0.2 CPU-seconds
+ * (measured 2026-12-23), so the page is booted once and each case reads its
+ * own fact off the record.
+ */
+describe("the webapp's boot against a real page", () => {
+  let booted: FailedBoot;
+
+  beforeAll(async () => {
+    booted = await bootAgainstNoDaemon();
   }, BOOT_IMPORT_TIMEOUT_MS);
 
-  it("never fails on the logger's own guard", async () => {
+  it("files its failure rather than coming up empty and silent", () => {
+    expect(String(booted.failure)).toContain("AdoptWebWorkspace");
+  });
+
+  it("never fails on the logger's own guard", () => {
     // The specific regression, named. A boot that fails for ANY reason
     // satisfies the test above; this says the reason is never the guard --
     // which is what a reordering would reintroduce, and which the buggy
     // build reported through exactly this console path.
-    await import("../src/main.js");
-    await awaitBootFailure();
-    const said = consoleError.mock.calls.flat().join(" ");
-    expect(said).not.toContain("the webapp logger is not installed");
-  }, BOOT_IMPORT_TIMEOUT_MS);
+    expect(booted.said).not.toContain("the webapp logger is not installed");
+  });
 
-  it("leaves no listener on the window once the page is torn down", async () => {
-    // Arrange: the suites share one window, so a booted page's listener left
-    // on it fires into every later file (a window blur logged through a
-    // logger long gone, 2026-11-21).
-    const live = new Set<string>();
-    const key = (type: string, listener: unknown): string => `${type}:${String(listenerIds.get(listener as object))}`;
-    const listenerIds = new WeakMap<object, number>();
-    let next = 0;
-    const realAdd = window.addEventListener.bind(window);
-    const realRemove = window.removeEventListener.bind(window);
-    const add = vi.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
-      if (listener !== null && !listenerIds.has(listener)) listenerIds.set(listener, next++);
-      live.add(key(type, listener));
-      realAdd(type, listener, options);
-    });
-    const remove = vi.spyOn(window, "removeEventListener").mockImplementation((type, listener, options) => {
-      live.delete(key(type, listener));
-      realRemove(type, listener, options);
-    });
-    await import("../src/main.js");
-    await awaitBootFailure();
+  it("leaves no listener on the window or the document once the page is torn down", () => {
+    // The suites share one page, so a booted page's listener left on it
+    // fires into every later file (a window blur logged through a logger long
+    // gone, 2026-11-21).
+    expect(booted.listenersLeft).toEqual([]);
+  });
 
-    // Act
-    (await import("../src/page-teardown.js")).tearDownPage();
-    add.mockRestore();
-    remove.mockRestore();
-
-    // Assert
-    expect([...live]).toEqual([]);
-  }, BOOT_IMPORT_TIMEOUT_MS);
-
-  it("re-raises the failure it drew, rather than ending quietly", async () => {
+  it("re-raises the failure it drew, rather than ending quietly", () => {
     // The other half of "filed its failure": the record is what the LOG
     // holds, and this is what the BROWSER sees. A boot that filed the failure
     // and then returned normally would leave a page that is broken and
     // healthy to every error reporter pointed at it.
-    await import("../src/main.js");
-    await awaitBootFailure();
-    // The re-raise is scheduled on a microtask after the failure is filed.
-    await Promise.resolve();
-    expect(reRaised.map((err) => String(err))).toEqual([
+    expect(booted.reRaised.map((err) => String(err))).toEqual([
       expect.stringContaining("AdoptWebWorkspace") as unknown as string,
     ]);
-  }, BOOT_IMPORT_TIMEOUT_MS);
+  });
 });

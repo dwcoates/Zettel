@@ -40,6 +40,7 @@ import {
 import type { PagePopupMessage, PopupTransport, SidebarPopupMessage } from "../../src/host/sidebar-popups.js";
 import { captureLogRecords } from "../log-capture.js";
 import { testAppContext } from "../rpc/app-context.js";
+import { settle } from "../settled.js";
 
 /** A stream the test feeds by hand: pushes queue until the reader takes them. */
 function handStream<T>() {
@@ -68,11 +69,6 @@ function handStream<T>() {
       }
     },
   };
-}
-
-/** Let every queued microtask and the router's own hops run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 let relayed: RelaySidebarPopupRequest[];

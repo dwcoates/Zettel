@@ -11,6 +11,7 @@ import { pagePresence } from "../../src/presence.js";
 import type { AppContext } from "../../src/rpc/context.js";
 import { GEOMETRY, RecordingSink, appContext, openPanel, topbarContext } from "./fixtures.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
+import { settle } from "../settled.js";
 
 /** A complete view; each test overrides only what it is about. */
 function view(overrides: Partial<TopbarView> = {}): TopbarView {
@@ -314,11 +315,6 @@ describe("mountTopbar", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  /** Let the router transport's zero-delay frames land. */
-  async function settle(): Promise<void> {
-    for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
-  }
 
   /** Mount the topbar and start it watching CTX. */
   function mountWatching(host: HTMLElement, ctx: AppContext) {

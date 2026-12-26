@@ -45,6 +45,7 @@ import { cascadedValue, installStylesheet } from "../../stylesheet.js";
 import { inBubbleFold, measureTitle } from "../title-measure.js";
 import { countingTicker, drawnBefore, feedId, harness, rowContext, WORKSPACE } from "../harness.js";
 import { orderFor } from "../../feed-order.js";
+import { settle } from "../../settled.js";
 
 const ROW = "shell-1";
 const COMMAND = "npm run build -- --watch";
@@ -117,11 +118,6 @@ function shell(
             },
           },
   });
-}
-
-/** Let a scripted answer settle; the router hands it back on a timer. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

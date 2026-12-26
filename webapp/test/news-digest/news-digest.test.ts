@@ -28,6 +28,7 @@ import type { AppContext } from "../../src/rpc/context.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { RecordingSink, appContext } from "../topbar/fixtures.js";
+import { settle } from "../settled.js";
 
 // Imported at collection, not inside a test, so the transform never counts
 // against a test's timeout.
@@ -120,12 +121,6 @@ function world(answer: "success" | "unknownDigest" | "throw" = "success"): World
   const digest = mountNewsDigest(host, ctx, { feedScroll });
   return { ctx, host, feedScroll, digest, dismissals, opened };
 }
-
-/** Let the scripted transport answer. */
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-};
 
 const closeControl = (host: HTMLElement): HTMLElement => {
   const close = host.querySelector<HTMLElement>("[data-news-digest-close]");
@@ -581,7 +576,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals.map((req) => req.id?.value)).toEqual(["digest-1"]);
   });
@@ -591,7 +586,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.host.hidden).toBe(false);
   });
@@ -601,7 +596,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals.map((req) => req.id?.value)).toEqual(["digest-1"]);
   });
@@ -611,7 +606,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals.map((req) => req.id?.value)).toEqual(["digest-1"]);
   });
@@ -622,7 +617,7 @@ describe("mountNewsDigest: dismissing", () => {
     // ACT
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals.map((req) => req.id?.value)).toEqual(["digest-1"]);
   });
@@ -631,10 +626,10 @@ describe("mountNewsDigest: dismissing", () => {
     // ARRANGE
     w.digest.apply(shown());
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ACT
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals.map((req) => req.id?.value)).toEqual(["digest-1", "digest-1"]);
   });
@@ -642,7 +637,7 @@ describe("mountNewsDigest: dismissing", () => {
   it("sends nothing on Escape while no digest is drawn", async () => {
     // ACT
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals).toEqual([]);
   });
@@ -653,7 +648,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.dispose();
     // ACT
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await flush();
+    await settle();
     // ASSERT
     expect(w.dismissals).toEqual([]);
   });
@@ -665,7 +660,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.host.querySelector('.news-digest-actions .refusal[data-arm="unknownDigest"]')?.textContent).toBe(
       "a newer digest has replaced this one",
@@ -679,7 +674,7 @@ describe("mountNewsDigest: dismissing", () => {
     w.digest.apply(shown());
     // ACT
     closeControl(w.host).click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.host.querySelector('.news-digest-actions .refusal[data-arm="transport"]')).not.toBeNull();
   });
@@ -693,7 +688,7 @@ describe("mountNewsDigest: links", () => {
     if (link === null) throw new Error("no item link is drawn");
     // ACT
     link.click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.opened.map((req) => req.url)).toEqual(["https://fixture.test/releases/v9"]);
   });
@@ -705,7 +700,7 @@ describe("mountNewsDigest: links", () => {
     if (link === null) throw new Error("no source link is drawn");
     // ACT
     link.click();
-    await flush();
+    await settle();
     // ASSERT
     expect(w.opened.map((req) => req.url)).toEqual(["https://fixture.test/releases"]);
   });
@@ -923,7 +918,7 @@ describe("the digest's shared builders", () => {
     document.body.append(links);
     // ACT
     links.querySelectorAll<HTMLElement>(".external-link")[1]?.click();
-    await flush();
+    await settle();
     // ASSERT
     expect([links.className, [...links.querySelectorAll(".external-link")].map((a) => a.textContent), w.opened.map((r) => r.url)]).toEqual([
       "news-digest-links",

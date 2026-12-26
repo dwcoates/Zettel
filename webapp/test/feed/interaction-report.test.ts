@@ -23,6 +23,7 @@ import { workspaceRef } from "../../src/rpc/workspace-ref.js";
 import { READER_INPUTS } from "../../src/scroll.js";
 import { settableScrollTop } from "../dom-rect.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords, type LogCapture } from "../log-capture.js";
+import { settle } from "../settled.js";
 
 let sent: ReportUserInteractionRequest[];
 let answer: () => Promise<ReportUserInteractionResponse>;
@@ -55,10 +56,6 @@ function context(): InteractionReportContext {
     workspace: workspaceRef("ws-1", "/w"),
     ticker: { now: () => nowMs, subscribe: () => () => {} },
   };
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await Promise.resolve();
 }
 
 /** The reader's input of KIND on the feed, with no movement yet. */
@@ -101,7 +98,7 @@ describe("installFeedInteractionReport", () => {
   it.each([...READER_INPUTS])("reports a %s on the feed as the reader scrolling it", async (kind) => {
     // Act
     input(kind);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent.map((r) => [r.workspace?.id, r.interaction?.kind.case])).toEqual([["ws-1", "feedScrolled"]]);
@@ -110,7 +107,7 @@ describe("installFeedInteractionReport", () => {
   it("reports nothing for a scroll the page makes itself", async () => {
     // Act: a programmatic move raises a scroll event and no reader input.
     box.dispatchEvent(new Event("scroll"));
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -120,7 +117,7 @@ describe("installFeedInteractionReport", () => {
     // Act
     readerInput();
     moveBy(PAGE_PX - 1);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -131,7 +128,7 @@ describe("installFeedInteractionReport", () => {
     readerInput();
     moveBy(PAGE_PX / 2);
     moveBy(PAGE_PX / 2);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -144,7 +141,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     moveBy(-PAGE_PX);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -157,7 +154,7 @@ describe("installFeedInteractionReport", () => {
     nowMs += 10_000;
     readerInput();
     moveBy(PAGE_PX / 2);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -166,7 +163,7 @@ describe("installFeedInteractionReport", () => {
   it("counts no movement the page makes itself", async () => {
     // Act: a page's own scroll with no reader input at all.
     moveBy(PAGE_PX * 3);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -179,7 +176,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act: the page follows new output long after the reader's last input.
     moveBy(PAGE_PX * 3);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -192,7 +189,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     moveBy(PAGE_PX);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -206,7 +203,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     moveBy(PAGE_PX);
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -215,10 +212,10 @@ describe("installFeedInteractionReport", () => {
   it("reports a gesture once, however many inputs it carries", async () => {
     // Act
     input();
-    await flush();
+    await settle();
     nowMs += INTERACTION_REPORT_SPACING_MS - 1;
     input();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -227,12 +224,12 @@ describe("installFeedInteractionReport", () => {
   it("reports the next gesture once the spacing has passed", async () => {
     // Arrange
     input();
-    await flush();
+    await settle();
 
     // Act
     nowMs += INTERACTION_REPORT_SPACING_MS;
     input();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(2);
@@ -243,14 +240,14 @@ describe("installFeedInteractionReport", () => {
     let release!: () => void;
     answer = () => new Promise((resolve) => (release = () => resolve(success())));
     input();
-    await flush();
+    await settle();
 
     // Act
     nowMs += INTERACTION_REPORT_SPACING_MS;
     input();
-    await flush();
+    await settle();
     release();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -265,10 +262,10 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     input();
-    await flush();
+    await settle();
     nowMs += INTERACTION_REPORT_SPACING_MS;
     input();
-    await flush();
+    await settle();
 
     // Assert
     expect((await forwardedRecord(capture, "feed.interaction-refused")).level.case).toBe("error");
@@ -287,7 +284,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     input("pointerdown");
-    await flush();
+    await settle();
 
     // Assert
     const records = await forwardedRecords(capture);
@@ -315,7 +312,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     input();
-    await flush();
+    await settle();
 
     // Assert
     const records = await forwardedRecords(capture);
@@ -329,7 +326,7 @@ describe("installFeedInteractionReport", () => {
 
     // Act
     input();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -340,7 +337,7 @@ describe("installFeedInteractionReport", () => {
     // Act
     uninstall();
     input();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);

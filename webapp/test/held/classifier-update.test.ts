@@ -31,6 +31,7 @@ import { oneofArms } from "../arms.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { resetLoggingForTests } from "../../src/log.js";
 import { recordingFailures } from "../failure-sink.js";
+import { settle } from "../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const EXAMPLE: ClassifierExample = { text: "after the tests pass, bump the version", route: ClassifierRoute.HOLD_FOR_TURN_END };
@@ -108,9 +109,6 @@ function attached(form: ClassifierUpdateForm): ClassifierUpdateForm {
   document.body.appendChild(form.element);
   return form;
 }
-
-/** Let the click's promise chain settle. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 afterEach(() => {
   document.body.replaceChildren();

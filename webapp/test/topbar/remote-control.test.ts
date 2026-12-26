@@ -23,6 +23,7 @@ import { PHONE_GLYPH_PATHS, drawTopbarRemoteControl } from "../../src/topbar/rem
 import { oneofArms } from "../arms.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { RecordingSink, WORKSPACE, appContext, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 /** Draw the chip over a context whose rpcs nothing scripts. */
 const draw = (u: TopbarRemoteControl): HTMLElement => drawTopbarRemoteControl(u, topbarContext().tc);
@@ -92,9 +93,6 @@ const success = (): UpdateRemoteControlModeResponse =>
 /** An error answer naming CAUSE. */
 const refused = (cause: { case: string; value: unknown }): UpdateRemoteControlModeResponse =>
   create(UpdateRemoteControlModeResponseSchema, { result: { case: "error", value: { cause: cause as never } } });
-
-/** Settle every microtask and the router transport's own hop. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /**
  * Mount the chip over a context whose UpdateRemoteControlMode is ANSWER,

@@ -26,6 +26,7 @@ import { fireResize } from "../../resize-observer.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
 import { HEAD_CLOCK_CLASS } from "../../../src/feed/cards/tool-head.js";
 import { inBubbleFold, measureTitle } from "../title-measure.js";
+import { settle } from "../../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -48,15 +49,6 @@ function drawRow(
         : undefined;
   if (subagent === undefined) throw new Error("fixture is not a subagent row");
   return { el: drawFeedSubagent(subagent, rowContext(h.ctx, row)), h };
-}
-
-/**
- * Let the scripted answer land. One async advance drains the whole promise
- * chain the scripted call resolves through; the thirty it once ran did nothing
- * more and cost a CPU-starved gate run past the case timeout.
- */
-async function settle(): Promise<void> {
-  await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("drawFeedSubagent: the head's parts", () => {

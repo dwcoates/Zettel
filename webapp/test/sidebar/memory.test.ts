@@ -37,6 +37,7 @@ import type { SidebarContext } from "../../src/sidebar/context.js";
 import { createDropdowns } from "../../src/sidebar/dropdowns.js";
 import { recordingPopupMirror } from "../host/popup-transport.js";
 import { appContext, fakeTicker } from "./harness.js";
+import { settle } from "../settled.js";
 
 const MIB = 1024 * 1024;
 const GIB = 1024 * MIB;
@@ -53,9 +54,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
-
-/** Let every pending promise settle. */
-const settle = () => new Promise((resolve) => globalThis.setTimeout(resolve, 0));
 
 /** A whole overview, every line set, then EDIT applied to it. */
 function overview(edit: (o: SidebarMemoryOverview) => void = () => undefined): SidebarMemoryOverview {

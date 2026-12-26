@@ -25,6 +25,7 @@ import {
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { harness, type FeedScript } from "./harness.js";
 import { TEN_PX_COLUMNS } from "./tree-fixture.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -32,10 +33,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 /** A row of ARM, optionally stamped selectable by the daemon. */
 function rowOf(arm: MessageInitShape<typeof FeedRowSchema>["row"], selectable = false): FeedRow {

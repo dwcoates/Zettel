@@ -10,6 +10,7 @@ import { drawStopControl, INTERRUPT_OUTCOME_MS, type StopSite } from "../../src/
 import { harness, rowContext, subagentRow, type Harness } from "./harness.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createLogger } from "../../src/log.js";
+import { settle } from "../settled.js";
 
 const log = createLogger("webapp.test.feed.stop-control");
 
@@ -38,11 +39,6 @@ function draw(row = "r1", h: Harness = harness()): { el: HTMLElement; h: Harness
   const el = drawStopControl(rowContext(h.ctx, subagentRow(row)), SITE, target);
   document.body.append(el);
   return { el, h };
-}
-
-/** Let the scripted answer land. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 /** A harness whose Interrupt answers with the error ARM. */

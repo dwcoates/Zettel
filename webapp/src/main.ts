@@ -194,7 +194,7 @@ export async function boot(): Promise<void> {
     // The editor's composer notices, which the footer draws over its activity
     // line (footer/editor-notice.ts).
     const editorNotices = createEditorNotices();
-    connectToHost({
+    const hostLink = connectToHost({
       doc: document,
       win: window,
       presence: pagePresence(),
@@ -208,6 +208,7 @@ export async function boot(): Promise<void> {
       gateAdmitted: (admitted) => setGateDockAdmitted(shell.gateDock, admitted),
       sidebarOffset: pageSidebarOffset(document),
     });
+    if (hostLink !== null) stopAtPageTeardown(() => hostLink.dispose());
 
     // The page's presence — hidden/shown, focused/blurred, resized, and the
     // repaint after each — is recorded from here on (src/page-presence.ts).
@@ -232,7 +233,7 @@ export async function boot(): Promise<void> {
     // paint. See src/copy.ts for why the page carries a fallback at all. So is
     // selecting: a click that ends a drag-select activates nothing, on any
     // surface (src/selection.ts).
-    installTextAffordances(document);
+    stopAtPageTeardown(installTextAffordances(document));
 
     const ticker = createTicker(DEFAULT_TICK_MS, pageQuiet(document));
     const ctx = createAppContext({
@@ -323,7 +324,9 @@ export async function boot(): Promise<void> {
     // THE NEWS DIGEST OVERLAY IS MOUNTED WITH IT, because the lifecycle's
     // daemon stream is what carries the digest's standing.
     const newsDigest = mountNewsDigest(shell.newsDigest, ctx, { feedScroll: shell.feedScroll });
+    stopAtPageTeardown(() => newsDigest.dispose());
     const imageOverlay = mountImageOverlay(shell.imageOverlay, ctx, { feedScroll: shell.feedScroll });
+    stopAtPageTeardown(() => imageOverlay.dispose());
     // A ROW THE DAEMON ASKS THIS PAGE TO REVEAL (a queue entry opening an async
     // merge's bubble here) can arrive before the feed below is mounted; the
     // relay holds it until the feed binds its reveal.
@@ -358,7 +361,7 @@ export async function boot(): Promise<void> {
     topbar.watch(ctx, { openLogin: (control) => login.open(control) });
     // A FEED ROW'S "sign in" (an outcome marker's account cause) opens this
     // same overlay: one login flow, whichever control asked for it.
-    answerLoginRequests((control) => login.open(control));
+    stopAtPageTeardown(answerLoginRequests((control) => login.open(control)));
 
     // A CHAT THREAD'S PAGE MOUNTS THE CHAT where an agent workspace's mounts
     // its feed (the daemon names which, AdoptWebWorkspace). Everything else on
@@ -403,10 +406,12 @@ export async function boot(): Promise<void> {
     // A STANDING GATE DOCKS AT THE BOTTOM EDGE while Emacs hides the input
     // window over it, in the slot Emacs tells (`gateDock`), and only while
     // Emacs admits it there (`gateAdmitted`).
-    installGateDock(shell.feed, shell.gateDock);
+    const gateDock = installGateDock(shell.feed, shell.gateDock);
+    stopAtPageTeardown(() => gateDock.dispose());
     // AN OPEN QUESTION OR PERMISSION IS DRAWN BELOW THE HELD PROMPTS, the
     // scroll zone's last region.
-    installAskTray(shell.feed, shell.askTray);
+    const askTray = installAskTray(shell.feed, shell.askTray);
+    stopAtPageTeardown(() => askTray.dispose());
 
     // PROSE LINKS ROUTE LIKE STRUCTURED ONES. A markdown anchor in a bubble or
     // the held section would otherwise navigate the webview away from the
@@ -418,7 +423,7 @@ export async function boot(): Promise<void> {
     // A SHIFT-CLICK ON A PULL REQUEST LINK switches to the workspace owning
     // it (feed/pull-request-owner.ts), ahead of the prose router by the
     // document's capture phase.
-    installPullRequestOwnerClicks(ctx, shell.feedScroll);
+    stopAtPageTeardown(installPullRequestOwnerClicks(ctx, shell.feedScroll));
     // A SHELL CODE BLOCK'S RUN CONTROL runs its command in the editor's
     // terminal popup (link.ts, installRunControlRouting), hung at the same seam.
     installRunControlRouting(ctx, shell.feedScroll);
@@ -427,11 +432,11 @@ export async function boot(): Promise<void> {
     mountBubbleOverlay(document, shell.feedScroll);
     // AND NO OUTWARD LINK ANYWHERE ON THE PAGE NAVIGATES THE WEBVIEW: what no
     // surface routed opens externally too (link.ts, installNavigationGuard).
-    installNavigationGuard(ctx, document);
+    stopAtPageTeardown(installNavigationGuard(ctx, document));
 
     // A PAGE THE WEBHOST IS NOT SHOWING RUNS NO ANIMATIONS, and resumes each
     // where it would have been when shown (host/unshown-animations.ts).
-    if (pagePresence().embedded) pauseAnimationsWhileUnshown(liveUnshownAnimationsEnv(document, pagePresence()));
+    if (pagePresence().embedded) stopAtPageTeardown(pauseAnimationsWhileUnshown(liveUnshownAnimationsEnv(document, pagePresence())));
 
     // THE SIDEBAR'S HOVER POPUPS ARE DRAWN OVER THE FEED BY THE SHOWN PAGE
     // (host/sidebar-popups.ts), relayed through the daemon

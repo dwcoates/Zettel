@@ -20,6 +20,7 @@ import { clientLogRecorder } from "../rpc/client-log-recorder.js";
 import { quietWebhostRuntime } from "./webhost-runtime.js";
 import { dispatchPageTransition } from "../page-transition.js";
 import { beginPage, pageEnded, pageEnding, tearDownPage } from "../../src/page-teardown.js";
+import { settle } from "../settled.js";
 
 const log = createLogger("webapp.test.host.document");
 
@@ -71,7 +72,7 @@ describe("startWebhostRuntime", () => {
     // Act
     log.info("a document record", { operation: "test.webhost-record", context: {} });
     logger.flush();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
 
     // Assert
     expect(logged.length > 0 && logged.every((r) => r.source.case === "webhost")).toBe(true);

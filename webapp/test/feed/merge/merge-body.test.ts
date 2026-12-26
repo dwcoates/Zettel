@@ -9,6 +9,7 @@ import { tick } from "../../../src/feed/ticking.js";
 import { FakeSubfeed, childRow, id, tabRow } from "./fixtures.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { InterruptResponseSchema } from "../../../../proto/gen/ts/zettel/v1/endpoint_interrupt_pb";
+import { settle } from "../../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -835,11 +836,6 @@ function mountWith(view: FakeSubfeed, h = harness()): { host: HTMLElement; h: Re
   const host = document.createElement("div");
   mergeBubbleBody(host, view, rowContext(h.ctx, mergeRow("m1")));
   return { host, h };
-}
-
-/** Let a scripted RPC answer land. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("an agent stream's stop control", () => {

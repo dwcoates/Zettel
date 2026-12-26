@@ -35,6 +35,7 @@ import { installRenderProbe } from "../../src/render-probe.js";
 import { pageWork } from "../../src/work-ledger.js";
 import { nextTask } from "../next-task.js";
 import { watchNotedWork } from "../noted-work.js";
+import { settle } from "../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const UNKNOWN = [{ no: 999, wireType: 0, data: new Uint8Array([1]) }];
@@ -121,18 +122,6 @@ function open(
     onEnd,
     backoff: BACKOFF,
   });
-}
-
-/**
- * Let the stream's promise chain run WITHOUT advancing the clock.
- *
- * The router transport hands frames on through a zero-delay timer rather than
- * a bare microtask, so draining the microtask queue alone never delivers a
- * push. Advancing by 0 runs those without moving the clock the backoff
- * assertions read, and the loop covers a run that schedules another.
- */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 /** Advance the fake clock and let the resulting continuations run. */

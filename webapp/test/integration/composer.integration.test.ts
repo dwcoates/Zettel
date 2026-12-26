@@ -24,7 +24,7 @@ import { SubmitPromptSuccessSchema } from "../../../proto/gen/ts/zettel/v1/endpo
 import { SubmitPromptCommandPanelSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import { PromptOrigin } from "../../../proto/gen/ts/conversation/v1/prompt_origin_pb";
 
-import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
+import { sharedMount, startHarness, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";
 import {
   COMMAND_PANEL_ARMS,
@@ -44,8 +44,6 @@ import {
 } from "./fixtures";
 
 let harness: Harness;
-
-bootColdOnce();
 
 /**
  * THE FILE'S ONE MOUNTED APP, composer on. A case about what the composer

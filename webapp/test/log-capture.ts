@@ -18,7 +18,7 @@ export interface LogCapture {
 
 /**
  * The log module a capture installs into. It is this file's own by default; a
- * test that imports a FRESH module graph (`vi.resetModules`) hands in the
+ * test that imports a FRESH module graph (`resetAppModules`) hands in the
  * fresh `log` module, which is the one the fresh graph logs through.
  */
 export type LogModule = typeof logModule;

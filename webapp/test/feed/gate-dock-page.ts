@@ -1,17 +1,11 @@
 /**
- * THE GATE DOCK'S FIXTURES: the real page shell, a gate's row, the feed's body
- * and the observer's settle. Shared by the dock's behavior tests
+ * THE GATE DOCK'S FIXTURES: the real page shell, a gate's row and the feed's
+ * body. Shared by the dock's behavior tests
  * (test/feed/gate-dock.test.ts) and its rules over the stylesheet
  * (rules/feed/gate-dock.rules.test.ts).
  */
 import { shellElements } from "../../src/shell.js";
 import { shellHTML } from "../shell-html.js";
-
-/** MutationObserver delivers on a microtask; this lets it run. */
-export async function settle(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-}
 
 /** The real page shell, from index.html. */
 export function page(): { feed: HTMLElement; dock: HTMLElement; footer: HTMLElement } {

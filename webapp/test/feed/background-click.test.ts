@@ -10,6 +10,7 @@ import {
 } from "../../src/feed/background-click.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { harness, type FeedScript } from "./harness.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -18,10 +19,6 @@ afterEach(() => {
   vi.useRealTimers();
   document.getSelection()?.removeAllRanges();
 });
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 /**
  * The page's scroll zone as the shell and the feed lay it out: the scroll box,

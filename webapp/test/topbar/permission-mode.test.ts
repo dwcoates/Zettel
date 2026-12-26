@@ -17,6 +17,7 @@ import {
 } from "../../src/topbar/permission-mode.js";
 import { oneofArms } from "../arms.js";
 import { RecordingSink, appContext, openPanel, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 const picker = (
   current = { mode: "auto", displayName: "auto" },
@@ -110,7 +111,7 @@ describe("the pick", () => {
     openPanel(host)!
       .querySelector("[data-mode-option]")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     return host;
   }
 
@@ -128,7 +129,7 @@ describe("the pick", () => {
     openPanel(host)!
       .querySelector("[data-mode-option]")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ASSERT
     expect(sink.reported.map((k) => k.kind.case)).toContain("frameUndecodable");
   });
@@ -145,7 +146,7 @@ describe("the pick", () => {
     openPanel(host)!
       .querySelector("[data-mode-option]")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ASSERT
     expect(host.querySelector(".refusal")).toBeNull();
   });
@@ -165,7 +166,7 @@ describe("the pick", () => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     // ACT
     openPanel(host)!.querySelector<HTMLElement>("[data-mode-option]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ASSERT
     expect(openPanel(host)!.querySelector("[data-mode-option]")?.getAttribute("aria-disabled")).toBeNull();
   });
@@ -193,10 +194,10 @@ describe("the pick", () => {
         .dispatchEvent(new MouseEvent("click", { bubbles: true }));
     };
     clickOption();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ACT: the reveal stays open on a refusal, so the second pick is one click.
     clickOption();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ASSERT
     expect(host.querySelector(".refusal")).toBeNull();
   });
@@ -218,7 +219,7 @@ describe("the pick", () => {
     openPanel(host)!
       .querySelector("[data-mode-option]")!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // ASSERT
     expect(sent).toBe("acceptEdits");
   });

@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { realNow, realSetImmediate } from "./real-clock";
+import { settle } from "./settled.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -27,7 +28,7 @@ describe("realNow", () => {
     const before = realNow();
 
     // Act: one real turn of the event loop.
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await settle();
 
     // Assert
     expect(realNow()).toBeGreaterThanOrEqual(before);

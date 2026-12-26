@@ -5,6 +5,7 @@ import { createPresence } from "../../src/presence.js";
 import { installUnshownTrim } from "../../src/feed/unshown-trim.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { recordingFailures } from "../failure-sink.js";
+import { settle } from "../settled.js";
 
 /** A hosted page's real presence, shown as SHOWN says, and a trim that counts its runs. */
 function world(shown: boolean, trim: () => Promise<void> = () => Promise.resolve()) {
@@ -108,8 +109,7 @@ describe("installUnshownTrim", () => {
 
     // Act
     w.set(false);
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
 
     // Assert
     expect(w.failures.cases).toEqual(["frameUndecodable"]);

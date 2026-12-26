@@ -56,6 +56,7 @@ import { NO_MARKERS, rosterRowMark } from "../../src/sidebar/tones.js";
 import { formatAge } from "../../src/duration.js";
 import { cascadedValue, inRail } from "../stylesheet.js";
 import { appContext, fakeTicker, roster, row, sidebarContext } from "./harness.js";
+import { settle } from "../settled.js";
 
 const MERGE = { id: "w-merge", dir: "/repos/one/w-merge" };
 
@@ -130,9 +131,6 @@ function queued(id: string, queue: RosterRowQueue): ReturnType<typeof row> {
   r.queue = queue;
   return r;
 }
-
-/** Let the calls a click fired settle. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("drawRosterRowQueue", () => {
   it.each([

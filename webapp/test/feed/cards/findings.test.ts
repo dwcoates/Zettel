@@ -31,6 +31,7 @@ import {
   NOTHING_FOUND_TEXT,
 } from "../../../src/feed/cards/findings.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
+import { settle } from "../../settled.js";
 
 const SINK: FailureSink = { report: () => {}, retract: () => {} };
 const HEADING = "Findings · 3 · high";
@@ -102,11 +103,6 @@ function finding(
 /** A findings bubble over ROWS. */
 function findings(rows: readonly FeedFindingsRow[]): FeedFindings {
   return create(FeedFindingsSchema, { heading: { text: HEADING }, rows: [...rows] });
-}
-
-/** Let the scripted answer settle; the router hands it back on a timer. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

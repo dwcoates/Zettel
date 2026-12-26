@@ -39,6 +39,7 @@ import { HOVER_REVEAL_DELAY_MS } from "../../src/topbar/reveal.js";
 import { LINK_BADGE_CLASS, LINK_MARK_CLASS } from "../../src/topbar/link-badge.js";
 import { cascadedValue, cascadedValueIn, installStylesheet } from "../stylesheet.js";
 import { appContext, openPanel, pointer, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 const loggedIn = (email: string) =>
   create(TopbarAccountSchema, { state: { case: "loggedIn", value: { email } } });
@@ -340,8 +341,8 @@ function recordingContext(): { ctx: AppContext; opened: OpenExternalRequest[]; f
       return create(OpenExternalResponseSchema, { result: { case: "success", value: {} } });
     },
   });
-  // The router transport answers on a timer, so a test awaits the request
-  // as the event it is rather than polling the recording.
+  // A test awaits the request as the event it is rather than polling the
+  // recording.
   return { ctx, opened: opens.calls, first: opens.reached(1) };
 }
 
@@ -967,7 +968,7 @@ describe("the summary's child menu", () => {
   it("selects the child a row names and closes the menu", async () => {
     const { host, asked } = openMenu();
     openPanel(host)?.querySelector<HTMLElement>('[data-child="ws-finished"]')?.click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     expect([asked, openPanel(host)]).toEqual([["ws-finished"], null]);
   });
 

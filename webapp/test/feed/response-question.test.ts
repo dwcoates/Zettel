@@ -30,6 +30,7 @@ import type { RowContext } from "../../src/feed/cards/context.js";
 import { scriptedAppContext } from "../rpc/app-context.js";
 import { recordingFailures } from "../failure-sink.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
+import { settle } from "../settled.js";
 
 let teardown: (() => void) | undefined;
 
@@ -63,11 +64,6 @@ function controlOf(host: HTMLElement, row: string): HTMLElement {
   const control = host.querySelector<HTMLElement>(`[${QUESTION_ROW_ATTRIBUTE}="${row}"]`);
   if (control === null) throw new Error(`no question control for ${row}`);
   return control;
-}
-
-/** Let the RPCs the clicks sent answer. */
-async function answered(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** A page whose daemon answers every toggle with ANSWER (success by default), recording each request. */
@@ -196,7 +192,7 @@ describe("installResponseQuestion", () => {
     page.install(host);
     // Act
     controlOf(host, "r2").click();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls.map((call) => [call.workspace?.id, call.row?.value])).toEqual([["ws-1", "r2"]]);
   });
@@ -208,7 +204,7 @@ describe("installResponseQuestion", () => {
     page.install(host);
     // Act
     controlOf(host, "r1").click();
-    await answered();
+    await settle();
     // Assert
     expect(controlOf(host, "r1").hasAttribute(ASKING_ATTRIBUTE)).toBe(false);
   });
@@ -223,7 +219,7 @@ describe("installResponseQuestion", () => {
     const records = captureLogRecords();
     // Act
     controlOf(host, "r1").click();
-    await answered();
+    await settle();
     // Assert
     expect(page.reported).toHaveLength(1);
     const record = await forwardedRecord(records, "feed.response-question.refused");
@@ -239,7 +235,7 @@ describe("installResponseQuestion", () => {
     page.install(host);
     // Act
     controlOf(host, "r1").click();
-    await answered();
+    await settle();
     // Assert
     expect(page.reported).toHaveLength(1);
   });
@@ -251,7 +247,7 @@ describe("installResponseQuestion", () => {
     page.install(host);
     // Act
     host.click();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls).toEqual([]);
   });
@@ -265,7 +261,7 @@ describe("installResponseQuestion", () => {
     teardown = undefined;
     // Act
     controlOf(host, "r1").click();
-    await answered();
+    await settle();
     // Assert
     expect(page.calls).toEqual([]);
   });

@@ -1,9 +1,10 @@
 /**
  * log-capture — the one way a test reads back forwarded log records.
  */
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createLogger } from "../src/log.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords, recordFor } from "./log-capture.js";
+import { resetAppModules } from "./fresh-modules.js";
 
 const log = createLogger("webapp.test.log-capture");
 
@@ -32,7 +33,7 @@ describe("captureLogRecords", () => {
 
   it("installs into a fresh log module it is handed, which a fresh module graph logs through", async () => {
     // Arrange
-    vi.resetModules();
+    resetAppModules();
     const fresh = await import("../src/log.js");
     const capture = captureLogRecords("info", fresh);
 

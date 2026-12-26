@@ -2,12 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { installCardDock, type CardDock, type CardDockSpec } from "../../src/feed/card-dock.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
-
-/** MutationObserver delivers on a microtask; this lets it run. */
-async function settle(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-}
+import { settle } from "../settled.js";
 
 const CARD_CLASS = "docked-card";
 const ROW_CLASS = "docked-row";

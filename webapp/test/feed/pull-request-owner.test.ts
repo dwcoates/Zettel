@@ -19,6 +19,7 @@ import {
 import { scriptedAppContext } from "../rpc/app-context.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { RecordingSink, WORKSPACE } from "./harness.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -67,7 +68,7 @@ async function shiftClick(found: FindPullRequestOwnerResponse | Error) {
   const call = jumpToPullRequestOwner(ctx, anchor, URL);
   let outcome: PullRequestOwnerClick | Error;
   call.then((o) => (outcome = o), (e: Error) => (outcome = e));
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
+  await settle();
   return { calls, anchor, outcome: outcome! };
 }
 
@@ -137,7 +138,7 @@ describe("jumpToPullRequestOwner", () => {
       { workspace: WORKSPACE, failures: new RecordingSink() },
     );
     const call = jumpToPullRequestOwner(ctx, anchor, URL);
-    for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
+    await settle();
     await call;
     expect(anchor.querySelectorAll(".pull-request-owner-refusal")).toHaveLength(1);
   });
@@ -188,7 +189,7 @@ describe("installPullRequestOwnerClicks", () => {
   async function click(root: HTMLElement, init: MouseEventInit): Promise<MouseEvent> {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init });
     root.querySelector("a")!.dispatchEvent(event);
-    for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
+    await settle();
     return event;
   }
 
@@ -228,7 +229,7 @@ describe("installPullRequestOwnerClicks", () => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, shiftKey: true });
     outside.addEventListener("click", (e) => e.preventDefault());
     outside.dispatchEvent(event);
-    for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
+    await settle();
     expect(s.calls).toEqual([]);
     outside.remove();
     s.teardown();

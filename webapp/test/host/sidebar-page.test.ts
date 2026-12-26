@@ -3,7 +3,7 @@
 // as `window.zettelSidebar`. See src/host/sidebar-page.ts.
 import { pageQuiet } from "../../src/quiet.js";
 import { create } from "@bufbuild/protobuf";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 
 import { ReportedLatencyKind } from "../../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
@@ -364,13 +364,13 @@ describe("setQuiet", () => {
   ])("sets the page's quiet state to %s", (value, want) => {
     // Arrange
     const page = start();
+    onTestFinished(() => void pageQuiet(document).set(false));
 
     // Act
     const answer = page.setQuiet(value);
 
     // Assert
     expect([outcome(answer), pageQuiet(document).quiet()]).toEqual([want, value]);
-    pageQuiet(document).set(false);
   });
 
   it("refuses a quiet state that is not a boolean", () => {

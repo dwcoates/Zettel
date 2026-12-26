@@ -20,7 +20,7 @@
  * WHY EVERY TEST RE-IMPORTS THE MODULE. `main.ts` boots itself at import time
  * -- that top-level `void boot()` IS the production entry point, and running
  * it is the point of this file -- so each test arranges its page and its
- * mocks, then imports a fresh copy through `vi.resetModules()`. Nothing in
+ * mocks, then imports a fresh copy through `resetAppModules()`. Nothing in
  * `src/` is changed to make that possible.
  *
  * The unit run is un-isolated: this file installs no fake clock, unstubs every
@@ -41,6 +41,9 @@ import type { PageClient } from "../src/rpc/transport.js";
 import { captureLogRecords, forwardedRecords } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
 import type { PageStart } from "../src/page-start.js";
+import { resetAppModules } from "./fresh-modules.js";
+import { trackPageListeners } from "./listener-track.js";
+import { settle } from "./settled.js";
 
 /** One `ClientLog` call the installed logger forwarded. */
 type ClientLogCall = { record: { message: string; context?: Record<string, unknown> } };
@@ -186,7 +189,7 @@ function bootMain(): Promise<void> {
 }
 
 async function runBoot(rec: BootRecord): Promise<void> {
-  vi.resetModules();
+  resetAppModules();
   // The SAME log module instance main.ts is about to configure: the static
   // import in this file belongs to the pre-reset registry and would never see
   // the logger the boot installs.
@@ -377,8 +380,7 @@ async function runBoot(rec: BootRecord): Promise<void> {
   // The boot's one asynchronous boundary is `await adoptAtBoot`. A macrotask
   // turn runs after every microtask the resumed boot queues, so the page is
   // finished booting -- or finished failing -- when this returns.
-  await new Promise<void>((r) => setTimeout(r, 0));
-  await new Promise<void>((r) => setTimeout(r, 0));
+  await settle();
 }
 
 /** Arrange a fresh page: a fresh record, the shipped shell, a workspace address. */
@@ -421,7 +423,7 @@ async function teardownPage(): Promise<void> {
     (await import("../src/page-teardown.js")).tearDownPage();
     consoleError.mockRestore();
     vi.unstubAllGlobals();
-    vi.resetModules();
+    resetAppModules();
     document.body.replaceChildren();
     addressPage("");
   }
@@ -614,6 +616,27 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
       armed.mockRestore();
       cleared.mockRestore();
     }
+  });
+
+  test.each([
+    { where: "a browser", arrange: (): void => undefined },
+    { where: "the webhost", arrange: (): void => void embedInWebhost() },
+  ])("leaves no listener on the window or the document once a page in $where is torn down", async ({ arrange }) => {
+    // Arrange: the files of a process share both, so one left on either fires into the files after this one.
+    arrange();
+    const listeners = trackPageListeners();
+    let left: string[];
+    try {
+      await bootMain();
+
+      // Act
+      (await import("../src/page-teardown.js")).tearDownPage();
+    } finally {
+      left = listeners.stop();
+    }
+
+    // Assert
+    expect(left).toEqual([]);
   });
 
   test("takes its timers down when the page unloads for good", async () => {
@@ -991,7 +1014,7 @@ describe("the ClientLog sink and the client's link verdict", { timeout: BOOT_TIM
     // ACT
     await bootMain();
 
-    // ASSERT: read out of the BOOT'S OWN module graph, which `vi.resetModules`
+    // ASSERT: read out of the BOOT'S OWN module graph, which `resetAppModules`
     // made a fresh one -- the statically imported copy is another page.
     const link = await import("../src/rpc/link.js");
     expect(link.standingClientFailure()).toEqual({

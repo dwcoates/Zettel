@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,14 +79,32 @@ function recordingOnwarn(warnings: string[]): Rollup.WarningHandlerWithDefault {
   };
 }
 
-/** Runs the real build over vite.config.ts into outDir, recording every warning. */
-async function recordBuild(outDir: string, overrides: InlineConfig["build"] = {}): Promise<RecordedBuild> {
+/**
+ * Writes a page of two modules that import each other into dir: the smallest
+ * app a build can warn about. The cases that prove a warning is SEEN build
+ * this one, since what they need is the warning and not the webapp, whose
+ * whole build costs about a CPU-second (2026-12-24).
+ */
+function writeTinyApp(dir: string): string {
+  const files = {
+    "index.html": '<!doctype html><script type="module" src="/entry.js"></script>',
+    "entry.js": 'import { left } from "./left.js";\nconsole.log(left());',
+    "left.js": 'import { right } from "./right.js";\nexport const LEFT = "left";\nexport const left = () => right();',
+    // Longer than the 1 kB limit the size case sets.
+    "right.js": `import { LEFT } from "./left.js";\nexport const right = () => LEFT + ${JSON.stringify("right ".repeat(400))};`,
+  };
+  for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+  return dir;
+}
+
+/** Runs the real build over vite.config.ts into outDir, of the webapp or of the app in root, recording every warning. */
+async function recordBuild(outDir: string, overrides: InlineConfig["build"] = {}, root: string = webappDir): Promise<RecordedBuild> {
   const warnings: string[] = [];
   const { rollupOptions, ...rest } = overrides;
   const result = await build({
     ...buildConfig,
     configFile: false,
-    root: webappDir,
+    root,
     customLogger: recordingLogger(warnings),
     build: {
       ...buildConfig.build,
@@ -178,11 +196,20 @@ describe("vite.config.ts build", () => {
   const outDirs: string[] = [];
   let clean: RecordedBuild;
 
+  /**
+   * A directory of the tests' own, by its real path: macOS's /tmp is a link,
+   * and vite resolves a page to where it really is, so a root spelled through
+   * the link would hold none of its own pages.
+   */
   function tempOutDir(): string {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "webapp-build-test-"));
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "webapp-build-test-")));
     outDirs.push(dir);
     return dir;
   }
+
+  /** Builds the tiny app under OVERRIDES, recording every warning. */
+  const recordTinyBuild = (overrides: InlineConfig["build"]): Promise<RecordedBuild> =>
+    recordBuild(tempOutDir(), overrides, writeTinyApp(tempOutDir()));
 
   beforeAll(async () => {
     clean = await recordBuild(tempOutDir());
@@ -369,21 +396,14 @@ describe("vite.config.ts build", () => {
 
   // THE ERROR PATH OF ROLLUP'S OWN WARNINGS: a chunk cycle is reported by
   // Rollup, not Vite, and the zero-warning check above has to see it.
-  // Splitting the app's feed and sidebar from the rest forces one: each
-  // imports the other's modules.
+  // Giving each of two modules that import each other its own chunk forces one.
   describe("when the chunks import each other in a cycle", () => {
     let cyclicBuild: RecordedBuild;
 
     beforeAll(async () => {
-      cyclicBuild = await recordBuild(tempOutDir(), {
+      cyclicBuild = await recordTinyBuild({
         rollupOptions: {
-          output: {
-            manualChunks(id) {
-              if (id.includes("/src/feed/")) return "feed";
-              if (id.includes("/src/sidebar/")) return "side";
-              return id.includes("/src/") ? "core" : undefined;
-            },
-          },
+          output: { manualChunks: (id) => ["left", "right"].find((name) => id.endsWith(`/${name}.js`)) },
         },
       });
     }, BUILD_TIMEOUT_MS);
@@ -413,7 +433,7 @@ describe("vite.config.ts build", () => {
     let oversizedBuild: RecordedBuild;
 
     beforeAll(async () => {
-      oversizedBuild = await recordBuild(tempOutDir(), { chunkSizeWarningLimit: TINY_LIMIT_KB });
+      oversizedBuild = await recordTinyBuild({ chunkSizeWarningLimit: TINY_LIMIT_KB });
     }, BUILD_TIMEOUT_MS);
 
     it("records vite's chunk size warning", () => {

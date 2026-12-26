@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import { installLinkHoverPopup } from "../src/link-hover.js";
 import { overlayDismissal } from "../src/overlay/dismiss.js";
 
@@ -12,7 +12,9 @@ function mount(href: string): { root: HTMLElement; anchor: HTMLAnchorElement; of
   anchor.appendChild(inner);
   root.appendChild(anchor);
   document.body.appendChild(root);
-  return { root, anchor, off: installLinkHoverPopup(root) };
+  const off = installLinkHoverPopup(root);
+  onTestFinished(off);
+  return { root, anchor, off };
 }
 
 const popup = (): HTMLElement | null => document.querySelector(".link-hover-popup");

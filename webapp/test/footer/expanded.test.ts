@@ -47,6 +47,7 @@ import { createStopControls } from "../../src/footer/stop.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { cascadedValue, inDocument, installStylesheet } from "../stylesheet.js";
 import type { ClientLogRecord } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { settle } from "../settled.js";
 
 const NOW = FOOTER_TEST_NOW;
 
@@ -381,11 +382,6 @@ describe("firstLiveChipPanel: the first chip panel with entries", () => {
     expect(firstLiveChipPanel(expanded({ shells: [SHELL_ROW] }), stopsHoldingAnswer(h))).toBe("agents");
   });
 });
-
-/** Every promise the click chain queued. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 describe("drawFooterExpanded: the selection picks the panel", () => {
   it("draws NOTHING when no strip element is selected", () => {

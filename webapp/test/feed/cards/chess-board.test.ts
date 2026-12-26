@@ -27,6 +27,7 @@ import {
 } from "../../../src/feed/cards/chess-board.js";
 import { testAppContext } from "../../rpc/app-context.js";
 import { captureLogRecords, forwardedRecord } from "../../log-capture.js";
+import { settle } from "../../settled.js";
 
 // THE WIDGET BUNDLE IS FAKED: a mount records its options and its handle's
 // calls, and the module either loads or fails as the test says. The loader
@@ -117,11 +118,6 @@ function ready(bytes = new Uint8Array([0x0a, 0x00]), stamp = "abc"): FeedChessBo
   });
 }
 
-/** Let loaded modules mount and settled answers land. */
-async function drain(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 function success(bytes: number[]): () => Promise<InspectChessBoardSquareResponse> {
   return async () =>
     create(InspectChessBoardSquareResponseSchema, {
@@ -206,7 +202,7 @@ describe("drawFeedChessBoard: mounting the widget", () => {
   it("mounts the widget from the served bytes", async () => {
     // Act.
     drawFeedChessBoard(ready(new Uint8Array([1, 2, 3])), rowContext());
-    await drain();
+    await settle();
 
     // Assert.
     expect([...mounts[0].options.widgetBytes]).toEqual([1, 2, 3]);
@@ -223,11 +219,11 @@ describe("drawFeedChessBoard: mounting the widget", () => {
   it("keeps its previous element when the same board is drawn again", async () => {
     // Arrange.
     const first = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     const second = drawFeedChessBoard(ready(), rowContext(first));
-    await drain();
+    await settle();
 
     // Assert.
     expect([second === first, mounts.length]).toEqual([true, 1]);
@@ -247,7 +243,7 @@ describe("drawFeedChessBoard: mounting the widget", () => {
   it("unmounts the widget when its element is discarded", async () => {
     // Arrange.
     const el = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     stopTicking(el);
@@ -267,7 +263,7 @@ describe("drawFeedChessBoard: mounting the widget", () => {
     // Act.
     stopTicking(el);
     release();
-    await drain();
+    await settle();
 
     // Assert.
     expect(mounts).toHaveLength(0);
@@ -280,7 +276,7 @@ describe("drawFeedChessBoard: mounting the widget", () => {
 
     // Act.
     const el = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Assert.
     expect(el.querySelector(".chess-board-status")?.textContent).toBe(WIDGET_LOAD_FAILED_TEXT);
@@ -302,11 +298,11 @@ describe("drawFeedChessBoard: square clicks", () => {
     // Arrange.
     answers.push(success([8, 28]));
     drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(28);
-    await drain();
+    await settle();
 
     // Assert.
     expect([asked[0].board?.value, asked[0].gamePoint, asked[0].square]).toEqual(["v1.token", 7n, 28]);
@@ -316,11 +312,11 @@ describe("drawFeedChessBoard: square clicks", () => {
     // Arrange.
     answers.push(success([8, 28]));
     drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(28);
-    await drain();
+    await settle();
 
     // Assert.
     expect(mounts[0].shown.map((bytes) => [...bytes])).toEqual([[8, 28]]);
@@ -330,12 +326,12 @@ describe("drawFeedChessBoard: square clicks", () => {
     // Arrange.
     answers.push(success([1]));
     drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
     mounts[0].options.onPositionChange(42);
 
     // Act.
     mounts[0].options.onSquareSelect(3);
-    await drain();
+    await settle();
 
     // Assert.
     expect(asked[0].gamePoint).toBe(42n);
@@ -346,14 +342,14 @@ describe("drawFeedChessBoard: square clicks", () => {
     const slow = deferred([1]);
     answers.push(slow.answer, success([2]));
     drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(1);
     mounts[0].options.onSquareSelect(2);
-    await drain();
+    await settle();
     slow.release();
-    await drain();
+    await settle();
 
     // Assert.
     expect(mounts[0].shown.map((bytes) => [...bytes])).toEqual([[2]]);
@@ -364,13 +360,13 @@ describe("drawFeedChessBoard: square clicks", () => {
     const slow = deferred([1]);
     answers.push(slow.answer);
     drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(1);
     mounts[0].options.onPositionChange(9);
     slow.release();
-    await drain();
+    await settle();
 
     // Assert.
     expect(mounts[0].shown).toHaveLength(0);
@@ -387,11 +383,11 @@ describe("drawFeedChessBoard: square clicks", () => {
       }),
     );
     const el = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(1);
-    await drain();
+    await settle();
 
     // Assert.
     expect(el.querySelector(".chess-board-status")?.textContent).toBe(text);
@@ -404,11 +400,11 @@ describe("drawFeedChessBoard: square clicks", () => {
       throw new ConnectError("down", Code.Unavailable);
     });
     const el = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(1);
-    await drain();
+    await settle();
 
     // Assert.
     expect(el.querySelector(".chess-board-status")?.textContent).toBe(SQUARE_REFUSALS.transport);
@@ -426,13 +422,13 @@ describe("drawFeedChessBoard: square clicks", () => {
       success([5]),
     );
     const el = drawFeedChessBoard(ready(), rowContext());
-    await drain();
+    await settle();
     mounts[0].options.onSquareSelect(1);
-    await drain();
+    await settle();
 
     // Act.
     mounts[0].options.onSquareSelect(2);
-    await drain();
+    await settle();
 
     // Assert.
     expect((el.querySelector(".chess-board-status") as HTMLElement).hidden).toBe(true);

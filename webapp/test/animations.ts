@@ -17,6 +17,52 @@
 const SUBSTITUTED = Symbol.for("zettel.test.pseudo-aware-computed-style");
 
 /**
+ * ELEMENT's computed style, computed by COMPUTE at its first read of anything
+ * but an animation property on a page with no stylesheet.
+ *
+ * WHY. jsdom computes a WHOLE style at every `getComputedStyle` call, matching
+ * its own default sheet against the element, and the rail's wall clock
+ * (`src/sidebar/wall-phase.ts`) asks every element of the rail for its
+ * animations on every draw: 2.3 of the 7.8 CPU-seconds of a profiled
+ * integration run (2026-12-23). With no stylesheet on the page an animation
+ * property the element's own `style` does not declare needs no matching:
+ * jsdom's default sheet animates nothing and no animation property inherits,
+ * so it is the property's INITIAL value (`auto`, `0s`, never the empty string
+ * the element's `style` reads). One it does declare is jsdom's to compute.
+ */
+function computedOnRead(
+  element: Element,
+  compute: (element: Element) => CSSStyleDeclaration,
+  initial: (name: string, document: Document) => unknown,
+): CSSStyleDeclaration {
+  let computed: CSSStyleDeclaration | undefined;
+  return new Proxy({} as CSSStyleDeclaration, {
+    get(_, name) {
+      if (typeof name === "string" && name.startsWith("animation") && element.ownerDocument.styleSheets.length === 0 && "style" in element) {
+        if (Reflect.get(element.style as CSSStyleDeclaration, name) === "") return initial(name, element.ownerDocument);
+      }
+      computed ??= compute(element);
+      const value: unknown = Reflect.get(computed, name);
+      return typeof value === "function" ? (value.bind(computed) as unknown) : value;
+    },
+  });
+}
+
+/**
+ * Each animation property's initial value as COMPUTE answers it for an element
+ * declaring nothing, computed at the property's first read and kept. The element
+ * is made in the DOCUMENT asked about, which has no stylesheet, so no page's
+ * rules can be kept as an initial.
+ */
+function initialValues(compute: (element: Element) => CSSStyleDeclaration): (name: string, document: Document) => unknown {
+  const kept = new Map<string, unknown>();
+  return (name, document) => {
+    if (!kept.has(name)) kept.set(name, Reflect.get(compute(document.createElement("div")), name));
+    return kept.get(name);
+  };
+}
+
+/**
  * Install the substitution on the window, replacing whatever `getComputedStyle`
  * stands there now. Called before every file, as the other substitutions are;
  * a node-environment file has no window to install on.
@@ -36,8 +82,10 @@ export function installPseudoElementStyle(): void {
     const native: unknown = Reflect.get(window, "getComputedStyle");
     if (typeof native !== "function") throw new Error("jsdom: the window has no getComputedStyle to substitute");
     const elementOnly = (native as typeof window.getComputedStyle).bind(window);
+    const initial = initialValues(elementOnly);
+    const declaringNothing = document.createElement("div").style;
     substituted = (element: Element, pseudo?: string | null): CSSStyleDeclaration =>
-      pseudo === undefined || pseudo === null || pseudo === "" ? elementOnly(element) : document.createElement("div").style;
+      pseudo === undefined || pseudo === null || pseudo === "" ? computedOnRead(element, elementOnly, initial) : declaringNothing;
     Reflect.set(window, SUBSTITUTED, substituted);
   }
   window.getComputedStyle = substituted as typeof window.getComputedStyle;

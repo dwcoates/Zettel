@@ -20,6 +20,7 @@ import {
   type ClientLogSink,
   type WebappLogRecord,
 } from "../src/log.js";
+import { settle } from "./settled.js";
 
 const LEVELS: readonly ClientLogLevel[] = ["debug", "info", "warn", "error"];
 
@@ -82,7 +83,7 @@ function webappRecord(
  */
 async function flushAndSettle(h: Harness): Promise<void> {
   h.logger.flush();
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
+  await settle();
 }
 
 beforeEach(() => {
@@ -776,7 +777,7 @@ describe("a departed workspace stops the forwarder", () => {
     log.info("queued behind it", { operation: "test.op" });
     log.info("and another", { operation: "test.op" });
     // ACT
-    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    await settle();
     // ASSERT
     expect(debug).toHaveBeenCalledWith(expect.stringContaining("dropped 2 queued record(s)"));
   });

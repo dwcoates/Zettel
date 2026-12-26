@@ -45,6 +45,7 @@ import { createZettelClient } from "../src/rpc/client.js";
 import { MalformedView } from "../src/rpc/malformed.js";
 import { type AppContext } from "../src/rpc/context.js";
 import { testAppContext } from "./rpc/app-context.js";
+import { settle } from "./settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/home/u/w" });
 const SINK: FailureSink = { report: () => {}, retract: () => {} };
@@ -131,17 +132,6 @@ function click(el: HTMLElement): MouseEvent {
   const event = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
   el.dispatchEvent(event);
   return event;
-}
-
-/**
- * Let the click's rpc settle.
- *
- * The router transport hands the answer back through a zero-delay timer, so a
- * microtask drain alone never reaches the refusal the handler draws.
- * Advancing by 0 runs those without moving the clock.
- */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

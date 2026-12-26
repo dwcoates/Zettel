@@ -8,7 +8,7 @@
  * component and the wire — the transport, the codec, the streams and the
  * refusals are all the app's own.
  *
- * The one substitution is Node's `fetch`: jsdom's window has none, and the
+ * The one substitution is undici's `fetch`: jsdom's window has none, and the
  * transport needs one to reach the fake daemon. That is a capability the
  * environment is missing, not a seam in the app. It is handed an undici agent
  * pinned to that daemon's unix socket, because a loopback port per daemon
@@ -38,8 +38,7 @@ const TYPE_OUT_FRAME_CAP = 625;
 const CONVERSATION_DRAWN_FRAMES = 2;
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { transferableAbortController } from "node:util";
-import { Agent } from "undici";
+import { Agent, fetch as undiciFetch } from "undici";
 import { afterAll, afterEach, beforeAll, vi } from "vitest";
 import { frameQueue } from "../frame-queue.js";
 import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
@@ -100,6 +99,12 @@ export const HARNESS_EPOCH_MS = 10_000;
 const SETTLE_ROUND_CAP = 60;
 /** How many consecutive quiet rounds mean the DOM has actually settled. */
 const SETTLE_STABLE_ROUNDS = 4;
+/**
+ * How many rounds of a settle take any touch of the page as movement before
+ * the markup itself is compared: past the 24 the slowest healthy convergence
+ * took, so a page that settles at all almost never pays for a comparison.
+ */
+const SETTLE_TOUCH_ROUNDS = 30;
 /** How much markup the non-convergence diagnostic quotes. */
 const SETTLE_DIAGNOSTIC_LIMIT = 2000;
 
@@ -117,45 +122,31 @@ interface Handle {
 }
 
 /**
- * NODE'S FETCH, TAUGHT TO ACCEPT JSDOM'S AbortSignal.
+ * UNDICI'S OWN FETCH, never the one node bundles, routed to one daemon and
+ * counted while a request waits for its answer.
  *
- * jsdom installs its own `AbortController`/`AbortSignal` over Node's, and
- * undici refuses a signal that is not an instance of its own class
- * ("RequestInit: Expected signal (\"AbortSignal {}\") to be an instance of
- * AbortSignal"). Every stream the app opens carries one, so without this every
- * `Watch*` request threw before it left the page, `watchStream` read that as a
- * transport failure, and the whole app sat behind a `daemon_unreachable` card
- * with no view ever drawn.
- *
- * The bridge is a capability the environment is missing, exactly like `fetch`
- * itself — not a seam in the app. `node:util`'s transferable controller is a
- * genuine Node one, so the app's abort still aborts the real request, and a
- * cancelled watch still closes the socket the fake daemon is holding.
+ * Node 24.2 bundles undici 7.10, whose `fetch` lets its request object be
+ * collected once the response head has landed, while the caller's abort reaches
+ * the connection only through a weak reference that object holds up. A garbage
+ * collection during a standing stream therefore lost the page's abort: the
+ * page cancelled its stream and the daemon went on holding it (2026-12-23:
+ * page-mux's moved page stalled in 3 of 8 runs, and a page made quiet after a
+ * forced collection stayed attached 6 times in 6, against none without one). The package's fetch keeps the request alive for as
+ * long as its response (undici #4627), and it is the `Agent`'s own version.
  */
-function fetchAcceptingJsdomSignals(
+function fetchFromDaemon(
   underlying: typeof globalThis.fetch,
   inFlight: InFlight,
   dispatcher: Agent | undefined,
 ): typeof globalThis.fetch {
   return (input, init) => {
-    const signal = init?.signal;
-    const bridged = ((): RequestInit | undefined => {
-      // THE DISPATCHER IS WHAT MAKES THE URL REACH ANYTHING. The fake
-      // daemon's `baseUrl` is an identity, not an address (`*.invalid`); this
-      // agent is pinned to that daemon's unix socket, so every request the app
-      // forms against that origin lands on that listener and no ephemeral port
-      // is ever consumed.
-      // A REAL DAEMON NEEDS NO DISPATCHER. The e2e layer's base url is a
-      // reachable loopback origin (the daemon writes it to daemon.addr), so
-      // the init is left alone and Node's fetch resolves it itself.
-      const routed = (dispatcher === undefined ? { ...init } : { ...init, dispatcher }) as RequestInit;
-      if (signal === undefined || signal === null) return routed;
-      const bridge = transferableAbortController();
-      const abort = (): void => bridge.abort(signal.reason);
-      if (signal.aborted) abort();
-      else signal.addEventListener("abort", abort, { once: true });
-      return { ...routed, signal: bridge.signal };
-    })();
+    // THE DISPATCHER IS WHAT MAKES THE URL REACH ANYTHING. The fake daemon's
+    // `baseUrl` is an identity, not an address (`*.invalid`); this agent is
+    // pinned to that daemon's unix socket, so every request the app forms
+    // against that origin lands on that listener and no ephemeral port is ever
+    // consumed. A REAL DAEMON NEEDS NONE: the e2e layer's base url is a
+    // reachable loopback origin (the daemon writes it to daemon.addr).
+    const routed = (dispatcher === undefined ? init : { ...init, dispatcher }) as RequestInit | undefined;
     // COUNTED SO `settle()` CANNOT RETURN MID-ROUND-TRIP. A request is in
     // flight until its RESPONSE HEAD lands, which for a standing stream is the
     // accept (the server flushes headers there) rather than the stream's end —
@@ -174,7 +165,7 @@ function fetchAcceptingJsdomSignals(
       inFlight.heads.delete(head);
       landed();
     };
-    return underlying(input, bridged).then(
+    return underlying(input, routed).then(
       (response) => {
         settled();
         return response;
@@ -382,6 +373,11 @@ export interface HarnessOptions {
    * serves, so the page is judged current.
    */
   webappBuild?: string;
+  /**
+   * Stand between the page and its fetch, for a case about a request that is
+   * slow to answer: given the fetch the page would use, answers the one it does.
+   */
+  aroundFetch?: (underlying: typeof globalThis.fetch) => typeof globalThis.fetch;
 }
 
 /** Where the app's transport points, and how a request gets routed there. */
@@ -457,8 +453,12 @@ export async function startHarness(options: HarnessOptions = {}): Promise<Harnes
       await harness.secondFake?.stop();
     },
   };
+  mounted.latest = harness;
   return harness;
 }
+
+/** The page `startHarness` mounted last, for the act that fails after booting it. */
+const mounted: { latest?: Harness } = {};
 
 /**
  * THE BOUND ON ONE FILE'S COLD BOOT, which `bootColdOnce` pays in a
@@ -490,8 +490,9 @@ const COLD_BOOT_TIMEOUT_MS = 1_800;
  * boots and stops one throwaway app (composer on, so the composer's mounts
  * are compiled too) in a `beforeAll` with its OWN bound, and no test body
  * carries the cold start. The test bound then means what it says: one
- * warm test. harness.self.test.ts checks that every file that calls
- * `startHarness` calls this.
+ * warm test. A file whose top level mounts a `sharedMount` has paid it there
+ * and does not call this; rules/integration/harness.self.rules.test.ts checks
+ * that every file that boots the app pays it exactly once.
  */
 export function bootColdOnce(): void {
   beforeAll(async () => {
@@ -581,6 +582,52 @@ export function sharedMount(options: SharedMountOptions = {}): SharedMount {
   return Object.assign(mount, { owns: (h: Harness) => h === shared });
 }
 
+/**
+ * ONE ACT, READ BY SEVERAL CASES. ACT boots a page and does the one thing a
+ * `describe` is about, once, in its `beforeAll`; each of its cases then reads
+ * a different result of it. For an act that changes the whole page (a move, a
+ * bounce), which no shared mount can undo, where repeating it per case would
+ * boot a page to read one line.
+ *
+ * A case only reads, or moves the page on in a way no later case's answer
+ * depends on: a case that advances the clock stands after those that do not.
+ */
+export function actOnce(act: () => Promise<Harness>): () => Harness {
+  let acted: Harness | undefined;
+  beforeAll(async () => {
+    // As `sharedMount`'s: `setup.ts` installs the logger per test.
+    resetPageState();
+    acted = await runAct(act);
+  });
+  afterAll(async () => {
+    await acted?.stop();
+  });
+  return () => {
+    if (acted === undefined) throw new Error("actOnce: the act has not run; read it inside a case");
+    return acted;
+  };
+}
+
+/**
+ * Run ACT, stopping the page it booted when it throws: nothing else holds that
+ * page, and its daemon and fake clock would stand under every later case.
+ */
+export async function runAct(act: () => Promise<Harness>): Promise<Harness> {
+  const before = mounted.latest;
+  try {
+    return await act();
+  } catch (err) {
+    if (mounted.latest !== before) {
+      try {
+        await mounted.latest?.stop();
+      } catch (stopErr) {
+        throw new AggregateError([err, stopErr], `the act failed (${String(err)}), and so did stopping its page`, { cause: stopErr });
+      }
+    }
+    throw err;
+  }
+}
+
 /** The page ticker's beat, as a shared mount's cases start on it. */
 interface TickerPhase {
   /** Move to the start of a beat, then put the clock back at the epoch. */
@@ -638,11 +685,13 @@ interface CaseSlice {
  *   cleared as the case begins, so `fake.calls`, `fake.nextCall` and
  *   `fake.log` answer only what the case caused, and every rpc serves its
  *   default until the case scripts it; and the command panels the composer
- *   was handed (`panels`) start empty.
+ *   was handed (`panels`) and the failures the page filed (`filedFailureText`)
+ *   start empty, so a case never reads an earlier case's.
  * - At its end, every row it pushed is removed through the daemon's own
  *   removal (`FeedRow.removed`, as production retires a row), so the next case
- *   starts on an empty feed and every settle serializes only its own rows; and
- *   the page-local preferences and own-turn claims are cleared, as `stop()`
+ *   starts on an empty feed and every settle serializes only its own rows;
+ *   every failure still standing in the page's sink is retracted, so a case
+ *   that expects one to be filed never finds an earlier case's; and the page-local preferences and own-turn claims are cleared, as `stop()`
  *   clears them for a fresh mount.
  */
 async function beginCase(
@@ -662,6 +711,7 @@ async function beginCase(
   app.fake.clearCalls();
   app.fake.resetScripts();
   app.panels.length = 0;
+  filedFailures.clear();
   await phase.startCase();
   return {
     async end() {
@@ -671,6 +721,7 @@ async function beginCase(
       }
       app.fake.pushRow = pushRow;
       await app.settle();
+      for (const arm of app.failureArms()) app.ctx.failures.retract(arm as ClientFailureArm);
       forgetOwnTurns();
       try {
         window.localStorage.clear();
@@ -743,10 +794,11 @@ async function mountApp(
   installShell(document, options.webappBuild ?? HARNESS_WEBAPP_BUILD);
   const shell = shellElements(document);
 
-  // jsdom's window carries no fetch; Node's global one reaches loopback.
+  // jsdom's window carries no fetch.
+  const pageFetch = undiciFetch as unknown as typeof globalThis.fetch;
   const inFlight: InFlight = { heads: new Set() };
   const transport = createDaemonTransport(baseUrl, {
-    fetch: fetchAcceptingJsdomSignals(globalThis.fetch, inFlight, dispatcher),
+    fetch: fetchFromDaemon(options.aroundFetch?.(pageFetch) ?? pageFetch, inFlight, dispatcher),
   });
   const client = createZettelClient(transport);
   const ticker = createTicker();
@@ -943,24 +995,21 @@ async function mountApp(
   const quietMarkup = (): string => quietMarkupOf(document.body);
 
   /**
-   * A MUTATION OBSERVER IN FRONT OF THE MARKUP DIFF, purely as a fast path.
+   * A MUTATION OBSERVER ANSWERS FIRST, AND THE MARKUP ONLY BREAKS A TIE.
    *
-   * The diff above is the definition of "the DOM moved" and stays the
-   * definition — a component that redraws itself wholesale into byte-identical
-   * markup (the sidebar, the footer and the tray all do, once a real second,
-   * because they hold a relative time) has NOT moved as far as a test is
-   * concerned, and only comparing the markup can tell you that.
+   * What a test waits for is the markup standing still, and comparing it is
+   * O(the whole page): profiled across the suite, 6.8ms a round. The observer
+   * says at O(the changes) whether anything touched the page at all. When
+   * nothing did, the markup cannot have changed. When something did, the round
+   * counts as moving without being read, so the quiet rounds are counted again
+   * from there: at most a full count of them (about 1ms each) more than the
+   * markup would have asked for.
    *
-   * But it is O(the whole page) and it ran on every round of every settle:
-   * profiled across the suite that was 6.8ms a round and HALF of all the time
-   * the integration tests spent, nearly all of it answering "no" on a page
-   * that nothing had touched.
-   *
-   * A `MutationObserver` answers "did anything touch the page at all" at O(the
-   * changes), and when the answer is no the markup CANNOT have changed, so the
-   * serialization is skipped and the previous string still stands. The diff
-   * runs only on the rounds where something really did mutate. The verdict is
-   * identical to the old one on every round; only the cost differs.
+   * What touched-is-moving cannot settle is a page redrawing itself into
+   * byte-identical markup round after round: a component holding a relative
+   * time does it once a real second, and under load a few rounds can span one.
+   * So past `SETTLE_TOUCH_ROUNDS` the markup itself is compared, as the
+   * definition of "moved" it stays.
    */
   let touched = false;
   const observer = new MutationObserver(() => {
@@ -976,23 +1025,30 @@ async function mountApp(
   // then settles to observe what the app's own teardown does. The observer has
   // to still be watching for that, so it is disconnected only by `stop()`.
 
-  let lastMarkup = quietMarkup();
-  /** Whether the masked markup differs from the last time this was asked. */
-  const markupMoved = (): boolean => {
+  /** Whether anything touched the page since this was last asked. */
+  const pageTouched = (): boolean => {
     // `takeRecords()` drains what the observer has queued but not yet
     // delivered, so a round never misses a change the NEXT round would hear
-    // about — and a delivered callback has already set the flag.
+    // about, and a delivered callback has already set the flag.
     const pending = observer.takeRecords().length > 0;
-    if (!touched && !pending) return false;
+    const was = touched || pending;
     touched = false;
-    const current = quietMarkup();
-    const moved = current !== lastMarkup;
-    lastMarkup = current;
-    return moved;
+    return was;
   };
 
   const settle = async (): Promise<void> => {
     let stable = 0;
+    /** The masked markup at the last round that compared it, once one has. */
+    let lastMarkup: string | undefined;
+    /** Whether the page moved in ROUND: see the observer above. */
+    const moved = (round: number): boolean => {
+      if (!pageTouched()) return false;
+      if (round < SETTLE_TOUCH_ROUNDS) return true;
+      const current = quietMarkup();
+      const changed = current !== lastMarkup;
+      lastMarkup = current;
+      return changed;
+    };
     for (let round = 0; round < SETTLE_ROUND_CAP; round += 1) {
       await vi.advanceTimersByTimeAsync(0);
       await yieldToIo();
@@ -1010,7 +1066,7 @@ async function mountApp(
       if (inFlight.heads.size > 0) await Promise.race(inFlight.heads);
       // An unanswered request is a change that has not happened YET, so a
       // quiet DOM with one outstanding is not settled — it is early.
-      stable = !markupMoved() && inFlight.heads.size === 0 ? stable + 1 : 0;
+      stable = !moved(round) && inFlight.heads.size === 0 ? stable + 1 : 0;
       if (stable >= SETTLE_STABLE_ROUNDS) return;
     }
     // NON-CONVERGENCE IS A FAULT, NEVER A QUIET RETURN. A settle that gave up

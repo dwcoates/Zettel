@@ -45,6 +45,7 @@ import { startPageStreams, type PageStreamsHandle } from "../../src/rpc/page-str
 import { createDaemonOrigin, type DaemonOrigin } from "../../src/rpc/daemon-origin.js";
 import { watchStream } from "../../src/rpc/streams.js";
 import { captureLogRecords, forwardedRecords } from "../log-capture.js";
+import { settle } from "../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 
@@ -62,11 +63,6 @@ class RecordingSink implements FailureSink {
     this.reported.push(kind.kind.case ?? "unset");
   }
   retract(): void {}
-}
-
-/** Let the router transport's zero-delay frames land. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 /** The page stream's planned ending frame. */

@@ -6,23 +6,20 @@
  * draws it in place of its tabs, focused; only its answer acts on the queue,
  * and any answer closes it. A pinned bubble cannot be folded.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { bootColdOnce, startHarness, type Harness } from "./harness";
+import { sharedMount, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";
 import { MERGE_QUEUE_OFFER_HEADLINE, WORKSPACE_ID, mergeQueueOfferRow } from "./fixtures";
 
 let harness: Harness;
 
-bootColdOnce();
+/** The file's one mounted app: every case pushes its own pinned head onto it. */
+const shared = sharedMount();
 
-afterEach(async () => {
-  await harness?.stop();
-});
-
-/** Boot, then push the pinned head carrying the question. */
+/** Push the pinned head carrying the question onto the shared app. */
 async function withQuestion(): Promise<Harness> {
-  harness = await startHarness();
+  harness = await shared();
   harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, mergeQueueOfferRow());
   await harness.settle();
   return harness;
