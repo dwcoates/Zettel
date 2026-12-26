@@ -12,6 +12,7 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wifiapi"
 )
 
 // harness is one controller over a fake runner.
@@ -123,8 +124,8 @@ func (h *harness) records(level, operation string) []dlog.Record {
 }
 
 // update is the validated mode change for ACTION ("on", "off", else toggle).
-func update(action string) ValidUpdate {
-	valid, err := ValidateUpdate(updateRequest(action))
+func update(action string) wifiapi.ValidUpdate {
+	valid, err := wifiapi.ValidateUpdate(updateRequest(action))
 	if err != nil {
 		panic(err)
 	}

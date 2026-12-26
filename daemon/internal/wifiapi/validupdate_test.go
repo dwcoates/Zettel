@@ -1,4 +1,4 @@
-package persistentwifi
+package wifiapi
 
 import (
 	"errors"
