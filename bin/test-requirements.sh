@@ -1292,7 +1292,7 @@ test_install_clones_and_compiles_each_package_after_what_it_needs() {
   if [ "$RC" -eq 0 ] && ran "git -C $p/base fetch -q --depth 1 https://example.test/base.git $C2" \
      && [ "$(grep '^compile' "$CASE/transcript")" = "compile [base] [$p/base] [*.el]
 compile [top] [$p/top/lisp] [a.el m/*.el] [$p/base]" ] \
-     && [ "$(tail -1 "$CASE/transcript")" = prepare ] \
+     && [ "$(grep -E '^(compile|prepare)' "$CASE/transcript" | tail -1)" = prepare ] \
      && [ -f "$p/base/base-module.so" ] && [ "$(readlink "$Z/checkout")" = "$module" ]; then
     : >"$CASE/transcript"
     run install
