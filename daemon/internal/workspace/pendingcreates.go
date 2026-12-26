@@ -13,7 +13,7 @@ import (
 	"strings"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -839,7 +839,7 @@ type heldSpec struct {
 	// SlackSubscribe is the subscription at creation's mode; a row written
 	// before it existed has none, which is what its create meant.
 	SlackSubscribe string `json:"slack_subscribe,omitempty"`
-	// Originator is the spec's kind (mergeapi.Originator.String). A
+	// Originator is the spec's kind (mergefacts.Originator.String). A
 	// create held by a build before originators were recorded carries none,
 	// and resumes as user_or_workspace: that build had no emoji-ack kind.
 	Originator string `json:"originator,omitempty"`
@@ -998,7 +998,7 @@ func decodeHeldSpec(encoded string) (CreateSpec, error) {
 	if err != nil {
 		return CreateSpec{}, err
 	}
-	originator := mergeapi.OriginatorUserOrWorkspace
+	originator := mergefacts.OriginatorUserOrWorkspace
 	if held.Originator != "" {
 		if originator, err = lifecycleconfig.ParseOriginator(held.Originator); err != nil {
 			return CreateSpec{}, fmt.Errorf("decode a held create's request: %w", err)

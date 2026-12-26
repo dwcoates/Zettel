@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -174,7 +174,7 @@ func TestAnIntakeCreateSpecThatContradictsItselfIsRefused(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f, repo := intakeFixture(t)
-			spec := madeBy(mergeapi.OriginatorUserOrWorkspace, CreateSpec{
+			spec := madeBy(mergefacts.OriginatorUserOrWorkspace, CreateSpec{
 				RepoDir:       repo,
 				InitialPrompt: "work it out", Name: "an-intake", Intake: true,
 			})

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -120,7 +120,7 @@ func TestAFinishRefusedAfterItsLeaseReleasesTheLeaseAndTellsTheQueue(t *testing.
 	// Arrange: a finish that nothing else occupies, blocked by a queued merge.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -420,7 +420,7 @@ func TestFinishIsAllowedWithAFinishedMerge(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "merged"}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "merged"}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -540,7 +540,7 @@ func TestFinishRefusesAMergeWaitingInLine(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 2, QueueWaiting: 2}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 2, QueueWaiting: 2}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -1489,7 +1489,7 @@ func TestFinishSelfAndFinishStandingRefuseADeliveredFinishOfADirtyTree(t *testin
 			// changes never clear on their own, so they never stand.
 			f := selfFinishing(t)
 			f.git.dirty = true
-			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+			f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 
 			// Act.
 			err := tt.finish(f)

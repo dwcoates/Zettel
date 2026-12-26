@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
@@ -253,7 +254,7 @@ func TestRenderMergesOutOfLineForARepair(t *testing.T) {
 func activeFacts(mutate func(*mergeapi.SummaryActive)) mergeapi.SummaryFacts {
 	f := facts()
 	a := &mergeapi.SummaryActive{SummaryEntry: entry("builder", func(e *mergeapi.SummaryEntry) {
-		e.Member.Started, e.Member.Step = true, mergeapi.StepTesting
+		e.Member.Started, e.Member.Step = true, mergefacts.StepTesting
 		e.ActiveSince = now.Add(-7 * time.Minute)
 	})}
 	if mutate != nil {
@@ -278,15 +279,15 @@ func TestRenderTheActiveMerge(t *testing.T) {
 }
 
 func TestRenderTheActiveMergesStepInTheSummarysWords(t *testing.T) {
-	tests := map[mergeapi.MergeStep]string{
-		mergeapi.StepFinishing:          "finishing",
-		mergeapi.StepRebasing:           "rebase",
-		mergeapi.StepTesting:            "test gate",
-		mergeapi.StepCommitting:         "landing",
-		mergeapi.StepDeploying:          "deploy",
-		mergeapi.StepPostDeploy:         "deploy",
-		mergeapi.StepConflictResolution: "conflict resolution",
-		mergeapi.StepFixing:             "fixing tests",
+	tests := map[mergefacts.MergeStep]string{
+		mergefacts.StepFinishing:          "finishing",
+		mergefacts.StepRebasing:           "rebase",
+		mergefacts.StepTesting:            "test gate",
+		mergefacts.StepCommitting:         "landing",
+		mergefacts.StepDeploying:          "deploy",
+		mergefacts.StepPostDeploy:         "deploy",
+		mergefacts.StepConflictResolution: "conflict resolution",
+		mergefacts.StepFixing:             "fixing tests",
 	}
 	for step, want := range tests {
 		t.Run(string(step), func(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -636,7 +636,7 @@ func (r *run) settleConflict(i int, nowMS int64, failure string) {
 func (r *run) drawConflict(ctx context.Context, round tabRound, i int, files int) {
 	commit := r.rebasing.Commits[i]
 	r.conflicts.Span.relive(round.started.UnixMilli())
-	r.drawLive(ctx, round, mergeapi.StepConflictResolution, conflictLine(commit.Subject, files), nil,
+	r.drawLive(ctx, round, mergefacts.StepConflictResolution, conflictLine(commit.Subject, files), nil,
 		resolutionKey(r.rebasing.Replay, i), func(waiting bool) {
 			r.publishRebasing(waiting)
 			r.publishCommit(i, waiting)
@@ -757,7 +757,7 @@ func (r *run) settleFixing(round tabRound, n, attempt int, failure string) {
 // user.
 func (r *run) drawFixing(ctx context.Context, round tabRound, n, attempt int, suites []string) {
 	r.fixing.Span.relive(round.started.UnixMilli())
-	r.drawLive(ctx, round, mergeapi.StepFixing, fixingLine(suites), func(f *mergeapi.MergeFacts) {
+	r.drawLive(ctx, round, mergefacts.StepFixing, fixingLine(suites), func(f *mergefacts.MergeFacts) {
 		f.Attempt, f.MaxAttempts = attempt, MaxFixAttempts
 	}, fixingKey(n), func(waiting bool) {
 		st := round.live()

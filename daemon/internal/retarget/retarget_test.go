@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/promptstate"
@@ -89,7 +89,7 @@ type fixture struct {
 	verbs   *fakeVerbs
 	prompts *fakePrompts
 	logs    *dlog.TestSurfaces
-	briefs  mergeapi.BriefLoader
+	briefs  mergefacts.BriefLoader
 	keyErr  error
 	calls   []string
 	family  *fakeFamily

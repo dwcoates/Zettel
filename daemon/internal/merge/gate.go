@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -200,7 +200,7 @@ func (r *run) unselectedGate(ctx context.Context, g *gateRun, settle func() (gat
 	if err := g.replay(ctx); err != nil {
 		return gateVerdict{}, g.unrun(ctx, err)
 	}
-	r.setStep(ctx, mergeapi.StepTesting, nil)
+	r.setStep(ctx, mergefacts.StepTesting, nil)
 	r.openTesting(g.round)
 	r.retireTestRun(ctx, "the gate ended without a suite selection")
 	return settle()
@@ -294,7 +294,7 @@ func (r *run) gate(ctx context.Context, g *gateRun) (verdict gateVerdict, err er
 	if err := g.replay(ctx); err != nil {
 		return gateVerdict{}, g.unrun(ctx, err)
 	}
-	r.setStep(ctx, mergeapi.StepTesting, nil)
+	r.setStep(ctx, mergefacts.StepTesting, nil)
 	// THE RUN IS A SUBTAB OF THE ONE TESTS TAB, which stands live again for it.
 	r.openTesting(round)
 	// EVERY EDGE OF A GATE IS RECORDED AT INFO, timed: its start, the host's
@@ -519,7 +519,7 @@ func gateDidNotRun(code int) (string, bool) {
 func (r *run) gateNothing(ctx context.Context, round tabRound, paths []string, selection SuiteSelection, begun time.Time) (gateVerdict, error) {
 	r.retireTestRun(ctx, "no suite is selected for the merge's change any more")
 	log := r.o.testLog(r.lease.ID, round.n)
-	r.setStep(ctx, mergeapi.StepTesting, nil)
+	r.setStep(ctx, mergefacts.StepTesting, nil)
 	// THE RUN IS A SUBTAB OF THE ONE TESTS TAB, which stands live again for it.
 	r.openTesting(round)
 	body := fmt.Sprintf("no suite selected: %s\nchanged paths (%d):\n", selection.Reason, len(paths))
@@ -690,7 +690,7 @@ func (g *gateRun) edge(line string) {
 	// A REUSED SUITE TAKES NO FOOTER EDGE (owner ruling, 2026-10-14): it
 	// neither started nor ended in this gate.
 	if took.suite != "" && took.state != suiteStateReused {
-		g.r.updateFacts(func(f *mergeapi.MergeFacts) {
+		g.r.updateFacts(func(f *mergefacts.MergeFacts) {
 			f.Line = suiteLine(took.suite, took.state)
 		})
 	}

@@ -18,6 +18,7 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sidebarapi"
@@ -3357,7 +3358,7 @@ type fakeMerge struct {
 	// repo-1 when empty.
 	standingRepo ids.RepoID
 
-	facts       map[ids.WorkspaceID]mergeapi.MergeFacts
+	facts       map[ids.WorkspaceID]mergefacts.MergeFacts
 	interrupted []ids.WorkspaceID
 	// queued reports the workspace's sync merge is queued, so OnInterrupt
 	// raises the merge-queue question.
@@ -3468,10 +3469,10 @@ func (m *fakeMerge) ResumeAfterRestart(_ context.Context, ws ids.WorkspaceID) er
 }
 
 func newFakeMerge() *fakeMerge {
-	return &fakeMerge{facts: map[ids.WorkspaceID]mergeapi.MergeFacts{}}
+	return &fakeMerge{facts: map[ids.WorkspaceID]mergefacts.MergeFacts{}}
 }
 
-func (m *fakeMerge) Facts(ws ids.WorkspaceID) (mergeapi.MergeFacts, bool) {
+func (m *fakeMerge) Facts(ws ids.WorkspaceID) (mergefacts.MergeFacts, bool) {
 	f, ok := m.facts[ws]
 	return f, ok
 }

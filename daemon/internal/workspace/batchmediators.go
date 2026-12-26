@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 )
@@ -22,7 +22,7 @@ const opBatchMediators = "daemon.workspace.batch_mediators"
 // the repository at REPODIR, on MODEL. It has no requester, so LEAD is told nothing of
 // its turns, and no prompt: its session starts for its first repair.
 func batchMediatorSpec(repoDir string, lead ids.WorkspaceID, name, model string) createRun {
-	spec := createRun{CreateSpec: NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)}
+	spec := createRun{CreateSpec: NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)}
 	spec.RepoDir, spec.Name, spec.Model = repoDir, name, model
 	spec.Parent = &lead
 	spec.Landing = &workspacestate.LandingChoice{}

@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 )
@@ -174,7 +174,7 @@ func TestAMergeBackInLineHasItsFixingTabSettledAndIsDrawnWaiting(t *testing.T) {
 	if tab := c.h.feed.lastTabOfKind(TabFixes).GetFixingTests(); tab.GetSettled() == nil {
 		t.Fatalf("the fixing-tests tab = %v, want it settled once the merge is back in line", tab)
 	}
-	if facts := c.h.footer.lastFor(theWorkspace); facts.State != StateQueued || facts.Step != mergeapi.StepEnqueued {
+	if facts := c.h.footer.lastFor(theWorkspace); facts.State != StateQueued || facts.Step != mergefacts.StepEnqueued {
 		t.Fatalf("footer = %+v, want the merge drawn waiting in line", facts)
 	}
 	stored, _, err := c.h.db.MergeProgressOf(context.Background(), theWorkspace)
@@ -227,7 +227,7 @@ func TestARestartDrawsAMergeBackInLineWaiting(t *testing.T) {
 	}
 
 	// Assert
-	if facts := c.h.footer.lastFor(theWorkspace); facts.State != StateQueued || facts.Step != mergeapi.StepEnqueued {
+	if facts := c.h.footer.lastFor(theWorkspace); facts.State != StateQueued || facts.Step != mergefacts.StepEnqueued {
 		t.Fatalf("footer after the restart = %+v, want the merge drawn waiting, never fixing tests", facts)
 	}
 	if _, ok := dlog.FindRecord(c.h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.merge.recover",
@@ -394,7 +394,7 @@ func TestAReattachedTurnThatNeverReachedTheSessionNeedsItsText(t *testing.T) {
 }
 
 // lastFor reports the most recent facts set on WS's footer.
-func (f *fakeFooter) lastFor(ws ids.WorkspaceID) mergeapi.MergeFacts {
+func (f *fakeFooter) lastFor(ws ids.WorkspaceID) mergefacts.MergeFacts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for i := len(f.facts) - 1; i >= 0; i-- {
@@ -402,7 +402,7 @@ func (f *fakeFooter) lastFor(ws ids.WorkspaceID) mergeapi.MergeFacts {
 			return f.facts[i]
 		}
 	}
-	return mergeapi.MergeFacts{}
+	return mergefacts.MergeFacts{}
 }
 
 // countRecords counts the records at LEVEL of OP whose message is MESSAGE.

@@ -6,7 +6,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -38,16 +38,16 @@ func (s *server) FoldMergeBubble(
 		return answer(resp, cerr)
 	}
 	switch outcome {
-	case mergeapi.MergeFoldKept:
+	case mergefacts.MergeFoldKept:
 		resp.Result = &zettelv1.FoldMergeBubbleResponse_Success{Success: &zettelv1.FoldMergeBubbleSuccess{}}
 		return connect.NewResponse(resp), nil
-	case mergeapi.MergeFoldNoHead:
+	case mergefacts.MergeFoldNoHead:
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_merge_bubble",
 			Reason: fmt.Sprintf("row %q is not a merge bubble's head in this workspace's root feed", row.GetValue()),
 			Fields: map[string]any{"row": row},
 		}))
-	case mergeapi.MergeFoldStoreFailed:
+	case mergefacts.MergeFoldStoreFailed:
 		// The feed recorded the failure with its cause, so it is answered and
 		// not recorded again.
 		return nil, connect.NewError(connect.CodeInternal,

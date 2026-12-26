@@ -15,7 +15,7 @@ package sidebar
 import (
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -75,7 +75,7 @@ type Resolver interface {
 	ShimHold(ws ids.WorkspaceID) onscreenstate.ShimHold
 	// SetMerge installs one workspace's merge facts, which drive its merge
 	// status arm and its glyph.
-	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts)
 	// SetMergeQueue installs, WHOLE, REPO's merge queue as the roster draws
 	// it: whether it is paused, the workspaces with a row on it, and the
 	// merges in line. The merge orchestrator is the one caller, on every change of the queue's rows and

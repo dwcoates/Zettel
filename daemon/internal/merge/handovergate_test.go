@@ -13,7 +13,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/state/deploystate"
@@ -114,7 +114,7 @@ func TestAnIncompatibleBranchFailsItsMergeWithNoFixingAttempt(t *testing.T) {
 
 	// Assert
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedTests {
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedTests {
 		t.Fatalf("the merge is %q in %q, want it failed in tests", facts.State, facts.FailedArea)
 	}
 	if !strings.Contains(facts.Detail, "the handover check failed: the tip's incumbent could not read") || !strings.Contains(facts.Detail, "-handover-") {
@@ -137,7 +137,7 @@ func TestAHandoverCheckThatCouldNotRunFailsTheMerge(t *testing.T) {
 
 	// Assert
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedOther {
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedOther {
 		t.Fatalf("the merge is %q in %q, want it failed as other", facts.State, facts.FailedArea)
 	}
 	if !strings.Contains(facts.Detail, "the handover check could not run: build the tip's state probe") {
@@ -189,7 +189,7 @@ func TestAGateThatDidNotPassLeavesTheHandoverVerdictUnread(t *testing.T) {
 
 	// Assert: the merge fails as its gate did.
 	facts, _ := h.o.Facts(theWorkspace)
-	if facts.State != StateFailed || facts.FailedArea != mergeapi.FailedOther || strings.Contains(facts.Detail, "handover") {
+	if facts.State != StateFailed || facts.FailedArea != mergefacts.FailedOther || strings.Contains(facts.Detail, "handover") {
 		t.Fatalf("the merge is %q in %q (%s), want it failed on its gate alone", facts.State, facts.FailedArea, facts.Detail)
 	}
 	if got := len(h.recordsFor("info", opHandoverCheck, stoppedRecord)); got != 1 {

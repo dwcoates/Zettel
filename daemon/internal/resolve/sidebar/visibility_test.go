@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -1106,15 +1106,15 @@ func TestAMergeInTheQueueDrawsItsVisibility(t *testing.T) {
 	tests := []struct {
 		name   string
 		folded bool
-		facts  mergeapi.MergeFacts
+		facts  mergefacts.MergeFacts
 		want   string
 	}{
 		{name: "an actively merging workspace under a fold is visible", folded: true,
-			facts: mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting}, want: "unselected_visible"},
+			facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting}, want: "unselected_visible"},
 		{name: "a waiting merge under a fold is not visible", folded: true,
-			facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
+			facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
 		{name: "a waiting merge no fold covers is not visible", folded: false,
-			facts: mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
+			facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 1}, want: "not_visible"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

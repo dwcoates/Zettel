@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -186,7 +187,7 @@ func newFixture(subs fakeSubscriptions) *fixture {
 }
 
 // member is a merge in line.
-func member(ws ids.WorkspaceID, name string, started bool, step mergeapi.MergeStep) mergeapi.QueueMember {
+func member(ws ids.WorkspaceID, name string, started bool, step mergefacts.MergeStep) mergeapi.QueueMember {
 	return mergeapi.QueueMember{Workspace: ws, Name: name, Branch: "b-" + name, Mode: mergeapi.MergeModeOneShot, Started: started, Step: step}
 }
 
@@ -211,8 +212,8 @@ var pausedDoom = change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMemb
 var resumedDoom = change(mergeapi.QueueChangeResumed, repoDoom, mergeapi.QueueMember{}, member("ws-fix", "fix", false, ""))
 
 // steppedFix is fix's merge moving to its testing step, a change never told.
-var steppedFix = change(mergeapi.QueueChangeStepped, repoDoom, member("ws-fix", "fix", true, mergeapi.StepTesting),
-	member("ws-fix", "fix", true, mergeapi.StepTesting))
+var steppedFix = change(mergeapi.QueueChangeStepped, repoDoom, member("ws-fix", "fix", true, mergefacts.StepTesting),
+	member("ws-fix", "fix", true, mergefacts.StepTesting))
 
 // fieldsOf splits a fixture notice into its scope, changes, queue and
 // lifetime.
@@ -532,7 +533,7 @@ func TestAChangePendingWhenRunIsEndedIsStillDelivered(t *testing.T) {
 }
 
 func TestSentenceStatesEachToldChangeInAFewWords(t *testing.T) {
-	fix := member("ws-fix", "fix", true, mergeapi.StepConflictResolution)
+	fix := member("ws-fix", "fix", true, mergefacts.StepConflictResolution)
 	dequeued := change(mergeapi.QueueChangeDequeued, repoDoom, fix)
 	dequeued.Cause = "workspace_closed"
 	tests := []struct {
@@ -634,15 +635,15 @@ func TestQueueStateStatesTheQueueInAFewWords(t *testing.T) {
 		{name: "an empty queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom}, want: "Queue empty."},
 		{name: "an empty paused queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Paused: true}, want: "Queue empty; paused."},
 		{name: "a front merge at a step", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
-			member("ws-fix", "fix", true, mergeapi.StepTesting), member("ws-new", "new", false, "")}}, want: "2 in line; `fix` testing."},
+			member("ws-fix", "fix", true, mergefacts.StepTesting), member("ws-new", "new", false, "")}}, want: "2 in line; `fix` testing."},
 		{name: "a front merge started before its first step", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", true, "")}}, want: "1 in line; `fix` started."},
 		{name: "a front merge not yet started", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", false, "")}}, want: "1 in line; `fix` next."},
 		{name: "a merge fixing tests out of line", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
-			member("ws-fix", "fix", true, mergeapi.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing}}, want: "1 in line; `fix` testing; `aside` fixing tests."},
+			member("ws-fix", "fix", true, mergefacts.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing}}, want: "1 in line; `fix` testing; `aside` fixing tests."},
 		{name: "both repair slots held and a merge awaiting one", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
-			member("ws-fix", "fix", true, mergeapi.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing, resolving, awaiting}},
+			member("ws-fix", "fix", true, mergefacts.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing, resolving, awaiting}},
 			want: "1 in line; `fix` testing; `aside` fixing tests; `conflict` resolving conflicts; 1 awaiting a repair slot."},
 		{name: "a paused queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Paused: true, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", false, "")}}, want: "1 in line; `fix` next; paused."},
@@ -683,7 +684,7 @@ func TestTheShippedBriefSplicesANoticeIntoOneLine(t *testing.T) {
 		want      string
 	}{
 		{name: "a pause with a merge testing", sentences: []string{"queue paused"},
-			latest: change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, member("ws-next", "next", true, mergeapi.StepTesting)),
+			latest: change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, member("ws-next", "next", true, mergefacts.StepTesting)),
 			want:   "merge queue of doom: queue paused. 1 in line; `next` testing."},
 		{name: "a resume", sentences: []string{Sentence(resumedDoom)}, latest: resumedDoom,
 			want: "merge queue of doom: queue resumed. 1 in line; `fix` next."},
@@ -707,7 +708,7 @@ func TestANoticeOfALongQueueStaysOneShortLine(t *testing.T) {
 	// Arrange: a queue as long as a busy day's.
 	var members []mergeapi.QueueMember
 	for i := range 12 {
-		members = append(members, member(ids.WorkspaceID(fmt.Sprintf("ws-%d", i)), fmt.Sprintf("a-fairly-long-merge-name-%d", i), i == 0, mergeapi.StepTesting))
+		members = append(members, member(ids.WorkspaceID(fmt.Sprintf("ws-%d", i)), fmt.Sprintf("a-fairly-long-merge-name-%d", i), i == 0, mergefacts.StepTesting))
 	}
 	latest := change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, members...)
 

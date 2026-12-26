@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -71,7 +71,7 @@ type Deps struct {
 	Prompts Prompts
 	Family  Family
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	Log    dlog.Surfaces
 	// NewKey mints the notice's idempotency key; nil mints a random one.
 	NewKey func() (string, error)

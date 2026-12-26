@@ -66,6 +66,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -114,7 +115,7 @@ type Deps struct {
 	// Untold keeps each subscriber's untold notice across restarts.
 	Untold Untold
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter

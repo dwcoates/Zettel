@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -295,7 +295,7 @@ func (f *fanned) OnLiveWorkChanged(ws ids.WorkspaceID, live sidebar.LiveWorkSet)
 	f.Resolver.OnLiveWorkChanged(ws, live)
 }
 
-func (f *fanned) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
+func (f *fanned) SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	f.bindFooter(ws)
 	f.footer.SetMerge(ws, facts)
 	f.Resolver.SetMerge(ws, facts)

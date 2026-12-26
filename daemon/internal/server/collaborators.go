@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/publish"
@@ -878,7 +879,7 @@ type FeedViews interface {
 	// SetMergeFold records the reader's fold on a merge bubble's head row and
 	// restates the row with it (mergefold.go), and answers what became of the
 	// fold.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // FeedImages resolves the images a feed draws and a composer carries

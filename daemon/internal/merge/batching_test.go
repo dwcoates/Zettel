@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -628,7 +629,7 @@ func TestTheRosterDrawsEachBatchWhereItStands(t *testing.T) {
 		{name: "behind the head, rebased", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{behind}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchWaiting, mediator: "m-b"}},
 		{name: "behind the head, not rebased yet", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchRebasing}},
 		{name: "behind the head, resolving a conflict", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{unrebased}}, ws: "ws-b",
-			view: batchView{steps: map[ids.WorkspaceID]mergeapi.MergeStep{"ws-b": mergeapi.StepConflictResolution}}, want: rosterBatch{step: mergeapi.BatchResolvingConflicts}},
+			view: batchView{steps: map[ids.WorkspaceID]mergefacts.MergeStep{"ws-b": mergefacts.StepConflictResolution}}, want: rosterBatch{step: mergeapi.BatchResolvingConflicts}},
 		{name: "out of line for its tests", mode: mergestate.QueueBatching{Repairing: []mergestate.QueueBatch{behind}}, state: mergestate.MergeRemediating, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchFixingTests, mediator: "m-b"}},
 		{name: "landed", mode: mergestate.QueueBatching{Landed: []mergestate.QueueBatch{behind}}, ws: "ws-b", want: rosterBatch{step: mergeapi.BatchLanded}},
 	}

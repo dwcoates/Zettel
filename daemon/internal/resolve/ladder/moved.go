@@ -1,18 +1,18 @@
 package ladder
 
 import (
-	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/failureclass"
 )
 
 type (
-	FailureClass = sessionapi.FailureClass
+	FailureClass = failureclass.FailureClass
 )
 
 const (
-	ExpectedStop  = sessionapi.ExpectedStop
-	NetworkFailed = sessionapi.NetworkFailed
-	NoFailure     = sessionapi.NoFailure
-	VendorBlocked = sessionapi.VendorBlocked
-	VendorFailed  = sessionapi.VendorFailed
-	ZettelFailed  = sessionapi.ZettelFailed
+	ExpectedStop  = failureclass.ExpectedStop
+	NetworkFailed = failureclass.NetworkFailed
+	NoFailure     = failureclass.NoFailure
+	VendorBlocked = failureclass.VendorBlocked
+	VendorFailed  = failureclass.VendorFailed
+	ZettelFailed  = failureclass.ZettelFailed
 )

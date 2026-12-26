@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -4075,10 +4076,10 @@ func TestCreateWorkspaceMapsTheOriginatorToTheSpec(t *testing.T) {
 	tests := []struct {
 		name       string
 		originator *zettelv1.WorkspaceOriginator
-		want       mergeapi.Originator
+		want       mergefacts.Originator
 	}{
-		{name: "the emoji-ack system", originator: emojiAckOriginator(), want: mergeapi.OriginatorEmojiAck},
-		{name: "the user or a workspace", originator: userOrWorkspaceOriginator(), want: mergeapi.OriginatorUserOrWorkspace},
+		{name: "the emoji-ack system", originator: emojiAckOriginator(), want: mergefacts.OriginatorEmojiAck},
+		{name: "the user or a workspace", originator: userOrWorkspaceOriginator(), want: mergefacts.OriginatorUserOrWorkspace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

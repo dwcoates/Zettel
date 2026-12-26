@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/hostapi"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/networkapi"
 	"zettel/daemon/internal/promptapi"
@@ -2794,7 +2795,7 @@ type fakeFeed struct {
 	// when set, is what every fold is answered instead, and keeps none.
 	mergeHeads  map[string]bool
 	mergeFolds  map[string]bool
-	foldOutcome mergeapi.MergeFoldOutcome
+	foldOutcome mergefacts.MergeFoldOutcome
 
 	// rollbackTarget and rollbackTargetOK are what RollbackTarget answers —
 	// one scripted answer suffices, since no rollback test asks it about more
@@ -2919,18 +2920,18 @@ func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []viewapi.TurnBoundary {
 	return out
 }
 
-func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome {
+func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome {
 	if f.foldOutcome != 0 {
 		return f.foldOutcome
 	}
 	if !f.mergeHeads[id.GetValue()] {
-		return mergeapi.MergeFoldNoHead
+		return mergefacts.MergeFoldNoHead
 	}
 	if f.mergeFolds == nil {
 		f.mergeFolds = map[string]bool{}
 	}
 	f.mergeFolds[id.GetValue()] = folded
-	return mergeapi.MergeFoldKept
+	return mergefacts.MergeFoldKept
 }
 
 // SelectableText answers a row's scripted text. Like the resolver, it

@@ -38,6 +38,7 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/scriptrunner"
@@ -51,7 +52,7 @@ import (
 
 // MergeFacts is what the footer and the sidebar read back. It aliases the
 // footer's spelling so the two surfaces cannot disagree about a merge.
-type MergeFacts = mergeapi.MergeFacts
+type MergeFacts = mergefacts.MergeFacts
 
 // The brief names the orchestrator reads from the prompts directory at use
 // time. A missing brief is LOUD: the round refuses rather than sending an
@@ -866,7 +867,7 @@ type DeployCheckWorkspaces interface {
 // one repository's queue is told from another's.
 type Meter interface {
 	// ObserveMergeStep records how long a run spent on one step before it
-	// left it, by the step's mergeapi.MergeStep spelling.
+	// left it, by the step's mergefacts.MergeStep spelling.
 	ObserveMergeStep(repository, step string, took time.Duration)
 	// ObserveMergeSpan records one span of a merge (SpanQueued,
 	// SpanRunning, SpanTotal) by how it ended.

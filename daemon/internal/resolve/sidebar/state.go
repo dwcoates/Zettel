@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -296,7 +296,7 @@ func newWSState() *wsState {
 	return &wsState{
 		permissions: map[string]struct{}{},
 		detached:    map[string]struct{}{},
-		merge:       mergeDrawnOf(mergeapi.MergeFacts{}),
+		merge:       mergeDrawnOf(mergefacts.MergeFacts{}),
 	}
 }
 

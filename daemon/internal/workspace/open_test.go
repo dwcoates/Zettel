@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -830,7 +830,7 @@ func TestCloseBlockerReportsAQueuedMergeBehindALeadingBlocker(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 
 	// Act.
 	blocked, err := f.verbs.(*verbs).closeBlocker(context.Background(), "w1")
@@ -1694,10 +1694,10 @@ func TestPendingMergeOf(t *testing.T) {
 	}{
 		{name: "no merge owes nothing", arrange: func(*fixture) {}},
 		{name: "a finished merge's facts owe nothing", arrange: func(f *fixture) {
-			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "merged"}
+			f.merge.facts["w1"] = mergefacts.MergeFacts{State: "merged"}
 		}},
 		{name: "a pending merge's facts are its state", wantState: "merging", wantPending: true, arrange: func(f *fixture) {
-			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "merging"}
+			f.merge.facts["w1"] = mergefacts.MergeFacts{State: "merging"}
 		}},
 		{name: "a row on its queue with no facts stands for the merge", wantState: mergestate.MergeAdmitted.String() + " on its queue", wantPending: true, arrange: func(f *fixture) {
 			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": {{Workspace: "w1", State: mergestate.MergeAdmitted}}}

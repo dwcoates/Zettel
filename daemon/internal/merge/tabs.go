@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -77,16 +77,16 @@ func textLabel(text string, round int) *frontendv1.FeedMergeTabLabel {
 // tabSteps is the merge step each tab kind draws, so a tab's label is the
 // step's one word (mergestepword), the word a child's status in its parent's
 // footer draws too.
-var tabSteps = map[string]mergeapi.MergeStep{
-	TabQueue:      mergeapi.StepEnqueued,
-	TabRebasing:   mergeapi.StepRebasing,
-	TabConflicts:  mergeapi.StepConflictResolution,
-	TabTests:      mergeapi.StepTesting,
-	TabFixes:      mergeapi.StepFixing,
-	TabCommitting: mergeapi.StepCommitting,
-	TabPreDeploy:  mergeapi.StepPreDeploy,
-	TabDeploy:     mergeapi.StepDeploying,
-	TabPostDeploy: mergeapi.StepPostDeploy,
+var tabSteps = map[string]mergefacts.MergeStep{
+	TabQueue:      mergefacts.StepEnqueued,
+	TabRebasing:   mergefacts.StepRebasing,
+	TabConflicts:  mergefacts.StepConflictResolution,
+	TabTests:      mergefacts.StepTesting,
+	TabFixes:      mergefacts.StepFixing,
+	TabCommitting: mergefacts.StepCommitting,
+	TabPreDeploy:  mergefacts.StepPreDeploy,
+	TabDeploy:     mergefacts.StepDeploying,
+	TabPostDeploy: mergefacts.StepPostDeploy,
 }
 
 // tabWord is the drawn word for a tab kind: its step's word.

@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/promptapi"
@@ -72,7 +73,7 @@ type WorkspaceByDirFunc func(ctx context.Context, dir string) (workspacestate.Wo
 // promptapi.ErrAwaitingFirstAnswer, *promptapi.NotTakenError and
 // *promptapi.HandOffFailedError.
 type Submitter interface {
-	SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error)
+	SubmitHeld(ctx context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error)
 }
 
 // Deps are the ingress's collaborators.

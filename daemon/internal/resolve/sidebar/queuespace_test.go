@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -63,8 +63,8 @@ func queueAll(r sidebar.Resolver, pause *mergestate.MergeQueuePause) {
 
 // queueAllHeld is queueAll with the queue held for its deploy check by CHECK.
 func queueAllHeld(r sidebar.Resolver, pause *mergestate.MergeQueuePause, check *sidebar.DeployCheckHold) {
-	r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
-	r.SetMerge("w-rebasing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing})
+	r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
+	r.SetMerge("w-rebasing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepRebasing})
 	line := []sidebar.QueueEntry{
 		{Workspace: "w-testing", Admitted: true, Stages: []*frontendv1.RosterRowDetailMergeStage{
 			{Label: &frontendv1.RosterRowDetailMergeStageLabel{Text: "tests", Round: 1}, State: &frontendv1.RosterRowDetailMergeStage_Live{Live: &frontendv1.RosterRowDetailMergeStageLive{StartedAtMs: 5}}}}},
@@ -145,19 +145,19 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		name string
 		step sidebar.BatchStep
 		// at is the step of the batch's merge that runs, unset between two of them.
-		at    mergeapi.MergeStep
+		at    mergefacts.MergeStep
 		pause *mergestate.MergeQueuePause
 		check *sidebar.DeployCheckHold
 		want  string
 	}{
 		{name: "in no batch it waits", step: sidebar.BatchNone, want: "waiting:1"},
-		{name: "being rebased", step: sidebar.BatchRunning, at: mergeapi.StepRebasing, want: "active:rebasing"},
+		{name: "being rebased", step: sidebar.BatchRunning, at: mergefacts.StepRebasing, want: "active:rebasing"},
 		{name: "between two of its merges", step: sidebar.BatchRunning, want: "active:rebasing"},
-		{name: "being tested", step: sidebar.BatchRunning, at: mergeapi.StepTesting, want: "active:testing"},
-		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: mergeapi.StepTesting, pause: &mergestate.MergeQueuePause{}, want: "awaiting repair:paused"},
-		{name: "held for the last deploy", step: sidebar.BatchRunning, at: mergeapi.StepTesting, check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
-		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: mergeapi.StepConflictResolution, want: "awaiting repair:resolving conflicts"},
-		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: mergeapi.StepFixing, want: "awaiting repair:fixing tests"},
+		{name: "being tested", step: sidebar.BatchRunning, at: mergefacts.StepTesting, want: "active:testing"},
+		{name: "being tested in a paused queue", step: sidebar.BatchRunning, at: mergefacts.StepTesting, pause: &mergestate.MergeQueuePause{}, want: "awaiting repair:paused"},
+		{name: "held for the last deploy", step: sidebar.BatchRunning, at: mergefacts.StepTesting, check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
+		{name: "with the lead for a conflict", step: sidebar.BatchRunning, at: mergefacts.StepConflictResolution, want: "awaiting repair:resolving conflicts"},
+		{name: "with the lead for its tests at the head", step: sidebar.BatchRunning, at: mergefacts.StepFixing, want: "awaiting repair:fixing tests"},
 		{name: "with the lead for its tests while another runs", step: sidebar.BatchFixingTests, want: "awaiting repair:fixing tests"},
 		{name: "waiting", step: sidebar.BatchWaiting, want: "awaiting repair:waiting"},
 		{name: "rebased behind the head", step: sidebar.BatchRebasing, want: "awaiting repair:rebasing"},
@@ -172,7 +172,7 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 
 			running := sidebar.QueueEntry{Workspace: "w-testing", Batch: tt.step, Admitted: tt.at != ""}
 			if running.Admitted {
-				r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: tt.at})
+				r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: tt.at})
 			}
 
 			// Act: the merge drawn is another of the batch than the one that runs.
@@ -216,14 +216,14 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 	running.Admitted = true
 	tests := []struct {
 		name         string
-		at           mergeapi.MergeStep
+		at           mergefacts.MergeStep
 		queue        sidebar.MergeQueue
 		wantMediator string
 		wantMember   string
 	}{
-		{name: "at work", at: mergeapi.StepTesting, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
+		{name: "at work", at: mergefacts.StepTesting, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
 			wantMediator: "active:testing", wantMember: "awaiting repair:testing"},
-		{name: "with a conflict to resolve", at: mergeapi.StepConflictResolution, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
+		{name: "with a conflict to resolve", at: mergefacts.StepConflictResolution, queue: sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning), running}},
 			wantMediator: "awaiting repair:resolving conflicts", wantMember: "awaiting repair:resolving conflicts"},
 		{name: "out of line", queue: sidebar.MergeQueue{Remediating: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchFixingTests), mediated("w-testing", sidebar.BatchFixingTests)}},
 			wantMediator: "awaiting repair:fixing tests", wantMember: "awaiting repair:fixing tests"},
@@ -233,7 +233,7 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
 			r.SetRegistry(mediatedFixture().reg)
-			r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: tt.at})
+			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: tt.at})
 			tt.queue.Line = append(tt.queue.Line, sidebar.QueueEntry{Workspace: "w-wait-2"})
 
 			// Act
@@ -508,7 +508,7 @@ func TestARepairingHeadKeepsFixingInAPausedQueue(t *testing.T) {
 	queueAll(r, &mergestate.MergeQueuePause{})
 
 	// Act
-	r.SetMerge("w-testing", mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepFixing})
+	r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepFixing})
 
 	// Assert: a repair is a running turn the pause does not stop, so the
 	// header alone says the queue is paused.

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
@@ -655,7 +656,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	// The submission RE-DRIVES the attempt the client gave up on, so an
 	// already-accepted key is the expected answer, not an anomaly.
 	submitCtx, cancel := clock.System{}.WithTimeout(ctx, i.deps.SubmitBound)
-	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, promptapi.HeldPrompt{
+	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, heldretry.Prompt{
 		Workspace: record, Key: entry.IdempotencyKey, Said: entry.said, Origin: entry.origin, Delivery: entry.delivery, Reference: entry.reference,
 	})
 	cancel()

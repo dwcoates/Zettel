@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -506,7 +506,7 @@ func TestARedrawLeavesAMergeThatMovedOnUnderIt(t *testing.T) {
 			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, headMerging, headRun)
 		}},
 		{name: "its facts changed", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
-			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergeapi.StepTesting, QueuedAt: h.clock()})
+			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTesting, QueuedAt: h.clock()})
 		}},
 		{name: "it stands under another ledger", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
 			h.o.mu.Lock()
@@ -586,7 +586,7 @@ func TestARedrawIsRunAgainForAMergeThatMovedUnderIt(t *testing.T) {
 	var once sync.Once
 	h.db.onHeadsRead = func() {
 		once.Do(func() {
-			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergeapi.StepTesting, QueuedAt: h.clock()})
+			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTesting, QueuedAt: h.clock()})
 		})
 	}
 	redraws := len(h.meter.redrawn())
@@ -628,7 +628,7 @@ func TestTheSightForgetsWhatNoMergeIsKeyedBy(t *testing.T) {
 func TestSameFacts(t *testing.T) {
 	line := func(text string) *frontendv1.FooterStatusActivityMergeStep { return committingLine(text) }
 	at := time.UnixMilli(5)
-	base := MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuePlace: 1, Line: line("a"), LineAt: at, QueuedAt: at}
+	base := MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued, QueuePlace: 1, Line: line("a"), LineAt: at, QueuedAt: at}
 	tests := []struct {
 		name   string
 		change func(*MergeFacts)

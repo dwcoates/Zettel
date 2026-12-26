@@ -3,7 +3,7 @@ package sidebar_test
 import (
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -57,7 +57,7 @@ func TestAHandoverThatChangesNothingChangesNoRow(t *testing.T) {
 			arm:  "merge_queued",
 			adoption: func(t *testing.T, r sidebarResolver) {
 				turnFinished(r, theWS)
-				r.SetMerge(theWS, mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 2})
+				r.SetMerge(theWS, mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 1, QueueWaiting: 2})
 				r.SettleFacts(theWS)
 			},
 		},
@@ -126,7 +126,7 @@ func TestASettledRowDrawsItsOwnFacts(t *testing.T) {
 	r.SettleFacts(theWS)
 
 	// Act: the merge starts on this daemon.
-	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing, Total: 1})
+	r.SetMerge(theWS, mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepRebasing, Total: 1})
 
 	// Assert
 	if got := statusName(onlyRow(t, r)); got != "merging" {

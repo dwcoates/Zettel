@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -61,7 +61,7 @@ func LeadAgentOf(cfg *repoconfigv1.LeadAgent) LeadAgent {
 // branch are workspacestate.MergeQueueLeadName, which no other workspace may take
 // (IsStandingName).
 func leadSpec(repoDir string, model string) createRun {
-	spec := createRun{CreateSpec: NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)}
+	spec := createRun{CreateSpec: NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)}
 	spec.RepoDir, spec.Name, spec.Model = repoDir, workspacestate.MergeQueueLeadName, model
 	spec.standing = true
 	return spec

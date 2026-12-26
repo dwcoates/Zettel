@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/promptstate"
@@ -442,7 +443,7 @@ type Server interface {
 	// SubmitHeld submits a held prompt exactly as SubmitPrompt submits a sent
 	// one, with the prompt's own reference in place of what is asked about,
 	// highlighted or selected now (held_prompt.go).
-	SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error)
+	SubmitHeld(ctx context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error)
 
 	// AwaitLinksTold waits, within BOUND, until every followed link a click
 	// began to tell of is recorded or its failure is (tellLinkFollowed), and

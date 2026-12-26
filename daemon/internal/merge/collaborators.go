@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -46,19 +47,19 @@ type Feed interface {
 	// UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom.
 	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// SetMergeFold folds or unfolds a merge bubble's head row.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergeapi.MergeFoldOutcome
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // Footer draws a workspace's merge in its footer (footer.Resolver).
 type Footer interface {
-	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts)
 }
 
 // Sidebar draws the merges and their queues in the roster (sidebar.Resolver).
 // The orchestrator is the one caller of the three queue methods, each of which
 // installs what it states WHOLE.
 type Sidebar interface {
-	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts)
 	SetMergeQueue(repo mergestate.RepoKey, queue mergeapi.MergeQueue)
 	SetGithubQueue(entries []mergeapi.GithubQueueEntry)
 	SetOffQueue(entries []mergeapi.OffQueueEntry)

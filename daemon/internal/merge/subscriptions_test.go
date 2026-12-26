@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -49,7 +49,7 @@ func rawInLine(t *testing.T, h *harness, ws ids.WorkspaceID) {
 }
 
 // merging is the facts of a merge standing on STEP.
-func merging(h *harness, step mergeapi.MergeStep) MergeFacts {
+func merging(h *harness, step mergefacts.MergeStep) MergeFacts {
 	return MergeFacts{State: StateMerging, Step: step, QueuedAt: h.clock()}
 }
 
@@ -131,7 +131,7 @@ func TestEachNewStepOfARunningMergeIsReportedOnce(t *testing.T) {
 	admitted(t, h)
 
 	// Assert.
-	var steps []mergeapi.MergeStep
+	var steps []mergefacts.MergeStep
 	for _, change := range h.events.reported() {
 		if change.Kind == QueueChangeStepped {
 			steps = append(steps, change.Subject.Step)
@@ -151,17 +151,17 @@ func TestAStepReportCarriesTheStepOnTheSubjectAndItsMember(t *testing.T) {
 	// Arrange: a merge in line whose facts this daemon already published.
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued, QueuedAt: h.clock()})
 	if err := h.db.AdmitMerge(context.Background(), h.repoKey(), theWorkspace); err != nil {
 		t.Fatalf("AdmitMerge: %v", err)
 	}
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 
 	// Assert.
 	change := lastChange(t, h)
-	if change.Kind != QueueChangeStepped || change.Subject.Step != mergeapi.StepTesting || change.Queue.Members[0].Step != mergeapi.StepTesting {
+	if change.Kind != QueueChangeStepped || change.Subject.Step != mergefacts.StepTesting || change.Queue.Members[0].Step != mergefacts.StepTesting {
 		t.Fatalf("change = %+v, want stepped to testing on the subject and its member", change)
 	}
 }
@@ -170,12 +170,12 @@ func TestRepublishingTheSameStepReportsNothing(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: h.clock()})
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 	before := len(h.events.reported())
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 
 	// Assert.
 	if got := len(h.events.reported()); got != before {
@@ -187,7 +187,7 @@ func TestAMergingStateWithNoStepFailsHard(t *testing.T) {
 	// Arrange: a merge in line whose facts this daemon already published.
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 	before := len(h.events.reported())
 
 	// Act.
@@ -213,7 +213,7 @@ func TestATakenOverMergesFirstStepIsNotReportedAgain(t *testing.T) {
 	rawInLine(t, h, theWorkspace)
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepFixing))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepFixing))
 
 	// Assert.
 	if kinds := h.events.kinds(); len(kinds) != 0 {
@@ -225,10 +225,10 @@ func TestATakenOverMergesNextStepIsReported(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepFixing))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepFixing))
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 
 	// Assert.
 	if kinds := h.events.kinds(); !reflect.DeepEqual(kinds, []QueueChangeKind{QueueChangeStepped}) {
@@ -239,10 +239,10 @@ func TestATakenOverMergesNextStepIsReported(t *testing.T) {
 func TestAStepOfAMergeNotInLineIsRecordedAndNotReported(t *testing.T) {
 	// Arrange: facts published before, and no line holding the merge.
 	h := newHarness(t)
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued, QueuedAt: h.clock()})
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepTesting))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepTesting))
 
 	// Assert.
 	if kinds := h.events.kinds(); len(kinds) != 0 {
@@ -258,14 +258,14 @@ func TestAStepOfAMergeRepairingOutOfLineIsRecordedAtDebugAndNotReported(t *testi
 	// resolve its waiting rebase's conflicts, as 2026-11-15's rollouts met.
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
-	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: h.clock()})
+	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued, QueuedAt: h.clock()})
 	if _, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeAsideWaitingConflicts); err != nil {
 		t.Fatalf("StepAsideMerge: %v", err)
 	}
 	before := len(h.events.reported())
 
 	// Act.
-	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergeapi.StepConflictResolution))
+	h.o.publish(h.repoKey(), theWorkspace, merging(h, mergefacts.StepConflictResolution))
 
 	// Assert.
 	if got := h.events.kinds()[before:]; len(got) != 0 {

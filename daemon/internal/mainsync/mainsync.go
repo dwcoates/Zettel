@@ -56,7 +56,7 @@ import (
 	"strings"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -125,7 +125,7 @@ type Deps struct {
 	TurnMayRun func(ws ids.WorkspaceID, dir string) (bool, error)
 	// Open reopens a closed workspace, so the repair prompt reaches an agent.
 	Open   func(ctx context.Context, ws ids.WorkspaceID) error
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter

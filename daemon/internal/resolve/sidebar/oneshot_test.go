@@ -3,7 +3,7 @@ package sidebar_test
 import (
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -27,10 +27,10 @@ func endTurn(r sidebarResolver) {
 }
 
 // mergeFacts builds merge facts in the given state.
-func mergeFacts(state string) mergeapi.MergeFacts {
-	facts := mergeapi.MergeFacts{State: state}
+func mergeFacts(state string) mergefacts.MergeFacts {
+	facts := mergefacts.MergeFacts{State: state}
 	if state == "queued" {
-		facts.Step = mergeapi.StepEnqueued
+		facts.Step = mergefacts.StepEnqueued
 	}
 	return facts
 }

@@ -1,13 +1,13 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/mergestepword"
 	"zettel/daemon/internal/resolve/ladder"
 )
 
 // mergeDrawn is everything the roster draws of a workspace's merge facts
-// (mergeapi.MergeFacts), and all of them it keeps: the merge orchestrator
+// (mergefacts.MergeFacts), and all of them it keeps: the merge orchestrator
 // restates every waiting merge's facts on each change of its queue, and most
 // of what they say (the place in line, the commits replayed, the attempt) is
 // the footer's to draw. A statement whose mergeDrawn equals the one kept moves
@@ -17,13 +17,13 @@ import (
 // them, so a row that draws a new one cannot be written without adding it
 // here, where Go's own equality compares it.
 type mergeDrawn struct {
-	// standing is the state of a merge in flight (mergeapi.MergeFacts.State on
+	// standing is the state of a merge in flight (mergefacts.MergeFacts.State on
 	// the ladder's merging rung), empty while none is.
 	standing string
 	// word is the word of the merge's step in its queue's space, zero for a
 	// step no merge in Zettel's queue stands on, which unworded then names.
 	word     mergestepword.QueueWord
-	unworded mergeapi.MergeStep
+	unworded mergefacts.MergeStep
 	// untold is whether the facts named no step, which keeps a label already
 	// given (noteQueueLabels).
 	untold bool
@@ -32,7 +32,7 @@ type mergeDrawn struct {
 // mergeDrawnOf is what the roster draws of FACTS. A merge admitted before its
 // first step's facts reached the roster stands on no step yet, and is drawn as
 // the step every admitted merge takes first.
-func mergeDrawnOf(facts mergeapi.MergeFacts) mergeDrawn {
+func mergeDrawnOf(facts mergefacts.MergeFacts) mergeDrawn {
 	var out mergeDrawn
 	if ladder.MergeClaim(facts.State) == ladder.Merging {
 		out.standing = facts.State
@@ -40,7 +40,7 @@ func mergeDrawnOf(facts mergeapi.MergeFacts) mergeDrawn {
 	step := facts.Step
 	out.untold = step == ""
 	if step == "" {
-		step = mergeapi.StepRebasing
+		step = mergefacts.StepRebasing
 	}
 	if word, ok := mergestepword.QueueWordFor(step); ok {
 		out.word = word

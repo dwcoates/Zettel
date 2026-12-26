@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -61,7 +62,7 @@ func (o *orchestrator) observeDeploying(repository string, span deployingSpan) {
 	if span.began.IsZero() {
 		return
 	}
-	o.deps.Meter.ObserveMergeStep(repository, string(mergeapi.StepDeploying), span.left.Sub(span.began))
+	o.deps.Meter.ObserveMergeStep(repository, string(mergefacts.StepDeploying), span.left.Sub(span.began))
 }
 
 // deployingExit is how a run's teardown settles its deploying step as the
@@ -253,7 +254,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 func (o *orchestrator) closeDeploying(ctx context.Context, m deploystate.DeployingMerge, outcome string) {
 	took := o.deps.Now().Sub(m.DeployingSince)
 	if m.Timed {
-		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergeapi.StepDeploying), took)
+		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergefacts.StepDeploying), took)
 	}
 	o.deps.Log.Global().Info("daemon.merge.deploying", "the landed merge's deploying stage ended with its deploy's check", dlog.Context{
 		"repo": string(m.Repo), dlog.KeyWorkspaceID: string(m.Workspace), "name": m.Name, "outcome": outcome, "timed": m.Timed, "seconds": took.Seconds()})
@@ -262,7 +263,7 @@ func (o *orchestrator) closeDeploying(ctx context.Context, m deploystate.Deployi
 // deployingMember is M as the queue's status lists it: running, on its
 // deploying step.
 func deployingMember(m deploystate.DeployingMerge) QueueMember {
-	return QueueMember{Workspace: m.Workspace, Name: m.Name, Branch: m.Branch, Started: true, Step: mergeapi.StepDeploying}
+	return QueueMember{Workspace: m.Workspace, Name: m.Name, Branch: m.Branch, Started: true, Step: mergefacts.StepDeploying}
 }
 
 // rosterDeploying is M as the roster's queue draws it: its head, being worked

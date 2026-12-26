@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
@@ -82,7 +82,7 @@ type queueEvents struct {
 	requeued map[ids.WorkspaceID]bool
 	// steps is the step each merge running here last published, present
 	// only while its facts say it is merging.
-	steps map[ids.WorkspaceID]mergeapi.MergeStep
+	steps map[ids.WorkspaceID]mergefacts.MergeStep
 	// seq is the Seq of the last change this daemon made (QueueChange.Seq):
 	// every change and every subscription takes its place in one order
 	// under this lock, so a subscription is told exactly the changes made
@@ -99,7 +99,7 @@ func (e *queueEvents) stamp(change *QueueChange) {
 
 // newQueueEvents builds the empty event state.
 func newQueueEvents() *queueEvents {
-	return &queueEvents{requeued: map[ids.WorkspaceID]bool{}, steps: map[ids.WorkspaceID]mergeapi.MergeStep{}}
+	return &queueEvents{requeued: map[ids.WorkspaceID]bool{}, steps: map[ids.WorkspaceID]mergefacts.MergeStep{}}
 }
 
 // queueEventsDB is the orchestrator's DB, with every write that changes a
@@ -496,7 +496,7 @@ func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo mergestate.RepoKey, ha
 	prev, had := o.events.steps[ws]
 	// A FINISHING DEPLOY IS NOT IN LINE YET (finish.go): its step is no
 	// queue's change, so it is reported to no subscriber.
-	if facts.State != StateMerging || facts.Step == mergeapi.StepFinishing {
+	if facts.State != StateMerging || facts.Step == mergefacts.StepFinishing {
 		delete(o.events.steps, ws)
 		o.events.mu.Unlock()
 		return

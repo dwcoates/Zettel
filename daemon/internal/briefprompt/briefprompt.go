@@ -12,7 +12,7 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -23,7 +23,7 @@ import (
 // Composer composes and submits brief prompts.
 type Composer struct {
 	// Briefs loads and splices a brief at use time.
-	Briefs mergeapi.BriefLoader
+	Briefs mergefacts.BriefLoader
 	// MintKey mints an idempotency key for one submission.
 	MintKey func(prefix string) (string, error)
 	// Meter records every notice submitted, by its brief (the notice's

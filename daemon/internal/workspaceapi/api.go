@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/displaystate"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -134,7 +134,7 @@ type CreateSpec struct {
 	// only by NewCreateSpec: a builder cannot leave it unstated, and the zero
 	// value a bare CreateSpec{} carries is no kind, which validateCreate
 	// refuses.
-	originator mergeapi.Originator
+	originator mergefacts.Originator
 	// Model is the model the session starts under, empty for the vendor's
 	// default.
 	Model string
@@ -179,12 +179,12 @@ type CreateSpec struct {
 
 // NewCreateSpec starts a creation request made by ORIGINATOR: the only way a
 // spec states who its creator is, so no builder can omit it.
-func NewCreateSpec(originator mergeapi.Originator) CreateSpec {
+func NewCreateSpec(originator mergefacts.Originator) CreateSpec {
 	return CreateSpec{originator: originator}
 }
 
 // Originator answers who the spec's creator is (NewCreateSpec).
-func (s CreateSpec) Originator() mergeapi.Originator {
+func (s CreateSpec) Originator() mergefacts.Originator {
 	return s.originator
 }
 

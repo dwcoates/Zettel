@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergefacts"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -48,7 +48,7 @@ var blockers = []struct {
 		runningTurn(f, 1)
 		f.running.Turn = nil
 	}},
-	{name: "a merge in the queue", arrange: func(f *fixture) { f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"} }},
+	{name: "a merge in the queue", arrange: func(f *fixture) { f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"} }},
 	{name: "a shim relaunch's lease", arrange: func(f *fixture) {
 		f.db.lease = &sessionstate.Lease{ID: "restart-1", Holder: sessionstate.HolderRestart, Policy: sessionstate.PolicyHold}
 	}},
@@ -116,7 +116,7 @@ func TestFinishStandingLeavesTheMergesTurnRunning(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	runningTurn(f, 0)
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "enqueuing"}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "enqueuing"}
 
 	// Act
 	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -366,7 +366,7 @@ func TestReconsideringEveryRequestJudgesEachOne(t *testing.T) {
 	if err := f.db.RequestFinish(context.Background(), "w2", workspacestate.FinishRequest{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
-	f.merge.facts["w2"] = mergeapi.MergeFacts{State: "queued"}
+	f.merge.facts["w2"] = mergefacts.MergeFacts{State: "queued"}
 
 	// Act
 	err := f.verbs.ReconsiderFinishRequests(context.Background())
@@ -409,7 +409,7 @@ func TestWithdrawingTheFinishRequest(t *testing.T) {
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
 			if tt.standing {
-				f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+				f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 				if _, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold); err != nil {
 					t.Fatalf("CloseStanding: %v", err)
 				}
@@ -624,7 +624,7 @@ func TestFinishStandingRegistersTheOutcomeItAsked(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+			f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 
 			// Act.
 			waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, outcome, workspacestate.ChildrenHold)
@@ -642,7 +642,7 @@ func TestFinishStandingRecordsTheDeparentPolicyWithTheRequest(t *testing.T) {
 	// Arrange: a queued merge makes the finish stand.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
+	f.merge.facts["w1"] = mergefacts.MergeFacts{State: "queued"}
 
 	// Act
 	_, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenDeparent)

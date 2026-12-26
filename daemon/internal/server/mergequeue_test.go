@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -33,7 +34,7 @@ func aQueue() mergeapi.QueueStatus {
 	return mergeapi.QueueStatus{
 		Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repo"},
 		Queue: mergeapi.QueueSnapshot{Paused: true, Members: []mergeapi.QueueMember{
-			{Workspace: "ws-merge", Name: "merge", Branch: "agent/merge", Started: true, Step: mergeapi.StepTesting},
+			{Workspace: "ws-merge", Name: "merge", Branch: "agent/merge", Started: true, Step: mergefacts.StepTesting},
 			{Workspace: "ws-own", Name: "own", Branch: "agent/own", Front: true},
 		}},
 	}
@@ -60,7 +61,7 @@ func TestGetMergeQueueStatusRendersEachQueue(t *testing.T) {
 		t.Fatalf("entries = %v, want two", entries)
 	}
 	running, waiting := entries[0], entries[1]
-	if running.GetName() != "merge" || running.GetStage().GetRunning().GetStepDescription() != mergeapi.StepTesting.Words() {
+	if running.GetName() != "merge" || running.GetStage().GetRunning().GetStepDescription() != mergefacts.StepTesting.Words() {
 		t.Errorf("running entry = %v, want the merge at its testing step", running)
 	}
 	if waiting.GetName() != "own" || waiting.GetStage().GetWaiting() == nil || waiting.GetStage().GetWaiting().PassedOver != nil || !waiting.GetPlacedAtFront() {
@@ -437,7 +438,7 @@ func TestGetMergeQueueStatusCountsTheQueueFromItsEntries(t *testing.T) {
 func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 	// Arrange
 	status := mergeapi.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"},
-		Deploying: &mergeapi.QueueMember{Workspace: "ws-landed", Name: "landed", Branch: "agent/landed", Started: true, Step: mergeapi.StepDeploying}}
+		Deploying: &mergeapi.QueueMember{Workspace: "ws-landed", Name: "landed", Branch: "agent/landed", Started: true, Step: mergefacts.StepDeploying}}
 	status.Queue.Members = []mergeapi.QueueMember{{Workspace: "ws-next", Name: "next", Branch: "agent/next"}}
 
 	// Act
@@ -445,7 +446,7 @@ func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 
 	// Assert
 	entries := got.GetEntries()
-	if len(entries) != 2 || entries[0].GetWorkspace().GetId() != "ws-landed" || entries[0].GetStage().GetRunning().GetStepDescription() != mergeapi.StepDeploying.Words() {
+	if len(entries) != 2 || entries[0].GetWorkspace().GetId() != "ws-landed" || entries[0].GetStage().GetRunning().GetStepDescription() != mergefacts.StepDeploying.Words() {
 		t.Fatalf("entries = %v, want the landed merge first, running its deploying step", entries)
 	}
 	if entries[1].GetWorkspace().GetId() != "ws-next" || entries[1].GetStage().GetWaiting() == nil {

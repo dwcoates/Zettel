@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/clock"
 )
@@ -140,9 +140,9 @@ func TestAMergeInLineOrInFlightWithNoQueueInstantIsRecorded(t *testing.T) {
 		name  string
 		facts MergeFacts
 	}{
-		{name: "queued", facts: MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued}},
-		{name: "merging", facts: MergeFacts{State: StateMerging, Step: mergeapi.StepTesting}},
-		{name: "merging from the epoch", facts: MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(0), Step: mergeapi.StepTesting}},
+		{name: "queued", facts: MergeFacts{State: StateQueued, Step: mergefacts.StepEnqueued}},
+		{name: "merging", facts: MergeFacts{State: StateMerging, Step: mergefacts.StepTesting}},
+		{name: "merging from the epoch", facts: MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(0), Step: mergefacts.StepTesting}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -172,9 +172,9 @@ func TestAMergeWithItsQueueInstantOrNoneStandingIsNotRecorded(t *testing.T) {
 		name  string
 		facts MergeFacts
 	}{
-		{name: "queued with its instant", facts: MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(1_000), Step: mergeapi.StepEnqueued}},
-		{name: "merging with its instant", facts: MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(1_000), Step: mergeapi.StepTesting}},
-		{name: "failed", facts: MergeFacts{State: StateFailed, FailedArea: mergeapi.FailedTests}},
+		{name: "queued with its instant", facts: MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(1_000), Step: mergefacts.StepEnqueued}},
+		{name: "merging with its instant", facts: MergeFacts{State: StateMerging, QueuedAt: time.UnixMilli(1_000), Step: mergefacts.StepTesting}},
+		{name: "failed", facts: MergeFacts{State: StateFailed, FailedArea: mergefacts.FailedTests}},
 		{name: "merged", facts: MergeFacts{State: StateMerged}},
 	}
 	for _, tc := range tests {
@@ -387,7 +387,7 @@ func TestInstallLeavesTheFactsItsChangeDeclines(t *testing.T) {
 // A MERGE'S PROGRESS WITHIN A STEP IS NO MOVE: counted, it would have the whole
 // line redrawn again for every suite edge and every replayed commit.
 func TestAPublicationIsAMoveOnlyWhenItsStateOrStepChanges(t *testing.T) {
-	standing := MergeFacts{State: StateMerging, Step: mergeapi.StepRebasing, QueuedAt: time.UnixMilli(5), Replayed: 1, Total: 9}
+	standing := MergeFacts{State: StateMerging, Step: mergefacts.StepRebasing, QueuedAt: time.UnixMilli(5), Replayed: 1, Total: 9}
 	tests := []struct {
 		name      string
 		change    func(*MergeFacts)
@@ -395,7 +395,7 @@ func TestAPublicationIsAMoveOnlyWhenItsStateOrStepChanges(t *testing.T) {
 	}{
 		{name: "another commit replayed", change: func(f *MergeFacts) { f.Replayed = 2 }},
 		{name: "another line of the step", change: func(f *MergeFacts) { f.Line = committingLine("merge(x): y") }},
-		{name: "another step", change: func(f *MergeFacts) { f.Step = mergeapi.StepTesting }, wantMoves: 1},
+		{name: "another step", change: func(f *MergeFacts) { f.Step = mergefacts.StepTesting }, wantMoves: 1},
 		{name: "another state", change: func(f *MergeFacts) { f.State = StateFailed }, wantMoves: 1},
 	}
 	for _, tt := range tests {

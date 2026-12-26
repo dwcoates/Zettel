@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -86,8 +86,8 @@ func (o *orchestrator) ReleaseDeploys(ctx context.Context, scope RepositoryScope
 		log.Warn(opReleaseDeploys, "released the repository's deploy stage, but its deploy config cannot be read; the skipped deploy hook is not run", withField(fields, "cause", err.Error()))
 		return release, nil
 	}
-	if lifecycleconfig.DeployHook(cfg, mergeapi.OriginatorUserOrWorkspace, true) == nil &&
-		lifecycleconfig.DeployHook(cfg, mergeapi.OriginatorEmojiAck, true) == nil {
+	if lifecycleconfig.DeployHook(cfg, mergefacts.OriginatorUserOrWorkspace, true) == nil &&
+		lifecycleconfig.DeployHook(cfg, mergefacts.OriginatorEmojiAck, true) == nil {
 		release.Kind, release.Detail = ReleaseNoDeployHook, "the repository's lifecycle config has no deploy hook for its main branch"
 		log.Info(opReleaseDeploys, "released the repository's deploy stage; its config has no deploy hook to run for the skipped deploys", fields)
 		return release, nil

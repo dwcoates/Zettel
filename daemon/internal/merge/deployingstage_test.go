@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -57,7 +57,7 @@ func deployingOf(t *testing.T, h *harness, repo mergestate.RepoKey) *deploystate
 func deployingSteps(h *harness) int {
 	n := 0
 	for _, g := range h.meter.all() {
-		if g == "step:"+string(mergeapi.StepDeploying) {
+		if g == "step:"+string(mergefacts.StepDeploying) {
 			n++
 		}
 	}
@@ -329,7 +329,7 @@ func TestTheStatusListsTheMergeStillDeployingAtTheFront(t *testing.T) {
 	if err != nil || len(got) != 1 {
 		t.Fatalf("Status = (%+v, %v), want one queue", got, err)
 	}
-	want := QueueMember{Workspace: theWorkspace, Name: "ws-one", Branch: "agent/one", Started: true, Step: mergeapi.StepDeploying}
+	want := QueueMember{Workspace: theWorkspace, Name: "ws-one", Branch: "agent/one", Started: true, Step: mergefacts.StepDeploying}
 	if d := got[0].Deploying; d == nil || *d != want {
 		t.Fatalf("deploying = %+v, want %+v", d, want)
 	}

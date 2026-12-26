@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 )
 
@@ -67,7 +67,7 @@ type batchView struct {
 	entries []mergestate.MergeQueueEntry
 	// steps is the step of each merge that runs here, and resuming the merges that
 	// wait here to resume from their record.
-	steps    map[ids.WorkspaceID]mergeapi.MergeStep
+	steps    map[ids.WorkspaceID]mergefacts.MergeStep
 	resuming map[ids.WorkspaceID]bool
 }
 
@@ -84,7 +84,7 @@ func (o *orchestrator) batchViewOf(ctx context.Context, repo mergestate.RepoKey,
 // batchViewUnder answers the queue whose stored entries are ENTRIES and whose batches
 // HOLD holds, as they are judged.
 func (o *orchestrator) batchViewUnder(hold batchHold, entries []mergestate.MergeQueueEntry) batchView {
-	out := batchView{hold: hold, entries: entries, steps: map[ids.WorkspaceID]mergeapi.MergeStep{}, resuming: map[ids.WorkspaceID]bool{}}
+	out := batchView{hold: hold, entries: entries, steps: map[ids.WorkspaceID]mergefacts.MergeStep{}, resuming: map[ids.WorkspaceID]bool{}}
 	for _, e := range entries {
 		if r, running := o.runFor(e.Workspace); running {
 			out.steps[e.Workspace] = r.currentStep()
@@ -111,9 +111,9 @@ func (v batchView) stageOf(mode mergestate.QueueBatching, batch mergestate.Queue
 		step, runs := v.steps[m.Workspace]
 		running = running || runs
 		switch step {
-		case mergeapi.StepConflictResolution:
+		case mergefacts.StepConflictResolution:
 			return BatchResolvingConflicts, m.Name
-		case mergeapi.StepFixing:
+		case mergefacts.StepFixing:
 			return BatchFixingTests, ""
 		}
 	}

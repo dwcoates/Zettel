@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/rowvalues"
@@ -770,13 +770,13 @@ func mintedPermissionMode(requested string) string {
 // validateCreate refuses the forms that cannot be built, before anything is
 // minted or written.
 func (v *verbs) validateCreate(log dlog.Logger, spec CreateSpec) error {
-	// EVERY CREATOR STATES WHO IT IS (mergeapi.Originator): the zero
+	// EVERY CREATOR STATES WHO IT IS (mergefacts.Originator): the zero
 	// value is no kind, so a spec that left it unset is its builder's defect.
 	if spec.Originator() == 0 {
 		log.Error(opCreate, "a create spec names no originator", nil)
 		return errors.New("create: the spec names no originator; every creator states whether it is the emoji-ack system or the user or a workspace")
 	}
-	if spec.Originator() == mergeapi.OriginatorEmojiAck && spec.SlackThread == "" {
+	if spec.Originator() == mergefacts.OriginatorEmojiAck && spec.SlackThread == "" {
 		log.Error(opCreate, "an emoji-ack create names no Slack message", nil)
 		return errors.New("create: an emoji-ack create names the Slack message it was dispatched for")
 	}

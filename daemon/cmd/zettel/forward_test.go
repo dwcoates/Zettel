@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -1169,7 +1170,7 @@ func TestFoldSweepForwarderSweepingBeforeItIsBoundIsAnError(t *testing.T) {
 // heldSubmitter records the held prompts it is given.
 type heldSubmitter struct{ keys []string }
 
-func (s *heldSubmitter) SubmitHeld(_ context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func (s *heldSubmitter) SubmitHeld(_ context.Context, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	s.keys = append(s.keys, p.Key)
 	return promptapi.HeldAnswer{Revised: true}, nil
 }
@@ -1181,7 +1182,7 @@ func TestHeldPromptsForwarderSubmitsThroughTheBoundServer(t *testing.T) {
 	f.Bind(submitter)
 
 	// Act
-	answer, err := f.SubmitHeld(context.Background(), promptapi.HeldPrompt{Key: "k-1"})
+	answer, err := f.SubmitHeld(context.Background(), heldretry.Prompt{Key: "k-1"})
 
 	// Assert
 	if err != nil || !answer.Revised || !slices.Equal(submitter.keys, []string{"k-1"}) {
@@ -1191,7 +1192,7 @@ func TestHeldPromptsForwarderSubmitsThroughTheBoundServer(t *testing.T) {
 
 func TestHeldPromptsForwarderBeforeTheServerIsAnError(t *testing.T) {
 	// Act
-	_, err := (&heldPromptsForwarder{}).SubmitHeld(context.Background(), promptapi.HeldPrompt{Key: "k-1"})
+	_, err := (&heldPromptsForwarder{}).SubmitHeld(context.Background(), heldretry.Prompt{Key: "k-1"})
 
 	// Assert
 	if err == nil || err.Error() != "zettel: a held prompt was submitted before the server existed" {

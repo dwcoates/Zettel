@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -55,7 +55,7 @@ func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, c
 		"command": command, "repo_dir": repoDir,
 	})
 	// A SUPPORT WORKSPACE IS ONE THE USER ASKED FOR, through a command.
-	spec := NewCreateSpec(mergeapi.OriginatorUserOrWorkspace)
+	spec := NewCreateSpec(mergefacts.OriginatorUserOrWorkspace)
 	spec.RepoDir, spec.InitialPrompt = repoDir, prompt
 	// The name is the daemon's, not the brief's: a slug derived from a
 	// thousand-word brief would name the brief rather than the command.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/linkstate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
@@ -25,7 +25,7 @@ const creationThread = "https://acme.slack.com/archives/C1/p1730000000123456"
 func emojiAckSpec(t *testing.T, f *fixture) CreateSpec {
 	spec := standardSpec(t, f)
 	spec.SlackThread = creationThread
-	spec = madeBy(mergeapi.OriginatorEmojiAck, spec)
+	spec = madeBy(mergefacts.OriginatorEmojiAck, spec)
 	return spec
 }
 
@@ -158,7 +158,7 @@ func TestACreateSpecWithNoOriginatorIsRefused(t *testing.T) {
 		want string
 	}{
 		{name: "no originator", edit: func(s *CreateSpec) { *s = madeBy(0, *s) }, want: "names no originator"},
-		{name: "emoji-ack with no Slack message", edit: func(s *CreateSpec) { *s = madeBy(mergeapi.OriginatorEmojiAck, *s) }, want: "names the Slack message"},
+		{name: "emoji-ack with no Slack message", edit: func(s *CreateSpec) { *s = madeBy(mergefacts.OriginatorEmojiAck, *s) }, want: "names the Slack message"},
 		{name: "a subscription with no Slack message", edit: func(s *CreateSpec) { s.SlackSubscribe = linkstate.SlackThreadModeRespond }, want: "a subscription at creation names the Slack thread"},
 		{name: "a subscription in no mode", edit: func(s *CreateSpec) { s.SlackThread, s.SlackSubscribe = creationThread, "shout" }, want: "a subscription at creation names the Slack thread"},
 	}

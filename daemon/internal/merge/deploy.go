@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -95,7 +95,7 @@ type deployTarget struct {
 // its kind, which picks its hook lists, and its originating Slack thread.
 type hookOwner struct {
 	// kind is who created the workspace.
-	kind mergeapi.Originator
+	kind mergefacts.Originator
 	// slackThread is the link of the Slack message the workspace was created
 	// for, empty when none.
 	slackThread string
@@ -106,7 +106,7 @@ type hookOwner struct {
 // before originators were recorded) is a user_or_workspace workspace: only a
 // create states emoji_ack.
 func (o *orchestrator) hookOwnerOf(ctx context.Context, ws ids.WorkspaceID) (hookOwner, error) {
-	owner := hookOwner{kind: mergeapi.OriginatorUserOrWorkspace}
+	owner := hookOwner{kind: mergefacts.OriginatorUserOrWorkspace}
 	spelled, found, err := o.deps.DB.WorkspaceOriginator(ctx, ws)
 	if err != nil {
 		return hookOwner{}, fmt.Errorf("merge: reading who created %s: %w", ws, err)
@@ -223,15 +223,15 @@ func (r *run) deployHook() *repoconfigv1.Hook {
 // tab's label spell it.
 type stageOf struct {
 	kind   string
-	step   mergeapi.MergeStep
+	step   mergefacts.MergeStep
 	origin conversationv1.PromptOrigin
 	stage  lifecycleconfig.Stage
 }
 
 var (
-	stagePreDeploy  = stageOf{kind: TabPreDeploy, step: mergeapi.StepPreDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, stage: lifecycleconfig.StagePreDeploy}
-	stageDeploy     = stageOf{kind: TabDeploy, step: mergeapi.StepDeploying, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, stage: lifecycleconfig.StageDeploy}
-	stagePostDeploy = stageOf{kind: TabPostDeploy, step: mergeapi.StepPostDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, stage: lifecycleconfig.StagePostDeploy}
+	stagePreDeploy  = stageOf{kind: TabPreDeploy, step: mergefacts.StepPreDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, stage: lifecycleconfig.StagePreDeploy}
+	stageDeploy     = stageOf{kind: TabDeploy, step: mergefacts.StepDeploying, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, stage: lifecycleconfig.StageDeploy}
+	stagePostDeploy = stageOf{kind: TabPostDeploy, step: mergefacts.StepPostDeploy, origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, stage: lifecycleconfig.StagePostDeploy}
 )
 
 // preDeploy runs the pre-deploy stage's hooks, in order. A failed hook fails
@@ -243,7 +243,7 @@ func (r *run) preDeploy(ctx context.Context) (outcome, bool, error) {
 			return outcome{}, false, err
 		}
 		if failure != "" {
-			return failedIn(mergeapi.FailedHook, failure), true, nil
+			return failedIn(mergefacts.FailedHook, failure), true, nil
 		}
 	}
 	return outcome{}, false, nil
@@ -305,7 +305,7 @@ func (r *run) postDeploy(ctx context.Context, out outcome) (outcome, error) {
 // landedButFailed is a deploy whose local merge landed and whose later hook
 // failed: it fails in the area "hook", and keeps what it landed.
 func landedButFailed(out outcome, failure string) outcome {
-	out.failed, out.area = failure, mergeapi.FailedHook
+	out.failed, out.area = failure, mergefacts.FailedHook
 	if out.landed != "" {
 		out.failed = fmt.Sprintf("it landed as commit %s, but %s", shortSHA(out.landed), failure)
 	}
@@ -475,7 +475,7 @@ func (r *run) runScriptHook(ctx context.Context, stage stageOf, i int, script *r
 	}
 	round := r.openTab(ctx, stage.kind)
 	view := scriptView{path: script.GetPath(), logPath: r.hookLogPath(stage, round)}
-	r.setStep(ctx, stage.step, func(f *mergeapi.MergeFacts) { f.Line = scriptLine(stage, script.GetPath()) })
+	r.setStep(ctx, stage.step, func(f *mergefacts.MergeFacts) { f.Line = scriptLine(stage, script.GetPath()) })
 	r.upsert(round, hookScriptTab(round.live(), view))
 	if err := r.checkpoint(ctx, stage.kind, func(d *progressDoc) { d.PromptIndex, d.Turn = i, "" }); err != nil {
 		return "", err

@@ -8,11 +8,12 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 )
 
 // githubFacts are the merge facts a GitHub standing draws.
 func githubFacts(d GithubDeployment) MergeFacts {
-	return MergeFacts{State: StateMerging, Step: mergeapi.StepGithubMergeQueue, QueuedAt: d.QueuedAt, GithubPlace: d.Place, GithubTotal: d.Total}
+	return MergeFacts{State: StateMerging, Step: mergefacts.StepGithubMergeQueue, QueuedAt: d.QueuedAt, GithubPlace: d.Place, GithubTotal: d.Total}
 }
 
 // byWorkspace keys DEPLOYMENTS by their owner, each owner at the pull request

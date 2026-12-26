@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -1147,7 +1147,7 @@ func (r *resolver) forgetNuked() {
 //
 // A STATEMENT THAT MOVES NOTHING DRAWN RENDERS NOTHING: every change of a merge
 // queue restates every waiting merge's facts, for the place the footer draws.
-func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
+func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
 		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
 			drawn := mergeDrawnOf(facts)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/heldretry"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
@@ -49,7 +50,7 @@ const (
 // WHAT STANDS NOW IS LEFT ALONE. The question, the highlight and the selection
 // belong to the prompt the person sends next. The one this prompt was sent with
 // ends as a direct send ends it, when it still stands.
-func (s *server) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (_ promptapi.HeldAnswer, failed error) {
+func (s *server) SubmitHeld(ctx context.Context, p heldretry.Prompt) (_ promptapi.HeldAnswer, failed error) {
 	var none promptapi.HeldAnswer
 	ctx = promptapi.WithHeldRedrive(ctx)
 	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
@@ -104,7 +105,7 @@ func (s *server) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (_ prom
 
 // submitHeldSaid submits SAID, P's words with what they refer to, to SUBJECT
 // itself.
-func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p promptapi.HeldPrompt, said *conversationv1.UserSaid) (promptapi.HeldAnswer, error) {
+func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldretry.Prompt, said *conversationv1.UserSaid) (promptapi.HeldAnswer, error) {
 	// A DISABLED WORKSPACE REFUSES A PROMPT BEFORE ITS KEY IS CLAIMED
 	// (prompthandler.Handler.Submit), so each of the entry's retries would step
 	// in again. It is refused here first, and steps in once it is taken.
@@ -171,7 +172,7 @@ func (s *server) drawTakenBack(ctx context.Context) {
 }
 
 // submitHeldReply submits P quoting the bubble ROW.
-func (s *server) submitHeldReply(ctx context.Context, subject resolved, p promptapi.HeldPrompt, row *frontendv1.FeedId) (promptapi.HeldAnswer, error) {
+func (s *server) submitHeldReply(ctx context.Context, subject resolved, p heldretry.Prompt, row *frontendv1.FeedId) (promptapi.HeldAnswer, error) {
 	ws := subject.Record.ID
 	quoted, err := heldText(ctx, s, ws, row, lostReply, func() (viewapi.RowText, bool) { return s.deps.Feed.BubbleText(ws, row) })
 	if err != nil {
@@ -190,7 +191,7 @@ func (s *server) submitHeldReply(ctx context.Context, subject resolved, p prompt
 }
 
 // submitHeldRevision asks for the revision P's highlighted words name.
-func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p promptapi.HeldPrompt, held responseHighlight) (promptapi.HeldAnswer, error) {
+func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p heldretry.Prompt, held responseHighlight) (promptapi.HeldAnswer, error) {
 	ws := subject.Record.ID
 	if _, err := heldText(ctx, s, ws, held.row, lostWords, func() (viewapi.RevisableResponse, bool) {
 		return s.deps.Feed.RevisableFinalResponse(ws, held.row)
@@ -221,7 +222,7 @@ func (s *server) submitHeldRevision(ctx context.Context, subject resolved, p pro
 // workspace's entries one after another. The caller is told the submission is
 // running and looks again when it ends: at an accepted key, or at the failure
 // kept for it.
-func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p promptapi.HeldPrompt, row *frontendv1.FeedId) (promptapi.HeldAnswer, error) {
+func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p heldretry.Prompt, row *frontendv1.FeedId) (promptapi.HeldAnswer, error) {
 	var none promptapi.HeldAnswer
 	ws := subject.Record.ID
 	card, err := heldText(ctx, s, ws, row, lostCard, func() (viewapi.CardText, bool) { return s.deps.Feed.CardText(ws, row) })
@@ -270,7 +271,7 @@ func (s *server) submitHeldQuestion(ctx context.Context, subject resolved, p pro
 
 // submitHeldThreadQuestion submits P, a chat thread's question, asked of the
 // answer it was sent about.
-func (s *server) submitHeldThreadQuestion(ctx context.Context, subject resolved, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
+func (s *server) submitHeldThreadQuestion(ctx context.Context, subject resolved, p heldretry.Prompt) (promptapi.HeldAnswer, error) {
 	var none promptapi.HeldAnswer
 	asked := p.Reference.GetChatNode()
 	if ref := p.Reference.GetReference(); ref != nil && asked == nil && p.Reference.GetNone() == nil {

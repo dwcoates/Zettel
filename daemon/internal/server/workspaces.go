@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
@@ -2232,11 +2233,11 @@ func (s *server) resolveField(
 }
 
 // originatorOf is the kind a create's validated originator names.
-func originatorOf(originator *zettelv1.WorkspaceOriginator) mergeapi.Originator {
+func originatorOf(originator *zettelv1.WorkspaceOriginator) mergefacts.Originator {
 	if originator.GetEmojiAck() != nil {
-		return mergeapi.OriginatorEmojiAck
+		return mergefacts.OriginatorEmojiAck
 	}
-	return mergeapi.OriginatorUserOrWorkspace
+	return mergefacts.OriginatorUserOrWorkspace
 }
 
 // createPlacementOf is the request's placement as the create verb carries it,

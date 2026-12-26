@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"zettel/daemon/internal/mergefacts"
 	shimv1 "zettel/proto/shim/v1"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -86,7 +87,7 @@ type MergeQueue interface {
 	WorkspaceLinksChanged(ws ids.WorkspaceID)
 	// Facts reports a workspace's merge facts for the footer and the roster;
 	// the bool is false when the workspace has no merge.
-	Facts(ws ids.WorkspaceID) (mergeapi.MergeFacts, bool)
+	Facts(ws ids.WorkspaceID) (mergefacts.MergeFacts, bool)
 	// RetireConcluded retires a CONCLUDED merge's standing state (failed or
 	// merged) once the workspace has moved on -- the queue accepted a
 	// submission of its own. A merge that is queued or running is untouched.
