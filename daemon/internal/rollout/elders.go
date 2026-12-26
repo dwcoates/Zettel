@@ -238,6 +238,10 @@ func (c *controller) holdElderServedLocked(served map[ids.WorkspaceID]ids.Instan
 // taken over (takeOverEnded), and each workspace one serves that no manifest
 // handed here until that daemon lets it go or ends, whatever other older
 // daemon still runs.
+//
+// ONE AN ELDER ENDED STILL SERVING IS ANSWERED HERE ONLY ONCE IT IS TAKEN OVER:
+// its followers hear of the elder's end after takeOverEnded, so a call meanwhile
+// waits for the running shim's adoption instead of reviving the workspace.
 func (c *controller) followElders(elders []string, fields dlog.Context) {
 	ended := make(map[ids.InstanceID]chan struct{}, len(elders))
 	for _, instance := range elders {
@@ -246,8 +250,9 @@ func (c *controller) followElders(elders []string, fields dlog.Context) {
 		c.elderEnds.Add(1)
 		inflight.Standing(func() {
 			defer c.elderEnds.Done()
-			if ended, ok := c.awaitElderEnd(elder, end); ok {
+			if ended, ok := c.awaitElderEnd(elder); ok {
 				c.takeOverEnded(ended, fields)
+				close(end)
 			}
 		})
 	}
@@ -269,14 +274,15 @@ func (c *controller) followElders(elders []string, fields dlog.Context) {
 	}
 }
 
-// awaitElderEnd closes GONE once ELDER has ended, answering the proof and
-// whether it did. A wait that fails is recorded, and the elder's workspaces then
-// wait for every older daemon's end.
+// awaitElderEnd waits until ELDER has ended, answering the proof and whether it
+// did. A wait that fails is recorded, and the elder's workspaces then wait for
+// every older daemon's end.
 //
-// WHAT IT STILL SERVED IS MARKED RECOVERING BEFORE GONE CLOSES: the close lets
-// each workspace go (awaitElderRelease), whose review of the queues would else
-// resume its merge before its session's shim is adopted (takeOverEnded).
-func (c *controller) awaitElderEnd(elder ids.InstanceID, gone chan<- struct{}) (lastdaemon.Ended, bool) {
+// WHAT IT STILL SERVED IS MARKED RECOVERING HERE, before its rows are released
+// (takeOverEnded): whoever follows one of them (awaitElderRelease) then never
+// takes that release for the elder's own, and no review of the queues resumes
+// its merge before its session's shim is adopted.
+func (c *controller) awaitElderEnd(elder ids.InstanceID) (lastdaemon.Ended, bool) {
 	lifetime := c.lifetime(context.Background())
 	var ended lastdaemon.Ended
 	if err := hostshortage.Do(lifetime, c.deps.Clock, c.log, opAdopt, "the wait for an older daemon to end", func() (err error) {
@@ -295,7 +301,6 @@ func (c *controller) awaitElderEnd(elder ids.InstanceID, gone chan<- struct{}) (
 		}
 	}
 	c.unlock()
-	close(gone)
 	return ended, true
 }
 
@@ -378,7 +383,6 @@ func (c *controller) takeOverEnded(ended lastdaemon.Ended, fields dlog.Context) 
 	var left []ids.WorkspaceID
 	for _, r := range released {
 		if !c.joining[r.Workspace] {
-			delete(c.elderServed, r.Workspace)
 			left = append(left, r.Workspace)
 		}
 	}
@@ -420,6 +424,12 @@ func (c *controller) handRecovered(ctx context.Context, ended ids.InstanceID, fi
 // for WS. A workspace with none is served without one: its next prompt starts it,
 // and the last daemon's duties judge whether it is started before that.
 //
+// THE WORKSPACE IS ANSWERED AS THIS DAEMON'S ONLY ONCE THAT IS DONE, whatever
+// came of it: a call that arrives meanwhile waits for the adoption
+// (AwaitAdopted), and the ended daemon can answer for it no more. The shim is
+// judged against the installed build after that, because a relaunch acts only
+// on a workspace served here.
+//
 // ONLY A RECOVERED SHIM'S ADOPTION SETTLES THE ROW HERE (sidebar carry.go).
 // Any other row is still undecided: settled now, one whose session is yet to
 // start would be drawn from a durable turn end as done.
@@ -427,15 +437,26 @@ func (c *controller) handRecovered(ctx context.Context, ended ids.InstanceID, fi
 // A MOVE IT WAS IN THE MIDDLE OF IS FINISHED FIRST, so the shim is looked for
 // where the workspace is.
 func (c *controller) recoverLeft(ctx context.Context, ended lastdaemon.Ended, ws ids.WorkspaceID, fields dlog.Context) {
+	servedHere := sync.OnceFunc(func() {
+		c.mu.Lock()
+		delete(c.elderServed, ws)
+		c.unlock()
+		c.mirrorOwnershipChanged()
+	})
+	defer servedHere()
 	c.finishInterruptedMoveOf(ctx, ended, ws, fields)
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		c.log.Error(opOrphans, "could not read a workspace an ended daemon still served; its shim is left running unserved", dlog.WithCause(fields, err))
 		return
 	}
-	if c.deps.LockProbe != nil && c.orphanVerdict(record, fields) == orphanHeld {
-		defer c.deps.FactsSettled(ws)
-		c.recoverOrphan(ctx, ended, ws, fields)
+	if c.deps.LockProbe == nil || c.orphanVerdict(record, fields) != orphanHeld {
+		return
+	}
+	defer c.deps.FactsSettled(ws)
+	if c.adoptOrphan(ctx, ended, ws, fields) {
+		servedHere()
+		c.judgeOrphan(ctx, ws, fields)
 	}
 }
 
@@ -480,8 +501,10 @@ func (c *controller) takeOverEarlierEnded(elders []string, fields dlog.Context) 
 // awaitElderRelease waits until ELDER no longer serves WS and then stops
 // answering for it as the elder's. An elder moving WS here announces the move
 // before it releases the row (AcceptHanded), so WS is then governed by its
-// rendezvous; one the elder closed, let go otherwise, or ended still serving
-// (GONE closes) is this daemon's.
+// rendezvous; one the elder closed or let go otherwise is this daemon's. One the
+// elder ENDED still serving is this daemon's once its shim has been taken over
+// (GONE closes): the takeover releases the row first, and that release is not
+// the elder's (recovering).
 func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID, gone <-chan struct{}) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "elder": string(elder)}
 	lifetime := c.lifetime(context.Background())
@@ -508,8 +531,12 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 					// The watch answers nothing more, so the elder's end does.
 					reads = nil
 				}
+			case read.owner == nil:
+				c.mu.Lock()
+				released = c.recovering[ws] != elder
+				c.unlock()
 			default:
-				released = read.owner == nil || *read.owner != elder
+				released = *read.owner != elder
 			}
 		}
 	}

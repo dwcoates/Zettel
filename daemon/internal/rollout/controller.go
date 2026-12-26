@@ -215,7 +215,8 @@ type controller struct {
 	servedUnknown bool
 	// recovering names, for each workspace an ended daemon left serving, that
 	// daemon, while its shims are adopted here: its merges are handed once they
-	// are (takeOverEnded). Guarded by mu.
+	// are (takeOverEnded), and the release of its row meanwhile is this daemon's
+	// and not the ended one's own (awaitElderRelease). Guarded by mu.
 	recovering map[ids.WorkspaceID]ids.InstanceID
 	// takeoverOwned marks that a becomeIncumbent call has flipped joining
 	// mode off and so OWNS the takeover: it alone closes tookOver, once its

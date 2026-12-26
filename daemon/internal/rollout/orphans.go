@@ -193,36 +193,55 @@ func (c *controller) orphanVerdict(ws wsm.Workspace, fields dlog.Context) orphan
 	}
 }
 
-// recoverOrphan adopts one unadopted shim and claims its workspace, PROOF
-// covering the daemon that left it. Both
-// failures are that workspace's own loud error; the shim is left running
-// either way, because a live conversation is never ended to tidy a record.
+// recoverOrphan adopts one unadopted shim, claims its workspace and judges the
+// shim against the installed build, PROOF covering the daemon that left it.
 func (c *controller) recoverOrphan(ctx context.Context, proof lastdaemon.Departed, ws ids.WorkspaceID, fields dlog.Context) {
-	if !c.proven(proof, fields) {
-		return
+	if c.adoptOrphan(ctx, proof, ws, fields) {
+		c.judgeOrphan(ctx, ws, fields)
 	}
+}
+
+// adoptOrphan adopts one unadopted shim and claims its workspace, PROOF covering
+// the daemon that left it, answering whether both landed. Both failures are that
+// workspace's own loud error; the shim is left running either way, because a
+// live conversation is never ended to tidy a record.
+//
+// UNDER THE WORKSPACE'S START GATE, the one every start takes: a prompt that
+// revives the workspace meanwhile waits, and then finds the shim held here,
+// rather than both dialing it at once.
+func (c *controller) adoptOrphan(ctx context.Context, proof lastdaemon.Departed, ws ids.WorkspaceID, fields dlog.Context) bool {
+	if !c.proven(proof, fields) {
+		return false
+	}
+	release := c.deps.Shims.HoldStarts(ws)
+	defer release()
 	finished := func(err error) {
 		c.log.Info(opOrphans, "the workspace finished before its unadopted shim was taken up; the shim is left to the finish that stops it", dlog.WithCause(fields, err))
 	}
 	client, err := c.deps.Shims.Adopt(ctx, ws)
 	if errors.Is(err, wsm.ErrFinished) {
 		finished(err)
-		return
+		return false
 	}
 	if err != nil {
 		c.log.Error(opOrphans, "a shim nothing adopted could not be adopted; it is left running unserved", dlog.WithCause(fields, err))
-		return
+		return false
 	}
 	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); errors.Is(err, wsm.ErrFinished) {
 		finished(err)
-		return
+		return false
 	} else if err != nil {
 		c.log.Error(opOrphans, "an adopted orphan's workspace could not be claimed; a handover will reclaim it from the live session", dlog.WithCause(fields, err))
-		return
+		return false
 	}
 	c.log.Info(opOrphans, "adopted a shim a gone daemon left running", dlog.Merge(fields, dlog.Context{"shim_pid": client.PID()}))
-	// A GONE DAEMON'S SHIM IS JUDGED like every other adopted one: the
-	// takeover's own staleness pass ran before this adoption finished.
+	return true
+}
+
+// judgeOrphan judges WS's adopted orphan against the installed build, WS being
+// served here: a gone daemon's shim is judged like every other adopted one, and
+// the takeover's own staleness pass ran before this adoption finished.
+func (c *controller) judgeOrphan(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) {
 	if _, err := c.checkStale(ctx, ws, false, judgedForOrphan); err != nil {
 		c.log.Error(opStaleness, "an adopted orphan could not be judged against the installed build", dlog.WithCause(fields, err))
 	}

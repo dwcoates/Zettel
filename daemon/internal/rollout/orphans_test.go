@@ -75,6 +75,28 @@ func TestTheTakeoverAdoptsAShimNothingAdopted(t *testing.T) {
 	}
 }
 
+// TestAnOrphanIsAdoptedUnderItsStartGate: a prompt that revives the workspace
+// takes the same gate, so the two never dial one shim at once.
+func TestAnOrphanIsAdoptedUnderItsStartGate(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := orphan(t, h)
+
+	// Act
+	h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{"workspace": string(ws)})
+
+	// Assert
+	var got []string
+	for _, step := range h.order.Taken() {
+		if step == "hold_starts" || step == "adopt" || step == "release_starts" {
+			got = append(got, step)
+		}
+	}
+	if want := []string{"hold_starts", "adopt", "release_starts"}; !slices.Equal(got, want) {
+		t.Fatalf("steps = %v, want %v", got, want)
+	}
+}
+
 func TestTheTakeoverClaimsTheRecoveredOrphansWorkspace(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
