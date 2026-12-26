@@ -109,6 +109,29 @@ Rules of the design:
 
 ## 4. The order
 
+**Measured again on 2026-12-26, with the row types split out of `internal/wsm`.**
+Three packages now cost 70% of the unit-test CPU a commit reruns, because
+integration tests moved down into them. Of 390 commits, `internal/merge` (85
+CPU-seconds a run) reruns on 291, and 160 of those edit nothing in it: they edit
+the views and the prompt queue, which it links for plain values. So the order is
+now by CPU, not by who imports the store:
+
+| Step | Mean unit CPU a commit | Test packages, 90th percentile |
+| --- | --- | --- |
+| Today | 182 | 87 |
+| a. Merge, deploy and rollout link no view, prompt queue or drain | 158 | 87 |
+| b. Every package names the rows' own packages, not `wsm.X` | 181 | 74 |
+| c. Tests that open the store leave the packages, and none names `wsm.DB` | 172 | 69 |
+| a, b and c together | 142 | 69 |
+
+The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
+packages that lead). a comes first. b edits 918 files, so it goes component by
+component when a component's own work is made, never at once. After a, what leads
+is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
+rerun for their own edits: those need each package split, which is step 4.
+
+The steps as first planned, whose content still holds:
+
 1. **State contracts.** Rows by group, and narrow interfaces at every consumer.
    This lands first, because every other suite's narrowness depends on it.
 2. **Component contracts**, in independent landings, dearest first by what
