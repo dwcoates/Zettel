@@ -853,14 +853,7 @@ hand any more:
   (`TailFollow.followsLastRowClick`, INFO `scroll.last-row-click-followed`),
   so an expansion is followed down to the new bottom and a collapse leaves
   no blank tail. Off the tail, the last bubble's click holds the view as any
-  click does. THE BOX'S OWN CLAMP CANNOT
-  MOVE A HELD VIEW: content shrinking below it, or the box growing under it
-  (the gate dock hiding), would make the box clamp `scrollTop` upward, so the
-  scroll floor (`ScrollFloor`, `scrollFloor`) holds the box's scrollable
-  height at the held view's bottom, and a clamp the box made before its
-  resize observer ran is undone before the frame paints. Once the hold ends
-  the floor recedes with the reader's scroll and lifts when the content
-  reaches it; a named cause lifts it at once. The press that began a click
+  click does. The press that began a click
   is no scroll gesture. A click on a selection-governed
   bubble goes through the daemon: its push carries
   `frontend.v1.FeedSelectionRowViewport.hold` (or
@@ -870,6 +863,27 @@ hand any more:
   expands an entry centers it (`entryJumped`), and a selection stepped from
   Emacs (`frontend.v1.FeedSelectionRowViewport.center`) centers its row
   (`selectionMoved`).
+  ONCE THE FEED STANDS AT ITS BOTTOM, NOTHING AUTOMATIC SCROLLS IT AWAY
+  (owner rule, 2026-12-26). Two rules hold it, both in src/scroll.ts.
+  NO LAYOUT CAN CLAMP THE VIEW: the scroll floor (`ScrollFloor`,
+  `scrollFloor`) stands at the view's position at ALL times
+  (`TailFollow.standFloor`), so the scrollable height never falls below the
+  view's bottom, however a redraw takes content's height away and gives it
+  back, and whatever reads the layout in between. A real shrink is taken up on
+  the final layout: the resize pass parks a following reader on the new end,
+  and a reader off the tail keeps what they are reading still, over blank they
+  scroll out of. The at-tail latch measures the content, never the floor's
+  blank. A follow made mid-render never lifts the floor, so it only moves
+  down; a content root that reserves no height while it draws is still a
+  defect (a title typing out holds its line, `.title-fold` `min-height`).
+  ONLY MOVEMENT THE READER'S INPUT MADE ENDS A FOLLOW (`ReaderGesture`): an
+  input covers movement in its own direction, for as long as it is held
+  (pointer, finger) and then while the box keeps moving or the input keeps
+  arriving, ending at the first `WHEEL_QUIET_FRAMES` frames with neither.
+  Never a flag left standing until the next park, never a time window. The
+  inputs are `READER_INPUTS` plus a selection in the box (find); a new way to
+  move the box joins them. A new kind of content redrawing at the bottom joins
+  `REDRAWS` (test/webkit/stays-at-bottom-page.ts).
   THE EXPANDED-ITEM CEILING (owner request, 2026-09-30): an expanded item that
   is neither a response nor a prompt (a tool or skill card, a subagent's,
   detached work's or merge bubble, a detached shell, a hook card, a standalone

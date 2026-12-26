@@ -8,7 +8,7 @@
  * and the order the owner's attribution rule depends on. `scroll` alone is
  * therefore a movement with no reader behind it -- the box's own clamp.
  */
-import type { ReaderInput, TailFollow } from "../src/scroll.js";
+import type { InputToward, ReaderInput, TailFollow } from "../src/scroll.js";
 
 export interface TailTriggers {
   /** The box's scroll event. */
@@ -16,7 +16,9 @@ export interface TailTriggers {
   /** The box's resize pass. */
   resize: () => void;
   /** A reader input reached the box (a wheel unless KIND says otherwise). */
-  input: (kind?: ReaderInput) => void;
+  input: (kind?: ReaderInput, toward?: InputToward) => void;
+  /** The reader let go of what they held. */
+  release: () => void;
   /** The reader's own movement: an input, then the scroll event. */
   gesture: () => void;
 }
@@ -25,7 +27,8 @@ export interface TailTriggers {
 export function tailTriggers(tail: TailFollow): TailTriggers {
   let onScroll = (): void => {};
   let onResize = (): void => {};
-  let onInput = (_kind: ReaderInput): void => {};
+  let onInput = (_kind: ReaderInput, _toward?: InputToward): void => {};
+  let onRelease = (): void => {};
   tail.observe(
     (cb) => {
       onScroll = cb;
@@ -36,11 +39,15 @@ export function tailTriggers(tail: TailFollow): TailTriggers {
     (cb) => {
       onInput = cb;
     },
+    (cb) => {
+      onRelease = cb;
+    },
   );
   return {
     scroll: () => onScroll(),
     resize: () => onResize(),
-    input: (kind = "wheel") => onInput(kind),
+    input: (kind = "wheel", toward) => onInput(kind, toward),
+    release: () => onRelease(),
     gesture: () => {
       onInput("wheel");
       onScroll();

@@ -229,7 +229,19 @@ export type SubscribeScroll = (onScroll: () => void) => void;
 export type SubscribeResize = (onResize: () => void) => void;
 
 /** Registering a listener for the reader's own input on a box. */
-export type SubscribeInput = (onInput: (kind: ReaderInput) => void) => void;
+export type SubscribeInput = (onInput: (kind: ReaderInput, toward?: InputToward) => void) => void;
+
+/** Registering a listener for the reader letting go of what they held (a pointer, a finger). */
+export type SubscribeRelease = (onRelease: () => void) => void;
+
+/** A direction the box can move in. */
+export type ScrollDirection = "up" | "down";
+
+/**
+ * Which way an input can move the box: one direction, either (a pointer drag, a
+ * finger, a focus move), or none (a key that scrolls nothing, a sideways wheel).
+ */
+export type InputToward = ScrollDirection | "either" | "none";
 
 /** Everything the tail owner reads and writes on the box it guards. */
 export type ReanchorBox = ScrollPosition;
@@ -238,8 +250,8 @@ export type ReanchorBox = ScrollPosition;
  * THE BOX'S SCROLL FLOOR: the least scrollable height the box keeps, however
  * short its content. A box clamps `scrollTop` into its scrollable range, so
  * content shrinking below the view, or the box growing under it, moves the
- * view up with no one having asked. Under a view the reader's click holds,
- * the floor makes that clamp impossible (`TailFollow.readerClicked`).
+ * view up with no one having asked. The floor stands at the view at all times,
+ * which makes that clamp impossible (`TailFollow.standFloor`).
  */
 export interface ScrollFloor {
   /**
@@ -277,6 +289,84 @@ export function scrollFloor(box: HTMLElement): ScrollFloor {
       block.style.top = top === null ? "" : `${top.toString()}px`;
     },
   };
+}
+
+/**
+ * THE READER'S GESTURE: which movement of the box the reader's input made.
+ *
+ * MOVEMENT IS THE READER'S ONLY WHEN THEIR INPUT MADE IT (owner rule,
+ * 2026-12-26: once the feed stands at its bottom nothing automatic scrolls it
+ * away). An input is tied to movement by three things, and never by a flag left
+ * standing until something else clears it, nor by a time window:
+ *
+ * - ITS DIRECTION: a wheel up makes upward movement, never downward, and a key
+ *   that scrolls nothing makes none (`InputToward`);
+ * - ITS KIND: a pointer or a finger is a gesture for as long as it is held
+ *   (`release`), a drag of the scrollbar or a drag-select included;
+ * - ITS OWN MOVEMENT: the gesture lasts while the box keeps moving or the input
+ *   keeps arriving, a trackpad's momentum, a finger's fling and a key's smooth
+ *   scroll included, and ends at the first `WHEEL_QUIET_FRAMES` rendering
+ *   frames with neither. Frames are the browser's own rendering steps, the
+ *   steps a gesture's movement is delivered in (wheel-quiet.ts), so a loaded
+ *   main thread delays the end with the movement.
+ *
+ * A click or a key that moved nothing has therefore ended within frames, and a
+ * later move of the browser's is never taken for the reader's.
+ */
+export class ReaderGesture {
+  private up = false;
+  private down = false;
+  private held = false;
+  private readonly quiet;
+
+  /** FRAME is the frame seam a test runs by hand. */
+  constructor(frame: (fn: () => void) => void) {
+    this.quiet = createWheelQuiet(() => this.end(), frame);
+  }
+
+  /** An input that can move the box TOWARD arrived; HELD when it lasts until `release`. */
+  input(toward: InputToward, held: boolean): void {
+    if (toward === "none") return;
+    this.up ||= toward !== "down";
+    this.down ||= toward !== "up";
+    this.held ||= held;
+    this.restartQuiet();
+  }
+
+  /** The reader let go: what is left of the gesture is the movement it still makes. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    this.restartQuiet();
+  }
+
+  /** The box moved by this gesture: it lasts on. */
+  moved(): void {
+    this.restartQuiet();
+  }
+
+  /** Whether movement in DIRECTION is this gesture's. */
+  covers(direction: ScrollDirection): boolean {
+    return direction === "up" ? this.up : this.down;
+  }
+
+  /** Whether any gesture is under way. */
+  live(): boolean {
+    return this.up || this.down;
+  }
+
+  /** The gesture is over: its own quiet, or a position it spoke about being replaced. */
+  end(): void {
+    this.up = false;
+    this.down = false;
+    this.held = false;
+    this.quiet.cancel();
+  }
+
+  private restartQuiet(): void {
+    if (this.held) this.quiet.cancel();
+    else this.quiet.start();
+  }
 }
 
 /**
@@ -463,16 +553,17 @@ export function heldRowName(row: Element | null): string {
  * selection moves nothing (`selectionEnded`), and the follow restarts only by
  * the at-tail latch.
  *
- * WHY THE READER MUST HAVE DONE SOMETHING. The box writes its own position too
- * -- `scrollTop` cannot sit past the end of the scrollable range, so content
- * shrinking drags it down, and the drag is indistinguishable from a gesture
- * upward by looking at the number. So a movement ends the follow ONLY once a
- * real user input has reached the box (`onInput`): the clamp arrives with
- * nothing behind it and is inert, and the gesture arrives with an input and
- * ends the follow on its first upward pixel. Measured, from the parked
- * tab's playbook under load: `scrollTop=52` with `scrollHeight=853
- * clientHeight=637` and again `scrollHeight=1099` -- a clamp, held while 400px
- * of new rows arrived beneath it.
+ * ONLY MOVEMENT THE READER'S INPUT MADE ENDS A FOLLOW. The box writes its own
+ * position too -- `scrollTop` cannot sit past the end of the scrollable range,
+ * so content shrinking drags it up, and the drag is indistinguishable from a
+ * gesture by looking at the number. So a movement ends the follow ONLY when a
+ * gesture under way covers it (`ReaderGesture`: the input's direction, for as
+ * long as that gesture moves the box): any other movement is inert, and the
+ * gesture ends the follow on its first upward pixel. Until 2026-12-26 any
+ * input at all left a flag standing until the next park, and a browser move
+ * long after an old click or key read as the reader leaving (follow ended on
+ * an identical 360px move five times in fourteen seconds). The floor
+ * (`standFloor`) is what keeps the box from making such a move at all.
  *
  * WHY IT RECONCILES ON EVERY READ. The browser dispatches scroll
  * asynchronously, so a render running between the reader's gesture and its
@@ -498,6 +589,11 @@ export function heldRowName(row: Element | null): string {
  *   same pass (`compensate`), so a change is never counted twice;
  * - a reader following the tail holds no anchor: the follow keeps the tail.
  *
+ * NO LAYOUT CAN CLAMP THE VIEW (2026-12-26): the floor stands at the view at
+ * all times (`standFloor`), so a redraw that takes content's height away and
+ * gives it back moves nothing, and only the resize pass, on the final layout,
+ * takes a real shrink up.
+ *
  * A MOVE NOBODY MADE IS UNDONE WHILE A FOLLOW STANDS (2026-10-13). WebKit
  * moves the box on its own -- a layout after an in-flow text change measures
  * the content short and clamps the position, then restores the height but not
@@ -520,8 +616,8 @@ export class TailFollow {
   private cause: ParkCause | null = null;
   /** The last position this owner knows about: what it wrote, or what it saw. */
   private lastTop: number;
-  /** Whether the READER has reached this box since the tail was last parked. */
-  private touched = false;
+  /** The reader's gesture under way: the movement their input made (`ReaderGesture`). */
+  private readonly gesture: ReaderGesture;
   /** Whether the box moved off a standing follow with no reader input, awaiting its scroll event. */
   private strayed = false;
   /** Whether a reply selection is active, holding the at-tail latch off. */
@@ -587,11 +683,16 @@ export class TailFollow {
   /** The target a centering jump holds in the middle of the view (`centerOn`), null when none does. */
   private centered: { cause: CenterCause; target: CenterTarget } | null = null;
   /**
-   * The position the floor keeps the box able to stand at (`ScrollFloor`),
-   * null when none stands: the held position while the reader's click holds
-   * it, and afterwards whatever of it the reader has not scrolled back above.
+   * The position the floor keeps the box able to stand at (`ScrollFloor`): the
+   * view's own, at all times (`standFloor`). Null only between a cause lifting
+   * it and the move that cause makes, and on a box with no floor.
    */
   private floorTop: number | null = null;
+  /**
+   * Whether the floor may hold blank past the content: a resize pass or a
+   * click hold has run for a reader off the tail since the last park.
+   */
+  private floorCarries = false;
   /**
    * Where the reader's click holds the view, while `clickHeld` stands: the
    * position at the click, moved only by this owner's own anchoring. Kept
@@ -604,16 +705,19 @@ export class TailFollow {
    * read (a fixture) has no latest entry, and the latest-visible latch never
    * fires on it. ROWS are the rows the anchoring reads; without them (a
    * fixture, a box with no feed) nothing is anchored, and a caller's own
-   * measure is all a compensation has. FLOOR is what keeps a view the
-   * reader's click holds out of the box's clamp (`ScrollFloor`); without it (a
-   * fixture) content shrinking under a held view moves it as it always did.
+   * measure is all a compensation has. FLOOR is what keeps the view out of
+   * the box's clamp (`ScrollFloor`); without it (a fixture) content shrinking
+   * moves the view as the browser would. FRAME is the frame seam the reader's
+   * gesture ends on.
    */
   constructor(
     private readonly box: ReanchorBox,
     private readonly readLatest: ReadLatest = () => null,
     private readonly rows: AnchorRows | null = null,
     private readonly floor: ScrollFloor | null = null,
+    frame: (fn: () => void) => void = pageFrame("scroll-gesture"),
   ) {
+    this.gesture = new ReaderGesture(frame);
     this.lastTop = box.scrollTop;
     this.seenSize = { scrollHeight: box.scrollHeight, clientHeight: box.clientHeight };
   }
@@ -813,7 +917,7 @@ export class TailFollow {
     const row = this.rootRowOf(target);
     if (row === null || row !== this.lastDrawnRow()) return false;
     // The press that began the click is no gesture on the box, as under a hold.
-    this.touched = false;
+    this.gesture.end();
     const expanded = target.closest("[data-expanded]")?.getAttribute("data-expanded");
     log.info("the reader clicked the last bubble while following; the follow stands", {
       operation: "scroll.last-row-click-followed",
@@ -855,10 +959,11 @@ export class TailFollow {
   private holdUnderClick(target: Element | null, by: "click" | "selection-click" | "deselection-click"): void {
     this.release();
     this.clickHeld = true;
+    this.floorCarries = true;
     // The press that began the click is no gesture on the box: a movement
     // after it is the click's redraw, never the reader's, so it is recorded
     // as uncaused rather than taken for a scroll away from the tail.
-    this.touched = false;
+    this.gesture.end();
     this.clickedRow = target === null ? null : this.rootRowOf(target);
     this.clickedEntry = target === null || this.clickedRow === null ? null : entryOf(target, this.clickedRow);
     this.heldTop = this.box.scrollTop;
@@ -912,12 +1017,22 @@ export class TailFollow {
    * 2026-10-10).
    */
   follow(): void {
+    this.followTail(false);
+  }
+
+  /**
+   * `follow`, SETTLED when the layout is final (the resize pass). Mid-render
+   * the floor is never lifted: content short for the moment would clamp the
+   * box, and coming back to its old height reports no resize to park it again.
+   * Content that truly shrank is reported by the resize pass, which lifts it.
+   */
+  private followTail(settled: boolean): void {
     this.sync("follow");
     if (!this.following || this.cause === null) {
       this.latchIfAtTail("follow");
       return;
     }
-    this.park(this.cause);
+    this.park(this.cause, settled || this.floorCarries);
   }
 
   /**
@@ -929,21 +1044,22 @@ export class TailFollow {
     this.sync("scroll");
     if (this.strayed) {
       this.strayed = false;
-      if (this.following && this.cause !== null) this.park(this.cause);
+      if (this.following && this.cause !== null) this.park(this.cause, this.floorCarries);
     }
     this.reanchor("scroll");
     this.latchIfAtTail("scroll");
-    this.recedeFloor();
+    this.standFloor();
     this.reportView();
   }
 
   /**
    * A USER INPUT reached the box -- a wheel, a touch, a pointer on its bar, a
    * key while something in it has focus. It decides nothing on its own; it is
-   * what makes the NEXT movement of the box attributable to the reader.
+   * what makes the movement it can itself cause, TOWARD, attributable to the
+   * reader (`ReaderGesture`).
    */
-  onInput(kind: ReaderInput): void {
-    this.touched = true;
+  onInput(kind: ReaderInput, toward: InputToward = "either"): void {
+    this.gesture.input(toward, HELD_INPUTS.has(kind));
     if (this.centered !== null) {
       log.debug("the reader's input ends a centered jump's hold", {
         operation: "scroll.center-released",
@@ -981,7 +1097,9 @@ export class TailFollow {
    */
   private parkSuperseding(cause: TailLanding): void {
     this.supersedeClick(cause);
-    this.park(cause);
+    // The reader's gesture spoke about a position this cause replaces.
+    this.gesture.end();
+    this.park(cause, this.floorCarries);
   }
 
   /**
@@ -994,7 +1112,7 @@ export class TailFollow {
     this.clickHeld = false;
     this.clickedRow = null;
     this.clickedEntry = null;
-    this.setFloor(null);
+    if (this.floorCarries) this.setFloor(null);
   }
 
   /**
@@ -1023,28 +1141,48 @@ export class TailFollow {
   }
 
   /**
-   * ONCE THE HOLD ENDS the floor follows the reader up: it never reaches
-   * below the view's bottom, so blank the reader scrolled above is gone, and
-   * once the content itself reaches past the floor's bottom the floor is
-   * lifted.
+   * THE FLOOR STANDS AT THE VIEW, AT ALL TIMES (owner rule, 2026-12-26: nothing
+   * automatic scrolls the feed away from where it stands). A redraw may take
+   * content's height away and give it back within one task, and any layout read
+   * in between clamps the box's position, which the height coming back does not
+   * restore: the view is left above its bottom with no size change to report
+   * it (measured: a new tool group's tab line, carried one layout after its
+   * card was placed). With the scrollable height never below the view's bottom,
+   * no layout can clamp it, whatever draws and whatever reads.
+   *
+   * Content that truly shrank is then taken up where it is safe: a following
+   * reader's park lifts the floor and lands on the real end (the resize pass
+   * that reports the shrink), and a reader off the tail keeps what they are
+   * reading still, over the blank they scroll out of. A scroll of the reader's
+   * brings the floor with it. Under a click hold the floor stays at the held
+   * position (`holdFloor`).
    */
-  private recedeFloor(): void {
-    if (this.clickHeld || this.floorTop === null) return;
-    const top = this.box.scrollTop;
-    const contentReaches = this.box.scrollHeight > this.floorTop + this.box.clientHeight;
-    this.setFloor(contentReaches ? null : Math.min(this.floorTop, top));
+  private standFloor(): void {
+    if (!this.clickHeld) this.setFloor(this.box.scrollTop);
   }
 
-  /** Keep the box able to stand at TOP (null lifts the floor), recording a change once. */
+  /**
+   * Whether the CONTENT'S own end is near the view's bottom, the floor's blank
+   * aside: the floor is lifted to measure the content, and put back before
+   * anything paints, with the position the lift clamped.
+   */
+  private contentAtTail(): boolean {
+    if (!atTail(this.box)) return false;
+    const floorTop = this.floorTop;
+    if (this.floor === null || floorTop === null) return true;
+    const top = this.box.scrollTop;
+    this.floor.hold(null);
+    const real = tailGap({ scrollHeight: this.box.scrollHeight, scrollTop: top, clientHeight: this.box.clientHeight });
+    this.floor.hold(floorTop);
+    if (this.box.scrollTop !== top) this.box.scrollTop = top;
+    return real > -PIN_PX;
+  }
+
+  /** Keep the box able to stand at TOP (null lifts the floor). Unrecorded: it follows every scroll. */
   private setFloor(top: number | null): void {
     if (this.floor === null || top === this.floorTop) return;
     this.floor.hold(top);
     this.floorTop = top;
-    log.debug("the scroll floor changed", {
-      operation: "scroll.floor-set",
-      // No geometry read here: a read right after the write would force a layout.
-      context: { floor_top: top, held: this.clickHeld },
-    });
   }
 
   /**
@@ -1056,10 +1194,11 @@ export class TailFollow {
   onResize(): void {
     this.recordResize();
     this.holdFloor();
-    this.recedeFloor();
     this.sync("resize");
     this.reanchor("resize");
-    this.follow();
+    if (!this.following) this.floorCarries = true;
+    this.followTail(true);
+    this.standFloor();
     this.reportView();
   }
 
@@ -1077,10 +1216,13 @@ export class TailFollow {
     subscribeScroll: SubscribeScroll,
     subscribeResize: SubscribeResize,
     subscribeInput: SubscribeInput,
+    subscribeRelease: SubscribeRelease = () => undefined,
   ): void {
     subscribeScroll(() => this.onScroll());
     subscribeResize(() => this.onResize());
-    subscribeInput((kind) => this.onInput(kind));
+    subscribeInput((kind, toward) => this.onInput(kind, toward));
+    subscribeRelease(() => this.gesture.release());
+    this.standFloor();
   }
 
   /**
@@ -1108,12 +1250,21 @@ export class TailFollow {
     });
   }
 
-  /** Land the box at its tail and latch the follow under CAUSE. */
-  private park(cause: ParkCause): void {
+  /**
+   * Land the box at its tail and latch the follow under CAUSE. LIFT takes the
+   * floor away first, so the box lands on the content's real end even above
+   * where it stands; without it the box only ever moves down.
+   */
+  private park(cause: ParkCause, lift: boolean): void {
     const from = this.box.scrollTop;
     const wasFollowing = this.following && this.cause === cause;
+    if (lift) {
+      this.setFloor(null);
+      this.floorCarries = false;
+    }
     this.box.scrollTop = this.box.scrollHeight;
     this.lastTop = this.box.scrollTop;
+    this.setFloor(this.lastTop);
     this.placed(this.lastTop);
     this.centered = null;
     this.following = true;
@@ -1121,8 +1272,6 @@ export class TailFollow {
     this.anchor = null;
     this.awayFromTail = false;
     this.strayed = false;
-    // The reader's last input spoke about a position this park has replaced.
-    this.touched = false;
     this.readerRose = false;
     this.refusalReported = false;
     // A follow that found the box already at its tail moved nothing, and is
@@ -1213,14 +1362,16 @@ export class TailFollow {
     this.sync("shift");
     const from = this.box.scrollTop;
     const to = from + delta;
-    // An anchoring correction under a click hold must reach its target too.
-    // The target is written whole, never added to the live position: lowering
-    // the floor lets the box clamp before the write, and a relative write
-    // would then add the delta to the clamped position and overshoot by it.
-    if (this.clickHeld) this.setFloor(to);
+    // The floor moves to the target first, so the box can reach it. The target
+    // is written whole, never added to the live position: lowering the floor
+    // lets the box clamp before the write, and a relative write would then add
+    // the delta to the clamped position and overshoot by it.
+    this.setFloor(to);
     if (delta !== 0) this.box.scrollTop = to;
     this.lastTop = this.box.scrollTop;
     this.placed(this.lastTop);
+    // The box clamps and rounds what it was asked for.
+    this.setFloor(this.lastTop);
     if (this.clickHeld) this.heldTop = this.lastTop;
     recordMove(cause, from, this.lastTop, false);
   }
@@ -1398,7 +1549,7 @@ export class TailFollow {
     if (this.following || this.clickHeld) return;
     const latest = this.readLatest();
     if (latest === null) return;
-    if (this.readerRose || !atTail(this.box)) {
+    if (this.readerRose || !this.contentAtTail()) {
       this.heldOffReported = false;
       this.awayFromTail = true;
       this.reportRefusal(trigger, latest);
@@ -1413,14 +1564,12 @@ export class TailFollow {
       });
       return;
     }
-    const returned = trigger === "scroll" && this.touched && this.awayFromTail;
+    const returned = trigger === "scroll" && this.gesture.live() && this.awayFromTail;
     this.following = true;
     this.cause = "latestVisible";
     this.anchor = null;
     this.awayFromTail = false;
     this.refusalReported = false;
-    // The input that brought the view to the tail has been spent on this latch.
-    this.touched = false;
     this.lastTop = this.box.scrollTop;
     log.info("the view stands at the tail; the follow starts where it stands", {
       operation: "scroll.follow-started",
@@ -1498,9 +1647,11 @@ export class TailFollow {
     if (this.lastTop > reachable) this.lastTop = reachable;
     const top = this.box.scrollTop;
     if (top === this.lastTop) return;
-    // A movement this owner did not write, past the clamp, with no reader
-    // input behind it, has no named cause: the browser moved the box itself.
-    if (!this.touched) {
+    // A movement this owner did not write, past the clamp, that no gesture of
+    // the reader's made has no named cause: the browser moved the box itself.
+    const rose = top < this.lastTop;
+    const byReader = this.gesture.covers(rose ? "up" : "down");
+    if (!byReader) {
       log.info("the feed moved with no reader input and no named cause", {
         operation: "scroll.feed-moved-uncaused",
         context: {
@@ -1518,9 +1669,8 @@ export class TailFollow {
       // A standing follow the browser moved off: its scroll event parks the
       // tail again (`onScroll`).
       if (this.following) this.strayed = true;
-    }
-    if (this.touched) {
-      const rose = top < this.lastTop;
+    } else {
+      this.gesture.moved();
       // A change of the reader's direction starts a new gesture.
       if (rose !== this.readerRose) this.refusalReported = false;
       this.readerRose = rose;
@@ -1529,7 +1679,7 @@ export class TailFollow {
     // landed at the tail: any upward pixel ends it (a flick upward starts with
     // a few px), and so does a downward one that stops short of the tail.
     const stayed = top > this.lastTop && atTail(this.box);
-    if (this.touched && this.following && !stayed) {
+    if (byReader && this.following && !stayed) {
       log.info("the reader scrolled away from the tail; the follow ends", {
         operation: "scroll.follow-ended",
         context: { cause: this.cause ?? "none", from: this.lastTop, to: top },
@@ -1631,6 +1781,13 @@ function recordMove(cause: ScrollCause, from: number, to: number, follow: boolea
   }, { cause });
 }
 
+/** The changes the witness names: every one but the scroll floor's own block, which follows the view. */
+function witnessed(records: readonly MutationRecord[]): Node[] {
+  return records
+    .map((r) => r.target)
+    .filter((node) => !(node instanceof Element && node.classList.contains(SCROLL_FLOOR_CLASS)));
+}
+
 /**
  * Wire a REAL scroll box to its tail owner: the box's own scroll events, the
  * box's own size changes, and the size of the CONTENT inside it.
@@ -1674,7 +1831,26 @@ function recordMove(cause: ScrollCause, from: number, to: number, follow: boolea
 export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void {
   const observer = new ResizeObserver(asWork("observer", "scroll-tail-resize", () => tail.onResize()));
   const onScroll = (): void => tail.onScroll();
-  const onInput = (event: Event): void => tail.onInput(event.type as ReaderInput);
+  const onInput = (event: Event): void => tail.onInput(event.type as ReaderInput, inputToward(event));
+  const doc = box.ownerDocument;
+  let release = (): void => undefined;
+  const onRelease = (event: Event): void => {
+    // A touch that starts panning cancels its pointer with the finger still
+    // down; its own `touchend` releases it.
+    if (event.type === "pointercancel" && (event as PointerEvent).pointerType === "touch") return;
+    // A scrollbar drag may end with no `pointerup` of the page's: the first
+    // move with no button down says the reader let go.
+    if (event.type === "pointermove" && (event as PointerEvent).buttons !== 0) return;
+    release();
+  };
+  // FIND moves the selection to its match and the box with it, with no input of
+  // the page's: a selection inside the box is that move's gesture.
+  const onSelection = (): void => {
+    const selection = doc.getSelection();
+    if (selection === null || selection.isCollapsed || selection.anchorNode === null) return;
+    if (box.contains(selection.anchorNode)) found();
+  };
+  let found = (): void => undefined;
   const watched = new Set<Element>();
   const watchChildren = (): void => {
     for (const child of box.children) {
@@ -1692,13 +1868,16 @@ export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void
   const witness = new MoveWitness(() => performance.now(), pageFrame("scroll-move-witness"));
   const content = pageMutationObserver(
     box.ownerDocument,
-    asWork("observer", "scroll-move-witness", (records: MutationRecord[]) => witness.mutated(records.map((r) => r.target))),
+    asWork("observer", "scroll-move-witness", (records: MutationRecord[]) => {
+      const targets = witnessed(records);
+      if (targets.length > 0) witness.mutated(targets);
+    }),
   );
   content.observe(box, { subtree: true, childList: true, characterData: true, attributes: true });
   // A move found inside a task that is still changing the content (a render's
   // own follow) is reported with that change, not the one before it: the
   // task's records are not delivered until it ends.
-  tail.witnessMoves(() => witness.report(content.takeRecords().map((r) => r.target)));
+  tail.witnessMoves(() => witness.report(witnessed(content.takeRecords())));
   tail.observe(
     () => box.addEventListener("scroll", onScroll, { passive: true }),
     () => {
@@ -1706,10 +1885,16 @@ export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void
       watchChildren();
       children.observe(box, { childList: true });
     },
-    () => {
+    (listener) => {
+      found = () => listener("selectionchange");
+      doc.addEventListener("selectionchange", onSelection);
       for (const kind of READER_INPUTS) {
         box.addEventListener(kind, onInput, { passive: true, capture: true });
       }
+    },
+    (onReleased) => {
+      release = onReleased;
+      for (const kind of RELEASE_EVENTS) doc.addEventListener(kind, onRelease, { passive: true, capture: true });
     },
   );
   const unholdClicks = holdViewOnClicks(box, tail);
@@ -1719,6 +1904,8 @@ export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void
     for (const kind of READER_INPUTS) {
       box.removeEventListener(kind, onInput, { capture: true });
     }
+    doc.removeEventListener("selectionchange", onSelection);
+    for (const kind of RELEASE_EVENTS) doc.removeEventListener(kind, onRelease, { capture: true });
     children.disconnect();
     content.disconnect();
     observer.disconnect();
@@ -1885,13 +2072,15 @@ export function createWalkHold(box: HTMLElement, frame: (fn: () => void) => void
 /**
  * EVERY WAY THE READER CAN MOVE THIS BOX, as the events that arrive first.
  *
- * `wheel` is the trackpad and the mouse wheel, `touchstart` the drag on a
- * touch screen, `pointerdown` the grab on the scrollbar (and the click that
- * starts a jump), `keydown` the arrows, page keys and Home/End while something
- * inside the box has focus. Each of them PRECEDES the movement it causes, and
- * each bubbles to the box, so listening on the box catches them wherever inside
- * it they land -- captured and passive, so nothing here can alter or delay what
- * the reader asked for.
+ * These are the ones that bubble to the box; a find reaches the page only as a
+ * `selectionchange` on the document (`ReaderInput`). `wheel` is the trackpad,
+ * its momentum included, and the mouse wheel;
+ * `touchstart` and `touchmove` the drag on a touch screen; `pointerdown` the
+ * grab on the scrollbar and a drag-select; `keydown` the arrows, page keys,
+ * Home, End, Space and Tab (focus moving) while something inside the box has
+ * focus. Each PRECEDES the movement it causes, and listening on the
+ * box catches them wherever inside it they land -- captured and passive, so
+ * nothing here can alter or delay what the reader asked for.
  *
  * A source missing from this list would be a gesture the follow latch cannot
  * see, and the feed would pull the reader back off it (`TailFollow.onInput`).
@@ -1899,10 +2088,43 @@ export function createWalkHold(box: HTMLElement, frame: (fn: () => void) => void
  * scroll-snap control, a custom scrollbar, a gamepad -- rather than a silent
  * degradation.
  */
-export const READER_INPUTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+export const READER_INPUTS = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
 
-/** One of `READER_INPUTS`: the event kind a reader input arrived as. */
-export type ReaderInput = (typeof READER_INPUTS)[number];
+/** The event kind a reader input arrived as: one of `READER_INPUTS`, or a find's selection. */
+export type ReaderInput = (typeof READER_INPUTS)[number] | "selectionchange";
+
+/** The inputs that last until the reader lets go (`RELEASE_EVENTS`). */
+const HELD_INPUTS: ReadonlySet<ReaderInput> = new Set(["touchstart", "touchmove", "pointerdown"]);
+
+/** The events that say the reader let go of a pointer or a finger. */
+const RELEASE_EVENTS = ["pointerup", "pointercancel", "pointermove", "touchend", "touchcancel"] as const;
+
+/** The keys that scroll a box, and the way each one does. */
+const SCROLL_KEYS: Readonly<Record<string, InputToward>> = {
+  ArrowUp: "up",
+  PageUp: "up",
+  Home: "up",
+  ArrowDown: "down",
+  PageDown: "down",
+  End: "down",
+  Tab: "either",
+};
+
+/** Which way EVENT, a reader input, can move the box. */
+export function inputToward(event: Event): InputToward {
+  if (event.type === "wheel") {
+    const wheel = event as WheelEvent;
+    // A ctrl+wheel is a pinch, which zooms rather than scrolls.
+    if (wheel.ctrlKey || wheel.deltaY === 0) return "none";
+    return wheel.deltaY < 0 ? "up" : "down";
+  }
+  if (event.type !== "keydown") return "either";
+  const key = event as KeyboardEvent;
+  if (key.key === " ") return key.shiftKey ? "up" : "down";
+  // The browser's own find keys move the box to a match either way.
+  if ((key.metaKey || key.ctrlKey) && (key.key === "f" || key.key === "g")) return "either";
+  return SCROLL_KEYS[key.key] ?? "none";
+}
 
 /**
  * The two boxes a reveal compares, in ONE coordinate system.

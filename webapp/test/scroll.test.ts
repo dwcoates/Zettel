@@ -5,6 +5,8 @@
 // a real `ResizeObserver` to the tail owner, and the subscription being wired
 // to THAT element is half of what the footer-occlusion cases assert.
 import { chatEndTop, keepChatPlace, revealChatExchange } from "../src/scroll.js";
+import type { FrameQueue } from "./frame-queue.js";
+import { WHEEL_QUIET_FRAMES } from "../src/wheel-quiet.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SCROLL_CAUSES,
@@ -25,6 +27,7 @@ import {
   WALK_HOLD_QUIET_FRAMES,
   innerScrollerAt,
   TailFollow,
+  inputToward,
   isScrollBox,
   movesToward,
   sectionTakesDelta,
@@ -2279,48 +2282,48 @@ describe("sectionFor detached box", () => {
  * These drive a real element with scripted geometry, because the subscription
  * being wired to THAT element is half of what is under test.
  */
-describe("observeScrollBox", () => {
-  /**
-   * A real element that answers scroll geometry, since jsdom lays nothing out.
-   * `scrollTop` clamps into the scrollable range on write, as a browser's does
-   * — which is what turns the tail owner's "assign scrollHeight" into the bottom.
-   */
-  function scrollBox(init: { scrollHeight: number; clientHeight: number; scrollTop: number }) {
-    const element = document.createElement("div");
-    // The box's CONTENT root, as the real markup has one (`#feed` inside
-    // `#feed-scroll`): the box's scrollHeight is what this child measures, so
-    // growth is reported against the child and never against the box.
-    const content = document.createElement("main");
-    element.append(content);
-    let scrollHeight = init.scrollHeight;
-    let clientHeight = init.clientHeight;
-    let scrollTop = init.scrollTop;
-    Object.defineProperties(element, {
-      scrollHeight: { get: () => scrollHeight },
-      clientHeight: { get: () => clientHeight },
-      scrollTop: {
-        get: () => scrollTop,
-        set: (next: number) => {
-          scrollTop = Math.max(0, Math.min(next, scrollHeight - clientHeight));
-        },
+/**
+ * A real element that answers scroll geometry, since jsdom lays nothing out.
+ * `scrollTop` clamps into the scrollable range on write, as a browser's does
+ * — which is what turns the tail owner's "assign scrollHeight" into the bottom.
+ */
+function scrollBox(init: { scrollHeight: number; clientHeight: number; scrollTop: number }) {
+  const element = document.createElement("div");
+  // The box's CONTENT root, as the real markup has one (`#feed` inside
+  // `#feed-scroll`): the box's scrollHeight is what this child measures, so
+  // growth is reported against the child and never against the box.
+  const content = document.createElement("main");
+  element.append(content);
+  let scrollHeight = init.scrollHeight;
+  let clientHeight = init.clientHeight;
+  let scrollTop = init.scrollTop;
+  Object.defineProperties(element, {
+    scrollHeight: { get: () => scrollHeight },
+    clientHeight: { get: () => clientHeight },
+    scrollTop: {
+      get: () => scrollTop,
+      set: (next: number) => {
+        scrollTop = Math.max(0, Math.min(next, scrollHeight - clientHeight));
       },
-    });
-    return {
-      element,
-      content,
-      /** The footer appearing or growing by PX: the box loses that height. */
-      loseHeight: (px: number) => {
-        clientHeight -= px;
-      },
-      /** A deferred expansion settling: the content gains PX, the box none. */
-      contentGrows: (px: number) => {
-        scrollHeight += px;
-        scrollTop = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight));
-      },
-      top: () => scrollTop,
-    };
-  }
+    },
+  });
+  return {
+    element,
+    content,
+    /** The footer appearing or growing by PX: the box loses that height. */
+    loseHeight: (px: number) => {
+      clientHeight -= px;
+    },
+    /** A deferred expansion settling: the content gains PX, the box none. */
+    contentGrows: (px: number) => {
+      scrollHeight += px;
+      scrollTop = Math.max(0, Math.min(scrollTop, scrollHeight - clientHeight));
+    },
+    top: () => scrollTop,
+  };
+}
 
+describe("observeScrollBox", () => {
   it("re-lands the tail on the shrunken viewport when the footer takes height", () => {
     // Arrange — a reader parked at the tail: 700 + 300 viewport = 1000.
     const box = scrollBox({ scrollHeight: 1000, clientHeight: 300, scrollTop: 700 });
@@ -2424,7 +2427,7 @@ describe("observeScrollBox", () => {
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
     // Act — a wheel precedes the movement.
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 684;
     box.element.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2437,7 +2440,7 @@ describe("observeScrollBox", () => {
     const tail = new TailFollow(box.element);
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 400;
     box.element.dispatchEvent(new Event("scroll"));
     // Act — the browser then moves the box on its own.
@@ -2627,7 +2630,7 @@ describe("observeScrollBox", () => {
     observeScrollBox(box.element, tail);
     const capture = captureLogRecords("info");
     // Act — a wheel precedes the movement, so the reader made it.
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 668;
     box.element.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2720,7 +2723,7 @@ describe("observeScrollBox", () => {
     const tail = new TailFollow(box.element);
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 200;
     box.element.dispatchEvent(new Event("scroll"));
     // Act
@@ -2737,7 +2740,7 @@ describe("observeScrollBox", () => {
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
     // Act — the reader wheels up and the browser dispatches the scroll event.
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 400;
     box.element.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2764,7 +2767,7 @@ describe("observeScrollBox", () => {
     const tail = new TailFollow(box.element);
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 200;
     box.element.dispatchEvent(new Event("scroll"));
     // Act
@@ -2809,7 +2812,7 @@ describe("observeScrollBox", () => {
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
     // Act
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 400;
     box.element.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2837,7 +2840,7 @@ describe("observeScrollBox", () => {
     tail.initialPlacement();
     observeScrollBox(box.element, tail);
     // Act — dispatched on a descendant, so the bubbling is under test too.
-    box.content.dispatchEvent(new Event("keydown", { bubbles: true }));
+    box.content.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
     box.element.scrollTop = 400;
     box.element.dispatchEvent(new Event("scroll"));
     // Assert
@@ -2866,7 +2869,7 @@ describe("observeScrollBox", () => {
     const unobserve = observeScrollBox(box.element, tail);
     // Act
     unobserve();
-    box.element.dispatchEvent(new Event("wheel"));
+    box.element.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
     box.element.scrollTop = 400;
     // Assert — a released mount leaves no listener on the next one's element.
     expect(tail.isFollowing()).toBe(true);
@@ -3733,11 +3736,9 @@ describe("TailFollow: folding the feed's last bubble", () => {
     expect([f.box.scrollTop, f.tail.isFollowing()]).toEqual([1600, true]);
   });
 
-  it("ends at the new tail when the last bubble collapses while following, with no blank below and no floor", () => {
+  it("ends at the new tail when the last bubble collapses while following, with no blank below", () => {
     // Arrange — the last row holds a 300px open sub-feed; parked at 1600.
-    const tops: Array<number | null> = [];
-    const floor: ScrollFloor = { hold: (top) => tops.push(top) };
-    const f = anchoredFeed([400, 400, 400, 700], 1600, { clamp: true, floor });
+    const f = anchoredFeed([400, 400, 400, 700], 1600, { clamp: true });
     f.tail.promptSent();
     f.scroll();
     const bubble = document.createElement("div");
@@ -3751,7 +3752,7 @@ describe("TailFollow: folding the feed's last bubble", () => {
     f.scroll();
     f.resize();
     // Assert — the feed's end sits at the viewport's bottom.
-    expect([f.box.scrollTop, f.box.scrollHeight - f.box.scrollTop - f.box.clientHeight, f.tail.isFollowing(), tops]).toEqual([1300, 0, true, []]);
+    expect([f.box.scrollTop, f.box.scrollHeight - f.box.scrollTop - f.box.clientHeight, f.tail.isFollowing()]).toEqual([1300, 0, true]);
   });
 
   it("records the last row's click under a standing follow at INFO with its row and fold", async () => {
@@ -4510,42 +4511,51 @@ describe("MoveWitness", () => {
  * exactly as the real floor's block does: one box-height tall at its top, in
  * every layout, so a clamp under it reads the box's height of that moment.
  */
+/**
+ * A clamping box over CONTENT px, a 300px viewport at TOP, and its floor, whose
+ * bottom the scrollable height never falls below. With `clampOnRead` a read of
+ * the position lays out first, as a real box's does.
+ */
+function flooredBox(top: number, content = 1000, opts: { clampOnRead?: boolean } = {}) {
+  const state: { content: number; floorTop: number | null; top: number; clientHeight: number } = {
+    content,
+    floorTop: null,
+    top,
+    clientHeight: 300,
+  };
+  /** The scrollable height a layout gives: the content, or the floor's bottom when that reaches further. */
+  const scrollHeight = (): number =>
+    Math.max(state.content, state.floorTop === null ? 0 : state.floorTop + state.clientHeight);
+  const clamp = (at: number): number => Math.max(0, Math.min(at, scrollHeight() - state.clientHeight));
+  const box: ReanchorBox = {
+    get clientHeight() {
+      return state.clientHeight;
+    },
+    get scrollHeight() {
+      return scrollHeight();
+    },
+    get scrollTop() {
+      if (opts.clampOnRead === true) state.top = clamp(state.top);
+      return state.top;
+    },
+    set scrollTop(v: number) {
+      state.top = clamp(v);
+    },
+  };
+  const holds: (number | null)[] = [];
+  const floor: ScrollFloor = {
+    hold: (at) => {
+      holds.push(at);
+      state.floorTop = at;
+    },
+  };
+  return { state, box, floor, holds };
+}
+
 describe("TailFollow: the scroll floor under a click-held view", () => {
   /** A clamping box over CONTENT px, a 300px viewport at TOP, with a fake floor. */
   function floored(top: number, content = 1000, opts: { clampOnRead?: boolean } = {}) {
-    const state: { content: number; floorTop: number | null; top: number; clientHeight: number } = {
-      content,
-      floorTop: null,
-      top,
-      clientHeight: 300,
-    };
-    /** The scrollable height a layout gives: the content, or the floor's bottom when that reaches further. */
-    const scrollHeight = (): number =>
-      Math.max(state.content, state.floorTop === null ? 0 : state.floorTop + state.clientHeight);
-    const box: ReanchorBox = {
-      get clientHeight() {
-        return state.clientHeight;
-      },
-      get scrollHeight() {
-        return scrollHeight();
-      },
-      get scrollTop() {
-        // A real box lays out before it answers, so a lowered floor has
-        // clamped the position by the time it is read.
-        if (opts.clampOnRead === true) state.top = Math.max(0, Math.min(state.top, scrollHeight() - state.clientHeight));
-        return state.top;
-      },
-      set scrollTop(v: number) {
-        state.top = Math.max(0, Math.min(v, scrollHeight() - state.clientHeight));
-      },
-    };
-    const holds: (number | null)[] = [];
-    const floor: ScrollFloor = {
-      hold: (at) => {
-        holds.push(at);
-        state.floorTop = at;
-      },
-    };
+    const { state, box, floor, holds } = flooredBox(top, content, opts);
     const tail = new TailFollow(box, () => null, null, floor);
     const { scroll: onScroll, resize: onResize, input: onInput } = tailTriggers(tail);
     /** The box lays out: its position re-clamped into the range, as a browser's layout does. */
@@ -4726,7 +4736,7 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     expect([record.context, f.tail.isFollowing()]).toMatchObject([{ by: cause }, true]);
   });
 
-  it("lands a held view at the tail with the floor lifted once a hidden page frees the rows above it", () => {
+  it("lands a held view at the tail with the floor brought to it once a hidden page frees the rows above it", () => {
     // Arrange -- 2026-12-02 16:43: a "load previous page" press held the
     // view at 3346; the hidden page then freed every row but its last 653px.
     const f = floored(3346, 4236);
@@ -4736,7 +4746,7 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     // Act
     f.tail.olderRowsFreed();
     // Assert -- the one row left fills the view from its top.
-    expect([f.box.scrollTop, f.state.floorTop, f.tail.isFollowing()]).toEqual([353, null, true]);
+    expect([f.box.scrollTop, f.state.floorTop, f.tail.isFollowing()]).toEqual([353, 353, true]);
   });
 
   it("records no hold ending when no hold stands", async () => {
@@ -4776,17 +4786,6 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     capture.logger.flush();
     await Promise.resolve();
     expect(capture.sent.filter((r) => r.operation === "scroll.click-hold-moved")).toEqual([]);
-  });
-
-  it("records the floor it sets at debug, with no geometry read", async () => {
-    // Arrange
-    const f = floored(700);
-    const capture = captureLogRecords("debug");
-    // Act
-    f.tail.readerClicked(document.createElement("div"));
-    // Assert
-    const record = await forwardedRecord(capture, "scroll.floor-set");
-    expect([record.level.case, record.context]).toEqual(["debug", { connection_id: "test-connection", floor_top: 700, held: true }]);
   });
 
   it("records the clicked element and the floor standing when the hold is taken", async () => {
@@ -4829,7 +4828,7 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     expect([f.box.scrollHeight, f.holds.at(-1)]).toEqual([800, 400]);
   });
 
-  it("lifts the floor at the next scroll once the content reaches past it", () => {
+  it("brings the floor down with the reader's scroll, holding nothing once the content reaches past it", () => {
     // Arrange
     const f = floored(700);
     f.tail.readerClicked(document.createElement("div"));
@@ -4840,10 +4839,10 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     // Act
     f.scroll();
     // Assert
-    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([800, null]);
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([800, 400]);
   });
 
-  it("lifts the floor once new content fills the blank", () => {
+  it("holds nothing past the content once new content fills the blank", () => {
     // Arrange
     const f = floored(700);
     f.tail.readerClicked(document.createElement("div"));
@@ -4852,7 +4851,7 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     // Act -- the next rows land, taller than the blank.
     f.shrink(-300);
     // Assert -- the content stands on its own, and the floor holds nothing.
-    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([1100, null]);
+    expect([f.box.scrollHeight, f.state.floorTop]).toEqual([1100, 700]);
   });
 
   it("keeps a floor the reader has not scrolled above, after the hold ends", () => {
@@ -4878,15 +4877,17 @@ describe("TailFollow: the scroll floor under a click-held view", () => {
     expect([f.box.scrollTop, f.box.scrollHeight, f.tail.isFollowing()]).toEqual([500, 800, true]);
   });
 
-  it("ends the click hold for a named cause, so the next shrink is no longer held", () => {
+  it("ends the click hold for a named cause, which then holds the reader where it put them", async () => {
     // Arrange
     const f = floored(700);
     f.tail.readerClicked(document.createElement("div"));
+    const capture = captureLogRecords("info");
     f.tail.entryJumped(at({ boxTop: 0, boxHeight: 300, nodeTop: 0, nodeHeight: 50 }, f.box));
-    // Act
+    // Act -- the content shrinks past the view the jump left.
     f.shrink(400);
-    // Assert -- the box's own clamp, which only a click hold resists.
-    expect(f.box.scrollTop).toBe(300);
+    // Assert -- the reader is off the tail, so the view holds where the jump put it.
+    const record = await forwardedRecord(capture, "scroll.click-hold-ended");
+    expect([(record.context as Record<string, unknown>).by, f.box.scrollTop]).toEqual(["entryJumped", 575]);
   });
 
   it("takes the reader's press before the click for no gesture: a later move is uncaused", async () => {
@@ -5006,7 +5007,7 @@ describe("holdViewOnClicks", () => {
     unobserve();
   });
 
-  it("lays no scroll floor in the box for a click on sight, so a prepend leaves no blank under the tail", () => {
+  it("takes no click hold for a click on sight, so a prepend leaves no blank under the tail", async () => {
     // Arrange
     const box = document.createElement("div");
     const control = document.createElement("div");
@@ -5014,11 +5015,13 @@ describe("holdViewOnClicks", () => {
     document.body.append(box);
     const tail = new TailFollow(box, () => null, null, scrollFloor(box));
     const unobserve = observeScrollBox(box, tail);
-    const block = box.querySelector(`.${SCROLL_FLOOR_CLASS}`) as HTMLElement;
+    const capture = captureLogRecords("info");
     // Act
     clickOnSight(control);
     // Assert
-    expect(block.hidden).toBe(true);
+    capture.logger.flush();
+    await Promise.resolve();
+    expect(capture.sent.filter((r) => r.operation === "scroll.click-held")).toEqual([]);
     unobserve();
   });
 });
@@ -5647,5 +5650,199 @@ describe("clickOnSight", () => {
     clickOnSight(control);
     // Assert
     expect(ran).toBe(0);
+  });
+});
+
+/** COUNT frames of QUEUE pass. */
+function passFrames(queue: FrameQueue, count: number): void {
+  for (let i = 0; i < count; i++) queue.run();
+}
+
+/** A following feed over a clamping box and a floor, whose gesture frames run by hand. */
+function gestured() {
+  const { state, box, floor } = flooredBox(700, 1000, { clampOnRead: true });
+  const queue = frameQueue();
+  const tail = new TailFollow(box, () => ({ boxTop: 0, boxHeight: 300, nodeTop: 0, nodeHeight: 300 }), null, floor, queue.frame);
+  const triggers = tailTriggers(tail);
+  tail.promptSent();
+  return {
+    tail,
+    box,
+    state,
+    ...triggers,
+    /** COUNT rendering frames pass. */
+    frames: (count: number) => passFrames(queue, count),
+    /** The box moves to TOP, and says so. */
+    move: (top: number) => {
+      box.scrollTop = top;
+      triggers.scroll();
+    },
+  };
+}
+
+type Gestured = ReturnType<typeof gestured>;
+
+/** Longer than any gesture's quiet. */
+const LONG_AFTER = WHEEL_QUIET_FRAMES * 4;
+
+/** Every way the reader leaves the tail: each must end the follow. */
+const READER_LEAVES: Array<[string, (f: Gestured) => void]> = [
+  ["a wheel up", (f) => { f.input("wheel", "up"); f.move(600); }],
+  ["a trackpad's momentum, long after its first wheel", (f) => {
+    f.input("wheel", "up");
+    for (let top = 699; top > 600; top -= 9) { f.frames(WHEEL_QUIET_FRAMES - 1); f.move(top); }
+  }],
+  ["a finger held still, then dragging", (f) => { f.input("touchstart", "either"); f.frames(LONG_AFTER); f.move(600); }],
+  ["a finger's fling after it lifts", (f) => { f.input("touchstart", "either"); f.release(); f.frames(1); f.move(650); f.frames(1); f.move(600); }],
+  ["a scrollbar drag held still, then pulled", (f) => { f.input("pointerdown", "either"); f.frames(LONG_AFTER); f.move(600); }],
+  ["an arrow, page or home key", (f) => { f.input("keydown", "up"); f.frames(1); f.move(600); }],
+  ["a Tab moving focus", (f) => { f.input("keydown", "either"); f.move(600); }],
+  ["a find landing on its match", (f) => { f.input("selectionchange", "either"); f.move(600); }],
+];
+
+/** Inputs that made no upward movement: a later move of the box is never the reader's. */
+const STALE_INPUTS: Array<[string, (f: Gestured) => void]> = [
+  ["an old click", (f) => { f.input("pointerdown", "either"); f.release(); f.frames(LONG_AFTER); }],
+  ["an old key", (f) => { f.input("keydown", "up"); f.frames(LONG_AFTER); }],
+  ["an old wheel that moved nothing", (f) => { f.input("wheel", "up"); f.frames(LONG_AFTER); }],
+  ["a wheel down", (f) => { f.input("wheel", "down"); }],
+  ["a key that scrolls nothing", (f) => { f.input("keydown", "none"); }],
+];
+
+describe("TailFollow: only movement the reader's input made leaves the tail", () => {
+  it.each(READER_LEAVES)("%s ends the follow", (_name, gesture) => {
+    // Arrange
+    const f = gestured();
+    // Act
+    gesture(f);
+    // Assert
+    expect(f.tail.isFollowing()).toBe(false);
+  });
+
+  it.each(STALE_INPUTS)("after %s, a move of the box's own keeps the follow and is parked back", (_name, gesture) => {
+    // Arrange
+    const f = gestured();
+    gesture(f);
+    // Act
+    f.move(340);
+    // Assert
+    expect([f.tail.isFollowing(), f.box.scrollTop]).toEqual([true, 700]);
+  });
+});
+
+/** Every way content at the bottom redraws: the height it ends at, and the one it passes through. */
+const REDRAWS: Array<[string, { transient: number; settled: number }]> = [
+  ["grows", { transient: 1000, settled: 1200 }],
+  ["shrinks", { transient: 900, settled: 900 }],
+  ["is taken away and given back", { transient: 640, settled: 1000 }],
+  ["is taken away and given back taller", { transient: 640, settled: 1060 }],
+];
+
+/** One render: the content passes through TRANSIENT with its layout read, then settles. */
+function redraw(f: Gestured, to: { transient: number; settled: number }): void {
+  const before = f.state.content;
+  f.state.content = to.transient;
+  f.tail.follow();
+  f.state.content = to.settled;
+  f.tail.follow();
+  // The browser reports a resize only for a height that ends up different.
+  if (to.settled !== before) f.resize();
+}
+
+describe("TailFollow: the floor keeps the view through any redraw", () => {
+  it.each(REDRAWS)("content that %s keeps a following reader at the bottom", (_name, to) => {
+    // Arrange
+    const f = gestured();
+    // Act
+    redraw(f, to);
+    // Assert
+    expect([f.tail.isFollowing(), f.box.scrollTop]).toEqual([true, to.settled - 300]);
+  });
+
+  it.each(REDRAWS)("content that %s holds still what a reader off the tail is reading", (_name, to) => {
+    // Arrange
+    const f = gestured();
+    f.input("wheel", "up");
+    f.move(650);
+    // Act
+    redraw(f, to);
+    // Assert
+    expect([f.tail.isFollowing(), f.box.scrollTop]).toEqual([false, 650]);
+  });
+
+  it("never latches a reader onto the blank the floor holds past the content", () => {
+    // Arrange -- off the tail, then the content below them goes.
+    const f = gestured();
+    f.input("wheel", "up");
+    f.move(500);
+    f.state.content = 600;
+    // Act
+    f.resize();
+    // Assert -- latching would let the next render pull them up to the new end.
+    expect([f.tail.isFollowing(), f.box.scrollTop, f.state.floorTop]).toEqual([false, 500, 500]);
+  });
+});
+
+describe("inputToward", () => {
+  it.each([
+    ["a wheel up", new WheelEvent("wheel", { deltaY: -3 }), "up"],
+    ["a wheel down", new WheelEvent("wheel", { deltaY: 3 }), "down"],
+    ["a sideways wheel", new WheelEvent("wheel", { deltaX: 3 }), "none"],
+    ["a pinch", new WheelEvent("wheel", { deltaY: -3, ctrlKey: true }), "none"],
+    ["ArrowUp", new KeyboardEvent("keydown", { key: "ArrowUp" }), "up"],
+    ["PageUp", new KeyboardEvent("keydown", { key: "PageUp" }), "up"],
+    ["Home", new KeyboardEvent("keydown", { key: "Home" }), "up"],
+    ["Shift+Space", new KeyboardEvent("keydown", { key: " ", shiftKey: true }), "up"],
+    ["Space", new KeyboardEvent("keydown", { key: " " }), "down"],
+    ["End", new KeyboardEvent("keydown", { key: "End" }), "down"],
+    ["Tab", new KeyboardEvent("keydown", { key: "Tab" }), "either"],
+    ["a find key", new KeyboardEvent("keydown", { key: "g", metaKey: true }), "either"],
+    ["a letter", new KeyboardEvent("keydown", { key: "a" }), "none"],
+    ["a pointer", new Event("pointerdown"), "either"],
+  ])("reads %s as %s", (_name, event, toward) => {
+    // Arrange + Act + Assert
+    expect(inputToward(event)).toBe(toward);
+  });
+});
+
+describe("observeScrollBox lets go of a held pointer", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  /** A box wired to a follow whose frames run by hand, its pointer down. */
+  function pressed() {
+    const box = scrollBox({ scrollHeight: 1000, clientHeight: 300, scrollTop: 700 });
+    document.body.append(box.element);
+    const queue = frameQueue();
+    const tail = new TailFollow(box.element, () => null, null, null, queue.frame);
+    tail.promptSent();
+    const unobserve = observeScrollBox(box.element, tail);
+    box.element.dispatchEvent(new Event("pointerdown"));
+    const settleThenMove = (): boolean => {
+      passFrames(queue, LONG_AFTER);
+      box.element.scrollTop = 600;
+      box.element.dispatchEvent(new Event("scroll"));
+      const following = tail.isFollowing();
+      unobserve();
+      return following;
+    };
+    return { settleThenMove };
+  }
+
+  const mouse = (type: string, buttons: number): Event => Object.assign(new Event(type), { buttons });
+
+  it.each([
+    ["its pointer goes up", new Event("pointerup"), true],
+    ["a move says no button is down", mouse("pointermove", 0), true],
+    ["a move says the button is still down", mouse("pointermove", 1), false],
+    ["a touch pan cancels the pointer", Object.assign(new Event("pointercancel"), { pointerType: "touch" }), false],
+  ])("when %s", (_name, event, released) => {
+    // Arrange
+    const p = pressed();
+    // Act
+    document.dispatchEvent(event);
+    // Assert -- released, the old press moves nothing of the reader's.
+    expect(p.settleThenMove()).toBe(released);
   });
 });

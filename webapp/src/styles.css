@@ -4425,6 +4425,10 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
   line-break: anywhere;
 }
 .title-fold {
+  /* ITS ONE LINE IS HELD BEFORE IT HOLDS TEXT: a title typing out starts
+     empty (title-reveal.ts), and a card that was a line shorter until the
+     first character took the feed's height away and gave it back. */
+  min-height: 1lh;
   -webkit-line-clamp: 1;
   max-height: none;
   line-break: anywhere;
