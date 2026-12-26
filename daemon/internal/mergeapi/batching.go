@@ -19,8 +19,8 @@ type BatchRefusal struct {
 	Name string
 	// Closed is why the batch takes no more merges.
 	Closed string
-	// Waits is a waiting batch that can take the merges a new one was asked of.
-	Waits *WaitingBatch
+	// Waiting is a waiting batch that can take the merges a new one was asked of.
+	Waiting *WaitingBatch
 	// TooMany names the batches that stand, as many as may.
 	TooMany []string
 	Merges  []RefusedBatchMerge

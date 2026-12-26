@@ -431,7 +431,7 @@ func (f batchOffer) refusesNew(names []string) *BatchRefusal {
 			}
 		}
 		if len(takes) > 0 {
-			return &BatchRefusal{Waits: &WaitingBatch{Batch: j.batch.Name, Merges: takes, Room: j.room}}
+			return &BatchRefusal{Waiting: &WaitingBatch{Batch: j.batch.Name, Merges: takes, Room: j.room}}
 		}
 	}
 	if !f.another {

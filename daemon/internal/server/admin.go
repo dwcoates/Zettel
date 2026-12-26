@@ -261,9 +261,9 @@ func (s *server) batchRefused(resp *zettelv1.UpdateMergeQueueResponse, refused *
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: why.Name}}
 	case why.Closed != "":
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Closed{Closed: &zettelv1.UpdateMergeQueueBatchRefusedClosed{Why: why.Closed}}
-	case why.Waits != nil:
+	case why.Waiting != nil:
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_BatchWaits{BatchWaits: &zettelv1.UpdateMergeQueueBatchRefusedBatchWaits{
-			Batch: why.Waits.Batch, Merges: why.Waits.Merges, Room: uint32(why.Waits.Room)}}
+			Batch: why.Waiting.Batch, Merges: why.Waiting.Merges, Room: uint32(why.Waiting.Room)}}
 	case len(why.TooMany) > 0:
 		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_TooMany{TooMany: &zettelv1.UpdateMergeQueueBatchRefusedTooMany{Batches: why.TooMany}}
 	default:

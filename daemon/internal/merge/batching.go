@@ -49,7 +49,7 @@ const (
 // refuseBatch refuses the word of lead WS as WHY says.
 func refuseBatch(ws ids.WorkspaceID, why BatchRefusal) error {
 	reason := cmp.Or(why.Name, why.Closed, "the queue waits for no batch now: it was chosen already, or none is asked for")
-	if w := why.Waits; w != nil {
+	if w := why.Waiting; w != nil {
 		reason = fmt.Sprintf("batch %s waits and has room for %d more: %s go into it, not into a new one", w.Batch, w.Room, strings.Join(w.Merges, ", "))
 	}
 	if len(why.TooMany) > 0 {

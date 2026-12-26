@@ -2102,7 +2102,7 @@ func TestUpdateMergeQueueAnswersEveryBatchRefusal(t *testing.T) {
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: "a branch has it"}}}},
 		{name: "a batch that takes no more", err: batchRefusal(mergeapi.BatchRefusal{Closed: "its tests have begun"}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Closed{Closed: &zettelv1.UpdateMergeQueueBatchRefusedClosed{Why: "its tests have begun"}}}},
-		{name: "a waiting batch that can take them", err: batchRefusal(mergeapi.BatchRefusal{Waits: &mergeapi.WaitingBatch{Batch: "fixes", Merges: []string{"x"}, Room: 3}}),
+		{name: "a waiting batch that can take them", err: batchRefusal(mergeapi.BatchRefusal{Waiting: &mergeapi.WaitingBatch{Batch: "fixes", Merges: []string{"x"}, Room: 3}}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_BatchWaits{BatchWaits: &zettelv1.UpdateMergeQueueBatchRefusedBatchWaits{Batch: "fixes", Merges: []string{"x"}, Room: 3}}}},
 		{name: "as many batches as there may be", err: batchRefusal(mergeapi.BatchRefusal{TooMany: []string{"a", "b", ""}}),
 			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_TooMany{TooMany: &zettelv1.UpdateMergeQueueBatchRefusedTooMany{Batches: []string{"a", "b", ""}}}}},
