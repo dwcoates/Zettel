@@ -7,7 +7,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/claudesettings"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
@@ -549,4 +551,42 @@ type TurnStops interface {
 	// it, sent to join it, or sent to interrupt it again. What is submitted
 	// meanwhile is held, unjudged, and runs next when TURN ends (stopping.go).
 	OnTurnStopping(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID)
+}
+
+// Rollout is what the verbs and the serving standing call of the rollout
+// (rollout.Controller).
+type Rollout interface {
+	// BounceShim asks the bounce registry to replace one workspace's shim with
+	// a fresh one on the installed bundle: at once when nothing is in flight or
+	// force is set, else when the workspace's work ends. endWork, when set,
+	// ends the work the bounce cuts once the workspace is DRAINED, before the
+	// old shim is stood down, so nothing that work's end releases is
+	// dispatched to the shim being replaced. done, when set, is told how the
+	// bounce ended.
+	BounceShim(ctx context.Context, ws ids.WorkspaceID, reason deployapi.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error)
+	// CheckStaleness re-judges a workspace's last reported shim build against
+	// the installed bundle, bouncing it through the registry when they differ.
+	// It is what a deploy and a mount call; neither waits on the bounce.
+	CheckStaleness(ctx context.Context, ws ids.WorkspaceID, force bool) (deployapi.StaleCheck, error)
+	// ReloadWebapp pushes reload_webapp to one workspace's webview.
+	ReloadWebapp(ctx context.Context, ws ids.WorkspaceID) error
+	// Standing answers a workspace's SERVING STANDING on this daemon, which is
+	// what every per-workspace rpc refuses on before it delegates. The two
+	// non-owned standings are the two the rollout itself creates: a workspace
+	// transferred away, and one a joining daemon has not adopted yet.
+	Standing(ws ids.WorkspaceID) deployapi.Standing
+	// AwaitAdopted waits, within Deps.AdoptionWaitBound, until WS's standing is
+	// no longer not_yet_adopted, and answers the standing it reached. A
+	// request the incumbent sent on to this daemon mid-adoption waits for
+	// the adoption rather than being refused. A bound that fires is an
+	// ERROR, answered with the standing still not_yet_adopted.
+	AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (deployapi.Standing, error)
+	// Created records that THIS daemon minted the workspace (a create's
+	// registration): it is owned here from that moment, so no standing a
+	// rollout derives ever answers it not_yet_adopted on its own daemon.
+	Created(ws ids.WorkspaceID)
+	// ServingClaimed records that a registration claimed WS's serving row for
+	// this daemon, which releases a restart hold a daemon that served it
+	// before left on it (strandedholds.go). A failure is recorded here.
+	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
 }

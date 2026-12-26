@@ -6,7 +6,6 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // THE SERVING STANDING COMES FROM THE ROLLOUT.
@@ -18,11 +17,11 @@ import (
 // the controller and translated here rather than re-derived.
 
 // ownership answers Deps.Ownership from the rollout controller's own facts.
-type ownership struct{ rollout rollout.Controller }
+type ownership struct{ rollout Rollout }
 
 // NewOwnership adapts the rollout controller to the serving standing every
 // per-workspace verb and rpc refuses on.
-func NewOwnership(controller rollout.Controller) Ownership {
+func NewOwnership(controller Rollout) Ownership {
 	return &ownership{rollout: controller}
 }
 

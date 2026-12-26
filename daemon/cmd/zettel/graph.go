@@ -1914,7 +1914,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		TurnStops:         queue,
 		Merge:             mergeOrchestrator,
 		Rollout:           rolloutController,
-		Drain:             drainController,
 		Health:            healthReporter,
 		Feed:              feedResolver,
 		Footer:            footerResolver,

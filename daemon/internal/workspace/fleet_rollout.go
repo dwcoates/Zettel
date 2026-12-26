@@ -19,10 +19,8 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
@@ -1643,16 +1641,9 @@ func (f *Fleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	return f.Stop(ctx, ws, true)
 }
 
-// The fleet IS the rollout's shim fleet, the drain's stand and the verbs'
-// session surface. The assertions are here so a signature drift is a compile
-// error at the definition rather than a nil interface at the composition root.
-var (
-	_ rollout.ShimFleet = (*Fleet)(nil)
-	_ rollout.Freeness  = (*fleetFreeness)(nil)
-	_ drain.Freeness    = (*fleetFreeness)(nil)
-	_ drain.Stand       = (*Fleet)(nil)
-	_ Sessions          = (*Fleet)(nil)
-)
+// The fleet IS the verbs' session surface, and the rollout's shim fleet and the
+// drain's stand too, which cmd/zettel holds it to where it hands it to them.
+var _ Sessions = (*Fleet)(nil)
 
 // fleetFreeness adapts the fleet to the per-workspace freeness answer the
 // rollout and the drain wait on. It is a distinct type because both of their

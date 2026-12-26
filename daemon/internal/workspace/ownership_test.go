@@ -7,12 +7,11 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // fakeRolloutStanding is a rollout.Controller answering only the standing.
 type fakeRolloutStanding struct {
-	rollout.Controller
+	Rollout
 	standing deployapi.Standing
 	awaitErr error
 	created  []ids.WorkspaceID

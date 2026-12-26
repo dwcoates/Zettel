@@ -34,7 +34,6 @@ import (
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/feedid"
@@ -47,7 +46,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/workspacesteps"
@@ -789,8 +787,7 @@ type Deps struct {
 	// coming up, and orders a kill behind its turn's start.
 	TurnStops TurnStops
 	Merge     MergeQueue
-	Rollout   rollout.Controller
-	Drain     drain.Controller
+	Rollout   Rollout
 	Health    health.Reporter
 	// Derived tells a created, landed or closed workspace's sources about it.
 	Derived DerivedReporter

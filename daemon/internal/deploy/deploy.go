@@ -47,7 +47,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/logging/clock"
 )
@@ -119,7 +118,7 @@ const HolderBinary = "sockethold"
 const VendorHolderBinary = "vendor-holder"
 
 // Clock is the deploy's view of time.
-type Clock = rollout.Clock
+type Clock = clock.Clock
 
 // HotReload is where a deploy tells its hot reload as it happens: the card
 // the merge queue lead's feed draws (hotreload.Tracker). The deploy states
@@ -362,7 +361,7 @@ func New(deps Deps) (*Deployer, error) {
 		return nil, errors.New("deploy: the Wi-Fi helper's ask stopper is required where a helper is installed")
 	}
 	if deps.Clock == nil {
-		deps.Clock = rollout.SystemClock{}
+		deps.Clock = clock.System{}
 	}
 	if deps.Alive == nil {
 		deps.Alive = processAlive

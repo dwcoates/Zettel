@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/state/promptstate"
@@ -60,4 +61,51 @@ type Queue interface {
 	// waits again under what keeps it, and a workspace with no shim is
 	// revived for it (arrival.go). An unreadable wait drives none.
 	DriveArrivalWaits(ctx context.Context) error
+}
+
+// Rollout is what the boot calls of the rollout (rollout.Controller).
+type Rollout interface {
+	// Join is the JOINING daemon's half: read the intent manifest, reconcile it
+	// against the kernel locks, arm the rendezvous, and adopt every headless
+	// workspace at once. A daemon that is not joining finds no manifest and
+	// says so at DEBUG.
+	Join(ctx context.Context) error
+	// Reconcile reads the intent manifest against the kernel locks actually
+	// held and answers one disposition PER SESSION. PRESERVED, ROLLED, DIED
+	// and UNKNOWN are never collapsed and never counted.
+	//
+	// survivors.Adopted is the SESSIONS whose surviving shim this boot adopted
+	// — never an inert survivor. A shim takes the workspace lock at StartSession and not
+	// at process start (agent-shim/claude/shim/src/engine/session.ts, "it lands
+	// HERE rather than at process start because an inert shim owns no
+	// conversation"), so a live shim whose lock reads FREE carries NO SESSION:
+	// there is no process whose survival could be judged, exactly as for a
+	// manifest entry that reads IntentNoSession. The boot passes only the
+	// lock-held survivors, and passing an inert one would raise a fault over a
+	// workspace that never had a session to lose.
+	//
+	// AN ADOPTED SESSION NEVER RECORDS bounce_unknown: its adoption accounts
+	// for it (PRESERVED), with a manifest or without one.
+	//
+	// With NO MANIFEST — a crash or a force-kill, where the outgoing daemon
+	// never stood down — each session in survivors.Unadopted (the lock says it
+	// may survive, and this boot did not adopt it) is one whose bounce nobody
+	// accounted for, and BOUNCE ACCOUNTABILITY says which sessions were left
+	// unaccounted is surfaced per workspace rather than passed over, so each
+	// gets an OPEN bounce_unknown fault.
+	Reconcile(ctx context.Context, survivors deployapi.Survivors) ([]deployapi.Disposition, error)
+	// TakeUpCarries is a FRESH boot's half of a carried move: every carry the
+	// outgoing daemon named in the reconciled manifest wrote is read and
+	// retired, and each adopted workspace's is taken up -- the queue memory
+	// installed and a carried cold gate raised again -- BEFORE the boot
+	// releases the outgoing daemon's holds, whose drain runs the carried
+	// memory ahead of the held prompts. A carry that cannot be listed or read
+	// fails the boot: the daemon would not know what the queue held. A part
+	// that cannot be installed is ERROR and the boot goes on, as a successor's
+	// adoption drains the held prompts without it.
+	TakeUpCarries(ctx context.Context, adopted []ids.WorkspaceID) error
+	// FinishCarries runs, once the boot has released the outgoing daemon's
+	// holds, what each taken-up carry leaves for after the drain: the held
+	// prompts' verdicts re-judged and the carried shim replacements asked for.
+	FinishCarries(ctx context.Context)
 }

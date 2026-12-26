@@ -29,7 +29,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimclient"
@@ -227,7 +226,7 @@ type Deps struct {
 	// SEAM ADDITION (recorded): the skeleton named no rollout controller, and
 	// neither the manifest reconciliation nor the joining path can be run
 	// without one.
-	Rollout rollout.Controller
+	Rollout Rollout
 	// BindViews binds every registered workspace whose directory exists on the
 	// per-workspace resolvers, writing nothing (workspace.Verbs.BindViews). It
 	// runs FIRST: every later step can raise or close a fault, a fault reaches

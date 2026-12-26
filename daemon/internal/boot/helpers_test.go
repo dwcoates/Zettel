@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/stateroot"
@@ -222,7 +221,7 @@ func (m *fakeMerge) recoveries() int {
 // fakeRollout answers the two halves the boot uses: the manifest
 // reconciliation every boot runs, and the join a successor runs.
 type fakeRollout struct {
-	rollout.Controller
+	Rollout
 	mu sync.Mutex
 	// bound reports whether the boot had bound the views when Reconcile ran,
 	// read through boundNow.

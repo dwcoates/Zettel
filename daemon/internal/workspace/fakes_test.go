@@ -52,7 +52,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
@@ -3503,7 +3502,7 @@ func (m *fakeMerge) Enqueue(_ context.Context, req mergeapi.Request) error {
 
 // fakeRollout is a rollout.Controller.
 type fakeRollout struct {
-	rollout.Controller
+	Rollout
 
 	mu          sync.Mutex
 	relaunches  []rolloutCall
