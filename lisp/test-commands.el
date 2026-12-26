@@ -1838,7 +1838,7 @@ aunt walk."
       (zettel-workspace-switch-aunt-next)
       ;; Assert
       (should (equal requests '(("q" cycle))))
-      (should (member "elisp.commands.aunt-walk n=1 from=c1 target=q" records)))))
+      (should (cl-member "elisp.commands.aunt-walk n=1 from=c1 target=q pressed-ms=" records :test #'string-prefix-p)))))
 
 (ert-deftest zettel-workspace-test-commands-aunt-walk-steps-through-the-shared-helper ()
   "`M-s-{' / `M-s-}' go through `zettel-workspace--step-workspace-to', never a
