@@ -400,6 +400,46 @@ func TestTablesThatCatchAFaultTogetherAreNarrowedTogether(t *testing.T) {
 	}
 }
 
+// A TABLE THAT TURNS WHOLE FOR ONE FAULT has the others it shares asked again.
+func TestTablesSharingTwoFaultsAreAskedAsTheyWillStand(t *testing.T) {
+	// Arrange: A and B catch fault 1 by a row of A's that would go, and C and B
+	// catch fault 2, narrowed or whole both, not by B whole beside C narrowed.
+	// Each table alone catches one of faults 3 to 5 by its first row.
+	r := &rowed{traces: -1, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}, "TestB": {"TestB/a", "TestB/b"}, "TestC": {"TestC/a", "TestC/b"}}}
+	r.lines = lined(r.rows)
+	has := func(ran []string, row string) bool { return slices.Contains(ran, row) }
+	r.under = func(id int, ran []string) ([]string, Ending) {
+		switch {
+		case id == 1 && has(ran, "TestA/b") && has(ran, "TestB/a"), id == 4:
+			return []string{"TestB/a"}, Ending{}
+		case id == 2 && has(ran, "TestB/a") && has(ran, "TestB/b") == has(ran, "TestC/b"), id == 5:
+			return []string{"TestC/a"}, Ending{}
+		case id == 3:
+			return []string{"TestA/a"}, Ending{}
+		}
+		return nil, Ending{}
+	}
+	m, p, x := tabled(t, r, 6, "TestA", "TestB", "TestC")
+	blind(p, 6)
+	x.Faults[5].Killers = nil
+	x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestB/a"}}
+	x.Faults[1].Proof = &Proof{Test: several, Together: []int{1, 2}, Leaves: []string{"TestC/a"}}
+	for i, leaf := range []string{"TestA/a", "TestB/a", "TestC/a"} {
+		x.Faults[2+i].Proof = &Proof{Test: i, Leaves: []string{leaf}}
+	}
+
+	// Act
+	err := newChoice(m, p, x, []bool{true, true, true}).narrow(context.Background())
+
+	// Assert
+	const lost = "the rows the kept tests need do not together catch "
+	for i, want := range []string{"a.go:1:0:negate", "a.go:1:0:negate", "a.go:2:0:negate"} {
+		if got := x.Tests[i].Rows; err != nil || got.Whole != lost+want || len(got.Gone) != 0 {
+			t.Errorf("%s: rows %+v (%v), want them whole for %s", x.Tests[i].Name, got, err, want)
+		}
+	}
+}
+
 // AN UNSTEADY TEST'S COMPANY catches the fault as often narrowed as whole.
 func TestAnUnsteadyTablesCompanyRepeatsItsCatch(t *testing.T) {
 	// Arrange: the narrowed tests catch the fault as often as steady ones must,

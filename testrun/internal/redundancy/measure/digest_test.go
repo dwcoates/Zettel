@@ -39,10 +39,10 @@ func TestTheDigest(t *testing.T) {
 	// Assert
 	_, got, _ := strings.Cut(digested(x), "\n## ")
 	want := "Look at first: 3\n\n" +
-		"Faults no kept test was seen to catch alone for sure. Each test names, by number, all those that change something in its run. The first ones change most tests' runs, and say little of any one.\n\n" +
+		"Faults no kept test was seen to catch alone for sure. Each test names, by number, all those that change something in its run. One that many share says little of any of them.\n\n" +
 		"1. `a.go:5:0:negate` in `f`, shared by 3: never caught twice\n" +
 		"2. `a.go:4:0:negate` in `f`, shared by 2: only where the fence refused, by `TestA`\n" +
-		"3. `a.go:3:0:negate` in `f`, shared by 1: only by kept tests together: `TestA`, `TestB`\n" +
+		"3. `a.go:3:0:negate` in `f`, shared by 1: only by kept tests together, failing: `TestA`, `TestB`\n" +
 		"\n## 0_test.go\n" +
 		"\n### `TestD` (0_test.go:0, 10 lines): 1 faults here, 0 elsewhere\n\n" +
 		"- Look at first: 1\n" +

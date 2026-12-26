@@ -48,7 +48,8 @@ type FaultResult struct {
 	// Proof is the kept test seen to catch it twice, the second time alone, or
 	// the kept tests seen to catch it twice together.
 	Proof *Proof `json:",omitempty"`
-	// Unrepeated says a test failed under it once and none did again.
+	// Unrepeated says a test failed under it once, and nothing was shown to
+	// catch it again.
 	Unrepeated bool `json:",omitempty"`
 }
 
@@ -65,7 +66,8 @@ type Proof struct {
 	// test noticed, and that no test catches the fault otherwise.
 	Weak bool `json:",omitempty"`
 	// Leaves are the subtests that failed, itself where it holds none, and
-	// none for a hang. Of several tests, those a timeout found running too.
+	// none for a hang. For a hang of several, where a
+	// timeout found them.
 	Leaves []string `json:",omitempty"`
 }
 

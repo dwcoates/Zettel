@@ -391,7 +391,7 @@ func (c *choice) proveShared(ctx context.Context, a, without Tables, built map[i
 			if c.unsteady(f.Proof) {
 				times += repeats
 			}
-			again[n], err = c.jointly(ctx, &p, f, f.Proof.Together, times)
+			again[n], _, err = c.jointly(ctx, &p, f, f.Proof.Together, times)
 			return err
 		}); err != nil {
 			return err

@@ -24,11 +24,13 @@ import (
 // each it is left with thrice more.
 //
 // A fault no test catches alone may still be caught by the kept tests in one
-// process, as the merge gate runs them (jointly). That is asked once every
+// process, as go test runs a package (jointly). That is asked once every
 // fault one test catches has its proof, so of all the tests those keep. THE
 // PROOF NAMES EACH TEST IT RESTS ON, AND A KEPT TEST NEVER GOES, so what is
 // kept later takes nothing from it; one of them found to fail for no fault's
-// sake does, and the fault is then proved again without that test.
+// sake does, and the fault is then proved again without that test. Where they
+// do not catch it, and would beside tests that go, the few of those it takes
+// stay (widen), or all.
 type choice struct {
 	m    *Measurer
 	p    *Pack
@@ -44,6 +46,13 @@ type choice struct {
 	// suspects are the tests kept because they may be what a fault failed,
 	// though none was seen to catch it alone.
 	suspects map[int]bool
+	// beside are, by fault id, the tests that may fail it only together with
+	// others. WHAT ONE LOOK FOUND STANDS THROUGH EVERY LATER ONE: a proof made
+	// in between may fall, and the next look be at other groups.
+	beside map[int]map[int]bool
+	// falling are groups of tests that failed or stalled a process with nothing
+	// any of them reaches broken, so by failing one show nothing.
+	falling [][]int
 }
 
 // catch is a test failing under a fault.
@@ -55,10 +64,13 @@ const (
 	maxSlips = 2
 	// repeats is how many times again.
 	repeats = 3
+	// mostWidened is how many tests come back to catch one fault beside the
+	// kept ones, before all that may do.
+	mostWidened = 4
 )
 
 func newChoice(m *Measurer, p *Pack, x *Matrix, keep []bool) *choice {
-	return &choice{m: m, p: p, x: x, keep: keep, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}, suspects: map[int]bool{}}
+	return &choice{m: m, p: p, x: x, keep: keep, slips: map[int]int{}, noisy: map[int]bool{}, barred: map[catch]bool{}, suspects: map[int]bool{}, beside: map[int]map[int]bool{}}
 }
 
 // trusted are the tests whose failing under fault id still means anything.
@@ -114,6 +126,27 @@ func (c *choice) suspect(t int, f *FaultResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.suspects[t] = true
+}
+
+// mayFail notes tests that may fail fault id only together with others.
+func (c *choice) mayFail(id int, tests []int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.beside[id] == nil {
+		c.beside[id] = map[int]bool{}
+	}
+	for _, t := range tests {
+		c.beside[id][t] = true
+	}
+}
+
+// fallsAnyway says the tests hold a group that falls with nothing broken.
+func (c *choice) fallsAnyway(tests []int) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.ContainsFunc(c.falling, func(group []int) bool {
+		return !slices.ContainsFunc(group, func(t int) bool { return !slices.Contains(tests, t) })
+	})
 }
 
 func (c *choice) slip(t int) {
@@ -183,99 +216,214 @@ func (c *choice) proveAll(ctx context.Context) error {
 }
 
 // proveEach proves each of the faults, by index: by one test where one catches
-// it alone, else by the kept tests together. Where neither does, a test that
-// was seen to catch it stays, and each that may only beside others.
+// it alone, else by the kept tests together, else by them and a few that would
+// go. Where nothing does, all that may catch it stay (keepSuspects).
 func (c *choice) proveEach(ctx context.Context, faults []int, what string) error {
-	beside := make([]map[int]bool, len(faults))
+	proved := make([]bool, len(faults))
 	if err := c.m.Each(ctx, len(faults), c.p.Name+": "+what, func(ctx context.Context, n int) (err error) {
-		beside[n], err = c.prove(ctx, &c.x.Faults[faults[n]])
+		proved[n], err = c.prove(ctx, &c.x.Faults[faults[n]])
 		return err
 	}); err != nil {
 		return err
 	}
-	var open []int
-	for n, b := range beside {
-		if b != nil {
-			open = append(open, n)
+	var open []*FaultResult
+	for n, i := range faults {
+		if !proved[n] {
+			open = append(open, &c.x.Faults[i])
 		}
 	}
 	// Nothing is put back while these run, so each asks the same kept set.
-	if err := c.m.Each(ctx, len(open), c.p.Name+": the kept tests together, under the faults none catches alone", func(ctx context.Context, n int) (err error) {
-		f := &c.x.Faults[faults[open[n]]]
-		var tests []int
-		for t := range changedBy(c.p, f.ID) {
-			tests = append(tests, t)
+	wider := make([]bool, len(open))
+	if err := c.m.Each(ctx, len(open), c.p.Name+": the tests together, under the faults none catches alone", func(ctx context.Context, n int) error {
+		f := open[n]
+		kept, gone := c.split(c.trusted(f.ID, slices.Collect(maps.Keys(changedBy(c.p, f.ID)))))
+		proof, falls, err := c.jointly(ctx, c.p, f, kept, 2)
+		if err != nil {
+			return err
 		}
-		kept, _ := c.split(c.trusted(f.ID, tests))
-		f.Proof, err = c.jointly(ctx, c.p, f, kept, 2)
+		if falls > 0 {
+			c.mayFail(f.ID, kept)
+		}
+		if f.Proof = proof; proof != nil || len(gone) == 0 {
+			return nil
+		}
+		_, falls, err = c.jointly(ctx, c.p, f, slices.Concat(kept, gone), 2)
+		wider[n] = falls == 2
 		return err
 	}); err != nil {
 		return err
 	}
-	for _, n := range open {
-		if f := &c.x.Faults[faults[n]]; f.Proof == nil {
-			c.keepSuspects(f, beside[n])
+	return c.m.Each(ctx, 1, c.p.Name+": keeping what may catch the faults left", func(ctx context.Context, _ int) error {
+		for n, f := range open {
+			if f.Proof == nil && wider[n] {
+				if err := c.widen(ctx, f); err != nil {
+					return err
+				}
+			}
+			if f.Proof == nil {
+				c.keepSuspects(f)
+			}
 		}
+		return nil
+	})
+}
+
+// widen puts back as few of the tests that would go as catch f beside the kept
+// ones, all of them together having been seen to. Where that cannot be shown,
+// every one of them may be what it takes.
+func (c *choice) widen(ctx context.Context, f *FaultResult) error {
+	kept, gone := c.split(c.trusted(f.ID, slices.Collect(maps.Keys(changedBy(c.p, f.ID)))))
+	all := slices.Concat(kept, gone)
+	var back []int
+	for {
+		proof, falls, err := c.jointly(ctx, c.p, f, slices.Concat(kept, back), 2)
+		if err != nil {
+			return err
+		}
+		if proof != nil {
+			f.Proof = proof
+			for _, t := range back {
+				c.putBack(t, f)
+			}
+			return nil
+		}
+		if falls == 2 || len(gone) == 0 || len(back) == mostWidened {
+			c.mayFail(f.ID, all)
+			return nil
+		}
+		// The first so many of those left do it, one fewer do not.
+		n, enough := 1, len(gone)
+		for n < enough {
+			half := (n + enough) / 2
+			e, err := c.m.inOne(ctx, c.p, f.ID, slices.Concat(kept, back, gone[:half]), hangPatience)
+			if err != nil {
+				return err
+			}
+			if newProof(f, nil, e) != nil {
+				enough = half
+			} else {
+				n = half + 1
+			}
+		}
+		back, gone = append(back, gone[n-1]), gone[:n-1]
 	}
-	return nil
 }
 
 // keepSuspects keeps what may catch f, which nothing was seen to catch again:
 // a test that did once, trusted or not, and each that may fail it only together
 // with others.
-func (c *choice) keepSuspects(f *FaultResult, beside map[int]bool) {
+func (c *choice) keepSuspects(f *FaultResult) {
 	f.Unrepeated = true
 	if kept, gone := c.split(f.catchers()); len(kept) == 0 {
 		c.putBack(gone[0], f)
 	}
-	for t := range beside {
+	for t := range c.beside[f.ID] {
 		c.suspect(t, f)
 	}
 }
 
-// jointly proves f by the tests together, in one process of p as the merge gate
-// runs them. That process must fail or stall so many times, never refused
-// anything by the fence, and must pass where nothing any of them reaches is
-// broken: tests that fail beside each other whatever is broken would catch
-// every fault. Where no fault is left to show that, they prove nothing.
-func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []int, times int) (*Proof, error) {
+// jointly proves f by the tests together, in one process of p. It must fall so
+// many times (newProof, again), never refused anything by the fence, and after
+// each must pass with nothing any of the tests reaches broken: tests that fail
+// beside each other whatever is broken would catch every fault. Where no fault
+// is left to show that, they prove nothing. It answers how often the process
+// fell too, all that is known where they prove nothing.
+func (c *choice) jointly(ctx context.Context, p *Pack, f *FaultResult, tests []int, times int) (proof *Proof, falls int, err error) {
+	// One test alone was asked already.
+	if len(tests) < 2 || len(c.trusted(f.ID, []int{several})) == 0 {
+		return nil, 0, nil
+	}
+	tests = slices.Sorted(slices.Values(tests))
 	nothing := slices.IndexFunc(c.m.Faults, func(g redundancy.Fault) bool {
 		return !slices.ContainsFunc(tests, func(t int) bool { return p.Tests[t].Reached.Has(g.ID - 1) })
 	})
-	// One test alone was asked already.
-	if len(tests) < 2 || nothing < 0 || len(c.trusted(f.ID, []int{several})) == 0 {
-		return nil, nil
-	}
-	proof := &Proof{Test: several, Together: slices.Sorted(slices.Values(tests))}
-	for range times {
-		e, err := c.m.inOne(ctx, p, f.ID, proof.Together)
-		if err != nil || !e.fell() || e.Refused {
-			return nil, err
+	sure := nothing >= 0
+	for n := range times {
+		e, err := c.m.inOne(ctx, p, f.ID, tests, patienceOf(n))
+		if err != nil {
+			return nil, falls, err
 		}
-		proof.Leaves = slices.Sorted(slices.Values(slices.Concat(append(slices.Collect(maps.Values(e.Failed)), e.TimedOut)...)))
+		if n == 0 {
+			proof = newProof(f, tests, e)
+		}
+		if proof == nil || n > 0 && !proof.again(e) {
+			return nil, falls, nil
+		}
+		falls++
+		if sure = sure && !e.Refused && !c.fallsAnyway(tests); !sure {
+			continue
+		}
+		if e, err = c.m.inOne(ctx, p, c.m.Faults[nothing].ID, tests, hangPatience); err != nil {
+			return nil, falls, err
+		}
+		if e.failed() || e.Stalled || len(e.Left) > 0 {
+			c.mu.Lock()
+			c.falling = append(c.falling, tests)
+			c.mu.Unlock()
+			sure = false
+		}
 	}
-	e, err := c.m.inOne(ctx, p, c.m.Faults[nothing].ID, proof.Together)
-	if err != nil || e.fell() || len(e.Left) > 0 {
-		return nil, err
+	if !sure {
+		return nil, falls, nil
 	}
-	return proof, nil
+	return proof, falls, nil
+}
+
+// patienceOf is that of the nth time several tests are run under one fault:
+// after the first, twice as long, so that what is only slow gets further.
+func patienceOf(n int) time.Duration {
+	if n == 0 {
+		return hangPatience
+	}
+	return 2 * hangPatience
+}
+
+// newProof is what the tests' process ending so says of f, nil for nothing. A
+// stall counts only for a fault under which no test was seen to fail.
+func newProof(f *FaultResult, tests []int, e Ending) *Proof {
+	switch {
+	case e.failed():
+		return &Proof{Test: several, Together: tests, Leaves: slices.Sorted(slices.Values(slices.Concat(slices.Collect(maps.Values(e.Failed))...)))}
+	case e.Stalled && len(f.Killers) == 0:
+		return &Proof{Test: several, Together: tests, Hang: true, Leaves: e.at()}
+	}
+	return nil
+}
+
+// again says a later process of the proof's tests fell as its first did. One
+// that stalled must fail, or stall at the same place: tests that a fault only
+// slows are elsewhere by then, or done.
+func (p *Proof) again(e Ending) bool {
+	if e.failed() || !p.Hang || !e.Stalled {
+		return e.failed()
+	}
+	at := e.at()
+	return len(at)+len(p.Leaves) == 0 || slices.ContainsFunc(at, func(l string) bool { return slices.Contains(p.Leaves, l) })
+}
+
+// at is where a timeout found the process: the tests running, the last that
+// began where it names none, or nothing once every test had ended.
+func (e Ending) at() []string {
+	if len(e.TimedOut) == 0 && len(e.Left) > 0 {
+		return []string{e.Current}
+	}
+	return e.TimedOut
 }
 
 // inOne runs the tests under the fault in one process, whose end it answers as
-// it came. A hang takes the longer bound it must for one test alone.
-func (m *Measurer) inOne(ctx context.Context, p *Pack, id int, tests []int) (Ending, error) {
+// it came.
+func (m *Measurer) inOne(ctx context.Context, p *Pack, id int, tests []int, patience time.Duration) (Ending, error) {
 	names := make([]string, len(tests))
 	var cost time.Duration
 	for i, t := range tests {
 		names[i] = p.Tests[t].Name
 		cost += p.Tests[t].Cost
 	}
-	return m.runFaulted(ctx, p, []int{id}, names, hangPatience*(3*cost+StartSlack))
+	return m.runFaulted(ctx, p, []int{id}, names, patience*(3*cost+StartSlack))
 }
 
-// fell says the process failed or never ended, by any of its tests or by none:
-// either fails the merge gate.
-func (e Ending) fell() bool { return e.Exit != 0 || e.Stalled || len(e.Failed) > 0 }
+// failed says a test failed, or the process did and no timeout ended it.
+func (e Ending) failed() bool { return len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled }
 
 // steady voids every proof by a test that fails for no fault's sake, and
 // proves those faults again by others, until none is left. Each round bars a
@@ -317,8 +465,6 @@ func (c *choice) steady(ctx context.Context) error {
 		for i := range c.x.Faults {
 			f := &c.x.Faults[i]
 			if f.Proof != nil && !c.stands(f) {
-				// Others may prove it together again, and repeat it themselves.
-				delete(held, catch{f.ID, f.Proof.Test})
 				f.Proof = nil
 				void = append(void, i)
 			}
@@ -335,7 +481,7 @@ func (c *choice) steady(ctx context.Context) error {
 // stands says every test f's proof rests on still means something by failing.
 func (c *choice) stands(f *FaultResult) bool {
 	tests := append(slices.Clone(f.Proof.tests()), f.Proof.Test)
-	return len(c.trusted(f.ID, tests)) == len(tests)
+	return len(c.trusted(f.ID, tests)) == len(tests) && (f.Proof.Test != several || !c.fallsAnyway(f.Proof.Together))
 }
 
 // unsteady says one of the proof's tests failed to repeat its catches.
@@ -369,11 +515,11 @@ func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 	for range repeats {
 		var caught bool
 		if f.Proof.Test == several {
-			e, err := c.m.inOne(ctx, c.p, f.ID, f.Proof.Together)
+			e, err := c.m.inOne(ctx, c.p, f.ID, f.Proof.Together, 2*hangPatience)
 			if err != nil {
 				return err
 			}
-			caught = e.fell() && !e.Refused
+			caught = f.Proof.again(e) && !e.Refused
 		} else {
 			one, err := c.m.alone(ctx, c.p, f.ID, f.Proof.Test, f.Proof.Hang)
 			if err != nil {
@@ -393,29 +539,29 @@ func (c *choice) repeat(ctx context.Context, f *FaultResult) error {
 
 // prove finds a kept test that catches f alone, looking first at those known
 // to catch it, then at every other whose run f changes, then at the tests
-// that would go, one of which then stays. Where none does, it answers the tests
-// that may catch f only beside others, and nil where one did.
+// that would go, one of which then stays. It says whether one does.
 //
 // A hang stands for a catch only where nothing fails, and one the fence
 // refused something only where there is no other.
-func (c *choice) prove(ctx context.Context, f *FaultResult) (map[int]bool, error) {
+func (c *choice) prove(ctx context.Context, f *FaultResult) (bool, error) {
 	take := func(p *Proof) {
 		f.Proof = p
 		c.putBack(p.Test, f)
 	}
 	var weak *Proof
 	together := map[int]bool{}
+	defer func() { c.mayFail(f.ID, slices.Collect(maps.Keys(together))) }()
 	for _, stalls := range []bool{false, true} {
 		if !stalls && len(f.Killers) == 0 {
 			continue
 		}
 		found, err := c.search(ctx, f, stalls, together)
 		if err != nil {
-			return nil, err
+			return false, err
 		}
 		if found != nil && !found.Weak {
 			take(found)
-			return nil, nil
+			return true, nil
 		}
 		weak = cmp.Or(weak, found)
 	}
@@ -423,16 +569,16 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) (map[int]bool, error
 	// be another test's doing.
 	found, err := c.askHidden(ctx, f, together, weak != nil)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	if weak = cmp.Or(weak, found); found != nil && !found.Weak {
 		weak = found
 	}
 	if weak != nil {
 		take(weak)
-		return nil, nil
+		return true, nil
 	}
-	return together, nil
+	return false, nil
 }
 
 // askHidden asks each hidden test alone. Where a weak proof stands already,

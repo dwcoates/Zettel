@@ -19,17 +19,18 @@ It lists the faults the fewest other proposed tests share, which are the ones th
 say what the test is about, each with a kept test that catches it alone. That test
 is one of those that do, and often not the best: look for a better one yourself.
 
-It opens with the faults to look at first, numbered, and each test names by number
-those it may be the one to catch. The first of the list change most tests' runs, so
-they say nothing of one test unless it states that very rule. There are three kinds:
+It opens with the faults to look at first, numbered, each with how many of the
+proposed tests share it. Each test names by number those it may be the one to catch.
+One that many share says nothing of any of them, unless the test states that very
+rule. There are three kinds:
 
-- "Never caught twice": some test caught it once and none did again. Keep the test
-  if it states the rule that fault breaks.
+- "Never caught twice": some test caught it once, and nothing was shown to catch it
+  again. Keep the test if it states the rule that fault breaks.
 - "Only where the fence refused": the stand-in may have noticed the refusal and not
   the fault. Keep the test unless the stand-in plainly checks it.
-- "Only by kept tests together": the merge gate would fail, but no kept test does so
-  alone, so its failure may not say what broke. Keep the test if it states the rule
-  that fault breaks.
+- "Only by kept tests together": they fail or hang only in one process. That may not
+  say what broke, and the merge gate may split a slow package over several processes.
+  Keep the test if it states the rule that fault breaks.
 
 Keep the test when it is the only one to prove any of these:
 

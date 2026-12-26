@@ -47,7 +47,11 @@ func (x *Matrix) doubt(f *FaultResult) string {
 	case f.Proof == nil:
 		return "never caught twice"
 	case f.Proof.Test == several:
-		return "only by kept tests together: " + x.tests(f.Proof.Together)
+		how := "failing"
+		if f.Proof.Hang {
+			how = "hanging"
+		}
+		return fmt.Sprintf("only by kept tests together, %s: %s", how, x.tests(f.Proof.Together))
 	case f.Proof.Weak:
 		return fmt.Sprintf("only where the fence refused, by `%s`", x.by(f.Proof))
 	}
@@ -93,7 +97,7 @@ func (x *Matrix) digest(w io.Writer) {
 	number := map[int]int{}
 	fmt.Fprintf(w, "\n## Look at first: %d\n\n", len(doubtful))
 	if len(doubtful) > 0 {
-		fmt.Fprint(w, "Faults no kept test was seen to catch alone for sure. Each test names, by number, all those that change something in its run. The first ones change most tests' runs, and say little of any one.\n\n")
+		fmt.Fprint(w, "Faults no kept test was seen to catch alone for sure. Each test names, by number, all those that change something in its run. One that many share says little of any of them.\n\n")
 	}
 	for n, i := range doubtful {
 		f := &x.Faults[i]

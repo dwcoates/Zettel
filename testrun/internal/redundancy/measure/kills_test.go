@@ -46,6 +46,8 @@ const (
 	follows
 	// jams hangs beside another test, and passes alone.
 	jams
+	// throngs ends the process where as many tests run as the binary's throng.
+	throngs
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -64,6 +66,7 @@ type binary struct {
 	// refused is a fault under which the fence refuses something to any process
 	// of several tests, "" for none.
 	refused string
+	throng  int
 }
 
 func (b *binary) Test(leaf string) string {
@@ -125,6 +128,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == strays {
 			if d = 0; len(names) > 1 {
 				d = leaves
+			}
+		}
+		if d == throngs {
+			if d = 0; len(names) >= b.throng {
+				d = crashes
 			}
 		}
 		if d == jams {
