@@ -424,6 +424,9 @@
     "internal/drain": [
       "cmd/zettel"
     ],
+    "internal/handover": [
+      "cmd/zettel"
+    ],
     "internal/heldingress": [
       "cmd/zettel"
     ],

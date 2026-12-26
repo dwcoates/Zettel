@@ -124,6 +124,7 @@ now by CPU, not by who imports the store:
 | c. Tests that open the store leave the packages, and none names `wsm.DB`. Its production half is done, see below | 172 | 69 |
 | a, b and c together | 142 | 69 |
 | d. The server links none of the packages it answers for. Done, see below | 122, from 134 over the later commits of c | not simulated |
+| e. No component links another's implementation. Done, see below | 113, from 121 over the later commits of d | not simulated |
 
 The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
 packages that lead). a came first. b was made at once by a program, on 2026-12-26,
@@ -277,22 +278,60 @@ The ties left, each with what cutting it alone would save (`--cut`):
 | `internal/lifecycleconfig` | 0.1 |
 | `internal/chat`, which reads `internal/resolve/viewbind` | under 0.1 |
 
-**Step e, next: no component links another's implementation.** Replayed on the
-tree of `server-links-less`, dropping only the imports of the packages named
-(2026-12-26, 431 commits). Each row adds to the one above it:
+**Step e is done (2026-12-26): no component links another's implementation.** The
+merge queue, the four views, the prompt queue and handler, the workspace verbs,
+deploy, rollout, drain, the session watcher and the shim client are imported by the
+composition alone: `cmd/zettel`, `internal/turnpath`, the integration suite and the
+test helpers made for them. Both layouts replayed over the same 436 commits, one
+after the other (`blast_radius.py --window 1d --costliest 6 --until cd927115e1`):
 
-| Imported by the composition alone | Packages, mean | Median | Unit CPU-seconds, mean |
-| --- | --- | --- | --- |
-| Nothing more than now | 37.7 | 25 | 119.4 |
-| `merge` | 35.8 | 24 | 118.0 |
-| the sidebar, feed, footer and topbar | 32.0 | 21 | 115.0 |
-| `promptqueue`, `prompthandler`, `heldsubmit` | 30.7 | 17 | 114.4 |
-| `workspace`, `deploy`, `rollout` | 29.1 | 13 | 112.5 |
-| `sessionwatcher`, `drain`, `shimclient`, `bringup` | 28.2 | 10 | 109.6 |
+| | Before | After |
+| --- | --- | --- |
+| Test packages a commit, median | 26 | 15 |
+| The same, mean | 38.7 | 31.3 |
+| The same, 90th percentile | 80 | 83 |
+| Unit CPU-seconds a commit, median | 101 | 82 |
+| The same, mean | 121.0 | 113.4 |
+| Commits that rerun `internal/merge` | 59% | 57% |
+| Commits that rerun `internal/deploy` | 44% | 34% |
+| Commits that rerun `internal/server` | 50% | 53% |
 
-The 90th percentile stays at 77: what the widest commits edit is the contracts
-themselves, `state/workspacestate` first (28 commits, 53 importers), and the
-logger. Splitting the rows of the workspace by subject is the step after e.
+- The median was simulated at 10 and came out at 15. Dropping an import in the
+  simulation leaves nothing in its place. In the tree a contract takes its place,
+  and a commit that changes the contract's values still reruns every package that
+  names them.
+- The 90th percentile rose because six more packages have tests, most of them
+  contracts, which the widest commits rerun. Those commits edit the contracts and
+  the rows themselves, `state/workspacestate` first, and the logger. Splitting the
+  rows of the workspace by subject is what is left to move it.
+- Values, sentinel errors and pure functions are in the contracts
+  (`component-*.tsv`), new for the shim (`internal/shimapi`).
+- What a component calls of another it declares in its own `collaborators.go`, and
+  `cmd/zettel` hands it the real one. A view lists what the session watcher tells it
+  in `watchersink.go`.
+- `internal/shimclient` returns connections and streams, which two components hand
+  to a third. `cmd/zettel/shimconnections.go` reads a connection under the other's
+  interface, and a stream is an alias of its two methods, so neither needs a
+  wrapper. The build fails where the real connection stops answering an interface.
+- `internal/heldsubmit` is gone: what it joined is joined in `cmd/zettel`.
+- `internal/boot` and `internal/handover` are not composition. Both declare what
+  they call, and only `cmd/zettel` imports them.
+- `closed` in `daemon/components.json` keeps it so, test imports included.
+
+The ties left, each with what cutting it alone would save (`--cut-edge`). None moves
+the median or the 90th percentile:
+
+| Tie | Test packages a commit | CPU-seconds a commit |
+| --- | --- | --- |
+| `internal/boot`, `internal/cachelapse`, `internal/drain` and `internal/rollout` import `internal/bringup` | 0.1 | 0.2 |
+| `internal/scenariogolden`'s tests import `internal/resolve/feed` and `internal/sessionwatcher` | 0.2 | 0.1 |
+| `internal/promptqueue`'s tests import `internal/resolve/feed` | 0.1 | 0.1 |
+| `internal/resolve/sidebar`'s tests import `internal/resolve/footer` | under 0.1 | 0.1 |
+| `internal/resolve/footer`'s tests import `internal/resolve/topbar` | under 0.1 | under 0.1 |
+
+The component groups of section 6 still form one import cycle, through small
+packages filed under one component that others use as leaves, such as
+`internal/promptorigin`, `internal/health` and `internal/netstate`.
 
 Three steps were weighed again the same day and do not go ahead as planned:
 
@@ -411,9 +450,9 @@ with every change to the store.
 
 | Figure | Today | Goal |
 | --- | --- | --- |
-| Test packages a commit reruns, median | 34 | 9 or fewer |
-| The same, 90th percentile | 77 | 45 or fewer |
-| Unit-test CPU-seconds a commit reruns, median | 67 | 32 or fewer |
+| Test packages a commit reruns, median | 15 | 9 or fewer |
+| The same, 90th percentile | 83 | 45 or fewer |
+| Unit-test CPU-seconds a commit reruns, median | 82 | 32 or fewer |
 | Integration CPU a commit reruns, of what tier moves leaves | 96% | half or less on average |
 | How often a views suite would rerun | 56% | 30% or less |
 | Tests that need the whole daemon | all | only boot, handover, sockets and process death |
