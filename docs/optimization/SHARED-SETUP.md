@@ -44,39 +44,77 @@ samples). The rows overlap.
 1. **Create a fresh state database from its final statements.** Landed
    2026-12-25 (`SCOREBOARD.md`). Cheaper for every
    boot, every unit test that opens a database, e2e and a user's first start.
-2. **Make the harness cheap.** Followed paths keep their registrations, the fault
-   latch reads only what changed, one process-tree reading serves every open
-   bound, and a repository's prompts are not linked one by one. The same landing
-   makes `-profile` keep the profile of a daemon the harness kills, without which
-   item 3 cannot be measured.
-3. **What a test daemon does while it serves.** The largest part left.
-   `cheap-serving-daemon` has it, with items 5 and 8. What it saves in production
-   lands first; the harness part follows item 2 and `deploy-tests-to-units`.
+2. **Make the harness cheap.** Landed 2026-12-26 by `cheap-test-harness`.
+   Followed paths keep their registrations, the fault latch reads only what
+   changed, one process-tree reading serves every open bound, and a repository's
+   prompts are not linked one by one. `-profile` keeps the profile of a daemon
+   the harness kills.
+3. **What a test daemon does while it serves.** Done by `cheap-serving-daemon`,
+   2026-12-26, in two landings: what production pays too, then the harness.
+   "What a serving test daemon costs" below has the numbers and what is left.
 4. **`internal/wsm` after item 1, then the unit packages that open a state
    database.** Landed 2026-12-25 by `cheap-state-tests`; "The state database's
    tests" below.
-5. **Fewer fresh daemons, among the tests that stay.** `tier-moves/STAY.tsv` keeps
-   32 of 275 daemon integration tests. Those 32 cost about 45 CPU-seconds a run
-   before items 1 and 2, against 398 for all five units, so the moves are the
-   largest saving here and sharing among the rest is small.
-   - Can share a daemon and no mover is editing them: the two scenario goldens
-     (3.8 CPU-s; their warnings can be scoped to their workspace), the
-     persistent wifi toggle (1.3) and the news digest refresh (1.0).
-   - Keep their own daemon: the handovers, restarts, shutdowns and crashes, whose
-     subject is the daemon's life, and the worktree reaper, whose sweep covers
-     every worktree the daemon knows.
-   - Once the moves land, the goal for these units is under 20 CPU-seconds a run.
+5. **Fewer fresh daemons, among the tests that stay.** Done 2026-12-26. The
+   daemon integration units cost about 390 CPU-seconds a gate run before the
+   tier moves landed, 53 to 88 after them, and 39 in the first reading after
+   `cheap-test-harness`. Most of that fall is `test-tier-moves`'s. The goal is
+   under 20, not yet read after this item.
+   - Share the canonical daemon: the scenario goldens' one case and the feed
+     paging case.
+   - Share one group daemon, one at a time: the desktop banner, the login
+     terminal, a fork, the persistent wifi mode and the news digest, each of
+     which moves something a host holds once.
+   - Keep their own: 19 tests, each with its reason in `freshDaemonTests`
+     (`daemon/reposcans/daemonrules`), which refuses a new test that starts one
+     unasked. They are the handovers, restarts, shutdowns and crashes; the
+     worktree reaper, whose sweep covers every worktree the daemon knows; and
+     the deploy and the landed merge, which count every build, service call and
+     webview of their daemon, one deploy at a time.
 6. **e2e worlds.** Nothing left to share. Since 2026-12-26 the gate runs three
    worlds of their own, whose subject is a daemon's life, beside the shared one.
    See "Measured and not worth doing" for the performance tests' six.
 7. **The shim's integration harness.** 1,316 CPU-seconds over 29 gate runs, about
    45 a run. `shim-suite`, of `script-suites`, has it: its plan runs the shim
    inside the test process instead of starting a node process for each.
-8. **Harness code only its own tests use.** After the daemon's tier moves, 31 of
-   490 exported helpers in `daemon/integration`'s harness, fakes and
-   `grantedclock`, about 240 lines (counted by name, 2026-12-24).
+8. **Harness code only its own tests use.** Removed 2026-12-26, with the
+   fixtures nothing takes since the tier moves. Three stay on purpose:
+   `ExpectNoPush` and `ExpectNoPushMatching`, the one sanctioned way to assert
+   that nothing came, and `AwaitLogRecordAfter`, the ordered wait
+   `daemon/AGENTS.md` names. The `e2e` module uses the harness too, so a helper
+   is unused only when `e2e` vets without it, also under `perf` and `realtest`.
 
-Items 1 and 2 are independent, so they are built side by side.
+## What a serving test daemon costs, 2026-12-26
+
+One `-profile` run of 12 integration tests that stay, on a shared machine at a
+load average of about 10 to 12: 8 daemons, 3.1 CPU-seconds of samples in all.
+The rows overlap.
+
+| What the daemons did | Share |
+| --- | --- |
+| Asking SQLite, before every operation, whether the Watcher's file is attached | 12% |
+| SQLite's locks on the state file, nearly half of them for that question | 12% |
+| Allocating memory | 11% |
+| Writing log records | 10% |
+| Deploying | 10% |
+| Hashing binaries, all of it a deploy's | 6% |
+| git children | 5% |
+
+- **The question is fixed.** The store remembers which connection has its views.
+  8 of the 12 points were its query. The other 4 are the look for a file no
+  Watcher has built yet, which stays. Production asked it as often.
+- **The rest is left.** The other locks are SQLite's own for each read of a file
+  that a second process may write. No other single cause reached 10% except
+  allocation and logging, which are spread over the whole daemon.
+- **The services a daemon brings cost next to nothing while it serves**: 0.12
+  CPU-seconds over the 30 profiles of the wifi, login, chess board, news digest
+  and Resource Manager services, nearly all in the wifi one. They write
+  whole-life profiles in a profiling run now. The test service writes none.
+- **A profiling run wrote no daemon profile** once units were confined, since the
+  confinement dropped the variable that names where they go. Fixed the same day.
+- **A deploy hashes and copies about 76 MB of binaries.** Hashing 81 MB cost 43 ms
+  of CPU and copying it 39 ms, one reading of each (2026-12-24). Only the tests
+  whose subject is a deploy pay it now.
 
 ## The state database's tests, 2026-12-24
 
