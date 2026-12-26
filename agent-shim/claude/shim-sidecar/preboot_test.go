@@ -149,7 +149,7 @@ func TestAPreBootShellAnotherFactEndsGetsNoLost(t *testing.T) {
 	store := &fakeStore{}
 	h := prebootHarness(t, store)
 	h.sc.TaskSpawned("b1stopped", "toolu_stopped", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
-	h.sc.stopped["b1stopped"] = 1
+	h.sc.stopped["b1stopped"] = statedEnd{atMs: 1}
 	h.sc.rescan()
 
 	// Act
@@ -164,21 +164,32 @@ func TestAPreBootShellAnotherFactEndsGetsNoLost(t *testing.T) {
 	}
 }
 
-func TestAPreBootShellWhoseNotificationWasRefusedIsConcludedLost(t *testing.T) {
-	// Arrange: the run's notification mints a terminal the store never accepts,
-	// so nothing but the pre-boot conclusion will end it.
-	store := &fakeStore{}
-	h := prebootHarness(t, store)
-	h.sc.TaskSpawned("b1refusednote", "toolu_refusednote", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
-	h.sc.notified["b1refusednote"] = shellNotice{status: "completed", atMs: 1700, refused: true}
-	h.sc.rescan()
+func TestAPreBootShellWhoseStatedEndWasRefusedIsConcludedLost(t *testing.T) {
+	tests := []struct {
+		name  string
+		facts func(s *sidecar) map[string]statedEnd
+	}{
+		{name: "a notification", facts: func(s *sidecar) map[string]statedEnd { return s.notified }},
+		{name: "a stop", facts: func(s *sidecar) map[string]statedEnd { return s.stopped }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the fact mints a terminal the store never accepts, so
+			// nothing but the pre-boot conclusion will end the run.
+			store := &fakeStore{}
+			h := prebootHarness(t, store)
+			h.sc.TaskSpawned("b1refusedend", "toolu_refusedend", "agent-1", "", false, "/workspace", "workspace-id", "session-1", launchAt(beforeBoot))
+			tc.facts(h.sc)["b1refusedend"] = statedEnd{status: "completed", atMs: 1700, refused: true}
+			h.sc.rescan()
 
-	// Act
-	h.sc.concludePreBoot()
+			// Act
+			h.sc.concludePreBoot()
 
-	// Assert
-	if got := lostTerminalsFor(store.writes, "toolu_refusednote"); got != 1 {
-		t.Fatalf("LOST terminals = %d, want one for a run its notification can never end: %s", got, h.logText())
+			// Assert
+			if got := lostTerminalsFor(store.writes, "toolu_refusedend"); got != 1 {
+				t.Fatalf("LOST terminals = %d, want one for a run the fact can never end: %s", got, h.logText())
+			}
+		})
 	}
 }
 

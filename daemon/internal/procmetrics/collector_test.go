@@ -27,7 +27,7 @@ type fakeReader struct {
 	usage    map[int]Usage
 	pidsErr  error
 	usageErr map[int]error
-	// fds is what each pid holds open, zero unless a test sets it, and
+	// fds is what each pid holds open, zero for a pid it does not name, and
 	// fdsErr fails a pid's descriptor read.
 	fds    map[int]int
 	fdsErr map[int]error
@@ -169,6 +169,7 @@ func newWorld() *fakeReader {
 			30:        {CPUSeconds: 5, ResidentBytes: 50, DiskWriteBytes: 1000, EnergyJoules: 2},
 			40:        {CPUSeconds: 7, ResidentBytes: 70},
 		},
+		fds:      map[int]int{testSelf: 30},
 		usageErr: map[int]error{},
 		host: Host{
 			CPUSeconds:       map[string]float64{"user": 1, "idle": 9},

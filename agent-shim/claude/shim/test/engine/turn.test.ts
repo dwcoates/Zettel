@@ -34,7 +34,7 @@ import {
   type OpenTurn,
   type SessionContext,
 } from "../../src/engine/turn.js";
-import { RecordingPersistence, ScriptedQuery } from "./fakes.js";
+import { lostShellTerminal, RecordingPersistence, ScriptedQuery } from "./fakes.js";
 import { saidContent } from "../../src/engine/said-content.js";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
@@ -4325,6 +4325,95 @@ describe("WatchBash's failure arms", () => {
     await drain(h.turns.watchBash(request));
 
     expect(h.bashWatches[0]?.watch.rowsServed()).toBe(2);
+  });
+
+  describe("asked to end at the run's LOST terminal", () => {
+    const completed = create(conversationv1.AgentBashSchema, {
+      result: {
+        case: "success",
+        value: create(conversationv1.AgentBashSuccessSchema, {
+          outcome: { case: "completed", value: create(conversationv1.AgentBashCompletedSchema, {}) },
+        }),
+      },
+    });
+
+    /** Watch a run whose store pushes `frames` and then stands, closing only when it is cancelled. */
+    const standing = async (frames: readonly conversationv1.AgentBash[]) => {
+      const h = await harness();
+      h.persistence.openBashRun = (_work, options) =>
+        Promise.resolve({
+          async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+            yield* frames;
+            // The cancel may come before this is reached, and an abort is told once.
+            if (options?.signal?.aborted === true) return;
+            await new Promise<void>((resolve) => {
+              options?.signal?.addEventListener("abort", () => {
+                resolve();
+              });
+            });
+          },
+        });
+      const stream = h.turns.watchBash(request)[Symbol.asyncIterator]();
+      const endAtLost = (): void => {
+        h.bashWatches[0]?.watch.endAtLost();
+      };
+      return { stream, endAtLost };
+    };
+
+    it("ends at once when it stands past one", async () => {
+      // Arrange.
+      const { stream, endAtLost } = await standing([lostShellTerminal()]);
+      await stream.next();
+      const next = stream.next();
+
+      // Act.
+      endAtLost();
+
+      // Assert.
+      await expect(next).rejects.toMatchObject({ code: Code.Unavailable });
+    });
+
+    it("ends right after a LOST terminal the store pushes later, which it serves", async () => {
+      // Arrange.
+      const { stream, endAtLost } = await standing([create(conversationv1.AgentBashSchema, {}), lostShellTerminal()]);
+      await stream.next();
+
+      // Act.
+      endAtLost();
+      const served = await stream.next();
+
+      // Assert.
+      expect((served.value as shimv1.WatchBashResponse).bash).toEqual(lostShellTerminal());
+      await expect(stream.next()).rejects.toMatchObject({ code: Code.Unavailable });
+    });
+
+    it("ends cleanly when the run's true ending has replaced the LOST one", async () => {
+      // Arrange: the store has pushed the true ending and has not closed the stream yet.
+      const h = await harness();
+      let close: () => void = () => undefined;
+      const closing = new Promise<void>((resolve) => {
+        close = resolve;
+      });
+      h.persistence.openBashRun = () =>
+        Promise.resolve({
+          async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+            yield lostShellTerminal();
+            yield completed;
+            await closing;
+          },
+        });
+      const stream = h.turns.watchBash(request)[Symbol.asyncIterator]();
+      await stream.next();
+      await stream.next();
+      const next = stream.next();
+
+      // Act.
+      h.bashWatches[0]?.watch.endAtLost();
+      close();
+
+      // Assert.
+      await expect(next).resolves.toEqual({ done: true, value: undefined });
+    });
   });
 
   it("lets a failure that is not a store refusal out as itself", async () => {

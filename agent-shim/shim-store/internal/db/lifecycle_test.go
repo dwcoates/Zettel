@@ -244,6 +244,23 @@ func TestASettledSpawnNamingNoCreatedAgentRecordsNoLineage(t *testing.T) {
 	}
 }
 
+// Agent B spawned C, and C then sends to B: the run's success is in C's book, which
+// spawned nothing. Taking C for B's spawner would leave neither reachable from main.
+func TestASettledResumedRunLeavesTheSpawnerOfItsAgentAlone(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("w1", "activity:toolu_b", "agent-main", frameItem(activityFrame("agent-main", "toolu_b", subagentStart("toolu_b")))))
+	writeOK(t, d, pageEntry("w2", "activity:toolu_c", "toolu_b", frameItem(activityFrame("toolu_b", "toolu_c", subagentStart("toolu_c")))))
+
+	// Act
+	writeOK(t, d, pageEntry("w3", "resumed-run:toolu_send", "toolu_c", frameItem(activityFrame("toolu_c", "toolu_send", subagentSuccess("toolu_b")))))
+
+	// Assert
+	if got := scalar[string](t, d, `SELECT spawned_by_agent FROM agent WHERE agent_id = 'toolu_b'`); got != "agent-main" {
+		t.Fatalf("spawned_by_agent = %q, want the spawner its spawn recorded", got)
+	}
+}
+
 func TestASettledSpawnWhoseLineageCannotBeWrittenFailsTheBatchLoudly(t *testing.T) {
 	// Arrange: the agent table refuses the lineage write.
 	d, s := newStore(t)
@@ -572,6 +589,188 @@ func TestASettleReplacesOnlyALostEnding(t *testing.T) {
 				t.Fatalf("settled = %+v err = %v, want ending %d at %d", settled, err, test.wantEnding, test.wantAt)
 			}
 		})
+	}
+}
+
+func TestWhichBashCallsSettleEndsItsRun(t *testing.T) {
+	const announcedAt, settledAt, endedAt = 100, 200, 300
+	byUser := &conversationv1.AgentBashInterrupted_ByUser{ByUser: &conversationv1.AgentBashInterruptedByUser{}}
+	announced := pageEntry("w-announce", "detached:r", "main",
+		frameItem(detachedFrame("main", detachedWork("r", "r", causeRequestedArm(), bashKind()))))
+	tests := []struct {
+		name string
+		// lost is whether the run was already concluded LOST when the call settled.
+		lost   bool
+		settle *conversationv1.AgentBash
+		// wantAt is the row's end once the call settled, unset for a live row.
+		wantAt     sql.NullInt64
+		wantEnding RunEnding
+	}{
+		{name: "a cut call leaves a live run live", settle: bashInterrupted(&conversationv1.AgentBashInterrupted{Cause: byUser})},
+		{name: "a cut call leaves a LOST run LOST", lost: true, settle: bashInterrupted(&conversationv1.AgentBashInterrupted{Cause: byUser}),
+			wantAt: sql.NullInt64{Int64: announcedAt, Valid: true}, wantEnding: RunEndingLost},
+		{name: "a result ends a live run", settle: bashSuccess(),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+		{name: "a result ends a LOST run", lost: true, settle: bashSuccess(),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+		{name: "a result that says the command was interrupted ends the run", settle: bashInterrupted(&conversationv1.AgentBashInterrupted{
+			Cause: byUser, Output: &conversationv1.AgentBashOutput{}}),
+			wantAt: sql.NullInt64{Int64: settledAt, Valid: true}, wantEnding: RunEndingOnEvidence},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			now := int64(announcedAt)
+			d := newStoreWithClock(t, func() int64 { return now })
+			writeOK(t, d, announced)
+			if test.lost {
+				writeOK(t, d, fileBashLost("w-lost", "r"))
+			}
+
+			// Act
+			now = settledAt
+			writeOK(t, d, pageEntry("w-settle", "activity:r", "main", frameItem(activityFrame("main", "r", test.settle))))
+
+			// Assert
+			if got := scalar[sql.NullInt64](t, d, `SELECT ended_at_ms FROM detached_work WHERE origin_unit = 'r'`); got != test.wantAt {
+				t.Fatalf("ended_at_ms = %+v, want %+v", got, test.wantAt)
+			}
+			settled, err := d.RunSettlements(ctx(), []string{"r"})
+			if err != nil {
+				t.Fatalf("RunSettlements = %v", err)
+			}
+			if test.wantAt.Valid && (len(settled) != 1 || settled[0].Ending != test.wantEnding) {
+				t.Fatalf("settled = %+v, want ending %d", settled, test.wantEnding)
+			}
+
+			// The run's own terminal has the last word in every case.
+			now = endedAt
+			writeOK(t, d, onFilePlane(bashEntry("w-own", "bash:r:terminal", "r", bashSuccess())))
+			settled, err = d.RunSettlements(ctx(), []string{"r"})
+			if err != nil || len(settled) != 1 || settled[0].Ending != RunEndingOnEvidence || settled[0].EndedAtMs != endedAt {
+				t.Fatalf("settled = %+v err = %v, want the run's own ending at %d", settled, err, endedAt)
+			}
+		})
+	}
+}
+
+// sentMessage is a send that reached a dormant subagent and resumed it.
+func sentMessage() *conversationv1.AgentSendMessage {
+	return &conversationv1.AgentSendMessage{Result: &conversationv1.AgentSendMessage_Success{Success: &conversationv1.AgentSendMessageSuccess{
+		AddressedTo: "agent-2",
+		Recipient:   &conversationv1.AgentSendMessageSuccess_RecipientAgentId{RecipientAgentId: &conversationv1.AgentId{Value: "agent-2"}},
+		Delivery:    &conversationv1.AgentSendMessageSuccess_ResumedRecipient{ResumedRecipient: &conversationv1.AgentSendMessageResumedRecipient{}},
+	}}}
+}
+
+// refusedMessage is a send that could not be delivered.
+func refusedMessage() *conversationv1.AgentSendMessage {
+	return &conversationv1.AgentSendMessage{Result: &conversationv1.AgentSendMessage_Failure{Failure: &conversationv1.AgentSendMessageFailure{AddressedTo: "agent-2"}}}
+}
+
+// announcedResumedRun is the shim's announcement of the subagent run a send resumed:
+// the send's call id is the run's handle and its origin unit.
+func announcedResumedRun() *storev1.StoreEntry {
+	return pageEntry("w-announce", "detached:send", "main",
+		frameItem(detachedFrame("main", detachedWork("send", "send", causeRequestedArm(), subagentKind("agent-2")))))
+}
+
+// resumedRunFrame is a frame of the run itself: a subagent arm under the send's
+// activity id, in a row apart from the send's card.
+func resumedRunFrame(writeID string, run *conversationv1.AgentSubagent) *storev1.StoreEntry {
+	return pageEntry(writeID, "resumed-run:send", "main", frameItem(activityFrame("main", "send", run)))
+}
+
+// subagentFailed is a subagent's run that ended without a report.
+func subagentFailed(failure *conversationv1.AgentSubagentFailure) *conversationv1.AgentSubagent {
+	return &conversationv1.AgentSubagent{Result: &conversationv1.AgentSubagent_Failure{Failure: failure}}
+}
+
+// liveDetachedOf answers the handles the session's live set lists.
+func liveDetachedOf(t *testing.T, d *DB) []string {
+	t.Helper()
+	live, err := d.LiveWork(ctx(), "main")
+	if err != nil {
+		t.Fatalf("LiveWork = %v", err)
+	}
+	var ids []string
+	for _, work := range live.GetLiveDetachedRuns() {
+		ids = append(ids, work.GetWork().GetValue())
+	}
+	return ids
+}
+
+func TestASettledSendLeavesTheRunItResumedLive(t *testing.T) {
+	tests := []struct {
+		name   string
+		settle *conversationv1.AgentSendMessage
+	}{
+		{name: "the message was delivered", settle: sentMessage()},
+		{name: "the message was refused", settle: refusedMessage()},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			writeOK(t, d, announcedResumedRun())
+
+			// Act
+			writeOK(t, d, pageEntry("w-settle", "activity:send", "main", frameItem(activityFrame("main", "send", test.settle))))
+
+			// Assert
+			if got := liveDetachedOf(t, d); len(got) != 1 || got[0] != "send" {
+				t.Fatalf("live detached = %v, want the resumed run", got)
+			}
+		})
+	}
+}
+
+func TestAResumedRunsOwnTerminalEndsItsRow(t *testing.T) {
+	const announcedAt, sentAt, endedAt = 100, 200, 300
+	tests := []struct {
+		name       string
+		terminal   *conversationv1.AgentSubagent
+		wantEnding RunEnding
+	}{
+		{name: "it succeeded", terminal: subagentSuccess("agent-2"), wantEnding: RunEndingOnEvidence},
+		{name: "it failed", terminal: subagentFailed(&conversationv1.AgentSubagentFailure{}), wantEnding: RunEndingOnEvidence},
+		{name: "the process that ran it was replaced", terminal: subagentFailed(&conversationv1.AgentSubagentFailure{Cause: &conversationv1.AgentSubagentFailure_Lost{Lost: lostArm()}}), wantEnding: RunEndingLost},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			now := int64(announcedAt)
+			d := newStoreWithClock(t, func() int64 { return now })
+			writeOK(t, d, announcedResumedRun())
+			now = sentAt
+			writeOK(t, d, pageEntry("w-settle", "activity:send", "main", frameItem(activityFrame("main", "send", sentMessage()))))
+
+			// Act
+			now = endedAt
+			writeOK(t, d, resumedRunFrame("w-end", test.terminal))
+
+			// Assert
+			settled, err := d.RunSettlements(ctx(), []string{"send"})
+			if err != nil || len(settled) != 1 || settled[0].Ending != test.wantEnding || settled[0].EndedAtMs != endedAt {
+				t.Fatalf("settled = %+v err = %v, want ending %d at %d", settled, err, test.wantEnding, endedAt)
+			}
+			if got := liveDetachedOf(t, d); len(got) != 0 {
+				t.Fatalf("live detached = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestASendThatResumedNoRunSettlesWithNoRow(t *testing.T) {
+	// Arrange: the recipient was still running, so nothing was announced.
+	d, _ := newStore(t)
+
+	// Act
+	writeOK(t, d, pageEntry("w-settle", "activity:send", "main", frameItem(activityFrame("main", "send", sentMessage()))))
+
+	// Assert
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM detached_work`); got != 0 {
+		t.Fatalf("detached rows = %d, want none", got)
 	}
 }
 

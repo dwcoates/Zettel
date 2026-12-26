@@ -29,6 +29,15 @@ func bashRow(run string, terminal bool) BashRowWritten {
 	}
 }
 
+// lostBashRow is a run's LOST terminal: "we stopped seeing it".
+func lostBashRow(run string) BashRowWritten {
+	row := bashRow(run, true)
+	row.Row.GetFrame().GetSuccess().Outcome = &conversationv1.AgentBashSuccess_Interrupted{Interrupted: &conversationv1.AgentBashInterrupted{
+		Cause: &conversationv1.AgentBashInterrupted_Lost{Lost: &conversationv1.DetachedLost{}},
+	}}
+	return row
+}
+
 // bashWatcher is one WatchBashRun call driven off its own goroutine, because a
 // Connect server stream's call does not return until the server writes its
 // response headers.
@@ -204,6 +213,62 @@ func TestWatchBashRunEndsAfterALiveTerminalRow(t *testing.T) {
 	}
 }
 
+func TestWatchBashRunStandsPastALostTerminalAndEndsAtTheTrueOne(t *testing.T) {
+	// Arrange. LOST is "we stopped seeing it", so the run's true ending may still
+	// replace it, and a watcher drawing the run must be sent it.
+	tests := []struct {
+		name string
+		// replay is the run's record as the watch opens.
+		replay BashRunReplay
+		// live is what is written after it.
+		live []BashRowWritten
+	}{
+		{
+			name:   "LOST was already stored",
+			replay: BashRunReplay{Rows: []BashRowWritten{{RunID: "run-1", Row: lostBashRow("run-1").Row, WriteSeq: 2}}, PinSeq: 2},
+			live:   []BashRowWritten{{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 3}},
+		},
+		{
+			name:   "LOST arrives on the tail",
+			replay: BashRunReplay{Rows: []BashRowWritten{{RunID: "run-1", Row: bashRow("run-1", false).Row, WriteSeq: 1}}, PinSeq: 1},
+			live: []BashRowWritten{
+				{RunID: "run-1", Row: lostBashRow("run-1").Row, WriteSeq: 2},
+				{RunID: "run-1", Row: bashRow("run-1", true).Row, WriteSeq: 3},
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.bashRun = tc.replay
+			h := newHarness(t, store, 0)
+			stream := startBashWatch(h, context.Background(), "run-1").open(t)
+
+			// Act.
+			h.server.publishBashRows(h.server.log, "sidecar", tc.live)
+
+			// Assert. Every row is served, LOST among them, and the true terminal
+			// is the last of them.
+			var last *conversationv1.AgentBash
+			rows := 0
+			for stream.Receive() {
+				rows++
+				last = stream.Msg().GetRow().GetFrame()
+			}
+			if err := stream.Err(); err != nil {
+				t.Fatalf("stream error = %v, want a clean natural end", err)
+			}
+			if want := len(tc.replay.Rows) + len(tc.live); rows != want {
+				t.Fatalf("rows = %d, want %d", rows, want)
+			}
+			if last.GetSuccess() == nil || last.GetSuccess().GetInterrupted().GetLost() != nil {
+				t.Fatalf("last row = %v, want the terminal that rests on evidence", last)
+			}
+		})
+	}
+}
+
 func TestWatchBashRunEndsUnavailableWhenTheStoreShutsDownBeforeTheTerminal(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -214,6 +279,9 @@ func TestWatchBashRunEndsUnavailableWhenTheStoreShutsDownBeforeTheTerminal(t *te
 		{name: "a watch waiting for its first row", replay: BashRunReplay{PinSeq: 4}, await: true, wantRows: 0},
 		{name: "a watch that served rows but no terminal", replay: BashRunReplay{Rows: []BashRowWritten{
 			{RunID: "run-1", Row: bashRow("run-1", false).Row, WriteSeq: 1},
+		}, PinSeq: 1}, wantRows: 1},
+		{name: "a watch that served a LOST terminal", replay: BashRunReplay{Rows: []BashRowWritten{
+			{RunID: "run-1", Row: lostBashRow("run-1").Row, WriteSeq: 1},
 		}, PinSeq: 1}, wantRows: 1},
 	}
 	for _, tc := range tests {

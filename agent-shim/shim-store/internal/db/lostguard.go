@@ -4,7 +4,10 @@ import (
 	"context"
 	"database/sql"
 
+	"google.golang.org/protobuf/proto"
+
 	conversationv1 "zettel/proto/conversation/v1"
+	storev1 "zettel/proto/store/v1"
 )
 
 // lostguard.go — a LOST terminal never lands on a run whose ending is on
@@ -77,6 +80,47 @@ func (d *DB) refuseLostOverSettled(ctx context.Context, tx *sql.Tx, r routed) er
 	return invalidSitef(SiteLostOverSettled, entryField(r.index, ""),
 		"entries[%d] concludes run %q LOST, but the record holds it as ended at %d; LOST is never true of a run whose ending is on record, so the recorded terminal stands (write_id=%q)",
 		r.index, run, endedAtMs, r.writeID)
+}
+
+// lostOverEnding answers the frame that says how a subagent run ended, when R is a
+// STREAM-PLANE entry that concludes the run LOST over the row holding that frame. It
+// answers nil otherwise.
+//
+// A REVIVED SHIM READS THE LIVE WORK AND THEN CLOSES IT, and the shim it replaced can
+// store the run's true ending in between. The late LOST is an ordinary race and not
+// a producer's fault, so it is absorbed and its batch lands, where the file plane's
+// is refused.
+func lostOverEnding(r routed, prior *storedRow) (*conversationv1.AgentFrame, error) {
+	if r.plane != planeStream || prior == nil || !activityIsLost(pageLineActivity(r.pageLine)) {
+		return nil, nil
+	}
+	stored := &storev1.StoreEntry{}
+	if err := proto.Unmarshal(prior.frame, stored); err != nil {
+		return nil, storagef(err, "the stored frame of row %q cannot be decoded", r.upsertKey)
+	}
+	line := stored.GetAgentUpdate().GetServeableFrame()
+	held := pageLineActivity(line)
+	ended := held.GetSubagent().GetSuccess() != nil || held.GetSubagent().GetFailure() != nil
+	if !ended || activityIsLost(held) {
+		return nil, nil
+	}
+	return line.GetAgentItem().GetAgentFrame(), nil
+}
+
+// closeOnHeldEnding ends the live detached work of a run on ENDING, the frame its own
+// row already holds.
+//
+// THE ROW MAY HAVE OPENED AFTER THE RUN ENDED. An announcement that lands behind the
+// run's terminal opens it live, and the LOST absorbed here is what a revived shim
+// writes to close it. Absorbed and nothing more, GetLiveWork would name the run to
+// every shim after it.
+func (d *DB) closeOnHeldEnding(ctx context.Context, tx *sql.Tx, ending *conversationv1.AgentFrame, now int64) error {
+	run := ending.GetUpdate().GetActivity().GetActivityId().GetValue()
+	blob, err := proto.Marshal(ending)
+	if err != nil {
+		return storagef(err, "re-serializing the ending the record holds of run %q", run)
+	}
+	return d.closeDetachedByOrigin(ctx, tx, run, blob, false, now)
 }
 
 // lostOverSettledSQL finds an ended row of the run. At package scope so the

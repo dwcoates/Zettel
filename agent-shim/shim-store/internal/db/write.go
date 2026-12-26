@@ -56,9 +56,9 @@ type SkippedEntry struct {
 }
 
 // UnplacedEntry is one batch entry the store did NOT STORE: a page line its
-// producer wrote `owner_unknown` (store.v1 StorePageLineOwnerUnknown) whose
-// upsert_key no stored row holds, so it names no book the store could place it
-// in. Nothing of it is committed and it is recorded at ERROR; the batch's other
+// producer wrote `owner_unknown` (store.v1 StorePageLineOwnerUnknown) where no
+// stored row holds its upsert_key or the unit it is of, so it names no book the
+// store could place it in. Nothing of it is committed and it is recorded at ERROR; the batch's other
 // entries still commit.
 type UnplacedEntry struct {
 	UpsertKey string
@@ -448,7 +448,7 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		}
 		r = placed
 		fields.BookAgentID = r.book.String
-		d.log.LogVerbose(fields, "owner_unknown entry placed in the book that holds its upsert_key entries_index={entries_index}", logging.Values{"entries_index": r.index})
+		d.log.LogVerbose(fields, "owner_unknown entry placed in the book that holds its upsert_key or its unit entries_index={entries_index}", logging.Values{"entries_index": r.index})
 	}
 
 	verdict, err := d.applyIdentityPolicy(ctx, tx, fields, &r)
@@ -485,11 +485,27 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		// and output; the stream plane's says only that the run ended. The
 		// stored row is kept, this entry lands nothing (no upsert, no ledger
 		// row, no watcher row), and the writer is answered success: this is an
-		// expected precedence decision, not a fault.
+		// expected precedence decision, not a fault. A LOST terminal says
+		// neither, so only another LOST is held by one.
 		result.Absorbed++
 		info := fields
 		info.Level = "info"
 		d.log.Log(info, "stream-plane bash terminal not applied: the row already holds the file plane's terminal, which outranks it entries_index={entries_index}", logging.Values{"entries_index": r.index})
+		return nil
+	}
+
+	ending, err := lostOverEnding(r, prior)
+	if err != nil {
+		return d.refuse(fields, err)
+	}
+	if ending != nil {
+		if err := d.closeOnHeldEnding(ctx, tx, ending, now); err != nil {
+			return d.refuse(fields, err)
+		}
+		result.Absorbed++
+		info := fields
+		info.Level = "info"
+		d.log.Log(info, "stream-plane LOST terminal not applied: the row already says how the run ended entries_index={entries_index}", logging.Values{"entries_index": r.index})
 		return nil
 	}
 
@@ -500,6 +516,11 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 	// A CALL TO A TOOL THE SESSION DOES NOT OFFER STAYS ONE (notoffered.go),
 	// whichever plane wrote the unit last.
 	if err := d.carryNotOffered(fields, &r, prior); err != nil {
+		return d.refuse(fields, err)
+	}
+
+	// AN ENDING THAT SAW NO OUTPUT KEEPS THE LOST TERMINAL'S (lostoutput.go).
+	if err := d.carryLostOutput(fields, &r, prior); err != nil {
 		return d.refuse(fields, err)
 	}
 
@@ -871,7 +892,16 @@ func hookLineDropsStoredLine(stored, incoming string) bool {
 }
 
 // placeUnownedLine places a page line its producer wrote `owner_unknown` in the
-// book that already holds its upsert_key (store.v1 StorePageLineOwnerUnknown).
+// book that already holds its upsert_key, or else in the one that holds the unit
+// its activity belongs to (store.v1 StorePageLineOwnerUnknown).
+//
+// THE UNIT'S ROW NAMES THE BOOK OF A ROW FILED APART FROM IT. The run of a subagent
+// a SendMessage resumed has a row of its own beside the send's card, under the same
+// activity id, and it belongs where the card is. When a background subagent sent the
+// message, the shim never knows the owner, so every frame of the run is
+// `owner_unknown` and no write would ever open the row: the run's terminal was
+// dropped, and the run stayed live. The card's book is also what the run's
+// `detached_work` row takes its owner from (unitRowKey).
 //
 // THE PLACED LINE IS THE WRITE A KNOWN BOOK WOULD HAVE MADE. The entry is
 // re-built with the stored row's book on the envelope, that book as the
@@ -879,21 +909,29 @@ func hookLineDropsStoredLine(stored, incoming string) bool {
 // again from the top -- so every check a booked line passes, it passes, and
 // nothing after this point can tell the two apart.
 //
-// A KEY NO STORED ROW HOLDS, or one held only by a never-served row, names no
-// book: the entry is answered unplaced, never filed in a guessed one.
+// A KEY NO STORED ROW HOLDS, of a unit with no row either, or one held only by a
+// never-served row, names no book: the entry is answered unplaced, never filed in a
+// guessed one.
 func (d *DB) placeUnownedLine(ctx context.Context, tx *sql.Tx, r routed) (routed, *UnplacedEntry, error) {
-	var book, topLevel sql.NullString
-	switch err := tx.QueryRowContext(ctx,
-		`SELECT book_agent_id, top_level FROM entry WHERE upsert_key = ?`, r.upsertKey).Scan(&book, &topLevel); {
-	case errors.Is(err, sql.ErrNoRows):
+	book, topLevel, held, err := bookHolding(ctx, tx, r.upsertKey)
+	if err != nil {
+		return routed{}, nil, err
+	}
+	if !held {
+		activity := pageLineActivity(r.entry.GetAgentUpdate().GetServeableFrame())
+		if unit := unitRowKey(activity.GetActivityId().GetValue()); unit.Valid && unit.String != r.upsertKey {
+			if book, topLevel, held, err = bookHolding(ctx, tx, unit.String); err != nil {
+				return routed{}, nil, err
+			}
+		}
+	}
+	if !held {
 		return routed{}, &UnplacedEntry{UpsertKey: r.upsertKey,
-			Detail: "no stored row holds this upsert_key, so an owner_unknown write names no book"}, nil
-	case err != nil:
-		return routed{}, nil, storagef(err, "reading the book of row %q to place an owner_unknown write", r.upsertKey)
+			Detail: "no stored row holds this upsert_key or the unit it is of, so an owner_unknown write names no book"}, nil
 	}
 	if !book.Valid {
 		return routed{}, &UnplacedEntry{UpsertKey: r.upsertKey,
-			Detail: "the stored row under this upsert_key is never served and has no book, so an owner_unknown write names none"}, nil
+			Detail: "the stored row that would name the book is never served and has none, so an owner_unknown write names none"}, nil
 	}
 	entry := proto.Clone(r.entry).(*storev1.StoreEntry)
 	update := entry.GetAgentUpdate()
@@ -909,6 +947,19 @@ func (d *DB) placeUnownedLine(ctx context.Context, tx *sql.Tx, r routed) (routed
 		return routed{}, nil, err
 	}
 	return placed, nil, nil
+}
+
+// bookHolding reads the book and the top_level of the row stored under a key, and
+// whether there is one.
+func bookHolding(ctx context.Context, tx *sql.Tx, upsertKey string) (book, topLevel sql.NullString, held bool, err error) {
+	switch err := tx.QueryRowContext(ctx,
+		`SELECT book_agent_id, top_level FROM entry WHERE upsert_key = ?`, upsertKey).Scan(&book, &topLevel); {
+	case errors.Is(err, sql.ErrNoRows):
+		return sql.NullString{}, sql.NullString{}, false, nil
+	case err != nil:
+		return sql.NullString{}, sql.NullString{}, false, storagef(err, "reading the book of row %q to place an owner_unknown write", upsertKey)
+	}
+	return book, topLevel, true, nil
 }
 
 // storedRow is the row an upsert found under its key: what the identity policy
@@ -1202,6 +1253,11 @@ const upsertConversionSQL = `INSERT INTO cursor_conversion (file_id, version, he
 // plane outranks the stream plane, never the reverse. Every other write —
 // any non-bash row, any non-terminal arm, a file-plane write, a stream write
 // over a stream-plane or non-terminal row — supersedes as usual.
+//
+// A LOST TERMINAL OUTRANKS NO ENDING, whichever plane wrote it. It says "we
+// stopped seeing it", so a stream-plane ending, such as the stop a stand-down
+// makes, replaces it. Holding it kept a run a person stopped drawn as lost for
+// good. A stream-plane LOST over it says nothing new and is held.
 func (d *DB) fileTerminalHeld(ctx context.Context, tx *sql.Tx, r routed) (bool, error) {
 	if r.kind != kindBash || r.plane != planeStream || !BashRowIsTerminal(r.bashRow) {
 		return false, nil
@@ -1222,5 +1278,6 @@ func (d *DB) fileTerminalHeld(ctx context.Context, tx *sql.Tx, r routed) (bool, 
 	if err := proto.Unmarshal(stored, entry); err != nil {
 		return false, storagef(err, "the stored frame of bash row %q cannot be decoded", r.upsertKey)
 	}
-	return BashRowIsTerminal(entry.GetAgentUpdate().GetBash()), nil
+	held := entry.GetAgentUpdate().GetBash()
+	return BashRowEndsRun(held) || (BashRowIsTerminal(held) && bashIsLost(r.bashRow.GetFrame())), nil
 }

@@ -94,15 +94,42 @@ func (d *DB) applyUpdateLifecycle(ctx context.Context, tx *sql.Tx, agentID strin
 				return err
 			}
 		case *conversationv1.AgentSubagent_Success:
-			if err := d.recordSettledSpawnLineage(ctx, tx, agentID, result.Success.GetCreatedAgentId().GetValue(), now); err != nil {
+			if err := d.recordSettledSpawnLineage(ctx, tx, agentID, act.GetActivityId().GetValue(), result.Success.GetCreatedAgentId().GetValue(), now); err != nil {
 				return err
 			}
 		}
 	}
-	if activityIsTerminal(act) {
+	if activityIsTerminal(act) && !settlesOnlyTheCall(act) {
 		return d.closeDetachedByOrigin(ctx, tx, act.GetActivityId().GetValue(), blob, settlesLost(act), now)
 	}
 	return nil
+}
+
+// settlesOnlyTheCall reports whether an activity's settle speaks of its CALL and
+// not of the run the call may have launched. Two do:
+//   - a Bash call that a stop cut before any result came back. It carries no
+//     output, which every settle made from a result does.
+//   - a SendMessage, whichever way it settled. It says what became of the message,
+//     and the subagent it resumed has only then begun: all 301 such runs in a live
+//     store went on past it, for 2 minutes at the median (2026-12-24). The run's own
+//     frames share the send's activity id and are a subagent arm, never this one.
+//
+// SUCH A SETTLE ENDS NO `detached_work` ROW, live or LOST. The run may go on after
+// the call is over, and its own frames say how it ends: for a shell the spool's
+// terminator, the notification, a stop, or LOST, and for a subagent its task
+// notification, or LOST once the process that ran it is replaced. Ending it here
+// took a running shell or subagent out of GetLiveWork, and an ending on evidence made
+// the sidecar drop the notification that said how the shell really ended.
+//
+// A BASH RESULT THAT CAME BACK ENDS THE RUN. The vendor announces a call as moved at
+// its time limit, and may still answer it with an ordinary result when the command
+// ends in the same instant. That result is then the only word on how the run ended.
+func settlesOnlyTheCall(activity *conversationv1.AgentActivity) bool {
+	if activity.GetSendMessage() != nil {
+		return true
+	}
+	interrupted := activity.GetBash().GetSuccess().GetInterrupted()
+	return interrupted != nil && interrupted.GetOutput() == nil && interrupted.GetLost() == nil
 }
 
 // ensureAgent records FIRST SIGHT of an agent and nothing else.
@@ -219,14 +246,24 @@ func (d *DB) createSpawnedAgent(ctx context.Context, tx *sql.Tx, spawnedBy strin
 // view would erase what a start already recorded. The spawner is the one fact
 // both arms state identically.
 //
+// A SUCCESS OF A RUN A SEND RESUMED STATES NONE EITHER. Its book is the sender's,
+// who spawned nothing. A spawn's activity id is the agent it creates, by the
+// cross-plane minting rule, and a resumed run's is the send's. Taking the sender for
+// the spawner could make two agents each other's (one sends to the agent that spawned
+// it), and no session's lineage would reach either again.
+//
 // A SUCCESS NAMING NO CREATED AGENT STATES NO LINEAGE. The field is optional —
 // a producer that could not name the created agent leaves it UNSET rather than
 // inventing one — so there is nothing to record and nothing wrong.
-func (d *DB) recordSettledSpawnLineage(ctx context.Context, tx *sql.Tx, spawnedBy, created string, now int64) error {
+func (d *DB) recordSettledSpawnLineage(ctx context.Context, tx *sql.Tx, spawnedBy, unit, created string, now int64) error {
 	fields := logging.Fields{Operation: "store.db.write-batch", Table: "agent", AgentID: created}
 	if created == "" {
 		fields.AgentID = spawnedBy
 		d.log.LogVerbose(fields, "a settled spawn names no created agent; it states no lineage", nil)
+		return nil
+	}
+	if unit != created {
+		d.log.LogVerbose(fields, "a settled run is of an agent its unit {unit} did not create, so a send resumed it; it states no lineage", logging.Values{"unit": unit})
 		return nil
 	}
 	const upsertSQL = `INSERT INTO agent (agent_id, spawned_by_agent, started_at_ms) VALUES (?, ?, ?)

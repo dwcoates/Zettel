@@ -1,8 +1,11 @@
 package db
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
+
+	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
@@ -111,6 +114,101 @@ func TestWriteBatchLeavesAStreamPlaneLostToThePlanePrecedence(t *testing.T) {
 	// Assert
 	if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'bash:r:terminal'`); got != "s2" {
 		t.Fatalf("stored terminal = %q, want s2", got)
+	}
+}
+
+// A shim that replaced another closes the runs it read as live, and the shim it
+// replaced can have stored a run's true ending since.
+func TestALateStreamPlaneLostOfASubagentIsAppliedOnlyOverARunWithNoEnding(t *testing.T) {
+	failed := &conversationv1.AgentSubagent{Result: &conversationv1.AgentSubagent_Failure{Failure: &conversationv1.AgentSubagentFailure{}}}
+	tests := []struct {
+		name   string
+		stored *conversationv1.AgentSubagent
+		want   string
+	}{
+		{name: "a finished run keeps its ending", stored: subagentSuccess("toolu_sub"), want: "w-stored"},
+		{name: "a failed run keeps its ending", stored: failed, want: "w-stored"},
+		{name: "a run still going ends LOST", stored: subagentStart("toolu_sub"), want: "w-lost"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			writeOK(t, d, pageEntry("w-stored", "activity:toolu_sub", "main", frameItem(activityFrame("main", "toolu_sub", tc.stored))))
+			lost := fileSubagentLost("w-lost", "toolu_sub")
+			lost.Plane, lost.ConversionVersion = pageEntry("w-lost", "u", "main", nil).GetPlane(), nil
+
+			// Act
+			writeOK(t, d, lost)
+
+			// Assert
+			if got := scalar[string](t, d, `SELECT write_id FROM entry WHERE upsert_key = 'activity:toolu_sub'`); got != tc.want {
+				t.Fatalf("stored write = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// An announcement that lands behind its run's terminal opens the run live, and the
+// revived shim's LOST is what closes it.
+func TestALateStreamPlaneLostClosesARunAnnouncedAfterItEnded(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("w-ended", "activity:toolu_sub", "main", frameItem(activityFrame("main", "toolu_sub", subagentSuccess("toolu_sub")))))
+	writeOK(t, d, pageEntry("w-announced", "detached:work-1", "main",
+		frameItem(detachedFrame("main", detachedWork("work-1", "toolu_sub", causeRequestedArm(), subagentKind("toolu_sub"))))))
+	if got := scalar[int](t, d, `SELECT count(*) FROM detached_work WHERE ended_at_ms IS NULL`); got != 1 {
+		t.Fatalf("precondition: %d live run(s), want the announced one", got)
+	}
+	lost := fileSubagentLost("w-lost", "toolu_sub")
+	lost.Plane, lost.ConversionVersion = pageEntry("w-lost", "u", "main", nil).GetPlane(), nil
+
+	// Act
+	writeOK(t, d, lost)
+
+	// Assert
+	if got := scalar[sql.NullInt64](t, d, `SELECT ended_at_ms FROM detached_work WHERE origin_unit = 'toolu_sub'`); got.Int64 != testNow {
+		t.Fatalf("ended_at_ms = %v, want %d", got, testNow)
+	}
+	recorded := &conversationv1.AgentFrame{}
+	if err := proto.Unmarshal(scalar[[]byte](t, d, `SELECT terminal FROM detached_work WHERE origin_unit = 'toolu_sub'`), recorded); err != nil {
+		t.Fatalf("decoding the recorded terminal: %v", err)
+	}
+	if recorded.GetUpdate().GetActivity().GetSubagent().GetSuccess() == nil {
+		t.Fatalf("terminal = %v, want the run's own ending", recorded)
+	}
+}
+
+func TestCloseOnHeldEndingReportsAStorageFailure(t *testing.T) {
+	// Arrange: a transaction already ended fails the lookup.
+	d, _ := newStore(t)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+
+	// Act
+	err = d.closeOnHeldEnding(ctx(), tx, activityFrame("main", "toolu_sub", subagentSuccess("toolu_sub")), testNow)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("err = %v, want ErrStorage", err)
+	}
+}
+
+func TestALateStreamPlaneLostOverARowThatCannotBeDecodedIsAStorageFailure(t *testing.T) {
+	// Arrange
+	r := routed{plane: planeStream, upsertKey: "activity:toolu_sub", pageLine: fileSubagentLost("w", "toolu_sub").GetAgentUpdate().GetServeableFrame()}
+
+	// Act
+	_, err := lostOverEnding(r, &storedRow{frame: []byte{0xff}})
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("err = %v, want a storage failure", err)
 	}
 }
 

@@ -153,6 +153,9 @@ type watched struct {
 	// restored cursor, from before any rewind. A batch that ends at or before it
 	// only reads again (pickup.go). Zero once the file has started over.
 	readTo int64
+	// unresumed is why what the file said before this process joined it could
+	// last not be read, so that it is stated once (resumeOutput).
+	unresumed string
 	// readState is when the file is read next (loop.go).
 	readState
 }
@@ -258,15 +261,15 @@ type sidecar struct {
 	// untracked, until the next cycle asks again.
 	trackPending map[string]stale.Work // resolved path -> the run as it would be tracked
 
-	// stopped holds the tasks a person stopped whose spool was not being read
-	// when the stop arrived, with the instant the stop was observed. ONE VALUE
-	// PER TASK: a stop is a single fact and restating it changes nothing.
+	// stopped holds the tasks a person stopped, with the instant the stop was
+	// observed, until the run's terminal is durable (statedFact). ONE VALUE PER
+	// TASK: a stop is a single fact and restating it changes nothing.
 	//
 	// IT IS NOT DROPPED ON SUSPENSION, unlike `settling`: a pending stop is a
 	// fact read out of a transcript, not a promise about a write in flight, and
 	// the transcript's own cursor did not advance either — so re-reading will
 	// report it again and the map absorbs the repeat.
-	stopped map[string]int64
+	stopped map[string]statedEnd
 
 	// concluded holds the backgrounded agent runs a transcript SETTLED itself
 	// (task notification, agent TaskStop), by task id. Process-scoped like
@@ -278,16 +281,26 @@ type sidecar struct {
 	// transcript reported, by task id, until the run's ONE terminal is durable.
 	// Process-scoped like `stopped`: it is a fact read out of a transcript. The
 	// terminal is written only once the run's spool has been read to its end
-	// after the notification (applyNotified), so a terminator the spool carries
+	// after the notification (applyAtSpool), so a terminator the spool carries
 	// always wins over the notification's weaker account.
-	notified map[string]shellNotice
-	// noticeInterrupted says the shutdown withdrew a notified run's question or
-	// its terminal. A batch being converted then may be the one that reported the
-	// notification, and must not be written: past its cursor the next boot would
-	// not read the notification. One withdrawn at the spool's end or by the sweep
-	// was reported by a batch already written, and the next boot reads it only if
-	// it belongs to its transcript's turn in progress.
-	noticeInterrupted bool
+	notified map[string]statedEnd
+	// owedSpools holds the watched spools a stop or a notification waits on,
+	// which are read before the batch that stated it is written
+	// (readOwedSpools). Cycle-scoped, as the watches are.
+	owedSpools map[string]bool
+	// scansBegun counts the full scans begun, and scanOver is the count at which the
+	// last one to complete in this cycle began, 0 while none has. A run whose end was
+	// read when the count was lower, and that nothing names a spool for, has none
+	// (applyFact).
+	scansBegun uint64
+	scanOver   uint64
+	// endInterrupted says the shutdown withdrew a stopped or notified run's
+	// question or its terminal. A batch being converted then may be the one that
+	// stated the fact, and must not be written: past its cursor the next boot
+	// would not read it. One withdrawn at the spool's end or by the sweep was
+	// stated by a batch already written, and the next boot reads it only if it
+	// belongs to its transcript's turn in progress.
+	endInterrupted bool
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the
 	// sweep concludes them once a full scan has found no spool for them either.
@@ -465,9 +478,10 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		watchers:           map[string]*watched{},
 		settling:           map[string]string{},
 		trackPending:       map[string]stale.Work{},
-		stopped:            map[string]int64{},
+		stopped:            map[string]statedEnd{},
 		concluded:          map[string]struct{}{},
-		notified:           map[string]shellNotice{},
+		notified:           map[string]statedEnd{},
+		owedSpools:         map[string]bool{},
 		preBoot:            map[string]preBootHold{},
 		parked:             map[string]bool{},
 		residueWithheld:    map[string]map[string]int{},
@@ -505,6 +519,7 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 	s.owners = newOwnerIndex(log.With(logging.Context{Component: "owner"}))
 	s.paths = newPathWatches(openPathWatch, log.With(logging.Context{Component: "watches"}))
 	s.pickups = newPickups(log)
+	s.tracker.HoldWhile(s.holdLost)
 	s.held = newHeldSpools(options.UnownedSpoolWindow, log.With(logging.Context{Component: "held"}))
 	s.suspendedSince = s.now()
 	s.nextAttemptAt = s.now()
@@ -727,6 +742,8 @@ func (s *sidecar) suspend(operation string, cause error) {
 	// A RUN AWAITING ITS SETTLEMENT GOES WITH ITS WATCHER: the next cycle
 	// rebuilds the watcher and asks the store again.
 	s.trackPending = map[string]stale.Work{}
+	s.owedSpools = map[string]bool{}
+	s.scanOver = 0
 	// EVERY TAILER GOES WITH THE CURSORS. A tailer that outlived its cycle would
 	// resume from a position the NEXT cycle's store never handed us, which is
 	// the one thing the invariant forbids.
@@ -780,9 +797,12 @@ func (s *sidecar) noteStoreErr(operation string, err error) {
 // at — so all three ride dedicated keys rather than prose.
 func (s *sidecar) park(path string, w *watched, result tail.PollResult, field string, cause error) {
 	s.parked[path] = true
-	// A TERMINAL IN THE REFUSED BATCH WAS NEVER STORED, so the next batch another
-	// file commits must not settle its run.
+	// A TERMINATOR IN THE REFUSED BATCH ENDED NOTHING: it was never stored, so the
+	// next batch another file commits must not settle its run. The run is still owed
+	// an ending, and a stop, a notification or the LOST policy gives it one from what
+	// was read.
 	delete(s.settling, path)
+	w.terminated = false
 	count, state := s.countDefect(result.Next.GetFileId(), path, field)
 	if !state {
 		return
@@ -927,6 +947,7 @@ func (s *sidecar) rescan() {
 	if !s.readReported() {
 		return
 	}
+	s.scansBegun++
 	scanned := s.disc.Scan()
 	unseen := s.disc.NoteScanned(scanned)
 	s.pruneDormant(scanned)
@@ -941,9 +962,12 @@ func (s *sidecar) rescan() {
 		}
 	}
 	s.fullScans++
+	s.scanOver = s.scansBegun
 	s.retireDrained()
 	s.reportRescan()
 	s.checkReports(unseen)
+	// THIS SCAN MAY BE THE ONE A STATED END WAITED FOR, to say its run has no spool.
+	s.applyOwedEnds()
 }
 
 // readReported reads the watched files the kernel has reported by now, and
@@ -1280,13 +1304,12 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 	// the file position the terminal's write identity is digested from (R-S1).
 	// Minting here settled a stopped run with an EMPTY output and, before the
 	// file coordinates were carried, with a write identity every such terminal
-	// in the process shared. The stop stays pending and pollOnce applies it as
-	// soon as this file's first batch is DURABLE, which is the first moment
-	// there is anything true to say.
+	// in the process shared. The stop stays pending and pollOnce applies it once
+	// the spool has been read to its end.
 	if target.TaskID != "" {
 		if _, pending := s.stopped[target.TaskID]; pending {
 			bound.With(logging.Context{Operation: "cancel-terminal"}).LogVerbose(
-				"the stopped task's spool is now being read; its terminal is minted once the spool's first batch is durable and can state the output", nil)
+				"the stopped task's spool is now being read; its terminal is minted once the spool has been read to its end and can state the output", nil)
 		}
 	}
 }
@@ -1622,7 +1645,7 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		s.pollFailed(path, w, err, nowMs)
 		return false, s.cursors == nil
 	}
-	if s.cursors == nil || s.noticeInterrupted {
+	if s.readOwedSpools(path) || s.cursors == nil || s.endInterrupted {
 		// A RECORD OF THE BATCH ENDED ANOTHER RUN, and the store could not say
 		// whether that run already ended, or refused its terminal: production was
 		// suspended, or the process is going away. The batch goes with its cycle:
@@ -1632,12 +1655,10 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	}
 	if !result.Changed {
 		// THE SPOOL HAS BEEN READ TO ITS END: nothing past the cursor. A run
-		// whose stop the store refused, after the batch that applied it was
-		// taken, ends here, and a shell run whose notification is pending does if
-		// no terminator ended it.
+		// whose stop or notification is pending ends here if no terminator ended
+		// it.
 		if w.target.TaskID != "" {
-			s.applyStop(w.target.TaskID)
-			s.applyNotified(w.target.TaskID, path)
+			s.applyStatedAtSpool(w.target.TaskID, path)
 		}
 		return false, s.cursors == nil
 	}
@@ -1668,7 +1689,11 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 			// keeps being read. Production is NOT suspended — nothing is
 			// wrong with the store.
 			s.park(path, w, result, field, err)
-			return false, false
+			if w.target.TaskID != "" {
+				// NOTHING MORE WILL BE READ OF IT, so this is its end.
+				s.applyStatedAtSpool(w.target.TaskID, path)
+			}
+			return false, s.cursors == nil
 		}
 		// Honest sad path: nothing was committed, so the cursor does not
 		// move and the same durable bytes are re-read next cycle.
@@ -1692,18 +1717,16 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	} else {
 		s.noteSkips(path, skips, nowMs)
 	}
-	s.applySettled()
-	// A stop that arrived before this file had a reader is applied HERE,
-	// once a batch of it is durable: only now does its handler hold the
-	// output the cancelled terminal owes and the file position the
-	// terminal's write identity is digested from.
+	s.applySettled(path)
 	if w.target.TaskID != "" {
-		s.applyStop(w.target.TaskID)
 		s.applyConclusion(w.target.TaskID)
 		if !result.More {
 			// This durable batch reached the file's end, and any terminator in
-			// it has already settled the run above (applySettled).
-			s.applyNotified(w.target.TaskID, path)
+			// it has already settled the run above (applySettled). Only now does
+			// the file's handler hold the whole output a stop's or a
+			// notification's terminal owes, and the file position the terminal's
+			// write identity is digested from.
+			s.applyStatedAtSpool(w.target.TaskID, path)
 		}
 	}
 	if w.vanished {
@@ -1851,18 +1874,23 @@ func (s *sidecar) RunSettled(path, run string) {
 	}
 }
 
-// applySettled tells the LOST policy about every terminal whose batch just
-// became durable. A settled run is never swept: LOST is the answer for a run we
-// stopped seeing, never for one we watched finish.
-func (s *sidecar) applySettled() {
-	for path, run := range s.settling {
-		delete(s.settling, path)
-		if !s.settleRun(path) {
-			continue
-		}
-		s.log.With(logging.Context{Operation: "run-settled", Path: path, ActivityID: run}).
-			Log("the run's own terminal was read from its file and is durable; it can no longer be concluded LOST", nil)
+// applySettled tells the LOST policy that the terminal read off PATH is durable, if
+// its batch held one. A settled run is never swept: LOST is the answer for a run
+// we stopped seeing, never for one we watched finish.
+//
+// ONLY THIS FILE'S. Another file's batch may be converted and not yet written
+// (readOwedSpools), and a terminal in it is durable only once that one is.
+func (s *sidecar) applySettled(path string) {
+	run, settled := s.settling[path]
+	if !settled {
+		return
 	}
+	delete(s.settling, path)
+	if !s.settleRun(path) {
+		return
+	}
+	s.log.With(logging.Context{Operation: "run-settled", Path: path, ActivityID: run}).
+		Log("the run's own terminal was read from its file and is durable; it can no longer be concluded LOST", nil)
 }
 
 // fileActivityMs answers when a file last actually GREW, which is what the LOST
@@ -1954,9 +1982,9 @@ func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
 		if w.vanished {
 			if w.target.TaskID != "" {
 				// NOTHING MORE WILL BE READ OF IT, so this is the spool's end for a
-				// notification that waited for one, and its reader still holds the
-				// output it read.
-				s.applyNotified(w.target.TaskID, path)
+				// stop or a notification that waited for one, and its reader still
+				// holds the output it read.
+				s.applyStatedAtSpool(w.target.TaskID, path)
 				if s.cursors == nil {
 					return
 				}
@@ -2045,11 +2073,11 @@ func agentLocators(target discover.Target) []*storev1.AgentLocator {
 	}}
 }
 
-// sweep ends the runs whose notification is still owed their terminal, then
+// sweep ends the runs a stop or a notification still owes their terminal, then
 // states the LOST conclusions whose windows expired and writes their terminals.
 func (s *sidecar) sweep() {
 	s.requireCursors("sweep")
-	s.applyOwedNotices()
+	s.applyOwedEnds()
 	if s.cursors == nil {
 		return
 	}

@@ -984,3 +984,39 @@ func TestASilentRunWithUnseenBytesIsNotConcluded(t *testing.T) {
 		})
 	}
 }
+
+func TestAHeldRunStaysTrackedUntilItIsLetGo(t *testing.T) {
+	const path = "/private/tmp/b1.output"
+	tests := []struct {
+		name  string
+		sweep func(tr *Tracker) []Lost
+	}{
+		{name: "the sweep", sweep: func(tr *Tracker) []Lost {
+			return tr.Sweep(bootMs, nowMs+shellMs, func(string) bool { return false })
+		}},
+		{name: "the boot sweep", sweep: func(tr *Tracker) []Lost { return tr.BootSweep(nowMs+1, nowMs+2) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			tr, _ := tracker(t, Options{})
+			tr.Observe(shellRun(path, nowMs), nowMs)
+			held := true
+			tr.HoldWhile(func(work Work) bool { return held && work.Path == path })
+
+			// Act.
+			during := tc.sweep(tr)
+			open := tr.Open(path)
+			held = false
+			after := tc.sweep(tr)
+
+			// Assert.
+			if len(during) != 0 || !open {
+				t.Errorf("concluded %v and tracked=%t while held, want nothing concluded and the run tracked", during, open)
+			}
+			if len(after) != 1 {
+				t.Errorf("concluded %v once let go, want the run", after)
+			}
+		})
+	}
+}

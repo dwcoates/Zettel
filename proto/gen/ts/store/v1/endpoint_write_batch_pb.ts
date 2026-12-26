@@ -305,7 +305,7 @@ export type WriteBatchSuccess = Message<"store.v1.WriteBatchSuccess"> & {
   /**
    * Entries the store did NOT STORE because they name no book it could place
    * them in: a page line written `owner_unknown` (StorePageLineOwnerUnknown)
-   * whose upsert_key the record does not hold yet. Nothing of such an entry is
+   * where the record holds neither its upsert_key nor the unit it is of. Nothing of such an entry is
    * committed -- no row, no ledger row -- while the batch's other entries
    * commit in the same transaction. EACH IS AN ERROR, recorded at ERROR by the
    * store and by the producer: a fact was observed and is not in the record.

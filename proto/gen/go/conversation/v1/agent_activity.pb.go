@@ -12895,6 +12895,11 @@ type AgentBashInterrupted struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What the command had said by the time it was cut. Drawn as a completed
 	// command's output is, under an interrupted treatment.
+	//
+	// UNSET MEANS THE CALL WAS CUT BEFORE ANY RESULT CAME BACK, and says nothing
+	// of a run the call had already launched: that run may go on, and its own
+	// frames say how it ends. A producer that has a result, or a run's own
+	// ending, and saw no output says `not_observed`.
 	Output *AgentBashOutput `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
 	// WHY it was cut. UNSET when the producer stated no cause. Worth
 	// distinguishing: a command a person stopped is a decision, and one its own
@@ -13197,6 +13202,9 @@ type AgentBashOutput_NotObserved struct {
 	// and nothing on disk or on the stream said what it printed. Distinct from
 	// empty text (a command that printed nothing) and from `partial`
 	// omission: the producer states that it does not know.
+	//
+	// The store replaces it with the output of the run's LOST terminal, when
+	// this ending supersedes one that carried any.
 	NotObserved *AgentBashOutputNotObserved `protobuf:"bytes,3,opt,name=not_observed,json=notObserved,proto3,oneof"`
 }
 
@@ -13257,6 +13265,10 @@ type AgentBashOutputText struct {
 	Stderr string `protobuf:"bytes,2,opt,name=stderr,proto3" json:"stderr,omitempty"`
 	// Whether this is everything the command said. The set arm states it, so no
 	// consumer compares a length against a total to find out.
+	//
+	// UNSET means that whoever wrote the text cannot say whether it is
+	// everything: the text is what was seen before the run was lost from sight,
+	// carried into the ending that came later.
 	//
 	// Types that are valid to be assigned to Extent:
 	//
@@ -13398,6 +13410,9 @@ type AgentBashOutputPartial struct {
 	// derives this figure once by subtraction; consumers never re-derive it from a
 	// total. This is the figure a consumer draws ("1.2 MB more not shown"), and
 	// the full size stays recoverable by addition if anything needs it.
+	//
+	// Carried from a LOST terminal, it counts what was cut up to then, so the
+	// true figure may be higher.
 	BytesOmitted uint64 `protobuf:"varint,1,opt,name=bytes_omitted,json=bytesOmitted,proto3" json:"bytes_omitted,omitempty"`
 	// Where the WHOLE output was spilled, when the producer kept it. UNSET when
 	// it kept nothing, in which case the omitted bytes are gone.

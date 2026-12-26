@@ -71,7 +71,7 @@ import { VENDOR_ERROR_RETRY_BUSY_MS, VENDOR_ERROR_RETRY_INTERVAL_MS } from "../.
 import { isVendorErrorRetryPrompt } from "../../src/engine/vendor-error-retry-prompt.js";
 import { rollBackSessionRequestFor } from "../service/requests.js";
 import type { ForkVendorSession } from "../../src/engine/fork-session.js";
-import { ManualScheduler, RecordingFold, RecordingPersistence, ScriptedProbe, ownedBy, ownedBySession, ScriptedQuery, emitSummary, errorResultMessage, hookResponse, initMessage, resultMessage, unexpectedInference, unexpectedVendorFork } from "./fakes.js";
+import { lostShellTerminal, ManualScheduler, RecordingFold, RecordingPersistence, ScriptedProbe, ownedBy, ownedBySession, ScriptedQuery, emitSummary, errorResultMessage, hookResponse, initMessage, resultMessage, unexpectedInference, unexpectedVendorFork } from "./fakes.js";
 import { DENIED_WITHOUT_REASON } from "../../src/engine/deny-result.js";
 import { projectDir, transcriptPath } from "../../src/engine/vendor-paths.js";
 import { SETTLE_MS } from "../../src/engine/skill-reload.js";
@@ -16332,6 +16332,150 @@ describe("a WatchBash stream still waiting for its first row at the stand-down",
     expect(
       logContextFor(before, "could not read whether a watched shell run has a stored row; its watch is waited for"),
     ).toMatchObject({ work_id: "toolu_rowless", cause: "the store is restarting" });
+  });
+});
+
+describe("a WatchBash stream standing past a LOST terminal at the stand-down", () => {
+  it("is ended at once, since the run's true ending may never come", async () => {
+    // Arrange: the watch served LOST and is parked on what may replace it.
+    const h = harness({ watcherConclusionBudgetMs: 25 });
+    await started(h);
+    let parked: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      parked = resolve;
+    });
+    h.persistence.openBashRun = (_work, options) =>
+      Promise.resolve({
+        async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+          yield lostShellTerminal();
+          await new Promise<void>((resolve) => {
+            options?.signal?.addEventListener("abort", () => {
+              resolve();
+            });
+            parked();
+          });
+        },
+      });
+    const stream = h.engine
+      .watchBash(
+        create(shimv1.WatchBashRequestSchema, {
+          work: create(conversationv1.DetachedWorkIdSchema, { value: "toolu_lost" }),
+        }),
+      )[Symbol.asyncIterator]();
+    await stream.next();
+    const ended = stream.next().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    await waiting;
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(await ended).toMatchObject({ code: Code.Unavailable });
+    expect(logContextFor(before, "did not end within its conclusion budget")).toBeUndefined();
+  });
+
+  /** A run's by-user terminal, as this shim writes it for a run it stopped. */
+  const stoppedByUser = create(conversationv1.AgentBashSchema, {
+    result: {
+      case: "success",
+      value: create(conversationv1.AgentBashSuccessSchema, {
+        outcome: {
+          case: "interrupted",
+          value: create(conversationv1.AgentBashInterruptedSchema, {
+            cause: { case: "byUser", value: create(conversationv1.AgentBashInterruptedByUserSchema, {}) },
+          }),
+        },
+      }),
+    },
+  });
+
+  /**
+   * Watch `work`, whose store pushes `served` at once and `late` only after
+   * the stand-down has flushed and asked every watch to end.
+   */
+  async function watchedPastTheAsk(
+    h: Harness,
+    work: string,
+    served: conversationv1.AgentBash,
+    late: conversationv1.AgentBash,
+  ) {
+    let flushed: () => void = () => undefined;
+    const asked = new Promise<void>((resolve) => {
+      flushed = resolve;
+    });
+    const flush = h.persistence.flush.bind(h.persistence);
+    h.persistence.flush = async () => {
+      const outcome = await flush();
+      // A MACROTASK LATER, so the teardown has gone on to the watches, which it
+      // does in the microtasks after its flush answers.
+      setImmediate(flushed);
+      return outcome;
+    };
+    h.persistence.openBashRun = (_work, options) =>
+      Promise.resolve({
+        async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+          yield served;
+          await asked;
+          if (options?.signal?.aborted !== true) yield late;
+        },
+      });
+    const stream = h.engine
+      .watchBash(
+        create(shimv1.WatchBashRequestSchema, {
+          work: create(conversationv1.DetachedWorkIdSchema, { value: work }),
+        }),
+      )[Symbol.asyncIterator]();
+    await stream.next();
+    return stream;
+  }
+
+  it("serves the true terminal the teardown wrote itself, however late the store pushes it", async () => {
+    // Arrange: a live run the record called LOST.
+    const h = harness({ watcherConclusionBudgetMs: 1000 });
+    await started(h);
+    await vendorRunsLive(h, "toolu_stopped", "local_bash");
+    const stream = await watchedPastTheAsk(h, "toolu_stopped", lostShellTerminal(), stoppedByUser);
+    const next = stream.next();
+
+    // Act.
+    await Promise.all([
+      h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true })),
+      next.then(() => stream.next()),
+    ]);
+
+    // Assert.
+    expect(((await next).value as shimv1.WatchBashResponse).bash).toEqual(stoppedByUser);
+    await expect(stream.next()).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  it("is ended at a LOST terminal the store pushes after the teardown asked", async () => {
+    // Arrange: a run this shim does not hold live, so the teardown writes no terminal for it.
+    const h = harness({ watcherConclusionBudgetMs: 1000 });
+    await started(h);
+    const stream = await watchedPastTheAsk(
+      h,
+      "toolu_lost_late",
+      create(conversationv1.AgentBashSchema, {}),
+      lostShellTerminal(),
+    );
+    const next = stream.next();
+    const ended = next.then(() => stream.next()).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(((await next).value as shimv1.WatchBashResponse).bash).toEqual(lostShellTerminal());
+    expect(await ended).toMatchObject({ code: Code.Unavailable });
+    expect(logContextFor(before, "did not end within its conclusion budget")).toBeUndefined();
   });
 });
 

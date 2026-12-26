@@ -201,6 +201,43 @@ func TestBashRowIsTerminalRecognizesTheConcludingArms(t *testing.T) {
 	}
 }
 
+func TestBashRowEndsRunIsATerminalThatRestsOnEvidence(t *testing.T) {
+	// Arrange: a LOST terminal may still be replaced, so it ends no stream.
+	tests := []struct {
+		name  string
+		frame *conversationv1.AgentBash
+		want  bool
+	}{
+		{name: "a start ends nothing", frame: bashStart(), want: false},
+		{name: "a tail ends nothing", frame: bashTail("out"), want: false},
+		{name: "a success ends the run", frame: bashSuccess(), want: true},
+		{name: "a failure ends the run", frame: &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Failure{Failure: &conversationv1.AgentBashFailure{}}}, want: true},
+		{name: "a stop ends the run", frame: bashInterrupted(&conversationv1.AgentBashInterrupted{
+			Cause: &conversationv1.AgentBashInterrupted_ByUser{ByUser: &conversationv1.AgentBashInterruptedByUser{}},
+		}), want: true},
+		{name: "LOST ends nothing", frame: bashLost(), want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := BashRowEndsRun(bashEntry("w", "u", "run-1", tc.frame).GetAgentUpdate().GetBash())
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("BashRowEndsRun = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
+// bashInterrupted is a run's terminal for a command cut short.
+func bashInterrupted(interrupted *conversationv1.AgentBashInterrupted) *conversationv1.AgentBash {
+	return &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
+		Outcome: &conversationv1.AgentBashSuccess_Interrupted{Interrupted: interrupted},
+	}}}
+}
+
 // ---- the rendered tail ----
 
 func bashTail(text string) *conversationv1.AgentBash {

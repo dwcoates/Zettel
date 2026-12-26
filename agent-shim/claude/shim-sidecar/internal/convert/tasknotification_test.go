@@ -6,6 +6,7 @@ package convert
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -179,18 +180,26 @@ func TestNotificationNamingNoSpawningCallIsWithheld(t *testing.T) {
 	}
 }
 
+// notifiedShellLines is the launch of background shell bsh1 by call toolu_sh, and a
+// notification of it that holds SAYS beside the two ids.
+func notifiedShellLines(says string) []string {
+	return []string{
+		assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`)),
+		toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
+			`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`),
+		`{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
+			`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n` + says + `\n</task-notification>"}}`,
+	}
+}
+
 func TestShellRunNotificationIsWithheldForItsSpoolToSettle(t *testing.T) {
 	// Arrange. A detached shell's terminal is its spool's EXIT line, which
 	// carries the output the notification lacks.
 	c := newTestConverter(t)
-	call := assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`))
-	launched := toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
-		`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`)
-	notice := `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
-		`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
+	lines := notifiedShellLines(`<status>completed</status>`)
 
 	// Act.
-	entries := convertLines(t, c, call, launched, notice)
+	entries := convertLines(t, c, lines...)
 
 	// Assert.
 	last := entries[len(entries)-1]
@@ -206,18 +215,14 @@ func TestShellRunNotificationReportsItsConclusionToTheReader(t *testing.T) {
 	var stopped, concluded []string
 	var shells []shellConclusion
 	c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
-	call := assistantWith("a0", "msg_0", ts1, toolCall("toolu_sh", "Bash", `{"command":"sleep 1","run_in_background":true}`))
-	launched := toolResultLine("u0", "toolu_sh", ts1, `[{"type":"text","text":"started"}]`,
-		`{"stdout":"","backgroundTaskId":"bsh1","outputFile":"/tmp/bsh1.output"}`)
-	notice := `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
-		`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_sh</tool-use-id>\n<status>failed</status>\n</task-notification>"}}`
+	lines := notifiedShellLines(`<status>failed</status>`)
 	wantAt, err := time.Parse(time.RFC3339Nano, ts2)
 	if err != nil {
 		t.Fatalf("parse ts2: %v", err)
 	}
 
 	// Act.
-	convertLines(t, c, call, launched, notice)
+	convertLines(t, c, lines...)
 
 	// Assert.
 	want := []shellConclusion{{taskID: "bsh1", status: "failed", atMs: wantAt.UnixMilli()}}
@@ -226,6 +231,27 @@ func TestShellRunNotificationReportsItsConclusionToTheReader(t *testing.T) {
 	}
 	if len(concluded) != 0 {
 		t.Fatalf("agent conclusions = %v, want none: a shell run is not an agent run", concluded)
+	}
+}
+
+func TestAShellsNotificationStatingNoStatusIsNoEnd(t *testing.T) {
+	// Arrange. The launch is known, and the vendor says something of the run that is
+	// not how it ended.
+	c := newTestConverter(t)
+	var stopped, concluded []string
+	var shells []shellConclusion
+	c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
+	lines := notifiedShellLines(`<summary>waiting for input</summary>`)
+
+	// Act.
+	entries := convertLines(t, c, lines...)
+
+	// Assert.
+	if len(shells) != 0 {
+		t.Errorf("shell conclusions = %v, want none", shells)
+	}
+	if last := entries[len(entries)-1]; vendorKindOf(last) != kindUserTaskNotification {
+		t.Errorf("kind = %q, want the notification withheld as %s", vendorKindOf(last), kindUserTaskNotification)
 	}
 }
 
@@ -411,5 +437,47 @@ func TestAStopNamingNoCallAndNoLaunchedTaskIsWithheld(t *testing.T) {
 		if entry.GetUpsertKey() == ActivityKey(notifiedCall) {
 			t.Fatalf("a stop naming an unknown task settled a spawn: %+v", entry)
 		}
+	}
+}
+
+// TestANotificationWhoseLaunchWasNeverReadIsReported: the launch may lie in a turn
+// before this reader's cursor, and only the reader can tell whether it was a shell's.
+func TestANotificationWhoseLaunchWasNeverReadIsReported(t *testing.T) {
+	notice := func(call, status string) string {
+		return `{"type":"user","uuid":"n1","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"` + ts2 +
+			`","message":{"role":"user","content":"<task-notification>\n<task-id>bsh1</task-id>\n` + call + status + `</task-notification>"}}`
+	}
+	const call = `<tool-use-id>toolu_sh</tool-use-id>\n`
+	tests := []struct {
+		name string
+		line string
+		want []string
+	}{
+		{name: "one that names its call", line: notice(call, `<status>completed</status>\n`), want: []string{"completed"}},
+		{name: "a restart's, that names none", line: notice("", `<status>stopped</status>\n`), want: []string{"stopped"}},
+		{name: "a monitor's event, that states no status", line: notice(call, ""), want: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			var stopped, concluded, got []string
+			var shells []shellConclusion
+			c.SetObserver(recordingObserver{stopped: &stopped, concluded: &concluded, shells: &shells})
+
+			// Act.
+			entries := convertLines(t, c, tc.line)
+
+			// Assert.
+			for _, shell := range shells {
+				got = append(got, shell.status)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("reported %v, want %v", got, tc.want)
+			}
+			if len(entries) != 1 || vendorKindOf(entries[0]) != kindUserTaskNotification {
+				t.Errorf("entries = %v, want one %s residue", allKeys(entries), kindUserTaskNotification)
+			}
+		})
 	}
 }

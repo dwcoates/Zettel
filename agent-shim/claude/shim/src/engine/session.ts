@@ -1637,6 +1637,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const bashWatchers = new Set<OpenBashWatcher>();
   /** The end of every `WatchSession` stream being read, so a stand-down can wait for each. */
   const sessionStreamEnds = new Set<Promise<void>>();
+  /** The shell runs, by spawning call, whose terminal this shim wrote because it stopped them. */
+  const runsConcludedHere = new Set<string>();
   /**
    * Subagent ids the RECORD named at reconciliation.
    *
@@ -10111,6 +10113,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const agent = identity?.agentId;
     if (agent === undefined) return;
     const closing: PersistEntry[] = [];
+    const handles: string[] = [];
     for (const entry of entries) {
       const handle = entry.toolUseId;
       if (handle === undefined || handle === "") {
@@ -10130,6 +10133,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       if (isAgentTaskType(entry.taskType)) {
         continue;
       }
+      handles.push(handle);
       closing.push(
         stoppedBashTerminal(
           agent,
@@ -10140,6 +10144,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     if (closing.length === 0) return;
     deps.persistence.write(closing);
+    for (const handle of handles) runsConcludedHere.add(handle);
     LOGGER.info({ closed: closing.length }, "closed the shell runs this teardown stopped, as interrupted by the user");
   }
 
@@ -10147,11 +10152,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Wait for every open `WatchBash` stream to end.
    *
    * A bash stream concludes ITSELF once the terminal row reaches it — the store
-   * ends `WatchBashRun` after a terminal — so a run with stored rows is only
-   * WAITED FOR. A run the store holds no row of is owed none: the flush above
-   * landed everything this shim had to write, so its watch is ended here. Exiting the process first would cut the
-   * stream exactly where its terminal was owed, which a consumer reads as a
-   * transport failure rather than as the interrupted arm it was promised.
+   * ends `WatchBashRun` after a terminal that rests on evidence — so a run with
+   * stored rows is only WAITED FOR. A run whose terminal this shim wrote IS owed
+   * a row, whatever its watch has served: the flush above landed the terminal,
+   * and the store may still be pushing it, over a LOST one too. Two other runs
+   * are owed no row, so their watches are ended here: one the store holds no row
+   * of, and one whose LOST terminal the watch has served or serves next (its
+   * true ending may come at any time, or never). Exiting the process first would
+   * cut the stream exactly where its terminal was owed, which a consumer reads
+   * as a transport failure rather than as the interrupted arm it was promised.
    */
   async function concludeBashWatchers(): Promise<void> {
     const open = [...bashWatchers];
@@ -10206,8 +10215,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
   }
 
-  /** End a shell watch that served no row, when the store holds none to serve. */
+  /**
+   * End a shell watch that is owed no row: at its LOST terminal, unless this
+   * shim wrote the run's true one, or at once when the store holds no row.
+   */
   async function endIfOwedNothing(entry: OpenBashWatcher): Promise<void> {
+    if (!runsConcludedHere.has(entry.work.value)) entry.endAtLost();
     if (entry.rowsServed() > 0) return;
     try {
       if ((await firstBashRow(entry.work)) === undefined) entry.endOwedNothing();

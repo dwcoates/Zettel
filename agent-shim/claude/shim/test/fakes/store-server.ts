@@ -69,6 +69,7 @@ import { Code, ConnectError, type ConnectRouter } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { unlinkSync } from "node:fs";
 import http from "node:http";
+import { isBashTerminal, isLostBashTerminal } from "../../src/convert/detached.js";
 import { conversationv1, storev1 } from "../../src/proto.js";
 import { failWritesAfterHangUp } from "../../src/service/hang-up.js";
 
@@ -274,6 +275,18 @@ export interface FakeStoreRead {
 const TERMINAL_ACTIVITY_ARMS: ReadonlySet<string> = new Set(["success", "failure", "ended", "blocking_error"]);
 
 /**
+ * Whether an activity's settle speaks of its call and not of the run the call may
+ * have launched, as the real store's `settlesOnlyTheCall` judges it: a send, and a
+ * Bash call cut before any result came back.
+ */
+function settlesOnlyTheCall(activity: conversationv1.AgentActivity): boolean {
+  if (activity.item.case === "sendMessage") return true;
+  if (activity.item.case !== "bash" || activity.item.value.result.case !== "success") return false;
+  const cut = activity.item.value.result.value.outcome;
+  return cut.case === "interrupted" && cut.value.output === undefined && cut.value.cause.case !== "lost";
+}
+
+/**
  * The fake's page size when a test names none: the real store's (its
  * `db.PageSize`), so a suite that never thinks about pages sees the pages
  * production serves.
@@ -289,6 +302,13 @@ export interface FakeStoreOptions {
    * rows, and a shim that assumed any particular size breaks against it.
    */
   readonly pageSize?: number;
+}
+
+/** Whether a run's row ends its watch, as the real store's `db.BashRowEndsRun` says: a terminal that is not LOST. */
+function endsBashRun(row: storev1.StoreAgentBash): boolean {
+  const frame = row.frame;
+  if (frame === undefined) return false;
+  return isBashTerminal(frame) && !isLostBashTerminal(frame);
 }
 
 /** How the fake ends a run's watch its close cut before the run's terminal. */
@@ -561,7 +581,9 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
           if (runId === unit && detachedOrigin.has(workId)) detachedOwner.set(workId, book);
         }
       }
-      const arm = (activity.item.value as { result?: { case?: string } } | undefined)?.result?.case;
+      const arm = settlesOnlyTheCall(activity)
+        ? undefined
+        : (activity.item.value as { result?: { case?: string } } | undefined)?.result?.case;
       if (unit !== undefined && unit !== "" && arm !== undefined && TERMINAL_ACTIVITY_ARMS.has(arm)) {
         for (const [workId, runId] of detachedAnnounced) {
           if (runId === unit) endedByUnit.add(workId);
@@ -668,19 +690,23 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
 
   /**
    * Place an OWNER-UNKNOWN line (store.v1 StorePageLineOwnerUnknown) as the real
-   * store does: in the book of the row already holding its upsert key, with the
-   * frame attributed to that book -- or not at all, answered unplaced.
+   * store does: in the book of the row already holding its upsert key, else of the
+   * row of the unit it is of, with the frame attributed to that book -- or not at
+   * all, answered unplaced.
    */
   const placeUnownedLine = (
     upsertKey: string,
     line: storev1.StorePageLine,
   ): storev1.StorePageLine | storev1.WriteBatchUnplacedEntry => {
-    const held = rowsByKey.get(upsertKey);
+    const frame = line.agentItem?.item.case === "agentFrame" ? line.agentItem.item.value : undefined;
+    const update = frame?.result.case === "update" ? frame.result.value.update : undefined;
+    const unit = update?.case === "activity" ? (update.value.activityId?.value ?? "") : "";
+    const held = rowsByKey.get(upsertKey) ?? rowsByKey.get(`activity:${unit}`);
     const book = held?.line.book.case === "pageAgentId" ? held.line.book.value : undefined;
     if (book === undefined) {
       return create(storev1.WriteBatchUnplacedEntrySchema, {
         upsertKey,
-        detail: "no stored row holds this upsert_key, so an owner_unknown write names no book",
+        detail: "no stored row holds this upsert_key or the unit it is of, so an owner_unknown write names no book",
       });
     }
     const placed = clone(storev1.StorePageLineSchema, line);
@@ -939,9 +965,8 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
             const next = watcher.pending.shift();
             if (next !== undefined) {
               yield create(storev1.WatchBashRunResponseSchema, { row: next });
-              const arm = next.frame?.result.case;
-              // ENDS AFTER THE TERMINAL: the run's stream is bounded.
-              if (arm === "success" || arm === "failure") return;
+              // ENDS AFTER THE TERMINAL ON EVIDENCE: the run's stream is bounded.
+              if (endsBashRun(next)) return;
               continue;
             }
             // A CLOSE MID-RUN IS UNAVAILABLE, as the real store's shutdown
@@ -953,8 +978,7 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
             });
             if (awaited === null) throw bashWatchStopping(run);
             yield create(storev1.WatchBashRunResponseSchema, { row: awaited });
-            const arm = awaited.frame?.result.case;
-            if (arm === "success" || arm === "failure") return;
+            if (endsBashRun(awaited)) return;
           }
         } finally {
           watcher.closed = true;

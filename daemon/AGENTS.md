@@ -1240,7 +1240,13 @@ through `concludeLocked`, at a conclusion the shim states:
 - subagent: its spawn unit's terminal arm (`AgentSubagent` success/failure),
   by HANDLE on whichever book carries it (the unit==handle equality covers a
   `created` origin), or its own stream's terminal;
-- shell: its run's `AgentBash` terminal on WatchBash;
+- shell: its run's `AgentBash` terminal on WatchBash. A LOST terminal
+  (conclusion `bash_lost`) takes the shell out of the set like any other and
+  KEEPS its watch (`"watch": "kept"`), which is then a record read and no live
+  work: the ending that rests on evidence may still replace LOST, reaches the
+  feed as another terminal frame, and reaps the watch. A page that is open
+  therefore redraws the head from lost to its true ending. A clean end of the
+  stream after LOST (a store from before 2026-12-24) reaps it too;
 - monitor: its activity's terminal arm;
 - every kind: `query_died`, and a WatchSession re-announcement whose
   `live_work` no longer names it;

@@ -79,8 +79,9 @@ type Observer interface {
 	TaskConcluded(taskID string)
 
 	// ShellConcluded reports the vendor's task notification for a DETACHED
-	// SHELL run this stream read the launch of: its status as the vendor wrote
-	// it, and the instant the notification was written.
+	// SHELL run: its status as the vendor wrote it, and the instant the
+	// notification was written. A task whose launch this stream never read is
+	// reported too, whatever it is, and the reader keeps a shell's alone.
 	//
 	// THE TERMINAL IS NOT MINTED HERE, for TaskStopped's reason: the terminal
 	// owes the output the spool holds, and the spool may still hold a

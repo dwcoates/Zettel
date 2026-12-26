@@ -61,7 +61,10 @@ export const WatchBashRunRequestSchema: GenMessage<WatchBashRunRequest> = /*@__P
 /**
  * A stream with a natural end: every stored row of the run in write order
  * (the start, each delta, the terminal if already written), then rows as
- * they are written, ending after the terminal row is sent. A run with no
+ * they are written, ending after the terminal row that rests on evidence is
+ * sent. A LOST terminal (`interrupted.lost`) is sent and does NOT end the
+ * stream: the run's true ending may still replace it, and is sent when it
+ * does. A run with no
  * stored row is a refused open — closed at the transport, the store's
  * convention for every watch; no failure frame — unless the request sets
  * `await_first_row`, when the stream waits for the run's first row.

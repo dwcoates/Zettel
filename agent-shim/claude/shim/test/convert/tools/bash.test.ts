@@ -303,6 +303,30 @@ describe("bashConverter.settle", () => {
     );
   });
 
+  it.each([
+    { name: "a person's stop", result: { stdout: "", stderr: "", interrupted: true } },
+    { name: "its timeout", result: { stdout: "", stderr: "", interrupted: true, timedOutAfterMs: 5_000 } },
+    { name: "a stop, stating no output at all", result: { interrupted: true } },
+  ])("STATES the output of a result interrupted by $name, which only a cut call leaves unset", ({ result }) => {
+    // Arrange, Act.
+    const success = successOf(bashConverter.settle(call({ command: "sleep 999" }), outcome(result)));
+
+    // Assert.
+    const interrupted = success.outcome.value as conversationv1.AgentBashInterrupted;
+    expect(interrupted.output?.form.case).toBe("text");
+  });
+
+  it.each([
+    { name: "names the background task: the command moved", result: { stdout: "so far\n", stderr: "", interrupted: false, backgroundTaskId: "b1" }, settled: false },
+    { name: "names none: the command ended", result: { stdout: "so far\n", stderr: "", interrupted: false }, settled: true },
+  ])("settles a call answered at its time limit as $settled when the result $name", ({ result, settled }) => {
+    // Arrange, Act.
+    const item = bashConverter.settle(call({ command: "sleep 120" }), outcome(result));
+
+    // Assert.
+    expect(item !== undefined).toBe(settled);
+  });
+
   it("says COMPLETED with the exit code when a non-zero run is marked an error", () => {
     // A NON-ZERO EXIT IS THE COMMAND'S OWN VERDICT ON ITSELF. The vendor marks
     // the result an error FOR THE MODEL and states the ending in

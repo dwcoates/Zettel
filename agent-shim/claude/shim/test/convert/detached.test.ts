@@ -24,6 +24,8 @@ import {
   detachableKind,
   detachedWorkKind,
   isAgentTaskType,
+  isBashTerminal,
+  isLostBashTerminal,
   taskKindOf,
   TASK_KIND_CAPACITY,
   vendorTaskTypeOf,
@@ -79,6 +81,48 @@ function start(): conversationv1.AgentBashStart {
 describe("wentSilent", () => {
   it("is the arm for a run that produced nothing past the silence ruling", () => {
     expect(wentSilent().how.case).toBe("wentSilent");
+  });
+});
+
+describe("a shell run's terminal", () => {
+  /** A run's terminal whose outcome is `outcome`. */
+  const settled = (outcome: conversationv1.AgentBashSuccess["outcome"]): conversationv1.AgentBash =>
+    create(conversationv1.AgentBashSchema, {
+      result: { case: "success", value: create(conversationv1.AgentBashSuccessSchema, { outcome }) },
+    });
+  const interrupted = (cause: conversationv1.AgentBashInterrupted["cause"]): conversationv1.AgentBash =>
+    settled({ case: "interrupted", value: create(conversationv1.AgentBashInterruptedSchema, { cause }) });
+
+  it.each([
+    { name: "LOST", frame: interrupted({ case: "lost", value: wentSilent() }), terminal: true, lost: true },
+    {
+      name: "a person's stop",
+      frame: interrupted({ case: "byUser", value: create(conversationv1.AgentBashInterruptedByUserSchema, {}) }),
+      terminal: true,
+      lost: false,
+    },
+    {
+      name: "a completion",
+      frame: settled({ case: "completed", value: create(conversationv1.AgentBashCompletedSchema, {}) }),
+      terminal: true,
+      lost: false,
+    },
+    {
+      name: "a failure",
+      frame: create(conversationv1.AgentBashSchema, {
+        result: { case: "failure", value: create(conversationv1.AgentBashFailureSchema, {}) },
+      }),
+      terminal: true,
+      lost: false,
+    },
+    {
+      name: "a start",
+      frame: create(conversationv1.AgentBashSchema, { result: { case: "start", value: start() } }),
+      terminal: false,
+      lost: false,
+    },
+  ])("is told from the run's other rows, and LOST from its true endings: $name", ({ frame, terminal, lost }) => {
+    expect([isBashTerminal(frame), isLostBashTerminal(frame)]).toEqual([terminal, lost]);
   });
 });
 
@@ -3005,6 +3049,60 @@ describe("convertDetached: where a run's own frames land", () => {
     });
   });
 
+  /** Task a5583, spawned here, then resumed by "toolu_unseen", a background subagent's send. */
+  function resumedByAnUnseenSend(settledFirst: boolean): { registry: ReturnType<typeof createTaskKindRegistry>; started: readonly PersistEntry[] } {
+    const registry = createTaskKindRegistry();
+    const calls = createCallRegistry();
+    calls.remember(COMMISSIONED_SPAWN);
+    convert({ subtype: "task_started", task_id: "a5583", tool_use_id: "toolu_spawn", task_type: "local_agent" }, {}, registry, calls);
+    if (settledFirst) {
+      convert({ subtype: "task_notification", task_id: "a5583", tool_use_id: "toolu_spawn", status: "completed" }, {}, registry, calls);
+    }
+    const started = convert(
+      { subtype: "task_started", task_id: "a5583", tool_use_id: "toolu_unseen", task_type: "local_agent" },
+      {},
+      registry,
+      createCallRegistry(),
+    );
+    return { registry, started };
+  }
+
+  for (const settledFirst of [true, false]) {
+    const when = settledFirst ? "after the spawn settled" : "with the spawn's settle never seen";
+
+    it(`announces a run an unseen send resumed as the spawned agent's, naming no owner, ${when}`, () => {
+      // Act.
+      const { started } = resumedByAnUnseenSend(settledFirst);
+
+      // Assert.
+      expect({ agent: subagentOf(started[0]), owner: announcement(started[0]).owner?.value }).toEqual({
+        agent: "toolu_spawn",
+        owner: undefined,
+      });
+    });
+
+    it(`writes the terminal of a run an unseen send resumed owner-unknown under its own key, ${when}`, () => {
+      // Arrange.
+      const { registry } = resumedByAnUnseenSend(settledFirst);
+
+      // Act.
+      const entries = convert(
+        { subtype: "task_notification", task_id: "a5583", tool_use_id: "toolu_unseen", status: "completed" },
+        {},
+        registry,
+        createCallRegistry(),
+      );
+
+      // Assert.
+      const terminal = entries.at(-1);
+      expect({
+        owner: terminal?.ownerUnknown,
+        key: terminal?.upsertKey,
+        prompt: restatedPrompt(terminal)?.description,
+      }).toEqual({ owner: true, key: "resumed-run:toolu_unseen", prompt: "fix the shim" });
+    });
+  }
+
   it("announces a spawn with the commission its own call states", () => {
     // Arrange.
     const registry = createTaskKindRegistry();
@@ -3532,17 +3630,22 @@ describe("taskCall", () => {
   it("is the one lookup the restatement, the agent ask and the conversion share", () => {
     // Arrange: every reader in convert/detached.ts resolves a task's call through
     // it: the restatement, the agent ask, the commission wait's ask, and the
-    // conversion.
+    // conversion. The remembered call is read in two places alone: taskCall, and
+    // taskAgentKnowledge, which is asked of a task with no call to compare.
     const source = readFileSync(
       join(dirname(fileURLToPath(import.meta.url)), "../../src/convert/detached.ts"),
       "utf8",
     );
 
     // Act.
-    const handRolled = source.split("\n").filter((line) => line.includes("?? taskKinds.callOf(")).length;
+    const readers = source
+      .split(/^(?=export function |function )/m)
+      .filter((body) => body.includes("taskKinds.callOf("))
+      .map((body) => /function (\w+)/.exec(body)?.[1]);
 
     // Assert.
-    expect([handRolled, (source.match(/taskCall\(taskId, toolUseId, taskKinds, calls\)/g) ?? []).length]).toEqual([1, 4]);
+    expect(readers).toEqual(["taskCall", "taskAgentKnowledge"]);
+    expect(source.match(/taskCall\(taskId, toolUseId, taskKinds, calls\)/g)).toHaveLength(4);
   });
 });
 

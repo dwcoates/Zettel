@@ -461,6 +461,53 @@ func TestAbsorbOfAContinuingBatchNeverReadsTheFile(t *testing.T) {
 	}
 }
 
+func TestAbsorbAnswersWhetherTheBatchBeganALine(t *testing.T) {
+	const file = "one\ntwo"
+	type batch struct {
+		at  int64
+		raw string
+	}
+	unreadable := errors.New("disk said no")
+	tests := []struct {
+		name    string
+		batches []batch
+		prefix  error
+		want    bool
+	}{
+		{name: "the file's start", batches: []batch{{0, "one\n"}}, want: true},
+		{name: "after a batch that ended a line", batches: []batch{{0, "one\n"}, {4, "two"}}, want: true},
+		{name: "after a batch that ended mid-line", batches: []batch{{0, "one\ntw"}, {6, "o"}}},
+		{name: "joined at a line's start", batches: []batch{{4, "two"}}, want: true},
+		{name: "joined mid-line", batches: []batch{{6, "o"}}},
+		{name: "a batch read again from a line's start", batches: []batch{{0, "one\n"}, {4, "two"}, {4, "two"}}, want: true},
+		{name: "joined where the file cannot be read", batches: []batch{{4, "two"}}, prefix: unreadable},
+		{name: "after a batch whose prefix could not be read", batches: []batch{{2, "e\n"}, {4, "two"}}, prefix: unreadable, want: true},
+		{name: "a file that started over", batches: []batch{{0, "one\n"}, {0, "on"}, {2, "e\n"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			r := NewRunOutput(testLogger(t))
+			r.readPrefix = prefixOf(file)
+			if tc.prefix != nil {
+				r.readPrefix = func(string, int64, func([]byte)) error { return tc.prefix }
+			}
+
+			// Act: only the unreadable prefix makes a batch fail.
+			for _, b := range tc.batches {
+				if err := r.Absorb(runOutputCtx("/tmp/b1.output", "1:2", b.at), b.at, []byte(b.raw)); !errors.Is(err, tc.prefix) {
+					t.Fatalf("absorb at %d: %v", b.at, err)
+				}
+			}
+
+			// Assert
+			if got := r.BeganLine(); got != tc.want {
+				t.Errorf("BeganLine = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAbsorbAnswersTheReseedsFailure(t *testing.T) {
 	// Arrange.
 	r := NewRunOutput(testLogger(t))
@@ -522,6 +569,30 @@ func TestResumeOutputHoldsWhatTheFileSaidBefore(t *testing.T) {
 				t.Errorf("seen=%q read=%t at=%+v, want %q %t %+v", seen, r.Read(), r.coords, test.wantSeen, test.wantRead, test.wantAt)
 			}
 		})
+	}
+}
+
+func TestResumeOutputReadsTheFileAgainAfterABatchThatCouldNot(t *testing.T) {
+	// Arrange: a batch read well, and one re-read once the file could not be.
+	const file = "before the restart\nafter\n"
+	r := NewRunOutput(testLogger(t))
+	r.readPrefix = prefixOf(file)
+	ctx := runOutputCtx("/tmp/b1.output", "1:2", int64(len(file)))
+	if err := r.Absorb(ctx, 19, []byte("after\n")); err != nil {
+		t.Fatalf("absorb: %v", err)
+	}
+	r.readPrefix = func(string, int64, func([]byte)) error { return errors.New("disk said no") }
+	if err := r.Absorb(ctx, 19, []byte("after\n")); err == nil {
+		t.Fatal("precondition: the batch was absorbed though the file could not be read")
+	}
+	r.readPrefix = prefixOf(file)
+
+	// Act.
+	err := r.ResumeOutput(ctx, int64(len(file)))
+
+	// Assert.
+	if seen, _ := r.Seen(); err != nil || seen != file {
+		t.Fatalf("ResumeOutput = %v with %q held, want the whole file", err, seen)
 	}
 }
 

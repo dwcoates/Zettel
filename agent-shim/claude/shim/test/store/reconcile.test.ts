@@ -72,13 +72,13 @@ async function reconciler(name: string) {
 
 
 /** One recorded bash start, as it would come back from the agent's own book. */
-/** A spawn unit as the book records its start. */
-function recordedSpawnStart(): conversationv1.AgentSubagent {
+/** A spawn unit as the book records its start, naming the agent its handle mints. */
+function recordedSpawnStart(created: string = RUN.value): conversationv1.AgentSubagent {
   return create(conversationv1.AgentSubagentSchema, {
     result: {
       case: "start",
       value: create(conversationv1.AgentSubagentStartSchema, {
-        createdAgentId: agent("agent-created"),
+        createdAgentId: agent(created),
         prompt: create(conversationv1.AgentSubagentPromptSchema, {
           description: "tidy the docs",
           text: "Tidy every doc.",
@@ -609,7 +609,7 @@ describe("closingAgentTerminal", () => {
 
     const entry = closeRecorded(plane, recordedSpawnStart());
 
-    expect(closedSpawn(entry).cause.case).toBe("lost");
+    expect([closedSpawn(entry).cause.case, entry.upsertKey]).toEqual(["lost", `activity:${RUN.value}`]);
   });
 
   it("restates the prompt the record holds for the spawn", async () => {
@@ -623,7 +623,7 @@ describe("closingAgentTerminal", () => {
   it("restates the created agent the recorded start names", async () => {
     const { reconciler: plane } = await reconciler("close-spawn-created");
 
-    const entry = closeRecorded(plane, recordedSpawnStart());
+    const entry = closeRecorded(plane, recordedSpawnStart("agent-created"));
 
     expect(closedSpawn(entry).createdAgentId?.value).toBe("agent-created");
   });
@@ -1180,12 +1180,12 @@ describe("the unit's own row beside the run a send resumed", () => {
   const beat = (): conversationv1.HistoryEntryAt =>
     subagentRow("3", { case: "update", value: create(conversationv1.AgentSubagentUpdateSchema, {}) });
 
-  const beatNaming = (created: string): conversationv1.HistoryEntryAt =>
+  const beatNaming = (created: string, prompt = "the beat's prompt"): conversationv1.HistoryEntryAt =>
     subagentRow("3", {
       case: "update",
       value: create(conversationv1.AgentSubagentUpdateSchema, {
         createdAgentId: agent(created),
-        prompt: create(conversationv1.AgentSubagentPromptSchema, { text: "the beat's prompt" }),
+        prompt: create(conversationv1.AgentSubagentPromptSchema, { text: prompt }),
       }),
     });
 
@@ -1292,6 +1292,7 @@ describe("the unit's own row beside the run a send resumed", () => {
     { name: "a run's beat over an announcement naming the agent and another prompt", book: [beatNaming("toolu_spawn"), announcing("toolu_spawn", "commissioned"), sendRow()], resumed: true, agent: "toolu_spawn", prompt: "the beat's prompt" },
     { name: "a beat naming no agent beside an announcement that does", book: [beat(), announcing("toolu_spawn", "commissioned")], resumed: true, agent: "toolu_spawn", prompt: "commissioned" },
     { name: "a run's beat in a book that ends with no announcement", book: [beatNaming("toolu_spawn")], resumed: true, agent: "toolu_spawn", prompt: "the beat's prompt" },
+    { name: "a run's beat with an empty prompt beside an announcement that states one", book: [beatNaming("toolu_spawn", ""), announcing("toolu_spawn", "commissioned"), sendRow()], resumed: true, agent: "toolu_spawn", prompt: "commissioned" },
     { name: "an announcement alone naming another agent", book: [announcing("toolu_spawn")], resumed: true, agent: "toolu_spawn", prompt: undefined },
     { name: "an announcement alone naming the unit's agent", book: [announcing("toolu_send", "commissioned")], resumed: false, agent: "toolu_send", prompt: "commissioned" },
     { name: "an announcement alone naming no agent", book: [announcingNobody()], resumed: false, agent: undefined, prompt: undefined },

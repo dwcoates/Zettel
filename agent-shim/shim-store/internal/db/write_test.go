@@ -1906,6 +1906,75 @@ func TestAnUnownedLinePlacedIsPublishedToItsBooksWatchers(t *testing.T) {
 	}
 }
 
+// A subagent that a background subagent's send resumed: the shim knows no owner for
+// any frame of the run, and the send's card is in the sender's book.
+func TestAnUnownedResumedRunIsPlacedInTheBookThatHoldsTheSend(t *testing.T) {
+	const runKey = "resumed-run:" + nestedSpawn
+	sendCard := func() *storev1.StoreEntry {
+		card := pageEntry("sidecar-send", nestedKey, nestedSpawner, frameItem(activityFrame(nestedSpawner, nestedSpawn, sentMessage())))
+		card.GetAgentUpdate().TopLevel = &conversationv1.AgentId{Value: nestedSpawner}
+		return card
+	}
+
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, sendCard())
+
+	// Act
+	result := writeOK(t, d, unownedEntry("shim-beat", runKey, beat(nestedSpawn, 900)))
+
+	// Assert
+	if len(result.Unplaced) != 0 || result.Written != 1 {
+		t.Fatalf("result = %+v, want the run's first frame written", result)
+	}
+	stored := storedEntry(t, d, runKey).GetAgentUpdate()
+	if stored.GetServeableFrame().GetPageAgentId().GetValue() != nestedSpawner || stored.GetTopLevel().GetValue() != nestedSpawner {
+		t.Fatalf("stored = %v, want it booked and top-levelled as the send's card is", stored)
+	}
+	if storedEntry(t, d, nestedKey).GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity().GetSendMessage() == nil {
+		t.Fatal("the send's card was written over by the run it resumed")
+	}
+}
+
+func TestAnUnownedResumedRunsTerminalEndsItsDetachedRow(t *testing.T) {
+	// Arrange: the send's card, and the run announced and still live.
+	d, _ := newStore(t)
+	writeOK(t, d, pageEntry("sidecar-send", nestedKey, nestedSpawner, frameItem(activityFrame(nestedSpawner, nestedSpawn, sentMessage()))))
+	writeOK(t, d, pageEntry("announce", "detached:"+nestedSpawn, "agent-main",
+		frameItem(detachedFrame("agent-main", detachedWork(nestedSpawn, nestedSpawn, causeRequestedArm(), subagentKind("agent-2"))))))
+	ended := activityFrame("", nestedSpawn, subagentSuccess("agent-2"))
+	ended.AgentId = nil
+
+	// Act
+	writeOK(t, d, unownedEntry("shim-end", "resumed-run:"+nestedSpawn, ended))
+
+	// Assert
+	settled, err := d.RunSettlements(ctx(), []string{nestedSpawn})
+	if err != nil || len(settled) != 1 || settled[0].Ending != RunEndingOnEvidence {
+		t.Fatalf("settled = %+v err = %v, want the run ended on evidence", settled, err)
+	}
+}
+
+func TestABookThatCannotBeReadIsAStorageFailure(t *testing.T) {
+	// Arrange: a transaction already ended fails the read.
+	d, _ := newStore(t)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+
+	// Act
+	_, _, _, err = bookHolding(ctx(), tx, nestedKey)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) || !strings.Contains(err.Error(), nestedKey) {
+		t.Fatalf("err = %v, want a storage failure naming the row", err)
+	}
+}
+
 func TestAnUnownedLineWithANewKeyIsUnplacedAndRecordedAtError(t *testing.T) {
 	// Arrange
 	d, s := newStore(t)

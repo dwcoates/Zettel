@@ -39,7 +39,7 @@
  * bounce the shim remembers nothing, so the start is recovered FROM THE STORE by
  * walking the agent's own book for the unit — the one place the fact still is.
  */
-import { create } from "@bufbuild/protobuf";
+import { create, equals } from "@bufbuild/protobuf";
 import { detachableKind, detachedWorkKind } from "../convert/detached.js";
 import { agentActivity, settledAt } from "../convert/entries.js";
 import {
@@ -618,9 +618,20 @@ export function recordedSubagentRun(
     resumed,
     agent: named.find((agent) => agent !== undefined && (!resumed || isResumedRun(unit.value, agent))),
     prompt:
-      (row?.item.case === "subagent" ? recordedPrompt(row.item.value) : undefined) ??
-      (kind?.case === "subagent" ? kind.value.commission : undefined),
+      statedPrompt(row?.item.case === "subagent" ? recordedPrompt(row.item.value) : undefined) ??
+      statedPrompt(kind?.case === "subagent" ? kind.value.commission : undefined),
   };
+}
+
+/**
+ * A prompt, when it says anything. A run whose commission this shim did not know was
+ * written with an empty one, which must not hide the one its announcement states.
+ */
+function statedPrompt(
+  prompt: conversationv1.AgentSubagentPrompt | undefined,
+): conversationv1.AgentSubagentPrompt | undefined {
+  const silent = prompt === undefined || equals(conversationv1.AgentSubagentPromptSchema, prompt, create(conversationv1.AgentSubagentPromptSchema, {}));
+  return silent ? undefined : prompt;
 }
 
 /** The created agent a recorded subagent arm states, when its arm states one. */

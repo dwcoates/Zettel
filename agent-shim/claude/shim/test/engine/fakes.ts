@@ -1087,3 +1087,20 @@ export function unexpectedVendorFork(): Promise<string> {
 export function unexpectedInference(): Promise<QueryLike> {
   return Promise.reject(new Error("a headless inference call was asked for by a test that installed none"));
 }
+
+/** A shell run's LOST terminal, as the sidecar writes it. */
+export function lostShellTerminal(): conversationv1.AgentBash {
+  return create(conversationv1.AgentBashSchema, {
+    result: {
+      case: "success",
+      value: create(conversationv1.AgentBashSuccessSchema, {
+        outcome: {
+          case: "interrupted",
+          value: create(conversationv1.AgentBashInterruptedSchema, {
+            cause: { case: "lost", value: create(conversationv1.DetachedLostSchema, {}) },
+          }),
+        },
+      }),
+    },
+  });
+}

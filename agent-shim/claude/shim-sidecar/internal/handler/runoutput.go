@@ -93,6 +93,13 @@ type RunOutput struct {
 	// from the file, so the tail never double-counts or skips a byte. It is -1
 	// after a reseed that failed, which forces the next batch to reseed.
 	through int64
+	// lineEnd is where the bytes last seen end, when they end a line, and -1 when
+	// they do not: a batch that begins there begins a line. It is learned from
+	// every batch and from every prefix read, so a restarted process knows it of
+	// its first batch.
+	lineEnd int64
+	// beganLine is what BeganLine answers.
+	beganLine bool
 	// readPrefix streams a file's first upTo bytes into sink. It is the one
 	// piece of I/O here, injected so the reseed's failure is testable.
 	readPrefix func(path string, upTo int64, sink func([]byte)) error
@@ -177,26 +184,45 @@ func (r *RunOutput) window(raw []byte) {
 // read the file, and then the window is left marked for the next batch to
 // reseed.
 func (r *RunOutput) Absorb(ctx *Context, at int64, raw []byte) error {
+	var unseeded error
 	if at != r.through {
-		if err := r.reseed(ctx, at); err != nil {
-			r.through = -1
-			return err
-		}
+		unseeded = r.reseed(ctx, at)
+	}
+	r.beganLine = at == r.lineEnd
+	r.noteLineEnd(at+int64(len(raw)), raw)
+	if unseeded != nil {
+		r.through = -1
+		return unseeded
 	}
 	r.Remember(ctx, raw)
 	r.through = at + int64(len(raw))
 	return nil
 }
 
+// BeganLine answers whether the last batch absorbed began a line: it began the
+// file, or the byte before it is a line break. The batch before it says so, or
+// the file's prefix when this process joined the file there. False when neither
+// could say.
+func (r *RunOutput) BeganLine() bool { return r.beganLine }
+
+// noteLineEnd remembers whether the bytes RAW, which end at THROUGH, end a line.
+func (r *RunOutput) noteLineEnd(through int64, raw []byte) {
+	r.lineEnd = -1
+	if bytes.HasSuffix(raw, []byte("\n")) {
+		r.lineEnd = through
+	}
+}
+
 // ResumeOutput makes a handler that has read nothing of the run's file, because
 // this process joined it at offset `through`, hold what the file says before
 // that offset, and stand at the coordinates a handler that read it would. A
-// handler that has read a batch already holds it, and is left alone.
+// handler that has read a batch already holds it, and is left alone, unless the
+// file could not be read for its last one (Absorb), which left it holding nothing.
 //
 // It answers an error only when the file could not be read, and then the handler
 // is as unread as it was.
 func (r *RunOutput) ResumeOutput(ctx *Context, through int64) error {
-	if r.read || through == 0 {
+	if (r.read && r.through >= 0) || through == 0 {
 		return nil
 	}
 	if err := r.reseed(ctx, through); err != nil {
@@ -214,6 +240,9 @@ func (r *RunOutput) ResumeOutput(ctx *Context, through int64) error {
 func (r *RunOutput) reseed(ctx *Context, at int64) error {
 	r.seen, r.omitted, r.omittedNewlines, r.omittedEndsLine = nil, 0, 0, false
 	if at == 0 {
+		// The file starts over, and what ended a line in the one before it says
+		// nothing about this one.
+		r.lineEnd = 0
 		r.log.With(handleCtx("run-output-reseed", ctx)).
 			LogVerbose("the batch begins the file; the window starts empty (held through={through})", logging.Values{"through": r.through})
 		return nil
@@ -222,6 +251,7 @@ func (r *RunOutput) reseed(ctx *Context, at int64) error {
 		r.seen, r.omitted, r.omittedNewlines, r.omittedEndsLine = nil, 0, 0, false
 		return fmt.Errorf("reseeding the run's tail from the first %d bytes of %s: %w", at, ctx.Path, err)
 	}
+	r.noteLineEnd(at, r.seen)
 	r.log.With(handleCtx("run-output-reseed", ctx)).
 		LogVerbose("the batch does not continue the window (held through={through}, batch at={at}); reseeded from the file's first {at} bytes omitted={omitted}", logging.Values{"through": r.through, "at": at, "omitted": r.omitted})
 	return nil

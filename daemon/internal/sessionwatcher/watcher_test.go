@@ -1847,6 +1847,51 @@ func TestAShellStreamEndingMidRunIsRecordedAtTheLevelItsCauseMeans(t *testing.T)
 	}
 }
 
+// TestAShellStreamThatStoodStartsTheReopenCountAgain covers the bound's edge: a
+// stream that stood for the period ended no loop, so a watch at the limit is
+// opened again rather than severing the link.
+func TestAShellStreamThatStoodStartsTheReopenCountAgain(t *testing.T) {
+	tests := []struct {
+		name string
+		// stood is how long the stream stood before it ended.
+		stood      time.Duration
+		wantReopen bool
+	}{
+		{name: "one that stood for the period is opened again", stood: shellReopenPeriod, wantReopen: true},
+		{name: "one that ended short of it severs", stood: shellReopenPeriod - time.Nanosecond, wantReopen: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a watch at the limit.
+			h := newHarness(t, Session{Started: sessionStarted("", createdWork("w-1", bashWork()))})
+			first := h.client.NextBashOpen(t)
+			entry := h.shellWatchFor("w-1")
+			h.quiet()
+			h.routeNow(func(w *watcher) {
+				entry.reopens = shellReopenLimit
+				entry.openedAt = w.clock.Now().Add(-tt.stood)
+			})
+
+			// Act.
+			first.Stream.Fail(errors.New("stream cut"))
+
+			// Assert.
+			if !tt.wantReopen {
+				h.rec.until(t, "sidebar.OnLink")
+				h.client.NoBashOpen(t)
+				return
+			}
+			h.client.NextBashOpen(t)
+			h.w.mu.Lock()
+			got := entry.reopens
+			h.w.mu.Unlock()
+			if got != 1 {
+				t.Fatalf("reopens = %d, want the count started again at 1", got)
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // A REFUSED watch open is not a severed link
 // ---------------------------------------------------------------------------

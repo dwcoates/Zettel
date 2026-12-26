@@ -56,6 +56,16 @@ func TestWriteBatchBashTerminalPlanePrecedence(t *testing.T) {
 			writes:      []*storev1.StoreEntry{streamBashTerminal("s1"), streamBashTerminal("s2")},
 			wantWriteID: "s2",
 		},
+		{
+			name:        "a stream ending replaces the file plane's LOST",
+			writes:      []*storev1.StoreEntry{fileBashLost("f1", "r"), streamBashTerminal("s1")},
+			wantWriteID: "s1",
+		},
+		{
+			name:        "a stream LOST does not replace the file plane's LOST",
+			writes:      []*storev1.StoreEntry{fileBashLost("f1", "r"), bashEntry("s1", "bash:r:terminal", "r", bashLost())},
+			wantWriteID: "f1",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -120,6 +130,30 @@ func TestWriteBatchPublishesNoWatcherRowForARefusedStreamBashTerminal(t *testing
 	}
 	if len(second.BashRows) != 0 {
 		t.Fatalf("refused stream terminal watcher rows = %d, want 0", len(second.BashRows))
+	}
+}
+
+// TestAStreamEndingOverAFileLostIsPublishedAndEndsTheRunOnEvidence asserts that a
+// stop the shim makes of a run the sidecar had lost reaches the run's watchers
+// and what the record says its ending rests on.
+func TestAStreamEndingOverAFileLostIsPublishedAndEndsTheRunOnEvidence(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	writeOK(t, d, fileBashLost("f1", "r"))
+
+	// Act
+	stopped := writeOK(t, d, streamBashTerminal("s1"))
+
+	// Assert
+	if len(stopped.BashRows) != 1 || !BashRowEndsRun(stopped.BashRows[0].Row) {
+		t.Fatalf("watcher rows = %v, want the stream's ending", stopped.BashRows)
+	}
+	settled, err := d.RunSettlements(ctx(), []string{"r"})
+	if err != nil {
+		t.Fatalf("RunSettlements: %v", err)
+	}
+	if len(settled) != 1 || settled[0].Ending != RunEndingOnEvidence {
+		t.Fatalf("settlements = %v, want the run ended on evidence", settled)
 	}
 }
 

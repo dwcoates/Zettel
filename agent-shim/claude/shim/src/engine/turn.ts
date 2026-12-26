@@ -60,7 +60,7 @@ import {
   type PersistEntry,
   type Persistence,
 } from "../store/persistence.js";
-import { isAgentTaskType } from "../convert/detached.js";
+import { isAgentTaskType, isBashTerminal, isLostBashTerminal } from "../convert/detached.js";
 import {
   detachForegroundDetached,
   detachForegroundRefused,
@@ -138,7 +138,12 @@ export const UNATTENDED_ORIGINS: ReadonlySet<conversationv1.PromptOrigin> = new 
 export interface BashWatch {
   /** How many of the run's rows it has served. */
   rowsServed(): number;
-  /** End it: the store holds no row of its run, and none is coming. */
+  /**
+   * End it at the run's LOST terminal: now if it stands past one, else as soon
+   * as it serves one. A watch that serves the run's true ending ends there.
+   */
+  endAtLost(): void;
+  /** End it: no row of its run is coming. */
   endOwedNothing(): void;
 }
 
@@ -1851,13 +1856,21 @@ export class TurnEngine {
     // every consumer, and one stand-down waited its whole budget on 12 of them.
     const ending = new AbortController();
     let rowsServed = 0;
+    // Whether the last terminal served is LOST, which the watch stands past.
+    let standsPastLost = false;
+    let endsAtLost = false;
     let owedNothing = false;
+    const endOwedNothing = (): void => {
+      owedNothing = true;
+      ending.abort();
+    };
     const watcherEnded = this.session.bashWatcherOpened(work, {
       rowsServed: () => rowsServed,
-      endOwedNothing: () => {
-        owedNothing = true;
-        ending.abort();
+      endAtLost: () => {
+        endsAtLost = true;
+        if (standsPastLost) endOwedNothing();
       },
+      endOwedNothing,
     });
     const onDeparted = (): void => {
       LOGGER.info(
@@ -1894,15 +1907,22 @@ export class TurnEngine {
       for await (const frame of run) {
         if (ending.signal.aborted) break;
         rowsServed += 1;
+        // Known before the frame is handed over: the consumer may hold it for
+        // as long as it likes, and the teardown may ask meanwhile.
+        if (isBashTerminal(frame)) standsPastLost = isLostBashTerminal(frame);
         yield create(shimv1.WatchBashResponseSchema, { bash: frame });
+        if (endsAtLost && standsPastLost) {
+          endOwedNothing();
+          break;
+        }
       }
       if (owedNothing) {
-        // Never a clean end: that says the run's terminal was served.
+        // Never a clean end: that says how the run ended was served.
         LOGGER.info(
-          { work_id: work.value },
-          "ended a WatchBash stream at the stand-down: the store holds no row of its run",
+          { work_id: work.value, rows_served: rowsServed, stands_past_lost: standsPastLost },
+          "ended a WatchBash stream at the stand-down: no row of its run is coming",
         );
-        throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the run had a stored row`);
+        throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the store held how the run ended`);
       }
     } catch (err) {
       if (err instanceof PersistenceError && err.kind === "store_unavailable") {

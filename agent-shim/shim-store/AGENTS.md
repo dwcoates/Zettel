@@ -55,8 +55,11 @@ read them at the symbol you are implementing. Nothing here ever changes a
 - **`WatchBashRun` is the one stream with a NATURAL END.** A book never ends —
   an agent can always say more — but a shell run concludes, and its conclusion
   is a row the store recognizes, so the stream closes after it. The caller needs
-  no cancellation protocol and no timeout to know it has the whole run. A clean
-  close therefore MEANS the terminal was sent: a shutdown mid-run ends the watch
+  no cancellation protocol and no timeout to know it has the whole run. A LOST
+  terminal is sent and ends nothing (`db.BashRowEndsRun`): the run's true ending
+  may still replace it, and whoever draws the run learns it from this stream. A
+  clean close therefore MEANS the terminal on evidence was sent: a shutdown
+  before it ends the watch
   `CodeUnavailable` (site `store_shutting_down`), and the caller re-opens to
   replay the run.
 - A watch over the **Connect protocol is half-duplex**: the client's
@@ -883,9 +886,20 @@ and not something this change touches.
   absorbed — counted in `Absorbed`, no upsert, no ledger row, no watcher row —
   and recorded ONCE per refused write at INFO. The sidecar's terminal carries
   the spool's exit code and output; the shim's says only that the run ended.
+  A file-plane LOST terminal outranks no ending: a stream-plane terminal that is
+  not itself LOST replaces it (2026-12-24).
   A file-plane terminal still supersedes a stream-plane one, file supersedes
   file, stream supersedes stream, and every non-terminal or non-bash row is
   unchanged.
+- **A SHELL RUN'S ENDING KEEPS THE OUTPUT OF THE LOST TERMINAL IT REPLACES**
+  (`carryLostOutput`, `internal/db/lostoutput.go`, 2026-12-24). A task
+  notification or a stop may come from a producer that never read the spool, or
+  after the spool is gone. When its output is `not_observed` and the row holds a
+  LOST terminal with output, the store writes that output into the ending, on
+  whichever plane it came. Text the LOST terminal called `whole` is carried with
+  its extent unset, since the run may have said more after it was lost from
+  sight. An ending with output of its own, and one over an ending on evidence,
+  land as written.
 - **EVERY FILE-PLANE ROW RECORDS THE CONVERSION THAT PRODUCED IT**
   (`StoreEntry.conversion_version`). A file-plane entry without one (or with 0)
   and a stream-plane entry with one are refused, and a file-plane cursor advance
@@ -922,8 +936,12 @@ and not something this change touches.
   recorded terminal and `ended_at_ms` stand. The sidecar asks
   `GetRunSettlements` before tracking, so this is an INVARIANT VIOLATION and the
   server records it at ERROR, not at the warn an ordinary malformed request
-  gets. A LOST over a live row, a stream-plane LOST, and a non-LOST file
-  terminal are untouched.
+  gets. A LOST over a live row and a non-LOST file terminal are untouched.
+  A STREAM-plane LOST of a subagent whose own row says how it ended is absorbed
+  instead (`lostOverEnding`): a revived shim closes the live work it read, and the
+  shim it replaced may have stored the ending since. A `detached_work` row still
+  live then, opened by an announcement that landed behind the ending, is closed
+  with that ending (`closeOnHeldEnding`).
 - **ONLY WHAT IS RENDERED IS STORED** (owner ruling 2026-09-23). A run's output
   is ONE rendered-tail row (`AgentBash.tail`) every write supersedes, and a
   tail longer than conversation.v1 `AGENT_BASH_TAIL_CAP_BYTES` — the one
@@ -1080,7 +1098,7 @@ and not something this change touches.
   second producer's later batch could publish ahead of the first's.
 - `WatchBashRun` replays every stored row of a run in **FIRST-INSERT order**
   (`position`), then follows live rows, and ENDS after a `success`/`failure` row
-  — including when the terminal was already stored, in which case the replay IS
+  that is not LOST — including when the terminal was already stored, in which case the replay IS
   the whole answer. **THE REPLAY SERVES EVERY STORED ROW AND THE END FIRES AFTER
   THE LAST OF THEM**, not at the terminal: a delta the sidecar reached only once
   the spool was already closed is first inserted AFTER the terminal's row, and
@@ -1123,7 +1141,10 @@ and not something this change touches.
   row's `terminal` (`recordedEnding`); one that cannot be read is answered with
   neither, at ERROR, and refuses nothing. An activity's settle closes its run's
   row and replaces an ending that is LOST, never another one
-  (`closeDetachedByOrigin`).
+  (`closeDetachedByOrigin`). Two settles speak of the call alone and end no row
+  (`settlesOnlyTheCall`): a Bash call a stop cut before any result came back, and
+  a `SendMessage`, whose resumed subagent runs on under the send's id until its own
+  `subagent` terminal.
   Empty `run_ids` or an empty id is refused (`run_id_empty`). Design record:
   `../../docs/protobuf-design/run-settlements.md`.
 - **`GetDetachedWork` IS ONE UNIT'S KIND AND END, BY UNIT AND UNSCOPED**

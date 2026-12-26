@@ -124,3 +124,23 @@ its notifications with it. "Ended" alone was not enough to decide that.
     gives by refusing the LOST.
   - LOST rows written before this lands keep the old shared identity, so a late
     notification for one of those runs may still be absorbed as a replay.
+
+## The true ending always reaches the record and the views (2026-12-26)
+
+Evidence replaces LOST, and nothing replaces evidence.
+
+- **The store.**
+  - A Bash call a stop cut before any result, and a settled send, end no run: they
+    speak of the call (`settlesOnlyTheCall()`). How a run a send resumed ends is in
+    `2026-12-24-resumed-subagent-run-end.md`.
+  - A shim's ending replaces the LOST terminal the sidecar wrote. The file plane's
+    terminal outranks the stream's only when it rests on evidence.
+  - An ending that observed no output keeps the LOST terminal's, and never states that
+    it is all of it: `conversation.v1.AgentBashOutputText.extent` stays unset.
+  - A LOST terminal a revived shim writes over a subagent's ending is absorbed.
+- **The live view.** `shim.v1.WatchBash` and `store.v1.WatchBashRun` stand past a LOST
+  terminal and end at one that rests on evidence. The daemon retires the run from the
+  live set at LOST and keeps its watch.
+- **The sidecar.** A stop asks the record exactly as a notification does, replaces a
+  LOST terminal, and adds nothing to an ending on evidence. Its own `AGENTS.md` says
+  when each is applied.

@@ -83,13 +83,23 @@ type shellConclusionSink interface {
 // notifiedTerminalSink is implemented by a handler that can spell the vendor's
 // task notification as a shell run's terminal. Only the spool's reader can: the
 // terminal owes the output the run produced, and those bytes exist nowhere else.
-//
-// ResumeOutput makes a reader that joined the spool past its start hold what the
-// spool says before that point, so the terminal does not state it unobserved.
 type notifiedTerminalSink interface {
-	ResumeOutput(ctx *tail.Context, through int64) error
 	NotifiedTerminal(taskID, run, ownerAgentID, status string, settledAtMs int64) []*storev1.StoreEntry
 }
+
+// resumeOutputSink is implemented by a handler that holds its run's output. It
+// makes a reader that joined the spool past its start hold what the spool says
+// before that point, so that no terminal states it unobserved (resumeOutput).
+type resumeOutputSink interface {
+	ResumeOutput(ctx *tail.Context, through int64) error
+}
+
+// EVERY SPOOL HANDLER CAN RESUME ITS OUTPUT, and that is checked here rather than
+// found missing at run time, where the terminal would only say less than it could.
+var (
+	_ resumeOutputSink = (*handler.ShellOutputHandler)(nil)
+	_ resumeOutputSink = (*declaredResidueHandler)(nil)
+)
 
 // terminalReadSink is implemented by a handler that can tell the reader it READ
 // a detached run's own terminal off the file (a spool's EXIT marker). The reader

@@ -193,18 +193,25 @@ func TestAFileTheStoreHoldsNoCursorForStartsAtZero(t *testing.T) {
 }
 
 func TestAReadThatSuspendedProductionWritesNothing(t *testing.T) {
-	// Arrange: the store takes writes, but cannot answer the question that
-	// converting this transcript asks it: whether a notified shell ended.
-	store := &fakeStore{settlementsFail: "disk I/O error"}
+	// Arrange: a shell whose spool is read to its end. The store then takes
+	// writes, but cannot answer the question that converting the shell's
+	// notification asks it: whether the shell already ended.
+	store := &fakeStore{}
 	h := newHarness(t, store)
-	h.transcript(t, "sess-1", promptLine,
+	spool := h.spoolFile(t, "b1sh", "partial work\n")
+	path := h.transcript(t, "sess-1", promptLine,
 		`{"type":"assistant","uuid":"a-sh","message":{"id":"m-sh","role":"assistant","content":[{"type":"tool_use","id":"toolu_sh","name":"Bash","input":{"command":"make","run_in_background":true}}]}}`,
 		`{"type":"user","uuid":"u-sh","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_sh","content":"started"}]},"toolUseResult":{"stdout":"","backgroundTaskId":"b1sh"}}`,
-		`{"type":"attachment","uuid":"n-sh","timestamp":"2026-07-21T15:36:10.000Z","attachment":{"type":"queued_command","prompt":"<task-notification><task-id>b1sh</task-id><tool-use-id>toolu_sh</tool-use-id><status>completed</status></task-notification>"}}`,
 	)
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
+	h.begin(t)
+	if w := h.sc.watchers[spool]; w == nil || !h.sc.readToEnd(spool) {
+		t.Fatalf("precondition: the spool is not read to its end: %s", h.logText())
 	}
+	h.rememberCursors()
+	h.forget()
+	store.settlementsFail = "disk I/O error"
+	h.add(t, path,
+		`{"type":"attachment","uuid":"n-sh","timestamp":"2026-07-21T15:36:10.000Z","attachment":{"type":"queued_command","prompt":"<task-notification><task-id>b1sh</task-id><tool-use-id>toolu_sh</tool-use-id><status>completed</status></task-notification>"}}`)
 
 	// Act.
 	h.readAll()

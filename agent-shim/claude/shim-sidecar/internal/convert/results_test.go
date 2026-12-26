@@ -1379,6 +1379,37 @@ func TestBashSettledProducesNoTerminalForACommandThatMovedToTheBackground(t *tes
 	}
 }
 
+// A CALL THAT REACHED ITS TIME LIMIT CAN RETURN EITHER WAY, after the vendor has
+// already announced its command as moved. A receipt that names the background task
+// says that the run goes on, so this plane settles nothing and the store leaves the
+// run's row live. An ordinary result says that the command ended in that instant,
+// and is the only word on how.
+func TestAResultAtTheTimeLimitSettlesTheCallOnlyWhenItNamesNoBackgroundTask(t *testing.T) {
+	cases := []struct {
+		name        string
+		result      map[string]any
+		wantSettled bool
+	}{
+		{"the command moved", map[string]any{"stdout": "so far\n", "interrupted": false, "backgroundTaskId": "b1"}, false},
+		{"the command ended", map[string]any{"stdout": "so far\n", "interrupted": false}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			c := newTestConverter(t)
+			call := openCall{input: map[string]any{"command": "sleep 120"}}
+
+			// Act
+			got := c.settledItem(kindBash, call, tc.result, nil, false, 1000, Attribution{})
+
+			// Assert
+			if settled := got.GetBash().GetSuccess().GetCompleted() != nil; settled != tc.wantSettled {
+				t.Fatalf("settled = %t, want %t: %v", settled, tc.wantSettled, got)
+			}
+		})
+	}
+}
+
 func TestBashSettledReadsTheTaskIdUnderTheVendorsSnakeCaseSpelling(t *testing.T) {
 	// Arrange: the disk carries both spellings of one name, and reading only
 	// the camelCase one would settle a run that is still going.

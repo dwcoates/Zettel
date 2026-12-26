@@ -482,14 +482,16 @@ func (*StorePageLine_OwnerUnknown) isStorePageLine_Book() {}
 
 // THE PRODUCER DOES NOT KNOW WHOSE LINE THIS IS, so the store places it.
 //
-// ONLY AN UPSERT OF A ROW THE RECORD ALREADY HOLDS CAN BE PLACED. The store
-// files the line in the book that already holds its upsert_key, attributes it
-// to that book's agent (it stamps the frame's agent_id, which the producer
-// leaves UNSET), and keeps the stored row's top_level; from then on the row is
-// exactly what a write naming that book would have stored. An upsert_key the
-// record does not hold yet names no book at all, so nothing is stored and the
-// entry is reported in WriteBatchSuccess.unplaced -- never filed in a guessed
-// book.
+// ONLY A ROW THE RECORD ALREADY HOLDS CAN NAME THE BOOK. The store files the
+// line in the book that already holds its upsert_key, attributes it to that
+// book's agent (it stamps the frame's agent_id, which the producer leaves
+// UNSET), and keeps the stored row's top_level; from then on the row is exactly
+// what a write naming that book would have stored. An activity whose upsert_key
+// the record does not hold yet is filed, in the same way, by the row of the
+// unit its activity id names: the run of a subagent a SendMessage resumed has a
+// row of its own, in the book that holds the send. When neither row is held
+// nothing names a book, so nothing is stored and the entry is reported in
+// WriteBatchSuccess.unplaced -- never filed in a guessed book.
 //
 // ONLY AN AGENT FRAME MAY BE UNOWNED. A prompt and a peer message always name
 // their recipient, so a line carrying either with this arm is refused as an

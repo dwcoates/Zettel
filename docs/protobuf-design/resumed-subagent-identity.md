@@ -145,5 +145,7 @@ unfettered), from the implementing agent's proposal.
     unit's row is lost and reported at ERROR. In production the sidecar wrote
     the nested spawn's row five seconds before the shim's first beat.
   - Accepted cost: a run resumed by a send that a BACKGROUND subagent made has
-    no observed owner and a new key (`resumed-run:<send>`), so its frames are
-    reported unplaced at ERROR rather than filed in a guessed book.
+    no observed owner and a new key (`resumed-run:<send>`). The store files its
+    frames by the send's card, which is in the sender's book. A frame that
+    arrives before the card is reported unplaced at ERROR rather than filed in a
+    guessed book.

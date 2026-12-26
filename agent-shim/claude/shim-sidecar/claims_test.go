@@ -258,3 +258,103 @@ func TestAClaimedSpoolForgetsItsWait(t *testing.T) {
 		t.Fatalf("claim wait = %q after the claim, want none", reason)
 	}
 }
+
+// notifiedElsewhere is a live session, and the notification of shell b1, whose
+// launch this process never read and whose spool is gone.
+func notifiedElsewhere(t *testing.T, store *fakeStore) *harness {
+	t.Helper()
+	h := newHarness(t, store)
+	h.transcript(t, "sess-1", promptLine)
+	h.begin(t)
+	h.sc.ShellConcluded("b1", "completed", 1700)
+	if got := terminalsFor(store.writes, "call-1"); len(got) != 0 {
+		t.Fatalf("terminals = %v before anything named the run, want none", got)
+	}
+	return h
+}
+
+func TestANotifiedShellNoLaunchNamesEndsOnTheStoresClaim(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{claims: []*storev1.ShellRunClaimed{shellClaim("sess-1")}}
+	h := notifiedElsewhere(t, store)
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	got := terminalsFor(store.writes, "call-1")
+	if len(got) != 1 || got[0].GetCompleted().GetOutput().GetNotObserved() == nil {
+		t.Fatalf("terminals = %v, want the notification's, its output not observed: %s", got, h.logText())
+	}
+}
+
+func TestAStoppedShellNoLaunchNamesEndsOnTheStoresClaim(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{claims: []*storev1.ShellRunClaimed{shellClaim("sess-1")}}
+	h := newHarness(t, store)
+	h.transcript(t, "sess-1", promptLine)
+	h.begin(t)
+	h.sc.TaskStopped("b1")
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	if cut := interruptedFor(store.writes, "call-1"); cut.GetByUser() == nil {
+		t.Fatalf("no cancelled terminal was written: %s", h.logText())
+	}
+}
+
+func TestAMissingClaimIsAskedForAgain(t *testing.T) {
+	// Arrange: the shim writes the claim only after the first question, as when the
+	// store has just come back.
+	store := &fakeStore{}
+	h := notifiedElsewhere(t, store)
+	h.sc.rescan()
+	if len(store.claimsAsked) != 1 {
+		t.Fatalf("precondition: claims asked = %v, want one question", store.claimsAsked)
+	}
+	store.claims = []*storev1.ShellRunClaimed{shellClaim("sess-1")}
+
+	// Act.
+	h.sc.rescan()
+
+	// Assert.
+	if got := terminalsFor(store.writes, "call-1"); len(got) != 1 {
+		t.Fatalf("terminals = %v, want the notification's: %s", got, h.logText())
+	}
+}
+
+func TestAClaimTheStoreCouldNotReadIsAskedForAgain(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{claims: []*storev1.ShellRunClaimed{shellClaim("sess-1")}, claimsFail: "disk I/O error"}
+	h := notifiedElsewhere(t, store)
+	h.sc.rescan()
+	if h.sc.cursors != nil {
+		t.Fatal("precondition: production goes on with a store that could not answer")
+	}
+	store.claimsFail = ""
+
+	// Act.
+	h.begin(t)
+	h.sc.sweep()
+
+	// Assert.
+	if got := terminalsFor(store.writes, "call-1"); len(got) != 1 {
+		t.Fatalf("terminals = %v, want the notification's: %s", got, h.logText())
+	}
+}
+
+func TestNoClaimIsAskedForAnEndBeforeTheFirstScan(t *testing.T) {
+	// Arrange: the launch may still be read out of the turn in progress.
+	h := newHarness(t, &fakeStore{})
+	h.sc.ShellConcluded("b1", "completed", 1700)
+
+	// Act.
+	got := h.sc.claimsOwed()
+
+	// Assert.
+	if len(got) != 0 {
+		t.Fatalf("claims owed = %v, want none", got)
+	}
+}

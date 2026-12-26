@@ -132,12 +132,9 @@ func decodeBashRow(frame []byte, position int64) (*storev1.StoreAgentBash, error
 	return row, nil
 }
 
-// BashRowIsTerminal reports whether one run row CONCLUDES the run, which is
-// what gives WatchBashRun its natural end.
-//
-// THE ARM IS THE ANSWER. A shell run's vocabulary spells its conclusion as
-// success or failure, and nothing else in AgentBash ends it — so a stream may
-// stop after this row without the caller wondering whether more is coming.
+// BashRowIsTerminal reports whether one run row is a TERMINAL of its run. THE
+// ARM IS THE ANSWER: a shell run's vocabulary spells its conclusion as success
+// or failure, and nothing else in AgentBash ends it.
 func BashRowIsTerminal(row *storev1.StoreAgentBash) bool {
 	switch row.GetFrame().GetResult().(type) {
 	case *conversationv1.AgentBash_Success, *conversationv1.AgentBash_Failure:
@@ -145,4 +142,16 @@ func BashRowIsTerminal(row *storev1.StoreAgentBash) bool {
 	default:
 		return false
 	}
+}
+
+// BashRowEndsRun reports whether one run row is the LAST WORD on how the run
+// ended, which is what gives WatchBashRun its natural end: a terminal that rests
+// on evidence.
+//
+// A LOST TERMINAL IS NOT THE LAST WORD. It says "we stopped seeing it", and the
+// run's true ending replaces it on the same row whenever it is learned
+// (docs/protobuf-design/run-settlements.md). A stream that stopped at it left
+// every open page drawing LOST for good.
+func BashRowEndsRun(row *storev1.StoreAgentBash) bool {
+	return BashRowIsTerminal(row) && !bashIsLost(row.GetFrame())
 }

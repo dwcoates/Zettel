@@ -860,7 +860,7 @@ CREATE TABLE detached_work (
   owner_agent     TEXT,
   announced_at_ms INTEGER NOT NULL,
   ended_at_ms     INTEGER,
-  terminal        BLOB
+  terminal        BLOB    -- as written, never compressed: recordedEnding reads it, and must follow if that changes
 );
 CREATE INDEX detached_work_origin ON detached_work(origin_unit);
 CREATE INDEX detached_work_live   ON detached_work(ended_at_ms);

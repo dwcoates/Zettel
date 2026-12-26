@@ -1432,3 +1432,69 @@ func TestNewFailure(t *testing.T) {
 		})
 	}
 }
+
+// droppedLostSpool is a draining conversation's shell that was concluded LOST and
+// whose spool, read to its end, was then dropped as drained.
+func droppedLostSpool(t *testing.T, store *fakeStore) (*harness, string) {
+	t.Helper()
+	h := newHarness(t, store)
+	spool := h.spoolFile(t, "b1", "partial work\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.begin(t)
+	h.readAll()
+	h.advance(24 * time.Hour)
+	h.sc.sweep()
+	if got := lostTerminalsFor(store.writes, "call-1"); got != 1 {
+		t.Fatalf("precondition: LOST terminals = %d, want one: %s", got, h.logText())
+	}
+	h.release(t, workspaceKeyOf("session-1"))
+	h.tick()
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Fatal("precondition: the LOST shell's spool was not dropped")
+	}
+	return h, spool
+}
+
+func TestALostShellNotifiedAfterItsSpoolWasDroppedEndsAsNotified(t *testing.T) {
+	// Arrange.
+	store := &fakeStore{}
+	h, spool := droppedLostSpool(t, store)
+
+	// Act.
+	h.sc.ShellConcluded("b1", "completed", 1700)
+	h.sc.rescan()
+	h.readAll()
+	h.sc.sweep()
+
+	// Assert.
+	got := terminalsFor(store.writes, "call-1")
+	if len(got) != 2 || got[1].GetCompleted().GetOutput().GetText().GetStdout() != "partial work\n" {
+		t.Fatalf("terminals = %v, want the LOST one and then the notification's, with the output: %s", got, h.logText())
+	}
+	h.sc.refreshActive(h.sc.now())
+	h.sc.applyActive(h.sc.now(), false, false)
+	if _, watched := h.sc.watchers[spool]; watched {
+		t.Error("the spool is still watched though its run's end is written")
+	}
+}
+
+func TestASpoolIsNotDroppedWhileTheEndOfItsRunIsOwed(t *testing.T) {
+	// Arrange: the end was stated and its terminal is not written yet.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "done\nEXIT=0\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	h.begin(t)
+	h.readAll()
+	w := h.sc.watchers[spool]
+	h.sc.notified["b1"] = statedEnd{status: "completed", atMs: 1700}
+
+	// Act.
+	_, whileOwed := h.sc.drained(spool, w, h.sc.now())
+	h.sc.notified["b1"] = statedEnd{status: "completed", atMs: 1700, refused: true}
+	_, onceRefused := h.sc.drained(spool, w, h.sc.now())
+
+	// Assert.
+	if whileOwed || !onceRefused {
+		t.Fatalf("drained = %t while the end is owed and %t once the store refused it, want false and true", whileOwed, onceRefused)
+	}
+}
