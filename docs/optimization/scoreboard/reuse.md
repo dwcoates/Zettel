@@ -137,16 +137,37 @@ cannot reach, would save about 7 CPU-s a landing, so it is not worth doing yet
 either. Reruns caused only by a dependency cost 31 CPU-s a landing, and 9 of 41
 relinked test binaries came out identical (`test-builds`, four merges, 2026-12-23).
 
-Sharper matching of the generated protobuf names is not worth doing (computed
-2026-12-24 over the 288 landings from 2026-12-09, 708 CPU-s a landing). Matching a
-file only against its own language's names and dropping the bare name of the
-service `Zettel`, which every mention of the product matches, saves 1.5. Leaving
-comments out as well saves 6.3. Closing a service only over the methods a unit
-names saves 8.8 with both. It would cut the symbols in a Go unit's key from 4,280
-to about 1,150, but the units that rerun mostly rerun for their own sources. One
-hole found on the way is closed: Swift's names (`Zettel_V1_DesktopBanner`) matched
-nothing, so the launcher was keyed on its symbols only through its documents. Its
-four generated Swift files are now keyed by their bytes.
+A Go test that only mentions one of Zettel's calls or messages no longer reruns when it
+changes (2026-12-26). The product and its main service share a name, so any Go text
+saying "Zettel" was keyed on the messages of all 202 calls. In Go a service's name now
+counts only where it is written as the service's (in a URL, or as a whole quoted
+string), and a name in a comment counts for nothing. Of 327 daemon units, 75 held the
+service, and 24 do now. The other suites are as they were: `repo-scans` 4 units,
+`sidecar` 3, `protohelpers`, `fakedaemon` and `e2e-kit` 1 each, every other Go suite
+none. 109 daemon units and 5 of the sidecar's hold fewer messages.
+
+| CPU-seconds of Go units an average landing reruns | Mean | Median |
+| --- | --- | --- |
+| Before | 115.6 | 105.3 |
+| With the service's name counted only as a name | 114.6 | 105.3 |
+| With names in comments out too | 114.1 | 105.3 |
+| With comments out, and the service's bare name still counted in any string | 115.5 | 105.3 |
+
+The saving is small, and the median landing gains nothing: 66 of the 309 landings
+changed generated code at all, and most units they rerun, they rerun for their own
+sources. The last row is the simpler rule, which was dropped: strings such as "Zettel's
+log files" kept 72 daemon units on the service. Computed from the runner's own keys of
+the tree before and after, replayed over the 309 landings on master from 2026-12-24.
+Each unit counts its average CPU in the gates of the last eight hours, or of three days
+where it had none. No gate is measured yet.
+
+Closing a service over only the methods a unit names, instead of all of them, was
+computed on 2026-12-24 to save about 2.5 more, and is not done: a procedure's name is a
+string, by which a library could find the whole service.
+
+Swift's names (`Zettel_V1_DesktopBanner`) matched nothing until 2026-12-24, so the
+launcher was keyed on its symbols only through its documents. Its four generated Swift
+files are now keyed by their bytes.
 
 Splitting the e2e suite is not worth doing (2026-12-24). 192 of 286 landings rerun
 it whole, 40 of them only for a change to `webapp/`, and only one scenario mounts
