@@ -14,7 +14,7 @@ with its own.
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
 | `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
 | `store-live-fragments`, queued 2026-12-26 | nothing |
-| `state-database-compaction`, landed 2026-12-26 08:21, its deploy still to be checked | nothing |
+| `state-database-compaction`, deployed 2026-12-26 08:25. Still to see: `daemon.wsm.compact` saying "compacted the state database", and `wsm.db` near 0.1 GB instead of 3.36 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
 ## Free to start
@@ -29,8 +29,9 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | Fewer index pages, and keep-alive offsets | the same two |
 | Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
 
-`feed-restored-when-read` stays open and disabled: all of it is on master but the cap on a test run's
-stored output, which waits for the owner's answer in `OWNER-TODO.md`.
+`feed-restored-when-read` is closed. Its cap on a test run's stored output was dropped: since
+"a merge run's test output is stored beside its row and read on request" (2026-12-25) that output is
+compressed, apart from the rows, and no feed loads it.
 
 `perf-webapp-memory` stays open for the hidden pages, and closes after them. `perf-switching`
 leads a team: landing the spare page finishes it, and it can be opened again.
