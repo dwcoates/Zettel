@@ -266,6 +266,13 @@ func TestKernelReadsTheHost(t *testing.T) {
 	}
 }
 
+func TestKernelAnswersTheMemoryPressureLevel(t *testing.T) {
+	level, err := Kernel{}.MemoryPressure()
+	if err != nil || level != MemoryPressureNormal && level != 2 && level != 4 {
+		t.Fatalf("MemoryPressure = %d, %v; want 1, 2 or 4", level, err)
+	}
+}
+
 func TestKernelHostAnswersEveryCPUMode(t *testing.T) {
 	// Act
 	host, err := Kernel{}.Host(t.TempDir())

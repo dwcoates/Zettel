@@ -84,6 +84,10 @@ type Usage struct {
 	Threads      int
 }
 
+// MemoryPressureNormal is the kernel's pressure level while memory is not
+// short; every level above it is.
+const MemoryPressureNormal = 1
+
 // Host is the host's own record.
 type Host struct {
 	// CPUSeconds is the time every processor spent in each mode since boot.

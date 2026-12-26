@@ -74,6 +74,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -212,6 +213,8 @@ type Table struct {
 	// the page of each stream by its stream id.
 	views  map[Page]int
 	viewOf map[string]Page
+	// spares counts the standing streams of spare pages, tied to no workspace.
+	spares atomic.Int64
 	// emacsChanged holds every page an editor reported on since the last
 	// tick.
 	emacsChanged map[Page]struct{}
@@ -500,6 +503,16 @@ func (t *Table) ViewGone(stream string) {
 	}
 	t.settleLocked()
 }
+
+// SpareAttached records that a spare page's stream stands: a page Emacs keeps
+// loaded and tied to no workspace. The answer ends it, and is called once.
+func (t *Table) SpareAttached() (gone func()) {
+	t.spares.Add(1)
+	return func() { t.spares.Add(-1) }
+}
+
+// Spares answers how many spare pages' streams stand.
+func (t *Table) Spares() int { return int(t.spares.Load()) }
 
 // settleLocked drops every pending disagreement the views no longer show, so
 // one that went away between ticks is never confirmed. The caller holds t.mu.

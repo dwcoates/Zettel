@@ -1280,6 +1280,11 @@ type DB interface {
 	// SetTreeWrapColumns records a workspace's tree-wrap width, or clears it
 	// when nil; a width outside the accepted range is a *TreeWrapRangeError.
 	SetTreeWrapColumns(ctx context.Context, id WorkspaceID, columns *uint32) error
+	// FooterPanel answers what a workspace's reader has open in the footer,
+	// FooterPanelNeverTold while no page has said (footerpanel.go).
+	FooterPanel(ctx context.Context, id WorkspaceID) (FooterPanel, error)
+	// SetFooterPanel records what a workspace's reader has open in the footer.
+	SetFooterPanel(ctx context.Context, id WorkspaceID, panel FooterPanel) error
 	// QueueBypass answers a workspace's standing toward its repository's
 	// queue bypass mode, and the conversation it is not running (queuebypass.go).
 	QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, error)

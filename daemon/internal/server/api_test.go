@@ -128,6 +128,22 @@ func TestNewRefusesMissingProcessAges(t *testing.T) {
 	}
 }
 
+// TestNewRefusesMissingHostMemory pins that the host's memory pressure is
+// required: without it no spare page could be judged.
+func TestNewRefusesMissingHostMemory(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.HostMemory = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the host's memory pressure") {
+		t.Fatalf("New = %v, want the refusal naming the host's memory pressure", err)
+	}
+}
+
 // TestNewRefusesAMissingWebappDist pins that the asset origin is required: a
 // surface with no dist directory would serve a blank webview.
 func TestNewRefusesAMissingWebappDist(t *testing.T) {

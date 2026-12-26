@@ -68,6 +68,7 @@ type (
 	FaultScope                      = viewstate.FaultScope
 	Filing                          = workspacestate.Filing
 	Finish                          = workspacestate.Finish
+	FooterPanel                     = viewstate.FooterPanel
 	FinishCause                     = workspacestate.FinishCause
 	FinishOutcome                   = workspacestate.FinishOutcome
 	FinishPlacement                 = workspacestate.FinishPlacement
@@ -347,6 +348,16 @@ const (
 	FinishPlacementFront         = workspacestate.FinishPlacementFront
 	FoldSpareMergePending        = workspacestate.FoldSpareMergePending
 	FoldSpareOneShot             = workspacestate.FoldSpareOneShot
+	FooterPanelAgents            = viewstate.FooterPanelAgents
+	FooterPanelChildren          = viewstate.FooterPanelChildren
+	FooterPanelClosed            = viewstate.FooterPanelClosed
+	FooterPanelCrons             = viewstate.FooterPanelCrons
+	FooterPanelMonitors          = viewstate.FooterPanelMonitors
+	FooterPanelNeverTold         = viewstate.FooterPanelNeverTold
+	FooterPanelShells            = viewstate.FooterPanelShells
+	FooterPanelSubscriptions     = viewstate.FooterPanelSubscriptions
+	FooterPanelTasks             = viewstate.FooterPanelTasks
+	FooterPanelTokens            = viewstate.FooterPanelTokens
 	GateFailureKeep              = deploystate.GateFailureKeep
 	GatherAllResolved            = noticestate.GatherAllResolved
 	GatherAnswered               = noticestate.GatherAnswered

@@ -42,3 +42,6 @@ func (Kernel) Args(int) ([]string, error) { return nil, errUnsupported }
 
 // Host implements Reader.
 func (Kernel) Host(string) (Host, error) { return Host{}, errUnsupported }
+
+// MemoryPressure refuses, as every read does.
+func (Kernel) MemoryPressure() (int, error) { return 0, errUnsupported }

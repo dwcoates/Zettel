@@ -2313,6 +2313,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Latencies:            p.Metrics,
 			HostSleep:            hostStalls,
 			ProcessAges:          procmetrics.Kernel{},
+			HostMemory:           procmetrics.Kernel{},
 			HeldPages:            heldPages,
 			PopupRelay:           popuprelay.New(log),
 			VendorSpend:          p.Metrics,

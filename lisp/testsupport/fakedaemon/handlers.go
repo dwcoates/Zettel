@@ -319,6 +319,14 @@ func (s *fakeServer) UpdateRemoteControlMode(ctx context.Context, req *connect.R
 	return handleUnary[v1.UpdateRemoteControlModeRequest, v1.UpdateRemoteControlModeResponse](ctx, s, "UpdateRemoteControlMode", req.Msg)
 }
 
+func (s *fakeServer) SetFooterPanel(ctx context.Context, req *connect.Request[v1.SetFooterPanelRequest]) (*connect.Response[v1.SetFooterPanelResponse], error) {
+	return handleUnary[v1.SetFooterPanelRequest, v1.SetFooterPanelResponse](ctx, s, "SetFooterPanel", req.Msg)
+}
+
+func (s *fakeServer) AdmitSparePage(ctx context.Context, req *connect.Request[v1.AdmitSparePageRequest]) (*connect.Response[v1.AdmitSparePageResponse], error) {
+	return handleUnary[v1.AdmitSparePageRequest, v1.AdmitSparePageResponse](ctx, s, "AdmitSparePage", req.Msg)
+}
+
 func (s *fakeServer) UpdateTreeWrapColumns(ctx context.Context, req *connect.Request[v1.UpdateTreeWrapColumnsRequest]) (*connect.Response[v1.UpdateTreeWrapColumnsResponse], error) {
 	return handleUnary[v1.UpdateTreeWrapColumnsRequest, v1.UpdateTreeWrapColumnsResponse](ctx, s, "UpdateTreeWrapColumns", req.Msg)
 }

@@ -338,6 +338,9 @@ type Deps struct {
 	// started, so ReportLatencies records no startup the host slept or changed
 	// its clock through. REQUIRED.
 	ProcessAges ProcessAges
+	// HostMemory answers the host's memory pressure, so AdmitSparePage lets no
+	// spare page be made while memory is short. REQUIRED.
+	HostMemory HostMemory
 	// Pages holds which pages Emacs's web view holds, as ReportPageState
 	// reports them, each forgotten when its workspace's last host stream
 	// ends. REQUIRED.
@@ -861,6 +864,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the host's sleep")
 	case deps.ProcessAges == nil:
 		return nil, missing("the processes' ages")
+	case deps.HostMemory == nil:
+		return nil, missing("the host's memory pressure")
 	case deps.HeldPages == nil:
 		return nil, missing("the held-page table")
 	case deps.PopupRelay == nil:

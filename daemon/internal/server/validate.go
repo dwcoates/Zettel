@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/slacklink"
+	"zettel/daemon/internal/wsm"
 )
 
 // THE VALIDATION INVARIANT (ARCHITECTURE.md "Cross-cutting conventions"): one
@@ -2188,6 +2189,25 @@ func validateUpdateTreeWrapColumnsRequest(req *zettelv1.UpdateTreeWrapColumnsReq
 		return invalid("action", "a tree-wrap action arm is required")
 	}
 	return invalid("action", "the tree-wrap action is not one this contract defines")
+}
+
+// validateSetFooterPanelRequest is SetFooterPanelRequest's base function: a
+// workspace, and a choice this contract names.
+func validateSetFooterPanelRequest(req *zettelv1.SetFooterPanelRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	switch choice := req.GetChoice().(type) {
+	case *zettelv1.SetFooterPanelRequest_Closed:
+		return nil
+	case *zettelv1.SetFooterPanelRequest_Open:
+		if footerPanelNamed(choice.Open) == wsm.FooterPanelNeverTold {
+			return invalid("open", "the panel is not one this contract defines")
+		}
+		return nil
+	default:
+		return invalid("choice", "what the reader has open is required")
+	}
 }
 
 // validateDismissNewsDigestRequest refuses a dismiss naming no digest.

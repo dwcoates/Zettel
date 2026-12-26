@@ -143,6 +143,9 @@ var corpusEditorAndAccounts = []corpusStep{
 		columns := uint32(80)
 		return db.SetTreeWrapColumns(ctx, c.feature.ID, &columns)
 	}},
+	{"a workspace's footer panel", func(ctx context.Context, db DB, c *corpus) error {
+		return db.SetFooterPanel(ctx, c.feature.ID, FooterPanelAgents)
+	}},
 	{"a workspace's settings visit", func(ctx context.Context, db DB, c *corpus) error {
 		return db.SetSettingsVisit(ctx, c.feature.ID, editorAccountsInstant)
 	}},
@@ -185,6 +188,10 @@ var readEditorAndAccounts = []readStep{
 	})},
 	{"TreeWrapColumns", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, _, err := db.TreeWrapColumns(ctx, ws.ID)
+		return err
+	})},
+	{"FooterPanel", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		_, err := db.FooterPanel(ctx, ws.ID)
 		return err
 	})},
 	{"ListWorkspaceSummaries", func(ctx context.Context, db DB, _ *probeScope) error {
