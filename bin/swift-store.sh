@@ -136,7 +136,7 @@ sha256_of() {
 key() {
     local from sum
     from="$(built_from)" || return 1
-    sum="$({ shasum -a 256 2>/dev/null || sha256sum; } <<<"$from")" || return 1
+    sum="$({ shasum -a 256 2>/dev/null || sha256sum; } < <(printf '%s\n' "$from"))" || return 1
     printf '%s\n' "${sum:0:16}"
 }
 

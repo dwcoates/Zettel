@@ -117,7 +117,7 @@ while IFS=$'\t' read -r ws_name ws_path ws_branch ws_origin; do
     WS_NAMES+=("$ws_name")
     WS_PATHS+=("$ws_path")
     WS_LABELS+=("$ws_name  [$ws_branch, $ws_origin]")
-done <<< "$WORKSPACES"
+done < <(printf '%s\n' "$WORKSPACES")
 
 # prompt_choice PROMPT LABEL... — print a numbered menu on stderr, read one
 # choice from stdin, and echo the chosen 1-based index on stdout.
@@ -173,7 +173,7 @@ while IFS=$'\t' read -r tr_uuid tr_config tr_modified tr_records tr_status tr_ex
     TR_UUIDS+=("$tr_uuid")
     TR_CONFIGS+=("$tr_config")
     TR_LABELS+=("$tr_modified  ${tr_records}rec  $tr_status  $tr_excerpt")
-done <<< "$TRANSCRIPTS"
+done < <(printf '%s\n' "$TRANSCRIPTS")
 
 # The NEW-conversation entry is last so the numbers of the real conversations
 # never move when one is added — the newest is always 1.

@@ -21,6 +21,10 @@
 # none); 1 a read or a reaction failed.
 set -euo pipefail
 
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
+
 readonly EMOJI="merged"
 
 say() { echo "[slack-merged-reaction] $*"; }
@@ -35,7 +39,7 @@ workspace="${ZETTEL_CALLING_WORKSPACE:-}"
 status="$(zettel workspace status "$workspace")" || die "could not read the links of $workspace"
 # Every owned link announcing another, as "<permalink><TAB><announced url>".
 announcements="$(jq -r '.. | objects | select(.ownership?.owned?.announces?.url? != null)
-  | [.url, .ownership.owned.announces.url] | @tsv' <<<"$status")" ||
+  | [.url, .ownership.owned.announces.url] | @tsv' < <(printf '%s\n' "$status"))" ||
   die "the status of $workspace is not the JSON zettel answers"
 
 if [ -z "$announcements" ]; then
@@ -64,9 +68,9 @@ while IFS=$'\t' read -r permalink announced; do
   read -r channel ts <<<"$message"
   if out="$(gns slack react --channel "$channel" --ts "$ts" --emoji "$EMOJI" 2>&1)"; then
     say "reacted :$EMOJI: on $permalink, which announces $announced"
-  elif grep -qF already_reacted <<<"$out"; then
+  elif grep -qF already_reacted < <(printf '%s\n' "$out"); then
     say "$permalink already carries :$EMOJI:"
   else
     die "Slack refused the :$EMOJI: reaction on $permalink: $out"
   fi
-done <<<"$announcements"
+done < <(printf '%s\n' "$announcements")

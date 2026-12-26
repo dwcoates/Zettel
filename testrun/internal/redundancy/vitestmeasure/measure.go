@@ -427,7 +427,7 @@ func (w *worker) lostLoading(file string) error {
 	if w.alive() {
 		return nil
 	}
-	return fmt.Errorf("vitestmeasure: a worker loading %s with no fault active was lost:\n%s", file, tail(w.res))
+	return fmt.Errorf("vitestmeasure: a worker loading %s with no fault active was lost:\n%s", file, w.res.Tail())
 }
 
 // inputs names what the measurement depends on: the sources as the faults were

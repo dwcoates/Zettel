@@ -343,7 +343,7 @@ func (w *worker) visit(ctx context.Context, r request, limit time.Duration) (vis
 		case a, ok := <-w.said:
 			switch {
 			case !ok:
-				v.Refused, v.Output = notPermitted(w.res), tail(w.res)
+				v.Refused, v.Output = notPermitted(w.res), w.res.Tail()
 				return v, w.failed(ctx)
 			case a.Visit != r.Visit:
 				continue
@@ -360,7 +360,7 @@ func (w *worker) visit(ctx context.Context, r request, limit time.Duration) (vis
 		case <-timer.C:
 			v.Stalled = true
 			w.kill()
-			v.Refused, v.Output = notPermitted(w.res), tail(w.res)
+			v.Refused, v.Output = notPermitted(w.res), w.res.Tail()
 			return v, nil
 		case <-ctx.Done():
 			w.kill()
@@ -397,7 +397,7 @@ func (w *worker) failed(ctx context.Context) error {
 		// Its life ran out, which is no test's doing.
 		return fmt.Errorf("vitestmeasure: a worker outlived the %s one may, %d visits in", w.life, w.visits)
 	case w.visits == 1:
-		return fmt.Errorf("vitestmeasure: a worker ended before it served anything (exit %d):\n%s", w.res.Exit, tail(w.res))
+		return fmt.Errorf("vitestmeasure: a worker ended before it served anything (exit %d):\n%s", w.res.Exit, w.res.Tail())
 	}
 	return nil
 }
@@ -451,15 +451,6 @@ func (w *worker) close() error {
 // said so.
 func notPermitted(res proc.Result) bool {
 	return strings.Contains(strings.ToLower(res.Text()), "operation not permitted")
-}
-
-// tail is the end of a process's output.
-func tail(res proc.Result) string {
-	lines := res.Lines
-	if len(lines) > 40 {
-		lines = lines[len(lines)-40:]
-	}
-	return proc.Result{Lines: lines}.Text()
 }
 
 // crew is the workers of a measurement: one for each job, of each place the
