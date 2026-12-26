@@ -4699,7 +4699,7 @@ describe("the persistent-wifi chip's paints (owner request, 2026-10-02)", () => 
 
   it("holds the pulse still under prefers-reduced-motion", () => {
     expect(stylesheet).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\.topbar-queue-bypass\[data-settling\],\s*\.topbar-remote-control\[data-settling\],\s*\.topbar-wifi\[data-settling\] \{ animation: none;/,
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.topbar-queue-bypass\[data-settling\],\s*\.topbar-enablement\[data-settling\],\s*\.topbar-remote-control\[data-settling\],\s*\.topbar-wifi\[data-settling\] \{ animation: none;/,
     );
   });
 });
@@ -4709,14 +4709,15 @@ describe("the persistent-wifi chip's paints (owner request, 2026-10-02)", () => 
  * the twin chip), alone: the remote-control chip shares the wifi chip's look
  * and feel (owner ruling, 2026-10-31), and so does the queue-bypass chip
  * (owner request, 2026-11-10), and so does the production-checks chip
- * (owner request, 2026-11-25), so each of the wifi chip's paint rules is
- * theirs too. The mode-on disc is the one paint the queue-bypass chip does not
- * share (it lights in the canonical orange), so that rule names the
- * remote-control twin alone.
+ * (owner request, 2026-11-25), and so does the enablement chip, so each of the
+ * wifi chip's paint rules is theirs too. The mode-on disc is the one paint not
+ * every twin shares: the queue-bypass chip lights in the canonical orange, and
+ * the production-checks and enablement chips' arms are not modes, so that rule
+ * names the remote-control twin alone.
  */
 function sharedChipRule(
   wifi: string,
-  twins: readonly string[] = ["topbar-remote-control", "topbar-queue-bypass", "topbar-production-checks"],
+  twins: readonly string[] = ["topbar-remote-control", "topbar-queue-bypass", "topbar-enablement", "topbar-production-checks"],
 ): string | undefined {
   const hooks = [wifi, ...twins.map((twin) => wifi.replaceAll("topbar-wifi", twin))];
   return rulesOf(stylesheet).find(
@@ -4745,7 +4746,7 @@ describe("the remote-control chip's paints (owner ruling, 2026-10-31)", () => {
 
   it("pulses a chip whose toggle is settling with the wifi chip's pulse", () => {
     // The production-checks chip opens a menu, so it never settles.
-    expect(sharedChipRule(".topbar-wifi[data-settling]", ["topbar-remote-control", "topbar-queue-bypass"]) ?? "").toMatch(/animation:\s*topbar-wifi-settling/);
+    expect(sharedChipRule(".topbar-wifi[data-settling]", ["topbar-remote-control", "topbar-queue-bypass", "topbar-enablement"]) ?? "").toMatch(/animation:\s*topbar-wifi-settling/);
   });
 
   it("takes the right group's quiet button box", () => {
@@ -4756,6 +4757,14 @@ describe("the remote-control chip's paints (owner ruling, 2026-10-31)", () => {
 describe("the production-checks chip's own paint (owner request, 2026-11-25)", () => {
   it("fills the disc green while the checks run, as the wifi chip's mode-on disc", () => {
     expect(declarationsOf('.topbar-production-checks[data-standing="running"] .topbar-production-checks-disc') ?? "").toMatch(
+      /fill:\s*var\(--wifi-mode-on-disc\)/,
+    );
+  });
+});
+
+describe("the enablement chip's own paint", () => {
+  it("fills the disc green while the workspace is enabled, as the wifi chip's mode-on disc", () => {
+    expect(declarationsOf('.topbar-enablement[data-state="enabled"] .topbar-enablement-disc') ?? "").toMatch(
       /fill:\s*var\(--wifi-mode-on-disc\)/,
     );
   });

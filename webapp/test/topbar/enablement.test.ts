@@ -97,7 +97,7 @@ describe("clicking the enablement chip", () => {
     // Act
     const { sent } = await click(state, success);
     // Assert
-    expect([sent.map((r) => r.state.case), equals(WorkspaceRefSchema, sent[0]!.workspace!, WORKSPACE)])
+    expect([sent.map((r) => r.state.case), equals(WorkspaceRefSchema, sent[0].workspace!, WORKSPACE)])
       .toEqual([[arm], true]);
   });
 

@@ -52,7 +52,7 @@ function stateArm(u: TopbarEnablement): "enabled" | "disabled" {
 }
 
 /** SetWorkspaceDisabled answers with the cross-cutting causes alone. */
-const SET_WORKSPACE_DISABLED_CAUSES = {} as unknown as SentenceTable;
+const SET_WORKSPACE_DISABLED_CAUSES = {} as SentenceTable;
 
 /** The chip, painted from its state arm, with the daemon's tooltip. */
 export function drawTopbarEnablement(u: TopbarEnablement, tc: TopbarContext): HTMLElement {
