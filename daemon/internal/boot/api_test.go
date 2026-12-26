@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -44,7 +44,7 @@ func TestProbeWorkspaceLockRecordsAnUnderivablePath(t *testing.T) {
 	state, err := probeWorkspaceLock(log)("", "")
 
 	// Assert.
-	if err == nil || state != sessionlock.StateUnknown {
+	if err == nil || state != shimapi.StateUnknown {
 		t.Fatalf("probe() = %v, %v, want StateUnknown and an error", state, err)
 	}
 	records := log.Records()

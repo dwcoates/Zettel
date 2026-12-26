@@ -11,11 +11,10 @@ import (
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
-
-	"zettel/daemon/internal/rollout"
 )
 
 // newestDaemon is the newest daemon's half of AcceptHandedWorkspace: it
@@ -57,10 +56,10 @@ func TestSendHandedTellsTheNewestDaemonOfTheMove(t *testing.T) {
 			wantErr: func(err error) bool { return err == nil }},
 		{name: "a daemon no longer the newest", answer: &zettelv1.AcceptHandedWorkspaceResponse{Result: &zettelv1.AcceptHandedWorkspaceResponse_Error{Error: &zettelv1.AcceptHandedWorkspaceError{
 			Cause: &zettelv1.AcceptHandedWorkspaceError_NotNewest{NotNewest: &zettelv1.AcceptHandedWorkspaceNotNewest{}}}}},
-			wantErr: func(err error) bool { return errors.Is(err, rollout.ErrNotNewest) }},
+			wantErr: func(err error) bool { return errors.Is(err, deployapi.ErrNotNewest) }},
 		{name: "any other refusal", answer: &zettelv1.AcceptHandedWorkspaceResponse{Result: &zettelv1.AcceptHandedWorkspaceResponse_Error{Error: &zettelv1.AcceptHandedWorkspaceError{
 			Cause: &zettelv1.AcceptHandedWorkspaceError_UnknownWorkspace{UnknownWorkspace: &zettelv1.AcceptHandedWorkspaceUnknownWorkspace{}}}}},
-			wantErr: func(err error) bool { return err != nil && !errors.Is(err, rollout.ErrNotNewest) }},
+			wantErr: func(err error) bool { return err != nil && !errors.Is(err, deployapi.ErrNotNewest) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,7 +69,7 @@ func TestSendHandedTellsTheNewestDaemonOfTheMove(t *testing.T) {
 
 			// Act: unbounded, so the answer's reading is tested apart from
 			// the production bound, which a loaded test host can outlast.
-			err := sendHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
+			err := sendHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", deployapi.Participants{Host: true})
 
 			// Assert
 			if !tt.wantErr(err) {
@@ -89,13 +88,13 @@ func TestAnnounceHandedEndsAtItsBound(t *testing.T) {
 	address := serveNewestDaemon(t, d)
 
 	// Act
-	err := announceHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", rollout.Participants{Host: true})
+	err := announceHanded(context.Background(), address, workspacestate.Workspace{ID: "ws-1", Dir: "/tmp/ws-1"}, "elder", deployapi.Participants{Host: true})
 
 	// Assert
 	if connect.CodeOf(err) != connect.CodeDeadlineExceeded {
 		t.Fatalf("announceHanded = %v, want the call cut at acceptHandedBound", err)
 	}
-	if errors.Is(err, rollout.ErrNotNewest) {
+	if errors.Is(err, deployapi.ErrNotNewest) {
 		t.Fatalf("announceHanded = %v, want a failure, not a not_newest refusal", err)
 	}
 }

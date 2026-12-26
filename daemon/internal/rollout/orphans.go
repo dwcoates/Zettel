@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
@@ -121,7 +121,7 @@ func (c *controller) recoverOrphans(last lastdaemon.Last, wg *sync.WaitGroup, fi
 		}
 	}
 	c.standDownFinished(lifetime, finished, wg, fields)
-	left, ok := c.bringUpSessionless(sessionless, dlog.Merge(fields, dlog.Context{"source": "orphans", "lock": sessionlock.StateFree.String()}))
+	left, ok := c.bringUpSessionless(sessionless, dlog.Merge(fields, dlog.Context{"source": "orphans", "lock": shimapi.StateFree.String()}))
 	if ok {
 		c.standDownWithheldInert(lifetime, left, wg, fields)
 	}
@@ -195,10 +195,10 @@ func (c *controller) orphanVerdict(ws workspacestate.Workspace, fields dlog.Cont
 		// "Could not tell" is never read as held or free.
 		c.log.Log(dlog.LevelWarn, opOrphans, probeUntold, dlog.WithCause(wsFields, probeErr))
 		return orphanNone
-	case state == sessionlock.StateUnknown:
+	case state == shimapi.StateUnknown:
 		c.log.Log(dlog.LevelWarn, opOrphans, probeUntold, wsFields)
 		return orphanNone
-	case state == sessionlock.StateHeld:
+	case state == shimapi.StateHeld:
 		return orphanHeld
 	default:
 		c.log.Debug(opOrphans, "no shim holds this workspace's lock; its session is started", wsFields)

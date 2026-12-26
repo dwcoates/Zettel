@@ -1,0 +1,33 @@
+# What the other components take of the roster, for daemon/reposcans/movedecls -spec:
+# the registry it draws, the mark it publishes and the rule of where the user lands
+# are the roster's contract. What records a fault as it answers (Tabs, Arranged)
+# stays: a log site's key names its function's package.
+internal/resolve/sidebar	Registry	internal/sidebarapi
+internal/resolve/sidebar	SelectStamp	internal/sidebarapi
+internal/resolve/sidebar	Mark	internal/sidebarapi
+internal/resolve/sidebar	VendorStart	internal/sidebarapi
+internal/resolve/sidebar	VendorStartNone	internal/sidebarapi
+internal/resolve/sidebar	VendorStartRetrying	internal/sidebarapi
+internal/resolve/sidebar	VendorStartStopped	internal/sidebarapi
+internal/resolve/sidebar	ResultReadBy	internal/sidebarapi
+internal/resolve/sidebar	ReadByInteraction	internal/sidebarapi
+internal/resolve/sidebar	ResultReadersAll	internal/sidebarapi
+internal/resolve/sidebar	Tab	internal/sidebarapi
+internal/resolve/sidebar	Landing	internal/sidebarapi
+internal/resolve/sidebar	LandedByAncestor	internal/sidebarapi
+internal/resolve/sidebar	LandedBySubsection	internal/sidebarapi
+internal/resolve/sidebar	LandedByRepository	internal/sidebarapi
+internal/resolve/sidebar	LandedByMain	internal/sidebarapi
+internal/resolve/sidebar	LandedByRecency	internal/sidebarapi
+internal/resolve/sidebar	LandedByNeighbour	internal/sidebarapi
+internal/resolve/sidebar	LandingTarget	internal/sidebarapi
+internal/resolve/sidebar	mostRecentlySelected	internal/sidebarapi
+internal/resolve/sidebar	ancestorsOf	internal/sidebarapi
+internal/resolve/sidebar	landingAt	internal/sidebarapi
+internal/resolve/sidebar	landingWorkspace	internal/sidebarapi
+internal/resolve/sidebar	landingRegistry	internal/sidebarapi
+internal/resolve/sidebar	landingTabs	internal/sidebarapi
+internal/resolve/sidebar	TestLandingTargetTiers	internal/sidebarapi
+internal/resolve/sidebar	TestLandingTargetPassesOverWithheldTabs	internal/sidebarapi
+internal/resolve/sidebar	TestLandingTargetFindsNoneWithNoOtherDrawnTab	internal/sidebarapi
+internal/resolve/sidebar	TestLandingTargetWithinAFoldPassesOverTheFoldsMembers	internal/sidebarapi

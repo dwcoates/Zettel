@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -86,7 +86,7 @@ func (v *verbs) Select(ctx context.Context, ws ids.WorkspaceID, sw Switch) error
 // SW says whether the switch stamps the selection instant (RecordSelection)
 // or leaves it standing (KeepSelectionHistory, a step of Emacs's recency
 // walk), and when the user's switch began, which the roster carries to the
-// sidebar with the select's own id (sidebar.SelectStamp).
+// sidebar with the select's own id (sidebarapi.SelectStamp).
 func (v *verbs) selectCurrent(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, from *ids.WorkspaceID, sw Switch) (bool, error) {
 	v.selection.Lock()
 	defer v.selection.Unlock()
@@ -114,7 +114,7 @@ func (v *verbs) selectLocked(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			return false, nil
 		}
 	}
-	stamp := sidebar.SelectStamp{ID: v.mintSelection(), SwitchStartedAt: sw.StartedAt}
+	stamp := sidebarapi.SelectStamp{ID: v.mintSelection(), SwitchStartedAt: sw.StartedAt}
 	// THE NARROWING IS DECIDED UNDER THE SELECTION LOCK and written in the
 	// select's own transaction, so the roster numbers the keys from the same
 	// decision that made the workspace current.
@@ -174,7 +174,7 @@ func (v *verbs) selectLocked(ctx context.Context, log dlog.Logger, ws ids.Worksp
 // leaves the selection pushed: the read already recorded its failure, and the
 // roster takes the selection alone, so every client's highlight agrees with
 // the switch anyway. It runs under the selection lock.
-func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel viewstate.Selection, stamp sidebar.SelectStamp, fields dlog.Context) {
+func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel viewstate.Selection, stamp sidebarapi.SelectStamp, fields dlog.Context) {
 	if v.deps.Sidebar.SetSelection(sel, stamp) {
 		log.Info(opSelect, "published the selection to the roster from the store's answer", fields)
 		return
@@ -216,7 +216,7 @@ func (v *verbs) FollowStoredRegistry(ctx context.Context, stored int64) (int64, 
 		log.Debug(opFollowRegistry, "the roster already holds the stored registry", dlog.Context{"stored_revision": stored, "installed_revision": held})
 		return held, nil
 	}
-	installed, err := v.installRegistry(ctx, log, opFollowRegistry, func(reg sidebar.Registry) {
+	installed, err := v.installRegistry(ctx, log, opFollowRegistry, func(reg sidebarapi.Registry) {
 		shown, ok := v.deps.Sidebar.Selected()
 		// A REGISTRY THAT STORES NO SELECTION LEAVES THE ROSTER'S STANDING.
 		if reg.Current == nil || (ok && shown == *reg.Current) {
@@ -232,7 +232,7 @@ func (v *verbs) FollowStoredRegistry(ctx context.Context, stored int64) (int64, 
 			log.Info(opFollowRegistry, "the roster took the registry another daemon wrote", dlog.Context{"revision": reg.Revision})
 			return
 		}
-		v.deps.Sidebar.SetRegistrySelected(reg, *reg.Current, sidebar.SelectStamp{})
+		v.deps.Sidebar.SetRegistrySelected(reg, *reg.Current, sidebarapi.SelectStamp{})
 		v.selected()
 		v.deps.Host.ReturnFeedToTail(*reg.Current)
 		previous := ""
@@ -454,7 +454,7 @@ func (v *verbs) backloggedRecorded(ctx context.Context, log dlog.Logger, ws ids.
 
 // landAfterHiding moves the user, when they stand on the workspace just
 // backlogged, to the drawn tab nearest it they selected most recently
-// (sidebar.LandingTarget: its ancestors, then its subsection, then its
+// (sidebarapi.LandingTarget: its ancestors, then its subsection, then its
 // repository, then its repository's main workspace). The select is
 // conditional on the backlogged workspace still being current, under the
 // selection lock, so a switch the user made meanwhile stands. With no other
@@ -474,7 +474,7 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 		log.Error(opSetBacklogged, "the registry does not carry the workspace just backlogged", nil)
 		return fmt.Errorf("land after hiding %q: the registry does not carry it", backlogged)
 	}
-	target, by, found := sidebar.LandingTarget(shown, sidebar.Tabs(shown, log), shown.Workspaces[at], nil)
+	target, by, found := sidebarapi.LandingTarget(shown, v.deps.Sidebar.Tabs(shown, log), shown.Workspaces[at], nil)
 	if !found {
 		log.Info(opSetBacklogged, "the tab bar draws no other workspace beside the backlogged one; the selection stays", nil)
 		return nil
@@ -502,7 +502,7 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 // asShown answers REG with workspace WS not backlogged, for the bar as it stood
 // before WS was backlogged. It copies the workspaces: the slice is the
 // registry's.
-func asShown(reg sidebar.Registry, ws ids.WorkspaceID) sidebar.Registry {
+func asShown(reg sidebarapi.Registry, ws ids.WorkspaceID) sidebarapi.Registry {
 	reg.Workspaces = slices.Clone(reg.Workspaces)
 	for i := range reg.Workspaces {
 		if reg.Workspaces[i].ID == ws {

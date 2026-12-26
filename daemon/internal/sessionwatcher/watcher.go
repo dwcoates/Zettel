@@ -12,7 +12,9 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/transportcut"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -21,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -40,7 +41,7 @@ type agentWatch struct {
 	// nil for the main agent's watch. It is what the live-work set reports.
 	work *conversationv1.DetachedWorkId
 	// stream is the open stream, nil between a teardown and its re-open.
-	stream shimclient.Stream[*shimv1.WatchAgentResponse]
+	stream Stream[*shimv1.WatchAgentResponse]
 	// done marks a watch REAPED at its terminal, so its goroutine reads the
 	// end of its own stream as the reaping rather than a transport failure.
 	done bool
@@ -66,7 +67,7 @@ type agentWatch struct {
 // shellWatch is one open WatchBash stream for one detached shell.
 type shellWatch struct {
 	work   *conversationv1.DetachedWorkId
-	stream shimclient.Stream[*conversationv1.AgentBash]
+	stream Stream[*conversationv1.AgentBash]
 	// done marks a watch REAPED at its terminal, as on agentWatch.
 	done bool
 	// reopens counts how many times this shell's stream ended before the
@@ -132,7 +133,7 @@ type watcher struct {
 	// client is the shim this fleet watches (shim, watch). TakeUp replaces it
 	// when a new shim takes the running session over; every other watcher
 	// keeps the one it started with.
-	client atomic.Pointer[shimclient.Client]
+	client atomic.Pointer[Client]
 	sinks  Sinks
 	log    dlog.Logger
 	// clock stamps the waits a turn's watchers record (await.go).
@@ -416,7 +417,7 @@ type watcher struct {
 	// one writer, and its retirement is for good.
 	heldByLevel map[string]struct{}
 
-	sessionStream shimclient.Stream[*shimv1.WatchSessionResponse]
+	sessionStream Stream[*shimv1.WatchSessionResponse]
 	// sessionOpening is the session watch's open in flight, as on agentWatch.
 	sessionOpening *openTicket
 	// started records that the session facts have been taken up, from
@@ -580,7 +581,7 @@ func (k detachedKind) String() string {
 
 // start builds the fleet, opens every watch the session's opening level calls
 // for, and begins consuming the client's connectivity.
-func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session Session, sinks Sinks, log dlog.Logger) (Watcher, error) {
+func start(ctx context.Context, ws ids.WorkspaceID, client Client, session Session, sinks Sinks, log dlog.Logger) (Watcher, error) {
 	if client == nil {
 		return nil, errors.New("sessionwatcher: nil shim client")
 	}
@@ -593,7 +594,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	if sinks.Clock == nil {
 		return nil, errors.New("sessionwatcher: a clock is required: the waits a turn's watchers record are stamped with it")
 	}
-	if err := session.Opening.validate(); err != nil {
+	if err := session.Opening.Validate(); err != nil {
 		log.Error("daemon.sessionwatcher.start_refused", "a watcher was started without deciding whether it replays or resumes", dlog.Context{
 			"workspace_id": string(ws),
 		})
@@ -609,7 +610,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		log:        log.With(dlog.Context{"workspace_id": string(ws)}),
 		ctx:        runCtx,
 		cancel:     cancel,
-		link:       shimclient.LinkConnected,
+		link:       shimapi.LinkConnected,
 		agents:     map[string]*agentWatch{},
 		shells:     map[string]*shellWatch{},
 		live:       map[string]*liveItem{},
@@ -648,7 +649,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		attaching: session.Started == nil,
 	}
 	w.client.Store(&client)
-	w.linkNow.Store(int32(shimclient.LinkConnected))
+	w.linkNow.Store(int32(shimapi.LinkConnected))
 	w.mu.log = w.log
 	w.unwatch = func() {}
 	if sinks.Stalls != nil {
@@ -662,10 +663,11 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	if main := session.Opening.from.Main; !main.Empty() {
+	from := session.Opening.From()
+	if main := from.Main; !main.Empty() {
 		w.known[mainWatchKey] = main
 	}
-	for id, held := range session.Opening.from.Agents {
+	for id, held := range from.Agents {
 		w.known[id] = held
 	}
 
@@ -719,7 +721,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 // ---- the Watcher answers ----
 
 // Connected reports whether the daemon-to-shim link is serving.
-func (w *watcher) Connected() bool { return w.Link() == shimclient.LinkConnected }
+func (w *watcher) Connected() bool { return w.Link() == shimapi.LinkConnected }
 
 // Link is the current link state.
 //
@@ -1325,7 +1327,7 @@ func (w *watcher) Close() error {
 	// `daemon.health.open_fault`. The transition is applied here the same
 	// way the feed would have; a repeat of a state already held is none.
 	if reaped {
-		w.setLinkLocked(shimclient.LinkDead)
+		w.setLinkLocked(shimapi.LinkDead)
 	}
 	if w.endingLocked() || reaped {
 		departed = w.departLocked(DepartureClosed, w.endingLocked())
@@ -1555,7 +1557,7 @@ func (w *watcher) publishLiveWorkLocked() {
 // publishes it, and re-opens the fleet when a broken link comes back. A client
 // whose session was handed on says nothing about this session any more: its
 // reader ends at its next edge.
-func (w *watcher) runLink(client shimclient.Client) {
+func (w *watcher) runLink(client Client) {
 	for state := range client.Connectivity() {
 		w.mu.Lock()
 		if w.closed || w.letGo || w.shim() != client {
@@ -1574,7 +1576,7 @@ func (w *watcher) runLink(client shimclient.Client) {
 		// failed 6 runs in 40. The client's connection count decides it, as
 		// it does in severedLocked: a reconnect has advanced it past the one
 		// the broken fleet was opened on, before its edge was published.
-		if state == shimclient.LinkConnected && w.degraded {
+		if state == shimapi.LinkConnected && w.degraded {
 			if now := w.shim().Connections(); now <= w.fleetConnections {
 				w.log.Debug("daemon.sessionwatcher.link_not_a_reconnect", "a connected edge named no connection newer than the broken fleet's; the fleet stays down until the link is re-established", dlog.Context{
 					"held": int(w.link), "fleet_connections": w.fleetConnections, "client_connections": now,
@@ -1586,11 +1588,11 @@ func (w *watcher) runLink(client shimclient.Client) {
 		previous := w.link
 		degraded := w.degraded
 		w.setLinkLocked(state)
-		if state == shimclient.LinkConnected && previous != shimclient.LinkConnected && degraded {
+		if state == shimapi.LinkConnected && previous != shimapi.LinkConnected && degraded {
 			w.reopenLocked("the link came back")
 		}
 		var departed *Departure
-		if w.link == shimclient.LinkDead {
+		if w.link == shimapi.LinkDead {
 			departed = w.departLocked(DepartureLinkDead, w.endingLocked())
 			if departed != nil && !departed.Ordered {
 				w.endCutTurnLocked()
@@ -1617,7 +1619,7 @@ func (w *watcher) setLinkLocked(state LinkState) {
 	// break after death is a CONSEQUENCE of it, never a fresh severing, so it
 	// must not walk the link back to redialing: this client redials no more,
 	// and a revival is a new client with a new watcher.
-	if w.link == shimclient.LinkDead {
+	if w.link == shimapi.LinkDead {
 		w.log.Debug("daemon.sessionwatcher.link", "the link is dead; a later transition is a consequence of the death", dlog.Context{
 			"proposed": int(state),
 		})
@@ -1634,7 +1636,7 @@ func (w *watcher) setLinkLocked(state LinkState) {
 	// in a headless run's cold start, where the roster's arm went `submitting`
 	// -> `init` -> `submitting` within 1ms of the first StartTurn -- and a
 	// lost link is never spelled `dialing`: that is `redialing` or `dead`.
-	if state == shimclient.LinkDialing {
+	if state == shimapi.LinkDialing {
 		w.log.Debug("daemon.sessionwatcher.link_replay", "a first-dial transition is the bring-up's own replay; the watcher was born on the connected link", dlog.Context{
 			"held": int(w.link),
 		})
@@ -1669,21 +1671,21 @@ func (w *watcher) setLinkLocked(state LinkState) {
 // by the caller, so the views draw the loss exactly as before; only the fault
 // and its warning are withheld, and only for a teardown the daemon ordered.
 func (w *watcher) raiseLinkFaultLocked(state LinkState) {
-	if w.endingLocked() && (state == shimclient.LinkRedialing || state == shimclient.LinkDead) {
+	if w.endingLocked() && (state == shimapi.LinkRedialing || state == shimapi.LinkDead) {
 		w.log.Debug("daemon.sessionwatcher.link_fault",
 			"the link went down inside a teardown this daemon ordered; no fault is raised",
 			dlog.Context{"link": int(state), "stand_down_asked": w.shim().StandingDown()})
 		return
 	}
 	switch state {
-	case shimclient.LinkRedialing:
+	case shimapi.LinkRedialing:
 		w.log.Warn("daemon.sessionwatcher.link_fault", "the shim link was severed", nil)
 		w.severingRaised = true
 		w.sinks.Lifecycle.OnLinkFault(w.ws, LinkFault{
 			Kind:   LinkFaultSevered,
 			Detail: "a standing stream ended while the shim was still running",
 		})
-	case shimclient.LinkDead:
+	case shimapi.LinkDead:
 		fault := LinkFault{Kind: LinkFaultDead, Detail: "the shim process is gone"}
 		if info, ok := w.shim().Reaped(); ok {
 			code := int32(info.Code)
@@ -1709,7 +1711,7 @@ func (w *watcher) publishLinkLocked() {
 	w.sinks.Footer.OnLink(w.ws, link)
 	w.mu.later(func() { w.sinks.Topbar.OnLink(w.ws, link) })
 	w.mu.later(func() { w.sinks.Sidebar.OnLink(w.ws, link) })
-	w.sinks.Lifecycle.OnLinkChanged(w.ws, w.link == shimclient.LinkConnected)
+	w.sinks.Lifecycle.OnLinkChanged(w.ws, w.link == shimapi.LinkConnected)
 }
 
 // severedLocked records a transport failure on a stream that should still have
@@ -1785,7 +1787,7 @@ func (w *watcher) severedLocked(operation, detail string, err error, extra ...dl
 		return
 	}
 	w.degraded = true
-	w.setLinkLocked(shimclient.LinkRedialing)
+	w.setLinkLocked(shimapi.LinkRedialing)
 	w.armPacedReopenLocked()
 }
 
@@ -1852,7 +1854,7 @@ func (w *watcher) armPacedReopenLocked() {
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if w.closed || w.gen != gen || !w.degraded || (w.link != shimclient.LinkRedialing && !w.storeDown) || w.endingOrderedLocked() {
+		if w.closed || w.gen != gen || !w.degraded || (w.link != shimapi.LinkRedialing && !w.storeDown) || w.endingOrderedLocked() {
 			return
 		}
 		if _, reaped := w.shim().Reaped(); reaped {
@@ -1863,7 +1865,7 @@ func (w *watcher) armPacedReopenLocked() {
 			"attempt": w.paced, "pace": reopenPace.String(), "shim_pid": w.shim().PID()})
 		// AS A RECONNECT DOES (runLink): the link is drawn connected and the
 		// fleet re-opened; an open that fails severs it again.
-		w.setLinkLocked(shimclient.LinkConnected)
+		w.setLinkLocked(shimapi.LinkConnected)
 		w.reopenLocked("a paced re-open of a fleet severed under a live shim")
 	})
 }
@@ -2006,7 +2008,7 @@ func (w *watcher) inFlightLocked(t *openTicket) bool {
 // ticketedStream is an installed stream whose Close also ends the context its
 // open ran under, so a stream's open context never outlives the stream.
 type ticketedStream[T any] struct {
-	shimclient.Stream[T]
+	Stream[T]
 	cancel context.CancelFunc
 }
 
@@ -2038,7 +2040,7 @@ func (w *watcher) discardOpenLocked(stream, key string, t *openTicket, err error
 
 // discardStream closes a stale open's stream and ends its context. It runs OFF
 // mu: a real stream's Close drains its response body until the server ends it.
-func discardStream[T any](t *openTicket, stream shimclient.Stream[T]) {
+func discardStream[T any](t *openTicket, stream Stream[T]) {
 	t.cancel()
 	if stream != nil {
 		stream.Close()
@@ -2325,7 +2327,7 @@ func (w *watcher) openShell(t *openTicket, s *shellWatch) {
 // answers from a shim that is serving, and neither says anything about the
 // link.
 func refusedOpen(err error) bool {
-	var refusal *shimclient.StreamOpenError
+	var refusal *shimapi.StreamOpenError
 	if !errors.As(err, &refusal) {
 		return false
 	}
@@ -2420,7 +2422,7 @@ func (w *watcher) openRefusedLocked(operation, handle string, standing refusalSt
 	w.sinks.Lifecycle.OnWatchOpenRefused(w.ws, WatchOpenRefusal{
 		Operation: operation,
 		Handle:    handle,
-		Detail:    shimclient.Detail(err),
+		Detail:    transportcut.Detail(err),
 	})
 }
 
@@ -2467,7 +2469,7 @@ func watchKey(id *conversationv1.AgentId) string {
 // runSession consumes the session's standing stream. openedAt is the ledger's
 // admission count when this watch's open was decided: the most its
 // re-announcement can speak for.
-func (w *watcher) runSession(gen, openedAt uint64, stream shimclient.Stream[*shimv1.WatchSessionResponse]) {
+func (w *watcher) runSession(gen, openedAt uint64, stream Stream[*shimv1.WatchSessionResponse]) {
 	for {
 		frame, err := stream.Recv()
 		if err != nil {
@@ -2934,7 +2936,7 @@ func (w *watcher) adoptLiveWorkLocked(started *conversationv1.SessionStarted) {
 }
 
 // runAgent consumes one agent's stream.
-func (w *watcher) runAgent(gen uint64, a *agentWatch, stream shimclient.Stream[*shimv1.WatchAgentResponse]) {
+func (w *watcher) runAgent(gen uint64, a *agentWatch, stream Stream[*shimv1.WatchAgentResponse]) {
 	for {
 		resp, err := stream.Recv()
 		if err != nil {
@@ -2953,7 +2955,7 @@ func (w *watcher) runAgent(gen uint64, a *agentWatch, stream shimclient.Stream[*
 }
 
 // runShell consumes one detached shell's stream.
-func (w *watcher) runShell(gen uint64, s *shellWatch, stream shimclient.Stream[*conversationv1.AgentBash]) {
+func (w *watcher) runShell(gen uint64, s *shellWatch, stream Stream[*conversationv1.AgentBash]) {
 	for {
 		bash, err := stream.Recv()
 		if err != nil {
@@ -3220,7 +3222,7 @@ func (w *watcher) endedOrdinarilyLocked(gen uint64, kind, key string, reaped fun
 // marks it. The link is NOT walked to redialing: a dead shim's link goes to
 // dead on the client's own feed, and a redialing written after that walks it
 // backwards and raises a `link_severed` fault the death does not warrant.
-func (w *watcher) endedByDeathLocked(operation, detail string, err error, info shimclient.ExitInfo, extra ...dlog.Context) {
+func (w *watcher) endedByDeathLocked(operation, detail string, err error, info shimapi.ExitInfo, extra ...dlog.Context) {
 	ctx := dlog.Context{
 		"detail":           detail,
 		"cause":            "the shim died",
@@ -3242,7 +3244,7 @@ func (w *watcher) endedByDeathLocked(operation, detail string, err error, info s
 
 // endedByStoreOutageLocked records a watch open, or a standing stream's end,
 // that the shim answered with the store being unreachable
-// (shimclient.ErrStoreUnreachable), and answers whether it was one.
+// (shimapi.ErrStoreUnreachable), and answers whether it was one.
 //
 // A STORE OUTAGE IS NOT A SEVERED LINK. The shim answered over a link that is
 // whole, and it reports the outage once, as its own store_unreachable session
@@ -3252,7 +3254,7 @@ func (w *watcher) endedByDeathLocked(operation, detail string, err error, info s
 // (armPacedReopenLocked): the paced re-open is the probe that meets the store
 // back, and the link stays drawn connected.
 func (w *watcher) endedByStoreOutageLocked(operation, detail string, err error, extra ...dlog.Context) bool {
-	if !errors.Is(err, shimclient.ErrStoreUnreachable) {
+	if !errors.Is(err, shimapi.ErrStoreUnreachable) {
 		return false
 	}
 	ctx := dlog.Context{"detail": detail, "shim_pid": w.shim().PID(), "error": err.Error()}
@@ -3276,10 +3278,10 @@ func (w *watcher) endedByStoreOutageLocked(operation, detail string, err error, 
 }
 
 // openEndedByDeathLocked records a watch open the shim's death cut, which the
-// client has already attributed (shimclient.ErrShimDied), and answers whether
+// client has already attributed (shimapi.ErrShimDied), and answers whether
 // it was one.
 func (w *watcher) openEndedByDeathLocked(operation, detail string, err error) bool {
-	if !errors.Is(err, shimclient.ErrShimDied) {
+	if !errors.Is(err, shimapi.ErrShimDied) {
 		return false
 	}
 	info, _ := w.shim().Reaped()
@@ -3296,7 +3298,7 @@ func (w *watcher) openEndedByDeathLocked(operation, detail string, err error) bo
 //
 // A STREAM THE STORE'S FAILURE CUT IS RECORDED AT INFO. The shim ends a
 // shell's watch with its own unavailable answer when its read of the store
-// gave up (shimclient.ErrStoreUnreachable), and the shim records that failure
+// gave up (shimapi.ErrStoreUnreachable), and the shim records that failure
 // as its own fault, so a WARN here would report the same outage twice. Every
 // other early end stays a WARN. Both count toward shellReopenLimit alike: the
 // count is what makes a re-open loop impossible, whatever ended the stream.
@@ -3355,7 +3357,7 @@ func (w *watcher) shellStreamEnded(gen uint64, s *shellWatch, err error) {
 	if err != nil {
 		ctx["error"] = err.Error()
 	}
-	if errors.Is(err, shimclient.ErrStoreUnreachable) {
+	if errors.Is(err, shimapi.ErrStoreUnreachable) {
 		w.log.Info("daemon.sessionwatcher.watch_bash",
 			"a detached shell's stream ended because the shim's read of the store failed; the shim records that failure itself; re-opening it", ctx)
 	} else {

@@ -6,20 +6,18 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that
@@ -79,7 +77,7 @@ func (v *verbs) AnswerPermission(ctx context.Context, ws ids.WorkspaceID, answer
 			// has no route to that agent) is a different answer from
 			// `no_open_ask` (the card is stale), and the user acts differently
 			// on each. Neither is hidden.
-			return v.shimRefusedAnswer(log, "AnswerPermission", ws, sessionwatcher.AskKindPermission, ask.GetValue(), refusal)
+			return v.shimRefusedAnswer(log, "AnswerPermission", ws, sessionapi.AskKindPermission, ask.GetValue(), refusal)
 		}
 		log.Error(opAnswerPerm, "the permission answer was not accepted", dlog.Context{
 			"ask": ask.GetValue(), "cause": err.Error(),
@@ -135,7 +133,7 @@ func (v *verbs) AnswerQuestion(ctx context.Context, ws ids.WorkspaceID, answer *
 	}
 	if err := shim.Answer(ctx, served.Agent, answer); err != nil {
 		if refusal, ok := AsShimRefusal(err); ok {
-			return v.shimRefusedAnswer(log, "AnswerQuestion", ws, sessionwatcher.AskKindQuestion, ask.GetValue(), refusal)
+			return v.shimRefusedAnswer(log, "AnswerQuestion", ws, sessionapi.AskKindQuestion, ask.GetValue(), refusal)
 		}
 		log.Error(opAnswerQuestion, "the question answer was not accepted", dlog.Context{
 			"ask": ask.GetValue(), "cause": err.Error(),
@@ -158,7 +156,7 @@ func (v *verbs) AnswerQuestion(ctx context.Context, ws ids.WorkspaceID, answer *
 // settle's own path (sessionwatcher.Watcher.AbandonRefusedAsk) and the caller
 // is told the ask's session ended (ArmAskSessionEnded), never that it was
 // already answered. Any other shim arm reaches the caller as the shim said it.
-func (v *verbs) shimRefusedAnswer(log dlog.Logger, rpc string, ws ids.WorkspaceID, kind sessionwatcher.AskKind, ask string, refusal *ShimRefusal) error {
+func (v *verbs) shimRefusedAnswer(log dlog.Logger, rpc string, ws ids.WorkspaceID, kind sessionapi.AskKind, ask string, refusal *ShimRefusal) error {
 	if refusal.Arm == ArmShimNoOpenAsk && v.deps.Cards.AbandonRefusedAsk(ws, kind, ask) {
 		return refuse(log, rpc, ArmAskSessionEnded,
 			fmt.Sprintf("the session that posed %s %q no longer holds it, so the card was settled abandoned and nothing was sent (%s)", kind, ask, refusal.Detail), false)
@@ -304,7 +302,7 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 	}
 	v.deps.Feed.RetireRow(ws, rootFeed(), coldGateRowID(ws, served.VendorSessionID))
 
-	v.spendingColdGate(ws, choice, footer.CompactionRequestLine(choice, served.Detail))
+	v.spendingColdGate(ws, choice, viewapi.CompactionRequestLine(choice, served.Detail))
 	log.Info(opColdGate, "answering the cold gate: {choice}", dlog.Context{"choice": choice})
 
 	// THE RE-OPEN IS A SESSION BRING-UP, not a bare shim call, so it goes
@@ -320,7 +318,7 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 		// words the phase itself, the summarizer's spend included, exactly as
 		// it words the same phase arriving on the session stream.
 		OnPhase: func(progress *conversationv1.SessionCompactionProgress) {
-			v.deps.Footer.SetColdGateAnswer(ws, &footer.ColdGateAnswer{Choice: choice, Progress: progress})
+			v.deps.Footer.SetColdGateAnswer(ws, &viewapi.ColdGateAnswer{Choice: choice, Progress: progress})
 		},
 	}, func(runCtx context.Context, err error) {
 		outcome := v.coldGateSettled(runCtx, log, ws, served.VendorSessionID, choice, err)
@@ -383,7 +381,7 @@ func (v *verbs) reraiseRefusedColdGate(log dlog.Logger, ws ids.WorkspaceID, vend
 // that outran its bound fails with context.DeadlineExceeded too, and on
 // 2026-10-20 that deadline was read as the daemon standing down: no fault, no
 // gate, and a workspace left neither parked nor up, with nothing to retry it.
-// The one error read as it is shimclient.ErrStandingDown, the supervisor's own
+// The one error read as it is shimapi.ErrStandingDown, the supervisor's own
 // word that this daemon exits: no gate stands again on it, since every answer
 // it then drew would be refused the same way.
 func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, vendorSessionID, choice string, err error) ColdGateAnswerSettled {
@@ -393,22 +391,22 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		// line gone first, the footer would draw the still-standing gate for
 		// one push: a gate the user already answered, shown again.
 		v.deps.Cards.EndColdGate(ws, vendorSessionID)
-		v.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: false})
+		v.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: false})
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
 		// AND THE STRIP STOPS SAYING IT TOO. The re-open starts a session, so
 		// the topbar's own session facts arrive on its heels and the full view
 		// returns; retiring the gate here is what lets them.
-		v.deps.Topbar.SetColdGate(ws, topbar.ColdGate{Standing: false})
+		v.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{Standing: false})
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerResumed)
 		log.Info(opColdGate, "answered the cold gate", dlog.Context{"choice": choice})
 		return ColdGateAnswerSettled{Outcome: GateAnswerResumed}
-	case ctx.Err() != nil || errors.Is(err, shimclient.ErrStandingDown):
+	case ctx.Err() != nil || errors.Is(err, shimapi.ErrStandingDown):
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerAbandoned)
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
 		log.Info(opColdGate, "the answered cold gate's re-open was abandoned as the daemon stood down",
 			dlog.Context{"choice": choice, "cause": err.Error()})
 		return ColdGateAnswerSettled{Outcome: GateAnswerAbandoned, Err: err}
-	case errors.Is(err, ErrShimTaken) || bringup.IsStandDown(err):
+	case errors.Is(err, ErrShimTaken) || sessionapi.IsStandDown(err):
 		// A RE-OPEN WHOSE SHIM WAS TAKEN FROM IT (a handover's transfer, or a
 		// kill), or whose start was refused as a stand-down before it had one
 		// (the workspace moved or was disabled),
@@ -455,7 +453,7 @@ type ColdGateAnswerSettled struct {
 
 // spendingColdGate publishes one line of the act a gate's answer is spending.
 func (v *verbs) spendingColdGate(ws ids.WorkspaceID, choice, line string) {
-	v.deps.Footer.SetColdGateAnswer(ws, &footer.ColdGateAnswer{Choice: choice, Request: line})
+	v.deps.Footer.SetColdGateAnswer(ws, &viewapi.ColdGateAnswer{Choice: choice, Request: line})
 }
 
 // coldRemediation translates the answered gate into the shim's remediation,
@@ -510,12 +508,12 @@ func compactRemediation(log dlog.Logger, served ServedColdGate, compact *zettelv
 // discards them and every other answer sends them. The caller has validated
 // the choice (coldRemediation), so an answer naming none is an invariant
 // violation the queue refuses loudly.
-func coldGateFate(answer *zettelv1.AnswerColdGateRequest) promptqueue.GateFate {
+func coldGateFate(answer *zettelv1.AnswerColdGateRequest) promptapi.GateFate {
 	switch answer.GetChoice().(type) {
 	case *zettelv1.AnswerColdGateRequest_Clear:
-		return promptqueue.GateDiscard
+		return promptapi.GateDiscard
 	case *zettelv1.AnswerColdGateRequest_Pay, *zettelv1.AnswerColdGateRequest_Compact:
-		return promptqueue.GateSend
+		return promptapi.GateSend
 	default:
 		return 0
 	}
@@ -542,11 +540,11 @@ func servedScope(scopes []conversationv1.SessionCompactScope, want conversationv
 func coldChoiceName(answer *zettelv1.AnswerColdGateRequest) string {
 	switch answer.GetChoice().(type) {
 	case *zettelv1.AnswerColdGateRequest_Pay:
-		return footer.ChoicePay
+		return viewapi.ChoicePay
 	case *zettelv1.AnswerColdGateRequest_Clear:
-		return footer.ChoiceClear
+		return viewapi.ChoiceClear
 	case *zettelv1.AnswerColdGateRequest_Compact:
-		return footer.ChoiceCompact
+		return viewapi.ChoiceCompact
 	default:
 		return "none"
 	}

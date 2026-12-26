@@ -13,6 +13,7 @@ import (
 
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -37,8 +38,6 @@ import (
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -319,18 +318,18 @@ func (f *fakeFreeness) SetFree(ws ids.WorkspaceID, free bool) {
 	f.free[ws] = free
 }
 
-// fakeShim is a shimclient.Client the test drives. Everything the relaunch
+// fakeShim is a ShimClient the test drives. Everything the relaunch
 // engine touches is here; the embedded interface makes the rest panic loudly if
 // anything reaches for it.
 type fakeShim struct {
-	shimclient.Client
+	ShimClient
 
 	pid int
 
 	mu       sync.Mutex
 	detached bool
 	killReq  []*shimv1.KillSessionRequest
-	killed   []shimclient.KillAttribution
+	killed   []shimapi.KillAttribution
 	// killAnswer is what KillSession answers; the zero value is success.
 	killAnswer *shimv1.KillSessionResponse
 	killErr    error
@@ -338,16 +337,16 @@ type fakeShim struct {
 	// process refuses to go down.
 	forceErr error
 	// exited carries the one ExitInfo the test reaps it with.
-	exited chan shimclient.ExitInfo
+	exited chan shimapi.ExitInfo
 	// forced announces every force-kill, so a test synchronizes on one having
 	// happened rather than spinning on a counter.
-	forced chan shimclient.KillAttribution
+	forced chan shimapi.KillAttribution
 	// order records the engine's steps against this shim, so a test asserts the
 	// SEQUENCE and not merely that each happened.
 	order *steps
 	// died is the exit Reaped answers once the test has killed the process
 	// out from under the engine; nil while it runs.
-	died *shimclient.ExitInfo
+	died *shimapi.ExitInfo
 	// onKillSession, when set, runs as KillSession is asked, so a test acts
 	// at the point of no return.
 	onKillSession func()
@@ -413,8 +412,8 @@ func (s *fakeShim) HangUp() {
 func newFakeShim(pid int, order *steps) *fakeShim {
 	return &fakeShim{
 		pid:    pid,
-		exited: make(chan shimclient.ExitInfo, 1),
-		forced: make(chan shimclient.KillAttribution, 4),
+		exited: make(chan shimapi.ExitInfo, 1),
+		forced: make(chan shimapi.KillAttribution, 4),
 		order:  order,
 	}
 }
@@ -464,7 +463,7 @@ func (s *fakeShim) KillRequests() []*shimv1.KillSessionRequest {
 	return append([]*shimv1.KillSessionRequest(nil), s.killReq...)
 }
 
-func (s *fakeShim) Kill(_ context.Context, attr shimclient.KillAttribution) error {
+func (s *fakeShim) Kill(_ context.Context, attr shimapi.KillAttribution) error {
 	s.mu.Lock()
 	s.killed = append(s.killed, attr)
 	err := s.forceErr
@@ -482,23 +481,23 @@ func (s *fakeShim) SetForceError(err error) {
 	s.mu.Unlock()
 }
 
-func (s *fakeShim) ForceKills() []shimclient.KillAttribution {
+func (s *fakeShim) ForceKills() []shimapi.KillAttribution {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]shimclient.KillAttribution(nil), s.killed...)
+	return append([]shimapi.KillAttribution(nil), s.killed...)
 }
 
-func (s *fakeShim) Exited() <-chan shimclient.ExitInfo { return s.exited }
+func (s *fakeShim) Exited() <-chan shimapi.ExitInfo { return s.exited }
 
 // Died answers the fake's reaped exit: this suite stages no exiting process.
-func (s *fakeShim) Died() (shimclient.ExitInfo, bool) { return s.Reaped() }
+func (s *fakeShim) Died() (shimapi.ExitInfo, bool) { return s.Reaped() }
 
 // Reaped answers the exit Die recorded.
-func (s *fakeShim) Reaped() (shimclient.ExitInfo, bool) {
+func (s *fakeShim) Reaped() (shimapi.ExitInfo, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.died == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *s.died, true
 }
@@ -507,13 +506,13 @@ func (s *fakeShim) Reaped() (shimclient.ExitInfo, bool) {
 // bind its socket does.
 func (s *fakeShim) Die() {
 	s.mu.Lock()
-	s.died = &shimclient.ExitInfo{PID: s.pid, Code: 1}
+	s.died = &shimapi.ExitInfo{PID: s.pid, Code: 1}
 	s.mu.Unlock()
 }
 
 // Reap makes the process observably gone, which is what the engine's gate
 // waits for.
-func (s *fakeShim) Reap() { s.exited <- shimclient.ExitInfo{PID: s.pid, Code: 0} }
+func (s *fakeShim) Reap() { s.exited <- shimapi.ExitInfo{PID: s.pid, Code: 0} }
 
 // steps records the engine's ordered steps.
 type steps struct {
@@ -685,7 +684,7 @@ func (f *fakeFleet) Lost(_ ids.WorkspaceID, reason string) {
 
 // TakeUp makes c the workspace's client, as the fleet does, unless it is
 // scripted to fail.
-func (f *fakeFleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error {
+func (f *fakeFleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c ShimClient, detached *shimv1.DetachedSession) error {
 	f.order.record("take_up")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -769,7 +768,7 @@ func (f *fakeFleet) ColdGateStanding(ws ids.WorkspaceID) (*conversationv1.Sessio
 }
 
 // AdoptParked records the parked adoption and holds the dialed shim live.
-func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error) {
+func (f *fakeFleet) AdoptParked(_ context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (ShimClient, error) {
 	f.order.record("adopt_parked")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -865,7 +864,7 @@ func (f *fakeFleet) RecordEndedUnlessHeld(ctx context.Context, _ dlog.Logger, ws
 	return f.db.SetSessionTerminal(ctx, ws, sessionstate.SessionTerminal{Kind: kind, Detail: detail, At: at})
 }
 
-func (f *fakeFleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
+func (f *fakeFleet) Client(ws ids.WorkspaceID) (ShimClient, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	c, ok := f.live[ws]
@@ -875,7 +874,7 @@ func (f *fakeFleet) Client(ws ids.WorkspaceID) (shimclient.Client, bool) {
 	return c, true
 }
 
-func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	f.order.record("prelaunch")
 	if f.onPrelaunch != nil {
 		f.onPrelaunch(ws)
@@ -893,7 +892,7 @@ func (f *fakeFleet) Prelaunch(_ context.Context, ws ids.WorkspaceID) (shimclient
 	return c, nil
 }
 
-func (f *fakeFleet) Install(_ context.Context, ws ids.WorkspaceID, c shimclient.Client) error {
+func (f *fakeFleet) Install(_ context.Context, ws ids.WorkspaceID, c ShimClient) error {
 	f.order.record("install")
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -929,7 +928,7 @@ func (f *fakeFleet) TryHoldStarts(ws ids.WorkspaceID) (func(), bool) {
 	return f.HoldStarts(ws), true
 }
 
-func (f *fakeFleet) Adopt(_ context.Context, ws ids.WorkspaceID) (shimclient.Client, error) {
+func (f *fakeFleet) Adopt(_ context.Context, ws ids.WorkspaceID) (ShimClient, error) {
 	f.order.record("adopt")
 	if f.onAdopt != nil {
 		f.onAdopt(ws)
@@ -999,10 +998,10 @@ func (f *fakeFleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 		return nil
 	}
 	_, _ = shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true})
-	return shim.Kill(ctx, shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
+	return shim.Kill(ctx, shimapi.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
 }
 
-func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) (Resumed, error) {
+func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ ShimClient) (Resumed, error) {
 	f.order.record("resume")
 	if f.onResume != nil {
 		f.onResume()
@@ -1376,7 +1375,7 @@ type harness struct {
 	claimFree    chan struct{}
 	claimErr     error
 	exits        chan struct{}
-	lockStates   map[string]sessionlock.State
+	lockStates   map[string]shimapi.State
 	lockErr      map[string]error
 	shimBuild    string
 	shimBuildErr error
@@ -1476,14 +1475,14 @@ func (h *harness) Settled() []ids.WorkspaceID {
 
 // setLock arranges the lock of the workspace in DIR to read STATE to the
 // controller's probe. Every test arranges a lock through it (or lockOf).
-func (h *harness) setLock(dir string, state sessionlock.State) {
+func (h *harness) setLock(dir string, state shimapi.State) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.lockStates[dir] = state
 }
 
 // lockOf arranges WS's lock to read STATE to the controller's probe.
-func lockOf(t *testing.T, h *harness, ws ids.WorkspaceID, state sessionlock.State) {
+func lockOf(t *testing.T, h *harness, ws ids.WorkspaceID, state shimapi.State) {
 	t.Helper()
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
@@ -1566,7 +1565,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		exits:          make(chan struct{}, 4),
 		servingSettled: make(chan struct{}, 16),
 		claimFree:      make(chan struct{}),
-		lockStates:     make(map[string]sessionlock.State),
+		lockStates:     make(map[string]shimapi.State),
 		lockErr:        make(map[string]error),
 		shimBuild:      "installed-build",
 		progress:       &fakeProgress{},
@@ -1668,7 +1667,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 		Bounces:  h.registry,
 		Freeness: h.freeness,
 		Shims:    h.fleet,
-		LockProbe: func(dir string) (sessionlock.State, error) {
+		LockProbe: func(dir string) (shimapi.State, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			return h.lockStates[dir], h.lockErr[dir]
@@ -1931,7 +1930,7 @@ func (h *harness) serveLive(t *testing.T, ws workspacestate.Workspace) {
 	// The registry NORMALIZES the dir (macOS resolves /var to /private/var), and
 	// the lock probe is called with the registry's spelling: keying the fake
 	// probe by anything else would silently answer "could not tell".
-	h.setLock(ws.Dir, sessionlock.StateHeld)
+	h.setLock(ws.Dir, shimapi.StateHeld)
 }
 
 // records returns every captured record whose operation matches.
@@ -2344,10 +2343,10 @@ func TestALockArrangedIsWhatTheProbeReads(t *testing.T) {
 		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID, dir string)
 	}{
 		{name: "by directory", arrange: func(_ *testing.T, h *harness, _ ids.WorkspaceID, dir string) {
-			h.setLock(dir, sessionlock.StateFree)
+			h.setLock(dir, shimapi.StateFree)
 		}},
 		{name: "by workspace", arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID, _ string) {
-			lockOf(t, h, ws, sessionlock.StateFree)
+			lockOf(t, h, ws, shimapi.StateFree)
 		}},
 	}
 	for _, tc := range cases {
@@ -2360,7 +2359,7 @@ func TestALockArrangedIsWhatTheProbeReads(t *testing.T) {
 			tc.arrange(t, h, ws, dir)
 
 			// Assert
-			if state, err := h.c.deps.LockProbe(dir); err != nil || state != sessionlock.StateFree {
+			if state, err := h.c.deps.LockProbe(dir); err != nil || state != shimapi.StateFree {
 				t.Fatalf("probe = %v, %v; want the arranged free lock", state, err)
 			}
 		})

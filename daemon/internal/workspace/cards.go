@@ -1,14 +1,13 @@
 package workspace
 
 import (
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE SERVED-CARD RECORD.
@@ -24,15 +23,15 @@ import (
 // cards. It holds NO state of its own: a second copy of what was served is a
 // second opinion about it.
 type cards struct {
-	feed   feed.Resolver
-	topbar topbar.Resolver
+	feed   Feed
+	topbar Topbar
 	fleet  *Fleet
 }
 
 // NewCards assembles the served-card record from its three producers: the feed
 // resolver drew the permission and question cards, the fleet raised the cold
 // gate, and the topbar served the permission-mode picker.
-func NewCards(feedResolver feed.Resolver, topbarResolver topbar.Resolver, fleet *Fleet) Cards {
+func NewCards(feedResolver Feed, topbarResolver Topbar, fleet *Fleet) Cards {
 	return &cards{feed: feedResolver, topbar: topbarResolver, fleet: fleet}
 }
 
@@ -56,7 +55,7 @@ func (c *cards) Question(ws ids.WorkspaceID, id *conversationv1.AgentQuestionId)
 
 // EditQuestionDraft edits a standing batch's draft where the feed resolver
 // holds it: the card is drawn from that record, so it is edited nowhere else.
-func (c *cards) EditQuestionDraft(ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error) {
+func (c *cards) EditQuestionDraft(ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error) {
 	return c.feed.EditQuestionDraft(ws, ask, edit)
 }
 
@@ -66,13 +65,13 @@ func (c *cards) ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string) {
 }
 
 // StandingAsk answers the oldest ask standing on the addressed feed.
-func (c *cards) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool) {
+func (c *cards) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool) {
 	return c.feed.StandingAsk(ws, target)
 }
 
 // AbandonRefusedAsk settles a refused answer's card where its views are fed,
 // in the workspace's session watcher (Fleet.AbandonRefusedAsk).
-func (c *cards) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
+func (c *cards) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
 	return c.fleet.AbandonRefusedAsk(ws, kind, id)
 }
 

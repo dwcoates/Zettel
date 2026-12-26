@@ -6,14 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -51,7 +50,7 @@ func TestTheFleetReportsEveryBringUpStep(t *testing.T) {
 				Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 		}, want: []string{"waking", "serving", "resuming", "up"}},
 		{name: "an adopted survivor", arrange: func(f *fleetFixture) {
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 			f.socketState = shimsocket.StateLive
 		}, want: []string{"starting_session", "serving", "up"}},
 		{name: "a resume parked at its cold gate", arrange: func(f *fleetFixture) {
@@ -143,13 +142,13 @@ func TestASpawnRefusedByAStandingDownSupervisorIsNotAFailure(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.supervisor.spawnErr = shimclient.ErrStandingDown
+	f.supervisor.spawnErr = shimapi.ErrStandingDown
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, shimclient.ErrStandingDown) {
+	if !errors.Is(err, shimapi.ErrStandingDown) {
 		t.Fatalf("Start = %v, want the standing-down refusal", err)
 	}
 	if got := openKinds(f); got[health.KindShimStartFailed] != 0 {

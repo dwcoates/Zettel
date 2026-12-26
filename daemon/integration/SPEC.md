@@ -470,7 +470,7 @@ a spec edit and never a rationalization in the suite.
 - `InterruptError.shim_refused` HAS A PRODUCER (remediated). A KillTurn
   failure that names no landed arm — a transport failure, or a typed failure
   whose kind oneof is unset — relays as `shim_refused` carrying the shim's own
-  words (`shimclient.Detail` strips the transport's code prefix). A refusal the
+  words (`transportcut.Detail` strips the transport's code prefix). A refusal the
   shim DID name still propagates by name.
 
 - `Fleet.Shim` READS LIVENESS FROM THE CLIENT (remediated). A reaped client is

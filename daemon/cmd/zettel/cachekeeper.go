@@ -5,19 +5,19 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/deployapi"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 )
 
 // standDownsFunc adapts a function to the cache keeper's withheld
 // stand-downs, so the keeper can reach a drain controller built after it.
-type standDownsFunc func(ws ids.WorkspaceID, trigger drain.WithheldTrigger)
+type standDownsFunc func(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger)
 
 // StandDownWithheld implements cachelapse.StandDowns.
-func (f standDownsFunc) StandDownWithheld(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
+func (f standDownsFunc) StandDownWithheld(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger) {
 	f(ws, trigger)
 }
 

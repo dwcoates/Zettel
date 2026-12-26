@@ -2,6 +2,7 @@ package merge
 
 import (
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergelogs"
 )
 
 type (
@@ -168,4 +169,48 @@ var (
 	abandonSummaries      = mergeapi.AbandonSummaries
 	offQueueCauses        = mergeapi.OffQueueCauses
 	runningSummaries      = mergeapi.RunningSummaries
+)
+
+type (
+	Ending             = mergeapi.Ending
+	EndingKind         = mergeapi.EndingKind
+	GithubDeployment   = mergeapi.GithubDeployment
+	HookScriptRunner   = mergelogs.HookScriptRunner
+	KeptRun            = mergelogs.KeptRun
+	LandingDeploy      = mergeapi.LandingDeploy
+	ProductionStanding = mergeapi.ProductionStanding
+	QueueChange        = mergeapi.QueueChange
+	QueueChangeKind    = mergeapi.QueueChangeKind
+)
+
+const (
+	EndingAbandoned      = mergeapi.EndingAbandoned
+	EndingFailed         = mergeapi.EndingFailed
+	EndingLanded         = mergeapi.EndingLanded
+	LandingDeployOwed    = mergeapi.LandingDeployOwed
+	LandingHoldUnread    = mergeapi.LandingHoldUnread
+	LandingNotDeployed   = mergeapi.LandingNotDeployed
+	LandingRolloutsHeld  = mergeapi.LandingRolloutsHeld
+	QueueChangeDequeued  = mergeapi.QueueChangeDequeued
+	QueueChangeEnqueued  = mergeapi.QueueChangeEnqueued
+	QueueChangeFailed    = mergeapi.QueueChangeFailed
+	QueueChangeLanded    = mergeapi.QueueChangeLanded
+	QueueChangePaused    = mergeapi.QueueChangePaused
+	QueueChangeReordered = mergeapi.QueueChangeReordered
+	QueueChangeRequeued  = mergeapi.QueueChangeRequeued
+	QueueChangeResumed   = mergeapi.QueueChangeResumed
+	QueueChangeStarted   = mergeapi.QueueChangeStarted
+	QueueChangeStepped   = mergeapi.QueueChangeStepped
+	keptScriptGrace      = mergelogs.KeptScriptGrace
+)
+
+var (
+	IsLog            = mergelogs.IsLog
+	LifecycleLogPath = mergelogs.LifecycleLogPath
+	LogsDir          = mergelogs.LogsDir
+	RunKeptScript    = mergelogs.RunKeptScript
+	createLog        = mergelogs.CreateLog
+	openLogAt        = mergelogs.OpenLogAt
+	writeLog         = mergelogs.WriteLog
+	writeLogAt       = mergelogs.WriteLogAt
 )

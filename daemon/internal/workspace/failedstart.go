@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sessionapi"
 )
 
 // ErrAdoptOwnSpawn is the refusal of an adoption whose target is a shim THIS
@@ -49,6 +49,6 @@ func (f *Fleet) refuseAdoptingOurOwnSpawn(log dlog.Logger, ws ids.WorkspaceID, s
 // ErrShimTaken is a start whose shim was taken from it while it ran: a
 // handover's transfer detached it for the successor to adopt, or a kill
 // stopped it. The start serves nothing and claims nothing. It is
-// bringup.ErrNotServed, so every bring-up counts it as stood down rather than
+// sessionapi.ErrNotServed, so every bring-up counts it as stood down rather than
 // failed.
-var ErrShimTaken = fmt.Errorf("workspace: the shim this start held was taken from it (handed to a successor, or stopped): %w", bringup.ErrNotServed)
+var ErrShimTaken = fmt.Errorf("workspace: the shim this start held was taken from it (handed to a successor, or stopped): %w", sessionapi.ErrNotServed)

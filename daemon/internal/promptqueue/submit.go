@@ -6,21 +6,21 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -347,7 +347,7 @@ func (q *queue) holdForLease(ctx context.Context, lease sessionstate.Lease, log 
 			log.Error(opHold, "a drain lease stands with no schedule in force", nil)
 			return 0, "", fmt.Errorf("a drain lease stands on %q with no schedule in force", lease.Workspace)
 		}
-		return promptstate.HoldShutdown, drain.ScheduleID(*schedule), nil
+		return promptstate.HoldShutdown, deploystate.ScheduleID(*schedule), nil
 	case sessionstate.HolderRestart:
 		log.Debug("daemon.promptqueue.disposition_decision", "selected a prompt disposition branch: case wsm.HolderRestart", dlog.Context{"function": "queue", "branch": "case wsm.HolderRestart"})
 		return promptstate.HoldBuildRefresh, "", nil
@@ -504,7 +504,7 @@ func (q *queue) refuseAtColdGate(ctx context.Context, ws ids.WorkspaceID, op, wh
 // the turn it minted, and the revival releases the hold when the session is
 // up, delivering it down the ordinary path.
 func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logger) (Disposition, error) {
-	return q.holdAndRevive(ctx, sub, revivalLoad, footer.ActPrompt, log)
+	return q.holdAndRevive(ctx, sub, revivalLoad, viewapi.ActPrompt, log)
 }
 
 // holdAndRevive is the ONE way an entry whose workspace has no shim waits for
@@ -513,7 +513,7 @@ func (q *queue) holdForRevival(ctx context.Context, sub underway, log dlog.Logge
 // (holdForRevival) and every session act (holdActForRevival) come through
 // here, so the two cannot drift. A settings revival takes no turn: a pick is
 // no turn, and the roster must not read `submitting` for it.
-func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act footer.SessionAct, log dlog.Logger) (Disposition, error) {
+func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCause, act viewapi.SessionAct, log dlog.Logger) (Disposition, error) {
 	disposition, err := q.hold(ctx, sub, "", &leaseHold{kind: promptstate.HoldReconnect, forSession: sub.Act == nil}, log)
 	if err != nil {
 		return Disposition{}, err
@@ -530,7 +530,7 @@ func (q *queue) holdAndRevive(ctx context.Context, sub underway, cause revivalCa
 	// outranks this while the route is coming up, so the walk is now
 	// `none` -> `init` -> `submitting` -> `thinking`.
 	if cause != revivalSettings {
-		q.setTurn(sub.WS, &footer.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: act})
+		q.setTurn(sub.WS, &viewapi.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: act})
 	}
 	q.reviveInBackground(context.WithoutCancel(ctx), sub.WS, cause, log)
 	return disposition, nil
@@ -754,7 +754,7 @@ const (
 	// revivalStoodDown is a bring-up this daemon's own stand-down cut.
 	revivalStoodDown
 	// revivalClosed is a bring-up refused because the workspace is closed
-	// (bringup.ErrWorkspaceClosed).
+	// (sessionapi.ErrWorkspaceClosed).
 	revivalClosed
 )
 
@@ -762,9 +762,9 @@ const (
 // daemon stood the session down while it ran.
 func revivalEndOf(err error, stoodDown bool) revivalEnd {
 	switch {
-	case errors.Is(err, bringup.ErrWorkspaceClosed):
+	case errors.Is(err, sessionapi.ErrWorkspaceClosed):
 		return revivalClosed
-	case stoodDown, errors.Is(err, bringup.ErrWorkspaceDisabled):
+	case stoodDown, errors.Is(err, sessionapi.ErrWorkspaceDisabled):
 		return revivalStoodDown
 	}
 	return revivalFailed
@@ -1145,7 +1145,7 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 	}
 	if err := q.deps.Revive(shimlife.WithStart(ctx, life), ws); err != nil {
 		// A REVIVAL A STAND-DOWN THIS DAEMON ORDERED CUT SHORT IS NOT A FAILED
-		// REVIVAL (bringup.IsStandDown): the workspace's session was stopped
+		// REVIVAL (sessionapi.IsStandDown): the workspace's session was stopped
 		// or handed to a successor while the revival ran, which the stop's own
 		// record says. It still fails the submission, which waits for the
 		// session's next bring-up.
@@ -1158,13 +1158,13 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 		// workspace delivers it at its next event, or the one that adopts it
 		// does. The daemon's own prompts are routed there instead
 		// (internal/promptroute), so only one that raced the move meets this.
-		if errors.Is(err, bringup.ErrServedElsewhere) {
+		if errors.Is(err, sessionapi.ErrServedElsewhere) {
 			log.Info(opSubmit, "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it",
 				dlog.Context{"cause": err.Error()})
-		} else if bringup.IsStandDown(err) {
+		} else if sessionapi.IsStandDown(err) {
 			log.Info(opSubmit, "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up",
 				dlog.Context{"cause": err.Error()})
-		} else if errors.Is(err, bringup.ErrWorkspaceClosed) {
+		} else if errors.Is(err, sessionapi.ErrWorkspaceClosed) {
 			// NOR IS ONE WHOSE WORKSPACE IS CLOSED: a kill marks it closed
 			// before it stops the session, and a closed workspace is never
 			// revived; its prompts stay held until the open verb brings it

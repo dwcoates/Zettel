@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/vocab"
 	"zettel/logging/clock/clocktest"
@@ -12,7 +12,7 @@ import (
 
 func TestAnUnobservedLinkIsNoSession(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(false, shimclient.LinkConnected, true, sessionstate.ParkNone, false)
+	got := connectivityKey(false, shimapi.LinkConnected, true, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkNoSession {
@@ -22,7 +22,7 @@ func TestAnUnobservedLinkIsNoSession(t *testing.T) {
 
 func TestADialingLinkIsConnecting(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(true, shimclient.LinkDialing, true, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkDialing, true, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkConnecting {
@@ -32,7 +32,7 @@ func TestADialingLinkIsConnecting(t *testing.T) {
 
 func TestAServingLinkIsConnected(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(true, shimclient.LinkConnected, true, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkConnected, true, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkConnected {
@@ -42,7 +42,7 @@ func TestAServingLinkIsConnected(t *testing.T) {
 
 func TestARedialingLinkIsSevered(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(true, shimclient.LinkRedialing, true, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkRedialing, true, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkSevered {
@@ -52,7 +52,7 @@ func TestARedialingLinkIsSevered(t *testing.T) {
 
 func TestADeadLinkIsDead(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(true, shimclient.LinkDead, true, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkDead, true, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkDead {
@@ -62,7 +62,7 @@ func TestADeadLinkIsDead(t *testing.T) {
 
 func TestAServingLinkWithAPeerHopDownIsSevered(t *testing.T) {
 	// Arrange, Act: the shim hop serves but a client hop does not.
-	got := connectivityKey(true, shimclient.LinkConnected, false, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkConnected, false, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkSevered {
@@ -73,7 +73,7 @@ func TestAServingLinkWithAPeerHopDownIsSevered(t *testing.T) {
 func TestADialingLinkWithAPeerHopDownIsStillConnecting(t *testing.T) {
 	// Arrange, Act: the shim hop already says not-connected, and the peer hop
 	// must not overwrite the more specific bring-up state.
-	got := connectivityKey(true, shimclient.LinkDialing, false, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkDialing, false, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkConnecting {
@@ -83,7 +83,7 @@ func TestADialingLinkWithAPeerHopDownIsStillConnecting(t *testing.T) {
 
 func TestADeadLinkWithAPeerHopDownIsStillDead(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(true, shimclient.LinkDead, false, sessionstate.ParkNone, false)
+	got := connectivityKey(true, shimapi.LinkDead, false, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkDead {
@@ -93,7 +93,7 @@ func TestADeadLinkWithAPeerHopDownIsStillDead(t *testing.T) {
 
 func TestAnUnobservedLinkWithAPeerHopDownIsStillNoSession(t *testing.T) {
 	// Arrange, Act
-	got := connectivityKey(false, shimclient.LinkConnected, false, sessionstate.ParkNone, false)
+	got := connectivityKey(false, shimapi.LinkConnected, false, sessionstate.ParkNone, false)
 
 	// Assert
 	if got != linkNoSession {
@@ -107,7 +107,7 @@ func TestTheToneComesFromTheVocabulary(t *testing.T) {
 	h.ready(t)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	got := h.view(t).GetConnectivity()
@@ -125,7 +125,7 @@ func TestACompromisedRouteTakesTheVocabularysBlue(t *testing.T) {
 	h.ready(t)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Assert
 	if got := h.view(t).GetConnectivity().GetTone(); got != "blue" {
@@ -214,7 +214,7 @@ func TestAnUnpaintedStateIsRecordedAndNothingIsPublished(t *testing.T) {
 	}
 
 	// Act
-	r.OnLink(testWS, shimclient.LinkConnected)
+	r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	if _, ok := r.Topic(testWS).Latest(); ok {
@@ -230,7 +230,7 @@ func TestAServingLinkWithNoWebStreamDrawsTheCompromisedTone(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Act
 	h.r.SetParticipants(testWS, true, false)
@@ -250,7 +250,7 @@ func TestTheLastPeerHopComingUpDrawsTheServingTone(t *testing.T) {
 	h := newHarness(t)
 	h.ready(t)
 	h.r.SetParticipants(testWS, true, false)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Act
 	h.r.SetParticipants(testWS, true, true)
@@ -267,7 +267,7 @@ func TestTheLastPeerHopComingUpDrawsTheServingTone(t *testing.T) {
 
 func TestAParkedDeadLinkIsTheLiveRouteItStandsInFor(t *testing.T) {
 	// Arrange, Act: the daemon's deliberate stand-down, whatever stood it down.
-	got := connectivityKey(true, shimclient.LinkDead, true, sessionstate.Parked(time.Time{}), false)
+	got := connectivityKey(true, shimapi.LinkDead, true, sessionstate.Parked(time.Time{}), false)
 
 	// Assert: `dead` hollows the indicator with "the session's process is
 	// gone", which reports a fault for a route the daemon put down itself.
@@ -280,12 +280,12 @@ func TestARevivalLiftsTheParkFromTheIndicator(t *testing.T) {
 	// Arrange: parked, then the reviving prompt's own shim attaches.
 	h := newHarness(t)
 	h.ready(t)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 	h.r.SetParked(testWS, true)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Act: the revived shim dies for real.
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if got := h.view(t).GetConnectivity().GetGlyph(); got != connectivityGlyph(linkDead) {
@@ -308,7 +308,7 @@ func TestConnectivityKeyOfADeadLinkUnderAPark(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := connectivityKey(true, shimclient.LinkDead, tt.peers, tt.park, false)
+			got := connectivityKey(true, shimapi.LinkDead, tt.peers, tt.park, false)
 
 			// Assert
 			if got != tt.want {
@@ -320,7 +320,7 @@ func TestConnectivityKeyOfADeadLinkUnderAPark(t *testing.T) {
 
 func TestADeadLinkUnderAStandingColdGateIsNoSession(t *testing.T) {
 	// Arrange, Act: the gate runs no shim until it is answered.
-	got := connectivityKey(true, shimclient.LinkDead, true, sessionstate.ParkNone, true)
+	got := connectivityKey(true, shimapi.LinkDead, true, sessionstate.ParkNone, true)
 
 	// Assert
 	if got != linkNoSession {
@@ -330,7 +330,7 @@ func TestADeadLinkUnderAStandingColdGateIsNoSession(t *testing.T) {
 
 func TestAServingLinkUnderAStandingColdGateIsConnected(t *testing.T) {
 	// Arrange, Act: a gate whose shim is still up draws its live route.
-	got := connectivityKey(true, shimclient.LinkConnected, true, sessionstate.ParkNone, true)
+	got := connectivityKey(true, shimapi.LinkConnected, true, sessionstate.ParkNone, true)
 
 	// Assert
 	if got != linkConnected {

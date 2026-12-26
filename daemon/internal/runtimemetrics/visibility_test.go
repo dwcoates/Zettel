@@ -3,7 +3,7 @@ package runtimemetrics
 import (
 	"testing"
 
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/visibilitystate"
 )
 
@@ -68,8 +68,8 @@ func TestAResultReadIsCountedByWhatReadIt(t *testing.T) {
 	s, _ := openSurface(t)
 
 	// Act
-	s.CountResultRead(sidebar.ReadByInteraction)
-	s.CountResultRead(sidebar.ReadByInteraction)
+	s.CountResultRead(sidebarapi.ReadByInteraction)
+	s.CountResultRead(sidebarapi.ReadByInteraction)
 	body := scrape(t, s)
 
 	// Assert
@@ -110,5 +110,5 @@ func TestTheOffSurfaceRecordsNoVisibility(t *testing.T) {
 	// Act and Assert: none of these panics on the off surface.
 	s.SetVisibilityCounts(map[visibilitystate.VisibilityReason]int{visibilitystate.ReasonSelected: 1})
 	s.CountVisibilityChange(visibilitystate.NotVisible, visibilitystate.Selected, visibilitystate.ReasonSelected)
-	s.CountResultRead(sidebar.ReadByInteraction)
+	s.CountResultRead(sidebarapi.ReadByInteraction)
 }

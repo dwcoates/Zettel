@@ -16,11 +16,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -42,14 +38,14 @@ const QuiesceHolder = sessionstate.HolderRestart
 // Intake holds and releases one workspace's prompt intake across a handover.
 type Intake struct {
 	db    IntakeStore
-	queue promptqueue.Queue
+	queue Queue
 	log   dlog.Logger
 }
 
 // NewIntake builds the intake half. Both collaborators are required: a hold
 // with no queue to re-evaluate is a row nobody acts on, and a queue with no
 // durable lease is a hold that does not survive the bounce it exists for.
-func NewIntake(db IntakeStore, queue promptqueue.Queue, log dlog.Logger) (*Intake, error) {
+func NewIntake(db IntakeStore, queue Queue, log dlog.Logger) (*Intake, error) {
 	switch {
 	case db == nil:
 		return nil, fmt.Errorf("handover: the intake needs a state client")
@@ -192,15 +188,15 @@ func (i *Intake) release(ctx context.Context, ws ids.WorkspaceID, hold ids.Lease
 // The feed's held section is not among them: it rides the root feed, which a
 // re-attached page opens afresh, and its open serves the section whole.
 type Views struct {
-	topbar  topbar.Resolver
-	footer  footer.Resolver
-	sidebar sidebar.Resolver
+	topbar  TopbarView
+	footer  FooterView
+	sidebar RosterView
 	log     dlog.Logger
 }
 
 // NewViews builds the view half from the three resolvers that hold a
 // per-workspace or editor-global publication.
-func NewViews(t topbar.Resolver, f footer.Resolver, s sidebar.Resolver, log dlog.Logger) (*Views, error) {
+func NewViews(t TopbarView, f FooterView, s RosterView, log dlog.Logger) (*Views, error) {
 	switch {
 	case t == nil || f == nil || s == nil:
 		return nil, fmt.Errorf("handover: the view republisher needs all three view resolvers")

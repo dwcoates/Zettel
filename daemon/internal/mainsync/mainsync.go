@@ -56,8 +56,11 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -68,12 +71,8 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -126,7 +125,7 @@ type Deps struct {
 	TurnMayRun func(ws ids.WorkspaceID, dir string) (bool, error)
 	// Open reopens a closed workspace, so the repair prompt reaches an agent.
 	Open   func(ctx context.Context, ws ids.WorkspaceID) error
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
@@ -190,7 +189,7 @@ func (s *Syncer) Observe(repo ids.RepoID, measure repodivergence.Measure) {
 
 // Run syncs every observed repository, in the order observed, until ctx
 // ends.
-func (s *Syncer) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Syncer) Run(ctx context.Context, prompts promptapi.Submitter) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -222,7 +221,7 @@ func (s *Syncer) take() []observed {
 // Sync acts on one repository's measure: fast-forwards a branch that is
 // behind and not ahead, and tells the main workspace a fast-forward that
 // cannot be made.
-func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repoID ids.RepoID, m repodivergence.Counted) {
+func (s *Syncer) Sync(ctx context.Context, prompts promptapi.Submitter, repoID ids.RepoID, m repodivergence.Counted) {
 	fields := dlog.Context{"repo_id": string(repoID), "branch": m.Branch, "upstream": m.Upstream, "fetched": m.Fetched, "ahead": m.Ahead, "behind": m.Behind}
 	if !s.gate.Admits() {
 		return
@@ -354,7 +353,7 @@ func servedElsewhere(err error) (daemon string, putOff bool) {
 	if errors.As(err, &own) {
 		return own.daemon, true
 	}
-	_, refused := workspace.StandingRefusal(err)
+	_, refused := workspaceapi.StandingRefusal(err)
 	return movingAway, refused || errors.Is(err, bounce.ErrMovedAway) || errors.Is(err, promptroute.ErrServedElsewhere)
 }
 
@@ -507,7 +506,7 @@ func kindOf(f *zettelv1.MainSyncFailure) string {
 
 // tell asks MAIN to repair its checkout, once per upstream commit and cause,
 // reopening it first when it is closed.
-func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main workspacestate.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
+func (s *Syncer) tell(ctx context.Context, prompts promptapi.Submitter, main workspacestate.Workspace, f *zettelv1.MainSyncFailure, fields dlog.Context) {
 	kind := kindOf(f)
 	fields["cause"] = kind
 	repo := ids.RepoID(f.GetRepository().GetId())
@@ -541,7 +540,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 		s.deps.Log.Error(opSync, "could not mint the repair prompt's idempotency key; the main workspace is told on a later sweep", dlog.WithCause(fields, err))
 		return
 	case briefprompt.StepSubmit:
-		if errors.Is(err, promptqueue.ErrColdGate) {
+		if errors.Is(err, promptapi.ErrColdGate) {
 			// The cold gate is the user's to answer and the daemon never
 			// passes it, so a refusal at it is no fault: nothing is recorded
 			// as told, and the first sweep after the user answers tells it.
@@ -554,7 +553,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
 			return
 		}
-		s.deps.Log.Log(prompthandler.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
+		s.deps.Log.Log(promptapi.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
 		return
 	}
 	s.forgetPutOff(repo)
@@ -569,7 +568,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 // coldGateDetail is the gate's own sentence a cold-gate refusal carries, or
 // the refusal's text when it carries none.
 func coldGateDetail(err error) string {
-	var refusal *promptqueue.ColdGateRefusal
+	var refusal *promptapi.ColdGateRefusal
 	if errors.As(err, &refusal) && refusal.Detail != "" {
 		return refusal.Detail
 	}

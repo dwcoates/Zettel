@@ -11,10 +11,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/worktreereap"
 )
@@ -208,15 +208,15 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 // carries all of them as evidence (WorkspaceFinishBlocked, landing 7) and
 // the footer draws the same composed sentence, so the check answers the whole
 // picture and the ORDER below only decides which one the sentence leads with.
-func (v *verbs) closeBlocker(ctx context.Context, ws ids.WorkspaceID) (*footer.FinishBlocked, error) {
+func (v *verbs) closeBlocker(ctx context.Context, ws ids.WorkspaceID) (*viewapi.FinishBlocked, error) {
 	return v.blockedClose(ctx, ws, false)
 }
 
 // blockedClose is closeBlocker's judgment. OWNTURN discounts the turn in
 // flight: a workspace closing itself asks from inside that turn, so the turn
 // is never what blocks its close (CloseSelf).
-func (v *verbs) blockedClose(ctx context.Context, ws ids.WorkspaceID, ownTurn bool) (*footer.FinishBlocked, error) {
-	blocked := footer.FinishBlocked{}
+func (v *verbs) blockedClose(ctx context.Context, ws ids.WorkspaceID, ownTurn bool) (*viewapi.FinishBlocked, error) {
+	blocked := viewapi.FinishBlocked{}
 	var liveDetail string
 	if running, live := v.deps.Freeness(ws); live {
 		blocked.TurnInFlight = running.Turn != nil && !ownTurn

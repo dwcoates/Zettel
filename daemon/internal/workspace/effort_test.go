@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 const (
@@ -122,7 +122,7 @@ func TestApplyEffortAnswersARefusalFromAShimStandingDownAsStoodDown(t *testing.T
 			if !errors.As(err, &refusal) || refusal.Arm != "vendor_refused" || refusal.Detail != "Query closed before response received" {
 				t.Fatalf("err = %v, want the vendor_refused refusal kept in the chain", err)
 			}
-			if got := errors.Is(err, shimclient.ErrStandDownOrdered); got != tt.wantStoodDown {
+			if got := errors.Is(err, shimapi.ErrStandDownOrdered); got != tt.wantStoodDown {
 				t.Fatalf("errors.Is(err, ErrStandDownOrdered) = %v, want %v (err %v)", got, tt.wantStoodDown, err)
 			}
 			if got := switchFoundNoShim(err); got != tt.wantStoodDown {
@@ -391,13 +391,13 @@ func TestAStartItsHandoverCutHasAlreadyStatedTheEffort(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{ws.ID: {Effort: effortHigh}}
-	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
+	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached)
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, shimclient.ErrDetached) {
+	if !errors.Is(err, shimapi.ErrDetached) {
 		t.Fatalf("Start = %v, want the handover's cut", err)
 	}
 	if len(f.client.requests) != 1 || f.client.requests[0].GetEffort() != effortHigh {
@@ -533,9 +533,9 @@ func TestAFailedSwitchKeepsThePickUnlessTheSessionRefusedIt(t *testing.T) {
 		kept bool
 	}{
 		{name: "the session refused the level", err: &ShimRefusal{Verb: "SetSessionEffort", Arm: "vendor_refused"}, want: effortLow},
-		{name: "the handover cut the call", err: fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached), want: effortHigh},
+		{name: "the handover cut the call", err: fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached), want: effortHigh},
 		{name: "the caller left", err: context.Canceled, want: effortHigh},
-		{name: "the shim was being stood down", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Arm: "vendor_refused"}), want: effortHigh, kept: true},
+		{name: "the shim was being stood down", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, &ShimRefusal{Arm: "vendor_refused"}), want: effortHigh, kept: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -642,8 +642,8 @@ func TestAnEffortPickWithNoShimKeepsThePickAndStartsTheShim(t *testing.T) {
 		found error
 	}{
 		{name: "a shim with no session", found: &ShimRefusal{Verb: "SetSessionEffort", Arm: ArmShimNoSession}},
-		{name: "a shim stood down", found: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, goneShimCause)},
-		{name: "a shim that could not be dialed", found: fmt.Errorf("%w: %w", shimclient.ErrShimUnreachable, goneShimCause)},
+		{name: "a shim stood down", found: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, goneShimCause)},
+		{name: "a shim that could not be dialed", found: fmt.Errorf("%w: %w", shimapi.ErrShimUnreachable, goneShimCause)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -690,9 +690,9 @@ func TestFleetSetEffortOnAShimGoneOrUnreachableIsNoSessionAtInfo(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "a shim this daemon stood down", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, goneShimCause)},
-		{name: "a shim that died", err: fmt.Errorf("%w: %w", shimclient.ErrShimDied, goneShimCause)},
-		{name: "a shim whose socket could not be dialed", err: fmt.Errorf("%w: %w", shimclient.ErrShimUnreachable, goneShimCause)},
+		{name: "a shim this daemon stood down", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, goneShimCause)},
+		{name: "a shim that died", err: fmt.Errorf("%w: %w", shimapi.ErrShimDied, goneShimCause)},
+		{name: "a shim whose socket could not be dialed", err: fmt.Errorf("%w: %w", shimapi.ErrShimUnreachable, goneShimCause)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -770,12 +770,12 @@ func TestSwitchEffortSettlesEachOutcomeOffTheCallersGoroutine(t *testing.T) {
 		{name: "a shim the rollout stood down leaves the pick standing", level: "info",
 			message: "the effort switch found no session to take it; the pick stands for the session's next start",
 			arrange: func(f *fleetFixture) {
-				f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, goneShimCause)
+				f.client.effortErr = fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, goneShimCause)
 			}},
 		{name: "a switch the handover cut is no failure", level: "info",
 			message: "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept",
 			arrange: func(f *fleetFixture) {
-				f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrDetached, goneShimCause)
+				f.client.effortErr = fmt.Errorf("%w: %w", shimapi.ErrDetached, goneShimCause)
 			}},
 		{name: "a refusal from a shim a bounce is standing down leaves the pick standing", level: "info",
 			message: "the effort switch found no session to take it; the pick stands for the session's next start",
@@ -852,13 +852,13 @@ func TestFleetSetEffortCutByAHandoverKeepsThePickAndAnswersTheMove(t *testing.T)
 		t.Fatalf("Start: %v", err)
 	}
 	f.picked = effortLow
-	f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrDetached, goneShimCause)
+	f.client.effortErr = fmt.Errorf("%w: %w", shimapi.ErrDetached, goneShimCause)
 
 	// Act.
 	err := f.fleet.SetEffort(context.Background(), f.log.logger, ws.ID, effortLow)
 
 	// Assert.
-	if !errors.Is(err, bounce.ErrMovedAway) || !errors.Is(err, shimclient.ErrDetached) {
+	if !errors.Is(err, bounce.ErrMovedAway) || !errors.Is(err, shimapi.ErrDetached) {
 		t.Fatalf("err = %v, want the move answered with its cause kept", err)
 	}
 	if f.picked != effortLow {

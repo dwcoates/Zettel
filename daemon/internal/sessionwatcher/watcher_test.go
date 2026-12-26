@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestWatcherStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
@@ -63,10 +63,10 @@ func TestWatcherStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
 		},
 		{
 			name: "the connected link starts redialing", operation: "daemon.sessionwatcher.state_transition",
-			state: "link", before: int(shimclient.LinkConnected), after: int(shimclient.LinkRedialing),
+			state: "link", before: int(shimapi.LinkConnected), after: int(shimapi.LinkRedialing),
 			act: func(h *harness) {
 				h.w.mu.Lock()
-				h.w.setLinkLocked(shimclient.LinkRedialing)
+				h.w.setLinkLocked(shimapi.LinkRedialing)
 				h.w.mu.Unlock()
 			},
 		},
@@ -860,7 +860,7 @@ func TestAStreamEndingAfterTheLinkCameBackReopensAtOnce(t *testing.T) {
 	// Arrange: the client's redial is consumed with every stream standing.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.Links <- shimclient.LinkRedialing
+	h.client.Links <- shimapi.LinkRedialing
 	h.client.LinkBack()
 	awaitLinkChanged(t, h, true)
 
@@ -934,9 +934,9 @@ func TestABringUpLinkReplayWithEveryStreamStandingDoesNotReopen(t *testing.T) {
 	// Neither publishes a link: the replayed dial is refused as stale and the
 	// `connected` that follows is the state already held, so the replay is
 	// observed through the watcher's own record of refusing it.
-	h.client.Links <- shimclient.LinkDialing
+	h.client.Links <- shimapi.LinkDialing
 	h.awaitRecord(t, "debug", "daemon.sessionwatcher.link_replay")
-	h.client.Links <- shimclient.LinkConnected
+	h.client.Links <- shimapi.LinkConnected
 	h.quiet()
 
 	// Assert.
@@ -958,7 +958,7 @@ func TestABringUpLinkReplayNeverWalksTheLinkBackToDialing(t *testing.T) {
 	h.quiet()
 
 	// Act: the bring-up's own first dial arrives after the fact.
-	h.client.Links <- shimclient.LinkDialing
+	h.client.Links <- shimapi.LinkDialing
 	h.awaitRecord(t, "debug", "daemon.sessionwatcher.link_replay")
 	events := h.quietAll()
 
@@ -1428,7 +1428,7 @@ func TestADeadLinkIsNeverWalkedBackToRedialing(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 	h.rec.until(t, "sidebar.OnLink")
 
 	// Act: a standing stream breaks after the death, as every one of them does.
@@ -1439,7 +1439,7 @@ func TestADeadLinkIsNeverWalkedBackToRedialing(t *testing.T) {
 	// judged.
 	h.awaitRecord(t, "error", "daemon.sessionwatcher.watch_session")
 	h.w.LiveWork()
-	if got := h.w.Link(); got != shimclient.LinkDead {
+	if got := h.w.Link(); got != shimapi.LinkDead {
 		t.Fatalf("the link after a post-death stream break = %v, want LinkDead", got)
 	}
 }
@@ -1472,10 +1472,10 @@ func TestADeadLinkRaisesAShimDiedFaultCarryingTheExitCode(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 3})
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 3})
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert.
 	got := h.awaitLinkFault(t)
@@ -1495,7 +1495,7 @@ func TestADeadLinkWithNoDecodedExitRaisesNoExitCode(t *testing.T) {
 	h.quiet()
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert.
 	got := h.awaitLinkFault(t)
@@ -1517,7 +1517,7 @@ func TestTheLinkComingBackRaisesNoFault(t *testing.T) {
 	h.quiet()
 
 	// Act.
-	h.client.Links <- shimclient.LinkRedialing
+	h.client.Links <- shimapi.LinkRedialing
 	h.client.LinkBack()
 
 	// Assert: the connected edge reaches the views, and no fault rides with it.
@@ -1776,7 +1776,7 @@ func TestShellStreamEndingAfterTheTerminalIsNotReopened(t *testing.T) {
 // shellReopenLimit, so a store-cut stream at the limit still severs.
 func TestAShellStreamEndingMidRunIsRecordedAtTheLevelItsCauseMeans(t *testing.T) {
 	const operation = "daemon.sessionwatcher.watch_bash"
-	storeCut := fmt.Errorf("%w: %w", shimclient.ErrStoreUnreachable,
+	storeCut := fmt.Errorf("%w: %w", shimapi.ErrStoreUnreachable,
 		connect.NewError(connect.CodeUnavailable, errors.New("WatchBash(w-1): the store is unreachable")))
 	tests := []struct {
 		name string
@@ -1954,7 +1954,7 @@ func TestARefusedMainWatchOpenAtBringUpNeverSeversTheLink(t *testing.T) {
 		refusedOpenError("WatchAgent", connect.CodeNotFound, "no such agent"))
 
 	// Assert: the link is intact, and the refusal was logged rather than raised.
-	if got := h.w.Link(); got != shimclient.LinkConnected {
+	if got := h.w.Link(); got != shimapi.LinkConnected {
 		t.Fatalf("the link after a refused main open = %v, want LinkConnected", got)
 	}
 	if !h.hasRecord("info", "daemon.sessionwatcher.watch_agent") {
@@ -2016,7 +2016,7 @@ func TestARefusedMainWatchPastTheBoundRaisesItsOwnFault(t *testing.T) {
 	if got.Operation != "watch_agent" {
 		t.Fatalf("refusal operation = %q, want watch_agent", got.Operation)
 	}
-	if link := h.w.Link(); link != shimclient.LinkConnected {
+	if link := h.w.Link(); link != shimapi.LinkConnected {
 		t.Fatalf("the link after exhausted retries = %v, want LinkConnected", link)
 	}
 }
@@ -2107,7 +2107,7 @@ func TestARefusedOpenOnAnUnannouncedHandleRaisesItsOwnFault(t *testing.T) {
 	if got.Handle != "ghost-1" {
 		t.Fatalf("refusal handle = %q, want ghost-1", got.Handle)
 	}
-	if link := h.w.Link(); link != shimclient.LinkConnected {
+	if link := h.w.Link(); link != shimapi.LinkConnected {
 		t.Fatalf("the link after an unannounced refusal = %v, want LinkConnected", link)
 	}
 }
@@ -2251,7 +2251,7 @@ func TestADeadLinkInsideAnAskedStandDownRaisesNoFault(t *testing.T) {
 	h.client.StandDown()
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert.
 	h.awaitRecord(t, "debug", "daemon.sessionwatcher.link_fault")
@@ -2270,7 +2270,7 @@ func TestADeadLinkWithNoStandDownStillRaisesItsFault(t *testing.T) {
 	h.quiet()
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert.
 	got := h.awaitLinkFault(t)
@@ -2297,7 +2297,7 @@ func TestACloseThatBeatsTheDeadLinkStillRaisesTheDeathsFault(t *testing.T) {
 	// Arrange: the shim is reaped, and the feed has not delivered its death.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 3})
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 3})
 
 	// Act.
 	closeWatcher(t, h)
@@ -2315,8 +2315,8 @@ func TestACloseAfterTheDeadLinkRaisesNoSecondFault(t *testing.T) {
 	// Arrange: the feed has delivered the death.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 3})
-	h.client.Links <- shimclient.LinkDead
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 3})
+	h.client.Links <- shimapi.LinkDead
 	h.awaitLinkFault(t)
 
 	// Act.
@@ -2387,7 +2387,7 @@ func TestASeveringNamesADeadShim(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 9})
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 9})
 
 	// Act.
 	h.main.Close()
@@ -2697,13 +2697,13 @@ func TestADepartureIsToldOnceWithHowTheShimWent(t *testing.T) {
 		{
 			name:    "the link going dead on its own is an unordered departure",
 			arrange: func(*harness) {},
-			act:     func(_ *testing.T, h *harness) { h.client.Links <- shimclient.LinkDead },
+			act:     func(_ *testing.T, h *harness) { h.client.Links <- shimapi.LinkDead },
 			want:    Departure{Ordered: false, Cause: DepartureLinkDead},
 		},
 		{
 			name:    "the link going dead inside an asked stand-down is ordered",
 			arrange: func(h *harness) { h.client.StandDown() },
-			act:     func(_ *testing.T, h *harness) { h.client.Links <- shimclient.LinkDead },
+			act:     func(_ *testing.T, h *harness) { h.client.Links <- shimapi.LinkDead },
 			want:    Departure{Ordered: true, Cause: DepartureLinkDead},
 		},
 		{
@@ -2720,7 +2720,7 @@ func TestADepartureIsToldOnceWithHowTheShimWent(t *testing.T) {
 		},
 		{
 			name:    "a close on an already reaped shim is an unordered departure",
-			arrange: func(h *harness) { h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1}) },
+			arrange: func(h *harness) { h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1}) },
 			act:     closeWatcher,
 			want:    Departure{Ordered: false, Cause: DepartureClosed},
 		},
@@ -2787,15 +2787,15 @@ func TestShimGone(t *testing.T) {
 		{
 			name: "a reaped client is gone before its departure is recorded",
 			arrange: func(_ *testing.T, h *harness) {
-				h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
+				h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
 			},
 			want: true,
 		},
 		{
 			name: "a departed shim is gone",
 			arrange: func(t *testing.T, h *harness) {
-				h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
-				h.client.Links <- shimclient.LinkDead
+				h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
+				h.client.Links <- shimapi.LinkDead
 				h.awaitDeparture(t)
 			},
 			want: true,
@@ -2823,8 +2823,8 @@ func TestADepartureIsToldOnlyOnceAcrossItsEdges(t *testing.T) {
 	// Arrange: the link dies, and the dead session is then retired.
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
-	h.client.Links <- shimclient.LinkDead
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
+	h.client.Links <- shimapi.LinkDead
 	first := h.awaitDeparture(t)
 
 	// Act.
@@ -3161,10 +3161,10 @@ func TestAShimDeathEndsTheTurnItCut(t *testing.T) {
 			if tt.standDown {
 				h.client.StandDown()
 			}
-			h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
+			h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
 
 			// Act.
-			h.client.Links <- shimclient.LinkDead
+			h.client.Links <- shimapi.LinkDead
 			h.awaitDeparture(t)
 
 			// Assert: everything the death told was told before its departure.
@@ -3194,10 +3194,10 @@ func TestACutTurnIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 	h.awaitDeparture(t)
 
 	// Assert.
@@ -3213,10 +3213,10 @@ func TestAShimDeathTellsTheFeedTheTurnItCut(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, Session{Started: sessionStarted("turn-1")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 1})
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 1})
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 	h.awaitDeparture(t)
 
 	// Assert.
@@ -3392,7 +3392,7 @@ func TestAStaleWatchOpenIsNeverInstalled(t *testing.T) {
 				defer h.w.mu.Unlock()
 				s := h.w.shells["w-1"]
 				installed, ok := s.stream.(*ticketedStream[*conversationv1.AgentBash])
-				if !ok || installed.Stream != shimclient.Stream[*conversationv1.AgentBash](fresh) {
+				if !ok || installed.Stream != Stream[*conversationv1.AgentBash](fresh) {
 					t.Fatalf("installed shell stream = %v, want the re-open's own", s.stream)
 				}
 			},
@@ -3566,7 +3566,7 @@ func TestAWedgedWatcherMutexIsReportedInTheWorkspaceLog(t *testing.T) {
 // hear its own session stream end.
 func linkBackBeforeTheSevering(t *testing.T, h *harness) {
 	t.Helper()
-	h.client.Links <- shimclient.LinkRedialing
+	h.client.Links <- shimapi.LinkRedialing
 	h.rec.until(t, "sidebar.OnLink")
 	h.client.LinkBack()
 	h.rec.until(t, "sidebar.OnLink")
@@ -3599,9 +3599,9 @@ func TestAReplayedBringUpConnectedIsNotAReconnect(t *testing.T) {
 	// Arrange
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.Links <- shimclient.LinkDialing
+	h.client.Links <- shimapi.LinkDialing
 	h.awaitRecord(t, "debug", "daemon.sessionwatcher.link_replay")
-	h.client.Links <- shimclient.LinkConnected
+	h.client.Links <- shimapi.LinkConnected
 	h.quiet()
 
 	// Act
@@ -3636,13 +3636,13 @@ func TestAReplayedConnectedHeardAfterTheSeveringIsNotAReconnect(t *testing.T) {
 			awaitLinkChanged(t, h, false)
 
 			// Act: the bring-up's replayed edges arrive.
-			h.client.Links <- shimclient.LinkDialing
-			h.client.Links <- shimclient.LinkConnected
+			h.client.Links <- shimapi.LinkDialing
+			h.client.Links <- shimapi.LinkConnected
 			h.awaitRecord(t, "debug", "daemon.sessionwatcher.link_not_a_reconnect")
 
 			// Assert.
 			h.client.NoSessionOpen(t)
-			if got := h.w.Link(); got != shimclient.LinkRedialing {
+			if got := h.w.Link(); got != shimapi.LinkRedialing {
 				t.Fatalf("link = %v, want redialing: the fleet's streams are still down", got)
 			}
 		})
@@ -4529,7 +4529,7 @@ const (
 
 // stage arranges the fake client's death verdict per staging.
 func (s deathStaging) stage(c *watchtest.Client) {
-	exit := shimclient.ExitInfo{PID: 4242, Code: 9}
+	exit := shimapi.ExitInfo{PID: 4242, Code: 9}
 	switch s {
 	case diedBefore:
 		c.SetReaped(exit)
@@ -4619,14 +4619,14 @@ func TestAShellStreamTheShimsDeathEndedIsNotReopened(t *testing.T) {
 }
 
 // TestAWatchOpenTheShimsDeathCutIsAttributedToIt pins the open half: an open
-// the client already attributed to the death (shimclient.ErrShimDied) is the
+// the client already attributed to the death (shimapi.ErrShimDied) is the
 // death's effect, INFO, never a severing.
 func TestAWatchOpenTheShimsDeathCutIsAttributedToIt(t *testing.T) {
 	// Arrange.
-	cut := fmt.Errorf("%w: %w", shimclient.ErrShimDied,
+	cut := fmt.Errorf("%w: %w", shimapi.ErrShimDied,
 		connect.NewError(connect.CodeUnavailable, errors.New("unexpected EOF")))
 	h := startHarness(t, Session{Started: sessionStarted("")}, func(c *watchtest.Client) {
-		c.SetReaped(shimclient.ExitInfo{PID: 4242, Code: 9})
+		c.SetReaped(shimapi.ExitInfo{PID: 4242, Code: 9})
 		c.SetAgentErr(cut)
 	})
 
@@ -4649,7 +4649,7 @@ func TestADeadLinksFaultIsRecordedAsTheDeathsEffect(t *testing.T) {
 	h.quiet()
 
 	// Act.
-	h.client.Links <- shimclient.LinkDead
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert.
 	h.awaitRecord(t, "info", "daemon.sessionwatcher.link_fault")
@@ -4867,7 +4867,7 @@ func TestAReapedShimArmsNoPacedReopen(t *testing.T) {
 	// Arrange
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
-	h.client.SetReaped(shimclient.ExitInfo{Code: 1})
+	h.client.SetReaped(shimapi.ExitInfo{Code: 1})
 
 	// Act
 	h.session.Fail(errors.New("the shim exited"))
@@ -4935,11 +4935,11 @@ func TestAnAgentWatchOpeningRestoresNoLinkThatWasNotSevered(t *testing.T) {
 }
 
 // storeOutageOpenError is the open the shim answers while its store is
-// unreachable, as shimclient classifies it (shimclient.ErrStoreUnreachable).
+// unreachable, as shimclient classifies it (shimapi.ErrStoreUnreachable).
 func storeOutageOpenError(procedure string) error {
-	return &shimclient.StreamOpenError{
+	return &shimapi.StreamOpenError{
 		Procedure: procedure,
-		Err: fmt.Errorf("%w: %w", shimclient.ErrStoreUnreachable,
+		Err: fmt.Errorf("%w: %w", shimapi.ErrStoreUnreachable,
 			connect.NewError(connect.CodeUnavailable, errors.New("the store is unreachable"))),
 	}
 }
@@ -5048,7 +5048,7 @@ func TestAStoreOutageKeepsTheLinkConnected(t *testing.T) {
 // storeOutageMidRun is what a standing watch's receive returns once the shim
 // ends it on the store's outage, as shimclient classifies it (receiveFailure).
 func storeOutageMidRun() error {
-	return fmt.Errorf("%w: %w", shimclient.ErrStoreUnreachable,
+	return fmt.Errorf("%w: %w", shimapi.ErrStoreUnreachable,
 		connect.NewError(connect.CodeUnavailable, errors.New("WatchAgent(main): the store is unreachable")))
 }
 

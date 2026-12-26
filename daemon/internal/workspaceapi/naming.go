@@ -131,3 +131,11 @@ func (b *NameBreach) Fields(supplied string) map[string]any {
 func BareName(name string) string {
 	return filepath.Base(name)
 }
+
+// IsInvalidName reports whether ERR, from a create, refuses the name it was
+// given for breaking the naming rule. No later try of the same name changes
+// that, while a name something else holds (IsNameRefusal) may come free.
+func IsInvalidName(err error) bool {
+	refused, ok := AsRefusal(err)
+	return ok && refused.Arm == ArmInvalidName
+}

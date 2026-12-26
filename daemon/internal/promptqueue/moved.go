@@ -70,3 +70,28 @@ var (
 	WithRedrive          = promptapi.WithRedrive
 	WithoutRedrive       = promptapi.WithoutRedrive
 )
+
+type (
+	GateFate    = promptapi.GateFate
+	GatePass    = promptapi.GatePass
+	GatePassEnd = promptapi.GatePassEnd
+	SentBy      = promptapi.SentBy
+)
+
+const (
+	ActSetPermissionMode = promptapi.ActSetPermissionMode
+	GateDiscard          = promptapi.GateDiscard
+	GatePassFailed       = promptapi.GatePassFailed
+	GatePassNone         = promptapi.GatePassNone
+	GatePassNotBegun     = promptapi.GatePassNotBegun
+	GatePassUp           = promptapi.GatePassUp
+	GateSend             = promptapi.GateSend
+)
+
+var (
+	ErrPromptNotRecorded = promptapi.ErrPromptNotRecorded
+	ErrSessionNotWatched = promptapi.ErrSessionNotWatched
+	ErrShimDied          = promptapi.ErrShimDied
+	ErrShimStoodDown     = promptapi.ErrShimStoodDown
+	ErrWouldEndWork      = promptapi.ErrWouldEndWork
+)

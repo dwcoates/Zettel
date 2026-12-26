@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
@@ -36,7 +36,7 @@ func TestEveryBringUpClaimsServingForThisDaemon(t *testing.T) {
 		{
 			name: "a bring-up that attaches to a surviving shim",
 			arrange: func(f *fleetFixture) {
-				f.probeState = sessionlock.StateHeld
+				f.probeState = shimapi.StateHeld
 				f.socketState = shimsocket.StateLive
 			},
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {
@@ -159,7 +159,7 @@ func TestAStartWhoseWorkspaceFinishedBeforeItsClaimEndsClosed(t *testing.T) {
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, bringup.ErrWorkspaceClosed) || !errors.Is(err, workspacestate.ErrFinished) {
+	if !errors.Is(err, sessionapi.ErrWorkspaceClosed) || !errors.Is(err, workspacestate.ErrFinished) {
 		t.Fatalf("Start() = %v, want bringup.ErrWorkspaceClosed over wsm.ErrFinished", err)
 	}
 	if _, ok := f.fleet.Client(ws.ID); !ok {

@@ -476,7 +476,7 @@ func TestASubagentsCommissionIsHoverStampedWithTheInstantItsSpawnWasSent(t *test
 }
 
 func TestAPromptDrawnOutsideAnyEntryHasTheInstantItWasDrawnUntilItsEntryDrawsIt(t *testing.T) {
-	// Arrange: the prompt queue's mirror of an accepted prompt, drawn before
+	// Arrange: the row of an accepted prompt, drawn before
 	// the conversation has the prompt's entry.
 	h := newHarness(t)
 	row := PromptRow(conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, SaidText("hello"), nil)

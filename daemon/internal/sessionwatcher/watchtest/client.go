@@ -1,5 +1,5 @@
 // Package watchtest is an in-memory shim client for tests of the daemon's
-// session watcher (shimclient.Client), with the streams it serves and the
+// session watcher (sessionwatcher.Client), with the streams it serves and the
 // gates that hold an open.
 //
 // IT IS A PACKAGE, NOT A _test FILE, because two kinds of test drive the real
@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/proflabel"
-	"zettel/daemon/internal/shimclient"
 )
 
 // waitDeadline bounds every wait the fake makes on its test's behalf.
@@ -73,7 +73,7 @@ func NewStream[T any]() *Stream[T] {
 	}
 }
 
-// Recv implements shimclient.Stream.
+// Recv implements sessionwatcher.Stream.
 func (s *Stream[T]) Recv() (T, error) {
 	var zero T
 	// THE READER RETURNS HERE ONLY ONCE IT HAS ROUTED THE LAST FRAME and
@@ -96,7 +96,7 @@ func (s *Stream[T]) Recv() (T, error) {
 	}
 }
 
-// Close implements shimclient.Stream.
+// Close implements sessionwatcher.Stream.
 func (s *Stream[T]) Close() {
 	s.Once.Do(func() {
 		if s.BlockClose != nil {
@@ -174,7 +174,14 @@ type BashOpen struct {
 	Stream *Stream[*conversationv1.AgentBash]
 }
 
-// Client is a shimclient.Client whose watches are channel-backed streams
+// frames is a stream as the watcher is handed one: sessionwatcher.Stream,
+// written out because this package may not import the one it serves.
+type frames[T any] = interface {
+	Recv() (T, error)
+	Close()
+}
+
+// Client is a sessionwatcher.Client whose watches are channel-backed streams
 // the test drives. Only the three watch verbs and Connectivity are exercised;
 // every other verb belongs to callers this package is not.
 type Client struct {
@@ -185,11 +192,11 @@ type Client struct {
 	SessionLabeled bool
 	AgentOpens     chan AgentOpen
 	BashOpens      chan BashOpen
-	Links          chan shimclient.LinkState
+	Links          chan shimapi.LinkState
 	// Conns is what Connections answers; an adopted client starts
 	// connected once.
 	Conns atomic.Uint64
-	Exits chan shimclient.ExitInfo
+	Exits chan shimapi.ExitInfo
 	// RefusedOpens carries the procedure of every watch open the fake
 	// answered with an error, the moment it answers. With the watcher's
 	// opens made off its lock, it is how a test knows a refused open was
@@ -219,10 +226,10 @@ type Client struct {
 	BashErr      error
 	SessionCount int
 	// ReapedExit is the decoded exit Reaped answers, nil when nothing was ReapedExit.
-	ReapedExit *shimclient.ExitInfo
+	ReapedExit *shimapi.ExitInfo
 	// Exiting, when set, is the inferred exit Died answers for a process that
 	// reads Exiting before its reap is in: the EOF-before-reap order, staged.
-	Exiting *shimclient.ExitInfo
+	Exiting *shimapi.ExitInfo
 	// StandDownLatched is the shim's stand-down latch, which the real client sets
 	// the moment a KillSession is asked of it.
 	StandDownLatched bool
@@ -256,7 +263,7 @@ func (c *Client) StandDownOrdered() bool {
 }
 
 // SetReaped arranges the decoded exit a dead link's fault carries.
-func (c *Client) SetReaped(info shimclient.ExitInfo) {
+func (c *Client) SetReaped(info shimapi.ExitInfo) {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	c.ReapedExit = &info
@@ -332,15 +339,15 @@ func NewClient() *Client {
 		SessionOpens: make(chan *Stream[*shimv1.WatchSessionResponse], 8),
 		AgentOpens:   make(chan AgentOpen, 32),
 		BashOpens:    make(chan BashOpen, 32),
-		Links:        make(chan shimclient.LinkState, 8),
-		Exits:        make(chan shimclient.ExitInfo),
+		Links:        make(chan shimapi.LinkState, 8),
+		Exits:        make(chan shimapi.ExitInfo),
 		RefusedOpens: make(chan string, 64),
 	}
 	c.Conns.Store(1)
 	return c
 }
 
-func (c *Client) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.WatchSessionResponse], error) {
+func (c *Client) WatchSession(ctx context.Context) (frames[*shimv1.WatchSessionResponse], error) {
 	if err := c.TakeGate(&c.SessionGate).Hold(ctx); err != nil {
 		return nil, err
 	}
@@ -353,7 +360,7 @@ func (c *Client) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.Wa
 	return stream, nil
 }
 
-func (c *Client) WatchAgent(ctx context.Context, req *shimv1.WatchAgentRequest) (shimclient.Stream[*shimv1.WatchAgentResponse], error) {
+func (c *Client) WatchAgent(ctx context.Context, req *shimv1.WatchAgentRequest) (frames[*shimv1.WatchAgentResponse], error) {
 	if err := c.TakeGate(&c.AgentGate).Hold(ctx); err != nil {
 		return nil, err
 	}
@@ -385,7 +392,7 @@ func (c *Client) SetBashErr(err error) {
 	c.BashErr = err
 }
 
-func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWorkId) (shimclient.Stream[*conversationv1.AgentBash], error) {
+func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWorkId) (frames[*conversationv1.AgentBash], error) {
 	if err := c.TakeGate(&c.BashGate).Hold(ctx); err != nil {
 		return nil, err
 	}
@@ -401,7 +408,7 @@ func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWor
 	return stream, nil
 }
 
-func (c *Client) Connectivity() <-chan shimclient.LinkState { return c.Links }
+func (c *Client) Connectivity() <-chan shimapi.LinkState { return c.Links }
 
 func (c *Client) Connections() uint64 { return c.Conns.Load() }
 
@@ -411,7 +418,7 @@ func (c *Client) Connections() uint64 { return c.Conns.Load() }
 // because it announces no new connection.
 func (c *Client) LinkBack() {
 	c.Conns.Add(1)
-	c.Links <- shimclient.LinkConnected
+	c.Links <- shimapi.LinkConnected
 }
 
 // NextAgentOpen returns the next WatchAgent the watcher opened, a stashed one
@@ -652,32 +659,32 @@ func (c *Client) ForkSession(context.Context, *shimv1.ForkSessionRequest) (*shim
 }
 
 func (c *Client) Occupy(string) (func(), error) { panic("sessionwatcher must not take the lease") }
-func (c *Client) Kill(context.Context, shimclient.KillAttribution) error {
+func (c *Client) Kill(context.Context, shimapi.KillAttribution) error {
 	panic("sessionwatcher must never kill: attach ends nothing")
 }
-func (c *Client) Detach()                            { panic("sessionwatcher must not detach the client") }
-func (c *Client) Exited() <-chan shimclient.ExitInfo { return c.Exits }
-func (c *Client) PID() int                           { return 4242 }
+func (c *Client) Detach()                         { panic("sessionwatcher must not detach the client") }
+func (c *Client) Exited() <-chan shimapi.ExitInfo { return c.Exits }
+func (c *Client) PID() int                        { return 4242 }
 
 // Died answers the reaped exit, or the staged exiting one when no reap is in.
-func (c *Client) Died() (shimclient.ExitInfo, bool) {
+func (c *Client) Died() (shimapi.ExitInfo, bool) {
 	if info, ok := c.Reaped(); ok {
 		return info, true
 	}
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	if c.Exiting == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *c.Exiting, true
 }
 
 // Reaped answers the decoded exit the fake was told to hold.
-func (c *Client) Reaped() (shimclient.ExitInfo, bool) {
+func (c *Client) Reaped() (shimapi.ExitInfo, bool) {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	if c.ReapedExit == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *c.ReapedExit, true
 }

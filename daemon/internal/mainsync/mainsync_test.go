@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -21,11 +23,8 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -130,16 +129,16 @@ type fakePrompts struct {
 	attempts int
 }
 
-func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, _ ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	p.attempts++
 	if len(p.refusals) > 0 {
 		refusal := p.refusals[0]
 		p.refusals = p.refusals[1:]
-		return prompthandler.Outcome{}, refusal
+		return promptapi.Outcome{}, refusal
 	}
 	p.got = append(p.got, said.GetContent().GetBlocks()[0].GetText().GetText())
 	p.origin = origin
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 type rig struct {
@@ -317,7 +316,7 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 			r.prompts.refusals = []error{fmt.Errorf("submit: %w: not_yet_adopted", promptroute.ErrServedElsewhere)}
 		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 		{name: "the reopening is refused on the serving standing", arrange: func(r *rig) {
-			r.store.main.Finished, r.openErr = true, &workspace.Refusal{Arm: workspace.ArmTransferringAway}
+			r.store.main.Finished, r.openErr = true, &workspaceapi.Refusal{Arm: workspaceapi.ArmTransferringAway}
 		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 	}
 	for _, tt := range tests {
@@ -639,7 +638,7 @@ func TestAFailedFastForwardIsToldToTheMainWorkspaceOnce(t *testing.T) {
 
 // coldGate is the queue's refusal of a prompt to a session parked at its
 // cold gate, as prompthandler answers it.
-var coldGate = &promptqueue.ColdGateRefusal{Detail: "the conversation is cold at 138,295 context tokens"}
+var coldGate = &promptapi.ColdGateRefusal{Detail: "the conversation is cold at 138,295 context tokens"}
 
 func TestARefusedRepairSubmissionIsRecordedAtItsLevel(t *testing.T) {
 	tests := []struct {

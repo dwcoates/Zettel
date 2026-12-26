@@ -9,10 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 
@@ -23,11 +26,8 @@ import (
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/workspace"
 )
 
 // fakeHostDB answers the registry from its fields.
@@ -81,12 +81,12 @@ type fakePrompts struct {
 	err error
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (promptapi.Outcome, error) {
 	if p.err != nil {
-		return prompthandler.Outcome{}, p.err
+		return promptapi.Outcome{}, p.err
 	}
 	p.got = append(p.got, submitted{ws: ws, key: key, origin: origin, delivery: delivery})
-	return prompthandler.Outcome{Turn: "turn-1"}, nil
+	return promptapi.Outcome{Turn: "turn-1"}, nil
 }
 
 type fakeHolds struct {
@@ -103,7 +103,7 @@ type fakeVerbs struct {
 	endedErr    error
 	republished []ids.WorkspaceID
 	republish   error
-	intakes     []workspace.IntakeSpec
+	intakes     []workspaceapi.IntakeSpec
 	intakeErr   error
 	// onIntake, when set, runs as an intake is made, under its context.
 	onIntake func(ctx context.Context)
@@ -119,7 +119,7 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 	return v.republish
 }
 
-func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
+func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspaceapi.IntakeSpec) (workspacestate.Workspace, error) {
 	if v.onIntake != nil {
 		v.onIntake(ctx)
 	}
@@ -130,9 +130,9 @@ func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec)
 	return workspacestate.Workspace{ID: "intake-1"}, nil
 }
 
-type fakeDeployments struct{ got [][]merge.GithubDeployment }
+type fakeDeployments struct{ got [][]mergeapi.GithubDeployment }
 
-func (d *fakeDeployments) SetGithubDeployments(_ context.Context, deployments []merge.GithubDeployment) {
+func (d *fakeDeployments) SetGithubDeployments(_ context.Context, deployments []mergeapi.GithubDeployment) {
 	d.got = append(d.got, deployments)
 }
 
@@ -560,7 +560,7 @@ func TestTheWatcherReadsTheLifecycleConfigWhereTheDaemonParsesIt(t *testing.T) {
 func TestCreateIntakeOfAnInvalidNameIsRefusedForGood(t *testing.T) {
 	// Arrange
 	r := newHostRig(t)
-	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspace.Refusal{Arm: workspace.ArmInvalidName, Reason: "no slug"})
+	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspaceapi.Refusal{Arm: workspaceapi.ArmInvalidName, Reason: "no slug"})
 
 	// Act
 	resp, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))

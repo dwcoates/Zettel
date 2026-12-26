@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 )
 
 func TestHandOverIsRefusedOnASuccessorThatIsStillJoining(t *testing.T) {
@@ -331,7 +331,7 @@ func TestAHandoverWaitsForTheTakeoversOwnBringUp(t *testing.T) {
 			close(release)
 		}
 	})
-	h.setLock(record.Dir, sessionlock.StateFree)
+	h.setLock(record.Dir, shimapi.StateFree)
 	h.mu.Lock()
 	h.startHold = func(ids.WorkspaceID) {
 		close(entered)
@@ -385,7 +385,7 @@ func TestAHandoverWhoseCallerLeavesBeforeTheTakeoverSettlesStartsNothing(t *test
 	}
 	entered, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
-	h.setLock(record.Dir, sessionlock.StateFree)
+	h.setLock(record.Dir, shimapi.StateFree)
 	h.mu.Lock()
 	h.startHold = func(ids.WorkspaceID) {
 		close(entered)

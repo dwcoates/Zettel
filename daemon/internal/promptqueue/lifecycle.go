@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -16,14 +18,12 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // OnTurnEnded is the LifecycleSink's turn end: the interrupting status clears,
 // the turn's close is stamped, the acts queued behind the turn drain, and the
 // next prompt is popped and delivered.
-func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose) {
+func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose) {
 	q.turnOver(ws, turn, how, "")
 }
 
@@ -35,7 +35,7 @@ func (q *queue) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
 
 // turnOver is one turn's end, whichever the sink told it as. INTO is the turn
 // that took a folded prompt, "" for every other close.
-func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, into ids.TurnID) {
+func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose, into ids.TurnID) {
 	ctx := context.Background()
 	log, err := q.logger(ctx, ws)
 	if err != nil {
@@ -218,7 +218,7 @@ func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher
 //
 // A FOLDED PROMPT'S TURN EARNS NONE: it never ran, and the turn it joined raised
 // its own.
-func (q *queue) endTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
+func (q *queue) endTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose, log dlog.Logger) {
 	_ = q.closeTurn(ctx, ws, turn, how, log)
 	if how == promptstate.CloseFolded {
 		return
@@ -290,7 +290,7 @@ func causedByDaemonNotice(origin string) bool {
 // the watcher tells this before the same turn's OnTurnEnded on the same flush.
 // A failed durable write is recorded at ERROR, and the roster still takes the
 // turn: it is running whether or not its row was written.
-func (q *queue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
+func (q *queue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn) {
 	turn := adopted.Turn
 	ctx := context.Background()
 	log := q.adoptionLog(ctx, ws, turn)
@@ -299,7 +299,7 @@ func (q *queue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.Adopted
 	_ = q.recordAdopted(ctx, record, log)
 	// THE TURN FACT IS THE DAEMON'S OWN. Taken and acknowledged in one step:
 	// the vendor is already answering, so there is no submitting window.
-	q.setTurn(ws, &footer.TurnStarted{ID: turn, At: at, Act: footer.ActPrompt})
+	q.setTurn(ws, &viewapi.TurnStarted{ID: turn, At: at, Act: viewapi.ActPrompt})
 	q.ackTurn(ws)
 	log.Info(opTurnAdopted, "recorded a turn the shim adopted; what is held waits behind it", dlog.Context{"origin": record.Origin})
 }
@@ -313,7 +313,7 @@ func (q *queue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.Adopted
 // recorded the turn after the attach read the open rows, and that row stands
 // as written. A row that cannot be read is recorded at ERROR and nothing is
 // written over it.
-func (q *queue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+func (q *queue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionapi.AdoptedTurn) {
 	ctx := context.Background()
 	log := q.adoptionLog(ctx, ws, held.Turn)
 	_, err := q.deps.DB.Turn(ctx, ws, held.Turn)
@@ -348,7 +348,7 @@ func (q *queue) adoptionLog(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 
 // adoptedRecord is the durable row of an adopted turn: started when the shim
 // states it was, or now.
-func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) promptstate.Turn {
+func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn) promptstate.Turn {
 	at := q.deps.Now()
 	if adopted.StartedAt != nil {
 		at = *adopted.StartedAt

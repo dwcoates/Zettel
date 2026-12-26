@@ -6,7 +6,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimclient"
 )
 
 // watchSessionUpdates opens a WatchSession on CLIENT for as long as one call to
@@ -17,7 +16,7 @@ import (
 // caller opens this first and stops it once the call has answered. The returned
 // func ends the watch and JOINS its reader: once it returns, neither EACH nor
 // ENDED runs again.
-func watchSessionUpdates(ctx context.Context, client shimclient.Client, each func(*conversationv1.SessionUpdate), ended func(error)) (func(), error) {
+func watchSessionUpdates(ctx context.Context, client ShimClient, each func(*conversationv1.SessionUpdate), ended func(error)) (func(), error) {
 	watchCtx, cancel := context.WithCancel(ctx)
 	stream, err := client.WatchSession(watchCtx)
 	if err != nil {

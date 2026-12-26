@@ -11,12 +11,12 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // OpenExternal opens a clicked link in the Chrome profile the session's
@@ -326,7 +326,7 @@ func (v *verbs) unresolvedLink(ctx context.Context, log dlog.Logger, record work
 	log.Info(opOpenInEditor, "a feed link resolved to no file", dlog.Context{
 		"href": href, "candidates": link.candidates,
 	})
-	v.deps.Footer.OpenFault(record.ID, footer.Fault{
+	v.deps.Footer.OpenFault(record.ID, viewapi.Fault{
 		ID:     FaultKindUnknownFile + ":" + href,
 		Kind:   FaultKindUnknownFile,
 		Detail: name,

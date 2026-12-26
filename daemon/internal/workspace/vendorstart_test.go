@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -19,8 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/rollout"
 )
 
 func TestVendorRetryDelayFollowsTheOwnersSchedule(t *testing.T) {
@@ -409,7 +409,7 @@ func TestARestartCancelsTheRetryRun(t *testing.T) {
 
 	// Assert.
 	err := <-result
-	if !cancelled || !errors.Is(err, ErrVendorStartCancelled) || !errors.Is(err, rollout.ErrResumeRestarted) {
+	if !cancelled || !errors.Is(err, ErrVendorStartCancelled) || !errors.Is(err, deployapi.ErrResumeRestarted) {
 		t.Fatalf("cancelled = %v, Start = %v, want the run ended by the restart", cancelled, err)
 	}
 	if got := openKinds(f); got[health.KindVendorStartRetrying] != 0 {
@@ -441,7 +441,7 @@ func TestTheRosterIsToldARunIsBeingRetried(t *testing.T) {
 	_ = f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert: retrying, then nothing once the session is up.
-	want := []sidebar.VendorStart{sidebar.VendorStartRetrying, sidebar.VendorStartNone}
+	want := []sidebarapi.VendorStart{sidebarapi.VendorStartRetrying, sidebarapi.VendorStartNone}
 	if !slices.Equal(f.vendorStarts, want) {
 		t.Fatalf("roster vendor states = %v, want %v", f.vendorStarts, want)
 	}
@@ -457,7 +457,7 @@ func TestTheRosterIsToldARejectionStopsTheRun(t *testing.T) {
 	_ = f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if n := len(f.vendorStarts); n == 0 || f.vendorStarts[n-1] != sidebar.VendorStartStopped {
+	if n := len(f.vendorStarts); n == 0 || f.vendorStarts[n-1] != sidebarapi.VendorStartStopped {
 		t.Fatalf("roster vendor states = %v, want the run stopped", f.vendorStarts)
 	}
 }

@@ -124,7 +124,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | `workspace.DefaultForkAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
 | `workspace.DefaultForkHoldBound` | 4s | `server.Deps.ForkHoldBound` (tests only) | how long this daemon keeps a parent held for ANOTHER daemon's fork: that daemon's `ForkSession` and two local calls. MEASURED over the 19 forks of the 14 days to 2026-12-24: median 0.38s, worst 1.31s; about 3 times the worst. Past it the hold is let go at ERROR, and the release that comes after is refused, so the fork is too |
-| `workspace.DefaultForkConnectBound` | `shimclient.DefaultAdoptBound` + `shimclient.GracefulKillBound` (11.5s) | `FleetDeps.ForkConnectBound` (tests only) | a fork's wait for this daemon to connect to its parent's running shim, or to see it gone: a survivor being adopted, and a shim being stopped, each at its own bound. Its expiry is ERROR and refuses the fork |
+| `workspace.DefaultForkConnectBound` | `shimapi.DefaultAdoptBound` + `shimapi.GracefulKillBound` (11.5s) | `FleetDeps.ForkConnectBound` (tests only) | a fork's wait for this daemon to connect to its parent's running shim, or to see it gone: a survivor being adopted, and a shim being stopped, each at its own bound. Its expiry is ERROR and refuses the fork |
 | `rollout.advertiseRefusedBound` | ERROR once after 30s | none | a SUCCESSOR waits for the boot claim in the KERNEL (`daemonaddr.Claim.AwaitBootClaim`, a blocking record lock), never on a poll, and writes `daemon.addr` the moment the incumbent's exit releases it; a claim still held after the bound is said once at ERROR and the wait goes on. A failed wait or a failed write under the held claim is ERROR and is not retried; the wait ends with the serving lifetime |
 | takeover-settled latch (`rollout.awaitTakeoverSettled`) | none: a latch, never a delay | the caller's | a HANDOVER waits before it plans anything until this daemon's own takeover has settled: `becomeIncumbent` ran and every adoption and session bring-up it started finished. A daemon that never joined is born settled. Planned beside a takeover bring-up, a handover moved a workspace the bring-up then claimed, and two daemons served it |
 
@@ -405,6 +405,17 @@ already stand:
   you declare yourself. Never add an importer to the list to get past the rule.
   The packages of `closedButForTests` may import it in their tests alone, each a
   tie that costs less than what would replace it. That list only shrinks.
+- **The large implementations are linked by the composition alone** (`cmd/zettel`,
+  `internal/turnpath`, the integration suite and the test helpers made for it): the
+  merge queue, the views, the prompt queue and handler, the workspace verbs,
+  deploys, rollouts and drains, the session watcher and the shim client. A component names what
+  it calls of another as an interface of its own, in `collaborators.go` (a view's
+  sink for the session watcher in `watchersink.go`), and `cmd/zettel` hands it the
+  real one. Where two of them pass a third's object along, such as a shim's
+  connection, `cmd/zettel` reads it under the other's interface
+  (`cmd/zettel/shimconnections.go`, `watcherstart.go`). Two ties stand, since
+  cutting them saves next to nothing: `internal/bringup`, whose importers are
+  listed, and `internal/workspace` on `internal/cachelapse`.
 - **Only the composition imports `internal/wsm`.** A package declares the methods
   of the state client it calls in its own `state.go`, and lists there or embeds
   what a constructor it passes the client on to asks for. A test's fake embeds that
@@ -422,7 +433,7 @@ already stand:
   `internal/state/filestate`.
   A component has one contract for the values its callers name, and its `doc.go`
   says what it holds: merges `internal/mergeapi`, prompts `internal/promptapi`,
-  sessions `internal/sessionapi`, the workspace verbs `internal/workspaceapi`, the
+  sessions `internal/sessionapi`, shims `internal/shimapi`, the workspace verbs `internal/workspaceapi`, the
   views `internal/viewapi` and the tab bar `internal/sidebarapi`, deploys
   `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
   `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
@@ -701,7 +712,7 @@ too), recorded as the session's resume handle; else FRESH, with the WARN and
 the `conversation_abandoned` fault. The 45s idle guard against a second writer
 is waived only for a transcript last written at or before this daemon
 concluded its own shim for the workspace gone (`Fleet.noteReap`, stamped from
-`shimclient.ExitInfo.At` on a stop, a relaunch's install, or a death found at
+`shimapi.ExitInfo.At` on a stop, a relaunch's install, or a death found at
 the next bring-up). A never-engaged workspace still comes up fresh quietly.
 
 ### A create spawns its shim beside its own work
@@ -1185,9 +1196,10 @@ The feed's image origin IS produced, by `internal/imageorigin` mounted at
 `/feed-images/`: `feed.PathImageResolver` registers a prompt's
 `ImageBlock{path}` with it and draws the origin's URL. Registering is the only
 way a path becomes servable, so the origin serves exactly the images some
-conversation carried. The SAME resolver is required by `promptqueue`, which
-mirrors the same row live -- both draws go through `feed.DrawUserBlocks`, and a
-mirror that drew fewer blocks than the resolver is what once made an attached
+conversation carried. An accepted prompt's
+row, drawn live before the conversation holds it (`DrawAcceptedPrompt`), takes the
+SAME resolver -- both draws go through `feed.DrawUserBlocks`, and a
+live draw of fewer blocks than the resolver is what once made an attached
 image invisible for a whole live session. `/todos` and `/mcp` have no producer,
 and `/agents`
 and `/help` are ruled unproduced: `server.Panels` answers `/context` (the
@@ -1469,12 +1481,12 @@ re-fires the history effects (`clear_confirmed`, `delivery_bound_moved`,
 `subagent_without_start`, `detached_unknown_unit`) and redraws the webapp.
 The rule is structural:
 
-- `sessionwatcher.Session.Opening` is REQUIRED and `Start` refuses the zero
+- `sessionapi.WatchStart.Opening` is REQUIRED and `Start` refuses the zero
   value at ERROR (`daemon.sessionwatcher.start_refused`).
-  `sessionwatcher.WorkspaceOpened` and `sessionwatcher.TranscriptSelected`
+  `sessionapi.WorkspaceOpened` and `sessionapi.TranscriptSelected`
   are the only two replays, and each has ONE production caller,
   `workspace.(*Fleet).openingFor`. Every other watcher is
-  `sessionwatcher.ResumeFrom` the retired watcher's `Pointers()`.
+  `sessionapi.ResumeFrom` the retired watcher's `Pointers()`.
 - The fleet decides the opening in `openingFor`, and every watcher it starts
   goes through `startWatcher`: a transcript selected since the last watcher
   replays; a workspace this process never watched, or whose session comes up
@@ -1526,8 +1538,8 @@ relaunch engine already used. Whether a SESSION runs on it is a separate fact
   shim already running one records `sessionStarted` (a handover's adoption,
   a boot adoption of a lock-held survivor, a relaunch's resume), and a shim
   held with no session known records it the moment it says so: its watch's
-  re-announced SessionStarted (the watcher's lifecycle sink is wrapped,
-  `sessionNotingLifecycle`) -- a survivor the boot read inert included. A
+  re-announced SessionStarted (the watcher's lifecycle sink is wrapped
+  in `cmd/zettel`'s `fleetLifecycle`, which calls `WatchEdges.SessionStated`) -- a survivor the boot read inert included. A
   start the shim answers `already_started` TAKES the running session
   (`takeRunningSession`, its watches opened attach-only): never a failed
   start, a fault or a relaunch.
@@ -2496,7 +2508,7 @@ stands: the answer decides it (`sessionwatcher` `endQueryTurnsLocked`). So the
 session watcher tells the lifecycle sink `OnQueryDied` (after the turn ends the
 death closed), and
 the sink asks the bounce registry for a shim replacement
-(`rollout.ReasonQueryDied`, unforced: the death ended every turn and live item,
+(`deployapi.ReasonQueryDied`, unforced: the death ended every turn and live item,
 so the workspace is free). The relaunch resumes the session through the normal
 bring-up, a cold gate included, and delivers what was held meanwhile. A shim
 whose query had already died re-announces the death to every new watch, right
@@ -2606,10 +2618,10 @@ Design record `docs/protobuf-design/vendor-start-resilience.md`.
 - **RESTART HAS ONE MODE.** `RestartWorkspace` ends the vendor-start run, force-
   ends the turn bounded by `DefaultRestartStopBound` (2s; an overrun is ERROR
   and the restart proceeds), and asks for a FORCED bounce, whose stand-down
-  KillSession is bounded by `shimclient.DefaultStandBound`; a shim that answers
+  KillSession is bounded by `shimapi.DefaultStandBound`; a shim that answers
   `no_session` or never answers a forced stand-down is killed at once. A
   resume a restart cancelled relaunches over the shim it installed
-  (`rollout.ErrResumeRestarted`). The account switch keeps an unforced bounce.
+  (`deployapi.ErrResumeRestarted`). The account switch keeps an unforced bounce.
 - **A RESTART ANSWERS ITS OUTCOME** (owner ruling, 2026-10-08). The verb waits
   for the forced bounce it asked for and answers nil when it finished (or had
   nothing left to replace, or was handed to the daemon the workspace moved to)
@@ -2720,7 +2732,7 @@ with no hold and no verdict, drawn "classifying", with nothing to re-drive it.
 - **AN AGENT'S CREATE PROMPT PASSES THE GATE** (owner ruling, 2026-12-22,
   `gatepass.go`), as another agent's prompt does; a user's create prompt waits
   for the user's answer.
-  - A pass waits for the workspace's adoption (`GatePasser.AwaitServedGate`)
+  - A pass waits for the workspace's adoption (`workspace.Verbs.AwaitServedGate`)
     and is asked only of the gate that answers.
   - Only a compaction that began and failed spends a prompt's one pass, on the
     prompt's own row (`gate_pass_spent`). A pass that never began or was cut is
@@ -3835,7 +3847,7 @@ in a fixed order, and the order is the contract:
    and `FollowStoredRegistry` share) is read under no lock and installed under
    that one, and only when no select landed since the read began and the roster
    holds no newer revision, so a read never puts back what a select or a later
-   write left. The stamp (`sidebar.SelectStamp`) is the
+   write left. The stamp (`sidebarapi.SelectStamp`) is the
    select's own id and the switch's keystroke instant, which the roster
    states on its selection (`frontend.v1.RosterCurrentWorkspace`) for the
    sidebar's `sidebar.selection-painted` record and its `switch_sidebar`
@@ -4223,7 +4235,7 @@ every inner one with room left over for what follows it. Two bounds that
 happen to carry the same number are two different promises colliding: the
 outer can never observe what the inner does, so it gives up at the exact
 instant the inner one acted and reports the thing it was still doing as
-leaked. `shimclient.DefaultStandBound` and `shimclient.defaultKillGrace` were both
+leaked. `shimapi.DefaultStandBound` and `shimclient.defaultKillGrace` were both
 5s, set independently, and that is exactly the defect they produced on the
 GRACEFUL path -- the idle sweep's `KillSession(..., false)`.
 
@@ -4231,10 +4243,10 @@ The graceful stand-down's nesting, outermost first:
 
 | bound | value | contains | derivation |
 | --- | --- | --- | --- |
-| `shimclient.DefaultStandBound` | 7s | the whole `KillSession(..., false)`: the shim's own teardown inside the rpc, then the process stop | `shimTeardownWorstCase` (5s: five 1s shim stages, the vendor's interrupt and stops among them) + `shimclient.GracefulKillBound` (1.5s) + `standBoundMargin` (0.5s). A SUM of what it contains, never a round number chosen next to them |
-| `shimclient.GracefulKillBound` | 1.5s | one graceful `Client.Kill`, end to end | `DefaultKillGrace` + `EscalationBound` |
-| `shimclient.DefaultKillGrace` | 1250ms | the shim's SIGTERM stand-down before the SIGKILL | the shim's own single-stage last resort (`WATCHER_CONCLUSION_BUDGET_MS`, 1s) + 250ms. MEASURED: a healthy shim leaves on SIGTERM in 4.24ms p50 / 6.69ms max (real Node shim, 20 spawns) and 0.61ms p50 / 0.71ms max (the integration fake, 30 spawns), so this is ~187x the observed worst case |
-| `shimclient.EscalationBound` | 250ms | the SIGKILL and the exit decode after it | measured sub-millisecond on every kill in the package suite; two orders of magnitude of headroom |
+| `shimapi.DefaultStandBound` | 7s | the whole `KillSession(..., false)`: the shim's own teardown inside the rpc, then the process stop | `shimTeardownWorstCase` (5s: five 1s shim stages, the vendor's interrupt and stops among them) + `shimapi.GracefulKillBound` (1.5s) + `standBoundMargin` (0.5s). A SUM of what it contains, never a round number chosen next to them |
+| `shimapi.GracefulKillBound` | 1.5s | one graceful `Client.Kill`, end to end | `DefaultKillGrace` + `EscalationBound` |
+| `shimapi.DefaultKillGrace` | 1250ms | the shim's SIGTERM stand-down before the SIGKILL | the shim's own single-stage last resort (`WATCHER_CONCLUSION_BUDGET_MS`, 1s) + 250ms. MEASURED: a healthy shim leaves on SIGTERM in 4.24ms p50 / 6.69ms max (real Node shim, 20 spawns) and 0.61ms p50 / 0.71ms max (the integration fake, 30 spawns), so this is ~187x the observed worst case |
+| `shimapi.EscalationBound` | 250ms | the SIGKILL and the exit decode after it | measured sub-millisecond on every kill in the package suite; two orders of magnitude of headroom |
 
 Rules that fall out of it, and that a change to any of these numbers must keep:
 
@@ -4742,7 +4754,7 @@ child is quiet to its parent.
   stays, fails, or its successor takes over (`rollout`), and for every landing
   on a fresh boot once its bring-up has judged every live shim.
 - **The deploy decision.** `merge.run.landingDeploy` decides once per run what
-  the landing does about deploying itself (`merge.LandingDeploy`): nothing (it
+  the landing does about deploying itself (`mergeapi.LandingDeploy`): nothing (it
   landed nothing, or outside the daemon's own checkout), owed (the deploy is
   told), held (the rollouts are held) or unread (the hold could not be read).
   The report carries it and `selfReload` acts on the same one, so the two
@@ -5001,7 +5013,7 @@ origin (`internal/wsedges`) and reaches `internal/workspacesubs`:
   covered (`CoverLandings`). A failed deploy is told as such, and says the
   running build does not carry the landing. A landing into a parent workspace
   has no deploy to tell.
-- `evicted` is a `merge.QueueChangeFailed` or `QueueChangeDequeued` change,
+- `evicted` is a `mergeapi.QueueChangeFailed` or `QueueChangeDequeued` change,
   whose `Cause` is the reason a follower reads.
 - `cold_gated` is a gate a shim judged just now (`workspace.Deps.ColdGateRaised`
   with `judged`), not a recorded gate raised again.

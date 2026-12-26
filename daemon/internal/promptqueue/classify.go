@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // hold parks a submission. It records the durable hold FIRST — the tray is a
@@ -117,7 +117,7 @@ func (q *queue) hold(ctx context.Context, sub underway, running ids.TurnID, leas
 		q.reportHeld(ctx, sub, log)
 		return disposition, nil
 	}
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{Stage: footer.StageClassifying})
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{Stage: viewapi.StageClassifying})
 
 	// THE VERDICT IS ASYNCHRONOUS. The tray's `classifying` arm exists exactly
 	// so the submission is answered now and the judge's round trip does not sit
@@ -624,8 +624,8 @@ func (q *queue) reportHeld(ctx context.Context, sub underway, log dlog.Logger) {
 			dlog.Context{"turn": string(sub.Turn)})
 		return
 	}
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{
-		Stage: footer.StageHeld, Position: position, Queued: queued,
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{
+		Stage: viewapi.StageHeld, Position: position, Queued: queued,
 	})
 }
 
@@ -782,7 +782,7 @@ func (q *queue) registerInterjection(ctx context.Context, sub underway, running 
 	state.interrupting = true
 	q.mu.Unlock()
 	q.deps.Footer.SetInterrupting(sub.WS, true)
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{Stage: footer.StageInterjecting})
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{Stage: viewapi.StageInterjecting})
 	log.Info(opInterject, "the prompt jumped the queue and the interrupt was registered",
 		dlog.Context{"turn": string(sub.Turn), "interrupted_turn": string(running)})
 	return true

@@ -31,6 +31,8 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -39,9 +41,7 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/logging/logsite"
 )
 
@@ -116,7 +116,7 @@ type Workspaces interface {
 type Deps struct {
 	Workspaces Workspaces
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
@@ -242,7 +242,7 @@ func (s *Service) Retargeted(workspacestate.ParentChange) {}
 
 // Run delivers every reported event, in order, until ctx ends, then delivers
 // every event still pending before it returns.
-func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
+func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
 	s.loop.Run(ctx, func(ctx context.Context, event Event) { s.deliver(ctx, prompts, event) })
 }
 
@@ -298,7 +298,7 @@ func Recipients(ws workspacestate.Workspace, kind Kind) []Recipient {
 }
 
 // deliver tells EVENT to each of its recipients.
-func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, event Event) {
+func (s *Service) deliver(ctx context.Context, prompts promptapi.Submitter, event Event) {
 	if event.unread {
 		record, err := s.deps.Workspaces.Workspace(ctx, event.Workspace.ID)
 		if err != nil {
@@ -319,7 +319,7 @@ func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 // creation only, since a retarget notice already tells the adopted child)
 // tells the child its parent and those siblings. A child with no such
 // siblings needs no notice.
-func (s *Service) tellFamily(ctx context.Context, prompts prompthandler.Submitter, event Event) {
+func (s *Service) tellFamily(ctx context.Context, prompts promptapi.Submitter, event Event) {
 	log := s.deps.Log.Global()
 	fields := eventFields(event)
 	all, err := s.deps.Workspaces.ListWorkspaces(ctx)
@@ -353,7 +353,7 @@ func (s *Service) tellFamily(ctx context.Context, prompts prompthandler.Submitte
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "event": event.Kind.String(), "told": string(to), "brief": brief}
 		turn, err := composer.Submit(ctx, prompts, to, brief, values, "derived-workspace-notice", OriginDerived)
 		if err != nil {
-			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not tell a family member about a child; it is not told"), dlog.WithCause(fields, err))
+			log.Log(promptapi.FailureLevel(err), op, logsite.Msg("could not tell a family member about a child; it is not told"), dlog.WithCause(fields, err))
 			return
 		}
 		fields["turn"] = string(turn)
@@ -369,7 +369,7 @@ func (s *Service) tellFamily(ctx context.Context, prompts prompthandler.Submitte
 
 // notify composes and submits one notice, unless the source is closed or
 // its finish stands.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, told Recipient, event Event) {
+func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, told Recipient, event Event) {
 	log := s.deps.Log.Global()
 	fields := eventFields(event)
 	fields["source"], fields["owner"], fields["context"] = string(told.Source), told.Owner, told.Context
@@ -402,7 +402,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, t
 		log.Error(op, "could not mint a derived workspace notice's idempotency key; the source is not told", dlog.WithCause(fields, err))
 		return
 	case briefprompt.StepSubmit:
-		log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not submit a derived workspace notice to its source"), dlog.WithCause(fields, err))
+		log.Log(promptapi.FailureLevel(err), op, logsite.Msg("could not submit a derived workspace notice to its source"), dlog.WithCause(fields, err))
 		return
 	}
 	fields["turn"], fields["origin"] = string(turn), OriginDerived.String()

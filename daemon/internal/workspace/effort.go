@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
 	"zettel/daemon/internal/standdown"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -16,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE EFFORT SELECTOR'S VERB AND ITS STARTING LEVEL (design record
@@ -203,7 +204,7 @@ func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.Workspac
 	// NO WATCHER, NO TURN TO WAIT OUT: a nil channel leaves the outcome alone
 	// to answer.
 	var turnOpened <-chan struct{}
-	if watcher, up := f.sessionWatcher(ws); up {
+	if watcher, up := f.Watcher(ws); up {
 		turnOpened = watcher.TurnOpened()
 	}
 	outcome := make(chan error, 1)
@@ -263,7 +264,7 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
-	if errors.Is(err, shimclient.ErrDetached) {
+	if errors.Is(err, shimapi.ErrDetached) {
 		// A SWITCH THE HANDOVER CUT IS NO REFUSAL: only this daemon's wait on
 		// it ended. The shim, the successor's now, keeps a switch asked
 		// mid-turn and applies it when the turn ends; the pick is on
@@ -325,7 +326,7 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 // switch finding no shim to take it: the shim died or this daemon stood it
 // down (shimGone), or its socket could not be dialed.
 func switchFoundNoShim(err error) bool {
-	return shimGone(err) || errors.Is(err, shimclient.ErrShimUnreachable)
+	return shimGone(err) || errors.Is(err, shimapi.ErrShimUnreachable)
 }
 
 // switchFoundNoSession reports whether ERR, an effort switch's failure, means

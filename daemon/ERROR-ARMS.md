@@ -253,7 +253,7 @@ carries it, at INFO.
 
 | rpc | arm | daemon-side refusal | package |
 | --- | --- | --- | --- |
-| SelectWorkspace | `standing_down` | the select's revival met `shimclient.ErrStandingDown`; the selection is already recorded and the client re-asserts it on the next daemon | workspace |
+| SelectWorkspace | `standing_down` | the select's revival met `shimapi.ErrStandingDown`; the selection is already recorded and the client re-asserts it on the next daemon | workspace |
 
 ## `CreateWorkspaceError.transferring_away` and `.standing_down` landed, 2026-10-23
 

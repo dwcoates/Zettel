@@ -43,7 +43,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
 
@@ -3793,7 +3792,7 @@ func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
 	never := func(context.Context) error { return past }
 	return boot.Deps{
 		Layout: p.Layout, DB: p.DB, Instance: p.Instance, Log: p.Surfaces, RunDir: t.TempDir(),
-		Supervisor:             struct{ shimclient.Supervisor }{},
+		Supervisor:             bootSupervisor{},
 		Queue:                  struct{ promptqueue.Queue }{},
 		Merge:                  struct{ merge.Orchestrator }{},
 		Rollout:                struct{ rollout.Controller }{},
@@ -3808,7 +3807,7 @@ func failingBootDeps(t *testing.T, p process, cause error) boot.Deps {
 		EnsureStandalones:      never,
 		SettleMissingDirectory: func(context.Context, string, workspacestate.Workspace, error) (bool, error) { return false, past },
 		VacateRepository:       func(context.Context, string) (func(), error) { return nil, past },
-		Adopted:                func(context.Context, ids.WorkspaceID, shimclient.Client) error { return past },
+		Adopted:                func(context.Context, ids.WorkspaceID, boot.ShimClient) error { return past },
 		SessionAdopted:         func(ids.WorkspaceID) {},
 		StartSession:           func(context.Context, ids.WorkspaceID) error { return past },
 		Unserved:               func(ids.WorkspaceID) {},

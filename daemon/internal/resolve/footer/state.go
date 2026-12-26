@@ -5,6 +5,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -13,7 +15,6 @@ import (
 	"zettel/daemon/internal/latestmodel"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // standing is one composed line plus the instant it began standing. Every
@@ -398,7 +399,7 @@ type wsState struct {
 	seen bool
 
 	// link is the last observed daemon-to-shim link state.
-	link sessionwatcher.LinkState
+	link shimapi.LinkState
 	// linkSeen reports whether any link state has been observed at all.
 	linkSeen bool
 	// everConnected distinguishes a shim that died from one that never started.
@@ -650,7 +651,7 @@ type wsState struct {
 	// detached rows stand and whether the strip's `background` arm may be
 	// raised at all; the frames the footer reads supply a row's DESCRIPTION,
 	// never its liveness.
-	liveWork sessionwatcher.LiveWorkSet
+	liveWork sessionapi.LiveWorkSet
 	// liveWorkSeen reports whether the watcher has stated a set at all. Until
 	// it has, the announcement ledger is all the footer has; once it has, the
 	// set is the authority.

@@ -49,7 +49,6 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 		{"a session watcher resolver", func(d *Deps) { d.Watcher = nil }},
 		{"to know whether a workspace's session is started", func(d *Deps) { d.SessionStarted = nil }},
 		{"to know whether a workspace's shim is known to hold no session", func(d *Deps) { d.SessionAbsent = nil }},
-		{"an image resolver for the rows it mirrors", func(d *Deps) { d.ResolveImage = nil }},
 		{"the host view's publisher for the edits it claims", func(d *Deps) { d.PublishHost = nil }},
 		{"to know whether the daemon is standing down", func(d *Deps) { d.StandingDown = nil }},
 		{"the count of each workspace's ordered stand-downs", func(d *Deps) { d.StandDowns = nil }},

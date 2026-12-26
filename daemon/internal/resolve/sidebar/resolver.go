@@ -12,11 +12,14 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -29,11 +32,8 @@ import (
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -1146,7 +1146,7 @@ func (r *resolver) forgetNuked() {
 //
 // A STATEMENT THAT MOVES NOTHING DRAWN RENDERS NOTHING: every change of a merge
 // queue restates every waiting merge's facts, for the place the footer draws.
-func (r *resolver) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
+func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
 		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
 			drawn := mergeDrawnOf(facts)
@@ -1598,7 +1598,7 @@ func (r *resolver) SetReviving(ws ids.WorkspaceID, reviving bool) {
 }
 
 // SetTurn installs the accepted turn.
-func (r *resolver) SetTurn(ws ids.WorkspaceID, turn *footer.TurnStarted) {
+func (r *resolver) SetTurn(ws ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	ctx := dlog.Context{"in_flight": turn != nil}
 	if turn != nil {
 		ctx["act"] = int(turn.Act)
@@ -1631,7 +1631,7 @@ func (r *resolver) OnTurnRunningAtAttach(ws ids.WorkspaceID, turn ids.TurnID, st
 					"a turn already stands; the adopted one is this daemon's own", dlog.Context{"turn_id": string(turn)})
 				return
 			}
-			started := &footer.TurnStarted{ID: turn, Act: footer.ActPrompt}
+			started := &viewapi.TurnStarted{ID: turn, Act: viewapi.ActPrompt}
 			if startedAt != nil {
 				started.At = *startedAt
 			}
@@ -1703,14 +1703,14 @@ func (r *resolver) SetTurnEnded(ws ids.WorkspaceID, how TurnClose) {
 // and is empty for an ordinary prompt or when no turn stands. A vendor's
 // auto-compaction runs INSIDE an ordinary prompt's turn, so it is not a cut
 // the user asked for and is not named here.
-func contextCut(turn *footer.TurnStarted) string {
+func contextCut(turn *viewapi.TurnStarted) string {
 	if turn == nil {
 		return ""
 	}
 	switch turn.Act {
-	case footer.ActClear:
+	case viewapi.ActClear:
 		return "clear"
-	case footer.ActCompact:
+	case viewapi.ActCompact:
 		return "compact"
 	default:
 		return ""
@@ -1980,12 +1980,12 @@ func sessionUpdateArm(update *conversationv1.SessionUpdate) (string, func(*wsSta
 }
 
 // OnLink drives the init, severed, dead and start_failed arms.
-func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
+func (r *resolver) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	r.mutateWorkspace(ws, "daemon.sidebar.on_link", logsite.Msg("the roster took a link state"),
 		dlog.Context{"link": linkName(link)}, func(s *wsState) {
 			s.link = link
 			s.linkSeen = true
-			if link == shimclient.LinkConnected {
+			if link == shimapi.LinkConnected {
 				s.everConnected = true
 			}
 		})
@@ -2027,15 +2027,15 @@ func terminalOutcome(success *conversationv1.AgentSuccess, failure *conversation
 }
 
 // linkName spells a link state for the record.
-func linkName(link sessionwatcher.LinkState) string {
+func linkName(link shimapi.LinkState) string {
 	switch link {
-	case shimclient.LinkDialing:
+	case shimapi.LinkDialing:
 		return "dialing"
-	case shimclient.LinkConnected:
+	case shimapi.LinkConnected:
 		return "connected"
-	case shimclient.LinkRedialing:
+	case shimapi.LinkRedialing:
 		return "redialing"
-	case shimclient.LinkDead:
+	case shimapi.LinkDead:
 		return "dead"
 	default:
 		return "unknown"

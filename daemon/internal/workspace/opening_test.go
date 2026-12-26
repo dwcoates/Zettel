@@ -13,8 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // openingPointer is the main-watch pointer the retired watcher in these
@@ -262,17 +260,6 @@ func TestWatchPointersAnswersTheLastWatchersPointers(t *testing.T) {
 	}
 }
 
-// departedSink is the lifecycle sink a fleet's watcher wraps, recording each
-// departure it is handed on.
-type departedSink struct {
-	sessionwatcher.LifecycleSink
-	departures []sessionwatcher.Departure
-}
-
-func (s *departedSink) OnDeparted(_ ids.WorkspaceID, _ sessionwatcher.Watcher, departure sessionwatcher.Departure) {
-	s.departures = append(s.departures, departure)
-}
-
 // TestAShimThatDiesRecordsItsSessionsEnd pins the ended-shim invariant for a
 // death (terminalrecord.go): a shim whose watcher saw it go with nothing
 // stopping it has its session's end recorded, and an ordered departure's end
@@ -294,22 +281,18 @@ func TestAShimThatDiesRecordsItsSessionsEnd(t *testing.T) {
 			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			inner := &departedSink{}
-			var client shimclient.Client = f.client
+			var client ShimClient = f.client
 			watched := &watchedShim{}
 			watched.Store(&client)
-			sink := sessionNotingLifecycle{LifecycleSink: inner, fleet: f.fleet, shim: watched}
+			edges := f.fleet.watchEdges(watched)
 
 			// Act
-			sink.OnDeparted(ws.ID, nil, sessionwatcher.Departure{Ordered: tc.ordered, Cause: sessionwatcher.DepartureLinkDead})
+			edges.Departed(ws.ID, sessionapi.Departure{Ordered: tc.ordered, Cause: sessionapi.DepartureLinkDead})
 			if err := inflight.Default.AwaitIdleFor(context.Background(), []string{string(ws.ID)}); err != nil {
 				t.Fatalf("AwaitIdleFor: %v", err)
 			}
 
 			// Assert
-			if len(inner.departures) != 1 {
-				t.Fatalf("departures handed on = %v, want the one", inner.departures)
-			}
 			terminal, recorded := f.db.terminals[ws.ID]
 			if recorded != tc.want {
 				t.Fatalf("terminal = %+v (recorded %v), want recorded: %v", terminal, recorded, tc.want)

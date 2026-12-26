@@ -9,10 +9,10 @@ package promptqueue
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -24,70 +24,8 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
-)
-
-// The typed refusals this package answers with. Each is a fact about the
-// SUBMISSION, never about the queue's contents: a hold is an answer, not one of
-// these.
-//
-// THE SERVER MAPS THESE ONTO THE LANDED ERROR ARMS, one for one, and this is
-// the one place the mapping is written down:
-//
-//	ErrMerging           → SubmitPromptError.merging
-//	ErrWorkspaceDisabled → SubmitPromptError.workspace_disabled
-//	ErrNoSession         → SubmitPromptError.no_session
-//	ErrColdGate          → SubmitPromptError.cold_gate
-//	ErrNoSuchHold        → UpdateHeldPromptError.no_such_hold
-//	ErrAlreadyDelivered  → UpdateHeldPromptError.already_delivered
-//	ReleaseRefusedError  → UpdateHeldPromptError.release_refused, its Cause the nested arm
-//	ErrNoSuchHold        → EditHeldPromptError.no_such_hold
-//	ErrNotHeld           → EditHeldPromptError.not_held
-//	ErrAlreadyDelivered  → EditHeldPromptError.already_delivered
-//	ErrBeingEdited       → EditHeldPromptError.being_edited
-//	ErrNotEditing        → EditHeldPromptError.not_editing
-//	ErrNoEditor          → EditHeldPromptError.no_editor
-//	ErrNoSuchHold        → FoldHeldPromptError.no_such_hold
-//	ErrNotHeld           → FoldHeldPromptError.not_held
-//	ErrNotAPrompt        → FoldHeldPromptError.not_a_prompt
-//	ErrAboveMoved        → FoldHeldPromptError.above_moved (AboveMovedError)
-//	ErrAboveNotAPrompt   → FoldHeldPromptError.above_not_a_prompt
-//	ErrAboveOtherAuthor  → FoldHeldPromptError.above_other_author
-//	ErrBeingEdited       → FoldHeldPromptError.being_edited (BeingEditedError)
-var (
-	// ErrShimDied is a delivery that failed because the shim DIED under it:
-	// the session read live when the prompt arrived, and the shim was gone
-	// by the time StartTurn reached it. The sender's error answers errors.Is
-	// against it. Like a no_session refusal it is HELD under the reconnect
-	// hold, never refused: the death starts the session's revival, whose
-	// coming up delivers it.
-	ErrShimDied = errors.New("promptqueue: the shim died under the delivery")
-	// ErrShimStoodDown is a delivery that failed because THIS DAEMON stood
-	// the shim down under it (a kill, a close or a forget whose teardown
-	// reached the shim while StartTurn was in flight). The sender's error
-	// answers errors.Is against it. Like a death it is HELD under the
-	// reconnect hold, never refused: the prompt waits for the session's next
-	// coming up, and the teardown decides whether there is one.
-	ErrShimStoodDown = errors.New("promptqueue: this daemon stood the shim down under the delivery")
-	// ErrSessionNotWatched is a delivery the sender would not send because no
-	// watch stands to see the turn: the session's watcher is gone, or closed
-	// while the turn waited for its main watch. A turn sent then writes frames
-	// nothing receives, so, like a no_session refusal, it is HELD under the
-	// reconnect hold, and the session's next coming up delivers it.
-	ErrSessionNotWatched = errors.New("promptqueue: no watch stands to see the turn")
-	// ErrPromptNotRecorded is a rewind of a turn whose prompt the vendor
-	// never recorded (shim.v1 RollBackSessionPromptNotRecorded): there is
-	// nothing in the vendor conversation to cut.
-	ErrPromptNotRecorded = errors.New("promptqueue: the vendor never recorded the prompt")
-	// ErrWouldEndWork is a rewind not made because it would end live
-	// background work, which nobody is there to agree to (shim.v1
-	// RollBackSessionLiveWork): the vendor conversation is whole.
-	ErrWouldEndWork = errors.New("promptqueue: the rewind would end live background work")
 )
 
 // noSession is the refusal of a workspace with no session, for CAUSE.
@@ -110,14 +48,6 @@ const (
 	causeNoShimAfterRevival = "the session was revived but has no shim to deliver to"
 	causeNoWatcher          = "the session is up but its watcher is missing"
 	causeShimGone           = "the session's shim went away before the act could be applied"
-)
-
-// The session-act kinds the one delivery path carries. They are constants
-// because internal/workspace spells the same two at its call sites and the two
-// spellings must not drift.
-const (
-	// ActSetPermissionMode is a permission-mode change.
-	ActSetPermissionMode = "set_permission_mode"
 )
 
 // actKinds is every session-act kind the one delivery path carries, in one
@@ -212,7 +142,7 @@ type Queue interface {
 	SubmitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Act) error
 	// OnTurnEnded is the LifecycleSink's turn end: pop the queue and deliver
 	// the next prompt.
-	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose)
+	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose)
 	// OnTurnFolded is the LifecycleSink's fold: the turn never ran, its prompt
 	// taken into INTO. It closes unrun, and the prompt's fate follows INTO's.
 	OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID)
@@ -221,11 +151,11 @@ type Queue interface {
 	// under the origin and words its prompt row stated, and the roster takes
 	// its turn fact, exactly as for a turn the queue delivered, so its end
 	// closes through the one door.
-	OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn)
+	OnTurnAdopted(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn)
 	// OnTurnHeldAtAttach is the LifecycleSink's turn the shim adopted while no
 	// daemon watched: its durable row is recorded when none exists, so its end
 	// closes through the one door.
-	OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn)
+	OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionapi.AdoptedTurn)
 	// OnTurnsEndedUnobserved is the LifecycleSink's adoption reconciliation:
 	// each turn ended while no daemon was watching, so its durable row is
 	// closed as orphaned. Nothing is popped or delivered: none of them was the
@@ -315,7 +245,7 @@ type Queue interface {
 	// ReplacesShim) -- under the same delivery lock OnFree decides under, so
 	// the two can never both take it. It never blocks: the decision runs on a
 	// goroutine of its own, which Drain joins.
-	OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionwatcher.Departure)
+	OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionapi.Departure)
 	// Reviving reports whether a background revival this queue started for
 	// the workspace is still in flight: from before its bring-up spawns a shim
 	// until the prompt it holds has been handed to that shim. The idle sweep
@@ -441,17 +371,17 @@ type Deps struct {
 	// outage this machine is in is recorded as the expected condition it is
 	// rather than as a defect (netstate.Monitor). REQUIRED.
 	Network Network
-	// Feed mirrors an accepted prompt as a user_prompt row.
-	Feed feed.Resolver
+	// Feed draws an accepted prompt's row.
+	Feed Feed
 	// Footer carries the waiting-interrupting status, which fires the MOMENT
 	// an interrupt registers rather than when the turn actually ends.
-	Footer footer.Resolver
+	Footer Footer
 	// Sidebar carries the roster's own turn facts. The roster draws
 	// `submitting` and `thinking` from the SAME edge the footer does — the
 	// daemon's acceptance of a turn — because nothing on the shim's streams
 	// states it, and a roster left to infer it reads `ready` while a turn runs.
 	// REQUIRED.
-	Sidebar sidebar.Resolver
+	Sidebar Sidebar
 	// Edges is told each turn's start, where the shim took it, and its end,
 	// where the queue closes it (wsedges.Hub): the one origin of the turn
 	// edges agents are told of.
@@ -545,17 +475,6 @@ type Deps struct {
 	// editor's open of the workspace waits for a resumed turn to have started
 	// before it answers the workspace open (opentabs). nil tells nobody.
 	Resumptions func(ws ids.WorkspaceID, report ResumeReport)
-	// StripSentinels removes the host's metaprompt sentinel spans from the
-	// MIRRORED text; the full text stays on the durable record and on the
-	// prompt the shim receives. nil is the identity.
-	StripSentinels func(string) string
-	// ResolveImage turns an attached image's reference into a src the webview
-	// can load, for the MIRRORED row. It is the SAME resolver the feed
-	// resolver holds: the mirror and the replayed draw are one row under one
-	// key, so they resolve an image the same way or they disagree about what
-	// the person attached. REQUIRED -- a nil default here is what made an
-	// attached image invisible for a whole live session.
-	ResolveImage feed.ImageResolver
 	// Now supplies the instants the queue stamps. nil means time.Now.
 	Now func() time.Time
 	// Stat reads a workspace directory before a dead shim's session is
@@ -636,46 +555,6 @@ type ServedGate interface {
 	Pass(ctx context.Context) GatePass
 }
 
-// GatePass is how one pass of a cold gate ended.
-type GatePass struct {
-	End GatePassEnd
-	// Err is why the session did not come up: set on GatePassNotBegun and
-	// GatePassFailed, and on a GatePassNone that something cut or refused.
-	Err error
-}
-
-// GatePassEnd is an end a pass of a cold gate comes to.
-type GatePassEnd int
-
-const (
-	// GatePassUp: the compaction ran and the session came up.
-	GatePassUp GatePassEnd = iota + 1
-	// GatePassNone: nothing failed and no session came up. No gate stood, the
-	// gate was no longer this daemon's to pass, or the pass was cut (the
-	// daemon's exit, the shim's handover).
-	GatePassNone
-	// GatePassNotBegun: the pass failed before any compaction began.
-	GatePassNotBegun
-	// GatePassFailed: the compaction began, and it or the re-open after it
-	// failed.
-	GatePassFailed
-)
-
-// String names the end in records.
-func (e GatePassEnd) String() string {
-	switch e {
-	case GatePassUp:
-		return "up"
-	case GatePassNone:
-		return "none"
-	case GatePassNotBegun:
-		return "not_begun"
-	case GatePassFailed:
-		return "failed"
-	}
-	panic(fmt.Sprintf("promptqueue: undeclared gate pass end %d", int(e)))
-}
-
 // GateState is where a workspace's cold gate stands, as the queue reads it.
 type GateState int
 
@@ -720,21 +599,6 @@ type ClientFunc func(ws ids.WorkspaceID) (Sender, bool)
 // ReviveFunc brings one workspace's session up. workspace.Fleet.Start
 // satisfies it, and it is idempotent for a session that is already live.
 type ReviveFunc func(ctx context.Context, ws ids.WorkspaceID) error
-
-// SentBy is the workspace whose agent sent a prompt, as the shim declares it
-// to the vendor (shim.v1 StartTurnSentBy): the prompt reaches the recipient's
-// agent as that workspace's message, declaring the SENDER's own permission
-// mode, never the recipient's.
-type SentBy struct {
-	// Workspace is the sending workspace. Never empty.
-	Workspace ids.WorkspaceID
-	// Name is the sending workspace's name, "" when the daemon can no longer
-	// name it (a sender forgotten since it sent).
-	Name string
-	// PermissionMode is the sending workspace's recorded permission mode, ""
-	// when the daemon holds no session record for it.
-	PermissionMode string
-}
 
 // Sender is the slice of the shim client the queue uses. Keeping it narrow is
 // what lets the queue be tested against a fake without a whole shim.
@@ -793,13 +657,13 @@ type Watcher interface {
 	RetryOwed() bool
 	// Departed reports that the watched shim is gone. A departed watcher's
 	// turn and live work ended with the shim, so a bounce never waits on them.
-	Departed() (sessionwatcher.Departure, bool)
+	Departed() (sessionapi.Departure, bool)
 	// ShimGone reports that the watched shim is gone: departed, or reaped
 	// with its departure still on its way (sessionwatcher.Watcher.ShimGone).
 	ShimGone() bool
 	// LiveWork is the live detached work: what a bounce registered on the
 	// workspace waits on besides the turn.
-	LiveWork() sessionwatcher.LiveWorkSet
+	LiveWork() sessionapi.LiveWorkSet
 	// Free is the watcher's own freeness judgement: its facts are in, and
 	// they leave no turn in flight, no live work and no vendor activity. A pure attach whose
 	// facts have not arrived is NOT free, whatever TurnInFlight answers.
@@ -810,7 +674,7 @@ type Watcher interface {
 	OnStandDownRefusedLive(live *conversationv1.SessionLive)
 	// ShimLive reports the shim's standing statement of work live in it
 	// (sessionwatcher.Watcher.ShimLive).
-	ShimLive() (sessionwatcher.ShimLive, bool)
+	ShimLive() (sessionapi.ShimLive, bool)
 	// KeepaliveAlone reports that an unanswered keep-alive is all that keeps
 	// the workspace from being free (sessionwatcher.Watcher.KeepaliveAlone).
 	KeepaliveAlone() bool

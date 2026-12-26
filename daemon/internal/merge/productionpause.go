@@ -211,21 +211,6 @@ func (o *orchestrator) refuseWhilePaused(ctx context.Context, repo mergestate.Re
 	return refuse(ArmProductionPaused, ws, "the repository's production checks are paused: decide and fold nothing until they are resumed")
 }
 
-// ProductionStanding is one repository's production checks as the topbar's
-// production-checks chip draws them.
-type ProductionStanding struct {
-	// On reports that the repository's lifecycle config turns production
-	// checks on; nothing else is set when it is false.
-	On bool
-	// Paused reports that the checks are paused.
-	Paused bool
-	// Lead is the repository's lead, empty while none is
-	// made yet.
-	Lead ids.WorkspaceID
-	// Dir is the repository's main checkout, which the chip's click names.
-	Dir string
-}
-
 // ProductionStandings implements Orchestrator: the standing of every
 // registered repository that checks its production, by repository, in one
 // pass over the registered queues. A repository absent from the answer checks

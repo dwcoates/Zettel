@@ -27,6 +27,7 @@ import (
 	"zettel/daemon/internal/audiooutput"
 	"zettel/daemon/internal/chessboardrpc"
 	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/envc"
@@ -357,8 +358,8 @@ func newFlagSets(program string, opts *options) (config, boot *flag.FlagSet) {
 	boot.StringVar(&opts.joining, "joining", "", "address of the incumbent daemon to take over from")
 	boot.BoolVar(&opts.probeBootClaim, "probe-boot-claim", false, "report whether this state root's boot claim is held and exit: 0 free, 3 held, 2 undecided")
 	boot.BoolVar(&opts.startAsRecorded, "start-as-recorded", false, "become the daemon Emacs last recorded for this state root, or exit 0 when one runs, none is recorded or a build is owed first")
-	boot.BoolVar(&opts.layoutVersion, rollout.LayoutVersionFlagName, false, "print the state layout version this binary writes and exit")
-	boot.IntVar(&opts.migrationKindFrom, rollout.MigrationKindFromFlagName, 0, "print whether the migrations from this state layout to the binary's own are additive or breaking and exit")
+	boot.BoolVar(&opts.layoutVersion, deployapi.LayoutVersionFlagName, false, "print the state layout version this binary writes and exit")
+	boot.IntVar(&opts.migrationKindFrom, deployapi.MigrationKindFromFlagName, 0, "print whether the migrations from this state layout to the binary's own are additive or breaking and exit")
 	boot.BoolVar(&opts.replacing, rollout.ReplacingFlagName, false, "this daemon replaces an incumbent restarting across a state layout change: wait longer for its boot claim")
 	return config, boot
 }

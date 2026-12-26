@@ -5,6 +5,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // FoldedBy is which collapse folds a tab off the tab bar.
@@ -62,4 +64,13 @@ func (f Fold) Fields() dlog.Context {
 		panic(fmt.Sprintf("sidebar: Fold.Fields of a fold that names no collapse: %d", int(f.By)))
 	}
 	return fields
+}
+
+// Tab is one tab of the editor's tab bar: an open workspace, and whether a
+// fold keeps it from being drawn.
+type Tab struct {
+	Workspace workspacestate.Workspace
+	Withheld  visibilitystate.Withholding
+	// Fold names the collapse that withholds the tab, nil for a drawn one.
+	Fold *Fold
 }

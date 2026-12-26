@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
 	"zettel/daemon/internal/powerlabels/powerlabelstest"
 
 	"zettel/daemon/internal/daemonaddr"

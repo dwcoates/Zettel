@@ -22,8 +22,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // The typed refusals this package answers with.
@@ -102,9 +100,9 @@ type Handler interface {
 // Deps are the handler's collaborators.
 type Deps struct {
 	// Queue is where an ordinary prompt goes.
-	Queue promptqueue.Queue
+	Queue Queue
 	// Feed mirrors panels, refusals and accepted prompts.
-	Feed feed.Resolver
+	Feed Feed
 	// DB claims the client's idempotency key — so a retried request is not a
 	// second turn — and resolves the workspace whose log sink the handler
 	// writes to.

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -16,8 +17,6 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/turnlatch"
 )
 
@@ -910,8 +909,8 @@ func TestAParentWithNoClientIsForkedWholeOnlyWhenItsLockIsFree(t *testing.T) {
 		level   string
 	}{
 		{name: "a free lock", arrange: func(*fleetFixture) {}, level: "info", message: "no shim holds the fork's parent's lock; the whole transcript is forked"},
-		{name: "a held lock", arrange: func(f *fleetFixture) { f.probeState = sessionlock.StateHeld }, refused: true, level: "error", message: "this daemon did not connect to the shim running the fork's parent within the bound; no fork is made"},
-		{name: "an unknown lock", arrange: func(f *fleetFixture) { f.probeState = sessionlock.StateUnknown }, refused: true, level: "error", message: "could not tell whether a shim runs the fork's parent; no fork is made"},
+		{name: "a held lock", arrange: func(f *fleetFixture) { f.probeState = shimapi.StateHeld }, refused: true, level: "error", message: "this daemon did not connect to the shim running the fork's parent within the bound; no fork is made"},
+		{name: "an unknown lock", arrange: func(f *fleetFixture) { f.probeState = shimapi.StateUnknown }, refused: true, level: "error", message: "could not tell whether a shim runs the fork's parent; no fork is made"},
 		{name: "a failed probe", arrange: func(f *fleetFixture) { f.probeErr = errors.New("permission denied") }, refused: true, level: "error", message: "could not tell whether a shim runs the fork's parent; no fork is made"},
 		{name: "an unreadable parent", arrange: func(f *fleetFixture) { f.db.workspaceErr = errors.New("database locked") }, refused: true, level: "error", message: "the fork's parent workspace could not be read"},
 	}
@@ -1221,7 +1220,7 @@ func TestForkPointStands(t *testing.T) {
 			f.client.forkPoint = nothingFinishedResponse()
 		}},
 		{name: "the whole of a parent whose shim is coming up", cut: wholeForkPoint(1), want: ErrForkPointPassed, saying: "a session of it started", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}},
 		{name: "the whole of a parent that cannot be looked at", cut: wholeForkPoint(1), want: ErrForkRefused, saying: "permission denied", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
 			f.probeErr = errors.New("permission denied")
@@ -1296,7 +1295,7 @@ func TestAProbeFollowsAParentThatMoves(t *testing.T) {
 			name: "a move under way here leads to the daemon it goes to",
 			arrange: func(f *fleetFixture) {
 				// The move detached the shim, and only the hold tells of it.
-				f.forkPeers.served, f.probeState, f.deliveries.err = []string{"", "", "", "successor:1"}, sessionlock.StateHeld, bounce.ErrMovedAway
+				f.forkPeers.served, f.probeState, f.deliveries.err = []string{"", "", "", "successor:1"}, shimapi.StateHeld, bounce.ErrMovedAway
 			},
 			wantProbed: []string{"successor:1"},
 		},
@@ -1361,9 +1360,9 @@ func TestAForkWaitsForTheParentsShimToConnect(t *testing.T) {
 			f := newFleetFixture(t)
 			parent, _ := pendingFork(f)
 			f.client.forkPoint = forkPointResponse("rec-9", 777)
-			f.fleet.probe = func(string, string) (sessionlock.State, error) {
+			f.fleet.probe = func(string, string) (shimapi.State, error) {
 				f.fleet.remember(parent.ID, &live{client: f.client})
-				return sessionlock.StateHeld, nil
+				return shimapi.StateHeld, nil
 			}
 
 			// Act
@@ -1396,8 +1395,8 @@ func TestAShimLetGoWhileItIsAskedIsWaitedOut(t *testing.T) {
 		then func(f *fleetFixture, parent ids.WorkspaceID)
 		want error
 	}{
-		{name: "handed on", err: shimclient.ErrDetached, want: ErrForkParentMoved, then: func(f *fleetFixture, parent ids.WorkspaceID) { f.stopServing(parent) }},
-		{name: "stopped", err: shimclient.ErrStandDownOrdered, then: func(f *fleetFixture, parent ids.WorkspaceID) {
+		{name: "handed on", err: shimapi.ErrDetached, want: ErrForkParentMoved, then: func(f *fleetFixture, parent ids.WorkspaceID) { f.stopServing(parent) }},
+		{name: "stopped", err: shimapi.ErrStandDownOrdered, then: func(f *fleetFixture, parent ids.WorkspaceID) {
 			f.fleet.mu.Lock()
 			defer f.fleet.mu.Unlock()
 			f.fleet.removeStoodDownLocked(parent)
@@ -1450,7 +1449,7 @@ func TestAForksWaitForAConnectionEndsWithItsCaller(t *testing.T) {
 			// Arrange
 			f := newFleetFixture(t)
 			parent, _ := pendingFork(f)
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 
 			// Act
 			err := f.fleet.HoldForkPoint(tc.ctx, f.log.logger, parent.ID, func(context.Context, *conversationv1.ForkCut) error { return nil })
@@ -1472,9 +1471,9 @@ func TestAForkCopiesTheConversationTheParentHoldsUnderTheHold(t *testing.T) {
 	f := newFleetFixture(t)
 	parent, child := pendingFork(f)
 	f.client.response = startedResponse("forked-1")
-	f.fleet.probe = func(string, string) (sessionlock.State, error) {
+	f.fleet.probe = func(string, string) (shimapi.State, error) {
 		f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-cleared", ConfigDir: parentAccountRoot}
-		return sessionlock.StateFree, nil
+		return shimapi.StateFree, nil
 	}
 
 	// Act

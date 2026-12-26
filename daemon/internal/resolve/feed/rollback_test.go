@@ -134,7 +134,7 @@ func TestRollbackPromptsLeaveOutAPromptFoldedIntoARunningTurn(t *testing.T) {
 }
 
 func TestRollbackPromptsLeaveOutAPromptTheShimHasNotConfirmed(t *testing.T) {
-	// Arrange: the queue's mirror of an accepted prompt, before the shim's
+	// Arrange: the row of an accepted prompt, before the shim's
 	// prompt frame says what was said.
 	h := newHarness(t)
 	h.resolver.UpsertSynthesized(testWorkspace, rootFeed(), &frontendv1.FeedRow{

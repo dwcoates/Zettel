@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/encoding/prototext"
@@ -14,9 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 const (
@@ -52,39 +51,39 @@ func (f *fakeFeed) bubble(child ids.WorkspaceID) *frontendv1.FeedChild {
 }
 
 type fakeFooter struct {
-	sets [][]footer.OpenChild
-	subs [][]footer.OpenChild
+	sets [][]viewapi.OpenChild
+	subs [][]viewapi.OpenChild
 }
 
-func (f *fakeFooter) SetSubscriptions(_ ids.WorkspaceID, followed []footer.OpenChild) {
+func (f *fakeFooter) SetSubscriptions(_ ids.WorkspaceID, followed []viewapi.OpenChild) {
 	f.subs = append(f.subs, followed)
 }
 
-func (f *fakeFooter) lastSubs() []footer.OpenChild {
+func (f *fakeFooter) lastSubs() []viewapi.OpenChild {
 	if len(f.subs) == 0 {
 		return nil
 	}
 	return f.subs[len(f.subs)-1]
 }
 
-func (f *fakeFooter) SetOpenChildren(_ ids.WorkspaceID, children []footer.OpenChild) {
+func (f *fakeFooter) SetOpenChildren(_ ids.WorkspaceID, children []viewapi.OpenChild) {
 	f.sets = append(f.sets, children)
 }
 
-func (f *fakeFooter) last() []footer.OpenChild {
+func (f *fakeFooter) last() []viewapi.OpenChild {
 	if len(f.sets) == 0 {
 		return nil
 	}
 	return f.sets[len(f.sets)-1]
 }
 
-type fakeTopbar struct{ sets [][]topbar.ClosedChild }
+type fakeTopbar struct{ sets [][]viewapi.ClosedChild }
 
-func (f *fakeTopbar) SetClosedChildren(_ ids.WorkspaceID, children []topbar.ClosedChild) {
+func (f *fakeTopbar) SetClosedChildren(_ ids.WorkspaceID, children []viewapi.ClosedChild) {
 	f.sets = append(f.sets, children)
 }
 
-func (f *fakeTopbar) last() []topbar.ClosedChild {
+func (f *fakeTopbar) last() []viewapi.ClosedChild {
 	if len(f.sets) == 0 {
 		return nil
 	}
@@ -113,13 +112,13 @@ func child(id ids.WorkspaceID, name string, after time.Duration) workspacestate.
 	return workspacestate.Workspace{ID: id, Name: name, Parent: &p, Repo: "repo-1", CreatedAt: epoch.Add(after)}
 }
 
-func registry(workspaces ...workspacestate.Workspace) sidebar.Registry {
-	return sidebar.Registry{Workspaces: append([]workspacestate.Workspace{{ID: parent, Name: "parent", Repo: "repo-1"}}, workspaces...),
+func registry(workspaces ...workspacestate.Workspace) sidebarapi.Registry {
+	return sidebarapi.Registry{Workspaces: append([]workspacestate.Workspace{{ID: parent, Name: "parent", Repo: "repo-1"}}, workspaces...),
 		Repositories: []workspacestate.Repository{{ID: "repo-1", Name: "doom", Dir: "/home/u/.config/doom"}}}
 }
 
 // closedRegistry is registry with the parent closed.
-func closedRegistry(workspaces ...workspacestate.Workspace) sidebar.Registry {
+func closedRegistry(workspaces ...workspacestate.Workspace) sidebarapi.Registry {
 	reg := registry(workspaces...)
 	reg.Workspaces[0].Finished = true
 	return reg
@@ -137,7 +136,7 @@ func (f *fixture) handed() [3]int {
 	return [3]int{len(f.feed.upserts), len(f.footer.sets), len(f.topbar.sets)}
 }
 
-func names(open []footer.OpenChild) []string {
+func names(open []viewapi.OpenChild) []string {
 	var out []string
 	for _, c := range open {
 		out = append(out, c.Name)
@@ -151,7 +150,7 @@ func TestAnOpenChildsBubbleIsDrawnInItsParentsFeed(t *testing.T) {
 
 	// Act
 	f.t.SetRegistry(registry(child(childA, "fix-a", time.Minute)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	f.t.SetSummary(childA, workspacestate.WorkspaceSummary{Short: "Fix the a", Long: "It fixes a. It pins b."})
 
 	// Assert
@@ -176,13 +175,13 @@ func TestAnOpenChildsBubbleIsDrawnInItsParentsFeed(t *testing.T) {
 func TestAChildsMarkCarriesItsRowsMarkFacts(t *testing.T) {
 	tests := []struct {
 		name string
-		mark sidebar.Mark
+		mark sidebarapi.Mark
 		want string
 	}{
-		{name: "a bare arm", mark: sidebar.Mark{Arm: "ready", Tone: "green"}, want: `arm:{name:"ready"}`},
-		{name: "a one-shot", mark: sidebar.Mark{Arm: "thinking", Tone: "red", OneShot: true}, want: `arm:{name:"thinking"} one_shot:{}`},
-		{name: "a merge turn", mark: sidebar.Mark{Arm: "thinking", Tone: "red", MergeTurn: true}, want: `arm:{name:"thinking"} merge_turn:{}`},
-		{name: "a paused merge", mark: sidebar.Mark{Arm: "merge_queued", Tone: "purple", MergePaused: true}, want: `arm:{name:"merge_queued"} merge_paused:{}`},
+		{name: "a bare arm", mark: sidebarapi.Mark{Arm: "ready", Tone: "green"}, want: `arm:{name:"ready"}`},
+		{name: "a one-shot", mark: sidebarapi.Mark{Arm: "thinking", Tone: "red", OneShot: true}, want: `arm:{name:"thinking"} one_shot:{}`},
+		{name: "a merge turn", mark: sidebarapi.Mark{Arm: "thinking", Tone: "red", MergeTurn: true}, want: `arm:{name:"thinking"} merge_turn:{}`},
+		{name: "a paused merge", mark: sidebarapi.Mark{Arm: "merge_queued", Tone: "purple", MergePaused: true}, want: `arm:{name:"merge_queued"} merge_paused:{}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,12 +208,12 @@ func TestAnUnchangedBubbleIsNotDrawnAgain(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	drawn := len(f.feed.upserts)
 
 	// Act
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 
 	// Assert
 	if len(f.feed.upserts) != drawn {
@@ -250,7 +249,7 @@ func TestAChildsStandingFollowsItsArmAndItsRecord(t *testing.T) {
 			}
 
 			// Act
-			f.t.SetMark(childA, sidebar.Mark{Arm: tt.arm, Tone: "purple"})
+			f.t.SetMark(childA, sidebarapi.Mark{Arm: tt.arm, Tone: "purple"})
 			f.t.SetRegistry(registry(c))
 
 			// Assert
@@ -308,9 +307,9 @@ func TestEachChildIsInExactlyOneOfTheFooterAndTheMenu(t *testing.T) {
 	open := child("ws-d", "working", 3*time.Minute)
 
 	// Act
-	f.t.SetMark("ws-c", sidebar.Mark{Arm: "ready", Tone: "turquoise"})
+	f.t.SetMark("ws-c", sidebarapi.Mark{Arm: "ready", Tone: "turquoise"})
 	f.t.SetRegistry(registry(open, mergedChild, closedChild, reopened))
-	f.t.SetMark("ws-d", sidebar.Mark{Arm: "permission", Tone: "green"})
+	f.t.SetMark("ws-d", sidebarapi.Mark{Arm: "permission", Tone: "green"})
 
 	// Assert: open children oldest first, a reopened merged one included;
 	// the rest most recently ended first.
@@ -329,7 +328,7 @@ func TestEachChildIsInExactlyOneOfTheFooterAndTheMenu(t *testing.T) {
 func TestAChildRetargetedAwayRedrawsItsOldParent(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 
 	// Act: it is no longer the parent's child.
@@ -346,24 +345,24 @@ func TestAChildRetargetedAwayRedrawsItsOldParent(t *testing.T) {
 func TestATargetIsTheWorkspaceTheChildLandsInto(t *testing.T) {
 	tests := []struct {
 		name string
-		reg  func() sidebar.Registry
+		reg  func() sidebarapi.Registry
 		want string
 	}{
-		{name: "a child landing into another workspace", reg: func() sidebar.Registry {
+		{name: "a child landing into another workspace", reg: func() sidebarapi.Registry {
 			into := ids.WorkspaceID("ws-into")
 			c := child(childA, "fix-a", 0)
 			c.LandsInto = &into
 			return registry(c, workspacestate.Workspace{ID: into, Name: "feature-into", Dir: "/home/u/wt/into"})
 		}, want: "feature-into"},
-		{name: "a child landing into the main branch names the main workspace", reg: func() sidebar.Registry {
+		{name: "a child landing into the main branch names the main workspace", reg: func() sidebarapi.Registry {
 			return registry(child(childA, "fix-a", 0))
 		}, want: "main (doom)"},
-		{name: "a child whose repository is unknown draws no arrow", reg: func() sidebar.Registry {
+		{name: "a child whose repository is unknown draws no arrow", reg: func() sidebarapi.Registry {
 			reg := registry(child(childA, "fix-a", 0))
 			reg.Repositories = nil
 			return reg
 		}},
-		{name: "a child whose landing target is unknown draws no arrow", reg: func() sidebar.Registry {
+		{name: "a child whose landing target is unknown draws no arrow", reg: func() sidebarapi.Registry {
 			into := ids.WorkspaceID("ws-gone")
 			c := child(childA, "fix-a", 0)
 			c.LandsInto = &into
@@ -414,12 +413,12 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 func TestAParentThatIsNotOpenDrawsNothing(t *testing.T) {
 	tests := []struct {
 		name string
-		reg  func() sidebar.Registry
+		reg  func() sidebarapi.Registry
 	}{
-		{name: "a closed parent with a closed and an open child", reg: func() sidebar.Registry {
+		{name: "a closed parent with a closed and an open child", reg: func() sidebarapi.Registry {
 			return closedRegistry(closedAndOpenChildren()...)
 		}},
-		{name: "a parent absent from the registry", reg: func() sidebar.Registry {
+		{name: "a parent absent from the registry", reg: func() sidebarapi.Registry {
 			unknown := ids.WorkspaceID("ws-unknown")
 			reg := registry(closedAndOpenChildren()...)
 			for i := range reg.Workspaces[1:] {
@@ -435,7 +434,7 @@ func TestAParentThatIsNotOpenDrawsNothing(t *testing.T) {
 
 			// Act
 			f.t.SetRegistry(tt.reg())
-			f.t.SetMark(childB, sidebar.Mark{Arm: "thinking", Tone: "red"})
+			f.t.SetMark(childB, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 			f.t.SetSummary(childB, workspacestate.WorkspaceSummary{Short: "Work"})
 
 			// Assert
@@ -454,7 +453,7 @@ func TestAParentClosedAfterBeingDrawnIsHandedNothingMore(t *testing.T) {
 
 	// Act
 	f.t.SetRegistry(closedRegistry(closedAndOpenChildren()...))
-	f.t.SetMark(childB, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childB, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	f.t.SetSummary(childB, workspacestate.WorkspaceSummary{Short: "Work"})
 
 	// Assert
@@ -466,12 +465,12 @@ func TestAParentClosedAfterBeingDrawnIsHandedNothingMore(t *testing.T) {
 func TestAReopenedParentIsDrawnAfresh(t *testing.T) {
 	tests := []struct {
 		name  string
-		first func() sidebar.Registry
+		first func() sidebarapi.Registry
 	}{
-		{name: "a parent drawn, closed, then reopened", first: func() sidebar.Registry {
+		{name: "a parent drawn, closed, then reopened", first: func() sidebarapi.Registry {
 			return registry(closedAndOpenChildren()...)
 		}},
-		{name: "a parent closed from the start, then reopened", first: func() sidebar.Registry {
+		{name: "a parent closed from the start, then reopened", first: func() sidebarapi.Registry {
 			return closedRegistry(closedAndOpenChildren()...)
 		}},
 	}
@@ -479,7 +478,7 @@ func TestAReopenedParentIsDrawnAfresh(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			f.t.SetMark(childB, sidebar.Mark{Arm: "thinking", Tone: "red"})
+			f.t.SetMark(childB, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 			f.t.SetRegistry(tt.first())
 			f.t.SetRegistry(closedRegistry(closedAndOpenChildren()...))
 			before := f.handed()
@@ -526,7 +525,7 @@ func TestAChildWhoseArmIsUndecidedIsNotListedInTheFooter(t *testing.T) {
 			// Arrange
 			f := newFixture()
 			for ws, name := range tt.arms {
-				f.t.SetMark(ws, sidebar.Mark{Arm: name, Tone: "red"})
+				f.t.SetMark(ws, sidebarapi.Mark{Arm: name, Tone: "red"})
 			}
 
 			// Act
@@ -551,7 +550,7 @@ func TestAnArmsArrivalListsTheChildWithItsStatusMark(t *testing.T) {
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 
 	// Act
-	f.t.SetMark(childA, sidebar.Mark{Arm: "merge_queued", Tone: "purple"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "merge_queued", Tone: "purple"})
 
 	// Assert
 	got := f.footer.last()
@@ -564,7 +563,7 @@ func TestAChildWhoseArmNeverChangesIsListedAfterADaemonRestart(t *testing.T) {
 	// Arrange: the daemon before the restart listed the child, thinking.
 	before := newFixture()
 	before.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	before.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	before.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	if got := names(before.footer.last()); !slices.Equal(got, []string{"fix-a"}) {
 		t.Fatalf("footer before the restart = %v, want fix-a", got)
 	}
@@ -573,7 +572,7 @@ func TestAChildWhoseArmNeverChangesIsListedAfterADaemonRestart(t *testing.T) {
 
 	// Act: the restarted sidebar reports the same arm once, as the first
 	// arm it decides (sidebar.MarkSink), and never moves it.
-	after.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	after.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 
 	// Assert.
 	got := after.footer.last()
@@ -603,13 +602,13 @@ func TestAWithheldChildIsRecordedAtInfoOncePerWithhold(t *testing.T) {
 			wantWS: []ids.WorkspaceID{childA, childB}},
 		{name: "a child whose arm is decided is not recorded",
 			act: func(f *fixture) {
-				f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+				f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 				f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 			}},
 		{name: "a redraw after the arm arrives records nothing more",
 			act: func(f *fixture) {
 				f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-				f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+				f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 				f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
 			},
 			wantWS: []ids.WorkspaceID{childA}},
@@ -682,14 +681,14 @@ func TestAChildsBubbleIsPlacedAtItsChildsCreation(t *testing.T) {
 func TestAChildsSharedColumnsAndOpeningInstantReachItsFooterRow(t *testing.T) {
 	tests := []struct {
 		name    string
-		columns *topbar.SharedColumns
-		want    footer.OpenChild
+		columns *viewapi.SharedColumns
+		want    viewapi.OpenChild
 	}{
 		{name: "a child whose topbar stated nothing carries no columns",
-			want: footer.OpenChild{OpenedAt: epoch.Add(time.Minute)}},
+			want: viewapi.OpenChild{OpenedAt: epoch.Add(time.Minute)}},
 		{name: "a child carries the columns its topbar draws",
-			columns: &topbar.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
-			want: footer.OpenChild{Columns: topbar.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
+			columns: &viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
+			want: viewapi.OpenChild{Columns: viewapi.SharedColumns{Title: "Fix the a.", Tokens: "12k", Model: "Opus 5"},
 				OpenedAt: epoch.Add(time.Minute)}},
 	}
 	for _, tt := range tests {
@@ -697,7 +696,7 @@ func TestAChildsSharedColumnsAndOpeningInstantReachItsFooterRow(t *testing.T) {
 			// Arrange
 			f := newFixture()
 			f.t.SetRegistry(registry(child(childA, "fix-a", time.Minute)))
-			f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+			f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 
 			// Act
 			if tt.columns != nil {
@@ -721,8 +720,8 @@ func TestUnchangedSharedColumnsHandTheFooterNothing(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
-	columns := topbar.SharedColumns{Tokens: "12k", Model: "Opus 5"}
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
+	columns := viewapi.SharedColumns{Tokens: "12k", Model: "Opus 5"}
 	f.t.SetSharedColumns(childA, columns)
 	before := f.handed()
 
@@ -739,12 +738,12 @@ func TestAChildsChangedSharedColumnsHandTheFooterANewList(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
-	f.t.SetSharedColumns(childA, topbar.SharedColumns{Tokens: "12k"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetSharedColumns(childA, viewapi.SharedColumns{Tokens: "12k"})
 	sets := len(f.footer.sets)
 
 	// Act
-	f.t.SetSharedColumns(childA, topbar.SharedColumns{Tokens: "15k"})
+	f.t.SetSharedColumns(childA, viewapi.SharedColumns{Tokens: "15k"})
 
 	// Assert
 	if len(f.footer.sets) != sets+1 || f.footer.last()[0].Columns.Tokens != "15k" {
@@ -755,14 +754,14 @@ func TestAChildsChangedSharedColumnsHandTheFooterANewList(t *testing.T) {
 func TestAFooterChildRowCarriesItsSidebarRowsMark(t *testing.T) {
 	tests := []struct {
 		name string
-		mark sidebar.Mark
+		mark sidebarapi.Mark
 		want string
 	}{
-		{name: "a bare arm", mark: sidebar.Mark{Arm: "thinking", Tone: "red"}, want: `arm:{name:"thinking"}`},
-		{name: "a cold gate keeps the sidebar's arm", mark: sidebar.Mark{Arm: "cold_gate", Tone: "green"}, want: `arm:{name:"cold_gate"}`},
-		{name: "a one-shot", mark: sidebar.Mark{Arm: "thinking", Tone: "red", OneShot: true}, want: `arm:{name:"thinking"} one_shot:{}`},
-		{name: "a merge turn", mark: sidebar.Mark{Arm: "thinking", Tone: "red", MergeTurn: true}, want: `arm:{name:"thinking"} merge_turn:{}`},
-		{name: "a paused merge", mark: sidebar.Mark{Arm: "merge_queued", Tone: "purple", MergePaused: true}, want: `arm:{name:"merge_queued"} merge_paused:{}`},
+		{name: "a bare arm", mark: sidebarapi.Mark{Arm: "thinking", Tone: "red"}, want: `arm:{name:"thinking"}`},
+		{name: "a cold gate keeps the sidebar's arm", mark: sidebarapi.Mark{Arm: "cold_gate", Tone: "green"}, want: `arm:{name:"cold_gate"}`},
+		{name: "a one-shot", mark: sidebarapi.Mark{Arm: "thinking", Tone: "red", OneShot: true}, want: `arm:{name:"thinking"} one_shot:{}`},
+		{name: "a merge turn", mark: sidebarapi.Mark{Arm: "thinking", Tone: "red", MergeTurn: true}, want: `arm:{name:"thinking"} merge_turn:{}`},
+		{name: "a paused merge", mark: sidebarapi.Mark{Arm: "merge_queued", Tone: "purple", MergePaused: true}, want: `arm:{name:"merge_queued"} merge_paused:{}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -789,11 +788,11 @@ func TestAChangedMarkFlagHandsTheFooterANewList(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(child(childA, "fix-a", 0)))
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red"})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red"})
 	sets := len(f.footer.sets)
 
 	// Act
-	f.t.SetMark(childA, sidebar.Mark{Arm: "thinking", Tone: "red", OneShot: true})
+	f.t.SetMark(childA, sidebarapi.Mark{Arm: "thinking", Tone: "red", OneShot: true})
 
 	// Assert
 	if len(f.footer.sets) != sets+1 || f.footer.last()[0].Mark.GetOneShot() == nil {

@@ -17,16 +17,18 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/cachelapse"
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/ctxend"
@@ -40,16 +42,10 @@ import (
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
@@ -62,7 +58,7 @@ import (
 // the whole derive-and-probe step is one injection point, which is what lets a
 // test drive the spawn-versus-adopt decision without a real shim holding a real
 // flock.
-type ProbeFunc func(runDir, workspaceDir string) (sessionlock.State, error)
+type ProbeFunc func(runDir, workspaceDir string) (shimapi.State, error)
 
 // SocketProbeFunc probes ONE workspace's shim socket path for a listener. It
 // is a SECOND kernel fact beside the lock: the lock says a conversation is
@@ -108,12 +104,12 @@ func probeShimSocket(log dlog.Logger) SocketProbeFunc {
 // is never reported as free.
 func probeWorkspaceLock(log dlog.Logger) ProbeFunc {
 	log = log.With(dlog.Context{"component": "daemon.workspace.probe_workspace_lock"})
-	return func(runDir, workspaceDir string) (sessionlock.State, error) {
+	return func(runDir, workspaceDir string) (shimapi.State, error) {
 		path, err := sessionlock.WorkspaceLockPath(runDir, workspaceDir)
 		if err != nil {
 			log.Error("daemon.workspace.probe_workspace_lock", "could not derive the workspace lock path",
 				dlog.Context{"run_dir": runDir, "workspace_dir": workspaceDir, "error": err.Error()})
-			return sessionlock.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
+			return shimapi.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
 		}
 		return sessionlock.ProbeWithLog(log, path)
 	}
@@ -121,24 +117,26 @@ func probeWorkspaceLock(log dlog.Logger) ProbeFunc {
 
 // AwaitLockFunc waits for a workspace's lock to read free, until ctx ends,
 // answering StateHeld once ctx ends first.
-type AwaitLockFunc func(ctx context.Context, runDir, workspaceDir string) (sessionlock.State, error)
+type AwaitLockFunc func(ctx context.Context, runDir, workspaceDir string) (shimapi.State, error)
 
 // awaitWorkspaceLockFree is the production AwaitLockFunc.
 func awaitWorkspaceLockFree(log dlog.Logger) AwaitLockFunc {
 	log = log.With(dlog.Context{"component": "daemon.workspace.await_workspace_lock"})
-	return func(ctx context.Context, runDir, workspaceDir string) (sessionlock.State, error) {
+	return func(ctx context.Context, runDir, workspaceDir string) (shimapi.State, error) {
 		path, err := sessionlock.WorkspaceLockPath(runDir, workspaceDir)
 		if err != nil {
 			log.Error("daemon.workspace.await_workspace_lock", "could not derive the workspace lock path",
 				dlog.Context{"run_dir": runDir, "workspace_dir": workspaceDir, "error": err.Error()})
-			return sessionlock.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
+			return shimapi.StateUnknown, fmt.Errorf("derive the workspace lock path: %w", err)
 		}
 		return sessionlock.AwaitFree(ctx, path)
 	}
 }
 
-// WatcherStarter opens one workspace's watch fleet against its shim client.
-type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, session sessionwatcher.Session, sinks sessionwatcher.Sinks, log dlog.Logger) (sessionwatcher.Watcher, error)
+// WatcherStarter opens one workspace's watch fleet against its shim client,
+// telling the daemon's own sinks what it sees and the fleet its EDGES beside
+// them. cmd/zettel hands the fleet sessionwatcher.Start behind it.
+type WatcherStarter func(ctx context.Context, ws ids.WorkspaceID, client ShimClient, session sessionapi.WatchStart, edges WatchEdges, log dlog.Logger) (Watcher, error)
 
 // ShimBundle is the installed shim bundle a spawn runs: buildid.ShimBundle.
 type ShimBundle interface {
@@ -191,10 +189,11 @@ type FleetDeps struct {
 	// conversation's transcript, which is what the resume guard checks.
 	Accounts account.Resolver
 	// Supervisor spawns and adopts shim processes.
-	Supervisor shimclient.Supervisor
-	// Sinks are the five resolvers plus the lifecycle sink the watcher routes
-	// into.
-	Sinks sessionwatcher.Sinks
+	Supervisor Supervisor
+	// LinkStated states a workspace's link on every session view (the footer,
+	// the topbar and the roster), where no watcher is open to state it.
+	// REQUIRED.
+	LinkStated func(ws ids.WorkspaceID, link shimapi.LinkState)
 	// BringUps is told when a start of a workspace's session begins (true)
 	// and ends (false), whatever it came to: the roster holds the row's
 	// availability at `pending` between the two until a link connects
@@ -204,17 +203,17 @@ type FleetDeps struct {
 	// whenever that changes (sidebar.Resolver.SetVendorStart): the roster
 	// draws a run being retried as the bring-up and a stopped one as
 	// start_failed.
-	VendorStarts func(ws ids.WorkspaceID, state sidebar.VendorStart)
+	VendorStarts func(ws ids.WorkspaceID, state sidebarapi.VendorStart)
 	// Feed carries the cold gate's row.
-	Feed feed.Resolver
+	Feed Feed
 	// Footer carries the parked-session status a standing cold gate produces.
-	Footer footer.Resolver
+	Footer Footer
 	// Topbar carries the cold-gate state of the STRIP. A cold-gated workspace
 	// never starts a session, so the topbar's session facts never arrive and
 	// its readiness gate never passes: without this the strip is blank for as
 	// long as the gate stands. It is set from the same call sites as the feed
 	// row and the footer status, so one gate cannot be three answers.
-	Topbar topbar.Resolver
+	Topbar Topbar
 	// SocketPath answers a workspace's shim socket path under the state root.
 	SocketPath func(ws ids.WorkspaceID) string
 	// StoreSocket is passed to every shim explicitly.
@@ -261,9 +260,9 @@ type FleetDeps struct {
 	// SocketProbe probes a workspace's shim socket for a listener; nil means
 	// shimsocket.Probe. It is injected for the same reason Probe is.
 	SocketProbe SocketProbeFunc
-	// StartWatcher opens one workspace's watch fleet; nil means
-	// sessionwatcher.Start. It is a function for the same reason Probe is: the
-	// fleet's decisions are exercised without a shim process behind them.
+	// StartWatcher opens one workspace's watch fleet. It is a function for the
+	// same reason Probe is: the fleet's decisions are exercised without a shim
+	// process behind them. REQUIRED.
 	StartWatcher WatcherStarter
 	// Log is the fleet's logger.
 	Log dlog.Surfaces
@@ -284,7 +283,7 @@ type FleetDeps struct {
 	// Now supplies the instants the fleet stamps; nil means time.Now.
 	Now func() time.Time
 	// AdoptBound bounds ONE adoption of an already-running shim. Zero means
-	// shimclient.DefaultAdoptBound, which is where the sizing is stated; it is
+	// shimapi.DefaultAdoptBound, which is where the sizing is stated; it is
 	// a field for the same reason Probe is, so the give-up is exercised
 	// without waiting the real bound out.
 	AdoptBound time.Duration
@@ -368,8 +367,8 @@ type Lifecycles interface {
 // live is one workspace's live session: the client, its watcher, and the facts
 // the verbs read back.
 type live struct {
-	client  shimclient.Client
-	watcher sessionwatcher.Watcher
+	client  ShimClient
+	watcher Watcher
 	// freshStart reports a shim brought up for a FRESH conversation with no
 	// session started on it yet. The book it persisted names the conversation
 	// the fresh one replaces, so it is no history source until its session
@@ -531,7 +530,7 @@ type Fleet struct {
 	// watched is the LAST watcher this process started per workspace, kept
 	// after it closes: its pointers are what its successor resumes from, so a
 	// restart, a revival or a relaunch never replays history. See opening.go.
-	watched map[ids.WorkspaceID]sessionwatcher.Watcher
+	watched map[ids.WorkspaceID]Watcher
 	// selected marks a workspace pointed at a different transcript since its
 	// last watcher: the next watcher replays the selected transcript's first
 	// page. See opening.go.
@@ -542,7 +541,7 @@ type Fleet struct {
 	// another daemon. Spent by the watcher that starts. See opening.go.
 	carried map[ids.WorkspaceID]sessionapi.Pointers
 	// reapedAt is, per workspace, when the last shim THIS DAEMON HELD for it
-	// was concluded gone (shimclient.ExitInfo.At). Nothing that shim wrote can
+	// was concluded gone (shimapi.ExitInfo.At). Nothing that shim wrote can
 	// be later, so a transcript last written at or before it has no writer
 	// this daemon cannot account for. See noteReap and newestAdoptable.
 	reapedAt map[ids.WorkspaceID]time.Time
@@ -703,6 +702,10 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		return nil, fmt.Errorf("workspace: the session fleet needs the resource windows; each session start's shim is measured while it starts by them")
 	case deps.OwedWorktrees == nil:
 		return nil, fmt.Errorf("workspace: the session fleet needs the owed worktrees' maker")
+	case deps.LinkStated == nil:
+		return nil, fmt.Errorf("workspace: the session fleet needs the views' link; a session no watcher serves is drawn dead by it")
+	case deps.StartWatcher == nil:
+		return nil, fmt.Errorf("workspace: the session fleet needs a watcher starter; every session it brings up is watched through it")
 	case deps.HostStalls == nil:
 		return nil, fmt.Errorf("workspace: the session fleet needs the host's stalls; a network change's missed bound is told apart from a stalled host by them")
 	}
@@ -718,17 +721,13 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	if socketProbe == nil {
 		socketProbe = probeShimSocket(deps.Log.Global())
 	}
-	watch := deps.StartWatcher
-	if watch == nil {
-		watch = sessionwatcher.Start
-	}
 	now := deps.Now
 	if now == nil {
 		now = time.Now
 	}
 	adoptBound := deps.AdoptBound
 	if adoptBound <= 0 {
-		adoptBound = shimclient.DefaultAdoptBound
+		adoptBound = shimapi.DefaultAdoptBound
 	}
 	forkConnectBound := deps.ForkConnectBound
 	if forkConnectBound <= 0 {
@@ -761,7 +760,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		probe:        probe,
 		awaitLock:    awaitLock,
 		socketProbe:  socketProbe,
-		watch:        watch,
+		watch:        deps.StartWatcher,
 		now:          now,
 		adoptBound:   adoptBound,
 		startBound:   startBound,
@@ -793,7 +792,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		teardowns:      map[ids.WorkspaceID]*teardownRun{},
 		moving:         map[ids.WorkspaceID]chan struct{}{},
 		watching:       map[ids.WorkspaceID]*watchedShim{},
-		watched:        map[ids.WorkspaceID]sessionwatcher.Watcher{},
+		watched:        map[ids.WorkspaceID]Watcher{},
 		carried:        map[ids.WorkspaceID]sessionapi.Pointers{},
 		selected:       map[ids.WorkspaceID]bool{},
 	}, nil
@@ -1395,14 +1394,14 @@ func (f *Fleet) newestAdoptable(ctx context.Context, log dlog.Logger, dir string
 // noteReap records that a shim this daemon held for the workspace is gone, at
 // the instant its death was concluded. A client not yet reaped records
 // nothing: its writes may not be over.
-func (f *Fleet) noteReap(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) noteReap(ws ids.WorkspaceID, c ShimClient) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.noteReapLocked(ws, c)
 }
 
 // noteReapLocked is noteReap with the fleet's lock already held.
-func (f *Fleet) noteReapLocked(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) noteReapLocked(ws ids.WorkspaceID, c ShimClient) {
 	info, reaped := c.Reaped()
 	if !reaped {
 		return
@@ -1516,9 +1515,7 @@ func (f *Fleet) MarkUnserved(ws ids.WorkspaceID) {
 	f.deps.Log.Global().Info(opBringUp, "this daemon serves no session for an undetermined workspace; its views say so", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws),
 	})
-	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+	f.deps.LinkStated(ws, shimapi.LinkDead)
 }
 
 // Start brings a workspace's session up: the mount IS the revival.
@@ -1613,13 +1610,13 @@ func (f *Fleet) start(ctx context.Context, ws ids.WorkspaceID, rebind bool) erro
 	if err != nil {
 		return fmt.Errorf("start session for %q: %w", ws, err)
 	}
-	// A CLOSED WORKSPACE IS NEVER STARTED (bringup.ErrWorkspaceClosed): a
+	// A CLOSED WORKSPACE IS NEVER STARTED (sessionapi.ErrWorkspaceClosed): a
 	// kill marks it closed before it stops the session, so a revival that
 	// reads the record after the mark refuses here, and one already under
 	// way is stood down by the kill's stop. The open verb marks it open
 	// before anything starts it.
 	if record.Finished {
-		err := fmt.Errorf("start session for %q: %w", ws, bringup.ErrWorkspaceClosed)
+		err := fmt.Errorf("start session for %q: %w", ws, sessionapi.ErrWorkspaceClosed)
 		f.deps.Log.Global().Info(opBringUp, "refused to start a session in a closed workspace; only the open verb brings it back", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "dir": record.Dir, "cause": err.Error(),
 		})
@@ -2033,7 +2030,7 @@ func (f *Fleet) sessionUp(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	client shimclient.Client,
+	client ShimClient,
 	started *conversationv1.SessionStarted,
 	previous sessionstate.Session,
 	configDir, hostSessionID string,
@@ -2074,7 +2071,7 @@ func (f *Fleet) sessionUp(
 	// is still returned, after the watch opens, so the session it started
 	// stays watched and usable.
 	factsErr := f.recordFacts(settled, log, ws, previous, started, configDir, hostSessionID, client.PID())
-	watcher, err := f.startWatcher(ctx, log, ws, client, sessionwatcher.Session{Started: started})
+	watcher, err := f.startWatcher(ctx, log, ws, client, sessionapi.WatchStart{Started: started})
 	if err != nil {
 		log.Error(opBringUp, "could not start the session watcher", dlog.Context{"cause": err.Error()})
 		return errors.Join(fmt.Errorf("start session for %q: start the watcher: %w", ws, err), factsErr)
@@ -2241,7 +2238,7 @@ func (f *Fleet) relayCompactionPhases(
 	ctx context.Context,
 	log dlog.Logger,
 	ws ids.WorkspaceID,
-	client shimclient.Client,
+	client ShimClient,
 	onPhase func(*conversationv1.SessionCompactionProgress),
 ) func() {
 	if onPhase == nil {
@@ -2305,7 +2302,7 @@ var errSessionAlreadyRunning = errors.New("workspace: the shim already runs its 
 // records it running, and a shim not yet watched has its watches opened,
 // attach-only, exactly as an adoption's are. It is a session up, not a failed
 // start.
-func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client) error {
+func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient) error {
 	if !f.noteSessionRunningOn(ws, client) {
 		return fmt.Errorf("start session for %q: %w", ws, ErrShimTaken)
 	}
@@ -2332,7 +2329,7 @@ func (f *Fleet) takeRunningSession(ctx context.Context, log dlog.Logger, ws ids.
 
 // noteSessionRunningOn records that CLIENT's shim runs a session, when the
 // workspace's entry still holds CLIENT, and answers whether it does.
-func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client shimclient.Client) bool {
+func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client ShimClient) bool {
 	f.mu.Lock()
 	session, ok := f.sessions[ws]
 	if !ok || session.client != client {
@@ -2355,7 +2352,7 @@ func (f *Fleet) noteSessionRunningOn(ws ids.WorkspaceID, client shimclient.Clien
 // recorded the moment it exists, so a handover sees it and a failed start
 // leaves it held rather than untracked. An ADOPTED shim's entry is the
 // caller's to write: it already runs its session.
-func (f *Fleet) reuseOrBringUp(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) reuseOrBringUp(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	if held, ok := f.idleHeld(ws); ok {
 		if held.runs(configDir) {
 			log.Info(opBringUp, "a shim is held with no session; starting the session on it", dlog.Context{
@@ -2444,7 +2441,7 @@ func (e *bringUpFailure) Unwrap() error { return e.error }
 
 // bringUpNoting answers the shim a start starts its session on
 // (bringUpClient), and notes a failure as the workspace's own fault.
-func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	client, path, err := f.bringUpClient(ctx, log, ws, dir, udsPath, configDir, hostSessionID, src)
 	var failure *bringUpFailure
 	if errors.As(err, &failure) {
@@ -2459,7 +2456,7 @@ func (f *Fleet) bringUpNoting(ctx context.Context, log dlog.Logger, ws ids.Works
 // exists to prevent. It draws nothing on any view: a failure that is the
 // workspace's own fault is answered as a *bringUpFailure, for its caller to
 // note.
-func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (shimclient.Client, bringUpPath, error) {
+func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, dir, udsPath, configDir, hostSessionID string, src source) (ShimClient, bringUpPath, error) {
 	// A DEPARTING DAEMON BRINGS NOTHING UP, and it says so BEFORE it probes or
 	// spawns. The supervisor already refuses the spawn -- that is the latch's
 	// backstop and it stays -- but reaching the refusal that way costs a
@@ -2475,14 +2472,14 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// wrong with this workspace, and the next daemon revives it. The arm is
 	// `spawn_failed`, which is the arm the caller already read for this state
 	// and the only landed one that fits; the error additionally wraps
-	// shimclient.ErrStandingDown so the register can tell the departure from a
+	// shimapi.ErrStandingDown so the register can tell the departure from a
 	// shim that genuinely would not come up.
 	if f.deps.Supervisor.StandingDown() {
 		log.Info(opBringUp, "no shim is brought up: this daemon is standing down", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
-			refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
+		return nil, pathNone, fmt.Errorf("%w: %w", shimapi.ErrStandingDown,
+			refuse(log, "OpenWorkspace", ArmSpawnFailed, shimapi.ErrStandingDown.Error(), false))
 	}
 	// A DAEMON BRINGS UP ONLY WHAT IT SERVES (2026-10-30 17:49:27: the
 	// outgoing daemon of a long handover took a prompt for a workspace its
@@ -2502,7 +2499,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: the workspace is the successor's, not this daemon's", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "standing": "transferring_away",
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
+		return nil, pathNone, fmt.Errorf("%w: %w", sessionapi.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
 			fmt.Sprintf("workspace %q is served by the successor daemon", ws), false))
 	}
 	// A WORKSPACE AN OLDER DAEMON STILL SERVES IS NEVER TAKEN FROM IT
@@ -2522,7 +2519,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: an older daemon still serves the workspace, and it moves it here once it is free", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath, "elder": string(elder),
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
+		return nil, pathNone, fmt.Errorf("%w: %w", sessionapi.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
 			fmt.Sprintf("workspace %q is still served by the older daemon %s", ws, elder), false))
 	}
 	lockPath := f.deps.LockDir
@@ -2579,14 +2576,14 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// followed a `vendor_start_failed` on the very shim being adopted, one
 	// bring-up earlier -- the designed recovery, working.
 	inert := false
-	if state == sessionlock.StateFree && socket == shimsocket.StateLive {
+	if state == shimapi.StateFree && socket == shimsocket.StateLive {
 		log.Info(opBringUp, "the workspace lock reads free but a shim is listening; attaching to the inert survivor and starting its session",
 			dlog.Context{"lock": lockPath, "socket": socketPath, "lock_state": state.String()})
 		inert = true
 	}
 	// A SOCKET THAT COULD NOT BE PROBED IS NEVER SPAWNED ONTO, for the same
 	// reason an unreadable lock is never read as free.
-	if state == sessionlock.StateFree && socket == shimsocket.StateUndetermined {
+	if state == shimapi.StateFree && socket == shimsocket.StateUndetermined {
 		log.Error(opBringUp, "the shim socket probe could not tell", dlog.Context{
 			"socket": socketPath, "cause": errText(socketErr),
 		})
@@ -2598,7 +2595,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// tens of milliseconds after the fork. The registry's recorded spawn pid
 	// is the only witness, and it is consulted BEFORE the spawn branch below
 	// concludes there is nothing here. See startingshim.
-	if !inert && state == sessionlock.StateFree {
+	if !inert && state == shimapi.StateFree {
 		announced, path, err := f.awaitStartingSurvivor(ctx, log, ws, udsPath)
 		if cut := startCut(ctx, log, "a starting survivor's announcement", err); cut != nil {
 			return nil, pathNone, fmt.Errorf("start session for %q: %w", ws, cut)
@@ -2633,12 +2630,12 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// unreachable" -- refused a workspace about to be free (seen under load,
 	// 2026-10-03). So the bring-up waits, bounded, for the lock to go; one
 	// that never goes is the unreachable owner below.
-	if state == sessionlock.StateHeld && (socket == shimsocket.StateAbsent || socket == shimsocket.StateStale) {
+	if state == shimapi.StateHeld && (socket == shimsocket.StateAbsent || socket == shimsocket.StateStale) {
 		state, err = f.awaitLockReleased(ctx, log, lockPath, dir)
 		if cut := startCut(ctx, log, "the workspace lock's release", err); cut != nil {
 			return nil, pathNone, fmt.Errorf("start session for %q: %w", ws, cut)
 		}
-		if state == sessionlock.StateFree {
+		if state == shimapi.StateFree {
 			socketPath, socket, socketErr = shimsocket.NewestLive(f.socketProbe, udsPath)
 			if socket == shimsocket.StateLive || socket == shimsocket.StateUndetermined {
 				// A LISTENER APPEARED while the lock went: the kernel facts
@@ -2652,7 +2649,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		}
 	}
 	switch state {
-	case sessionlock.StateHeld:
+	case shimapi.StateHeld:
 		// A HELD LOCK WITH NO LISTENER IS NOT AN ADOPTABLE SHIM. The lock is
 		// keyed by the workspace DIRECTORY and the socket by the workspace ID,
 		// so a shim left running for a registry row that has since been
@@ -2695,7 +2692,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			return nil, pathNone, &bringUpFailure{cause: err, error: fmt.Errorf("start session for %q: adopt: %w", ws, err)}
 		}
 		return client, pathAdopted, nil
-	case sessionlock.StateFree:
+	case shimapi.StateFree:
 		// THE CLASSIFIER ALREADY SETTLED FRESH-VERSUS-RESUME, transcript and
 		// all, before this probe ran: a resume reaching here names a
 		// transcript that was found, and a recorded conversation with none
@@ -2728,7 +2725,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			log.Error(opBringUp, "the installed shim bundle's build is unresolvable; no shim is spawned", dlog.Context{"cause": err.Error()})
 			return nil, pathNone, &bringUpFailure{cause: err, error: refuse(log, "OpenWorkspace", ArmSpawnFailed, err.Error(), false)}
 		}
-		client, err := f.spawnRecorded(ctx, log, ws, shimclient.Spec{
+		client, err := f.spawnRecorded(ctx, log, ws, ShimSpec{
 			WorkspaceID:     ws,
 			WorkspaceDir:    dir,
 			UDSPath:         udsPath,
@@ -2748,15 +2745,15 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			// shim at all.
 		})
 		release()
-		if errors.Is(err, shimclient.ErrStandingDown) {
+		if errors.Is(err, shimapi.ErrStandingDown) {
 			// THE SUPERVISOR BEGAN STANDING DOWN between the check above and
 			// this spawn: the supervisor's own refusal is the authoritative
 			// answer, and it is the same refusal, recorded the same way.
 			log.Info(opBringUp, "no shim is brought up: this daemon began standing down as the spawn was asked", dlog.Context{
 				dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 			})
-			return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
-				refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
+			return nil, pathNone, fmt.Errorf("%w: %w", shimapi.ErrStandingDown,
+				refuse(log, "OpenWorkspace", ArmSpawnFailed, shimapi.ErrStandingDown.Error(), false))
 		}
 		if err != nil && errors.Is(err, context.Canceled) && ctx.Err() != nil {
 			// THE CALLER WITHDREW THE BRING-UP: its context was cancelled (a
@@ -2823,14 +2820,14 @@ const lockReleaseBound = 3 * time.Second
 // answering the state it ended on and the wait's error. The wait is the
 // kernel's (FleetDeps.AwaitLockFree): a blocking acquire the holder's release
 // or exit answers.
-func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir, dir string) (sessionlock.State, error) {
+func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir, dir string) (shimapi.State, error) {
 	log.Info(opBringUp, "the workspace lock is held with no shim listening; waiting for its owner to finish going away", dlog.Context{
 		"lock_dir": lockDir, "bound_ms": lockReleaseBound.Milliseconds(),
 	})
 	waitCtx, cancel := clock.System{}.WithTimeout(ctx, lockReleaseBound)
 	defer cancel()
 	state, err := f.awaitLock(waitCtx, lockDir, dir)
-	if state != sessionlock.StateHeld {
+	if state != shimapi.StateHeld {
 		log.Info(opBringUp, "the workspace lock's owner went away", dlog.Context{"lock_state": state.String(), "cause": errText(err)})
 	}
 	return state, err
@@ -2849,7 +2846,7 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 		Evidence:  map[string]string{"stderr_tail": cause.Error()},
 		OpenedAt:  f.now(),
 	}
-	var death *shimclient.BringUpDeathError
+	var death *shimapi.BringUpDeathError
 	if errors.As(cause, &death) {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: errors.As(cause, &death)", dlog.Context{"function": "workspace", "condition": "errors.As(cause, &death)"})
 		fault.Evidence["exit_code"] = strconv.Itoa(death.Exit.Code)
@@ -2864,10 +2861,8 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 	// 2026-09-12: no feed row). The dead link below states the `start_failed`
 	// step; this states the line that explains it, out of the fault's own
 	// evidence so the two cannot disagree.
-	f.deps.Footer.SetStartFailed(ws, &footer.StartFailed{Detail: health.StartFailedDetail(fault)})
-	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+	f.deps.Footer.SetStartFailed(ws, &viewapi.StartFailed{Detail: health.StartFailedDetail(fault)})
+	f.deps.LinkStated(ws, shimapi.LinkDead)
 	f.publishHost(ws)
 }
 
@@ -3291,7 +3286,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 // LABELED (startLabel) with the shim's verdict on whether asking again can
 // help; startSession owns what follows from it. ATTEMPT is told of the summaries
 // it asks for and of the StartSession it sends.
-func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, src source, session sessionstate.Session, configDir string, attempt *attemptTiming) (*conversationv1.SessionStarted, error) {
 	settled := context.WithoutCancel(ctx) // see start
 	req, err := f.startSessionRequest(settled, log, ws, src, session, configDir)
 	if err != nil {
@@ -3343,7 +3338,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 		// would not come up, but because the daemon killed the shim it was
 		// asking. The error is still returned and the bring-up still stops;
 		// only the record says which of the two happened.
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			log.Info(opBringUp, "the StartSession call ended in a stand-down this daemon ordered",
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("start session for %q: %w", ws, err)
@@ -3351,7 +3346,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 		// A START THAT FAILED AFTER THE HANDOVER IS NOT A FAILED START
 		// EITHER: its shim is the successor's since the Detach
 		// (shimTakenFrom).
-		if errors.Is(err, shimclient.ErrDetached) {
+		if errors.Is(err, shimapi.ErrDetached) {
 			log.Info(opBringUp, "the StartSession call ended in the handover of its shim to a successor",
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("start session for %q: %w", ws, err)
@@ -3581,7 +3576,7 @@ func (f *Fleet) raiseColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *
 
 	standing := &frontendv1.FeedColdGateStanding{
 		ContextTokens: &frontendv1.FeedColdGateContextTokens{
-			Tokens: int64(cold.GetContextTokens()), WindowFill: topbar.WindowFill(int64(cold.GetContextTokens()), window)},
+			Tokens: int64(cold.GetContextTokens()), WindowFill: viewapi.WindowFill(int64(cold.GetContextTokens()), window)},
 		LastRequest: &frontendv1.FeedColdGateLastRequest{AtMs: cold.GetLastRequestAtMs()},
 		Model:       &frontendv1.FeedColdGateModel{Model: cold.GetRequestedModel()},
 		Compact:     menu,
@@ -3612,8 +3607,8 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 	}
 
 	f.publishColdGateRow(ws)
-	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: true})
-	f.deps.Topbar.SetColdGate(ws, topbar.ColdGate{
+	f.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: true})
+	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{
 		Standing:      true,
 		ContextTokens: int64(cold.GetContextTokens()),
 	})
@@ -3634,8 +3629,8 @@ func (f *Fleet) showRaisedGate(ws ids.WorkspaceID, gate coldGate, cold *conversa
 // gate retires its views in coldGateSettled, ordered against its answer line.
 func (f *Fleet) retireGateViews(ws ids.WorkspaceID, gate coldGate, reason string) {
 	f.deps.Feed.RetireRow(ws, rootFeed(), coldGateRowID(ws, gate.served.VendorSessionID))
-	f.deps.Footer.SetColdGate(ws, footer.ColdGate{Standing: false})
-	f.deps.Topbar.SetColdGate(ws, topbar.ColdGate{Standing: false})
+	f.deps.Footer.SetColdGate(ws, viewapi.FooterColdGate{Standing: false})
+	f.deps.Topbar.SetColdGate(ws, viewapi.TopbarColdGate{Standing: false})
 	f.logTransition(ws, "cold_gate_standing", true, false, dlog.Context{"reason": reason})
 }
 
@@ -4073,7 +4068,7 @@ func (f *Fleet) RecordEndedUnlessHeld(ctx context.Context, log dlog.Logger, ws i
 
 // recordDeath records the death of CLIENT's shim, which its watcher saw go
 // with nothing stopping it, unless a newer session holds the workspace.
-func (f *Fleet) recordDeath(ws ids.WorkspaceID, client shimclient.Client) {
+func (f *Fleet) recordDeath(ws ids.WorkspaceID, client ShimClient) {
 	_ = f.recordEnded(context.Background(), f.logFor(context.Background(), ws), ws, sessionstate.TerminalParked,
 		"shim_died: the shim exited with nothing stopping it", func(s *live) bool { return s.client == client })
 }
@@ -4141,9 +4136,9 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// THE CALLER'S BOUND REACHES THE KILL. It did not: this handed Kill no
 	// context at all, so the drain's stand-down sat through the whole SIGTERM
 	// grace and the escalation after it whatever its own budget said. The
-	// bound is real now, and shimclient.GracefulKillBound is what a caller
+	// bound is real now, and shimapi.GracefulKillBound is what a caller
 	// must leave for a graceful stop to fit inside it.
-	killErr := session.client.Kill(ctx, shimclient.KillAttribution{
+	killErr := session.client.Kill(ctx, shimapi.KillAttribution{
 		Actor:  "workspace.stop",
 		Reason: reason,
 		Force:  force,
@@ -4166,15 +4161,13 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// footer, topbar and sidebar showing a live link for a session nothing is
 	// serving. The error below is what says the reap was never witnessed.
 	if drawn {
-		f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-		f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-		f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+		f.deps.LinkStated(ws, shimapi.LinkDead)
 	}
 	// THE END IS RECORDED BEFORE THIS RETURNS (terminalrecord.go), on every
 	// path that leaves no shim behind: a kill that answered, and one whose
 	// bound ran out with the SIGKILL already gone out. A SIGKILL that could
 	// not be sent may leave the shim running, so that stop records nothing.
-	if killErr == nil || errors.Is(killErr, shimclient.ErrSIGKILLed) {
+	if killErr == nil || errors.Is(killErr, shimapi.ErrSIGKILLed) {
 		if err := f.recordStopEnded(ctx, ws, reason); err != nil {
 			return errors.Join(err, killErrOf(ws, killErr))
 		}
@@ -4260,7 +4253,7 @@ func (f *Fleet) Workspaces() []ids.WorkspaceID {
 // a path that owes no error at all.
 func (f *Fleet) CloseWatchers() {
 	f.mu.Lock()
-	watchers := make([]sessionwatcher.Watcher, 0, len(f.sessions))
+	watchers := make([]Watcher, 0, len(f.sessions))
 	for _, session := range f.sessions {
 		if session.watcher != nil {
 			watchers = append(watchers, session.watcher)
@@ -4459,7 +4452,7 @@ func (f *Fleet) restate(ws ids.WorkspaceID, session *live) error {
 }
 
 // holds reports whether the workspace's entry still holds CLIENT.
-func (f *Fleet) holds(ws ids.WorkspaceID, client shimclient.Client) bool {
+func (f *Fleet) holds(ws ids.WorkspaceID, client ShimClient) bool {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
 	session, ok := f.sessions[ws]
@@ -4470,18 +4463,18 @@ func (f *Fleet) holds(ws ids.WorkspaceID, client shimclient.Client) bool {
 // ErrShimTaken when the shim was taken from that start while it ran, and nil
 // when the start still holds it. It is taken when the fleet no longer holds
 // CLIENT (a handover's transfer, a kill), and when the call itself failed
-// after the handover's Detach (shimclient.ErrDetached): a handover that
+// after the handover's Detach (shimapi.ErrDetached): a handover that
 // lands between the fleet's release of the entry and the call's return is
 // caught by the first, and a call that failed on the handed-over shim before
 // the entry was released by the second. Every start path labels its failure through this
 // one function (the cold start's bring-up and the cold gate's re-open), so
 // the cold gate's abandoned arm (ErrShimTaken) reads the same event
 // however the handover interleaved with the call.
-func (f *Fleet) shimTakenFrom(ws ids.WorkspaceID, client shimclient.Client, err error) error {
+func (f *Fleet) shimTakenFrom(ws ids.WorkspaceID, client ShimClient, err error) error {
 	if err == nil {
 		return nil
 	}
-	if f.holds(ws, client) && !errors.Is(err, shimclient.ErrDetached) {
+	if f.holds(ws, client) && !errors.Is(err, shimapi.ErrDetached) {
 		return nil
 	}
 	return fmt.Errorf("start session for %q: %w: %w", ws, ErrShimTaken, err)
@@ -4507,7 +4500,7 @@ func (f *Fleet) noteSessionStarted(ws ids.WorkspaceID) {
 // markSessionAbsent records that the workspace's installed client, when it is
 // C, is KNOWN to hold no session. A workspace holding another client is left
 // alone: the fact is about one shim.
-func (f *Fleet) markSessionAbsent(ws ids.WorkspaceID, c shimclient.Client) {
+func (f *Fleet) markSessionAbsent(ws ids.WorkspaceID, c ShimClient) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if session, ok := f.sessions[ws]; ok && session.client == c {
@@ -4542,7 +4535,7 @@ func (f *Fleet) sessionStarted(ws ids.WorkspaceID) bool {
 // every stream end it causes reads as the tear-down it is -- and a failure to
 // close is surfaced rather than swallowed: the streams and the sink dispatch it
 // owns outlive it.
-func (f *Fleet) closeDisplaced(ws ids.WorkspaceID, watcher sessionwatcher.Watcher, reason string) {
+func (f *Fleet) closeDisplaced(ws ids.WorkspaceID, watcher Watcher, reason string) {
 	log := f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if err := watcher.Close(); err != nil {
 		log.Error(opBringUp, "could not close the watcher a new session displaced", dlog.Context{
@@ -4626,7 +4619,7 @@ func permissionModeName(mode *conversationv1.AgentPermissionMode) string {
 
 // shimAdapter narrows a shim client down to the verbs' Shim surface, which is
 // what keeps every verb testable against a fake instead of a whole process.
-type shimAdapter struct{ client shimclient.Client }
+type shimAdapter struct{ client ShimClient }
 
 func (a *shimAdapter) KillTurn(ctx context.Context, turn ids.TurnID, force bool, commandedBy *conversationv1.AgentInterruptedByUser) error {
 	return killTurn(ctx, a.client, turn, force, commandedBy)
@@ -4732,7 +4725,7 @@ var (
 )
 
 // adoptBounded dials an already-running shim under the ONE adoption bound
-// (`shimclient.DefaultAdoptBound`), and records the attempt on both sides of
+// (`shimapi.DefaultAdoptBound`), and records the attempt on both sides of
 // the call.
 //
 // THE BOUND IS THE WHOLE POINT. `shimclient.bringUp` is a dial ladder with no
@@ -4756,7 +4749,7 @@ func (f *Fleet) adoptBounded(
 	log dlog.Logger,
 	ws ids.WorkspaceID,
 	dir, udsPath, why string,
-) (shimclient.Client, error) {
+) (ShimClient, error) {
 	fields := dlog.Context{"socket": udsPath, "reason": why, "bound_ms": f.adoptBound.Milliseconds()}
 	log.Info(opBringUp, "adopting an already-running shim under the adoption bound", fields)
 

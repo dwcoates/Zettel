@@ -28,7 +28,6 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/viewquiet"
 )
@@ -36,7 +35,7 @@ import (
 // Resolver is the feed's whole surface: the watcher's sink, the daemon-fact
 // setters, and the read side.
 type Resolver interface {
-	sessionwatcher.FeedSink
+	WatcherSink
 	// The held section's setters (held.go): the prompt queue's standing holds
 	// and edit claim, and the merge orchestrator's posed offer.
 	holds.Sink
@@ -109,7 +108,7 @@ type Resolver interface {
 	// IT starts drawn at; nil withdraws it. It redirects no other turn and
 	// moves no row: the prompt queue records it on a turn the holder starts,
 	// and only that turn draws there (turnaddress.go).
-	SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.OutputAddress)
+	SetOutputAddress(ws ids.WorkspaceID, addr *promptstate.OutputAddress)
 	// SetPullTarget installs the GitHub repository a workspace's
 	// `#<number>` references link into, nil for none: every prose and prompt
 	// the feed draws afterwards links them (pullrefs.go). The workspace
@@ -129,22 +128,30 @@ type Resolver interface {
 	// DrawLinks draws a settled text's links as the workspace's feed draws
 	// its own (links.go): every link without inline code markers, and its
 	// pull request references linked to the pull requests its text named
-	// before, else into its repository. The prompt queue's mirror of an
-	// accepted prompt draws its links through it.
+	// before, else into its repository. An accepted prompt
+	// draws its links through it (DrawAcceptedPrompt).
 	DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse)
 	// RecentCodeSpans answers the inline code spans of the workspace's last
-	// RecentFinalResponses final responses (codespans.go). The prompt queue's
-	// mirror of an accepted prompt marks them up through it.
+	// RecentFinalResponses final responses (codespans.go). An accepted
+	// prompt marks them up through it (DrawAcceptedPrompt).
 	RecentCodeSpans(ws ids.WorkspaceID) []string
 	// OutputAddress answers a copy of the address standing for one
 	// workspace, nil when none stands. The prompt queue reads it as it
 	// records a turn the lease holder started.
-	OutputAddress(ws ids.WorkspaceID) *sessionwatcher.OutputAddress
+	OutputAddress(ws ids.WorkspaceID) *promptstate.OutputAddress
+	// HandTurn hands over what a turn's record says of its drawing: the address
+	// it draws at and the workspace whose agent sent it. It is the ONE way a
+	// turn's record reaches the feed from outside, so a caller cannot hand one
+	// fact and forget the other.
+	HandTurn(t promptstate.Turn)
+	// DrawAcceptedPrompt draws an accepted prompt's row at the address its turn
+	// draws at (HandTurn), the instant the prompt queue accepts it.
+	DrawAcceptedPrompt(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin, said *conversationv1.UserSaid)
 	// AddressTurn records the address one turn draws at, nil for the root
 	// feed: the address the prompt queue recorded on the turn
 	// (promptstate.Turn.Address), handed over as it is recorded, so the live draw and
 	// every replay (TurnAddresses) place the turn from one fact.
-	AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress)
+	AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress)
 	// SenderTurn records the workspace whose agent sent one turn's prompt, nil
 	// for a prompt no agent sent: the sender the prompt queue recorded on the
 	// turn (promptstate.Turn.SentBy), handed over as it is recorded, so the live draw
@@ -152,8 +159,8 @@ type Resolver interface {
 	SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID)
 	// PromptHeader answers the header one turn's prompt is drawn under: the
 	// sending workspace for an agent-sent prompt, nil for every other origin.
-	// The prompt queue's mirror of an accepted prompt draws PromptRow with it,
-	// as the resolver's own draw does (turnsender.go).
+	// An accepted prompt is drawn with it (DrawAcceptedPrompt), as the
+	// replayed one is (turnsender.go).
 	PromptHeader(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin) *frontendv1.FeedAgentPromptAddress
 	// SentPrompt draws, durably, the ONE row a workspace's feed shows for a
 	// prompt its agent sent one or several workspaces (the daemon takes the
@@ -449,12 +456,6 @@ type Resolver interface {
 	// through it, so it is stated by the caller rather than searched for.
 	MintSubFeedHead(ws ids.WorkspaceID, head *frontendv1.FeedId, headFeed feedid.Feed, sub feedid.Feed, label string)
 }
-
-// ImageResolver turns a record's image reference — a host path or a URL — into
-// a `src` a webview can load, plus the alt text. That resolution is the
-// daemon's and never the client's, and it is injected because how a host path
-// becomes a fetchable URL is the server's business rather than this package's.
-type ImageResolver func(*conversationv1.ImageBlock) (src string, alt string, err error)
 
 // Deps are the feed resolver's collaborators. They are injected rather than
 // reached for so each can be faked in a test, and so the leaf packages this

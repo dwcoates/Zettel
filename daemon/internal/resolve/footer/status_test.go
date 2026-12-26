@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -27,7 +27,7 @@ import (
 // hop down states that hop itself.
 func connected(h *harness) {
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 	h.r.OnMainAgent(testWS, mainAgent)
 }
 
@@ -349,7 +349,7 @@ func TestTheColdGateDrawsOverItsStoodDownShim(t *testing.T) {
 	}{
 		{name: "a shim that connected and was stood down", setup: func(h *harness) {
 			connected(h)
-			h.r.OnLink(testWS, shimclient.LinkDead)
+			h.r.OnLink(testWS, shimapi.LinkDead)
 		}},
 		{name: "a gate raised from its record with no shim ever seen", setup: func(*harness) {}},
 	}
@@ -376,7 +376,7 @@ func TestAFailedAnswersFaultDrawsOverTheGateStandingAgain(t *testing.T) {
 	// shim.
 	h := newHarness(t)
 	connected(h)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 	h.r.SetColdGate(testWS, ColdGate{Standing: true})
 
 	// Act
@@ -984,7 +984,7 @@ func TestADialingLinkIsStarting(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDialing)
+	h.r.OnLink(testWS, shimapi.LinkDialing)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetStarting() == nil {
@@ -997,7 +997,7 @@ func TestARedialingLinkIsSevered(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetSevered() == nil {
@@ -1010,7 +1010,7 @@ func TestADeadLinkThatNeverConnectedIsAStartFailure(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetStartFailed() == nil {
@@ -1024,7 +1024,7 @@ func TestADeadLinkThatOnceConnectedIsDead(t *testing.T) {
 	connected(h)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetDead() == nil {
@@ -1054,7 +1054,7 @@ func TestARelaunchsStoodDownShimIsNoFault(t *testing.T) {
 			}
 
 			// Act
-			h.r.OnLink(testWS, shimclient.LinkDead)
+			h.r.OnLink(testWS, shimapi.LinkDead)
 			for _, on := range tc.replacing[1:] {
 				h.r.SetReplacing(testWS, on)
 			}
@@ -1082,7 +1082,7 @@ func TestALeadStandingByWhileItsFixRunsIsDrawnAtItsStepNotDead(t *testing.T) {
 			// Arrange: the lead's session ended when it stood by.
 			h := newHarness(t)
 			connected(h)
-			h.r.OnLink(testWS, shimclient.LinkDead)
+			h.r.OnLink(testWS, shimapi.LinkDead)
 
 			// Act
 			h.r.SetMerge(testWS, MergeFacts{State: "merging", Step: tt.step})
@@ -1129,7 +1129,7 @@ func TestDisconnectedOutranksATerminalMergeAndATurn(t *testing.T) {
 	h.r.SetMerge(testWS, MergeFacts{State: "failed"})
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if got := h.status(t); got != "zettel_fault" {
@@ -1173,7 +1173,7 @@ func TestAMergeInFlightOutranksDisconnected(t *testing.T) {
 	h.r.SetMerge(testWS, MergeFacts{State: "merging"})
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if got := h.status(t); got != "merging" {
@@ -1200,7 +1200,7 @@ func TestAParkedSessionIsNeverDisconnectedWhateverItsLink(t *testing.T) {
 	// Arrange: the ladder skips the whole link rung for a parked session.
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Act
 	h.r.SetParked(testWS, true)
@@ -1215,7 +1215,7 @@ func TestAParkIsIdleOverADeadLink(t *testing.T) {
 	// Arrange: the shim was stood down while idle, its link dead.
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
 	h.r.SetParked(testWS, true)
@@ -1233,11 +1233,11 @@ func TestAParkedSessionComingBackIsStarting(t *testing.T) {
 	// Arrange: parked while idle, its link dead.
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 	h.r.SetParked(testWS, true)
 
 	// Act: the restore dials the new shim.
-	h.r.OnLink(testWS, shimclient.LinkDialing)
+	h.r.OnLink(testWS, shimapi.LinkDialing)
 
 	// Assert
 	if got := h.status(t); got != "starting" {
@@ -1249,7 +1249,7 @@ func TestLiftingAParkDrawsTheDeadLinkAgain(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 	h.r.SetParked(testWS, true)
 
 	// Act
@@ -1321,7 +1321,7 @@ func TestAServingLinkWithNoWebStreamIsDisconnected(t *testing.T) {
 	h.r.SetParticipants(testWS, true, false)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	if got := h.status(t); got != "zettel_fault" {
@@ -1335,7 +1335,7 @@ func TestAServingLinkWithNoHostStreamIsDisconnected(t *testing.T) {
 	h.r.SetParticipants(testWS, false, true)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	if got := h.status(t); got != "zettel_fault" {
@@ -1349,7 +1349,7 @@ func TestADownPeerHopIsDrawnAsSevered(t *testing.T) {
 	h.r.SetParticipants(testWS, true, false)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	arm := h.view(t).GetStrip().GetStatus().GetZettelFault()
@@ -1362,7 +1362,7 @@ func TestTheLastPeerHopComingUpMakesTheWorkspaceConnected(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, false)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Act
 	h.r.SetParticipants(testWS, true, true)
@@ -1393,7 +1393,7 @@ func TestAPeerHopDownDoesNotOutrankTheShimLinksOwnStep(t *testing.T) {
 	h.r.SetParticipants(testWS, false, false)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDialing)
+	h.r.OnLink(testWS, shimapi.LinkDialing)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetStarting() == nil {
@@ -1485,7 +1485,7 @@ func TestAParkedSessionWithADeadLinkIsIdleAndNeverDisconnected(t *testing.T) {
 	// dies inside KillSession and the park record lands after it.
 	h := newHarness(t)
 	connected(h)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
 	h.r.SetParked(testWS, true)
@@ -1505,12 +1505,12 @@ func TestAParkThatWasRevivedNoLongerMasksARealDeath(t *testing.T) {
 	// Arrange: parked, then revived — the revival's own link attaches.
 	h := newHarness(t)
 	connected(h)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 	h.r.SetParked(testWS, true)
 	connected(h)
 
 	// Act: the revived shim dies for real.
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetDead() == nil {
@@ -1525,11 +1525,11 @@ func TestAParkThatWasRevivedNoLongerMasksARealDeath(t *testing.T) {
 func TestAShimsDeathEndsTheTurnTheStripDrew(t *testing.T) {
 	tests := []struct {
 		name         string
-		lost         shimclient.LinkState
+		lost         shimapi.LinkState
 		wantThinking bool
 	}{
-		{name: "a dead link ends the turn", lost: shimclient.LinkDead},
-		{name: "a severed link keeps the turn", lost: shimclient.LinkRedialing, wantThinking: true},
+		{name: "a dead link ends the turn", lost: shimapi.LinkDead},
+		{name: "a severed link keeps the turn", lost: shimapi.LinkRedialing, wantThinking: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1540,7 +1540,7 @@ func TestAShimsDeathEndsTheTurnTheStripDrew(t *testing.T) {
 			h.r.OnLink(testWS, tt.lost)
 
 			// Act
-			h.r.OnLink(testWS, shimclient.LinkConnected)
+			h.r.OnLink(testWS, shimapi.LinkConnected)
 
 			// Assert
 			if got := h.view(t).GetStrip().GetStatus().GetWorking() != nil; got != tt.wantThinking {
@@ -2193,36 +2193,10 @@ func TestAVendorBlockOutranksApiRetrying(t *testing.T) {
 	}
 }
 
-func TestStatusWordsNamesTheArmAndItsSubstatus(t *testing.T) {
-	tests := []struct {
-		name   string
-		status *frontendv1.FooterStatus
-		want   string
-	}{
-		{name: "an arm with no substatus", status: &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Idle{Idle: &frontendv1.FooterStatusIdle{}}}, want: "idle"},
-		{name: "an arm stating its substatus",
-			status: &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Waiting{Waiting: &frontendv1.FooterStatusWaiting{
-				Substatus: &frontendv1.FooterStatusWaiting_ColdGate{ColdGate: &frontendv1.FooterSubStatusWaitingColdGate{}}}}},
-			want: "waiting · cold gate"},
-		{name: "an arm whose substatus is unset", status: &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Waiting{Waiting: &frontendv1.FooterStatusWaiting{}}}, want: "waiting"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := StatusWords(tt.status)
-
-			// Assert
-			if got != tt.want {
-				t.Errorf("StatusWords = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // downHop brings the workspace to a serving link with its web hop down.
 func downHop(h *harness) {
 	h.r.SetParticipants(testWS, true, false)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 }
 
 func TestATurnOverADownHopIsNotSevered(t *testing.T) {
@@ -2291,7 +2265,7 @@ func TestTheFootersParkCarriesTheNextKeepalive(t *testing.T) {
 		{name: "a revival's link lifts the park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
-			r.OnLink(testWS, shimclient.LinkDialing)
+			r.OnLink(testWS, shimapi.LinkDialing)
 		}},
 	}
 	for _, tt := range tests {

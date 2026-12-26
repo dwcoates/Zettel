@@ -8,10 +8,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
@@ -21,11 +24,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/workspace"
 	"zettel/logging/logsite"
 )
 
@@ -36,7 +36,7 @@ const opHost = "daemon.watcherpass.host"
 type HostVerbs interface {
 	PullRequestEnded(ctx context.Context, ws ids.WorkspaceID, merged bool) error
 	RepublishLinks(ctx context.Context, ws ids.WorkspaceID) error
-	CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error)
+	CreateIntake(ctx context.Context, spec workspaceapi.IntakeSpec) (workspacestate.Workspace, error)
 }
 
 // HostDB is the part of the state client the host service reads and writes.
@@ -49,7 +49,7 @@ type HostDB interface {
 // DeploymentSink is told every owned pull request standing in a GitHub merge
 // queue, whole (merge.Orchestrator.SetGithubDeployments).
 type DeploymentSink interface {
-	SetGithubDeployments(ctx context.Context, deployments []merge.GithubDeployment)
+	SetGithubDeployments(ctx context.Context, deployments []mergeapi.GithubDeployment)
 }
 
 // CommentSink raises a comment's desktop banner (desktopnotify.CommentBanners).
@@ -60,7 +60,7 @@ type CommentSink interface {
 // HostDeps are the host service's collaborators, all required.
 type HostDeps struct {
 	DB          HostDB
-	Prompts     prompthandler.Submitter
+	Prompts     promptapi.Submitter
 	Holds       untoldnotice.Holds
 	Notices     briefprompt.Meter
 	Verbs       HostVerbs
@@ -104,7 +104,7 @@ func NewHost(deps HostDeps) (*Host, error) {
 // fail records a host call's failure once and answers it as an internal
 // Connect error, which the Watcher records and acts on as each call says.
 func (h *Host) fail(rpc string, fields dlog.Context, err error) error {
-	h.deps.Log.Log(prompthandler.FailureLevel(err), opHost, logsite.Msg("a host call failed; the Watcher is answered the failure"), dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
+	h.deps.Log.Log(promptapi.FailureLevel(err), opHost, logsite.Msg("a host call failed; the Watcher is answered the failure"), dlog.Merge(fields, dlog.Context{"rpc": rpc, "cause": err.Error()}))
 	return connect.NewError(connect.CodeInternal, err)
 }
 
@@ -180,7 +180,7 @@ func (h *Host) SubmitNotice(ctx context.Context, req *connect.Request[watcherv1.
 		resp.Result = &watcherv1.SubmitNoticeResponse_Error{Error: &watcherv1.SubmitNoticeError{Cause: &watcherv1.SubmitNoticeError_WorkspaceFinished{WorkspaceFinished: &watcherv1.SubmitNoticeWorkspaceFinished{}}}}
 		return connect.NewResponse(resp), nil
 	}
-	outcome, err := h.deps.Prompts.Submit(ctx, ws, workspace.SaidText(req.Msg.GetText()), key, origin, nil, delivery, nil)
+	outcome, err := h.deps.Prompts.Submit(ctx, ws, workspaceapi.SaidText(req.Msg.GetText()), key, origin, nil, delivery, nil)
 	if err != nil {
 		return nil, h.fail(rpc, fields, fmt.Errorf("submit the notice: %w", err))
 	}
@@ -291,15 +291,15 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	life, end := context.WithCancel(context.WithoutCancel(admitted))
 	defer end()
 	defer context.AfterFunc(h.deps.Lifetime, end)()
-	record, err := h.deps.Verbs.CreateIntake(life, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
+	record, err := h.deps.Verbs.CreateIntake(life, workspaceapi.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
 		Values: req.Msg.GetValues(), Request: &linkstate.ServiceRequest{Service: linkstate.ServiceWatcher, ID: key}})
 	switch {
-	case workspace.IsInvalidName(err):
+	case workspaceapi.IsInvalidName(err):
 		h.intakeAnswered(key)
 		h.deps.Log.Info(opHost, "a fired reaction's intake asks for a name no workspace can have; no intake is made", dlog.WithCause(fields, err))
 		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
 			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: err.Error()}}}}}), nil
-	case err != nil && workspace.HandedOver(err):
+	case err != nil && workspaceapi.HandedOver(err):
 		h.deps.Log.Info(opHost, "this daemon stood down before a fired reaction's intake was made; the Watcher asks again", dlog.WithCause(fields, err))
 		return nil, watcherrpc.StandingDown(err)
 	case err != nil && h.stillFailing(key):
@@ -351,10 +351,10 @@ func (h *Host) ReportLinksChanged(ctx context.Context, req *connect.Request[watc
 // ReportGithubDeployments installs, whole, every owned pull request standing
 // in a GitHub merge queue.
 func (h *Host) ReportGithubDeployments(ctx context.Context, req *connect.Request[watcherv1.ReportGithubDeploymentsRequest]) (*connect.Response[watcherv1.ReportGithubDeploymentsResponse], error) {
-	deployments := make([]merge.GithubDeployment, 0, len(req.Msg.GetDeployments()))
+	deployments := make([]mergeapi.GithubDeployment, 0, len(req.Msg.GetDeployments()))
 	for _, d := range req.Msg.GetDeployments() {
 		pr := d.GetPullRequest()
-		deployments = append(deployments, merge.GithubDeployment{Workspace: ids.WorkspaceID(d.GetOwner().GetId()),
+		deployments = append(deployments, mergeapi.GithubDeployment{Workspace: ids.WorkspaceID(d.GetOwner().GetId()),
 			PullRequest: linkstate.PullRequestKey{Owner: pr.GetOwner(), Repo: pr.GetRepo(), Number: pr.GetNumber()},
 			Place:       int(d.GetPlace()), Total: int(d.GetTotal()), QueuedAt: d.GetQueuedAt().AsTime()})
 	}

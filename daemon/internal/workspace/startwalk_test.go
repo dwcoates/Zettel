@@ -15,32 +15,32 @@ import (
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
 )
 
 // drawnViews is what a walk's installs leave standing, by workspace.
 type drawnViews struct {
 	Dirs    map[ids.WorkspaceID]string
-	Namings map[ids.WorkspaceID]topbar.Naming
-	Account map[ids.WorkspaceID]topbar.Account
-	Links   map[ids.WorkspaceID][]topbar.Link
+	Namings map[ids.WorkspaceID]viewapi.TopbarNaming
+	Account map[ids.WorkspaceID]viewapi.TopbarAccount
+	Links   map[ids.WorkspaceID][]viewapi.TopbarLink
 	Efforts map[ids.WorkspaceID]claudesettings.Effort
 }
 
 // drawnTopbar is a topbar.Resolver holding what a walk installs, whose every
 // other method nil-panics.
 type drawnTopbar struct {
-	topbar.Resolver
+	Topbar
 	views drawnViews
 	// binds counts each workspace's directory binds.
 	binds map[ids.WorkspaceID]int
@@ -52,8 +52,8 @@ func newDrawnTopbar() *drawnTopbar {
 	return &drawnTopbar{
 		binds: map[ids.WorkspaceID]int{},
 		views: drawnViews{
-			Dirs: map[ids.WorkspaceID]string{}, Namings: map[ids.WorkspaceID]topbar.Naming{}, Account: map[ids.WorkspaceID]topbar.Account{},
-			Links: map[ids.WorkspaceID][]topbar.Link{}, Efforts: map[ids.WorkspaceID]claudesettings.Effort{},
+			Dirs: map[ids.WorkspaceID]string{}, Namings: map[ids.WorkspaceID]viewapi.TopbarNaming{}, Account: map[ids.WorkspaceID]viewapi.TopbarAccount{},
+			Links: map[ids.WorkspaceID][]viewapi.TopbarLink{}, Efforts: map[ids.WorkspaceID]claudesettings.Effort{},
 		},
 	}
 }
@@ -64,21 +64,23 @@ func (d *drawnTopbar) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	return nil
 }
 
-func (d *drawnTopbar) SetNaming(ws ids.WorkspaceID, naming topbar.Naming) {
+func (d *drawnTopbar) SetNaming(ws ids.WorkspaceID, naming viewapi.TopbarNaming) {
 	d.views.Namings[ws] = naming
 	if d.onNaming != nil {
 		d.onNaming(ws)
 	}
 }
 
-func (d *drawnTopbar) SetAccount(ws ids.WorkspaceID, account topbar.Account) {
+func (d *drawnTopbar) SetAccount(ws ids.WorkspaceID, account viewapi.TopbarAccount) {
 	d.views.Account[ws] = account
 	if d.onAccount != nil {
 		d.onAccount(ws)
 	}
 }
 
-func (d *drawnTopbar) SetLinks(ws ids.WorkspaceID, shown []topbar.Link) { d.views.Links[ws] = shown }
+func (d *drawnTopbar) SetLinks(ws ids.WorkspaceID, shown []viewapi.TopbarLink) {
+	d.views.Links[ws] = shown
+}
 
 func (d *drawnTopbar) SetEffortSettings(ws ids.WorkspaceID, settings claudesettings.Effort) {
 	d.views.Efforts[ws] = settings
@@ -131,7 +133,7 @@ func walkEachAlone(t *testing.T, v *verbs) {
 			t.Fatalf("bring up %q: %v", ws.ID, err)
 		}
 	}
-	if _, err := v.installRegistry(ctx, log, opRegister, func(sidebar.Registry) {}); err != nil {
+	if _, err := v.installRegistry(ctx, log, opRegister, func(sidebarapi.Registry) {}); err != nil {
 		t.Fatalf("install the registry: %v", err)
 	}
 }
@@ -360,7 +362,7 @@ func variedRegistry(t *testing.T, f *fixture) {
 	f.db.setBypass("waiting", sessionstate.QueueBypass{HeldBy: "holder", RepoID: "repo-1", ParkedVendorSessionID: "parked"})
 	f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"lead": {On: true}}
 	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"second": {{URL: "https://example.test/doc", Label: "the design", Shown: true, Owned: true}}}
-	f.merge.productionStanding = merge.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
+	f.merge.productionStanding = mergeapi.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
 }
 
 // TestEveryWalkDrawsTheSameViews holds what a start and a landing draw to what

@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
-	"zettel/daemon/internal/shimclient"
 )
 
 // servesRecorder collects the vendor-serves edges the resolver tells.
@@ -190,7 +190,7 @@ func TestTheVendorServesEdgeIsNotToldWhileTheBlockStands(t *testing.T) {
 		name  string
 		after func(h *harness)
 	}{
-		{name: "the shim link dies", after: func(h *harness) { h.r.OnLink(testWS, shimclient.LinkDead) }},
+		{name: "the shim link dies", after: func(h *harness) { h.r.OnLink(testWS, shimapi.LinkDead) }},
 		{name: "the network becomes unreachable", after: func(h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "net", health.KindNetworkUnreachable, false))
 		}},

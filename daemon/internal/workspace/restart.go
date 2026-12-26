@@ -8,11 +8,11 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ctxend"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
 )
@@ -214,7 +214,7 @@ func (v *verbs) bounceShim(ctx context.Context, log dlog.Logger, ws ids.Workspac
 	// THE BOUNCE RUNS ON A CONTEXT DETACHED FROM THE REQUEST: it outlives the
 	// rpc. Its completion is what the reload and the record below hang off.
 	detached := context.WithoutCancel(ctx)
-	decision, err := v.deps.Rollout.BounceShim(detached, ws, rollout.ReasonRestartVerb, force, endWork, func(err error) {
+	decision, err := v.deps.Rollout.BounceShim(detached, ws, deployapi.ReasonRestartVerb, force, endWork, func(err error) {
 		v.finishRestart(detached, log, ws, force, err)
 		if finished != nil {
 			finished(err)
@@ -345,7 +345,7 @@ func startNotZettelFault(err error) (string, bool) {
 		return "met a vendor that would not start; its vendor fault stands", true
 	case ctxend.Is(err):
 		return "ended when its context was cancelled", true
-	case errors.Is(err, shimclient.ErrStandingDown):
+	case errors.Is(err, shimapi.ErrStandingDown):
 		return "stopped because this daemon is standing down", true
 	case errors.Is(err, ErrShimTaken):
 		return "ended when its shim was taken from it (handed to a successor, or stopped)", true

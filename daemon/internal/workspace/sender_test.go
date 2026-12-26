@@ -9,13 +9,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/shimclient"
 )
 
 // fakeSenderClient answers each shim verb with whatever a test arranged.
@@ -206,7 +206,7 @@ func TestSenderJoinRunningTurnCarriesTheAskOpenRefusalForTheQueue(t *testing.T) 
 
 	// Assert
 	refusal, ok := AsShimRefusal(err)
-	if !ok || refusal.Arm != ArmShimAskOpen || !errors.Is(err, promptqueue.ErrAskOpen) {
+	if !ok || refusal.Arm != ArmShimAskOpen || !errors.Is(err, promptapi.ErrAskOpen) {
 		t.Fatalf("JoinRunningTurn = %v, want the typed ask_open refusal the queue matches", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestSenderJoinRunningTurnCarriesTheNoTurnToJoinRefusalForTheQueue(t *testin
 
 	// Assert
 	refusal, ok := AsShimRefusal(err)
-	if !ok || refusal.Arm != ArmShimNoTurnToJoin || !errors.Is(err, promptqueue.ErrNoTurnToJoin) {
+	if !ok || refusal.Arm != ArmShimNoTurnToJoin || !errors.Is(err, promptapi.ErrNoTurnToJoin) {
 		t.Fatalf("JoinRunningTurn = %v, want the typed no_turn_to_join refusal the queue matches", err)
 	}
 }
@@ -249,35 +249,35 @@ func TestSenderStartTurnCarriesThePromptRecordedRefusalForTheQueue(t *testing.T)
 
 	// Assert
 	refusal, ok := AsShimRefusal(err)
-	if !ok || refusal.Arm != ArmShimPromptRecorded || !errors.Is(err, promptqueue.ErrPromptRecorded) {
+	if !ok || refusal.Arm != ArmShimPromptRecorded || !errors.Is(err, promptapi.ErrPromptRecorded) {
 		t.Fatalf("StartTurn = %v, want the typed prompt_recorded refusal the queue matches", err)
 	}
 }
 
 func TestSenderStartTurnMarksAShimThatDiedUnderTheCallForTheQueue(t *testing.T) {
 	// Arrange
-	died := fmt.Errorf("%w: unavailable: dial unix /s.sock: connect: connection refused", shimclient.ErrShimDied)
+	died := fmt.Errorf("%w: unavailable: dial unix /s.sock: connect: connection refused", shimapi.ErrShimDied)
 	s := newTestSender(&fakeSenderClient{startTurnErr: died})
 
 	// Act
 	_, err := s.StartTurn(context.Background(), "turn-1", nil, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil)
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrShimDied) || !errors.Is(err, shimclient.ErrShimDied) {
+	if !errors.Is(err, promptapi.ErrShimDied) || !errors.Is(err, shimapi.ErrShimDied) {
 		t.Fatalf("StartTurn = %v, want the queue's shim-died error with the shim client's in its chain", err)
 	}
 }
 
 func TestSenderStartTurnMarksAShimThisDaemonStoodDownUnderTheCallForTheQueue(t *testing.T) {
 	// Arrange
-	stoodDown := fmt.Errorf("%w: unavailable: use of closed network connection", shimclient.ErrStandDownOrdered)
+	stoodDown := fmt.Errorf("%w: unavailable: use of closed network connection", shimapi.ErrStandDownOrdered)
 	s := newTestSender(&fakeSenderClient{startTurnErr: stoodDown})
 
 	// Act
 	_, err := s.StartTurn(context.Background(), "turn-1", nil, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil)
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrShimStoodDown) || !errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if !errors.Is(err, promptapi.ErrShimStoodDown) || !errors.Is(err, shimapi.ErrStandDownOrdered) {
 		t.Fatalf("StartTurn = %v, want the queue's stood-down error with the shim client's in its chain", err)
 	}
 }
@@ -304,7 +304,7 @@ func TestSenderStartTurnReturnsAnyOtherShimErrorAsTheShimSaidIt(t *testing.T) {
 			if !errors.Is(err, tt.err) || err.Error() != tt.err.Error() {
 				t.Fatalf("StartTurn = %v, want the shim client's error %v in its own words", err, tt.err)
 			}
-			if errors.Is(err, promptqueue.ErrShimDied) || errors.Is(err, promptqueue.ErrShimStoodDown) {
+			if errors.Is(err, promptapi.ErrShimDied) || errors.Is(err, promptapi.ErrShimStoodDown) {
 				t.Fatalf("StartTurn = %v, want it unmarked for the queue", err)
 			}
 		})
@@ -634,7 +634,7 @@ func TestFleetSenderRecordsTheModelOnTheWorkspacesSessionRow(t *testing.T) {
 	}
 
 	// Act.
-	err := got.(*sender).recordModel(context.Background(), "haiku")
+	err := got.recordModel(context.Background(), "haiku")
 
 	// Assert.
 	if err != nil || f.db.sessions[ws.ID].Model != "haiku" {
@@ -662,7 +662,7 @@ func TestFleetSenderStatesTheMainWatchsNewestPointer(t *testing.T) {
 	f.watcher.pointers = sessionapi.Pointers{Main: sessionapi.Held{Pointer: senderPointer}}
 
 	// Act.
-	known, err := got.(*sender).opening(context.Background(), "turn-1")
+	known, err := got.opening(context.Background(), "turn-1")
 
 	// Assert.
 	if err != nil {
@@ -922,7 +922,7 @@ func TestSenderRollBackTurnAnswersAPromptNeverRecorded(t *testing.T) {
 	err := s.RollBackTurn(context.Background(), "turn-1")
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrPromptNotRecorded) {
+	if !errors.Is(err, promptapi.ErrPromptNotRecorded) {
 		t.Fatalf("RollBackTurn = %v, want ErrPromptNotRecorded", err)
 	}
 }
@@ -939,7 +939,7 @@ func TestSenderRollBackTurnAnswersACutThatWouldEndLiveWork(t *testing.T) {
 	err := s.RollBackTurn(context.Background(), "turn-1")
 
 	// Assert
-	if !errors.Is(err, promptqueue.ErrWouldEndWork) {
+	if !errors.Is(err, promptapi.ErrWouldEndWork) {
 		t.Fatalf("RollBackTurn = %v, want ErrWouldEndWork", err)
 	}
 }
@@ -956,7 +956,7 @@ func TestSenderRollBackTurnAnswersAnyOtherRefusalAsTheShimsRefusal(t *testing.T)
 
 	// Assert
 	refusal, ok := AsShimRefusal(err)
-	if !ok || refusal.Arm != ArmShimUnseenPrompt || errors.Is(err, promptqueue.ErrPromptNotRecorded) {
+	if !ok || refusal.Arm != ArmShimUnseenPrompt || errors.Is(err, promptapi.ErrPromptNotRecorded) {
 		t.Fatalf("RollBackTurn = %v, want the unseen_prompt refusal and not ErrPromptNotRecorded", err)
 	}
 }
@@ -1069,7 +1069,7 @@ func TestSenderStartTurnSendsNothingUnwatched(t *testing.T) {
 			_, err := s.StartTurn(context.Background(), "turn-1", nil, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil)
 
 			// Assert
-			if !errors.Is(err, promptqueue.ErrSessionNotWatched) || client.startTurnReq != nil {
+			if !errors.Is(err, promptapi.ErrSessionNotWatched) || client.startTurnReq != nil {
 				t.Fatalf("StartTurn = %v, sent %v; want the queue's not-watched error and nothing sent", err, client.startTurnReq)
 			}
 		})
@@ -1097,7 +1097,7 @@ func TestSenderStartTurnGivesUpWithItsCaller(t *testing.T) {
 	err := <-done
 
 	// Assert
-	if !errors.Is(err, context.Canceled) || errors.Is(err, promptqueue.ErrSessionNotWatched) || client.startTurnReq != nil {
+	if !errors.Is(err, context.Canceled) || errors.Is(err, promptapi.ErrSessionNotWatched) || client.startTurnReq != nil {
 		t.Fatalf("StartTurn = %v, sent %v; want the caller's cancellation and nothing sent", err, client.startTurnReq)
 	}
 }
@@ -1111,7 +1111,7 @@ func TestSenderStartTurnDeclaresTheSender(t *testing.T) {
 	auto := &conversationv1.AgentPermissionMode{Mode: &conversationv1.AgentPermissionMode_Auto{Auto: &conversationv1.AgentPermissionModeAuto{}}}
 	tests := []struct {
 		name   string
-		sentBy *promptqueue.SentBy
+		sentBy *promptapi.SentBy
 		want   *shimv1.StartTurnSentBy
 	}{
 		{
@@ -1119,22 +1119,22 @@ func TestSenderStartTurnDeclaresTheSender(t *testing.T) {
 		},
 		{
 			name:   "a named sender in bypass declares its own mode",
-			sentBy: &promptqueue.SentBy{Workspace: "ws-sender", Name: named, PermissionMode: "bypassPermissions"},
+			sentBy: &promptapi.SentBy{Workspace: "ws-sender", Name: named, PermissionMode: "bypassPermissions"},
 			want:   &shimv1.StartTurnSentBy{WorkspaceId: "ws-sender", WorkspaceName: &named, PermissionMode: bypass},
 		},
 		{
 			name:   "a named sender in auto declares auto",
-			sentBy: &promptqueue.SentBy{Workspace: "ws-sender", Name: named, PermissionMode: "auto"},
+			sentBy: &promptapi.SentBy{Workspace: "ws-sender", Name: named, PermissionMode: "auto"},
 			want:   &shimv1.StartTurnSentBy{WorkspaceId: "ws-sender", WorkspaceName: &named, PermissionMode: auto},
 		},
 		{
 			name:   "a sender the daemon cannot name goes unnamed",
-			sentBy: &promptqueue.SentBy{Workspace: "ws-sender", PermissionMode: "auto"},
+			sentBy: &promptapi.SentBy{Workspace: "ws-sender", PermissionMode: "auto"},
 			want:   &shimv1.StartTurnSentBy{WorkspaceId: "ws-sender", PermissionMode: auto},
 		},
 		{
 			name:   "a sender with no session record declares no mode",
-			sentBy: &promptqueue.SentBy{Workspace: "ws-sender", Name: named},
+			sentBy: &promptapi.SentBy{Workspace: "ws-sender", Name: named},
 			want:   &shimv1.StartTurnSentBy{WorkspaceId: "ws-sender", WorkspaceName: &named},
 		},
 	}
@@ -1162,7 +1162,7 @@ func TestSenderStartTurnDeclaresTheSender(t *testing.T) {
 // TestSenderEveryTurnVerbCarriesTheSender: a join and an interjection declare
 // the sender exactly as a plain start does.
 func TestSenderEveryTurnVerbCarriesTheSender(t *testing.T) {
-	sentBy := &promptqueue.SentBy{Workspace: "ws-sender", Name: "parser-fix", PermissionMode: "auto"}
+	sentBy := &promptapi.SentBy{Workspace: "ws-sender", Name: "parser-fix", PermissionMode: "auto"}
 	tests := []struct {
 		name string
 		call func(s *sender) (*shimv1.StartTurnSuccess, error)
@@ -1203,9 +1203,9 @@ func TestForQueueAnswersTheStandDownAsTheQueuesStoodDown(t *testing.T) {
 		err           error
 		wantStoodDown bool
 	}{
-		{name: "a call the stand-down cut at the transport", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, plain), wantStoodDown: true},
-		{name: "a refusal from a shim being stood down", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Verb: "StartTurn", Arm: "query_dead"}), wantStoodDown: true},
-		{name: "a prompt the vendor already recorded stays recorded", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, recorded), wantStoodDown: false},
+		{name: "a call the stand-down cut at the transport", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, plain), wantStoodDown: true},
+		{name: "a refusal from a shim being stood down", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, &ShimRefusal{Verb: "StartTurn", Arm: "query_dead"}), wantStoodDown: true},
+		{name: "a prompt the vendor already recorded stays recorded", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, recorded), wantStoodDown: false},
 		{name: "any other failure", err: plain, wantStoodDown: false},
 	}
 	for _, tt := range tests {
@@ -1217,7 +1217,7 @@ func TestForQueueAnswersTheStandDownAsTheQueuesStoodDown(t *testing.T) {
 			if !errors.Is(got, tt.err) {
 				t.Fatalf("forQueue = %v, want the cause kept", got)
 			}
-			if stood := errors.Is(got, promptqueue.ErrShimStoodDown); stood != tt.wantStoodDown {
+			if stood := errors.Is(got, promptapi.ErrShimStoodDown); stood != tt.wantStoodDown {
 				t.Fatalf("errors.Is(forQueue, ErrShimStoodDown) = %v, want %v", stood, tt.wantStoodDown)
 			}
 		})

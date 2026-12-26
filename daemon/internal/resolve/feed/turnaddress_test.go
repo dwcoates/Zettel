@@ -3,12 +3,12 @@ package feed
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // turnPtr is a turn by address.
@@ -107,7 +107,7 @@ func TestAUserPromptSentMidMergeLandsOnTheRootFeed(t *testing.T) {
 	// Arrange: a merge's address stands; the user's turn was not handed it.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.resolver.SetOutputAddress(testWorkspace, &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.resolver.SetOutputAddress(testWorkspace, &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 
 	// Act
 	h.deliverPrompt("turn-1", "what is the merge doing?")
@@ -229,7 +229,7 @@ func TestAddressTurnKeepsItsOwnCopyOfTheAddress(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	addr := &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}}
+	addr := &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}}
 	h.resolver.AddressTurn(testWorkspace, "turn-1", addr)
 
 	// Act: the caller changes its value after handing it over.

@@ -65,6 +65,8 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/logging/logsite"
@@ -73,9 +75,7 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 )
 
@@ -114,12 +114,12 @@ type Deps struct {
 	// Untold keeps each subscriber's untold notice across restarts.
 	Untold Untold
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter
 	// MintKey mints an idempotency key for one submission
-	// (prompthandler.MintKey): every notice is its own submission.
+	// (promptapi.MintKey): every notice is its own submission.
 	MintKey func(prefix string) (string, error)
 	Log     dlog.Surfaces
 }
@@ -127,7 +127,7 @@ type Deps struct {
 // Service is the subscriptions' notifier. It implements merge.QueueObserver.
 type Service struct {
 	deps Deps
-	loop *noticeloop.Loop[merge.QueueChange]
+	loop *noticeloop.Loop[mergeapi.QueueChange]
 
 	mu sync.Mutex
 	// through is, for each subscription this daemon saw taken, the Seq of
@@ -142,8 +142,6 @@ type subscriptionKey struct {
 	subscriber ids.WorkspaceID
 	repo       mergestate.RepoKey
 }
-
-var _ merge.QueueObserver = (*Service)(nil)
 
 // New builds the service.
 func New(deps Deps) *Service {
@@ -164,7 +162,7 @@ func (s *Service) Subscribed(subscriber ids.WorkspaceID, repo mergestate.RepoKey
 // made: a subscription taken after it (its answer already showing the
 // change's effect) is neither told the change nor ended by it, however late
 // the change is delivered.
-func (s *Service) takenBefore(subs []noticestate.MergeQueueSubscription, change merge.QueueChange) []noticestate.MergeQueueSubscription {
+func (s *Service) takenBefore(subs []noticestate.MergeQueueSubscription, change mergeapi.QueueChange) []noticestate.MergeQueueSubscription {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []noticestate.MergeQueueSubscription
@@ -179,7 +177,7 @@ func (s *Service) takenBefore(subs []noticestate.MergeQueueSubscription, change 
 
 // QueueChanged implements merge.QueueObserver: it appends CHANGE for the loop
 // and never blocks.
-func (s *Service) QueueChanged(change merge.QueueChange) {
+func (s *Service) QueueChanged(change mergeapi.QueueChange) {
 	s.loop.Report(change)
 }
 
@@ -188,8 +186,8 @@ func (s *Service) QueueChanged(change merge.QueueChange) {
 // daemon ends it only after its merge drain, so a merge landing inside the
 // drain is still told. A change reported after Run has returned is never
 // told (untold).
-func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
-	s.loop.Run(ctx, func(ctx context.Context, change merge.QueueChange) { s.deliver(ctx, prompts, change) })
+func (s *Service) Run(ctx context.Context, prompts promptapi.Submitter) {
+	s.loop.Run(ctx, func(ctx context.Context, change mergeapi.QueueChange) { s.deliver(ctx, prompts, change) })
 	s.deps.Log.Global().Debug(op, "the notifier delivered every pending merge queue change and stopped", nil)
 }
 
@@ -197,14 +195,14 @@ func (s *Service) Run(ctx context.Context, prompts prompthandler.Submitter) {
 // leaving and the change is one a stood-down merge made; the merge's
 // successor resumes it, and its next notice carries the queue as it then
 // stands, as the subscription's contract states.
-func (s *Service) untold(change merge.QueueChange) {
+func (s *Service) untold(change mergeapi.QueueChange) {
 	s.deps.Log.Global().Info(op, "a merge queue change came after the notifier stopped, as the daemon stood down; it is not told, and the next notice carries its effect", changeFields(change))
 }
 
 // deliver tells CHANGE to every subscriber in its scope, once each. A change
 // no subscription is told (Admits) is dropped before the subscriptions are
 // read.
-func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, change merge.QueueChange) {
+func (s *Service) deliver(ctx context.Context, prompts promptapi.Submitter, change mergeapi.QueueChange) {
 	log := s.deps.Log.Global()
 	if !Admits(change) {
 		log.Debug(op, "a merge queue change no subscription is told; nobody is notified", changeFields(change))
@@ -228,7 +226,7 @@ func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 // depleted, and answers each subscriber whose every subscription in that
 // scope it ended: that subscriber's notice is its last. A change that
 // depleted nothing ends nothing.
-func (s *Service) endDepleted(ctx context.Context, subs []noticestate.MergeQueueSubscription, change merge.QueueChange) map[ids.WorkspaceID]bool {
+func (s *Service) endDepleted(ctx context.Context, subs []noticestate.MergeQueueSubscription, change mergeapi.QueueChange) map[ids.WorkspaceID]bool {
 	if !change.Depleted {
 		return nil
 	}
@@ -258,7 +256,7 @@ func (s *Service) endDepleted(ctx context.Context, subs []noticestate.MergeQueue
 
 // InScope reports whether SUB watches the queue CHANGE is about: its own
 // repository's, or every repository's.
-func InScope(sub noticestate.MergeQueueSubscription, change merge.QueueChange) bool {
+func InScope(sub noticestate.MergeQueueSubscription, change mergeapi.QueueChange) bool {
 	return sub.Repo == noticestate.EveryRepository || sub.Repo == change.Queue.Repo
 }
 
@@ -266,7 +264,7 @@ func InScope(sub noticestate.MergeQueueSubscription, change merge.QueueChange) b
 // subscription in the change's queue's scope (that repository, or every
 // repository), ONCE each, in the subscriptions' order, and nobody for a change
 // no subscription is told.
-func Recipients(subs []noticestate.MergeQueueSubscription, change merge.QueueChange) []ids.WorkspaceID {
+func Recipients(subs []noticestate.MergeQueueSubscription, change mergeapi.QueueChange) []ids.WorkspaceID {
 	if !Admits(change) {
 		return nil
 	}
@@ -287,11 +285,11 @@ func Recipients(subs []noticestate.MergeQueueSubscription, change merge.QueueCha
 // a resume. A merge put in line, a merge leaving while others wait, a
 // merge's start, its steps, a reorder and a restart's requeue (a merge that
 // never left the line) are not.
-func Admits(change merge.QueueChange) bool {
+func Admits(change mergeapi.QueueChange) bool {
 	switch change.Kind {
-	case merge.QueueChangePaused, merge.QueueChangeResumed:
+	case mergeapi.QueueChangePaused, mergeapi.QueueChangeResumed:
 		return true
-	case merge.QueueChangeEnqueued, merge.QueueChangeRequeued, merge.QueueChangeStarted, merge.QueueChangeStepped, merge.QueueChangeReordered:
+	case mergeapi.QueueChangeEnqueued, mergeapi.QueueChangeRequeued, mergeapi.QueueChangeStarted, mergeapi.QueueChangeStepped, mergeapi.QueueChangeReordered:
 		return false
 	}
 	if change.Kind.Leaves() {
@@ -304,7 +302,7 @@ func Admits(change merge.QueueChange) bool {
 // first every change of the subscriber's untold notice it supersedes, and
 // records it as the subscriber's untold notice of the queue. ENDED says the
 // change ended the subscriber's subscription, so the notice is its last.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, subscriber ids.WorkspaceID, ended bool, change merge.QueueChange) {
+func (s *Service) notify(ctx context.Context, prompts promptapi.Submitter, subscriber ids.WorkspaceID, ended bool, change mergeapi.QueueChange) {
 	log := s.deps.Log.Global()
 	fields := changeFields(change)
 	fields["subscriber"], fields["ended"] = string(subscriber), ended
@@ -312,7 +310,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 	fields["changes"] = len(sentences)
 	turn, failure, err := s.submit(ctx, prompts, subscriber, ended, sentences, change)
 	if err != nil {
-		log.Log(prompthandler.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
+		log.Log(promptapi.FailureLevel(err), op, failure, dlog.WithCause(fields, err))
 	} else {
 		fields["turn"] = string(turn)
 		log.Info(op, "told a subscriber's agent of a merge queue change", fields)
@@ -326,7 +324,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 // submit composes the notice of SENTENCES, the latest being CHANGE's, and
 // submits it to SUBSCRIBER, answering the turn it was submitted as, or the
 // record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, subscriber ids.WorkspaceID, ended bool, sentences []string, change merge.QueueChange) (ids.TurnID, logsite.Message, error) {
+func (s *Service) submit(ctx context.Context, prompts promptapi.Submitter, subscriber ids.WorkspaceID, ended bool, sentences []string, change mergeapi.QueueChange) (ids.TurnID, logsite.Message, error) {
 	turn, err := briefprompt.Composer{Briefs: s.deps.Briefs, MintKey: s.deps.MintKey, Meter: s.deps.Notices}.
 		Submit(ctx, prompts, subscriber, BriefNotice, Values(ended, sentences, change), "merge-queue-notice", Origin)
 	switch briefprompt.StepOf(err) {
@@ -359,7 +357,7 @@ func (s *Service) carried(ctx context.Context, subscriber ids.WorkspaceID, repo 
 // about, every change, the queue's state as the latest change left it in a
 // few words, and, when ENDED says LATEST ended the subscription, that it
 // ended.
-func Values(ended bool, sentences []string, latest merge.QueueChange) map[string]string {
+func Values(ended bool, sentences []string, latest mergeapi.QueueChange) map[string]string {
 	if len(sentences) == 0 {
 		panic("mergenotice: a notice was composed of no change")
 	}
@@ -396,13 +394,13 @@ func Changes(sentences []string) string {
 // Sentence states one told change in a few words, with no closing stop:
 // Changes joins and closes them. A depletion names the merge whose leaving
 // emptied the queue, and how it left.
-func Sentence(change merge.QueueChange) string {
+func Sentence(change mergeapi.QueueChange) string {
 	switch change.Kind {
-	case merge.QueueChangePaused:
+	case mergeapi.QueueChangePaused:
 		return "queue paused"
-	case merge.QueueChangeResumed:
+	case mergeapi.QueueChangeResumed:
 		return "queue resumed"
-	case merge.QueueChangeLanded, merge.QueueChangeFailed, merge.QueueChangeDequeued:
+	case mergeapi.QueueChangeLanded, mergeapi.QueueChangeFailed, mergeapi.QueueChangeDequeued:
 		if !change.Depleted {
 			break
 		}
@@ -412,11 +410,11 @@ func Sentence(change merge.QueueChange) string {
 }
 
 // leftWords states how the merge whose leaving depleted the queue left it.
-func leftWords(change merge.QueueChange) string {
+func leftWords(change mergeapi.QueueChange) string {
 	switch change.Kind {
-	case merge.QueueChangeLanded:
+	case mergeapi.QueueChangeLanded:
 		return "landed"
-	case merge.QueueChangeFailed:
+	case mergeapi.QueueChangeFailed:
 		return "failed"
 	}
 	return "was taken off (" + strings.ReplaceAll(change.Cause, "_", " ") + ")"
@@ -425,7 +423,7 @@ func leftWords(change merge.QueueChange) string {
 // QueueState states the queue as it stands in a few words: how many merges
 // are in line, the front one and how it stands, how many fix their tests out
 // of line, and whether it is paused. It never lists the queue.
-func QueueState(queue merge.QueueSnapshot) string {
+func QueueState(queue mergeapi.QueueSnapshot) string {
 	var line string
 	if len(queue.Members) == 0 {
 		line = "Queue empty"
@@ -442,9 +440,9 @@ func QueueState(queue merge.QueueSnapshot) string {
 	}
 	for _, member := range queue.Remediating {
 		switch member.Repair {
-		case merge.RepairFixingTests:
+		case mergeapi.RepairFixingTests:
 			line += fmt.Sprintf("; `%s` fixing tests", member.Name)
-		case merge.RepairResolvingConflicts:
+		case mergeapi.RepairResolvingConflicts:
 			line += fmt.Sprintf("; `%s` resolving conflicts", member.Name)
 		}
 	}
@@ -458,10 +456,10 @@ func QueueState(queue merge.QueueSnapshot) string {
 }
 
 // awaitingRepair counts the merges out of line awaiting a repair slot.
-func awaitingRepair(outOfLine []merge.QueueMember) int {
+func awaitingRepair(outOfLine []mergeapi.QueueMember) int {
 	n := 0
 	for _, member := range outOfLine {
-		if member.Repair == merge.RepairAwaitingFixingTests {
+		if member.Repair == mergeapi.RepairAwaitingFixingTests {
 			n++
 		}
 	}
@@ -484,7 +482,7 @@ func repositoryName(repo mergestate.RepoKey) string {
 }
 
 // changeFields are the record fields that identify one change.
-func changeFields(change merge.QueueChange) dlog.Context {
+func changeFields(change mergeapi.QueueChange) dlog.Context {
 	return dlog.Context{
 		"repo": string(change.Queue.Repo), "change": change.Kind.String(), dlog.KeyWorkspaceID: string(change.Subject.Workspace),
 		"depleted": change.Depleted, "members": len(change.Queue.Members),

@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 type beatObservation struct {
@@ -77,7 +77,7 @@ func TestADueBeatIsReportedByHowItEnded(t *testing.T) {
 		{name: "a judgment this daemon does not name", answer: &shimv1.SendKeepaliveSuccess{}, outcome: BeatOutcomeUnnamedJudgment},
 		{name: "a failed submission", err: &BeatSubmitFailed{Detail: "boom"}, outcome: BeatOutcomeSubmitFailed},
 		{name: "an unreachable shim", err: errors.New("connection refused"), outcome: BeatOutcomeShimUnreachable},
-		{name: "a shim that died under the call", err: fmt.Errorf("%w: eof", shimclient.ErrShimDied), outcome: BeatOutcomeShimUnreachable},
+		{name: "a shim that died under the call", err: fmt.Errorf("%w: eof", shimapi.ErrShimDied), outcome: BeatOutcomeShimUnreachable},
 		{name: "a shim with no session", err: ErrNoSession, outcome: BeatOutcomeNoSession},
 	}
 	for _, tt := range tests {

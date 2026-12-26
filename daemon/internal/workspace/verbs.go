@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -22,8 +24,6 @@ import (
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/keyedmutex"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // The operation names this package's records carry, one per verb.
@@ -98,7 +98,7 @@ type verbs struct {
 	// anything else calls the verbs, so nothing guards it.
 	startBound *startBindings
 	// installedRevision is the revision of the registry the roster holds
-	// (sidebar.Registry.Revision); guarded by selection.
+	// (sidebarapi.Registry.Revision); guarded by selection.
 	installedRevision int64
 	// publishes runs the whole-registry publishes one at a time, one read for
 	// all that wait together (rosterpublish.go).
@@ -232,14 +232,14 @@ func (v *verbs) owned(ctx context.Context, rpc string, ws ids.WorkspaceID) (work
 //
 // A READ OLDER THAN THE ROSTER'S IS LEFT OUT (installUnlessOvertaken). It
 // answers the registry it read, whose revision the roster then holds or is past.
-func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) (sidebar.Registry, error) {
+func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebarapi.Registry)) (sidebarapi.Registry, error) {
 	for {
 		v.selection.Lock()
 		epoch := v.selectEpoch
 		v.selection.Unlock()
 		reg, err := v.readRegistry(ctx, log, operation)
 		if err != nil {
-			return sidebar.Registry{}, err
+			return sidebarapi.Registry{}, err
 		}
 		installed, overtaken := v.installUnlessOvertaken(log, operation, epoch, reg, install)
 		if installed {
@@ -264,7 +264,7 @@ func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation 
 // may finish in either order, and the older, installed last, took a change the
 // roster already drew back off it until some later publish. The newer one holds
 // every write the older one's caller made, so the older is settled by it.
-func (v *verbs) installUnlessOvertaken(log dlog.Logger, operation string, epoch uint64, reg sidebar.Registry, install func(sidebar.Registry)) (bool, uint64) {
+func (v *verbs) installUnlessOvertaken(log dlog.Logger, operation string, epoch uint64, reg sidebarapi.Registry, install func(sidebarapi.Registry)) (bool, uint64) {
 	v.selection.Lock()
 	defer v.selection.Unlock()
 	if v.selectEpoch != epoch {
@@ -300,14 +300,14 @@ func (v *verbs) selected() {
 // THE REGISTRY IS COMPOSED AFTER THE STORE IS LET GO, since composing it asks
 // the filesystem for every repository's directory, and a volume that does not
 // answer would hold a connection every other read of the store needs.
-func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation string) (sidebar.Registry, error) {
+func (v *verbs) readRegistry(ctx context.Context, log dlog.Logger, operation string) (sidebarapi.Registry, error) {
 	var parts registryParts
 	err := v.deps.DB.InOneRead(ctx, func(ctx context.Context) (err error) {
 		parts, err = v.readRegistryParts(ctx, log, operation)
 		return err
 	})
 	if err != nil {
-		return sidebar.Registry{}, err
+		return sidebarapi.Registry{}, err
 	}
 	return sidebarRegistry(log, parts.arrangement, parts.tasks, parts.sessions, parts.current, parts.view), nil
 }
@@ -364,15 +364,15 @@ func (v *verbs) readRegistryParts(ctx context.Context, log dlog.Logger, operatio
 // promptSubmission composes the queue submission for a daemon-born prompt: the
 // workspace-creation origin, no bubble target. It exists so the create verb and
 // the command-file ingress cannot spell the same submission differently.
-func promptSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.UserSaid) promptqueue.Submission {
+func promptSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.UserSaid) promptapi.Submission {
 	return daemonSubmission(ws, turn, said, conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED)
 }
 
 // daemonSubmission composes a daemon-born submission under a named origin.
 // Every daemon-born prompt goes through here, so none of them can reach the
 // queue without the required origin.
-func daemonSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin) promptqueue.Submission {
-	return promptqueue.Submission{WS: ws, Turn: turn, Said: said, Origin: origin}
+func daemonSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin) promptapi.Submission {
+	return promptapi.Submission{WS: ws, Turn: turn, Said: said, Origin: origin}
 }
 
 // deferredBrief composes a daemon brief as a DEFERRED submission of ORIGIN,
@@ -380,7 +380,7 @@ func daemonSubmission(ws ids.WorkspaceID, turn ids.TurnID, said *conversationv1.
 // runs as the next turn, and it wakes an idle agent. Every brief the workspace
 // verbs queue into a session they have just opened is composed here, so none
 // of them can interrupt the work it lands beside.
-func deferredBrief(ws ids.WorkspaceID, text string, origin conversationv1.PromptOrigin) promptqueue.Submission {
+func deferredBrief(ws ids.WorkspaceID, text string, origin conversationv1.PromptOrigin) promptapi.Submission {
 	submission := daemonSubmission(ws, ids.NewTurnID(), SaidText(text), origin)
 	submission.Delivery = promptstate.DeliveryDeferred
 	return submission
@@ -391,7 +391,7 @@ func deferredBrief(ws ids.WorkspaceID, text string, origin conversationv1.Prompt
 // turn and the queue's disposition. It is the one way these verbs tell a
 // workspace something, so a brief can neither interrupt a running turn nor be
 // taken for delivered when the queue refused it.
-func (v *verbs) queueDeferredBrief(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, text string, origin conversationv1.PromptOrigin, whose, what string) (ids.TurnID, promptqueue.Disposition, error) {
+func (v *verbs) queueDeferredBrief(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, text string, origin conversationv1.PromptOrigin, whose, what string) (ids.TurnID, promptapi.Disposition, error) {
 	submission := deferredBrief(ws, text, origin)
 	disposition, err := v.queueBrief(ctx, log, op, whose, what, submission)
 	return submission.Turn, disposition, err
@@ -403,17 +403,17 @@ func (v *verbs) queueDeferredBrief(ctx context.Context, log dlog.Logger, op stri
 // WHAT (the brief), with the brief's turn and the cause, and returned. It is
 // the one submission every daemon brief these verbs queue goes through, so
 // none of them can take a refused brief for a delivered one.
-func (v *verbs) queueBrief(ctx context.Context, log dlog.Logger, op, whose, what string, submission promptqueue.Submission) (promptqueue.Disposition, error) {
+func (v *verbs) queueBrief(ctx context.Context, log dlog.Logger, op, whose, what string, submission promptapi.Submission) (promptapi.Disposition, error) {
 	fields := dlog.Context{"turn": string(submission.Turn)}
 	disposition, err := v.deps.Queue.Submit(ctx, submission)
 	if err != nil {
 		log.With(dlog.WithCause(fields, err)).Log(briefFailureLevel(err), op, logsite.Msg("{whose} queue did not accept {what}"), dlog.Context{"whose": whose, "what": what})
-		return promptqueue.Disposition{}, fmt.Errorf("submit %s: %w", what, err)
+		return promptapi.Disposition{}, fmt.Errorf("submit %s: %w", what, err)
 	}
 	if disposition.RefusedArm != "" {
 		fields["refused_arm"] = disposition.RefusedArm
 		log.With(fields).Error(op, "{whose} queue refused {what}", dlog.Context{"whose": whose, "what": what})
-		return promptqueue.Disposition{}, fmt.Errorf("submit %s: the queue refused it: %s", what, disposition.RefusedArm)
+		return promptapi.Disposition{}, fmt.Errorf("submit %s: the queue refused it: %s", what, disposition.RefusedArm)
 	}
 	return disposition, nil
 }
@@ -422,7 +422,7 @@ func (v *verbs) queueBrief(ctx context.Context, log dlog.Logger, op, whose, what
 // a disabled workspace's refusal is the disable working, at INFO.
 // (prompthandler.FailureLevel, whose package imports this one.)
 func briefFailureLevel(err error) string {
-	if errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
+	if errors.Is(err, promptapi.ErrWorkspaceDisabled) {
 		return dlog.LevelInfo
 	}
 	return dlog.LevelError

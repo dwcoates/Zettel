@@ -1,7 +1,6 @@
 package feed
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -15,55 +14,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 )
-
-// QuestionDraftOutcome is what an applied edit left to do.
-type QuestionDraftOutcome struct {
-	// Deliver is non-nil when the edit answered the batch's last question: the
-	// answers to deliver, and the batch is now CLAIMED. The caller delivers
-	// them and, when the delivery fails, releases the claim
-	// (ReleaseQuestionDelivery) so the batch can be finished again.
-	Deliver *conversationv1.AgentQuestionAnswers
-	// Agent is who asked, set with Deliver: the delivery's addressee.
-	Agent *conversationv1.AgentId
-}
-
-// ErrQuestionNotStanding is an edit to an ask that is not standing — never
-// drawn, already settled, or claimed by a delivery in flight.
-var ErrQuestionNotStanding = errors.New("feed: the question ask is not standing")
-
-// UnservedQuestionValueError is an edit naming a question text or option label
-// the standing batch never served, or confirming a question that is not a
-// multi-select.
-type UnservedQuestionValueError struct {
-	// Text is the unserved value, as echoed.
-	Text string
-	// Why says what was wrong with it.
-	Why string
-}
-
-// Error implements error.
-func (e *UnservedQuestionValueError) Error() string {
-	return fmt.Sprintf("feed: %s: %q", e.Why, e.Text)
-}
-
-// AskKind names which card a standing ask is.
-type AskKind int
-
-// The kinds.
-const (
-	// AskPermission is a consent card.
-	AskPermission AskKind = iota + 1
-	// AskQuestion is a question card.
-	AskQuestion
-)
-
-// StandingAsk names the ask a typed answer goes to.
-type StandingAsk struct {
-	// Kind is which card it is.
-	Kind AskKind
-	// ID is the ask's identity (the conversation ask id).
-	ID string
-}
 
 // emptyDrafts begins a batch's draft: one empty, unanswered entry per question.
 func emptyDrafts(batch *conversationv1.AgentQuestionBatch) []*frontendv1.FeedQuestionDraft {

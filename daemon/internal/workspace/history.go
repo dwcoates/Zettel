@@ -4,14 +4,14 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE FEED'S HISTORY SOURCE (feed.HistorySource). History is loaded only on a
@@ -163,7 +163,7 @@ func (f *Fleet) freshStartPending(ws ids.WorkspaceID) bool {
 // notePage hands a loaded page to the workspace's views: its session watcher's
 // when one is up, the views directly otherwise.
 func (f *Fleet) notePage(ws ids.WorkspaceID, target *conversationv1.AgentId, page *conversationv1.HistoryPage, newest bool) {
-	if watcher, watched := f.sessionWatcher(ws); watched {
+	if watcher, watched := f.Watcher(ws); watched {
 		watcher.NoteHistoryLoaded(target, page, newest)
 		return
 	}
@@ -200,7 +200,7 @@ func (f *Fleet) readEndedInStandDown(ws ids.WorkspaceID, err error) error {
 	f.deps.Log.Global().Info("daemon.workspace.history_stood_down",
 		"a history read ended in a stand-down this daemon ordered; the reader waits for the next shim",
 		dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
-	return fmt.Errorf("%w: %w", feed.ErrNoHistorySource, err)
+	return fmt.Errorf("%w: %w", viewapi.ErrNoHistorySource, err)
 }
 
 // noteHistoryWithoutWatcher states for the views what a loaded page states when
@@ -211,7 +211,7 @@ func (f *Fleet) readEndedInStandDown(ws ids.WorkspaceID, err error) error {
 func (f *Fleet) noteHistoryWithoutWatcher(ws ids.WorkspaceID, target *conversationv1.AgentId, page *conversationv1.HistoryPage) {
 	agent := target
 	if target == nil {
-		agent = sessionwatcher.PageAgent(page)
+		agent = sessionapi.PageAgent(page)
 		if agent != nil {
 			f.deps.Feed.OnMainAgent(ws, agent)
 			f.deps.Footer.OnMainAgent(ws, agent)

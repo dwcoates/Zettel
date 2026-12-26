@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A JOIN A PREDECESSOR DAEMON SENT IS RESTORED FROM THE SESSION'S FACTS
@@ -95,5 +95,5 @@ func (q *queue) restoredJoin(ctx context.Context, ws ids.WorkspaceID, turn, into
 	if !promptorigin.DeliveredOnArrival(origin) {
 		return joiningPrompt{}, fmt.Errorf("no held prompt names %q, and its turn's origin %q is not one delivered on arrival", turn, record.Origin)
 	}
-	return joiningPrompt{turn: turn, into: into, said: feed.SaidText(record.Text), origin: origin, sentBy: record.SentBy}, nil
+	return joiningPrompt{turn: turn, into: into, said: promptstate.SaidText(record.Text), origin: origin, sentBy: record.SentBy}, nil
 }

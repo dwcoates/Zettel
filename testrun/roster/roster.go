@@ -1189,7 +1189,6 @@ var daemonUnitInputs = map[string][]string{
 	"internal/buildid":         {"proto/vocab/"},
 	"internal/deploy":          {"proto/vocab/staged-build.json"},
 	"internal/dlog":            {"proto/vocab/"},
-	"internal/handover":        {"proto/vocab/"},
 	"internal/paint":           {"proto/vocab/"},
 	"internal/resolve/footer":  {"proto/vocab/"},
 	"internal/resolve/sidebar": {"proto/vocab/"},

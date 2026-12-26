@@ -98,48 +98,38 @@ func TestUnreadableOpenTurnsAreAnErrorAndTheirPromptIsHeadedUnnamed(t *testing.T
 	}
 }
 
-// handedTurns is a Resolver that records what HandTurn hands it.
-type handedTurns struct {
-	Resolver
-
-	addressedIn, sentIn ids.WorkspaceID
-	addressed, sent     ids.TurnID
-	addr                *promptstate.OutputAddress
-	sender              *ids.WorkspaceID
-}
-
-func (h *handedTurns) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
-	h.addressedIn, h.addressed, h.addr = ws, turn, addr
-}
-
-func (h *handedTurns) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
-	h.sentIn, h.sent, h.sender = ws, turn, sender
-}
-
 func TestHandTurnHandsTheTurnsAddressAndSender(t *testing.T) {
 	sender := senderWorkspace
+	addr := &promptstate.OutputAddress{Feed: feedid.Feed{Root: true}}
 	tests := []struct {
 		name string
 		turn promptstate.Turn
 	}{
-		{name: "both", turn: promptstate.Turn{ID: "t1", Workspace: testWorkspace, Address: &promptstate.OutputAddress{}, SentBy: &sender}},
+		{name: "both", turn: promptstate.Turn{ID: "t1", Workspace: testWorkspace, Address: addr, SentBy: &sender}},
 		{name: "neither", turn: promptstate.Turn{ID: "t1", Workspace: testWorkspace}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			got := &handedTurns{}
+			h := newHarness(t)
 
 			// Act
-			HandTurn(got, tt.turn)
+			h.resolver.HandTurn(tt.turn)
 
 			// Assert
-			want := handedTurns{
-				addressedIn: testWorkspace, sentIn: testWorkspace, addressed: "t1", sent: "t1",
-				addr: tt.turn.Address, sender: tt.turn.SentBy,
+			h.resolver.mu.Lock()
+			defer h.resolver.mu.Unlock()
+			state := h.resolver.workspaces[testWorkspace]
+			gotAddr, addressed := state.turnAddresses["t1"]
+			gotSender, sent := state.turnSenders["t1"]
+			if addressed != (tt.turn.Address != nil) || sent != (tt.turn.SentBy != nil) {
+				t.Fatalf("the feed holds an address: %v and a sender: %v, want %v and %v", addressed, sent, tt.turn.Address != nil, tt.turn.SentBy != nil)
 			}
-			if *got != want {
-				t.Fatalf("HandTurn handed %+v, want %+v", *got, want)
+			if addressed && *gotAddr != *addr {
+				t.Fatalf("address = %+v, want %+v", *gotAddr, *addr)
+			}
+			if sent && gotSender != sender {
+				t.Fatalf("sender = %s, want %s", gotSender, sender)
 			}
 		})
 	}

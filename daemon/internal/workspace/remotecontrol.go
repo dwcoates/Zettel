@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -365,7 +365,7 @@ func remoteControlArm(failure *shimv1.SetSessionRemoteControlFailure) string {
 // died under the call, or this daemon stood it down. Neither is the bridge's
 // failure, and the death is recorded where it is observed.
 func shimGone(err error) bool {
-	return errors.Is(err, shimclient.ErrShimDied) || errors.Is(err, shimclient.ErrStandDownOrdered)
+	return errors.Is(err, shimapi.ErrShimDied) || errors.Is(err, shimapi.ErrStandDownOrdered)
 }
 
 // remoteControlGate answers workspace WS's remote-control gate, minting it on

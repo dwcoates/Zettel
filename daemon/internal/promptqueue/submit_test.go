@@ -10,20 +10,18 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -172,7 +170,7 @@ func TestSubmitStampsTheDrainsScheduleOnTheDurableShutdownHold(t *testing.T) {
 	h := newHarness(t)
 	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
 	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
-	want := drain.ScheduleID(*h.db.schedule)
+	want := deploystate.ScheduleID(*h.db.schedule)
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "fix the flaky test")); err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -321,7 +319,7 @@ func TestSubmitMirrorsAHeldPromptToTheTrayOnly(t *testing.T) {
 	}
 	h.q.waitForClassifications()
 	// Assert
-	if len(h.feed.mirrored()) != 0 {
+	if len(h.feed.accepted()) != 0 {
 		t.Fatal("a held prompt earns no feed row")
 	}
 	if len(h.holds.last()) != 1 {
@@ -568,7 +566,7 @@ func TestARevivalPendingHoldRaisesTheRostersTurnAtAcceptance(t *testing.T) {
 	if len(turns) != 1 || turns[0] == nil {
 		t.Fatalf("roster turns = %+v, want exactly one accepted prompt turn at acceptance", turns)
 	}
-	if turns[0].Act != footer.ActPrompt {
+	if turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("roster turn act = %d, want a prompt", turns[0].Act)
 	}
 	if got := h.sender.started(); len(got) != 0 {
@@ -617,7 +615,7 @@ func TestARevivalPendingHoldRaisesTheFootersTurnAtAcceptance(t *testing.T) {
 
 	// Assert
 	turns := h.footer.startedTurns()
-	if len(turns) != 1 || turns[0] == nil || turns[0].Act != footer.ActPrompt {
+	if len(turns) != 1 || turns[0] == nil || turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("footer turns = %+v, want exactly one accepted prompt turn at acceptance", turns)
 	}
 }
@@ -666,7 +664,7 @@ func TestSubmitSurfacesAFailedRevival(t *testing.T) {
 
 // TestARevivalAStandDownCutShortIsRecordedAsOne pins the revival's record: a
 // revival a stand-down this daemon ordered cut short (the workspace's session
-// stopped, or handed to a successor, while it ran; bringup.IsStandDown) is
+// stopped, or handed to a successor, while it ran; sessionapi.IsStandDown) is
 // recorded at INFO, and only a revival that genuinely failed is an ERROR.
 // Either way the submission keeps its revival-pending hold.
 func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
@@ -677,15 +675,15 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 		message   string
 		notLevel  string
 	}{
-		{name: "a stop of the session is a stand-down", reviveErr: fmt.Errorf("start session: %w", bringup.ErrNotServed), level: "info",
+		{name: "a stop of the session is a stand-down", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrNotServed), level: "info",
 			message: "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up", notLevel: "error"},
-		{name: "a workspace another daemon serves is no failure", reviveErr: fmt.Errorf("start session: %w", bringup.ErrServedElsewhere), level: "info",
+		{name: "a workspace another daemon serves is no failure", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrServedElsewhere), level: "info",
 			message: "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it", notLevel: "error"},
 		{name: "a shim that would not spawn is a failure", reviveErr: errors.New("the shim would not spawn"), level: "error",
 			message: "the revival failed; the submission cannot be delivered", notLevel: "info"},
 		{name: "a workspace forgotten while the revival ran is no failure", reviveErr: fmt.Errorf("claim serving: %w", statepkg.ErrNotFound), level: "info",
 			message: "the workspace was forgotten while its revival ran; the submission cannot be delivered", notLevel: "error"},
-		{name: "a closed workspace is never revived", reviveErr: fmt.Errorf("start session: %w", bringup.ErrWorkspaceClosed), level: "info",
+		{name: "a closed workspace is never revived", reviveErr: fmt.Errorf("start session: %w", sessionapi.ErrWorkspaceClosed), level: "info",
 			message: "the workspace is closed, so it is never revived; the submission stays held until the workspace is opened", notLevel: "error"},
 	}
 	for _, tt := range tests {
@@ -719,13 +717,13 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 
 // TestAClosedWorkspacesRevivalDeliversNothing pins the closed workspace's
 // refusal from the queue's side: its revival is refused
-// (bringup.ErrWorkspaceClosed), so no held entry is delivered and the prompt
+// (sessionapi.ErrWorkspaceClosed), so no held entry is delivered and the prompt
 // stays held under the reconnect hold until the open verb brings it back.
 func TestAClosedWorkspacesRevivalDeliversNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.noSession = true
-	h.reviveErr = fmt.Errorf("start session for %q: %w", "ws-1", bringup.ErrWorkspaceClosed)
+	h.reviveErr = fmt.Errorf("start session for %q: %w", "ws-1", sessionapi.ErrWorkspaceClosed)
 
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "after the kill")); err != nil {
@@ -759,8 +757,8 @@ func TestRevivalEndOf(t *testing.T) {
 		stoodDown bool
 		want      revivalEnd
 	}{
-		{name: "a closed workspace", err: fmt.Errorf("start: %w", bringup.ErrWorkspaceClosed), want: revivalClosed},
-		{name: "a closed workspace stood down too", err: fmt.Errorf("start: %w", bringup.ErrWorkspaceClosed), stoodDown: true, want: revivalClosed},
+		{name: "a closed workspace", err: fmt.Errorf("start: %w", sessionapi.ErrWorkspaceClosed), want: revivalClosed},
+		{name: "a closed workspace stood down too", err: fmt.Errorf("start: %w", sessionapi.ErrWorkspaceClosed), stoodDown: true, want: revivalClosed},
 		{name: "a stand-down", err: errors.New("cut"), stoodDown: true, want: revivalStoodDown},
 		{name: "a failure", err: errors.New("the shim would not spawn"), want: revivalFailed},
 	}
@@ -1165,7 +1163,7 @@ func TestARevivedSessionThatHasSinceDepartedIsNotAFailedRevival(t *testing.T) {
 	h.reviveHook = func() {
 		h.noSession = false
 		h.clientReaped = true
-		h.watcher.depart(sessionwatcher.Departure{Cause: "exit"})
+		h.watcher.depart(sessionapi.Departure{Cause: "exit"})
 	}
 
 	// Act
@@ -1190,7 +1188,7 @@ func TestARevivedSessionThatHasSinceDepartedKeepsItsHolds(t *testing.T) {
 	h.reviveHook = func() {
 		h.noSession = false
 		h.clientReaped = true
-		h.watcher.depart(sessionwatcher.Departure{Cause: "exit"})
+		h.watcher.depart(sessionapi.Departure{Cause: "exit"})
 	}
 
 	// Act
@@ -2360,22 +2358,22 @@ func TestDeliveringAnswersFalseWithNothingDelivered(t *testing.T) {
 }
 
 func TestHoldAndRevive(t *testing.T) {
-	compact := footer.ActCompact
+	compact := viewapi.ActCompact
 	tests := []struct {
 		name       string
 		cause      revivalCause
-		act        footer.SessionAct
+		act        viewapi.SessionAct
 		putHeldErr error
 		wantErr    bool
 		wantHeld   bool
 		wantCauses []shimlife.StartCause
-		wantTurn   *footer.SessionAct
+		wantTurn   *viewapi.SessionAct
 	}{
-		{name: "a load revival holds the entry and tells the status of its turn", cause: revivalLoad, act: footer.ActCompact,
+		{name: "a load revival holds the entry and tells the status of its turn", cause: revivalLoad, act: viewapi.ActCompact,
 			wantHeld: true, wantCauses: []shimlife.StartCause{shimlife.StartPrompt}, wantTurn: &compact},
-		{name: "a settings revival holds the entry and takes no turn", cause: revivalSettings, act: footer.ActPrompt,
+		{name: "a settings revival holds the entry and takes no turn", cause: revivalSettings, act: viewapi.ActPrompt,
 			wantHeld: true, wantCauses: []shimlife.StartCause{shimlife.StartSettings}},
-		{name: "a hold that cannot be written starts nothing", cause: revivalLoad, act: footer.ActPrompt,
+		{name: "a hold that cannot be written starts nothing", cause: revivalLoad, act: viewapi.ActPrompt,
 			putHeldErr: errors.New("disk full"), wantErr: true},
 	}
 	for _, tc := range tests {
@@ -2404,7 +2402,7 @@ func TestHoldAndRevive(t *testing.T) {
 			if !reflect.DeepEqual(h.reviveCauses, tc.wantCauses) {
 				t.Fatalf("revival causes = %v, want %v", h.reviveCauses, tc.wantCauses)
 			}
-			var gotTurn *footer.SessionAct
+			var gotTurn *viewapi.SessionAct
 			if len(h.footer.turns) > 0 && h.footer.turns[0] != nil {
 				gotTurn = &h.footer.turns[0].Act
 			}

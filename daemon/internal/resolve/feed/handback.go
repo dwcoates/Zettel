@@ -2,6 +2,7 @@ package feed
 
 import (
 	"fmt"
+
 	"zettel/daemon/internal/prose"
 
 	conversationv1 "zettel/proto/conversation/v1"

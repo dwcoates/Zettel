@@ -10,29 +10,24 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
-	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -968,7 +963,7 @@ type fakeWatcher struct {
 	mu sync.Mutex
 
 	inFlight   *ids.TurnID
-	live       sessionwatcher.LiveWorkSet
+	live       sessionapi.LiveWorkSet
 	mainAgents []string
 	opened     []*conversationv1.AgentPrompt
 	opening    []ids.TurnID
@@ -979,7 +974,7 @@ type fakeWatcher struct {
 	// in flight does.
 	refuseJoins bool
 	// departure is the watched shim's departure, nil while it runs.
-	departure *sessionwatcher.Departure
+	departure *sessionapi.Departure
 	// retryOwed is the shim's latest vendor-error retry statement naming a
 	// retry still to be made (RetryOwed).
 	retryOwed bool
@@ -1001,7 +996,7 @@ type fakeWatcher struct {
 	refusedLive []*conversationv1.SessionLive
 	// shimLive is the shim's standing statement of live work, which Free
 	// honors as the real watcher does; clearShimLive drops it.
-	shimLive *sessionwatcher.ShimLive
+	shimLive *sessionapi.ShimLive
 	// keepaliveOut is an unanswered keep-alive, all that keeps the workspace
 	// from being free unless work stands beside it.
 	keepaliveOut bool
@@ -1027,7 +1022,7 @@ func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.refusedLive = append(w.refusedLive, live)
-	stated := sessionwatcher.ShimLive{LiveWork: len(live.GetLiveWork())}
+	stated := sessionapi.ShimLive{LiveWork: len(live.GetLiveWork())}
 	if value := live.GetTurnInFlight().GetValue(); value != "" {
 		turn := ids.TurnID(value)
 		stated.Turn = &turn
@@ -1036,11 +1031,11 @@ func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 }
 
 // ShimLive answers the standing statement.
-func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {
+func (w *fakeWatcher) ShimLive() (sessionapi.ShimLive, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.shimLive == nil {
-		return sessionwatcher.ShimLive{}, false
+		return sessionapi.ShimLive{}, false
 	}
 	return *w.shimLive, true
 }
@@ -1117,11 +1112,11 @@ func (w *fakeWatcher) RetryOwed() bool {
 	return w.retryOwed
 }
 
-func (w *fakeWatcher) Departed() (sessionwatcher.Departure, bool) {
+func (w *fakeWatcher) Departed() (sessionapi.Departure, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.departure == nil {
-		return sessionwatcher.Departure{}, false
+		return sessionapi.Departure{}, false
 	}
 	return *w.departure, true
 }
@@ -1144,7 +1139,7 @@ func (w *fakeWatcher) reap() {
 
 // depart records the watched shim as gone, as the real watcher does on its
 // dead link or its close.
-func (w *fakeWatcher) depart(d sessionwatcher.Departure) {
+func (w *fakeWatcher) depart(d sessionapi.Departure) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.departure = &d
@@ -1156,14 +1151,14 @@ func (w *fakeWatcher) TurnInFlight() *ids.TurnID {
 	return w.inFlight
 }
 
-func (w *fakeWatcher) LiveWork() sessionwatcher.LiveWorkSet {
+func (w *fakeWatcher) LiveWork() sessionapi.LiveWorkSet {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.live
 }
 
 // detached sets the live detached work the watcher reports.
-func (w *fakeWatcher) detached(live sessionwatcher.LiveWorkSet) {
+func (w *fakeWatcher) detached(live sessionapi.LiveWorkSet) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.live = live
@@ -1301,16 +1296,17 @@ func (b *fakeTurnBanners) raised() []bannerEnd {
 }
 
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 	mu sync.Mutex
 	// rolledBack is every turn RollBackTurns removed, in order.
 	rolledBack []ids.TurnID
-	rows       []*frontendv1.FeedRow
-	address    *sessionwatcher.OutputAddress
-	// turnAddrs are the addresses AddressTurn handed over, by turn; nil
+	// prompts are the accepted prompts the feed was asked to draw, in order.
+	prompts []acceptedPrompt
+	address *promptstate.OutputAddress
+	// turnAddrs are the addresses HandTurn handed over, by turn; nil
 	// entries are turns handed over with no address.
-	turnAddrs map[ids.TurnID]*sessionwatcher.OutputAddress
-	// turnSenders are the senders SenderTurn handed over, by turn; nil entries
+	turnAddrs map[ids.TurnID]*promptstate.OutputAddress
+	// turnSenders are the senders HandTurn handed over, by turn; nil entries
 	// are turns handed over with no sender.
 	turnSenders     map[ids.TurnID]*ids.WorkspaceID
 	clearReceived   []ids.TurnID
@@ -1320,11 +1316,6 @@ type fakeFeed struct {
 	promptsRetired []ids.TurnID
 	// closed are the door's feed tells, in order.
 	closed []closedTell
-	// pullTarget is the pull request target DrawLinks links every
-	// workspace's text into, nil for none.
-	pullTarget *pullrefs.Target
-	// linkedFor is the workspace of every DrawLinks call, in order.
-	linkedFor []ids.WorkspaceID
 	// answeredAt is when the fixture's root feed last drew agent output, as
 	// the real resolver records it (AnsweredSince); zero for never.
 	answeredAt time.Time
@@ -1336,20 +1327,6 @@ func (f *fakeFeed) AnsweredSince(_ ids.WorkspaceID, at time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return !f.answeredAt.IsZero() && !f.answeredAt.Before(at)
-}
-
-// RecentCodeSpans answers no spans: the fixture draws plain prompts.
-func (f *fakeFeed) RecentCodeSpans(ids.WorkspaceID) []string { return nil }
-
-// DrawLinks links PARSED's plain blocks into the fixture's pull request
-// target, recording which workspace asked.
-func (f *fakeFeed) DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse) {
-	f.linkedFor = append(f.linkedFor, ws)
-	for _, block := range parsed.GetBlocks() {
-		if plain := block.GetPlain(); plain != nil {
-			plain.Markdown, _ = pullrefs.Linkify(plain.GetMarkdown(), pullrefs.Links{Home: f.pullTarget}, false)
-		}
-	}
 }
 
 // closedTell is one OnTurnClosed the door made.
@@ -1451,29 +1428,36 @@ func (f *fakeFeed) cutAbortedTurns() []ids.TurnID {
 	return out
 }
 
-func (f *fakeFeed) UpsertSynthesized(_ ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.rows = append(f.rows, row)
+// acceptedPrompt is one prompt DrawAcceptedPrompt was handed, with the address
+// and the sender the feed held for its turn at that moment (HandTurn).
+type acceptedPrompt struct {
+	ws     ids.WorkspaceID
+	turn   ids.TurnID
+	origin conversationv1.PromptOrigin
+	said   *conversationv1.UserSaid
+	at     *promptstate.OutputAddress
+	sender *ids.WorkspaceID
 }
 
-// UpsertAtTurnAddress records the row the way the resolver does: the id is
-// composed from the address the turn was handed over with (root when none)
-// and the row key.
-func (f *fakeFeed) UpsertAtTurnAddress(ws ids.WorkspaceID, turn ids.TurnID, key feedid.RowKey, row *frontendv1.FeedRow) {
+// DrawAcceptedPrompt records the prompt it was handed.
+func (f *fakeFeed) DrawAcceptedPrompt(ws ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin, said *conversationv1.UserSaid) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	feedAt := feedid.Feed{Root: true}
-	if addr := f.turnAddrs[turn]; addr != nil {
-		feedAt = addr.Feed
-	}
-	row.Id = feedid.Encode(feedid.Ref{WS: ws, Feed: feedAt, Row: key})
-	f.rows = append(f.rows, row)
+	f.prompts = append(f.prompts, acceptedPrompt{
+		ws: ws, turn: turn, origin: origin, said: said, at: f.turnAddrs[turn], sender: f.turnSenders[turn],
+	})
+}
+
+// accepted answers the prompts the feed was handed, in order.
+func (f *fakeFeed) accepted() []acceptedPrompt {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]acceptedPrompt(nil), f.prompts...)
 }
 
 // OutputAddress answers a copy of the standing output address, as the resolver
 // does.
-func (f *fakeFeed) OutputAddress(_ ids.WorkspaceID) *sessionwatcher.OutputAddress {
+func (f *fakeFeed) OutputAddress(_ ids.WorkspaceID) *promptstate.OutputAddress {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.address == nil {
@@ -1483,19 +1467,21 @@ func (f *fakeFeed) OutputAddress(_ ids.WorkspaceID) *sessionwatcher.OutputAddres
 	return &copied
 }
 
-// AddressTurn records the address a turn was handed over with.
-func (f *fakeFeed) AddressTurn(_ ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress) {
+// HandTurn records the address and the sender a turn was handed over with.
+func (f *fakeFeed) HandTurn(turn promptstate.Turn) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.turnAddrs == nil {
-		f.turnAddrs = map[ids.TurnID]*sessionwatcher.OutputAddress{}
+		f.turnAddrs = map[ids.TurnID]*promptstate.OutputAddress{}
+		f.turnSenders = map[ids.TurnID]*ids.WorkspaceID{}
 	}
-	f.turnAddrs[turn] = addr
+	f.turnAddrs[turn.ID] = turn.Address
+	f.turnSenders[turn.ID] = turn.SentBy
 }
 
 // turnAddress answers the address a turn was handed over with, and whether
 // it was handed over at all.
-func (f *fakeFeed) turnAddress(turn ids.TurnID) (*sessionwatcher.OutputAddress, bool) {
+func (f *fakeFeed) turnAddress(turn ids.TurnID) (*promptstate.OutputAddress, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	addr, ok := f.turnAddrs[turn]
@@ -1504,22 +1490,13 @@ func (f *fakeFeed) turnAddress(turn ids.TurnID) (*sessionwatcher.OutputAddress, 
 
 // SetOutputAddress records the standing output address a merge's own turns
 // are recorded at.
-func (f *fakeFeed) SetOutputAddress(_ ids.WorkspaceID, addr *sessionwatcher.OutputAddress) {
+func (f *fakeFeed) SetOutputAddress(_ ids.WorkspaceID, addr *promptstate.OutputAddress) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.address = addr
 }
 
-func (f *fakeFeed) SenderTurn(_ ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.turnSenders == nil {
-		f.turnSenders = map[ids.TurnID]*ids.WorkspaceID{}
-	}
-	f.turnSenders[turn] = sender
-}
-
-// turnSender answers the sender SenderTurn handed over for TURN, and whether
+// turnSender answers the sender HandTurn handed over for TURN, and whether
 // it handed one over at all.
 func (f *fakeFeed) turnSender(turn ids.TurnID) (*ids.WorkspaceID, bool) {
 	f.mu.Lock()
@@ -1528,43 +1505,16 @@ func (f *fakeFeed) turnSender(turn ids.TurnID) (*ids.WorkspaceID, bool) {
 	return sender, ok
 }
 
-// PromptHeader heads an agent-sent turn's prompt by the sender SenderTurn
-// handed over, named by its id, as the resolver heads it by its name.
-func (f *fakeFeed) PromptHeader(_ ids.WorkspaceID, turn ids.TurnID, origin conversationv1.PromptOrigin) *frontendv1.FeedAgentPromptAddress {
-	if origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT {
-		return nil
-	}
-	sender, _ := f.turnSender(turn)
-	name := "no sender"
-	if sender != nil {
-		name = string(*sender)
-	}
-	return &frontendv1.FeedAgentPromptAddress{
-		Name: &frontendv1.FeedAgentPromptAddressName{Text: name},
-		Direction: &frontendv1.FeedAgentPromptAddress_Received{Received: &frontendv1.FeedAgentPromptAddressReceived{
-			Sender: &frontendv1.FeedAgentPromptAddressReceived_Workspace{Workspace: &frontendv1.FeedAgentPromptAddressWorkspace{}},
-		}},
-	}
-}
-
-func (f *fakeFeed) mirrored() []*frontendv1.FeedRow {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]*frontendv1.FeedRow, len(f.rows))
-	copy(out, f.rows)
-	return out
-}
-
 // fakeFooter records the waiting-interrupting status.
 // fakeSidebar records the roster's own turn facts.
 type fakeSidebar struct {
-	sidebar.Resolver
+	Sidebar
 	mu    sync.Mutex
-	turns []*footer.TurnStarted
-	ends  []sessionwatcher.TurnClose
+	turns []*viewapi.TurnStarted
+	ends  []promptstate.TurnClose
 }
 
-func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *footer.TurnStarted) {
+func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turns = append(f.turns, turn)
@@ -1572,24 +1522,24 @@ func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *footer.TurnStarted) {
 
 func (f *fakeSidebar) AckTurn(_ ids.WorkspaceID) {}
 
-func (f *fakeSidebar) SetTurnEnded(_ ids.WorkspaceID, how sessionwatcher.TurnClose) {
+func (f *fakeSidebar) SetTurnEnded(_ ids.WorkspaceID, how promptstate.TurnClose) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ends = append(f.ends, how)
 }
 
 // rosterTurns answers the recorded roster turn facts.
-func (f *fakeSidebar) rosterTurns() []*footer.TurnStarted {
+func (f *fakeSidebar) rosterTurns() []*viewapi.TurnStarted {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]*footer.TurnStarted(nil), f.turns...)
+	return append([]*viewapi.TurnStarted(nil), f.turns...)
 }
 
 // rosterEnds answers the recorded turn-end facts.
-func (f *fakeSidebar) rosterEnds() []sessionwatcher.TurnClose {
+func (f *fakeSidebar) rosterEnds() []promptstate.TurnClose {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]sessionwatcher.TurnClose(nil), f.ends...)
+	return append([]promptstate.TurnClose(nil), f.ends...)
 }
 
 // fakeNetwork answers the network's state with a scripted verdict, and
@@ -1608,11 +1558,11 @@ func (n *fakeNetwork) Classify(_ context.Context, words string) netstate.Verdict
 }
 
 type fakeFooter struct {
-	footer.Resolver
+	Footer
 	mu           sync.Mutex
 	interrupting []bool
-	turns        []*footer.TurnStarted
-	submissions  []footer.Submission
+	turns        []*viewapi.TurnStarted
+	submissions  []viewapi.FooterSubmission
 	retrying     bool
 	// vendorBlock is the standing mid-session vendor block the test stood
 	// with standVendorBlock, empty when none stands.
@@ -1680,31 +1630,31 @@ func (f *fakeFooter) standRetry() {
 }
 
 // OnSubmission records a move of a prompt's delivery the queue reported.
-func (f *fakeFooter) OnSubmission(_ ids.WorkspaceID, sub footer.Submission) {
+func (f *fakeFooter) OnSubmission(_ ids.WorkspaceID, sub viewapi.FooterSubmission) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.submissions = append(f.submissions, sub)
 }
 
 // submissionStages answers the recorded submissions.
-func (f *fakeFooter) submissionStages() []footer.Submission {
+func (f *fakeFooter) submissionStages() []viewapi.FooterSubmission {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]footer.Submission(nil), f.submissions...)
+	return append([]viewapi.FooterSubmission(nil), f.submissions...)
 }
 
 // SetTurn records what the queue told the footer a turn carries.
-func (f *fakeFooter) SetTurn(_ ids.WorkspaceID, turn *footer.TurnStarted) {
+func (f *fakeFooter) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turns = append(f.turns, turn)
 }
 
 // startedTurns answers the recorded turn facts.
-func (f *fakeFooter) startedTurns() []*footer.TurnStarted {
+func (f *fakeFooter) startedTurns() []*viewapi.TurnStarted {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]*footer.TurnStarted(nil), f.turns...)
+	return append([]*viewapi.TurnStarted(nil), f.turns...)
 }
 
 func (f *fakeFooter) SetInterrupting(_ ids.WorkspaceID, on bool) {
@@ -2128,12 +2078,6 @@ func newHarness(t *testing.T) *harness {
 		TurnBanners: h.banners,
 		Commits:     h.commits,
 		CacheClocks: h.clocks,
-		// The harness's image resolver is a plain naming of the path, so a
-		// mirrored image block is legible in an assertion; every test whose
-		// SUBJECT is resolution overrides it.
-		ResolveImage: func(b *conversationv1.ImageBlock) (string, string, error) {
-			return "src:" + b.GetLocation().(*conversationv1.ImageBlock_Path).Path.GetPath(), "alt", nil
-		},
 		DB:          h.db,
 		Judge:       h.judge,
 		Network:     h.network,

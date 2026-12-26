@@ -174,18 +174,20 @@ func TestEveryRecordedHeadRewriteGoesThroughOneHelper(t *testing.T) {
 	}
 }
 
-func TestThePromptQueueMirrorDrawsThroughPromptRow(t *testing.T) {
+// THE ONE DRAW A LIVE PROMPT GETS composes no row of its own: it goes through
+// the function a replayed prompt does.
+func TestTheAcceptedPromptDrawsThroughPromptRow(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	raw, err := repofiles.ReadFile("../../promptqueue/deliver.go")
+	raw, err := repofiles.ReadFile("acceptedprompt.go")
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	source := string(raw)
 
-	// Act / Assert: the mirror composes no prompt row of its own.
-	if !strings.Contains(source, "feed.PromptRow(") || strings.Contains(source, "FeedRow_UserPrompt{") {
-		t.Fatal("the prompt queue's mirror does not draw its row through feed.PromptRow")
+	// Act / Assert
+	if !strings.Contains(source, ":= PromptRow(") || strings.Contains(source, "FeedRow_UserPrompt{") {
+		t.Fatal("the accepted prompt does not draw its row through PromptRow")
 	}
 }
 
@@ -531,7 +533,7 @@ func TestOnlyInterruptedArmBuildsTheInterruptedOutcome(t *testing.T) {
 }
 
 // TestEveryTurnReachesTheFeedThroughHandTurn holds every package outside the
-// feed to feed.HandTurn, which hands a turn's address and sender together.
+// feed to its HandTurn, which hands a turn's address and sender together.
 func TestEveryTurnReachesTheFeedThroughHandTurn(t *testing.T) {
 	// Arrange
 	var direct []string
@@ -540,14 +542,18 @@ func TestEveryTurnReachesTheFeedThroughHandTurn(t *testing.T) {
 	// Act
 	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{internalResolveFeedDir}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
-			if sourcescan.IsSelector(n, "feed", "HandTurn") {
-				handed++
-			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
 			}
-			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "AddressTurn" || sel.Sel.Name == "SenderTurn") {
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			switch sel.Sel.Name {
+			case "HandTurn":
+				handed++
+			case "AddressTurn", "SenderTurn":
 				direct = append(direct, fset.Position(call.Pos()).String())
 			}
 			return true

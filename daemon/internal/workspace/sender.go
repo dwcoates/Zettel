@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"math"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE QUEUE'S DELIVERY SURFACE.
@@ -49,8 +48,8 @@ import (
 const coldThresholdPolicy = math.MaxUint64
 
 // Sender answers the workspace's queue delivery surface, false when no session
-// is up. It is the promptqueue.ClientFunc the queue is wired with.
-func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
+// is up. The composition hands it to the queue as its promptqueue.ClientFunc.
+func (f *Fleet) Sender(ws ids.WorkspaceID) (*sender, bool) {
 	client, ok := f.Client(ws)
 	if !ok {
 		return nil, false
@@ -69,7 +68,7 @@ func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
 			// Read AT THE CALL, not here: the queue may hold this sender across a
 			// wait, and the watcher a turn is bounded by is the one standing when
 			// the turn is handed over.
-			return f.sessionWatcher(ws)
+			return f.Watcher(ws)
 		},
 		recordModel: func(ctx context.Context, model string) error {
 			return f.deps.DB.SetSessionModel(ctx, ws, model)
@@ -78,22 +77,9 @@ func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
 }
 
 // Watcher answers the workspace's session watcher, false when no session is
-// up. It is the promptqueue.WatcherFunc: an accepted turn is handed over to
-// the watcher that will see it end.
-func (f *Fleet) Watcher(ws ids.WorkspaceID) (promptqueue.Watcher, bool) {
-	f.mu.RLock()
-	session, ok := f.sessions[ws]
-	f.mu.RUnlock()
-	if !ok || session.watcher == nil {
-		return nil, false
-	}
-	return session.watcher, true
-}
-
-// sessionWatcher answers the workspace's watcher on its FULL surface, for the
-// callers that drive its lifecycle rather than a turn's. Watcher above narrows
-// it to the prompt queue's contract, which carries none of that.
-func (f *Fleet) sessionWatcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool) {
+// up. The composition hands it to the queue as its promptqueue.WatcherFunc: an
+// accepted turn is handed over to the watcher that will see it end.
+func (f *Fleet) Watcher(ws ids.WorkspaceID) (Watcher, bool) {
 	f.mu.RLock()
 	session, ok := f.sessions[ws]
 	f.mu.RUnlock()
@@ -107,8 +93,8 @@ func (f *Fleet) sessionWatcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool
 // which settles it abandoned when the views still stand it
 // (sessionwatcher.Watcher.AbandonRefusedAsk). With no watcher up there is no
 // stream the views stand it from, and false is the answer.
-func (f *Fleet) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
-	watcher, ok := f.sessionWatcher(ws)
+func (f *Fleet) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
+	watcher, ok := f.Watcher(ws)
 	if !ok {
 		return false
 	}
@@ -150,21 +136,21 @@ type shimclientSender interface {
 // StartTurn opens the turn and hands back the shim's success WHOLE: the queue
 // needs the prompt's agent for SetMainAgent and the opening page for the
 // watcher's turn handover, and neither is recoverable from an error.
-func (s *sender) StartTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptqueue.SentBy) (*shimv1.StartTurnSuccess, error) {
+func (s *sender) StartTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptapi.SentBy) (*shimv1.StartTurnSuccess, error) {
 	return s.startTurn(ctx, turn, said, origin, turnStart{sentBy: sentBy})
 }
 
 // JoinRunningTurn sends the prompt to join the daemon's turn in flight after
 // its current tool call (StartTurnRequest.join_running_turn), answered exactly
 // as StartTurn is.
-func (s *sender) JoinRunningTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptqueue.SentBy) (*shimv1.StartTurnSuccess, error) {
+func (s *sender) JoinRunningTurn(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptapi.SentBy) (*shimv1.StartTurnSuccess, error) {
 	return s.startTurn(ctx, turn, said, origin, turnStart{join: true, sentBy: sentBy})
 }
 
 // StartInterjection opens the turn of a prompt that interrupted the running
 // one, with NOTE for the agent alone (StartTurnRequest.vendor_note), answered
 // exactly as StartTurn is.
-func (s *sender) StartInterjection(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptqueue.SentBy, note string) (*shimv1.StartTurnSuccess, error) {
+func (s *sender) StartInterjection(ctx context.Context, turn ids.TurnID, said *conversationv1.UserSaid, origin conversationv1.PromptOrigin, sentBy *promptapi.SentBy, note string) (*shimv1.StartTurnSuccess, error) {
 	return s.startTurn(ctx, turn, said, origin, turnStart{note: note, sentBy: sentBy})
 }
 
@@ -175,7 +161,7 @@ type turnStart struct {
 	// note is the vendor note, empty for none.
 	note string
 	// sentBy is the workspace whose agent sent the prompt, nil for none.
-	sentBy *promptqueue.SentBy
+	sentBy *promptapi.SentBy
 }
 
 // startTurn is the one StartTurn call every verb makes.
@@ -202,12 +188,12 @@ func (s *sender) startTurn(ctx context.Context, turn ids.TurnID, said *conversat
 	response, err := s.client.StartTurn(ctx, req)
 	if err != nil {
 		// A SHIM THAT DIED UNDER THE CALL is the queue's to hold, not to
-		// refuse (promptqueue.ErrShimDied): the session read live when the
+		// refuse (promptapi.ErrShimDied): the session read live when the
 		// prompt arrived (seen under load: "the shim refused the turn ...
 		// the shim died: unavailable: dial unix ...: connection refused",
 		// TestAPromptSentRightAfterAShimDiesIsDelivered).
-		if errors.Is(err, shimclient.ErrShimDied) {
-			return nil, fmt.Errorf("%w: %w", promptqueue.ErrShimDied, err)
+		if errors.Is(err, shimapi.ErrShimDied) {
+			return nil, fmt.Errorf("%w: %w", promptapi.ErrShimDied, err)
 		}
 		// NOR IS ONE THIS DAEMON STOOD DOWN UNDER THE CALL (forQueue): a kill
 		// or a close whose teardown reached the shim while the turn was being
@@ -228,21 +214,21 @@ func (s *sender) startTurn(ctx context.Context, turn ids.TurnID, said *conversat
 
 // forQueue answers ERR, a shim call the queue made, as the queue reads it: a
 // call that ended in a stand-down this daemon ordered, cut at the transport or
-// refused by the shim going (shimRefused), is promptqueue.ErrShimStoodDown,
+// refused by the shim going (shimRefused), is promptapi.ErrShimStoodDown,
 // the cause kept. A refusal whose prompt the vendor already recorded stays
 // that answer alone: the stand-down does not unsay it, and the queue retires
-// that prompt as delivered (promptqueue.ErrPromptRecorded) rather than holding
+// that prompt as delivered (promptapi.ErrPromptRecorded) rather than holding
 // it to be said twice.
 func forQueue(err error) error {
-	if errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, promptqueue.ErrPromptRecorded) {
-		return fmt.Errorf("%w: %w", promptqueue.ErrShimStoodDown, err)
+	if errors.Is(err, shimapi.ErrStandDownOrdered) && !errors.Is(err, promptapi.ErrPromptRecorded) {
+		return fmt.Errorf("%w: %w", promptapi.ErrShimStoodDown, err)
 	}
 	return err
 }
 
 // startTurnSentBy is the wire form of SENTBY, nil for a prompt no agent sent.
 // A name or mode the daemon does not hold is left UNSET, never filled in.
-func startTurnSentBy(sentBy *promptqueue.SentBy) *shimv1.StartTurnSentBy {
+func startTurnSentBy(sentBy *promptapi.SentBy) *shimv1.StartTurnSentBy {
 	if sentBy == nil {
 		return nil
 	}
@@ -262,11 +248,11 @@ func startTurnSentBy(sentBy *promptqueue.SentBy) *shimv1.StartTurnSentBy {
 func (s *sender) opening(ctx context.Context, turn ids.TurnID) (*conversationv1.HistoryPointer, error) {
 	watcher, ok := s.watcher()
 	if !ok {
-		return nil, fmt.Errorf("%w: no watcher stands for turn %q", promptqueue.ErrSessionNotWatched, turn)
+		return nil, fmt.Errorf("%w: no watcher stands for turn %q", promptapi.ErrSessionNotWatched, turn)
 	}
 	if err := watcher.AwaitMainWatching(ctx); err != nil {
 		if errors.Is(err, sessionapi.ErrWatcherClosed) {
-			return nil, fmt.Errorf("%w: turn %q: %w", promptqueue.ErrSessionNotWatched, turn, err)
+			return nil, fmt.Errorf("%w: turn %q: %w", promptapi.ErrSessionNotWatched, turn, err)
 		}
 		return nil, fmt.Errorf("wait for the main watch before turn %q: %w", turn, err)
 	}
@@ -298,17 +284,17 @@ func (s *sender) KillTurn(ctx context.Context, turn ids.TurnID, force bool, comm
 
 // RollBackTurn cuts one failed turn's prompt out of the vendor conversation,
 // files kept. A prompt the vendor never recorded answers
-// promptqueue.ErrPromptNotRecorded (wrapping the shim's refusal): there is
+// promptapi.ErrPromptNotRecorded (wrapping the shim's refusal): there is
 // nothing to cut, which is the outcome the caller wanted. Nobody is there to
 // agree to ending background work, so none may be ended, and a cut that would
-// answers promptqueue.ErrWouldEndWork.
+// answers promptapi.ErrWouldEndWork.
 func (s *sender) RollBackTurn(ctx context.Context, turn ids.TurnID) error {
 	_, err := rollBackSession(ctx, s.client, []ids.TurnID{turn}, false, nil)
 	if _, ok := asRollbackEndsWork(err); ok {
-		return fmt.Errorf("%w: %w", promptqueue.ErrWouldEndWork, err)
+		return fmt.Errorf("%w: %w", promptapi.ErrWouldEndWork, err)
 	}
 	if refusal, ok := AsShimRefusal(err); ok && refusal.Arm == ArmShimPromptNotRecorded {
-		return fmt.Errorf("%w: %w", promptqueue.ErrPromptNotRecorded, err)
+		return fmt.Errorf("%w: %w", promptapi.ErrPromptNotRecorded, err)
 	}
 	return forQueue(err)
 }
@@ -451,12 +437,3 @@ func setPermissionModeArm(failure *shimv1.SetSessionPermissionModeFailure) strin
 		return ArmShimUnspecified
 	}
 }
-
-// The compile-time assertions that the fleet answers the queue's two source
-// functions and that the watcher answers the queue's watcher slice.
-var (
-	_ promptqueue.ClientFunc  = (*Fleet)(nil).Sender
-	_ promptqueue.WatcherFunc = (*Fleet)(nil).Watcher
-	_ promptqueue.Sender      = (*sender)(nil)
-	_ promptqueue.Watcher     = (sessionwatcher.Watcher)(nil)
-)

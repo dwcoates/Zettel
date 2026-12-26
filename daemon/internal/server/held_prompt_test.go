@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 )
 
@@ -41,9 +40,9 @@ func heldWords(row, words string) *zettelv1.HostWorkspaceNextPromptReference {
 }
 
 // heldPrompt is the prompt submitRequest sends, held with REFERENCE.
-func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference) heldsubmit.Prompt {
+func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference) promptapi.HeldPrompt {
 	req := submitRequest()
-	return heldsubmit.Prompt{
+	return promptapi.HeldPrompt{
 		Workspace: h.DB.workspaces[testWorkspaceID], Key: req.GetIdempotencyKey(), Said: req.GetSaid(),
 		Origin: req.GetOrigin(), Reference: reference,
 	}
@@ -51,7 +50,7 @@ func heldPrompt(h *harness, reference *zettelv1.HostWorkspaceNextPromptReference
 
 // submitHeld submits P once, waiting for a hand-off that runs on its own and
 // answering what the next look at it answers.
-func submitHeld(h *harness, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+func submitHeld(h *harness, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
 	answer, err := h.Server.SubmitHeld(context.Background(), p)
 	var running *promptapi.InFlightError
 	if !errors.As(err, &running) {
@@ -229,12 +228,12 @@ func TestAHeldQuestionsFailureIsToldOnceThenTriedAgain(t *testing.T) {
 	}{
 		{name: "an intake that cannot be created", arrange: func(h *harness) { h.Verbs.questionIntakeErr = errors.New("git broke") },
 			is: func(err error) bool {
-				var failed *heldsubmit.HandOffFailedError
+				var failed *promptapi.HandOffFailedError
 				return errors.As(err, &failed) && strings.Contains(err.Error(), "git broke")
 			}},
 		{name: "an addressee that refuses it", arrange: func(h *harness) { h.Verbs.cardAddressee = &refused },
 			is: func(err error) bool {
-				var notTaken *heldsubmit.NotTakenError
+				var notTaken *promptapi.NotTakenError
 				return errors.As(err, &notTaken)
 			}},
 	}
@@ -344,7 +343,7 @@ func TestAHeldPromptWhoseReferenceReadMeetsTheReleaseHasMovedAway(t *testing.T) 
 			_, err := submitHeld(h, heldPrompt(h, heldReply("row-9")))
 
 			// Assert
-			var lost *heldsubmit.LostReferenceError
+			var lost *promptapi.LostReferenceError
 			if !errors.Is(err, bounce.ErrMovedAway) || errors.As(err, &lost) || h.Prompts.submits != 0 {
 				t.Fatalf("SubmitHeld = %v with %d submissions, want moved away and nothing sent", err, h.Prompts.submits)
 			}
@@ -398,9 +397,9 @@ func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
 			_, err := submitHeld(h, heldPrompt(h, tc.reference))
 
 			// Assert
-			var gone *heldsubmit.LostReferenceError
+			var gone *promptapi.LostReferenceError
 			lost := errors.As(err, &gone)
-			if errors.Is(err, heldsubmit.ErrReferenceUnread) != tc.wantUnread || lost == tc.wantUnread {
+			if errors.Is(err, promptapi.ErrReferenceUnread) != tc.wantUnread || lost == tc.wantUnread {
 				t.Fatalf("SubmitHeld = %v, want unread %v", err, tc.wantUnread)
 			}
 			if lost && gone.Detail != tc.wantDetail {
@@ -736,10 +735,10 @@ func TestAHeldChatQuestionThatCannotBeAskedNowSaysWhy(t *testing.T) {
 		is   func(error) bool
 	}{
 		{name: "its answer is gone", err: chat.ErrUnknownNode, is: func(err error) bool {
-			var gone *heldsubmit.LostReferenceError
+			var gone *promptapi.LostReferenceError
 			return errors.As(err, &gone) && gone.Detail == lostChatAnswer
 		}},
-		{name: "the first answer still runs", err: chat.ErrAwaitingFirstAnswer, is: func(err error) bool { return errors.Is(err, heldsubmit.ErrAwaitingFirstAnswer) }},
+		{name: "the first answer still runs", err: chat.ErrAwaitingFirstAnswer, is: func(err error) bool { return errors.Is(err, promptapi.ErrAwaitingFirstAnswer) }},
 		{name: "the thread cannot be read", err: connect.NewError(connect.CodeUnavailable, errors.New("down")), is: func(err error) bool { return connect.CodeOf(err) == connect.CodeUnavailable }},
 	}
 	for _, tc := range tests {

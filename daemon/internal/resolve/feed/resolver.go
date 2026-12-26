@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/logging/clock"
 )
 
@@ -157,12 +156,12 @@ type wsState struct {
 	// stands. IT DRAWS NOTHING BY ITSELF: it is the address the prompt queue
 	// records on a turn the lease holder itself starts (turnaddress.go), and a
 	// row is drawn at its own turn's address, never at this one.
-	address *sessionwatcher.OutputAddress
+	address *promptstate.OutputAddress
 	// turnAddresses is the address each addressed turn draws at, as the
 	// prompt queue recorded it (AddressTurn) or a replay read it back
 	// (Deps.TurnAddresses). A turn absent from it draws on the root feed and
 	// its agents' sub-feeds. See turnaddress.go.
-	turnAddresses map[ids.TurnID]*sessionwatcher.OutputAddress
+	turnAddresses map[ids.TurnID]*promptstate.OutputAddress
 	// turnSenders is the workspace whose agent sent each agent-sent turn's
 	// prompt, as the prompt queue recorded it (SenderTurn) or a replay read it
 	// back (Deps.TurnSenders). See turnsender.go.
@@ -909,7 +908,7 @@ func newWSState(ws ids.WorkspaceID, born time.Time) *wsState {
 		reconnected:          map[ids.TurnID]bool{},
 		promptSaid:           map[ids.TurnID]*conversationv1.UserSaid{},
 		undrawnTurns:         map[ids.TurnID]string{},
-		turnAddresses:        map[ids.TurnID]*sessionwatcher.OutputAddress{},
+		turnAddresses:        map[ids.TurnID]*promptstate.OutputAddress{},
 		turnSenders:          map[ids.TurnID]ids.WorkspaceID{},
 		outlivedReported:     map[ids.TurnID]bool{},
 		endedTurns:           map[ids.TurnID]bool{},
@@ -1220,7 +1219,7 @@ func (r *resolver) upsert(s *wsState, at placement, row *frontendv1.FeedRow, dur
 		return
 	}
 	// A PROMPT ROW'S `working` IS STATED HERE, on the one path every producer's
-	// row takes — the resolver's own draws and the prompt queue's mirror alike —
+	// row takes — a conversation's draws and an accepted prompt's alike —
 	// so no producer can publish a prompt that disagrees with the turn's
 	// lifecycle.
 	stampPromptWorking(s, snapshot)
@@ -1714,7 +1713,7 @@ func (r *resolver) rowID(ws ids.WorkspaceID, addr feedid.Feed, key feedid.RowKey
 // starts drawn at; nil withdraws it. It moves no row and redirects no turn
 // already recorded: only a turn the prompt queue records while it stands takes
 // it (turnaddress.go).
-func (r *resolver) SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.OutputAddress) {
+func (r *resolver) SetOutputAddress(ws ids.WorkspaceID, addr *promptstate.OutputAddress) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1734,7 +1733,7 @@ func (r *resolver) SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.Out
 
 // OutputAddress answers a copy of the address standing for one workspace's
 // session output, nil when none stands.
-func (r *resolver) OutputAddress(ws ids.WorkspaceID) *sessionwatcher.OutputAddress {
+func (r *resolver) OutputAddress(ws ids.WorkspaceID) *promptstate.OutputAddress {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()

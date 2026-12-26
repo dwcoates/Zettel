@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/workspacestate"
 )
 
@@ -27,7 +27,7 @@ func (w waitSignal) Done() <-chan struct{} {
 
 // published is what one publish answered, or panicked with.
 type published struct {
-	reg    sidebar.Registry
+	reg    sidebarapi.Registry
 	shared bool
 	err    error
 	raised any
@@ -36,7 +36,7 @@ type published struct {
 // publishing runs one publish of P on its own goroutine under CTX, and answers
 // once it waits: its answer comes on the channel, and waited says each further
 // wait.
-func publishing(ctx context.Context, p *rosterPublishes, run func() (sidebar.Registry, error)) (answer <-chan published, waited <-chan struct{}) {
+func publishing(ctx context.Context, p *rosterPublishes, run func() (sidebarapi.Registry, error)) (answer <-chan published, waited <-chan struct{}) {
 	signal := waitSignal{Context: ctx, waited: make(chan struct{}, 4)}
 	out := make(chan published, 1)
 	go func() {
@@ -52,15 +52,15 @@ func publishing(ctx context.Context, p *rosterPublishes, run func() (sidebar.Reg
 }
 
 // registryNaming is a registry holding the workspace NAME, to tell reads apart.
-func registryNaming(name string) sidebar.Registry {
-	return sidebar.Registry{Workspaces: []workspacestate.Workspace{{ID: ids.WorkspaceID(name)}}}
+func registryNaming(name string) sidebarapi.Registry {
+	return sidebarapi.Registry{Workspaces: []workspacestate.Workspace{{ID: ids.WorkspaceID(name)}}}
 }
 
 // unread fails the test when a publish served by another's read reads itself.
-func unread(t *testing.T) func() (sidebar.Registry, error) {
-	return func() (sidebar.Registry, error) {
+func unread(t *testing.T) func() (sidebarapi.Registry, error) {
+	return func() (sidebarapi.Registry, error) {
 		t.Error("a publish another's read served read the registry itself")
-		return sidebar.Registry{}, nil
+		return sidebarapi.Registry{}, nil
 	}
 }
 
@@ -68,7 +68,7 @@ func TestPublishesThatWaitTogetherAreServedByOneLaterRead(t *testing.T) {
 	// Arrange: a read is under way.
 	p := newRosterPublishes()
 	reading, finish := make(chan struct{}), make(chan struct{})
-	first, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) {
+	first, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) {
 		close(reading)
 		<-finish
 		return registryNaming("first"), nil
@@ -76,7 +76,7 @@ func TestPublishesThatWaitTogetherAreServedByOneLaterRead(t *testing.T) {
 	<-reading
 
 	// Act: three publishes are asked meanwhile, then the read ends.
-	second, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) { return registryNaming("second"), nil })
+	second, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) { return registryNaming("second"), nil })
 	third, _ := publishing(context.Background(), p, unread(t))
 	fourth, _ := publishing(context.Background(), p, unread(t))
 	close(finish)
@@ -100,7 +100,7 @@ func TestAReadThatFailsAnswersEveryPublishItWasToServe(t *testing.T) {
 	p := newRosterPublishes()
 	p.turn <- struct{}{}
 	gone := errors.New("the database is gone")
-	leading, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) { return sidebar.Registry{}, gone })
+	leading, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) { return sidebarapi.Registry{}, gone })
 	following, _ := publishing(context.Background(), p, unread(t))
 
 	// Act.
@@ -118,7 +118,7 @@ func TestAReadThatPanicsPanicsEveryPublishItWasToServeAndGivesItsTurnBack(t *tes
 	// Arrange.
 	p := newRosterPublishes()
 	p.turn <- struct{}{}
-	leading, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) { panic("a roster invariant") })
+	leading, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) { panic("a roster invariant") })
 	following, _ := publishing(context.Background(), p, unread(t))
 
 	// Act.
@@ -130,7 +130,7 @@ func TestAReadThatPanicsPanicsEveryPublishItWasToServeAndGivesItsTurnBack(t *tes
 			t.Fatalf("publish = %+v, want the install's panic", got)
 		}
 	}
-	if _, _, err := p.publish(context.Background(), func() (sidebar.Registry, error) { return registryNaming("next"), nil }); err != nil {
+	if _, _, err := p.publish(context.Background(), func() (sidebarapi.Registry, error) { return registryNaming("next"), nil }); err != nil {
 		t.Fatalf("the publish after a panic = %v, want it served", err)
 	}
 }
@@ -165,12 +165,12 @@ func TestAPublishWhoseReaderGoesAwayIsServedByAnother(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			reading := make(chan struct{})
-			leading, _ := publishing(ctx, p, func() (sidebar.Registry, error) {
+			leading, _ := publishing(ctx, p, func() (sidebarapi.Registry, error) {
 				close(reading)
 				<-ctx.Done()
-				return sidebar.Registry{}, ctx.Err()
+				return sidebarapi.Registry{}, ctx.Err()
 			})
-			following, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) { return registryNaming("own"), nil })
+			following, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) { return registryNaming("own"), nil })
 
 			// Act.
 			lost := tt.lose(p, cancel, reading, leading)
@@ -190,7 +190,7 @@ func TestAPublishStopsWaitingWhenItsCallerGoesAway(t *testing.T) {
 	// Arrange: a publish waits its turn, and another beside it.
 	p := newRosterPublishes()
 	p.turn <- struct{}{}
-	leading, _ := publishing(context.Background(), p, func() (sidebar.Registry, error) { return registryNaming("led"), nil })
+	leading, _ := publishing(context.Background(), p, func() (sidebarapi.Registry, error) { return registryNaming("led"), nil })
 	ctx, cancel := context.WithCancel(context.Background())
 	following, _ := publishing(ctx, p, unread(t))
 

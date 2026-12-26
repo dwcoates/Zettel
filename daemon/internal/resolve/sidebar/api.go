@@ -13,15 +13,15 @@
 package sidebar
 
 import (
-	"strconv"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployedversion"
@@ -30,80 +30,31 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 )
 
-// Registry is the WSM-derived half of the roster: everything the durable
-// records say. The resolver re-renders on any WSM change.
-type Registry struct {
-	// Workspaces are every registered workspace.
-	Workspaces []workspacestate.Workspace
-	// Repositories are every repository, for the repo grouping.
-	Repositories []workspacestate.Repository
-	// Subsections are every repository's subsections, for the repo grouping
-	// and the tab bar's order (arrangement.go). Read in one snapshot with
-	// Workspaces and Repositories (wsm.ReadArrangement).
-	Subsections []workspacestate.Subsection
-	// RepositoryBlocks are every parent's arranged order of its
-	// other-repository blocks (wsm's repositoryblocks.go), read in the same
-	// snapshot.
-	RepositoryBlocks []viewstate.RepositoryBlock
-	// Tasks are every task, for the task grouping.
-	Tasks []workspacestate.Task
-	// Sessions are the durable session records, one per workspace that has
-	// ever had a session. They answer two things no live frame can: that a
-	// workspace has NEVER had a session (the `none` arm, which is an assertion
-	// rather than the absence of one), and that a session was KILLED, which
-	// recedes the row exactly as a close or a merge does.
-	Sessions []sessionstate.Session
-	// Current is the selected workspace, nil when none is.
-	Current *ids.WorkspaceID
-	// View is the sidebar's durable view state that belongs to no row: the
-	// recently-merged band's fold and the grouping every page shows
-	// (viewstate.DefaultSidebarView when nobody has changed it). Its grouping is
-	// always one of the two; SetRegistry refuses anything else.
-	View viewstate.SidebarView
-	// Revision is the stored registry's revision this was read at
-	// (viewstate.Arrangement.Revision): it holds every write up to it. It draws
-	// nothing; the workspace verbs order their installs by it.
-	Revision int64
-}
-
-// SelectStamp is what the roster states about the select that made a
-// workspace current (frontend.v1.RosterCurrentWorkspace.selection_id and
-// .switch_started_at_ms). The zero stamp states nothing.
-type SelectStamp struct {
-	// ID is the select's own id, minted per select.
-	ID string
-	// SwitchStartedAt is when the user's switch began, nil when the select
-	// carried no instant.
-	SwitchStartedAt *time.Time
-}
-
 // TurnStarted is the daemon's own fact that StartTurn was ACCEPTED. It aliases
 // the footer's spelling so the two views cannot disagree about what a turn is
 // or what it carries; nothing on the shim's streams states it, because the
 // first frame of a turn is an activity, by which time `submitting` is over.
-type TurnStarted = footer.TurnStarted
+type TurnStarted = viewapi.TurnStarted
 
 // LiveWorkSet is the watcher's authoritative set of live detached work. It
 // aliases the watcher's spelling so the roster's `idle_async` arm and the
 // freeness answer cannot disagree about what is still running.
-type LiveWorkSet = sessionwatcher.LiveWorkSet
+type LiveWorkSet = sessionapi.LiveWorkSet
 
 // TurnClose is how a turn ended. It aliases the watcher's spelling, which
 // aliases WSM's, so the durable record and the roster's dot cannot disagree.
-type TurnClose = sessionwatcher.TurnClose
+type TurnClose = promptstate.TurnClose
 
 // Resolver is the roster's whole surface. The roster is EDITOR-GLOBAL: one
 // stream serves every webview alike.
 type Resolver interface {
-	sessionwatcher.SidebarSink
+	WatcherSink
 
 	// SetRegistry installs the durable half, called on any WSM change.
 	SetRegistry(reg Registry)
@@ -123,7 +74,7 @@ type Resolver interface {
 	ShimHold(ws ids.WorkspaceID) visibilitystate.ShimHold
 	// SetMerge installs one workspace's merge facts, which drive its merge
 	// status arm and its glyph.
-	SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts)
+	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
 	// SetMergeQueue installs, WHOLE, REPO's merge queue as the roster draws
 	// it: whether it is paused, the workspaces with a row on it, and the
 	// merges in line. The merge orchestrator is the one caller, on every change of the queue's rows and
@@ -132,7 +83,7 @@ type Resolver interface {
 	// SetGithubQueue installs, WHOLE, every workspace whose owned pull request
 	// stands in a GitHub merge queue, in queue order: each row is drawn where
 	// it is filed, carrying its GitHub place (frontend.v1.RosterRowQueueGithub).
-	// The merge orchestrator is the one caller (merge.GithubDeployment).
+	// The merge orchestrator is the one caller (mergeapi.GithubDeployment).
 	SetGithubQueue(entries []GithubQueueEntry)
 	// SetOffQueue installs, WHOLE, every merge that left its queue without
 	// landing and whose request still stands, oldest departure first: each is
@@ -194,6 +145,12 @@ type Resolver interface {
 	// Thread reports whether the last push lists WS as a chat thread, with
 	// its revision.
 	Thread(ws ids.WorkspaceID) (uint64, bool)
+	// Tabs answers the editor's tab bar as REG draws it, reading nothing the
+	// roster itself holds. A broken store is recorded on LOG and fails hard.
+	Tabs(reg Registry, log dlog.Logger) []Tab
+	// Arranged answers REG's arrangement for an agent, reading nothing the
+	// roster itself holds.
+	Arranged(reg Registry, log dlog.Logger) []ArrangedRepository
 	// Revision answers the revision of the push last resolved (frontend.v1
 	// RosterPush.revision), zero before any: every push at that revision or
 	// later carries every change made before the call.
@@ -435,15 +392,6 @@ type StatusChangeSink func(ws ids.WorkspaceID, at time.Time)
 // SetRegistrySelected), after it is installed and off the resolver's lock.
 type RegistrySink func(reg Registry)
 
-// Mark is a workspace's published status MARK: everything its row's status
-// mark is drawn from (frontend.v1.RosterRow.status, .one_shot, .merge_turn,
-// .merge_paused), with the arm's canonical color name (render-colors.json's
-// `roster_status`).
-type Mark struct {
-	Arm, Tone                       string
-	OneShot, MergeTurn, MergePaused bool
-}
-
 // MarkSink is told a workspace's first published status mark and every move
 // of it after. It is called off the resolver's lock, in the same report as
 // the StatusChangeSink, and returns at once.
@@ -493,32 +441,4 @@ func WithMarkSink(sink MarkSink) Option {
 // WithStatusChangeSink installs the sink the resolver tells its status changes.
 func WithStatusChangeSink(sink StatusChangeSink) Option {
 	return func(r *resolver) { r.statusChanges = sink }
-}
-
-// VendorStart is where a workspace's vendor-start run stands, as the roster
-// reads it.
-type VendorStart int
-
-const (
-	// VendorStartNone is no vendor-start failure standing.
-	VendorStartNone VendorStart = iota
-	// VendorStartRetrying is a run of retryable failures being retried.
-	VendorStartRetrying
-	// VendorStartStopped is a rejection, or a run whose window ran out:
-	// nothing retries until a restart.
-	VendorStartStopped
-)
-
-// String names the state for a record.
-func (v VendorStart) String() string {
-	switch v {
-	case VendorStartNone:
-		return "none"
-	case VendorStartRetrying:
-		return "retrying"
-	case VendorStartStopped:
-		return "stopped"
-	default:
-		return "vendor_start(" + strconv.Itoa(int(v)) + ")"
-	}
 }

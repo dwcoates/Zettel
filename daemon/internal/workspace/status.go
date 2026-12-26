@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 const opStatus = "daemon.workspace.status"
@@ -226,7 +226,7 @@ func ActivityOf(status *frontendv1.FooterStatus) (*zettelv1.WorkspaceStatusActiv
 		return &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_NeedsInput{NeedsInput: ask}}
 	}
 	fault := &zettelv1.WorkspaceStatusActivity{Activity: &zettelv1.WorkspaceStatusActivity_Fault{Fault: &zettelv1.WorkspaceStatusActivityFault{
-		Description: footer.StatusWords(status)}}}
+		Description: viewapi.StatusWords(status)}}}
 	switch arm := status.GetStatus().(type) {
 	case *frontendv1.FooterStatus_Idle, *frontendv1.FooterStatus_Interrupted, *frontendv1.FooterStatus_Merged,
 		*frontendv1.FooterStatus_TurnFailed, *frontendv1.FooterStatus_Background, *frontendv1.FooterStatus_MergeFailed,

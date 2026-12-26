@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -22,7 +23,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
@@ -436,10 +436,10 @@ type fakeStandDowns struct {
 	stood chan ids.WorkspaceID
 	// triggers, when made, receives each stand-down's trigger before its
 	// workspace reaches stood.
-	triggers chan drain.WithheldTrigger
+	triggers chan deployapi.WithheldTrigger
 }
 
-func (f *fakeStandDowns) StandDownWithheld(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
+func (f *fakeStandDowns) StandDownWithheld(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger) {
 	if f.triggers != nil {
 		f.triggers <- trigger
 	}
@@ -489,7 +489,7 @@ type harness struct {
 	coldDowns []cycleCall
 	// cycleDones are the reports each keep-alive cycle stand-down in cycled
 	// was asked with, nil for none: a keep-live run waits on its own.
-	cycleDones []func(drain.CycleOutcome)
+	cycleDones []func(deployapi.CycleOutcome)
 	// visitDowns are the settings visits' stand-downs asked for.
 	visitDowns []cycleCall
 	// parkRetries are the refused parks asked again.
@@ -617,7 +617,7 @@ func newHarness(t *testing.T, rec workspacestate.Workspace) *harness {
 		IdleCutoff:      6 * time.Hour,
 		Interval:        KeepaliveInterval,
 		RunCap:          KeepaliveRunCap,
-		CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
+		CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(deployapi.CycleOutcome)) {
 			h.cycled = append(h.cycled, cycleCall{ws: ws, beat: beat})
 			h.cycleDones = append(h.cycleDones, done)
 		},
@@ -713,7 +713,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			PublishRegistry: func(context.Context) error { return nil },
 			Interval:        KeepaliveInterval,
 			RunCap:          KeepaliveRunCap,
-			CycleDown:       func(ids.WorkspaceID, time.Time, func(drain.CycleOutcome)) {},
+			CycleDown:       func(ids.WorkspaceID, time.Time, func(deployapi.CycleOutcome)) {},
 			Lifecycles:      testRegistry(&fakeDB{}),
 			ColdDown:        func(ids.WorkspaceID, time.Time, bool) {},
 			RetryPark:       func(ids.WorkspaceID) {},
@@ -1725,7 +1725,7 @@ func TestEveryWithheldStandDownTheKeeperAsksNamesItsTrigger(t *testing.T) {
 		name string
 		rec  func() workspacestate.Workspace
 		ask  func(h *harness)
-		want drain.WithheldTrigger
+		want deployapi.WithheldTrigger
 	}{
 		{name: "a backlogged workspace's cache lapse", rec: func() workspacestate.Workspace {
 			rec := backlogged()
@@ -1735,13 +1735,13 @@ func TestEveryWithheldStandDownTheKeeperAsksNamesItsTrigger(t *testing.T) {
 			h.keeper.deadlines[theWorkspace] = lapseAt
 			h.clock.AdvanceTo(lapseAt)
 			h.keeper.lapseDue(context.Background())
-		}, want: drain.WithheldCacheLapse},
+		}, want: deployapi.WithheldCacheLapse},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, tt.rec())
-			h.standDowns.triggers = make(chan drain.WithheldTrigger, 1)
+			h.standDowns.triggers = make(chan deployapi.WithheldTrigger, 1)
 
 			// Act
 			tt.ask(h)

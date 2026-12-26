@@ -7,14 +7,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // TestRollBackNoSessionRefuses covers the gate that stops a rollback cold
@@ -120,14 +119,14 @@ func TestRollBackErrHoldsChangedPropagatesWithoutFeedCall(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.queue.rollBackErr = promptqueue.ErrHoldsChanged
+	f.queue.rollBackErr = promptapi.ErrHoldsChanged
 	req := RollbackRequest{Turns: []ids.TurnID{"t1"}}
 
 	// Act.
 	_, err := f.verbs.RollBack(context.Background(), "w1", req)
 
 	// Assert.
-	if !errors.Is(err, promptqueue.ErrHoldsChanged) {
+	if !errors.Is(err, promptapi.ErrHoldsChanged) {
 		t.Fatalf("RollBack error = %v, want promptqueue.ErrHoldsChanged", err)
 	}
 	if len(f.feed.rolledBackTurns) != 0 {
@@ -217,7 +216,7 @@ func TestRollBackRefusedReleasesTheHeldTurns(t *testing.T) {
 		{name: "shim refusal", arrange: func(f *fixture) {
 			f.shim.rollBackErr = &ShimRefusal{Verb: "RollBackSession", Arm: ArmShimUnseenPrompt, Detail: "unseen"}
 		}},
-		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptqueue.ErrHoldsChanged }},
+		{name: "holds changed", arrange: func(f *fixture) { f.queue.rollBackErr = promptapi.ErrHoldsChanged }},
 		{name: "transport failure", arrange: func(f *fixture) { f.shim.rollBackErr = errors.New("shim gone") }},
 	}
 	for _, tt := range tests {
@@ -271,11 +270,11 @@ func hasRecord(f *fixture, level, operation string) bool {
 	return ok
 }
 
-// fakeRollBackTransport is the narrow shimclient.Client surface a shimAdapter
+// fakeRollBackTransport is the narrow ShimClient surface a shimAdapter
 // test drives directly: only RollBackSession is scripted, and every other
 // call panics through the embedded nil interface, which no test here reaches.
 type fakeRollBackTransport struct {
-	shimclient.Client
+	ShimClient
 	// standingDown is what StandingDown answers: this daemon standing the fake down.
 	standingDown bool
 
@@ -412,7 +411,7 @@ func TestIsRollbackRefusal(t *testing.T) {
 		want bool
 	}{
 		{name: "a shim refusal", err: &ShimRefusal{Arm: ArmShimUnseenPrompt}, want: true},
-		{name: "changed holds, wrapped", err: fmt.Errorf("queue: %w", promptqueue.ErrHoldsChanged), want: true},
+		{name: "changed holds, wrapped", err: fmt.Errorf("queue: %w", promptapi.ErrHoldsChanged), want: true},
 		{name: "a transport failure", err: errors.New("shim gone"), want: false},
 		{name: "work nobody agreed to end is a question", err: &RollbackEndsWork{Work: []string{"w1"}}, want: false},
 	}
@@ -430,8 +429,8 @@ func TestIsRollbackRefusal(t *testing.T) {
 }
 
 // mixedLiveWork is one live item of every kind.
-func mixedLiveWork() sessionwatcher.LiveWorkSet {
-	return sessionwatcher.LiveWorkSet{
+func mixedLiveWork() sessionapi.LiveWorkSet {
+	return sessionapi.LiveWorkSet{
 		Agents:   []*conversationv1.AgentId{{Value: "agent-1"}},
 		Shells:   []*conversationv1.DetachedWorkId{{Value: "shell-1"}},
 		Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}},
@@ -440,16 +439,16 @@ func mixedLiveWork() sessionwatcher.LiveWorkSet {
 }
 
 func TestRollBackOverLiveWorkIsRefusedUntilAllOfItMayEnd(t *testing.T) {
-	oneMonitor := sessionwatcher.LiveWorkSet{Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}}
+	oneMonitor := sessionapi.LiveWorkSet{Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}}
 	all := []string{"agent-1", "monitor-1", "pending-1", "shell-1"}
 	tests := []struct {
 		name   string
-		live   sessionwatcher.LiveWorkSet
+		live   sessionapi.LiveWorkSet
 		mayEnd []string
 		// want is the work the refusal names; nil rolls back.
 		want []string
 	}{
-		{name: "no work asks nothing", live: sessionwatcher.LiveWorkSet{}},
+		{name: "no work asks nothing", live: sessionapi.LiveWorkSet{}},
 		{name: "one monitor", live: oneMonitor, want: []string{"monitor-1"}},
 		{name: "one of every kind", live: mixedLiveWork(), want: all},
 		{name: "all of it agreed to", live: mixedLiveWork(), mayEnd: all},
@@ -494,7 +493,7 @@ func TestRollBackTheShimRefusesOverLiveWorkNamesWhatEitherSideHolds(t *testing.T
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "shell-1"}, {Value: "shell-2"}}}
+	f.running.LiveWork = sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "shell-1"}, {Value: "shell-2"}}}
 	f.shim.rollBackErr = &RollbackEndsWork{Work: []string{"shell-2", "agent-1"}}
 
 	// Act.

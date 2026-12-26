@@ -2,13 +2,13 @@ package feed
 
 import (
 	"zettel/daemon/internal/prose"
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/logging/logsite"
 )
 
@@ -82,7 +82,7 @@ func (r *resolver) drawSubagent(s *wsState, at placement, act *conversationv1.Ag
 	// is not optional there, so a start with an empty one is a producer fault
 	// that still retires the hold rather than joining it — a start held against
 	// itself would wait for a frame that has already arrived.
-	namesAgent := isStart || sessionwatcher.SpawnCreatedAgent(spawn).GetValue() != ""
+	namesAgent := isStart || sessionapi.SpawnCreatedAgent(spawn).GetValue() != ""
 	settle := subagentSettled(spawn)
 	if !namesAgent && state.created.GetValue() == "" {
 		if !subagentArmDraws(spawn) {
@@ -145,7 +145,7 @@ func (r *resolver) drawSubagent(s *wsState, at placement, act *conversationv1.Ag
 // A frame below its arm's revision is expected old data.
 func boundToNameAgent(act *conversationv1.AgentActivity, spawn *conversationv1.AgentSubagent) bool {
 	if _, update := spawn.GetResult().(*conversationv1.AgentSubagent_Update); update {
-		return sessionwatcher.SubagentUpdateNamesItsAgent(act)
+		return sessionapi.SubagentUpdateNamesItsAgent(act)
 	}
 	return standsAlone(act)
 }
@@ -177,7 +177,7 @@ func settleInstantOf(spawn *conversationv1.AgentSubagent) *conversationv1.AgentA
 // costs the bubble its description and a missing start costs it the
 // authoritative clock, and nothing more.
 func (r *resolver) gradeSubagentSettle(s *wsState, act *conversationv1.AgentActivity, state *subagentState, spawn *conversationv1.AgentSubagent) {
-	if sessionwatcher.SpawnCreatedAgent(spawn).GetValue() == "" {
+	if sessionapi.SpawnCreatedAgent(spawn).GetValue() == "" {
 		r.unrestated(s, act, "subagent", "created_agent_id", "the agent a start this process held named")
 	}
 	if commissionOf(spawn) == nil {
@@ -1156,7 +1156,7 @@ func (r *resolver) drawDetachedShell(s *wsState, work *conversationv1.DetachedWo
 // ONLY A SHELL THE SET HELD. A shell the feed drew but the watcher never held
 // (its first watch open was refused while the store had no rows for it yet)
 // has not left anything: a repeated announcement is its re-open.
-func (r *resolver) settleShellsLeftLive(s *wsState, live sessionwatcher.LiveWorkSet) {
+func (r *resolver) settleShellsLeftLive(s *wsState, live sessionapi.LiveWorkSet) {
 	now := make(map[string]struct{}, len(live.Shells))
 	for _, work := range live.Shells {
 		now[work.GetValue()] = struct{}{}
@@ -1209,7 +1209,7 @@ func (r *resolver) settleShellsLeftLive(s *wsState, live sessionwatcher.LiveWork
 //
 // ONLY A SUBAGENT THE SET HELD. A bubble the feed drew but the watcher never
 // listed has not left anything.
-func (r *resolver) settleSubagentsLeftLive(s *wsState, live sessionwatcher.LiveWorkSet) {
+func (r *resolver) settleSubagentsLeftLive(s *wsState, live sessionapi.LiveWorkSet) {
 	// A PENDING HANDLE IS LIVE: the level named it before its announcement
 	// described it, and the head that announcement draws must not be judged
 	// stopped for want of a description.
@@ -1376,7 +1376,7 @@ func headEnded(bubble *frontendv1.FeedSubagent) bool {
 // terminal draws: under the live-work level, when the vendor process ending
 // emptied the set, it names that cause; otherwise the set's account is all
 // there is and no cause is named.
-func shellLostOnLeaving(s *wsState, live sessionwatcher.LiveWorkSet) *frontendv1.FeedShellLost {
+func shellLostOnLeaving(s *wsState, live sessionapi.LiveWorkSet) *frontendv1.FeedShellLost {
 	if s.levelMode && live.ProcessEnded {
 		return &frontendv1.FeedShellLost{How: &frontendv1.FeedShellLost_ProcessEnded{ProcessEnded: &frontendv1.FeedShellLostProcessEnded{}}}
 	}

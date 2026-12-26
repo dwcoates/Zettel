@@ -23,7 +23,7 @@ type RollbackRequest struct {
 	// work.
 	RestoreFiles bool
 	// MayEnd is the handles of the background work the person agreed to end
-	// (sessionwatcher.LiveWorkSet.Handles); empty when nobody was asked. Work
+	// (sessionapi.LiveWorkSet.Handles); empty when nobody was asked. Work
 	// live beside it refuses the rollback with a *RollbackEndsWork.
 	MayEnd []string
 }

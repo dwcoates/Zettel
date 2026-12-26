@@ -6,11 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"connectrpc.com/connect"
-
-	"zettel/daemon/internal/shimclient"
 )
 
 // The live-work ledger's invariant: an item leaves the live set exactly when
@@ -404,17 +403,17 @@ func departWith(t *testing.T, h *harness, edge string) []event {
 	t.Helper()
 	switch edge {
 	case "link_dead":
-		h.client.Links <- shimclient.LinkDead
+		h.client.Links <- shimapi.LinkDead
 		h.awaitDeparture(t)
 	case "link_dead_in_stand_down":
 		h.client.StandDown()
-		h.client.Links <- shimclient.LinkDead
+		h.client.Links <- shimapi.LinkDead
 		h.awaitDeparture(t)
 	case "close_ending":
 		h.w.SessionEnding("a test ends the session")
 		closeWatcher(t, h)
 	case "close_reaped":
-		h.client.SetReaped(shimclient.ExitInfo{PID: 4242, Code: -1, Signal: "killed"})
+		h.client.SetReaped(shimapi.ExitInfo{PID: 4242, Code: -1, Signal: "killed"})
 		closeWatcher(t, h)
 	default:
 		t.Fatalf("unknown departure edge %q", edge)

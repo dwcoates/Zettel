@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -20,8 +21,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -1167,7 +1166,7 @@ func (r *resolver) retireMomentary(ws ids.WorkspaceID) {
 // ---- FooterSink -----------------------------------------------------------
 
 // OnLink is the connectivity change the footer reflects.
-func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
+func (r *resolver) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	r.mutate(ws, "daemon.footer.on_link", logsite.Msg("the footer took a link state"),
 		dlog.Context{"link": linkName(link)}, func(s *wsState) {
 			if !s.linkSeen || s.link != link {
@@ -1175,7 +1174,7 @@ func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
 			}
 			s.link = link
 			s.linkSeen = true
-			if link == shimclient.LinkConnected {
+			if link == shimapi.LinkConnected {
 				s.everConnected = true
 				// THE SUCCESSFUL LINK EDGE CLEARS THE BRING-UP FAILURE. A
 				// session that is serving has come up, so the line explaining
@@ -1195,7 +1194,7 @@ func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
 			// query is gone, so whatever turn the strip was drawing ended
 			// with it and no terminal will ever arrive for it. Kept, it drew
 			// `thinking` over the session brought back in its place.
-			if link == shimclient.LinkDead && s.turn != nil {
+			if link == shimapi.LinkDead && s.turn != nil {
 				r.endTurn(ws, s, "shim_dead")
 			}
 		})
@@ -1701,15 +1700,15 @@ func without(order []string, id string) []string {
 
 // linkName is the link state's spelling in logs and in the render-colors
 // tables.
-func linkName(link sessionwatcher.LinkState) string {
+func linkName(link shimapi.LinkState) string {
 	switch link {
-	case shimclient.LinkDialing:
+	case shimapi.LinkDialing:
 		return "dialing"
-	case shimclient.LinkConnected:
+	case shimapi.LinkConnected:
 		return "connected"
-	case shimclient.LinkRedialing:
+	case shimapi.LinkRedialing:
 		return "redialing"
-	case shimclient.LinkDead:
+	case shimapi.LinkDead:
 		return "dead"
 	default:
 		return "unknown"

@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
 )
@@ -193,7 +192,7 @@ func TestADuplicateIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive(t *testi
 		wantLevel string
 	}{
 		{name: "an ordinary submission", ctx: func(ctx context.Context) context.Context { return ctx }, wantLevel: "warn"},
-		{name: "a re-drive of an earlier attempt", ctx: promptqueue.WithRedrive, wantLevel: "info"},
+		{name: "a re-drive of an earlier attempt", ctx: promptapi.WithRedrive, wantLevel: "info"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -232,15 +231,15 @@ func TestAClaimNeverAcceptedIsRecordedAtItsLevelByWhetherTheSubmissionIsARedrive
 		wantLevel string
 	}{
 		{name: "an ordinary retry", ctx: func(ctx context.Context) context.Context { return ctx }, wantLevel: "info"},
-		{name: "a re-drive meets it on every retry", ctx: promptqueue.WithRedrive, wantLevel: "debug"},
+		{name: "a re-drive meets it on every retry", ctx: promptapi.WithRedrive, wantLevel: "debug"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: the key's first submission was refused by the queue, so
 			// its claim stands unaccepted.
 			h := newHarness(t)
-			h.queue.submitErr = promptqueue.ErrMerging
-			if _, err := h.submit("hello"); !errors.Is(err, promptqueue.ErrMerging) {
+			h.queue.submitErr = promptapi.ErrMerging
+			if _, err := h.submit("hello"); !errors.Is(err, promptapi.ErrMerging) {
 				t.Fatalf("first Submit = %v, want the merge refusal", err)
 			}
 
@@ -269,10 +268,10 @@ func TestARedriveClaimsItsIngressEntryForItsTurn(t *testing.T) {
 		key        string
 		wantClaims []ingressClaim
 	}{
-		{name: "a re-drive claims its key for the minted turn", ctx: promptqueue.WithRedrive, key: "key-1",
+		{name: "a re-drive claims its key for the minted turn", ctx: promptapi.WithRedrive, key: "key-1",
 			wantClaims: []ingressClaim{{Key: "key-1", Turn: "minted-turn"}}},
 		{name: "an ordinary submission claims nothing", ctx: func(ctx context.Context) context.Context { return ctx }, key: "key-1"},
-		{name: "a re-drive with no key claims nothing", ctx: promptqueue.WithRedrive, key: ""},
+		{name: "a re-drive with no key claims nothing", ctx: promptapi.WithRedrive, key: ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,7 +302,7 @@ func TestARedriveClaimsItsIngressEntryBeforeTheQueueSeesIt(t *testing.T) {
 
 	// Act
 	go func() {
-		_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+		_, err := h.h.Submit(promptapi.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 		done <- err
 	}()
@@ -325,15 +324,15 @@ func TestARedriveOfAnUnacceptedClaimClaimsTheEarlierTurn(t *testing.T) {
 	// Arrange: the key's first submission was refused, so its claim stands
 	// under the first turn.
 	h := newHarness(t)
-	h.queue.submitErr = promptqueue.ErrMerging
-	if _, err := h.submit("hello"); !errors.Is(err, promptqueue.ErrMerging) {
+	h.queue.submitErr = promptapi.ErrMerging
+	if _, err := h.submit("hello"); !errors.Is(err, promptapi.ErrMerging) {
 		t.Fatalf("first Submit = %v, want the merge refusal", err)
 	}
 	h.queue.submitErr = nil
 	h.minted = "second-turn"
 
 	// Act
-	_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+	_, err := h.h.Submit(promptapi.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
@@ -531,7 +530,7 @@ func TestSubmitSendsAContextCutDownTheQueuesPath(t *testing.T) {
 		t.Fatalf("outcome = %+v, want a session act carrying the minted turn", got)
 	}
 	acts := h.queue.sessionActs()
-	if len(acts) != 1 || acts[0].Kind != promptqueue.ActClear || acts[0].Turn != h.minted {
+	if len(acts) != 1 || acts[0].Kind != promptapi.ActClear || acts[0].Turn != h.minted {
 		t.Fatalf("acts = %v, want the clear act with its turn", acts)
 	}
 }
@@ -545,13 +544,13 @@ func TestSubmitNeverForwardsAContextCutAsAPrompt(t *testing.T) {
 		text string
 		kind string
 	}{
-		{name: "a bare /compact", text: "/compact", kind: promptqueue.ActCompact},
-		{name: "/compact with instructions", text: "/compact foo bar", kind: promptqueue.ActCompact},
-		{name: "a bare /clear", text: "/clear", kind: promptqueue.ActClear},
-		{name: "/clear with trailing text", text: "/clear foo", kind: promptqueue.ActClear},
-		{name: "the /reset alias", text: "/reset", kind: promptqueue.ActClear},
-		{name: "the /new alias", text: "/new", kind: promptqueue.ActClear},
-		{name: "the /reset alias with trailing text", text: "/reset foo", kind: promptqueue.ActClear},
+		{name: "a bare /compact", text: "/compact", kind: promptapi.ActCompact},
+		{name: "/compact with instructions", text: "/compact foo bar", kind: promptapi.ActCompact},
+		{name: "a bare /clear", text: "/clear", kind: promptapi.ActClear},
+		{name: "/clear with trailing text", text: "/clear foo", kind: promptapi.ActClear},
+		{name: "the /reset alias", text: "/reset", kind: promptapi.ActClear},
+		{name: "the /new alias", text: "/new", kind: promptapi.ActClear},
+		{name: "the /reset alias with trailing text", text: "/reset foo", kind: promptapi.ActClear},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -588,7 +587,7 @@ func TestSubmitSendsAModelChangeDownTheQueuesPathWithNoTurn(t *testing.T) {
 		t.Fatalf("recognition = %v, want the session act", got.Recognition)
 	}
 	acts := h.queue.sessionActs()
-	if len(acts) != 1 || acts[0].Kind != promptqueue.ActSetModel || acts[0].Value != "opus" {
+	if len(acts) != 1 || acts[0].Kind != promptapi.ActSetModel || acts[0].Value != "opus" {
 		t.Fatalf("acts = %v, want the model act with its argument", acts)
 	}
 }
@@ -644,11 +643,11 @@ func TestSubmitSurfacesARefusedSessionAct(t *testing.T) {
 func TestSubmitSurfacesTheQueuesRefusal(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.queue.submitErr = promptqueue.ErrMerging
+	h.queue.submitErr = promptapi.ErrMerging
 	// Act
 	_, err := h.submit("hello")
 	// Assert
-	if !errors.Is(err, promptqueue.ErrMerging) {
+	if !errors.Is(err, promptapi.ErrMerging) {
 		t.Fatalf("err = %v, want the queue's refusal carried through", err)
 	}
 }
@@ -2056,7 +2055,7 @@ func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
 	}
 
 	// Act: the held copy of the same send, re-driven.
-	_, err := h.h.Submit(promptqueue.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
+	_, err := h.h.Submit(promptapi.WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
@@ -2076,8 +2075,8 @@ func TestOnlyAHeldPromptsRedriveIsToldAtOnceThatItsFirstTryRuns(t *testing.T) {
 		// caller, already gone, then ends.
 		waits bool
 	}{
-		{name: "a held prompt's", mark: promptqueue.WithHeldRedrive},
-		{name: "another caller's re-drive", mark: promptqueue.WithRedrive, waits: true},
+		{name: "a held prompt's", mark: promptapi.WithHeldRedrive},
+		{name: "another caller's re-drive", mark: promptapi.WithRedrive, waits: true},
 		{name: "an ordinary retry", mark: func(ctx context.Context) context.Context { return ctx }, waits: true},
 	}
 	for _, tc := range tests {
@@ -2235,7 +2234,7 @@ func TestSubmitToADisabledWorkspaceIsRefusedBeforeAnythingIsRecognized(t *testin
 			_, err := h.submit(text)
 
 			// Assert
-			if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
+			if !errors.Is(err, promptapi.ErrWorkspaceDisabled) {
 				t.Fatalf("err = %v, want ErrWorkspaceDisabled", err)
 			}
 			if len(h.queue.submissions) != 0 || h.queue.attempts != 0 {

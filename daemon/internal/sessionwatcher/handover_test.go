@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 )
 
@@ -59,8 +59,8 @@ func TestAShimThatLetGoLeavesUnheard(t *testing.T) {
 	h := letGoHarness(t)
 
 	// Act.
-	h.client.SetReaped(shimclient.ExitInfo{PID: 4242})
-	h.client.Links <- shimclient.LinkDead
+	h.client.SetReaped(shimapi.ExitInfo{PID: 4242})
+	h.client.Links <- shimapi.LinkDead
 
 	// Assert: the take-up below is ordered after the dead edge's read, so an
 	// edge the watcher had acted on would show here.
@@ -146,8 +146,8 @@ func TestTheNextShimsLinkIsTheOneRead(t *testing.T) {
 	}
 
 	// Act.
-	next.SetReaped(shimclient.ExitInfo{PID: 4243, Code: 1})
-	next.Links <- shimclient.LinkDead
+	next.SetReaped(shimapi.ExitInfo{PID: 4243, Code: 1})
+	next.Links <- shimapi.LinkDead
 	departed := h.awaitDeparture(t)
 
 	// Assert.

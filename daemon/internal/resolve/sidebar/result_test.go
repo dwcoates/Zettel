@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 // ---- the last turn result outlives the daemon that saw it ----
@@ -36,7 +36,7 @@ func resultResolver(t *testing.T, stored *promptstate.TurnResult) (sidebar.Resol
 	rec := workspace(string(theWS), "one")
 	rec.Result = stored
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	return r, reports
 }
@@ -73,7 +73,7 @@ func TestARestoredResultDrawsTheRowAsItStood(t *testing.T) {
 func TestATurnEndIsReportedOnceAndAnInteractionReportsNoResult(t *testing.T) {
 	// Arrange.
 	r, reports := resultResolver(t, nil)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Act.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -96,7 +96,7 @@ func TestANewTurnRetiresTheRestoredResultAndReportsItGone(t *testing.T) {
 	r, reports := resultResolver(t, &promptstate.TurnResult{End: promptstate.TurnResultDone})
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "submitting" {
@@ -129,7 +129,7 @@ func viewedResolver(t *testing.T, stored *promptstate.TurnResult, viewed string)
 	rec.Result = stored
 	rec.ViewedStatus = viewed
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	return r, reports
 }
@@ -242,7 +242,7 @@ func TestALinkFollowedBeforeADraftWasLeftViewsNothing(t *testing.T) {
 func TestALiveTurnBeforeTheRegistryIsNotOverwrittenByTheRecord(t *testing.T) {
 	// Arrange: the adopted shim's running turn is told before the registry.
 	r, _ := newResolver(t)
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.OnTurnRunningAtAttach(theWS, "turn-1", nil)
 
@@ -355,7 +355,7 @@ func TestAnInteractionBeforeTheLastTurnStartedViewsNothing(t *testing.T) {
 		start func(r sidebar.Resolver)
 	}{
 		{name: "a turn heard here", start: func(r sidebar.Resolver) {
-			r.SetTurn(theWS, &footer.TurnStarted{At: started, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: started, Act: viewapi.ActPrompt})
 		}},
 		{name: "a turn running when its shim was adopted", start: func(r sidebar.Resolver) {
 			r.OnTurnRunningAtAttach(theWS, "turn-1", &started)
@@ -470,7 +470,7 @@ func TestATurnHeardDuringTheAdoptionOutranksAnOlderRecord(t *testing.T) {
 	// mirror still holds the row.
 	r, _ := resultResolver(t, nil)
 	mirrorRow(r, "thinking")
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Act: the registry brings a result recorded before that turn, and the
@@ -502,7 +502,7 @@ func TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere(t *testing.T) {
 		{name: "a result cleared there", then: giveUp, wantStatus: "ready"},
 		{name: "a turn heard here since, as a taken-back row hears one", then: func(r sidebar.Resolver) {
 			giveUp(r)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, after: &promptstate.TurnResult{End: promptstate.TurnResultInterrupted}, wantStatus: "done"},
 	}
@@ -510,7 +510,7 @@ func TestAGivenUpRowFollowsTheRecordOverWhatWasHeardHere(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a turn ended here.
 			r, _ := resultResolver(t, nil)
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 			tt.then(r)
 
@@ -606,7 +606,7 @@ func TestAnInteractionOnAGivenUpRowIsDrawnUntilTheRegistryIsReadAgain(t *testing
 func TestAGivenUpRowStandsUntilTheRegistryIsReadAgain(t *testing.T) {
 	// Arrange: a turn ended here and was viewed, over a registry holding neither.
 	r, _ := resultResolver(t, nil)
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd)
 
@@ -634,7 +634,7 @@ func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
 	}{
 		{name: "nothing decided here", here: func(sidebar.Resolver) {}},
 		{name: "a turn that ended here", here: func(r sidebar.Resolver) {
-			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, wantResults: []*promptstate.TurnResult{done}, wantViewed: []string{""}},
 		{name: "an interaction here", here: func(r sidebar.Resolver) { r.SetInteracted(theWS, afterTurnEnd) }, wantViewed: []string{"done"}},
@@ -656,7 +656,7 @@ func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
 			rec := workspace(string(theWS), "one")
 			rec.Result = done
 			r.SetRegistry(registry(rec))
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 			tt.here(r)
 			results, viewed, statuses = nil, nil, 0
@@ -686,10 +686,10 @@ func TestARestoredViewedFactWaitsOutTheBringUpsArms(t *testing.T) {
 	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkDialing)
+	r.OnLink(theWS, shimapi.LinkDialing)
 
 	// Act: the link connects and the row settles on its restored done.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Assert.
@@ -715,9 +715,9 @@ func TestATurnBeforeTheRestoredArmDropsTheRestoredViewedFact(t *testing.T) {
 	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Act: that turn ends on done, the arm the fact was restored for.
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -768,7 +768,7 @@ func TestAnInteractionAnyTimeAfterATurnsEndViewsTheRow(t *testing.T) {
 func TestAnInteractionDuringARunningTurnViewsTheRow(t *testing.T) {
 	// Arrange: a turn ended at epoch and the next one runs.
 	r := finished(t, arrange(t))
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.AckTurn(theWS)
 
 	// Act

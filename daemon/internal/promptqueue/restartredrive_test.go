@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // sentOrigins answers every origin the fake shim was asked to start a turn with.
@@ -175,7 +175,7 @@ func TestASecondSessionUpResumesNothingTwice(t *testing.T) {
 	}
 }
 
-func TestTheResumptionDrawsNoPromptRow(t *testing.T) {
+func TestTheResumptionIsHandedToTheFeedAsOne(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	owe(t, h)
@@ -184,8 +184,9 @@ func TestTheResumptionDrawsNoPromptRow(t *testing.T) {
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert
-	if rows := h.feed.mirrored(); len(rows) != 0 {
-		t.Fatalf("mirrored rows = %d, want none: the resumption is under the hood", len(rows))
+	prompts := h.feed.accepted()
+	if len(prompts) != 1 || prompts[0].origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_RESUME_AFTER_RESTART {
+		t.Fatalf("accepted prompts = %+v, want one of the resumption's origin, which the feed draws no row for", prompts)
 	}
 }
 
@@ -431,7 +432,7 @@ const (
 func TestADepartureThatCutsAnOwedRetryOwesTheWorkspaceItsResumption(t *testing.T) {
 	tests := []struct {
 		name         string
-		departure    sessionwatcher.Departure
+		departure    sessionapi.Departure
 		standingDown bool
 		bounced      bool
 		owing        bool

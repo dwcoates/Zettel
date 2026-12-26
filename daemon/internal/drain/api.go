@@ -400,26 +400,6 @@ type Announcer interface {
 // go. It returns only if the exit could not be started.
 type ExitFunc func(ctx context.Context) error
 
-// ErrNoLiveSession is the stand's answer when the workspace has no shim this
-// daemon can address. It is a STATE, not a fault: nothing is up to stand down,
-// so the sweep defers the workspace at debug rather than reporting a failure
-// against a session that does not exist.
-//
-// The sweep skips such a workspace before it ever sends the directive
-// (Stand.Serving above), so this arm is the RACE — a session that went away
-// between the selection and the call. It is typed rather than matched on its
-// text because the sweep's other directive failures, a wedged shim and a dead
-// transport among them, must keep reaching the ERROR arm.
-var ErrNoLiveSession = errors.New("the workspace has no live session")
-
-// ErrSessionLive is the stand's answer when an UNFORCED KillSession was
-// refused because work is live in the session. The shim is the sole authority
-// on stand-down, so the refusal is honored: the shim keeps serving, nothing is
-// stopped, and the sweep defers the park to a later pass. Hibernate refuses
-// over the same judgement, so this is the race of work going live between the
-// two calls.
-var ErrSessionLive = errors.New("the shim refused the unforced stand-down: work is live in the session")
-
 // New builds the controller. It applies the
 // ZETTEL_HIBERNATE_IDLE_CUTOFF_MS override to the supplied cutoff, so the
 // test knob wins wherever the controller is wired.

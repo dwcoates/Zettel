@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -28,9 +30,6 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -40,7 +39,7 @@ import (
 func TestAdoptsASurvivingShimRatherThanRespawningIt(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -66,15 +65,15 @@ func TestAdoptsASurvivingShimRatherThanRespawningIt(t *testing.T) {
 func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 	tests := []struct {
 		name string
-		lock sessionlock.State
+		lock shimapi.State
 		// unreachable makes the survivor's adoption overrun its bound, so a
 		// held lock is left unadopted.
 		unreachable bool
 		closes      bool
 	}{
-		{"an adopted workspace attached healthy", sessionlock.StateHeld, false, true},
-		{"a client-less workspace has not attached yet", sessionlock.StateFree, false, false},
-		{"a held survivor this boot could not adopt has not attached", sessionlock.StateHeld, true, false},
+		{"an adopted workspace attached healthy", shimapi.StateHeld, false, true},
+		{"a client-less workspace has not attached yet", shimapi.StateFree, false, false},
+		{"a held survivor this boot could not adopt has not attached", shimapi.StateHeld, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -118,7 +117,7 @@ func TestTheBootClosesAnAdoptedWorkspacesUndeterminedBounce(t *testing.T) {
 func TestAnAdoptedClientIsInstalled(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -136,7 +135,7 @@ func TestAnAdoptedClientIsInstalled(t *testing.T) {
 func TestAnAdoptedSurvivorIsStatedToHoldItsSession(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -154,7 +153,7 @@ func TestAnAdoptedSurvivorIsStatedToHoldItsSession(t *testing.T) {
 func TestAnAdoptedSessionsReconnectHoldsAreReleasedAfterTheRestore(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -170,7 +169,7 @@ func TestAnAdoptedSessionsReconnectHoldsAreReleasedAfterTheRestore(t *testing.T)
 func TestTheBootDrivesTheArrivalWaitsOnceTheAdoptedSessionsAreReleased(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.register(t, t.TempDir(), sessionlock.StateHeld)
+	h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -204,7 +203,7 @@ func TestAnArrivalDriveThatFailsRefusesTheBoot(t *testing.T) {
 func TestAFailedAdoptionFailsTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(_ *Deps, h *harness) { h.supervisor.err = errBoom })
-	h.register(t, t.TempDir(), sessionlock.StateHeld)
+	h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	_, err := h.seq.Run(context.Background())
@@ -220,9 +219,9 @@ func TestAFailedAdoptionFailsTheBoot(t *testing.T) {
 func TestAFailedInstallFailsTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(d *Deps, _ *harness) {
-		d.Adopted = func(context.Context, ids.WorkspaceID, shimclient.Client) error { return errBoom }
+		d.Adopted = func(context.Context, ids.WorkspaceID, ShimClient) error { return errBoom }
 	})
-	h.register(t, t.TempDir(), sessionlock.StateHeld)
+	h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	_, err := h.seq.Run(context.Background())
@@ -243,7 +242,7 @@ func TestAFailedInstallFailsTheBoot(t *testing.T) {
 func TestAClientLessWorkspaceHasItsOrphanedTurnsClosed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	turn := ids.NewTurnID()
 	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -271,7 +270,7 @@ func TestAClientLessWorkspaceHasItsOrphanedTurnsClosed(t *testing.T) {
 func TestAnAdoptedWorkspaceKeepsItsInFlightTurns(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 	turn := ids.NewTurnID()
 	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -295,7 +294,7 @@ func TestAnAdoptedWorkspaceKeepsItsInFlightTurns(t *testing.T) {
 func TestAnUndeterminedProbeIsNeverReadAsFree(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateUnknown)
+	ws := h.register(t, t.TempDir(), shimapi.StateUnknown)
 	h.probeErrs[ws.Dir] = errBoom
 
 	// Act.
@@ -318,7 +317,7 @@ func TestAnUndeterminedProbeIsNeverReadAsFree(t *testing.T) {
 func TestAClosedWorkspaceIsSkipped(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -354,7 +353,7 @@ func TestBootReleasesAClosedWorkspacesServing(t *testing.T) {
 			// Arrange.
 			ctx := context.Background()
 			h := newHarness(t)
-			ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+			ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 			if tt.closed {
 				if err := h.db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 					t.Fatalf("MarkFinished: %v", err)
@@ -402,11 +401,11 @@ func TestBootReleasesAClosedWorkspacesServing(t *testing.T) {
 func TestEveryManifestDispositionIsCarriedWhole(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	want := []rollout.Disposition{
-		{Workspace: "a", Intent: rollout.IntentPreserve, Lock: sessionlock.StateHeld, Kind: rollout.DispositionPreserved},
-		{Workspace: "b", Intent: rollout.IntentStandDown, Lock: sessionlock.StateFree, Kind: rollout.DispositionRolled},
-		{Workspace: "c", Intent: rollout.IntentPreserve, Lock: sessionlock.StateFree, Kind: rollout.DispositionDied},
-		{Workspace: "d", Intent: rollout.IntentStandDown, Lock: sessionlock.StateHeld, Kind: rollout.DispositionUnknown},
+	want := []deployapi.Disposition{
+		{Workspace: "a", Intent: deployapi.IntentPreserve, Lock: shimapi.StateHeld, Kind: deployapi.DispositionPreserved},
+		{Workspace: "b", Intent: deployapi.IntentStandDown, Lock: shimapi.StateFree, Kind: deployapi.DispositionRolled},
+		{Workspace: "c", Intent: deployapi.IntentPreserve, Lock: shimapi.StateFree, Kind: deployapi.DispositionDied},
+		{Workspace: "d", Intent: deployapi.IntentStandDown, Lock: shimapi.StateHeld, Kind: deployapi.DispositionUnknown},
 	}
 	h.rollout.dispositions = want
 
@@ -478,7 +477,7 @@ func TestACorruptHoldReadRefusesTheBoot(t *testing.T) {
 func TestTheRestoredHoldsAreCounted(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	turn := ids.NewTurnID()
 	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Turn:      turn,
@@ -508,7 +507,7 @@ func TestTheRestoredHoldsAreCounted(t *testing.T) {
 func TestAMergeHeldLeaseIsReportedAsRecovered(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	if _, err := h.db.AcquireLease(context.Background(), ws.ID, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -749,7 +748,7 @@ func TestTheOrphanCloseIsStampedWithTheInjectedInstant(t *testing.T) {
 	// Arrange.
 	stamp := instant.Add(3 * time.Hour)
 	h := newHarness(t, func(d *Deps, _ *harness) { d.Now = func() time.Time { return stamp } })
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	turn := ids.NewTurnID()
 	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -799,7 +798,7 @@ func TestRunRefusesWhenAStaleSocketCannotBeCleared(t *testing.T) {
 	// swept — but what sits there is an ordinary FILE, which is not ours to
 	// unlink and is never read as free.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	socket := h.deps.Layout.ShimSocket(string(ws.ID))
 	if err := os.MkdirAll(filepath.Dir(socket), 0o755); err != nil {
 		t.Fatalf("mkdir %q: %v", filepath.Dir(socket), err)
@@ -829,7 +828,7 @@ func TestRunRefusesWhenAClientLessWorkspacesTurnsCannotBeClosed(t *testing.T) {
 	h := newHarness(t, func(_ *Deps, h *harness) {
 		h.queue.orphans = failingCloseOrphans{orphanCloser: h.db, only: &ws.ID, err: errBoom}
 	})
-	ws = h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws = h.register(t, t.TempDir(), shimapi.StateFree)
 	h.registerMain(t, h.repoDir)
 
 	// Act.
@@ -853,7 +852,7 @@ func TestRunRefusesWhenAWorkspacesLeaseCannotBeRead(t *testing.T) {
 	h := newHarness(t, func(d *Deps, h *harness) {
 		d.DB = failingLease{State: h.db, err: errBoom, only: &only}
 	})
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	only = ws.ID
 
 	// Act.
@@ -877,7 +876,7 @@ func TestRunDoesNotRecoverMergesAfterAnUnreadableLease(t *testing.T) {
 	h := newHarness(t, func(d *Deps, h *harness) {
 		d.DB = failingLease{State: h.db, err: errBoom, only: &only}
 	})
-	only = h.register(t, t.TempDir(), sessionlock.StateFree).ID
+	only = h.register(t, t.TempDir(), shimapi.StateFree).ID
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err == nil {
@@ -900,7 +899,7 @@ func TestAnUnreachableSurvivorDoesNotWedgeTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = 20 * time.Millisecond })
 	h.supervisor.hang = true
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -922,15 +921,15 @@ func TestAnUnreachableSurvivorDoesNotWedgeTheBoot(t *testing.T) {
 func TestTheReconcileIsHandedEverySessionTheBootCouldNotAdopt(t *testing.T) {
 	tests := []struct {
 		name    string
-		lock    sessionlock.State
+		lock    shimapi.State
 		hang    bool
 		wantAdp int
-		wantUnd []rollout.UnadoptedSession
+		wantUnd []deployapi.UnadoptedSession
 	}{
-		{name: "an adopted survivor is adopted, never unadopted", lock: sessionlock.StateHeld, wantAdp: 1},
-		{name: "a held survivor past the adoption bound is unadopted", lock: sessionlock.StateHeld, hang: true, wantUnd: []rollout.UnadoptedSession{{Lock: sessionlock.StateHeld}}},
-		{name: "an unreadable lock is unadopted", lock: sessionlock.StateUnknown, wantUnd: []rollout.UnadoptedSession{{Lock: sessionlock.StateUnknown}}},
-		{name: "a free lock is no session at all", lock: sessionlock.StateFree},
+		{name: "an adopted survivor is adopted, never unadopted", lock: shimapi.StateHeld, wantAdp: 1},
+		{name: "a held survivor past the adoption bound is unadopted", lock: shimapi.StateHeld, hang: true, wantUnd: []deployapi.UnadoptedSession{{Lock: shimapi.StateHeld}}},
+		{name: "an unreadable lock is unadopted", lock: shimapi.StateUnknown, wantUnd: []deployapi.UnadoptedSession{{Lock: shimapi.StateUnknown}}},
+		{name: "a free lock is no session at all", lock: shimapi.StateFree},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -938,7 +937,7 @@ func TestTheReconcileIsHandedEverySessionTheBootCouldNotAdopt(t *testing.T) {
 			h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = 20 * time.Millisecond })
 			h.supervisor.hang = tt.hang
 			ws := h.register(t, t.TempDir(), tt.lock)
-			if tt.lock == sessionlock.StateUnknown {
+			if tt.lock == shimapi.StateUnknown {
 				h.probeErrs[ws.Dir] = errBoom
 			}
 			for i := range tt.wantUnd {
@@ -969,7 +968,7 @@ func TestAnUnreachableSurvivorKeepsItsInFlightTurns(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = 20 * time.Millisecond })
 	h.supervisor.hang = true
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 	turn := ids.NewTurnID()
 	if err := h.db.PutTurn(context.Background(), promptstate.Turn{ID: turn, Workspace: ws.ID, Text: "hi", Origin: "PROMPT_ORIGIN_USER", StartedAt: instant}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
@@ -994,7 +993,7 @@ func TestAnOverrunAdoptionIsReportedAtError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = 20 * time.Millisecond })
 	h.supervisor.hang = true
-	h.register(t, t.TempDir(), sessionlock.StateHeld)
+	h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -1019,7 +1018,7 @@ func TestAnOverrunAdoptionIsReportedAtError(t *testing.T) {
 func TestABoundedAdoptionIsNotCancelledByTheBoundWhenItAnswers(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = time.Second })
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -1041,7 +1040,7 @@ func TestABoundedAdoptionIsNotCancelledByTheBoundWhenItAnswers(t *testing.T) {
 func TestAdoptionDialsTheShimsRolledGeneration(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld)
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld)
 	base := h.deps.Layout.ShimSocket(string(ws.ID))
 	if err := os.MkdirAll(filepath.Dir(base), 0o755); err != nil {
 		t.Fatalf("create the socket directory: %v", err)
@@ -1075,7 +1074,7 @@ func TestSilentSurvivorsPayTheAdoptionBoundOnce(t *testing.T) {
 	h := newHarness(t, func(deps *Deps, _ *harness) { deps.AdoptBound = bound })
 	h.supervisor.hang = true
 	for i := 0; i < survivors; i++ {
-		h.register(t, t.TempDir(), sessionlock.StateHeld)
+		h.register(t, t.TempDir(), shimapi.StateHeld)
 	}
 
 	// Act.
@@ -1106,7 +1105,7 @@ func TestSurvivorsAreReportedInWorkspaceOrder(t *testing.T) {
 	h := newHarness(t)
 	var want []ids.WorkspaceID
 	for i := 0; i < 5; i++ {
-		want = append(want, h.register(t, t.TempDir(), sessionlock.StateHeld).ID)
+		want = append(want, h.register(t, t.TempDir(), shimapi.StateHeld).ID)
 	}
 
 	// Act.
@@ -1134,7 +1133,7 @@ func TestAWorkspaceWhoseDirectoryIsGoneIsClosed(t *testing.T) {
 	// Arrange: a registered workspace whose directory is then removed.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1171,7 +1170,7 @@ func TestAnOpenWorkspaceWhoseBranchSurvivesIsRecreatedNotClosed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1201,7 +1200,7 @@ func TestTheMissingDirectoryStepSettlesUnderItsOwnOperation(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	dir := t.TempDir()
-	h.register(t, dir, sessionlock.StateFree)
+	h.register(t, dir, shimapi.StateFree)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1225,7 +1224,7 @@ func TestAFailedSettlementFailsTheBoot(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	dir := t.TempDir()
-	h.register(t, dir, sessionlock.StateFree)
+	h.register(t, dir, shimapi.StateFree)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1245,7 +1244,7 @@ func TestAWorkspaceWhoseRestoreFailsIsClosedAndTheBootCompletes(t *testing.T) {
 	// ERROR, and the boot must still finish.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1275,7 +1274,7 @@ func TestAnAlreadyClosedMissingDirectoryIsNeverRecreated(t *testing.T) {
 	// is not the boot's to bring back; only an explicit open restores one.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -1302,7 +1301,7 @@ func TestAGoneDirectorysWorkspaceLeftOpenIsReportedAsLeft(t *testing.T) {
 	h := newHarness(t)
 	h.settleLeavesOpen = true
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	mustRemove(t, dir)
 
 	// Act
@@ -1335,7 +1334,7 @@ func TestASettledRowThatCannotBeReadFailsTheBoot(t *testing.T) {
 	// Arrange
 	h := newHarness(t, func(d *Deps, h *harness) { d.DB = settledRowUnreadable{State: d.DB, h: h} })
 	dir := t.TempDir()
-	h.register(t, dir, sessionlock.StateFree)
+	h.register(t, dir, shimapi.StateFree)
 	mustRemove(t, dir)
 
 	// Act
@@ -1350,7 +1349,7 @@ func TestASettledRowThatCannotBeReadFailsTheBoot(t *testing.T) {
 func TestAPresentDirectoryIsNeverRestored(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 	h.restore = restoringDir
 
 	// Act.
@@ -1369,7 +1368,7 @@ func TestAPresentDirectoryIsNeverRestored(t *testing.T) {
 func TestAWorkspaceWhoseDirectoryExistsIsLeftOpen(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -1397,7 +1396,7 @@ func TestAnAlreadyClosedMissingDirectoryIsNotReClosed(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -1425,7 +1424,7 @@ func TestAClosedMissingDirectoryIsNeverAdopted(t *testing.T) {
 	// adopt path.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateHeld)
+	ws := h.register(t, dir, shimapi.StateHeld)
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatalf("remove the workspace directory: %v", err)
 	}
@@ -1469,7 +1468,7 @@ func TestABootAbandonedMidAdoptionRecordsAtInfo(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			h.supervisor.err = tt.adoptErr
-			h.register(t, t.TempDir(), sessionlock.StateHeld)
+			h.register(t, t.TempDir(), shimapi.StateHeld)
 
 			// Act.
 			if _, err := h.seq.Run(context.Background()); err == nil {
@@ -1493,7 +1492,7 @@ func TestABootAbandonedMidAdoptionRecordsAtInfo(t *testing.T) {
 func TestABootStartsANonAdoptedOpenWorkspace(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	_, brought := h.runAndBringUp(t)
@@ -1512,7 +1511,7 @@ func TestABootStartsANonAdoptedOpenWorkspace(t *testing.T) {
 func TestABootTimesEachWorkspaceItStarts(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -1545,9 +1544,9 @@ func TestABootLeavesAWorkspaceWhoseShimWasNotUpAsItIs(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			if tc.arrange == nil {
-				h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
+				h.registerNeverStarted(t, t.TempDir(), shimapi.StateFree)
 			} else {
-				tc.arrange(t, h, h.register(t, t.TempDir(), sessionlock.StateFree))
+				tc.arrange(t, h, h.register(t, t.TempDir(), shimapi.StateFree))
 			}
 
 			// Act.
@@ -1564,7 +1563,7 @@ func TestABootLeavesAWorkspaceWhoseShimWasNotUpAsItIs(t *testing.T) {
 func TestABootLeavesACycleParkedWorkspaceParked(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.cycleParked(t, ws)
 
 	// Act
@@ -1579,9 +1578,9 @@ func TestABootLeavesACycleParkedWorkspaceParked(t *testing.T) {
 func TestABootStillStartsTheOthersBesideACycleParkedOne(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	parked := h.register(t, t.TempDir(), sessionlock.StateFree)
+	parked := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.cycleParked(t, parked)
-	other := h.register(t, t.TempDir(), sessionlock.StateFree)
+	other := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act
 	_, _ = h.runAndBringUp(t)
@@ -1595,8 +1594,8 @@ func TestABootStillStartsTheOthersBesideACycleParkedOne(t *testing.T) {
 func TestOneFailedBringUpDoesNotStopTheNext(t *testing.T) {
 	// Arrange: two client-less workspaces, the FIRST of which will not start.
 	h := newHarness(t)
-	first := h.register(t, t.TempDir(), sessionlock.StateFree)
-	second := h.register(t, t.TempDir(), sessionlock.StateFree)
+	first := h.register(t, t.TempDir(), shimapi.StateFree)
+	second := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.startErrs[first.ID] = errBoom
 
 	// Act.
@@ -1625,7 +1624,7 @@ func TestABringUpEnsuresTheServicesBeforeItsFirstStart(t *testing.T) {
 			return nil
 		}
 	})
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -1659,7 +1658,7 @@ func TestABringUpStartsItsSessionsWhileTheSidecarRestarts(t *testing.T) {
 			return nil
 		}
 	})
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -1735,7 +1734,7 @@ func TestAFailedServiceEnsureStillBringsTheSessionsUp(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.ensureErr = errBoom
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	_, brought := h.runAndBringUp(t)
@@ -1752,7 +1751,7 @@ func TestAFailedServiceEnsureIsRecordedAsAnError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.ensureErr = errBoom
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -1853,7 +1852,7 @@ func TestABootStartsItsWorkspacesConcurrently(t *testing.T) {
 		}
 	})
 	for range n {
-		h.register(t, t.TempDir(), sessionlock.StateFree)
+		h.register(t, t.TempDir(), shimapi.StateFree)
 	}
 
 	// Act.
@@ -1889,7 +1888,7 @@ func TestABringUpReportsWorkspacesInPendingOrder(t *testing.T) {
 		}
 	})
 	for range 3 {
-		h.register(t, t.TempDir(), sessionlock.StateFree)
+		h.register(t, t.TempDir(), shimapi.StateFree)
 	}
 	report, err := h.seq.Run(context.Background())
 	if err != nil {
@@ -1915,7 +1914,7 @@ func TestABringUpReportsWorkspacesInPendingOrder(t *testing.T) {
 func TestABootStartsNoSessionForAClosedRow(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
@@ -1938,7 +1937,7 @@ func TestABootStartsNoSessionForAClosedRow(t *testing.T) {
 func TestTheReconciliationRaisesTheBringUpBeforeTheDaemonServes(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	if _, err := h.seq.Run(context.Background()); err != nil {
@@ -1958,7 +1957,7 @@ func TestTheReconciliationRaisesTheBringUpBeforeTheDaemonServes(t *testing.T) {
 func TestABringUpNeverBegunStillLowersTheBringUp(t *testing.T) {
 	// Arrange: the daemon is leaving, so no start is begun.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	report, err := h.seq.Run(context.Background())
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -1983,7 +1982,7 @@ func TestABringUpNeverBegunStillLowersTheBringUp(t *testing.T) {
 func TestAnUndeterminedWorkspaceIsMarkedUnserved(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateUnknown)
+	ws := h.register(t, t.TempDir(), shimapi.StateUnknown)
 	h.probeErrs[ws.Dir] = errBoom
 
 	// Act.
@@ -2000,7 +1999,7 @@ func TestAnUndeterminedWorkspaceIsMarkedUnserved(t *testing.T) {
 func TestAStartedWorkspaceIsNotMarkedUnserved(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -2017,7 +2016,7 @@ func TestAStartedWorkspaceIsNotMarkedUnserved(t *testing.T) {
 func TestAnUndeterminedWorkspaceIsNeverStarted(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateUnknown)
+	ws := h.register(t, t.TempDir(), shimapi.StateUnknown)
 	h.probeErrs[ws.Dir] = errBoom
 
 	// Act.
@@ -2035,7 +2034,7 @@ func TestAnUndeterminedWorkspaceIsNeverStarted(t *testing.T) {
 func TestTheBringUpSummaryIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -2054,7 +2053,7 @@ func TestTheBringUpSummaryIsRecordedAtInfo(t *testing.T) {
 func TestTheReconciliationStartsNoSessionOfItsOwn(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 
 	// Act.
 	report, err := h.seq.Run(context.Background())
@@ -2088,7 +2087,7 @@ func TestTheReconciliationDoesNotWaitOnASlowSessionStart(t *testing.T) {
 	})
 	defer close(release)
 	for i := 0; i < 3; i++ {
-		h.register(t, t.TempDir(), sessionlock.StateFree)
+		h.register(t, t.TempDir(), shimapi.StateFree)
 	}
 
 	// Act: the reconciliation, with nothing released.
@@ -2115,8 +2114,8 @@ func TestTheReconciliationDoesNotWaitOnASlowSessionStart(t *testing.T) {
 func TestABringUpStartsNothingFurtherOnceTheDaemonIsLeaving(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.register(t, t.TempDir(), sessionlock.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
+	h.register(t, t.TempDir(), shimapi.StateFree)
 	report, err := h.seq.Run(context.Background())
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -2177,7 +2176,7 @@ func TestTheExitReachesAStartAlreadyBegun(t *testing.T) {
 					return tt.end(ctx)
 				}
 			})
-			h.register(t, t.TempDir(), sessionlock.StateFree)
+			h.register(t, t.TempDir(), shimapi.StateFree)
 			report, err := h.seq.Run(context.Background())
 			if err != nil {
 				t.Fatalf("Run: %v", err)
@@ -2216,8 +2215,8 @@ func TestTheExitReachesAStartAlreadyBegun(t *testing.T) {
 func TestAStandDownDuringTheBringUpIsNotAFailedBringUp(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimclient.ErrStandDownOrdered)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
+	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimapi.ErrStandDownOrdered)
 
 	// Act.
 	_, brought := h.runAndBringUp(t)
@@ -2237,8 +2236,8 @@ func TestAStandDownDuringTheBringUpIsNotAFailedBringUp(t *testing.T) {
 func TestAStandDownDuringTheBringUpIsNotRecordedAsAnError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimclient.ErrStandDownOrdered)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
+	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimapi.ErrStandDownOrdered)
 
 	// Act.
 	h.runAndBringUp(t)
@@ -2360,7 +2359,7 @@ func TestABootWaitsForAShimItsPredecessorSpawned(t *testing.T) {
 				}
 				deps.AdoptBound = 200 * time.Millisecond
 			})
-			ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+			ws := h.register(t, t.TempDir(), shimapi.StateFree)
 			socket := h.deps.Layout.ShimSocket(string(ws.ID))
 			if tt.bindAfter >= 0 {
 				bindAfter(h, socket, tt.bindAfter)(&h.deps, h)
@@ -2410,7 +2409,7 @@ func TestAnAnnouncedStartingShimIsAdoptedAsTheInertSurvivorItIs(t *testing.T) {
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	socket := h.deps.Layout.ShimSocket(string(ws.ID))
 	bindAfter(h, socket, 1)(&h.deps, h)
 	seq, err := New(h.deps)
@@ -2455,7 +2454,7 @@ func TestAnInertSurvivorsHoldsAreSettledAfterItsCarriedGateStands(t *testing.T) 
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	socket := h.deps.Layout.ShimSocket(string(ws.ID))
 	bindAfter(h, socket, 1)(&h.deps, h)
 	seq, err := New(h.deps)
@@ -2500,7 +2499,7 @@ func TestAStartingShimThatNeverAnnouncesItselfIsRecordedAtError(t *testing.T) {
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	spawn := recordedSpawn(4242)
 	if err := h.db.SetSpawnedShim(context.Background(), ws.ID, &spawn); err != nil {
 		t.Fatalf("SetSpawnedShim: %v", err)
@@ -2529,7 +2528,7 @@ func TestAWaitedStartingShimIsAnnouncedAtInfo(t *testing.T) {
 		deps.ShimAlive = func(ids.ProcessIdentity) (bool, error) { return true, nil }
 		deps.AdoptBound = 200 * time.Millisecond
 	})
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	bindAfter(h, h.deps.Layout.ShimSocket(string(ws.ID)), 1)(&h.deps, h)
 	seq, err := New(h.deps)
 	if err != nil {
@@ -2784,7 +2783,7 @@ func TestNewRefusesASequenceWithNoRepositoryVacater(t *testing.T) {
 func TestTheBootReleasesALeaseItsOwnerLeftBehind(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	orphan := h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
@@ -2815,7 +2814,7 @@ func TestTheBootReleasesALeaseItsOwnerLeftBehind(t *testing.T) {
 func TestTheBootKeepsALeaseItsOwnLiveOperationHolds(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	own, err := h.db.AcquireLease(context.Background(), ws.ID, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
@@ -2842,7 +2841,7 @@ func TestTheBootKeepsALeaseItsOwnLiveOperationHolds(t *testing.T) {
 func TestAJoiningBootReleasesNoLease(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { joins(d) })
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	incumbents := h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
@@ -2864,7 +2863,7 @@ func TestAJoiningBootReleasesNoLease(t *testing.T) {
 func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{State: d.DB, err: errBoom} })
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
@@ -2879,7 +2878,7 @@ func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 func TestABootReportsNoLeaseTheStoreDidNotRelease(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{State: d.DB} })
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
 	// Act
@@ -2902,7 +2901,7 @@ func TestABootAloneReleasesTheServingRowsOfGoneDaemons(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	h := newHarness(t)
-	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.registerNeverStarted(t, t.TempDir(), shimapi.StateFree)
 	gone := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, gone); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
@@ -2945,7 +2944,7 @@ func TestAJoiningBootReleasesNoServingRow(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
-	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.registerNeverStarted(t, t.TempDir(), shimapi.StateFree)
 	incumbent := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, incumbent); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
@@ -2971,7 +2970,7 @@ func TestTheBootFailsWhenTheGoneDaemonsServingRowsCannotBeReleased(t *testing.T)
 	// Arrange
 	ctx := context.Background()
 	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingOthersServing{State: d.DB, err: errBoom} })
-	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.registerNeverStarted(t, t.TempDir(), shimapi.StateFree)
 	gone := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, gone); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
@@ -3014,7 +3013,7 @@ func TestTheBootFailsWhenTheLeasesCannotBeRead(t *testing.T) {
 func TestTheBootTakesUpTheCarriesBeforeReleasingTheOutgoingDaemonsHolds(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 	releasedAtTakeUp, releasedAtFinish := -1, -1
 	h.rollout.onTakeUp = func() { releasedAtTakeUp = len(h.queue.leaseChanges()) }
@@ -3037,7 +3036,7 @@ func TestTheBootTakesUpTheCarriesBeforeReleasingTheOutgoingDaemonsHolds(t *testi
 func TestTheBootHandsTheTakeUpEveryAdoptedShim(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateHeld).ID
+	ws := h.register(t, t.TempDir(), shimapi.StateHeld).ID
 
 	// Act
 	report, err := h.seq.Run(context.Background())
@@ -3095,7 +3094,7 @@ func TestAShimThatWasUpComesBackBackloggedOrNot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+			ws := h.register(t, t.TempDir(), shimapi.StateFree)
 			tc.arrange(t, h, ws)
 
 			// Act.
@@ -3115,7 +3114,7 @@ func TestAShimThatWasUpComesBackBackloggedOrNot(t *testing.T) {
 func TestAWithheldWorkspaceIsNeverMarkedBringingUp(t *testing.T) {
 	// Arrange: parked between keep-alives, so not up at the last stop.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.cycleParked(t, ws)
 
 	// Act.
@@ -3134,7 +3133,7 @@ func TestAWithheldWorkspaceIsNeverMarkedBringingUp(t *testing.T) {
 func TestTheWithheldWorkspacesAreStatedAtInfo(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	h.cycleParked(t, ws)
 
 	// Act.
@@ -3247,7 +3246,7 @@ func TestTheBootFinishesTheOwedNukesBeforeItReadsTheRegistry(t *testing.T) {
 	// Arrange: a workspace whose tree a stopped nuke set aside.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	mustRemove(t, dir)
 	h.finishNukes = func(ctx context.Context) {
 		if _, err := h.db.Forget(ctx, ws.ID); err != nil {
@@ -3332,7 +3331,7 @@ func recordedSpawn(pid int) ids.ProcessIdentity {
 func TestAWorkspaceAtItsRecordedColdGateIsNeverMarkedBringingUp(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
+	ws := h.register(t, t.TempDir(), shimapi.StateFree)
 	if err := h.db.SetColdGate(context.Background(), ws.ID, sessionstate.ColdGateRecord{
 		VendorSessionID: "vendor-" + string(ws.ID), Cold: &conversationv1.SessionCold{},
 	}); err != nil {
@@ -3363,7 +3362,7 @@ func TestTheBootFinishesTheMovingMovesBeforeItReadsTheRegistry(t *testing.T) {
 	// Arrange: a workspace whose recorded directory a stopped move vacated.
 	h := newHarness(t)
 	dir := t.TempDir()
-	ws := h.register(t, dir, sessionlock.StateFree)
+	ws := h.register(t, dir, shimapi.StateFree)
 	mustRemove(t, dir)
 	moved := t.TempDir()
 	h.finishMoves = func(ctx context.Context) {

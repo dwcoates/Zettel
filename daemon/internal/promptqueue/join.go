@@ -8,6 +8,7 @@ import (
 
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -15,8 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // A PROMPT THAT ADDS TO THE RUNNING WORK JOINS THE RUNNING TURN (owner ruling,
@@ -279,7 +278,7 @@ func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, r
 		watcher.OnTurnOpenFailed(sub.WS, sub.Turn)
 		return joinSendTurnUnrecorded, err
 	}
-	q.mirrorAccepted(sub)
+	q.deps.Feed.DrawAcceptedPrompt(sub.WS, sub.Turn, sub.Origin, sub.Said)
 	// THE JOIN IS RECORDED BEFORE THE PROMPT IS SENT. The shim's answer and
 	// the vendor's fold travel on different streams: the session watcher can
 	// read the prompt folded into the running turn (or the running turn
@@ -327,7 +326,7 @@ func (q *queue) sendJoinLocked(ctx context.Context, d *delivery, sub underway, r
 		}
 		return joinSendRefused, err
 	}
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{Stage: footer.StageAfterToolCall})
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{Stage: viewapi.StageAfterToolCall})
 	handOver(sub.WS, success, watcher)
 	q.recordWork(ctx, sub.WS, log)
 	log.Info(opJoin, "sent the prompt to join the running turn after its current tool call; nothing was interrupted", dlog.Context{"cause": cause})
@@ -692,7 +691,7 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 		log.Error(opJoin, "could not record the move of the withdrawn prompt; it is lost from the queue", dlog.WithCause(fields, err))
 		return
 	}
-	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: promptstate.DeliveryDeferred}}
+	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: promptstate.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: promptstate.DeliveryDeferred}}
 	if _, err := q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, askOpenReason, log); err != nil {
 		log.Error(opJoin, "could not put the withdrawn prompt back under its wait; it is lost from the queue", dlog.WithCause(fields, err))
 		return
@@ -704,7 +703,7 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 // prompt that now runs as its own turn: the turn it was sent to join ended
 // without folding it in.
 func (q *queue) onJoinedTurnStood(ws ids.WorkspaceID, joined joiningPrompt, log dlog.Logger) {
-	started := &footer.TurnStarted{ID: joined.turn, At: q.deps.Now(), Act: footer.ActPrompt}
+	started := &viewapi.TurnStarted{ID: joined.turn, At: q.deps.Now(), Act: viewapi.ActPrompt}
 	q.deps.Footer.SetTurn(ws, started)
 	q.deps.Sidebar.SetTurn(ws, started)
 	q.ackTurn(ws)

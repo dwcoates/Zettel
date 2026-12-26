@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
 )
 
@@ -278,19 +278,19 @@ func (k *Keeper) keepLiveAnswered(ws ids.WorkspaceID, ack *zettelv1.KeepLiveWork
 
 // stoodDownThen is the stand-down's report for WS's run, queued back onto
 // the loop; nil for a workspace with no run waiting on its stand-down.
-func (k *Keeper) stoodDownThen(ws ids.WorkspaceID) func(drain.CycleOutcome) {
+func (k *Keeper) stoodDownThen(ws ids.WorkspaceID) func(deployapi.CycleOutcome) {
 	run := k.keepLives[ws]
 	if run == nil || run.step != stepStandDown {
 		return nil
 	}
-	return func(outcome drain.CycleOutcome) {
+	return func(outcome deployapi.CycleOutcome) {
 		k.enqueue(edge{ws: ws, kind: edgeKeepLiveStoodDown, run: run, stoodDown: outcome, why: "the keep-live's stand-down settled"})
 	}
 }
 
 // keepLiveStoodDown ends RUN with how its stand-down settled. A run already
 // ended (its bound fired) takes nothing.
-func (k *Keeper) keepLiveStoodDown(run *keepLiveRun, outcome drain.CycleOutcome) {
+func (k *Keeper) keepLiveStoodDown(run *keepLiveRun, outcome deployapi.CycleOutcome) {
 	if k.keepLives[run.ws] != run || run.step != stepStandDown {
 		return
 	}

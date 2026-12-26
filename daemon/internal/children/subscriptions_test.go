@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 )
 
 const followedWS = ids.WorkspaceID("ws-followed")
@@ -35,12 +35,12 @@ func TestSubscriptionsPanel(t *testing.T) {
 	tests := []struct {
 		name        string
 		followed    workspacestate.Workspace
-		mark        *sidebar.Mark
+		mark        *sidebarapi.Mark
 		wantArm     string
 		wantSettled bool
 		wantListed  bool
 	}{
-		{"an open followed workspace reads its arm", followed(nil), &sidebar.Mark{Arm: "working", Tone: "red"}, "working", false, true},
+		{"an open followed workspace reads its arm", followed(nil), &sidebarapi.Mark{Arm: "working", Tone: "red"}, "working", false, true},
 		{"an open workspace with no arm yet waits", followed(nil), nil, "", false, false},
 		{"a merged followed workspace is settled with no mark", followed(func(w *workspacestate.Workspace) { w.Finished, w.MergedAt = true, &merged }), nil, "", true, true},
 		{"a closed followed workspace is settled with no mark", followed(func(w *workspacestate.Workspace) { w.Finished = true }), nil, "", true, true},
@@ -122,7 +122,7 @@ func TestAFollowedWorkspacesMarkRedrawsItsSubscribers(t *testing.T) {
 	wantNames(t, f, nil)
 
 	// Act
-	f.t.SetMark(followedWS, sidebar.Mark{Arm: "working", Tone: "red"})
+	f.t.SetMark(followedWS, sidebarapi.Mark{Arm: "working", Tone: "red"})
 
 	// Assert
 	wantNames(t, f, []string{"followed"})
@@ -132,8 +132,8 @@ func TestAFollowedWorkspacesSharedColumnsReachItsSubscriptionRow(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.t.SetRegistry(registry(followed(nil)))
-	f.t.SetMark(followedWS, sidebar.Mark{Arm: "working", Tone: "red"})
-	columns := topbar.SharedColumns{Title: "Fix the followed.", Tokens: "—", Model: "Opus 5"}
+	f.t.SetMark(followedWS, sidebarapi.Mark{Arm: "working", Tone: "red"})
+	columns := viewapi.SharedColumns{Title: "Fix the followed.", Tokens: "—", Model: "Opus 5"}
 	f.t.SetSharedColumns(followedWS, columns)
 
 	// Act

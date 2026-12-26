@@ -7,17 +7,19 @@ import (
 	"slices"
 	"testing"
 	"time"
+
 	conversationv1 "zettel/proto/conversation/v1"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // standingRequest is a fixture whose w1 holds a standing delivered finish
@@ -46,7 +48,7 @@ var blockers = []struct {
 		runningTurn(f, 1)
 		f.running.Turn = nil
 	}},
-	{name: "a merge in the queue", arrange: func(f *fixture) { f.merge.facts["w1"] = footer.MergeFacts{State: "queued"} }},
+	{name: "a merge in the queue", arrange: func(f *fixture) { f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"} }},
 	{name: "a shim relaunch's lease", arrange: func(f *fixture) {
 		f.db.lease = &sessionstate.Lease{ID: "restart-1", Holder: sessionstate.HolderRestart, Policy: sessionstate.PolicyHold}
 	}},
@@ -114,7 +116,7 @@ func TestFinishStandingLeavesTheMergesTurnRunning(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	runningTurn(f, 0)
-	f.merge.facts["w1"] = footer.MergeFacts{State: "enqueuing"}
+	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "enqueuing"}
 
 	// Act
 	waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -193,7 +195,7 @@ func TestSpareTurnRecordsNothingWithNoTurnRunning(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act
-	f.verbs.(*verbs).spareTurn(f.log.logger, "w1", FinishWaits{Blocked: &footer.FinishBlocked{Detail: "live detached work"}})
+	f.verbs.(*verbs).spareTurn(f.log.logger, "w1", FinishWaits{Blocked: &viewapi.FinishBlocked{Detail: "live detached work"}})
 
 	// Assert
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Operation: opFinish}); ok {
@@ -289,7 +291,7 @@ func TestEachBlockerClearingFinishesTheStandingRequest(t *testing.T) {
 // clearBlockers clears every blocker the table arranges.
 func clearBlockers(f *fixture) {
 	f.running.Turn = nil
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{}
+	f.running.LiveWork = sessionapi.LiveWorkSet{}
 	delete(f.merge.facts, "w1")
 	f.db.lease = nil
 	f.db.noOpenChildrenErr = nil
@@ -364,7 +366,7 @@ func TestReconsideringEveryRequestJudgesEachOne(t *testing.T) {
 	if err := f.db.RequestFinish(context.Background(), "w2", workspacestate.FinishRequest{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
-	f.merge.facts["w2"] = footer.MergeFacts{State: "queued"}
+	f.merge.facts["w2"] = mergeapi.MergeFacts{State: "queued"}
 
 	// Act
 	err := f.verbs.ReconsiderFinishRequests(context.Background())
@@ -407,7 +409,7 @@ func TestWithdrawingTheFinishRequest(t *testing.T) {
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
 			if tt.standing {
-				f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
+				f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
 				if _, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByAgent, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold); err != nil {
 					t.Fatalf("CloseStanding: %v", err)
 				}
@@ -470,13 +472,13 @@ func TestTheStandingFinishComposesEveryBlocker(t *testing.T) {
 		wantDetail string
 	}{
 		{name: "nothing blocks", waits: FinishWaits{}},
-		{name: "a quietness blocker", waits: FinishWaits{Blocked: &footer.FinishBlocked{Reason: "live_work", Detail: "1 detached agent is still live"}},
+		{name: "a quietness blocker", waits: FinishWaits{Blocked: &viewapi.FinishBlocked{Reason: "live_work", Detail: "1 detached agent is still live"}},
 			wantReason: "live_work", wantDetail: "waiting to finish: 1 detached agent is still live"},
 		{name: "open children", waits: FinishWaits{Family: &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{Name: "a"}, {Name: "b"}}}},
 			wantReason: "open_children", wantDetail: "waiting to finish: its open children have not finished: a, b"},
 		{name: "a workspace landing into it", waits: FinishWaits{Family: landing},
 			wantReason: "open_children", wantDetail: "waiting to finish: the workspaces landing into it have not finished: lander"},
-		{name: "both", waits: FinishWaits{Blocked: &footer.FinishBlocked{Reason: "live_work", Detail: "work is live"}, Family: &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{Name: "a"}}}},
+		{name: "both", waits: FinishWaits{Blocked: &viewapi.FinishBlocked{Reason: "live_work", Detail: "work is live"}, Family: &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{Name: "a"}}}},
 			wantReason: "live_work", wantDetail: "waiting to finish: work is live; its open children have not finished: a"},
 	}
 	for _, tt := range tests {
@@ -501,7 +503,7 @@ func TestTheStandingFinishComposesEveryBlocker(t *testing.T) {
 func TestTheFinishWaitsOnTheWireCarryEveryBlocker(t *testing.T) {
 	// Arrange
 	waits := FinishWaits{
-		Blocked: &footer.FinishBlocked{TurnInFlight: true, LiveWork: 2, MergeQueued: true, Detail: "busy"},
+		Blocked: &viewapi.FinishBlocked{TurnInFlight: true, LiveWork: 2, MergeQueued: true, Detail: "busy"},
 		Family:  errOpenChildren,
 	}
 
@@ -551,8 +553,8 @@ func TestTheBlockedRefusalAndTheStandingFinishCarryTheSameEvidence(t *testing.T)
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
-	blocked := &footer.FinishBlocked{LiveWork: 1, Detail: "1 detached agents and 0 detached shells are still live", Reason: "live_work"}
+	f.running.LiveWork = sessionapi.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
+	blocked := &viewapi.FinishBlocked{LiveWork: 1, Detail: "1 detached agents and 0 detached shells are still live", Reason: "live_work"}
 
 	// Act
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -622,7 +624,7 @@ func TestFinishStandingRegistersTheOutcomeItAsked(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
+			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
 
 			// Act.
 			waits, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, outcome, workspacestate.ChildrenHold)
@@ -640,7 +642,7 @@ func TestFinishStandingRecordsTheDeparentPolicyWithTheRequest(t *testing.T) {
 	// Arrange: a queued merge makes the finish stand.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
+	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
 
 	// Act
 	_, err := f.verbs.FinishStanding(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenDeparent)

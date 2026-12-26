@@ -26,7 +26,6 @@ import (
 	"zettel/daemon/internal/namingdigest"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/logging/clock"
@@ -1471,7 +1470,7 @@ func (v *verbs) composeInitialPrompt(ctx context.Context, log dlog.Logger, recor
 // (composeInitialPrompt), down the ONE delivery path, with origin
 // WORKSPACE_CREATED.
 func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec createRun, text string) error {
-	said := feed.SaidTextWithImages(text, spec.InitialImages)
+	said := promptstate.SaidTextWithImages(text, spec.InitialImages)
 	if spec.Request != nil {
 		return v.submitRequestedPrompt(ctx, log, record, *spec.Request, said)
 	}

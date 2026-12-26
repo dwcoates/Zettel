@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/textline"
 	"zettel/daemon/internal/tokenusage"
 	"zettel/daemon/internal/vocab"
@@ -960,7 +960,7 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 }
 
 // OnLink drives the connectivity glyph and its tone.
-func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
+func (r *resolver) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	r.mutate(ws, "daemon.topbar.on_link", "the topbar took a link state",
 		dlog.Context{"shim_link": connectivityKey(true, link, true, sessionstate.ParkNone, false)}, func(s *wsState) {
 			s.link = link

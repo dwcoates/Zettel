@@ -10,15 +10,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/topbar"
 )
 
 // permissionAnswer composes one permission answer around a built decision.
@@ -553,7 +552,7 @@ func TestAnswerColdGateRetiresTheStripsGateToo(t *testing.T) {
 	}
 
 	// Assert.
-	want := []topbar.ColdGate{{Standing: false}}
+	want := []viewapi.TopbarColdGate{{Standing: false}}
 	if len(f.topbarColdGates) != len(want) || f.topbarColdGates[0] != want[0] {
 		t.Fatalf("topbar cold gates = %v, want %v", f.topbarColdGates, want)
 	}
@@ -1058,7 +1057,7 @@ func TestAnswerColdGateHandsTheCompletionPhaseAlone(t *testing.T) {
 
 	// Assert. The footer words the phase itself, so the verb hands it the
 	// phase alone and no line of its own beside it.
-	var last *footer.ColdGateAnswer
+	var last *viewapi.ColdGateAnswer
 	for _, answer := range f.footer.coldAnswers {
 		if answer != nil {
 			last = answer
@@ -1202,8 +1201,8 @@ func TestAnswerColdGateNamesTheRemediationInTheAct(t *testing.T) {
 	}
 
 	// Assert.
-	if got := f.footer.coldAnswers[0].Choice; got != footer.ChoiceCompact {
-		t.Fatalf("act choice = %q, want %q", got, footer.ChoiceCompact)
+	if got := f.footer.coldAnswers[0].Choice; got != viewapi.ChoiceCompact {
+		t.Fatalf("act choice = %q, want %q", got, viewapi.ChoiceCompact)
 	}
 }
 
@@ -1288,11 +1287,11 @@ func TestAnswerColdGateSettlesTheHeldPromptsFateByItsChoice(t *testing.T) {
 	tests := []struct {
 		name   string
 		answer *zettelv1.AnswerColdGateRequest
-		want   promptqueue.GateFate
+		want   promptapi.GateFate
 	}{
-		{name: "pay sends them", answer: payAnswer(), want: promptqueue.GateSend},
-		{name: "clear discards them", answer: clearAnswer(), want: promptqueue.GateDiscard},
-		{name: "compact sends them", answer: compactAnswer(), want: promptqueue.GateSend},
+		{name: "pay sends them", answer: payAnswer(), want: promptapi.GateSend},
+		{name: "clear discards them", answer: clearAnswer(), want: promptapi.GateDiscard},
+		{name: "compact sends them", answer: compactAnswer(), want: promptapi.GateSend},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1365,7 +1364,7 @@ func TestAnswerColdGateWhoseFateFailsStandsTheGateAgain(t *testing.T) {
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{
 		Level: "info", Operation: opColdGate, Message: "the prompts held at the cold gate could not be settled; the answer is refused"})
-	if !ok || r.Context["cause"] != "disk full" || r.Context["choice"] != footer.ChoiceClear || r.Context["gate_stands_again"] != true {
+	if !ok || r.Context["cause"] != "disk full" || r.Context["choice"] != viewapi.ChoiceClear || r.Context["gate_stands_again"] != true {
 		t.Fatalf("records = %+v, want the refused answer recorded with its cause", f.log.logger.Records())
 	}
 }
@@ -1560,7 +1559,7 @@ func TestAnswerColdGateWhoseColdMarkFailsIsRefusedAndStandsTheGateAgain(t *testi
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{
 		Level: "info", Operation: opColdGate, Message: "the cache could not be marked cold; the answer is refused"})
-	if !ok || r.Context["cause"] != "store unreachable" || r.Context["choice"] != footer.ChoiceClear || r.Context["gate_stands_again"] != true {
+	if !ok || r.Context["cause"] != "store unreachable" || r.Context["choice"] != viewapi.ChoiceClear || r.Context["gate_stands_again"] != true {
 		t.Fatalf("records = %+v, want the refused answer recorded with its cause", f.log.logger.Records())
 	}
 }
@@ -1582,7 +1581,7 @@ func TestPassColdGateCompactsAllTheContextByHaiku(t *testing.T) {
 	if len(f.fleet.resumes) != 1 || !proto.Equal(f.fleet.resumes[0].Remediation.GetCompact(), wantSummarizer) {
 		t.Fatalf("resumes = %+v, want one re-open compacting all the context by Haiku", f.fleet.resumes)
 	}
-	if got := f.queue.gateFates; len(got) != 1 || got[0] != promptqueue.GateSend {
+	if got := f.queue.gateFates; len(got) != 1 || got[0] != promptapi.GateSend {
 		t.Fatalf("fates = %v, want the held prompts sent", got)
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -266,7 +266,7 @@ func TestSelectStampsTheRosterSelection(t *testing.T) {
 			}
 
 			// Assert.
-			want := sidebar.SelectStamp{ID: "sel-1", SwitchStartedAt: tt.started}
+			want := sidebarapi.SelectStamp{ID: "sel-1", SwitchStartedAt: tt.started}
 			if len(f.sidebar.stamps) != 1 || f.sidebar.stamps[0] != want {
 				t.Fatalf("roster stamps = %+v, want %+v", f.sidebar.stamps, want)
 			}
@@ -1548,7 +1548,7 @@ func TestHidingTheCurrentWorkspaceLandsOnTheOneSelectedBeforeIt(t *testing.T) {
 	}
 	landed := false
 	for _, r := range f.log.logger.Records() {
-		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == "w4" && r.Context["backlogged"] == "w3" && r.Context["by"] == string(sidebar.LandedByRepository) {
+		if r.Operation == opSetBacklogged && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == "w4" && r.Context["backlogged"] == "w3" && r.Context["by"] == string(sidebarapi.LandedByRepository) {
 			landed = true
 		}
 	}

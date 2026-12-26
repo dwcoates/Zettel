@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 func TestABringUpOnARouteNeverSeenIsStarting(t *testing.T) {
@@ -56,7 +56,7 @@ func TestTheClockStartsOnceTheRouteIsSeen(t *testing.T) {
 	h.r.SetTurn(testWS, &TurnStarted{At: instant, Act: ActPrompt})
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	if h.view(t).GetStrip().GetClock().TurnStartedAtMs == nil {

@@ -8,17 +8,14 @@ import (
 
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
-	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // deliver sends a submission to the shim as the session's turn: the durable
@@ -82,7 +79,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub underway, sender S
 	// for the round trip otherwise. The row carries the same FeedId the main
 	// watch's own history entry will carry, so the two upsert onto one row
 	// rather than drawing the prompt twice.
-	q.mirrorAccepted(sub)
+	q.deps.Feed.DrawAcceptedPrompt(sub.WS, sub.Turn, sub.Origin, sub.Said)
 	sub.Stages.Lap(promptstage.DrawRow)
 
 	// THE TURN FACT IS THE DAEMON'S OWN, AND IT IS PUBLISHED ON RECEIPT — before
@@ -92,7 +89,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub underway, sender S
 	// starting. Both the footer and the roster take `thinking · submitting` now,
 	// each as its own immediate publish, so the STALL of the (blocking) StartTurn
 	// below is shown as submitting rather than as idle.
-	submitting := &footer.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: footer.ActPrompt}
+	submitting := &viewapi.TurnStarted{ID: sub.Turn, At: q.deps.Now(), Act: viewapi.ActPrompt}
 	q.deps.Footer.SetTurn(sub.WS, submitting)
 	q.deps.Sidebar.SetTurn(sub.WS, submitting)
 
@@ -258,7 +255,7 @@ func (q *queue) recordTurn(ctx context.Context, t promptstate.Turn, log dlog.Log
 	if err := q.deps.DB.PutTurn(ctx, t); err != nil {
 		return err
 	}
-	feed.HandTurn(q.deps.Feed, t)
+	q.deps.Feed.HandTurn(t)
 	return nil
 }
 
@@ -344,43 +341,13 @@ func (q *queue) recordWork(ctx context.Context, ws ids.WorkspaceID, log dlog.Log
 	}
 }
 
-// mirrorAccepted draws an accepted prompt's user_prompt row. The sentinel
-// spans are STRIPPED from the drawn text; the full text stays on the record and
-// on what the shim received.
-func (q *queue) mirrorAccepted(sub underway) {
-	ws, turn, said, origin := sub.WS, sub.Turn, sub.Said, sub.Origin
-	if feed.PromptRowHidden(origin) {
-		return
-	}
-	// THE HEADER IS THE FEED'S, read off the sender recordTurn just handed it,
-	// so this row and the resolver's own draw of the prompt name one sender.
-	row := feed.PromptRow(origin, q.deps.Feed.PromptHeader(ws, turn, origin), said, q.mirrorBlocks(ws, said))
-	row.Turn = &conversationv1.TurnId{Value: string(turn)}
-	// THE ACCEPTED PROMPT LANDS WHERE ITS TURN DRAWS (recordTurn), never
-	// unconditionally on the root feed: a merge's own prompt belongs in its
-	// tab and the user's on the root, and the resolver's own draw of the same
-	// row key lands there too, so the accepted row and the draw are one row.
-	q.deps.Feed.UpsertAtTurnAddress(ws, turn, feedid.RowKey{Kind: feedid.KindPrompt, ID: string(turn)}, row)
-}
-
-// retractAccepted takes back the user_prompt row mirrorAccepted drew for TURN,
+// retractAccepted takes back the user_prompt row the feed drew for accepted TURN,
 // whose prompt is held again rather than delivered: the tray draws it now, and
 // the feed must not keep showing it as accepted. THE ONE RETRACTION of a
 // mirrored row, so every path that takes an accepted prompt back takes back the
 // same row.
 func (q *queue) retractAccepted(ws ids.WorkspaceID, turn ids.TurnID) {
 	q.deps.Feed.OnPromptRetired(ws, &conversationv1.AgentPrompt{Id: &conversationv1.TurnId{Value: string(turn)}})
-}
-
-// mirrorBlocks renders a submission's content as drawn blocks, through the
-// SAME function the feed resolver draws a replayed user prompt with. A live
-// session sees only this mirror -- nothing brings a delivered user prompt
-// back on the watch -- so a mirror that drew less than the resolver drew LESS
-// THAN THE PERSON SAID, for the whole session. It dropped every image block.
-func (q *queue) mirrorBlocks(ws ids.WorkspaceID, said *conversationv1.UserSaid) []*frontendv1.FeedUserPromptBlock {
-	link := func(parsed *frontendv1.ParsedProse) { q.deps.Feed.DrawLinks(ws, parsed) }
-	return feed.DrawUserBlocks(said.GetContent(), q.deps.StripSentinels, q.deps.ResolveImage,
-		link, q.deps.Feed.RecentCodeSpans(ws), q.deps.Log.Global())
 }
 
 // interruptionNote is what the agent is told, alone, with a prompt that
@@ -486,7 +453,7 @@ func (q *queue) ackTurn(ws ids.WorkspaceID) {
 // setTurn tells both status surfaces the turn the daemon accepted, nil when
 // none stands: one call, so the footer, whose status the roster projects, never
 // lacks a turn the roster was told of.
-func (q *queue) setTurn(ws ids.WorkspaceID, turn *footer.TurnStarted) {
+func (q *queue) setTurn(ws ids.WorkspaceID, turn *viewapi.TurnStarted) {
 	q.deps.Footer.SetTurn(ws, turn)
 	q.deps.Sidebar.SetTurn(ws, turn)
 }

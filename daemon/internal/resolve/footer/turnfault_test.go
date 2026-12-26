@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a failed turn's cause puts its
@@ -353,7 +353,7 @@ func TestATurnDiedFaultGivesWayToTheLinksOwnStep(t *testing.T) {
 	failTurn(h, queryDiedFailure())
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Assert
 	if got := statusAndStep(h.view(t).GetStrip().GetStatus()); got != "zettel_fault·severed" {
@@ -369,7 +369,7 @@ func TestTheLinksStepStatesTheLinksCauseOverADeadTurns(t *testing.T) {
 	failTurn(h, queryDiedFailure())
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Assert
 	if got := zettelLine(t, h); got != "the connection to the agent process was lost" {

@@ -79,11 +79,11 @@ func TestARenameBounceWhoseMoveFailsBringsNothingUp(t *testing.T) {
 
 func TestARenameMoveWaitsBehindAMerge(t *testing.T) {
 	// Act
-	waits := ReasonRename.waitsBehindAMerge()
+	waits := ReasonRename.WaitsBehindAMerge()
 
 	// Assert
-	if !waits || !ReasonRename.movesFirst() {
-		t.Fatalf("ReasonRename waits behind a merge %v, moves first %v; want both", waits, ReasonRename.movesFirst())
+	if !waits || !ReasonRename.MovesFirst() {
+		t.Fatalf("ReasonRename waits behind a merge %v, moves first %v; want both", waits, ReasonRename.MovesFirst())
 	}
 }
 

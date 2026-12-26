@@ -14,7 +14,6 @@ import (
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // HISTORY REPLAY goes through THE SAME per-family functions a live frame does,
@@ -1036,7 +1035,7 @@ func TestAReplayedUnrecordedTurnIsDrawnOnTheRootWhileAnAddressStands(t *testing.
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.resolver.SetOutputAddress(testWorkspace, &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.resolver.SetOutputAddress(testWorkspace, &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "never recorded")))

@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // THE SERVING STANDING COMES FROM THE ROLLOUT.
@@ -17,11 +17,11 @@ import (
 // the controller and translated here rather than re-derived.
 
 // ownership answers Deps.Ownership from the rollout controller's own facts.
-type ownership struct{ rollout rollout.Controller }
+type ownership struct{ rollout Rollout }
 
 // NewOwnership adapts the rollout controller to the serving standing every
 // per-workspace verb and rpc refuses on.
-func NewOwnership(controller rollout.Controller) Ownership {
+func NewOwnership(controller Rollout) Ownership {
 	return &ownership{rollout: controller}
 }
 
@@ -46,13 +46,13 @@ func (o *ownership) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stand
 // two enumerations are deliberately separate — the packages do not share a
 // vocabulary — so the translation is exhaustive and an unrecognized value is a
 // refusal rather than a silent "owned".
-func translateStanding(ws ids.WorkspaceID, standing rollout.Standing) (Standing, error) {
+func translateStanding(ws ids.WorkspaceID, standing deployapi.Standing) (Standing, error) {
 	switch standing {
-	case rollout.StandingOwned:
+	case deployapi.StandingOwned:
 		return StandingOwned, nil
-	case rollout.StandingTransferringAway:
+	case deployapi.StandingTransferringAway:
 		return StandingTransferringAway, nil
-	case rollout.StandingNotYetAdopted:
+	case deployapi.StandingNotYetAdopted:
 		return StandingNotYetAdopted, nil
 	default:
 		return StandingOwned, fmt.Errorf("workspace: the rollout reported an unrecognized standing %d for %q", int(standing), ws)

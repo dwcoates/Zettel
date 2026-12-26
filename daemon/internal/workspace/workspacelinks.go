@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
 )
 
@@ -302,11 +302,11 @@ func validLinkLabel(label string) error {
 
 // ShownLinks is the links the summary's menu shows, in the order given (most
 // recently set first, as the store reads them).
-func ShownLinks(links []linkstate.WorkspaceLink) []topbar.Link {
-	var shown []topbar.Link
+func ShownLinks(links []linkstate.WorkspaceLink) []viewapi.TopbarLink {
+	var shown []viewapi.TopbarLink
 	for _, link := range links {
 		if link.Shown {
-			shown = append(shown, topbar.Link{Label: link.Label, URL: link.URL, Owned: link.Owned, State: link.State, Title: link.Title, Subscribed: link.Subscribed()})
+			shown = append(shown, viewapi.TopbarLink{Label: link.Label, URL: link.URL, Owned: link.Owned, State: link.State, Title: link.Title, Subscribed: link.Subscribed()})
 		}
 	}
 	return shown

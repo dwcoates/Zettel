@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
 )
 
@@ -104,7 +104,7 @@ func TestSwitchAutoCompactionSettlesEachOutcomeOffTheCallersGoroutine(t *testing
 		{name: "a shim the rollout stood down leaves it to the next session", level: "info",
 			message: "the auto-compaction switch found no shim to take it; the next session starts with the recorded setting",
 			arrange: func(f *fleetFixture) {
-				f.client.autoCompactionErr = fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, goneShimCause)
+				f.client.autoCompactionErr = fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, goneShimCause)
 			}},
 		{name: "a vendor refusal is an error", level: "error", message: "the shim refused to switch the session's auto-compaction", wantErrors: 1,
 			arrange: func(f *fleetFixture) {

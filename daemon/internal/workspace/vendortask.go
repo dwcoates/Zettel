@@ -4,12 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE FEED'S VENDOR TASK SOURCE (feed.VendorTaskSource): which agent of a
@@ -23,10 +22,10 @@ type vendorTaskResolver interface {
 }
 
 // ResolveVendorTask asks WS's shim which agent of SESSION's lineage VENDORTASKID
-// names. A workspace with no shim answers feed.ErrNoHistorySource, exactly as a
+// names. A workspace with no shim answers viewapi.ErrNoHistorySource, exactly as a
 // history read does.
-func (f *Fleet) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (feed.VendorTaskAgent, error) {
-	return throughShim(f, ws, func(client shimclient.Client) (feed.VendorTaskAgent, error) {
+func (f *Fleet) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (viewapi.VendorTaskAgent, error) {
+	return throughShim(f, ws, func(client ShimClient) (viewapi.VendorTaskAgent, error) {
 		return resolveVendorTask(ctx, client, session, vendorTaskID)
 	})
 }
@@ -34,28 +33,28 @@ func (f *Fleet) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, sessi
 // resolveVendorTask makes the one ResolveVendorTask call and unwraps its
 // outcome: the agent and its name, an empty agent for a task id no agent is
 // paired with yet, or an error.
-func resolveVendorTask(ctx context.Context, client vendorTaskResolver, session, vendorTaskID string) (feed.VendorTaskAgent, error) {
+func resolveVendorTask(ctx context.Context, client vendorTaskResolver, session, vendorTaskID string) (viewapi.VendorTaskAgent, error) {
 	response, err := client.ResolveVendorTask(ctx, &shimv1.ResolveVendorTaskRequest{
 		Session:      &conversationv1.AgentId{Value: session},
 		VendorTaskId: vendorTaskID,
 	})
 	if err != nil {
-		return feed.VendorTaskAgent{}, err
+		return viewapi.VendorTaskAgent{}, err
 	}
 	if failure := response.GetFailure(); failure != nil {
-		return feed.VendorTaskAgent{}, shimRefused(client, "ResolveVendorTask", resolveVendorTaskArm(failure), failure.GetDetail())
+		return viewapi.VendorTaskAgent{}, shimRefused(client, "ResolveVendorTask", resolveVendorTaskArm(failure), failure.GetDetail())
 	}
 	success := response.GetSuccess()
 	switch answer := success.GetAgent().(type) {
 	case *shimv1.ResolveVendorTaskSuccess_Found:
 		if answer.Found.GetAgent().GetValue() == "" {
-			return feed.VendorTaskAgent{}, fmt.Errorf("shim ResolveVendorTask found task %q naming no agent", vendorTaskID)
+			return viewapi.VendorTaskAgent{}, fmt.Errorf("shim ResolveVendorTask found task %q naming no agent", vendorTaskID)
 		}
-		return feed.VendorTaskAgent{Agent: answer.Found.GetAgent().GetValue(), RequestedName: answer.Found.GetRequestedName()}, nil
+		return viewapi.VendorTaskAgent{Agent: answer.Found.GetAgent().GetValue(), RequestedName: answer.Found.GetRequestedName()}, nil
 	case *shimv1.ResolveVendorTaskSuccess_NotRecorded:
-		return feed.VendorTaskAgent{}, nil
+		return viewapi.VendorTaskAgent{}, nil
 	default:
-		return feed.VendorTaskAgent{}, fmt.Errorf("shim ResolveVendorTask answered neither an agent nor a failure for task %q", vendorTaskID)
+		return viewapi.VendorTaskAgent{}, fmt.Errorf("shim ResolveVendorTask answered neither an agent nor a failure for task %q", vendorTaskID)
 	}
 }
 

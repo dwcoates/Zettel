@@ -11,7 +11,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 const opFleetRelease = "daemon.workspace.release_workspace"
@@ -45,7 +44,7 @@ var everythingTheFleetHolds = []string{
 
 // holdInFleet leaves the fleet holding one of each thing it can for WS, its
 // last watcher being WATCHER.
-func holdInFleet(f *Fleet, ws ids.WorkspaceID, watcher sessionwatcher.Watcher) {
+func holdInFleet(f *Fleet, ws ids.WorkspaceID, watcher Watcher) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.watched[ws] = watcher
@@ -161,7 +160,7 @@ func TestAWatcherStartedAsItsWorkspaceIsReleasedIsNotKept(t *testing.T) {
 	f.fleet.ReleaseWorkspace(ws.ID)
 
 	// Act.
-	watcher, err := f.fleet.startWatcher(context.Background(), f.log.logger, ws.ID, f.client, sessionwatcher.Session{})
+	watcher, err := f.fleet.startWatcher(context.Background(), f.log.logger, ws.ID, f.client, sessionapi.WatchStart{})
 
 	// Assert.
 	if err != nil || watcher == nil {

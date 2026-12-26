@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/shimclient"
 )
 
 // rowContext is everything a row needs that is not the workspace record
@@ -331,7 +331,7 @@ func availability(s *wsState) *frontendv1.RosterRowAvailability {
 	case s.bringingUp:
 		return &frontendv1.RosterRowAvailability{Availability: &frontendv1.RosterRowAvailability_Pending{
 			Pending: &frontendv1.RosterRowAvailabilityPending{}}}
-	case s.linkSeen && s.link == shimclient.LinkDead:
+	case s.linkSeen && s.link == shimapi.LinkDead:
 		return &frontendv1.RosterRowAvailability{Availability: &frontendv1.RosterRowAvailability_Unavailable{
 			Unavailable: &frontendv1.RosterRowAvailabilityUnavailable{}}}
 	default:

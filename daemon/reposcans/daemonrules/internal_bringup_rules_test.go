@@ -14,15 +14,21 @@ import (
 // internalBringupDir is the package these rules hold, under the daemon module's root.
 const internalBringupDir = "internal/bringup"
 
+// TestTheStandDownClassificationHasOneHome pins that a start's error is told
+// from a stand-down by sessionapi.IsStandDown alone: the three stand-down
+// errors are tested together only there, and the bring-up tests none by hand.
 func TestTheStandDownClassificationHasOneHome(t *testing.T) {
-	sourcescan.InPackage(t, internalBringupDir)
-	// Assert: the three stand-down errors are tested together only inside
-	// IsStandDown, so no start site in this package classifies its own way.
-	if got := sourcescan.Sites(t, internalBringupDir, "errors.Is(err, ErrNotServed)"); !slices.Equal(got, []string{"bringup.go"}) {
-		t.Fatalf("ErrNotServed classified at %v, want only IsStandDown in bringup.go", got)
+	// Act.
+	home := sourcescan.Sites(t, "internal/sessionapi", "errors.Is(err, ErrNotServed)")
+	byHand := sourcescan.Sites(t, internalBringupDir, "ErrNotServed)")
+	used := sourcescan.Count(t, internalBringupDir, "IsStandDown(err)")
+
+	// Assert.
+	if !slices.Equal(home, []string{"bringup.go"}) || len(byHand) != 0 {
+		t.Fatalf("ErrNotServed classified at %v in sessionapi and %v in bringup, want only IsStandDown in sessionapi/bringup.go", home, byHand)
 	}
-	if got := sourcescan.Count(t, internalBringupDir, "IsStandDown(err)"); got < 1 {
-		t.Fatalf("IsStandDown(err) called %d times in bringup, want the bring-up's own start to use it", got)
+	if used < 1 {
+		t.Fatalf("IsStandDown(err) called %d times in bringup, want the bring-up's own start to use it", used)
 	}
 }
 

@@ -15,17 +15,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/vocab"
 )
 
 // fakeQueue records the lease re-evaluations the intake asked for.
 type fakeQueue struct {
-	promptqueue.Queue
+	Queue
 	mu       sync.Mutex
 	notified []ids.WorkspaceID
 }
@@ -506,64 +501,60 @@ func TestDrainIntakeByHolderOnAnUnheldWorkspaceSucceeds(t *testing.T) {
 	}
 }
 
-// viewFixture is the three real resolvers plus one subscription per topic, so
+// viewFixture is the three views plus one subscription per topic, so
 // a republication is OBSERVED on the topic rather than inferred.
 type viewFixture struct {
-	topbar  topbar.Resolver
-	footer  footer.Resolver
-	sidebar sidebar.Resolver
+	topbar  TopbarView
+	footer  FooterView
+	sidebar RosterView
 
 	topbarRows  <-chan *frontendv1.TopbarView
 	footerRows  <-chan *frontendv1.FooterView
 	sidebarRows <-chan *frontendv1.RosterPush
 }
 
-// testColors is the repository's own render-colors table: every resolver
-// here refuses to serve an unpainted state, and reading the real file (as the
-// sidebar's tests do) keeps this fixture from drifting when an arm is renamed.
-func testColors(t *testing.T) vocab.RenderColors {
-	t.Helper()
-	colors, err := vocab.LoadRenderColors("../../../proto/vocab")
-	if err != nil {
-		t.Fatalf("load render colors: %v", err)
-	}
-	return colors
+// publishedView stands for a resolver that publishes one view a workspace, on
+// a real topic each: what the republication reads of it.
+type publishedView[T any] struct {
+	topics map[ids.WorkspaceID]*publish.Topic[T]
 }
+
+func (v *publishedView[T]) Topic(ws ids.WorkspaceID) *publish.Topic[T] {
+	topic, ok := v.topics[ws]
+	if !ok {
+		topic = &publish.Topic[T]{}
+		v.topics[ws] = topic
+	}
+	return topic
+}
+
+// newPublishedView is a view nothing has published yet.
+func newPublishedView[T any]() *publishedView[T] {
+	return &publishedView[T]{topics: map[ids.WorkspaceID]*publish.Topic[T]{}}
+}
+
+// publishedRoster stands for the roster's resolver, whose one publication is
+// every workspace's.
+type publishedRoster struct {
+	topic publish.Topic[*frontendv1.RosterPush]
+}
+
+func (r *publishedRoster) Topic() *publish.Topic[*frontendv1.RosterPush] { return &r.topic }
 
 // waitDeadline bounds every wait below. It is a FAILURE deadline, never a
 // synchronization device: each wait returns the moment its value arrives.
 const waitDeadline = 5 * time.Second
 
-// newViewFixture arranges the three resolvers with the workspace bound and one
-// value published on each, then subscribes and consumes that first delivery,
-// so every later delivery is a republication.
+// newViewFixture arranges the three views with one value published on each,
+// then subscribes and consumes that first delivery, so every later delivery is
+// a republication.
 func newViewFixture(t *testing.T, ws ids.WorkspaceID) *viewFixture {
 	t.Helper()
-	log := dlog.NewTestSurfaces()
-	dir := t.TempDir()
+	top := newPublishedView[*frontendv1.TopbarView]()
+	foot := newPublishedView[*frontendv1.FooterView]()
+	roster := &publishedRoster{}
 
-	top, err := topbar.New(testColors(t), log)
-	if err != nil {
-		t.Fatalf("topbar.New: %v", err)
-	}
-	foot, err := footer.New(testColors(t), log)
-	if err != nil {
-		t.Fatalf("footer.New: %v", err)
-	}
-	roster, err := sidebar.New(testColors(t), log, foot)
-	if err != nil {
-		t.Fatalf("sidebar.New: %v", err)
-	}
-	for _, bind := range []func(ids.WorkspaceID, string) error{top.SetWorkspaceDir, foot.SetWorkspaceDir} {
-		if err := bind(ws, dir); err != nil {
-			t.Fatalf("SetWorkspaceDir: %v", err)
-		}
-	}
-
-	// One publication on each topic, so every one holds a latest value. They
-	// are published DIRECTLY: what a resolver needs before its own view is
-	// complete is that resolver's contract, and this fixture is about the
-	// republication rather than about any of them.
+	// One publication on each topic, so every one holds a latest value.
 	top.Topic(ws).Publish(&frontendv1.TopbarView{})
 	foot.Topic(ws).Publish(&frontendv1.FooterView{})
 	roster.Topic().Publish(&frontendv1.RosterPush{})
@@ -639,19 +630,9 @@ func TestPublishViewsRepublishesEveryStandingView(t *testing.T) {
 func TestPublishViewsSkipsAViewNothingHasPublished(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	surfaces := dlog.NewTestSurfaces()
-	top, err := topbar.New(testColors(t), surfaces)
-	if err != nil {
-		t.Fatalf("topbar.New: %v", err)
-	}
-	foot, err := footer.New(testColors(t), surfaces)
-	if err != nil {
-		t.Fatalf("footer.New: %v", err)
-	}
-	roster, err := sidebar.New(testColors(t), surfaces, foot)
-	if err != nil {
-		t.Fatalf("sidebar.New: %v", err)
-	}
+	top := newPublishedView[*frontendv1.TopbarView]()
+	foot := newPublishedView[*frontendv1.FooterView]()
+	roster := &publishedRoster{}
 	views, err := NewViews(top, foot, roster, log)
 	if err != nil {
 		t.Fatalf("NewViews: %v", err)

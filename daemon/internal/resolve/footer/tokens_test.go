@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // usage builds one canonical token record.
@@ -1027,7 +1027,7 @@ func TestTheLastTurnsFigureStandsUntilTheNextSubmission(t *testing.T) {
 		},
 		{
 			name: "the shim died under the turn",
-			act:  func(h *harness) { h.r.OnLink(testWS, shimclient.LinkDead) },
+			act:  func(h *harness) { h.r.OnLink(testWS, shimapi.LinkDead) },
 			want: "18.2k in",
 		},
 		{

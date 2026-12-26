@@ -10,12 +10,12 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 )
 
@@ -421,7 +421,7 @@ func TestAReSelectionNotesNoNewVisit(t *testing.T) {
 // start into a lapsed cache does.
 func (rig *pageRig) gateStanding(t *testing.T) {
 	t.Helper()
-	footerOf(t, rig.sidebarResolver).SetColdGate("a", footer.ColdGate{Standing: true})
+	footerOf(t, rig.sidebarResolver).SetColdGate("a", viewapi.FooterColdGate{Standing: true})
 	rig.FooterStatusChanged("a")
 }
 
@@ -437,7 +437,7 @@ func TestAColdGatedWorkspaceHoldsNoPageUntilItsGateIsAnswered(t *testing.T) {
 			act: func(t *testing.T, rig *pageRig) {
 				rig.SetSelected("a")
 				rig.gateStanding(t)
-				footerOf(t, rig.sidebarResolver).SetColdGate("a", footer.ColdGate{})
+				footerOf(t, rig.sidebarResolver).SetColdGate("a", viewapi.FooterColdGate{})
 				rig.FooterStatusChanged("a")
 			}},
 		{name: "a gate raised on a page already held lets it go", want: "unloaded",

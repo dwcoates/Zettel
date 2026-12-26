@@ -6,13 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // queuedMerge stands WS's merge on a queue.
@@ -28,7 +28,7 @@ func TestForcedFinishClosesOverUnfinishedWork(t *testing.T) {
 	}{
 		{name: "uncommitted changes", arrange: func(f *fixture) { f.git.dirty = true }},
 		{name: "live detached work", arrange: func(f *fixture) {
-			f.running.LiveWork = sessionwatcher.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
+			f.running.LiveWork = sessionapi.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
 		}},
 		{name: "a queued merge", arrange: func(f *fixture) { queuedMerge(f, "w1") }, wantForced: []ids.WorkspaceID{"w1"}},
 	}

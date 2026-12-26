@@ -11,13 +11,13 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -235,7 +235,7 @@ func TestAContextCutEarnsNoMirroredUserPromptRow(t *testing.T) {
 		t.Fatalf("SubmitSessionAct: %v", err)
 	}
 	// Assert
-	if len(h.feed.mirrored()) != 0 {
+	if len(h.feed.accepted()) != 0 {
 		t.Fatal("a recognized command earns no user-prompt row")
 	}
 }
@@ -346,10 +346,10 @@ func TestAContextCutTellsTheFooterWhatItCarries(t *testing.T) {
 	tests := []struct {
 		name string
 		kind string
-		want footer.SessionAct
+		want viewapi.SessionAct
 	}{
-		{name: "clear", kind: ActClear, want: footer.ActClear},
-		{name: "compact", kind: ActCompact, want: footer.ActCompact},
+		{name: "clear", kind: ActClear, want: viewapi.ActClear},
+		{name: "compact", kind: ActCompact, want: viewapi.ActCompact},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -379,16 +379,16 @@ func TestAContextCutTellsTheRosterWhatItCarriesBeforeTheShimStarts(t *testing.T)
 	tests := []struct {
 		name string
 		kind string
-		want footer.SessionAct
+		want viewapi.SessionAct
 	}{
-		{name: "clear", kind: ActClear, want: footer.ActClear},
-		{name: "compact", kind: ActCompact, want: footer.ActCompact},
+		{name: "clear", kind: ActClear, want: viewapi.ActClear},
+		{name: "compact", kind: ActCompact, want: viewapi.ActCompact},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			var atStart []*footer.TurnStarted
+			var atStart []*viewapi.TurnStarted
 			h.sender.startHook = func() { atStart = h.sidebar.rosterTurns() }
 
 			// Act
@@ -995,10 +995,10 @@ func TestAnActWithNoShimAtAColdGateIsRefusedByTheGate(t *testing.T) {
 func TestAContextCutWithNoShimTellsTheFooterWhatItCarries(t *testing.T) {
 	tests := []struct {
 		kind string
-		want footer.SessionAct
+		want viewapi.SessionAct
 	}{
-		{kind: ActClear, want: footer.ActClear},
-		{kind: ActCompact, want: footer.ActCompact},
+		{kind: ActClear, want: viewapi.ActClear},
+		{kind: ActCompact, want: viewapi.ActCompact},
 	}
 	for _, tc := range tests {
 		t.Run(tc.kind, func(t *testing.T) {

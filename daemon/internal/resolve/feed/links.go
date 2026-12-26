@@ -23,8 +23,8 @@ func (r *resolver) drawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse,
 }
 
 // DrawLinks draws PARSED's links as the workspace's feed draws its own
-// (drawLinks), for a settled text drawn outside the resolver: the prompt
-// queue's mirror of an accepted prompt.
+// (drawLinks), for a settled text drawn outside the resolver's lock: an
+// accepted prompt's (DrawAcceptedPrompt).
 func (r *resolver) DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse) {
 	r.prime(ws)
 	r.mu.Lock()

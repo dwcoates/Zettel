@@ -7,7 +7,9 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -18,9 +20,6 @@ import (
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 )
 
 // A FORK IS MADE AT ITS FIRST BRING-UP (docs/protobuf-design/fork-lineage.md).
@@ -80,7 +79,7 @@ var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's par
 // one of each at its own bound. A shim this daemon let go for another to adopt is
 // waited out within the same bound. A shim being spawned is not one of them: it
 // takes the lock in StartSession, which this daemon calls connected.
-const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
+const DefaultForkConnectBound = shimapi.DefaultAdoptBound + shimapi.GracefulKillBound
 
 // DefaultForkAnswerBound bounds one answer about a fork's parent from the daemon
 // that serves it (ForkPeers), which may first wait out, each within its own
@@ -100,7 +99,7 @@ type madeFork struct {
 
 // makeFork makes WS's pending fork through CLIENT (the child's held shim) and
 // records it, answering the vendor session id the bring-up resumes.
-func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
+func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent": string(pending.Parent)})
 	if pending.Own() {
 		return f.makeOwnFork(ctx, log, ws, client, pending)
@@ -202,7 +201,7 @@ func (f *Fleet) forkRolledBack(ctx context.Context, log dlog.Logger, ws ids.Work
 // is filed under, which the create read from the file. What was rolled back in
 // it no record here says, so a file whose end a rollback dropped, with nothing
 // sent since, is forked with that end.
-func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending sessionstate.PendingFork) (string, error) {
+func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, pending sessionstate.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent_vendor_session_id": pending.ParentVendorSessionID})
 	settled := context.WithoutCancel(ctx) // see start
 	dir, root, err := f.ownForkLocation(settled, log, ws, pending)
@@ -476,13 +475,13 @@ func (f *Fleet) forkPointHere(ctx context.Context, log dlog.Logger, parent ids.W
 
 // shimForkPoint answers where the shim behind CLIENT says a fork of its
 // conversation ends.
-func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Client) (*conversationv1.ForkCut, error) {
+func shimForkPoint(ctx context.Context, log dlog.Logger, client ShimClient) (*conversationv1.ForkCut, error) {
 	resp, err := client.GetForkPoint(ctx, &shimv1.GetForkPointRequest{})
 	if err != nil {
 		if cut := startCut(ctx, log, "the parent shim's fork point", err); cut != nil {
 			return nil, fmt.Errorf("%w: ask the parent's shim for the fork point: %w", ErrForkRefused, cut)
 		}
-		if errors.Is(err, shimclient.ErrDetached) || errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrDetached) || errors.Is(err, shimapi.ErrStandDownOrdered) {
 			// THIS DAEMON LET THE SHIM GO WHILE IT WAS ASKED, to hand the parent on
 			// or to stop it: neither says anything of the conversation.
 			log.Info(opBringUp, "this daemon let the fork's parent's shim go while it was asked for the fork point", dlog.Context{"cause": err.Error()})
@@ -521,14 +520,14 @@ func (f *Fleet) unconnectedForkPoint(ctx context.Context, log dlog.Logger, paren
 		return nil, fmt.Errorf("%w: read the parent %q: %w", ErrForkRefused, parent, err)
 	}
 	state, err := f.probe(f.deps.LockDir, record.Dir)
-	if err == nil && state == sessionlock.StateUnknown {
+	if err == nil && state == shimapi.StateUnknown {
 		err = errors.New("the probe could not tell whether the lock is held")
 	}
 	if err != nil {
 		log.Error(opBringUp, "could not tell whether a shim runs the fork's parent; no fork is made", dlog.Context{"parent_dir": record.Dir, "cause": err.Error()})
 		return nil, fmt.Errorf("%w: tell whether a shim runs the parent %q: %w", ErrForkRefused, parent, err)
 	}
-	if state == sessionlock.StateHeld {
+	if state == shimapi.StateHeld {
 		return nil, errForkParentUnconnected
 	}
 	log.Info(opBringUp, "no shim holds the fork's parent's lock; the whole transcript is forked", dlog.Context{"parent_dir": record.Dir})
@@ -631,7 +630,7 @@ func (f *Fleet) LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent 
 // by, because the record trails it; the record stands in where the point has
 // none (conversation.v1.ForkCut.rolled_back). The rows left out are those either
 // names: the parent's feed draws neither.
-func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client, ws, parent ids.WorkspaceID, source forkSource, point *conversationv1.ForkCut) (madeFork, error) {
+func forkThrough(ctx context.Context, log dlog.Logger, client ShimClient, ws, parent ids.WorkspaceID, source forkSource, point *conversationv1.ForkCut) (madeFork, error) {
 	rolledBack := turnIDs(source.rolledBack)
 	if stated := point.GetRolledBack(); stated != nil {
 		rolledBack = stated.GetTurns()
@@ -716,17 +715,17 @@ func inheritedBooks(lineage []sessionstate.ForkLineage) []*conversationv1.AgentI
 }
 
 // lineageSegments is the recorded lineage as the feed pages it.
-func lineageSegments(lineage []sessionstate.ForkLineage) []feed.LineageSegment {
+func lineageSegments(lineage []sessionstate.ForkLineage) []viewapi.LineageSegment {
 	if len(lineage) == 0 {
 		return nil
 	}
-	out := make([]feed.LineageSegment, 0, len(lineage))
+	out := make([]viewapi.LineageSegment, 0, len(lineage))
 	for _, link := range lineage {
 		uninherited := make(map[ids.TurnID]bool, len(link.Uninherited))
 		for _, turn := range link.Uninherited {
 			uninherited[turn] = true
 		}
-		out = append(out, feed.LineageSegment{
+		out = append(out, viewapi.LineageSegment{
 			Workspace:   link.Parent,
 			Book:        &conversationv1.AgentId{Value: link.ParentBook},
 			ThroughMs:   link.ThroughMs,

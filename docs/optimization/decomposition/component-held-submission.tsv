@@ -1,0 +1,11 @@
+# A held prompt as its submission is tried again, what became of it, and each way
+# it fails, for daemon/reposcans/movedecls -spec: the ingress and the server both
+# name them, so they are the prompt's contract, and the ingress declares what it
+# calls of the server.
+internal/heldsubmit	Prompt	internal/promptapi	HeldPrompt
+internal/heldsubmit	Answer	internal/promptapi	HeldAnswer
+internal/heldsubmit	LostReferenceError	internal/promptapi
+internal/heldsubmit	ErrReferenceUnread	internal/promptapi
+internal/heldsubmit	ErrAwaitingFirstAnswer	internal/promptapi
+internal/heldsubmit	NotTakenError	internal/promptapi
+internal/heldsubmit	HandOffFailedError	internal/promptapi

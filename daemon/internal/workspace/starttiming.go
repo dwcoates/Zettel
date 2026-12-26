@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/sessionapi"
 	shimv1 "zettel/proto/shim/v1"
 )
 
@@ -58,7 +58,7 @@ func (t sessionTiming) since(p restarttiming.SessionPhase, from time.Time, err e
 // nothing about how long the step takes, exactly as the bring-up leaves such
 // a start untimed.
 func (t sessionTiming) took(p restarttiming.SessionPhase, took time.Duration, err error) {
-	if bringup.IsStandDown(err) {
+	if sessionapi.IsStandDown(err) {
 		return
 	}
 	t.recorder.ObserveRestart(restarttiming.OfSessionStart(t.ws, p, t.kind, restarttiming.OutcomeOf(err), took))

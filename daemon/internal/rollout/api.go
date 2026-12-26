@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -45,77 +46,8 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
-
-// RelaunchReason names why the bounce engine was invoked. The engine is one
-// path; the reason is what the log and the hold record say.
-type RelaunchReason string
-
-// waitsBehindAMerge reports whether an unforced bounce for this reason waits
-// for a merge holding the workspace to release it, rather than ending the
-// merge's run: true for the replacements nothing is waiting on (a stale build,
-// a stale skill set), which owe the session only a fresher process.
-func (r RelaunchReason) waitsBehindAMerge() bool {
-	return r == ReasonBuildStale || r == ReasonSkillsChanged || r == ReasonRename
-}
-
-// carriesWork reports whether a bounce for this reason may hand the session's
-// running work to its fresh shim instead of waiting for it to end: true for the
-// replacements that want only a fresher shim process. Every other reason wants
-// what the vendor process holds gone too (its skills, its account, its
-// directory, its dead query), and only its end gives that.
-func (r RelaunchReason) carriesWork() bool {
-	return r == ReasonBuildStale || r == ReasonShimLogCeiling
-}
-
-// movesFirst reports whether the bounce moves the workspace before its
-// replacement shim is spawned: a rename's move, which changes the directory
-// the shim is spawned in, so it stands the old shim down first and
-// prelaunches only once the workspace stands where it moved.
-func (r RelaunchReason) movesFirst() bool {
-	return r == ReasonRename
-}
-
-// The bounce reasons.
-const (
-	// ReasonBuildStale is the build-staleness bounce: the shim reports a build
-	// that is not the installed bundle's.
-	ReasonBuildStale RelaunchReason = "build_stale"
-	// ReasonSkillsChanged is a session whose vendor's skill set went stale on
-	// disk (conversation.v1.SessionSkillsChanged): the vendor loads its skills
-	// once, at its start, so only a new process loads the current set.
-	// Unforced, like a stale build, it waits for the session's next idle point.
-	ReasonSkillsChanged RelaunchReason = "skills_changed"
-	// ReasonRestartVerb is an operator's RestartWorkspace.
-	ReasonRestartVerb RelaunchReason = "restart_verb"
-	// ReasonShimLogCeiling is dlog forcing a process roll after shim.log
-	// reached its hard ceiling.
-	ReasonShimLogCeiling RelaunchReason = "shim_log_hard_ceiling"
-	// ReasonQueryDied is a session whose vendor query died: nothing in the
-	// shim restarts a query it lost, so the daemon replaces the shim, and the
-	// replacement's resume brings the session back.
-	ReasonQueryDied RelaunchReason = "query_died"
-	// ReasonHandoverTransfer is a workspace handed to a successor daemon. It is
-	// a bounce of what SERVES the workspace (the daemon), not of its shim, and
-	// it keeps the workspace drained on this daemon afterwards.
-	ReasonHandoverTransfer RelaunchReason = "handover_transfer"
-	// ReasonRename is a rename's move (zettel.v1.SetWorkspaceName): the
-	// workspace's branch and worktree directory move with its name, which
-	// needs its shim down. Unforced, it waits for the session's freeness,
-	// and behind a merge holding the workspace.
-	ReasonRename RelaunchReason = "rename"
-)
-
-// HeldMove is the move a rename owes a workspace, whose directory is held for it.
-type HeldMove struct {
-	// Apply runs the move; none owed is nothing to do.
-	Apply func(ctx context.Context) error
-	// Release lets the directory go.
-	Release func()
-}
 
 // MoveApplier runs and reads the moves renames owe (workspace.Verbs).
 type MoveApplier interface {
@@ -134,24 +66,6 @@ type MoveApplier interface {
 	// was left alone while another daemon might hold it. Each failure is
 	// recorded by the verbs.
 	SettleLeftDirectories(ctx context.Context)
-}
-
-// Ask is what a deploy asks of a handover or a layout restart.
-type Ask struct {
-	// Force moves every workspace at once, ending running turns.
-	Force bool
-	// DeployStartedAt is when the asking deploy began. REQUIRED: the
-	// manifest carries it to the successor, which times the whole deploy
-	// from it once it has taken over (restarttiming.DeployTotal).
-	DeployStartedAt time.Time
-	// Queued is how long the landing that asked for the deploy waited for it
-	// to begin, zero when none did. The manifest carries it to the successor,
-	// which states the landing-to-updated total (restarttiming.DeployLandedTotal).
-	Queued time.Duration
-	// HotReload is the deploy's hot reload card (hotreload.Tracker.Handoff),
-	// which the manifest carries to the successor so it goes on drawing it.
-	// Empty when the deploy draws no card.
-	HotReload []byte
 }
 
 // HotReload is the slice of the deploy's hot reload card the rollout tells.
@@ -388,22 +302,6 @@ type Controller interface {
 	// holds, what each taken-up carry leaves for after the drain: the held
 	// prompts' verdicts re-judged and the carried shim replacements asked for.
 	FinishCarries(ctx context.Context)
-}
-
-// StaleCheck is what one staleness judgement found.
-type StaleCheck struct {
-	// Stale reports that the shim's reported build is not the installed
-	// bundle's (or that it reported none).
-	Stale bool
-	// Reported and Installed are the two builds compared.
-	Reported, Installed string
-	// Bounce is the registry's decision when Stale; zero otherwise.
-	Bounce bounce.Decision
-	// Skipped names why a stale shim was not bounced again: its bounce for this
-	// very build already ran and the relaunched shim still reports it
-	// (SkippedAlreadyBounced), or that bounce is still registered or running
-	// (SkippedBounceInFlight).
-	Skipped string
 }
 
 // Deps are the controller's collaborators.
@@ -653,7 +551,7 @@ type Deps struct {
 	StandDownWindow time.Duration
 	// StandDownCallBound bounds the stand-down's KillSession call itself, and
 	// one whole stand-down through the fleet (standDownLive). Zero means
-	// shimclient.DefaultStandBound, which contains the shim's own teardown worst
+	// shimapi.DefaultStandBound, which contains the shim's own teardown worst
 	// case; it is a field so a hung shim is exercised without waiting the real
 	// bound out.
 	StandDownCallBound time.Duration
@@ -923,7 +821,7 @@ type ExitFunc func(ctx context.Context) error
 
 // LockProbeFunc probes one workspace's shim-held kernel lock. StateUnknown is
 // NEVER read as free.
-type LockProbeFunc func(workspaceDir string) (sessionlock.State, error)
+type LockProbeFunc func(workspaceDir string) (shimapi.State, error)
 
 // Freeness answers a workspace's freeness right now.
 type Freeness interface {
@@ -939,7 +837,7 @@ type Freeness interface {
 type ShimFleet interface {
 	// Client answers the workspace's current shim client, false when none is
 	// up.
-	Client(ws ids.WorkspaceID) (shimclient.Client, bool)
+	Client(ws ids.WorkspaceID) (ShimClient, bool)
 	// RecordEndedUnlessHeld records the end of the workspace's session, as
 	// KIND with DETAIL, unless the fleet holds a session for it, the check
 	// and the write one step under the lock that orders every terminal write
@@ -948,9 +846,9 @@ type ShimFleet interface {
 	// Prelaunch brings up a NEW shim for the workspace on a fresh socket,
 	// INERT BY CONSTRUCTION: connected but with no session started, so it
 	// coexists with the old one indefinitely.
-	Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error)
+	Prelaunch(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error)
 	// Install makes c the workspace's shim client, retiring whatever was there.
-	Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) error
+	Install(ctx context.Context, ws ids.WorkspaceID, c ShimClient) error
 	// HoldStarts holds the workspace's starts off until the answered release
 	// is called: a start asked meanwhile waits, then finds the session the
 	// holder brought up. The relaunch holds it from the stand-down through
@@ -979,13 +877,13 @@ type ShimFleet interface {
 	// the workspace's shim, its watcher and every wait on it kept. An error
 	// leaves the fleet as it was and c the caller's to end; ErrTakenAway says
 	// a stop took the session meanwhile, and c is ended.
-	TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, detached *shimv1.DetachedSession) error
+	TakeUp(ctx context.Context, ws ids.WorkspaceID, c ShimClient, detached *shimv1.DetachedSession) error
 	// Lost tells the session's watcher that no shim took the let-go session
 	// up, for REASON: its work ended, as a dead shim's does.
 	Lost(ws ids.WorkspaceID, reason string)
 	// Adopt dials the workspace's ALREADY RUNNING shim without spawning — the
 	// successor's half of a transfer, and a crash boot's surviving process.
-	Adopt(ctx context.Context, ws ids.WorkspaceID) (shimclient.Client, error)
+	Adopt(ctx context.Context, ws ids.WorkspaceID) (ShimClient, error)
 	// StandDown ends the workspace's session and stops its shim, THROUGH THE
 	// FLEET rather than through the client. The fleet is what tells the
 	// session watcher first, and a watcher that has not been told reads this
@@ -1006,7 +904,7 @@ type ShimFleet interface {
 	ReclaimedFinished(ws ids.WorkspaceID)
 	// Resume runs StartSession(resume) on c. A cold context is an ANSWER, not
 	// an error: it comes back on Resumed.Cold for the ordinary cold gate.
-	Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client) (Resumed, error)
+	Resume(ctx context.Context, ws ids.WorkspaceID, c ShimClient) (Resumed, error)
 	// AwaitFacts blocks until the adopted watcher has taken up the session
 	// facts the shim re-announced, or ctx ends: a mid-work adoption lets no
 	// held prompt go before it knows the turn in flight.
@@ -1023,7 +921,7 @@ type ShimFleet interface {
 	ResumeWatchesFrom(ws ids.WorkspaceID, from sessionapi.Pointers)
 	// AdoptParked dials a running shim parked at its cold gate, holds it with
 	// no watcher, and raises the carried gate on this daemon.
-	AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (shimclient.Client, error)
+	AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) (ShimClient, error)
 	// StandDownInert adopts and stands down, under the workspace's start
 	// gate, the inert survivor of a workspace this daemon serves with no shim
 	// -- a process listening whose lock reads free -- answering its pid and
@@ -1040,12 +938,6 @@ type ShimFleet interface {
 	// fresh boot already adopted: the boot's adoption dials it, the gate is
 	// daemon memory the carry brought across.
 	RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, cold *conversationv1.SessionCold) error
-}
-
-// Resumed is what a resume answered.
-type Resumed struct {
-	// Cold is set when the resume answered `cold` and nothing was resumed.
-	Cold *conversationv1.SessionCold
 }
 
 // Clock is the controller's view of time; see zettel/logging/clock.
@@ -1176,7 +1068,7 @@ func New(deps Deps) (Controller, error) {
 		deps.StandDownWindow = DefaultStandDownWindow
 	}
 	if deps.StandDownCallBound <= 0 {
-		deps.StandDownCallBound = shimclient.DefaultStandBound
+		deps.StandDownCallBound = shimapi.DefaultStandBound
 	}
 	if deps.AdoptionWaitBound <= 0 {
 		deps.AdoptionWaitBound = DefaultAdoptionWaitBound
@@ -1210,10 +1102,3 @@ func New(deps Deps) (Controller, error) {
 	})
 	return c, nil
 }
-
-// ErrResumeRestarted is the cause a Shims.Resume answers when a RESTART ended
-// the vendor-start retry run it was in (the workspace fleet's
-// CancelVendorStart). It is not a failed relaunch: the restart wants this
-// workspace's shim relaunched at once, so the bounce engine stands the shim it
-// just installed down and relaunches over it.
-var ErrResumeRestarted = errors.New("rollout: a restart ended the resume's vendor-start run")

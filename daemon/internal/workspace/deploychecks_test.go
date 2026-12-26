@@ -9,9 +9,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -21,7 +23,6 @@ import (
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -727,7 +728,7 @@ func TestCompactRequeuedMergeColdGate(t *testing.T) {
 			if compact.GetModel().GetName() != headless.ModelHaiku || compact.GetScope() != conversationv1.SessionCompactScope_SESSION_COMPACT_SCOPE_ALL {
 				t.Fatalf("compact remediation = %v, want Haiku over the whole conversation", compact)
 			}
-			if len(f.queue.gateFates) != 1 || f.queue.gateFates[0] != promptqueue.GateSend {
+			if len(f.queue.gateFates) != 1 || f.queue.gateFates[0] != promptapi.GateSend {
 				t.Fatalf("gate fates = %v, want the held prompts sent", f.queue.gateFates)
 			}
 		})

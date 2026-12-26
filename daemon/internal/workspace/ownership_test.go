@@ -5,23 +5,23 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // fakeRolloutStanding is a rollout.Controller answering only the standing.
 type fakeRolloutStanding struct {
-	rollout.Controller
-	standing rollout.Standing
+	Rollout
+	standing deployapi.Standing
 	awaitErr error
 	created  []ids.WorkspaceID
 	claimed  []ids.WorkspaceID
 }
 
-func (f *fakeRolloutStanding) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
+func (f *fakeRolloutStanding) Standing(ids.WorkspaceID) deployapi.Standing { return f.standing }
 
 // AwaitAdopted answers the standing the wait reached and the wait's error.
-func (f *fakeRolloutStanding) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+func (f *fakeRolloutStanding) AwaitAdopted(context.Context, ids.WorkspaceID) (deployapi.Standing, error) {
 	return f.standing, f.awaitErr
 }
 
@@ -49,12 +49,12 @@ func TestOwnershipHandsAServingClaimToTheRollout(t *testing.T) {
 func TestOwnershipTranslatesEveryStanding(t *testing.T) {
 	tests := []struct {
 		name string
-		from rollout.Standing
+		from deployapi.Standing
 		want Standing
 	}{
-		{name: "owned", from: rollout.StandingOwned, want: StandingOwned},
-		{name: "transferring away", from: rollout.StandingTransferringAway, want: StandingTransferringAway},
-		{name: "not yet adopted", from: rollout.StandingNotYetAdopted, want: StandingNotYetAdopted},
+		{name: "owned", from: deployapi.StandingOwned, want: StandingOwned},
+		{name: "transferring away", from: deployapi.StandingTransferringAway, want: StandingTransferringAway},
+		{name: "not yet adopted", from: deployapi.StandingNotYetAdopted, want: StandingNotYetAdopted},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestOwnershipTranslatesEveryStanding(t *testing.T) {
 // to "owned" and let an rpc serve a workspace this daemon does not own.
 func TestOwnershipRefusesAnUnrecognizedStanding(t *testing.T) {
 	// Arrange
-	o := NewOwnership(&fakeRolloutStanding{standing: rollout.Standing(99)})
+	o := NewOwnership(&fakeRolloutStanding{standing: deployapi.Standing(99)})
 
 	// Act
 	_, err := o.Standing(context.Background(), "ws-1")
@@ -98,15 +98,15 @@ func TestOwnershipAwaitAdoptedTranslatesTheStandingReached(t *testing.T) {
 	errBound := errors.New("rollout: workspace \"ws-1\" was not adopted within 20s")
 	tests := []struct {
 		name     string
-		from     rollout.Standing
+		from     deployapi.Standing
 		awaitErr error
 		want     Standing
 		wantErr  bool
 	}{
-		{name: "owned", from: rollout.StandingOwned, want: StandingOwned},
-		{name: "transferring away", from: rollout.StandingTransferringAway, want: StandingTransferringAway},
-		{name: "a bound that fires is returned with the standing", from: rollout.StandingNotYetAdopted, awaitErr: errBound, want: StandingNotYetAdopted, wantErr: true},
-		{name: "an unrecognized standing is refused", from: rollout.Standing(99), want: StandingOwned, wantErr: true},
+		{name: "owned", from: deployapi.StandingOwned, want: StandingOwned},
+		{name: "transferring away", from: deployapi.StandingTransferringAway, want: StandingTransferringAway},
+		{name: "a bound that fires is returned with the standing", from: deployapi.StandingNotYetAdopted, awaitErr: errBound, want: StandingNotYetAdopted, wantErr: true},
+		{name: "an unrecognized standing is refused", from: deployapi.Standing(99), want: StandingOwned, wantErr: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

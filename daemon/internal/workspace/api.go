@@ -13,6 +13,13 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergelogs"
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/viewapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/state/linkstate"
@@ -28,7 +35,6 @@ import (
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/feedid"
@@ -37,18 +43,10 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wssummary"
@@ -434,10 +432,10 @@ type Verbs interface {
 	//
 	// A CALLER THAT ALSO HOLDS THE WORKSPACE'S STARTS TAKES THIS FIRST
 	// (holdDirGate).
-	HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error)
+	HoldMove(ctx context.Context, ws ids.WorkspaceID) (deployapi.HeldMove, error)
 	// TryHoldMove is HoldMove with no wait: false says something else holds
 	// the directory.
-	TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error)
+	TryHoldMove(ws ids.WorkspaceID) (deployapi.HeldMove, bool, error)
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// FinishMovingMoves finishes, at boot and before the registry is read,
@@ -534,7 +532,7 @@ type Verbs interface {
 	PlaceWorkspacesByAgent(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at viewstate.Anchor) error
 	// SidebarArrangement reads the repository grouping's arrangement, for an
 	// agent organizing it (GetSidebarArrangement).
-	SidebarArrangement(ctx context.Context) ([]sidebar.ArrangedRepository, error)
+	SidebarArrangement(ctx context.Context) ([]sidebarapi.ArrangedRepository, error)
 	// CreateTask records a new task.
 	CreateTask(ctx context.Context, title string) (workspacestate.Task, error)
 	// UpdateTask retitles, completes or reopens a task.
@@ -550,10 +548,20 @@ type Verbs interface {
 	// gate: answered compact by the default summarizer (Haiku, all the
 	// context), the one answer an agent may give (answers.go).
 	PassColdGate(ctx context.Context, ws ids.WorkspaceID) error
-	// GatePasser passes a cold gate for the agents' prompts waiting at it:
-	// PassColdGate made by the prompt queue, once this daemon has adopted the
-	// workspace (gatepass.go).
-	promptqueue.GatePasser
+	// AwaitServedGate and TellColdGatePassFailed pass a cold gate for the
+	// agents' prompts waiting at it: PassColdGate made by the prompt queue,
+	// once this daemon has adopted the workspace (gatepass.go).
+	//
+	// AwaitServedGate waits until this daemon has adopted WS and answers WS's
+	// gate, to pass; false when another daemon serves WS. An error is a wait
+	// that did not end in the adoption: CTX ended, or the adoption did not
+	// come within its bound.
+	AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error)
+	// TellColdGatePassFailed tells SENDER how PASS, the pass of WS's cold gate
+	// its prompt started, failed (promptapi.GatePassNotBegun or
+	// GatePassFailed), and that the prompt waits at the gate for the user's
+	// answer.
+	TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptapi.GatePass)
 	// SetModel switches the session's model through the QUEUE's session-act
 	// path, so it cannot overtake a queued prompt.
 	SetModel(ctx context.Context, ws ids.WorkspaceID, model string) error
@@ -592,7 +600,7 @@ type Verbs interface {
 	// RestateProductionChecks states the production-check standing of the
 	// repository SCOPE names on the topbar chip of each of its open
 	// workspaces, after a pause or a resume changed it (productionchecks.go).
-	RestateProductionChecks(ctx context.Context, scope merge.RepositoryScope) error
+	RestateProductionChecks(ctx context.Context, scope mergeapi.RepositoryScope) error
 	// SetDefaultModel makes a model the topbar's selector served the default
 	// of the LOGIN the workspace's session spends as: every new session on
 	// that account root starts under it. No running session changes.
@@ -628,7 +636,7 @@ type Verbs interface {
 	// UpdateQuestionDraft applies one click to a standing question card's
 	// daemon-owned draft and, when the click answered the batch's last
 	// question, delivers the batch (askdraft.go).
-	UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) error
+	UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) error
 	// AnswerStandingAsk takes a user's typed send as the answer to the oldest
 	// ask standing on the addressed feed (target nil = the root): the active
 	// question of a batch takes it as its typed answer, a permission ask is
@@ -687,7 +695,7 @@ type Verbs interface {
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
 	// attention marker, which SelectWorkspace and AsksSettled clear. It is the
 	// session watcher's LifecycleSink notification hook, wired by the server.
-	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error
+	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error
 	// AsksSettled clears the roster's attention marker when the last ask that
 	// raised it settles. It is the session watcher's LifecycleSink
 	// asks-settled hook, and Notify's counterpart: an answered ask is a SEEN
@@ -773,25 +781,24 @@ type Deps struct {
 	// `#<number>` references link into its repository under the owner of the
 	// account its directory is routed to (bindPullTarget).
 	PullOwners pullrefs.Owners
-	Queue      promptqueue.Queue
+	Queue      Queue
 	// TurnStops is the queue's part in a turn stop (the interrupt verb): it
 	// withdraws the accepted turn a stop lands on while the session is still
 	// coming up, and orders a kill behind its turn's start.
-	TurnStops promptqueue.TurnStops
-	Merge     merge.Orchestrator
-	Rollout   rollout.Controller
-	Drain     drain.Controller
+	TurnStops TurnStops
+	Merge     MergeQueue
+	Rollout   Rollout
 	Health    health.Reporter
 	// Derived tells a created, landed or closed workspace's sources about it.
 	Derived DerivedReporter
-	Feed    feed.Resolver
-	Footer  footer.Resolver
+	Feed    Feed
+	Footer  Footer
 	// StandingFinishes is told each workspace whose standing finish request was
 	// just registered, so it judges the request again on its own loop
 	// (StandingFinishes.Reconsider).
 	StandingFinishes FinishRequestReporter
-	Topbar           topbar.Resolver
-	Sidebar          sidebar.Resolver
+	Topbar           Topbar
+	Sidebar          Sidebar
 	Host             HostRelay
 	// Watcher is the Watcher service's passthrough: the follows an owned
 	// link derives, a create's Slack subscription, and a link's
@@ -822,9 +829,9 @@ type Deps struct {
 	// (lifecycleconfig.OnDisk).
 	Lifecycle lifecycleconfig.Files
 	// HookRunner runs a creation stage's script hooks. Required.
-	HookRunner merge.HookScriptRunner
+	HookRunner mergelogs.HookScriptRunner
 	// StateDir is the state root, among whose merge queue logs a creation
-	// script hook keeps its output (merge.LifecycleLogPath). Required.
+	// script hook keeps its output (mergelogs.LifecycleLogPath). Required.
 	StateDir string
 	// Headless is the daemon's own one-shot vendor run. A create that supplies
 	// no name asks it for one, and the links a response names are titled by
@@ -1085,7 +1092,7 @@ type Running struct {
 	// Turn is the open turn, nil when none is.
 	Turn *ids.TurnID
 	// LiveWork is the detached work still live.
-	LiveWork sessionwatcher.LiveWorkSet
+	LiveWork sessionapi.LiveWorkSet
 }
 
 // Ownership answers a workspace's serving standing. It is an interface so the
@@ -1118,15 +1125,15 @@ type Cards interface {
 	Question(ws ids.WorkspaceID, id *conversationv1.AgentQuestionId) (ServedQuestion, bool)
 	// EditQuestionDraft applies one edit to a standing question batch's
 	// draft, where the feed resolver holds it (feed.Resolver.EditQuestionDraft).
-	EditQuestionDraft(ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error)
+	EditQuestionDraft(ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error)
 	// ReleaseQuestionDelivery frees a claimed batch whose delivery failed.
 	ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string)
 	// StandingAsk answers the oldest ask standing on the addressed feed.
-	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool)
+	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool)
 	// AbandonRefusedAsk settles, as abandoned, a card the shim refused an
 	// answer to `no_open_ask`, when the views still stand it: the session
 	// that posed it is gone. It reports whether a standing card was settled.
-	AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool
+	AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool
 	// ColdGate answers the standing cold gate's served menu, false when no
 	// gate stands.
 	ColdGate(ws ids.WorkspaceID) (ServedColdGate, bool)
@@ -1230,7 +1237,7 @@ type Sessions interface {
 	// none does (Fleet.ServedByElder).
 	ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error)
 	// StandingDown reports whether this daemon has begun standing down, when
-	// it starts no session (shimclient.ErrStandingDown). A caller that answers
+	// it starts no session (shimapi.ErrStandingDown). A caller that answers
 	// before its start runs reads it to refuse up front.
 	StandingDown() bool
 	// Live reports whether the workspace has nothing for a start to do: a

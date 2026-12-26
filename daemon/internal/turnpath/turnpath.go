@@ -430,8 +430,6 @@ func New(deps Deps) (*Path, error) {
 		TurnBanners:     sessions.TurnBanners,
 		Commits:         sessions.Commits,
 		CacheClocks:     observers.CacheKeeper,
-		StripSentinels:  deps.StripSentinels,
-		ResolveImage:    deps.ResolveImage,
 		DB:              sessions.State,
 		Judge:           deps.Judge,
 		Network:         deps.Network,

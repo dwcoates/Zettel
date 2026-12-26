@@ -1,11 +1,11 @@
 package feed
 
 import (
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // ---- MONITOR ----
@@ -113,7 +113,7 @@ func (r *resolver) restateMonitor(s *wsState, act *conversationv1.AgentActivity,
 // says only that the watch is gone, which is the monitor's ordinary ending,
 // so the card is settled as returned; the footer retires the row on the same
 // edge. A monitor never listed is not settled: it may simply not be listed YET.
-func (r *resolver) settleMonitorsLeftLive(s *wsState, live sessionwatcher.LiveWorkSet) {
+func (r *resolver) settleMonitorsLeftLive(s *wsState, live sessionapi.LiveWorkSet) {
 	now := make(map[string]struct{}, len(live.Monitors))
 	for _, work := range live.Monitors {
 		now[work.GetValue()] = struct{}{}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
 	"zettel/logging/logsite"
 )
@@ -506,7 +506,7 @@ func (q *queue) OnFree(ws ids.WorkspaceID) {
 // delivery lock (a held prompt's revival retires the dead session it
 // replaces), so the decision runs on a goroutine of its own and Drain joins
 // it.
-func (q *queue) OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionwatcher.Departure) {
+func (q *queue) OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionapi.Departure) {
 	// THE ADD HAPPENS UNDER mu, AGAINST DRAIN'S FLAG, so it can never race
 	// the join: a WaitGroup Add from zero concurrent with its Wait is a misuse,
 	// and a decision started behind the join would read a closed state client.
@@ -530,7 +530,7 @@ func (q *queue) OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessi
 // taken under the workspace's delivery lock like every other bounce decision:
 // whichever of it and a concurrent OnFree gets the lock first decides, and
 // the other finds the workspace draining or the bounce gone.
-func (q *queue) decideDeparture(ws ids.WorkspaceID, departed Watcher, departure sessionwatcher.Departure) {
+func (q *queue) decideDeparture(ws ids.WorkspaceID, departed Watcher, departure sessionapi.Departure) {
 	ctx := context.Background()
 	fields := dlog.Context{"ordered": departure.Ordered, "cause": string(departure.Cause)}
 	record, recordErr := q.deps.DB.Workspace(ctx, ws)

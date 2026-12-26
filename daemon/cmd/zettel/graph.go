@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/account"
@@ -115,7 +117,6 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimidentity"
@@ -590,9 +591,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	sidecar := &sidecarStep{}
 	supervisor, err := shimclient.NewSupervisor(p.Surfaces,
 		shimclient.WithServicesReady(services.Ready()),
-		shimclient.WithLockProbe(adoptedDeathWitness(func(workspaceDir string) (sessionlock.State, error) {
+		shimclient.WithLockProbe(adoptedDeathWitness(func(workspaceDir string) (shimapi.State, error) {
 			if fleet == nil {
-				return sessionlock.StateUnknown, errors.New("the session fleet is not built yet")
+				return shimapi.StateUnknown, errors.New("the session fleet is not built yet")
 			}
 			return fleet.ProbeLock(workspaceDir)
 		})))
@@ -610,8 +611,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return record.Dir, nil
 	}
 	// The metaprompt sentinels are stripped from DRAWN text only; the record
-	// keeps the full text. Both the feed resolver and the queue's mirror draw
-	// prompt rows, so both take the same one implementation.
+	// keeps the full text. The feed draws every prompt row, an accepted
+	// prompt's included, with this one implementation.
 	stripSentinels := prompts.SentinelStripper(log)
 	// THE IMAGE ORIGIN AND THE RESOLVER ARE ONE WIRING. A path becomes
 	// servable only by the feed resolver drawing a record that referenced it,
@@ -1004,14 +1005,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			ColdGate:      func(ws ids.WorkspaceID) (*conversationv1.SessionCold, bool) { return fleet.StandingColdGate(ws) },
 			ContextTokens: views.Topbar.ContextTokens,
 			Hold:          views.Sidebar.ShimHold,
-			StandDowns: standDownsFunc(func(ws ids.WorkspaceID, trigger drain.WithheldTrigger) {
+			StandDowns: standDownsFunc(func(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger) {
 				drainController.StandDownWithheld(ws, trigger)
 			}),
 			PublishRegistry: verbsRef.republishRoster("a backlogged workspace's cache lapse moved"),
 			IdleCutoff:      idleCutoff,
 			Interval:        cachelapse.KeepaliveInterval,
 			RunCap:          cachelapse.KeepaliveRunCap,
-			CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
+			CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(deployapi.CycleOutcome)) {
 				drainController.CycleDownThen(ws, beat, done)
 			},
 			ColdDown:  func(ws ids.WorkspaceID, since time.Time, atGate bool) { drainController.ColdDown(ws, since, atGate) },
@@ -1145,8 +1146,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				return daemonaddr.Alive(p.Layout.DaemonAddr(), string(instance))
 			},
 			Accounts:     accounts,
-			Supervisor:   supervisor,
-			Sinks:        wiring.Sinks,
+			Supervisor:   fleetSupervisor{supervisor},
+			LinkStated:   stateLinks(wiring.Sinks),
 			Feed:         wiring.Feed,
 			Footer:       wiring.Footer,
 			Topbar:       wiring.Topbar,
@@ -1198,7 +1199,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Fake:         p.Contracts.Fake(),
 			ForbidVendor: p.Contracts.ForbidVendorCalls(),
 			StartBound:   startBound,
-			StartWatcher: sessionwatcher.Start,
+			StartWatcher: startWatchers(wiring.Sinks),
 			// A FORK IS MADE while its parent's deliveries are held, through the
 			// queue the turn path builds after the fleet.
 			Deliveries: wiring.Deliveries,
@@ -1276,10 +1277,22 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return turnpath.Sessions{}, fmt.Errorf("zettel: build the branch commit recounter: %w", err)
 		}
 		return turnpath.Sessions{
-			State:          p.DB,
-			History:        fleet,
-			Client:         fleet.Sender,
-			Watcher:        fleet.Watcher,
+			State:   p.DB,
+			History: fleet,
+			Client: func(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
+				sender, up := fleet.Sender(ws)
+				if !up {
+					return nil, false
+				}
+				return sender, true
+			},
+			Watcher: func(ws ids.WorkspaceID) (promptqueue.Watcher, bool) {
+				watcher, up := fleet.Watcher(ws)
+				if !up {
+					return nil, false
+				}
+				return queueWatcher(watcher), true
+			},
 			Revive:         fleet.Start,
 			SessionStarted: fleet.Serving,
 			SessionAbsent:  fleet.SessionAbsent,
@@ -1516,7 +1529,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		LeaseChanged: queue.OnLeaseChanged,
 		Bounces:      queue,
 		Freeness:     fleet.Freeness(),
-		Shims:        fleet,
+		Shims:        rolloutFleet{fleet},
 		LockProbe:    fleet.ProbeLock,
 		StartSession: fleet.Start,
 		BringingUp:   path.BringingUp,
@@ -1906,7 +1919,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		TurnStops:         queue,
 		Merge:             mergeOrchestrator,
 		Rollout:           rolloutController,
-		Drain:             drainController,
 		Health:            healthReporter,
 		Feed:              feedResolver,
 		Footer:            footerResolver,
@@ -2322,7 +2334,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Chat:            chatService,
 			Gathers:         gathers,
 			Revisions: revision.New(revision.Deps{
-				Shims: fleet, Feed: feedResolver, Status: footerResolver, Owed: p.DB, Bound: revision.Bound, Now: time.Now,
+				Shims: revisionShims{fleet}, Feed: feedResolver, Status: footerResolver, Owed: p.DB, Bound: revision.Bound, Now: time.Now,
 				PromptsDir: paths.PromptsDir, Life: ctx, Log: log,
 			}),
 			LoudFaults:           loudFaults.Topic(),
@@ -2374,14 +2386,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Layout:                 p.Layout,
 			DB:                     p.DB,
 			Instance:               p.Instance,
-			Supervisor:             supervisor,
+			Supervisor:             bootSupervisor{supervisor},
 			Queue:                  queue,
 			Merge:                  mergeOrchestrator,
 			Rollout:                rolloutController,
 			RunDir:                 paths.RunDir,
 			Last:                   p.Elders.Last,
 			JoiningAddress:         p.Elders.Incumbent,
-			Adopted:                fleet.Install,
+			Adopted:                installAdopted(fleet),
 			SessionAdopted:         fleet.NoteAdoptedSession,
 			StartSession:           fleet.Start,
 			EnsureServices:         services.step(bootServiceStep(p.Elders.joins(), restarter.EnsureLoaded, sidecar.storeCurrent(restarter.EnsureStoreCurrent))),
@@ -2722,13 +2734,13 @@ func (n refusalNoter) NoteRefusal(ws ids.WorkspaceID) {
 // adopted shim is gone: StateUnknown and a probe error both answer "not free",
 // and the error is surfaced so the client records it and keeps redialing,
 // per the boot rule that a could-not-tell probe is never read as free.
-func adoptedDeathWitness(probe func(string) (sessionlock.State, error)) func(string) (bool, error) {
+func adoptedDeathWitness(probe func(string) (shimapi.State, error)) func(string) (bool, error) {
 	return func(workspaceDir string) (bool, error) {
 		state, err := probe(workspaceDir)
 		if err != nil {
 			return false, err
 		}
-		return state == sessionlock.StateFree, nil
+		return state == shimapi.StateFree, nil
 	}
 }
 

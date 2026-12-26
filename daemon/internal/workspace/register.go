@@ -12,10 +12,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/logsite"
 )
@@ -806,7 +806,7 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFa
 	// THE PRODUCTION-CHECKS CHIP RIDES THE NAMING TOO, for the same reason. A
 	// thread lives in the zettel home, which is no git repository and checks
 	// no production, so it draws no chip.
-	var production topbar.ProductionChecks
+	var production viewapi.ProductionChecks
 	if !record.IsThread() {
 		production, err = v.productionChecksOf(ctx, facts, record.Repo)
 		if err != nil {
@@ -819,7 +819,7 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFa
 		return err
 	}
 	leave := facts.enter("draw_naming")
-	v.deps.Topbar.SetNaming(record.ID, topbar.Naming{
+	v.deps.Topbar.SetNaming(record.ID, viewapi.TopbarNaming{
 		Name:             title,
 		NamePrefix:       nameprefix.Of(record),
 		ConfigDir:        configDir,
@@ -891,9 +891,9 @@ func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, facts viewF
 			return fmt.Errorf("read the account root %q: %w", configDir, err)
 		}
 	}
-	options := make([]topbar.AccountOption, 0, len(roster))
+	options := make([]viewapi.TopbarAccountOption, 0, len(roster))
 	for _, acct := range roster {
-		options = append(options, topbar.AccountOption{
+		options = append(options, viewapi.TopbarAccountOption{
 			ConfigDir: acct.ConfigDir, Email: acct.Email, Current: acct.ConfigDir == configDir,
 		})
 	}
@@ -907,7 +907,7 @@ func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, facts viewF
 		return err
 	}
 	defer facts.enter("draw_account")()
-	v.deps.Topbar.SetAccount(record.ID, topbar.Account{
+	v.deps.Topbar.SetAccount(record.ID, viewapi.TopbarAccount{
 		Email: current.Email, Options: options, ConfigDir: configDir, DefaultModel: defaultModel,
 	})
 	// THE SAME ACCOUNT, for the feed's failed-turn markers to name.

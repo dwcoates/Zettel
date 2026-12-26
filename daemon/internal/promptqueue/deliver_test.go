@@ -15,19 +15,16 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
-	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 func TestDeliverRecordsTheTurnBeforeItReachesTheShim(t *testing.T) {
@@ -76,160 +73,62 @@ func TestDeliverPersistsTheOriginOntoTheTurn(t *testing.T) {
 	}
 }
 
-func TestDeliverMirrorsTheAcceptedPromptIntoTheFeed(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	// Act
-	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
-		t.Fatalf("Submit: %v", err)
+// The queue hands the feed the whole prompt it accepted, once: the words, an
+// attached image and a reply's quote. How they are drawn is the feed's
+// (feed.DrawAcceptedPrompt).
+func TestDeliverHandsTheAcceptedPromptToTheFeed(t *testing.T) {
+	tests := []struct {
+		name string
+		said *conversationv1.UserSaid
+	}{
+		{"the words", userSaid("hello")},
+		{"the words and an attached image", userSaidWithImage("what is in this picture?", "/w/.claude/emacs/images/clip.png")},
+		{"a reply and what it quotes", replyquote.Quote(userSaid("and its population?"), "Paris.", false, "")},
 	}
-	// Assert
-	rows := h.feed.mirrored()
-	if len(rows) != 1 {
-		t.Fatalf("mirrored rows = %d, want 1", len(rows))
-	}
-	if _, ok := rows[0].GetRow().(*frontendv1.FeedRow_UserPrompt); !ok {
-		t.Fatalf("row = %T, want a user_prompt row", rows[0].GetRow())
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			want := proto.Clone(tc.said)
+
+			// Act
+			if _, err := h.q.Submit(context.Background(), Submission{
+				WS: theWorkspace, Turn: "t1", Said: tc.said,
+				Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
+			}); err != nil {
+				t.Fatalf("Submit: %v", err)
+			}
+
+			// Assert
+			prompts := h.feed.accepted()
+			if len(prompts) != 1 {
+				t.Fatalf("prompts handed to the feed = %d, want 1", len(prompts))
+			}
+			got := prompts[0]
+			if got.ws != theWorkspace || got.turn != "t1" || got.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT {
+				t.Fatalf("handed = %+v, want the user's prompt of turn t1 in %s", got, theWorkspace)
+			}
+			if !proto.Equal(got.said, want) {
+				t.Fatalf("said = %v, want %v", got.said, want)
+			}
+		})
 	}
 }
 
-// The mirror links the prompt's pull request references through the feed's
-// DrawLinks for its workspace, as the replayed draw does.
-func TestDeliverMirrorsAPromptsPullReferencesLinked(t *testing.T) {
+// Stripping the injected spans is the feed's, so the queue hands it, and sends
+// the shim, the whole composition.
+func TestDeliverSendsTheShimTheWholeCompositionItHandsTheFeed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.feed.pullTarget = &pullrefs.Target{Owner: "ChessCom", Repo: "explanation-engine"}
-
-	// Act
-	if _, err := h.q.Submit(context.Background(), submission("t1", "review #12")); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-
-	// Assert
-	blocks := h.feed.mirrored()[0].GetUserPrompt().GetSuccess().GetBody().GetBlocks()
-	got := blocks[0].GetText().GetProse().GetBlocks()[0].GetPlain().GetMarkdown()
-	if want := "review [#12](https://github.com/ChessCom/explanation-engine/pull/12)"; got != want {
-		t.Fatalf("the mirrored prompt = %q, want %q", got, want)
-	}
-	if len(h.feed.linkedFor) != 1 || h.feed.linkedFor[0] != theWorkspace {
-		t.Fatalf("DrawLinks was asked for %v, want once for %s", h.feed.linkedFor, theWorkspace)
-	}
-}
-
-// THE MIRROR IS THE ONLY DRAW A LIVE SESSION GETS. Nothing brings a delivered
-// user prompt back on the watch, so a mirror that drops the image block leaves
-// an attached image invisible until some later page replays history -- which
-// is exactly what it did.
-func TestDeliverMirrorsAnAttachedImageBesideTheWords(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	said := userSaidWithImage("what is in this picture?", "/w/.claude/emacs/images/clip.png")
-
-	// Act
-	if _, err := h.q.Submit(context.Background(), Submission{
-		WS: theWorkspace, Turn: "t1", Said: said,
-		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-	}); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-
-	// Assert
-	blocks := h.feed.mirrored()[0].GetUserPrompt().GetSuccess().GetBody().GetBlocks()
-	if len(blocks) != 2 {
-		t.Fatalf("the mirrored row carries %d blocks, want the words and the image: %v", len(blocks), blocks)
-	}
-	if got := blocks[1].GetImage().GetSrc(); got != "src:/w/.claude/emacs/images/clip.png" {
-		t.Fatalf("the mirrored image src = %q, want the resolver's own answer", got)
-	}
-}
-
-// A REPLY'S QUOTE IS MIRRORED AS ITS OWN BLOCK: the live session's only draw
-// keeps the quote apart from the words, as the replayed row does, so the
-// collapsed bubble shows the words alone from the moment it lands.
-func TestDeliverMirrorsAReplysQuoteAsItsOwnBlock(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	said := replyquote.Quote(userSaid("and its population?"), "Paris.", false, "")
-
-	// Act
-	if _, err := h.q.Submit(context.Background(), Submission{
-		WS: theWorkspace, Turn: "t1", Said: said,
-		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-	}); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-
-	// Assert
-	blocks := h.feed.mirrored()[0].GetUserPrompt().GetSuccess().GetBody().GetBlocks()
-	if len(blocks) != 2 {
-		t.Fatalf("the mirrored row carries %d blocks, want the quote and the words: %v", len(blocks), blocks)
-	}
-	want := &frontendv1.FeedQuoteBlock{Heading: replyquote.LabelResponse, Quoted: "Paris.", Closing: replyquote.ClosingMarker}
-	if got := blocks[0].GetQuote(); !proto.Equal(got, want) {
-		t.Fatalf("the mirrored quote = %v, want %v", got, want)
-	}
-	if got := blocks[1].GetText().GetProse().GetSource().GetMarkdown(); got != "and its population?" {
-		t.Fatalf("the mirrored words = %q, want the person's own", got)
-	}
-}
-
-// An image the resolver cannot place is NAMED in the mirror, never dropped:
-// the person is told something they attached could not be drawn.
-func TestDeliverMirrorsAnUnresolvableImageAsUnsupported(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	h.q.deps.ResolveImage = func(*conversationv1.ImageBlock) (string, string, error) {
-		return "", "", errors.New("no producer resolves this reference")
-	}
-	said := userSaidWithImage("look", "/w/.claude/emacs/images/clip.png")
-
-	// Act
-	if _, err := h.q.Submit(context.Background(), Submission{
-		WS: theWorkspace, Turn: "t1", Said: said,
-		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-	}); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-
-	// Assert
-	blocks := h.feed.mirrored()[0].GetUserPrompt().GetSuccess().GetBody().GetBlocks()
-	if len(blocks) != 2 {
-		t.Fatalf("the mirrored row carries %d blocks, want the words and the named refusal: %v", len(blocks), blocks)
-	}
-	if got := blocks[1].GetUnsupported().GetKind(); got != "image" {
-		t.Fatalf("the mirrored refusal names %q, want \"image\"", got)
-	}
-}
-
-func TestDeliverStampsTheMirrorWithTheMintedTurn(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	// Act
-	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-	// Assert
-	if got := h.feed.mirrored()[0].GetTurn().GetValue(); got != "t1" {
-		t.Fatalf("turn = %q, want the minted turn", got)
-	}
-}
-
-func TestDeliverStripsTheSentinelSpansFromTheMirror(t *testing.T) {
-	// Arrange: the strip is the mirror's, so the drawn row loses the injected
-	// span while the shim still receives the whole composition.
-	h := newHarness(t)
-	h.q.deps.StripSentinels = func(s string) string { return strings.ReplaceAll(s, "INJECTED", "") }
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "userINJECTED")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
-	drawn := h.feed.mirrored()[0].GetUserPrompt().GetSuccess().GetBody().GetBlocks()[0].GetText().GetProse().GetSource().GetMarkdown()
-	if drawn != "user" {
-		t.Fatalf("drawn = %q, want the sentinel span stripped", drawn)
+	if handed := saidText(h.feed.accepted()[0].said); handed != "userINJECTED" {
+		t.Fatalf("handed to the feed = %q, want the whole composition", handed)
 	}
-	sent := saidText(h.sender.said[0])
-	if sent != "userINJECTED" {
+	if sent := saidText(h.sender.said[0]); sent != "userINJECTED" {
 		t.Fatalf("sent = %q, want the whole composition", sent)
 	}
 }
@@ -266,7 +165,7 @@ func TestDeliverHandsTheOpenedTurnToTheWatcher(t *testing.T) {
 func TestDeliverPublishesSubmittingToTheFooterBeforeTheShim(t *testing.T) {
 	// Arrange: capture what the footer holds AT the moment StartTurn is entered.
 	h := newHarness(t)
-	var footerAtShim []*footer.TurnStarted
+	var footerAtShim []*viewapi.TurnStarted
 	h.sender.startHook = func() { footerAtShim = h.footer.startedTurns() }
 
 	// Act
@@ -311,11 +210,11 @@ func TestDeliverSurfacesAShimRefusal(t *testing.T) {
 	if err == nil {
 		t.Fatal("a shim refusal must be surfaced, never swallowed")
 	}
-	// The mirror fires the moment the prompt is ACCEPTED FOR DELIVERY, before
+	// The feed is handed it the moment the prompt is ACCEPTED FOR DELIVERY, before
 	// the shim answers, so a refused turn still leaves the user's own words
 	// drawn rather than swallowing them.
-	if len(h.feed.mirrored()) != 1 {
-		t.Fatalf("mirrored rows = %d, want the accepted prompt still drawn", len(h.feed.mirrored()))
+	if len(h.feed.accepted()) != 1 {
+		t.Fatalf("accepted prompts = %d, want the accepted prompt still drawn", len(h.feed.accepted()))
 	}
 }
 
@@ -503,7 +402,7 @@ func TestDeliveringAPromptTellsTheRosterATurnIsRunning(t *testing.T) {
 	if len(turns) != 1 || turns[0] == nil {
 		t.Fatalf("roster turn facts = %v, want exactly one accepted turn", turns)
 	}
-	if turns[0].Act != footer.ActPrompt {
+	if turns[0].Act != viewapi.ActPrompt {
 		t.Fatalf("roster act = %v, want the ordinary prompt", turns[0].Act)
 	}
 }
@@ -512,21 +411,16 @@ func TestDeliverDrawsAMergeTurnsAcceptedPromptAtTheMergeAddress(t *testing.T) {
 	// Arrange: a merge stands an address at one of its tabs, and submits.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-1")
-	h.feed.SetOutputAddress("ws-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.feed.SetOutputAddress("ws-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 	sub := submission("t1", "resolve the conflict")
 	sub.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR
 	// Act
 	if _, err := h.q.Submit(context.Background(), sub); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	// Assert: the row carries the ADDRESSED feed's identity, not the root's.
-	want := feedid.Encode(feedid.Ref{
-		WS:   "ws-1",
-		Feed: feedid.Feed{Merge: &lease},
-		Row:  feedid.RowKey{Kind: feedid.KindPrompt, ID: "t1"},
-	})
-	if got := h.feed.mirrored()[0].GetId().GetValue(); got != want.GetValue() {
-		t.Fatalf("mirror id = %q, want the addressed feed's %q", got, want.GetValue())
+	// Assert: the feed held the merge's address when it was handed the prompt.
+	if got := h.feed.accepted()[0].at; got == nil || got.Feed.Merge == nil || *got.Feed.Merge != lease {
+		t.Fatalf("the prompt's address = %+v, want the merge's", got)
 	}
 }
 
@@ -534,23 +428,18 @@ func TestDeliverDrawsAUserPromptSentMidMergeOnTheRootFeed(t *testing.T) {
 	// Arrange: a merge stands an address, and the user sends a prompt.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-1")
-	h.feed.SetOutputAddress("ws-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.feed.SetOutputAddress("ws-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
-	want := feedid.Encode(feedid.Ref{
-		WS:   "ws-1",
-		Feed: feedid.Feed{Root: true},
-		Row:  feedid.RowKey{Kind: feedid.KindPrompt, ID: "t1"},
-	})
-	if got := h.feed.mirrored()[0].GetId().GetValue(); got != want.GetValue() {
-		t.Fatalf("row id = %q, want the root feed's %q", got, want.GetValue())
+	if got := h.feed.accepted()[0].at; got != nil {
+		t.Fatalf("the prompt's address = %+v, want none, which is the root feed", got)
 	}
 }
 
-func TestDeliverMirrorsOntoTheRootFeedWhenNoOutputAddressStands(t *testing.T) {
+func TestDeliverHandsNoAddressToTheFeedWhenNoOutputAddressStands(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	// Act
@@ -558,13 +447,8 @@ func TestDeliverMirrorsOntoTheRootFeedWhenNoOutputAddressStands(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Assert
-	want := feedid.Encode(feedid.Ref{
-		WS:   "ws-1",
-		Feed: feedid.Feed{Root: true},
-		Row:  feedid.RowKey{Kind: feedid.KindPrompt, ID: "t1"},
-	})
-	if got := h.feed.mirrored()[0].GetId().GetValue(); got != want.GetValue() {
-		t.Fatalf("mirror id = %q, want the root feed's %q", got, want.GetValue())
+	if got := h.feed.accepted()[0].at; got != nil {
+		t.Fatalf("the prompt's address = %+v, want none, which is the root feed", got)
 	}
 }
 
@@ -1271,7 +1155,7 @@ func TestDeliverHandsNoSenderToTheFeedForAUsersPrompt(t *testing.T) {
 	}
 }
 
-func TestDeliverMirrorsAnAgentSentPromptUnderItsSender(t *testing.T) {
+func TestDeliverHandsTheFeedAnAgentSentPromptAfterItsSender(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 
@@ -1280,14 +1164,13 @@ func TestDeliverMirrorsAnAgentSentPromptUnderItsSender(t *testing.T) {
 		t.Fatalf("Submit: %v", err)
 	}
 
-	// Assert
-	rows := h.feed.mirrored()
-	if len(rows) != 1 {
-		t.Fatalf("mirrored rows = %d, want 1", len(rows))
+	// Assert: the feed heads the row by the sender it already holds.
+	prompts := h.feed.accepted()
+	if len(prompts) != 1 {
+		t.Fatalf("accepted prompts = %d, want 1", len(prompts))
 	}
-	prompt := rows[0].GetAgentPrompt()
-	if prompt.GetAddress().GetReceived().GetWorkspace() == nil || prompt.GetAddress().GetName().GetText() != string(theSender) {
-		t.Fatalf("row = %v, want an agent prompt received from %s", rows[0], theSender)
+	if got := prompts[0]; got.origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT || got.sender == nil || *got.sender != theSender {
+		t.Fatalf("accepted prompt = %+v, want an agent's from %s", got, theSender)
 	}
 }
 

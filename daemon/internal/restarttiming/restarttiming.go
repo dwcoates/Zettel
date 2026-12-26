@@ -14,7 +14,7 @@
 // kind of restart has its own constructor taking that kind's own phase type,
 // so a phase of one restart can never be recorded under another, and every
 // label value comes from a closed set declared here or, for a shim
-// replacement's reason, from rollout.RelaunchReason.
+// replacement's reason, from deployapi.RelaunchReason.
 //
 // It is a leaf of its own so the parties that time restarts (deploy, rollout,
 // bringup, the daemon's boot) and the party that publishes the series
@@ -429,7 +429,7 @@ func OfWorkspaceStart(ws ids.WorkspaceID, p StartPhase, via StartVia, outcome Ou
 }
 
 // OfShimRestart is one step of one workspace's shim replacement. reason is
-// the replacement's rollout.RelaunchReason, a closed set.
+// the replacement's deployapi.RelaunchReason, a closed set.
 func OfShimRestart(ws ids.WorkspaceID, p ShimPhase, reason string, outcome Outcome, d time.Duration) Observation {
 	return observation(ShimRestart, string(p), reason, outcome, ws, d)
 }

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/startslots"
 )
@@ -76,8 +76,8 @@ func (g *gate) finish(h *harness, err error) {
 	h.q.bouncing.Wait()
 }
 
-func monitors(n int) sessionwatcher.LiveWorkSet {
-	var live sessionwatcher.LiveWorkSet
+func monitors(n int) sessionapi.LiveWorkSet {
+	var live sessionapi.LiveWorkSet
 	for i := 0; i < n; i++ {
 		live.Monitors = append(live.Monitors, &conversationv1.DetachedWorkId{Value: "monitor"})
 	}
@@ -88,7 +88,7 @@ func TestRequestBounceDecidesByWhatIsInFlight(t *testing.T) {
 	tests := []struct {
 		name        string
 		turn        bool
-		live        sessionwatcher.LiveWorkSet
+		live        sessionapi.LiveWorkSet
 		force       bool
 		wantNow     bool
 		wantForced  bool
@@ -115,13 +115,13 @@ func TestRequestBounceDecidesByWhatIsInFlight(t *testing.T) {
 		},
 		{
 			name:        "a background shell registers the bounce",
-			live:        sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "bash-1"}}},
+			live:        sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "bash-1"}}},
 			wantDetach:  1,
 			wantMessage: "the workspace has work in flight; registered the bounce for when it ends",
 		},
 		{
 			name:        "a background subagent registers the bounce",
-			live:        sessionwatcher.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "sub-1"}}},
+			live:        sessionapi.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "sub-1"}}},
 			wantDetach:  1,
 			wantMessage: "the workspace has work in flight; registered the bounce for when it ends",
 		},
@@ -227,7 +227,7 @@ func TestARegisteredBounceIsTakenWhenItsWorkEndsInEitherOrder(t *testing.T) {
 					h.watcher.idle()
 					h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 				case "detached":
-					h.watcher.detached(sessionwatcher.LiveWorkSet{})
+					h.watcher.detached(sessionapi.LiveWorkSet{})
 					h.q.OnFree(theWorkspace)
 				}
 				// Assert (after the first edge): still waiting.
@@ -775,8 +775,8 @@ func TestOnFreeWithNoBounceRegisteredDispatchesNothing(t *testing.T) {
 // departedUnasked is a shim that died on its own; departedOrdered is one this
 // daemon ended itself.
 var (
-	departedUnasked = sessionwatcher.Departure{Ordered: false, Cause: sessionwatcher.DepartureLinkDead}
-	departedOrdered = sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed}
+	departedUnasked = sessionapi.Departure{Ordered: false, Cause: sessionapi.DepartureLinkDead}
+	departedOrdered = sessionapi.Departure{Ordered: true, Cause: sessionapi.DepartureClosed}
 )
 
 // relaunching is a gate's request marked as replacing the shim, which is what
@@ -804,7 +804,7 @@ func registerBehindWork(t *testing.T, h *harness, req bounce.Request) {
 }
 
 // depart tells the queue the watcher's shim is gone and joins the decision.
-func depart(h *harness, w *fakeWatcher, d sessionwatcher.Departure) {
+func depart(h *harness, w *fakeWatcher, d sessionapi.Departure) {
 	w.depart(d)
 	h.q.OnDeparted(theWorkspace, w, d)
 	h.q.departing.Wait()
@@ -831,7 +831,7 @@ func TestADepartureDecidesTheRegisteredBounceAtOnce(t *testing.T) {
 		closed bool
 		// forgotten makes the workspace read answer not-found.
 		forgotten bool
-		departure sessionwatcher.Departure
+		departure sessionapi.Departure
 		wantRun   bool
 		wantMsg   string
 	}{
@@ -1182,7 +1182,7 @@ func TestTheExitsDrainEndsABounceInFlight(t *testing.T) {
 
 // dieAndRevive tells the queue its shim departed and joins every revival the
 // departure started.
-func dieAndRevive(h *harness, d sessionwatcher.Departure) {
+func dieAndRevive(h *harness, d sessionapi.Departure) {
 	depart(h, h.watcher, d)
 	h.waitRevivals()
 }
@@ -1228,7 +1228,7 @@ func TestADeathWithNoBounceBringsTheSessionBack(t *testing.T) {
 		name string
 		// arrange shapes the workspace before its shim departs.
 		arrange   func(h *harness)
-		departure sessionwatcher.Departure
+		departure sessionapi.Departure
 		want      int
 	}{
 		{
@@ -2139,7 +2139,7 @@ func TestAReplacementRefusedAsLiveIsNotRetakenOnTheWatchersReading(t *testing.T)
 		{name: "a lease change after the run", edge: func(h *harness) { h.q.OnLeaseChanged(theWorkspace) }},
 		{name: "a freeness edge", edge: func(h *harness) { h.q.OnFree(theWorkspace) }},
 		{name: "a departure of a shim the bounce does not wait on", edge: func(h *harness) {
-			depart(h, &fakeWatcher{}, sessionwatcher.Departure{Cause: sessionwatcher.DepartureLinkDead})
+			depart(h, &fakeWatcher{}, sessionapi.Departure{Cause: sessionapi.DepartureLinkDead})
 		}},
 	}
 	for _, tc := range tests {
@@ -3325,7 +3325,7 @@ func TestAMoveJoiningACarryWaitsForTheCarriedWork(t *testing.T) {
 		t.Fatalf("the move ran %d times (draining %v), want it registered behind the carried work", move.runs.Load(), h.q.isDraining(theWorkspace))
 	}
 	h.watcher.idle()
-	h.watcher.detached(sessionwatcher.LiveWorkSet{})
+	h.watcher.detached(sessionapi.LiveWorkSet{})
 	h.q.OnFree(theWorkspace)
 	move.awaitStart(t)
 	move.finish(h, nil)

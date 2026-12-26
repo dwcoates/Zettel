@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 // underWay runs a start of WS that holds the start gate, as a real start
@@ -219,7 +219,7 @@ func TestAForgottenWorkspacesStartReadsAsAStandDownThisDaemonOrdered(t *testing.
 	}(), "w1", context.Canceled)
 
 	// Assert
-	if !errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if !errors.Is(err, shimapi.ErrStandDownOrdered) {
 		t.Fatalf("err = %v, want it to read as a stand-down this daemon ordered", err)
 	}
 }

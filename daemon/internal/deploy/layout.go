@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock"
 )
@@ -41,7 +41,7 @@ func askBinary(ctx context.Context, bin, question string) (string, error) {
 // it with `-layout-version`: the answer is the binary's own, never inferred
 // from the source it was built from.
 func BinaryLayout(ctx context.Context, bin string) (int, error) {
-	answer, err := askBinary(ctx, bin, "-"+rollout.LayoutVersionFlagName)
+	answer, err := askBinary(ctx, bin, "-"+deployapi.LayoutVersionFlagName)
 	if err != nil {
 		return 0, err
 	}
@@ -59,7 +59,7 @@ func BinaryLayout(ctx context.Context, bin string) (int, error) {
 // running layout up to its own mean for the running build, by running it with
 // `-migration-kind-from`: the answer is the binary's own migration list.
 func BinaryMigrationKind(ctx context.Context, bin string, from int) (filestate.MigrationKind, error) {
-	answer, err := askBinary(ctx, bin, "-"+rollout.MigrationKindFromFlagName+"="+strconv.Itoa(from))
+	answer, err := askBinary(ctx, bin, "-"+deployapi.MigrationKindFromFlagName+"="+strconv.Itoa(from))
 	if err != nil {
 		return 0, err
 	}

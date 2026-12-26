@@ -31,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/buildreport"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -46,7 +47,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/logging/clock"
 )
@@ -62,9 +62,9 @@ const (
 
 // Rollout is the slice of the rollout controller a deploy acts through.
 type Rollout interface {
-	HandOver(ctx context.Context, ask rollout.Ask) (rollout.HandoverAcceptance, error)
-	Restart(ctx context.Context, ask rollout.Ask) (rollout.HandoverAcceptance, error)
-	CheckStaleness(ctx context.Context, ws ids.WorkspaceID, force bool) (rollout.StaleCheck, error)
+	HandOver(ctx context.Context, ask deployapi.Ask) (deployapi.HandoverAcceptance, error)
+	Restart(ctx context.Context, ask deployapi.Ask) (deployapi.HandoverAcceptance, error)
+	CheckStaleness(ctx context.Context, ws ids.WorkspaceID, force bool) (deployapi.StaleCheck, error)
 	Joining() bool
 	RollingOut() ([]ids.WorkspaceID, bool)
 	// TookOver closes when a successor has taken over from the daemon it
@@ -118,7 +118,7 @@ const HolderBinary = "sockethold"
 const VendorHolderBinary = "vendor-holder"
 
 // Clock is the deploy's view of time.
-type Clock = rollout.Clock
+type Clock = clock.Clock
 
 // HotReload is where a deploy tells its hot reload as it happens: the card
 // the merge queue lead's feed draws (hotreload.Tracker). The deploy states
@@ -361,7 +361,7 @@ func New(deps Deps) (*Deployer, error) {
 		return nil, errors.New("deploy: the Wi-Fi helper's ask stopper is required where a helper is installed")
 	}
 	if deps.Clock == nil {
-		deps.Clock = rollout.SystemClock{}
+		deps.Clock = clock.System{}
 	}
 	if deps.Alive == nil {
 		deps.Alive = processAlive
@@ -403,11 +403,11 @@ func (d *Deployer) Deploy(ctx context.Context, force bool) (result Result, err e
 
 	if d.deps.Rollout.Joining() {
 		d.log.Info(opDeploy, "refused a deploy asked of a successor still joining", fields)
-		return Result{}, rollout.ErrJoining
+		return Result{}, deployapi.ErrJoining
 	}
 	if waiting, rolling := d.deps.Rollout.RollingOut(); rolling {
 		d.log.Info(opDeploy, "refused a deploy while a handover is in flight", dlog.Merge(fields, dlog.Context{"waiting_on": ids.Strings(waiting)}))
-		return Result{}, &rollout.ErrAlreadyRollingOut{WaitingOn: waiting}
+		return Result{}, &deployapi.ErrAlreadyRollingOut{WaitingOn: waiting}
 	}
 
 	// THE DEPLOY IS COMMITTED: it builds the checkout as it stands, so it
@@ -542,7 +542,7 @@ func (d *Deployer) Deploy(ctx context.Context, force bool) (result Result, err e
 	}
 	d.stepSucceeded(ctx, health.DeployStepRestartServices)
 	deciding := d.deps.Clock.Now()
-	rest, err := d.daemonShimWebapp(ctx, Staged{Dir: staging}, fresh, rollout.Ask{Force: force, DeployStartedAt: began, Queued: queued})
+	rest, err := d.daemonShimWebapp(ctx, Staged{Dir: staging}, fresh, deployapi.Ask{Force: force, DeployStartedAt: began, Queued: queued})
 	account(restarttiming.DeployDecide, deciding, err)
 	if err != nil {
 		// THE ELISP IS NOT PUSHED onto a daemon that is not the fresh build:
@@ -697,7 +697,7 @@ func (d *Deployer) deployLanding(ctx context.Context) {
 	inflight.Standing(func() {
 		defer d.landings.Done()
 		result, err := d.Deploy(lifetime, false)
-		if errors.Is(err, rollout.ErrJoining) {
+		if errors.Is(err, deployapi.ErrJoining) {
 			result, err = d.deployAfterTakeover(lifetime)
 		}
 		switch {
@@ -1389,7 +1389,7 @@ func (d *Deployer) elisp(fresh builds) Outcome {
 // stale daemon is HANDED OVER, and its successor takes the shims and the
 // webviews onto the fresh build; otherwise each stale shim goes to the bounce
 // registry and each stale webview is told to reload.
-func (d *Deployer) daemonShimWebapp(ctx context.Context, staged Staged, fresh builds, ask rollout.Ask) ([]Outcome, error) {
+func (d *Deployer) daemonShimWebapp(ctx context.Context, staged Staged, fresh builds, ask deployapi.Ask) ([]Outcome, error) {
 	force := ask.Force
 	daemon := Outcome{Component: ComponentDaemon, Build: fresh.daemon, Kind: UpToDate}
 	if fresh.daemon != d.deps.DaemonBuild {

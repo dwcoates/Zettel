@@ -59,11 +59,10 @@ type Deps struct {
 	Painter paint.Painter
 	// Quiet stops the views nobody can see.
 	Quiet *viewquiet.Gate
-	// StripSentinels removes the metaprompt sentinels from DRAWN text. The feed
-	// and the queue's mirror draw the same prompt rows, so both take this one.
+	// StripSentinels removes the metaprompt sentinels from the text the feed
+	// draws.
 	StripSentinels func(string) string
-	// ResolveImage turns an image reference into a drawable src, for the same
-	// two readers.
+	// ResolveImage turns an image reference into a src the feed can draw.
 	ResolveImage feed.ImageResolver
 
 	// ---- the footer's ----

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestUpdateAgentArmNamesEveryLandedKind(t *testing.T) {
@@ -381,7 +381,7 @@ func TestAStartTurnAskOpenRefusalMatchesTheQueuesAskSentinel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got := errors.Is(fmt.Errorf("join: %w", tt.refusal), promptqueue.ErrAskOpen)
+			got := errors.Is(fmt.Errorf("join: %w", tt.refusal), promptapi.ErrAskOpen)
 
 			// Assert.
 			if got != tt.want {
@@ -404,7 +404,7 @@ func TestAStartTurnNoTurnToJoinRefusalMatchesTheQueuesSentinel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got := errors.Is(fmt.Errorf("join: %w", tt.refusal), promptqueue.ErrNoTurnToJoin)
+			got := errors.Is(fmt.Errorf("join: %w", tt.refusal), promptapi.ErrNoTurnToJoin)
 
 			// Assert.
 			if got != tt.want {
@@ -427,7 +427,7 @@ func TestAStartTurnPromptRecordedRefusalMatchesTheQueuesRecordedSentinel(t *test
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got := errors.Is(fmt.Errorf("start: %w", tt.refusal), promptqueue.ErrPromptRecorded)
+			got := errors.Is(fmt.Errorf("start: %w", tt.refusal), promptapi.ErrPromptRecorded)
 
 			// Assert.
 			if got != tt.want {
@@ -442,7 +442,7 @@ func TestAStartTurnAskOpenRefusalIsNotTheReconnectSentinel(t *testing.T) {
 	refusal := &ShimRefusal{Verb: "StartTurn", Arm: ArmShimAskOpen}
 
 	// Act
-	got := errors.Is(refusal, promptqueue.ErrShimHasNoSession)
+	got := errors.Is(refusal, promptapi.ErrShimHasNoSession)
 
 	// Assert
 	if got {
@@ -463,7 +463,7 @@ func TestAStartTurnNoSessionRefusalMatchesTheQueuesReconnectSentinel(t *testing.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got := errors.Is(fmt.Errorf("deliver: %w", tt.refusal), promptqueue.ErrShimHasNoSession)
+			got := errors.Is(fmt.Errorf("deliver: %w", tt.refusal), promptapi.ErrShimHasNoSession)
 
 			// Assert.
 			if got != tt.want {
@@ -487,7 +487,7 @@ func TestAStartTurnQueryDeadRefusalMatchesTheQueuesSentinel(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			got := errors.Is(fmt.Errorf("deliver: %w", tt.refusal), promptqueue.ErrShimQueryDead)
+			got := errors.Is(fmt.Errorf("deliver: %w", tt.refusal), promptapi.ErrShimQueryDead)
 
 			// Assert.
 			if got != tt.want {
@@ -544,7 +544,7 @@ func TestShimRefusedAnswersARefusalFromAShimStandingDownAsTheStandDown(t *testin
 			if !ok || refusal.Verb != "SetSessionModel" || refusal.Arm != "vendor_refused" || refusal.Detail != "Query closed before response received" {
 				t.Fatalf("err = %v, want the refusal kept whole in the chain", err)
 			}
-			if got := errors.Is(err, shimclient.ErrStandDownOrdered); got != tt.wantStoodDown {
+			if got := errors.Is(err, shimapi.ErrStandDownOrdered); got != tt.wantStoodDown {
 				t.Fatalf("errors.Is(err, ErrStandDownOrdered) = %v, want %v", got, tt.wantStoodDown)
 			}
 		})
@@ -556,7 +556,7 @@ const stoodDownFailureDetail = "Query closed before response received"
 
 // fakeStopBashTransport answers StopBash with a scripted response.
 type fakeStopBashTransport struct {
-	shimclient.Client
+	ShimClient
 	resp *shimv1.StopBashResponse
 }
 
@@ -571,7 +571,7 @@ func (c *fakeStopBashTransport) StandingDown() bool { return true }
 // every verb that reads a typed refusal to the one reading (shimRefused): a
 // shim this daemon is standing down refuses a call because it is going, and
 // each verb answers that as the stand-down, its refusal kept. The queue's
-// verbs answer it as promptqueue.ErrShimStoodDown too (forQueue).
+// verbs answer it as promptapi.ErrShimStoodDown too (forQueue).
 func TestEveryShimVerbAnswersARefusalFromAShimStandingDownAsTheStandDown(t *testing.T) {
 	ctx := context.Background()
 	tests := []struct {
@@ -671,10 +671,10 @@ func TestEveryShimVerbAnswersARefusalFromAShimStandingDownAsTheStandDown(t *test
 			if !ok || refusal.Verb != tt.verb || refusal.Detail != stoodDownFailureDetail {
 				t.Fatalf("err = %v, want %s's refusal kept in the chain", err, tt.verb)
 			}
-			if !errors.Is(err, shimclient.ErrStandDownOrdered) {
+			if !errors.Is(err, shimapi.ErrStandDownOrdered) {
 				t.Fatalf("err = %v, want the stand-down", err)
 			}
-			if got := errors.Is(err, promptqueue.ErrShimStoodDown); got != tt.forQueue {
+			if got := errors.Is(err, promptapi.ErrShimStoodDown); got != tt.forQueue {
 				t.Fatalf("errors.Is(err, promptqueue.ErrShimStoodDown) = %v, want %v", got, tt.forQueue)
 			}
 		})

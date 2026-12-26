@@ -7,16 +7,16 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 // ErrWorkspaceForgotten is a start refused, or ended, because its workspace
 // is being forgotten (FenceStarts): its row is about to be deleted, and a
 // shim spawned for it would be an orphan no verb could address. It IS a
-// stand-down this daemon ordered (shimclient.ErrStandDownOrdered), so every
+// stand-down this daemon ordered (shimapi.ErrStandDownOrdered), so every
 // caller that reads a revival cut short by one as ordinary
-// (bringup.IsStandDown) reads this one so too.
-var ErrWorkspaceForgotten = fmt.Errorf("workspace: the workspace is being forgotten: %w", shimclient.ErrStandDownOrdered)
+// (sessionapi.IsStandDown) reads this one so too.
+var ErrWorkspaceForgotten = fmt.Errorf("workspace: the workspace is being forgotten: %w", shimapi.ErrStandDownOrdered)
 
 // endedByFence answers ERR, the outcome of a start whose context is CTX, with
 // ErrWorkspaceForgotten attached when the forget's fence ended it: the start

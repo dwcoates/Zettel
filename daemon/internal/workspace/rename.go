@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/rollout"
 )
 
 // rpcSetName is the rpc a rename's refusals are spelled under.
@@ -38,7 +38,7 @@ const opRenameMove = "daemon.workspace.rename_move"
 // THE NAME CHANGES AT ONCE; THE MOVE RUNS WHEN NOTHING SERVES THE SESSION.
 // The name and the owed move are recorded in one write (wsm.Rename). A
 // closed workspace is moved before the answer. An open one's move is a shim
-// replacement (rollout.ReasonRename) the bounce registry runs once the
+// replacement (deployapi.ReasonRename) the bounce registry runs once the
 // workspace falls free, holding its prompts while it moves.
 //
 // The requested name follows a supplied create name's rule and takes the
@@ -252,7 +252,7 @@ func (v *verbs) merging(ctx context.Context, record workspacestate.Workspace) (b
 // serves the workspace.
 func (v *verbs) requestMove(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) {
 	detached := context.WithoutCancel(ctx)
-	decision, err := v.deps.Rollout.BounceShim(detached, ws, rollout.ReasonRename, false, nil, func(err error) {
+	decision, err := v.deps.Rollout.BounceShim(detached, ws, deployapi.ReasonRename, false, nil, func(err error) {
 		switch bounce.OutcomeOf(err) {
 		case bounce.OutcomeFailed:
 			log.Error(opRenameMove, "the rename's move failed; it stays owed for the next daemon that serves the workspace", dlog.Context{"cause": err.Error()})
@@ -284,24 +284,24 @@ func (v *verbs) applyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
 
 // HoldMove implements Verbs: WS's directory gate is held, and the answer runs
 // the move owed under it.
-func (v *verbs) HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error) {
+func (v *verbs) HoldMove(ctx context.Context, ws ids.WorkspaceID) (deployapi.HeldMove, error) {
 	log := v.moveLog(ws)
 	release, err := v.holdDirGate(ctx, log, opRenameMove, ws)
 	if err != nil {
-		return rollout.HeldMove{}, fmt.Errorf("move %q: %w", ws, err)
+		return deployapi.HeldMove{}, fmt.Errorf("move %q: %w", ws, err)
 	}
 	return v.heldMove(log, ws, release), nil
 }
 
 // TryHoldMove implements Verbs: HoldMove with no wait.
-func (v *verbs) TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+func (v *verbs) TryHoldMove(ws ids.WorkspaceID) (deployapi.HeldMove, bool, error) {
 	log := v.moveLog(ws)
 	release, held, err := v.tryDirGate(log, opRenameMove, ws)
 	if err != nil {
-		return rollout.HeldMove{}, false, fmt.Errorf("move %q: %w", ws, err)
+		return deployapi.HeldMove{}, false, fmt.Errorf("move %q: %w", ws, err)
 	}
 	if !held {
-		return rollout.HeldMove{}, false, nil
+		return deployapi.HeldMove{}, false, nil
 	}
 	return v.heldMove(log, ws, release), true, nil
 }
@@ -323,8 +323,8 @@ func (v *verbs) moveLog(ws ids.WorkspaceID) dlog.Logger {
 // ONE MOVE RUNS ONCE. It reads the owed move under the workspace's directory
 // gate, so a bounce's run and the finish of an interrupted move that
 // meet do the steps once: the second finds none owed.
-func (v *verbs) heldMove(log dlog.Logger, ws ids.WorkspaceID, release func()) rollout.HeldMove {
-	return rollout.HeldMove{Release: release, Apply: func(ctx context.Context) error {
+func (v *verbs) heldMove(log dlog.Logger, ws ids.WorkspaceID, release func()) deployapi.HeldMove {
+	return deployapi.HeldMove{Release: release, Apply: func(ctx context.Context) error {
 		moved, err := v.moveUnderGate(ctx, log, ws)
 		if err != nil || !moved {
 			return err

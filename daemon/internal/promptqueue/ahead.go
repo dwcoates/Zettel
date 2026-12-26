@@ -8,9 +8,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // A PROMPT IS JUDGED ONLY AGAINST THE ITEM IMMEDIATELY AHEAD OF IT (owner rule,
@@ -254,6 +254,6 @@ func (q *queue) coalesce(ctx context.Context, sub underway, into promptstate.Hel
 	log.Info(opClassify, "the prompt was ruled to interrupt a prompt that had not started; it is folded into it", dlog.Context{
 		"turn": string(sub.Turn), "into_turn": string(into.Turn),
 	})
-	q.deps.Footer.OnSubmission(sub.WS, footer.Submission{Stage: footer.StageCoalesced})
+	q.deps.Footer.OnSubmission(sub.WS, viewapi.FooterSubmission{Stage: viewapi.StageCoalesced})
 	return q.pushFold(ctx, sub.WS, holds.Fold{From: sub.Turn, Into: into.Turn}, log)
 }

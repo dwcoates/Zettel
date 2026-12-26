@@ -9,12 +9,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimclient"
 )
 
 // remoteControlFailure is a shim refusal carrying CAUSE.
@@ -390,13 +390,13 @@ func TestAStartCutByAHandoverStillTellsTheShimRemoteControl(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.setRemote(ws.ID, sessionstate.RemoteControl{On: true})
-	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
+	f.client.startErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached)
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, shimclient.ErrDetached) {
+	if !errors.Is(err, shimapi.ErrDetached) {
 		t.Fatalf("Start = %v, want the handover's cut", err)
 	}
 	if lastStartedRemote(t, f) == nil {
@@ -494,7 +494,7 @@ func TestBridgeKeeperLogsABridgeItCannotKeep(t *testing.T) {
 func TestAChangeWhoseShimDiedUnderItIsLeftToTheNextBringUp(t *testing.T) {
 	// Arrange.
 	f, ws := startedFleet(t)
-	f.client.remoteControlErr = fmt.Errorf("%w: unavailable", shimclient.ErrShimDied)
+	f.client.remoteControlErr = fmt.Errorf("%w: unavailable", shimapi.ErrShimDied)
 
 	// Act.
 	_, err := f.fleet.SetRemoteControl(context.Background(), f.log.logger, ws.ID, sessionstate.RemoteControlOn)

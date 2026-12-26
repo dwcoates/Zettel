@@ -3,13 +3,14 @@ package sidebar_test
 import (
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -56,7 +57,7 @@ func TestAHandoverThatChangesNothingChangesNoRow(t *testing.T) {
 			arm:  "merge_queued",
 			adoption: func(t *testing.T, r sidebarResolver) {
 				turnFinished(r, theWS)
-				r.SetMerge(theWS, footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 2})
+				r.SetMerge(theWS, mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 1, QueueWaiting: 2})
 				r.SettleFacts(theWS)
 			},
 		},
@@ -66,7 +67,7 @@ func TestAHandoverThatChangesNothingChangesNoRow(t *testing.T) {
 			adoption: func(t *testing.T, r sidebarResolver) {
 				r.SetBringingUp(theWS, true)
 				r.SettleFacts(theWS)
-				footerOf(t, r).SetColdGate(theWS, footer.ColdGate{Standing: true})
+				footerOf(t, r).SetColdGate(theWS, viewapi.FooterColdGate{Standing: true})
 				r.FooterStatusChanged(theWS)
 				r.SetBringingUp(theWS, false)
 			},
@@ -80,7 +81,7 @@ func TestAHandoverThatChangesNothingChangesNoRow(t *testing.T) {
 			adoption: func(t *testing.T, r sidebarResolver) {
 				turnFinished(r, theWS)
 				r.SetBringingUp(theWS, true)
-				footerOf(t, r).SetColdGate(theWS, footer.ColdGate{Standing: true})
+				footerOf(t, r).SetColdGate(theWS, viewapi.FooterColdGate{Standing: true})
 				r.FooterStatusChanged(theWS)
 				r.SetBringingUp(theWS, false)
 				r.SettleFacts(theWS)
@@ -125,7 +126,7 @@ func TestASettledRowDrawsItsOwnFacts(t *testing.T) {
 	r.SettleFacts(theWS)
 
 	// Act: the merge starts on this daemon.
-	r.SetMerge(theWS, footer.MergeFacts{State: "merging", Step: footer.StepRebasing, Total: 1})
+	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepRebasing, Total: 1})
 
 	// Assert
 	if got := statusName(onlyRow(t, r)); got != "merging" {
@@ -151,7 +152,7 @@ func TestACarriedArmWaitsForTheFactsAndTheBringUp(t *testing.T) {
 			// Arrange
 			r, _ := joinedMirroring(t, "cold_gate")
 			r.SetIncumbentArms(nil)
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 			r.SetBringingUp(theWS, tc.bringUp)
 
@@ -245,7 +246,7 @@ func TestACarriedRowIsLetGoOnlyByWhatEstablishesItsFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			r, _ := joinedMirroring(t, "cold_gate")
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 			// Act

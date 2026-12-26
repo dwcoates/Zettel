@@ -452,8 +452,8 @@ func TestFirstPageRequestsHaveNamedSitesOnly(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange.
 	want := map[string][]string{
-		"sessionwatcher.WorkspaceOpened":            {"internal/workspace/opening.go:openingFor"},
-		"sessionwatcher.TranscriptSelected":         {"internal/workspace/opening.go:openingFor"},
+		"sessionapi.WorkspaceOpened":                {"internal/workspace/opening.go:openingFor"},
+		"sessionapi.TranscriptSelected":             {"internal/workspace/opening.go:openingFor"},
 		"shimv1.WatchAgentRequest":                  {"internal/sessionwatcher/watcher.go:watchRequest"},
 		"shimv1.StartTurnRequest":                   {"internal/workspace/sender.go:startTurn"},
 		"storereadv1.ReadHistoryPageNewest":         {"internal/storereader/storereader.go:Newest"},

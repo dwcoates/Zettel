@@ -119,9 +119,9 @@ func isSpace(b byte) bool {
 
 // SentinelStripper is StripSentinels for DRAWN text: a prompt whose injected
 // spans are unbalanced is drawn unstripped, and that is recorded on LOG. The
-// record keeps the full text. The feed resolver and the prompt queue's mirror
-// draw prompt rows through the one stripper the daemon builds, and the
-// in-process scenario projection (internal/scenariogolden) through the same.
+// record keeps the full text. The feed draws every prompt row through the one
+// stripper the daemon builds, and the in-process scenario projection
+// (internal/scenariogolden) through the same.
 func SentinelStripper(log dlog.Logger) func(string) string {
 	return func(text string) string {
 		drawn, err := StripSentinels(text)

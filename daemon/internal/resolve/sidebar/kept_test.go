@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,9 +22,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 // The registry of the handover that wedged (2026-11-23): 1,529 workspaces,
@@ -161,13 +162,13 @@ func TestAnEdgeAboutOneWorkspaceRendersOnlyThatWorkspace(t *testing.T) {
 		// act delivers the edge about ws0000.
 		act func(r sidebar.Resolver)
 	}{
-		{name: "a link edge", act: func(r sidebar.Resolver) { r.OnLink("ws0000", shimclient.LinkConnected) }},
+		{name: "a link edge", act: func(r sidebar.Resolver) { r.OnLink("ws0000", shimapi.LinkConnected) }},
 		{name: "a live-work edge", act: func(r sidebar.Resolver) {
 			r.OnLiveWorkChanged("ws0000", sidebar.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}})
 		}},
 		{name: "the footer's status edge", act: func(r sidebar.Resolver) {
 			f := r.(*fanned)
-			f.footer.SetTurn("ws0000", &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+			f.footer.SetTurn("ws0000", &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 		}},
 	}
 	for _, tc := range cases {
@@ -384,7 +385,7 @@ func TestAnArmThatReadsTheClockIsDerivedOnEveryRender(t *testing.T) {
 	mark := len(surfaces.Records())
 
 	// Act
-	r.OnLink("other", shimclient.LinkConnected)
+	r.OnLink("other", shimapi.LinkConnected)
 	r.Settle()
 
 	// Assert
@@ -413,12 +414,12 @@ func TestARowsLogSinkIsResolvedAgainOnlyForAnOpenWorkspaceThatFellBack(t *testin
 			gone.Finished = tc.closed
 			surfaces.refuse(gone.Dir)
 			r.SetRegistry(registry(gone))
-			r.OnLink(gone.ID, shimclient.LinkConnected)
+			r.OnLink(gone.ID, shimapi.LinkConnected)
 			r.Settle()
 			before := surfaces.resolves()
 
 			// Act
-			r.OnLink(gone.ID, shimclient.LinkDead)
+			r.OnLink(gone.ID, shimapi.LinkDead)
 			r.Settle()
 
 			// Assert
@@ -494,8 +495,8 @@ func publishFleetQueue(r sidebar.Resolver, q sidebar.MergeQueue) {
 	r.SetMergeQueue("one", q)
 	r.SetOffQueue(nil)
 	for i, entry := range q.Line[1:] {
-		r.SetMerge(entry.Workspace, footer.MergeFacts{
-			State: "queued", QueuedAt: epoch, Step: footer.StepEnqueued, QueuePlace: i + 1, QueueWaiting: len(q.Line) - 1,
+		r.SetMerge(entry.Workspace, mergeapi.MergeFacts{
+			State: "queued", QueuedAt: epoch, Step: mergeapi.StepEnqueued, QueuePlace: i + 1, QueueWaiting: len(q.Line) - 1,
 		})
 	}
 }
@@ -520,7 +521,7 @@ func fleetRoster(t *testing.T, surfaces dlog.Surfaces) (sidebar.Resolver, *scrip
 		t.Fatalf("sidebar.New: %v", err)
 	}
 	for i := range fleetOpen {
-		r.OnLink(ids.WorkspaceID(fmt.Sprintf("ws%04d", i)), shimclient.LinkConnected)
+		r.OnLink(ids.WorkspaceID(fmt.Sprintf("ws%04d", i)), shimapi.LinkConnected)
 	}
 	r.SetRegistry(fleetRegistry())
 	publishFleetQueue(r, fleetQueue(false))

@@ -115,13 +115,13 @@ func TestReleaseIntoARunningTurnDrawsThePromptsRowAtOnce(t *testing.T) {
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
 	heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
-	before := len(h.feed.mirrored())
+	before := len(h.feed.accepted())
 	// Act
 	if err := h.q.Release(context.Background(), theWorkspace, "t1"); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
 	// Assert
-	if got := len(h.feed.mirrored()); got != before+1 {
+	if got := len(h.feed.accepted()); got != before+1 {
 		t.Fatalf("mirrored rows = %d, want the released prompt's row drawn (was %d)", got, before)
 	}
 }

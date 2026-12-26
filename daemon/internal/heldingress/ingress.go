@@ -14,15 +14,13 @@ import (
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/pathfollow"
-	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sqlrows"
@@ -657,11 +655,11 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	// The submission RE-DRIVES the attempt the client gave up on, so an
 	// already-accepted key is the expected answer, not an anomaly.
 	submitCtx, cancel := clock.System{}.WithTimeout(ctx, i.deps.SubmitBound)
-	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, heldsubmit.Prompt{
+	answer, err := i.deps.Prompts.SubmitHeld(submitCtx, promptapi.HeldPrompt{
 		Workspace: record, Key: entry.IdempotencyKey, Said: entry.said, Origin: entry.origin, Delivery: entry.delivery, Reference: entry.reference,
 	})
 	cancel()
-	var gone *heldsubmit.LostReferenceError
+	var gone *promptapi.LostReferenceError
 	if errors.As(err, &gone) {
 		wlog.Warn(opLost, "what a held prompt referred to can no longer be found, so the prompt is not delivered; its card says so", dlog.Context{
 			"cause": gone.Cause.Error(), "reference": entry.reference.String(), "queued_at": entry.QueuedAt,
@@ -678,13 +676,13 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 	// reader that waits on the record finds the ingress already without it.
 	var announce func()
 	switch {
-	case errors.Is(err, prompthandler.ErrDuplicateSubmission):
+	case errors.Is(err, promptapi.ErrDuplicateSubmission):
 		announce = func() {
 			wlog.Info(opDedupe, "the held prompt was already accepted under its idempotency key, so it is not delivered twice", nil)
 		}
 	case err != nil:
 		sw.waiting[dir] = true
-		var running *prompthandler.InFlightError
+		var running *promptapi.InFlightError
 		if errors.As(err, &running) {
 			i.awaitFirstTry(ctx, path, running.Done)
 		}
@@ -785,27 +783,27 @@ func waitOf(kind string) holds.IngressWait {
 // A FAILED HAND-OFF IS ITS OWN KIND WHATEVER ITS CAUSE: a session missing or a
 // merge in it is of the workspace the hand-off was making, not of the entry's.
 func refusalKind(err error) string {
-	var running *prompthandler.InFlightError
-	var notTaken *heldsubmit.NotTakenError
-	var handOff *heldsubmit.HandOffFailedError
+	var running *promptapi.InFlightError
+	var notTaken *promptapi.NotTakenError
+	var handOff *promptapi.HandOffFailedError
 	switch {
 	case errors.As(err, &running):
 		return kindFirstTry
 	case errors.As(err, &handOff):
 		return kindHandOff
-	case errors.Is(err, heldsubmit.ErrReferenceUnread):
+	case errors.Is(err, promptapi.ErrReferenceUnread):
 		return kindUnread
-	case errors.Is(err, heldsubmit.ErrAwaitingFirstAnswer):
+	case errors.Is(err, promptapi.ErrAwaitingFirstAnswer):
 		return kindFirstAnswer
 	case errors.As(err, &notTaken):
 		return kindNotTaken
-	case errors.Is(err, promptqueue.ErrMerging):
+	case errors.Is(err, promptapi.ErrMerging):
 		return kindMerging
-	case errors.Is(err, promptqueue.ErrWorkspaceDisabled):
+	case errors.Is(err, promptapi.ErrWorkspaceDisabled):
 		return kindDisabled
-	case errors.Is(err, promptqueue.ErrColdGate):
+	case errors.Is(err, promptapi.ErrColdGate):
 		return kindColdGate
-	case errors.Is(err, promptqueue.ErrNoSession):
+	case errors.Is(err, promptapi.ErrNoSession):
 		return kindNoSession
 	case errors.Is(err, bounce.ErrMovedAway):
 		return kindMovedAway

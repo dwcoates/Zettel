@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 // ---- the update recency the editor's switcher orders by ----
@@ -94,7 +94,7 @@ func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *
 	rec := workspace(string(theWS), "one")
 	rec.StatusChangedAt = durable
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	mu.Lock()
 	reports = nil
@@ -112,7 +112,7 @@ func TestAStatusChangeIsStampedAndReportedOnce(t *testing.T) {
 	clk.Advance(time.Hour)
 
 	// Act: the arm moves from ready to submitting.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	row := onlyRow(t, r)
@@ -152,7 +152,7 @@ func TestADurableStatusChangeLaterThanTheLiveOneWins(t *testing.T) {
 	clk.Advance(time.Hour)
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	if got := onlyRow(t, r).GetLastUpdated().GetAtMs(); got != durable.UnixMilli() {

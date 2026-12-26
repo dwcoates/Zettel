@@ -16,6 +16,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -24,6 +29,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -43,19 +49,11 @@ import (
 	"zettel/daemon/internal/hoststall"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/turnlatch"
@@ -3167,17 +3165,17 @@ type fakeQueue struct {
 	// driven are the workspaces DriveWaiting was asked for.
 	driven   []ids.WorkspaceID
 	driveErr error
-	promptqueue.Queue
+	Queue
 
 	// settingsRevivals is every ReviveForSettings asked; reviveErr its answer.
 	settingsRevivals []ids.WorkspaceID
 	reviveErr        error
 
-	submissions []promptqueue.Submission
+	submissions []promptapi.Submission
 	submitErr   error
 	// submitRefusedArm makes Submit answer a refusal disposition.
 	submitRefusedArm string
-	acts             map[ids.WorkspaceID][]promptqueue.Act
+	acts             map[ids.WorkspaceID][]promptapi.Act
 	actErr           error
 	// db is the fixture's store, which the door closes orphans on.
 	db *fakeDB
@@ -3186,7 +3184,7 @@ type fakeQueue struct {
 	// rollBackErr is what RollBack answers BEFORE perform runs, mirroring the
 	// real queue's contract that a refused rollback never performs it: a
 	// test wanting perform's own error (a *ShimRefusal or
-	// promptqueue.ErrHoldsChanged surfaced from inside perform) scripts that
+	// promptapi.ErrHoldsChanged surfaced from inside perform) scripts that
 	// through the fake shim or leaves this nil and lets perform run.
 	rollBackErr error
 	// withdraws records every WithdrawRevivalTurn call's workspace, in order;
@@ -3217,7 +3215,7 @@ type fakeQueue struct {
 	onWaitDrop  func()
 	// gateFates records every ColdGateAnswered fate, in order; gateFateErr is
 	// what each answers, and onGateFate runs as each is settled.
-	gateFates   []promptqueue.GateFate
+	gateFates   []promptapi.GateFate
 	gateFateErr error
 	onGateFate  func()
 }
@@ -3235,7 +3233,7 @@ func (q *fakeQueue) DropArrivalWaits(_ context.Context, ws ids.WorkspaceID) (int
 }
 
 // ColdGateAnswered records the fate and answers the scripted outcome.
-func (q *fakeQueue) ColdGateAnswered(_ context.Context, _ ids.WorkspaceID, fate promptqueue.GateFate) error {
+func (q *fakeQueue) ColdGateAnswered(_ context.Context, _ ids.WorkspaceID, fate promptapi.GateFate) error {
 	q.gateFates = append(q.gateFates, fate)
 	if q.onGateFate != nil {
 		q.onGateFate()
@@ -3292,21 +3290,21 @@ func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at tim
 }
 
 func newFakeQueue() *fakeQueue {
-	return &fakeQueue{acts: map[ids.WorkspaceID][]promptqueue.Act{}}
+	return &fakeQueue{acts: map[ids.WorkspaceID][]promptapi.Act{}}
 }
 
-func (q *fakeQueue) Submit(_ context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error) {
+func (q *fakeQueue) Submit(_ context.Context, sub promptapi.Submission) (promptapi.Disposition, error) {
 	if q.submitErr != nil {
-		return promptqueue.Disposition{}, q.submitErr
+		return promptapi.Disposition{}, q.submitErr
 	}
 	if q.submitRefusedArm != "" {
-		return promptqueue.Disposition{RefusedArm: q.submitRefusedArm}, nil
+		return promptapi.Disposition{RefusedArm: q.submitRefusedArm}, nil
 	}
 	q.submissions = append(q.submissions, sub)
-	return promptqueue.Disposition{Delivered: true}, nil
+	return promptapi.Disposition{Delivered: true}, nil
 }
 
-func (q *fakeQueue) SubmitSessionAct(_ context.Context, ws ids.WorkspaceID, act promptqueue.Act) error {
+func (q *fakeQueue) SubmitSessionAct(_ context.Context, ws ids.WorkspaceID, act promptapi.Act) error {
 	if q.actErr != nil {
 		return q.actErr
 	}
@@ -3340,7 +3338,7 @@ func (m *fakeMerge) Discard(_ context.Context, ws ids.WorkspaceID) error {
 
 // fakeMerge is a merge.Orchestrator.
 type fakeMerge struct {
-	merge.Orchestrator
+	MergeQueue
 
 	// finished records every OnWorkspaceFinished, in order; onFinished runs
 	// as each is told.
@@ -3349,14 +3347,14 @@ type fakeMerge struct {
 
 	// productionStanding and productionStandingErr answer
 	// ProductionStandings, and standingsReads counts its calls.
-	productionStanding    merge.ProductionStanding
+	productionStanding    mergeapi.ProductionStanding
 	productionStandingErr error
 	standingsReads        int
 	// standingRepo is the repository productionStanding is answered for,
 	// repo-1 when empty.
 	standingRepo ids.RepoID
 
-	facts       map[ids.WorkspaceID]footer.MergeFacts
+	facts       map[ids.WorkspaceID]mergeapi.MergeFacts
 	interrupted []ids.WorkspaceID
 	// queued reports the workspace's sync merge is queued, so OnInterrupt
 	// raises the merge-queue question.
@@ -3388,7 +3386,7 @@ type fakeMerge struct {
 	relabelErr error
 	// hardStops records every HardStop's asker; unpaused counts every
 	// Unpause, which answers unpauseErr.
-	hardStops  []merge.Pauser
+	hardStops  []mergeapi.Pauser
 	unpaused   int
 	unpauseErr error
 	// ownResumes records every ResumeOwnPause, which answers ownResumeErr.
@@ -3406,18 +3404,18 @@ func (f *fakeMerge) WorkspaceLinksChanged(ws ids.WorkspaceID) {
 
 // ownResume is one ResumeOwnPause the fake was asked for.
 type ownResume struct {
-	scope merge.RepositoryScope
+	scope mergeapi.RepositoryScope
 	ws    ids.WorkspaceID
 }
 
 // HardStop records the asker.
-func (f *fakeMerge) HardStop(_ context.Context, _ *merge.RepositoryScope, by merge.Pauser) error {
+func (f *fakeMerge) HardStop(_ context.Context, _ *mergeapi.RepositoryScope, by mergeapi.Pauser) error {
 	f.hardStops = append(f.hardStops, by)
 	return nil
 }
 
 // Unpause counts the resume and answers unpauseErr.
-func (f *fakeMerge) Unpause(context.Context, *merge.RepositoryScope) error {
+func (f *fakeMerge) Unpause(context.Context, *mergeapi.RepositoryScope) error {
 	f.unpaused++
 	return f.unpauseErr
 }
@@ -3426,7 +3424,7 @@ func (f *fakeMerge) Unpause(context.Context, *merge.RepositoryScope) error {
 // ProductionStandings answers productionStanding for standingRepo (repo-1,
 // the fixture's repository, when unset), and productionStandingErr; it counts its calls in
 // standingsReads.
-func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]merge.ProductionStanding, error) {
+func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]mergeapi.ProductionStanding, error) {
 	f.standingsReads++
 	if f.productionStandingErr != nil {
 		return nil, f.productionStandingErr
@@ -3435,10 +3433,10 @@ func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]merge.P
 	if repo == "" {
 		repo = "repo-1"
 	}
-	return map[ids.RepoID]merge.ProductionStanding{repo: f.productionStanding}, nil
+	return map[ids.RepoID]mergeapi.ProductionStanding{repo: f.productionStanding}, nil
 }
 
-func (f *fakeMerge) ResumeOwnPause(_ context.Context, scope merge.RepositoryScope, ws ids.WorkspaceID) (bool, error) {
+func (f *fakeMerge) ResumeOwnPause(_ context.Context, scope mergeapi.RepositoryScope, ws ids.WorkspaceID) (bool, error) {
 	f.ownResumes = append(f.ownResumes, ownResume{scope: scope, ws: ws})
 	return f.ownResumeErr == nil && !f.ownResumeNone, f.ownResumeErr
 }
@@ -3467,10 +3465,10 @@ func (m *fakeMerge) ResumeAfterRestart(_ context.Context, ws ids.WorkspaceID) er
 }
 
 func newFakeMerge() *fakeMerge {
-	return &fakeMerge{facts: map[ids.WorkspaceID]footer.MergeFacts{}}
+	return &fakeMerge{facts: map[ids.WorkspaceID]mergeapi.MergeFacts{}}
 }
 
-func (m *fakeMerge) Facts(ws ids.WorkspaceID) (footer.MergeFacts, bool) {
+func (m *fakeMerge) Facts(ws ids.WorkspaceID) (mergeapi.MergeFacts, bool) {
 	f, ok := m.facts[ws]
 	return f, ok
 }
@@ -3493,7 +3491,7 @@ func (m *fakeMerge) OnBacklogged(ws ids.WorkspaceID) {
 	m.backlogged = append(m.backlogged, ws)
 }
 
-func (m *fakeMerge) Enqueue(_ context.Context, req merge.Request) error {
+func (m *fakeMerge) Enqueue(_ context.Context, req mergeapi.Request) error {
 	ws := req.Workspace
 	if m.enqueueErr != nil {
 		return m.enqueueErr
@@ -3504,7 +3502,7 @@ func (m *fakeMerge) Enqueue(_ context.Context, req merge.Request) error {
 
 // fakeRollout is a rollout.Controller.
 type fakeRollout struct {
-	rollout.Controller
+	Rollout
 
 	mu          sync.Mutex
 	relaunches  []rolloutCall
@@ -3533,7 +3531,7 @@ type fakeRollout struct {
 
 type rolloutCall struct {
 	WS     ids.WorkspaceID
-	Reason rollout.RelaunchReason
+	Reason deployapi.RelaunchReason
 	Force  bool
 	// EndsWork reports that the bounce was handed work to end once drained.
 	EndsWork bool
@@ -3541,7 +3539,7 @@ type rolloutCall struct {
 
 // BounceShim records the bounce and completes it on a goroutine of its own,
 // as the registry does: with relaunchErr as the bounce's outcome.
-func (r *fakeRollout) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason rollout.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
+func (r *fakeRollout) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason deployapi.RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
 	r.mu.Lock()
 	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: reason, Force: force, EndsWork: endWork != nil})
 	if r.onBounceAsked != nil {
@@ -3592,11 +3590,11 @@ func (r *fakeRollout) fireRegistered(t *testing.T, err error) {
 
 // CheckStaleness records the mount's staleness check as a build-stale call,
 // failing with checkErr.
-func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (rollout.StaleCheck, error) {
+func (r *fakeRollout) CheckStaleness(_ context.Context, ws ids.WorkspaceID, force bool) (deployapi.StaleCheck, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: rollout.ReasonBuildStale, Force: force})
-	return rollout.StaleCheck{}, r.checkErr
+	r.relaunches = append(r.relaunches, rolloutCall{WS: ws, Reason: deployapi.ReasonBuildStale, Force: force})
+	return deployapi.StaleCheck{}, r.checkErr
 }
 
 func (r *fakeRollout) ReloadWebapp(_ context.Context, ws ids.WorkspaceID) error {
@@ -3668,7 +3666,7 @@ type fakeFeedName struct {
 
 // fakeFeed is a feed.Resolver that records the rows it was given.
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 
 	// names is every SetWorkspaceName, in order.
 	names []fakeFeedName
@@ -3679,7 +3677,7 @@ type fakeFeed struct {
 	// resets is every workspace whose feed was emptied, in order.
 	resets []ids.WorkspaceID
 	// lineages is every lineage NoteLineage stated, per workspace, in order.
-	lineages map[ids.WorkspaceID][][]feed.LineageSegment
+	lineages map[ids.WorkspaceID][][]viewapi.LineageSegment
 	// onReset runs AT the reset, which is how a test reads the swap's own
 	// progress as it stood when the feed was emptied — the ordering assertion
 	// with nothing to wait on.
@@ -3704,33 +3702,21 @@ type fakeFeed struct {
 	// pullUnowned is the account root each workspace's references lack a
 	// GitHub owner for (SetPullTargetUnowned).
 	pullUnowned map[ids.WorkspaceID]string
-	// addressed and sent are every AddressTurn and SenderTurn, in order.
-	addressed []fakeAddressedTurn
-	sent      []fakeSentTurn
+	// handed is every HandTurn, in order.
+	handed []fakeHandedTurn
 }
 
-// fakeAddressedTurn is one AddressTurn call.
-type fakeAddressedTurn struct {
-	ws   ids.WorkspaceID
-	turn ids.TurnID
-	addr *promptstate.OutputAddress
-}
-
-// fakeSentTurn is one SenderTurn call.
-type fakeSentTurn struct {
+// fakeHandedTurn is what one HandTurn call said of a turn.
+type fakeHandedTurn struct {
 	ws     ids.WorkspaceID
 	turn   ids.TurnID
+	addr   *promptstate.OutputAddress
 	sender *ids.WorkspaceID
 }
 
-// AddressTurn records the address the feed was handed for a turn.
-func (f *fakeFeed) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
-	f.addressed = append(f.addressed, fakeAddressedTurn{ws: ws, turn: turn, addr: addr})
-}
-
-// SenderTurn records the sender the feed was handed for a turn.
-func (f *fakeFeed) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.WorkspaceID) {
-	f.sent = append(f.sent, fakeSentTurn{ws: ws, turn: turn, sender: sender})
+// HandTurn records what the feed was handed of a turn.
+func (f *fakeFeed) HandTurn(t promptstate.Turn) {
+	f.handed = append(f.handed, fakeHandedTurn{ws: t.Workspace, turn: t.ID, addr: t.Address, sender: t.SentBy})
 }
 
 // RecentCodeSpans answers no spans.
@@ -3765,9 +3751,9 @@ func (f *fakeFeed) NoteFreshBook(ws ids.WorkspaceID) {
 }
 
 // NoteLineage records each lineage the fleet stated, per workspace, newest last.
-func (f *fakeFeed) NoteLineage(ws ids.WorkspaceID, segments []feed.LineageSegment) {
+func (f *fakeFeed) NoteLineage(ws ids.WorkspaceID, segments []viewapi.LineageSegment) {
 	if f.lineages == nil {
-		f.lineages = map[ids.WorkspaceID][][]feed.LineageSegment{}
+		f.lineages = map[ids.WorkspaceID][][]viewapi.LineageSegment{}
 	}
 	f.lineages[ws] = append(f.lineages[ws], segments)
 }
@@ -3822,7 +3808,7 @@ func (f *fakeFeed) UpsertSynthesized(_ ids.WorkspaceID, _ feedid.Feed, row *fron
 
 // fakeFooter is a footer.Resolver.
 type fakeFooter struct {
-	footer.Resolver
+	Footer
 
 	// startCompacts is every SetStartCompacts call, in order, and
 	// onStartCompacts, when set, runs inside each.
@@ -3842,12 +3828,12 @@ type fakeFooter struct {
 	mainAgents   []string
 	historyPages []int
 
-	closing      map[ids.WorkspaceID]*footer.FinishBlocked
+	closing      map[ids.WorkspaceID]*viewapi.FinishBlocked
 	closingSet   int
-	coldGates    map[ids.WorkspaceID]footer.ColdGate
+	coldGates    map[ids.WorkspaceID]viewapi.FooterColdGate
 	interrupting map[ids.WorkspaceID]bool
 	// startFailed is the bring-up failure each workspace was told to stand.
-	startFailed map[ids.WorkspaceID]*footer.StartFailed
+	startFailed map[ids.WorkspaceID]*viewapi.StartFailed
 	// dirs is what registration bound, keyed by workspace. setDirErr fails
 	// every bind.
 	dirs      map[ids.WorkspaceID]string
@@ -3859,12 +3845,12 @@ type fakeFooter struct {
 	// coldAnswers is every cold-gate answer state the footer was handed, in
 	// order, the clearing nil included: the ORDER is the assertion, because
 	// the act has to reach the strip before the shim is dialed.
-	coldAnswers []*footer.ColdGateAnswer
+	coldAnswers []*viewapi.ColdGateAnswer
 	// coldEvents is every cold-gate setter call, in order: "gate:standing",
 	// "gate:retired", "answer" or "answer:cleared".
 	coldEvents []string
 	// faults is every fault the verbs opened on the footer, in order.
-	faults []footer.Fault
+	faults []viewapi.Fault
 	// accounts is every account root the verbs bound each workspace to, in
 	// order.
 	accounts map[ids.WorkspaceID][]string
@@ -3879,7 +3865,7 @@ func (f *fakeFooter) SetAccount(ws ids.WorkspaceID, root string) {
 }
 
 // OpenFault records a fault the verbs opened on the footer.
-func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault footer.Fault) {
+func (f *fakeFooter) OpenFault(_ ids.WorkspaceID, fault viewapi.Fault) {
 	f.faults = append(f.faults, fault)
 }
 
@@ -3907,19 +3893,19 @@ func (f *fakeFooter) OnHistoryPage(_ ids.WorkspaceID, _ *conversationv1.AgentId,
 
 func newFakeFooter() *fakeFooter {
 	return &fakeFooter{
-		closing:      map[ids.WorkspaceID]*footer.FinishBlocked{},
-		coldGates:    map[ids.WorkspaceID]footer.ColdGate{},
+		closing:      map[ids.WorkspaceID]*viewapi.FinishBlocked{},
+		coldGates:    map[ids.WorkspaceID]viewapi.FooterColdGate{},
 		interrupting: map[ids.WorkspaceID]bool{},
-		startFailed:  map[ids.WorkspaceID]*footer.StartFailed{},
+		startFailed:  map[ids.WorkspaceID]*viewapi.StartFailed{},
 	}
 }
 
-func (f *fakeFooter) SetFinishing(ws ids.WorkspaceID, blocked *footer.FinishBlocked) {
+func (f *fakeFooter) SetFinishing(ws ids.WorkspaceID, blocked *viewapi.FinishBlocked) {
 	f.closing[ws] = blocked
 	f.closingSet++
 }
 
-func (f *fakeFooter) SetColdGate(ws ids.WorkspaceID, gate footer.ColdGate) {
+func (f *fakeFooter) SetColdGate(ws ids.WorkspaceID, gate viewapi.FooterColdGate) {
 	f.coldGates[ws] = gate
 	if gate.Standing {
 		f.coldEvents = append(f.coldEvents, "gate:standing")
@@ -3943,7 +3929,7 @@ type startCompactsCall struct {
 	compacts bool
 }
 
-func (f *fakeFooter) SetColdGateAnswer(_ ids.WorkspaceID, answer *footer.ColdGateAnswer) {
+func (f *fakeFooter) SetColdGateAnswer(_ ids.WorkspaceID, answer *viewapi.ColdGateAnswer) {
 	f.coldAnswers = append(f.coldAnswers, answer)
 	if answer == nil {
 		f.coldEvents = append(f.coldEvents, "answer:cleared")
@@ -3973,18 +3959,18 @@ func (f *fakeFooter) SetInterrupting(ws ids.WorkspaceID, on bool) {
 	f.interrupting[ws] = on
 }
 
-func (f *fakeFooter) SetStartFailed(ws ids.WorkspaceID, failure *footer.StartFailed) {
+func (f *fakeFooter) SetStartFailed(ws ids.WorkspaceID, failure *viewapi.StartFailed) {
 	f.startFailed[ws] = failure
 }
 
-// fakeSidebar is a sidebar.Resolver.
+// fakeSidebar is the roster the verbs tell and ask.
 type fakeSidebar struct {
-	sidebar.Resolver
+	Sidebar
 
 	// mu guards every field: concurrent selects tell the roster things from
 	// several goroutines at once.
 	mu         sync.Mutex
-	registries []sidebar.Registry
+	registries []sidebarapi.Registry
 	// picked are the sections the roster was told the heading picked.
 	picked   []viewstate.ShownSection
 	selected []ids.WorkspaceID
@@ -4003,7 +3989,7 @@ type fakeSidebar struct {
 	// selections are the select changes SetSelection took, in order, and
 	// stamps every select stamp the roster was handed with a selection.
 	selections []viewstate.Selection
-	stamps     []sidebar.SelectStamp
+	stamps     []sidebarapi.SelectStamp
 	// refuseSelection makes SetSelection refuse every change.
 	refuseSelection bool
 	// drawn is the last push's revision, which each registry moves unless
@@ -4046,6 +4032,36 @@ type openOwnedTold struct {
 	Open bool
 }
 
+// Tabs draws every open workspace that leads no space, in place order and
+// under no fold: enough of a tab bar to tell which workspaces a landing read.
+func (s *fakeSidebar) Tabs(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.Tab {
+	var tabs []sidebarapi.Tab
+	for _, ws := range reg.Workspaces {
+		if ws.Finished || ws.InBacklog() || ws.Leads != "" {
+			continue
+		}
+		tabs = append(tabs, sidebarapi.Tab{Workspace: ws, Withheld: ws.Withheld(false)})
+	}
+	slices.SortStableFunc(tabs, func(a, b sidebarapi.Tab) int { return cmp.Compare(a.Workspace.Place, b.Workspace.Place) })
+	return tabs
+}
+
+// Arranged lists every workspace of REG under its repository, unnested, but for
+// the lead of the repository's merge queue, whose space is no entry of it.
+func (s *fakeSidebar) Arranged(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.ArrangedRepository {
+	var out []sidebarapi.ArrangedRepository
+	for _, repo := range reg.Repositories {
+		arranged := sidebarapi.ArrangedRepository{Repository: repo}
+		for _, ws := range reg.Workspaces {
+			if ws.Repo == repo.ID && ws.Leads != workspacestate.SpaceMergeQueue {
+				arranged.Entries = append(arranged.Entries, sidebarapi.ArrangedEntry{Workspace: sidebarapi.ArrangedWorkspace{Workspace: ws}})
+			}
+		}
+		out = append(out, arranged)
+	}
+	return out
+}
+
 func (s *fakeSidebar) SetOpenOwnedPullRequest(ws ids.WorkspaceID, open bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -4058,7 +4074,7 @@ type revivingEdge struct {
 	Reviving bool
 }
 
-func (s *fakeSidebar) SetRegistry(reg sidebar.Registry) {
+func (s *fakeSidebar) SetRegistry(reg sidebarapi.Registry) {
 	s.mu.Lock()
 	raise := s.panicOnce
 	s.panicOnce = nil
@@ -4084,7 +4100,7 @@ func (s *fakeSidebar) Revision() uint64 {
 	return s.drawn
 }
 
-func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.WorkspaceID, stamp sidebar.SelectStamp) {
+func (s *fakeSidebar) SetRegistrySelected(reg sidebarapi.Registry, ws ids.WorkspaceID, stamp sidebarapi.SelectStamp) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.registries = append(s.registries, reg)
@@ -4095,7 +4111,7 @@ func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.Workspace
 
 // SetSelection takes the select's change, or refuses it when
 // refuseSelection is set, as a roster holding no registry would.
-func (s *fakeSidebar) SetSelection(sel viewstate.Selection, stamp sidebar.SelectStamp) bool {
+func (s *fakeSidebar) SetSelection(sel viewstate.Selection, stamp sidebarapi.SelectStamp) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.refuseSelection {
@@ -4163,10 +4179,10 @@ func (s *fakeSidebar) SetReviving(ws ids.WorkspaceID, reviving bool) {
 // test reading them while another goroutine may still be writing.
 // snapshotRegistries is every registry the roster was handed, in order, read
 // under the fake's own lock.
-func (s *fakeSidebar) snapshotRegistries() []sidebar.Registry {
+func (s *fakeSidebar) snapshotRegistries() []sidebarapi.Registry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]sidebar.Registry(nil), s.registries...)
+	return append([]sidebarapi.Registry(nil), s.registries...)
 }
 
 func (s *fakeSidebar) snapshot() (calls []string, selected []ids.WorkspaceID, reviving []revivingEdge) {
@@ -4774,7 +4790,7 @@ func (s *fakeShim) KillSession(_ context.Context, force bool) error {
 	return nil
 }
 
-// fakeHookRunner is a merge.HookScriptRunner: it records every script run and
+// fakeHookRunner is a mergelogs.HookScriptRunner: it records every script run and
 // answers each in turn from runs (an exit of 0 once they run out), or err.
 type fakeHookRunner struct {
 	calls []hookRun
@@ -4915,12 +4931,12 @@ type fakeCards struct {
 	// are what EditQuestionDraft answers. released is every ask whose
 	// delivery claim was freed.
 	edits        []fakeDraftEdit
-	draftOutcome feed.QuestionDraftOutcome
+	draftOutcome viewapi.QuestionDraftOutcome
 	draftErr     error
 	released     []string
 	// standing is the ask StandingAsk answers, when hasStanding; targets is
 	// every target it was asked about.
-	standing    feed.StandingAsk
+	standing    viewapi.StandingAsk
 	hasStanding bool
 	targets     []*feedid.Ref
 	// stillStanding is every "kind:id" AbandonRefusedAsk finds standing;
@@ -4929,7 +4945,7 @@ type fakeCards struct {
 	abandoned     []string
 }
 
-func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
+func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
 	key := string(kind) + ":" + id
 	if !c.stillStanding[key] {
 		return false
@@ -4941,10 +4957,10 @@ func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionwatcher.Ask
 // fakeDraftEdit is one EditQuestionDraft call.
 type fakeDraftEdit struct {
 	ask  string
-	edit feed.QuestionEdit
+	edit viewapi.QuestionEdit
 }
 
-func (c *fakeCards) EditQuestionDraft(_ ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error) {
+func (c *fakeCards) EditQuestionDraft(_ ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error) {
 	c.edits = append(c.edits, fakeDraftEdit{ask: ask, edit: edit})
 	return c.draftOutcome, c.draftErr
 }
@@ -4953,7 +4969,7 @@ func (c *fakeCards) ReleaseQuestionDelivery(_ ids.WorkspaceID, ask string) {
 	c.released = append(c.released, ask)
 }
 
-func (c *fakeCards) StandingAsk(_ ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool) {
+func (c *fakeCards) StandingAsk(_ ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool) {
 	c.targets = append(c.targets, target)
 	return c.standing, c.hasStanding
 }
@@ -5294,10 +5310,10 @@ type fixture struct {
 	// topbarColdGates is every cold-gate state the topbar seam was handed, in
 	// order. The STRIP has its own cold-gate state, and it is retired by the
 	// same answer that retires the footer's.
-	topbarColdGates []topbar.ColdGate
+	topbarColdGates []viewapi.TopbarColdGate
 	// topbarAccounts is every account cell the topbar seam was handed, in
 	// order.
-	topbarAccounts []topbar.Account
+	topbarAccounts []viewapi.TopbarAccount
 	// topbarLoginDefaults is every login default the topbar seam was moved
 	// to, as {root, model}, in order.
 	topbarLoginDefaults [][2]string
@@ -5306,10 +5322,10 @@ type fixture struct {
 	topbarEffortSettings []claudesettings.Effort
 	// topbarLinks is every shown-links list the topbar seam was handed, in
 	// order; an empty one is a clear.
-	topbarLinks [][]topbar.Link
+	topbarLinks [][]viewapi.TopbarLink
 	topbarNames []string
 	// topbarNamings is every naming the topbar seam was handed, in order.
-	topbarNamings []topbar.Naming
+	topbarNamings []viewapi.TopbarNaming
 	// topbarProductionChecks is every production-checks chip the topbar seam
 	// was handed, by workspace, in order.
 	topbarProductionChecks []restatedProductionChecks
@@ -5640,11 +5656,11 @@ func (f *fixture) workspaceInRepo(t *testing.T, id ids.WorkspaceID, repoDir stri
 // restatedProductionChecks is one production-checks chip the verbs stated.
 type restatedProductionChecks struct {
 	ws   ids.WorkspaceID
-	chip topbar.ProductionChecks
+	chip viewapi.ProductionChecks
 }
 
 type stubTopbar struct {
-	topbar.Resolver
+	Topbar
 	// disabledMarks records every disabled mark the verbs stated, in order;
 	// nil watches none.
 	disabledMarks *[]bool
@@ -5669,20 +5685,20 @@ type stubTopbar struct {
 	// parked records every park state the verbs installed or lifted, in order.
 	parked *[]bool
 	// coldGates records every cold-gate state the verbs stated, in order.
-	coldGates *[]topbar.ColdGate
+	coldGates *[]viewapi.TopbarColdGate
 	// accounts records every account cell the verbs installed, in order.
-	accounts *[]topbar.Account
+	accounts *[]viewapi.TopbarAccount
 	// loginDefaults records every login default moved, as {root, model}.
 	loginDefaults *[][2]string
 	// links records every shown-links list the verbs installed, in order; an
 	// empty one is a clear.
-	links *[][]topbar.Link
+	links *[][]viewapi.TopbarLink
 	// names records every workspace name a rename installed, in order.
 	names *[]string
 	// remoteControl records every remote-control mode stated, in order.
 	remoteControl *[]bool
 	// namings records every naming installed, in order.
-	namings *[]topbar.Naming
+	namings *[]viewapi.TopbarNaming
 	// namePrefixes records every name prefix a priority change installed, in
 	// order; a nil entry is a cleared prefix.
 	namePrefixes *[]*frontendv1.WorkspaceNamePrefix
@@ -5694,7 +5710,7 @@ type stubTopbar struct {
 	dirs *map[ids.WorkspaceID]string
 }
 
-func (s stubTopbar) SetColdGate(_ ids.WorkspaceID, gate topbar.ColdGate) {
+func (s stubTopbar) SetColdGate(_ ids.WorkspaceID, gate viewapi.TopbarColdGate) {
 	if s.coldGates != nil {
 		*s.coldGates = append(*s.coldGates, gate)
 	}
@@ -5738,11 +5754,11 @@ func (s stubTopbar) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	}
 	return nil
 }
-func (s stubTopbar) SetProductionChecks(ws ids.WorkspaceID, chip topbar.ProductionChecks) {
+func (s stubTopbar) SetProductionChecks(ws ids.WorkspaceID, chip viewapi.ProductionChecks) {
 	*s.productionChecks = append(*s.productionChecks, restatedProductionChecks{ws: ws, chip: chip})
 }
 
-func (s stubTopbar) SetNaming(_ ids.WorkspaceID, naming topbar.Naming) {
+func (s stubTopbar) SetNaming(_ ids.WorkspaceID, naming viewapi.TopbarNaming) {
 	if s.namings != nil {
 		*s.namings = append(*s.namings, naming)
 	}
@@ -5762,7 +5778,7 @@ func (s stubTopbar) SetName(_ ids.WorkspaceID, name string) {
 		*s.names = append(*s.names, name)
 	}
 }
-func (s stubTopbar) SetLinks(_ ids.WorkspaceID, shown []topbar.Link) {
+func (s stubTopbar) SetLinks(_ ids.WorkspaceID, shown []viewapi.TopbarLink) {
 	if s.links != nil {
 		*s.links = append(*s.links, slices.Clone(shown))
 	}
@@ -5773,7 +5789,7 @@ func (s stubTopbar) SetLoginDefaultModel(configDir, model string) {
 	}
 }
 
-func (s stubTopbar) SetAccount(_ ids.WorkspaceID, account topbar.Account) {
+func (s stubTopbar) SetAccount(_ ids.WorkspaceID, account viewapi.TopbarAccount) {
 	if s.accounts != nil {
 		*s.accounts = append(*s.accounts, account)
 	}

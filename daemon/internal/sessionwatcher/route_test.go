@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
-	"zettel/daemon/internal/shimclient"
 )
 
 // TestRouteActivityGoesToTheFourSinksThatDrawFromIt covers the ordinary
@@ -1813,7 +1813,7 @@ func TestARefusedShellWatchOpenNeverSeversTheLink(t *testing.T) {
 	h.client.AwaitRefusedOpen(t, "WatchBash")
 
 	// Assert.
-	if got := h.w.Link(); got != shimclient.LinkConnected {
+	if got := h.w.Link(); got != shimapi.LinkConnected {
 		t.Fatalf("the link after a refused shell open = %v, want LinkConnected", got)
 	}
 }

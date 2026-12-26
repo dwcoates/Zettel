@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -19,8 +21,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/rollout"
 )
 
 // renameFixture is a fixture with no workspace-name prefix and workspace w1,
@@ -112,7 +112,7 @@ func TestSetNameRecordsTheNameAndRepublishesEverySurface(t *testing.T) {
 }
 
 // registryNames reports whether REG holds WS under NAME.
-func registryNames(reg sidebar.Registry, ws ids.WorkspaceID, name string) bool {
+func registryNames(reg sidebarapi.Registry, ws ids.WorkspaceID, name string) bool {
 	for _, record := range reg.Workspaces {
 		if record.ID == ws {
 			return record.Name == name
@@ -490,7 +490,7 @@ func TestSetNameOwesTheMoveOfAnOpenWorkspaceAndAsksForIt(t *testing.T) {
 	if m, owed := f.db.owedMoves["w1"]; !owed || m.From.Dir != before.Dir || m.From.Branch != before.Branch {
 		t.Fatalf("owed move = %+v (%v), want one from w1's branch and directory", m, owed)
 	}
-	if calls := f.rollout.relaunches; len(calls) != 1 || calls[0].Reason != rollout.ReasonRename || calls[0].Force {
+	if calls := f.rollout.relaunches; len(calls) != 1 || calls[0].Reason != deployapi.ReasonRename || calls[0].Force {
 		t.Fatalf("bounces = %+v, want one unforced rename", calls)
 	}
 }

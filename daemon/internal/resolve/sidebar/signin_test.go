@@ -3,9 +3,8 @@ package sidebar_test
 import (
 	"testing"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // authFailure is the vendor rejecting the credential.
@@ -49,7 +48,7 @@ func TestTheNextTurnAfterASignInIsDrawnAsUsual(t *testing.T) {
 	r.OnSignedIn(theWS)
 
 	// Act.
-	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
+	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got == "ready" || got == "turn_failed" || got == "vendor_blocked" {

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -31,7 +32,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
-	"zettel/daemon/internal/sessionlock"
 )
 
 // writeHandoverManifest writes the incumbent's intent manifest naming one
@@ -577,18 +577,18 @@ func TestAdoptionDrainsTheHeldIntakeBeforePublishingViews(t *testing.T) {
 func TestAdoptionTakesTheEldersFeedRowsOnceItOwnsTheWorkspace(t *testing.T) {
 	for _, tt := range []struct {
 		name string
-		lock sessionlock.State
+		lock shimapi.State
 		dial bool
 	}{
-		{name: "with its shim", lock: sessionlock.StateHeld, dial: true},
-		{name: "with no shim", lock: sessionlock.StateFree},
+		{name: "with its shim", lock: shimapi.StateHeld, dial: true},
+		{name: "with no shim", lock: shimapi.StateFree},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			var owner *ids.InstanceID
 			var h *harness
 			h = newHarness(t, func(d *Deps) {
-				d.LockProbe = func(string) (sessionlock.State, error) { return tt.lock, nil }
+				d.LockProbe = func(string) (shimapi.State, error) { return tt.lock, nil }
 				inner := d.TakeFeedRows
 				d.TakeFeedRows = func(ws ids.WorkspaceID) {
 					owner, _ = h.db.Serving(context.Background(), ws)
@@ -794,7 +794,7 @@ func TestAdoptionOfAFreeLockDialsNoShim(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
-	h.setLock(dir, sessionlock.StateFree)
+	h.setLock(dir, shimapi.StateFree)
 
 	// Act
 	arm(t, h, ws, Participants{})
@@ -817,7 +817,7 @@ func TestAnAdoptionOfAParkedWorkspaceStandsDownItsInertSurvivor(t *testing.T) {
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
 	h.park(t, ws)
-	h.setLock(dir, sessionlock.StateFree)
+	h.setLock(dir, shimapi.StateFree)
 	h.fleet.mu.Lock()
 	h.fleet.listening[ws] = true
 	h.fleet.mu.Unlock()
@@ -839,7 +839,7 @@ func TestAnAdoptionRecordsAnInertSurvivorItCouldNotStandDown(t *testing.T) {
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
 	h.park(t, ws)
-	h.setLock(dir, sessionlock.StateFree)
+	h.setLock(dir, shimapi.StateFree)
 	h.fleet.mu.Lock()
 	h.fleet.listening[ws] = true
 	h.fleet.inertErr[ws] = errFake
@@ -2493,7 +2493,7 @@ func freeLockAdoptionLinked(t *testing.T, h *harness) ids.WorkspaceID {
 // freeLockAdoptionOf leaves ws, at dir, as freeLockAdoption describes.
 func freeLockAdoptionOf(t *testing.T, h *harness, ws ids.WorkspaceID, dir string) ids.WorkspaceID {
 	t.Helper()
-	h.setLock(dir, sessionlock.StateFree)
+	h.setLock(dir, shimapi.StateFree)
 	h.fleet.mu.Lock()
 	delete(h.fleet.live, ws)
 	h.fleet.mu.Unlock()
@@ -3146,11 +3146,11 @@ func TestTheDaemonAdoptsAWorkspaceWhoseParticipantsNeverCall(t *testing.T) {
 	tests := []struct {
 		name     string
 		expected Participants
-		lock     sessionlock.State
+		lock     shimapi.State
 	}{
-		{name: "host and web expected, neither calls", expected: Participants{Host: true, Web: true}, lock: sessionlock.StateHeld},
-		{name: "web expected and never calls", expected: Participants{Web: true}, lock: sessionlock.StateHeld},
-		{name: "a start_failed workspace: participants expected, no shim behind it", expected: Participants{Host: true, Web: true}, lock: sessionlock.StateFree},
+		{name: "host and web expected, neither calls", expected: Participants{Host: true, Web: true}, lock: shimapi.StateHeld},
+		{name: "web expected and never calls", expected: Participants{Web: true}, lock: shimapi.StateHeld},
+		{name: "a start_failed workspace: participants expected, no shim behind it", expected: Participants{Host: true, Web: true}, lock: shimapi.StateFree},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

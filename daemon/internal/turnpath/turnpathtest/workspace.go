@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 
+	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -17,7 +19,6 @@ import (
 	"zettel/daemon/integration/fakeshim/shimfacts"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
@@ -168,7 +169,7 @@ func (w *Workspace) bringUp(ctx context.Context, wiring turnpath.SessionWiring) 
 		return fmt.Errorf("record the session: %w", err)
 	}
 	watcher, err := sessionwatcher.Start(w.d.ctx, w.ID, w.shim,
-		sessionwatcher.Session{Started: w.shim.started, Opening: sessionwatcher.WorkspaceOpened()}, wiring.Sinks, w.d.Log)
+		sessionapi.WatchStart{Started: w.shim.started, Opening: sessionapi.WorkspaceOpened()}, wiring.Sinks, w.d.Log)
 	if err != nil {
 		return fmt.Errorf("start the session watcher: %w", err)
 	}
@@ -198,19 +199,19 @@ func (w *Workspace) sessionWatcher() (sessionwatcher.Watcher, bool) {
 // turn. A prompt the queue refused fails the test.
 func (w *Workspace) Submit(text string) ids.TurnID {
 	w.d.t.Helper()
-	turn, _ := w.SubmitAs(text, func(*promptqueue.Submission) {})
+	turn, _ := w.SubmitAs(text, func(*promptapi.Submission) {})
 	return turn
 }
 
 // SubmitAs is Submit with CHANGE made to the submission, answering what the
 // queue did with it.
-func (w *Workspace) SubmitAs(text string, change func(*promptqueue.Submission)) (ids.TurnID, promptqueue.Disposition) {
+func (w *Workspace) SubmitAs(text string, change func(*promptapi.Submission)) (ids.TurnID, promptapi.Disposition) {
 	w.d.t.Helper()
-	sub := promptqueue.Submission{
+	sub := promptapi.Submission{
 		WS: w.ID, Turn: ids.NewTurnID(), Said: Said(text), Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
 	}
 	change(&sub)
-	var did promptqueue.Disposition
+	var did promptapi.Disposition
 	w.d.Do("submit the prompt "+strconv.Quote(text), func(ctx context.Context) error {
 		var err error
 		did, err = w.d.Path.Queue.Submit(ctx, sub)

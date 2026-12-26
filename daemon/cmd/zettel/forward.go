@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
 	"zettel/daemon/internal/children"
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/heldingress"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
@@ -135,11 +138,11 @@ func (f *serverForwarder) PushReloadWebapp(ws ids.WorkspaceID) {
 // Participants answers an EMPTY snapshot while the server does not exist: no
 // stream can be held before anything is served, so "nobody holds one" is the
 // truth rather than a stand-in for it.
-func (f *serverForwarder) Participants(ws ids.WorkspaceID) rollout.Participants {
+func (f *serverForwarder) Participants(ws ids.WorkspaceID) deployapi.Participants {
 	if target, ok := f.bound(); ok {
 		return target.Participants(ws)
 	}
-	return rollout.Participants{}
+	return deployapi.Participants{}
 }
 
 func (f *serverForwarder) ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced) {
@@ -308,7 +311,7 @@ func (g gatePasser) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (pr
 }
 
 // TellColdGatePassFailed implements promptqueue.GatePasser.
-func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptqueue.GatePass) {
+func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptapi.GatePass) {
 	verbs, err := g.f.bound("a sender was told its prompt's cold gate pass failed")
 	if err != nil {
 		g.log.Error("daemon.promptqueue.gate_pass", "the sender of a prompt whose cold gate pass failed could not be told", dlog.Context{
@@ -911,14 +914,14 @@ func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, rec
 // which is built before the server: bound once the server exists. A prompt that
 // arrives before it is answered with an error, and its entry stays.
 type heldPromptsForwarder struct {
-	latebound.Ref[heldsubmit.Submitter]
+	latebound.Ref[heldingress.Submitter]
 }
 
-// SubmitHeld implements heldsubmit.Submitter through the bound server.
-func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p heldsubmit.Prompt) (heldsubmit.Answer, error) {
+// SubmitHeld implements heldingress.Submitter through the bound server.
+func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
 	target, ok := f.Load()
 	if !ok {
-		return heldsubmit.Answer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")
+		return promptapi.HeldAnswer{}, fmt.Errorf("zettel: a held prompt was submitted before the server existed")
 	}
 	return target.SubmitHeld(ctx, p)
 }
@@ -1023,18 +1026,18 @@ var _ rollout.MoveApplier = (*moveForwarder)(nil)
 // errMoveApplierUnbound refuses a move asked before the verbs are bound.
 var errMoveApplierUnbound = errors.New("zettel: the workspace verbs are not bound; a rename's move cannot run")
 
-func (f *moveForwarder) HoldMove(ctx context.Context, ws ids.WorkspaceID) (rollout.HeldMove, error) {
+func (f *moveForwarder) HoldMove(ctx context.Context, ws ids.WorkspaceID) (deployapi.HeldMove, error) {
 	m, ok := f.Load()
 	if !ok {
-		return rollout.HeldMove{}, errMoveApplierUnbound
+		return deployapi.HeldMove{}, errMoveApplierUnbound
 	}
 	return m.HoldMove(ctx, ws)
 }
 
-func (f *moveForwarder) TryHoldMove(ws ids.WorkspaceID) (rollout.HeldMove, bool, error) {
+func (f *moveForwarder) TryHoldMove(ws ids.WorkspaceID) (deployapi.HeldMove, bool, error) {
 	m, ok := f.Load()
 	if !ok {
-		return rollout.HeldMove{}, false, errMoveApplierUnbound
+		return deployapi.HeldMove{}, false, errMoveApplierUnbound
 	}
 	return m.TryHoldMove(ws)
 }

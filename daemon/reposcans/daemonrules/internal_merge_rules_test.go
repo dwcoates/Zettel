@@ -20,8 +20,9 @@ import (
 // internalMergeDir and internalMergeapiDir are the packages these rules hold, under
 // the daemon module's root: the merge queue, and the values its callers name.
 const (
-	internalMergeDir    = "internal/merge"
-	internalMergeapiDir = "internal/mergeapi"
+	internalMergeDir     = "internal/merge"
+	internalMergeLogsDir = "internal/mergelogs"
+	internalMergeapiDir  = "internal/mergeapi"
 )
 
 // TestEveryResolutionIsAnnouncedThroughEnded pins the one funnel: a merge's
@@ -138,35 +139,22 @@ func TestOnlyHoldRoundWritesARoundsHold(t *testing.T) {
 }
 
 func TestEveryScriptOutsideADeployRunRunsThroughRunKeptScript(t *testing.T) {
-	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange: a deploy's own hooks run in deploy.go, drawn as they write;
-	// every other script run (a release, a drain, a finish hook) is
-	// RunKeptScript's, but the suite selection's (suiteselect.go), a query of
-	// the tested tree whose output is its answer's cause and no log.
-	entries, err := repofiles.ReadDir(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	calls := map[string]int{}
+	// every other script run (a release, a drain, a finish hook, and the
+	// workspace verbs' creation hook) is mergelogs.RunKeptScript's, but the suite
+	// selection's (suiteselect.go), a query of the tested tree whose output is
+	// its answer's cause and no log.
+	for dir, want := range map[string][]string{
+		internalMergeDir:     {"deploy.go", "suiteselect.go"},
+		internalMergeLogsDir: {"api.go", "keptscript.go"},
+	} {
+		// Act
+		got := sourcescan.Sites(t, dir, "RunLinesWith(")
 
-	// Act
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
+		// Assert
+		if !slices.Equal(got, want) {
+			t.Errorf("%s calls RunLinesWith in %v, want %v: a deploy's own hooks and the suite selection, and the one method and RunKeptScript", dir, got, want)
 		}
-		raw, err := repofiles.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if n := strings.Count(string(raw), "RunLinesWith("); n > 0 {
-			calls[name] = n
-		}
-	}
-
-	// Assert
-	if len(calls) != 4 || calls["suiteselect.go"] != 1 || calls["deploy.go"] != 1 || calls["keptscript.go"] != 1 || calls["api.go"] != 1 {
-		t.Fatalf("RunLinesWith is called in %v, want once in deploy.go (a deploy's own hooks), once in keptscript.go (RunKeptScript), once in suiteselect.go (the suite selection) and its declaration in api.go", calls)
 	}
 }
 
@@ -1162,31 +1150,36 @@ func TestTheRosterIsRepublishedOnlyThroughRepublishRoster(t *testing.T) {
 	}
 }
 
-// EVERY LOG IS OPENED THROUGH ONE OF TWO HELPERS, both under the shared lock
-// the log retention pass honors: createLog, which starts a log over, and
-// openLogAt, which adds to a run's one log. A log opened by hand could be
+// EVERY LOG IS OPENED THROUGH ONE OF TWO HELPERS of internal/mergelogs, both under
+// the shared lock the log retention pass honors: CreateLog, which starts a log
+// over, and OpenLogAt, which adds to a run's one log. A log opened by hand could be
 // pruned mid-run.
 func TestEveryLogIsCreatedThroughCreateLog(t *testing.T) {
-	sourcescan.InPackage(t, internalMergeDir)
 	tests := []struct {
+		dir    string
 		needle string
 		want   int
 		sites  string
 	}{
-		{needle: "createLog(", want: 4, sites: "the script hook, the handover check's log, a lead's landing's log and the helper's own definition"},
-		{needle: "openLogAt(", want: 3, sites: "the gate run, writeLogAt and the helper's own definition"},
-		{needle: "logging.CreateLocked(", want: 1, sites: "createLog"},
-		{needle: "logging.AppendLocked(", want: 1, sites: "openLogAt"},
-		{needle: "os.Create(", want: 0, sites: "none"},
-		{needle: "os.WriteFile(", want: 2, sites: "the failing tests file in the worktree (writeFailingTests) and the suite selection's request (selectSuites), which are no logs"},
+		{dir: internalMergeDir, needle: "createLog(", want: 3, sites: "the script hook, the handover check's log and a lead's landing's log"},
+		{dir: internalMergeDir, needle: "openLogAt(", want: 1, sites: "the gate run"},
+		{dir: internalMergeDir, needle: "logging.CreateLocked(", want: 0, sites: "none"},
+		{dir: internalMergeDir, needle: "logging.AppendLocked(", want: 0, sites: "none"},
+		{dir: internalMergeDir, needle: "os.Create(", want: 0, sites: "none"},
+		{dir: internalMergeDir, needle: "os.WriteFile(", want: 2, sites: "the failing tests file in the worktree (writeFailingTests) and the suite selection's request (selectSuites), which are no logs"},
+		{dir: internalMergeLogsDir, needle: "OpenLogAt(", want: 2, sites: "WriteLogAt and the helper's own definition"},
+		{dir: internalMergeLogsDir, needle: "logging.CreateLocked(", want: 1, sites: "CreateLog"},
+		{dir: internalMergeLogsDir, needle: "logging.AppendLocked(", want: 1, sites: "OpenLogAt"},
+		{dir: internalMergeLogsDir, needle: "os.Create(", want: 0, sites: "none"},
+		{dir: internalMergeLogsDir, needle: "os.WriteFile(", want: 0, sites: "none"},
 	}
 	for _, tt := range tests {
 		// Act
-		got := sourcescan.Count(t, internalMergeDir, tt.needle)
+		got := sourcescan.Count(t, tt.dir, tt.needle)
 
 		// Assert
 		if got != tt.want {
-			t.Errorf("%s appears %d times, want %d: %s", tt.needle, got, tt.want, tt.sites)
+			t.Errorf("%s appears %d times in %s, want %d: %s", tt.needle, got, tt.dir, tt.want, tt.sites)
 		}
 	}
 }

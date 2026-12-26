@@ -23,8 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // This file holds the prompt handler's fakes. Nothing here reaches a database,
@@ -281,12 +279,12 @@ func (d *fakeDB) AcceptIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key 
 
 // fakeQueue records every forward the handler makes.
 type fakeQueue struct {
-	promptqueue.Queue
+	Queue
 
 	mu sync.Mutex
 
 	submissions []promptapi.Submission
-	acts        []promptqueue.Act
+	acts        []promptapi.Act
 	disposition promptapi.Disposition
 	submitErr   error
 	actErr      error
@@ -319,7 +317,7 @@ func (q *fakeQueue) Submit(_ context.Context, sub promptapi.Submission) (prompta
 	return q.disposition, nil
 }
 
-func (q *fakeQueue) SubmitSessionAct(_ context.Context, _ ids.WorkspaceID, act promptqueue.Act) error {
+func (q *fakeQueue) SubmitSessionAct(_ context.Context, _ ids.WorkspaceID, act promptapi.Act) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.attempts++
@@ -345,17 +343,17 @@ func (q *fakeQueue) forwarded() []promptapi.Submission {
 	return out
 }
 
-func (q *fakeQueue) sessionActs() []promptqueue.Act {
+func (q *fakeQueue) sessionActs() []promptapi.Act {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := make([]promptqueue.Act, len(q.acts))
+	out := make([]promptapi.Act, len(q.acts))
 	copy(out, q.acts)
 	return out
 }
 
 // fakeFeed records the non-durable command rows the handler mirrors.
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 
 	mu       sync.Mutex
 	panels   []*frontendv1.FeedCommandPanel

@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prose"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE HELD SECTION (held.go): what has not yet settled into the root feed's
@@ -309,7 +308,7 @@ func TestAMirrorAtAnotherFeedLeavesTheRootSectionWithoutARow(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.resolver.AddressTurn(testWorkspace, "turn-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.resolver.AddressTurn(testWorkspace, "turn-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 	h.resolver.SetHeldPrompts(testWorkspace, []promptstate.HeldPrompt{standingHold("turn-1", "first", 0)}, false)
 	_, pubs := h.rootPublications()
 

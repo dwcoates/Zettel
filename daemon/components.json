@@ -123,7 +123,6 @@
         "internal/classifier",
         "internal/contextcut",
         "internal/heldingress",
-        "internal/heldsubmit",
         "internal/holdfold",
         "internal/promptapi",
         "internal/promptorigin",
@@ -154,6 +153,7 @@
         "internal/sessionwatcher",
         "internal/sessionwatcher/watchtest",
         "internal/sessionwhy",
+        "internal/shimapi",
         "internal/shimclient",
         "internal/shimidentity",
         "internal/shimlife",
@@ -174,6 +174,7 @@
         "internal/mainsync",
         "internal/merge",
         "internal/mergeapi",
+        "internal/mergelogs",
         "internal/mergenotice",
         "internal/queuesummary",
         "internal/repodivergence",
@@ -409,14 +410,83 @@
     "internal/boot": [
       "cmd/zettel"
     ],
+    "internal/bringup": [
+      "cmd/zettel",
+      "internal/boot",
+      "internal/cachelapse",
+      "internal/drain",
+      "internal/rollout"
+    ],
+    "internal/deploy": [
+      "cmd/zettel",
+      "integration/harness"
+    ],
+    "internal/drain": [
+      "cmd/zettel"
+    ],
+    "internal/handover": [
+      "cmd/zettel"
+    ],
     "internal/heldingress": [
       "cmd/zettel"
+    ],
+    "internal/merge": [
+      "cmd/zettel"
+    ],
+    "internal/prompthandler": [
+      "cmd/zettel"
+    ],
+    "internal/promptqueue": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/feed": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/footer": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/sidebar": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/resolve/topbar": [
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/rollout": [
+      "cmd/zettel",
+      "integration",
+      "integration/harness",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
     ],
     "internal/server": [
       "cmd/zettel"
     ],
+    "internal/sessionwatcher": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
+    "internal/shimclient": [
+      "cmd/zettel",
+      "integration",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
     "internal/turnpath/turnpathtest": [],
     "internal/watcherstore/watcherstoretest": [],
+    "internal/workspace": [
+      "cmd/zettel",
+      "integration/harness"
+    ],
     "internal/wsm": [
       "cmd/zettel",
       "cmd/zettel-wsm-probe",
@@ -434,6 +504,19 @@
     ]
   },
   "closedButForTests": {
+    "internal/resolve/feed": [
+      "internal/promptqueue",
+      "internal/scenariogolden"
+    ],
+    "internal/resolve/footer": [
+      "internal/resolve/sidebar"
+    ],
+    "internal/resolve/topbar": [
+      "internal/resolve/footer"
+    ],
+    "internal/sessionwatcher": [
+      "internal/scenariogolden"
+    ],
     "internal/turnpath/turnpathtest": [
       "internal/turnpath"
     ],
@@ -536,6 +619,7 @@
     "internal/restarttiming/restarttimingtest",
     "internal/sessionapi",
     "internal/sessioncommand",
+    "internal/shimapi",
     "internal/sidebarapi",
     "internal/slugrule",
     "internal/state",

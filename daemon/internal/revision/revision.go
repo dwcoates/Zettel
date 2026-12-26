@@ -44,6 +44,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -52,8 +53,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -77,14 +76,14 @@ const (
 type Shims interface {
 	// Client answers the workspace's shim client, and false when it has no
 	// live session.
-	Client(ws ids.WorkspaceID) (shimclient.Client, bool)
+	Client(ws ids.WorkspaceID) (Shim, bool)
 }
 
 // Feed is the feed's side of a revision: which responses can be revised, and
 // where a revision stands.
 type Feed interface {
 	// RevisableFinalResponse answers the settled final response ROW names.
-	RevisableFinalResponse(ws ids.WorkspaceID, row *frontendv1.FeedId) (feed.RevisableResponse, bool)
+	RevisableFinalResponse(ws ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RevisableResponse, bool)
 	// SetResponseRevision states where ROW's revision stands.
 	SetResponseRevision(ws ids.WorkspaceID, row *frontendv1.FeedId, state *frontendv1.FeedResponseRevision) bool
 }
@@ -349,7 +348,7 @@ func (r *Reviser) run(ctx context.Context, ws ids.WorkspaceID, ask Ask) {
 // owe records the landed revision for the agent to be told of. A record that
 // fails is logged at ERROR: the revision stands on the page, but the agent
 // will build on the words it wrote.
-func (r *Reviser) owe(ws ids.WorkspaceID, response feed.RevisableResponse, revised string, log dlog.Logger) {
+func (r *Reviser) owe(ws ids.WorkspaceID, response viewapi.RevisableResponse, revised string, log dlog.Logger) {
 	owed := promptstate.OwedRevision{Unit: response.Unit, Original: response.Markdown, Revised: revised, OwedAtNs: r.deps.Now().UnixNano()}
 	if err := r.deps.Owed.OweRevision(r.deps.Life, ws, owed); err != nil {
 		log.Error(opRun, "the revision landed but could not be recorded for the agent; its next prompt will not say what the response now says",

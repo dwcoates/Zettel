@@ -29,14 +29,6 @@ type VendorTaskSource interface {
 	ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (VendorTaskAgent, error)
 }
 
-// VendorTaskAgent is the agent a vendor task id names: its id, and the name its
-// spawn gave it. Agent is "" when no agent of the session is paired with the
-// task id yet; RequestedName is "" when the agent was spawned unnamed.
-type VendorTaskAgent struct {
-	Agent         string
-	RequestedName string
-}
-
 // vendorTaskLookupBound bounds one task lookup: one indexed read through one
 // shim round trip.
 const vendorTaskLookupBound = 10 * time.Second

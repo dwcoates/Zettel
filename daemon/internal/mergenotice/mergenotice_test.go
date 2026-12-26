@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -18,10 +20,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/footer"
 )
 
 // The repositories and workspaces the tests name.
@@ -78,11 +77,11 @@ type fakePrompts struct {
 	submitted chan submission
 }
 
-var _ prompthandler.Submitter = (*fakePrompts)(nil)
+var _ promptapi.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (promptapi.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
-		return prompthandler.Outcome{}, err
+		return promptapi.Outcome{}, err
 	}
 	sub := submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), key: key, origin: origin, delivery: delivery, target: target}
 	p.mu.Lock()
@@ -103,7 +102,7 @@ func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conver
 	if n > 1 {
 		turn = fmt.Sprintf("%s-%d", turn, n)
 	}
-	return prompthandler.Outcome{Turn: ids.TurnID(turn)}, nil
+	return promptapi.Outcome{Turn: ids.TurnID(turn)}, nil
 }
 
 // submissions answers every captured submission.
@@ -187,13 +186,13 @@ func newFixture(subs fakeSubscriptions) *fixture {
 }
 
 // member is a merge in line.
-func member(ws ids.WorkspaceID, name string, started bool, step footer.MergeStep) merge.QueueMember {
-	return merge.QueueMember{Workspace: ws, Name: name, Branch: "b-" + name, Mode: merge.MergeModeOneShot, Started: started, Step: step}
+func member(ws ids.WorkspaceID, name string, started bool, step mergeapi.MergeStep) mergeapi.QueueMember {
+	return mergeapi.QueueMember{Workspace: ws, Name: name, Branch: "b-" + name, Mode: mergeapi.MergeModeOneShot, Started: started, Step: step}
 }
 
 // change is a change of KIND about SUBJECT in REPO, leaving MEMBERS in line.
-func change(kind merge.QueueChangeKind, repo mergestate.RepoKey, subject merge.QueueMember, members ...merge.QueueMember) merge.QueueChange {
-	return merge.QueueChange{Kind: kind, Subject: subject, Queue: merge.QueueSnapshot{Repo: repo, Members: members},
+func change(kind mergeapi.QueueChangeKind, repo mergestate.RepoKey, subject mergeapi.QueueMember, members ...mergeapi.QueueMember) mergeapi.QueueChange {
+	return mergeapi.QueueChange{Kind: kind, Subject: subject, Queue: mergeapi.QueueSnapshot{Repo: repo, Members: members},
 		Depleted: kind.Leaves() && len(members) == 0}
 }
 
@@ -203,17 +202,17 @@ func sub(ws ids.WorkspaceID, repo mergestate.RepoKey) noticestate.MergeQueueSubs
 }
 
 // landedLast is the last merge of doom's queue landing.
-var landedLast = change(merge.QueueChangeLanded, repoDoom, member("ws-fix", "fix", true, ""))
+var landedLast = change(mergeapi.QueueChangeLanded, repoDoom, member("ws-fix", "fix", true, ""))
 
 // pausedDoom is doom's queue paused with fix's merge in line, a change told.
-var pausedDoom = change(merge.QueueChangePaused, repoDoom, merge.QueueMember{}, member("ws-fix", "fix", false, ""))
+var pausedDoom = change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, member("ws-fix", "fix", false, ""))
 
 // resumedDoom is the same queue resumed.
-var resumedDoom = change(merge.QueueChangeResumed, repoDoom, merge.QueueMember{}, member("ws-fix", "fix", false, ""))
+var resumedDoom = change(mergeapi.QueueChangeResumed, repoDoom, mergeapi.QueueMember{}, member("ws-fix", "fix", false, ""))
 
 // steppedFix is fix's merge moving to its testing step, a change never told.
-var steppedFix = change(merge.QueueChangeStepped, repoDoom, member("ws-fix", "fix", true, footer.StepTesting),
-	member("ws-fix", "fix", true, footer.StepTesting))
+var steppedFix = change(mergeapi.QueueChangeStepped, repoDoom, member("ws-fix", "fix", true, mergeapi.StepTesting),
+	member("ws-fix", "fix", true, mergeapi.StepTesting))
 
 // fieldsOf splits a fixture notice into its scope, changes, queue and
 // lifetime.
@@ -231,22 +230,22 @@ func TestAdmitsOnlyTheChangesASubscriberOfTheQueueAsAWholeWaitsOn(t *testing.T) 
 	fix := member("ws-fix", "fix", true, "")
 	tests := []struct {
 		name   string
-		change merge.QueueChange
+		change mergeapi.QueueChange
 		want   bool
 	}{
 		{name: "a merge landing that empties the line", change: landedLast, want: true},
-		{name: "a merge failing that empties the line", change: change(merge.QueueChangeFailed, repoDoom, fix), want: true},
-		{name: "a merge taken off the queue that empties the line", change: change(merge.QueueChangeDequeued, repoDoom, other), want: true},
+		{name: "a merge failing that empties the line", change: change(mergeapi.QueueChangeFailed, repoDoom, fix), want: true},
+		{name: "a merge taken off the queue that empties the line", change: change(mergeapi.QueueChangeDequeued, repoDoom, other), want: true},
 		{name: "a pause", change: pausedDoom, want: true},
 		{name: "a resume", change: resumedDoom, want: true},
-		{name: "a merge put in line", change: change(merge.QueueChangeEnqueued, repoDoom, other, other), want: false},
-		{name: "a merge landing with merges left", change: change(merge.QueueChangeLanded, repoDoom, fix, other), want: false},
-		{name: "a merge failing with merges left", change: change(merge.QueueChangeFailed, repoDoom, fix, other), want: false},
-		{name: "a merge taken off the queue with merges left", change: change(merge.QueueChangeDequeued, repoDoom, fix, other), want: false},
-		{name: "a merge a restart put back in line", change: change(merge.QueueChangeRequeued, repoDoom, other, other), want: false},
-		{name: "a merge starting", change: change(merge.QueueChangeStarted, repoDoom, fix, fix), want: false},
+		{name: "a merge put in line", change: change(mergeapi.QueueChangeEnqueued, repoDoom, other, other), want: false},
+		{name: "a merge landing with merges left", change: change(mergeapi.QueueChangeLanded, repoDoom, fix, other), want: false},
+		{name: "a merge failing with merges left", change: change(mergeapi.QueueChangeFailed, repoDoom, fix, other), want: false},
+		{name: "a merge taken off the queue with merges left", change: change(mergeapi.QueueChangeDequeued, repoDoom, fix, other), want: false},
+		{name: "a merge a restart put back in line", change: change(mergeapi.QueueChangeRequeued, repoDoom, other, other), want: false},
+		{name: "a merge starting", change: change(mergeapi.QueueChangeStarted, repoDoom, fix, fix), want: false},
 		{name: "a merge's new step", change: steppedFix, want: false},
-		{name: "a reorder", change: change(merge.QueueChangeReordered, repoDoom, other, other), want: false},
+		{name: "a reorder", change: change(mergeapi.QueueChangeReordered, repoDoom, other, other), want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -271,7 +270,7 @@ func TestAdmitsFailsHardOnAnUndeclaredKind(t *testing.T) {
 	}()
 
 	// Act.
-	Admits(merge.QueueChange{Kind: merge.QueueChangeKind(99)})
+	Admits(mergeapi.QueueChange{Kind: mergeapi.QueueChangeKind(99)})
 }
 
 func TestRecipientsAreTheSubscribersOfTheChangesScope(t *testing.T) {
@@ -474,7 +473,7 @@ func TestRunDeliversEveryToldChangeInOrder(t *testing.T) {
 
 	// Act: the start between the two is never told.
 	f.s.QueueChanged(pausedDoom)
-	f.s.QueueChanged(change(merge.QueueChangeStarted, repoDoom, fix, fix))
+	f.s.QueueChanged(change(mergeapi.QueueChangeStarted, repoDoom, fix, fix))
 	f.s.QueueChanged(landedLast)
 	var changes []string
 	for range 2 {
@@ -533,18 +532,18 @@ func TestAChangePendingWhenRunIsEndedIsStillDelivered(t *testing.T) {
 }
 
 func TestSentenceStatesEachToldChangeInAFewWords(t *testing.T) {
-	fix := member("ws-fix", "fix", true, footer.StepConflictResolution)
-	dequeued := change(merge.QueueChangeDequeued, repoDoom, fix)
+	fix := member("ws-fix", "fix", true, mergeapi.StepConflictResolution)
+	dequeued := change(mergeapi.QueueChangeDequeued, repoDoom, fix)
 	dequeued.Cause = "workspace_closed"
 	tests := []struct {
 		name   string
-		change merge.QueueChange
+		change mergeapi.QueueChange
 		want   string
 	}{
 		{"paused", pausedDoom, "queue paused"},
 		{"resumed", resumedDoom, "queue resumed"},
-		{"depleted by a landing", change(merge.QueueChangeLanded, repoDoom, fix), "queue depleted: `fix` landed and none is left in line"},
-		{"depleted by a failure", change(merge.QueueChangeFailed, repoDoom, fix), "queue depleted: `fix` failed and none is left in line"},
+		{"depleted by a landing", change(mergeapi.QueueChangeLanded, repoDoom, fix), "queue depleted: `fix` landed and none is left in line"},
+		{"depleted by a failure", change(mergeapi.QueueChangeFailed, repoDoom, fix), "queue depleted: `fix` failed and none is left in line"},
 		{"depleted by a merge taken off", dequeued, "queue depleted: `fix` was taken off (workspace closed) and none is left in line"},
 	}
 	for _, tt := range tests {
@@ -584,7 +583,7 @@ func TestSentenceFailsHardOnAMergeLeavingWithOthersInLine(t *testing.T) {
 	}()
 
 	// Act.
-	Sentence(change(merge.QueueChangeLanded, repoDoom, fix, next))
+	Sentence(change(mergeapi.QueueChangeLanded, repoDoom, fix, next))
 }
 
 func TestChangesStatesOneChangeAsItsSentence(t *testing.T) {
@@ -622,30 +621,30 @@ func TestChangesFailsHardOnNoChange(t *testing.T) {
 
 func TestQueueStateStatesTheQueueInAFewWords(t *testing.T) {
 	fixing := member("ws-aside", "aside", true, "")
-	fixing.Repair = merge.RepairFixingTests
+	fixing.Repair = mergeapi.RepairFixingTests
 	resolving := member("ws-conflict", "conflict", true, "")
-	resolving.Repair = merge.RepairResolvingConflicts
+	resolving.Repair = mergeapi.RepairResolvingConflicts
 	awaiting := member("ws-later", "later", true, "")
-	awaiting.Repair = merge.RepairAwaitingFixingTests
+	awaiting.Repair = mergeapi.RepairAwaitingFixingTests
 	tests := []struct {
 		name  string
-		queue merge.QueueSnapshot
+		queue mergeapi.QueueSnapshot
 		want  string
 	}{
-		{name: "an empty queue", queue: merge.QueueSnapshot{Repo: repoDoom}, want: "Queue empty."},
-		{name: "an empty paused queue", queue: merge.QueueSnapshot{Repo: repoDoom, Paused: true}, want: "Queue empty; paused."},
-		{name: "a front merge at a step", queue: merge.QueueSnapshot{Repo: repoDoom, Members: []merge.QueueMember{
-			member("ws-fix", "fix", true, footer.StepTesting), member("ws-new", "new", false, "")}}, want: "2 in line; `fix` testing."},
-		{name: "a front merge started before its first step", queue: merge.QueueSnapshot{Repo: repoDoom, Members: []merge.QueueMember{
+		{name: "an empty queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom}, want: "Queue empty."},
+		{name: "an empty paused queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Paused: true}, want: "Queue empty; paused."},
+		{name: "a front merge at a step", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
+			member("ws-fix", "fix", true, mergeapi.StepTesting), member("ws-new", "new", false, "")}}, want: "2 in line; `fix` testing."},
+		{name: "a front merge started before its first step", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", true, "")}}, want: "1 in line; `fix` started."},
-		{name: "a front merge not yet started", queue: merge.QueueSnapshot{Repo: repoDoom, Members: []merge.QueueMember{
+		{name: "a front merge not yet started", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", false, "")}}, want: "1 in line; `fix` next."},
-		{name: "a merge fixing tests out of line", queue: merge.QueueSnapshot{Repo: repoDoom, Members: []merge.QueueMember{
-			member("ws-fix", "fix", true, footer.StepTesting)}, Remediating: []merge.QueueMember{fixing}}, want: "1 in line; `fix` testing; `aside` fixing tests."},
-		{name: "both repair slots held and a merge awaiting one", queue: merge.QueueSnapshot{Repo: repoDoom, Members: []merge.QueueMember{
-			member("ws-fix", "fix", true, footer.StepTesting)}, Remediating: []merge.QueueMember{fixing, resolving, awaiting}},
+		{name: "a merge fixing tests out of line", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
+			member("ws-fix", "fix", true, mergeapi.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing}}, want: "1 in line; `fix` testing; `aside` fixing tests."},
+		{name: "both repair slots held and a merge awaiting one", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Members: []mergeapi.QueueMember{
+			member("ws-fix", "fix", true, mergeapi.StepTesting)}, Remediating: []mergeapi.QueueMember{fixing, resolving, awaiting}},
 			want: "1 in line; `fix` testing; `aside` fixing tests; `conflict` resolving conflicts; 1 awaiting a repair slot."},
-		{name: "a paused queue", queue: merge.QueueSnapshot{Repo: repoDoom, Paused: true, Members: []merge.QueueMember{
+		{name: "a paused queue", queue: mergeapi.QueueSnapshot{Repo: repoDoom, Paused: true, Members: []mergeapi.QueueMember{
 			member("ws-fix", "fix", false, "")}}, want: "1 in line; `fix` next; paused."},
 	}
 	for _, tt := range tests {
@@ -662,7 +661,7 @@ func TestQueueStateStatesTheQueueInAFewWords(t *testing.T) {
 }
 
 // spliced is the shipped brief spliced with the values of one notice.
-func spliced(t *testing.T, ended bool, sentences []string, latest merge.QueueChange) string {
+func spliced(t *testing.T, ended bool, sentences []string, latest mergeapi.QueueChange) string {
 	t.Helper()
 	brief, err := prompts.Load("../../../prompts", BriefNotice)
 	if err != nil {
@@ -680,11 +679,11 @@ func TestTheShippedBriefSplicesANoticeIntoOneLine(t *testing.T) {
 		name      string
 		ended     bool
 		sentences []string
-		latest    merge.QueueChange
+		latest    mergeapi.QueueChange
 		want      string
 	}{
 		{name: "a pause with a merge testing", sentences: []string{"queue paused"},
-			latest: change(merge.QueueChangePaused, repoDoom, merge.QueueMember{}, member("ws-next", "next", true, footer.StepTesting)),
+			latest: change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, member("ws-next", "next", true, mergeapi.StepTesting)),
 			want:   "merge queue of doom: queue paused. 1 in line; `next` testing."},
 		{name: "a resume", sentences: []string{Sentence(resumedDoom)}, latest: resumedDoom,
 			want: "merge queue of doom: queue resumed. 1 in line; `fix` next."},
@@ -706,11 +705,11 @@ func TestTheShippedBriefSplicesANoticeIntoOneLine(t *testing.T) {
 
 func TestANoticeOfALongQueueStaysOneShortLine(t *testing.T) {
 	// Arrange: a queue as long as a busy day's.
-	var members []merge.QueueMember
+	var members []mergeapi.QueueMember
 	for i := range 12 {
-		members = append(members, member(ids.WorkspaceID(fmt.Sprintf("ws-%d", i)), fmt.Sprintf("a-fairly-long-merge-name-%d", i), i == 0, footer.StepTesting))
+		members = append(members, member(ids.WorkspaceID(fmt.Sprintf("ws-%d", i)), fmt.Sprintf("a-fairly-long-merge-name-%d", i), i == 0, mergeapi.StepTesting))
 	}
-	latest := change(merge.QueueChangePaused, repoDoom, merge.QueueMember{}, members...)
+	latest := change(mergeapi.QueueChangePaused, repoDoom, mergeapi.QueueMember{}, members...)
 
 	// Act.
 	got := strings.TrimSpace(spliced(t, false, []string{Sentence(latest)}, latest))
@@ -861,7 +860,7 @@ func TestEachQueuesNoticesSupersedeOnlyTheirOwn(t *testing.T) {
 	f.s.deliver(context.Background(), f.prompts, pausedDoom)
 
 	// Act.
-	f.s.deliver(context.Background(), f.prompts, change(merge.QueueChangeLanded, repoOther, member("ws-o", "o", true, "")))
+	f.s.deliver(context.Background(), f.prompts, change(mergeapi.QueueChangeLanded, repoOther, member("ws-o", "o", true, "")))
 
 	// Assert.
 	if len(f.holds.asked) != 0 {
@@ -1002,11 +1001,11 @@ func TestADepletionRecordsEachSubscriptionItEnds(t *testing.T) {
 func TestAQueueLeftNonEmptyKeepsItsSubscriptions(t *testing.T) {
 	tests := []struct {
 		name      string
-		change    merge.QueueChange
+		change    mergeapi.QueueChange
 		wantTold  int
 		wantEnded bool
 	}{
-		{name: "a merge left with another in line, which is told to nobody", change: change(merge.QueueChangeLanded, repoDoom, member("ws-fix", "fix", true, ""), member("ws-next", "next", false, ""))},
+		{name: "a merge left with another in line, which is told to nobody", change: change(mergeapi.QueueChangeLanded, repoDoom, member("ws-fix", "fix", true, ""), member("ws-next", "next", false, ""))},
 		{name: "a pause, which is told and ends nothing", change: pausedDoom, wantTold: 1},
 		{name: "a resume, which is told and ends nothing", change: resumedDoom, wantTold: 1},
 	}
@@ -1099,7 +1098,7 @@ func TestInScopeIsTheChangesQueueOrEveryQueue(t *testing.T) {
 	tests := []struct {
 		name   string
 		sub    noticestate.MergeQueueSubscription
-		change merge.QueueChange
+		change mergeapi.QueueChange
 		want   bool
 	}{
 		{name: "the change's own queue", sub: sub(alice, repoDoom), change: landedLast, want: true},
@@ -1121,7 +1120,7 @@ func TestInScopeIsTheChangesQueueOrEveryQueue(t *testing.T) {
 
 // madeAt is CHANGE as the queue made it, in its place SEQ in the changes'
 // order.
-func madeAt(change merge.QueueChange, seq uint64) merge.QueueChange {
+func madeAt(change mergeapi.QueueChange, seq uint64) mergeapi.QueueChange {
 	change.Seq = seq
 	return change
 }

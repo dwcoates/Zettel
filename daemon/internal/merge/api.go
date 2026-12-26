@@ -558,101 +558,6 @@ type Banners interface {
 	Checked(ws ids.WorkspaceID, summary string)
 }
 
-// Ending is how a merge ended, for its handback and its resolved banner.
-// THE KIND IS THE END; Summary is its one-line account, and Branch is the
-// workspace's branch the merge was asked for.
-type Ending struct {
-	Kind    EndingKind
-	Summary string
-	Branch  string
-	// MergedInto is the branch a landing merged the source into, empty for
-	// every end that merged nothing (a branch already on its target among
-	// them). The resolved banner says it in place of Summary.
-	MergedInto string
-	// Deploy is what became of a landing's deploy: the report of a landing
-	// the deploy was told of is owed until that deploy has run.
-	Deploy LandingDeploy
-	// Cause is why an abandoned merge left the queue, empty for every other
-	// end.
-	Cause AbandonCause
-}
-
-// Released reports whether the outcome is a merge the user or the operator
-// RELEASED themselves (an evict, a dequeue), queued or running. NOBODY IS TOLD OF IT (2026-11-17): whoever released it already
-// knows, and its bubble already shows the abandoned terminal, so it hands no
-// report back to its requester and raises no resolved banner.
-func (o Ending) Released() bool {
-	return o.Kind == EndingAbandoned && o.Cause.Releases()
-}
-
-// LandingDeploy names what a deploy did about the runtime's rollout.
-type LandingDeploy int
-
-const (
-	// LandingNotDeployed is a deploy whose end rolls nothing out: it failed,
-	// or its deploy hook asked for no rollout.
-	LandingNotDeployed LandingDeploy = iota
-	// LandingDeployOwed is a deploy whose deploy hook asked for the rollout
-	// of its landing (RollOutLanding): its report waits until the build that
-	// carries it runs.
-	LandingDeployOwed
-	// LandingRolloutsHeld is a deploy whose repository's deploy stage is
-	// held, so its deploy hook was skipped.
-	LandingRolloutsHeld
-	// LandingHoldUnread is a deploy whose repository's hold could not be
-	// read, so its deploy hook was not run.
-	LandingHoldUnread
-)
-
-// EndingKind names how a merge ended.
-type EndingKind int
-
-const (
-	// EndingLanded is a merge whose branch landed on its target.
-	EndingLanded EndingKind = iota
-	// EndingFailed is a merge that ran and gave up; its workspace is left
-	// open where it stopped.
-	EndingFailed
-	// EndingAbandoned is a merge taken off the queue before it ran.
-	EndingAbandoned
-)
-
-// mergeEnd is the kind's resolved banner end. A kind outside the three is a
-// defect in the caller, and panics.
-func (k EndingKind) mergeEnd() mergeapi.MergeEnd {
-	switch k {
-	case EndingLanded:
-		return mergeapi.MergeLanded
-	case EndingFailed:
-		return mergeapi.MergeFailed
-	case EndingAbandoned:
-		return mergeapi.MergeAbandoned
-	}
-	panic(fmt.Sprintf("merge: no banner end for %s", k))
-}
-
-// bannerLine is the outcome's line on its resolved desktop banner: where a
-// landing merged the source, and Summary for every other end.
-func (o Ending) bannerLine() string {
-	if o.MergedInto != "" {
-		return "Merged into " + o.MergedInto
-	}
-	return o.Summary
-}
-
-// String names the kind for the log record.
-func (k EndingKind) String() string {
-	switch k {
-	case EndingLanded:
-		return "landed"
-	case EndingFailed:
-		return "failed"
-	case EndingAbandoned:
-		return "abandoned"
-	}
-	return fmt.Sprintf("EndingKind(%d)", int(k))
-}
-
 // Deps are the orchestrator's collaborators.
 type Deps struct {
 	// DB holds the creation job's layout facts, the lease, the durable per-repo
@@ -1104,13 +1009,6 @@ type GateService interface {
 	Stop(ctx context.Context, run string) error
 }
 
-// HookScriptRunner runs one script hook: argv in dir with the options' added
-// environment and timeout, handing each output line to onLine as it is
-// written (scriptrunner.Runner).
-type HookScriptRunner interface {
-	RunLinesWith(ctx context.Context, dir string, argv []string, opts scriptrunner.Options, onLine func(string)) (scriptrunner.Run, error)
-}
-
 // DeployScriptRunner runs a deploy's script hooks, and a merge queue lead's
 // landing, which nothing may signal (scriptrunner.Runner.StartUnattended).
 type DeployScriptRunner interface {
@@ -1161,7 +1059,7 @@ type Freeness interface {
 	AwaitFree(ctx context.Context, ws ids.WorkspaceID) error
 	// Blockers names what keeps the workspace from being free right now --
 	// its turn in flight ("turn:<id>") and each live detached item
-	// (sessionwatcher.LiveWorkSet.Names) -- empty when it is free.
+	// (sessionapi.LiveWorkSet.Names) -- empty when it is free.
 	Blockers(ws ids.WorkspaceID) []string
 }
 

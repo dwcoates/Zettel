@@ -9,8 +9,8 @@ import (
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // A PROMPT THAT ADDS TO THE RUNNING WORK JOINS THE RUNNING TURN (owner ruling,
@@ -106,7 +106,7 @@ func TestAJoiningPromptRaisesTheAfterToolCallStage(t *testing.T) {
 
 	// Assert
 	stages := h.footer.submissionStages()
-	if len(stages) == 0 || stages[len(stages)-1].Stage != footer.StageAfterToolCall {
+	if len(stages) == 0 || stages[len(stages)-1].Stage != viewapi.StageAfterToolCall {
 		t.Fatalf("stages = %+v, want the after-tool-call stage last", stages)
 	}
 }
@@ -383,7 +383,7 @@ func TestAJoinThatRunsAsItsOwnTurnTakesTheTurnFact(t *testing.T) {
 
 	// Assert
 	turns := h.footer.startedTurns()
-	if len(turns) != before+1 || turns[len(turns)-1] == nil || turns[len(turns)-1].Act != footer.ActPrompt {
+	if len(turns) != before+1 || turns[len(turns)-1] == nil || turns[len(turns)-1].Act != viewapi.ActPrompt {
 		t.Fatalf("footer turns = %+v, want the joining prompt's turn fact stood after the %d before it", turns, before)
 	}
 	if started := h.sender.started(); len(started) != 0 {

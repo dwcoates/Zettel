@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
 	"zettel/daemon/internal/ids"
 
 	"zettel/daemon/internal/state/promptstate"

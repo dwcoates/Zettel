@@ -10,18 +10,19 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 func TestFinishSucceedsOnAQuietWorkspace(t *testing.T) {
@@ -119,7 +120,7 @@ func TestAFinishRefusedAfterItsLeaseReleasesTheLeaseAndTellsTheQueue(t *testing.
 	// Arrange: a finish that nothing else occupies, blocked by a queued merge.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
+	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -343,7 +344,7 @@ func TestFinishRefusesLiveDetachedWork(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{
+	f.running.LiveWork = sessionapi.LiveWorkSet{
 		Agents: []*conversationv1.AgentId{{Value: "agent-1"}},
 	}
 
@@ -380,7 +381,7 @@ func TestFinishRefusesALiveDetachedShellWithNoTurnOpen(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.running.Turn = nil
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-close-1"}}}
+	f.running.LiveWork = sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-close-1"}}}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -404,7 +405,7 @@ func TestFinishIsAllowedWithAStandingColdGate(t *testing.T) {
 	// deliberately does NOT block a close.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.footer.coldGates["w1"] = footer.ColdGate{Standing: true}
+	f.footer.coldGates["w1"] = viewapi.FooterColdGate{Standing: true}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -419,7 +420,7 @@ func TestFinishIsAllowedWithAFinishedMerge(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = footer.MergeFacts{State: "merged"}
+	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "merged"}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -449,7 +450,7 @@ func TestFinishManifestsTheRefusalInTheFooter(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{
+	f.running.LiveWork = sessionapi.LiveWorkSet{
 		Agents: []*conversationv1.AgentId{{Value: "agent-1"}},
 	}
 
@@ -520,7 +521,7 @@ func TestFinishRefusalIsNotLoggedAsAWarning(t *testing.T) {
 	// an ordinary answer the client reads rather than a fault.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{
+	f.running.LiveWork = sessionapi.LiveWorkSet{
 		Agents: []*conversationv1.AgentId{{Value: "agent-1"}},
 	}
 
@@ -539,7 +540,7 @@ func TestFinishRefusesAMergeWaitingInLine(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.facts["w1"] = footer.MergeFacts{State: "queued", Step: footer.StepEnqueued, QueuePlace: 2, QueueWaiting: 2}
+	f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued", Step: mergeapi.StepEnqueued, QueuePlace: 2, QueueWaiting: 2}
 
 	// Act.
 	err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
@@ -1003,7 +1004,7 @@ func TestFinishLeavesTheTreeAsItsOutcomeSays(t *testing.T) {
 			f := newFixture(t)
 			ws := f.workspace("w1", t.TempDir())
 			f.git.dirty = tt.dirty
-			f.footer.closing["w1"] = &footer.FinishBlocked{Reason: "merge_queued", Detail: "earlier refusal"}
+			f.footer.closing["w1"] = &viewapi.FinishBlocked{Reason: "merge_queued", Detail: "earlier refusal"}
 
 			// Act.
 			err := f.verbs.Finish(context.Background(), "w1", workspacestate.FinishByUser, tt.outcome, workspacestate.ChildrenHold)
@@ -1104,7 +1105,7 @@ func TestFinishRefusesBeforeAnythingEnds(t *testing.T) {
 	}{
 		{name: "a delivered finish of a dirty tree", arrange: func(f *fixture) { f.git.dirty = true }, arm: ArmUncommittedChanges},
 		{name: "a blocked finish", arrange: func(f *fixture) {
-			f.running.LiveWork = sessionwatcher.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
+			f.running.LiveWork = sessionapi.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
 		}, arm: "blocked", footer: "live_work"},
 	}
 	for _, tt := range tests {
@@ -1488,7 +1489,7 @@ func TestFinishSelfAndFinishStandingRefuseADeliveredFinishOfADirtyTree(t *testin
 			// changes never clear on their own, so they never stand.
 			f := selfFinishing(t)
 			f.git.dirty = true
-			f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
+			f.merge.facts["w1"] = mergeapi.MergeFacts{State: "queued"}
 
 			// Act.
 			err := tt.finish(f)

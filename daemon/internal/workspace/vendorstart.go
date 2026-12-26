@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -17,10 +20,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE VENDOR-START RETRY RUN (docs/protobuf-design/vendor-start-resilience.md,
@@ -67,9 +67,9 @@ func vendorRetryDelay(failed uint32) time.Duration {
 
 // ErrVendorStartCancelled is the cause a vendor-start run ends with when a
 // restart cancels it (Fleet.CancelVendorStart). It wraps
-// rollout.ErrResumeRestarted, so a relaunch whose resume it ended stands its
+// deployapi.ErrResumeRestarted, so a relaunch whose resume it ended stands its
 // shim down and relaunches rather than failing.
-var ErrVendorStartCancelled = fmt.Errorf("workspace: the vendor-start retry run was ended by a restart: %w", rollout.ErrResumeRestarted)
+var ErrVendorStartCancelled = fmt.Errorf("workspace: the vendor-start retry run was ended by a restart: %w", deployapi.ErrResumeRestarted)
 
 // startLabel is the verdict a StartSession REFUSAL carries: whether asking
 // again can help, and whether it was the vendor that failed (rather than the
@@ -222,7 +222,7 @@ func (f *Fleet) CancelVendorStart(ctx context.Context, ws ids.WorkspaceID) bool 
 // writes (yieldSlotWhileSummarizing); the release here ends the hold wherever
 // it stands, so an attempt that fails, is cancelled or loses its shim in the
 // middle of a summary leaks nothing.
-func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session sessionstate.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
+func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client ShimClient, src source, session sessionstate.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
 	for {
 		// TAKEN BEFORE THE ATTEMPT, so a reconnect that lands while the
 		// attempt is out still cuts the wait after it short.
@@ -259,7 +259,7 @@ func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			}
 			return started, nil
 		}
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			return nil, err
 		}
 		// THE SHIM ALREADY RUNS ITS SESSION: a start on a held shim whose
@@ -565,12 +565,12 @@ func (f *Fleet) endVendorRun(ctx context.Context, log dlog.Logger, ws ids.Worksp
 func (f *Fleet) noteRosterVendor(ws ids.WorkspaceID) {
 	f.mu.Lock()
 	run := f.vendorRunLocked(ws)
-	state := sidebar.VendorStartNone
+	state := sidebarapi.VendorStartNone
 	switch {
 	case run.retrying != "":
-		state = sidebar.VendorStartRetrying
+		state = sidebarapi.VendorStartRetrying
 	case run.terminal != "":
-		state = sidebar.VendorStartStopped
+		state = sidebarapi.VendorStartStopped
 	}
 	f.mu.Unlock()
 	f.deps.VendorStarts(ws, state)

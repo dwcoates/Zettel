@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 )
 
 // keepLiveHarness is a visible workspace whose cache was warmed ten minutes
@@ -76,7 +76,7 @@ func (h *harness) vendorAnswers() {
 }
 
 // standDownSettles reports the one stand-down asked as OUTCOME.
-func (h *harness) standDownSettles(t *testing.T, outcome drain.CycleOutcome) {
+func (h *harness) standDownSettles(t *testing.T, outcome deployapi.CycleOutcome) {
 	t.Helper()
 	if len(h.cycled) != 1 || h.cycleDones[0] == nil {
 		t.Fatalf("stand-downs = %+v, want one waited on", h.cycled)
@@ -105,7 +105,7 @@ func TestAParkedWorkspaceIsStartedBeatenAckedAndStoodDown(t *testing.T) {
 	done := h.keepLive()
 	h.restoreUp(t)
 	h.vendorAnswers()
-	h.standDownSettles(t, drain.CycleOutcome{Down: true, Why: "stood an idle session down until its next keep-alive"})
+	h.standDownSettles(t, deployapi.CycleOutcome{Down: true, Why: "stood an idle session down until its next keep-alive"})
 
 	// Assert
 	beaten := answerOf(t, done).GetSuccess().GetBeaten()
@@ -128,7 +128,7 @@ func TestAKeepLiveRecordsItsStepsAndTrigger(t *testing.T) {
 	h.keepLive()
 	h.restoreUp(t)
 	h.vendorAnswers()
-	h.standDownSettles(t, drain.CycleOutcome{Down: true})
+	h.standDownSettles(t, deployapi.CycleOutcome{Down: true})
 
 	// Assert
 	sentRec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opDrive, Message: "sent the workspace's keep-alive"})
@@ -235,13 +235,13 @@ func TestAnAlreadyUpWorkspaceIsBeatenAndLeftToTheOrdinaryRules(t *testing.T) {
 	tests := []struct {
 		name      string
 		workedAgo *time.Duration
-		outcome   *drain.CycleOutcome
+		outcome   *deployapi.CycleOutcome
 		wantRule  string
 		wantDowns int
 	}{
 		{name: "within its grace it stays up with no stand-down asked", workedAgo: ptr(time.Minute),
 			wantRule: "the workspace's resource allocation holds its shim up; the shim stays up until its hold ends"},
-		{name: "past its grace the stand-down's own rule keeps it up", outcome: &drain.CycleOutcome{Why: "remote control is on; the shim stays up for claude.ai"},
+		{name: "past its grace the stand-down's own rule keeps it up", outcome: &deployapi.CycleOutcome{Why: "remote control is on; the shim stays up for claude.ai"},
 			wantRule: "remote control is on; the shim stays up for claude.ai", wantDowns: 1},
 	}
 	for _, tt := range tests {
@@ -354,7 +354,7 @@ func TestAKeepLiveThatFails(t *testing.T) {
 		{name: "to stand the session down answers stand_down_failed", reach: func(t *testing.T, h *harness) {
 			h.restoreUp(t)
 			h.vendorAnswers()
-			h.standDownSettles(t, drain.CycleOutcome{Failed: true, Why: "the park failed; its record above says why"})
+			h.standDownSettles(t, deployapi.CycleOutcome{Failed: true, Why: "the park failed; its record above says why"})
 		}, want: func(e *zettelv1.KeepLiveWorkspaceError) bool {
 			return e.GetStandDownFailed().GetDetail() == "the park failed; its record above says why"
 		}, wantDowns: 1},
@@ -391,7 +391,7 @@ func TestASecondKeepLiveJoinsTheRunUnderWay(t *testing.T) {
 	second := h.keepLive()
 	h.restoreUp(t)
 	h.vendorAnswers()
-	h.standDownSettles(t, drain.CycleOutcome{Down: true})
+	h.standDownSettles(t, deployapi.CycleOutcome{Down: true})
 
 	// Assert
 	if answerOf(t, first).GetSuccess() == nil || answerOf(t, second).GetSuccess() == nil || len(h.restoring) != 1 {

@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/logging/logsite"
 )
 
@@ -45,8 +45,15 @@ func (v *verbs) awaitServed(ctx context.Context, ws ids.WorkspaceID) (served, wa
 	return false, waited, fmt.Errorf("the adoption wait of %s ended at the standing %d", ws, reached)
 }
 
-// AwaitServedGate implements promptqueue.GatePasser.
-func (v *verbs) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (promptqueue.ServedGate, bool, error) {
+// ServedGate is the cold gate of a workspace this daemon serves.
+type ServedGate interface {
+	// Pass answers the gate, when it stands, by the compaction PassColdGate
+	// makes, and answers how that ended once its re-open settled.
+	Pass(ctx context.Context) promptapi.GatePass
+}
+
+// AwaitServedGate implements Verbs.
+func (v *verbs) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error) {
 	_, log, err := v.record(ctx, "AwaitServedGate", ws)
 	if err != nil {
 		return nil, false, err
@@ -67,28 +74,28 @@ type servedGate struct {
 	ws ids.WorkspaceID
 }
 
-// Pass implements promptqueue.ServedGate.
-func (g servedGate) Pass(ctx context.Context) promptqueue.GatePass {
+// Pass implements ServedGate.
+func (g servedGate) Pass(ctx context.Context) promptapi.GatePass {
 	outcome, answered, err := g.v.compactColdGate(ctx, "PassColdGateForPrompts", g.ws,
 		logsite.Msg("an agent's prompt waits at the cold gate; it is passed by a compaction at once"))
 	switch {
 	case err != nil && (ctx.Err() != nil || gateNotPassable(err)):
-		return promptqueue.GatePass{End: promptqueue.GatePassNone, Err: err}
+		return promptapi.GatePass{End: promptapi.GatePassNone, Err: err}
 	case err != nil:
-		return promptqueue.GatePass{End: promptqueue.GatePassNotBegun, Err: err}
+		return promptapi.GatePass{End: promptapi.GatePassNotBegun, Err: err}
 	case !answered:
-		return promptqueue.GatePass{End: promptqueue.GatePassNone}
+		return promptapi.GatePass{End: promptapi.GatePassNone}
 	}
 	switch outcome.Outcome {
 	case GateAnswerResumed:
-		return promptqueue.GatePass{End: promptqueue.GatePassUp}
+		return promptapi.GatePass{End: promptapi.GatePassUp}
 	case GateAnswerAbandoned:
-		return promptqueue.GatePass{End: promptqueue.GatePassNone, Err: outcome.Err}
+		return promptapi.GatePass{End: promptapi.GatePassNone, Err: outcome.Err}
 	case GateAnswerFailed:
 		if !outcome.CompactionBegan {
-			return promptqueue.GatePass{End: promptqueue.GatePassNotBegun, Err: outcome.Err}
+			return promptapi.GatePass{End: promptapi.GatePassNotBegun, Err: outcome.Err}
 		}
-		return promptqueue.GatePass{End: promptqueue.GatePassFailed, Err: outcome.Err}
+		return promptapi.GatePass{End: promptapi.GatePassFailed, Err: outcome.Err}
 	}
 	panic(undeclaredGateOutcome(outcome))
 }
@@ -115,17 +122,17 @@ const (
 	BriefColdGatePassNotBegun = "workspace-cold-gate-pass-not-begun"
 )
 
-// TellColdGatePassFailed implements promptqueue.GatePasser: SENDER's agent is
+// TellColdGatePassFailed implements Verbs: SENDER's agent is
 // told how PASS, the pass of WS's cold gate its prompt started, failed, and
 // that its prompt waits at the gate for the user's answer. A notice that
 // cannot be composed or queued is recorded at ERROR where it failed.
-func (v *verbs) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptqueue.GatePass) {
+func (v *verbs) TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptapi.GatePass) {
 	_, log, err := v.owned(ctx, "TellColdGatePassFailed", sender)
 	if err != nil {
 		return
 	}
 	brief := BriefColdGatePassFailed
-	if pass.End == promptqueue.GatePassNotBegun {
+	if pass.End == promptapi.GatePassNotBegun {
 		brief = BriefColdGatePassNotBegun
 	}
 	name := string(ws)

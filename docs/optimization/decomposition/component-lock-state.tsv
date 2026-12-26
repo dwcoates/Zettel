@@ -1,0 +1,4 @@
+internal/sessionlock	State	internal/shimapi
+internal/sessionlock	StateUnknown	internal/shimapi
+internal/sessionlock	StateFree	internal/shimapi
+internal/sessionlock	StateHeld	internal/shimapi

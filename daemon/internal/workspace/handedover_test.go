@@ -7,12 +7,12 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // A START IN FLIGHT WHEN ITS WORKSPACE IS HANDED OVER serves nothing: the
@@ -25,7 +25,7 @@ func TestAStartAHandoverLandsUnderLeavesItsShimToTheSuccessor(t *testing.T) {
 		check func(t *testing.T, f *fleetFixture, err error)
 	}{
 		{"the start answers that it was handed over", func(t *testing.T, _ *fleetFixture, err error) {
-			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, bringup.ErrNotServed) {
+			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, sessionapi.ErrNotServed) {
 				t.Fatalf("Start = %v, want ErrShimTaken (and so bringup.ErrNotServed)", err)
 			}
 		}},
@@ -73,7 +73,7 @@ func TestAHandoverLandingWhileTheStartRunsTakesItsHeldShim(t *testing.T) {
 		check func(t *testing.T, f *fleetFixture, err error)
 	}{
 		{"the start answers that its shim was taken", func(t *testing.T, _ *fleetFixture, err error) {
-			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, bringup.ErrNotServed) {
+			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, sessionapi.ErrNotServed) {
 				t.Fatalf("Start = %v, want ErrShimTaken (and so bringup.ErrNotServed)", err)
 			}
 		}},
@@ -155,7 +155,7 @@ func TestAHandoverOfOneWorkspaceLeavesAnothersStartServing(t *testing.T) {
 // TestShimTakenFromLabelsEveryStartPathTheSameWay pins the one function both
 // start paths (the cold start's bring-up and the cold gate's re-open) label
 // their failure through: a start whose shim the fleet no longer holds, and a
-// call the handover's Detach cut (shimclient.ErrDetached), are each its shim
+// call the handover's Detach cut (shimapi.ErrDetached), are each its shim
 // taken; a failure on a shim still held is the start's own.
 func TestShimTakenFromLabelsEveryStartPathTheSameWay(t *testing.T) {
 	tests := []struct {
@@ -168,7 +168,7 @@ func TestShimTakenFromLabelsEveryStartPathTheSameWay(t *testing.T) {
 		{name: "a failure on a held shim is the start's own", held: true, err: errFake, wantTaken: false},
 		{name: "a failure once the fleet let the shim go is taken", held: false, err: errFake, wantTaken: true},
 		{name: "a call the handover's detach cut is taken while the shim is still held", held: true,
-			err: fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached), wantTaken: true},
+			err: fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached), wantTaken: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -211,7 +211,7 @@ func TestAReopenWhoseSummaryTheHandoverCutAnswersItsShimTaken(t *testing.T) {
 		check func(t *testing.T, f *fleetFixture, err error)
 	}{
 		{"the re-open answers that its shim was taken", func(t *testing.T, _ *fleetFixture, err error) {
-			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, shimclient.ErrDetached) {
+			if !errors.Is(err, ErrShimTaken) || !errors.Is(err, shimapi.ErrDetached) {
 				t.Fatalf("ResumeCold = %v, want ErrShimTaken wrapping the detached call", err)
 			}
 		}},
@@ -232,7 +232,7 @@ func TestAReopenWhoseSummaryTheHandoverCutAnswersItsShimTaken(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			parkedGate(t, f, ws)
-			f.client.summarizeErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached)
+			f.client.summarizeErr = fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached)
 
 			// Act.
 			err := f.fleet.ResumeCold(context.Background(), ws.ID, ColdResume{VendorSessionID: "vendor-1",

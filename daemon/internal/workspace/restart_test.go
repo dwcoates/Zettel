@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
@@ -27,7 +27,7 @@ func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
 
 	// Assert.
 	f.rollout.awaitRelaunch(t)
-	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != rollout.ReasonRestartVerb {
+	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Reason != deployapi.ReasonRestartVerb {
 		t.Fatalf("relaunches = %+v, want one restart-verb relaunch", got)
 	}
 }
@@ -673,7 +673,7 @@ func TestStartNotZettelFaultTellsADepartureOrAVendorFaultFromAFailure(t *testing
 		wantNot bool
 	}{
 		{name: "the fleet's lifetime ended", err: fmt.Errorf("start: %w", context.Canceled), wantNot: true},
-		{name: "the daemon is standing down", err: fmt.Errorf("start: %w", shimclient.ErrStandingDown), wantNot: true},
+		{name: "the daemon is standing down", err: fmt.Errorf("start: %w", shimapi.ErrStandingDown), wantNot: true},
 		{name: "the start's shim was taken from it mid-start", err: fmt.Errorf("start: %w", ErrShimTaken), wantNot: true},
 		{name: "the vendor would not start", err: fmt.Errorf("start: %w", &startLabel{vendor: true, err: errFake}), wantNot: true},
 		{name: "the network could not be reached", err: fmt.Errorf("start: %w", &startLabel{network: true, err: errFake}), wantNot: true},
@@ -738,7 +738,7 @@ func TestARestartWhenIdleAsksForAnUnforcedBounce(t *testing.T) {
 	}
 
 	// Assert.
-	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Force || got[0].Reason != rollout.ReasonRestartVerb {
+	if got := f.rollout.relaunchCalls(); len(got) != 1 || got[0].Force || got[0].Reason != deployapi.ReasonRestartVerb {
 		t.Fatalf("relaunches = %+v, want one unforced restart-verb bounce", got)
 	}
 }

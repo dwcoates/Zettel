@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -14,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -450,7 +450,7 @@ func TestLetQueueThroughAfterBypassTurn(t *testing.T) {
 	}{
 		{name: "the holder's turn end resumes its own pause",
 			standing:    map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
-			wantResumes: []ownResume{{scope: merge.RepositoryScope{ID: "r1"}, ws: "w1"}}},
+			wantResumes: []ownResume{{scope: mergeapi.RepositoryScope{ID: "r1"}, ws: "w1"}}},
 		{name: "a workspace that does not hold the mode resumes nothing",
 			standing: map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {HeldBy: "w2", RepoID: "r1"}}},
 		{name: "a workspace no longer registered resumes nothing", readErr: state.ErrNotFound},
@@ -458,7 +458,7 @@ func TestLetQueueThroughAfterBypassTurn(t *testing.T) {
 		{name: "a resume that fails is answered",
 			standing:    map[ids.WorkspaceID]sessionstate.QueueBypass{"w1": {Holds: true, RepoID: "r1"}},
 			resumeErr:   errors.New("queue gone"),
-			wantResumes: []ownResume{{scope: merge.RepositoryScope{ID: "r1"}, ws: "w1"}},
+			wantResumes: []ownResume{{scope: mergeapi.RepositoryScope{ID: "r1"}, ws: "w1"}},
 			wantErr:     "queue gone"},
 	}
 	for _, tc := range cases {

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"sort"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE FOOTER DRAWS ONLY THE MAIN AGENT'S WORK (owner ruling, 2026-09-30:
@@ -114,7 +114,7 @@ func (r *resolver) recordSpawnOwner(s *wsState, agent *conversationv1.AgentId, a
 	case *conversationv1.AgentActivity_Subagent:
 		if item.Subagent.GetStart() != nil || item.Subagent.GetUpdate() != nil {
 			r.recordOwner(s, unit, carrier, ownerFromSpawnFrame)
-			r.recordOwner(s, sessionwatcher.SpawnCreatedAgent(item.Subagent).GetValue(), carrier, ownerFromSpawnFrame)
+			r.recordOwner(s, sessionapi.SpawnCreatedAgent(item.Subagent).GetValue(), carrier, ownerFromSpawnFrame)
 		}
 	case *conversationv1.AgentActivity_Bash:
 		if item.Bash.GetStart() != nil {

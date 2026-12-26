@@ -3,7 +3,7 @@ package runtimemetrics
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/visibilitystate"
 )
 
@@ -32,7 +32,7 @@ type visibilityTelemetry struct {
 	changes  *prometheus.CounterVec
 	read     *prometheus.CounterVec
 	byReason closedVocab[visibilitystate.VisibilityReason, prometheus.Gauge]
-	byReader closedVocab[sidebar.ResultReadBy, prometheus.Counter]
+	byReader closedVocab[sidebarapi.ResultReadBy, prometheus.Counter]
 }
 
 func newVisibilityTelemetry() visibilityTelemetry {
@@ -50,7 +50,7 @@ func newVisibilityTelemetry() visibilityTelemetry {
 	t.byReason = newClosedVocab(WorkspacesVisibleName, visibilitystate.VisibilityReasonsAll, func(r visibilitystate.VisibilityReason) prometheus.Gauge {
 		return t.visible.WithLabelValues(r.Visibility().String(), r.String())
 	})
-	t.byReader = newClosedVocab(ResultsReadName, sidebar.ResultReadersAll, func(by sidebar.ResultReadBy) prometheus.Counter {
+	t.byReader = newClosedVocab(ResultsReadName, sidebarapi.ResultReadersAll, func(by sidebarapi.ResultReadBy) prometheus.Counter {
 		return t.read.WithLabelValues(string(by))
 	})
 	return t
@@ -80,7 +80,7 @@ func (s *Surface) CountVisibilityChange(from, to visibilitystate.Visibility, rea
 // CountResultRead implements sidebar.VisibilityTelemetry. The off surface
 // records nothing. A reader the vocabulary does not hold is a broken
 // invariant and panics.
-func (s *Surface) CountResultRead(by sidebar.ResultReadBy) {
+func (s *Surface) CountResultRead(by sidebarapi.ResultReadBy) {
 	if s == nil {
 		return
 	}

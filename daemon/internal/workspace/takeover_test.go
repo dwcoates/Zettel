@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -16,9 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // moving is a served workspace and the shim its session is to move to.
@@ -44,7 +42,7 @@ func moveRecorded(f *fleetFixture, level, says string) bool {
 var letGoSession = &shimv1.DetachedSession{CarryPath: "/carry/w1.bin"}
 
 // served answers the shim the fleet holds for ws.
-func served(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) shimclient.Client {
+func served(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) ShimClient {
 	t.Helper()
 	c, ok := f.fleet.Client(ws)
 	if !ok {
@@ -85,7 +83,7 @@ func TestTakeUpKeepsTheWatcherAndServesTheNextShim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("TakeUp: %v", err)
 	}
-	if got := served(t, f, ws.ID); got != shimclient.Client(next) {
+	if got := served(t, f, ws.ID); got != ShimClient(next) {
 		t.Fatalf("the fleet serves %v, want the next shim", got)
 	}
 	if len(f.openings) != watchers || f.watcher.closed || !slices.Equal(f.watcher.moves, []string{"take_up: 5151"}) {
@@ -96,13 +94,13 @@ func TestTakeUpKeepsTheWatcherAndServesTheNextShim(t *testing.T) {
 	}
 }
 
-// A DEATH AFTER A MOVE IS THE NEXT SHIM'S: the watcher's sinks were built for
+// A DEATH AFTER A MOVE IS THE NEXT SHIM'S: the watcher's edges were built for
 // the shim it started on.
 func TestADepartureAfterAMoveIsRecordedForTheNextShim(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
-	var sinks sessionwatcher.Sinks
-	f.onStartWatcherSinks = func(s sessionwatcher.Sinks) { sinks = s }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	ws := f.workspace("w1")
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 		t.Fatalf("Start: %v", err)
@@ -113,7 +111,7 @@ func TestADepartureAfterAMoveIsRecordedForTheNextShim(t *testing.T) {
 	}
 
 	// Act
-	sinks.Lifecycle.OnDeparted(ws.ID, nil, sessionwatcher.Departure{Cause: sessionwatcher.DepartureLinkDead})
+	edges.Departed(ws.ID, sessionapi.Departure{Cause: sessionapi.DepartureLinkDead})
 	if err := inflight.Default.AwaitIdleFor(context.Background(), []string{string(ws.ID)}); err != nil {
 		t.Fatalf("AwaitIdleFor: %v", err)
 	}
@@ -148,10 +146,10 @@ func TestAFailedTakeUpLeavesTheFleetAsItWas(t *testing.T) {
 			err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, rollout.ErrTakenAway) {
+			if err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, deployapi.ErrTakenAway) {
 				t.Fatalf("TakeUp = %v, want %q", err, tt.want)
 			}
-			if got := served(t, f, ws.ID); got != shimclient.Client(f.client) || len(f.watcher.moves) != 0 {
+			if got := served(t, f, ws.ID); got != ShimClient(f.client) || len(f.watcher.moves) != 0 {
 				t.Fatalf("the fleet serves %v, watcher told %v; want both untouched", got, f.watcher.moves)
 			}
 		})
@@ -183,7 +181,7 @@ func TestASessionStoppedDuringItsMoveEndsTheNextShim(t *testing.T) {
 			err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 			// Assert
-			if !errors.Is(err, rollout.ErrTakenAway) || (tt.killErr != nil && !errors.Is(err, tt.killErr)) {
+			if !errors.Is(err, deployapi.ErrTakenAway) || (tt.killErr != nil && !errors.Is(err, tt.killErr)) {
 				t.Fatalf("TakeUp = %v, want the session taken away", err)
 			}
 			if _, held := f.fleet.Client(ws.ID); held {
@@ -208,7 +206,7 @@ func TestATakeUpWhoseWatcherClosedStillServesTheNextShim(t *testing.T) {
 	err := f.fleet.TakeUp(context.Background(), ws.ID, next, letGoSession)
 
 	// Assert
-	if err != nil || served(t, f, ws.ID) != shimclient.Client(next) {
+	if err != nil || served(t, f, ws.ID) != ShimClient(next) {
 		t.Fatalf("TakeUp = %v, want the next shim held for the stop to end", err)
 	}
 	if !moveRecorded(f, dlog.LevelInfo, "watcher closed as the session moved") {

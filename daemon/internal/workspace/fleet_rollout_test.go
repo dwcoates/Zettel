@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -20,12 +22,9 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"fmt"
+
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 )
@@ -192,16 +191,16 @@ func TestTurnMayRun(t *testing.T) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
 		}, want: true},
 		{name: "a watched session with live detached work alone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
-			f.probeState = sessionlock.StateHeld
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "no session and a free lock", arrange: func(*fleetFixture, ids.WorkspaceID) {}, want: false, wantProbes: 1},
 		{name: "a session no daemon has adopted", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "an adopted session not watched yet", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "a shim whose session never started", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client})
@@ -211,18 +210,18 @@ func TestTurnMayRun(t *testing.T) {
 		}, want: false, wantProbes: 1},
 		{name: "an adopted session watched before its facts are in", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{}})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: true, wantProbes: 1},
 		{name: "a session whose facts are in before its start is noted", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{factsIn: true}})
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "a session whose shim is gone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.remember(ws, &live{client: reaped, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
 		}, want: false, wantProbes: 1},
 		{name: "a session parked at its cold gate", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.coldGates[ws] = coldGate{}
-			f.probeState = sessionlock.StateHeld
+			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "a cold gate being answered", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.coldGates[ws] = coldGate{answering: true}
@@ -292,7 +291,7 @@ func TestTurnMayRunAnswersALockItCannotReadAsTheError(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState, f.probeErr = sessionlock.StateUnknown, errors.New("permission denied")
+	f.probeState, f.probeErr = shimapi.StateUnknown, errors.New("permission denied")
 
 	// Act
 	_, err := f.fleet.TurnMayRun(ws.ID, ws.Dir)
@@ -414,7 +413,7 @@ func TestCaptureDisplacedEndsOnlyTheTurn(t *testing.T) {
 		},
 		{
 			name: "a kill the shim's stand-down cut leaves the turn captured", openTurns: []promptstate.Turn{record},
-			killTurnErr:  fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Verb: "KillTurn", Arm: "query_dead", Detail: "Query closed before response received"}),
+			killTurnErr:  fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, &ShimRefusal{Verb: "KillTurn", Arm: "query_dead", Detail: "Query closed before response received"}),
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "info", wantMsg: "the displaced turn's shim went under the kill; its session ends with it",
 			wantCause: "the shim was stood down by this daemon: shim KillTurn refused: query_dead: Query closed before response received",
@@ -1151,7 +1150,7 @@ func TestKillSessionTellsTheWatcherBeforeItEndsTheSession(t *testing.T) {
 // the idle sweep sends after a hibernate ack. A `live` refusal is the shim's
 // answer that work is live in it: nothing is stopped, the session stays in
 // the fleet, nothing was armed before the ask, and the call answers
-// drain.ErrSessionLive. Every other answer is still followed by the stop.
+// deployapi.ErrSessionLive. Every other answer is still followed by the stop.
 func TestUnforcedKillSessionHonorsTheShimsLiveRefusal(t *testing.T) {
 	refusal := func(cause *shimv1.KillSessionFailure) *shimv1.KillSessionResponse {
 		return &shimv1.KillSessionResponse{Result: &shimv1.KillSessionResponse_Failure{Failure: cause}}
@@ -1203,7 +1202,7 @@ func TestUnforcedKillSessionHonorsTheShimsLiveRefusal(t *testing.T) {
 			err := f.fleet.KillSession(context.Background(), ws.ID, false)
 
 			// Assert.
-			if got := errors.Is(err, drain.ErrSessionLive); got != tt.wantLive {
+			if got := errors.Is(err, deployapi.ErrSessionLive); got != tt.wantLive {
 				t.Fatalf("KillSession error = %v, want ErrSessionLive %v", err, tt.wantLive)
 			}
 			if !tt.wantLive && err != nil {
@@ -1283,7 +1282,7 @@ func TestResumeOpensItsWatchesOnAContextItsCallerCannotCancel(t *testing.T) {
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var opened context.Context
-	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ shimclient.Client, _ sessionwatcher.Session, _ sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
+	f.fleet.watch = func(ctx context.Context, _ ids.WorkspaceID, _ ShimClient, _ sessionapi.WatchStart, _ WatchEdges, _ dlog.Logger) (Watcher, error) {
 		opened = ctx
 		return &fakeWatcher{}, nil
 	}
@@ -1441,7 +1440,7 @@ func TestHibernateAnswersTheTypedNoLiveSessionState(t *testing.T) {
 	_, err := f.fleet.Hibernate(context.Background(), ws)
 
 	// Assert.
-	if !errors.Is(err, drain.ErrNoLiveSession) {
+	if !errors.Is(err, deployapi.ErrNoLiveSession) {
 		t.Fatalf("Hibernate on a workspace with no session = %v, want drain.ErrNoLiveSession", err)
 	}
 }
@@ -1543,7 +1542,7 @@ func TestABoundedStandDownLeavesTheKillItsRoom(t *testing.T) {
 	f.client.killSessionHangs = true
 	f.fleet.deps.DB = endedReadsDB{fakeDB: f.db}
 	f.fleet.remember(ws.ID, &live{client: f.client, sessionStarted: true})
-	bounded, end := context.WithTimeout(context.Background(), shimclient.GracefulKillBound+10*time.Millisecond)
+	bounded, end := context.WithTimeout(context.Background(), shimapi.GracefulKillBound+10*time.Millisecond)
 	defer end()
 
 	// Act.
@@ -1765,7 +1764,7 @@ func TestAnInstallHandsTheWatcherTheTurnsOpenAtAttach(t *testing.T) {
 	if len(f.openAtAttach) != 1 {
 		t.Fatalf("watchers started = %d, want exactly one", len(f.openAtAttach))
 	}
-	want := []sessionwatcher.OpenTurn{
+	want := []sessionapi.OpenTurn{
 		{ID: "turn-1", StartedAt: started},
 		{ID: "turn-2", StartedAt: started.Add(time.Minute)},
 	}
@@ -1804,14 +1803,11 @@ func TestAnInstallHandsTheFeedEachOpenTurnBeforeTheWatches(t *testing.T) {
 			}
 
 			// Assert.
-			if want := []fakeAddressedTurn{{ws: ws.ID, turn: "turn-1", addr: tt.turn.Address}}; !slices.Equal(f.feed.addressed, want) {
-				t.Fatalf("addresses handed to the feed = %v, want %v", f.feed.addressed, want)
+			if want := []fakeHandedTurn{{ws: ws.ID, turn: "turn-1", addr: tt.turn.Address, sender: tt.turn.SentBy}}; !slices.Equal(f.feed.handed, want) {
+				t.Fatalf("turns handed to the feed = %v, want %v", f.feed.handed, want)
 			}
-			if want := []fakeSentTurn{{ws: ws.ID, turn: "turn-1", sender: tt.turn.SentBy}}; !slices.Equal(f.feed.sent, want) {
-				t.Fatalf("senders handed to the feed = %v, want %v", f.feed.sent, want)
-			}
-			if want := []int{1}; !slices.Equal(f.sentAtWatch, want) {
-				t.Fatalf("senders the feed held at each watcher start = %v, want %v", f.sentAtWatch, want)
+			if want := []int{1}; !slices.Equal(f.handedAtWatch, want) {
+				t.Fatalf("turns the feed held at each watcher start = %v, want %v", f.handedAtWatch, want)
 			}
 		})
 	}
@@ -1836,8 +1832,8 @@ func TestAnInstallWhoseOpenTurnsCannotBeReadHoldsNothing(t *testing.T) {
 	if _, held := f.fleet.Client(ws.ID); held {
 		t.Fatal("the fleet holds the client of an install whose open turns could not be read")
 	}
-	if len(f.feed.addressed) != 0 || len(f.feed.sent) != 0 {
-		t.Fatalf("the feed was handed %v and %v, want nothing of a failed read", f.feed.addressed, f.feed.sent)
+	if len(f.feed.handed) != 0 {
+		t.Fatalf("the feed was handed %v, want nothing of a failed read", f.feed.handed)
 	}
 }
 
@@ -2722,7 +2718,7 @@ func TestAwaitTurnEndOfAHeldTurnMovesPastAWatcherClosedBeforeIt(t *testing.T) {
 			// unbuffered send returns once the wait standing on it took the
 			// answer), and the session comes up on its own watcher, where the
 			// turn ends.
-			inert.turnErr <- sessionwatcher.ErrClosedBeforeTurn
+			inert.turnErr <- sessionapi.ErrClosedBeforeTurn
 			if tt.gap {
 				f.fleet.remember("ws-1", &live{client: f.client})
 			}
@@ -2755,7 +2751,7 @@ func TestAwaitTurnEndReturnsAWatchersCloseUnchanged(t *testing.T) {
 		held  bool
 		close error
 	}{
-		{name: "a close before a turn that was not held", close: sessionwatcher.ErrClosedBeforeTurn},
+		{name: "a close before a turn that was not held", close: sessionapi.ErrClosedBeforeTurn},
 		{name: "a close of a watcher that had the held turn", held: true, close: sessionapi.ErrWatcherClosed},
 	}
 	for _, tt := range tests {

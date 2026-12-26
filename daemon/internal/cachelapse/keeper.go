@@ -73,6 +73,8 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
@@ -85,13 +87,11 @@ import (
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -185,7 +185,7 @@ var ErrNoSession = errors.New("cachelapse: the shim holds no session")
 // StandDowns stands a withheld workspace's session down as the idle sweep
 // does, never under a turn (drain.Controller).
 type StandDowns interface {
-	StandDownWithheld(ws ids.WorkspaceID, trigger drain.WithheldTrigger)
+	StandDownWithheld(ws ids.WorkspaceID, trigger deployapi.WithheldTrigger)
 }
 
 // Deps are the Keeper's collaborators. Every one is REQUIRED.
@@ -229,7 +229,7 @@ type Deps struct {
 	// CycleDown asks for WS's session to be stood down after the keep-alive
 	// asked at BEAT (drain.Controller.CycleDownThen), calling DONE, when
 	// given, once the stand-down settles: a keep-live run waits on it.
-	CycleDown func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome))
+	CycleDown func(ws ids.WorkspaceID, beat time.Time, done func(deployapi.CycleOutcome))
 	// ColdDown asks for WS's session to be parked the moment its cache is
 	// known cold at SINCE (drain.Controller.ColdDown): a cold cache owes no
 	// keep-alive, so the keep-alive cycle never parks it. ATGATE is a cold gate
@@ -256,7 +256,7 @@ type Deps struct {
 	// DONE once with how its start ended. It returns at once.
 	Restore func(ws ids.WorkspaceID, done func(error))
 	// HandedOver answers whether a restore's error is a HANDOVER rather than a
-	// failure (workspace.HandedOver): the workspace belongs to another daemon
+	// failure (workspaceapi.HandedOver): the workspace belongs to another daemon
 	// now, or this one is exiting.
 	HandedOver func(error) bool
 	Clock      clock.Clock
@@ -352,7 +352,7 @@ type edge struct {
 	// run and stoodDown are a keep-live run and how its stand-down settled
 	// (edgeKeepLiveStoodDown).
 	run       *keepLiveRun
-	stoodDown drain.CycleOutcome
+	stoodDown deployapi.CycleOutcome
 	// sent is when an inherited keep-alive was sent (edgeKeepaliveInherited).
 	sent time.Time
 	// why names the edge for the records.
@@ -1020,7 +1020,7 @@ func (k *Keeper) lapse(ctx context.Context, ws ids.WorkspaceID, now time.Time) b
 	}
 	k.deps.Telemetry.CountLapse(ws, LapseStoodDown)
 	log.Info(opLapse, "the workspace's cache lapsed; its session is stood down", dlog.Merge(lapseFields(*record.CacheLapse), dlog.Context{"backlogged": record.InBacklog(), "closed": record.Finished}))
-	k.deps.StandDowns.StandDownWithheld(ws, drain.WithheldCacheLapse)
+	k.deps.StandDowns.StandDownWithheld(ws, deployapi.WithheldCacheLapse)
 	return true
 }
 
@@ -1052,7 +1052,7 @@ type shimFailure struct {
 // shim holding no session, which each caller answers in its own terms. A
 // SHIM THAT DIED UNDER THE CALL is not this keeper's failure: the death is
 // recorded once, by daemon.shimclient.exit, so it is INFO here. Nor is a SHIM
-// THIS DAEMON WAS STANDING DOWN (shimclient.ErrStandDownOrdered): the shim did
+// THIS DAEMON WAS STANDING DOWN (shimapi.ErrStandDownOrdered): the shim did
 // what it was told, and the stand-down is recorded where it was ordered. A call the
 // daemon's exit cancelled is INFO (leaving). Anything else is an ERROR. It is
 // THE ONE triage of a failed shim call in this package
@@ -1060,9 +1060,9 @@ type shimFailure struct {
 // the one triage recorded at ERROR.
 func shimCallFailed(ctx context.Context, log dlog.Logger, op string, words shimFailure, fields dlog.Context, err error) bool {
 	switch {
-	case errors.Is(err, shimclient.ErrStandDownOrdered):
+	case errors.Is(err, shimapi.ErrStandDownOrdered):
 		log.Log(dlog.LevelInfo, op, words.stoodDown, dlog.WithCause(fields, err))
-	case errors.Is(err, shimclient.ErrShimDied):
+	case errors.Is(err, shimapi.ErrShimDied):
 		log.Log(dlog.LevelInfo, op, words.died, dlog.WithCause(fields, err))
 	case leaving(ctx, log, op, words.doing, err):
 	default:

@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/sessionstate"
@@ -395,11 +395,11 @@ func gateOverRunningSession(t *testing.T, f *fleetFixture) workspacestate.Worksp
 		ColdResume{VendorSessionID: "vendor-1", Remediation: payRemediation()}); err != nil {
 		t.Fatalf("ResumeCold of the first gate: %v", err)
 	}
-	f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateLive
+	f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateLive
 	deregister := f.client.onKill
 	f.client.onKill = func() {
 		deregister()
-		f.probeState, f.socketState = sessionlock.StateFree, shimsocket.StateAbsent
+		f.probeState, f.socketState = shimapi.StateFree, shimsocket.StateAbsent
 	}
 	f.fleet.raiseColdGate(ws.ID, "vendor-1", coldResponse().GetFailure().GetCold(), "/accounts/work", RaiseJudged)
 	if _, ours := f.supervisor.SpawnedFor(ws.ID); !ours || !f.fleet.Live(ws.ID) {

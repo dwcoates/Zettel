@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionlock"
 )
 
 // previousDaemon is the outgoing daemon writeHandoverManifest names, and so
@@ -454,7 +454,7 @@ func TestAnAdoptionOfAParkedShimWhoseLockReadsFreeDialsIt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, dir := h.workspace(t)
-	h.setLock(dir, sessionlock.StateFree)
+	h.setLock(dir, shimapi.StateFree)
 	raw, err := protojson.Marshal(&conversationv1.SessionCold{ContextTokens: 1234})
 	if err != nil {
 		t.Fatalf("encode the cold facts: %v", err)
@@ -491,7 +491,7 @@ func TestAnAdoptionOfAGateWhoseShimWasStoodDownDialsNothing(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			ws, dir := h.workspace(t)
-			h.setLock(dir, sessionlock.StateFree)
+			h.setLock(dir, shimapi.StateFree)
 			raw, err := protojson.Marshal(&conversationv1.SessionCold{ContextTokens: 1234})
 			if err != nil {
 				t.Fatalf("encode the cold facts: %v", err)

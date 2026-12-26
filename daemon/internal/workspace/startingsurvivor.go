@@ -7,7 +7,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/startingshim"
 )
 
@@ -27,7 +26,7 @@ import (
 // waited on it every 10s (2026-11-21). A spawn that fails leaves its record
 // for the stand-down that sweeps it; the stamp already tells its pid's next
 // holder from it.
-func (f *Fleet) spawnRecorded(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, spec shimclient.Spec) (shimclient.Client, error) {
+func (f *Fleet) spawnRecorded(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, spec ShimSpec) (ShimClient, error) {
 	var spawned *ids.ProcessIdentity
 	spec.Spawned = func(spawn ids.ProcessIdentity) {
 		if f.recordSpawnedShim(ctx, log, ws, spawn) {

@@ -1,0 +1,12 @@
+# What the other components take of the topbar, for daemon/reposcans/movedecls -spec:
+# the values its callers hand it, and the text of the columns it shares with the
+# footer's child list, are the views' contract.
+internal/resolve/topbar	Account	internal/viewapi	TopbarAccount
+internal/resolve/topbar	AccountOption	internal/viewapi	TopbarAccountOption
+internal/resolve/topbar	Naming	internal/viewapi	TopbarNaming
+internal/resolve/topbar	Link	internal/viewapi	TopbarLink
+internal/resolve/topbar	ColdGate	internal/viewapi	TopbarColdGate
+internal/resolve/topbar	ProductionChecks	internal/viewapi
+internal/resolve/topbar	QueueBypass	internal/viewapi
+internal/resolve/topbar	ClosedChild	internal/viewapi
+internal/resolve/topbar	SharedColumns	internal/viewapi

@@ -3,6 +3,7 @@ package feed
 import (
 	"slices"
 	"testing"
+
 	"zettel/daemon/internal/prose"
 
 	conversationv1 "zettel/proto/conversation/v1"

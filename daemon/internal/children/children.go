@@ -11,7 +11,7 @@
 //     per child, re-published whole whenever anything it draws changes;
 //   - the parent's footer ⇄ chip and panel while it is OPEN
 //     (footer.SetOpenChildren), with the very text its own topbar draws
-//     in the cells the row repeats (topbar.SharedColumns) and how long it
+//     in the cells the row repeats (viewapi.SharedColumns) and how long it
 //     has been open;
 //   - the parent's summary menu once it is NOT open
 //     (topbar.SetClosedChildren), the one that stopped being open most
@@ -45,8 +45,10 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -54,9 +56,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
 )
 
@@ -76,15 +75,15 @@ type Feed interface {
 
 // Footer takes a parent's open children.
 type Footer interface {
-	SetOpenChildren(parent ids.WorkspaceID, children []footer.OpenChild)
+	SetOpenChildren(parent ids.WorkspaceID, children []viewapi.OpenChild)
 	// SetSubscriptions takes the workspaces a workspace is subscribed to,
 	// each drawn as a child row.
-	SetSubscriptions(subscriber ids.WorkspaceID, followed []footer.OpenChild)
+	SetSubscriptions(subscriber ids.WorkspaceID, followed []viewapi.OpenChild)
 }
 
 // Topbar takes a parent's children that are not open.
 type Topbar interface {
-	SetClosedChildren(parent ids.WorkspaceID, children []topbar.ClosedChild)
+	SetClosedChildren(parent ids.WorkspaceID, children []viewapi.ClosedChild)
 }
 
 // Deps are the tracker's collaborators.
@@ -112,10 +111,10 @@ type Tracker struct {
 	// summaries are each workspace's summary.
 	summaries map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	// marks are each workspace's published status mark.
-	marks map[ids.WorkspaceID]sidebar.Mark
+	marks map[ids.WorkspaceID]sidebarapi.Mark
 	// columns are each workspace's shared columns, as its topbar draws
 	// them.
-	columns map[ids.WorkspaceID]topbar.SharedColumns
+	columns map[ids.WorkspaceID]viewapi.SharedColumns
 	// withheld are the open children kept off their parent's footer until
 	// the sidebar decides their arm, so the withhold is recorded once.
 	withheld map[ids.WorkspaceID]bool
@@ -123,14 +122,14 @@ type Tracker struct {
 	drawn map[ids.WorkspaceID]*frontendv1.FeedChild
 	// open and closed are each parent's footer and menu lists as last
 	// handed, so an unchanged list is not handed again.
-	open   map[ids.WorkspaceID][]footer.OpenChild
-	closed map[ids.WorkspaceID][]topbar.ClosedChild
+	open   map[ids.WorkspaceID][]viewapi.OpenChild
+	closed map[ids.WorkspaceID][]viewapi.ClosedChild
 	// followings are the workspaces each workspace is subscribed to, with
 	// when each subscription began. A workspace's entry is dropped when it
 	// closes, as the daemon ends its subscriptions then.
 	followings map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time
 	// subscribed is each subscriber's panel as last handed.
-	subscribed map[ids.WorkspaceID][]footer.OpenChild
+	subscribed map[ids.WorkspaceID][]viewapi.OpenChild
 }
 
 // New builds the tracker.
@@ -141,9 +140,9 @@ func New(deps Deps) *Tracker {
 	return &Tracker{deps: deps,
 		records: map[ids.WorkspaceID]workspacestate.Workspace{}, repos: map[ids.RepoID]workspacestate.Repository{},
 		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{},
-		marks: map[ids.WorkspaceID]sidebar.Mark{}, columns: map[ids.WorkspaceID]topbar.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
-		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]topbar.ClosedChild{},
-		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]footer.OpenChild{}}
+		marks: map[ids.WorkspaceID]sidebarapi.Mark{}, columns: map[ids.WorkspaceID]viewapi.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
+		open: map[ids.WorkspaceID][]viewapi.OpenChild{}, closed: map[ids.WorkspaceID][]viewapi.ClosedChild{},
+		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]viewapi.OpenChild{}}
 }
 
 // SetFollowings installs every stored workspace subscription, whole, at the
@@ -198,7 +197,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		return
 	}
 	type row struct {
-		open footer.OpenChild
+		open viewapi.OpenChild
 		at   time.Time
 	}
 	var rows []row
@@ -207,7 +206,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		if _, gone := t.removed[followed]; !ok || gone {
 			continue
 		}
-		open := footer.OpenChild{Ref: record.Ref(), Name: record.Name, Columns: t.columns[followed], OpenedAt: since}
+		open := viewapi.OpenChild{Ref: record.Ref(), Name: record.Name, Columns: t.columns[followed], OpenedAt: since}
 		switch m, marked := t.marks[followed]; {
 		case record.MergeSettled(), record.Finished:
 			open.Settled = true
@@ -224,7 +223,7 @@ func (t *Tracker) redrawSubscriptionsLocked(subscriber ids.WorkspaceID) {
 		}
 		return strings.Compare(a.open.Name, b.open.Name)
 	})
-	list := make([]footer.OpenChild, 0, len(rows))
+	list := make([]viewapi.OpenChild, 0, len(rows))
 	for _, r := range rows {
 		list = append(list, r.open)
 	}
@@ -246,7 +245,7 @@ func (t *Tracker) redrawFollowersLocked(ws ids.WorkspaceID) {
 // SetRegistry takes the registry the roster just installed
 // (sidebar.RegistrySink). A child it no longer carries was removed now. A
 // workspace that became open, or stopped being open, is redrawn as a parent.
-func (t *Tracker) SetRegistry(reg sidebar.Registry) {
+func (t *Tracker) SetRegistry(reg sidebarapi.Registry) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	seen := map[ids.WorkspaceID]bool{}
@@ -303,7 +302,7 @@ func (t *Tracker) SetRegistry(reg sidebar.Registry) {
 }
 
 // SetMark takes WS's status mark move (sidebar.MarkSink).
-func (t *Tracker) SetMark(ws ids.WorkspaceID, mark sidebar.Mark) {
+func (t *Tracker) SetMark(ws ids.WorkspaceID, mark sidebarapi.Mark) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.marks[ws] = mark
@@ -326,7 +325,7 @@ func (t *Tracker) SetSummary(ws ids.WorkspaceID, summary workspacestate.Workspac
 // SetSharedColumns takes WS's shared columns (topbar.SharedColumnsSink).
 // The topbar states them after every fact it takes, so columns unchanged
 // since the last are taken without a redraw.
-func (t *Tracker) SetSharedColumns(ws ids.WorkspaceID, columns topbar.SharedColumns) {
+func (t *Tracker) SetSharedColumns(ws ids.WorkspaceID, columns viewapi.SharedColumns) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if held, ok := t.columns[ws]; ok && held == columns {
@@ -387,9 +386,9 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 		t.forgetLocked(parent)
 		return
 	}
-	var open []footer.OpenChild
+	var open []viewapi.OpenChild
 	type ended struct {
-		child topbar.ClosedChild
+		child viewapi.ClosedChild
 		at    time.Time
 	}
 	var closed []ended
@@ -416,7 +415,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 			}
 			open = append(open, row)
 		default:
-			closed = append(closed, ended{child: topbar.ClosedChild{Ref: child.Ref(), Name: child.Name,
+			closed = append(closed, ended{child: viewapi.ClosedChild{Ref: child.Ref(), Name: child.Name,
 				ShortSummary: t.summaries[child.ID].Short, Merged: child.MergedAt != nil}, at: endedAt(child)})
 		}
 		if !withholding {
@@ -426,7 +425,7 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 		}
 	}
 	slices.SortStableFunc(closed, func(a, b ended) int { return b.at.Compare(a.at) })
-	menu := make([]topbar.ClosedChild, 0, len(closed))
+	menu := make([]viewapi.ClosedChild, 0, len(closed))
 	for _, e := range closed {
 		menu = append(menu, e.child)
 	}
@@ -440,12 +439,12 @@ func (t *Tracker) redrawLocked(parent ids.WorkspaceID) {
 	}
 }
 
-func sameOpen(a, b footer.OpenChild) bool {
+func sameOpen(a, b viewapi.OpenChild) bool {
 	return a.Ref.GetId() == b.Ref.GetId() && a.Name == b.Name && proto.Equal(a.Mark, b.Mark) && a.Settled == b.Settled &&
 		a.WaitingOnUser == b.WaitingOnUser && a.Columns == b.Columns && a.OpenedAt.Equal(b.OpenedAt)
 }
 
-func sameClosed(a, b topbar.ClosedChild) bool {
+func sameClosed(a, b viewapi.ClosedChild) bool {
 	return a.Ref.GetId() == b.Ref.GetId() && a.Name == b.Name && a.ShortSummary == b.ShortSummary && a.Merged == b.Merged
 }
 
@@ -464,12 +463,12 @@ func endedAt(child workspacestate.Workspace) time.Time {
 // the sidebar has decided no arm for it: the footer lists a child only once
 // its arm is decided, since the registry arrives before any render decides
 // arms.
-func (t *Tracker) openChildLocked(child workspacestate.Workspace) (footer.OpenChild, bool) {
+func (t *Tracker) openChildLocked(child workspacestate.Workspace) (viewapi.OpenChild, bool) {
 	m, ok := t.marks[child.ID]
 	if !ok {
-		return footer.OpenChild{}, false
+		return viewapi.OpenChild{}, false
 	}
-	return footer.OpenChild{Ref: child.Ref(), Name: child.Name, Mark: markOf(m),
+	return viewapi.OpenChild{Ref: child.Ref(), Name: child.Name, Mark: markOf(m),
 		WaitingOnUser: m.Arm == "permission" || m.Arm == "question",
 		Columns:       t.columns[child.ID], OpenedAt: child.CreatedAt}, true
 }
@@ -551,7 +550,7 @@ func (t *Tracker) targetLocked(child workspacestate.Workspace) (string, bool) {
 }
 
 // markOf is MARK as the bubble's head carries it.
-func markOf(mark sidebar.Mark) *frontendv1.FeedChildMark {
+func markOf(mark sidebarapi.Mark) *frontendv1.FeedChildMark {
 	out := &frontendv1.FeedChildMark{Arm: &frontendv1.FeedChildMarkArm{Name: mark.Arm}}
 	if mark.OneShot {
 		out.OneShot = &frontendv1.FeedChildMarkOneShot{}

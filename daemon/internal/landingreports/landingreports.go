@@ -14,6 +14,8 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
@@ -21,9 +23,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/standdown"
 )
 
@@ -35,16 +34,16 @@ const op = "daemon.landingreports"
 const BriefHandback = "merge-handback"
 
 // Prompts submits a handback to the workspace's session.
-type Prompts = prompthandler.Submitter
+type Prompts = promptapi.Submitter
 
 // Deps are the service's collaborators.
 type Deps struct {
 	DB      ReportStore
 	Prompts Prompts
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// MintKey mints an idempotency key for one submission
-	// (prompthandler.MintKey): every handback is its own submission.
+	// (promptapi.MintKey): every handback is its own submission.
 	MintKey func(prefix string) (string, error)
 	Log     dlog.Surfaces
 }
@@ -53,8 +52,6 @@ type Deps struct {
 type Service struct {
 	deps Deps
 }
-
-var _ merge.HandBacks = (*Service)(nil)
 
 // New builds the service.
 func New(deps Deps) *Service {
@@ -66,10 +63,10 @@ func New(deps Deps) *Service {
 // feed's handback badge. Only a merge that did not land is reported: a landing
 // closed the workspace.
 //
-// A MERGE THE USER OR THE OPERATOR RELEASED (merge.Ending.Released)
+// A MERGE THE USER OR THE OPERATOR RELEASED (mergeapi.Ending.Released)
 // HANDS NOTHING BACK: whoever released it already knows, and its bubble shows
 // the abandoned terminal.
-func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, out merge.Ending) error {
+func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, out mergeapi.Ending) error {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "branch": out.Branch}
 	if out.Released() {
@@ -92,7 +89,7 @@ func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record works
 		log.Error(op, "could not compose a merge's handback; its workspace is not told", dlog.WithCause(fields, err))
 		return err
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, ws, feed.SaidText(text), key,
+	outcome, err := s.deps.Prompts.Submit(ctx, ws, promptstate.SaidText(text), key,
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		failedUnlessStoodDown(ctx, log, "handback", logsite.Msg("could not submit a merge's handback to its workspace"), fields, err)
@@ -105,12 +102,12 @@ func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record works
 
 // handbackText composes the badge label and the report of a merge that did
 // not land: it ran in this very workspace, which stays open.
-func handbackText(out merge.Ending) (string, string, error) {
+func handbackText(out mergeapi.Ending) (string, string, error) {
 	switch out.Kind {
-	case merge.EndingFailed:
+	case mergeapi.EndingFailed:
 		return fmt.Sprintf("merge of %s failed", out.Branch),
 			fmt.Sprintf("It failed: %s. This workspace stays open; the merge's own record is its bubble in this feed.", out.Summary), nil
-	case merge.EndingAbandoned:
+	case mergeapi.EndingAbandoned:
 		return fmt.Sprintf("merge of %s did not run", out.Branch),
 			fmt.Sprintf("It did not run: %s. This workspace stays open.", out.Summary), nil
 	}
@@ -171,5 +168,5 @@ func failedUnlessStoodDown(ctx context.Context, log dlog.Logger, during string, 
 		log.With(stood).Info(op, "the daemon stood down mid-{during}", dlog.Context{"during": during})
 		return
 	}
-	log.Log(prompthandler.FailureLevel(err), op, message, dlog.WithCause(fields, err))
+	log.Log(promptapi.FailureLevel(err), op, message, dlog.WithCause(fields, err))
 }

@@ -5,19 +5,20 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/repodivergence"
-	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/streamslot"
 )
 
@@ -27,7 +28,7 @@ type wsState struct {
 	// started reports whether a session has announced itself.
 	started bool
 	// link is the last observed daemon-to-shim link state.
-	link shimclient.LinkState
+	link shimapi.LinkState
 	// linkSeen reports whether any link state has been observed at all.
 	linkSeen bool
 	// everConnected distinguishes a shim that died from one that never
@@ -41,7 +42,7 @@ type wsState struct {
 	stateUnreported bool
 
 	// turn is the accepted turn in flight, nil when the main thread is idle.
-	turn *footer.TurnStarted
+	turn *viewapi.TurnStarted
 	// sawActivity reports whether the turn in flight has produced an activity,
 	// which is what moves `submitting` to `thinking`.
 	sawActivity bool
@@ -295,7 +296,7 @@ func newWSState() *wsState {
 	return &wsState{
 		permissions: map[string]struct{}{},
 		detached:    map[string]struct{}{},
-		merge:       mergeDrawnOf(footer.MergeFacts{}),
+		merge:       mergeDrawnOf(mergeapi.MergeFacts{}),
 	}
 }
 
@@ -309,7 +310,7 @@ func (s *wsState) liftVendorBlock() {
 
 // startTurn folds an accepted turn in, which retires every fact the previous
 // turn left standing.
-func (s *wsState) startTurn(turn *footer.TurnStarted) {
+func (s *wsState) startTurn(turn *viewapi.TurnStarted) {
 	s.turn = turn
 	if turn == nil {
 		return
@@ -329,7 +330,7 @@ func (s *wsState) startTurn(turn *footer.TurnStarted) {
 	s.endAnswered = false
 	// A NEW TURN ENDS THE LAST ONE'S FAULT (owner ruling, 2026-10-06).
 	s.turnFault = ladder.NoTurnFault
-	s.compacting = turn.Act == footer.ActCompact
+	s.compacting = turn.Act == viewapi.ActCompact
 	// A new turn is new foreground work: the detached items announced by the
 	// turn before it belong to that turn's account, not this one's. The
 	// WATCHER's set is not reset here: an item that outlives the turn that
@@ -617,7 +618,7 @@ func (s *wsState) live(session *sessionstate.Session) bool {
 	if session != nil && session.Terminal != nil {
 		return false
 	}
-	if s.linkSeen && s.link == shimclient.LinkDead && !s.replacing {
+	if s.linkSeen && s.link == shimapi.LinkDead && !s.replacing {
 		return false
 	}
 	return s.started || s.linkSeen || session != nil

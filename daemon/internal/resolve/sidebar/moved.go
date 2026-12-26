@@ -63,3 +63,31 @@ var (
 	ErrMergedNotReady = sidebarapi.ErrMergedNotReady
 	ErrNoEmacsStream  = sidebarapi.ErrNoEmacsStream
 )
+
+type (
+	Landing      = sidebarapi.Landing
+	Mark         = sidebarapi.Mark
+	Registry     = sidebarapi.Registry
+	ResultReadBy = sidebarapi.ResultReadBy
+	SelectStamp  = sidebarapi.SelectStamp
+	Tab          = sidebarapi.Tab
+	VendorStart  = sidebarapi.VendorStart
+)
+
+const (
+	LandedByAncestor    = sidebarapi.LandedByAncestor
+	LandedByMain        = sidebarapi.LandedByMain
+	LandedByNeighbour   = sidebarapi.LandedByNeighbour
+	LandedByRecency     = sidebarapi.LandedByRecency
+	LandedByRepository  = sidebarapi.LandedByRepository
+	LandedBySubsection  = sidebarapi.LandedBySubsection
+	ReadByInteraction   = sidebarapi.ReadByInteraction
+	VendorStartNone     = sidebarapi.VendorStartNone
+	VendorStartRetrying = sidebarapi.VendorStartRetrying
+	VendorStartStopped  = sidebarapi.VendorStartStopped
+)
+
+var (
+	LandingTarget    = sidebarapi.LandingTarget
+	ResultReadersAll = sidebarapi.ResultReadersAll
+)

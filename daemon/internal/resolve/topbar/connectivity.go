@@ -3,10 +3,9 @@ package topbar
 import (
 	"fmt"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/shimclient"
 )
 
 // The link states the render-colors topbar_connectivity table is keyed by.
@@ -47,30 +46,30 @@ const (
 //
 // A STANDING COLD GATE RUNS NO SHIM (owner ruling, 2026-10-27), so its route
 // being gone is `no_session`: there is no session to have a route to.
-func connectivityKey(seen bool, link shimclient.LinkState, peers bool, park sessionstate.Park, coldGate bool) string {
+func connectivityKey(seen bool, link shimapi.LinkState, peers bool, park sessionstate.Park, coldGate bool) string {
 	if !seen {
 		return linkNoSession
 	}
-	if link == shimclient.LinkDead && coldGate {
+	if link == shimapi.LinkDead && coldGate {
 		return linkNoSession
 	}
-	if link == shimclient.LinkDead && park.Standing() {
+	if link == shimapi.LinkDead && park.Standing() {
 		if !peers {
 			return linkSevered
 		}
 		return linkConnected
 	}
 	switch link {
-	case shimclient.LinkDialing:
+	case shimapi.LinkDialing:
 		return linkConnecting
-	case shimclient.LinkConnected:
+	case shimapi.LinkConnected:
 		if !peers {
 			return linkSevered
 		}
 		return linkConnected
-	case shimclient.LinkRedialing:
+	case shimapi.LinkRedialing:
 		return linkSevered
-	case shimclient.LinkDead:
+	case shimapi.LinkDead:
 		return linkDead
 	default:
 		return linkNoSession

@@ -15,10 +15,10 @@ import (
 // of the first entry that drew it (`recordPromptSent`), so a replay serves the
 // same stamp. A prompt's instant is recorded HERE, on the one write path, for
 // every site that draws a prompt (a delivered prompt, a subagent's
-// commission, a message one agent sent another, the prompt queue's mirror),
-// exactly as order.go mints a row's order key from the entry that first drew
-// it; the mirror draws outside any entry, so its row has no instant until the
-// conversation's own entry draws it.
+// commission, a message one agent sent another, an accepted prompt), exactly as
+// order.go mints a row's order key from the entry that first drew it; an
+// accepted prompt is drawn outside any entry, so its row has no instant until
+// the conversation's own entry draws it.
 
 // The labels a hover stamp opens with, one per hoverable kind.
 const (
@@ -278,7 +278,7 @@ func recordRestoredDrawn(f *feedState, id string, row *frontendv1.FeedRow) {
 }
 
 // recordPromptDrawn gives the prompt row ID of feed F, drawn outside any
-// conversation entry (the prompt queue's mirror of an accepted prompt), the
+// conversation entry (an accepted prompt, DrawAcceptedPrompt), the
 // instant NOW it was first drawn, so a hover over it shows a time at once. It
 // is a stand-in: the place of the entry that later draws the prompt replaces
 // it (`recordPromptSent`).

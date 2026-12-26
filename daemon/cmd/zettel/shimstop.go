@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
@@ -53,10 +53,10 @@ func (r standDownReason) stopsShims() bool {
 
 // rootLossShimStopBound bounds EACH forced stop the state-root-loss stand-down
 // makes -- one per held session and one for the supervisor's sweep of spawns
-// still in flight. It is drain.DefaultStandBound, the budget the immediate
+// still in flight. It is shimapi.DefaultStandBound, the budget the immediate
 // shutdown gives the same forced stops, for the same reason: the exit must
 // happen whatever any one shim does.
-const rootLossShimStopBound = drain.DefaultStandBound
+const rootLossShimStopBound = shimapi.DefaultStandBound
 
 // shimStopFleet is the fleet surface stopEveryShim walks.
 type shimStopFleet interface {

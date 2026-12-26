@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -239,7 +239,7 @@ func TestADisabledWorkspaceIsNeverStarted(t *testing.T) {
 	err := f.fleet.Start(context.Background(), "w1")
 
 	// Assert
-	if !errors.Is(err, bringup.ErrWorkspaceDisabled) || !bringup.IsStandDown(err) {
+	if !errors.Is(err, sessionapi.ErrWorkspaceDisabled) || !sessionapi.IsStandDown(err) {
 		t.Fatalf("Start = %v, want ErrWorkspaceDisabled, a stand-down", err)
 	}
 	if f.supervisor.spawnAttempts != 0 {
@@ -259,7 +259,7 @@ func TestADisabledWorkspacesColdGateIsNeverReopened(t *testing.T) {
 	err := f.fleet.ResumeCold(context.Background(), ws.ID, ColdResume{VendorSessionID: "vendor-1", Remediation: payRemediation()})
 
 	// Assert
-	if !errors.Is(err, bringup.ErrWorkspaceDisabled) || f.supervisor.spawnAttempts != spawned {
+	if !errors.Is(err, sessionapi.ErrWorkspaceDisabled) || f.supervisor.spawnAttempts != spawned {
 		t.Fatalf("ResumeCold = %v, spawns %d; want ErrWorkspaceDisabled and none", err, f.supervisor.spawnAttempts-spawned)
 	}
 }

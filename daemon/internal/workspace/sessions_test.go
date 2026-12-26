@@ -15,11 +15,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/logging/clock"
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -30,7 +32,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/health"
@@ -38,19 +39,14 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
-// fakeClient is a shimclient.Client whose StartSession answer the test
+// fakeClient is a ShimClient whose StartSession answer the test
 // arranges.
 type fakeClient struct {
 	// hibernateErr is what Hibernate answers in place of its response.
@@ -67,7 +63,7 @@ type fakeClient struct {
 	networkResponse *shimv1.NetworkChangedResponse
 	networkErr      error
 	networkCalled   chan<- struct{}
-	shimclient.Client
+	ShimClient
 
 	// efforts is every SetSessionEffort asked; effortResponse and effortErr
 	// script the answer (a nil response confirms the level asked for).
@@ -122,7 +118,7 @@ type fakeClient struct {
 	response  *shimv1.StartSessionResponse
 	startErr  error
 	pid       int
-	kills     []shimclient.KillAttribution
+	kills     []shimapi.KillAttribution
 	killErr   error
 	// standDown is the fixture's shared step order, appended to on the shim's
 	// own KillSession.
@@ -242,13 +238,13 @@ func (c *fakeClient) KillTurn(_ context.Context, req *shimv1.KillTurnRequest) (*
 }
 
 // Died answers the fake's reaped exit: this suite stages no exiting process.
-func (c *fakeClient) Died() (shimclient.ExitInfo, bool) { return c.Reaped() }
+func (c *fakeClient) Died() (shimapi.ExitInfo, bool) { return c.Reaped() }
 
-func (c *fakeClient) Reaped() (shimclient.ExitInfo, bool) {
+func (c *fakeClient) Reaped() (shimapi.ExitInfo, bool) {
 	if !c.reaped {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
-	return shimclient.ExitInfo{PID: c.pid, Signal: "SIGKILL", At: c.reapedAt}, true
+	return shimapi.ExitInfo{PID: c.pid, Signal: "SIGKILL", At: c.reapedAt}, true
 }
 
 // fakeCarriedSummary is the summary text the fake answers every carry with.
@@ -335,7 +331,7 @@ func (c *fakeClient) pushFrames(ctx context.Context, frames []*shimv1.WatchSessi
 }
 
 // WatchSession opens the fake's session frame stream.
-func (c *fakeClient) WatchSession(ctx context.Context) (shimclient.Stream[*shimv1.WatchSessionResponse], error) {
+func (c *fakeClient) WatchSession(ctx context.Context) (Stream[*shimv1.WatchSessionResponse], error) {
 	if c.watchSessionErr != nil {
 		return nil, c.watchSessionErr
 	}
@@ -478,7 +474,7 @@ func (c *fakeClient) SetSessionRemoteControl(_ context.Context, req *shimv1.SetS
 	return &shimv1.SetSessionRemoteControlResponse{Result: &shimv1.SetSessionRemoteControlResponse_Success{Success: success}}, nil
 }
 
-func (c *fakeClient) Kill(ctx context.Context, attr shimclient.KillAttribution) error {
+func (c *fakeClient) Kill(ctx context.Context, attr shimapi.KillAttribution) error {
 	c.killCtxErr = append(c.killCtxErr, ctx.Err())
 	if c.killErr != nil {
 		return c.killErr
@@ -508,7 +504,7 @@ type fakeSupervisor struct {
 	standingDown bool
 
 	client *fakeClient
-	spawns []shimclient.Spec
+	spawns []ShimSpec
 	adopts []string
 	// spawned is the live spawn registry the real supervisor keeps: every
 	// process it started and still owns, by workspace, entered at the spawn
@@ -536,7 +532,7 @@ type fakeSupervisor struct {
 	spawnAttempts int
 }
 
-func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimclient.Client, error) {
+func (s *fakeSupervisor) Spawn(_ context.Context, spec ShimSpec) (ShimClient, error) {
 	s.spawnAttempts++
 	if s.onSpawn != nil {
 		s.onSpawn()
@@ -545,7 +541,7 @@ func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimcli
 	// a fixture that spawned happily while standing down would let a guard
 	// that never reads the latch pass every test about reading it.
 	if s.StandingDown() {
-		return nil, shimclient.ErrStandingDown
+		return nil, shimapi.ErrStandingDown
 	}
 	if s.spawnErr != nil {
 		return nil, s.spawnErr
@@ -581,7 +577,7 @@ func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimcli
 	return s.client, nil
 }
 
-func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string, uds string) (shimclient.Client, error) {
+func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string, uds string) (ShimClient, error) {
 	s.adoptDeadline, s.adoptHadDeadline = ctx.Deadline()
 	if s.onAdopt != nil {
 		s.onAdopt()
@@ -599,14 +595,14 @@ func (s *fakeSupervisor) Adopt(ctx context.Context, _ ids.WorkspaceID, _ string,
 
 // fakeWatcher is a sessionwatcher.Watcher with no watches behind it.
 type fakeWatcher struct {
-	sessionwatcher.Watcher
+	Watcher
 	closed bool
 	// turn is what TurnInFlight answers, nil for an idle session.
 	turn *ids.TurnID
 	// turnOpened is what TurnOpened answers.
 	turnOpened chan struct{}
 	// live is what LiveWork answers.
-	live sessionwatcher.LiveWorkSet
+	live sessionapi.LiveWorkSet
 	// standDown is the fixture's shared step order, appended to when the
 	// daemon declares the session ending.
 	standDown *[]string
@@ -651,7 +647,7 @@ func (w *fakeWatcher) LetGo() { w.moves = append(w.moves, "let_go") }
 
 func (w *fakeWatcher) Lost(reason string) { w.moves = append(w.moves, "lost: "+reason) }
 
-func (w *fakeWatcher) TakeUp(c shimclient.Client) error {
+func (w *fakeWatcher) TakeUp(c ShimClient) error {
 	w.moves = append(w.moves, fmt.Sprintf("take_up: %d", c.PID()))
 	return w.takeUpErr
 }
@@ -748,8 +744,8 @@ func (w *fakeWatcher) SessionFactsIn() bool { return w.factsIn }
 func (w *fakeWatcher) OnStandDownRefusedLive(*conversationv1.SessionLive) {}
 
 // ShimLive answers no statement, as nothing here takes one.
-func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {
-	return sessionwatcher.ShimLive{}, false
+func (w *fakeWatcher) ShimLive() (sessionapi.ShimLive, bool) {
+	return sessionapi.ShimLive{}, false
 }
 
 // KeepaliveAlone answers false: no fixture here has a keep-alive out.
@@ -766,7 +762,7 @@ func (w *fakeWatcher) SetMainAgent(*conversationv1.AgentId) {}
 func (w *fakeWatcher) OnTurnOpened(ids.WorkspaceID, *conversationv1.AgentPrompt, *conversationv1.HistoryPage) {
 }
 
-func (w *fakeWatcher) LiveWork() sessionwatcher.LiveWorkSet { return w.live }
+func (w *fakeWatcher) LiveWork() sessionapi.LiveWorkSet { return w.live }
 
 // fixtureSDKVersion is the Agent SDK version the fixture shim reports.
 const fixtureSDKVersion = "0.2.97"
@@ -887,7 +883,7 @@ type fleetFixture struct {
 	forkPeers fakeForkPeers
 	// probeSequence, when set, is answered by the lock probe in order before
 	// probeState; probes counts every probe.
-	probeSequence []sessionlock.State
+	probeSequence []shimapi.State
 	probes        int
 	// clock is the fleet's clock. Every wait asked of it is over at once unless a
 	// test says otherwise, so the retry window is crossed without any real wait.
@@ -902,9 +898,9 @@ type fleetFixture struct {
 	lockWaits int
 	// onStartWatcher, when set, runs as a watcher is started.
 	onStartWatcher func()
-	// onStartWatcherSinks, when set, is handed the sinks a watcher is started
+	// onStartWatcherEdges, when set, is handed the edges a watcher is started
 	// with.
-	onStartWatcherSinks func(sessionwatcher.Sinks)
+	onStartWatcherEdges func(WatchEdges)
 	// hostPublished is every workspace whose host view the fleet republished,
 	// in order.
 	hostPublished []ids.WorkspaceID
@@ -919,7 +915,7 @@ type fleetFixture struct {
 	standing    Standing
 	standingErr error
 	// vendorStarts is every vendor-start state the roster was told, in order.
-	vendorStarts []sidebar.VendorStart
+	vendorStarts []sidebarapi.VendorStart
 	// steps are the bring-up steps the fleet reported, in order.
 	steps []opentabs.Step
 	// sessionsUp is every workspace the session-up hook was told about.
@@ -941,7 +937,7 @@ type fleetFixture struct {
 	// topbarGates is every cold-gate state the STRIP was handed, in order. A
 	// cold-gated workspace starts no session, so the topbar's own state is
 	// the only thing standing between the reader and a blank strip.
-	topbarGates []topbar.ColdGate
+	topbarGates []viewapi.TopbarColdGate
 	// topbarWindow is the context window the STRIP answers the gate's figure
 	// is measured against; the fixture starts it at the assumed 1,000,000.
 	topbarWindow int64
@@ -951,11 +947,12 @@ type fleetFixture struct {
 	topbarRemote []bool
 	// signIns is every workspace the fleet asked the topbar to open the login
 	// for.
-	signIns    []ids.WorkspaceID
-	log        *fakeSurfaces
-	watcher    *fakeWatcher
-	links      *recordingLinkSink
-	probeState sessionlock.State
+	signIns []ids.WorkspaceID
+	log     *fakeSurfaces
+	watcher *fakeWatcher
+	// links is every link the fleet stated to the views itself.
+	links      []shimapi.LinkState
+	probeState shimapi.State
 	probeErr   error
 	// socketState and socketErr script the shim-socket listener probe, which
 	// decides adopt-versus-spawn beside the lock.
@@ -988,11 +985,11 @@ type fleetFixture struct {
 	// shimAliveErr is the kernel refusing to answer about a recorded spawn.
 	shimAliveErr error
 	// openings is every Opening a watcher was started with, in order.
-	openings []sessionwatcher.Opening
+	openings []sessionapi.Opening
 	// openAtAttach is every watcher start's Session.OpenAtAttach, in order.
-	openAtAttach [][]sessionwatcher.OpenTurn
-	// sentAtWatch is how many turn senders the feed held at each watcher start.
-	sentAtWatch []int
+	openAtAttach [][]sessionapi.OpenTurn
+	// handedAtWatch is how many turns the feed was handed at each watcher start.
+	handedAtWatch []int
 	// watchErr, when set, is what starting a watcher answers.
 	watchErr error
 }
@@ -1005,40 +1002,6 @@ func (f *fleetFixture) atEachWait(look func()) {
 		return true
 	})
 }
-
-// recordingLinkSink answers the three view sinks' OnLink and nothing else: the
-// fleet states the link itself only on the gate-parked bring-up, where no
-// watcher opens to state it.
-type recordingLinkSink struct {
-	links []shimclient.LinkState
-}
-
-func (s *recordingLinkSink) note(link shimclient.LinkState) {
-	s.links = append(s.links, link)
-}
-
-// The three view sinks are separate types because one type cannot embed all
-// three interfaces (their method sets overlap).
-type footerLinkSink struct {
-	sessionwatcher.FooterSink
-	rec *recordingLinkSink
-}
-
-func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
-
-type topbarLinkSink struct {
-	sessionwatcher.TopbarSink
-	rec *recordingLinkSink
-}
-
-func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
-
-type sidebarLinkSink struct {
-	sessionwatcher.SidebarSink
-	rec *recordingLinkSink
-}
-
-func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
 
 // newFleetFixture arranges a fleet whose lock probe reports free and whose
 // bring-up succeeds.
@@ -1066,8 +1029,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		footer:       newFakeFooter(),
 		log:          newFakeSurfaces(),
 		watcher:      &fakeWatcher{standDown: order},
-		links:        &recordingLinkSink{},
-		probeState:   sessionlock.StateFree,
+		probeState:   shimapi.StateFree,
 		clock:        clocktest.NewElapsing(t, fixedNow),
 		adoptBound:   adoptBound,
 
@@ -1104,13 +1066,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		Lifecycles: fixtureLifecycles{f: f},
 		DB:         f.db, Instance: fixtureInstance, Accounts: f.accounts, Supervisor: f.supervisor, ShimBundle: f.bundle,
 		Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{signIns: &f.signIns, coldGates: &f.topbarGates, picked: &f.picked, window: &f.topbarWindow, remoteControl: &f.topbarRemote, dirs: &f.topbarDirs}, Log: f.log,
-		Sinks: sessionwatcher.Sinks{
-			Lifecycle: &quietLifecycle{},
-			Footer:    footerLinkSink{rec: f.links},
-			Topbar:    topbarLinkSink{rec: f.links},
-			Sidebar:   sidebarLinkSink{rec: f.links},
-			Clock:     clock.System{},
-		},
+		LinkStated: func(_ ids.WorkspaceID, link shimapi.LinkState) { f.links = append(f.links, link) },
 		SocketPath: func(ws ids.WorkspaceID) string {
 			if f.socketDir != "" {
 				return filepath.Join(f.socketDir, string(ws)+".sock")
@@ -1121,7 +1077,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		BringUps: func(ws ids.WorkspaceID, underWay bool) {
 			f.bringUps = append(f.bringUps, bringUpEdge{ws, underWay})
 		},
-		VendorStarts: func(_ ids.WorkspaceID, state sidebar.VendorStart) {
+		VendorStarts: func(_ ids.WorkspaceID, state sidebarapi.VendorStart) {
 			f.vendorStarts = append(f.vendorStarts, state)
 		},
 		Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
@@ -1134,7 +1090,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		ChatSystemPrompt: func() (string, error) {
 			return f.chatPrompt, f.chatPromptErr
 		},
-		Probe: func(string, string) (sessionlock.State, error) {
+		Probe: func(string, string) (shimapi.State, error) {
 			f.probes++
 			if len(f.probeSequence) > 0 {
 				next := f.probeSequence[0]
@@ -1143,12 +1099,12 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.probeState, f.probeErr
 		},
-		AwaitLockFree: func(context.Context, string, string) (sessionlock.State, error) {
+		AwaitLockFree: func(context.Context, string, string) (shimapi.State, error) {
 			f.lockWaits++
 			for len(f.probeSequence) > 0 {
 				next := f.probeSequence[0]
 				f.probeSequence = f.probeSequence[1:]
-				if next != sessionlock.StateHeld {
+				if next != shimapi.StateHeld {
 					return next, nil
 				}
 			}
@@ -1163,16 +1119,16 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.socketState, f.socketErr
 		},
-		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ shimclient.Client, session sessionwatcher.Session, sinks sessionwatcher.Sinks, _ dlog.Logger) (sessionwatcher.Watcher, error) {
+		StartWatcher: func(_ context.Context, _ ids.WorkspaceID, _ ShimClient, session sessionapi.WatchStart, edges WatchEdges, _ dlog.Logger) (Watcher, error) {
 			if f.onStartWatcher != nil {
 				f.onStartWatcher()
 			}
-			if f.onStartWatcherSinks != nil {
-				f.onStartWatcherSinks(sinks)
+			if f.onStartWatcherEdges != nil {
+				f.onStartWatcherEdges(edges)
 			}
 			f.openings = append(f.openings, session.Opening)
 			f.openAtAttach = append(f.openAtAttach, session.OpenAtAttach)
-			f.sentAtWatch = append(f.sentAtWatch, len(f.feed.sent))
+			f.handedAtWatch = append(f.handedAtWatch, len(f.feed.handed))
 			if f.watchErr != nil {
 				return nil, f.watchErr
 			}
@@ -1289,6 +1245,32 @@ func TestNewFleetRefusesAMissingOwedWorktreesMaker(t *testing.T) {
 	}
 }
 
+func TestNewFleetRefusesAMissingLinkOrWatcherStarter(t *testing.T) {
+	tests := []struct {
+		name  string
+		strip func(*FleetDeps)
+		want  string
+	}{
+		{name: "no link for the views", strip: func(d *FleetDeps) { d.LinkStated = nil }, want: "the views' link"},
+		{name: "no watcher starter", strip: func(d *FleetDeps) { d.StartWatcher = nil }, want: "a watcher starter"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			deps := newFleetFixture(t).deps
+			tt.strip(&deps)
+
+			// Act.
+			_, err := NewFleet(deps)
+
+			// Assert.
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("NewFleet = %v, want it to name %s", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestNewFleetRefusesMissingHostStalls(t *testing.T) {
 	// Arrange
 	deps := newFleetFixture(t).deps
@@ -1362,7 +1344,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 			},
 		},
 		{
@@ -1371,7 +1353,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {},
 			},
 		},
@@ -1381,7 +1363,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{},
 			},
 		},
@@ -1391,7 +1373,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 			},
@@ -1403,7 +1385,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1416,7 +1398,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1430,7 +1412,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1445,7 +1427,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				PersistedBook: func(string) (string, bool, error) { return "", false, nil },
 				SocketPath:    func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				SessionsUp: func(ids.WorkspaceID) {}, VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 				Steps: func(ids.WorkspaceID, opentabs.Step) {}, Restarts: &restarttimingtest.Recorder{}, ShimLife: &fakeShimLife{},
 				ChatSystemPrompt: func() (string, error) { return "", nil },
 				NetworkChanged:   func() <-chan struct{} { return nil },
@@ -1460,7 +1442,7 @@ func TestNewFleetRefusesMissingCollaborators(t *testing.T) {
 				DB: newFakeDB(), StoreHistory: &fakeStoreHistory{}, Instance: fixtureInstance, Accounts: &fakeAccounts{}, Supervisor: &fakeSupervisor{},
 				SocketPath: func(ids.WorkspaceID) string { return "" }, ShimBundle: &fakeBundle{build: "b"},
 				Log: dlog.NewTestSurfaces(), LockDir: "/run", BringUps: func(ids.WorkspaceID, bool) {},
-				VendorStarts: func(ids.WorkspaceID, sidebar.VendorStart) {},
+				VendorStarts: func(ids.WorkspaceID, sidebarapi.VendorStart) {},
 			},
 		},
 	}
@@ -1828,7 +1810,7 @@ func TestStartAwaitsTheWorktreeAWorkspaceOwes(t *testing.T) {
 }
 
 // TestStartRefusesAClosedWorkspace pins that a closed workspace is never
-// started (bringup.ErrWorkspaceClosed): a kill marks it closed before it stops
+// started (sessionapi.ErrWorkspaceClosed): a kill marks it closed before it stops
 // the session, so a held prompt's revival racing the kill brings nothing up.
 // The open verb's reopen is the one way back, after which it starts.
 func TestStartRefusesAClosedWorkspace(t *testing.T) {
@@ -1863,7 +1845,7 @@ func TestStartRefusesAClosedWorkspace(t *testing.T) {
 				}
 				return
 			}
-			if !errors.Is(err, bringup.ErrWorkspaceClosed) || f.supervisor.spawnAttempts != 0 {
+			if !errors.Is(err, sessionapi.ErrWorkspaceClosed) || f.supervisor.spawnAttempts != 0 {
 				t.Fatalf("Start() = %v, spawn attempts %d; want ErrWorkspaceClosed and no spawn", err, f.supervisor.spawnAttempts)
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp,
@@ -1879,7 +1861,7 @@ func TestStartRefusesWhenTheLockProbeCouldNotTell(t *testing.T) {
 	// Arrange: "could not tell" is never read as free.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.probeState, f.probeErr = sessionlock.StateUnknown, errors.New("permission denied")
+	f.probeState, f.probeErr = shimapi.StateUnknown, errors.New("permission denied")
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -1931,7 +1913,7 @@ func TestStartStatesTheColdGateToTheTopbar(t *testing.T) {
 	}
 
 	// Assert.
-	want := []topbar.ColdGate{{Standing: true, ContextTokens: 120_000}}
+	want := []viewapi.TopbarColdGate{{Standing: true, ContextTokens: 120_000}}
 	if len(f.topbarGates) != len(want) || f.topbarGates[0] != want[0] {
 		t.Fatalf("topbar cold gates = %v, want %v", f.topbarGates, want)
 	}
@@ -2434,11 +2416,11 @@ func TestAGateParkedBringUpTellsEverySurfaceItsShimIsGone(t *testing.T) {
 	}
 
 	// Assert
-	want := []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
-	if len(f.links.links) != len(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the gate's shim is gone", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if len(f.links) != len(want) {
+		t.Fatalf("links stated = %v, want the views told the gate's shim is gone", f.links)
 	}
-	for i, got := range f.links.links {
+	for i, got := range f.links {
 		if got != want[i] {
 			t.Fatalf("OnLink call %d = %v, want %v", i, got, want[i])
 		}
@@ -2623,7 +2605,7 @@ func TestFleetProbeWorkspaceLockRecordsAnUnderivablePath(t *testing.T) {
 	state, err := probeWorkspaceLock(log)("", "")
 
 	// Assert.
-	if err == nil || state != sessionlock.StateUnknown {
+	if err == nil || state != shimapi.StateUnknown {
 		t.Fatalf("probe() = %v, %v, want StateUnknown and an error", state, err)
 	}
 	records := log.Records()
@@ -2650,7 +2632,7 @@ func TestStartSendsNoStartSessionToAnAdoptedShim(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.client.response = alreadyStartedResponse()
 
@@ -2672,7 +2654,7 @@ func TestStartRemembersTheAdoptedShimAsLive(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -2692,7 +2674,7 @@ func TestStartOpensTheAdoptedSessionsWatches(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -2742,13 +2724,13 @@ func TestAStartTheShimAnswersAlreadyStartedTakesTheRunningSession(t *testing.T) 
 // survivor the boot read as inert is installed with no session known, and its
 // watch's re-announcement is what says otherwise. No start then asks it again.
 func TestAShimStatingItsSessionIsRecordedRunning(t *testing.T) {
-	// Arrange: install a survivor with no session known; capture the sinks
+	// Arrange: install a survivor with no session known; capture the edges
 	// its watcher is handed.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	var lifecycle sessionwatcher.LifecycleSink
-	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
@@ -2757,7 +2739,7 @@ func TestAShimStatingItsSessionIsRecordedRunning(t *testing.T) {
 	}
 
 	// Act: the watch's re-announcement states the session in force.
-	lifecycle.OnVendorSessionID(ws.ID, "vendor-1")
+	edges.SessionStated(ws.ID)
 	startErr := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
@@ -2774,15 +2756,15 @@ func TestAStatedSessionOfAReplacedShimRecordsNothing(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	var lifecycle sessionwatcher.LifecycleSink
-	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
+	var edges WatchEdges
+	f.onStartWatcherEdges = func(e WatchEdges) { edges = e }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
 		t.Fatalf("Install: %v", err)
 	}
 	f.fleet.sessions[ws.ID] = &live{client: &fakeClient{}}
 
 	// Act.
-	lifecycle.OnVendorSessionID(ws.ID, "vendor-1")
+	edges.SessionStated(ws.ID)
 
 	// Assert.
 	if f.fleet.Live(ws.ID) {
@@ -3156,7 +3138,7 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	f.links.links = nil
+	f.links = nil
 	f.client.killErr = errors.New("the exit decode did not land inside the caller's bound")
 
 	// Act
@@ -3166,11 +3148,9 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Stop() error = nil, want the kill's failure surfaced")
 	}
-	want := []shimclient.LinkState{
-		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
-	}
-	if len(f.links.links) != len(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if len(f.links) != len(want) {
+		t.Fatalf("links stated = %v, want the views told the link is dead", f.links)
 	}
 }
 
@@ -3295,7 +3275,7 @@ func TestStartRevivesAWorkspaceWhoseShimWasReaped(t *testing.T) {
 	if !live {
 		t.Fatal("the revived workspace has no live client; every prompt would answer no_session")
 	}
-	if client != shimclient.Client(fresh) {
+	if client != ShimClient(fresh) {
 		t.Fatalf("Client() = %v, want the freshly spawned shim", client)
 	}
 	if !f.watcher.closed {
@@ -3380,7 +3360,7 @@ func TestStartBoundsAnAdoptionAtTheStatedBound(t *testing.T) {
 	f := newFleetFixtureBoundedAt(t, 30*time.Second)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 
 	// Act.
@@ -3409,7 +3389,7 @@ func TestStartNamesAnAdoptionThatSpentItsWholeBound(t *testing.T) {
 	f := newFleetFixtureBoundedAt(t, time.Millisecond)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 
@@ -3433,7 +3413,7 @@ func TestStartReportsACancelledAdoptionAsItsOwnCause(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
 	ctx, cancel := context.WithCancel(context.Background())
@@ -3554,7 +3534,7 @@ func TestABringUpStandDownIsNotAFailedStartSession(t *testing.T) {
 	}{
 		{
 			name:      "the daemon stood the shim down under the start",
-			startErr:  fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrStandDownOrdered),
+			startErr:  fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrStandDownOrdered),
 			wantLevel: "info",
 		},
 		{
@@ -4373,17 +4353,15 @@ func TestMarkUnservedTellsTheViewsTheLinkIsDead(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.links.links = nil
+	f.links = nil
 
 	// Act
 	f.fleet.MarkUnserved(ws.ID)
 
 	// Assert
-	want := []shimclient.LinkState{
-		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
-	}
-	if fmt.Sprint(f.links.links) != fmt.Sprint(want) {
-		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
+	want := []shimapi.LinkState{shimapi.LinkDead}
+	if fmt.Sprint(f.links) != fmt.Sprint(want) {
+		t.Fatalf("links stated = %v, want the views told the link is dead", f.links)
 	}
 }
 
@@ -4826,21 +4804,6 @@ func TestDetachedWorkIsItsWorkspaces(t *testing.T) {
 	}
 }
 
-// quietLifecycle is the fleet fixture's lifecycle sink. The fleet's watchers
-// are fakes, so nothing calls it but a test's own call of a method below; any
-// other call is a fixture defect and panics on the nil embedded sink.
-type quietLifecycle struct{ sessionwatcher.LifecycleSink }
-
-// OnVendorSessionID takes the id and does nothing.
-func (*quietLifecycle) OnVendorSessionID(ids.WorkspaceID, string) {}
-
-// OnConversationAnnouncedFresh takes the id and does nothing.
-func (*quietLifecycle) OnConversationAnnouncedFresh(ids.WorkspaceID, string) {}
-
-// OnDeparted takes the departure and does nothing.
-func (*quietLifecycle) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionwatcher.Departure) {
-}
-
 // A LOCK WHOSE OWNER IS GOING AWAY IS WAITED OUT: held over a stale socket
 // for a moment after a shim died, it reads free once its holder exits, and the
 // bring-up then spawns instead of refusing.
@@ -4871,8 +4834,8 @@ func TestABringUpWaitsOutALockWhoseOwnerIsGoingAway(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			f.socketState = shimsocket.StateStale
-			f.probeSequence = []sessionlock.State{sessionlock.StateHeld, sessionlock.StateHeld, sessionlock.StateFree}
-			f.probeState = sessionlock.StateFree
+			f.probeSequence = []shimapi.State{shimapi.StateHeld, shimapi.StateHeld, shimapi.StateFree}
+			f.probeState = shimapi.StateFree
 
 			// Act.
 			err := f.fleet.Start(context.Background(), ws.ID)
@@ -4890,7 +4853,7 @@ func TestABringUpRefusesALockThatOutlastsTheBound(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.socketState = shimsocket.StateAbsent
-	f.probeState = sessionlock.StateHeld
+	f.probeState = shimapi.StateHeld
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -5172,7 +5135,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 			name: "a surviving shim adopted",
 			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
 				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.probeState = sessionlock.StateHeld
+				f.probeState = shimapi.StateHeld
 				f.socketState = shimsocket.StateLive
 				f.client.response = alreadyStartedResponse()
 			},
@@ -6197,7 +6160,7 @@ func TestAStopRecordsTheShimsEndOnTheSessionRecord(t *testing.T) {
 		{name: "a park", reason: shimlife.StandDownKeepaliveCycle, kind: sessionstate.TerminalParked},
 		{name: "a kill", reason: shimlife.StandDownKill, kind: "killed"},
 		{name: "a park whose kill escalated to the SIGKILL", reason: shimlife.StandDownHibernate,
-			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimclient.ErrSIGKILLed, context.DeadlineExceeded), kind: sessionstate.TerminalParked},
+			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimapi.ErrSIGKILLed, context.DeadlineExceeded), kind: sessionstate.TerminalParked},
 		{name: "the daemon's own exit", reason: shimlife.StandDownShutdown},
 		{name: "a handover", reason: shimlife.StandDownHandover},
 		{name: "a kill whose SIGKILL could not be sent", reason: shimlife.StandDownKeepaliveCycle,
@@ -6345,7 +6308,7 @@ func TestRecordEndedUnlessHeldRecordsOnlyForAWorkspaceTheFleetDoesNotHold(t *tes
 
 // fakeUpdateAgentTransport answers UpdateAgent with a scripted response.
 type fakeUpdateAgentTransport struct {
-	shimclient.Client
+	ShimClient
 	// standingDown is what StandingDown answers: this daemon standing the fake down.
 	standingDown bool
 	resp         *shimv1.UpdateAgentResponse
@@ -6412,7 +6375,7 @@ func TestShimAdapterUpdateAgentCarriesTheShimsRefusal(t *testing.T) {
 // recordingShimTransport keeps the requests an adapter sends and answers each
 // with a success.
 type recordingShimTransport struct {
-	shimclient.Client
+	ShimClient
 	sent []proto.Message
 }
 
@@ -6514,7 +6477,7 @@ func TestBusyJudgesTheWorkInFlightOnTheSession(t *testing.T) {
 		{name: "no session", want: false},
 		{name: "a turn in flight", start: true, arrange: func(w *fakeWatcher) { w.turn = &turn }, want: true},
 		{name: "live detached work", start: true, arrange: func(w *fakeWatcher) {
-			w.live = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}
+			w.live = sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}
 		}, want: true},
 		{name: "the vendor states itself busy", start: true, arrange: func(w *fakeWatcher) { w.vendorBusy = true }, want: true},
 		{name: "an idle session", start: true, arrange: func(*fakeWatcher) {}, want: false},
@@ -6675,7 +6638,7 @@ func TestAStartItsCallerLeftIsCutShortAtEachWait(t *testing.T) {
 			}},
 		{name: "a starting survivor", during: "a starting survivor's announcement",
 			arrange: func(t *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateFree, shimsocket.StateAbsent
+				f.probeState, f.socketState = shimapi.StateFree, shimsocket.StateAbsent
 				f.shimAlive = func(ids.ProcessIdentity) bool { leave(); return true }
 				ws := f.workspace("w1")
 				spawn := fakeSpawn(4242)
@@ -6686,22 +6649,22 @@ func TestAStartItsCallerLeftIsCutShortAtEachWait(t *testing.T) {
 			}},
 		{name: "an inert survivor", during: "an inert survivor's adoption",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateFree, shimsocket.StateLive
+				f.probeState, f.socketState = shimapi.StateFree, shimsocket.StateLive
 				f.supervisor.adoptBlocks, f.supervisor.onAdopt = true, leave
 				return f.workspace("w1").ID
 			}},
 		{name: "a surviving shim", during: "a surviving shim's adoption",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateLive
+				f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateLive
 				f.supervisor.adoptBlocks, f.supervisor.onAdopt = true, leave
 				return f.workspace("w1").ID
 			}},
 		{name: "the workspace lock", during: "the workspace lock's release",
 			arrange: func(_ *testing.T, f *fleetFixture, leave func()) ids.WorkspaceID {
-				f.probeState, f.socketState = sessionlock.StateHeld, shimsocket.StateAbsent
-				f.fleet.awaitLock = func(ctx context.Context, _, _ string) (sessionlock.State, error) {
+				f.probeState, f.socketState = shimapi.StateHeld, shimsocket.StateAbsent
+				f.fleet.awaitLock = func(ctx context.Context, _, _ string) (shimapi.State, error) {
 					leave()
-					return sessionlock.StateHeld, ctx.Err()
+					return shimapi.StateHeld, ctx.Err()
 				}
 				return f.workspace("w1").ID
 			}},
