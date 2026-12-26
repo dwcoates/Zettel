@@ -9,12 +9,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -659,7 +659,7 @@ func TestFleetSenderStatesTheMainWatchsNewestPointer(t *testing.T) {
 	if !ok {
 		t.Fatal("Sender: no sender for a live workspace")
 	}
-	f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: senderPointer}}
+	f.watcher.pointers = sessionapi.Pointers{Main: sessionapi.Held{Pointer: senderPointer}}
 
 	// Act.
 	known, err := got.(*sender).opening(context.Background(), "turn-1")
@@ -1038,7 +1038,7 @@ func TestSenderStartTurnSendsNothingUnwatched(t *testing.T) {
 		},
 		{
 			name:    "the watcher closed while the turn waited",
-			watcher: watching(&fakeMainWatch{err: sessionwatcher.ErrWatcherClosed}),
+			watcher: watching(&fakeMainWatch{err: sessionapi.ErrWatcherClosed}),
 		},
 	}
 

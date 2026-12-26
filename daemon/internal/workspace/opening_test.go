@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -70,7 +71,7 @@ func TestStartWatcherOpeningFollowsTheReplayRule(t *testing.T) {
 				if err := f.fleet.Start(context.Background(), ws); err != nil {
 					t.Fatalf("Start: %v", err)
 				}
-				f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}}
+				f.watcher.pointers = sessionapi.Pointers{Main: sessionapi.Held{Pointer: openingPointer}}
 			},
 			act: func(f *fleetFixture, ws ids.WorkspaceID) error {
 				return f.fleet.Install(context.Background(), ws, &fakeClient{response: startedResponse("vendor-1"), pid: 5151})
@@ -88,7 +89,7 @@ func TestStartWatcherOpeningFollowsTheReplayRule(t *testing.T) {
 		{
 			name: "a fresh conversation forgets the carried pointers too",
 			before: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
-				f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}})
+				f.fleet.ResumeWatchesFrom(ws, sessionapi.Pointers{Main: sessionapi.Held{Pointer: openingPointer}})
 				delete(f.db.sessions, ws)
 			},
 			act:         func(f *fleetFixture, ws ids.WorkspaceID) error { return f.fleet.Start(context.Background(), ws) },
@@ -182,7 +183,7 @@ func startedThenStopped(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 	if err := f.fleet.Start(context.Background(), ws); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: openingPointer}}
+	f.watcher.pointers = sessionapi.Pointers{Main: sessionapi.Held{Pointer: openingPointer}}
 	if err := f.fleet.Stop(context.Background(), ws, true); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
@@ -201,7 +202,7 @@ func handedOver(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 	f.fleet.mu.Lock()
 	delete(f.fleet.watched, ws)
 	f.fleet.mu.Unlock()
-	f.fleet.ResumeWatchesFrom(ws, sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: carriedPointer}})
+	f.fleet.ResumeWatchesFrom(ws, sessionapi.Pointers{Main: sessionapi.Held{Pointer: carriedPointer}})
 }
 
 func TestCarriedPointersAreSpentByTheWatcherThatStarts(t *testing.T) {

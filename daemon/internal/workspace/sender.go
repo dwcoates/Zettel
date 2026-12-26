@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -264,7 +265,7 @@ func (s *sender) opening(ctx context.Context, turn ids.TurnID) (*conversationv1.
 		return nil, fmt.Errorf("%w: no watcher stands for turn %q", promptqueue.ErrSessionNotWatched, turn)
 	}
 	if err := watcher.AwaitMainWatching(ctx); err != nil {
-		if errors.Is(err, sessionwatcher.ErrWatcherClosed) {
+		if errors.Is(err, sessionapi.ErrWatcherClosed) {
 			return nil, fmt.Errorf("%w: turn %q: %w", promptqueue.ErrSessionNotWatched, turn, err)
 		}
 		return nil, fmt.Errorf("wait for the main watch before turn %q: %w", turn, err)

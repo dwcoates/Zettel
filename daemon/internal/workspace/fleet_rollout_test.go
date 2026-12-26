@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -2206,7 +2207,7 @@ func TestAwaitFreeMovesToTheNextWatcherWhenItsWatcherCloses(t *testing.T) {
 
 	// Act
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: next})
-	first.free <- sessionwatcher.ErrWatcherClosed
+	first.free <- sessionapi.ErrWatcherClosed
 	next.free <- nil
 
 	// Assert
@@ -2229,7 +2230,7 @@ func TestAwaitFreeWaitsForAClosedWatchersReplacement(t *testing.T) {
 	first := &fakeWatcher{free: make(chan error, 1)}
 	next := &fakeWatcher{free: make(chan error, 1)}
 	f.fleet.remember("ws-1", &live{client: f.client, watcher: first})
-	first.free <- sessionwatcher.ErrWatcherClosed
+	first.free <- sessionapi.ErrWatcherClosed
 	answered := make(chan error, 1)
 	go func() { answered <- f.fleet.AwaitFree(context.Background(), "ws-1") }()
 
@@ -2755,7 +2756,7 @@ func TestAwaitTurnEndReturnsAWatchersCloseUnchanged(t *testing.T) {
 		close error
 	}{
 		{name: "a close before a turn that was not held", close: sessionwatcher.ErrClosedBeforeTurn},
-		{name: "a close of a watcher that had the held turn", held: true, close: sessionwatcher.ErrWatcherClosed},
+		{name: "a close of a watcher that had the held turn", held: true, close: sessionapi.ErrWatcherClosed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2789,7 +2790,7 @@ func TestATurnWaitCutByAHandoverSaysTheTurnMovedAway(t *testing.T) {
 	}{
 		{name: "a watcher the handover closed", arrange: func(f *fleetFixture) {
 			w := &fakeWatcher{turnErr: make(chan error, 1)}
-			w.turnErr <- sessionwatcher.ErrWatcherClosed
+			w.turnErr <- sessionapi.ErrWatcherClosed
 			f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
 			f.fleet.handedOver["ws-1"] = true
 		}},
@@ -2810,7 +2811,7 @@ func TestATurnWaitCutByAHandoverSaysTheTurnMovedAway(t *testing.T) {
 			_, err := f.fleet.AwaitTurnEnd(context.Background(), "ws-1", "t-1")
 
 			// Assert
-			if !errors.Is(err, ErrTurnMovedAway) || !errors.Is(err, sessionwatcher.ErrWatcherClosed) {
+			if !errors.Is(err, ErrTurnMovedAway) || !errors.Is(err, sessionapi.ErrWatcherClosed) {
 				t.Fatalf("AwaitTurnEnd = %v, want ErrTurnMovedAway, which is a watcher's close", err)
 			}
 		})

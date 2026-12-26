@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -610,7 +611,7 @@ type fakeWatcher struct {
 	// daemon declares the session ending.
 	standDown *[]string
 	// pointers is what Pointers answers.
-	pointers sessionwatcher.Pointers
+	pointers sessionapi.Pointers
 	// onClose, when set, runs as Close begins, so a test observes what the
 	// close met.
 	onClose func()
@@ -697,7 +698,7 @@ func (w *fakeWatcher) AwaitFree(ctx context.Context) error {
 
 // Pointers answers the pointers the fixture states; a fixture that states none
 // is a watcher that was served nothing.
-func (w *fakeWatcher) Pointers() sessionwatcher.Pointers { return w.pointers }
+func (w *fakeWatcher) Pointers() sessionapi.Pointers { return w.pointers }
 
 // MainKnownThrough answers the main watch's pointer the fixture states.
 func (w *fakeWatcher) MainKnownThrough() *conversationv1.HistoryPointer {
@@ -1009,10 +1010,10 @@ func (f *fleetFixture) atEachWait(look func()) {
 // fleet states the link itself only on the gate-parked bring-up, where no
 // watcher opens to state it.
 type recordingLinkSink struct {
-	links []sessionwatcher.LinkState
+	links []shimclient.LinkState
 }
 
-func (s *recordingLinkSink) note(link sessionwatcher.LinkState) {
+func (s *recordingLinkSink) note(link shimclient.LinkState) {
 	s.links = append(s.links, link)
 }
 
@@ -1023,21 +1024,21 @@ type footerLinkSink struct {
 	rec *recordingLinkSink
 }
 
-func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link sessionwatcher.LinkState) { s.rec.note(link) }
+func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
 
 type topbarLinkSink struct {
 	sessionwatcher.TopbarSink
 	rec *recordingLinkSink
 }
 
-func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link sessionwatcher.LinkState) { s.rec.note(link) }
+func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
 
 type sidebarLinkSink struct {
 	sessionwatcher.SidebarSink
 	rec *recordingLinkSink
 }
 
-func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link sessionwatcher.LinkState) { s.rec.note(link) }
+func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
 
 // newFleetFixture arranges a fleet whose lock probe reports free and whose
 // bring-up succeeds.
@@ -2433,7 +2434,7 @@ func TestAGateParkedBringUpTellsEverySurfaceItsShimIsGone(t *testing.T) {
 	}
 
 	// Assert
-	want := []sessionwatcher.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	want := []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
 	if len(f.links.links) != len(want) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the gate's shim is gone", f.links.links)
 	}
@@ -3165,7 +3166,7 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Stop() error = nil, want the kill's failure surfaced")
 	}
-	want := []sessionwatcher.LinkState{
+	want := []shimclient.LinkState{
 		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
 	}
 	if len(f.links.links) != len(want) {
@@ -4378,7 +4379,7 @@ func TestMarkUnservedTellsTheViewsTheLinkIsDead(t *testing.T) {
 	f.fleet.MarkUnserved(ws.ID)
 
 	// Assert
-	want := []sessionwatcher.LinkState{
+	want := []shimclient.LinkState{
 		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
 	}
 	if fmt.Sprint(f.links.links) != fmt.Sprint(want) {
