@@ -627,7 +627,7 @@ func (c *controller) Run(ctx context.Context) error {
 	c.log.Debug(opRun, "the drain loop is running",
 		dlog.Context{"sweep_every": c.deps.SweepEvery.String()})
 	for {
-		f, schedule, err := c.claimDue(ctx)
+		f, schedule, ahead, err := c.claimDue(ctx)
 		if ctx.Err() == nil && sqlrows.RefusedByShortage(err) {
 			if err := retry.Wait(ctx, err); err != nil {
 				return err
@@ -657,12 +657,12 @@ func (c *controller) Run(ctx context.Context) error {
 		}
 		retry.Recovered()
 		c.holdOwedLeft(ctx)
-		now := c.deps.Clock.Now()
 		wait := c.deps.SweepEvery
-		if schedule != nil {
-			if until := schedule.Deadline.Sub(now); until > 0 && until < wait {
-				wait = until
-			}
+		if ahead {
+			// A DEADLINE THAT PASSED SINCE claimDue READ THE CLOCK IS WAITED
+			// FOR NOT AT ALL. Taken for one this daemon may not fire, it cost
+			// the schedule a whole cadence (2026-12-26).
+			wait = min(wait, max(schedule.Deadline.Sub(c.deps.Clock.Now()), 0))
 		}
 		select {
 		case <-ctx.Done():
