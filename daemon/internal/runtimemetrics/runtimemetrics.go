@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitmetrics"
 	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/restarttiming"
 
@@ -49,6 +50,7 @@ type Surface struct {
 	countClosed    bool
 	restarts       *restarts
 	rpcs           *prometheus.HistogramVec
+	gitProcesses   gitmetrics.Processes
 	records        *prometheus.CounterVec
 	merges         merges
 	cache          cacheTelemetry
@@ -91,6 +93,7 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 	spend := newVendorSpend(log)
 	rst := newRestarts(power)
 	rpcs := newRPCs()
+	gitProcesses := gitmetrics.New()
 	records := newRecords()
 	mrg := newMerges()
 	cache := newCacheTelemetry()
@@ -106,7 +109,7 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 	workspaceSteps := newWorkspaceSteps()
 	srv, err := metrics.OpenRunning(metrics.ProgramDaemon, root, func(op string, err error) {
 		log.Error(Operation, "the metrics surface failed", dlog.Context{"step": op, "error": err.Error()})
-	}, version, lat, spend, rst, rpcs, records, mrg.steps, mrg.spans, mrg.deployChecks, mrg.remediations, mrg.remediationGates, mrg.chainRedeploys, mrg.chainSpans, mrg.inARow, mrg.rounds, mrg.roundCounts, mrg.heads, mrg.changes, mrg.noticeSizes, mrg.noticesSuppressed, mrg.leadTurnTokens, mrg.leadCompactions, mrg.leadActivities, mrg.deployHolds, mrg.leadRuns, mrg.productionChecks, mrg.productionChildren, mrg.raceFindings, cache.lateness, cache.lapses, cache.coldIdle, cache.runBeats, cache.runTokens, life.starts, life.standDowns, life.gateAnswers, life.network,
+	}, version, lat, spend, rst, rpcs, gitProcesses, records, mrg.steps, mrg.spans, mrg.deployChecks, mrg.remediations, mrg.remediationGates, mrg.chainRedeploys, mrg.chainSpans, mrg.inARow, mrg.rounds, mrg.roundCounts, mrg.heads, mrg.changes, mrg.redraws, mrg.redrawRows, mrg.rebases, mrg.noticeSizes, mrg.noticesSuppressed, mrg.leadTurnTokens, mrg.leadCompactions, mrg.leadActivities, mrg.deployHolds, mrg.leadRuns, mrg.productionChecks, mrg.productionChildren, mrg.raceFindings, cache.lateness, cache.lapses, cache.coldIdle, cache.runBeats, cache.runTokens, life.starts, life.standDowns, life.gateAnswers, life.network,
 		quiet.skipped, prompts.submitted, verdicts.took, stages.seconds,
 		visibility.visible, visibility.changes, visibility.read, idleBeforePark, pages.loads, pages.unloads, state, state.holds, state.waits, workspaceSteps)
 	if err != nil {
@@ -116,7 +119,7 @@ func Open(log dlog.Logger, root string, power powerlabels.Reader) (*Surface, err
 		"address": srv.Addr(),
 		"target":  srv.TargetPath(),
 	})
-	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, counted: counted, restarts: rst, rpcs: rpcs, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, verdicts: verdicts, promptStages: stages, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages, state: state, workspaceSteps: workspaceSteps,
+	return &Surface{power: power, root: root, srv: srv, log: log, version: version, latencies: lat, spend: spend, counted: counted, restarts: rst, rpcs: rpcs, gitProcesses: gitProcesses, records: records, merges: mrg, cache: cache, shimLife: life, quiet: quiet, prompts: prompts, verdicts: verdicts, promptStages: stages, visibility: visibility, idleBeforePark: idleBeforePark, pages: pages, state: state, workspaceSteps: workspaceSteps,
 		emacs: NewEmacsProcess(log)}, nil
 }
 

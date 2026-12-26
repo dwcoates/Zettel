@@ -355,6 +355,17 @@ func (v *rebaseView) reachCommit(i int, nowMS int64) {
 	}
 }
 
+// commitReplayed settles commit i as replayed at nowMS, its line naming it the
+// COUNTth on the tip.
+func (v *rebaseView) commitReplayed(i, count int, nowMS int64) {
+	c := &v.Commits[i]
+	c.Lines = append(c.Lines, fmt.Sprintf("replayed %d/%d", count, len(v.Commits)))
+	if !c.Span.begun() {
+		c.Span.StartedMS = nowMS
+	}
+	c.Span.settle(nowMS, "")
+}
+
 // rebasingTab builds the rebasing tab's kind arm at WAITING.
 func (v *rebaseView) rebasingTab(mode tabMode) *frontendv1.FeedMergeTab {
 	replayed, total := v.progress()

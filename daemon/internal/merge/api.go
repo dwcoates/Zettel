@@ -376,7 +376,7 @@ type Orchestrator interface {
 	TestLogPath(ctx context.Context, ws ids.WorkspaceID, token string) (string, error)
 	// Drain stops admitting merges, SUSPENDS every merge still mid-step at a
 	// stopping point -- its git command in flight waited out
-	// (MergeGitStopBound), no git started after, its turn and test-gate waits
+	// (MergeGitStopBound) or, for a replay that moves nothing, cut, no git started after, its turn and test-gate waits
 	// cut -- and waits, WITHIN A BOUND (TerminalDrainBound), for every run
 	// that has already reached its TERMINAL to finish its durable stamps and
 	// its teardown. The daemon's orderly exit calls it with the state client
@@ -1052,6 +1052,10 @@ type Meter interface {
 	// ObserveMergeRounds records how many rounds of one repair tab kind
 	// (RoundCountKinds) a concluded merge took, by how the merge ended.
 	ObserveMergeRounds(repository, kind, outcome string, n int)
+	// CountRebase records one rebase a merge ran, by its path (RebaseInObjects
+	// or RebaseInWorktree) and why: RebaseNoReason, or for one in the worktree
+	// its gitclient.ReplayReason.
+	CountRebase(repository, path, reason string)
 	// CountQueueChange records one change to a queue's line, by its
 	// QueueChangeKind spelling and, for a merge leaving, its cause.
 	CountQueueChange(repository, change, cause string)

@@ -201,3 +201,84 @@ func TestCaptureSizeOfAClosedCaptureFails(t *testing.T) {
 		t.Fatalf("Size = %v, want the refusal", err)
 	}
 }
+
+func TestInputFileIsReadByTheChildToItsEndAndLeavesNoName(t *testing.T) {
+	// Arrange
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	content := "first\nsecond\n"
+
+	// Act
+	input, err := InputFile(content)
+	if err != nil {
+		t.Fatalf("InputFile: %v", err)
+	}
+	t.Cleanup(func() { _ = input.Close() })
+	entries, readErr := os.ReadDir(tmp)
+	cmd := Command(Stable, "/bin/cat")
+	cmd.Stdin = input
+	got, runErr := cmd.Output()
+
+	// Assert
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("TMPDIR holds %v (%v) while the input is open; want nothing", entries, readErr)
+	}
+	if runErr != nil || string(got) != content {
+		t.Fatalf("the child read %q, %v; want %q", got, runErr, content)
+	}
+}
+
+func TestInputFileRefusesWhenNoFileCanBeMade(t *testing.T) {
+	// Arrange
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "absent"))
+
+	// Act
+	input, err := InputFile("content")
+
+	// Assert
+	if input != nil || err == nil || !strings.Contains(err.Error(), "make the child's stdin file") {
+		t.Fatalf("InputFile = %v, %v; want a refusal naming the stdin file", input, err)
+	}
+}
+
+func TestAnInputFileThatCannotBeFilledIsRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		// open answers a file that refuses one step.
+		open func(t *testing.T) *os.File
+		want string
+	}{
+		{name: "a file that cannot be written", want: "write the child's stdin file",
+			open: func(t *testing.T) *os.File {
+				f, err := os.Open(t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				return f
+			}},
+		{name: "a file that cannot be rewound", want: "rewind the child's stdin file",
+			open: func(t *testing.T) *os.File {
+				read, write, err := os.Pipe()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { read.Close() })
+				return write
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := tt.open(t)
+			t.Cleanup(func() { f.Close() })
+
+			// Act
+			err := fillInput(f, "input")
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("fillInput = %v, want an error naming %q", err, tt.want)
+			}
+		})
+	}
+}

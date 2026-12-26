@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,18 +124,22 @@ func TestATargetThatMovedBeforeCommittingStartsTheMergeOver(t *testing.T) {
 
 	// Assert: landed, after a second replay of the branch onto the new tip (the
 	// first found it already on the old one), drawn under the one rebasing tab
-	// as that replay's commit subtabs.
+	// as that replay's commit subtabs. A clean replay moves the branch once,
+	// onto commits worked out with no worktree in them.
 	if merge.GetSuccess() == nil {
 		t.Fatalf("the merge ended %v, want landed", merge.GetResult())
 	}
-	rebased := 0
+	rebased, moved := 0, 0
 	for _, call := range harness.World(t).Calls() {
 		if len(call.Args) >= 4 && call.Args[2] == "rebase" && call.Args[3] == "-i" {
 			rebased++
+			if slices.Contains(call.Args, "--onto") {
+				moved++
+			}
 		}
 	}
-	if rebased != 1 {
-		t.Fatalf("the branch was replayed %d times, want once: onto the moved tip", rebased)
+	if rebased != 1 || moved != 1 {
+		t.Fatalf("the branch was replayed %d times and moved onto a worked-out replay %d times, want once each: onto the moved tip", rebased, moved)
 	}
 	s.f.awaitRowInFeed(row.GetId(), "a commit subtab of the second replay", func(row *frontendv1.FeedRow) bool {
 		return row.GetMergeTab().GetRebaseCommit() != nil && row.GetMergeTab().GetLabel().GetRound() == 2

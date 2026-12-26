@@ -176,9 +176,18 @@ type Git interface {
 	// CommitIdentities lists the author and committer of every commit
 	// reachable from tip and not from base, oldest first, merges included.
 	CommitIdentities(ctx context.Context, dir, base, tip string) ([]CommitIdentity, error)
+	// ReplayCommits works out commits, the branch's own up to head, replayed
+	// onto onto in the object database, moving nothing, or answers why the
+	// rebase must run as StartRebase runs it. A branch that no longer stands
+	// at head is ErrBranchMoved.
+	ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (Replay, error)
+	// MoveToReplay moves dir's branch and worktree, once, to the commits a
+	// replay worked out, or answers the replay refused when git would not.
+	MoveToReplay(ctx context.Context, dir string, replay Replay) (Replay, error)
 	// StartRebase begins replaying commits onto onto in dir's checkout, one
-	// commit per command, and answers where it stands after the first.
-	StartRebase(ctx context.Context, dir, onto string, commits []string) (RebaseStep, error)
+	// commit per command, and answers where it stands after the first. A
+	// branch that no longer stands at head is ErrBranchMoved.
+	StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (RebaseStep, error)
 	// ContinueRebase replays the next commit of the rebase standing in dir.
 	ContinueRebase(ctx context.Context, dir string) (RebaseStep, error)
 	// RebaseInProgress reports whether a rebase stands in dir's checkout.
@@ -374,11 +383,15 @@ func StoppedBy(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || IsCancelled(err)
 }
 
-// New builds the git client. It holds no state beyond its log surfaces: every
-// method's truth is the repository on disk, read fresh each time.
-func New(log dlog.Surfaces) (Git, error) {
+// New builds the git client, which counts every git process it starts through
+// METER. It holds no state beyond the two and the installed git's version:
+// every method's truth is the repository on disk, read fresh each time.
+func New(log dlog.Surfaces, meter Meter) (Git, error) {
 	if log == nil {
 		return nil, errors.New("gitclient: log surfaces are required")
 	}
-	return &client{log: log, runChild: runRealChild}, nil
+	if meter == nil {
+		return nil, errors.New("gitclient: a meter for the git processes is required")
+	}
+	return &client{log: log, meter: meter, runChild: runRealChild}, nil
 }

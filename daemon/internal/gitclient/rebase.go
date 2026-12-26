@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitlayout"
 	"zettel/daemon/internal/shellword"
 )
 
@@ -85,10 +86,18 @@ func (c *client) CommitsBetween(ctx context.Context, dir, base, tip string) ([]C
 }
 
 // StartRebase begins replaying commits, in order, onto onto in dir's checkout,
-// and answers where the rebase stands after the FIRST of them. commits must be
-// what CommitsBetween(onto, HEAD) answers; an empty list is refused, because a
-// rebase with nothing to replay is a caller that should not have started one.
-func (c *client) StartRebase(ctx context.Context, dir, onto string, commits []string) (RebaseStep, error) {
+// and answers where the rebase stands after the FIRST of them. commits are the
+// branch's own, up to head, the commit it stood at before they were listed; an
+// empty list is refused, because a rebase with nothing to replay is a caller
+// that should not have started one.
+//
+// A COMMIT MADE BEFORE GIT STARTS IS NOT DROPPED. It is in no list read before
+// it, so copying our list over git's would leave it out of the rebase. The
+// sequence editor therefore refuses a rebase that starts anywhere but at head,
+// and StartRebase answers ErrBranchMoved with nothing moved. A commit made
+// after that check, before git detaches HEAD, is git's own to refuse: it will
+// not move a branch that left the commit it started at, and the rebase stands.
+func (c *client) StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (RebaseStep, error) {
 	const operation = "daemon.gitclient.start_rebase"
 	if len(commits) == 0 {
 		err := fmt.Errorf("gitclient: a rebase onto %s in %s was asked to replay no commits", onto, dir)
@@ -106,10 +115,19 @@ func (c *client) StartRebase(ctx context.Context, dir, onto string, commits []st
 		}
 	}()
 	// THE SEQUENCE EDITOR COPIES THE DAEMON'S TODO OVER GIT'S. git runs it as
-	// `<editor> <todo-path>`, so `cp '<ours>'` makes the list the daemon wrote
-	// the list git replays, with its breaks.
-	env := append([]string{"GIT_SEQUENCE_EDITOR=cp " + shellword.Quote(todo)}, rebaseEnv...)
-	return c.rebaseCommand(ctx, operation, dir, env, true, "rebase", "-i", "--empty=drop", onto)
+	// `<editor> <todo-path>`, so the list the daemon wrote becomes the list git
+	// replays, with its breaks.
+	env := append([]string{"GIT_SEQUENCE_EDITOR=" + editorStartingAt(head, "cp "+shellword.Quote(todo)+` "$1"`)}, rebaseEnv...)
+	return c.rebaseCommand(ctx, operation, dir, env, head, "rebase", "-i", "--empty=drop", onto)
+}
+
+// editorStartingAt is a sequence editor that runs THEN, a shell command that
+// reads the todo list's path as "$1", and fails unless the rebase it is run for
+// starts at HEAD. git runs it as `<editor> <todo-path>` before it touches
+// anything, after it has written the commit the rebase starts at to
+// `orig-head`, beside that list.
+func editorStartingAt(head, then string) string {
+	return `start() { read -r at < "${1%/*}/orig-head" && test "$at" = ` + shellword.Quote(head) + ` && ` + then + `; }; start`
 }
 
 // ErrDirtyWorktree is what StartRebase answers, wrapped with git's own
@@ -121,7 +139,7 @@ var ErrDirtyWorktree = errors.New("gitclient: the worktree has uncommitted chang
 // ContinueRebase replays the next commit of the rebase standing in dir: after
 // a break, or after a conflict whose resolution is staged.
 func (c *client) ContinueRebase(ctx context.Context, dir string) (RebaseStep, error) {
-	return c.rebaseCommand(ctx, "daemon.gitclient.continue_rebase", dir, rebaseEnv, false, "rebase", "--continue")
+	return c.rebaseCommand(ctx, "daemon.gitclient.continue_rebase", dir, rebaseEnv, "", "rebase", "--continue")
 }
 
 // AbortRebase ends the rebase standing in dir: git puts the branch and the
@@ -144,10 +162,11 @@ func (c *client) RestoreBranchHead(ctx context.Context, dir, head string) error 
 // conflict only when git left conflicted paths; anything else is a real
 // failure carrying git's own words, and the rebase is left as git left it.
 //
-// A START GIT REFUSED OVER UNCOMMITTED CHANGES is told apart (ErrDirtyWorktree)
-// by what git left, never by its words: no rebase stands and the worktree is
-// not clean. START says the command is the one that begins the rebase.
-func (c *client) rebaseCommand(ctx context.Context, operation, dir string, env []string, start bool, args ...string) (RebaseStep, error) {
+// A START GIT REFUSED OVER UNCOMMITTED CHANGES, OR BECAUSE THE BRANCH MOVED, is
+// told apart (ErrDirtyWorktree, ErrBranchMoved) by what git left, never by its
+// words (refusedStart). HEAD is the commit the command that begins the rebase
+// must start at, empty for every other command.
+func (c *client) rebaseCommand(ctx context.Context, operation, dir string, env []string, head string, args ...string) (RebaseStep, error) {
 	in, err := c.runRawWithEnv(ctx, operation, dir, env, args...)
 	if err != nil {
 		return RebaseStep{}, err
@@ -163,14 +182,21 @@ func (c *client) rebaseCommand(ctx context.Context, operation, dir string, env [
 	if err != nil {
 		return RebaseStep{}, err
 	}
-	if len(conflicted) == 0 && start {
-		refused, err := c.refusedOverChanges(ctx, dir)
+	if len(conflicted) == 0 && head != "" {
+		refusal, err := c.refusedStart(ctx, dir, head)
 		if err != nil {
 			return RebaseStep{}, err
 		}
-		if refused {
+		switch {
+		case errors.Is(refusal, ErrDirtyWorktree):
 			c.log.Global().Info(operation, "git refused to start the rebase over the worktree's uncommitted changes; nothing was replayed", in.logContext())
-			return RebaseStep{}, fmt.Errorf("%w: %w", ErrDirtyWorktree, in.fail())
+		case refusal != nil:
+			fields := in.logContext()
+			fields["listed_from"], fields["cause"] = head, refusal.Error()
+			c.log.Global().Error(operation, "the branch moved before its rebase began; it is left where it stands", fields)
+		}
+		if refusal != nil {
+			return RebaseStep{}, fmt.Errorf("%w: %w", refusal, in.fail())
 		}
 	}
 	if len(conflicted) == 0 {
@@ -197,19 +223,31 @@ func (c *client) rebaseCommand(ctx context.Context, operation, dir string, env [
 	return RebaseStep{Conflicted: remaining, Resolved: resolved}, nil
 }
 
-// refusedOverChanges reports whether a start that failed without conflicts
-// left what git's refusal over uncommitted changes leaves: no rebase standing,
-// and a worktree that is not clean.
-func (c *client) refusedOverChanges(ctx context.Context, dir string) (bool, error) {
+// refusedStart answers why a start that failed without conflicts never began,
+// nil when it failed for another reason: with no rebase standing, a worktree
+// that is not clean is ErrDirtyWorktree, and a branch that no longer stands at
+// HEAD is ErrBranchMoved. The changes come first, because the caller has them
+// committed and starts again from where the branch then stands.
+func (c *client) refusedStart(ctx context.Context, dir, head string) (refusal, err error) {
 	standing, err := c.RebaseInProgress(ctx, dir)
 	if err != nil || standing {
-		return false, err
+		return nil, err
 	}
 	clean, err := c.statusEmpty(ctx, "daemon.gitclient.start_rebase_refusal", dir)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	return !clean, nil
+	if !clean {
+		return ErrDirtyWorktree, nil
+	}
+	at, err := c.ResolveRef(ctx, dir, "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	if at != head {
+		return movedFrom(head, at), nil
+	}
+	return nil, nil
 }
 
 // stageRerereResolved stages the paths of CONFLICTED that rerere resolved from a
@@ -289,15 +327,17 @@ func (c *client) stopEvidence(ctx context.Context, dir string, fields dlog.Conte
 
 // RebaseInProgress reports whether an interactive rebase stands in dir's
 // checkout: git's own rebase-merge directory for that worktree exists.
+//
+// A WORKTREE'S TOP IS ANSWERED FROM ITS LAYOUT, with no process
+// (gitlayout.GitDir): a rebase replayed commit by commit asks this after every
+// commit. Every directory whose own `.git` does not settle the question is
+// git's to answer, and so is every refusal and an ended context, exactly as
+// CommonDir's are.
 func (c *client) RebaseInProgress(ctx context.Context, dir string) (bool, error) {
 	const operation = "daemon.gitclient.rebase_in_progress"
-	out, err := c.run(ctx, operation, dir, "rev-parse", "--git-path", "rebase-merge")
+	path, err := c.rebaseStateDir(ctx, operation, dir)
 	if err != nil {
 		return false, err
-	}
-	path := strings.TrimSpace(out)
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
 	}
 	present, err := pathPresent(path)
 	if err != nil {
@@ -305,6 +345,37 @@ func (c *client) RebaseInProgress(ctx context.Context, dir string) (bool, error)
 		return false, err
 	}
 	return present, nil
+}
+
+// rebaseStateDir answers where git keeps the state of a rebase standing in
+// dir's checkout, whether or not one stands.
+func (c *client) rebaseStateDir(ctx context.Context, operation, dir string) (string, error) {
+	const stateDir = "rebase-merge"
+	if ctx.Err() == nil {
+		gitDir, unsettled := gitlayout.GitDir(dir)
+		if unsettled == nil {
+			return filepath.Join(gitDir, stateDir), nil
+		}
+		c.log.Global().Debug(operation, "the directory's own .git does not settle its git dir; git is asked", dlog.Context{
+			"dir":   dir,
+			"cause": unsettled.Error(),
+		})
+	}
+	return c.gitPath(ctx, operation, dir, stateDir)
+}
+
+// gitPath answers where git keeps NAME for dir's checkout, as an absolute path
+// (`rev-parse --git-path`, which may answer one relative to dir).
+func (c *client) gitPath(ctx context.Context, operation, dir, name string) (string, error) {
+	out, err := c.run(ctx, operation, dir, "rev-parse", "--git-path", name)
+	if err != nil {
+		return "", err
+	}
+	path := strings.TrimSpace(out)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return path, nil
 }
 
 // AddWorktree checks an EXISTING branch out at worktreeDir. It is the merge

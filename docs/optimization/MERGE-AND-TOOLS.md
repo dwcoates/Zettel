@@ -72,11 +72,23 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
      The merge commit is made from the gated tree with no checkout.
 3. **A rebase starts several git processes for each commit.** 10 commits took
    23 s, and 14 to 15 took 13 to 24 s. A handover aborts one that is running.
-   - Plan: replay in the object database, then one checkout. The real rebase
-     starts only at a commit that conflicts.
+   - Built, not yet measured on a real landing: a rebase that meets no conflict
+     is worked out in the object database and moves the worktree once. A rebase of
+     10 commits starts 9 git processes instead of 20, and 9 for any number of
+     commits from 2 up, by the unit tests' count.
+     - The 9 hold when each commit's tree can be guessed in one step, by merging
+       it and all before it onto the tip at once. Where a guess is wrong, each
+       further round of merges is one process more, never more rounds than
+       commits.
+     - The first rebase of a daemon's life asks for git's version too.
+     - A conflict still takes the rebase in the worktree, from the start: 10
+       processes for 10 commits, since telling whether a rebase stands no longer
+       starts one. The replay that found the conflict is paid for first: 5
+       processes, and one for each further round.
 4. **Every git child is invisible.** Each logs at DEBUG only, so how many run an
-   hour, and which repeat, cannot be answered. Plan: a count and a duration by
-   operation first, then remove the repeats.
+   hour, and which repeat, cannot be answered.
+   - Built, not yet read: `zettel_git_process_seconds` counts and times each one
+     by operation and outcome. Next, remove the repeats it shows.
 5. **The status read starts a `git rev-parse` for each of the 8 registered
    repositories.** `lead-prompt-pause` answers these with no process. Measure
    again once it is deployed, then take what is left: reads for each merge, and

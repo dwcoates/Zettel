@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1745,6 +1746,70 @@ func TestAnAbandonedRunningMergeNeverLands(t *testing.T) {
 	}
 }
 
+// evictedDuring runs H's merge until git is asked for CALL, evicts it while
+// that command is held in flight, and lets the command and the merge end.
+func evictedDuring(t *testing.T, h *harness, call string) {
+	t.Helper()
+	entered, release := h.git.hold(call)
+	enqueue(t, h)
+	done := admitAsync(h, context.Background())
+	<-entered
+	r, running := h.o.runFor(theWorkspace)
+	if !running {
+		t.Fatalf("no run holds %s in flight", call)
+	}
+	evicted := make(chan error, 1)
+	go func() {
+		evicted <- h.o.Evict(context.Background(), theWorkspace)
+	}()
+	receiveWithin(t, r.ctx.Done(), "the abandonment reaching the running merge")
+	close(release)
+	if err := <-evicted; err != nil {
+		t.Fatalf("Evict: %v", err)
+	}
+	<-done
+}
+
+// TestAnAbandonWhileTheReplayRunsLeavesTheBranchWhereItStood holds the stop
+// between a rebase's start and its one move, whether the abandonment cut the
+// replay or came as it was done.
+func TestAnAbandonWhileTheReplayRunsLeavesTheBranchWhereItStood(t *testing.T) {
+	for _, done := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the replay already done: %t", done), func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			h.git.replaysTogether()
+			h.git.replayOutrunsCut = done
+
+			// Act.
+			evictedDuring(t, h, "replay_commits")
+
+			// Assert: nothing moved the branch, the move was never drawn, and no
+			// failure is recorded or shown.
+			for _, never := range []string{"move_to_replay", "start_rebase", "restore_branch_head", "fast_forward"} {
+				if h.git.seen(never) {
+					t.Fatalf("git was asked %v, want nothing after the replay in flight", h.git.calls)
+				}
+			}
+			for _, f := range h.footer.all() {
+				if line := f.Line.GetRebasing().GetRunning().GetText(); line == moveCommand(scriptedReplay) {
+					t.Fatalf("the footer drew %q, which never ran", line)
+				}
+			}
+			if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed().GetSummary(); got == "the rebase failed" {
+				t.Fatal("the rebasing tab says the rebase failed, want it only stopped")
+			}
+			if _, found := recordAt(h, "info", "daemon.merge.abandoned"); !found {
+				t.Fatalf("records = %v, want the abandoned terminal", h.logs.Records())
+			}
+			if record, failed := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); failed {
+				t.Fatalf("an abandon during the replay produced an ERROR record: %+v", record)
+			}
+		})
+	}
+}
+
 // TestAnAbandonWhileTheRebaseRunsLetsItFinishAndStartsNoMoreGit covers the
 // 2026-11-26 race: a merge abandoned while its `git rebase` ran killed git
 // halfway through writing its state, and the abandoned terminal's abort then
@@ -1757,24 +1822,7 @@ func TestAnAbandonWhileTheRebaseRunsLetsItFinishAndStartsNoMoreGit(t *testing.T)
 	// carries the abandonment.
 	h := newHarness(t)
 	landing(h, 2)
-	entered, release := h.git.hold("start_rebase")
-	enqueue(t, h)
-	done := admitAsync(h, context.Background())
-	<-entered
-	r, running := h.o.runFor(theWorkspace)
-	if !running {
-		t.Fatal("no run holds the rebase in flight")
-	}
-	evicted := make(chan error, 1)
-	go func() {
-		evicted <- h.o.Evict(context.Background(), theWorkspace)
-	}()
-	receiveWithin(t, r.ctx.Done(), "the abandonment reaching the running merge")
-	close(release)
-	if err := <-evicted; err != nil {
-		t.Fatalf("Evict: %v", err)
-	}
-	<-done
+	evictedDuring(t, h, "start_rebase")
 
 	// Act and Assert: each observation of the one scenario.
 	tests := []struct {

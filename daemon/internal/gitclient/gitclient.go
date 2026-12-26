@@ -36,10 +36,14 @@ const fieldSep = "\x1f"
 // date in strict ISO 8601.
 const commitFormat = "%H" + fieldSep + "%s" + fieldSep + "%an" + fieldSep + "%aI"
 
-// client is the Git implementation. It holds no state of its own: every
+// client is the Git implementation. It holds no state of a repository: every
 // method's whole state is the repository on disk.
 type client struct {
 	log dlog.Surfaces
+	// meter counts every git process this client starts (invokeSpec).
+	meter Meter
+	// installed is the installed git's version, once a replay asked for it.
+	installed installedGit
 	// runChild runs one child to its end. New always sets it to runRealChild;
 	// only this package's tests answer a call without a process.
 	runChild func(ctx context.Context, spec childSpec) childEnd

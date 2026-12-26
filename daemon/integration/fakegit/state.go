@@ -100,7 +100,11 @@ func (c *Commit) TreeOf() string {
 
 // Worktree is one checked-out tree of a repository.
 type Worktree struct {
-	Dir    string `json:"dir"`
+	Dir string `json:"dir"`
+	// Admin is the name of the linked tree's administrative directory, which
+	// git gives it when it is added and a move leaves as it is. Empty is the
+	// name of Dir, for a tree no `worktree add` made.
+	Admin  string `json:"admin,omitempty"`
 	Branch string `json:"branch"`
 	Head   string `json:"head"`
 	// Conflicted are the paths a scripted conflict left in the index.
@@ -198,7 +202,8 @@ type Conflict struct {
 	// until then.
 	SourceHead string `json:"source_head,omitempty"`
 	// RebaseCommit, when set, makes this a REBASE conflict instead: replaying
-	// the branch's commit at that 1-based place stops on Paths, once.
+	// the branch's commit at that 1-based place in the worktree stops on Paths,
+	// once, and `merge-tree --stdin` answers it conflicted until then.
 	RebaseCommit int `json:"rebase_commit,omitempty"`
 	// Met reports that a rebase conflict has stopped a replay already.
 	Met bool `json:"met,omitempty"`
@@ -246,6 +251,9 @@ type State struct {
 	Conflicts []*Conflict        `json:"conflicts"`
 	Failures  []*Failure         `json:"failures"`
 	Calls     []Call             `json:"calls"`
+	// Merged maps every tree a `merge-tree --stdin` merge made to what it
+	// holds, which is how `hash-object` knows the paths of a commit made of it.
+	Merged map[string]*MergedTree `json:"merged,omitempty"`
 	// Seq mints deterministic commit shas.
 	Seq int `json:"seq"`
 	// Global is `git config --global user.name` / `user.email`; nil is
@@ -442,13 +450,18 @@ func (s *State) MintSHA() string {
 	return fmt.Sprintf("%08x%032x", uint32(s.Seq)*2654435761, s.Seq)
 }
 
+// commitTime is when the commit minted at sequence number SEQ was made.
+func commitTime(seq int) time.Time {
+	return time.Unix(1_700_000_000+int64(seq), 0).UTC()
+}
+
 // AddCommit records a commit and points a branch at it.
 func (s *State) AddCommit(repo *Repo, branch, subject string, parents, paths []string) *Commit {
 	c := &Commit{
 		SHA:     s.MintSHA(),
 		Subject: subject,
 		Author:  HarnessName,
-		AtRFC:   time.Unix(1_700_000_000+int64(s.Seq), 0).UTC().Format(time.RFC3339),
+		AtRFC:   commitTime(s.Seq).Format(time.RFC3339),
 		Parents: parents,
 		Paths:   paths,
 	}

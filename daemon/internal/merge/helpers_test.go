@@ -2955,9 +2955,11 @@ type fakeGit struct {
 	seq func() int
 	at  map[string]int
 
-	// standingErr fails RebaseInProgress; abortErr fails AbortRebase.
+	// standingErr fails RebaseInProgress; abortErr fails AbortRebase;
+	// continueErr fails every ContinueRebase.
 	standingErr error
 	abortErr    error
+	continueErr error
 	// dropsEveryCommit scripts a rebase that finishes with the branch on the
 	// tip, every commit dropped; rebaseFinished marks that it finished.
 	dropsEveryCommit bool
@@ -3080,6 +3082,25 @@ type fakeGit struct {
 	// ended under, read once a hold on it released: nil when the run's
 	// cancellation never reached the command in flight.
 	startRebaseEndedCut error
+	// replayRefused is why ReplayCommits leaves the rebase to StartRebase, and
+	// empty when it works it out, which replaysTogether scripts. It stands at
+	// ReplayConflict until then: most tests of the rebase are about the one in
+	// the worktree. replayErr fails ReplayCommits outright.
+	// replayOutrunsCut has a replay whose context ended answer what it worked
+	// out all the same, as one that was already done.
+	replayRefused    gitclient.ReplayReason
+	replayErr        error
+	replayOutrunsCut bool
+	// moveRefused is why MoveToReplay moves nothing, and moveErr fails it.
+	moveRefused gitclient.ReplayReason
+	moveErr     error
+	// replays records every ReplayCommits as its onto and commits, replayHeads
+	// and rebaseHeads the head each of them and each StartRebase was given, and
+	// moves every MoveToReplay.
+	replays     [][]string
+	replayHeads []string
+	rebaseHeads []string
+	moves       []gitclient.Replay
 	// deletedBranches records DeleteBranchAt as BRANCH@HEAD; deleteBranchErr
 	// fails it.
 	deletedBranches []string
@@ -3119,7 +3140,16 @@ func newFakeGit(seq func() int) *fakeGit {
 		rebaseResolved:  map[int][]string{},
 		rebaseStuck:     map[int][]string{},
 		rebaseMet:       map[int]bool{},
+		replayRefused:   gitclient.ReplayConflict,
 	}
+}
+
+// replaysTogether scripts a git that works every rebase out in its object
+// database, with no commit in conflict.
+func (g *fakeGit) replaysTogether() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.replayRefused = ""
 }
 
 func (g *fakeGit) record(call string) {
@@ -3495,12 +3525,50 @@ func (g *fakeGit) CommitIdentities(_ context.Context, _, base, tip string) ([]gi
 	return g.identities, g.identitiesErr
 }
 
-func (g *fakeGit) StartRebase(ctx context.Context, _, onto string, commits []string) (gitclient.RebaseStep, error) {
+// scriptedReplay is what ReplayCommits works out when it is refused nothing.
+var scriptedReplay = gitclient.Replay{Head: "beforereplay01", Replayed: "afterreplay001", Batches: 2}
+
+func (g *fakeGit) ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.Replay, error) {
+	g.record("replay_commits")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.replays = append(g.replays, append([]string{onto}, commits...))
+	g.replayHeads = append(g.replayHeads, head)
+	if err := ctx.Err(); err != nil && !g.replayOutrunsCut {
+		return gitclient.Replay{}, &gitclient.Cancelled{Args: []string{"merge-tree"}, Dir: dir, Cause: err}
+	}
+	if g.replayErr != nil {
+		return gitclient.Replay{}, g.replayErr
+	}
+	if g.replayRefused != "" {
+		return gitclient.Replay{Head: scriptedReplay.Head, Batches: scriptedReplay.Batches, Refused: g.replayRefused, Detail: "why it was refused"}, nil
+	}
+	return scriptedReplay, nil
+}
+
+func (g *fakeGit) MoveToReplay(_ context.Context, _ string, replay gitclient.Replay) (gitclient.Replay, error) {
+	g.record("move_to_replay")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.moves = append(g.moves, replay)
+	if g.moveErr != nil {
+		return gitclient.Replay{}, g.moveErr
+	}
+	if g.moveRefused != "" {
+		replay.Replayed, replay.Refused, replay.Detail = "", g.moveRefused, "why it was not moved"
+		return replay, nil
+	}
+	g.rebaseFinished = true
+	return replay, nil
+}
+
+func (g *fakeGit) StartRebase(ctx context.Context, _, onto string, commits []string, head string) (gitclient.RebaseStep, error) {
 	g.record("start_rebase")
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.startRebaseEndedCut = ctx.Err()
 	g.rebaseCommands = append(g.rebaseCommands, "start "+onto)
+	g.rebaseHeads = append(g.rebaseHeads, head)
 	if g.startsRefusedDirty > 0 {
 		g.startsRefusedDirty--
 		return gitclient.RebaseStep{}, dirtyStartRefusal()
@@ -3542,6 +3610,9 @@ func (g *fakeGit) ContinueRebase(context.Context, string) (gitclient.RebaseStep,
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.rebaseCommands = append(g.rebaseCommands, "continue")
+	if g.continueErr != nil {
+		return gitclient.RebaseStep{}, g.continueErr
+	}
 	return g.replayLocked()
 }
 
@@ -6023,6 +6094,8 @@ type fakeMeter struct {
 	holdTook     []time.Duration
 	// redraws is each recorded redraw of a queue, in order.
 	redraws []queueRedraw
+	// rebases is every rebase counted, as repository/path:reason.
+	rebases []string
 }
 
 // queueRedraw is one redraw a fakeMeter recorded.
@@ -6231,6 +6304,21 @@ func (f *fakeMeter) ObserveMergeRounds(repository, kind, outcome string, n int) 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.note(repository, fmt.Sprintf("rounds:%s:%s:%d", kind, outcome, n))
+}
+
+// CountRebase is recorded apart from the entries of got, whose order other
+// tests assert whole.
+func (f *fakeMeter) CountRebase(repository, path, reason string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rebases = append(f.rebases, repository+"/"+path+":"+reason)
+}
+
+// rebasesCounted answers every rebase counted, in order.
+func (f *fakeMeter) rebasesCounted() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.rebases...)
 }
 
 func (f *fakeMeter) ObserveMergeHead(repository, exit string, took time.Duration) {

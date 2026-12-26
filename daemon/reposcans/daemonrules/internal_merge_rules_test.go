@@ -327,7 +327,9 @@ func TestNoopPauseRefusalsAllGoThroughRefuseNoopPause(t *testing.T) {
 	}
 }
 
-// TestEveryRebaseIsStartedFromShasOf is the drift guard on the shared shape.
+// TestEveryRebaseIsStartedFromShasOf is the drift guard on the shared shape,
+// and holds the two ways a rebase starts to one place each (startRebase), so
+// neither runs uncounted.
 func TestEveryRebaseIsStartedFromShasOf(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange.
@@ -337,12 +339,14 @@ func TestEveryRebaseIsStartedFromShasOf(t *testing.T) {
 	}
 
 	// Act.
-	starts := strings.Count(string(body), "r.git.StartRebase(")
-	shared := strings.Count(string(body), "r.git.StartRebase(ctx, dir, tip, shasOf(")
+	for _, start := range []string{"r.git.StartRebase(", "r.git.ReplayCommits("} {
+		starts := strings.Count(string(body), start)
+		shared := strings.Count(string(body), start+"ctx, dir, tip, shasOf(")
 
-	// Assert.
-	if starts == 0 || starts != shared {
-		t.Fatalf("%d rebase starts, %d through shasOf, want every one through it", starts, shared)
+		// Assert.
+		if starts != 1 || starts != shared {
+			t.Fatalf("%d calls of %s, %d through shasOf, want the one of startRebase through it", starts, start, shared)
+		}
 	}
 }
 

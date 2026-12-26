@@ -37,6 +37,12 @@ import (
 //
 // A run's git calls are sequential (one run is one goroutine), so the gate
 // holds at most one command in flight; it names it for the drain's record.
+//
+// ONE COMMAND IS CUT: ReplayCommits, which writes neither a worktree nor a
+// ref, only objects nothing names. Cut anywhere, it leaves the tree git left,
+// and it is many git processes, so running it whole would keep an exit or an
+// abandonment waiting for work whose result is thrown away. Both cut it
+// (enterCuttable), and it then answers as a command that never started.
 
 // errMergeStopping is what a gated git answers once the daemon's exit has
 // stopped the gate: the command was never started. The run reads it as the
@@ -68,7 +74,9 @@ type gatedGit struct {
 	// idle is made by stop when a command is in flight, and closed by the
 	// leave that ends it.
 	idle chan struct{}
-	now  func() time.Time
+	// cut ends the command in flight, nil when it is one that is never cut.
+	cut context.CancelFunc
+	now func() time.Time
 }
 
 // newGatedGit builds a run's gate in front of inner.
@@ -78,7 +86,8 @@ func newGatedGit(inner gitclient.Git, now func() time.Time) *gatedGit {
 
 // gitRefused is what a gated git answers once the run's context has ended
 // before the command started: the command was never started, so the tree is
-// the one the previous command left whole. It unwraps to the context's error
+// the one the previous command left whole. A ReplayCommits the ending cut, which
+// moves nothing, answers it too. It unwraps to the context's error
 // (context.Canceled) and to its cause (an *abandonment, a suspension's cause,
 // errDaemonExiting), so a caller asking either reads it as it read a git the
 // cancellation killed; the run's end classifies it as a stop (run.stopped).
@@ -88,13 +97,19 @@ type gitRefused struct {
 	// err is the context's error, cause its cause (the same error when the
 	// context was cancelled without one).
 	err, cause error
+	// cut reports that the command had started and was cut, moving nothing.
+	cut bool
 }
 
 func (r *gitRefused) Error() string {
-	if r.cause == nil || r.cause == r.err {
-		return fmt.Sprintf("merge: git %s was not started: the merge's run was cancelled (%v)", r.name, r.err)
+	what := "was not started"
+	if r.cut {
+		what = "was cut, having moved nothing"
 	}
-	return fmt.Sprintf("merge: git %s was not started: the merge's run was cancelled (%v: %v)", r.name, r.err, r.cause)
+	if r.cause == nil || r.cause == r.err {
+		return fmt.Sprintf("merge: git %s %s: the merge's run was cancelled (%v)", r.name, what, r.err)
+	}
+	return fmt.Sprintf("merge: git %s %s: the merge's run was cancelled (%v: %v)", r.name, what, r.err, r.cause)
 }
 
 // Unwrap exposes the context's error and its cause.
@@ -114,21 +129,62 @@ func (r *gitRefused) Unwrap() []error {
 func (g *gatedGit) enter(ctx context.Context, name string) (context.Context, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.stopping {
-		return nil, errMergeStopping
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, &gitRefused{name: name, err: err, cause: context.Cause(ctx)}
+	if err := g.endedLocked(ctx, name, false); err != nil {
+		return nil, err
 	}
 	g.inFlight, g.since = name, g.now()
 	return context.WithoutCancel(ctx), nil
 }
 
-// leave ends the command enter started, and releases a drain waiting on it.
+// enterCuttable is enter for a command that may be cut wherever it stands: it
+// runs under a context that the gate's stop and CTX's end both cancel.
+func (g *gatedGit) enterCuttable(ctx context.Context, name string) (context.Context, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.endedLocked(ctx, name, false); err != nil {
+		return nil, err
+	}
+	g.inFlight, g.since = name, g.now()
+	cuttable, cut := context.WithCancel(ctx)
+	g.cut = cut
+	return cuttable, nil
+}
+
+// endedLocked is why no command runs any more: the gate was stopped
+// (errMergeStopping) or CTX has ended (*gitRefused, naming the command NAME and
+// whether it was CUT). It is nil while commands run. The gate's lock is held.
+func (g *gatedGit) endedLocked(ctx context.Context, name string, cut bool) error {
+	if g.stopping {
+		return errMergeStopping
+	}
+	if err := ctx.Err(); err != nil {
+		return &gitRefused{name: name, err: err, cause: context.Cause(ctx), cut: cut}
+	}
+	return nil
+}
+
+// cutShort answers what ended the command NAME, which enterCuttable started
+// under CTX and git reported cancelled as CANCELLED: what a command refused at
+// its start answers. A cancellation neither the stop nor CTX accounts for is
+// answered as git reported it.
+func (g *gatedGit) cutShort(ctx context.Context, name string, cancelled error) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err := g.endedLocked(ctx, name, true); err != nil {
+		return err
+	}
+	return cancelled
+}
+
+// leave ends the command enter or enterCuttable started, and releases a drain waiting on it.
 func (g *gatedGit) leave() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.inFlight = ""
+	if g.cut != nil {
+		g.cut()
+		g.cut = nil
+	}
 	if g.idle != nil {
 		close(g.idle)
 		g.idle = nil
@@ -143,7 +199,8 @@ type gitInFlight struct {
 }
 
 // stop stops the gate: no command starts after it. It answers a channel that
-// closes once the command in flight (if any) has ended, and that command.
+// closes once the command in flight (if any) has ended, and that command. One
+// that may be cut (enterCuttable) is cut here.
 func (g *gatedGit) stop() (<-chan struct{}, gitInFlight) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -152,6 +209,9 @@ func (g *gatedGit) stop() (<-chan struct{}, gitInFlight) {
 		done := make(chan struct{})
 		close(done)
 		return done, gitInFlight{}
+	}
+	if g.cut != nil {
+		g.cut()
 	}
 	if g.idle == nil {
 		g.idle = make(chan struct{})
@@ -596,13 +656,37 @@ func (g *gatedGit) CountCommits(ctx context.Context, dir, base, tip string) (uin
 	return g.inner.CountCommits(ctx, dir, base, tip)
 }
 
-func (g *gatedGit) StartRebase(ctx context.Context, dir, onto string, commits []string) (gitclient.RebaseStep, error) {
+// ReplayCommits is the one command the gate cuts: it moves nothing.
+func (g *gatedGit) ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.Replay, error) {
+	const name = "ReplayCommits"
+	cuttable, err := g.enterCuttable(ctx, name)
+	if err != nil {
+		return gitclient.Replay{}, err
+	}
+	defer g.leave()
+	replay, err := g.inner.ReplayCommits(cuttable, dir, onto, commits, head)
+	if gitclient.IsCancelled(err) {
+		return gitclient.Replay{}, g.cutShort(ctx, name, err)
+	}
+	return replay, err
+}
+
+func (g *gatedGit) MoveToReplay(ctx context.Context, dir string, replay gitclient.Replay) (gitclient.Replay, error) {
+	ctx, err := g.enter(ctx, "MoveToReplay")
+	if err != nil {
+		return gitclient.Replay{}, err
+	}
+	defer g.leave()
+	return g.inner.MoveToReplay(ctx, dir, replay)
+}
+
+func (g *gatedGit) StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.RebaseStep, error) {
 	ctx, err := g.enter(ctx, "StartRebase")
 	if err != nil {
 		return gitclient.RebaseStep{}, err
 	}
 	defer g.leave()
-	return g.inner.StartRebase(ctx, dir, onto, commits)
+	return g.inner.StartRebase(ctx, dir, onto, commits, head)
 }
 
 func (g *gatedGit) ContinueRebase(ctx context.Context, dir string) (gitclient.RebaseStep, error) {

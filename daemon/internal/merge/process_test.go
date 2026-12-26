@@ -1230,8 +1230,9 @@ func TestTheRebasesLineIsTheCommandReplayingTheCurrentCommit(t *testing.T) {
 			lines = append(lines, running.GetText())
 		}
 	}
-	if len(lines) < 2 || lines[0] != "pick c00000000000 commit 1" || lines[len(lines)-1] != "pick c00000000000 commit 2" {
-		t.Fatalf("rebase lines = %v, want the pick of commit 1 then commit 2", lines)
+	want := []string{replayCommand, "pick c00000000000 commit 1", "pick c00000000000 commit 2"}
+	if lines = slices.Compact(lines); !slices.Equal(lines, want) {
+		t.Fatalf("rebase lines = %v, want %v: the replay the rebase was left to the worktree by, then each pick", lines, want)
 	}
 }
 
@@ -1407,6 +1408,32 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	}
 	if commits := h.feed.commitSubtabs(); len(commits) != 2 || commits[1].GetRebaseCommit().GetSettled().GetSucceeded() == nil {
 		t.Fatalf("commit subtabs = %+v, want the conflicted commit settled on the tip", commits)
+	}
+}
+
+// TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge holds git's failure
+// apart from a commit replayed: it was once lost, and the commit counted as on
+// the tip.
+func TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.continueErr = &gitclient.Error{Stderr: "fatal: could not write the index\n", ExitCode: 128}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+		t.Fatalf("facts = %+v, want the merge failed in other", got)
+	}
+	if h.git.seen("fast_forward") || h.git.seen("merge_no_ff") {
+		t.Fatalf("git was asked %v, want no landing after the failure", h.git.calls)
+	}
+	record, recorded := recordWith(h, "error", "daemon.merge.fault")
+	if cause, _ := record.Context["summary"].(string); !recorded || !strings.Contains(cause, "could not write the index") {
+		t.Fatalf("record = %+v (recorded %v), want git's failure at ERROR", record, recorded)
 	}
 }
 
@@ -2253,8 +2280,8 @@ func TestAReplayWhoseTargetWorkspaceCannotBeReadFailsBeforeGitStarts(t *testing.
 	h.git.mu.Lock()
 	commands := slices.Clone(h.git.rebaseCommands)
 	h.git.mu.Unlock()
-	if len(commands) != 0 {
-		t.Fatalf("rebase commands = %v, want none after the failed read", commands)
+	if len(commands) != 0 || h.git.seen("replay_commits") {
+		t.Fatalf("rebase commands = %v and git was asked %v, want no rebase after the failed read", commands, h.git.calls)
 	}
 	if lines := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetLines(); slices.ContainsFunc(lines, func(l *frontendv1.FeedMergeRebaseLine) bool { return l.GetReplaying() != nil }) {
 		t.Fatalf("rebasing lines = %v, want no replay header for a replay that never began", lines)
@@ -2297,6 +2324,331 @@ func TestEveryCommitSubtabIsParentedToTheRebasingTab(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no commit subtab was published")
+	}
+}
+
+// --- the rebase worked out in git's object database -----------------------
+
+func TestACleanRebaseIsWorkedOutWholeAndMovedOnce(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.refs["HEAD"] = "tip0000000000"
+	h.git.replaysTogether()
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: git worked out the branch's commits onto the tip and moved once,
+	// and no rebase ran in the worktree.
+	h.git.mu.Lock()
+	replays, heads, moves, commands := h.git.replays, h.git.replayHeads, h.git.moves, h.git.rebaseCommands
+	h.git.mu.Unlock()
+	if !slices.Equal(heads, []string{"beforehead0001"}) {
+		t.Fatalf("the replay was given the heads %v, want the branch's own before its commits were listed", heads)
+	}
+	if want := append([]string{"tip0000000000"}, shasOf(commits(3))...); len(replays) != 1 || !slices.Equal(replays[0], want) {
+		t.Fatalf("replays = %v, want the one of %v", replays, want)
+	}
+	if len(moves) != 1 || moves[0] != scriptedReplay {
+		t.Fatalf("moves = %+v, want the one to what was worked out", moves)
+	}
+	if len(commands) != 0 {
+		t.Fatalf("rebase commands = %v, want none in the worktree", commands)
+	}
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want merged", got)
+	}
+}
+
+func TestACleanRebaseDrawsEveryCommitReplayed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: each commit settled with its own line, at the one moment the
+	// move put them all on the tip.
+	subtabs := h.feed.commitSubtabs()
+	if len(subtabs) != 3 {
+		t.Fatalf("commit subtabs = %d, want 3", len(subtabs))
+	}
+	for i, tab := range subtabs {
+		commit := tab.GetRebaseCommit()
+		if commit.GetSettled().GetSucceeded() == nil {
+			t.Fatalf("commit %d = %+v, want it settled on the tip", i, commit)
+		}
+		if lines := commit.GetLines(); len(lines) != 1 || lines[0].GetText() != fmt.Sprintf("replayed %d/3", i+1) {
+			t.Fatalf("commit %d lines = %+v, want its replay line", i, lines)
+		}
+	}
+	rebasing := h.feed.lastTabOfKind(TabRebasing).GetRebasing()
+	if rebasing.GetSettled().GetSucceeded() == nil || rebasing.GetProgress().GetReplayed() != 3 || rebasing.GetProgress().GetTotal() != 3 {
+		t.Fatalf("rebasing tab = %+v, want it settled at 3/3", rebasing)
+	}
+}
+
+func TestACleanRebasesFooterNamesTheCommandsThatRan(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert: 0/3 while it is worked out and moved, then 3/3.
+	var lines []string
+	var replayed []int
+	for _, f := range h.footer.all() {
+		if f.Step != "rebasing" {
+			continue
+		}
+		if running := f.Line.GetRebasing().GetRunning(); running != nil {
+			lines = append(lines, running.GetText())
+		}
+		replayed = append(replayed, f.Replayed)
+	}
+	if want := []string{replayCommand, moveCommand(scriptedReplay)}; !slices.Equal(slices.Compact(lines), want) {
+		t.Fatalf("rebase lines = %v, want %v", lines, want)
+	}
+	if want := []int{0, 3}; !slices.Equal(slices.Compact(replayed), want) {
+		t.Fatalf("replayed = %v, want %v", replayed, want)
+	}
+}
+
+// rebaseRecord is the one record of how a rebase ran.
+func rebaseRecord(t *testing.T, h *harness) dlog.Record {
+	t.Helper()
+	var found []dlog.Record
+	for _, record := range h.logs.Records() {
+		if record.Operation == "daemon.merge.rebase_path" {
+			found = append(found, record)
+		}
+	}
+	if len(found) != 1 || found[0].Level != dlog.LevelInfo {
+		t.Fatalf("%d records say how the rebase ran, want one at INFO: %+v", len(found), found)
+	}
+	return found[0]
+}
+
+func TestHowARebaseRanIsCountedAndRecorded(t *testing.T) {
+	type path struct {
+		name         string
+		arrange      func(g *fakeGit)
+		path, reason string
+		detail       string
+	}
+	tests := []path{{name: "in the object database", arrange: (*fakeGit).replaysTogether, path: RebaseInObjects, reason: RebaseNoReason}}
+	for _, reason := range gitclient.ReplayReasons {
+		refused := path{name: "in the worktree for " + string(reason), path: RebaseInWorktree, reason: string(reason), detail: "why it was refused",
+			arrange: func(g *fakeGit) { g.replayRefused = reason }}
+		if reason == gitclient.ReplayMoveRefused {
+			refused.detail = "why it was not moved"
+			refused.arrange = func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveRefused = reason
+			}
+		}
+		tests = append(tests, refused)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			h.git.refs["HEAD"] = "tip0000000000"
+			tt.arrange(h.git)
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last().State; got != StateMerged {
+				t.Fatalf("state = %q, want merged", got)
+			}
+			if inWorktree := h.git.seen("start_rebase"); inWorktree != (tt.path == RebaseInWorktree) {
+				t.Fatalf("a rebase ran in the worktree: %t, want the path %s: %v", inWorktree, tt.path, h.git.calls)
+			}
+			counted := h.meter.rebasesCounted()
+			if len(counted) != 1 || !strings.HasSuffix(counted[0], "/"+tt.path+":"+tt.reason) {
+				t.Fatalf("rebases counted = %v, want the one %s for %s", counted, tt.path, tt.reason)
+			}
+			got := rebaseRecord(t, h).Context
+			wants := dlog.Context{"path": tt.path, "reason": tt.reason, "detail": tt.detail, "commits": 2, "batches": 2, "conflicts": 0,
+				dlog.KeyWorkspaceID: string(theWorkspace), "branch": "feature", "worktree": h.sourceD, "onto": "tip0000000000", "error": nil}
+			for key, want := range wants {
+				if got[key] != want {
+					t.Fatalf("the record's %s = %v, want %v: %+v", key, got[key], want, got)
+				}
+			}
+			if took, _ := got["duration_ms"].(int64); took <= 0 {
+				t.Fatalf("the record's duration_ms = %v, want how long the rebase took", got["duration_ms"])
+			}
+		})
+	}
+}
+
+func TestARebasesRecordCountsTheConflictsItsDurationHolds(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.rebaseConflicts[3] = []string{"b.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	replayed, started := slices.Clone(h.git.replayHeads), slices.Clone(h.git.rebaseHeads)
+	h.git.mu.Unlock()
+	if len(replayed) != 1 || !slices.Equal(started, replayed) {
+		t.Fatalf("the rebase was started from the heads %v and replayed from %v, want both from the one its commits were listed from", started, replayed)
+	}
+	got := rebaseRecord(t, h).Context
+	if got["conflicts"] != 2 || got["path"] != RebaseInWorktree || got["error"] != nil {
+		t.Fatalf("the record = %+v, want a finished rebase in the worktree with 2 conflicts", got)
+	}
+}
+
+// TestTheHeadIsReadBeforeTheCommitsAreListed holds the order that lets a
+// replay see a commit made after the list.
+func TestTheHeadIsReadBeforeTheCommitsAreListed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	calls := slices.Clone(h.git.calls)
+	h.git.mu.Unlock()
+	replay := slices.Index(calls, "replay_commits")
+	if replay < 0 {
+		t.Fatalf("git was asked %v, want a replay", calls)
+	}
+	listed := replay - 1
+	for ; listed > 0 && calls[listed] != "commits_between"; listed-- {
+		if calls[listed] == "resolve_ref" {
+			t.Fatalf("git was asked %v, want no ref read between the list of the commits and the replay", calls)
+		}
+	}
+	if listed <= 0 || calls[listed-1] != "resolve_ref" {
+		t.Fatalf("git was asked %v, want the branch's head read right before its commits are listed", calls)
+	}
+}
+
+func TestARebaseThatFailsInTheWorktreeIsRecordedWithItsError(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 1)
+	h.git.rebaseErr = &gitclient.Error{Stderr: "error: could not apply c1\n", ExitCode: 1}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	if got, _ := rebaseRecord(t, h).Context["error"].(string); !strings.Contains(got, "could not apply c1") {
+		t.Fatalf("the record's error = %q, want git's", got)
+	}
+}
+
+// TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried holds a failure of
+// git's apart from a refusal: only a refusal goes on in the worktree.
+func TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(g *fakeGit)
+		detail  string
+	}{
+		{name: "the replay fails", detail: "fatal: bad object",
+			arrange: func(g *fakeGit) { g.replayErr = &gitclient.Error{Stderr: "fatal: bad object\n", ExitCode: 128} }},
+		{name: "the move fails", detail: "fatal: cannot move",
+			arrange: func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveErr = &gitclient.Error{Stderr: "fatal: cannot move\n", ExitCode: 128}
+			}},
+		{name: "the branch moved before it was replayed",
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
+			arrange: func(g *fakeGit) {
+				g.replayErr = fmt.Errorf("%w: it stands at 2222, not at 1111", gitclient.ErrBranchMoved)
+			}},
+		{name: "the branch moved while it was replayed",
+			// The refusal git gave is only how the move stopped.
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
+			arrange: func(g *fakeGit) {
+				g.replaysTogether()
+				g.moveErr = fmt.Errorf("%w: it stands at 2222, not at 1111: %w", gitclient.ErrBranchMoved,
+					&gitclient.Error{Args: []string{"rebase"}, Stderr: "error: there was a problem with the editor\n", ExitCode: 1})
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			tt.arrange(h.git)
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last(); got.State != StateFailed || got.FailedArea != "other" {
+				t.Fatalf("facts = %+v, want the merge failed in other", got)
+			}
+			for _, never := range []string{"start_rebase", "restore_branch_head", "fast_forward", "commit_merge"} {
+				if h.git.seen(never) {
+					t.Fatalf("git was asked %v, want no %s after the failure", h.git.calls, never)
+				}
+			}
+			if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed().GetSummary(); got != "the rebase failed" {
+				t.Fatalf("rebasing tab failure = %q, want the rebase failed", got)
+			}
+			if lines := h.feed.commitSubtabs()[0].GetRebaseCommit().GetLines(); len(lines) == 0 || !strings.Contains(lines[len(lines)-1].GetText(), tt.detail) {
+				t.Fatalf("first commit lines = %+v, want the failure %q", lines, tt.detail)
+			}
+			if counted := h.meter.rebasesCounted(); len(counted) != 0 {
+				t.Fatalf("rebases counted = %v, want none for a rebase that took neither way", counted)
+			}
+			ended := rebaseRecord(t, h).Context
+			if cause, _ := ended["error"].(string); ended["path"] != RebaseUndecided || !strings.Contains(cause, strings.TrimPrefix(tt.detail, "failed: ")) {
+				t.Fatalf("the rebase's record = %+v, want its failure %q", ended, tt.detail)
+			}
+			if _, recorded := recordWith(h, "error", "daemon.merge.fault"); !recorded {
+				t.Fatalf("records = %+v, want the merge's failure at ERROR", h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestACleanRebaseThatDropsEveryCommitPutsTheBranchBackAndFailsTheMerge(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.replaysTogether()
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
+	h.git.dropsEveryCommit = true
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	restored := slices.Clone(h.git.restoredHeads)
+	h.git.mu.Unlock()
+	if !slices.Equal(restored, []string{"beforehead0001"}) {
+		t.Fatalf("restored heads = %v, want the branch put back at its head before the rebase", restored)
+	}
+	if got := h.footer.last(); got.State != StateFailed {
+		t.Fatalf("facts = %+v, want the merge failed", got)
 	}
 }
 
@@ -2772,6 +3124,13 @@ func TestARebaseThatMeetsUncommittedChangesPromptsACommitAndLands(t *testing.T) 
 		{name: "refused by git at the start", arrange: func(h *harness) {
 			// A writer dirtied the tree after the clean check read it clean.
 			h.git.cleanSeq = []bool{true, false}
+			h.git.startsRefusedDirty = 1
+			rebaseCommitTurnsLeave(h, true)
+		}},
+		{name: "refused by git at the one move of a rebase worked out whole", arrange: func(h *harness) {
+			h.git.cleanSeq = []bool{true, false}
+			h.git.replaysTogether()
+			h.git.moveRefused = gitclient.ReplayMoveRefused
 			h.git.startsRefusedDirty = 1
 			rebaseCommitTurnsLeave(h, true)
 		}},

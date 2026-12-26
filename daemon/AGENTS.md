@@ -1634,8 +1634,12 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   omission leaves a bubble live and none survives a restart. A head the store
   already holds settled (another daemon's terminal) is only forgotten. INFO
   `daemon.merge.live_bubbles` names each bubble ended.
-- **THE PROCESS, IN ORDER** (`process.go`): preprocessing; rebasing k/n, one
-  commit per step (`gitclient.StartRebase` / `ContinueRebase`); a conflict is
+- **THE PROCESS, IN ORDER** (`process.go`): preprocessing; rebasing k/n, every
+  commit replayed in git's object database and the branch and its worktree
+  moved once (`gitclient.ReplayCommits` / `MoveToReplay`), or, for a conflict
+  and whatever else only a real rebase does (`gitclient.ReplayReasons`), the
+  whole rebase from the start in the worktree, one commit per step
+  (`StartRebase` / `ContinueRebase`); a conflict is
   resolved by the requester's own session, and a give-up FAILS the merge in
   conflicts with the rebase LEFT in progress; testing in the branch's worktree
   (streamed per suite into `<state>/merge-logs/<lease>-tests-<round>.log`);
@@ -1737,7 +1741,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   merges still enqueue. Each step reads from git only what it can have left: a
   rebase standing (continued, or its conflict handed to the session), the
   branch on the tip (go to tests), the branch at its pre-rebase head (begin the
-  rebase), the target at the recorded merge commit (landed) or at the tip
+  rebase; a stop before the replay's one move leaves it there), the target at the recorded merge commit (landed) or at the tip
   (commit again). An agent turn is reattached by its id (closed in the turn
   store, still running in the shim, still held, or submitted now under the
   same id). A tree that contradicts the record fails the merge at ERROR
@@ -1750,8 +1754,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   is given a fresh one (INFO `daemon.merge.recover`).
 - **THE DAEMON'S EXIT SUSPENDS A MERGE AT A STOPPING POINT** (`gatedgit.go`,
   `Drain`). Every git a run makes goes through its gate; the drain stops every
-  gate (no git starts after it), waits for the command in flight within
-  `MergeGitStopBound` (10s; INFO with the measured wait, ERROR naming a
+  gate (no git starts after it), waits for the command in flight, which
+  is cut only when it is `ReplayCommits`, a rebase worked out with nothing
+  moved, within `MergeGitStopBound` (10s; INFO with the measured wait, ERROR naming a
   command that outlives it), then cuts the run's waits: an agent turn (it
   lives on in the shim) and a test gate's watch (its run goes on on the test
   service, and the resumed merge watches it again from its first line:
@@ -1823,7 +1828,8 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 - The integration fake: a branch with no commits is already on its target, so
   a test that exercises a merge's steps commits work first
   (`harness.CommitWork`); a rebase conflict is scripted per commit
-  (`harness.ScriptRebaseConflict`) and stands until `harness.ResolveConflicts`.
+  (`harness.ScriptRebaseConflict`), sends the rebase to the worktree, and stands
+  until `harness.ResolveConflicts`.
 
 ## A queue holds two slots: the head and fixing tests
 

@@ -395,7 +395,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the painter: %w", err)
 	}
 
-	git, err := gitclient.New(p.Surfaces)
+	git, err := gitclient.New(p.Surfaces, p.Metrics)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the git client: %w", err)
 	}

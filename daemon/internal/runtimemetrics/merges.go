@@ -44,6 +44,9 @@ const (
 	// MergeRoundsName is how many rounds of each repair kind a concluded
 	// merge took, by how the merge ended.
 	MergeRoundsName = "zettel_merge_rounds"
+	// RebasesName counts every rebase of a merge, by the way it ran and, for
+	// one run in the worktree, why.
+	RebasesName = "zettel_merge_rebases_total"
 	// QueueChangesName counts every change to a queue's line, by its kind
 	// and, for a merge leaving, its cause.
 	QueueChangesName = "zettel_merge_queue_changes_total"
@@ -121,7 +124,7 @@ type merges struct {
 	heads                                                                       *prometheus.HistogramVec
 	remediations, remediationGates                                              *prometheus.HistogramVec
 	inARow                                                                      *prometheus.GaugeVec
-	changes                                                                     *prometheus.CounterVec
+	changes, rebases                                                            *prometheus.CounterVec
 	noticeSizes                                                                 *prometheus.HistogramVec
 	noticesSuppressed                                                           *prometheus.CounterVec
 	leadTurnTokens, leadCompactions, leadActivities, deployHolds                *prometheus.HistogramVec
@@ -176,6 +179,9 @@ func newMerges() merges {
 		changes: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: QueueChangesName, Help: "Changes to a merge queue's line, by kind and, for a merge leaving, its cause.",
 		}, []string{"repository", "change", "cause"}),
+		rebases: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: RebasesName, Help: "Rebases a merge ran, by whether git's object database or the worktree held them and why the worktree did.",
+		}, []string{"repository", "path", "reason"}),
 		noticeSizes: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: NoticeSizeName, Help: "Each notice sent to a workspace, by type: its size in UTF-8 bytes.", Buckets: noticeSizeBuckets,
 		}, []string{"notice"}),
@@ -305,6 +311,14 @@ func (s *Surface) ObserveQueueRedraw(repository string, took time.Duration, draw
 	s.merges.redraws.WithLabelValues(repository).Observe(took.Seconds())
 	s.merges.redrawRows.WithLabelValues(repository, redrawRowDrawn).Add(float64(drawn))
 	s.merges.redrawRows.WithLabelValues(repository, redrawRowSkipped).Add(float64(skipped))
+}
+
+// CountRebase implements merge.Meter. The off surface records nothing.
+func (s *Surface) CountRebase(repository, path, reason string) {
+	if s == nil {
+		return
+	}
+	s.merges.rebases.WithLabelValues(repository, path, reason).Inc()
 }
 
 // CountQueueChange implements merge.Meter. The off surface records nothing.

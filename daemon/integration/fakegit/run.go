@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -20,13 +21,19 @@ type Result struct {
 const fieldSep = "\x1f"
 
 // fakeGitVersion is what `git version` answers, in real git's exact shape.
-const fakeGitVersion = "git version 2.39.5"
+const fakeGitVersion = "git version 2.45.1"
 
 // Run applies one `git` argument vector against the world and answers what the
 // real binary would have printed. It is a pure function of the state plus the
 // filesystem effects a worktree command has, so it is unit-testable without a
 // process.
 func Run(s *State, cwd string, args []string) Result {
+	return RunGiven(s, cwd, args, Given{})
+}
+
+// RunGiven is Run for an invocation that was handed something beyond its
+// arguments.
+func RunGiven(s *State, cwd string, args []string, given Given) Result {
 	// THE ANSWER IS RECORDED, NOT ONLY THE QUESTION. A recorded conversation
 	// that says `rev-parse --show-toplevel` ran but not what it answered
 	// cannot tell a repository the fixture knows from one it does not -- and
@@ -36,7 +43,7 @@ func Run(s *State, cwd string, args []string) Result {
 	// records further calls of its own still leaves them in issue order.
 	at := len(s.Calls)
 	s.Calls = append(s.Calls, Call{Args: append([]string(nil), args...), Cwd: cwd, At: time.Now().UTC()})
-	res := answer(s, cwd, args)
+	res := answer(s, cwd, args, given)
 	s.Calls[at].Exit = res.Exit
 	s.Calls[at].Stdout = clipRecorded(res.Stdout)
 	s.Calls[at].Stderr = clipRecorded(res.Stderr)
@@ -59,7 +66,7 @@ func clipRecorded(out string) string {
 
 // answer is Run's body: the pure question-to-answer mapping, with the
 // recording left to Run.
-func answer(s *State, cwd string, args []string) Result {
+func answer(s *State, cwd string, args []string, given Given) Result {
 	dir, subject := splitGlobalOptions(cwd, args)
 	if len(subject) == 0 {
 		return Result{Stderr: "usage: git <command>\n", Exit: 129}
@@ -122,7 +129,18 @@ func answer(s *State, cwd string, args []string) Result {
 	case "log":
 		return gitLog(s, repo, wt, subject)
 	case "merge-tree":
+		if contains(subject, "--stdin") {
+			return mergeTrees(s, repo, wt, subject, given.Stdin)
+		}
 		return mergeTree(s, repo, wt, subject)
+	case "cat-file":
+		return catFile(s, repo, wt, subject, given.Stdin)
+	case "diff-tree":
+		return diffTree(s, subject, given.Stdin)
+	case "hash-object":
+		return hashObjects(s, subject, given.Stdin)
+	case "var":
+		return committerIdent(s, subject)
 	case "update-ref":
 		return updateRef(s, repo, subject)
 	case "read-tree", "add":
@@ -132,7 +150,10 @@ func answer(s *State, cwd string, args []string) Result {
 	case "commit-tree":
 		return commitTree(s, repo, wt, subject)
 	case "rebase":
-		return rebase(s, repo, wt, subject)
+		if contains(subject, "--onto") {
+			return moveOnto(s, repo, wt, subject, given.SequenceEditor)
+		}
+		return rebase(s, repo, wt, subject, given.SequenceEditor)
 	case "rerere":
 		return rerere(wt, subject)
 	case "fetch":
@@ -440,7 +461,33 @@ func gitDir(repo *Repo, wt *Worktree) string {
 	if isMainWorktree(repo, wt) {
 		return repo.CommonDir
 	}
-	return filepath.Join(repo.CommonDir, "worktrees", filepath.Base(Canon(wt.Dir)))
+	return filepath.Join(repo.CommonDir, "worktrees", adminName(wt))
+}
+
+// adminName is the name of WT's administrative directory.
+func adminName(wt *Worktree) string {
+	if wt.Admin != "" {
+		return wt.Admin
+	}
+	return filepath.Base(Canon(wt.Dir))
+}
+
+// freeAdminName is the name `worktree add` gives the administrative directory
+// of a tree at DIR: the directory's own, or, when another registered tree has
+// it, that name with the first number that makes it free.
+func freeAdminName(repo *Repo, dir string) string {
+	taken := map[string]bool{}
+	for _, other := range repo.Worktrees {
+		if !isMainWorktree(repo, other) && Canon(other.Dir) != Canon(dir) {
+			taken[adminName(other)] = true
+		}
+	}
+	base := filepath.Base(Canon(dir))
+	name := base
+	for n := 1; taken[name]; n++ {
+		name = base + strconv.Itoa(n)
+	}
+	return name
 }
 
 // GitDirOf answers the absolute git directory `rev-parse --absolute-git-dir`
@@ -493,7 +540,7 @@ func revParse(s *State, repo *Repo, wt *Worktree, dir string, subject []string) 
 				return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
 			}
 			root := gitDir(repo, wt)
-			if strings.HasPrefix(subject[i+1], "hooks/") {
+			if subject[i+1] == "hooks" || strings.HasPrefix(subject[i+1], "hooks/") {
 				root = repo.CommonDir
 			}
 			b.WriteString(filepath.Join(root, subject[i+1]) + "\n")
@@ -728,10 +775,16 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 		if _, err := os.Lstat(to); err == nil {
 			return Result{Stderr: fmt.Sprintf("fatal: '%s' already exists\n", to), Exit: 128}
 		}
+		// The administrative directory keeps its name, and is told where the
+		// tree went.
+		admin := adminName(target)
 		if err := os.Rename(from, to); err != nil {
 			return Result{Stderr: err.Error() + "\n", Exit: 128}
 		}
-		target.Dir = to
+		target.Dir, target.Admin = to, admin
+		if err := os.WriteFile(filepath.Join(gitDir(repo, target), "gitdir"), []byte(filepath.Join(to, ".git")+"\n"), 0o644); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
 		return Result{}
 
 	case len(subject) >= 2 && subject[1] == "list":
@@ -1733,14 +1786,15 @@ func rerere(wt *Worktree, subject []string) Result {
 	return Result{Stdout: out.String()}
 }
 
-// rebase implements the merge queue's rebase: `rebase -i --empty=drop <onto>`
+// rebase implements the merge queue's rebase in the worktree: `rebase -i --empty=drop <onto>`
 // replays the first commit of HEAD's range onto onto and stops at the break
 // after it; `rebase --continue` replays the next. A scripted rebase conflict
 // stops its commit's first replay with the paths conflicted, and the rebase
 // stays in progress until --continue finds them resolved. The rebase's state
 // directory is real, under the worktree's git dir, because the client reads
-// it off disk.
-func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
+// it off disk. A sequence EDITOR that does not name the commit the rebase starts
+// at refuses the start, as the client's does of a branch that moved.
+func rebase(s *State, repo *Repo, wt *Worktree, subject []string, editor string) Result {
 	if wt == nil {
 		return Result{Stderr: "fatal: not a working tree\n", Exit: 128}
 	}
@@ -1772,6 +1826,9 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 		if !ok {
 			return Result{Stderr: "fatal: invalid upstream\n", Exit: 128}
 		}
+		if editor != "" && !strings.Contains(editor, wt.Head) {
+			return Result{Stderr: "error: there was a problem with the editor '" + editor + "'\n", Exit: 1}
+		}
 		var todo []string
 		for _, c := range s.rangeCommits(repo, onto+".."+wt.Head) {
 			if len(c.Parents) <= 1 {
@@ -1788,10 +1845,7 @@ func rebase(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 	r := wt.Rebase
 	if r.Done < len(r.Todo) {
 		k := r.Done + 1
-		for _, c := range s.Conflicts {
-			if c.RebaseCommit != k || c.Met || c.Branch != wt.Branch || !sameRepoTree(repo, c.Dir, wt.Dir) {
-				continue
-			}
+		if c := s.rebaseConflict(repo, wt, k); c != nil {
 			c.Met = true
 			r.Stopped = true
 			wt.Conflicted = c.Paths
@@ -1942,7 +1996,9 @@ func tag(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 }
 
 // addWorktree makes WT's directory and its admin directory and records it:
-// THE one way every `worktree add` of the fake creates a linked worktree.
+// THE one way every `worktree add` of the fake creates a linked worktree. The
+// tree's `.git` names that admin directory, so the daemon reads the tree's own
+// state from the layout (internal/gitlayout), as it does a real one's.
 //
 // THE ADMIN FILES ARE WRITTEN BEFORE THE WORKTREE IS LISTED, as real git's
 // `worktree add` writes them (HEAD, commondir and gitdir, under a lock that
@@ -1956,9 +2012,6 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 	if err := os.MkdirAll(wt.Dir, 0o755); err != nil {
 		return fail(err)
 	}
-	if err := os.WriteFile(filepath.Join(wt.Dir, ".git"), []byte("gitdir: "+repo.CommonDir+"\n"), 0o644); err != nil {
-		return fail(err)
-	}
 	// A NEW CHECKOUT CARRIES THE REPOSITORY'S CHECKED-IN FILES, as a real
 	// checkout of the branch would.
 	for _, rel := range repo.CheckedIn {
@@ -1966,7 +2019,12 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 			return fail(err)
 		}
 	}
+	wt.Admin = freeAdminName(repo, wt.Dir)
 	admin := gitDir(repo, wt)
+	// What a tree of this name left behind when it went is not this one's.
+	if err := os.RemoveAll(admin); err != nil {
+		return fail(err)
+	}
 	if err := os.MkdirAll(admin, 0o755); err != nil {
 		return fail(err)
 	}
@@ -1982,6 +2040,9 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 		if err := os.WriteFile(filepath.Join(admin, name), []byte(body), 0o644); err != nil {
 			return fail(err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(wt.Dir, ".git"), []byte("gitdir: "+admin+"\n"), 0o644); err != nil {
+		return fail(err)
 	}
 	repo.Worktrees = append(repo.Worktrees, wt)
 	return Result{}, true

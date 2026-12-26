@@ -111,6 +111,32 @@ func (c *StderrCapture) Close() error {
 	return c.stderr.Close()
 }
 
+// InputFile answers an open file holding CONTENT, for a child's standard
+// input: the child reads it to its end with nothing of this process feeding
+// it, so a child that answers before it has read everything can never stop
+// both of them on a full pipe. The caller closes it once the child has ended.
+func InputFile(content string) (*os.File, error) {
+	f, err := unlinkedFile("stdin")
+	if err != nil {
+		return nil, err
+	}
+	if err := fillInput(f, content); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
+// fillInput writes CONTENT to F and leaves it to be read from its start.
+func fillInput(f *os.File, content string) error {
+	if _, err := f.WriteString(content); err != nil {
+		return fmt.Errorf("childproc: write the child's stdin file: %w", err)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("childproc: rewind the child's stdin file: %w", err)
+	}
+	return nil
+}
+
 // unlinkedFile makes a temporary file and removes its name at once, leaving
 // only the open descriptor.
 func unlinkedFile(stream string) (*os.File, error) {
