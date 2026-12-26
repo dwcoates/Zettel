@@ -112,7 +112,7 @@ Rules of the design:
 **Measured again on 2026-12-26, with the row types split out of `internal/wsm`.**
 Three packages now cost 70% of the unit-test CPU a commit reruns, because
 integration tests moved down into them. Of 390 commits, `internal/merge` (85
-CPU-seconds a run) reruns on 291, and 160 of those edit nothing in it: they edit
+CPU-seconds a run) reruns on 305, and 174 of those edit nothing in it: they edit
 the views and the prompt queue, which it links for plain values. So the order is
 now by CPU, not by who imports the store:
 
@@ -130,15 +130,16 @@ component when a component's own work is made, never at once. After a, what lead
 is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
 rerun for their own edits: those need each package split, which is step 4.
 
-**Step a is done (2026-12-26).** Replayed over the same 390 commits, before and
-after:
+**Step a is done (2026-12-26).** Both layouts replayed over the same 390 commits,
+one after the other, so on the same measured costs:
 
 | | Before | After |
 | --- | --- | --- |
-| Mean unit CPU-seconds a commit | 181.3 | 159.5 |
-| Median unit CPU-seconds a commit | 172 | 132 |
+| Mean unit CPU-seconds a commit | 184.1 | 163.2 |
+| Median unit CPU-seconds a commit | 172 | 133 |
 | Median test packages a commit | 39 | 34 |
 | Commits that rerun `internal/merge` | 78% | 58% |
+| Of them, those that edit nothing in it | 174 of 305 | 97 of 228 |
 | Commits that rerun `internal/deploy` | 66% | 51% |
 | Commits that rerun `internal/rollout` | 61% | 44% |
 
@@ -149,8 +150,8 @@ reruns `internal/merge`, which is steps b and c. Two ties were left, because
 cutting them saves almost nothing:
 
 - `internal/rollout` and `internal/rostermirror` import `internal/resolve/ladder`:
-  0.3 CPU-seconds a commit. It imports the state rows and the protos alone, so no
-  other view comes in through it.
+  0.3 CPU-seconds a commit. It imports `internal/wsm`, for a row type, and the
+  protos alone, so no other view comes in through it.
 - `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
   folds the tab bar: 0.4 CPU-seconds a commit.
 
