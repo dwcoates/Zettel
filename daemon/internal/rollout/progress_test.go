@@ -588,3 +588,81 @@ func TestAHandoverWritesItsLandingsWaitIntoItsManifest(t *testing.T) {
 		t.Fatalf("manifest DeployQueued = %v, want the ask's 12s", m.DeployQueued)
 	}
 }
+
+// ---- the merge queue's word of the deploy ----
+
+func TestADeploysHandoverIsToldToTheMergeQueueOncePerStory(t *testing.T) {
+	later := deployManifest
+	later.WrittenAt = deployManifest.WrittenAt.Add(time.Minute)
+	tests := []struct {
+		name string
+		act  func(h *harness)
+		want int
+	}{
+		{name: "a deploy's manifest read twice before the takeover", want: 1, act: func(h *harness) {
+			h.c.recordDeployTakeover(deployManifest)
+			h.c.recordDeployTakeover(deployManifest)
+		}},
+		{name: "a manifest no deploy wrote", act: func(h *harness) { h.c.recordDeployTakeover(Manifest{WrittenAt: instant}) }},
+		{name: "a manifest its watcher reads after the story finished", want: 1, act: func(h *harness) {
+			h.c.recordDeployTakeover(deployManifest)
+			h.c.finishDeployStory(nil, nil)
+			h.c.recordDeployTakeover(deployManifest)
+		}},
+		{name: "another handover's manifest after the story finished", want: 2, act: func(h *harness) {
+			h.c.recordDeployTakeover(deployManifest)
+			h.c.finishDeployStory(nil, nil)
+			h.c.recordDeployTakeover(later)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			tt.act(h)
+
+			// Assert
+			h.merges.mu.Lock()
+			defer h.merges.mu.Unlock()
+			told := 0
+			for _, call := range h.merges.calls {
+				if call == "deploy_taken_over" {
+					told++
+				}
+			}
+			if told != tt.want {
+				t.Fatalf("calls = %v, want the deploy told %d times", h.merges.calls, tt.want)
+			}
+		})
+	}
+}
+
+func TestADeploysStoryIsFinishedWhateverItsShimsJudgmentFound(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(h *harness)
+		want int
+	}{
+		{name: "the workspaces cannot be listed", fail: func(h *harness) { h.db.Close() }, want: 1},
+		{name: "the daemon stands down first", fail: func(h *harness) { h.endLifetime() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.workspace(t)
+			h.c.recordDeployTakeover(deployManifest)
+			tt.fail(h)
+
+			// Act
+			h.c.bounceStaleAdopted(nil)
+
+			// Assert
+			if stated := h.progress.statements(); len(stated) != tt.want {
+				t.Fatalf("statements = %+v, want %d updated", stated, tt.want)
+			}
+		})
+	}
+}

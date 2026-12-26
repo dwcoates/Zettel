@@ -2326,8 +2326,11 @@ func (c *controller) watchMidAdoption(lifetime context.Context, ws ids.Workspace
 // re-judges them all. Each stale one goes to the bounce registry, which bounces
 // it now or when its work ends; nothing here waits on a workspace.
 func (c *controller) bounceStaleAdopted(fields dlog.Context) {
+	// A JUDGMENT THAT FAILED STILL FINISHES THE STORY, with no shim noted: this
+	// daemon took over, and the deploy's check waits for that to be said. Only
+	// a daemon standing down says nothing, its successor's to say.
 	deferred, judged := c.judgeLiveShims(fields)
-	if !judged {
+	if !judged && c.lifetime(context.Background()).Err() != nil {
 		return
 	}
 	c.finishDeployStory(deferred, fields)

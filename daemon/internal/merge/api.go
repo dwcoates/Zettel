@@ -415,6 +415,10 @@ type Orchestrator interface {
 	// began AT owes in every repository that checks its deploys, when that
 	// deploy changed nothing and the check began its own chain.
 	ReleaseUnchangedDeploy(ctx context.Context, at time.Time) error
+	// DeployTakenOver marks a deploy this daemon takes over from its
+	// predecessor under way, before it adopts anything: its check's round
+	// waits for NoteTakenOverDeployEnding (deployunderway.go).
+	DeployTakenOver()
 	// NoteDeployEnding records how the deploy that began at AT ended on
 	// every check it owes, for the intake's brief (deploycheck.go).
 	NoteDeployEnding(ctx context.Context, at time.Time, ending wsm.DeployEnding) error

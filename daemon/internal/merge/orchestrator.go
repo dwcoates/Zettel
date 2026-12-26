@@ -103,6 +103,9 @@ type orchestrator struct {
 	// with handing it to them (surface), so an older composition never lands
 	// after a newer one.
 	surfacing keyedmutex.Set[ids.WorkspaceID]
+	// underWay is the deploy that has not ended, whose check no round takes
+	// yet (deployunderway.go).
+	underWay deployUnderWay
 	// checking marks the checks whose intake round runs now (Check): one
 	// round per check at a time. Guarded by mu.
 	checking map[checkClaim]bool

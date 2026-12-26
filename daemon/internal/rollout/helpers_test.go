@@ -2127,6 +2127,13 @@ func (f *fakeMerges) ServingWidened(context.Context) {
 	f.calls = append(f.calls, "serving_widened")
 }
 
+func (f *fakeMerges) DeployTakenOver() {
+	f.order.record("deploy_taken_over")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "deploy_taken_over")
+}
+
 func (f *fakeMerges) RecoverDisplaced(_ context.Context, last lastdaemon.Last) {
 	f.order.record("recover_displaced")
 	f.mu.Lock()

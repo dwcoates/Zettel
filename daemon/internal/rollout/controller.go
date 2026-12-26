@@ -178,6 +178,11 @@ type controller struct {
 	// deployTakeover is the handover the successor joined was a DEPLOY's, so
 	// this daemon says `updated` on the footer once it has taken over.
 	deployTakeover bool
+	// deployStory names the manifest deployTakeover was latched from, and
+	// deployStoryFinished the one whose story finishDeployStory finished: its
+	// watcher may read that manifest again after the takeover, and it then
+	// latches nothing.
+	deployStory, deployStoryFinished handoverKey
 	// deployStartedAt and handoverStartedAt are when the deploy the
 	// successor joined began and when its handover wrote the manifest, from
 	// that manifest; the successor times both once it has taken over. Zero
