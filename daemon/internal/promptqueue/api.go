@@ -30,7 +30,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
-	"zettel/daemon/internal/wsm"
 )
 
 // The typed refusals this package answers with. Each is a fact about the
@@ -527,7 +526,7 @@ type Network interface {
 
 type Deps struct {
 	// DB is the durable hold store and the lease's policy metadata.
-	DB wsm.DB
+	DB State
 	// Leases is told each lease change of a workspace, once the queue has
 	// re-judged its holds (OnLeaseChanged, the one sink every lease change
 	// reaches): a merge waiting for a workspace another holder held takes it

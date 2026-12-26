@@ -34,7 +34,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file holds the prompt queue's fakes. No test spawns a process, calls
@@ -55,7 +54,7 @@ type fakeDB struct {
 	// unaccepted are the turns whose submission the store holds an unaccepted
 	// claim for: CloseOrphans leaves them orphaned and owes them nothing.
 	unaccepted map[ids.TurnID]bool
-	wsm.DB
+	State
 
 	mu sync.Mutex
 
