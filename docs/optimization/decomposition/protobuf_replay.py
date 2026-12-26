@@ -5,8 +5,8 @@ on the bytes of generated code (testrun/internal/reuse/bindings.go). This reads
 both sides of that rule from the sources:
 
 - `changed_symbols` compares each landing's .proto files by top-level message, enum
-  and service, comments left out. A file's syntax and options count for all it
-  declares, since they decide how a field is read.
+  and service, comments left out. A file's path, syntax, options and public imports
+  count for all it declares, as they do in the runner's fingerprint of a symbol.
 - `Schema` holds today's symbols, what each holds, and which of them a source file
   names. In Go a comment names nothing, and a service's bare name only where it is
   written as the service's, since the main service is called what the product is.
@@ -27,6 +27,10 @@ from pathlib import Path
 FORMER_NAMES = (("agentrepl", "zettel"), ("agent_repl", "zettel"), ("AgentRepl", "Zettel"))
 
 SOURCES = "proto/src/"
+
+# How git names a commit to both halves of the replay, which join a landing's Go to
+# its messages by it.
+COMMIT = "%H"
 
 LEXEME = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|//[^\n]*|/\*.*?\*/|[A-Za-z0-9_.]+|\S', re.DOTALL)
 IDENTIFIER = re.compile(rb"[A-Za-z_][A-Za-z0-9_]*")
@@ -54,14 +58,13 @@ class Declaration:
 @dataclass
 class ProtoFile:
     package: str
-    # The syntax, edition and options, which are part of what each symbol says.
+    # The syntax, edition, options and public imports, which are part of what each symbol says.
     facts: tuple[tuple[str, ...], ...]
     declares: dict[str, Declaration]
 
 
 def parse(source: str) -> ProtoFile:
-    for old, new in FORMER_NAMES:
-        source = source.replace(old, new)
+    source = present_name(source)
     parsed, facts = ProtoFile("", (), {}), []
     statement: list[str] = []
     depth = 0
@@ -75,7 +78,7 @@ def parse(source: str) -> ProtoFile:
         kind = statement[0]
         if kind == "package":
             parsed.package = statement[1]
-        elif kind in ("syntax", "edition", "option"):
+        elif kind in ("syntax", "edition", "option") or statement[:2] == ["import", "public"]:
             facts.append(tuple(statement))
         elif kind in ("message", "enum", "service"):
             parsed.declares[statement[1]] = Declaration(kind, tuple(statement))
@@ -94,20 +97,27 @@ def parse(source: str) -> ProtoFile:
 
 
 def changed_symbols(root: Path, since: str, until: str) -> dict[str, set[Symbol]]:
-    """What each first-parent commit changed of the contract, by the commit's short name."""
+    """What each first-parent commit changed of the contract, by the commit's full hash."""
     log = subprocess.run(
         ["git", "log", "--first-parent", "-m", "--raw", "--no-abbrev", "--no-renames", f"--since={since}",
-         "--format=%x00%h", until, "--", f"{SOURCES}*.proto"],
+         f"--format=%x00{COMMIT}", until, "--", f"{SOURCES}*.proto"],
         cwd=root, check=True, capture_output=True, text=True,
     ).stdout
-    edits: dict[str, list[tuple[str, str]]] = {}
+    edits: dict[str, list[tuple[str, str, str]]] = {}
     for entry in log.split("\0"):
         if entry.strip():
             name, *lines = entry.split("\n")
-            edits[name] = [tuple(line.split()[2:4]) for line in lines if line.startswith(":")]
-    parsed = read_blobs(root, {blob for pairs in edits.values() for pair in pairs for blob in pair})
-    return {name: changed_between([parsed[old] for old, _ in pairs if old in parsed], [parsed[new] for _, new in pairs if new in parsed])
-            for name, pairs in edits.items()}
+            edits[name] = [(present_name(path), *said.split()[2:4]) for said, _, path in (line.partition("\t") for line in lines) if said.startswith(":")]
+    parsed = read_blobs(root, {blob for files in edits.values() for _, *blobs in files for blob in blobs})
+    return {name: changed_between([(path, parsed[old]) for path, old, _ in files if old in parsed],
+                                  [(path, parsed[new]) for path, _, new in files if new in parsed])
+            for name, files in edits.items()}
+
+
+def present_name(text: str) -> str:
+    for old, new in FORMER_NAMES:
+        text = text.replace(old, new)
+    return text
 
 
 def read_blobs(root: Path, blobs: set[str]) -> dict[str, ProtoFile]:
@@ -123,10 +133,10 @@ def read_blobs(root: Path, blobs: set[str]) -> dict[str, ProtoFile]:
     return parsed
 
 
-def changed_between(before: Iterable[ProtoFile], after: Iterable[ProtoFile]) -> set[Symbol]:
-    """The symbols one side lacks, or says otherwise. One that only moved between files is unchanged."""
-    def said(files: Iterable[ProtoFile]) -> dict[Symbol, object]:
-        return {(file.package, name): (file.facts, declared.body) for file in files for name, declared in file.declares.items()}
+def changed_between(before: Iterable[tuple[str, ProtoFile]], after: Iterable[tuple[str, ProtoFile]]) -> set[Symbol]:
+    """The symbols one side lacks, or says otherwise. One that moved to another file is changed."""
+    def said(files: Iterable[tuple[str, ProtoFile]]) -> dict[Symbol, object]:
+        return {(file.package, name): (path, file.facts, declared.body) for path, file in files for name, declared in file.declares.items()}
 
     old, new = said(before), said(after)
     return {symbol for symbol in old.keys() | new.keys() if old.get(symbol) != new.get(symbol)}

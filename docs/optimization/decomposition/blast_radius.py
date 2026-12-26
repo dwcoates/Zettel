@@ -119,7 +119,7 @@ def read_commits(since: str, until: str) -> list[Commit]:
     """Every first-parent commit touching the daemon's Go, by declaration."""
     log = subprocess.run(
         ["git", "log", "--first-parent", "-m", "-p", "-U0", "--no-color", "--no-ext-diff", f"--since={since}",
-         "--format=%x00%H %h %s", until, "--", "daemon/*.go"],
+         f"--format=%x00{protobuf_replay.COMMIT} %h %s", until, "--", "daemon/*.go"],
         cwd=ROOT, check=True, capture_output=True, text=True, errors="replace",
     ).stdout
     return [parse_commit(entry) for entry in log.split("\0") if entry.strip()]
@@ -253,9 +253,10 @@ def note_names(packages: dict[str, Package], schema: protobuf_replay.Schema) -> 
             package.names, package.walks = schema.named(package_text(package.directory))
 
 
-def package_text(directory: Path) -> bytes:
+def package_text(directory: Path, tests_alone: bool = False) -> bytes:
     """What the runner reads of a package for a test that links it: its directory, tests included, and its testdata."""
-    held = [*directory.iterdir(), *(directory / "testdata").rglob("*")]
+    held = [*(path for path in directory.iterdir() if path.name.endswith("_test.go") or not tests_alone),
+            *(directory / "testdata").rglob("*")]
     texts = ((path, path.read_bytes()) for path in sorted(held) if path.is_file() and path.suffix != ".md")
     return b"\n".join(protobuf_replay.go_code(text) if path.suffix == ".go" else text for path, text in texts)
 
@@ -318,7 +319,7 @@ def print_widest(count: int, landings: list[Landing], by_go: list[set[str]], rea
     alone, through = defaultdict(int), defaultdict(lambda: defaultdict(int))
     for landing, rerun in zip(landings, by_go):
         changed = schema.reach(landing.symbols)
-        naming = {name: hit for name, package in packages.items() if (hit := package.names & changed)}
+        naming = {name: hit for name, package in packages.items() if (hit := changed if package.walks else package.names & changed)}
         for test, linked in reads.items() if naming else ():
             if test in rerun:
                 continue
@@ -345,7 +346,9 @@ def simulate_split(packages: dict[str, Package], homes: dict[str, dict[str, str]
                 imports.difference_update(homes)
                 imports.update(split_replay.used_homes(package.directory, tests, homes, short) - {name})
     for old, parts in made.items():
-        packages[old].imports, packages[old].names, packages[old].walks = set(), set(), False
+        packages[old].imports = set()
+        # Its tests and their data are taken to stay.
+        packages[old].names, packages[old].walks = schema.named(package_text(packages[old].directory, tests_alone=True))
         packages[old].test_imports |= parts.keys() - {old}
     for old, parts in made.items():
         for name, moved in parts.items():
