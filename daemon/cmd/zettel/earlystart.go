@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/userenv"
+	"zettel/logging"
 )
 
 // startAsRecorded becomes the daemon Emacs last recorded for this state root,
@@ -32,7 +33,7 @@ func startAsRecorded(ctx context.Context, opts options) error {
 	if err != nil {
 		return fmt.Errorf("zettel: open the run log: %w", err)
 	}
-	defer surfaces.Close()
+	defer logging.CloseReporting(os.Stderr, "zettel", surfaces.Close)
 	log := surfaces.Global()
 	if readErr != nil {
 		log.Error("daemon.cmd.early_start", "the launch record could not be read; Emacs starts the daemon instead", dlog.Context{
