@@ -574,6 +574,14 @@ type TurnEdges interface {
 	TurnEndedUnobserved(ws ids.WorkspaceID)
 }
 
+// Retirements is told that a prompt held for WS left the queue without going to
+// the session (dropped, withdrawn, superseded, rolled back or cleared): whoever
+// waits on its turn waits on one that never runs. One folded into another prompt
+// is not told, since that prompt's turn carries it. It returns at once.
+type Retirements interface {
+	HeldPromptRetired(ws ids.WorkspaceID)
+}
+
 // SubmissionTelemetry counts every submission the queue took, by its origin
 // (Deps.Submissions; runtimemetrics.Surface, zettel_prompts_submitted_total).
 type SubmissionTelemetry interface {
@@ -654,6 +662,8 @@ type Deps struct {
 	// where the queue closes it (wsedges.Hub): the one origin of the turn
 	// edges agents are told of.
 	Edges TurnEdges
+	// Retirements is told each held prompt that leaves the queue unsent.
+	Retirements Retirements
 	// Holds is the feed's held section, which the queue states its standing
 	// holds and edit claim to.
 	Holds holds.Sink

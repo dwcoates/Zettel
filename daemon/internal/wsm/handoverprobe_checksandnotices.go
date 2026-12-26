@@ -245,10 +245,6 @@ var corpusChecksAndNotices = []corpusStep{
 			FixerTurn{ID: TurnID(c.key + "-fixer"), Brief: "fix the probe", Origin: 1})); err != nil {
 			return err
 		}
-		if err := checksDeployCheckWrite(db.RecordFixerTurn(ctx, repo.key, owed,
-			FixerTurn{ID: TurnID(c.key + "-fixer-gate"), Brief: "the probe's gate failed", Origin: 2})); err != nil {
-			return err
-		}
 		if _, err := db.OweDeployCheck(ctx, repo.key, owed.Add(time.Minute), "probe-2"); err != nil {
 			return err
 		}
@@ -480,7 +476,9 @@ func checksRemediationFinishes(ctx context.Context, db DB, c *corpus, repo check
 		switch step {
 		case RemediationFixing:
 			moves = append(moves, func() (bool, error) {
-				return db.AdvanceRemediationFinish(ctx, ws.ID, RemediationGating, RemediationFixing, f.StartedAt.Add(time.Second))
+				moved, _, err := db.SendRemediationBack(ctx, ws.ID, RemediationGating,
+					FixerTurn{ID: TurnID(c.key + "-sent-back"), Brief: "the probe's gate failed", Origin: 2}, f.StartedAt.Add(time.Second))
+				return moved, err
 			})
 		case RemediationLanding, RemediationDeploying, RemediationDeployed:
 			moves = append(moves, func() (bool, error) {

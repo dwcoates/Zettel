@@ -1388,6 +1388,49 @@ func TestAReattachedTurnWhoseDeliveryCannotBeAskedFailsWithTheCause(t *testing.T
 	}
 }
 
+// retireHeld records TURN's prompt as having left the queue as KIND says, and
+// so never delivered.
+func retireHeld(h *harness, turn ids.TurnID, kind string) {
+	h.db.mu.Lock()
+	defer h.db.mu.Unlock()
+	h.db.held[turn] = wsm.HeldPrompt{Turn: turn, Tombstone: &wsm.Tombstone{Kind: kind}}
+	delete(h.db.delivered, turn)
+}
+
+func TestAReattachedTurnWhosePromptWasDropped(t *testing.T) {
+	tests := []struct {
+		name      string
+		submitErr error
+		text      string
+		wantAwait []ids.TurnID
+	}{
+		{name: "is submitted again and awaited, since the merge needs it", text: "fix it", wantAwait: []ids.TurnID{"turn-1"}},
+		{name: "fails with the submission's error", text: "fix it", submitErr: errors.New("queue closed")},
+		{name: "fails with no text on record"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			retireHeld(h, "turn-1", "dropped")
+			setQueueErr(h, tt.submitErr)()
+
+			// Act
+			_, err := h.o.reattachTurn(context.Background(), theWorkspace, dlog.Context{}, "turn-1", tt.text, fixOrigin)
+
+			// Assert
+			if (err == nil) != (tt.wantAwait != nil) || (tt.submitErr != nil && !errors.Is(err, tt.submitErr)) {
+				t.Fatalf("reattachTurn = %v, want its turn awaited %v", err, tt.wantAwait)
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if !slices.Equal(h.awaitedTurns, tt.wantAwait) {
+				t.Fatalf("awaited %v, want %v", h.awaitedTurns, tt.wantAwait)
+			}
+		})
+	}
+}
+
 func TestBringTurnOnNeverWaitsForTheTurn(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1401,6 +1444,12 @@ func TestBringTurnOnNeverWaitsForTheTurn(t *testing.T) {
 			h.db.mu.Unlock()
 		}},
 		{name: "a turn no store knows is submitted and under way", wantPlace: turnUnderWay, wantSubs: 1, arrange: func(*harness) {}},
+		{name: "a turn whose prompt was dropped is retired and submitted again by nobody", wantPlace: turnRetired, arrange: func(h *harness) {
+			retireHeld(h, "turn-1", "dropped")
+		}},
+		{name: "a turn handed to the session that no store knows is submitted", wantPlace: turnUnderWay, wantSubs: 1, arrange: func(h *harness) {
+			retireHeld(h, "turn-1", "delivered")
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1514,4 +1563,33 @@ func TestAReattachedTurnStillHeldIsDeliveredPastAStandingColdGate(t *testing.T) 
 	if !slices.Equal(asked, []ids.WorkspaceID{theWorkspace}) {
 		t.Fatalf("delivery asked for %v, want the merge's workspace once", asked)
 	}
+}
+
+func TestHoldBriefs(t *testing.T) {
+	// Arrange: one hold stands.
+	h := newHarness(t)
+	letGo, err := h.o.holdBriefs(context.Background(), theWorkspace)
+	if err != nil {
+		t.Fatalf("holdBriefs: %v", err)
+	}
+	cut := errors.New("the work ended")
+	ended, end := context.WithCancelCause(context.Background())
+	end(cut)
+
+	// Act
+	_, cutErr := h.o.holdBriefs(ended, theWorkspace)
+	other, otherErr := h.o.holdBriefs(context.Background(), "ws-other")
+	letGo()
+	letGo()
+	next, nextErr := h.o.holdBriefs(context.Background(), theWorkspace)
+
+	// Assert
+	if !errors.Is(cutErr, cut) {
+		t.Fatalf("a hold waited for by work that ended = %v, want its cause", cutErr)
+	}
+	if otherErr != nil || nextErr != nil {
+		t.Fatalf("another workspace's hold %v, the next after the release %v; want both held", otherErr, nextErr)
+	}
+	other()
+	next()
 }

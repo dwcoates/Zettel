@@ -591,6 +591,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: a nullable column the previous build never names
 	// (mergeresolvedrebase.go).
 	{To: 272, Name: "merge_queue_dropped_commits", Kind: MigrationAdditive, DDL: mergeQueueDroppedCommitsDDL},
+	// IT IS ADDITIVE: three nullable columns the previous build never names
+	// (remediationfinish.go).
+	{To: 273, Name: "remediation_sent_back", Kind: MigrationAdditive, DDL: remediationSentBackDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

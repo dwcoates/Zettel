@@ -2103,6 +2103,7 @@ func newHarness(t *testing.T) *harness {
 		Sidebar:     h.sidebar,
 		Finishes:    h.finishes,
 		Edges:       h.edges,
+		Retirements: h.edges,
 		Leases:      h.leases,
 		Merges:      h.leases,
 		Submissions: h.submissions,
@@ -2270,13 +2271,15 @@ func (e *fakeEdges) TurnEndedUnobserved(ws ids.WorkspaceID) {
 	e.record("ended_unobserved:" + string(ws))
 }
 
+func (e *fakeEdges) HeldPromptRetired(ws ids.WorkspaceID) { e.record("retired:" + string(ws)) }
+
 func (e *fakeEdges) record(edge string) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.got = append(e.got, edge)
 }
 
-// edgesTold answers every turn edge told so far.
+// edgesTold answers every turn edge and retirement told so far.
 func (e *fakeEdges) edgesTold() []string {
 	e.mu.Lock()
 	defer e.mu.Unlock()

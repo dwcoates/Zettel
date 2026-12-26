@@ -722,9 +722,11 @@ func TestEveryLookupOfWhereATurnStandsGoesThroughBringTurnOn(t *testing.T) {
 	delivered := sourcescan.Sites(t, internalMergeDir, "Queue.DeliverHeld(")
 	submitted := sourcescan.Sites(t, internalMergeDir, "Queue.Submit(context.WithoutCancel(")
 
-	// Assert: one lookup, in resume.go, and one hand-off, in run.go.
-	if !slices.Equal(held, []string{"resume.go"}) || !slices.Equal(delivered, []string{"resume.go"}) || !slices.Equal(submitted, []string{"run.go"}) {
-		t.Fatalf("held read at %v, delivered at %v, handed off at %v; want bringTurnOn and handOff alone", held, delivered, submitted)
+	// Assert: one lookup, in resume.go, and one hand-off, in run.go. The other
+	// read brings nothing on: briefStands asks whether a brief that could not be
+	// brought on is on its way all the same, before its finish is given up.
+	if !slices.Equal(held, []string{"remediationfinish.go", "resume.go"}) || !slices.Equal(delivered, []string{"resume.go"}) || !slices.Equal(submitted, []string{"run.go"}) {
+		t.Fatalf("held read at %v, delivered at %v, handed off at %v; want bringTurnOn, briefStands and handOff alone", held, delivered, submitted)
 	}
 }
 
@@ -952,12 +954,12 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 		t.Fatalf("drainStep is called at %v, want the off-queue judgement, the deploy check, the admissions, the suspended runs and the queue redraws", steps)
 	}
 	waits := []string{
+		// No drain: a merge queue lead's landing waits for its script, which it
+		// leaves running at the bound; the exit waits for that act by stopWait.
+		"landingscript.go:runLanding",
 		// The drain's terminal waits: a bound that runs out records every
 		// merge left undrained, not the one step.
 		"terminal.go:drainRuns",
-		// The git stop, of a drain and of a suspension alike: it has a bound
-		// of its own, and measures the git command it waits for.
-		"terminal.go:awaitStoppingPoints",
 		// No drain: a restart of the test service waits for every gate to let
 		// go of its run, and is refused when one does not.
 		"testservicehold.go:TakeTestRunsOff",
@@ -969,14 +971,20 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 		"transfer.go:awaitEnd",
 	}
 	if !slices.Equal(byHand, waits) {
-		t.Fatalf("a bound is waited out by hand at %v, want %v (the drain's terminal waits, the git stop, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
+		t.Fatalf("a bound is waited out by hand at %v, want %v (a lead's landing script, the drain's terminal waits, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
 	}
-	// The four more hold up no drain: the merge queue lead's time to choose a
+	// Four more hold up no drain: the merge queue lead's time to choose a
 	// batch, armed again once the lead is asked, a queue's drain asked again
-	// after a delay, and the seam that delay is armed through.
-	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "orchestrator.go:newOrchestrator"}
-	if want := append(others, waits...); !slices.Equal(armed, want) {
-		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
+	// after a delay, and the seam that delay is armed through. A landing's wait
+	// for the main checkout's lock ends with its run's context, which a drain
+	// cuts. The last is the stop wait, whose one bound the git stop and the act a
+	// lead's finish carries share at the exit; each records what outlived it.
+	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "checkoutlock.go:holdMainCheckout", "orchestrator.go:newOrchestrator", "terminal.go:newStopWait"}
+	want := append(others, waits...)
+	slices.Sort(want)
+	slices.Sort(armed)
+	if !slices.Equal(armed, want) {
+		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, the main checkout's lock, the stop wait, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
 	}
 }
 
@@ -1149,7 +1157,7 @@ func TestEveryLogIsCreatedThroughCreateLog(t *testing.T) {
 		want   int
 		sites  string
 	}{
-		{needle: "createLog(", want: 3, sites: "the script hook, the handover check's log and the helper's own definition"},
+		{needle: "createLog(", want: 4, sites: "the script hook, the handover check's log, a lead's landing's log and the helper's own definition"},
 		{needle: "openLogAt(", want: 3, sites: "the gate run, writeLogAt and the helper's own definition"},
 		{needle: "logging.CreateLocked(", want: 1, sites: "createLog"},
 		{needle: "logging.AppendLocked(", want: 1, sites: "openLogAt"},

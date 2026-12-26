@@ -82,9 +82,7 @@ func TestAFinishAfterAFailedGateGatesAgainKeepingItsRounds(t *testing.T) {
 	ctx := context.Background()
 	repo := RepoKey(t.TempDir())
 	beginFinish(t, s, repo, instant, nil)
-	if ok, err := s.AdvanceRemediationFinish(ctx, "remedy", RemediationGating, RemediationFixing, instant.Add(time.Minute)); err != nil || !ok {
-		t.Fatalf("AdvanceRemediationFinish = (%v, %v)", ok, err)
-	}
+	sendBack(t, s, "remedy", instant.Add(time.Minute))
 	again := instant.Add(time.Hour)
 	v := &VersionIncrement{Part: semver.Minor, ChangelogLine: "again"}
 
@@ -92,25 +90,23 @@ func TestAFinishAfterAFailedGateGatesAgainKeepingItsRounds(t *testing.T) {
 	got, err := s.BeginRemediationFinish(ctx, RemediationFinish{Workspace: "remedy", Repo: repo, StartedAt: again, Version: v})
 
 	// Assert
-	if err != nil || got.Step != RemediationGating || got.GateRounds != 1 || !got.StepAt.Equal(again) || !got.StartedAt.Equal(instant) || *got.Version != *v {
-		t.Fatalf("BeginRemediationFinish = (%+v, %v), want gating again with one round", got, err)
+	if err != nil || got.Step != RemediationGating || got.GateRounds != 1 || !got.StepAt.Equal(again) || !got.StartedAt.Equal(instant) || *got.Version != *v || got.SentBack != nil {
+		t.Fatalf("BeginRemediationFinish = (%+v, %v), want gating again with one round and no brief", got, err)
 	}
 	stored, err := s.RemediationFinishOf(ctx, "remedy")
-	if err != nil || stored == nil || stored.GateRounds != 1 || stored.Step != RemediationGating || *stored.Version != *v {
+	if err != nil || stored == nil || stored.GateRounds != 1 || stored.Step != RemediationGating || *stored.Version != *v || stored.SentBack != nil {
 		t.Fatalf("RemediationFinishOf = (%+v, %v), want what the finish answered", stored, err)
 	}
 }
 
 func TestARemediationFinishAdvancesOnlyFromWhereItStands(t *testing.T) {
 	tests := []struct {
-		name       string
-		from, to   RemediationStep
-		want       bool
-		wantStep   RemediationStep
-		wantRounds int
+		name     string
+		from, to RemediationStep
+		want     bool
+		wantStep RemediationStep
 	}{
 		{name: "the gate passes into the landing", from: RemediationGating, to: RemediationLanding, want: true, wantStep: RemediationLanding},
-		{name: "a failed gate counts a round", from: RemediationGating, to: RemediationFixing, want: true, wantStep: RemediationFixing, wantRounds: 1},
 		{name: "a move from a step it is not at changes nothing", from: RemediationLanding, to: RemediationDeploying, wantStep: RemediationGating},
 	}
 	for _, tt := range tests {
@@ -128,27 +124,219 @@ func TestARemediationFinishAdvancesOnlyFromWhereItStands(t *testing.T) {
 				t.Fatalf("AdvanceRemediationFinish = (%v, %v), want %v", moved, err, tt.want)
 			}
 			got, _ := s.RemediationFinishOf(ctx, "remedy")
-			if got.Step != tt.wantStep || got.GateRounds != tt.wantRounds {
-				t.Fatalf("finish = %+v, want step %s with %d rounds", got, tt.wantStep, tt.wantRounds)
+			if got.Step != tt.wantStep || got.GateRounds != 0 {
+				t.Fatalf("finish = %+v, want step %s with no round counted", got, tt.wantStep)
 			}
 		})
 	}
 }
 
-func TestARemediationFinishRefusesAStepThatIsNoStep(t *testing.T) {
+func TestARemediationFinishRefusesAMoveItCannotMake(t *testing.T) {
+	tests := []struct {
+		name string
+		to   RemediationStep
+	}{
+		{name: "to a step that is no step", to: "merged"},
+		{name: "back to fixing with no brief", to: RemediationFixing},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			beginFinish(t, s, RepoKey(t.TempDir()), instant, nil)
+
+			// Act
+			moved, err := s.AdvanceRemediationFinish(context.Background(), "remedy", RemediationGating, tt.to, instant)
+
+			// Assert
+			if err == nil || moved {
+				t.Fatalf("AdvanceRemediationFinish = (%v, %v), want it refused", moved, err)
+			}
+			if !loggedOperation(log, "daemon.wsm.advance_remediation_finish", "error") {
+				t.Fatalf("the refusal was not recorded at ERROR: %v", log.Records())
+			}
+			if f, err := s.RemediationFinishOf(context.Background(), "remedy"); err != nil || f.Step != RemediationGating {
+				t.Fatalf("finish = (%+v, %v), want it left at its gate", f, err)
+			}
+		})
+	}
+}
+
+// aSentBack is the brief a test sends a finish back with.
+var aSentBack = FixerTurn{ID: "turn-sent-back", Brief: "the gate failed; fix it", Origin: 2}
+
+// sendBack sends WS's finish back from its gate at AT with aSentBack.
+func sendBack(t *testing.T, s *store, ws WorkspaceID, at time.Time) {
+	t.Helper()
+	if moved, _, err := s.SendRemediationBack(context.Background(), ws, RemediationGating, aSentBack, at); err != nil || !moved {
+		t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
+	}
+}
+
+func TestSendRemediationBackRecordsItsBriefInTheOneWrite(t *testing.T) {
+	tests := []struct {
+		name string
+		// check arranges the check the finish's queue owes, if any.
+		check       func(t *testing.T, s *store, repo RepoKey)
+		from        RemediationStep
+		wantMoved   bool
+		wantWatched bool
+		// wantTurn is the brief the check records after.
+		wantTurn FixerTurn
+	}{
+		{name: "a check whose fix is dispatched waits on the brief", from: RemediationGating, wantMoved: true, wantWatched: true, wantTurn: aSentBack,
+			check: func(t *testing.T, s *store, repo RepoKey) {
+				oweAt(t, s, repo, instant)
+				dispatchAt(t, s, repo, instant)
+			}},
+		{name: "a check with no fix dispatched does not", from: RemediationGating, wantMoved: true,
+			check: func(t *testing.T, s *store, repo RepoKey) { oweAt(t, s, repo, instant) }},
+		{name: "another queue's dispatched check does not", from: RemediationGating, wantMoved: true,
+			check: func(t *testing.T, s *store, _ RepoKey) {
+				other := RepoKey(t.TempDir())
+				oweAt(t, s, other, instant)
+				dispatchAt(t, s, other, instant)
+			}},
+		{name: "a finish that is not where it was read is left, and so is its check", from: RemediationLanding, wantTurn: aFixerTurn,
+			check: func(t *testing.T, s *store, repo RepoKey) {
+				oweAt(t, s, repo, instant)
+				dispatchAt(t, s, repo, instant)
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ctx := context.Background()
+			repo := RepoKey(t.TempDir())
+			beginFinish(t, s, repo, instant, nil)
+			tt.check(t, s, repo)
+			at := instant.Add(time.Minute)
+
+			// Act
+			moved, watched, err := s.SendRemediationBack(ctx, "remedy", tt.from, aSentBack, at)
+
+			// Assert
+			if err != nil || moved != tt.wantMoved || watched != tt.wantWatched {
+				t.Fatalf("SendRemediationBack = (%v, %v, %v), want (%v, %v)", moved, watched, err, tt.wantMoved, tt.wantWatched)
+			}
+			f, err := s.RemediationFinishOf(ctx, "remedy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantMoved && (f.Step != RemediationFixing || f.GateRounds != 1 || !f.StepAt.Equal(at) || f.SentBack == nil || *f.SentBack != aSentBack) {
+				t.Fatalf("finish = %+v, want it fixing after one round with its brief", f)
+			}
+			if !tt.wantMoved && (f.Step != RemediationGating || f.GateRounds != 0 || f.SentBack != nil) {
+				t.Fatalf("finish = %+v, want it left at its gate", f)
+			}
+			if m, err := s.DeployCheckOf(ctx, repo); err != nil || (m != nil && m.FixerTurn != tt.wantTurn) {
+				t.Fatalf("check = (%+v, %v), want its fixer's brief %+v", m, err, tt.wantTurn)
+			}
+		})
+	}
+}
+
+func TestSendRemediationBackRefusesAnIncompleteBrief(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		turn FixerTurn
+	}{
+		{name: "no turn", turn: FixerTurn{Brief: "fix it"}},
+		{name: "no text", turn: FixerTurn{ID: "turn-1"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			beginFinish(t, s, RepoKey(t.TempDir()), instant, nil)
+
+			// Act
+			moved, _, err := s.SendRemediationBack(context.Background(), "remedy", RemediationGating, tt.turn, instant)
+
+			// Assert
+			f, readErr := s.RemediationFinishOf(context.Background(), "remedy")
+			if err == nil || moved || readErr != nil || f.Step != RemediationGating {
+				t.Fatalf("SendRemediationBack = (%v, %v), finish (%+v, %v); want it refused and nothing written", moved, err, f, readErr)
+			}
+			assertLoggedError(t, log, "daemon.wsm.send_remediation_back")
+		})
+	}
+}
+
+func TestSendRemediationBackThatCannotBeWrittenAnswersNothingMoved(t *testing.T) {
+	// Arrange: the check's half of the write fails, after the finish's.
+	s, log := testStore(t)
+	repo := RepoKey(t.TempDir())
+	beginFinish(t, s, repo, instant, nil)
+	oweAt(t, s, repo, instant)
+	dispatchAt(t, s, repo, instant)
+	if _, err := s.db().Exec(`CREATE TRIGGER no_turn BEFORE UPDATE OF mediation_fixer_turn ON merge_queue_repos BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	moved, watched, err := s.SendRemediationBack(context.Background(), "remedy", RemediationGating, aSentBack, instant)
+
+	// Assert
+	f, readErr := s.RemediationFinishOf(context.Background(), "remedy")
+	if err == nil || moved || watched || readErr != nil || f.Step != RemediationGating || f.SentBack != nil {
+		t.Fatalf("SendRemediationBack = (%v, %v, %v), finish (%+v, %v); want the failure and neither half written", moved, watched, err, f, readErr)
+	}
+	assertLoggedError(t, log, "daemon.wsm.send_remediation_back")
+}
+
+func TestAFinishSentBackByAnOlderBuildReadsWithNoBrief(t *testing.T) {
+	// Arrange: that build moves the step alone.
+	s, _ := testStore(t)
+	beginFinish(t, s, RepoKey(t.TempDir()), instant, nil)
+	if _, err := s.db().Exec(`UPDATE deploy_remediation_finishes SET step = 'fixing', gate_rounds = gate_rounds + 1`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	f, err := s.RemediationFinishOf(context.Background(), "remedy")
+
+	// Assert
+	if err != nil || f.Step != RemediationFixing || f.SentBack != nil {
+		t.Fatalf("RemediationFinishOf = (%+v, %v), want it fixing with no brief", f, err)
+	}
+}
+
+func TestAFinishSentBackWithATurnAndNoBriefIsADecodeError(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
 	beginFinish(t, s, RepoKey(t.TempDir()), instant, nil)
+	sendBack(t, s, "remedy", instant)
+	if _, err := s.db().Exec(`UPDATE deploy_remediation_finishes SET sent_back_brief = NULL`); err != nil {
+		t.Fatal(err)
+	}
 
 	// Act
-	_, err := s.AdvanceRemediationFinish(context.Background(), "remedy", RemediationGating, "merged", instant)
+	_, err := s.RemediationFinishOf(context.Background(), "remedy")
 
 	// Assert
-	if err == nil {
-		t.Fatal("AdvanceRemediationFinish moved to a step that is no step")
+	var decode *DecodeError
+	if !errors.As(err, &decode) || decode.Table != "deploy_remediation_finishes" || decode.Row != "remedy" || decode.Field != "sent_back_brief" {
+		t.Fatalf("err = %v, want a DecodeError naming the finish's brief", err)
 	}
-	if !loggedOperation(log, "daemon.wsm.advance_remediation_finish", "error") {
-		t.Fatalf("the refusal was not recorded at ERROR: %v", log.Records())
+	assertLoggedError(t, log, "daemon.wsm.remediation_finish_of")
+}
+
+func TestTheSentBackStepIsAdditiveAndLeavesEveryFinishWithNoBrief(t *testing.T) {
+	// Arrange
+	step := migrationTo(t, 273)
+	path := fixtureAt(t, 272)
+	execRaw(t, path, `INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, started_at) VALUES ('remedy', '/repo/.git', 'fixing', 1, 1)`)
+
+	// Act
+	execRaw(t, path, step.DDL)
+
+	// Assert
+	if step.Name != "remediation_sent_back" || step.Kind != MigrationAdditive {
+		t.Fatalf("migration 273 = %+v, want the send-back's columns, additive", step)
+	}
+	if got := rawScalar[int](t, path, `SELECT count(*) FROM deploy_remediation_finishes WHERE sent_back_turn IS NULL AND sent_back_brief IS NULL AND sent_back_origin IS NULL`); got != 1 {
+		t.Fatalf("finishes with no brief = %d, want the one there", got)
 	}
 }
 
@@ -339,11 +527,14 @@ func finishAt(t *testing.T, s *store, ws WorkspaceID, repo RepoKey, serves bool,
 	}
 	walk := map[RemediationStep][]RemediationStep{
 		RemediationGating:    nil,
-		RemediationFixing:    {RemediationFixing},
 		RemediationLanding:   {RemediationLanding},
 		RemediationDeploying: {RemediationLanding, RemediationDeploying},
 		RemediationDeployed:  {RemediationLanding, RemediationDeploying, RemediationDeployed},
 	}[step]
+	if step == RemediationFixing {
+		sendBack(t, s, ws, instant)
+		return
+	}
 	from := RemediationGating
 	for _, to := range walk {
 		if moved, err := s.AdvanceRemediationFinish(ctx, ws, from, to, instant); err != nil || !moved {
@@ -678,5 +869,57 @@ func TestTheMigrationReadsAnEarlierDeployingFinishAsUncovered(t *testing.T) {
 	// Assert
 	if step, covered := finishCovered(t, s, "remedy"); step != RemediationDeploying || covered {
 		t.Fatalf("finish at %s covered %v, want deploying and uncovered", step, covered)
+	}
+}
+
+func TestEndStoppedRemediationFinishEndsOnlyTheFinishJudged(t *testing.T) {
+	sendBack := func(t *testing.T, s *store) {
+		t.Helper()
+		if moved, _, err := s.SendRemediationBack(context.Background(), "remedy", RemediationGating, aSentBack, instant); err != nil || !moved {
+			t.Fatalf("SendRemediationBack = (%v, %v)", moved, err)
+		}
+	}
+	tests := []struct {
+		name     string
+		arrange  func(t *testing.T, s *store)
+		sentBack TurnID
+		want     bool
+	}{
+		{name: "one sent back with that brief is ended", arrange: sendBack, sentBack: aSentBack.ID, want: true},
+		{name: "one sent back with another brief stands", arrange: sendBack, sentBack: "t-other"},
+		{name: "one sent back with a brief on record is not one with none", arrange: sendBack},
+		{name: "one its lead made again is gating and stands", sentBack: aSentBack.ID, arrange: func(t *testing.T, s *store) {
+			sendBack(t, s)
+			f, err := s.RemediationFinishOf(context.Background(), "remedy")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.BeginRemediationFinish(context.Background(), RemediationFinish{Workspace: "remedy", Repo: f.Repo, StartedAt: instant.Add(time.Minute)}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "one an older build sent back with no brief is ended", want: true, arrange: func(t *testing.T, s *store) {
+			sendBack(t, s)
+			if _, err := s.db().Exec(`UPDATE deploy_remediation_finishes SET sent_back_turn = NULL, sent_back_brief = NULL, sent_back_origin = NULL`); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			beginFinish(t, s, RepoKey(t.TempDir()), instant, nil)
+			tt.arrange(t, s)
+
+			// Act
+			ended, err := s.EndStoppedRemediationFinish(context.Background(), "remedy", tt.sentBack)
+
+			// Assert
+			left, readErr := s.RemediationFinishOf(context.Background(), "remedy")
+			if err != nil || readErr != nil || ended != tt.want || (left == nil) != tt.want {
+				t.Fatalf("EndStoppedRemediationFinish = (%v, %v), left %+v (%v); want it ended %v", ended, err, left, readErr, tt.want)
+			}
+		})
 	}
 }

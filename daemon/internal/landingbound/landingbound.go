@@ -27,10 +27,18 @@ const (
 	// and the drain's for the store.
 	End = Worktrees*GitStop + TerminalDrain
 
+	// LandDirect bounds the wait for the script of a merge queue lead's landing
+	// (merge/landingscript.go, which says why it is this long).
+	LandDirect = 16 * time.Second
+
+	// FinishStore bounds one act of a lead's finish that writes the store and
+	// redraws the queue (merge/finishrun.go, which says why it is this long).
+	FinishStore = 10 * time.Second
+
 	// FinishCarry bounds the longest act a merge queue lead's finish carries
-	// whole while its workspace's transfer waits (merge/finishrun.go
-	// finishSendBackBound, which says why it is this long).
-	FinishCarry = 32 * time.Second
+	// whole while its workspace's transfer waits: its landing, whose script is
+	// waited for and then recorded.
+	FinishCarry = LandDirect + FinishStore
 
 	// Transfer bounds what a transfer waits for before its workspace leaves:
 	// the longer of a landing's end and a lead's finish letting go, its act

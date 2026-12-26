@@ -26,21 +26,24 @@ import (
 // starts here for a workspace handed on (startRemediationFinish), which is
 // decided under the lock that marks it.
 //
-// ACTS ARE CARRIED WHOLE (finishRun.carry): the suspension waits for one
-// under way and cuts the run right after it, and none begins once the
-// workspace is handed on. The daemon's exit (Drain) waits for none: it cuts a
-// run at once, whatever the run carries.
-//   - A LANDING, from its script to its record. The script completes a landing
-//     cut between its steps, but a git cut inside its merge can leave the main
-//     checkout half written, which no later run repairs.
-//   - A SEND-BACK, from the step's move to fixing to the lead's brief. A finish
-//     at fixing whose lead was never briefed reads as one its lead gave up on.
-//     One whose brief fails puts the finish before the user in the same act.
+// ACTS ARE CARRIED WHOLE (finishRun.carry): the suspension and the daemon's
+// exit (Drain) alike wait for one under way and cut the run right after it, and
+// none begins once either has taken the run. The suspension waits up to the
+// act's own bound; the exit waits within MergeGitStopBound, the time it already
+// gives a merge's git, since a replacement waits no longer for this process
+// (daemonaddr.ClaimWaitBound). An act still going then is an ERROR.
+//   - A LANDING, from its script to its record. Its script is never signaled:
+//     one still going then is left running, and the next daemon waits for it
+//     (landingscript.go).
+//   - PUTTING A FINISH BEFORE THE USER, its escalation and its end, which are
+//     two writes: cut between them, a finish the user was asked about would run
+//     its step again.
 //
 // So are the short store writes and redraws between the steps, which a cut would
 // record as failures. Everything else is cut at once, and the step recorded is
-// done again: a gate changes nothing durable, and a deploy step is started again
-// until a deploy covers its landing.
+// done again: a gate changes nothing durable, a brief that sends the lead back
+// is on record with the step (sendBack), and a deploy step is started again until
+// a deploy covers its landing.
 //
 // THE DEPLOY A FINISH STARTS MAY HAND ITS OWN WORKSPACE OVER. The finish never
 // waits for it: the rollout runs off the caller (Trigger.Landed), so the
@@ -65,10 +68,18 @@ type finishRun struct {
 
 	// The rest is guarded by the orchestrator's mutex.
 
-	// handedOn is set once a suspension handed the workspace on.
-	handedOn bool
-	// carrying is the bound of the act being carried whole, zero for none.
-	carrying time.Duration
+	// letGo is why the run is to end, nil while it is not: the suspension that
+	// handed the workspace on (errHandedOver), or the daemon's exit
+	// (errFinishCutByExit). The run is cut with it at once, or right after the
+	// act it carries.
+	letGo error
+	// carrying is the act being carried whole, the zero act for none.
+	carrying carriedAct
+	// outlived is set once the exit stopped waiting for the act carried.
+	outlived bool
+	// actErr is how the last act carried ended, nil for one that did what it
+	// does.
+	actErr error
 	// again asks for another run once this one is over.
 	again bool
 	// took is when the gate of the finish the run read began (StepAt), zero
@@ -88,28 +99,55 @@ const (
 	finishBack
 )
 
+// errFinishCutByExit is the cause the daemon's exit cuts a finish's run with.
+// It is a cancellation, so the run's end is read as the exit's cut (cutUnder).
+var errFinishCutByExit = fmt.Errorf("merge: the daemon is exiting; the next one carries the finish on: %w", context.Canceled)
+
+// carriedAct is one act a finish's run carries whole: its name in the records,
+// how long a suspension waits for it, and whether what it runs goes on by itself
+// once the exit stops waiting for it.
+type carriedAct struct {
+	name   string
+	bound  time.Duration
+	runsOn bool
+}
+
+// The acts carried whole.
+var (
+	actStoreWrite    = carriedAct{name: "store_write", bound: finishStoreBound}
+	actPutBeforeUser = carriedAct{name: "put_before_user", bound: finishBeforeUserBound}
+	actLanding       = carriedAct{name: "landing", bound: finishLandingBound, runsOn: true}
+)
+
 // The bounds of the acts a suspension waits for, on top of the time a cut run
 // has to let go (terminalDrainBound). Measured in the daemon's log over the 30
 // hours before 2026-12-24.
 const (
 	// finishStoreBound is about three times the worst act of store writes and
 	// one redraw: the queue's redraw took up to 3.3s.
-	finishStoreBound = 10 * time.Second
-	// finishSendBackBound is about twice the worst send-back, one that ends
-	// before the user: the lead's failed brief and the escalation's, 1.2s
-	// each, and the four redraws around them, 3.3s each. It is the longest act,
-	// which every wait enclosing the transfer is derived from.
-	finishSendBackBound = landingbound.FinishCarry
-	// finishLandingBound is the landing script's own bound and its grace, then
+	finishStoreBound = landingbound.FinishStore
+	// finishBeforeUserBound is about twice the worst of putting a finish before
+	// the user: the escalation's brief, 1.2s, and the two redraws around it, 3.3s
+	// each.
+	finishBeforeUserBound = 16 * time.Second
+	// finishLandingBound is the wait for the landing's script, then
 	// finishStoreBound for its record and redraw. A landing took 2.6s to 6.4s from
 	// its gate's pass to its record; the script alone may take its whole bound.
-	finishLandingBound = landDirectBoundSeconds*time.Second + keptScriptGrace + finishStoreBound
+	// It is the longest act, which every wait enclosing a transfer is derived from.
+	finishLandingBound = landingbound.FinishCarry
 )
 
 // handedOnLocked reports whether a transfer handed WS's finish to another
 // daemon and WS has not come back. Callers hold o.mu.
 func (o *orchestrator) handedOnLocked(ws ids.WorkspaceID) bool {
 	return o.finishMoves[ws] == finishAway
+}
+
+// handedOn is handedOnLocked, for a caller that does not hold o.mu.
+func (o *orchestrator) handedOn(ws ids.WorkspaceID) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.handedOnLocked(ws)
 }
 
 // finishCameBack marks WS's finish as this daemon's again, when a transfer had
@@ -122,10 +160,14 @@ func (o *orchestrator) finishCameBack(ws ids.WorkspaceID) {
 	}
 }
 
-// newFinishRunLocked registers a run of WS's finish under LIFE and answers its
-// context. Callers hold o.mu and found none registered.
+// newFinishRunLocked registers a run of WS's finish and answers its context.
+// Callers hold o.mu and found none registered.
+//
+// LIFE'S END DOES NOT CUT IT: the exit ends that lifetime under whatever runs
+// in it, and an act carried whole must outlast that. The run ends by its own
+// cancel alone (letGoLocked).
 func (o *orchestrator) newFinishRunLocked(life context.Context, ws ids.WorkspaceID) (context.Context, *finishRun) {
-	ctx, cancel := context.WithCancelCause(life)
+	ctx, cancel := context.WithCancelCause(context.WithoutCancel(life))
 	r := &finishRun{o: o, ws: ws, cancel: cancel, ended: make(chan struct{})}
 	o.remediationRuns[ws] = r
 	return ctx, r
@@ -143,40 +185,129 @@ func (r *finishRun) end() bool {
 	return again
 }
 
-// carry runs ACT whole: a suspension arriving under it waits up to BOUND for
-// it and cuts the run right after it, which carry then answers as
-// errHandedOver. An act of a workspace already handed on never begins. CTX is
-// the run's. An act that failed by itself under a suspension is an ERROR
-// recorded here, since the move ends the run before its step is judged.
-func (r *finishRun) carry(ctx context.Context, bound time.Duration, act func() error) error {
-	r.o.mu.Lock()
-	if r.handedOn {
-		r.o.mu.Unlock()
-		return errHandedOver
+// letGoLocked takes run R for WHY, cutting it unless it is carrying an act
+// whole, which cuts it at its end. Callers hold o.mu.
+func (r *finishRun) letGoLocked(why error) {
+	r.letGo = why
+	if r.carrying == (carriedAct{}) {
+		r.cancel(why)
 	}
-	if r.carrying != 0 {
+}
+
+// carry does ACT whole by running DO: a suspension or the daemon's exit
+// arriving under it waits for it and cuts the run right after it, which carry
+// then answers with the cause (letGo). No act of a run already taken begins.
+// CTX is the run's. An act that failed by itself under either is an ERROR
+// recorded here, since the run ends before its step is judged; a landing left
+// running was recorded where it was left.
+func (r *finishRun) carry(ctx context.Context, act carriedAct, do func() error) error {
+	r.o.mu.Lock()
+	if r.letGo != nil {
+		defer r.o.mu.Unlock()
+		return r.letGo
+	}
+	if r.carrying != (carriedAct{}) {
 		r.o.mu.Unlock()
 		panic(fmt.Sprintf("merge: the finish of %s carries one act inside another", r.ws))
 	}
-	r.carrying = bound
+	r.carrying = act
 	r.o.mu.Unlock()
-	err := act()
+	err := do()
 	r.o.mu.Lock()
-	r.carrying = 0
-	handedOn := r.handedOn
+	r.carrying, r.actErr = carriedAct{}, err
+	why := r.letGo
 	r.o.mu.Unlock()
-	if !handedOn {
+	if why == nil {
 		return err
 	}
-	if err != nil && ctx.Err() == nil {
-		r.o.deps.Log.Global().Error(opRemediationFinish, "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again",
-			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "step": string(r.step), "error": err.Error()})
+	if err != nil && ctx.Err() == nil && !errors.Is(err, errLandingLeft) {
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "step": string(r.step), "act": act.name, "error": err.Error()}
+		if errors.Is(why, errHandedOver) {
+			r.o.deps.Log.Global().Error(opRemediationFinish, "a step of the merge queue lead's finish failed while its workspace moved; the daemon that serves the workspace next runs it again", fields)
+		} else {
+			r.o.deps.Log.Global().Error(opRemediationFinish, "a step of the merge queue lead's finish failed while the daemon was exiting; the next daemon runs it again", fields)
+		}
 	}
-	r.cancel(errHandedOver)
-	if err == nil {
-		return errHandedOver
+	r.cancel(why)
+	return errors.Join(why, err)
+}
+
+// endFinishesLocked takes every run of a finish for the daemon's exit and
+// answers those it CUT and those CARRIED to the end of the act each has under
+// way. One a suspension took already keeps its cause, and one an earlier drain
+// waited out (outlived) is not waited for again. Callers hold o.mu and have set
+// draining, which starts no run after it.
+func (o *orchestrator) endFinishesLocked() (cut []*finishRun, carried map[*finishRun]carriedAct) {
+	carried = map[*finishRun]carriedAct{}
+	for _, r := range o.remediationRuns {
+		if act := r.carrying; act != (carriedAct{}) && !r.outlived {
+			carried[r] = act
+		}
+		if r.letGo != nil {
+			continue
+		}
+		if r.carrying == (carriedAct{}) {
+			cut = append(cut, r)
+		}
+		r.letGoLocked(errFinishCutByExit)
 	}
-	return err
+	return cut, carried
+}
+
+// awaitCarried waits, within WAIT, for every run in CARRIED to complete its act
+// and end, and records what the exit waited for and how long. An act still
+// going then is an ERROR naming it and the bound, and its run is cut; the
+// landing's script it may leave behind is not (carriedAct.runsOn).
+func (o *orchestrator) awaitCarried(op string, carried map[*finishRun]carriedAct, wait stopWait) {
+	log := o.deps.Log.Global()
+	for r, act := range carried {
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "act": act.name, "bound": wait.bound.String()}
+		log.Info(op, "the exit waits for the act the merge queue lead's finish carries whole", fields)
+		ended := false
+		select {
+		case <-r.ended:
+			ended = true
+		case <-wait.expired:
+			// AN ACT OVER BY NOW IS NO OVERRUN, whichever of the two was seen.
+			select {
+			case <-r.ended:
+				ended = true
+			default:
+			}
+		}
+		fields = withField(fields, "waited_ms", o.deps.Now().Sub(wait.began).Milliseconds())
+		if ended {
+			o.recordCarried(op, r, fields)
+			continue
+		}
+		if act.runsOn {
+			log.Error(op, "the landing the merge queue lead's finish carries whole outlived the exit's bound; it is left running, and the next daemon waits for it to end", fields)
+		} else {
+			log.Error(op, "the act the merge queue lead's finish carries whole outlived the exit's bound; it is cut where it stands", fields)
+		}
+		o.mu.Lock()
+		r.outlived = true
+		o.mu.Unlock()
+		r.cancel(errFinishCutByExit)
+	}
+}
+
+// recordCarried records, with FIELDS, how the act the exit waited for in run R,
+// now over, ended. One that failed, and a landing left running, were each
+// recorded as an ERROR where it happened.
+func (o *orchestrator) recordCarried(op string, r *finishRun, fields dlog.Context) {
+	o.mu.Lock()
+	err := r.actErr
+	o.mu.Unlock()
+	log := o.deps.Log.Global()
+	switch {
+	case err == nil:
+		log.Info(op, "the merge queue lead's finish completed the act it carried before the exit; the next daemon carries the finish on", fields)
+	case errors.Is(err, errLandingLeft):
+		log.Info(op, "the landing the merge queue lead's finish carried outlived its own bound under the exit and runs on; the next daemon waits for it to end", fields)
+	default:
+		log.Info(op, "the act the merge queue lead's finish carried under the exit failed; the next daemon runs it again", withField(fields, "error", err.Error()))
+	}
 }
 
 // handFinishOnLocked marks WS's finish handed on with its workspace, and cuts
@@ -191,10 +322,7 @@ func (o *orchestrator) handFinishOnLocked(ws ids.WorkspaceID, why suspension) {
 	if r == nil {
 		return
 	}
-	r.handedOn = true
-	if r.carrying == 0 {
-		r.cancel(errHandedOver)
-	}
+	r.letGoLocked(errHandedOver)
 }
 
 // awaitFinishLetGo waits for the run of WS's finish that its suspension took
@@ -210,9 +338,9 @@ func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID,
 	}
 	carrying := r.carrying
 	o.mu.Unlock()
-	bound := carrying + o.terminalDrainBound()
+	bound := carrying.bound + o.terminalDrainBound()
 	log := o.deps.Log.Global()
-	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "bound": bound.String(), "carried_whole": carrying != 0}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "bound": bound.String(), "carried_whole": carrying != (carriedAct{})}
 	log.Info(why.op, "the merge queue lead's finish lets go before its workspace moves", fields)
 	return o.awaitOwnEnd(ctx, log, why.op, ws, fields, r.ended, bound, ownEnd{
 		refusal: "merge: the merge queue lead's finish of %s did not let go within %s",
@@ -256,10 +384,7 @@ func (o *orchestrator) movedWithWorkspace(ctx context.Context, r *finishRun, fie
 // here is just as gone.
 func (o *orchestrator) beginFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) (wsm.RemediationFinish, error) {
 	defer o.lockMove(f.Workspace)()
-	o.mu.Lock()
-	handedOn := o.handedOnLocked(f.Workspace)
-	o.mu.Unlock()
-	if handedOn {
+	if o.handedOn(f.Workspace) {
 		o.deps.Log.Global().Info(opRemediationFinish, "refused a remediation finish: its workspace is moving to another daemon", fields)
 		return wsm.RemediationFinish{}, fmt.Errorf("merge: workspace %s is moving to another daemon, so its finish was not recorded; finish it again: %w", f.Workspace, bounce.ErrMovedAway)
 	}

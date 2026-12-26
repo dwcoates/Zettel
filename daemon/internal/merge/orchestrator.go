@@ -129,6 +129,17 @@ type orchestrator struct {
 	// another daemon's or came back to this one, until it starts here again
 	// (finishrun.go). Guarded by mu.
 	finishMoves map[ids.WorkspaceID]finishMove
+	// landingsLeft are the leads whose direct landing outlived its bound and
+	// still runs (landingscript.go). Guarded by mu.
+	landingsLeft map[ids.WorkspaceID]bool
+	// settling are the leads whose stopped fix is being settled now, each saying
+	// whether another look was asked for meanwhile (settleStoppedFix). Guarded by
+	// mu.
+	settling map[ids.WorkspaceID]bool
+	// briefHolds are the workspaces' holds under which a turn of the daemon's
+	// own is looked for and submitted (holdBriefs), made on first use, each full
+	// while held. The map is guarded by mu.
+	briefHolds map[ids.WorkspaceID]chan struct{}
 	// deployCheckLife is the lifetime of the deploy check's pass and
 	// rounds, which the daemon's exit stops (deployChecklife.go).
 	deployCheckLife deployCheckLife
@@ -342,6 +353,8 @@ type orchestrator struct {
 	// async reports whether Enqueue starts the admission pump and the request
 	// waits itself.
 	async bool
+	// exiting reports that the daemon's exit began (BeginExit).
+	exiting bool
 	// draining reports that the daemon is on its way out: the admission pump
 	// admits NOTHING more, so the bounded shutdown drain cannot be outrun by
 	// a merge that started inside it.
@@ -356,6 +369,9 @@ type orchestrator struct {
 	// asserting what the bound does when it EXPIRES must not wait the
 	// production bound to see it, and zero means the production value.
 	drainBound time.Duration
+	// landBound overrides landDirectBound and checkoutBound
+	// mainCheckoutWait, TEST-ONLY as drainBound is.
+	landBound, checkoutBound time.Duration
 	// gitBound overrides MergeGitStopBound, TEST-ONLY as drainBound is.
 	gitBound time.Duration
 	// onChainIdle, when set, is called each time a merge behind its head goes
@@ -453,6 +469,9 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		closingMediators:   map[ids.WorkspaceID]bool{},
 		batchChoiceBound:   batchChoiceBound,
 		finishMoves:        map[ids.WorkspaceID]finishMove{},
+		landingsLeft:       map[ids.WorkspaceID]bool{},
+		settling:           map[ids.WorkspaceID]bool{},
+		briefHolds:         map[ids.WorkspaceID]chan struct{}{},
 		kicked:             map[wsm.RepoKey]bool{},
 		syncing:            map[wsm.RepoKey]bool{},
 		displaces:          map[ids.WorkspaceID]bool{},

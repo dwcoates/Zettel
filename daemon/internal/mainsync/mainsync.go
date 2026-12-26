@@ -14,7 +14,8 @@
 //   - the repository's merge queue, the one writer of its main branch, holds
 //     its target for the sync (merge.Orchestrator.HoldTargetForSync), which
 //     it grants only while no merge is in line or running, and admits none
-//     until the sync releases it;
+//     until the sync releases it. The hold is of the main checkout's own lock
+//     too, which a merge queue lead's landing holds, whoever started it;
 //   - the main workspace's turn sequence is held for the sync
 //     (promptqueue.Queue.Exclusively), so no turn starts during it, and a turn
 //     already running, or that may be (Deps.TurnMayRun), defers the sync to the

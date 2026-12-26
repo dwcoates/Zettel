@@ -448,7 +448,9 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 // git gate stops and the commands in flight end (awaitStoppingPoints), the
 // move is recorded, and its context is cancelled with the suspension's cause.
 func (o *orchestrator) cutSuspended(log dlog.Logger, r *run, why suspension, fields dlog.Context) {
-	o.awaitStoppingPoints(why.op, []*run{r})
+	wait, release := o.newStopWait()
+	defer release()
+	o.awaitStoppingPoints(why.op, []*run{r}, wait)
 	fields["step"] = r.progressStep()
 	log.Log(dlog.LevelInfo, why.op, why.moved, fields)
 	r.cancel(why.cause)

@@ -153,6 +153,9 @@ func (r *run) tagVersion(ctx context.Context, increment *wsm.VersionIncrement, c
 		log.Info(op, "the landed merge commit already carries its version tag", withField(fields, "version", v.String()))
 		return &landedVersion{tag: v.String(), part: increment.Part}, nil
 	}
+	if r.untaggable != nil {
+		return fault(logsite.Msg("another writer held the main checkout, so the landed merge could not be tagged; it is drawn without a version"), r.untaggable)
+	}
 	reachable, err := r.git.TagsMerged(ctx, target, base)
 	if err != nil {
 		return fault(logsite.Msg("could not read the version tags reachable from the tip the merge landed on; it is drawn without a version"), err)

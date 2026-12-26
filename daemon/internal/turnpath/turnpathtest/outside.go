@@ -175,7 +175,7 @@ func (o *Outside) deps(ctx context.Context, t *testing.T, sessions func(turnpath
 		PublishHost:        func(ws ids.WorkspaceID) { told.note("Deps.PublishHost", ws, nil) },
 
 		Judge: o.Judge, Submissions: submissions{told}, Verdicts: verdicts{told}, Stages: stages{told}, Finishes: finishes{}, Leases: leases{told},
-		Merges: merges{}, GatePass: gatePass{told}, DrainRefusals: drainRefusals{told},
+		Merges: merges{}, Retirements: retirements{told}, GatePass: gatePass{told}, DrainRefusals: drainRefusals{told},
 		RestartSlots: startslots.New(startSlots), StandingDown: func() bool { return false },
 
 		FeedSources: func(status turnpath.Status) (turnpath.FeedSources, error) {
@@ -449,6 +449,12 @@ func (t leases) LeaseChanged(ws ids.WorkspaceID) { t.note("Leases.LeaseChanged",
 type merges struct{}
 
 func (merges) TakeRequestingTurn(ids.WorkspaceID, ids.TurnID) bool { return false }
+
+type retirements struct{ *Told }
+
+func (t retirements) HeldPromptRetired(ws ids.WorkspaceID) {
+	t.note("Retirements.HeldPromptRetired", ws, nil)
+}
 
 type gatePass struct{ *Told }
 

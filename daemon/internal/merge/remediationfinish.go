@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"zettel/logging/logsite"
@@ -18,6 +17,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/wsm"
 )
@@ -93,16 +93,6 @@ const (
 // landDirectScript is the direct landing's script, relative to Zettel's
 // module root.
 const landDirectScript = "bin/land-direct.sh"
-
-// landDirectBoundSeconds bounds one direct landing: a --no-ff merge, the
-// changelog commit, the landing's report to the daemon (lib-land-record.sh)
-// and the version tag, in the main worktree. Healthy landings measured on the
-// owner's machine on 2026-11-27, from the gate's pass to the landing, took
-// 1.0s (17:32), 1.1s (17:52) and 5.3s (20:44, the host loaded); 16s is three
-// times that 5.3s worst case. The 8s bound before it, sized on a 2s
-// measurement of an idle host, cut a landing at 22:36 the same day after its
-// merge, under the load of its own gate's run winding down.
-const landDirectBoundSeconds = 16
 
 // landDirectUnrecorded is land-direct.sh's exit for a landing the daemon did
 // not record (lib-land-record.sh's LAND_RECORD_UNRECORDED): the branch HAS
@@ -223,9 +213,14 @@ func (o *orchestrator) endGivenUpFinish(ctx context.Context, f wsm.RemediationFi
 		return err
 	}
 	if ended {
-		o.deps.Log.Global().Info(opRemediationFinish, "the finish of a given-up fix was ended", withField(withField(withField(fields, "workspace", string(f.Workspace)), "repo", string(f.Repo)), "gate_rounds", f.GateRounds))
+		o.recordGivenUp(f, fields)
 	}
 	return nil
+}
+
+// recordGivenUp records the end of F, whose fix was given up.
+func (o *orchestrator) recordGivenUp(f wsm.RemediationFinish, fields dlog.Context) {
+	o.deps.Log.Global().Info(opRemediationFinish, "the finish of a given-up fix was ended", withField(withField(withField(fields, "workspace", string(f.Workspace)), "repo", string(f.Repo)), "gate_rounds", f.GateRounds))
 }
 
 // holdForFinish has REPO's queue take the hold its lead's finish, just
@@ -292,7 +287,7 @@ func (o *orchestrator) takeUpFinishes(ctx context.Context, wanted func(ids.Works
 		// A FINISH SENT BACK TO FIX WHOSE MEDIATOR STOPPED while no daemon
 		// served the queues has no turn's end left to settle it.
 		if f.Step == wsm.RemediationFixing {
-			o.settleStoppedFix(ctx, f.Repo, f.Workspace, fields)
+			o.settleStoppedFix(f.Repo, f.Workspace, fields)
 			continue
 		}
 		o.startRemediationFinish(f, false)
@@ -315,15 +310,29 @@ func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted 
 		return
 	}
 	o.mu.Lock()
+	// THE EXIT TOOK EVERY RUN UNDER THIS LOCK (endFinishesLocked), so one
+	// registered after it would be cut by nothing.
+	if o.draining {
+		o.mu.Unlock()
+		leave()
+		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
+		return
+	}
 	if o.handedOnLocked(f.Workspace) {
 		o.mu.Unlock()
 		leave()
 		o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead's workspace is handed on, so its finish does not start here; the daemon that serves the workspace next carries it on", fields)
 		return
 	}
+	if o.landingLeftLocked(f.Workspace) {
+		o.mu.Unlock()
+		leave()
+		o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead's last landing still runs, so its finish does not start; the landing's end starts it", fields)
+		return
+	}
 	delete(o.finishMoves, f.Workspace)
 	if running := o.remediationRuns[f.Workspace]; running != nil {
-		running.again = running.again || running.handedOn
+		running.again = running.again || running.letGo != nil
 		if accepted {
 			running.accepted = f.StepAt
 		}
@@ -371,7 +380,7 @@ func (o *orchestrator) runFinishOnce(ctx context.Context, r *finishRun, f wsm.Re
 		o.mu.Unlock()
 		err := o.awaitFinishingTurn(ctx, *recorded)
 		if err == nil {
-			err = r.carry(ctx, finishStoreBound, func() error {
+			err = r.carry(ctx, actStoreWrite, func() error {
 				o.republishDeployCheck(ctx, recorded.Repo)
 				return nil
 			})
@@ -447,17 +456,25 @@ func (o *orchestrator) finishFromStep(ctx context.Context, r *finishRun, f wsm.R
 }
 
 // finishStepEnded judges ERR, which ended run R of finish F short: the run
-// moved with its workspace, was cut by the daemon's exit, or its step failed.
+// moved with its workspace, was cut by the daemon's exit, left its landing
+// running (runLanding recorded it), or its step failed.
 func (o *orchestrator) finishStepEnded(ctx context.Context, r *finishRun, f wsm.RemediationFinish, fields dlog.Context, err error) {
-	if o.movedWithWorkspace(ctx, r, fields, err) {
-		return
-	}
-	// A CUT IS LEFT FOR THE NEXT DAEMON, which takes the finish up from the
-	// step it stands at (resumeRemediationFinishes).
-	if o.deployCheckCut(ctx, fields, "the remediation's finish", err) {
+	if o.finishCutShort(ctx, r, fields, "the remediation's finish", err) || errors.Is(err, errLandingLeft) {
 		return
 	}
 	o.remediationStepFailed(ctx, r, f, fields, err)
+}
+
+// finishCutShort answers whether ERR, the failure of what WHAT says, is run R
+// letting go, for its workspace's move or the daemon's exit, and records it. A
+// CUT IS LEFT FOR THE NEXT DAEMON, which takes the finish up from the step it
+// stands at (resumeRemediationFinishes). A finish the run put before the user
+// ended there, so nothing of it is left to say.
+func (o *orchestrator) finishCutShort(ctx context.Context, r *finishRun, fields dlog.Context, what string, err error) bool {
+	if r.over && ctx.Err() != nil {
+		return true
+	}
+	return o.movedWithWorkspace(ctx, r, fields, err) || o.deployCheckCut(ctx, fields, what, err)
 }
 
 // remediationStepFailed sends the finish of F's workspace, whose step failed
@@ -475,16 +492,13 @@ func (o *orchestrator) remediationStepFailed(ctx context.Context, r *finishRun, 
 	if resumeErr == nil {
 		return
 	}
-	if o.movedWithWorkspace(ctx, r, fields, resumeErr) {
+	if o.finishCutShort(ctx, r, fields, "the send-back of the remediation's failed finish step", resumeErr) {
 		return
 	}
-	if o.deployCheckCut(ctx, fields, "the send-back of the remediation's failed finish step", resumeErr) {
-		return
-	}
-	abandonErr := r.carry(ctx, finishSendBackBound, func() error {
+	abandonErr := r.carry(ctx, actPutBeforeUser, func() error {
 		return o.abandonUnsent(ctx, r, f, resumeErr, fields)
 	})
-	if abandonErr != nil && !o.movedWithWorkspace(ctx, r, fields, abandonErr) {
+	if abandonErr != nil && !o.finishCutShort(ctx, r, fields, "putting the remediation's failed finish before the user", abandonErr) {
 		o.deps.Log.Global().Error(opRemediationFinish, "the remediation's failed finish could not be sent back to its lead nor put before the user; it holds the queue until a daemon takes it up", withField(withField(fields, "resume_error", resumeErr.Error()), "error", abandonErr.Error()))
 	}
 }
@@ -493,7 +507,7 @@ func (o *orchestrator) remediationStepFailed(ctx context.Context, r *finishRun, 
 // before the user (abandonFinish): nobody was told to finish it again.
 func (o *orchestrator) abandonUnsent(ctx context.Context, r *finishRun, f wsm.RemediationFinish, sendErr error, fields dlog.Context) error {
 	summary := fmt.Sprintf("the merge queue lead's finish failed at its %s step and could not be sent back to it; the queue waits for you", f.Step)
-	if err := o.abandonFinish(ctx, f, summary, withField(withField(fields, "resume_error", sendErr.Error()), "failed_step", string(f.Step))); err != nil {
+	if err := o.abandonFinish(ctx, f, summary, o.endGivenUpFinish, withField(withField(fields, "resume_error", sendErr.Error()), "failed_step", string(f.Step))); err != nil {
 		return err
 	}
 	r.over = true
@@ -632,7 +646,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f wsm.
 		return fmt.Errorf("merge: the remediation's gate did not run: %s; the whole run is archived at %s", why, archive)
 	}
 	var found failingTests
-	err = r.carry(ctx, finishStoreBound, func() error {
+	err = r.carry(ctx, actStoreWrite, func() error {
 		// THE REMEDIATION'S GATE IS READ FOR RACES as a merge's is.
 		o.observeGateRaces(ctx, f.Repo, record.Name, card.log.events, archive, o.deps.Now())
 		if result.Passed {
@@ -645,9 +659,9 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f wsm.
 		}
 		return o.recordFailingCases(ctx, f.Workspace, found, dlog.Merge(fields, dlog.Context{"archive": archive}))
 	})
-	// ITS WORKSPACE MOVED UNDER THE VERDICT, which was not acted on: the next
-	// daemon gates again.
-	if movedUnder(ctx) {
+	// THE RUN LET GO UNDER THE VERDICT (its workspace's move, or the daemon's
+	// exit), which was not acted on: the next daemon gates again.
+	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
 	if !result.Passed {
@@ -682,7 +696,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f wsm.
 		return o.resumeRemediation(ctx, r, f, BriefRemediationGateFailed, map[string]string{"archive_path": handover.Log, "failing_tests": failing}, withField(fields, "handover_log", handover.Log))
 	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the remediation's full gate passed; it lands", withField(withField(fields, "archive", archive), "gated", gated))
-	err = r.carry(ctx, finishStoreBound, func() error {
+	err = r.carry(ctx, actStoreWrite, func() error {
 		moved, err := o.deps.DB.PassRemediationGate(ctx, f.Workspace, gated, o.deps.Now())
 		if err != nil || !moved {
 			return finishMoved(err, moved, f, wsm.RemediationLanding)
@@ -732,15 +746,24 @@ func finishMoved(err error, moved bool, f wsm.RemediationFinish, to wsm.Remediat
 // steps back to fixing, counting a failed gate, and its next finish gates
 // again. Past MaxFixAttempts failed gates the chain is escalated to the user
 // instead: the fix's approach is the problem, and the queue is let through.
-// It is carried whole, so no finish stands at fixing with its lead unbriefed:
-// one whose lead could not be briefed is put before the user in the same act,
-// and only when that fails too is the failure answered.
+// A finish whose lead could not be briefed is put before the user, and only when
+// that fails too is the failure answered. One CUT before its lead was briefed is
+// left: its brief is on record, and the next daemon submits it.
 func (o *orchestrator) resumeRemediation(ctx context.Context, r *finishRun, f wsm.RemediationFinish, brief string, values map[string]string, fields dlog.Context) error {
-	return r.carry(ctx, finishSendBackBound, func() error {
-		err := o.sendBack(ctx, r, f, brief, values, fields)
-		if err == nil || r.step != wsm.RemediationFixing || cutUnder(ctx, err) {
-			return err
-		}
+	if f.GateRounds+1 > MaxFixAttempts {
+		return r.carry(ctx, actPutBeforeUser, func() error {
+			if err := o.giveUpRemediation(ctx, f, fields); err != nil {
+				return err
+			}
+			r.over = true
+			return nil
+		})
+	}
+	err := o.sendBack(ctx, r, f, brief, values, fields)
+	if err == nil || r.step != wsm.RemediationFixing || ctx.Err() != nil {
+		return err
+	}
+	return r.carry(ctx, actPutBeforeUser, func() error {
 		o.deps.Log.Global().Error(opRemediationFinish, "the merge queue lead could not be told to fix its finish; the finish is put before the user", withField(withField(fields, "brief", brief), "error", err.Error()))
 		if abandonErr := o.abandonUnsent(ctx, r, f, err, fields); abandonErr != nil {
 			return errors.Join(err, abandonErr)
@@ -749,24 +772,35 @@ func (o *orchestrator) resumeRemediation(ctx context.Context, r *finishRun, f ws
 	})
 }
 
-// sendBack is resumeRemediation's act.
+// sendBack moves F back to fixing and briefs its lead. THE BRIEF IS RENDERED
+// FIRST AND RECORDED IN THE WRITE THAT MOVES THE FINISH, the one part of it
+// carried whole: so no finish stands at fixing without its brief on record, and
+// what follows that write may be cut (briefFixer).
 func (o *orchestrator) sendBack(ctx context.Context, r *finishRun, f wsm.RemediationFinish, brief string, values map[string]string, fields dlog.Context) error {
-	if f.GateRounds+1 > MaxFixAttempts {
-		if err := o.giveUpRemediation(ctx, f, fields); err != nil {
-			return err
-		}
-		r.over = true
-		return nil
-	}
-	from := f.Step
-	moved, err := o.deps.DB.AdvanceRemediationFinish(ctx, f.Workspace, from, wsm.RemediationFixing, o.deps.Now())
-	if err != nil || !moved {
-		return finishMoved(err, moved, f, wsm.RemediationFixing)
-	}
-	r.step = wsm.RemediationFixing
 	values["attempt"] = fmt.Sprint(f.GateRounds + 1)
 	values["max_attempts"] = fmt.Sprint(MaxFixAttempts)
 	text, err := o.deps.Briefs(brief, values)
+	if err != nil {
+		return err
+	}
+	turn := wsm.FixerTurn{ID: wsm.NewTurnID(), Brief: text, Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR)}
+	// HELD FROM BEFORE THE WRITE TO THE SUBMISSION'S END: whoever finds the brief
+	// on record meanwhile waits, and finds it submitted (bringTurnOn).
+	letGo, err := o.holdBriefs(ctx, f.Workspace)
+	if err != nil {
+		return err
+	}
+	defer letGo()
+	watched := false
+	err = r.carry(ctx, actStoreWrite, func() error {
+		moved, onCheck, err := o.deps.DB.SendRemediationBack(ctx, f.Workspace, f.Step, turn, o.deps.Now())
+		if err != nil || !moved {
+			return finishMoved(err, moved, f, wsm.RemediationFixing)
+		}
+		r.step, watched = wsm.RemediationFixing, onCheck
+		o.republishDeployCheck(ctx, f.Repo)
+		return nil
+	})
 	if err != nil {
 		return err
 	}
@@ -775,8 +809,7 @@ func (o *orchestrator) sendBack(ctx context.Context, r *finishRun, f wsm.Remedia
 	if err := o.deps.DeployChecks.Resume(ctx, f.Workspace); err != nil {
 		return err
 	}
-	defer o.republishDeployCheck(ctx, f.Repo)
-	if err := o.briefFixer(ctx, f.Repo, f.Workspace, text, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, fields); err != nil {
+	if err := o.briefFixer(ctx, f.Workspace, turn, watched, letGo, fields); err != nil {
 		return err
 	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the remediation's gate sent it back to work; its next finish gates again", withField(withField(fields, "brief", brief), "attempt", f.GateRounds+1))
@@ -794,7 +827,7 @@ func (o *orchestrator) giveUpRemediation(ctx context.Context, f wsm.RemediationF
 		return err
 	}
 	summary := fmt.Sprintf("the merge queue lead's fix could not pass its gate after %d fixing attempts; the queue waits for you", MaxFixAttempts)
-	return o.abandonFinish(ctx, f, summary, withField(fields, "gave_up", true))
+	return o.abandonFinish(ctx, f, summary, o.endGivenUpFinish, withField(fields, "gave_up", true))
 }
 
 // fixStoppedSummary is what the user is told when the lead, sent back to
@@ -809,8 +842,8 @@ const fixStoppedSummary = "the merge queue lead stopped without finishing the fi
 // a finish under way (wsm.EndRemediationFinishesOf), so one left standing
 // would hold the queue past the user's release of the escalation. With no
 // check owed nothing holds the queue any more, and it advances. The end is
-// recorded once, by endGivenUpFinish.
-func (o *orchestrator) abandonFinish(ctx context.Context, f wsm.RemediationFinish, summary string, fields dlog.Context) error {
+// recorded once, by END.
+func (o *orchestrator) abandonFinish(ctx context.Context, f wsm.RemediationFinish, summary string, end func(context.Context, wsm.RemediationFinish, dlog.Context) error, fields dlog.Context) error {
 	m, err := o.deps.DB.DeployCheckOf(ctx, f.Repo)
 	if err != nil {
 		return err
@@ -820,7 +853,7 @@ func (o *orchestrator) abandonFinish(ctx context.Context, f wsm.RemediationFinis
 			return err
 		}
 	}
-	if err := o.endGivenUpFinish(ctx, f, fields); err != nil {
+	if err := end(ctx, f, fields); err != nil {
 		return err
 	}
 	o.republishDeployCheck(ctx, f.Repo)
@@ -829,14 +862,68 @@ func (o *orchestrator) abandonFinish(ctx context.Context, f wsm.RemediationFinis
 }
 
 // settleStoppedFix settles the finish of merge queue lead WS of queue REPO
-// that its failed gate sent back to fix, once WS has nothing more to do: no
-// turn open and no prompt waiting. WS stopped without finishing again, so
-// nothing would finish the fix, and it is abandoned (abandonFinish). A
-// lead still at work, or one whose finish is not fixing, is left.
-func (o *orchestrator) settleStoppedFix(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, fields dlog.Context) {
+// that its failed gate sent back to fix (settleFix), beside its caller, whose
+// other queues do not wait for a session it may have to start, and inside the
+// deploy check's lifetime, which the daemon's exit cuts. ONE LOOK AT A TIME: two
+// at once could each submit the brief, so one asked for meanwhile follows the
+// look under way.
+func (o *orchestrator) settleStoppedFix(repo wsm.RepoKey, ws ids.WorkspaceID, fields dlog.Context) {
+	life, leave, entered := o.enterDeployCheck()
+	if !entered {
+		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
+		return
+	}
+	o.mu.Lock()
+	if _, underWay := o.settling[ws]; underWay {
+		o.settling[ws] = true
+		o.mu.Unlock()
+		leave()
+		return
+	}
+	o.settling[ws] = false
+	o.mu.Unlock()
+	settle := func() {
+		defer leave()
+		for again := true; again; {
+			o.settleFix(life, repo, ws, fields)
+			o.mu.Lock()
+			// THE EXIT ENDS THE LOOKS: one more would only be cut.
+			again = o.settling[ws] && life.Err() == nil
+			if again {
+				o.settling[ws] = false
+			} else {
+				delete(o.settling, ws)
+			}
+			o.mu.Unlock()
+		}
+	}
+	if !o.async {
+		settle()
+		return
+	}
+	inflight.Go(settle)
+}
+
+// fixUnbriefedSummary is what the user is told when the brief that sends the
+// lead back to fix cannot reach it.
+const fixUnbriefedSummary = "the merge queue lead could not be told to fix what its failed gate found; the queue waits for you"
+
+// settleFix settles the finish of merge queue lead WS of queue REPO that its
+// failed gate sent back to fix, once WS has nothing more to do: no turn open and
+// no prompt waiting. WS stopped without finishing again, so nothing would finish
+// the fix, and it is abandoned (abandonFinish). A lead still at work, or one
+// whose finish is not fixing, is left.
+//
+// THE BRIEF THAT SENT IT BACK IS BROUGHT ON FIRST (wsm.RemediationFinish
+// .SentBack), whose submission may have been cut: the finish is abandoned only
+// once that turn ended or its brief left the queue unsent (dropped, or folded
+// into another prompt), or when the brief cannot be brought on and is withdrawn
+// (settleUnbriefed), which leaves nothing to run the finish again. A finish with
+// none on record, which an older build sent back, is judged by the lead alone.
+func (o *orchestrator) settleFix(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, fields dlog.Context) {
 	f, err := o.deps.DB.RemediationFinishOf(ctx, ws)
 	if err != nil {
-		o.deps.Log.Global().Error(opRemediationFinish, "could not read the finish of the lead whose turn ended; a finish it stopped fixing holds the queue until the next turn's end", withField(fields, "error", err.Error()))
+		o.deployCheckFailedUnder(ctx, opRemediationFinish, fields, logsite.Msg("could not read the finish of the lead whose turn ended; a finish it stopped fixing holds the queue until the next pass or turn's end"), err)
 		return
 	}
 	// A RUN OF THE FINISH HERE IS STILL MOVING IT: the run that sent it back
@@ -848,24 +935,132 @@ func (o *orchestrator) settleStoppedFix(ctx context.Context, repo wsm.RepoKey, w
 	if f == nil || f.Step != wsm.RemediationFixing || running || handedOn {
 		return
 	}
-	idle, err := o.leadIdle(ctx, ws)
-	if err != nil {
-		o.deps.Log.Global().Error(opRemediationFinish, "could not read whether the lead sent back to fix has more to do; its finish holds the queue until the next turn's end", withField(fields, "error", err.Error()))
-		return
+	if turn := f.SentBack; turn != nil {
+		fields = withField(fields, "turn", string(turn.ID))
+		place, _, err := o.bringTurnOn(ctx, ws, fields, turn.ID, turn.Brief, conversationv1.PromptOrigin(turn.Origin))
+		if err != nil {
+			if o.deployCheckCut(ctx, fields, "bringing on the brief that sent the lead back to fix", err) {
+				return
+			}
+			if o.handedOn(ws) {
+				o.deps.Log.Global().Info(opRemediationFinish, "the lead's workspace moved while its brief was brought on; the daemon that serves the workspace next brings it on", withField(fields, "cause", err.Error()))
+				return
+			}
+			o.deps.Log.Global().Error(opRemediationFinish, "the brief that sent the lead back to fix could not be brought on; its finish is settled without it", withField(fields, "error", err.Error()))
+			o.settleUnbriefed(ctx, *f, withField(fields, "unbriefed", true))
+			return
+		}
+		if place == turnUnderWay {
+			o.deps.Log.Global().Info(opRemediationFinish, "the brief that sent the lead back to fix is under way; its finish holds the queue for it", fields)
+			return
+		}
 	}
-	if !idle {
-		o.deps.Log.Global().Info(opRemediationFinish, "the lead sent back to fix has more to do; its finish holds the queue for it", fields)
+	if !o.leadStopped(ctx, ws, "", fields) {
 		return
 	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead stopped without finishing the fix its failed gate sent it back to; the finish is abandoned", withField(fields, "gate_rounds", f.GateRounds))
-	if err := o.abandonFinish(ctx, *f, fixStoppedSummary, withField(fields, "stopped", true)); err != nil {
-		o.deps.Log.Global().Error(opRemediationFinish, "the finish the lead stopped fixing could not be abandoned; it holds the queue until the next turn's end", withField(fields, "error", err.Error()))
+	o.abandonStopped(ctx, *f, fixStoppedSummary, withField(fields, "stopped", true))
+}
+
+// settleUnbriefed settles finish F, sent back to fix with a brief that could not
+// be brought on. A lead with other work keeps the finish: that work's end tries
+// the brief again. For an idle one THE BRIEF IS WITHDRAWN BEFORE THE FINISH IS
+// ABANDONED, so the lead is never told to fix a finish that is gone. One that
+// went to the session after all is left to its turn's end.
+func (o *orchestrator) settleUnbriefed(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) {
+	ws, turn := f.Workspace, f.SentBack.ID
+	if !o.leadStopped(ctx, ws, turn, fields) {
+		return
+	}
+	withdrawn, err := o.deps.Queue.Supersede(ctx, ws, turn)
+	if err != nil {
+		o.deployCheckFailedUnder(ctx, opRemediationFinish, fields, logsite.Msg("the brief that could not be brought on could not be withdrawn; its finish holds the queue until the brief runs or the next pass"), err)
+		return
+	}
+	if !withdrawn {
+		stands, err := o.briefStands(ctx, ws, turn)
+		if err != nil {
+			o.deployCheckFailedUnder(ctx, opRemediationFinish, fields, logsite.Msg("could not read whether the brief that could not be brought on reached the lead; its finish holds the queue until the next pass"), err)
+			return
+		}
+		if stands {
+			o.deps.Log.Global().Info(opRemediationFinish, "the brief that sent the lead back to fix reached the session after all; its turn's end settles the finish", fields)
+			return
+		}
+	}
+	o.abandonStopped(ctx, f, fixUnbriefedSummary, fields)
+}
+
+// briefStands reports whether TURN of WS went to the session, or is on its way
+// there out of the prompt queue.
+func (o *orchestrator) briefStands(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
+	recorded, err := o.deps.DB.RecordedTurns(ctx, ws, []ids.TurnID{turn})
+	if err != nil || recorded[turn] {
+		return recorded[turn], err
+	}
+	held, found, err := o.deps.DB.HeldPromptByTurn(ctx, turn)
+	return found && held.Tombstone == nil, err
+}
+
+// leadStopped answers whether lead WS, sent back to fix, has nothing to do
+// besides TURN, recording why when its finish is left standing.
+func (o *orchestrator) leadStopped(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, fields dlog.Context) bool {
+	idle, err := o.leadIdle(ctx, ws, turn)
+	if err != nil {
+		o.deployCheckFailedUnder(ctx, opRemediationFinish, fields, logsite.Msg("could not read whether the lead sent back to fix has more to do; its finish holds the queue until the next pass or turn's end"), err)
+		return false
+	}
+	if !idle {
+		o.deps.Log.Global().Info(opRemediationFinish, "the lead sent back to fix has more to do; its finish holds the queue for it", fields)
+	}
+	return idle
+}
+
+// abandonStopped abandons finish F, judged at fixing with nothing left to finish
+// it, telling the user SUMMARY (abandonFinish). BRINGING ITS BRIEF ON TAKES A
+// SESSION'S START AND A COMPACTION, in which the lead may have finished again, so
+// F is read again first, and only F as it was judged is ended.
+func (o *orchestrator) abandonStopped(ctx context.Context, f wsm.RemediationFinish, summary string, fields dlog.Context) {
+	now, err := o.deps.DB.RemediationFinishOf(ctx, f.Workspace)
+	if err == nil && (now == nil || now.Step != wsm.RemediationFixing || sentBackTurn(*now) != sentBackTurn(f)) {
+		o.deps.Log.Global().Info(opRemediationFinish, "the finish moved on while the lead was judged; it is not abandoned", fields)
+		return
+	}
+	if err == nil {
+		err = o.abandonFinish(ctx, f, summary, o.endStoppedFinish, fields)
+	}
+	if err != nil {
+		o.deployCheckFailedUnder(ctx, opRemediationFinish, fields, logsite.Msg("the finish the lead stopped fixing could not be abandoned; it holds the queue until the next pass or turn's end"), err)
 	}
 }
 
-// leadIdle reports whether WS has nothing more to do: no turn open and no
-// prompt waiting in its queue.
-func (o *orchestrator) leadIdle(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+// sentBackTurn is the turn F was sent back to fix with, empty when none is on
+// record.
+func sentBackTurn(f wsm.RemediationFinish) ids.TurnID {
+	if f.SentBack == nil {
+		return ""
+	}
+	return f.SentBack.ID
+}
+
+// endStoppedFinish ends F as it was judged, sent back to fix with its brief. A
+// finish the lead made again since stands.
+func (o *orchestrator) endStoppedFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) error {
+	ended, err := o.deps.DB.EndStoppedRemediationFinish(ctx, f.Workspace, sentBackTurn(f))
+	if err != nil {
+		return err
+	}
+	if !ended {
+		o.deps.Log.Global().Info(opRemediationFinish, "the lead finished again as its stopped finish was being abandoned; the new finish stands", fields)
+		return nil
+	}
+	o.recordGivenUp(f, fields)
+	return nil
+}
+
+// leadIdle reports whether WS has nothing more to do besides TURN, empty for no
+// exception: no turn open and no prompt waiting in its queue.
+func (o *orchestrator) leadIdle(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
 	open, err := o.deps.DB.OpenTurns(ctx, ws)
 	if err != nil || len(open) > 0 {
 		return false, err
@@ -875,7 +1070,7 @@ func (o *orchestrator) leadIdle(ctx context.Context, ws ids.WorkspaceID) (bool, 
 		return false, err
 	}
 	for _, h := range held {
-		if h.Tombstone == nil {
+		if h.Tombstone == nil && h.Turn != turn {
 			return false, nil
 		}
 	}
@@ -989,6 +1184,13 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 	if err != nil {
 		return err
 	}
+	// THE LAST LANDING OF THIS FINISH MAY STILL RUN, left by the daemon before
+	// this one: the main checkout is read, and landed on, only once it ended.
+	lock, err := o.holdMainCheckout(ctx, f.Repo, o.checkoutWait())
+	if err != nil {
+		return err
+	}
+	defer lock.LetGo()
 	before, err := o.deps.Git.ResolveRef(ctx, target.repoRoot, "HEAD")
 	if err != nil {
 		return err
@@ -1004,7 +1206,6 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 	if f.Version != nil {
 		part, line = f.Version.Part.String(), f.Version.ChangelogLine
 	}
-	script := &repoconfigv1.HookScript{Path: filepath.Join(filepath.Dir(o.deps.PromptsDir), landDirectScript), TimeoutSeconds: landDirectBoundSeconds}
 	logPath := LifecycleLogPath(o.deps.StateDir, lifecycleconfig.StageFinish, o.deps.Now(), 0)
 	// A LANDING IS OF THE COMMIT ITS GATE PASSED ON (GatedHead), which a
 	// finish that reached this step always recorded.
@@ -1019,9 +1220,11 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 		return o.resumeRemediation(ctx, r, f, BriefRemediationBehind, map[string]string{"main_branch": mainBranch, "why": why}, withField(fields, "gated", f.GatedHead))
 	}
 	refusal := ""
-	err = r.carry(ctx, finishLandingBound, func() error {
+	err = r.carry(ctx, actLanding, func() error {
 		var err error
-		refusal, err = o.landBranch(ctx, r, f, record, target.repoRoot, before, script, logPath, []string{"--gated-at", f.GatedHead, target.repoRoot, part, line, record.Branch}, fields)
+		script := &repoconfigv1.HookScript{Path: filepath.Join(filepath.Dir(o.deps.PromptsDir), landDirectScript)}
+		argv := append(lifecycleconfig.ScriptArgv(target.repoRoot, script), "--gated-at", f.GatedHead, target.repoRoot, part, line, record.Branch)
+		refusal, err = o.landBranch(ctx, r, f, record, target.repoRoot, before, lock, argv, logPath, fields)
 		return err
 	})
 	if err != nil {
@@ -1034,41 +1237,36 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 	return o.remediationDeploy(ctx, f, withField(fields, "step", string(f.Step)))
 }
 
-// landBranch runs the landing SCRIPT with ARGS for finish F, whose workspace's
-// record is RECORD, in the main worktree REPOROOT standing at BEFORE, and
-// records what it landed, moving the finish to its deploy. A landing the
-// script refused is answered as its REFUSAL, never empty, with nothing landed.
-func (o *orchestrator) landBranch(ctx context.Context, r *finishRun, f wsm.RemediationFinish, record wsm.Workspace, repoRoot, before string, script *repoconfigv1.HookScript, logPath string, args []string, fields dlog.Context) (refusal string, err error) {
+// landBranch runs the landing ARGV (runLanding) for finish F, whose workspace's
+// record is RECORD, in the main worktree REPOROOT standing at BEFORE, under its
+// LOCK, and records what it landed, moving the finish to its deploy. A landing
+// the script refused is answered as its REFUSAL, never empty, with nothing
+// landed.
+func (o *orchestrator) landBranch(ctx context.Context, r *finishRun, f wsm.RemediationFinish, record wsm.Workspace, repoRoot, before string, lock *recordlock.Inheritable, argv []string, logPath string, fields dlog.Context) (refusal string, err error) {
 	landing := o.deps.Now()
-	kept := RunKeptScript(ctx, o.deps.HookRunner, repoRoot, script, nil, logPath, args...)
-	if kept.Err != nil {
+	run, err := o.runLanding(ctx, r, f, lock, repoRoot, argv, logPath, fields)
+	if err != nil {
 		o.observeActivity(LeadActivityLanding, ActivityFailed, landing)
-		return "", fmt.Errorf("merge: run the remediation's direct landing: %w", kept.Err)
+		return "", fmt.Errorf("merge: run the remediation's direct landing: %w", err)
 	}
-	if kept.LogErr != nil {
-		o.deps.Log.Global().Error(opRemediationFinish, "the remediation's direct landing ran but its log could not be kept", withField(withField(fields, "log", logPath), "error", kept.LogErr.Error()))
-	}
-	run := kept.Run
+	recorded := false
 	switch {
-	case run.TimedOut:
-		o.observeActivity(LeadActivityLanding, ActivityFailed, landing)
-		return "", fmt.Errorf("merge: the remediation's direct landing outlived its bound of %ds (three times the 5.3s healthy worst case measured 2026-11-27): %s", landDirectBoundSeconds, strings.TrimSpace(run.Output))
-	case run.ExitCode == landDirectUnrecorded:
+	case run.exit == landDirectUnrecorded:
 		// THE BRANCH LANDED; only the script's report of it was not
 		// recorded, and the finish's own record below covers it.
-		o.deps.Log.Global().Error(opRemediationFinish, "the remediation's direct landing landed but its report was not recorded; the finish records it", withField(fields, "output", strings.TrimSpace(run.Output)))
+		defer func() { o.reportUnrecorded(recorded, withField(fields, "output", run.output)) }()
 	// A REFUSED LANDING GOES BACK LIKE A BRANCH THAT DID NOT MERGE
 	// (owner ruling, 2026-11-22): the main branch moving while the gate
 	// ran refused the landing at exit 4 and parked the finish for every
 	// daemon after, which retried the same unrebased landing. It counts a
 	// failed gate round exactly as the other sent-back finishes do, so
 	// the MaxFixAttempts bound still ends a chain that never lands.
-	case run.ExitCode == 1 || run.ExitCode == landDirectRefused:
+	case run.exit == 1 || run.exit == landDirectRefused:
 		o.observeActivity(LeadActivityLanding, ActivityRefused, landing)
-		return cmp.Or(strings.TrimSpace(run.Output), fmt.Sprintf("the landing was refused (exit %d) and said nothing", run.ExitCode)), nil
-	case run.ExitCode != 0:
+		return cmp.Or(run.output, fmt.Sprintf("the landing was refused (exit %d) and said nothing", run.exit)), nil
+	case run.exit != 0:
 		o.observeActivity(LeadActivityLanding, ActivityFailed, landing)
-		return "", fmt.Errorf("merge: the remediation's direct landing failed (exit %d): %s", run.ExitCode, strings.TrimSpace(run.Output))
+		return "", fmt.Errorf("merge: the remediation's direct landing failed (exit %d): %s", run.exit, run.output)
 	}
 	o.observeActivity(LeadActivityLanding, ActivityLanded, landing)
 	after, err := o.deps.Git.ResolveRef(ctx, repoRoot, "HEAD")
@@ -1089,15 +1287,35 @@ func (o *orchestrator) landBranch(ctx context.Context, r *finishRun, f wsm.Remed
 	}
 	// THE LANDING'S RECORD (landings.go); a failed write was recorded there,
 	// and the landing deploys all the same.
-	_ = o.recordLanding(ctx, wsm.MergeLanding{
+	recorded = o.recordLanding(ctx, wsm.MergeLanding{
 		Repo: f.Repo, Head: after, Path: wsm.LandingMergeQueueLead, Branch: record.Branch,
-		Workspace: f.Workspace, WorkspaceName: record.Name, LandedAt: o.deps.Now()})
+		Workspace: f.Workspace, WorkspaceName: record.Name, LandedAt: o.deps.Now()}) == nil
 	o.deps.Meter.ObserveRemediationGateRounds(o.repositoryName(ctx, f.Repo), RemediationGateLanded, f.GateRounds)
 	o.endLeadRun(f.Repo, finishPhase(f), finishRunEnd(f))
 	r.step = wsm.RemediationDeploying
 	o.deps.Log.Global().Info(opRemediationFinish, "the remediation landed directly on the main branch; it deploys", withField(withField(fields, "head", after), "paths", len(paths)))
 	o.republishDeployCheck(ctx, f.Repo)
 	return "", nil
+}
+
+// reportUnrecorded records that a landing's report did not reach the daemon,
+// RECORDED being whether the finish then recorded the landing itself. It is INFO
+// only while this daemon exits, having stopped answering the script before it
+// waits for the landing, and only with that record written. Every other is an
+// ERROR.
+func (o *orchestrator) reportUnrecorded(recorded bool, fields dlog.Context) {
+	o.mu.Lock()
+	exiting := o.exiting
+	o.mu.Unlock()
+	log := o.deps.Log.Global()
+	switch {
+	case !recorded:
+		log.Error(opRemediationFinish, "the remediation's direct landing landed, but neither its report nor the finish recorded it", fields)
+	case exiting:
+		log.Info(opRemediationFinish, "the remediation's direct landing could not report to a daemon that is exiting; the finish recorded it", fields)
+	default:
+		log.Error(opRemediationFinish, "the remediation's direct landing landed but its report was not recorded; the finish records it", fields)
+	}
 }
 
 // remediationDeploy closes F's workspace as a landed merge closes it and

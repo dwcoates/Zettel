@@ -746,7 +746,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// closeRosterChangers's.
 	defer closeRosterChangers(teardown, built)
 
-	// THE MERGE DRAIN RUNS FIRST OF ALL THE TEARDOWNS. Deferred after the
+	// THE MERGE DRAIN RUNS ONCE, BEFORE EVERY OTHER TEARDOWN: a daemon that
+	// served drains first of all (below, after the last join is deferred), and
+	// this defer covers a boot that failed before that. Deferred after the
 	// watchers and after `defer db.Close()`, so it runs BEFORE both: a merge
 	// that has reached its terminal is still writing merged_at, closed and its
 	// lease release, and closing the state client under those writes lost them
@@ -760,9 +762,8 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if built.Notices != nil {
 		defer teardown.step("stop_merge_notices", built.Notices.Stop)
 	}
-	if built.DrainMerges != nil {
-		defer teardown.step("drain_merges", func() { built.DrainMerges(context.Background()) })
-	}
+	drainMerges := mergesDrain(teardown, built)
+	defer drainMerges()
 
 	sequence, err := h.Boot(built.Boot)
 	if err != nil {
@@ -810,9 +811,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// lease and then tells the prompt queue, and a SIGTERM landing inside that
 	// step left `daemon.promptqueue.lease_changed: could not read the standing
 	// holds — sql: database is closed` in the log of an ORDERLY exit
-	// (reproduced at -count=10 -parallel 8). This defer is registered LAST, so
-	// it runs FIRST of every teardown: no loop is still running when the merge
-	// drain, the watchers or the state client are torn down.
+	// (reproduced at -count=10 -parallel 8). So no loop is still running when
+	// the watchers or the state client are torn down. The merge drain alone runs
+	// before the loops are joined (below).
 	loops := runningLoops{joining: h.JoiningLoops}
 	startLoops(serving, &loops, built, log)
 	// THE BRING-UP IS THE ONE BOOT STEP THAT DOES NOT GATE READINESS, and it
@@ -894,6 +895,12 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if built.DrainLandings != nil {
 		defer teardown.step("join_landings", func() { joinLandingDeploys(built.DrainLandings, loopJoinBound, log) })
 	}
+	// THE MERGES DRAIN BEFORE THE JOINS ABOVE, so this defer is the last: the
+	// drain lets the act a merge queue lead's finish carries whole reach its
+	// end, and one put before the user submits its brief to the prompt queue,
+	// whose lifetime join_queue ends. The immediate shutdown drains with everything
+	// still running too (drain.ShutdownNow).
+	defer drainMerges()
 
 	log.Info("daemon.cmd.serve", "serving", dlog.Context{
 		"address": claim.Address(),
@@ -920,7 +927,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		}
 	}
 	serveErr := h.Serve(serving, accept, server.H2C(srv, log), serveExit{
-		OnShuttingDown: beginShutdown(claim, accept, withdrawal, log),
+		OnShuttingDown: beginShutdown(claim, accept, withdrawal, built.BeginMergeExit, log),
 		AwaitCreates:   built.AwaitCreates,
 		EndEvaluations: srv.EndEvaluations,
 		EndStreams:     endStreams,
@@ -1570,8 +1577,13 @@ type departer interface {
 // and the serving lock still held, and refuse to replace a daemon on its way
 // out. A failed departure is ERROR and the withdrawal still runs: the worst it
 // leaves is a booting daemon that refuses where it would have waited.
-func beginShutdown(claim departer, accept sharedStopper, withdrawal *addrWithdrawal, log dlog.Logger) func() {
+func beginShutdown(claim departer, accept sharedStopper, withdrawal *addrWithdrawal, mergesExit func(), log dlog.Logger) func() {
 	return func() {
+		// THE MERGES LEARN OF IT FIRST: a landing that ends from here on may
+		// find nobody to report to.
+		if mergesExit != nil {
+			mergesExit()
+		}
 		// THE SHARED LISTENER STOPS FIRST, before anything the next daemon
 		// waits on is released: from here on a connect to the shared address
 		// queues for the daemon that takes the boot claim next, and none
@@ -1857,6 +1869,17 @@ func closeRosterChangers(teardown *teardownClock, built *graph) {
 			teardown.step(s.name, s.fn)
 		}
 	}
+}
+
+// mergesDrain is the exit's drain of the merges as one teardown step that runs
+// once, however often it is deferred: a daemon that served drains before every
+// join, and a boot that failed before serving drains among its other teardowns.
+func mergesDrain(teardown *teardownClock, built *graph) func() {
+	return sync.OnceFunc(func() {
+		if built.DrainMerges != nil {
+			teardown.step("drain_merges", func() { built.DrainMerges(context.Background()) })
+		}
+	})
 }
 
 // joinBackgroundLoops waits, bounded, for every background loop to leave, and

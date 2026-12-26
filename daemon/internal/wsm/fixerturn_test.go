@@ -51,50 +51,15 @@ func TestAFixersBriefMustNameItsTurnAndText(t *testing.T) {
 			oweAt(t, s, repo, instant)
 
 			// Act
-			dispatched, dispatchErr := s.DispatchDeployCheck(ctx, repo, instant, instant, tt.turn)
-			recorded, recordErr := s.RecordFixerTurn(ctx, repo, instant, tt.turn)
+			dispatched, err := s.DispatchDeployCheck(ctx, repo, instant, instant, tt.turn)
 
 			// Assert
 			m, _ := s.DeployCheckOf(ctx, repo)
-			if dispatched || dispatchErr == nil || recorded || recordErr == nil || m.Dispatched || m.FixerTurn != (FixerTurn{}) {
-				t.Fatalf("DispatchDeployCheck = (%v, %v), RecordFixerTurn = (%v, %v), check %+v; want both refused and nothing written", dispatched, dispatchErr, recorded, recordErr, m)
+			if dispatched || err == nil || m.Dispatched || m.FixerTurn != (FixerTurn{}) {
+				t.Fatalf("DispatchDeployCheck = (%v, %v), check %+v; want it refused and nothing written", dispatched, err, m)
 			}
 			if len(log.Records()) == 0 {
-				t.Fatal("want the refusals recorded")
-			}
-		})
-	}
-}
-
-func TestRecordFixerTurn(t *testing.T) {
-	later := FixerTurn{ID: "turn-later", Brief: "the gate failed; fix it", Origin: 2}
-	tests := []struct {
-		name     string
-		dispatch bool
-		owed     time.Time
-		want     bool
-		wantTurn FixerTurn
-	}{
-		{name: "a dispatched check takes the lead's later brief", dispatch: true, owed: instant, want: true, wantTurn: later},
-		{name: "a check with no fix dispatched records none", owed: instant},
-		{name: "an older deploy's check records nothing on the newer", dispatch: true, owed: instant.Add(-time.Minute), wantTurn: aFixerTurn},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			s, _ := testStore(t)
-			repo := RepoKey(t.TempDir())
-			oweAt(t, s, repo, instant)
-			if tt.dispatch {
-				dispatchAt(t, s, repo, instant)
-			}
-
-			// Act
-			got, err := s.RecordFixerTurn(context.Background(), repo, tt.owed, later)
-
-			// Assert
-			if err != nil || got != tt.want || fixerTurnOf(t, s, repo) != tt.wantTurn {
-				t.Fatalf("RecordFixerTurn = (%v, %v), turn %+v; want %v, %+v", got, err, fixerTurnOf(t, s, repo), tt.want, tt.wantTurn)
+				t.Fatal("want the refusal recorded")
 			}
 		})
 	}

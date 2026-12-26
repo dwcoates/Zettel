@@ -137,6 +137,11 @@ type Git interface {
 	CommitPath(ctx context.Context, dir, path, message string) (string, error)
 }
 
+// Hold holds the checkout holding DIR for a write of it, waiting out another
+// writer, until the answered release is called
+// (merge.Orchestrator.HoldCheckout).
+type Hold func(ctx context.Context, dir string) (release func(), err error)
+
 // Files reads and writes the brief. It is a seam so a write failure is
 // testable.
 type Files interface {
@@ -152,6 +157,7 @@ type Updater struct {
 	git        Git
 	files      Files
 	promptsDir string
+	hold       Hold
 	log        dlog.Logger
 	// running is held for an update's whole length. TryLock, never Lock: a
 	// second update while one runs is answered in_progress at once.
@@ -160,7 +166,7 @@ type Updater struct {
 
 // New builds an Updater over the brief in promptsDir. Every dependency is
 // required.
-func New(runner headless.Runner, git Git, files Files, promptsDir string, log dlog.Logger) (*Updater, error) {
+func New(runner headless.Runner, git Git, files Files, promptsDir string, hold Hold, log dlog.Logger) (*Updater, error) {
 	switch {
 	case runner == nil:
 		return nil, errors.New("classifierupdate: no headless runner")
@@ -170,10 +176,12 @@ func New(runner headless.Runner, git Git, files Files, promptsDir string, log dl
 		return nil, errors.New("classifierupdate: no files")
 	case promptsDir == "":
 		return nil, errors.New("classifierupdate: no prompts directory")
+	case hold == nil:
+		return nil, errors.New("classifierupdate: no hold on the checkout")
 	case log == nil:
 		return nil, errors.New("classifierupdate: no logger")
 	}
-	return &Updater{headless: runner, git: git, files: files, promptsDir: promptsDir, log: log}, nil
+	return &Updater{headless: runner, git: git, files: files, promptsDir: promptsDir, hold: hold, log: log}, nil
 }
 
 // Update rewrites the routing brief to carry req and commits it. A *Refusal
@@ -228,6 +236,13 @@ func (u *Updater) Update(ctx context.Context, req Request) (Result, error) {
 		return Result{}, refuse(log, dlog.LevelInfo, ArmUnchanged, "the rewrite left the brief unchanged", nil)
 	}
 
+	// THE CHECKOUT IS HELD FROM THE LAST READ TO THE COMMIT: a landing may be
+	// writing the same one.
+	release, err := u.hold(ctx, u.promptsDir)
+	if err != nil {
+		return Result{}, fmt.Errorf("classifierupdate: hold the checkout of %s to write it: %w", path, err)
+	}
+	defer release()
 	current, err := u.files.Read(path)
 	if err != nil {
 		return Result{}, fmt.Errorf("classifierupdate: re-read %s before writing: %w", path, err)

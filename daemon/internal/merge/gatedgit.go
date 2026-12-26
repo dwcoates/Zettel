@@ -58,6 +58,10 @@ var errMergeStopping = errors.New("merge: the daemon is exiting; no further git 
 // healthy machine, and a merge runs no network git. Ten seconds is an order of magnitude over the local commands. A command still
 // running at the bound is recorded at ERROR, naming it: the next boot's
 // resume then reads the tree that command left.
+//
+// THE EXIT WAITS FOR A LEAD'S FINISH IN THE SAME BOUND, against the same deadline
+// (stopWait): the act the finish carries whole (finishrun.go). Its longest is a
+// landing, 6.4s at the worst measured; one that takes longer is left running.
 const MergeGitStopBound = landingbound.GitStop
 
 // gatedGit is one run's gate in front of the daemon's git.

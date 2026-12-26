@@ -964,9 +964,6 @@ type DB interface {
 	// DispatchDeployCheck records a fix the lead dispatched to itself for
 	// the deploy check owed at OWED (deploycheck.go).
 	DispatchDeployCheck(ctx context.Context, repo RepoKey, owed, at time.Time, turn FixerTurn) (bool, error)
-	// RecordFixerTurn records a later brief given the lead while its fix
-	// is dispatched (fixerturn.go).
-	RecordFixerTurn(ctx context.Context, repo RepoKey, owed time.Time, turn FixerTurn) (bool, error)
 	// DeployProblems answers every problem a repository's deploy checks
 	// keep (deployproblems.go).
 	DeployProblems(ctx context.Context, repo RepoKey) ([]DeployProblem, error)
@@ -1095,6 +1092,10 @@ type DB interface {
 	// AdvanceRemediationFinish moves a remediation finish from one step to
 	// the next, if it still stands at the first.
 	AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, from, to RemediationStep, at time.Time) (bool, error)
+	// SendRemediationBack moves a remediation finish back to fixing and records
+	// the brief that sends its lead back, on the finish and on the dispatched
+	// check it serves, in one write (remediationfinish.go).
+	SendRemediationBack(ctx context.Context, ws WorkspaceID, from RemediationStep, turn FixerTurn, at time.Time) (moved, watched bool, err error)
 	// RemediationFinishOf answers one workspace's remediation finish, nil for
 	// none.
 	RemediationFinishOf(ctx context.Context, ws WorkspaceID) (*RemediationFinish, error)
@@ -1102,6 +1103,9 @@ type DB interface {
 	RemediationFinishes(ctx context.Context) ([]RemediationFinish, error)
 	// EndRemediationFinish removes a workspace's remediation finish.
 	EndRemediationFinish(ctx context.Context, ws WorkspaceID) (bool, error)
+	// EndStoppedRemediationFinish removes a workspace's remediation finish only
+	// while it stands sent back to fix with the brief of the turn named.
+	EndStoppedRemediationFinish(ctx context.Context, ws WorkspaceID, sentBack TurnID) (bool, error)
 	// DeployCheckHoldOf answers, in one snapshot, a queue's owed check and
 	// its remediation finishes: what may hold it for its merge queue lead.
 	DeployCheckHoldOf(ctx context.Context, repo RepoKey) (DeployCheckHold, error)

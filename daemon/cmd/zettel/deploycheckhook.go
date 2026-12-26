@@ -173,6 +173,17 @@ func (h *deployCheckHook) turnEnded(ws ids.WorkspaceID) {
 	})
 }
 
+// HeldPromptRetired implements promptqueue.Retirements: it settles, off the
+// caller's goroutine, the check or the finish WS's fix brief was for, when that
+// brief is what left the queue unsent. No turn of it ever ends to settle them. A
+// prompt retired before the merge queue is built is no loss: the queue's first
+// pass reads every hold.
+func (h *deployCheckHook) HeldPromptRetired(ws ids.WorkspaceID) {
+	if o := h.orchestrator(); o != nil {
+		inflight.Go(func() { o.FixerTurnEnded(h.ctx, ws) })
+	}
+}
+
 // turnSpent meters, off the caller's goroutine, what WS's turn that just
 // ended spent when WS is a merge queue lead
 // (merge.Orchestrator.LeadTurnSpent). A turn that ends before the merge

@@ -437,6 +437,15 @@ func holdCases(t *testing.T) []holdCase {
 			_, _ = hooks.RunLinesWith(context.Background(), "/x", []string{"bash", hook},
 				scriptrunner.Options{Env: []string{EnvCallingWorkspace + "=" + worktree}}, func(string) {})
 		}},
+		{"fakeHookRunner unattended", func() (chan struct{}, chan struct{}, *holdSet, string) {
+			in, out := hooks.hold(hook, "")
+			return in, out, &hooks.holds, holdKey(hook, "")
+		}, func() {
+			ended, err := hooks.StartUnattended("/x", []string{"bash", hook}, scriptrunner.Unattended{})
+			if err == nil {
+				<-ended
+			}
+		}},
 		{"fakeQueue", func() (chan struct{}, chan struct{}, *holdSet, string) {
 			in, out := queue.hold(theWorkspace, "open the pull request")
 			return in, out, &queue.holds, turnKey(theWorkspace, "open the pull request")

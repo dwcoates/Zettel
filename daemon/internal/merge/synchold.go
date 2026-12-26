@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"errors"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -17,6 +18,10 @@ import (
 // (an entry is enqueued before it is admitted), so the read finds it and the
 // hold is refused; a merge admitted after the mark sees it and waits
 // (admitFront). Neither order lets the two run together.
+//
+// A MERGE QUEUE LEAD'S LANDING IS NO ENTRY OF THE QUEUE, and one may be running
+// that another daemon started, so the sync takes the main checkout's own lock as
+// well (checkoutlock.go) and is refused while a landing holds it.
 
 // HoldTargetForSync implements Orchestrator.
 func (o *orchestrator) HoldTargetForSync(ctx context.Context, dir string) (func(), bool, error) {
@@ -47,6 +52,15 @@ func (o *orchestrator) HoldTargetForSync(ctx context.Context, dir string) (func(
 		unmark()
 		return nil, false, nil
 	}
+	lock, err := o.holdMainCheckout(ctx, repo, 0)
+	if err != nil {
+		unmark()
+		if errors.Is(err, errMainCheckoutHeld) {
+			o.deps.Log.Global().Info(op, "a landing is writing the main checkout; the main sync is refused", dlog.Context{"repo": string(repo), "cause": err.Error()})
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
 	o.deps.Log.Global().Debug(op, "a main sync holds the repository's target; no merge is admitted until it releases", dlog.Context{"repo": string(repo)})
-	return unmark, true, nil
+	return func() { lock.LetGo(); unmark() }, true, nil
 }

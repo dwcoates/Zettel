@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -425,5 +426,77 @@ func TestBatchingTurnedOffLeavesABatchsMergesToLandOnTheirOwn(t *testing.T) {
 	}
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 2 || len(b.git.landings) != 2 {
 		t.Fatalf("landed %v after %d test runs in %d landings, want each on its own", got, b.gates(), len(b.git.landings))
+	}
+}
+
+// batchLandingHeldAt is a batch of alpha and beta whose last merge's landing is
+// parked in its next git CALL until release closes. DONE answers how that
+// merge's pass ended.
+func batchLandingHeldAt(t *testing.T, call string) (b *batched, release chan struct{}, done <-chan error) {
+	t.Helper()
+	b = batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+	entered, release := b.git.hold(call)
+	b.round()
+	b.promote(t)
+	done = admitAsync(b.h, context.Background())
+	receiveWithin(t, entered, "the batch's "+call)
+	return b, release, done
+}
+
+// batchLandingCalls are the git commands of a batch's landing: the one move of
+// the target, and the first of its merges' version tags.
+var batchLandingCalls = []string{"fast_forward", "create_annotated_tag"}
+
+func TestABatchCutByTheDaemonsExitIsLandedWholeByTheNext(t *testing.T) {
+	tests := []struct {
+		name, call string
+		// written is another writer holding the checkout through the resume.
+		written bool
+		tags    []string
+	}{
+		{name: "cut as the target moves", call: "fast_forward", tags: []string{"0.4.8 alpha", "0.4.9 beta"}},
+		{name: "cut at its first tag", call: "create_annotated_tag", tags: []string{"0.4.8 alpha", "0.4.9 beta"}},
+		{name: "cut as the target moves, resumed under another writer", call: "fast_forward", written: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the exit waits for the git in flight and refuses the rest.
+			b, release, done := batchLandingHeldAt(t, tt.call)
+			b.h.o.onGitStopWait = func() { close(release) }
+			b.h.o.Drain(context.Background())
+			if err := receiveWithin(t, done, "the cut merge's pass"); err != nil {
+				t.Logf("the cut merge ended on: %v", err)
+			}
+			writeCheckout(t, b.h, scopedKey(b.h)).LetGo()
+			b.h.restart(t)
+			b.wire(b.h.o)
+			b.h.o.checkoutBound = time.Millisecond
+			if tt.written {
+				writeCheckout(t, b.h, scopedKey(b.h))
+			}
+
+			// Act
+			if err := b.h.o.Recover(context.Background()); err != nil {
+				t.Fatalf("Recover: %v", err)
+			}
+			b.settle(t)
+
+			// Assert: every merge of it has its landing, and its version unless the
+			// checkout was held, the target moved once and one deploy ran.
+			head := b.git.ref("master")
+			first := b.git.commits[head].parents[0]
+			if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || len(b.git.landings) != 1 || b.gates() != 1 || len(b.line()) != 0 || len(b.h.hooks.runs) != 1 {
+				t.Fatalf("landed %v in %d moves after %d test runs with %d deploys, leaving %v; want both, in one move, tested and deployed once", got, len(b.git.landings), b.gates(), len(b.h.hooks.runs), b.line())
+			}
+			made := map[string]string{"0.4.8 alpha": "0.4.8@" + first + ": adds alpha.", "0.4.9 beta": "0.4.9@" + head + ": adds beta."}
+			var want []string
+			for _, tag := range tt.tags {
+				want = append(want, made[tag])
+			}
+			if got := b.git.createdTags; !slices.Equal(got, want) {
+				t.Fatalf("tags %v, want %v: one for each merge commit, in landing order", got, want)
+			}
+		})
 	}
 }

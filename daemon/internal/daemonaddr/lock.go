@@ -79,7 +79,8 @@ func (e *HeldError) Unwrap() error { return ErrClaimed }
 // lands while one runs waits for it to end (2026-10-06, a merge always
 // resumes where it left off). That wait is paid only when a command is in
 // flight -- sub-second on a healthy machine -- but a replacement must outlast
-// its bound too, or the restart that met it would destroy the daemon. The
+// its bound too, or the restart that met it would destroy the daemon. The act a
+// merge queue lead's finish carries whole is waited out inside the same 10s. The
 // wait costs nothing when no daemon holds the claim.
 //
 // It is checked against merge.TerminalDrainBound and merge.MergeGitStopBound

@@ -1,12 +1,6 @@
 package wsm
 
-import (
-	"context"
-	"errors"
-	"time"
-
-	"zettel/daemon/internal/dlog"
-)
+import "errors"
 
 // mediationFixerTurnDDL is the layout-166 addition: the latest brief the
 // daemon gave the fixer a check's fix is dispatched to (DeployCheck.FixerTurn),
@@ -35,20 +29,4 @@ func (t FixerTurn) valid() error {
 		return errors.New("wsm: a fixer's brief names its turn and its text")
 	}
 	return nil
-}
-
-// RecordFixerTurn records TURN as the latest brief the daemon gave the
-// lead while the deploy check REPO owes at OWED is dispatched. It answers
-// false when that deploy check is no longer the one owed, or is not
-// dispatched.
-func (s *store) RecordFixerTurn(ctx context.Context, repo RepoKey, owed time.Time, turn FixerTurn) (bool, error) {
-	const op = "daemon.wsm.record_fixer_turn"
-	if err := turn.valid(); err != nil {
-		s.log.Error(op, "refused a fixer's brief that is incomplete", withError(dlog.Context{"repo": string(repo)}, err))
-		return false, err
-	}
-	return s.deployCheckWrite(ctx, op, repo, owed,
-		`UPDATE merge_queue_repos SET mediation_fixer_turn = ?, mediation_fixer_brief = ?, mediation_fixer_origin = ?
-		 WHERE mediation_dispatched = 1 AND repo_key = ? AND mediation_owed_at = ?`,
-		string(turn.ID), turn.Brief, turn.Origin)
 }

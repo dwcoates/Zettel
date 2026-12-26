@@ -104,6 +104,12 @@ type RemediationFinish struct {
 	// the next check's brief names what it landed. It is the check's at the
 	// finish's start, never its workspace's: the merge queue lead does both.
 	ServesEscalation bool
+	// SentBack is the brief the finish's failed step sent its lead back to work
+	// with, recorded in the write that moved the finish to fixing
+	// (SendRemediationBack), so whoever finds the finish there can bring that
+	// turn on. Nil when no brief sent it back since its last gate began, and at
+	// fixing only in a row an older build wrote.
+	SentBack *FixerTurn
 	// Covered is whether a deploy committed over the finish's landing while
 	// it deploys (CoverDeployingLandings): only that deploy's check takes the
 	// finish's hold on (OweDeployCheck). Every landing clears it.
@@ -120,6 +126,21 @@ type RemediationFinish struct {
 // and a created one cannot differ.
 const remediationFinishCoveredDDL = `
 ALTER TABLE deploy_remediation_finishes ADD COLUMN covered INTEGER NOT NULL DEFAULT 0;
+`
+
+// remediationSentBackDDL is the layout-273 addition: the brief a finish was
+// sent back to fix with (RemediationFinish.SentBack), all NULL for none.
+//
+// IT IS ADDITIVE: the previous build never names the columns. It neither clears
+// them, so a finish it moves on may carry the brief of an earlier round, whose
+// turn ended before that finish began again and which so reads as none does.
+//
+// The fresh-file schema appends this same text (schema.go), so a migrated file
+// and a created one cannot differ.
+const remediationSentBackDDL = `
+ALTER TABLE deploy_remediation_finishes ADD COLUMN sent_back_turn TEXT;
+ALTER TABLE deploy_remediation_finishes ADD COLUMN sent_back_brief TEXT;
+ALTER TABLE deploy_remediation_finishes ADD COLUMN sent_back_origin INTEGER;
 `
 
 // remediationEscalationDDL is the layout-167 addition: the escalation a
@@ -175,11 +196,12 @@ func (s *store) BeginRemediationFinish(ctx context.Context, f RemediationFinish)
 			out = RemediationFinish{Workspace: f.Workspace, Repo: key, Step: RemediationGating, StepAt: f.StartedAt.UTC(), Version: f.Version, StartedAt: f.StartedAt.UTC(), ServesEscalation: f.ServesEscalation}
 		case prior.Step == RemediationFixing || prior.Step == RemediationDeployed:
 			out = *prior
+			out.SentBack = nil
 			if prior.Step == RemediationDeployed {
 				out.GateRounds = 0
 			}
 			_, err = tx.ExecContext(ctx,
-				`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, version_part = ?, changelog_line = ?, gate_rounds = ?, serves_escalation = ? WHERE workspace_id = ?`,
+				`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, version_part = ?, changelog_line = ?, gate_rounds = ?, serves_escalation = ?, sent_back_turn = NULL, sent_back_brief = NULL, sent_back_origin = NULL WHERE workspace_id = ?`,
 				string(RemediationGating), sqlrows.Nanos(f.StartedAt), part, line, out.GateRounds, f.ServesEscalation, string(f.Workspace))
 			out.Step, out.StepAt, out.Version, out.ServesEscalation = RemediationGating, f.StartedAt.UTC(), f.Version, f.ServesEscalation
 		default:
@@ -203,7 +225,8 @@ func versionColumns(v *VersionIncrement) (string, string) {
 
 // AdvanceRemediationFinish moves WS's finish from step FROM to step TO at AT,
 // answering false when the finish is not at FROM (it moved meanwhile, or
-// ended). A move to fixing counts a failed gate round.
+// ended). A move to fixing is refused: a finish goes back only with the brief
+// that sends it (SendRemediationBack).
 func (s *store) AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, from, to RemediationStep, at time.Time) (bool, error) {
 	const op = "daemon.wsm.advance_remediation_finish"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "from": string(from), "to": string(to)}
@@ -212,15 +235,16 @@ func (s *store) AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, fr
 		s.log.Error(op, "refused a remediation finish step that is no step", withError(fields, err))
 		return false, err
 	}
-	rounds := 0
 	if to == RemediationFixing {
-		rounds = 1
+		err := errors.New("wsm: a remediation finish goes back to fixing only with the brief that sends it")
+		s.log.Error(op, "refused to send a remediation finish back with no brief", withError(fields, err))
+		return false, err
 	}
 	changed := false
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, gate_rounds = gate_rounds + ? WHERE workspace_id = ? AND step = ?`,
-			string(to), sqlrows.Nanos(at), rounds, string(ws), string(from))
+			`UPDATE deploy_remediation_finishes SET step = ?, step_at = ? WHERE workspace_id = ? AND step = ?`,
+			string(to), sqlrows.Nanos(at), string(ws), string(from))
 		if err != nil {
 			return err
 		}
@@ -228,6 +252,49 @@ func (s *store) AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, fr
 		return err
 	})
 	return changed, err
+}
+
+// SendRemediationBack moves WS's finish from step FROM back to fixing at AT,
+// counting a failed gate round, and records TURN, the brief that sends its lead
+// back to work, IN THE SAME WRITE: so no finish stands at fixing without its
+// brief on record, and a daemon that ends before the brief is submitted leaves
+// it for the next one to submit. When the fix of the check the finish's queue
+// owes is dispatched, TURN is recorded as that check's fixer turn as well
+// (DeployCheck.FixerTurn), which WATCHED answers. MOVED is false, with nothing
+// written, when the finish is not at FROM.
+func (s *store) SendRemediationBack(ctx context.Context, ws WorkspaceID, from RemediationStep, turn FixerTurn, at time.Time) (moved, watched bool, err error) {
+	const op = "daemon.wsm.send_remediation_back"
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "from": string(from), "turn": string(turn.ID)}
+	if err := turn.valid(); err != nil {
+		s.log.Error(op, "refused to send a remediation finish back with an incomplete brief", withError(fields, err))
+		return false, false, err
+	}
+	err = s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		moved, watched = false, false
+		res, err := tx.ExecContext(ctx,
+			`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, gate_rounds = gate_rounds + 1, sent_back_turn = ?, sent_back_brief = ?, sent_back_origin = ? WHERE workspace_id = ? AND step = ?`,
+			string(RemediationFixing), sqlrows.Nanos(at), string(turn.ID), turn.Brief, turn.Origin, string(ws), string(from))
+		if err != nil {
+			return err
+		}
+		if moved, err = sqlrows.TouchedRow(res); err != nil || !moved {
+			return err
+		}
+		res, err = tx.ExecContext(ctx,
+			`UPDATE merge_queue_repos SET mediation_fixer_turn = ?, mediation_fixer_brief = ?, mediation_fixer_origin = ?
+			 WHERE mediation_dispatched = 1 AND mediation_owed_at IS NOT NULL
+			   AND repo_key = (SELECT repo_key FROM deploy_remediation_finishes WHERE workspace_id = ?)`,
+			string(turn.ID), turn.Brief, turn.Origin, string(ws))
+		if err != nil {
+			return err
+		}
+		watched, err = sqlrows.TouchedRow(res)
+		return err
+	})
+	if err != nil {
+		return false, false, err
+	}
+	return moved, watched, nil
 }
 
 // RecordRemediationLanded moves WS's finish from landing to deploying at AT,
@@ -416,10 +483,26 @@ func (s *store) DeployCheckHoldOf(ctx context.Context, repo RepoKey) (DeployChec
 // EndRemediationFinish removes WS's finish, answering whether one was
 // recorded.
 func (s *store) EndRemediationFinish(ctx context.Context, ws WorkspaceID) (bool, error) {
-	const op = "daemon.wsm.end_remediation_finish"
+	return s.endFinish(ctx, "daemon.wsm.end_remediation_finish", dlog.Context{dlog.KeyWorkspaceID: string(ws)},
+		`DELETE FROM deploy_remediation_finishes WHERE workspace_id = ?`, string(ws))
+}
+
+// EndStoppedRemediationFinish removes WS's finish only while it stands sent back
+// to fix with the brief of turn SENTBACK, empty for one an older build sent back
+// with none on record, answering whether it did. A finish its lead made again
+// since is gating, and stands.
+func (s *store) EndStoppedRemediationFinish(ctx context.Context, ws WorkspaceID, sentBack TurnID) (bool, error) {
+	turn := sql.NullString{String: string(sentBack), Valid: sentBack != ""}
+	return s.endFinish(ctx, "daemon.wsm.end_stopped_remediation_finish", dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(sentBack)},
+		`DELETE FROM deploy_remediation_finishes WHERE workspace_id = ? AND step = ? AND sent_back_turn IS ?`, string(ws), string(RemediationFixing), turn)
+}
+
+// endFinish runs QUERY, which removes at most one finish, under OP and FIELDS,
+// answering whether one was removed.
+func (s *store) endFinish(ctx context.Context, op string, fields dlog.Context, query string, args ...any) (bool, error) {
 	changed := false
-	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `DELETE FROM deploy_remediation_finishes WHERE workspace_id = ?`, string(ws))
+	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, query, args...)
 		if err != nil {
 			return err
 		}
@@ -430,7 +513,7 @@ func (s *store) EndRemediationFinish(ctx context.Context, ws WorkspaceID) (bool,
 }
 
 // remediationFinishQuery reads the finish columns; callers add the WHERE.
-const remediationFinishQuery = `SELECT workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, landed_head, landed_paths, gated_head, serves_escalation, covered FROM deploy_remediation_finishes`
+const remediationFinishQuery = `SELECT workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, landed_head, landed_paths, gated_head, serves_escalation, covered, sent_back_turn, sent_back_brief, sent_back_origin FROM deploy_remediation_finishes`
 
 // scanRemediationFinish decodes ROW, nil when there is none.
 func scanRemediationFinish(row *sql.Row) (*RemediationFinish, error) {
@@ -451,11 +534,19 @@ func scanRemediationFinishRow(row interface{ Scan(...any) error }) (RemediationF
 	var stepAt, started int64
 	var rounds int
 	var escalation, covered bool
-	if err := row.Scan(&ws, &repo, &step, &stepAt, &rounds, &part, &line, &started, &head, &paths, &gated, &escalation, &covered); err != nil {
+	var turn, brief sql.NullString
+	var origin sql.NullInt32
+	if err := row.Scan(&ws, &repo, &step, &stepAt, &rounds, &part, &line, &started, &head, &paths, &gated, &escalation, &covered, &turn, &brief, &origin); err != nil {
 		return RemediationFinish{}, err
 	}
 	f := RemediationFinish{Workspace: WorkspaceID(ws), Repo: RepoKey(repo), Step: RemediationStep(step), StepAt: sqlrows.FromNanos(stepAt),
 		GateRounds: rounds, StartedAt: sqlrows.FromNanos(started), LandedHead: head, GatedHead: gated, ServesEscalation: escalation, Covered: covered}
+	if turn.Valid {
+		f.SentBack = &FixerTurn{ID: TurnID(turn.String), Brief: brief.String, Origin: origin.Int32}
+		if err := f.SentBack.valid(); err != nil {
+			return RemediationFinish{}, &DecodeError{Table: "deploy_remediation_finishes", Row: ws, Field: "sent_back_brief", Err: err}
+		}
+	}
 	if paths != "" {
 		f.LandedPaths = strings.Split(paths, "\n")
 	}

@@ -324,6 +324,8 @@ func newQueue(deps Deps) (*queue, error) {
 		return nil, fmt.Errorf("the prompt queue needs the merge requests' record")
 	case deps.Edges == nil:
 		return nil, fmt.Errorf("the prompt queue needs the turn edges' observer")
+	case deps.Retirements == nil:
+		return nil, fmt.Errorf("the prompt queue needs the retired holds' observer")
 	case deps.Holds == nil:
 		return nil, fmt.Errorf("the prompt queue needs the holds resolver")
 	case deps.Client == nil:

@@ -3,11 +3,13 @@ package merge
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
@@ -159,7 +161,7 @@ func (r *run) reattachTurn(ctx context.Context, turn ids.TurnID, text string, or
 // ended, by the rule run.reattachTurn states; FIELDS name the merge in each
 // record.
 func (o *orchestrator) reattachTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
-	place, closed, err := o.bringTurnOn(ctx, ws, fields, turn, text, origin)
+	place, closed, err := o.bringTurnOnAgain(ctx, ws, fields, turn, text, origin)
 	if err != nil {
 		return wsm.CloseFailed, err
 	}
@@ -178,17 +180,81 @@ const (
 	// turnUnderWay is a turn running in the session, or delivered or
 	// submitted on its way there.
 	turnUnderWay
+	// turnRetired is a turn whose prompt left the queue without going to the
+	// session (promptqueue.RetiredUnsent): it never runs under its own id.
+	turnRetired
 )
 
 // bringTurnOn finds where TURN of WS stands, by the rule run.reattachTurn
 // states, and brings one that is not under way on: a turn HELD in the prompt
 // queue is delivered, and one no store knows is submitted with TEXT under the
-// same id. It answers turnEnded with the turn's close, or turnUnderWay. It
+// same id. It answers turnEnded with the turn's close, turnUnderWay, or
+// turnRetired, which it submits nothing for: that is its caller's to judge. It
 // never waits for the turn: reattachTurn waits, and the deploy fixer's watch
 // is told of the turn's end by its edge (watchFixer).
+//
+// ONE CALLER AT A TIME PER WORKSPACE (holdBriefs): a turn is looked for and
+// submitted under one hold, so two that want the same turn submit it once, the
+// second finding it under way.
 func (o *orchestrator) bringTurnOn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
+	letGo, err := o.holdBriefs(ctx, ws)
+	if err != nil {
+		return 0, wsm.CloseFailed, err
+	}
+	defer letGo()
+	return o.placeTurn(ctx, ws, fields, turn, text, origin)
+}
+
+// bringTurnOnAgain is bringTurnOn for a caller whose work NEEDS the turn: one
+// that left the queue unsent is submitted again, so it never answers
+// turnRetired.
+func (o *orchestrator) bringTurnOnAgain(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
+	letGo, err := o.holdBriefs(ctx, ws)
+	if err != nil {
+		return 0, wsm.CloseFailed, err
+	}
+	defer letGo()
+	place, closed, err := o.placeTurn(ctx, ws, fields, turn, text, origin)
+	if err != nil || place != turnRetired {
+		return place, closed, err
+	}
+	if err := o.submitLost(ctx, ws, fields, turn, text, origin); err != nil {
+		return 0, wsm.CloseFailed, err
+	}
+	return turnUnderWay, 0, nil
+}
+
+// holdBriefs takes the one hold under which the daemon's own turns of WS are
+// looked for and submitted, and answers its release, which may be called again.
+// A CTX that ends first answers its cause.
+func (o *orchestrator) holdBriefs(ctx context.Context, ws ids.WorkspaceID) (func(), error) {
+	o.mu.Lock()
+	hold, ok := o.briefHolds[ws]
+	if !ok {
+		hold = make(chan struct{}, 1)
+		o.briefHolds[ws] = hold
+	}
+	o.mu.Unlock()
+	var once sync.Once
+	letGo := func() { once.Do(func() { <-hold }) }
+	select {
+	case hold <- struct{}{}:
+		return letGo, nil
+	default:
+	}
+	o.log(ctx, ws).Debug("daemon.merge.resume", "another of the merge queue's turns is being handed to the session; this one waits for it", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
+	select {
+	case hold <- struct{}{}:
+		return letGo, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
+// placeTurn is bringTurnOn under its hold.
+func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
 	const op = "daemon.merge.resume"
-	fields = withField(withField(fields, "workspace", string(ws)), "turn", string(turn))
+	fields = withField(withField(fields, dlog.KeyWorkspaceID, string(ws)), "turn", string(turn))
 	if turn == "" {
 		return 0, wsm.CloseFailed, fmt.Errorf("merge: the progress record names no turn to reattach to")
 	}
@@ -233,20 +299,30 @@ func (o *orchestrator) bringTurnOn(ctx context.Context, ws ids.WorkspaceID, fiel
 		}
 		return turnUnderWay, 0, nil
 	}
-	// A TURN NEVER DELIVERED IS SUBMITTED WITH THE TEXT ITS RECORD CARRIES; a
-	// record with none (an earlier build's step aside, whose run delivered
-	// its brief itself) has nothing to submit, and says so.
-	if text == "" {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: the merge's turn %s never reached the session and its record carries no text to submit", turn)
+	if found && promptqueue.RetiredUnsent(held) {
+		o.log(ctx, ws).Info(op, "the merge's turn left the prompt queue without going to the session", withField(fields, "retired", held.Tombstone.Kind))
+		return turnRetired, 0, nil
 	}
-	o.log(ctx, ws).Info(op, "the merge's turn never reached the session before the restart; it is submitted now", fields)
-	if err := o.ensureSession(ctx, ws); err != nil {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: starting a session for the merge's turn: %w", err)
-	}
-	if err := o.handOff(ctx, ws, turn, text, origin); err != nil {
+	if err := o.submitLost(ctx, ws, fields, turn, text, origin); err != nil {
 		return 0, wsm.CloseFailed, err
 	}
 	return turnUnderWay, 0, nil
+}
+
+// submitLost submits TURN of WS, which never reached the session, with the TEXT
+// its record carries. A record with none (an earlier build's step aside, whose
+// run delivered its brief itself) has nothing to submit, and says so.
+func (o *orchestrator) submitLost(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) error {
+	const op = "daemon.merge.resume"
+	fields = withField(withField(fields, dlog.KeyWorkspaceID, string(ws)), "turn", string(turn))
+	if text == "" {
+		return fmt.Errorf("merge: the merge's turn %s never reached the session and its record carries no text to submit", turn)
+	}
+	o.log(ctx, ws).Info(op, "the merge's turn never reached the session before the restart; it is submitted now", fields)
+	if err := o.ensureSession(ctx, ws); err != nil {
+		return fmt.Errorf("merge: starting a session for the merge's turn: %w", err)
+	}
+	return o.handOff(ctx, ws, turn, text, origin)
 }
 
 // suspend lets go of what a run holds IN THIS PROCESS when a suspension took

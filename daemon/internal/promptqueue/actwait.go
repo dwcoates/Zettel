@@ -86,25 +86,36 @@ func (q *queue) settleRetired(turns []ids.TurnID, why string) {
 	}
 }
 
-// retireHold tombstones one held entry WHY and answers a wait on its act. It
-// is the one path a single held entry is retired by.
-func (q *queue) retireHold(ctx context.Context, turn ids.TurnID, why wsm.Tombstone) error {
+// retireHold tombstones one held entry of WS WHY and answers a wait on its act.
+// It is the one path a single held entry is retired by.
+func (q *queue) retireHold(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, why wsm.Tombstone) error {
 	if err := q.deps.DB.TombstoneHeldPrompt(ctx, turn, why); err != nil {
 		return err
 	}
 	q.settleRetired([]ids.TurnID{turn}, why.Kind)
+	q.tellRetired(ws, why)
 	return nil
 }
 
-// retireHolds tombstones TURNS WHY in one write, all or nothing, and answers
-// the waits on their acts. It is the one path several held entries are
+// retireHolds tombstones TURNS of WS WHY in one write, all or nothing, and
+// answers the waits on their acts. It is the one path several held entries are
 // retired by.
-func (q *queue) retireHolds(ctx context.Context, turns []ids.TurnID, why wsm.Tombstone) error {
+func (q *queue) retireHolds(ctx context.Context, ws ids.WorkspaceID, turns []ids.TurnID, why wsm.Tombstone) error {
 	if err := q.deps.DB.TombstoneHeldPrompts(ctx, turns, why); err != nil {
 		return err
 	}
 	q.settleRetired(turns, why.Kind)
+	q.tellRetired(ws, why)
 	return nil
+}
+
+// tellRetired tells the retirements' observer of an entry of WS retired WHY,
+// once the tombstone is durable, unless it was delivered: a delivery has a turn's
+// end to tell of it.
+func (q *queue) tellRetired(ws ids.WorkspaceID, why wsm.Tombstone) {
+	if why.Kind != tombstoneDelivered {
+		q.deps.Retirements.HeldPromptRetired(ws)
+	}
 }
 
 // actApplyBound bounds how long an awaited act's caller waits for the session

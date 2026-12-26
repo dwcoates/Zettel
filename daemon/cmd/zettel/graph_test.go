@@ -827,7 +827,8 @@ func (g *committingGit) CommitPath(_ context.Context, dir, path, _ string) (stri
 
 // TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory pins
 // which directory the updater is given: the prompts directory the classifier
-// reads its brief from, rewritten on disk and committed there.
+// reads its brief from, rewritten on disk and committed there with that
+// checkout held.
 func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
@@ -843,7 +844,12 @@ func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *test
 	}
 	git := &committingGit{}
 	at := paths{Checkout: t.TempDir(), WebappDist: t.TempDir(), VocabDir: t.TempDir(), PromptsDir: dir}
-	updater, err := buildClassifierPrompt(answeringRunner("Route ⟦new_message⟧ at once."), git, at, dlog.NewTestLogger())
+	var held []string
+	hold := func(_ context.Context, dir string) (func(), error) {
+		held = append(held, dir)
+		return func() { held = append(held, "released") }, nil
+	}
+	updater, err := buildClassifierPrompt(answeringRunner("Route ⟦new_message⟧ at once."), git, at, hold, dlog.NewTestLogger())
 	if err != nil {
 		t.Fatalf("buildClassifierPrompt: %v", err)
 	}
@@ -862,6 +868,9 @@ func TestTheClassifierPromptUpdaterRewritesTheDaemonsOwnPromptsDirectory(t *test
 	}
 	if want := []string{dir + " " + brief}; !slices.Equal(git.commits, want) {
 		t.Fatalf("commits = %v, want %v", git.commits, want)
+	}
+	if want := []string{dir, "released"}; !slices.Equal(held, want) {
+		t.Fatalf("the checkout was held as %v, want %v", held, want)
 	}
 }
 
