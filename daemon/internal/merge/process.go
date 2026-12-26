@@ -1236,6 +1236,12 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 				}
 				return head, nil, nil
 			}
+			// ONLY BEFORE ITS FIRST TESTS does a batch give way to a fixed one.
+			if attempt == 0 {
+				if err := r.giveWayBeforeTests(ctx); err != nil {
+					return "", nil, err
+				}
+			}
 		}
 		var round tabRound
 		if resumeTests && attempt == fromAttempt {

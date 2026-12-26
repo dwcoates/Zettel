@@ -493,6 +493,7 @@ func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.
 		if !m.Batch.Has(ws) {
 			return nil
 		}
+		m.Batch.Repaired = true
 		m.Repairing, m.Batch = append(m.Repairing, *m.Batch), nil
 		if ask != nil {
 			m.Request = &wsm.BatchRequest{Turn: ask.turn, AskedAt: o.deps.Now(), Repairing: true}
@@ -501,6 +502,72 @@ func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.
 		return nil
 	})
 	return err
+}
+
+// takesOver answers the place in MODE's Repairing of the fixed batch that takes the
+// head from the one there, given the queue's stored ENTRIES, or -1 for none. It is
+// asked only while the batch at the head has not begun its tests.
+//
+// A REPAIRED BATCH NEVER GIVES WAY, so two of them never trade the head.
+func takesOver(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) int {
+	if mode.Batch == nil || mode.Batch.Repaired {
+		return -1
+	}
+	return slices.IndexFunc(mode.Repairing, func(b wsm.QueueBatch) bool {
+		return b.Repaired && len(batchMembersIn(b, entries)) > 0 && batchBackInLine(b, entries)
+	})
+}
+
+// giveHeadToFixed puts the fixed batch of REPO that takes the head (takesOver)
+// there, and answers the mode as it then stands. The batch it takes the head from
+// waits among Repairing and goes next, what was resolved in its branches kept.
+//
+// IT IS CALLED WHERE NO MERGE OF THE QUEUE RUNS (admitFront), so it cuts nothing.
+func (o *orchestrator) giveHeadToFixed(ctx context.Context, repo wsm.RepoKey, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) (wsm.QueueBatching, error) {
+	if takesOver(mode, entries) < 0 {
+		return mode, nil
+	}
+	var gaveWay []string
+	mode, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+		at := takesOver(*m, entries)
+		if at < 0 {
+			return nil
+		}
+		fixed := m.Repairing[at]
+		gaveWay = batchNames(*m.Batch)
+		m.Repairing = append(slices.Delete(m.Repairing, at, at+1), *m.Batch)
+		m.Batch = &fixed
+		return nil
+	})
+	if err != nil || gaveWay == nil {
+		return mode, err
+	}
+	o.deps.Log.Global().Info(opBatching, "a batch whose tests were fixed takes the head from one that had not begun its tests, which goes next", dlog.Context{
+		"repo": string(repo), "merges": strings.Join(batchNames(*mode.Batch), ","), "gave_way": strings.Join(gaveWay, ",")})
+	return mode, nil
+}
+
+// giveWayBeforeTests ends the pass of R, the last merge of its batch and about to
+// begin its tests, when a fixed batch takes the head (giveHeadToFixed): its rebase
+// stands, and its batch comes back to it.
+func (r *run) giveWayBeforeTests(ctx context.Context) error {
+	if r.batch == nil {
+		return nil
+	}
+	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
+	if err != nil {
+		return fmt.Errorf("merge: reading the batches of %s before the tests: %w", r.repo, err)
+	}
+	entries, err := r.o.deps.DB.MergeQueue(ctx, r.repo)
+	if err != nil {
+		return err
+	}
+	if takesOver(mode, entries) < 0 {
+		return nil
+	}
+	r.o.log(ctx, r.ws).Info(opBatching, "a batch whose tests were fixed waits for the head; this one gives way before its tests begin", dlog.Context{
+		"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws)})
+	return errNotItsTurn
 }
 
 // batchBack undoes batchAside for WS's merge, which stays at the head.

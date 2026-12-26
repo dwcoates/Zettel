@@ -2024,6 +2024,10 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
 - **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
   steps aside, the lead chooses the next at the start of the turn that fixes it,
   and the fixed batch goes next, ahead of any new one, tested whole again.
+- **A FIXED BATCH TAKES THE HEAD FROM ONE THAT HAS NOT BEGUN ITS TESTS** (owner
+  ruling, 2026-12-25). The merge at work is finished first, the batch that gives
+  way goes next with what was resolved in its branches kept, and a batch that
+  was repaired itself never gives way.
 - **THE LEAD AIMS FOR 4 TO 8 MERGES A BATCH, AND PREFERS WHAT BELONGS TOGETHER**:
   the same subsystem or feature, and the same parent (owner ruling, 2026-12-25).
 - **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
