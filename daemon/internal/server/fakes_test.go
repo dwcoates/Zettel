@@ -77,6 +77,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/stallbeat"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/streamslot"
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testcases"
@@ -85,7 +86,6 @@ import (
 	"zettel/daemon/internal/vendorspend"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
-	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // The test doubles. Every fake EMBEDS its interface, so a method the test never
@@ -532,7 +532,7 @@ func (f *fakeDB) ReadArrangement(context.Context) (viewstate.Arrangement, error)
 	// THE STORE ALWAYS HOLDS EVERY SPACE'S LEAD (wsm's spaces.go), so the
 	// arrangement carries the ones the seeded workspaces leave out.
 	return viewstate.Arrangement{Workspaces: workspaces, Repositories: f.repositories, Subsections: f.subsections,
-		SpaceLeads: wsmtest.SpaceLeads(workspaces, f.repositories, f.subsections)}, nil
+		SpaceLeads: workspacestatetest.SpaceLeads(workspaces, f.repositories, f.subsections)}, nil
 }
 
 // MergeTestsRunOutput answers the seeded output of a merge's run.

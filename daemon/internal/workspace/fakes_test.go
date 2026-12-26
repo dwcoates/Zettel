@@ -56,12 +56,12 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
-	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/clock/clocktest"
 )
@@ -1092,7 +1092,7 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, er
 		return viewstate.Arrangement{}, err
 	}
 	held := d.heldSpaceLeads()
-	leads := append(held, wsmtest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
+	leads := append(held, workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
 	arrangement := viewstate.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()

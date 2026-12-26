@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
 
 // fakeRegistry answers the arrangement, merge queues and workspace records.
@@ -37,7 +37,7 @@ func (f *fakeRegistry) ReadArrangement(context.Context) (viewstate.Arrangement, 
 	}
 	// THE STORE ALWAYS HOLDS EVERY SPACE'S LEAD (wsm's spaces.go).
 	return viewstate.Arrangement{Workspaces: all, Repositories: f.repos,
-		SpaceLeads: wsmtest.SpaceLeads(all, f.repos, nil)}, f.reposErr
+		SpaceLeads: workspacestatetest.SpaceLeads(all, f.repos, nil)}, f.reposErr
 }
 
 func (f *fakeRegistry) AllMergeQueues(context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {

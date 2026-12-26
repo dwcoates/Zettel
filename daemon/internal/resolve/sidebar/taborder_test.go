@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -202,7 +202,7 @@ func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			arrangement := viewstate.Arrangement{Workspaces: tc.workspaces, Repositories: repos, Subsections: subsections,
-				SpaceLeads: wsmtest.SpaceLeads(tc.workspaces, repos, subsections)}
+				SpaceLeads: workspacestatetest.SpaceLeads(tc.workspaces, repos, subsections)}
 
 			// Act
 			got := sidebar.ArrangementFolds(arrangement, dlog.NewTestLogger())
@@ -285,7 +285,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		{name: "the queue is paused", act: line(func(q *sidebar.MergeQueue) { q.Pause = pausedBy() }), built: true},
 		{name: "the queue's deploy check is escalated", act: line(func(q *sidebar.MergeQueue) {
 			q.Repository = repo.ID
-			q.Mediation = &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationEscalated, Lead: wsmtest.MergeQueueLeadID(repo.ID)}
+			q.Mediation = &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationEscalated, Lead: workspacestatetest.MergeQueueLeadID(repo.ID)}
 		}), built: true},
 		// An evicted merge is drawn where its family files it, never in the
 		// queue's space, so its standing going moves its row alone.

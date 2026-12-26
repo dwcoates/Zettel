@@ -20,7 +20,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
 
 // visibilityName reads a row's visibility arm by name.
@@ -521,7 +521,7 @@ func TestAVisibilityTheStoreAlreadyHoldsIsNotWrittenAgain(t *testing.T) {
 	// The empty merge queue's lead is not drawn, so its derived value is
 	// not_visible; every other workspace is drawn unselected.
 	for i := range reg.Workspaces {
-		if reg.Workspaces[i].ID != wsmtest.MergeQueueLeadID(reg.Repositories[0].ID) {
+		if reg.Workspaces[i].ID != workspacestatetest.MergeQueueLeadID(reg.Repositories[0].ID) {
 			reg.Workspaces[i].Visibility = visibilitystate.UnselectedVisible
 		}
 	}
@@ -1155,10 +1155,10 @@ func TestAnUnfoldedRepositorysDrawnLeadsAreVisible(t *testing.T) {
 			r.SetRegistry(reg)
 
 			// Assert
-			if got := r.Visibility(wsmtest.RepositoryLeadID(repo)); got != visibilitystate.UnselectedVisible {
+			if got := r.Visibility(workspacestatetest.RepositoryLeadID(repo)); got != visibilitystate.UnselectedVisible {
 				t.Fatalf("repository lead visibility = %v, want unselected_visible: an unfolded repository keeps its lead's page loaded", got)
 			}
-			if got := r.Visibility(wsmtest.MergeQueueLeadID(repo)); got != tt.wantQueueLead {
+			if got := r.Visibility(workspacestatetest.MergeQueueLeadID(repo)); got != tt.wantQueueLead {
 				t.Fatalf("merge queue lead visibility = %v, want %v", got, tt.wantQueueLead)
 			}
 		})
@@ -1175,7 +1175,7 @@ func TestAFoldedRepositorysLeadsAreNotVisible(t *testing.T) {
 	r.SetRegistry(reg)
 
 	// Assert
-	for name, id := range map[string]ids.WorkspaceID{"repository lead": wsmtest.RepositoryLeadID(repo), "merge queue lead": wsmtest.MergeQueueLeadID(repo)} {
+	for name, id := range map[string]ids.WorkspaceID{"repository lead": workspacestatetest.RepositoryLeadID(repo), "merge queue lead": workspacestatetest.MergeQueueLeadID(repo)} {
 		if got := r.Visibility(id); got != visibilitystate.NotVisible {
 			t.Fatalf("%s visibility = %v, want not_visible: a folded repository holds no lead's page", name, got)
 		}
@@ -1186,7 +1186,7 @@ func TestAFoldedRepositorysLeadsAreNotVisible(t *testing.T) {
 // by EDIT, and that lead's id.
 func foldedLeadAwaiting(edit func(*workspacestate.Workspace)) (sidebar.Registry, ids.WorkspaceID) {
 	reg := foldedOne()
-	lead := wsmtest.RepositoryLeadID(reg.Repositories[0].ID)
+	lead := workspacestatetest.RepositoryLeadID(reg.Repositories[0].ID)
 	for i := range reg.Workspaces {
 		if reg.Workspaces[i].ID == lead {
 			edit(&reg.Workspaces[i])

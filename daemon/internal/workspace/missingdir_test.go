@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
 
 // testMissingDirOp is the operation the tests' settlements are recorded under.
@@ -682,7 +682,7 @@ func TestPublishRegistrySettlesASpaceLeadsMissingDirectory(t *testing.T) {
 			ws.Leads = tc.leads
 			ws.ParentBranch = "master"
 			if tc.owed {
-				owed := wsmtest.LeadWorktreeOwedAt
+				owed := workspacestatetest.LeadWorktreeOwedAt
 				ws.WorktreeOwedAt = &owed
 			}
 			f.db.with(ws)
@@ -733,7 +733,7 @@ func TestSettleGoneDirectory(t *testing.T) {
 				}
 			}
 			if tc.owed {
-				owed := wsmtest.LeadWorktreeOwedAt
+				owed := workspacestatetest.LeadWorktreeOwedAt
 				ws.WorktreeOwedAt = &owed
 			}
 			ws.Finished = tc.closed

@@ -17,7 +17,7 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -942,7 +942,7 @@ func TestAWaitingMergeIsCountedHiddenOnlyUnderAFold(t *testing.T) {
 			reg := registry(workspace(string(theWS), "one"))
 			reg = withSpaceLeads(reg)
 			for i := range reg.Workspaces {
-				if reg.Workspaces[i].ID == wsmtest.MergeQueueLeadID(reg.Repositories[0].ID) {
+				if reg.Workspaces[i].ID == workspacestatetest.MergeQueueLeadID(reg.Repositories[0].ID) {
 					reg.Workspaces[i].ChildrenFolded = tt.folded
 				}
 			}

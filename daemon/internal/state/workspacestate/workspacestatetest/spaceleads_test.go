@@ -1,4 +1,4 @@
-package wsmtest
+package workspacestatetest
 
 import (
 	"slices"

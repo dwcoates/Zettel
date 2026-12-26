@@ -1,3 +1,6 @@
+// Package wsmtest opens a real state database for a test. What a test takes from
+// it links the store, so a fixture that is plain data is no part of it
+// (workspacestatetest).
 package wsmtest
 
 import (
