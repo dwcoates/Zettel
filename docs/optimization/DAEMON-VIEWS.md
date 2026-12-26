@@ -3,7 +3,7 @@
 Team lead: `perf-daemon-views`, under `production-performance`. Files:
 `daemon/internal/resolve` except `feed` (`perf-webapp-feed`'s), and
 `daemon/internal/{server,dlog,runtimemetrics}`. The goal and its figures are the
-team's row in `SCOREBOARD.md`.
+team's sections of `scoreboard/production-performance.md`.
 
 Every figure below was read on 2026-12-24 unless it says otherwise.
 

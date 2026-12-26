@@ -32,7 +32,7 @@ Counted from the tree on 2026-12-26. Every test counted has its row in
 A Go integration test or e2e step with no row in `STAY.tsv` is one nobody has
 judged. Judge it by `RULES.md` before sharing its setup or tuning its waits.
 
-What the moves saved is in `../SCOREBOARD.md`.
+What the moves saved is in `../scoreboard/tier-moves.md`.
 
 ## What is not this area's
 

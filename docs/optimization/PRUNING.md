@@ -1,7 +1,7 @@
 # Pruning: which Go tests go, and in what order
 
 Area 2 of `PLAN.md`. The lead is workspace `test-pruning`. Its goals and results
-are in `SCOREBOARD.md`; whether the measure can be trusted is in
+are in `scoreboard/pruning.md`; whether the measure can be trusted is in
 [2026-12-23-test-redundancy-verdicts.md](../investigations/2026-12-23-test-redundancy-verdicts.md).
 
 ## How a test goes

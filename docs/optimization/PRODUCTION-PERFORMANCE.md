@@ -8,7 +8,7 @@ on 2026-12-23. Say so when a later number is taken another way.
 
 **Memory is the sum at each instant, averaged afterward**:
 `avg_over_time((sum(zettel_process_footprint_bytes{process="shim"}))[1d:5m])`.
-The first version of this file, and the production line of `SCOREBOARD.md`,
+The first version of this file, and the production line of the scoreboard,
 averaged each session's series over the time it existed and then added them up,
 which counts sessions that never ran together. It overstated every group by up
 to seven times. `perf-shim` found it.

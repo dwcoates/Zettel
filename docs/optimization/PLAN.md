@@ -1,8 +1,9 @@
 # Zettel Optimization: the plan
 
 This is the full plan of the program led by the workspace `Zettel Optimization`,
-as it stands on 2026-12-23. It is written so that the program can be run from
+as it was set on 2026-12-23. It is written so that the program can be run from
 this file alone. Whoever changes the plan changes this file in the same turn.
+What came of it, area by area, is in `README.md`.
 
 Paths are relative to the repository's root.
 
@@ -18,7 +19,7 @@ Each point is marked where its standing matters:
   repository is `~/workspace/Zettel`, on `master`, and it builds and runs its
   tests.
 - The old repository's numbers agree with the new one's. The baseline and the
-  goals are in `SCOREBOARD.md`.
+  results are under `scoreboard/`, one file for each area.
 - What every lead is told is in `LEAD-BRIEF.md`.
 - Off limits until the owner has the old copy of Zettel removed from it:
   `~/.config/doom` and `~/.config/doom-worktrees`.
@@ -109,8 +110,7 @@ code faster.
     still be done, and what it would try next. Then it stays open and idle, with
     its context kept, because the owner will often want to push further.
   - No lead is created as a one-shot, and none runs `zettel workspace finished`
-    on itself. A lead lands its own changes, if it has any, through a landing
-    child, which leaves it open.
+    on itself. How a lead's changes land is in `LEAD-BRIEF.md`.
   - Only the owner decides that a lead is closed. This workspace never closes one
     either, and the hourly check does not count a lead idle after reporting as
     stuck.

@@ -25,8 +25,8 @@ You take one audited group (`audit-<group>.tsv`) and carry out its verdicts. Rea
 6. **Review**: a subagent that wrote none of it (Opus, high effort) gets the diff
    and `RULES.md`, and looks for a lost assertion. Act on what it finds.
 7. **Land** as one change. The commit message gives the tests removed, the tests
-   added, and the faults injected with the test that caught each. Add your row to
-   `../SCOREBOARD.md`: tests before and after, and the CPU the removed tests cost
+   added, and the faults injected with the test that caught each. Add your section to
+   `../scoreboard/tier-moves.md`: tests before and after, and the CPU the removed tests cost
    in the gates (`zettel_test_cpu_seconds`, through `/zettel-metrics`).
 
 Never weaken an assertion, raise a timeout or skip a test. A test you cannot
