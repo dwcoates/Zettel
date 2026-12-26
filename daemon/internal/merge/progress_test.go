@@ -280,3 +280,53 @@ func TestACheckpointWhoseWriteFails(t *testing.T) {
 		})
 	}
 }
+
+// TestAWithdrawnBoundaryStopTakesOnlyTheRestartsMark: a transfer that took the
+// workspace since keeps its own.
+func TestAWithdrawnBoundaryStopTakesOnlyTheRestartsMark(t *testing.T) {
+	tests := []struct {
+		name string
+		mark suspension
+		kept bool
+	}{
+		{name: "the restart's own", mark: suspendRestart},
+		{name: "a transfer's since", mark: suspendTransfer, kept: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			r := liveRun(t, h, theWorkspace)
+			h.o.mu.Lock()
+			r.stopAtBoundary = true
+			h.o.takenAway[theWorkspace] = tt.mark
+			h.o.mu.Unlock()
+
+			// Act
+			withdrawn := r.withdrawBoundaryStop()
+
+			// Assert
+			if _, away := h.o.markOf(theWorkspace); !withdrawn || away != tt.kept {
+				t.Fatalf("withdrawn %v, marked %v; want the mark kept: %v", withdrawn, away, tt.kept)
+			}
+		})
+	}
+}
+
+func TestARunThatStopsAtItsBoundaryIsAlwaysMarked(t *testing.T) {
+	// Arrange: a take-back that met the run still going cleared the ask's mark.
+	h := newHarness(t)
+	r := liveRun(t, h, theWorkspace)
+	h.o.mu.Lock()
+	r.stopAtBoundary = true
+	delete(h.o.takenAway, theWorkspace)
+	h.o.mu.Unlock()
+
+	// Act
+	stopped := r.stopAtStepBoundary()
+
+	// Assert
+	if mark, away := h.o.markOf(theWorkspace); !stopped || !away || mark != suspendRestart.by {
+		t.Fatalf("stopped %v, marked %v by %q; want the restart's mark", stopped, away, mark)
+	}
+}

@@ -327,9 +327,11 @@ func (o *orchestrator) handFinishOnLocked(ws ids.WorkspaceID, why suspension) {
 
 // awaitFinishLetGo waits for the run of WS's finish that its suspension took
 // to be over, within the bound of the act it carries and the time a cut run
-// has to let go. A run that outlives it is an ERROR and refuses the transfer:
-// the workspace must not be served elsewhere while its finish runs here.
-func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID, why suspension) error {
+// has to let go, both counted from BEGAN, when the suspension began: the run
+// was cut then, and ends beside the landings the transfer waited for first. A
+// run that outlives it is an ERROR and refuses the transfer: the workspace must
+// not be served elsewhere while its finish runs here.
+func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID, why suspension, began time.Time) error {
 	o.mu.Lock()
 	r := o.remediationRuns[ws]
 	if r == nil {
@@ -342,7 +344,7 @@ func (o *orchestrator) awaitFinishLetGo(ctx context.Context, ws ids.WorkspaceID,
 	log := o.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "bound": bound.String(), "carried_whole": carrying != (carriedAct{})}
 	log.Info(why.op, "the merge queue lead's finish lets go before its workspace moves", fields)
-	return o.awaitOwnEnd(ctx, log, why.op, ws, fields, r.ended, bound, ownEnd{
+	return o.awaitOwnEnd(ctx, log, why.op, ws, fields, r.ended, deadline{bound: bound, at: began.Add(bound)}, ownEnd{
 		refusal: "merge: the merge queue lead's finish of %s did not let go within %s",
 		late:    logsite.Msg("the merge queue lead's finish did not let go before the transfer's bound; the transfer is refused"),
 		ended:   logsite.Msg("the merge queue lead's finish let go before its workspace moved"),

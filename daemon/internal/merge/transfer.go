@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -48,7 +49,7 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 // the workspace until it is taken back (AdoptWorkspace).
 //
 // It is bounded: the git in flight within MergeGitStopBound, the run's letting
-// go within letGoBound, a landing's own end within ownEndBound. A run that does
+// go within letGoBound, the landings' own ends within one ownEndBound. A run that does
 // not let go is an error -- the
 // transfer must not hand a session over to a successor while this daemon still
 // drives it -- and the caller takes the workspace back. A merge queue lead's
@@ -56,15 +57,34 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
-	if err := o.suspendFor(ctx, ws, suspendTransfer); err != nil {
-		return err
+	// ONE DEADLINE FOR EVERY WAIT. No landing claims the workspace once the
+	// suspension has marked it (claimClosing), so one that closes it is already
+	// in its terminal here, ending beside the workspace's own merge and not
+	// after it. A lead's finish is cut as the workspace is marked, and its
+	// longer bound counts from there too (landingbound.Transfer).
+	until, began := o.ownEndsBy(), time.Now()
+	for {
+		err := o.suspendFor(ctx, ws, suspendTransfer, until, nil)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errAbandonmentLeft) {
+			return err
+		}
+		// AN EVICTION ACCEPTED HERE IS CARRIED OUT HERE: the daemon the merges
+		// go to never hears of it. One accepted while this one was carried
+		// out is met by the next look, which marks the workspace in the same
+		// step.
+		if err := o.carryOutLeftAbandonment(ctx, ws); err != nil {
+			return err
+		}
 	}
 	// ANOTHER MERGE'S LANDING MAY BE CLOSING THE WORKSPACE: it leaves only
 	// once that landing's teardown is over (claimClosing).
-	if err := o.awaitClosingLandings(ctx, ws, suspendTransfer.op); err != nil {
+	if err := o.awaitClosingLandings(ctx, ws, suspendTransfer.op, until); err != nil {
 		return err
 	}
-	return o.awaitFinishLetGo(ctx, ws, suspendTransfer)
+	return o.awaitFinishLetGo(ctx, ws, suspendTransfer, began)
 }
 
 // errAlreadyHandedOn is what suspendFor answers a suspension this daemon
@@ -93,7 +113,13 @@ func (o *orchestrator) lockMove(ws ids.WorkspaceID) func() {
 // WAITING for the workspace to fall free lets go of its wait; it never blocks
 // the restart, which is also the escape hatch for live work that went stale.
 func (o *orchestrator) SuspendForRestart(ctx context.Context, ws ids.WorkspaceID) error {
-	return o.suspendFor(ctx, ws, suspendRestart)
+	// THE MARK IS MADE UNDER THE MOVE LOCK, so an owed take-back under way
+	// (takeBackOwed) never clears the restart's mark and starts the merge beside
+	// the bounce. The lock is not held for the wait: a restart waits for the
+	// step in flight however long it runs, and a transfer cuts that short.
+	marked := sync.OnceFunc(o.lockMove(ws))
+	defer marked()
+	return o.suspendFor(ctx, ws, suspendRestart, o.ownEndsBy(), marked)
 }
 
 // ResumeAfterRestart takes the workspace's merges back after a restart's
@@ -185,12 +211,6 @@ var (
 		by:        "the daemon's exit",
 		resumes:   "the next boot resumes it at the step it recorded",
 		gateRerun: "its run goes on on the test service, and the next boot's merge watches it again", keepsGateRun: true}
-	// suspendReturned is a workspace that came back to this daemon while its
-	// merges could not be taken back (adoptMerges). It took no run, so it
-	// says nothing of one: it stands so that a restart, which takes nothing
-	// of a workspace another daemon has, takes these back.
-	suspendReturned = suspension{op: "daemon.merge.adopt", by: "its return from a transfer",
-		resumes: "it resumes at the step it recorded once a restart or another adoption takes the workspace's merges back"}
 )
 
 // suspendLocked marks R suspending for WHY. It is the ONE way a run starts
@@ -259,7 +279,7 @@ func (o *orchestrator) suspendHeld(ctx context.Context, repos []wsm.RepoKey, why
 func (o *orchestrator) suspendHeldOne(ctx context.Context, ws ids.WorkspaceID, why suspension) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
-	err := o.suspendFor(ctx, ws, why)
+	err := o.suspendFor(ctx, ws, why, o.ownEndsBy(), nil)
 	if errors.Is(err, errAlreadyHandedOn) {
 		return nil
 	}
@@ -271,11 +291,14 @@ func (o *orchestrator) suspendHeldOne(ctx context.Context, ws ids.WorkspaceID, w
 		var late *lateLetGoError
 		if errors.As(err, &late) {
 			o.takeBackOnceLetGo(late.run, why)
+			return err
 		}
-		return err
 	}
-	_, err = o.takeBackOwnLocked(ctx, ws, why)
-	return err
+	// A REFUSED SUSPENSION IS TAKEN BACK TOO: it marked the workspace, and its
+	// run may let go yet. The caller may have left, so the take-back does not
+	// go with it.
+	_, tookErr := o.takeBackOwnLocked(context.WithoutCancel(ctx), ws, why)
+	return errors.Join(err, tookErr)
 }
 
 // takeBackOnceLetGo takes back, once it lets go, the merge of R, which a
@@ -292,10 +315,9 @@ func (o *orchestrator) takeBackOnceLetGo(r *run, why suspension) {
 	inflight.Go(func() {
 		defer o.live.Done()
 		<-r.finished
-		o.forgetMoved(r.ws)
 		log := o.deps.Log.Global()
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "by": why.by}
-		took, err := o.takeBackOwn(context.Background(), r.ws, why)
+		took, err := o.takeBackLate(r.ws, why)
 		if err != nil {
 			log.Error(why.op, "a merge that let go after its suspension's bound could not be taken back", withField(fields, "error", err.Error()))
 			return
@@ -306,10 +328,30 @@ func (o *orchestrator) takeBackOnceLetGo(r *run, why suspension) {
 	})
 }
 
+// takeBackLate is takeBackOwn for a run that let go after its suspension's
+// wait was refused: what this daemon noted of its merges is forgotten first, as
+// the wait would have done. Merges another take-back brought back meanwhile are
+// left as they are, since what is noted of them now is that take-back's.
+func (o *orchestrator) takeBackLate(ws ids.WorkspaceID, why suspension) (bool, error) {
+	unlock := o.lockMove(ws)
+	defer unlock()
+	o.mu.Lock()
+	away := o.isTakenAwayLocked(ws)
+	o.mu.Unlock()
+	if !away {
+		o.deps.Log.Global().Debug(why.op, "the merges of a run that let go late were taken back already", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws), "by": why.by})
+		return false, nil
+	}
+	o.forgetMoved(ws)
+	return o.takeBackOwnLocked(context.Background(), ws, why)
+}
+
 // takeBackOwn takes back WS's merges a suspension of this daemon's own
 // (WHY: a hold, a step aside) took, under WS's move lock: unless a
 // suspension that hands them on (a transfer) took them since, which leaves
-// them where they went. It answers whether it took them back.
+// them where they went. It answers false for those, and on a daemon that
+// takes nothing back any more (adoptWorkspace).
 func (o *orchestrator) takeBackOwn(ctx context.Context, ws ids.WorkspaceID, why suspension) (bool, error) {
 	unlock := o.lockMove(ws)
 	defer unlock()
@@ -327,14 +369,16 @@ func (o *orchestrator) takeBackOwnLocked(ctx context.Context, ws ids.WorkspaceID
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "handed_on_by": prior.by, "by": why.by})
 		return false, nil
 	}
-	return true, o.adoptWorkspace(ctx, ws)
+	return o.adoptWorkspace(ctx, ws)
 }
 
 // errRestarting is the cause a restart cuts a suspended run's waits with.
 var errRestarting = errors.New("merge: the workspace is restarting; the merge is suspended until the restart finished")
 
-// suspendFor is the one stopping point a transfer and a restart share.
-func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why suspension) error {
+// suspendFor is the one stopping point a transfer and a restart share. A run
+// that ends by itself is waited for until UNTIL (ownEndsBy). MARKED, when set,
+// is called once the workspace is marked, before anything is waited for.
+func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why suspension, until deadline, marked func()) error {
 	op := why.op
 	o.mu.Lock()
 	// A WORKSPACE ALREADY HANDED ON STAYS HANDED ON: its first suspension's
@@ -345,6 +389,15 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 		o.deps.Log.Global().Info(op, "the workspace's merges were already handed on by {handed_on_by}; {by} neither suspends nor takes back anything of them",
 			dlog.Context{dlog.KeyWorkspaceID: string(ws), "handed_on_by": prior.by, "by": why.by})
 		return errAlreadyHandedOn
+	}
+	// AN ACCEPTED ABANDONMENT IS NEVER HANDED ON, decided in the step that
+	// marks the workspace: from the mark on, an eviction is refused as the
+	// next daemon's (dequeue).
+	if left := o.abandonsAtTakeBack[ws]; !why.takenBack() && left != "" && !left.requeues() {
+		o.mu.Unlock()
+		o.deps.Log.Global().Info(op, "an abandonment accepted here still waits for the merge's take-back; it is carried out before the merges are handed on",
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": string(left)})
+		return errAbandonmentLeft
 	}
 	o.takenAway[ws] = why
 	o.moves.take(ws)
@@ -359,6 +412,13 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	// (recoverRemediating).
 	o.forgetRemediationLocked(ws)
 	r, running := o.runsByWorkspace[ws]
+	// A MERGE STARTING RIGHT NOW HAS NO RUN TO TAKE YET. The mark above makes
+	// it let go as it registers (register), and it is waited for: read as no
+	// merge at all, it ran on here while the successor took it up.
+	var starting <-chan struct{}
+	if !running {
+		starting = o.startingLocked(ws)
+	}
 	mark, terminal := o.terminals[ws]
 	// AN ABANDONED RUN IS ENDING (dequeue): no suspension takes it, and it
 	// is waited for as a terminal is.
@@ -380,12 +440,22 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 		r.suspendLocked(why)
 	}
 	o.mu.Unlock()
+	if marked != nil {
+		marked()
+	}
 	log := o.deps.Log.Global()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if wait != nil {
 		// THE REQUEST STAYS RECORDED: the successor re-arms it at adoption.
 		wait.cancel()
 		log.Info(op, "a merge request waiting for its turn to end moves with the workspace; the successor re-arms it", fields)
+	}
+	if starting != nil {
+		return o.awaitOwnEnd(ctx, log, op, ws, fields, starting, until, ownEnd{
+			refusal: "merge: the merge of %s, starting as its workspace was suspended, did not let go within %s",
+			late:    logsite.Msg("a merge starting as its workspace was suspended did not let go before the suspension's bound; the suspension is refused"),
+			ended:   logsite.Msg("a merge starting as its workspace was suspended let go before its first step"),
+		})
 	}
 	if !running {
 		o.forgetMoved(ws)
@@ -394,7 +464,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	}
 	fields["lease"] = string(r.lease.ID)
 	if abandoned {
-		return o.awaitOwnEnd(ctx, log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, o.ownEndBound(), ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, until, ownEnd{
 			refusal: "merge: the abandoned merge of %s did not end within %s",
 			late:    logsite.Msg("an abandoned merge did not end before the suspension's bound; the suspension is refused"),
 			ended:   logsite.Msg("the merge was abandoned before the suspension took it; nothing is left to suspend"),
@@ -403,7 +473,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	if terminal {
 		// A RUN IN ITS TERMINAL FINISHES HERE: its teardown is short and
 		// local, and what it releases is the merge's end, not a step to move.
-		return o.awaitOwnEnd(ctx, log, op, ws, fields, mark.done, o.ownEndBound(), ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, fields, mark.done, until, ownEnd{
 			refusal: "merge: the merge of %s did not finish its terminal within %s",
 			late:    logsite.Msg("a merge in its terminal did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a merge finished its terminal before its workspace moved"),
@@ -514,8 +584,8 @@ type ownEnd struct {
 // its terminal, or abandoned, or a merge queue lead's finish
 // (awaitFinishLetGo) -- as awaitEnd does, and forgets what this daemon
 // remembers of its merges once it has.
-func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
-	if err := o.awaitEnd(ctx, log, op, ws, fields, done, bound, says); err != nil {
+func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, until deadline, says ownEnd) error {
+	if err := o.awaitEnd(ctx, log, op, ws, fields, done, until, says); err != nil {
 		return err
 	}
 	o.forgetMoved(ws)
@@ -537,18 +607,41 @@ func (o *orchestrator) ownEndBound() time.Duration {
 	return landingbound.Worktrees*o.gitStopBound() + o.terminalDrainBound()
 }
 
-// awaitEnd waits, within BOUND, for DONE, the end of a run WS's
-// suspension waits for. A run still going at the bound refuses the
-// suspension, recorded at ERROR. A suspension whose caller is gone, as a
+// deadline is one bound that several waits share: how long it is, and when it
+// is over.
+type deadline struct {
+	bound time.Duration
+	at    time.Time
+}
+
+// within is the deadline BOUND after now.
+func within(bound time.Duration) deadline {
+	return deadline{bound: bound, at: time.Now().Add(bound)}
+}
+
+// ownEndsBy is when a run that ends by itself, met by a suspension beginning
+// now, has outlived ownEndBound.
+func (o *orchestrator) ownEndsBy() deadline { return within(o.ownEndBound()) }
+
+// awaitEnd waits, until UNTIL (ownEndsBy), for DONE, the end of a run WS's
+// suspension waits for. A run still going by then refuses the suspension,
+// recorded at ERROR; one that has ended never does, however late it is asked
+// about. A suspension whose caller is gone, as a
 // transfer's is once the daemon exits, waits no longer: the exit gives its
 // background work far less than this bound.
-func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
-	expired := clock.System{}.NewTimer(bound)
+func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, until deadline, says ownEnd) error {
+	select {
+	case <-done:
+		log.Log(dlog.LevelInfo, op, says.ended, fields)
+		return nil
+	default:
+	}
+	expired := clock.System{}.NewTimer(time.Until(until.at))
 	defer expired.Stop()
 	select {
 	case <-done:
 	case <-expired.C:
-		err := fmt.Errorf(says.refusal, ws, bound)
+		err := fmt.Errorf(says.refusal, ws, until.bound)
 		log.Log(dlog.LevelError, op, says.late, withField(fields, "error", err.Error()))
 		return err
 	case <-ctx.Done():
@@ -567,6 +660,11 @@ func (o *orchestrator) forgetMoved(ws ids.WorkspaceID) {
 	defer o.heads.mu.Unlock()
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	o.forgetMovedLocked(ws)
+}
+
+// forgetMovedLocked is forgetMoved for a caller that holds o.mu.
+func (o *orchestrator) forgetMovedLocked(ws ids.WorkspaceID) {
 	if lease, ok := o.ledgerOf[ws]; ok {
 		o.bubbleTabs.forget(lease)
 	}
@@ -587,70 +685,101 @@ func (o *orchestrator) forgetMoved(ws ids.WorkspaceID) {
 // THE ADOPTION OF A DEPLOY MEDIATOR RUNS THE MEDIATION PASS (checkAdopted)
 // once the merges are taken, whether or not they could be: its rounds were
 // not run here while it was not served (Check's gate).
+//
+// A DRAINED DAEMON TAKES NOTHING (adoptWorkspace), and runs no pass.
 func (o *orchestrator) AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error {
-	err := o.adoptMerges(ctx, ws)
-	o.checkAdopted(ctx, ws)
+	took, err := o.adoptMerges(ctx, ws)
+	if took {
+		o.checkAdopted(ctx, ws)
+	}
 	return err
 }
 
 // adoptMerges is adoptWorkspace under WS's move lock.
-func (o *orchestrator) adoptMerges(ctx context.Context, ws ids.WorkspaceID) error {
+func (o *orchestrator) adoptMerges(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	unlock := o.lockMove(ws)
 	defer unlock()
 	// THE LEAD'S FINISH COMES BACK WITH THE WORKSPACE, whether or not its
 	// merges can be read: this daemon alone serves it from here.
 	o.finishCameBack(ws)
-	err := o.adoptWorkspace(ctx, ws)
-	if err != nil {
-		o.keepReturned(ws)
-	}
-	return err
-}
-
-// keepReturned makes a transfer's mark on WS, whose merges came back and could
-// not be read, one this daemon takes back itself (suspendReturned). Left as
-// the transfer's, it would refuse every later restart of WS here.
-func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
-	o.mu.Lock()
-	prior, away := o.takenAway[ws]
-	returned := away && !prior.takenBack()
-	if returned {
-		o.takenAway[ws] = suspendReturned
-	}
-	o.mu.Unlock()
-	if returned {
-		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart or adoption here takes them",
-			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
-	}
+	return o.adoptWorkspace(ctx, ws)
 }
 
 // adoptWorkspace is AdoptWorkspace under WS's move lock, which the caller
-// holds.
-func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error {
+// holds. Every take-back of a workspace's merges comes through it. It answers
+// whether this daemon still takes merges at all.
+//
+// THE WORKSPACE IS THIS DAEMON'S WHATEVER BECOMES OF ITS MERGES. Its caller
+// claimed it, or never gave it up, so the mark that a suspension took it never
+// outlives this. Left standing, a transfer's said that another daemon owns the
+// merges, which none does: every drop was refused as one to make over there,
+// and every merge that closes the workspace waited, for as long as this daemon
+// ran.
+//
+// A MERGE THAT COULD NOT BE TAKEN UP LEAVES THE TAKE-BACK OWED (oweTakeBack):
+// the workspace stays marked, as this daemon's own, and the orchestrator tries
+// again by itself. Every step is attempted, and all the failures are answered
+// together.
+//
+// A MERGE STILL RUNNING HERE IS NOT TAKEN UP: a run no suspension took --
+// starting, in its terminal, or abandoned -- owns its entry to its end
+// (hasOwnRun). The take-back meets one when the wait for that end was refused
+// at its bound or left with its caller. The run gave its lease and its record
+// back before its entry leaves the line, and an entry admitted with neither
+// reads as a merge that never took a step: it went back in line, landed as it
+// was. A run a suspension did take is waited for first (awaitSuspendedRun).
+//
+// A DRAINED DAEMON TAKES NOTHING (Drain): what it took it could not run, and
+// the merges' rows are the next daemon's to read. The mark goes all the same,
+// because a daemon that yielded to its successor drains its merges and then
+// lives on with the workspaces still to move: one whose transfer was taken back
+// refused every eviction, and with it every forced finish, until the process
+// ended. A take-back the drain finds under way is waited for, as an admission
+// is.
+func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	const op = "daemon.merge.adopt"
 	// ITS SESSION IS HERE WHETHER OR NOT ITS MERGES CAN BE TAKEN, so a wait on
 	// a repair it makes for another's merge goes on (followFixer).
 	o.mu.Lock()
 	o.moves.back(ws)
 	o.mu.Unlock()
+	if !o.enterAdmission() {
+		o.mu.Lock()
+		lost := o.clearMarkLocked(ws)
+		o.mu.Unlock()
+		o.recordLostAbandonment(ws, lost)
+		o.deps.Log.Global().Info(op, "this daemon works merges no more; the workspace's are left to the next daemon that serves it", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws)})
+		return false, nil
+	}
+	defer o.leaveAdmission()
+	if err := o.awaitSuspendedRun(ctx, op, ws); err != nil {
+		o.oweTakeBack(ws, "", err)
+		return true, err
+	}
+	// ASKED BEFORE THE QUEUES ARE READ: a run that ends after the answer may
+	// have taken its entry off the queues the read answers.
+	own := o.hasOwnRun(ws)
+	var failures []error
 	if err := o.seedLiveBubbles(ctx, []ids.WorkspaceID{ws}); err != nil {
-		return fmt.Errorf("merge: adopt the live bubbles of %q: %w", ws, err)
+		failures = append(failures, fmt.Errorf("merge: adopt the live bubbles of %q: %w", ws, err))
 	}
 	if err := o.endStaleLandings(ctx, []ids.WorkspaceID{ws}); err != nil {
-		return fmt.Errorf("merge: adopt the landing bubbles of %q: %w", ws, err)
+		failures = append(failures, fmt.Errorf("merge: adopt the landing bubbles of %q: %w", ws, err))
 	}
-	queues, err := o.deps.DB.AllMergeQueues(ctx)
-	if err != nil {
-		o.deps.Log.Global().Error(op, "could not read the merge queues to take the workspace's merges", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
-		return fmt.Errorf("merge: adopt the merges of %q: %w", ws, err)
+	queues, readErr := o.deps.DB.AllMergeQueues(ctx)
+	if readErr != nil {
+		o.deps.Log.Global().Error(op, "could not read the merge queues to take the workspace's merges; they are read again", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws), "error": readErr.Error()})
+		readErr = fmt.Errorf("merge: adopt the merges of %q: %w", ws, readErr)
+		failures = append(failures, readErr)
 	}
-	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
-	// queue is offered again, whether the workspace came to run on here or
-	// finished meanwhile, and whether or not the workspace's own merges could be
-	// taken: nothing else would look at that merge again. The one it cannot
-	// help is this daemon's own take-back of a transfer failing on those merges:
-	// the transfer's mark stands until a later take-back, and awayOf reads it.
+	// EVERY QUEUE THE WORKSPACE STANDS IN IS OFFERED AGAIN once the mark is
+	// gone, each entry's own and that of a merge that closes the workspace: it
+	// waited for the workspace too (awayOf), whether the workspace came to run
+	// on here or finished meanwhile, and nothing else would look at it again. An
+	// entry left to its own run is among them: the run may have put it back in
+	// line meanwhile (its cold gate), kicking a pump that passed over the mark.
 	defer func() {
 		// SO DID A BATCH OF ITS OWN TO REPAIR (batchEntries).
 		repo, mediates, err := o.mediates(ctx, ws)
@@ -662,34 +791,77 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 		}
 		for repo, entries := range queues {
 			if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
-				return entry.Workspace != ws && slices.Contains(entry.Closes(), ws)
+				return entry.Workspace == ws || slices.Contains(entry.Closes(), ws)
 			}) {
 				o.kick(repo)
 			}
 		}
 	}()
-	var repos []wsm.RepoKey
+	var standing, taken []wsm.RepoKey
+	var left []wsm.MergeQueueEntry
+	var leftErr error
 	for repo, entries := range queues {
 		for _, entry := range entries {
 			if entry.Workspace != ws {
 				continue
 			}
-			if err := o.recoverEntry(ctx, repo, entry); err != nil {
-				return err
+			standing = append(standing, repo)
+			// A REQUEST IS NO RUN'S: it waits for a turn to end, and the
+			// suspension withdrew that wait, so it is armed again.
+			if own && entry.State != wsm.MergeRequested {
+				o.deps.Log.Global().Info(op, "the workspace's merge is still ending here; its own run settles it", dlog.Context{
+					dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "state": entry.State.String()})
+				continue
 			}
-			repos = append(repos, repo)
+			if entry.State == wsm.MergeRequested && o.requestArmed(ws) {
+				o.deps.Log.Global().Debug(op, "the workspace's merge request already waits for its turn to end here", dlog.Context{
+					dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
+				continue
+			}
+			if err := o.takeUpEntry(ctx, op, repo, entry); err != nil {
+				failures, leftErr = append(failures, err), errors.Join(leftErr, err)
+				left = append(left, entry)
+				continue
+			}
+			taken = append(taken, repo)
 		}
 	}
-	sort.Slice(repos, func(i, j int) bool { return repos[i] < repos[j] })
+	sort.Slice(taken, func(i, j int) bool { return taken[i] < taken[j] })
 	// THE MARK CLEARS WITH THE ABANDONMENT IT HELD, in one lock and only once
-	// the merges are back: a dequeue either saw the mark and left its
+	// the merges were taken up: a dequeue either saw the mark and left its
 	// abandonment here, or finds the merge as it stands now -- resuming, or
-	// waiting in line -- and ends it there itself.
+	// waiting in line -- and ends it there itself. While a merge is left, both
+	// stand for the take-back still owed.
+	//
+	// A WAITING MERGE THAT COULD NOT BE TAKEN UP IS STILL ENDED: its entry goes
+	// by itself, with no record of it read (takeOffQueue), so an eviction frees
+	// a queue of an entry that never reads. An admitted or a remediating one
+	// ends only with its lease and its record.
 	o.mu.Lock()
-	delete(o.takenAway, ws)
-	cause, abandoned := o.abandonsAtTakeBack[ws]
-	delete(o.abandonsAtTakeBack, ws)
+	cause := o.abandonsAtTakeBack[ws]
+	ends := cause != "" && !cause.requeues()
+	owes := readErr != nil || slices.ContainsFunc(left, func(entry wsm.MergeQueueEntry) bool {
+		return !ends || (entry.State != wsm.MergeQueued && entry.State != wsm.MergeRequested)
+	})
+	// A SUSPENSION THAT TOOK THE WORKSPACE'S OWN RUN MEANWHILE -- a step aside,
+	// a restart at its boundary -- marked the workspace for itself: its mark
+	// stands with its run, and its own take-back follows.
+	r, running := o.runsByWorkspace[ws]
+	retaken := running && r.suspending
+	if !owes && !retaken {
+		o.clearMarkLocked(ws)
+	}
 	o.mu.Unlock()
+	if retaken {
+		o.deps.Log.Global().Info(op, "a suspension took the workspace's run while its merges were taken back; that suspension's own take-back follows", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws), "failures": len(failures)})
+		return true, errors.Join(failures...)
+	}
+	if owes {
+		o.oweTakeBack(ws, "", errors.Join(readErr, leftErr))
+		return true, errors.Join(failures...)
+	}
+	abandoned := cause != ""
 	// A GATE PASSED BEFORE THE TAKE-BACK TAKES NOTHING FROM THE MERGE: it
 	// resumes where the suspension stopped it. A gate raised after this has an
 	// edge of its own.
@@ -701,24 +873,93 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	if abandoned {
 		o.deps.Log.Global().Info(op, "an abandonment that reached the merge while a suspension held it ends the merge at its take-back", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
-		err = o.dequeue(ctx, ws, cause)
+		if err := o.dequeue(ctx, ws, cause); err != nil {
+			failures = append(failures, err)
+			// AN ABANDONMENT THAT FAILED IS STILL OWED while its merge
+			// stands: its caller was told it is done.
+			if o.stillStands(ctx, op, ws, standing) {
+				o.oweTakeBack(ws, cause, err)
+				return true, errors.Join(failures...)
+			}
+		}
 	}
 	// QUEUED ONCE THE MARK IS CLEAR: a raise applied before then saw the mark
 	// and was kept for this edge, and one applied after finds the merges back.
-	// AFTER THE ABANDONMENT, so no gate is answered for a merge it dropped.
+	// AFTER THE ABANDONMENT, so no gate is answered for a merge it dropped. A
+	// take-back that ended above, its mark still standing, leaves the edge to
+	// the one that follows it.
 	o.queueColdGateEdge(coldGateEdge{ws: ws, kind: edgeTakenBack})
-	if err != nil {
-		return err
-	}
-	for _, repo := range repos {
+	for _, repo := range taken {
 		o.redrawQueue(ctx, repo)
-		o.kick(repo)
 	}
 	if err := o.endBubblesOffQueue(ctx, "adopt"); err != nil {
-		return err
+		failures = append(failures, err)
 	}
 	o.deps.Log.Global().Info(op, "took the workspace's merges", dlog.Context{
-		dlog.KeyWorkspaceID: string(ws), "entries": len(repos)})
+		dlog.KeyWorkspaceID: string(ws), "entries": len(taken), "failures": len(failures)})
+	return true, errors.Join(failures...)
+}
+
+// stillStands reports whether a merge of WS still stands in one of REPOS once
+// its abandonment failed. A queue that cannot be read counts as holding it,
+// recorded for OP.
+func (o *orchestrator) stillStands(ctx context.Context, op string, ws ids.WorkspaceID, repos []wsm.RepoKey) bool {
+	for _, repo := range repos {
+		still, err := o.stillQueued(ctx, repo, ws)
+		if err != nil {
+			o.deps.Log.Global().Error(op, "could not read whether a merge whose abandonment failed still stands in its queue; it is abandoned again", dlog.Context{
+				dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
+			return true
+		}
+		if still {
+			return true
+		}
+	}
+	return false
+}
+
+// requestArmed reports whether WS's recorded merge request already waits here
+// for its turn to end.
+func (o *orchestrator) requestArmed(ws ids.WorkspaceID) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.requested[ws] != nil
+}
+
+// hasOwnRun reports whether a run of WS that no suspension took stands in
+// this daemon: it ends by itself, and settles its lease, its record and its
+// entry as it does. A MERGE THAT IS STARTING COUNTS: its entry is admitted, or
+// about to be, before its run is registered, and read then as a merge that
+// never took a step it was put back in line under the run being made.
+func (o *orchestrator) hasOwnRun(ws ids.WorkspaceID) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.hasOwnRunLocked(ws)
+}
+
+// hasOwnRunLocked is hasOwnRun for a caller that holds o.mu.
+func (o *orchestrator) hasOwnRunLocked(ws ids.WorkspaceID) bool {
+	if r, running := o.runsByWorkspace[ws]; running {
+		return !r.suspending
+	}
+	return o.startingLocked(ws) != nil
+}
+
+// startingLocked answers what ends the start of WS's merge under way here with
+// no run of it registered yet, nil when none is: the head admission's claim
+// (claimFront), or the run that joined its chain (extendOnce). A run already
+// suspending is letting go, not starting. Callers hold o.mu.
+func (o *orchestrator) startingLocked(ws ids.WorkspaceID) <-chan struct{} {
+	if claim, claimed := o.frontClaims[ws]; claimed {
+		return claim
+	}
+	for _, chain := range o.chains {
+		for _, member := range chain {
+			if member.ws == ws && !member.suspending {
+				return member.finished
+			}
+		}
+	}
 	return nil
 }
 
@@ -744,6 +985,11 @@ func (o *orchestrator) isTakenAwayLocked(ws ids.WorkspaceID) bool {
 // daemon lets a workspace go. HANDEDLATER names the workspaces whose merges
 // are still another daemon's or an adoption's to bring here (AdoptWorkspace);
 // the review leaves their entries alone.
+//
+// EVERY REPOSITORY IS OFFERED WHATEVER ANOTHER'S FAILURE. Nothing asks for the
+// review again once the last older daemon is gone, so a merge that could not
+// be taken up is tried again by the orchestrator itself (oweTakeBack): each
+// failure is recorded, and all of them are answered together.
 func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.WorkspaceID) bool) error {
 	const op = "daemon.merge.review"
 	o.reviews.Lock()
@@ -768,6 +1014,7 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 	// by the review first, a remediating merge was resumed with no session
 	// to await its repairing turn on, and returned to line while that turn
 	// still ran (2026-11-26 16:44:14, persistent-wifi-service).
+	var failures []error
 	for _, repo := range repos {
 		takenUp := false
 		for _, entry := range queues[wsm.RepoKey(repo)] {
@@ -779,12 +1026,11 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 					dlog.KeyWorkspaceID: string(entry.Workspace), "repo": repo, "state": entry.State.String()})
 				continue
 			}
-			o.deps.Log.Global().Info(op, "takes up a merge no handover gave this daemon", dlog.Context{
-				dlog.KeyWorkspaceID: string(entry.Workspace), "repo": repo, "state": entry.State.String()})
-			if err := o.recoverEntry(ctx, wsm.RepoKey(repo), entry); err != nil {
-				return err
+			took, err := o.reviewEntry(ctx, op, wsm.RepoKey(repo), entry.Workspace)
+			if err != nil {
+				failures = append(failures, err)
 			}
-			takenUp = true
+			takenUp = takenUp || took
 		}
 		if takenUp {
 			o.redrawQueue(ctx, wsm.RepoKey(repo))
@@ -796,7 +1042,65 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 	for _, repo := range repos {
 		offered = append(offered, wsm.RepoKey(repo))
 	}
-	return o.offerOwedDrains(ctx, op, offered)
+	if err := o.offerOwedDrains(ctx, op, offered); err != nil {
+		failures = append(failures, err)
+	}
+	return errors.Join(failures...)
+}
+
+// reviewEntry takes up WS's merge in REPO, which the review's read of the
+// queues found held by no one here, and answers whether it did.
+//
+// IT IS JUDGED AGAIN UNDER ITS MOVE LOCK, its entry read again: the review reads
+// every queue once and then works through them, and the merge may have left its
+// queue, been taken up, or been marked by a suspension meanwhile. A merge gone
+// was once noted here as standing, and every later review passed it over as
+// held. One a suspension marked is its take-back's to bring.
+func (o *orchestrator) reviewEntry(ctx context.Context, op string, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
+	unlock := o.lockMove(ws)
+	defer unlock()
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
+	o.mu.Lock()
+	mark, away := o.takenAway[ws]
+	_, held := o.repoOf[ws]
+	own := o.hasOwnRunLocked(ws)
+	o.mu.Unlock()
+	if away || held || own {
+		o.deps.Log.Global().Debug(op, "a merge the review was to take up is another step's by now; it is left to it",
+			withField(withField(fields, "marked_by", mark.by), "held", held || own))
+		return false, nil
+	}
+	entry, err := o.entryOf(ctx, repo, ws)
+	if errors.Is(err, errNoQueueEntry) {
+		o.deps.Log.Global().Debug(op, "a merge the review was to take up has left its queue", fields)
+		return false, nil
+	}
+	if err != nil {
+		o.deps.Log.Global().Error(op, "could not read again a merge the review was to take up; it is tried again", withField(fields, "error", err.Error()))
+		err = fmt.Errorf("merge: read the merge of %q again: %w", ws, err)
+		o.oweTakeBack(ws, "", err)
+		return false, err
+	}
+	o.deps.Log.Global().Info(op, "takes up a merge no handover gave this daemon", withField(fields, "state", entry.State.String()))
+	if err := o.takeUpEntry(ctx, op, repo, entry); err != nil {
+		o.oweTakeBack(ws, "", err)
+		return false, err
+	}
+	return true, nil
+}
+
+// takeUpEntry is recoverEntry for a daemon that goes on serving when it fails
+// (a review, a take-back), unlike the boot, which a failed recovery refuses.
+// The failure is recorded for OP with the merge it leaves behind, and its
+// caller owes the take-back (oweTakeBack).
+func (o *orchestrator) takeUpEntry(ctx context.Context, op string, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+	if err := o.recoverEntry(ctx, repo, entry); err != nil {
+		o.deps.Log.Global().Error(op, "could not take up a merge; it stays in its queue, held by no daemon, until this daemon's next try takes it up", dlog.Context{
+			dlog.KeyWorkspaceID: string(entry.Workspace), "repo": string(repo), "state": entry.State.String(),
+			"holds_back_its_queue": heldBack(entry), "error": err.Error()})
+		return fmt.Errorf("merge: take up the merge of %q: %w", entry.Workspace, err)
+	}
+	return nil
 }
 
 // ReturnPausedMerges puts every merge of WS that a handover paused back in

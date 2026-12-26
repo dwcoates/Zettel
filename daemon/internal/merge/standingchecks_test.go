@@ -895,3 +895,39 @@ func TestQueueOfLeadAnswersWhatItCannotResolve(t *testing.T) {
 		})
 	}
 }
+
+func TestADeployedFixersCloseHoldsItsDirectory(t *testing.T) {
+	refused := errors.New("held elsewhere")
+	tests := []struct {
+		name    string
+		holdErr error
+	}{
+		{name: "held until its close is over"},
+		{name: "a directory that cannot be held leaves it open", holdErr: refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := checked(t)
+			h.registerOther("ws-fixer", "ws-fixer-session", "fix-branch")
+			h.holdDirErrs = map[ids.WorkspaceID]error{"ws-fixer": tt.holdErr}
+
+			// Act
+			err := h.o.closeRemediation(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h)}, dlog.Context{})
+
+			// Assert
+			h.db.mu.Lock()
+			finished := h.db.closed["ws-fixer"]
+			h.db.mu.Unlock()
+			if !errors.Is(err, tt.holdErr) || finished != (tt.holdErr == nil) {
+				t.Fatalf("closeRemediation = %v, finished %v; want %v", err, finished, tt.holdErr)
+			}
+			h.mu.Lock()
+			holds := slices.Clone(h.dirHolds)
+			h.mu.Unlock()
+			if tt.holdErr == nil && (len(holds) != 2 || !holds[1].release) {
+				t.Fatalf("directory holds = %+v, want one hold and its release", holds)
+			}
+		})
+	}
+}

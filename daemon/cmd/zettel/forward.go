@@ -235,6 +235,16 @@ func (f *verbsForwarder) bound(what string) (workspace.Verbs, error) {
 	return verbs, nil
 }
 
+// holdDirectory holds a workspace's directory gate for the merge queue, whose
+// landings remove the worktrees they close and which is built before the verbs.
+func (f *verbsForwarder) holdDirectory(ctx context.Context, op string, ws ids.WorkspaceID) (func(), error) {
+	verbs, err := f.bound("a landing held a workspace's directory")
+	if err != nil {
+		return nil, err
+	}
+	return verbs.HoldDirectory(ctx, op, ws)
+}
+
 // answerColdGate is the cold gate's answer for the fleet, built BEFORE the
 // verbs, which own it: the fleet answers a standing gate by compaction through
 // it when remote control is turned on at the gate.

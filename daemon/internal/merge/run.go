@@ -135,6 +135,10 @@ type run struct {
 	// releaseOccupancy drops the shim client's occupancy guard, nil when the
 	// workspace merges sessionless.
 	releaseOccupancy func()
+	// heldDirs give back the directories of the workspaces the landing
+	// finished (stampClosed), held until their worktrees are gone
+	// (releaseHeldDirs). Only the run's own goroutine touches it.
+	heldDirs []func()
 	// target is the repository's deploy config and where the merge lands in
 	// it, read once per run (takeSession).
 	target deployTarget

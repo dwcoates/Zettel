@@ -219,12 +219,17 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 	tail, next := front[len(front)-1], entries[len(front)]
 	doc, resuming := o.resumes[next.Workspace]
 	switch {
+	case o.isTakenAwayLocked(next.Workspace):
+		// A MARKED WORKSPACE'S MERGE STARTS NOTHING, its resume included
+		// (resumeIn): the mark's end offers the queue again.
+		o.mu.Unlock()
+		return false
 	case resuming && !doc.Speculative:
 		// A MERGE SUSPENDED AS THE HEAD resumes only at the head.
 		o.mu.Unlock()
 		return false
 	case resuming:
-	case o.runsByWorkspace[next.Workspace] != nil, o.isTakenAwayLocked(next.Workspace), o.inChainLocked(repo, next.Workspace):
+	case o.runsByWorkspace[next.Workspace] != nil, o.inChainLocked(repo, next.Workspace):
 		o.mu.Unlock()
 		return false
 	case paused || !chainable(next):

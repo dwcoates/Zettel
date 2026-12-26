@@ -344,11 +344,21 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 	landedAt := r.landedAt(ctx, log, op)
 	var finished []ids.WorkspaceID
 	for _, closes := range closings {
+		// ITS DIRECTORY IS HELD FROM BEFORE THE FINISH UNTIL IT IS GONE
+		// (holdClosing): the finish frees the workspace's serving, and whoever
+		// opens it again meanwhile, on this daemon or another, would start a
+		// session in a worktree this landing is about to remove by force.
+		release, err := r.o.holdClosing(ctx, op, closes)
+		if err != nil {
+			log.Error(op, "could not hold the merged workspace's directory for its close; the workspace is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
+			continue
+		}
 		// A LANDED FINISH IS RECORDED ONLY OVER A STAMPED LANDING: a finished
 		// workspace whose work landed always carries when (merged_at), so a
 		// stamp that failed leaves the workspace open rather than finished as
 		// landed with no landing on record.
 		if err := r.o.deps.DB.SetMergedAt(ctx, closes, landedAt, landed); err != nil {
+			release()
 			log.Error(op, "could not stamp the merge's landing; the workspace is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		}
@@ -358,17 +368,21 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 		// open, and the pull request watcher tells it when the last one
 		// merges, finishing it being its own (TellOwnedPullRequestsMerged).
 		if open, err := r.awaitsOwnedPullRequests(ctx, closes); err != nil {
+			release()
 			log.Error(op, "could not read whether the merged workspace's owned pull requests have merged; it is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		} else if open {
+			release()
 			log.Info(op, "the merged workspace owns pull requests not yet merged; it stays open until they merge", dlog.Context{dlog.KeyWorkspaceID: string(closes)})
 			continue
 		}
 		if err := r.o.deps.DB.MarkFinished(ctx, closes, wsm.Finish{At: r.o.deps.Now(), By: wsm.FinishByMerge, Outcome: wsm.OutcomeLanded}); err != nil {
+			release()
 			log.Error(op, "could not finish the merged workspace", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		}
 		finished = append(finished, closes)
+		r.heldDirs = append(r.heldDirs, release)
 	}
 	closes := closings[0]
 	// THE ROSTER'S DURABLE HALF MOVED: merged_at and closed are what put the
@@ -405,15 +419,41 @@ func (r *run) awaitsOwnedPullRequests(ctx context.Context, ws ids.WorkspaceID) (
 	return owns && !merged, nil
 }
 
+// holdClosing holds the directory of WS, which a landing is about to finish,
+// until the answered release is called (Deps.HoldDirectory). It waits at most
+// as long as a landing's own removal of one worktree may take (letGoBound's
+// measure): what holds the directory otherwise is an open that restores it, or
+// another end of the same workspace, which removes it.
+func (o *orchestrator) holdClosing(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error) {
+	bound := o.gitStopBound() + o.terminalDrainBound()
+	bounded, cancel := context.WithTimeoutCause(ctx, bound,
+		fmt.Errorf("merge: the directory of %s was still held by another step after %s", ws, bound))
+	defer cancel()
+	return o.deps.HoldDirectory(bounded, op, ws)
+}
+
+// releaseHeldDirs gives back every directory the run's landing holds
+// (stampClosed).
+func (r *run) releaseHeldDirs() {
+	for _, release := range r.heldDirs {
+		release()
+	}
+	r.heldDirs = nil
+}
+
 // closings reads the workspaces a landing closes: the subject's own, then
 // ANOTHER workspace an async merge's one-shot named, while that one is still
 // open. A one-shot workspace that closed meanwhile is passed over (it is
 // already closed), one whose record cannot be read is kept open, loudly, and
 // one another daemon serves is kept open, recorded (claimClosing).
+//
+// EVERY WORKSPACE BUT THE MERGE'S OWN IS CLAIMED: the run's terminal keeps its
+// own here (suspendFor waits for it), and another workspace whose branch the
+// merge landed may have moved during the merge like any other.
 func (r *run) closings(ctx context.Context, log dlog.Logger) []ids.WorkspaceID {
 	var out []ids.WorkspaceID
-	if r.subject.closes != "" {
-		out = append(out, r.subject.closes)
+	if own := r.subject.closes; own != "" && (own == r.ws || r.claimClosing(log, own)) {
+		out = append(out, own)
 	}
 	also := r.subject.closesAlso
 	if also == "" || also == r.subject.closes {
@@ -624,8 +664,11 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 		for _, closes := range finished {
 			r.closeLanded(ctx, log, closes)
 		}
+		r.releaseHeldDirs()
 		r.cleanupLanded(ctx, log)
 	}
+	// A CONCLUSION THAT LANDED NOTHING removes no worktree, and holds none.
+	r.releaseHeldDirs()
 	// A WORKTREE THE MERGE MADE FOR A BRANCH goes with the merge -- except
 	// when its conflict resolution gave up, which leaves the rebase in
 	// progress in it for the user to carry on.
@@ -800,9 +843,9 @@ type terminal struct {
 	// lease is the merge's ledger identity, which is what the recovery's own
 	// records are keyed by.
 	lease ids.LeaseID
-	// closing is the other workspace the landing claimed to close, "" for
-	// none (claimClosing). Guarded by the orchestrator's mu.
-	closing ids.WorkspaceID
+	// closing are the other workspaces the landing claimed to close
+	// (claimClosing). Guarded by the orchestrator's mu.
+	closing []ids.WorkspaceID
 }
 
 // The durable work each kind of terminal owes, spelled where the drain's WARN
@@ -885,6 +928,9 @@ func (r *run) releaseInProcess(ctx context.Context) {
 	delete(r.o.runsByWorkspace, r.ws)
 	delete(r.o.repoOf, r.ws)
 	delete(r.o.ledgerOf, r.ws)
+	// ITS ADMISSION'S CLAIM GOES WITH IT, so the take-back that follows does
+	// not read the merge as one still starting (hasOwnRun).
+	r.o.dropFrontClaimLocked(r.ws)
 	r.o.mu.Unlock()
 	r.o.clearOffer(r.ws)
 	r.o.releaseSlot(ctx, r)
@@ -991,6 +1037,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		suspended = append(suspended, r)
 	}
 	o.mu.Unlock()
+	o.dropLeftAbandonments()
 
 	for _, r := range cutFinishes {
 		log.Info(op, "the daemon's exit cuts the merge queue lead's finish, which carries no act; the next daemon carries it on from the step recorded", dlog.Context{dlog.KeyWorkspaceID: string(r.ws)})

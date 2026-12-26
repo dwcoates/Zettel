@@ -962,7 +962,7 @@ func TestASealThatCannotBeCarriedGivesBackWhatItTook(t *testing.T) {
 			}},
 		{name: "its watch pointers will not encode", want: "could not encode the watch pointers for the carry; the seal is put back",
 			arrange: func(_ *testing.T, h *harness, ws ids.WorkspaceID) {
-				h.fleet.watchPointers[ws] = sessionwatcher.Pointers{Main: &conversationv1.HistoryPointer{Value: notText}}
+				h.fleet.watchPointers[ws] = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: &conversationv1.HistoryPointer{Value: notText}}}
 			}},
 		{name: "its carry cannot be written",
 			arrange: func(t *testing.T, h *harness, _ ids.WorkspaceID) {

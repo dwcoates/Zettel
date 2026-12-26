@@ -585,6 +585,10 @@ func TestVerbsForwarderMergeReachesBeforeTheVerbsAreErrors(t *testing.T) {
 			_, err := f.interruptTurn(context.Background(), "ws-1")
 			return err
 		}, want: "zettel: a merge tab's agent was interrupted before the workspace verbs existed"},
+		{name: "a hold of a workspace's directory", call: func(f *verbsForwarder) error {
+			_, err := f.holdDirectory(context.Background(), "op", "ws-1")
+			return err
+		}, want: "zettel: a landing held a workspace's directory before the workspace verbs existed"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -611,6 +615,38 @@ func TestVerbsForwarderMergeReachesTheBoundVerbs(t *testing.T) {
 	// Assert.
 	if interruptErr != nil || !running || len(target.interrupted) != 1 {
 		t.Fatalf("interrupt = %v, %v (%v); want it carried to the verbs", running, interruptErr, target.interrupted)
+	}
+}
+
+// directoryVerbs is a workspace.Verbs whose only live method is the directory
+// hold: it records what it was asked and answers release and err.
+type directoryVerbs struct {
+	workspace.Verbs
+	asked   []string
+	release func()
+	err     error
+}
+
+func (v *directoryVerbs) HoldDirectory(_ context.Context, op string, ws ids.WorkspaceID) (func(), error) {
+	v.asked = append(v.asked, op+" "+string(ws))
+	return v.release, v.err
+}
+
+func TestVerbsForwarderHoldsADirectoryThroughTheBoundVerbs(t *testing.T) {
+	// Arrange.
+	refused := errors.New("the gate is held")
+	released := false
+	f := &verbsForwarder{}
+	target := &directoryVerbs{release: func() { released = true }, err: refused}
+	f.Bind(target)
+
+	// Act.
+	release, err := f.holdDirectory(context.Background(), "daemon.merge.teardown", "ws-1")
+	release()
+
+	// Assert.
+	if !errors.Is(err, refused) || !released || !slices.Equal(target.asked, []string{"daemon.merge.teardown ws-1"}) {
+		t.Fatalf("holdDirectory = %v, released %v, asked %v; want it carried to the verbs and back", err, released, target.asked)
 	}
 }
 

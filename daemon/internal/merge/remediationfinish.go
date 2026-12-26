@@ -1419,6 +1419,19 @@ func (o *orchestrator) closeRemediation(ctx context.Context, f wsm.RemediationFi
 		o.deps.Log.Global().Info(opRemediationFinish, "the landed fix deployed; the merge queue lead stays open for the next brief", fields)
 		return nil
 	}
+	// THE CLOSE IS CLAIMED AND ITS DIRECTORY HELD as a queue landing's are
+	// (claimClosing, holdClosing): no transfer takes the workspace, and nobody
+	// opens it again, while its session ends and its worktree goes.
+	unclaim, claimed, err := o.claimRemediationClose(f.Workspace, fields)
+	if err != nil || !claimed {
+		return err
+	}
+	defer unclaim()
+	letGo, err := o.holdClosing(ctx, opRemediationFinish, f.Workspace)
+	if err != nil {
+		return fmt.Errorf("merge: hold the landed remediation's directory: %w", err)
+	}
+	defer letGo()
 	if err := o.deps.DB.SetMergedAt(ctx, f.Workspace, o.deps.Now(), nil); err != nil {
 		return err
 	}

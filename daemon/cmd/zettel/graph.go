@@ -1766,6 +1766,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StartSession:    fleet.Start,
 		StopSession:     fleet.KillSession,
 		HoldStarts:      fleet.HoldStarts,
+		HoldDirectory:   verbsRef.holdDirectory,
 		Occupy:          fleet.Occupy,
 		AwaitTurnEnd:    fleet.AwaitTurnSettled,
 		CaptureDisplaced: func(ctx context.Context, ws ids.WorkspaceID) (merge.Displaced, bool, error) {

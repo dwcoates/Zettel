@@ -880,6 +880,12 @@ type Deps struct {
 	// directory about to vanish: one already running finishes first and is
 	// stopped, and one after it finds the workspace closed and drops.
 	HoldStarts func(ws ids.WorkspaceID) (release func())
+	// HoldDirectory waits until this caller holds the workspace's directory
+	// gate, across every daemon on the state root, until the answered release
+	// is called (workspace.Verbs.HoldDirectory). The close of a landed
+	// workspace holds it from before its finish until its worktree is gone. OP
+	// names the caller's operation in the records; a failure is recorded there.
+	HoldDirectory func(ctx context.Context, op string, ws ids.WorkspaceID) (release func(), err error)
 	// PublishRegistry republishes the roster's DURABLE half. A landed merge
 	// stamps merged_at and closes the workspace in the registry, and the
 	// roster's `recently_merged` section is composed from exactly those

@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -32,7 +33,9 @@ import (
 // WHAT THE CLAIM DOES NOT COVER is a workspace the landing has FINISHED: that
 // clears its serving owner before its session is stopped and its worktree
 // removed, so a successor whose handover names it may take the finished record
-// meanwhile, as it may a merge's own workspace. It holds no work by then.
+// meanwhile, as it may a merge's own workspace. Nobody opens it again there
+// before its worktree is gone: the landing holds its directory from before the
+// finish (holdClosing).
 
 // movingAway stands for the daemon a workspace is moving to while its transfer
 // has not recorded where to yet.
@@ -104,7 +107,7 @@ func (o *orchestrator) servedAway(ws ids.WorkspaceID) (away, bool) {
 	return away{}, false
 }
 
-// claimClosing claims workspace WS, which R's landing closes beside its own,
+// claimClosing claims workspace WS, not the merge's own, which R's landing closes,
 // for the length of R's terminal, and reports whether the landing may end its
 // session and remove its worktree. A workspace another daemon serves, or is
 // being handed to, is left open with its worktree, recorded: the landing
@@ -126,44 +129,93 @@ func (r *run) claimClosing(log dlog.Logger, ws ids.WorkspaceID) bool {
 		o.mu.Unlock()
 		panic(fmt.Sprintf("merge: the landing of %s closes %s outside its terminal", r.ws, ws))
 	}
-	why, taken := o.takenAway[ws]
-	handedOn := taken && !why.takenBack()
-	if !handedOn {
-		mark.closing = ws
-	}
 	o.mu.Unlock()
-	daemon, here := o.deps.Standing.WhoServes(ws)
-	if here && !handedOn {
+	daemon, claimed := o.claimFor(mark, ws)
+	if claimed {
 		return true
 	}
-	if here {
-		daemon = movingAway
-	}
-	o.mu.Lock()
-	mark.closing = ""
-	o.mu.Unlock()
 	log.Info("daemon.merge.teardown", "the workspace a one-shot closes once it lands is served by another daemon, or moving to one; it is kept open with its worktree", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "close_after": string(ws), "serving_daemon": daemon})
 	return false
 }
 
-// awaitClosingLandings waits, within ownEndBound each, for every
+// claimFor claims WS for the length of the terminal MARK, or answers the daemon
+// it is served by, or moving to, instead.
+func (o *orchestrator) claimFor(mark *terminal, ws ids.WorkspaceID) (daemon string, claimed bool) {
+	o.mu.Lock()
+	why, taken := o.takenAway[ws]
+	handedOn := taken && !why.takenBack()
+	if !handedOn {
+		mark.closing = append(mark.closing, ws)
+	}
+	o.mu.Unlock()
+	daemon, here := o.deps.Standing.WhoServes(ws)
+	if here && !handedOn {
+		return "", true
+	}
+	if here {
+		daemon = movingAway
+	}
+	o.mu.Lock()
+	mark.closing = slices.DeleteFunc(mark.closing, func(closing ids.WorkspaceID) bool { return closing == ws })
+	o.mu.Unlock()
+	return daemon, false
+}
+
+// claimRemediationClose claims WS, whose remediation landed directly and with no
+// run of the queue's (closeRemediation), as a landing claims what it closes: a
+// terminal of its own stands until the answered release, which a transfer of WS
+// and the daemon's exit wait for as for a landing's. It answers false for a
+// workspace another daemon serves, or is being handed to, which is left open
+// with its worktree, recorded.
+func (o *orchestrator) claimRemediationClose(ws ids.WorkspaceID, fields dlog.Context) (release func(), claimed bool, err error) {
+	mark := &terminal{ws: ws, done: make(chan struct{}), owed: terminalOwedLanded}
+	o.mu.Lock()
+	switch {
+	case o.draining:
+		o.mu.Unlock()
+		return nil, false, fmt.Errorf("merge: close the landed remediation of %s: the daemon is stopping; the next one closes it", ws)
+	case o.terminals[ws] != nil:
+		o.mu.Unlock()
+		return nil, false, fmt.Errorf("merge: close the landed remediation of %s: a merge of it is ending", ws)
+	case o.terminals == nil:
+		o.terminals = map[ids.WorkspaceID]*terminal{}
+	}
+	o.terminals[ws] = mark
+	o.mu.Unlock()
+	release = func() {
+		o.mu.Lock()
+		delete(o.terminals, ws)
+		o.mu.Unlock()
+		close(mark.done)
+	}
+	daemon, claimed := o.claimFor(mark, ws)
+	if !claimed {
+		release()
+		o.deps.Log.Global().Info(opRemediationFinish, "the landed remediation's workspace is served by another daemon, or moving to one; it is kept open with its worktree",
+			withField(fields, "serving_daemon", daemon))
+		return nil, false, nil
+	}
+	return release, true, nil
+}
+
+// awaitClosingLandings waits, until UNTIL for them all, for every
 // landing that claimed WS to close (claimClosing) to end its terminal, WS's
 // transfer having marked it taken. A landing that outlives the bound refuses
 // the transfer, recorded at ERROR, so WS never leaves while its worktree is
 // being removed.
-func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.WorkspaceID, op string) error {
+func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.WorkspaceID, op string, until deadline) error {
 	o.mu.Lock()
 	var closing []*terminal
 	for _, mark := range o.terminals {
-		if mark.closing == ws {
+		if slices.Contains(mark.closing, ws) {
 			closing = append(closing, mark)
 		}
 	}
 	o.mu.Unlock()
 	for _, mark := range closing {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "closed_by": string(mark.ws), "lease": string(mark.lease)}
-		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, o.ownEndBound(), ownEnd{
+		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, until, ownEnd{
 			refusal: "merge: the landing that closes %s did not finish its terminal within %s",
 			late:    logsite.Msg("a landing that closes the workspace did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a landing that closes the workspace finished before the workspace moved"),

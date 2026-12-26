@@ -499,7 +499,8 @@ func (r *run) beginSteps() bool {
 
 // withdrawBoundaryStop takes back a restart's ask that the run stop at its
 // next step boundary, and reports whether it was still standing: false when
-// the run already stopped there.
+// the run already stopped there. The mark goes with it only while it is the
+// restart's: a transfer that took the workspace meanwhile keeps its own.
 func (r *run) withdrawBoundaryStop() bool {
 	r.o.mu.Lock()
 	defer r.o.mu.Unlock()
@@ -509,7 +510,9 @@ func (r *run) withdrawBoundaryStop() bool {
 	default:
 	}
 	r.stopAtBoundary = false
-	delete(r.o.takenAway, r.ws)
+	if r.o.takenAway[r.ws].by == suspendRestart.by {
+		delete(r.o.takenAway, r.ws)
+	}
 	return true
 }
 
@@ -525,6 +528,11 @@ func (r *run) stopAtStepBoundary() bool {
 		return false
 	}
 	r.suspendLocked(suspendRestart)
+	// A SUSPENDED RUN'S WORKSPACE IS ALWAYS MARKED: a take-back that met the
+	// run still going cleared the ask's mark.
+	if _, away := r.o.takenAway[r.ws]; !away {
+		r.o.takenAway[r.ws] = suspendRestart
+	}
 	close(r.atBoundary)
 	return true
 }

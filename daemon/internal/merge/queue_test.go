@@ -2315,6 +2315,157 @@ func TestReviewQueuesSurfacesAnUnreadableQueue(t *testing.T) {
 	}
 }
 
+func TestAReviewOffersEveryQueueWhateverAnotherOnesFailure(t *testing.T) {
+	// firstQueue sorts ahead of the harness's own queue, so the review meets
+	// its failure first.
+	const firstQueue = wsm.RepoKey("/a/.git")
+	garbled := &wsm.DecodeError{Table: "creation_jobs", Row: "ws-first", Field: "layout", Err: errors.New("garbled")}
+	locked := errors.New("database is locked")
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		cause   error
+		// taken is every merge the review took up all the same.
+		taken   []ids.WorkspaceID
+		message string
+		context map[string]string
+	}{
+		{name: "a merge that cannot be taken up",
+			arrange: func(h *harness) { h.db.jobDecodeErrs["ws-first"] = garbled },
+			cause:   garbled, taken: []ids.WorkspaceID{"ws-second", theWorkspace},
+			message: "could not take up a merge",
+			context: map[string]string{dlog.KeyWorkspaceID: "ws-first", "repo": string(firstQueue), "state": wsm.MergeQueued.String()}},
+		{name: "a waiting merge whose record cannot be read, its recovery cut short",
+			arrange: func(h *harness) { h.db.progressReadErr = locked },
+			cause:   locked,
+			message: "could not take up a merge",
+			context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "state": wsm.MergeQueued.String()}},
+		{name: "a queue whose merges cannot be read again",
+			arrange: func(h *harness) { h.db.queueReadErrOf = map[wsm.RepoKey]error{firstQueue: locked} },
+			cause:   locked, taken: []ids.WorkspaceID{theWorkspace},
+			message: "could not read again a merge the review was to take up",
+			context: map[string]string{dlog.KeyWorkspaceID: "ws-second", "repo": string(firstQueue)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: two merges in the first queue and one in the second,
+			// none held by this daemon.
+			h := newHarness(t)
+			h.registerOther("ws-first", "ws-one-first", "first")
+			h.registerOther("ws-second", "ws-one-second", "second")
+			at := h.clock()
+			first, second, own := queuedEntry("ws-first"), queuedEntry("ws-second"), queuedEntry(theWorkspace)
+			first.EnqueuedAt, second.EnqueuedAt, own.EnqueuedAt = at, at, at
+			h.db.mu.Lock()
+			h.db.queues[firstQueue] = []wsm.MergeQueueEntry{first, second}
+			h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{own}
+			tt.arrange(h)
+			h.db.mu.Unlock()
+			var kicked []wsm.RepoKey
+			h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+
+			// Act
+			err := h.o.ReviewQueues(context.Background(), nothingHanded)
+
+			// Assert
+			if !errors.Is(err, tt.cause) {
+				t.Fatalf("ReviewQueues = %v, want %v answered", err, tt.cause)
+			}
+			if want := []wsm.RepoKey{firstQueue, h.repoKey()}; !reflect.DeepEqual(kicked, want) {
+				t.Fatalf("kicked %v, want every queue offered, %v", kicked, want)
+			}
+			for _, ws := range []ids.WorkspaceID{"ws-first", "ws-second", theWorkspace} {
+				if got, want := h.o.holds(ws), slices.Contains(tt.taken, ws); got != want {
+					t.Errorf("this daemon holds the merge of %s: %v, want %v", ws, got, want)
+				}
+			}
+			if !loggedLike(h, logLike{level: "error", op: "daemon.merge.review", text: tt.message, context: tt.context}) {
+				t.Fatalf("no record of the failure: %+v", h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestAReviewLeavesAMergeASuspensionTook(t *testing.T) {
+	// Arrange: a waiting merge a pause took and has not brought back.
+	h := newHarness(t)
+	own := queuedEntry(theWorkspace)
+	own.EnqueuedAt = h.clock()
+	h.db.mu.Lock()
+	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{own}
+	h.db.mu.Unlock()
+	h.o.mu.Lock()
+	h.o.takenAway[theWorkspace] = suspendPause
+	h.o.mu.Unlock()
+
+	// Act
+	err := h.o.ReviewQueues(context.Background(), nothingHanded)
+
+	// Assert
+	if err != nil || h.o.holds(theWorkspace) {
+		t.Fatalf("ReviewQueues = %v, held %v; want the merge left to its take-back", err, h.o.holds(theWorkspace))
+	}
+	if !loggedLike(h, logLike{level: "debug", op: "daemon.merge.review", text: "is another step's by now",
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "marked_by": suspendPause.by}}) {
+		t.Fatalf("records = %+v, want the merge left recorded", h.logs.Records())
+	}
+}
+
+func TestAMergeOfAMarkedWorkspaceIsNotResumed(t *testing.T) {
+	// Arrange: a merge taken back for its resume, marked again since.
+	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+	h.o.mu.Lock()
+	h.o.takenAway["ws-head"] = suspendTransfer
+	h.o.mu.Unlock()
+
+	// Act
+	ws, resuming, err := h.o.resumeIn(context.Background(), h.repoKey())
+
+	// Assert
+	if err != nil || resuming {
+		t.Fatalf("resumeIn = (%s, %v, %v), want nothing resumed", ws, resuming, err)
+	}
+}
+
+func TestAResumedHeadIsClaimedAsItIsAnswered(t *testing.T) {
+	// Arrange
+	h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry("ws-head")}, "ws-head")
+
+	// Act
+	_, resuming, err := h.o.resumeIn(context.Background(), h.repoKey())
+
+	// Assert
+	h.o.mu.Lock()
+	starting := h.o.startingLocked("ws-head")
+	h.o.mu.Unlock()
+	if err != nil || !resuming || starting == nil {
+		t.Fatalf("resumeIn = (%v, %v), starting %v; want the head claimed for its start", resuming, err, starting != nil)
+	}
+}
+
+func TestAReviewAnswersEveryFailureTogether(t *testing.T) {
+	// Arrange: a merge that will not be taken up, and a debt that cannot be
+	// read.
+	h := drainOwedHarness(t, releaseScript)
+	garbled := &wsm.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("garbled")}
+	closed := errors.New("database is closed")
+	own := queuedEntry(theWorkspace)
+	own.EnqueuedAt = h.clock()
+	h.db.mu.Lock()
+	h.db.queues["/a/.git"] = []wsm.MergeQueueEntry{own}
+	h.db.jobDecodeErrs[theWorkspace] = garbled
+	h.db.drainReadErr = closed
+	h.db.mu.Unlock()
+
+	// Act
+	err := h.o.ReviewQueues(context.Background(), nothingHanded)
+
+	// Assert
+	if !errors.Is(err, garbled) || !errors.Is(err, closed) {
+		t.Fatalf("ReviewQueues = %v, want both failures answered", err)
+	}
+}
+
 // renameInHarness renames WS in the harness's registry, as wsm.SetName does.
 func renameInHarness(h *harness, ws wsm.WorkspaceID, name string) {
 	h.db.mu.Lock()

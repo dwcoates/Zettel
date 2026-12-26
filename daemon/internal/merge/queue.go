@@ -2004,6 +2004,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		return "", nil, false, err
 	} else if resuming {
 		if taken, err := o.holdToAdmit(repo); err != nil || !taken {
+			o.dropFrontClaim(ws)
 			return "", nil, false, err
 		}
 		return ws, nil, true, nil
@@ -2191,15 +2192,32 @@ func (o *orchestrator) claimFront(repo wsm.RepoKey, ws ids.WorkspaceID) frontSta
 	if o.inChainLocked(repo, ws) {
 		return frontInChain
 	}
-	o.frontClaims[ws] = struct{}{}
+	o.claimFrontLocked(ws)
 	return frontClaimed
+}
+
+// claimFrontLocked claims WS for the head admission, keeping a claim already
+// standing. Callers hold o.mu.
+func (o *orchestrator) claimFrontLocked(ws ids.WorkspaceID) {
+	if _, claimed := o.frontClaims[ws]; !claimed {
+		o.frontClaims[ws] = make(chan struct{})
+	}
 }
 
 // dropFrontClaim gives up the head admission's claim on WS (claimFront).
 func (o *orchestrator) dropFrontClaim(ws ids.WorkspaceID) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	delete(o.frontClaims, ws)
+	o.dropFrontClaimLocked(ws)
+}
+
+// dropFrontClaimLocked is dropFrontClaim for a caller that holds o.mu. It wakes
+// whoever waits for the start the claim stood for (startingLocked).
+func (o *orchestrator) dropFrontClaimLocked(ws ids.WorkspaceID) {
+	if claim, claimed := o.frontClaims[ws]; claimed {
+		close(claim)
+		delete(o.frontClaims, ws)
+	}
 }
 
 // LeaseChanged is told each lease change of a workspace (the prompt queue's
@@ -2253,6 +2271,14 @@ func (o *orchestrator) Relabel(ctx context.Context, ws ids.WorkspaceID) error {
 // head, and the merges behind it resume in its chain (extendChain). A merge
 // resumed ahead of it would have stranded it, its bubble showing a step with
 // no run behind it.
+//
+// NOTHING RESUMES WHILE ITS WORKSPACE IS MARKED (takenAway). A take-back notes
+// a merge's resume before it clears the mark, and the mark's end is what
+// offers the queue again (adoptWorkspace).
+//
+// THE MERGE IT ANSWERS IS CLAIMED in the same look, as an admitted front is
+// (claimFront), until its run ends or the admission lets go of it: between here
+// and its run's registration nothing else says that it is starting.
 func (o *orchestrator) resumeIn(ctx context.Context, repo wsm.RepoKey) (ids.WorkspaceID, bool, error) {
 	const op = "daemon.merge.resume"
 	o.mu.Lock()
@@ -2296,7 +2322,8 @@ func (o *orchestrator) resumeIn(ctx context.Context, repo wsm.RepoKey) (ids.Work
 		if entry.State != wsm.MergeAdmitted {
 			continue
 		}
-		if doc, ok := o.resumes[entry.Workspace]; ok && doc.Repo == string(repo) {
+		if doc, ok := o.resumes[entry.Workspace]; ok && doc.Repo == string(repo) && !o.isTakenAwayLocked(entry.Workspace) {
+			o.claimFrontLocked(entry.Workspace)
 			o.mu.Unlock()
 			return entry.Workspace, true, nil
 		}
@@ -2324,7 +2351,8 @@ func (o *orchestrator) resumeIn(ctx context.Context, repo wsm.RepoKey) (ids.Work
 	// and resumed only once it heads the queue (admitFront).
 	waiting := waitingIn(entries)
 	for ws, doc := range o.resumes {
-		if doc.Repo == string(repo) && !o.isRemediatingLocked(ws) && !waiting[ws] {
+		if doc.Repo == string(repo) && !o.isRemediatingLocked(ws) && !waiting[ws] && !o.isTakenAwayLocked(ws) {
+			o.claimFrontLocked(ws)
 			return ws, true, nil
 		}
 	}

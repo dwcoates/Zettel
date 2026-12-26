@@ -496,6 +496,29 @@ func TestOfferOwedDrainsSurfacesAFailedRead(t *testing.T) {
 	}
 }
 
+func TestADebtThatCannotBeReadKeepsNoOtherDrainFromItsOffer(t *testing.T) {
+	// Arrange: two repositories owe their drains, and the first one's debt
+	// cannot be read.
+	h := newHarness(t)
+	h.registerRepo("repo-first", "/a")
+	h.registerRepo("repo-target", h.targetD)
+	closed := errors.New("database is closed")
+	h.db.mu.Lock()
+	h.db.drainOwed["/a/.git"], h.db.drainOwed[h.repoKey()] = true, true
+	h.db.drainReadErrOf = map[wsm.RepoKey]error{"/a/.git": closed}
+	h.db.mu.Unlock()
+	var kicked []wsm.RepoKey
+	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+
+	// Act
+	err := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", nil)
+
+	// Assert
+	if !errors.Is(err, closed) || !slices.Equal(kicked, []wsm.RepoKey{h.repoKey()}) {
+		t.Fatalf("offerOwedDrains = %v, kicked %v; want the failed read answered and the other debt offered", err, kicked)
+	}
+}
+
 func TestTheBootAndTheTakeoverOfferEveryOwedDrain(t *testing.T) {
 	tests := []struct {
 		name string
