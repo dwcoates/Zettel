@@ -23,11 +23,19 @@
  * never writes into the owner's: every shim a test started left its armed
  * profile marker there (12,966 of them by 2026-12-23).
  *
- * WHY UNDER `/tmp` AND NOT `os.tmpdir()`. A unix socket path is capped at 104
+ * ON THE RUN'S RAM DISK. A scheduled run (testrun) holds its files on a RAM
+ * disk and names the disk's mount in `ZETTEL_TEST_SHORT_BASE`, and the root
+ * goes there. Under `/tmp` it was on the disk every program of the host
+ * shares: while a fault measurement wrote there on 2026-12-26, a file of fake
+ * drives that takes 70ms took 7.4s, 22s of wall clock went by for 4s of CPU,
+ * and a unit test timed out in two merge gates.
+ *
+ * WHY UNDER `/tmp` OTHERWISE, AND NOT `os.tmpdir()`. A unix socket path is capped at 104
  * bytes on macOS, the user temp directory's own path is 49 of them, and the
  * longest socket a test here builds (`test/store/persistence-fixtures.ts`)
- * already spends 97. `/tmp` keeps the root's prefix shorter than the directory
- * it replaces, so no socket path grows.
+ * already spends 97. `/tmp`, and a RAM disk's mount beneath it
+ * (`/tmp/artr-<pid>`), keep the root's prefix shorter than the directory it
+ * replaces, so no socket path grows.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -39,9 +47,18 @@ import { join } from "node:path";
  */
 export const RUN_TMP_PARENT_ENV = "ZETTEL_VITEST_TMP_PARENT";
 
-/** Where the run's root is made. Short on purpose: see the header. */
+/**
+ * Names the mount of the RAM disk a scheduled run holds its files on
+ * (testrun/internal/ramdisk's `EnvShortBase`). Unset outside such a run.
+ */
+export const RUN_SHORT_BASE_ENV = "ZETTEL_TEST_SHORT_BASE";
+
+/**
+ * Where the run's root is made: the directory named for it, else the run's
+ * RAM disk, else `/tmp`. Short on purpose: see the header.
+ */
 export function runTmpParent(env: NodeJS.ProcessEnv): string {
-  return env[RUN_TMP_PARENT_ENV] ?? "/tmp";
+  return env[RUN_TMP_PARENT_ENV] ?? env[RUN_SHORT_BASE_ENV] ?? "/tmp";
 }
 
 /** Set to the root while a run holds it, so a test can check it is inside one. */

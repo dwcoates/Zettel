@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { RUN_TMP_PARENT_ENV, RUN_TMP_ROOT_ENV, makeRunTmpRoot, runTmpParent } from "./run-tmp-root.js";
+import { RUN_SHORT_BASE_ENV, RUN_TMP_PARENT_ENV, RUN_TMP_ROOT_ENV, makeRunTmpRoot, runTmpParent } from "./run-tmp-root.js";
 
 describe("the run's temp root, as this run sees it", () => {
   it("answers os.tmpdir() with the root the run's globalSetup made", () => {
@@ -25,6 +25,14 @@ describe("runTmpParent", () => {
 
   it("is the directory the environment names", () => {
     expect(runTmpParent({ [RUN_TMP_PARENT_ENV]: "/tmp/z1" })).toBe("/tmp/z1");
+  });
+
+  it("is the RAM disk of a run that holds one, never the disk the host shares", () => {
+    expect(runTmpParent({ [RUN_SHORT_BASE_ENV]: "/tmp/artr-7" })).toBe("/tmp/artr-7");
+  });
+
+  it("is the directory named for it even in a run on a RAM disk", () => {
+    expect(runTmpParent({ [RUN_TMP_PARENT_ENV]: "/tmp/z1", [RUN_SHORT_BASE_ENV]: "/tmp/artr-7" })).toBe("/tmp/z1");
   });
 });
 
