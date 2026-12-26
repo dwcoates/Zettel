@@ -889,6 +889,9 @@ func TestASweepHeldByAnotherProcessIsSkippedAtInfo(t *testing.T) {
 func TestASweepLockThatCannotBeToldAboutIsAnError(t *testing.T) {
 	// Arrange: the lock's directory is a regular file.
 	w := newWorld(t)
+	if err := os.Remove(filepath.Join(w.root, "locks")); err != nil {
+		t.Fatal(err)
+	}
 	w.writeAged(w.root+"/locks", longAgo)
 
 	// Act.
