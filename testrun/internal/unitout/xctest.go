@@ -45,10 +45,7 @@ func (r *xctestReader) Line(line string) []Test {
 	m := xctestEnd.FindStringSubmatch(line)
 	if m == nil {
 		if r.open != "" {
-			r.segment = append(r.segment, line)
-			if len(r.segment) > 2*TextBytes {
-				r.segment = append(r.segment[:TextBytes/2], r.segment[len(r.segment)-TextBytes/2:]...)
-			}
+			r.segment = keepEnds(r.segment, line)
 		}
 		return nil
 	}

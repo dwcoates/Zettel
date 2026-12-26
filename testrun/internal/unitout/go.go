@@ -133,12 +133,7 @@ func (r *goReader) log(line string) {
 		r.indent = -1
 		return
 	}
-	// A record past twice a test's bound keeps its newest half.
-	lines := append(r.logs[r.current], line)
-	if len(lines) > 2*TextBytes {
-		lines = append(lines[:TextBytes/2], lines[len(lines)-TextBytes/2:]...)
-	}
-	r.logs[r.current] = lines
+	r.logs[r.current] = keepEnds(r.logs[r.current], line)
 }
 
 func (r *goReader) stop(name string) {

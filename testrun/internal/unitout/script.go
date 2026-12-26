@@ -157,10 +157,7 @@ func (r *groupsReader) Line(line string) []Test {
 		return nil
 	}
 	r.fails.take(line)
-	r.output = append(r.output, line)
-	if len(r.output) > 2*TextBytes {
-		r.output = append(r.output[:0], r.output[len(r.output)-TextBytes:]...)
-	}
+	r.output = keepLast(r.output, line, TextBytes)
 	return nil
 }
 
@@ -261,10 +258,7 @@ func (r *sourcesReader) Line(line string) []Test {
 	if r.header != "" {
 		r.said[r.header] = append(r.said[r.header], line)
 	}
-	r.since = append(r.since, line)
-	if len(r.since) > 2*TextBytes {
-		r.since = append(r.since[:0], r.since[len(r.since)-TextBytes:]...)
-	}
+	r.since = keepLast(r.since, line, TextBytes)
 	return nil
 }
 

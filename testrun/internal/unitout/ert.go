@@ -76,7 +76,7 @@ func (r *ertReader) Line(line string) []Test {
 	m := ertResultLine.FindStringSubmatch(line)
 	if m == nil {
 		if r.open != "" {
-			r.keep(line)
+			r.segment = keepEnds(r.segment, line)
 		}
 		return nil
 	}
@@ -92,14 +92,6 @@ func (r *ertReader) Line(line string) []Test {
 	r.tests = append(r.tests, t)
 	r.open, r.segment = "", nil
 	return []Test{t}
-}
-
-// keep adds LINE to the open test's segment, which keeps its ends.
-func (r *ertReader) keep(line string) {
-	r.segment = append(r.segment, line)
-	if len(r.segment) > 2*TextBytes {
-		r.segment = append(r.segment[:TextBytes/2], r.segment[len(r.segment)-TextBytes/2:]...)
-	}
 }
 
 // condition is what SEGMENT says of NAME's failed condition, which follows its

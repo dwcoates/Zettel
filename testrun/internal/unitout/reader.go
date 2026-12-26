@@ -31,15 +31,31 @@ func unitEnded(lines []string) string {
 	return "the unit's process ended before this test did"
 }
 
+// keepEnds appends LINE to LINES, which past twice a test's bound in lines
+// keep only their first and last: a framework states an assertion first and a
+// condition last.
+func keepEnds(lines []string, line string) []string {
+	lines = append(lines, line)
+	if len(lines) > 2*TextBytes {
+		lines = append(lines[:TextBytes/2], lines[len(lines)-TextBytes/2:]...)
+	}
+	return lines
+}
+
+// keepLast appends LINE to LINES, which past twice N lines keep only their
+// last N.
+func keepLast(lines []string, line string, n int) []string {
+	lines = append(lines, line)
+	if len(lines) > 2*n {
+		lines = append(lines[:0], lines[len(lines)-n:]...)
+	}
+	return lines
+}
+
 // tailLines keeps the last lines of a unit's output, which hold why it ended.
 type tailLines []string
 
 // keptTail is how many lines a tailLines keeps.
 const keptTail = 400
 
-func (t *tailLines) add(line string) {
-	*t = append(*t, line)
-	if len(*t) > 2*keptTail {
-		*t = append((*t)[:0], (*t)[len(*t)-keptTail:]...)
-	}
-}
+func (t *tailLines) add(line string) { *t = keepLast(*t, line, keptTail) }
