@@ -73,7 +73,7 @@ const BUBBLE: Kind = {
     `<div class="bubble-box bubble-scroll"><div class="bubble-body"><p${clamped ? "" : ' style="white-space: nowrap"'}>${text}</p></div></div></div>`,
 };
 
-/** One character of a row's first line, as the trim's own walk reads it, in CSS px. */
+/** One character of a row's first line, as the page module's walk reads it, in CSS px. */
 interface Laid {
   ch: string;
   right: number;
@@ -106,7 +106,7 @@ async function draw(page: Page, rows: Row[], kind: Kind): Promise<Record<string,
         window as unknown as {
           BubbleMore: {
             refreshHasMore(box: HTMLElement): void;
-            domClampGeometry: { firstLine(clamp: HTMLElement): { ch: string; right: number }[] };
+            firstLine(clamp: HTMLElement): { ch: string; right: number }[];
           };
         }
       ).BubbleMore;
@@ -118,7 +118,7 @@ async function draw(page: Page, rows: Row[], kind: Kind): Promise<Record<string,
       for (const r of rows) {
         const el = document.querySelector<HTMLElement>(`#${r.id} ${clamp}`)!;
         const rect = el.getBoundingClientRect();
-        out[r.id] = { top: rect.top, bottom: rect.bottom, left: rect.left, line: api.domClampGeometry.firstLine(el) };
+        out[r.id] = { top: rect.top, bottom: rect.bottom, left: rect.left, line: api.firstLine(el) };
       }
       return out;
     },

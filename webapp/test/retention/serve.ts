@@ -25,7 +25,10 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import type { ClientLogRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
+import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import parsedProse from "../fixtures/parsed-prose.json";
 import { ENTRY_SCRIPT_SRC_PATTERN } from "../../src/webapp-build";
 import { createFakeDaemon, ROOT_FEED, type FakeDaemon } from "../integration/fake-daemon";
 import {
@@ -57,6 +60,7 @@ export const RETENTION_ROW_KINDS = [
   "skill",
   "findings",
   "turn-end",
+  "tree",
 ] as const;
 export type RetentionRowKind = (typeof RETENTION_ROW_KINDS)[number];
 
@@ -79,6 +83,11 @@ const RESPONSE_MARKDOWN = [
   "",
   "The slope is $\\frac{\\Delta f}{\\Delta n}$ per load.",
 ].join("\n");
+
+/** A response as most agents write them: the longest tree the daemon's own parse is recorded for. */
+const AGENT_TREE = (parsedProse as { text: string; arriving?: boolean; prompt?: boolean }[])
+  .filter((entry) => !entry.arriving && !entry.prompt)
+  .reduce((longest, entry) => (entry.text.length > longest.length ? entry.text : longest), "");
 
 /** Parse KINDS, a comma-separated list, refusing an unknown kind by name. */
 export function parseRowKinds(kinds: string): RetentionRowKind[] {
@@ -104,6 +113,8 @@ function rowOf(kind: RetentionRowKind, workspace: string, index: number): FeedRo
       return userPromptRow(`measure the page's retention, round ${index}`, overrides);
     case "response":
       return activityRow(responseUnit("success", RESPONSE_MARKDOWN), overrides);
+    case "tree":
+      return activityRow(responseUnit("success", AGENT_TREE), overrides);
     case "text":
     case "code":
     case "diff":
@@ -133,6 +144,18 @@ export function retentionFeed(workspace: string, kinds: readonly RetentionRowKin
   const out: FeedRow[] = [];
   for (let i = 0; i < rows; i++) out.push(rowOf(kinds[i % kinds.length], workspace, i));
   return out;
+}
+
+/** The feed page a GetFeedPageResponse in protojson carries; throws when it carries none. */
+export function servedPage(response: JsonValue): FeedPage {
+  const { result } = fromJson(GetFeedPageResponseSchema, response, { ignoreUnknownFields: true });
+  if (result.case !== "success") throw new Error("retention: the served feed page is a refusal");
+  return result.value;
+}
+
+/** How long a daemon call to URL waits before it is answered: OPENDELAYMS for an OpenFeed, nothing for any other. */
+export function answerDelayMs(url: string, openDelayMs: number): number {
+  return url.endsWith("/OpenFeed") ? openDelayMs : 0;
 }
 
 /** The content types the bundle's files are served under. */
@@ -191,6 +214,10 @@ export interface RetentionServerOptions {
   kinds: readonly RetentionRowKind[];
   /** How many rows each workspace's feed holds. */
   rows: number;
+  /** How long an OpenFeed waits before it is answered, so a profiler attaches before the first draw. */
+  openDelayMs?: number;
+  /** A served feed page (`zettel.v1.GetFeedPageResponse`, protojson) per workspace, in place of the built rows. */
+  servedPages?: Readonly<Record<string, JsonValue>>;
 }
 
 /** A running retention server. */
@@ -200,7 +227,31 @@ export interface RetentionServer {
   pages: { id: string; url: string }[];
   /** Every warn and error the host and its pages logged, oldest first, as one line each. */
   problems(): string[];
+  /** Every record the pages logged, oldest first, as the switch bench reads them. */
+  records(): PageRecord[];
   stop(): Promise<void>;
+}
+
+/** One record a page logged: where, when (epoch ms, the page's own clock) and what. */
+export interface PageRecord {
+  ws: string;
+  at: number;
+  level: string;
+  operation: string;
+  ctx: Record<string, unknown>;
+}
+
+/** A ClientLog request as a {@link PageRecord}; null for one that carries no record. */
+export function pageRecordOf(request: ClientLogRequest): PageRecord | null {
+  const record = request.record;
+  if (record === undefined) return null;
+  return {
+    ws: request.source.case === "workspace" ? request.source.value.id : "webhost",
+    at: Date.parse(record.timestamp ?? ""),
+    level: record.level.case ?? "unset",
+    operation: record.operation,
+    ctx: record.context ?? {},
+  };
 }
 
 /** A ClientLog request as a line, when it is a warn or an error; null otherwise. */
@@ -254,11 +305,12 @@ export async function startRetentionServer(options: RetentionServerOptions): Pro
   const fake = createFakeDaemon({ webappBuild: options.webappBuild });
   await fake.start();
   for (const id of options.workspaces) {
-    fake.setPage(id, ROOT_FEED, feedPageSuccess(retentionFeed(id, options.kinds, options.rows)));
+    const served = options.servedPages?.[id];
+    fake.setPage(id, ROOT_FEED, served === undefined ? feedPageSuccess(retentionFeed(id, options.kinds, options.rows)) : servedPage(served));
   }
   const server: Server = createServer((req, res) => {
     if (req.method === "GET" || req.method === "HEAD") serveBundle(options.bundle, req, res);
-    else proxyToDaemon(fake, req, res);
+    else setTimeout(() => proxyToDaemon(fake, req, res), answerDelayMs(req.url ?? "/", options.openDelayMs ?? 0));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -276,6 +328,13 @@ export async function startRetentionServer(options: RetentionServerOptions): Pro
         .calls<ClientLogRequest>("clientLog")
         .map(problemLine)
         .filter((line): line is string => line !== null);
+    },
+    records() {
+      return fake
+        .calls<ClientLogRequest>("clientLog")
+        .map(pageRecordOf)
+        .filter((record): record is PageRecord => record !== null)
+        .sort((a, b) => a.at - b.at);
     },
     async stop() {
       server.closeAllConnections();

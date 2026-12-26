@@ -70,22 +70,99 @@ export function isTrimmable(ch: string): boolean {
   return /^[\s.,-]$/u.test(ch);
 }
 
-/** One rendered character of a clamp's first line: its text, and its right edge in px. */
-export interface LineChar {
-  readonly ch: string;
-  readonly right: number;
-  /** How many of the clamp's characters, in UTF-16 units and drawn or not, there are up to the end of this one. */
-  readonly end: number;
+/** Where one character of a clamp's text is laid out: on its first line, past it, or nowhere (it has no box). */
+export type CharPlace = { readonly on: "first"; readonly right: number } | { readonly on: "later" } | { readonly on: "none" };
+
+/** A character's place on some line of its clamp. */
+type LaidPlace = Exclude<CharPlace, { readonly on: "none" }>;
+
+/**
+ * A clamp's characters, READ AND MEASURED ONLY AS FAR AS ASKED. Reading a
+ * character's box makes the engine shape the character's whole line again, so
+ * a walk of the line costs its length squared: placing the `…`s of one page of
+ * 50 rows was 153ms, half of the main thread's work between the page's rows
+ * and its first frame (sampled in a WKWebView over a served page, 2026-12-23).
+ * And a clamp may hold a whole message, of which one line is shown.
+ */
+export interface ClampChars {
+  /** The character at INDEX, or undefined past the clamp's text. */
+  ch(index: number): string | undefined;
+  /** Where the character at INDEX, one `ch` answers, is laid out. */
+  place(index: number): CharPlace;
+  /** How many of the clamp's characters, in UTF-16 units and drawn or not, there are up to the end of the one at INDEX. */
+  end(index: number): number;
 }
 
 /** What the trim reads off a laid-out clamp; the DOM's own unless a test says otherwise. */
 export interface ClampGeometry {
-  /** The rendered characters of CLAMP's first line, in order. */
-  firstLine(clamp: HTMLElement): LineChar[];
+  /** The characters of CLAMP's text, in order, each measured when asked. */
+  chars(clamp: HTMLElement): ClampChars;
   /** The right edge of CLAMP's content box, in px. */
   contentRight(clamp: HTMLElement): number;
   /** The width of the `…` the engine writes in CLAMP, in px. */
   ellipsisWidth(clamp: HTMLElement): number;
+}
+
+/** A character of the first line: its index in the clamp's text, and its right edge in px. */
+interface Laid {
+  readonly index: number;
+  readonly right: number;
+}
+
+/** The first character at or after FROM and before END that has a box, or null when none does. */
+function nextLaid(chars: ClampChars, from: number, end = Infinity): { index: number; place: LaidPlace } | null {
+  for (let index = from; index < end && chars.ch(index) !== undefined; index++) {
+    const place = chars.place(index);
+    if (place.on !== "none") return { index, place };
+  }
+  return null;
+}
+
+/**
+ * The last character of the first line whose `…` fits, or null when not even
+ * the first one's does.
+ *
+ * FOUND BY DOUBLING, THEN HALVING: 1, 2, 4... characters on from the line's
+ * start until one does not fit, then by halves inside the last step. So about
+ * twice the logarithm of the cut's place is measured, whatever the text's
+ * length, where the whole line would be (see `ClampChars`). A character with
+ * no box (collapsed whitespace, text under a hidden element) says nothing, so
+ * the next one that has a box answers for it.
+ *
+ * WHAT FITS IS READ AS ONE STRETCH FROM THE LINE'S START, which it is wherever
+ * the text runs one way. Two layouts break it: a right-to-left run in a
+ * left-to-right line, whose edges fall along it, and a table, whose second
+ * cell's first line follows its first cell's second. There the character found
+ * is one that fits and whose neighbor does not, which may lie past an earlier
+ * one that does not fit; found on a word character, the engine's own cut
+ * stands.
+ */
+function lastFitting(chars: ClampChars, fits: (right: number) => boolean): Laid | null {
+  const probe = (from: number, end?: number): Laid | null => {
+    const found = nextLaid(chars, from, end);
+    if (found === null || found.place.on !== "first" || !fits(found.place.right)) return null;
+    return { index: found.index, right: found.place.right };
+  };
+  // THE LINE'S FIRST CHARACTER ALONE decides whether anything fits. It also
+  // keeps a right-to-left line, whose first character ends at the line's right
+  // edge, untrimmed.
+  let kept = probe(0);
+  if (kept === null) return null;
+  // `kept` fits, and the first laid-out character from `end` on does not.
+  let end: number;
+  for (let step = 1; ; step *= 2) {
+    end = kept.index + step;
+    const found = probe(end);
+    if (found === null) break;
+    kept = found;
+  }
+  while (kept.index + 1 < end) {
+    const middle = (kept.index + 1 + end) >> 1;
+    const found = probe(middle, end);
+    if (found === null) end = middle;
+    else kept = found;
+  }
+  return kept;
 }
 
 /**
@@ -94,17 +171,22 @@ export interface ClampGeometry {
  * no word character to keep, so there is nothing better to move to).
  *
  * The engine keeps the characters whose right edge leaves room for the `…`
- * (CHARS up to the last such one, read with `RECT_SNAP`), then writes it. The kept line is walked
- * back over its trailing trimmable characters, and the line's end is moved to
- * just past the last word character's `…`.
+ * (read with `RECT_SNAP`), then writes it. The kept line is walked back over
+ * its trailing trimmable characters, and the line's end is moved to just past
+ * the last word character's `…`.
  */
-export function ellipsisTrim(chars: readonly LineChar[], contentRight: number, ellipsisWidth: number): number {
-  let cut = -1;
-  while (cut + 1 < chars.length && chars[cut + 1].right - RECT_SNAP + ellipsisWidth <= contentRight) cut++;
-  let kept = cut;
-  while (kept >= 0 && isTrimmable(chars[kept].ch)) kept--;
-  if (kept === cut || kept < 0) return 0;
-  return Math.max(0, contentRight - (chars[kept].right + ellipsisWidth + ELLIPSIS_TRIM_SLACK));
+export function ellipsisTrim(chars: ClampChars, contentRight: number, ellipsisWidth: number): number {
+  const cut = lastFitting(chars, (right) => right - RECT_SNAP + ellipsisWidth <= contentRight);
+  if (cut === null) return 0;
+  const trimmableAt = (index: number): boolean => isTrimmable(chars.ch(index) ?? "");
+  if (!trimmableAt(cut.index)) return 0;
+  for (let index = cut.index - 1; index >= 0; index--) {
+    if (trimmableAt(index)) continue;
+    const place = chars.place(index);
+    if (place.on !== "first") continue;
+    return Math.max(0, contentRight - (place.right + ellipsisWidth + ELLIPSIS_TRIM_SLACK));
+  }
+  return 0;
 }
 
 /** Drop CLAMP's trim, so it lays out its line at its full width. */
@@ -120,14 +202,18 @@ export function clearEllipsisTrim(clamp: HTMLElement): void {
  * is read off the untrimmed line.
  */
 export function applyEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): number {
-  const chars = geometry.firstLine(clamp);
-  if (chars.length === 0) return 0;
+  const chars = geometry.chars(clamp);
+  // The last character on the first line, found as the cut is: by doubling and
+  // halving, never by walking the line. A clamp with no laid-out character
+  // shows none, and nothing else of it is measured.
+  const last = lastFitting(chars, () => true);
+  if (last === null) return 0;
   const trim = ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp));
   if (trim > 0) {
     clamp.style.setProperty(ELLIPSIS_TRIM_PROPERTY, `${trim}px`);
     clamp.setAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE, "");
   }
-  return chars[chars.length - 1].end;
+  return chars.end(last.index);
 }
 
 /** Record that CLAMP cannot be measured, and fail: a laid-out clamp always can be. */
@@ -144,37 +230,80 @@ const measuringContexts = new WeakMap<Document, CanvasRenderingContext2D>();
 
 /** The geometry of a clamp the engine has laid out. */
 export const domClampGeometry: ClampGeometry = {
-  firstLine(clamp) {
+  chars(clamp) {
     const doc = clamp.ownerDocument;
-    const texts = doc.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
     const range = doc.createRange();
-    const chars: LineChar[] = [];
-    let lineBottom: number | null = null;
-    let before = 0;
-    for (
-      let node = texts.nextNode() as Text | null;
-      node !== null;
-      before += node.data.length, node = texts.nextNode() as Text | null
-    ) {
-      for (let i = 0; i < node.data.length; ) {
-        const ch = String.fromCodePoint(node.data.codePointAt(i) ?? 0);
-        range.setStart(node, i);
-        range.setEnd(node, i + ch.length);
-        i += ch.length;
-        // A character with no inked box (collapsed whitespace, text under a
-        // hidden element) is not on any line. WebKit also answers a
-        // zero-width rect at the END of the previous line for the character
-        // that opens the next, so only a rect with width places a character.
-        const rect = Array.from(range.getClientRects())
-          .filter((r) => r.width > 0)
-          .at(-1);
-        if (rect === undefined) continue;
-        lineBottom ??= rect.bottom;
-        if ((rect.top + rect.bottom) / 2 >= lineBottom) return chars;
-        chars.push({ ch, right: rect.right, end: before + i });
-      }
+    const texts = doc.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
+    // Every character read so far, with the text node and offset it starts at,
+    // and its box once measured (null for none): one trim lays nothing out
+    // anew, so a box asked for again is the same one.
+    interface Char {
+      readonly node: Text;
+      readonly offset: number;
+      readonly ch: string;
+      readonly end: number;
+      box?: DOMRect | null;
     }
-    return chars;
+    const read: Char[] = [];
+    let node: Text | null = null;
+    let offset = 0;
+    /** The UTF-16 units of the text nodes read through before `node`. */
+    let before = 0;
+    /** The character at INDEX, the text read on as far as it, or undefined past the text's end. */
+    const charAt = (index: number): Char | undefined => {
+      while (read.length <= index) {
+        while (node === null || offset >= node.data.length) {
+          before += node?.data.length ?? 0;
+          node = texts.nextNode() as Text | null;
+          offset = 0;
+          if (node === null) return undefined;
+        }
+        // A surrogate pair is one character.
+        const ch = String.fromCodePoint(node.data.codePointAt(offset) ?? 0);
+        offset += ch.length;
+        read.push({ node, offset: offset - ch.length, ch, end: before + offset });
+      }
+      return read[index];
+    };
+    // The inked box of the character at INDEX. A character with none
+    // (collapsed whitespace, text under a hidden element) is on no line.
+    // WebKit also answers a zero-width rect at the END of the previous line
+    // for the character that opens the next, so only a rect with width places
+    // a character.
+    const box = (index: number): DOMRect | null => {
+      const char = charAt(index);
+      if (char === undefined) throw new Error(`ellipsis-trim: the clamp's text has no character ${index}`);
+      if (char.box === undefined) {
+        range.setStart(char.node, char.offset);
+        range.setEnd(char.node, char.offset + char.ch.length);
+        char.box =
+          Array.from(range.getClientRects())
+            .filter((r) => r.width > 0)
+            .at(-1) ?? null;
+      }
+      return char.box;
+    };
+    // The first line is the one the clamp's first boxed character is on. Asked
+    // only once some character has a box, so there is one to find.
+    let firstBottom: number | null = null;
+    const lineBottom = (): number => {
+      for (let index = 0; firstBottom === null; index++) firstBottom = box(index)?.bottom ?? null;
+      return firstBottom;
+    };
+    return {
+      ch: (index) => charAt(index)?.ch,
+      end(index) {
+        const char = charAt(index);
+        if (char === undefined) throw new Error(`ellipsis-trim: the clamp's text has no character ${index}`);
+        return char.end;
+      },
+      place(index) {
+        const rect = box(index);
+        if (rect === null) return { on: "none" };
+        if ((rect.top + rect.bottom) / 2 >= lineBottom()) return { on: "later" };
+        return { on: "first", right: rect.right };
+      },
+    };
   },
   contentRight(clamp) {
     const style = clamp.ownerDocument.defaultView?.getComputedStyle(clamp);

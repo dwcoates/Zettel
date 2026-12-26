@@ -30,7 +30,7 @@ import {
 import { BUBBLE_BODY_CLASS, createBubbleBody } from "../../src/bubble/body.js";
 import { quoteSlot } from "../../src/bubble/quote.js";
 import { expandedOnly } from "../../src/bubble/expanded-only.js";
-import { captureLogRecords, forwardedRecord } from "../log-capture.js";
+import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import { BUBBLE_SCROLL_CLASS, bubbleBox as sharedBubbleBox } from "../../src/feed/bubble-scroll.js";
 import { EXPANDED_CLASS } from "../../src/expand.js";
 import { stopTicking } from "../../src/feed/ticking.js";
@@ -387,6 +387,20 @@ describe("refreshHasMore: a clamp's ellipsis follows a word character", () => {
     // Assert
     expect([body.style.getPropertyValue(ELLIPSIS_TRIM_PROPERTY), scroll.style.getPropertyValue(ELLIPSIS_TRIM_PROPERTY)])
       .toEqual([PLACED_TRIM, ""]);
+  });
+
+  it("leaves an overflowing title whose text has no laid-out character untrimmed, and records nothing", async () => {
+    // Arrange -- jsdom lays nothing out, as an image's title with only whitespace beside it has no text box.
+    const capture = captureLogRecords();
+    const title = titleUnder("tool-fold", false);
+    title.textContent = CLAMP_TEXT;
+
+    // Act
+    refreshHasMore(title);
+
+    // Assert
+    expect([title.style.getPropertyValue(ELLIPSIS_TRIM_PROPERTY), title.classList.contains(HAS_MORE_CLASS)]).toEqual(["", true]);
+    expect(await forwardedRecords(capture)).toEqual([]);
   });
 
   it("trims nothing on an ellipsis bubble clamped to two lines", () => {
