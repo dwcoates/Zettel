@@ -11846,6 +11846,70 @@ describe("the retry label a failed vendor start carries", () => {
       expect(bound).toBe(12);
     });
 
+    /** Fire the engine's timers by hand, so a test decides which bound runs out first. */
+    function heldClock(): void {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+    }
+
+    /** Everything already queued runs. */
+    async function settle(): Promise<void> {
+      for (let turn = 0; turn < 20; turn++) await new Promise((resolve) => setImmediate(resolve));
+    }
+
+    it("counts a miss of a start whose child took longer than the init bound to create", async () => {
+      // Arrange: each child takes the whole init bound to create.
+      heldClock();
+      const h = harness({ liveSignalTimeoutMs: 5, initTimeoutMs: 12, holdLiveSignal: true, onQueryCreated: () => void vi.advanceTimersByTime(12) });
+      const bounds: unknown[] = [];
+
+      // Act.
+      for (let start = 0; start < 3; start++) {
+        const pending = failedStartBound(h);
+        await untilQuery(h, start);
+        await settle();
+        vi.advanceTimersByTime(12);
+        bounds.push(await pending);
+      }
+
+      // Assert.
+      expect(bounds).toEqual([5, 10, 12]);
+    });
+
+    it.each([
+      ["runs out", () => void vi.advanceTimersByTime(40)],
+      ["is answered", (first: ScriptedQuery) => first.releaseModels()],
+    ])("never settles a start when an earlier one's round-trip %s", async (_name, conclude) => {
+      // Arrange: a start the vendor refused 60ms into its liveness bound, and
+      // the next one 40ms short of its own.
+      heldClock();
+      const h = harness({ liveSignalTimeoutMs: 100, initTimeoutMs: AMPLE, holdLiveSignal: true });
+      const refused = h.engine.startSession(freshRequest());
+      const first = (await untilQuery(h, 0)).query;
+      await settle();
+      vi.advanceTimersByTime(60);
+      first.emit(errorResultMessage());
+      expect((await refused).result.case).toBe("failure");
+      let answered: string | undefined;
+      const next = h.engine.startSession(freshRequest()).then((response) => {
+        answered = response.result.case;
+      });
+      const second = (await untilQuery(h, 1)).query;
+      await settle();
+
+      // Act.
+      conclude(first);
+      await settle();
+
+      // Assert.
+      expect(answered).toBeUndefined();
+      second.releaseModels();
+      await next;
+      expect(answered).toBe("success");
+    });
+
     it("says so when a start gives the vendor longer", async () => {
       // Arrange.
       const h = harness({ liveSignalTimeoutMs: 5, initTimeoutMs: AMPLE, holdLiveSignal: true });
