@@ -73,6 +73,17 @@
       "buckets_seconds": [0.016, 0.033, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5]
     },
     {
+      "name": "switch_first_spare",
+      "description": "first switch that took the spare page (keystroke to page painted); each is a switch_first too",
+      "start": "Emacs takes the switch keystroke (elisp.host.editor-switch)",
+      "end": "the page's feed painted (feed.page-placed), by a page that was the spare",
+      "measured_by": "webapp",
+      "threshold_ms": 100,
+      "reason": "the same navigation, with the page's process and bundle already up",
+      "reported_as": "REPORTED_LATENCY_KIND_SWITCH_FIRST_SPARE",
+      "buckets_seconds": [0.016, 0.033, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5]
+    },
+    {
       "name": "page_boot",
       "description": "page boot to first feed paint",
       "start": "the page starts (main.boot)",

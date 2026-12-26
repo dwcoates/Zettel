@@ -93,7 +93,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_watch_page.proto.
  */
 export const file_zettel_v1_endpoint_watch_page: GenFile = /*@__PURE__*/
-  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfcGFnZS5wcm90bxIJemV0dGVsLnYxIpMBChBXYXRjaFBhZ2VSZXF1ZXN0EgwKBHBhZ2UYASABKAkSKQoHd2ViaG9zdBgCIAEoCzIWLnpldHRlbC52MS5XZWJob3N0UGFnZUgAEjoKDndvcmtzcGFjZV9wYWdlGAMgASgLMiAuemV0dGVsLnYxLldvcmtzcGFjZVBhZ2VEb2N1bWVudEgAQgoKCGRvY3VtZW50IoEBChVXb3Jrc3BhY2VQYWdlRG9jdW1lbnQSLQoJd29ya3NwYWNlGAEgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIuCgZlZGl0b3IYAiABKAsyGS56ZXR0ZWwudjEuRWRpdG9ySW5zdGFuY2VIAIgBAUIJCgdfZWRpdG9yIlkKC1dlYmhvc3RQYWdlEhQKDHdlYmFwcF9idWlsZBgBIAEoCRIeChFyZWxvYWRfZ2VuZXJhdGlvbhgCIAEoDUgAiAEBQhQKEl9yZWxvYWRfZ2VuZXJhdGlvbiLTAQoRV2F0Y2hQYWdlUmVzcG9uc2USKwoIYXR0YWNoZWQYASABKAsyFy56ZXR0ZWwudjEuUGFnZUF0dGFjaGVkSAASJAoEcHVzaBgCIAEoCzIULnpldHRlbC52MS5QYWdlRnJhbWVIABIxCgVlbmRlZBgDIAEoCzIgLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uRW5kZWRIABIvCgZlbmRpbmcYBCABKAsyHS56ZXR0ZWwudjEuRGFlbW9uU3RyZWFtRW5kaW5nSABCBwoFZnJhbWUiUwoMUGFnZUF0dGFjaGVkEhQKDHdlYmFwcF9idWlsZBgBIAEoCRItCgphdHRhY2htZW50GAIgASgLMhkuemV0dGVsLnYxLlBhZ2VBdHRhY2htZW50IjQKDlBhZ2VBdHRhY2htZW50EhAKCGluc3RhbmNlGAEgASgJEhAKCHNlcXVlbmNlGAIgASgEIv8FCglQYWdlRnJhbWUSFAoMc3Vic2NyaXB0aW9uGAEgASgJEjkKBnJvc3RlchgCIAEoCzInLnpldHRlbC52MS5XYXRjaFdvcmtzcGFjZVJvc3RlclJlc3BvbnNlSAASPQoNd2ViX3dvcmtzcGFjZRgDIAEoCzIkLnpldHRlbC52MS5XYXRjaFdlYldvcmtzcGFjZVJlc3BvbnNlSAASMAoGZGFlbW9uGAQgASgLMh4uemV0dGVsLnYxLldhdGNoRGFlbW9uUmVzcG9uc2VIABIwCgZ0b3BiYXIYBSABKAsyHi56ZXR0ZWwudjEuV2F0Y2hUb3BiYXJSZXNwb25zZUgAEjAKBmZvb3RlchgGIAEoCzIeLnpldHRlbC52MS5XYXRjaEZvb3RlclJlc3BvbnNlSAASLAoEZmVlZBgIIAEoCzIcLnpldHRlbC52MS5XYXRjaEZlZWRSZXNwb25zZUgAEjgKDmxvZ2luX3Rlcm1pbmFsGAkgASgLMh4uemV0dGVsLnYxLkxvZ2luVGVybWluYWxPdXRwdXRIABIsCgRjaGF0GAogASgLMhwuemV0dGVsLnYxLldhdGNoQ2hhdFJlc3BvbnNlSAASRwoSd29ya3NwYWNlX21lbnRpb25zGAsgASgLMikuemV0dGVsLnYxLldhdGNoV29ya3NwYWNlTWVudGlvbnNSZXNwb25zZUgAEj8KDnNpZGViYXJfcG9wdXBzGAwgASgLMiUuemV0dGVsLnYxLldhdGNoU2lkZWJhclBvcHVwc1Jlc3BvbnNlSAASTAoVc2lkZWJhcl9wb3B1cF9yZXBsaWVzGA0gASgLMisuemV0dGVsLnYxLldhdGNoU2lkZWJhclBvcHVwUmVwbGllc1Jlc3BvbnNlSAASRgoSc2lkZWJhcl90ZXh0X3NjYWxlGA4gASgLMiguemV0dGVsLnYxLldhdGNoU2lkZWJhclRleHRTY2FsZVJlc3BvbnNlSABCCQoHcGF5bG9hZEoECAcQCFIFaG9sZHMinQIKFVBhZ2VTdWJzY3JpcHRpb25FbmRlZBIUCgxzdWJzY3JpcHRpb24YASABKAkSPwoMdW5zdWJzY3JpYmVkGAIgASgLMicuemV0dGVsLnYxLlBhZ2VTdWJzY3JpcHRpb25VbnN1YnNjcmliZWRIABI+Cgxzb3VyY2VfZW5kZWQYAyABKAsyJi56ZXR0ZWwudjEuUGFnZVN1YnNjcmlwdGlvblNvdXJjZUVuZGVkSAASMwoGZmFpbGVkGAQgASgLMiEuemV0dGVsLnYxLlBhZ2VTdWJzY3JpcHRpb25GYWlsZWRIABIxCgVtb3ZlZBgFIAEoCzIgLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uTW92ZWRIAEIFCgNob3ciHgocUGFnZVN1YnNjcmlwdGlvblVuc3Vic2NyaWJlZCIdChtQYWdlU3Vic2NyaXB0aW9uU291cmNlRW5kZWQiFwoVUGFnZVN1YnNjcmlwdGlvbk1vdmVkItEBChZQYWdlU3Vic2NyaXB0aW9uRmFpbGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCRI/CgtoYW5kZWRfYXdheRgDIAEoCzIlLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uSGFuZGVkQXdheUgAiAEBEjoKCHdpdGhoZWxkGAQgASgLMiMuemV0dGVsLnYxLlBhZ2VTdWJzY3JpcHRpb25XaXRoaGVsZEgBiAEBQg4KDF9oYW5kZWRfYXdheUILCglfd2l0aGhlbGQiGgoYUGFnZVN1YnNjcmlwdGlvbldpdGhoZWxkIi0KGlBhZ2VTdWJzY3JpcHRpb25IYW5kZWRBd2F5Eg8KB2FkZHJlc3MYASABKAkiwgYKFFN1YnNjcmliZVBhZ2VSZXF1ZXN0EgwKBHBhZ2UYASABKAkSLQoKYXR0YWNobWVudBgNIAEoCzIZLnpldHRlbC52MS5QYWdlQXR0YWNobWVudBIUCgxzdWJzY3JpcHRpb24YAiABKAkSOAoGcm9zdGVyGAMgASgLMiYuemV0dGVsLnYxLldhdGNoV29ya3NwYWNlUm9zdGVyUmVxdWVzdEgAEjwKDXdlYl93b3Jrc3BhY2UYBCABKAsyIy56ZXR0ZWwudjEuV2F0Y2hXZWJXb3Jrc3BhY2VSZXF1ZXN0SAASLwoGZGFlbW9uGAUgASgLMh0uemV0dGVsLnYxLldhdGNoRGFlbW9uUmVxdWVzdEgAEi8KBnRvcGJhchgGIAEoCzIdLnpldHRlbC52MS5XYXRjaFRvcGJhclJlcXVlc3RIABIvCgZmb290ZXIYByABKAsyHS56ZXR0ZWwudjEuV2F0Y2hGb290ZXJSZXF1ZXN0SAASKwoEZmVlZBgJIAEoCzIbLnpldHRlbC52MS5XYXRjaEZlZWRSZXF1ZXN0SAASPgoObG9naW5fdGVybWluYWwYCiABKAsyJC56ZXR0ZWwudjEuV2F0Y2hMb2dpblRlcm1pbmFsUmVxdWVzdEgAEisKBGNoYXQYCyABKAsyGy56ZXR0ZWwudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEkYKEndvcmtzcGFjZV9tZW50aW9ucxgMIAEoCzIoLnpldHRlbC52MS5XYXRjaFdvcmtzcGFjZU1lbnRpb25zUmVxdWVzdEgAEj4KDnNpZGViYXJfcG9wdXBzGA4gASgLMiQuemV0dGVsLnYxLldhdGNoU2lkZWJhclBvcHVwc1JlcXVlc3RIABJLChVzaWRlYmFyX3BvcHVwX3JlcGxpZXMYDyABKAsyKi56ZXR0ZWwudjEuV2F0Y2hTaWRlYmFyUG9wdXBSZXBsaWVzUmVxdWVzdEgAEkUKEnNpZGViYXJfdGV4dF9zY2FsZRgQIAEoCzInLnpldHRlbC52MS5XYXRjaFNpZGViYXJUZXh0U2NhbGVSZXF1ZXN0SABCCQoHcmVxdWVzdEoECAgQCVIFaG9sZHMiVQoVU3Vic2NyaWJlUGFnZVJlc3BvbnNlEjIKB3N1Y2Nlc3MYASABKAsyHy56ZXR0ZWwudjEuU3Vic2NyaWJlUGFnZVN1Y2Nlc3NIAEIICgZyZXN1bHQikgEKFFN1YnNjcmliZVBhZ2VTdWNjZXNzEjgKCnN1YnNjcmliZWQYASABKAsyIi56ZXR0ZWwudjEuU3Vic2NyaWJlUGFnZVN1YnNjcmliZWRIABI1CglwYWdlX2dvbmUYAiABKAsyIC56ZXR0ZWwudjEuU3Vic2NyaWJlUGFnZVBhZ2VHb25lSABCCQoHb3V0Y29tZSIZChdTdWJzY3JpYmVQYWdlU3Vic2NyaWJlZCIXChVTdWJzY3JpYmVQYWdlUGFnZUdvbmUiawoWVW5zdWJzY3JpYmVQYWdlUmVxdWVzdBIMCgRwYWdlGAEgASgJEhQKDHN1YnNjcmlwdGlvbhgCIAEoCRItCgphdHRhY2htZW50GAMgASgLMhkuemV0dGVsLnYxLlBhZ2VBdHRhY2htZW50IhkKF1Vuc3Vic2NyaWJlUGFnZVJlc3BvbnNlQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_daemon_stream_ending, file_zettel_v1_endpoint_watch_workspace_roster, file_zettel_v1_endpoint_watch_web_workspace, file_zettel_v1_endpoint_watch_daemon, file_zettel_v1_endpoint_watch_topbar, file_zettel_v1_endpoint_watch_footer, file_zettel_v1_endpoint_watch_feed, file_zettel_v1_endpoint_watch_login_terminal, file_zettel_v1_endpoint_watch_chat, file_zettel_v1_endpoint_watch_workspace_mentions, file_zettel_v1_endpoint_watch_sidebar_popups, file_zettel_v1_endpoint_watch_sidebar_text_scale, file_zettel_v1_endpoint_watch_sidebar_popup_replies, file_workspace_v1_workspace, file_zettel_v1_editor_instance]);
+  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfcGFnZS5wcm90bxIJemV0dGVsLnYxIscBChBXYXRjaFBhZ2VSZXF1ZXN0EgwKBHBhZ2UYASABKAkSKQoHd2ViaG9zdBgCIAEoCzIWLnpldHRlbC52MS5XZWJob3N0UGFnZUgAEjoKDndvcmtzcGFjZV9wYWdlGAMgASgLMiAuemV0dGVsLnYxLldvcmtzcGFjZVBhZ2VEb2N1bWVudEgAEjIKCnNwYXJlX3BhZ2UYBCABKAsyHC56ZXR0ZWwudjEuU3BhcmVQYWdlRG9jdW1lbnRIAEIKCghkb2N1bWVudCITChFTcGFyZVBhZ2VEb2N1bWVudCKBAQoVV29ya3NwYWNlUGFnZURvY3VtZW50Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSLgoGZWRpdG9yGAIgASgLMhkuemV0dGVsLnYxLkVkaXRvckluc3RhbmNlSACIAQFCCQoHX2VkaXRvciJZCgtXZWJob3N0UGFnZRIUCgx3ZWJhcHBfYnVpbGQYASABKAkSHgoRcmVsb2FkX2dlbmVyYXRpb24YAiABKA1IAIgBAUIUChJfcmVsb2FkX2dlbmVyYXRpb24i0wEKEVdhdGNoUGFnZVJlc3BvbnNlEisKCGF0dGFjaGVkGAEgASgLMhcuemV0dGVsLnYxLlBhZ2VBdHRhY2hlZEgAEiQKBHB1c2gYAiABKAsyFC56ZXR0ZWwudjEuUGFnZUZyYW1lSAASMQoFZW5kZWQYAyABKAsyIC56ZXR0ZWwudjEuUGFnZVN1YnNjcmlwdGlvbkVuZGVkSAASLwoGZW5kaW5nGAQgASgLMh0uemV0dGVsLnYxLkRhZW1vblN0cmVhbUVuZGluZ0gAQgcKBWZyYW1lIlMKDFBhZ2VBdHRhY2hlZBIUCgx3ZWJhcHBfYnVpbGQYASABKAkSLQoKYXR0YWNobWVudBgCIAEoCzIZLnpldHRlbC52MS5QYWdlQXR0YWNobWVudCI0Cg5QYWdlQXR0YWNobWVudBIQCghpbnN0YW5jZRgBIAEoCRIQCghzZXF1ZW5jZRgCIAEoBCL/BQoJUGFnZUZyYW1lEhQKDHN1YnNjcmlwdGlvbhgBIAEoCRI5CgZyb3N0ZXIYAiABKAsyJy56ZXR0ZWwudjEuV2F0Y2hXb3Jrc3BhY2VSb3N0ZXJSZXNwb25zZUgAEj0KDXdlYl93b3Jrc3BhY2UYAyABKAsyJC56ZXR0ZWwudjEuV2F0Y2hXZWJXb3Jrc3BhY2VSZXNwb25zZUgAEjAKBmRhZW1vbhgEIAEoCzIeLnpldHRlbC52MS5XYXRjaERhZW1vblJlc3BvbnNlSAASMAoGdG9wYmFyGAUgASgLMh4uemV0dGVsLnYxLldhdGNoVG9wYmFyUmVzcG9uc2VIABIwCgZmb290ZXIYBiABKAsyHi56ZXR0ZWwudjEuV2F0Y2hGb290ZXJSZXNwb25zZUgAEiwKBGZlZWQYCCABKAsyHC56ZXR0ZWwudjEuV2F0Y2hGZWVkUmVzcG9uc2VIABI4Cg5sb2dpbl90ZXJtaW5hbBgJIAEoCzIeLnpldHRlbC52MS5Mb2dpblRlcm1pbmFsT3V0cHV0SAASLAoEY2hhdBgKIAEoCzIcLnpldHRlbC52MS5XYXRjaENoYXRSZXNwb25zZUgAEkcKEndvcmtzcGFjZV9tZW50aW9ucxgLIAEoCzIpLnpldHRlbC52MS5XYXRjaFdvcmtzcGFjZU1lbnRpb25zUmVzcG9uc2VIABI/Cg5zaWRlYmFyX3BvcHVwcxgMIAEoCzIlLnpldHRlbC52MS5XYXRjaFNpZGViYXJQb3B1cHNSZXNwb25zZUgAEkwKFXNpZGViYXJfcG9wdXBfcmVwbGllcxgNIAEoCzIrLnpldHRlbC52MS5XYXRjaFNpZGViYXJQb3B1cFJlcGxpZXNSZXNwb25zZUgAEkYKEnNpZGViYXJfdGV4dF9zY2FsZRgOIAEoCzIoLnpldHRlbC52MS5XYXRjaFNpZGViYXJUZXh0U2NhbGVSZXNwb25zZUgAQgkKB3BheWxvYWRKBAgHEAhSBWhvbGRzIp0CChVQYWdlU3Vic2NyaXB0aW9uRW5kZWQSFAoMc3Vic2NyaXB0aW9uGAEgASgJEj8KDHVuc3Vic2NyaWJlZBgCIAEoCzInLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uVW5zdWJzY3JpYmVkSAASPgoMc291cmNlX2VuZGVkGAMgASgLMiYuemV0dGVsLnYxLlBhZ2VTdWJzY3JpcHRpb25Tb3VyY2VFbmRlZEgAEjMKBmZhaWxlZBgEIAEoCzIhLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uRmFpbGVkSAASMQoFbW92ZWQYBSABKAsyIC56ZXR0ZWwudjEuUGFnZVN1YnNjcmlwdGlvbk1vdmVkSABCBQoDaG93Ih4KHFBhZ2VTdWJzY3JpcHRpb25VbnN1YnNjcmliZWQiHQobUGFnZVN1YnNjcmlwdGlvblNvdXJjZUVuZGVkIhcKFVBhZ2VTdWJzY3JpcHRpb25Nb3ZlZCLRAQoWUGFnZVN1YnNjcmlwdGlvbkZhaWxlZBIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkSPwoLaGFuZGVkX2F3YXkYAyABKAsyJS56ZXR0ZWwudjEuUGFnZVN1YnNjcmlwdGlvbkhhbmRlZEF3YXlIAIgBARI6Cgh3aXRoaGVsZBgEIAEoCzIjLnpldHRlbC52MS5QYWdlU3Vic2NyaXB0aW9uV2l0aGhlbGRIAYgBAUIOCgxfaGFuZGVkX2F3YXlCCwoJX3dpdGhoZWxkIhoKGFBhZ2VTdWJzY3JpcHRpb25XaXRoaGVsZCItChpQYWdlU3Vic2NyaXB0aW9uSGFuZGVkQXdheRIPCgdhZGRyZXNzGAEgASgJIsIGChRTdWJzY3JpYmVQYWdlUmVxdWVzdBIMCgRwYWdlGAEgASgJEi0KCmF0dGFjaG1lbnQYDSABKAsyGS56ZXR0ZWwudjEuUGFnZUF0dGFjaG1lbnQSFAoMc3Vic2NyaXB0aW9uGAIgASgJEjgKBnJvc3RlchgDIAEoCzImLnpldHRlbC52MS5XYXRjaFdvcmtzcGFjZVJvc3RlclJlcXVlc3RIABI8Cg13ZWJfd29ya3NwYWNlGAQgASgLMiMuemV0dGVsLnYxLldhdGNoV2ViV29ya3NwYWNlUmVxdWVzdEgAEi8KBmRhZW1vbhgFIAEoCzIdLnpldHRlbC52MS5XYXRjaERhZW1vblJlcXVlc3RIABIvCgZ0b3BiYXIYBiABKAsyHS56ZXR0ZWwudjEuV2F0Y2hUb3BiYXJSZXF1ZXN0SAASLwoGZm9vdGVyGAcgASgLMh0uemV0dGVsLnYxLldhdGNoRm9vdGVyUmVxdWVzdEgAEisKBGZlZWQYCSABKAsyGy56ZXR0ZWwudjEuV2F0Y2hGZWVkUmVxdWVzdEgAEj4KDmxvZ2luX3Rlcm1pbmFsGAogASgLMiQuemV0dGVsLnYxLldhdGNoTG9naW5UZXJtaW5hbFJlcXVlc3RIABIrCgRjaGF0GAsgASgLMhsuemV0dGVsLnYxLldhdGNoQ2hhdFJlcXVlc3RIABJGChJ3b3Jrc3BhY2VfbWVudGlvbnMYDCABKAsyKC56ZXR0ZWwudjEuV2F0Y2hXb3Jrc3BhY2VNZW50aW9uc1JlcXVlc3RIABI+Cg5zaWRlYmFyX3BvcHVwcxgOIAEoCzIkLnpldHRlbC52MS5XYXRjaFNpZGViYXJQb3B1cHNSZXF1ZXN0SAASSwoVc2lkZWJhcl9wb3B1cF9yZXBsaWVzGA8gASgLMiouemV0dGVsLnYxLldhdGNoU2lkZWJhclBvcHVwUmVwbGllc1JlcXVlc3RIABJFChJzaWRlYmFyX3RleHRfc2NhbGUYECABKAsyJy56ZXR0ZWwudjEuV2F0Y2hTaWRlYmFyVGV4dFNjYWxlUmVxdWVzdEgAQgkKB3JlcXVlc3RKBAgIEAlSBWhvbGRzIlUKFVN1YnNjcmliZVBhZ2VSZXNwb25zZRIyCgdzdWNjZXNzGAEgASgLMh8uemV0dGVsLnYxLlN1YnNjcmliZVBhZ2VTdWNjZXNzSABCCAoGcmVzdWx0IpIBChRTdWJzY3JpYmVQYWdlU3VjY2VzcxI4CgpzdWJzY3JpYmVkGAEgASgLMiIuemV0dGVsLnYxLlN1YnNjcmliZVBhZ2VTdWJzY3JpYmVkSAASNQoJcGFnZV9nb25lGAIgASgLMiAuemV0dGVsLnYxLlN1YnNjcmliZVBhZ2VQYWdlR29uZUgAQgkKB291dGNvbWUiGQoXU3Vic2NyaWJlUGFnZVN1YnNjcmliZWQiFwoVU3Vic2NyaWJlUGFnZVBhZ2VHb25lImsKFlVuc3Vic2NyaWJlUGFnZVJlcXVlc3QSDAoEcGFnZRgBIAEoCRIUCgxzdWJzY3JpcHRpb24YAiABKAkSLQoKYXR0YWNobWVudBgDIAEoCzIZLnpldHRlbC52MS5QYWdlQXR0YWNobWVudCIZChdVbnN1YnNjcmliZVBhZ2VSZXNwb25zZUIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_zettel_v1_daemon_stream_ending, file_zettel_v1_endpoint_watch_workspace_roster, file_zettel_v1_endpoint_watch_web_workspace, file_zettel_v1_endpoint_watch_daemon, file_zettel_v1_endpoint_watch_topbar, file_zettel_v1_endpoint_watch_footer, file_zettel_v1_endpoint_watch_feed, file_zettel_v1_endpoint_watch_login_terminal, file_zettel_v1_endpoint_watch_chat, file_zettel_v1_endpoint_watch_workspace_mentions, file_zettel_v1_endpoint_watch_sidebar_popups, file_zettel_v1_endpoint_watch_sidebar_text_scale, file_zettel_v1_endpoint_watch_sidebar_popup_replies, file_workspace_v1_workspace, file_zettel_v1_editor_instance]);
 
 /**
  * Opens the page's one stream.
@@ -116,10 +116,11 @@ export type WatchPageRequest = Message<"zettel.v1.WatchPageRequest"> & {
   page: string;
 
   /**
-   * WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs shows is one of
-   * two kinds, each in a web view of its own and so in a WebKit web content
+   * WHICH DOCUMENT OPENS THE STREAM. Every web document Emacs holds is one of
+   * three kinds, each in a web view of its own and so in a WebKit web content
    * process of its own: one of Emacs's own web views (the chrome webhost and
-   * the sidebar), or one workspace's page. The set arm IS the kind. Unset is a
+   * the sidebar), one workspace's page, or the spare page that waits to become
+   * one. The set arm IS the kind. Unset is a
    * document of a build before the arm, which the daemon serves and counts as
    * neither.
    *
@@ -150,6 +151,18 @@ export type WatchPageRequest = Message<"zettel.v1.WatchPageRequest"> & {
      */
     value: WorkspacePageDocument;
     case: "workspacePage";
+  } | {
+    /**
+     * THE SPARE PAGE an Emacs keeps loaded and tied to no workspace, waiting to
+     * be the next one the user switches to. It subscribes nothing: the stream
+     * is only how the daemon counts it, apart from the workspaces' pages. The
+     * page ends the stream as it is tied to a workspace, and opens another as
+     * that workspace's page.
+     *
+     * @generated from field: zettel.v1.SparePageDocument spare_page = 4;
+     */
+    value: SparePageDocument;
+    case: "sparePage";
   } | { case: undefined; value?: undefined };
 };
 
@@ -159,6 +172,21 @@ export type WatchPageRequest = Message<"zettel.v1.WatchPageRequest"> & {
  */
 export const WatchPageRequestSchema: GenMessage<WatchPageRequest> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_watch_page, 0);
+
+/**
+ * A waiting spare page's stream. Presence is the fact.
+ *
+ * @generated from message zettel.v1.SparePageDocument
+ */
+export type SparePageDocument = Message<"zettel.v1.SparePageDocument"> & {
+};
+
+/**
+ * Describes the message zettel.v1.SparePageDocument.
+ * Use `create(SparePageDocumentSchema)` to create a new message.
+ */
+export const SparePageDocumentSchema: GenMessage<SparePageDocument> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_page, 1);
 
 /**
  * A workspace page's stream: which workspace's page view opened it.
@@ -192,7 +220,7 @@ export type WorkspacePageDocument = Message<"zettel.v1.WorkspacePageDocument"> &
  * Use `create(WorkspacePageDocumentSchema)` to create a new message.
  */
 export const WorkspacePageDocumentSchema: GenMessage<WorkspacePageDocument> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 1);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 2);
 
 /**
  * The web view host's page stream: what it was loaded from, and which of the
@@ -240,7 +268,7 @@ export type WebhostPage = Message<"zettel.v1.WebhostPage"> & {
  * Use `create(WebhostPageSchema)` to create a new message.
  */
 export const WebhostPageSchema: GenMessage<WebhostPage> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 2);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 3);
 
 /**
  * One frame on the page's stream.
@@ -298,7 +326,7 @@ export type WatchPageResponse = Message<"zettel.v1.WatchPageResponse"> & {
  * Use `create(WatchPageResponseSchema)` to create a new message.
  */
 export const WatchPageResponseSchema: GenMessage<WatchPageResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 3);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 4);
 
 /**
  * The latch: the daemon has registered this page.
@@ -336,7 +364,7 @@ export type PageAttached = Message<"zettel.v1.PageAttached"> & {
  * Use `create(PageAttachedSchema)` to create a new message.
  */
 export const PageAttachedSchema: GenMessage<PageAttached> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 4);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 5);
 
 /**
  * One attachment of one page to one daemon: which daemon holds the page's
@@ -375,7 +403,7 @@ export type PageAttachment = Message<"zettel.v1.PageAttachment"> & {
  * Use `create(PageAttachmentSchema)` to create a new message.
  */
 export const PageAttachmentSchema: GenMessage<PageAttachment> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 5);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 6);
 
 /**
  * One push, addressed to the subscription that asked for it.
@@ -486,7 +514,7 @@ export type PageFrame = Message<"zettel.v1.PageFrame"> & {
  * Use `create(PageFrameSchema)` to create a new message.
  */
 export const PageFrameSchema: GenMessage<PageFrame> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 6);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 7);
 
 /**
  * A subscription that has ended, AND WHY.
@@ -560,7 +588,7 @@ export type PageSubscriptionEnded = Message<"zettel.v1.PageSubscriptionEnded"> &
  * Use `create(PageSubscriptionEndedSchema)` to create a new message.
  */
 export const PageSubscriptionEndedSchema: GenMessage<PageSubscriptionEnded> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 7);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 8);
 
 /**
  * Presence is the fact: the client asked for this end.
@@ -575,7 +603,7 @@ export type PageSubscriptionUnsubscribed = Message<"zettel.v1.PageSubscriptionUn
  * Use `create(PageSubscriptionUnsubscribedSchema)` to create a new message.
  */
 export const PageSubscriptionUnsubscribedSchema: GenMessage<PageSubscriptionUnsubscribed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 8);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 9);
 
 /**
  * Presence is the fact: the source finished of its own accord.
@@ -590,7 +618,7 @@ export type PageSubscriptionSourceEnded = Message<"zettel.v1.PageSubscriptionSou
  * Use `create(PageSubscriptionSourceEndedSchema)` to create a new message.
  */
 export const PageSubscriptionSourceEndedSchema: GenMessage<PageSubscriptionSourceEnded> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 9);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 10);
 
 /**
  * Presence is the fact: the serving daemon ended the view cleanly, and the
@@ -606,7 +634,7 @@ export type PageSubscriptionMoved = Message<"zettel.v1.PageSubscriptionMoved"> &
  * Use `create(PageSubscriptionMovedSchema)` to create a new message.
  */
 export const PageSubscriptionMovedSchema: GenMessage<PageSubscriptionMoved> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 10);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 11);
 
 /**
  * A subscription that ended in FAILURE, carrying the error verbatim.
@@ -668,7 +696,7 @@ export type PageSubscriptionFailed = Message<"zettel.v1.PageSubscriptionFailed">
  * Use `create(PageSubscriptionFailedSchema)` to create a new message.
  */
 export const PageSubscriptionFailedSchema: GenMessage<PageSubscriptionFailed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 11);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 12);
 
 /**
  * The daemon serves no page of the workspace because it is not visible.
@@ -684,7 +712,7 @@ export type PageSubscriptionWithheld = Message<"zettel.v1.PageSubscriptionWithhe
  * Use `create(PageSubscriptionWithheldSchema)` to create a new message.
  */
 export const PageSubscriptionWithheldSchema: GenMessage<PageSubscriptionWithheld> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 12);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 13);
 
 /**
  * The successor daemon a handed-away workspace now belongs to.
@@ -706,7 +734,7 @@ export type PageSubscriptionHandedAway = Message<"zettel.v1.PageSubscriptionHand
  * Use `create(PageSubscriptionHandedAwaySchema)` to create a new message.
  */
 export const PageSubscriptionHandedAwaySchema: GenMessage<PageSubscriptionHandedAway> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 13);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 14);
 
 /**
  * Starts one subscription on an already-attached page.
@@ -840,7 +868,7 @@ export type SubscribePageRequest = Message<"zettel.v1.SubscribePageRequest"> & {
  * Use `create(SubscribePageRequestSchema)` to create a new message.
  */
 export const SubscribePageRequestSchema: GenMessage<SubscribePageRequest> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 14);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 15);
 
 /**
  * THE ARM IS THE OUTCOME. There is no error arm: a refused subscription is a
@@ -866,7 +894,7 @@ export type SubscribePageResponse = Message<"zettel.v1.SubscribePageResponse"> &
  * Use `create(SubscribePageResponseSchema)` to create a new message.
  */
 export const SubscribePageResponseSchema: GenMessage<SubscribePageResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 15);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 16);
 
 /**
  * The call was served by the daemon its attachment names, which answers one
@@ -906,7 +934,7 @@ export type SubscribePageSuccess = Message<"zettel.v1.SubscribePageSuccess"> & {
  * Use `create(SubscribePageSuccessSchema)` to create a new message.
  */
 export const SubscribePageSuccessSchema: GenMessage<SubscribePageSuccess> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 16);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 17);
 
 /**
  * Presence is the fact: the subscription exists. The acceptance IS the answer.
@@ -921,7 +949,7 @@ export type SubscribePageSubscribed = Message<"zettel.v1.SubscribePageSubscribed
  * Use `create(SubscribePageSubscribedSchema)` to create a new message.
  */
 export const SubscribePageSubscribedSchema: GenMessage<SubscribePageSubscribed> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 17);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 18);
 
 /**
  * Presence is the fact: the attachment the call carried is over.
@@ -936,7 +964,7 @@ export type SubscribePagePageGone = Message<"zettel.v1.SubscribePagePageGone"> &
  * Use `create(SubscribePagePageGoneSchema)` to create a new message.
  */
 export const SubscribePagePageGoneSchema: GenMessage<SubscribePagePageGone> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 18);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 19);
 
 /**
  * Ends one subscription without disturbing the page's other ones.
@@ -968,7 +996,7 @@ export type UnsubscribePageRequest = Message<"zettel.v1.UnsubscribePageRequest">
  * Use `create(UnsubscribePageRequestSchema)` to create a new message.
  */
 export const UnsubscribePageRequestSchema: GenMessage<UnsubscribePageRequest> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 19);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 20);
 
 /**
  * The subscription is over. Unsubscribing one that does not exist is NOT a
@@ -986,5 +1014,5 @@ export type UnsubscribePageResponse = Message<"zettel.v1.UnsubscribePageResponse
  * Use `create(UnsubscribePageResponseSchema)` to create a new message.
  */
 export const UnsubscribePageResponseSchema: GenMessage<UnsubscribePageResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_page, 20);
+  messageDesc(file_zettel_v1_endpoint_watch_page, 21);
 

@@ -268,6 +268,8 @@ const (
 	ZettelSelectAccountProcedure = "/zettel.v1.Zettel/SelectAccount"
 	// ZettelWatchFooterProcedure is the fully-qualified name of the Zettel's WatchFooter RPC.
 	ZettelWatchFooterProcedure = "/zettel.v1.Zettel/WatchFooter"
+	// ZettelSetFooterPanelProcedure is the fully-qualified name of the Zettel's SetFooterPanel RPC.
+	ZettelSetFooterPanelProcedure = "/zettel.v1.Zettel/SetFooterPanel"
 	// ZettelUpdateHeldPromptProcedure is the fully-qualified name of the Zettel's UpdateHeldPrompt RPC.
 	ZettelUpdateHeldPromptProcedure = "/zettel.v1.Zettel/UpdateHeldPrompt"
 	// ZettelEditHeldPromptProcedure is the fully-qualified name of the Zettel's EditHeldPrompt RPC.
@@ -336,6 +338,8 @@ const (
 	ZettelReportPageUnloadingProcedure = "/zettel.v1.Zettel/ReportPageUnloading"
 	// ZettelReportPageStateProcedure is the fully-qualified name of the Zettel's ReportPageState RPC.
 	ZettelReportPageStateProcedure = "/zettel.v1.Zettel/ReportPageState"
+	// ZettelAdmitSparePageProcedure is the fully-qualified name of the Zettel's AdmitSparePage RPC.
+	ZettelAdmitSparePageProcedure = "/zettel.v1.Zettel/AdmitSparePage"
 	// ZettelReportEditorFocusProcedure is the fully-qualified name of the Zettel's ReportEditorFocus
 	// RPC.
 	ZettelReportEditorFocusProcedure = "/zettel.v1.Zettel/ReportEditorFocus"
@@ -641,6 +645,7 @@ var (
 	zettelSetPermissionModeMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("SetPermissionMode")
 	zettelSelectAccountMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("SelectAccount")
 	zettelWatchFooterMethodDescriptor                        = zettelServiceDescriptor.Methods().ByName("WatchFooter")
+	zettelSetFooterPanelMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("SetFooterPanel")
 	zettelUpdateHeldPromptMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("UpdateHeldPrompt")
 	zettelEditHeldPromptMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("EditHeldPrompt")
 	zettelFoldHeldPromptMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("FoldHeldPrompt")
@@ -669,6 +674,7 @@ var (
 	zettelReportUserInteractionMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("ReportUserInteraction")
 	zettelReportPageUnloadingMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("ReportPageUnloading")
 	zettelReportPageStateMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("ReportPageState")
+	zettelAdmitSparePageMethodDescriptor                     = zettelServiceDescriptor.Methods().ByName("AdmitSparePage")
 	zettelReportEditorFocusMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ReportEditorFocus")
 	zettelReportRecencyReachMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("ReportRecencyReach")
 	zettelWatchHostWorkspaceMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("WatchHostWorkspace")
@@ -1053,6 +1059,9 @@ type ZettelClient interface {
 	SelectAccount(context.Context, *connect.Request[v1.SelectAccountRequest]) (*connect.Response[v1.SelectAccountResponse], error)
 	// The footer's stream: the view, whole.
 	WatchFooter(context.Context, *connect.Request[v1.WatchFooterRequest]) (*connect.ServerStreamForClient[v1.WatchFooterResponse], error)
+	// The page's word on which panel of the footer the reader has open, kept for
+	// the page's next load. See endpoint_set_footer_panel.proto.
+	SetFooterPanel(context.Context, *connect.Request[v1.SetFooterPanelRequest]) (*connect.Response[v1.SetFooterPanelResponse], error)
 	// Act on a held prompt: deliver now, or discard. See
 	// endpoint_update_held_prompt.proto.
 	UpdateHeldPrompt(context.Context, *connect.Request[v1.UpdateHeldPromptRequest]) (*connect.Response[v1.UpdateHeldPromptResponse], error)
@@ -1152,6 +1161,9 @@ type ZettelClient interface {
 	// sidebar's loaded-page count read the reason, and compare what Emacs
 	// reports with the web host's frames. See endpoint_report_page_state.proto.
 	ReportPageState(context.Context, *connect.Request[v1.ReportPageStateRequest]) (*connect.Response[v1.ReportPageStateResponse], error)
+	// Whether the host has the memory for a spare page, which Emacs asks right
+	// before it makes one. See endpoint_admit_spare_page.proto.
+	AdmitSparePage(context.Context, *connect.Request[v1.AdmitSparePageRequest]) (*connect.Response[v1.AdmitSparePageResponse], error)
 	// Emacs gained or lost desktop focus; the daemon decides every desktop
 	// banner on it, and a gain answers the newest held banner's workspace,
 	// which Emacs selects. See endpoint_report_editor_focus.proto.
@@ -1988,6 +2000,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelWatchFooterMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		setFooterPanel: carry.NewClient[v1.SetFooterPanelRequest, v1.SetFooterPanelResponse](
+			httpClient,
+			baseURL+ZettelSetFooterPanelProcedure,
+			connect.WithSchema(zettelSetFooterPanelMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		updateHeldPrompt: carry.NewClient[v1.UpdateHeldPromptRequest, v1.UpdateHeldPromptResponse](
 			httpClient,
 			baseURL+ZettelUpdateHeldPromptProcedure,
@@ -2157,6 +2175,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			httpClient,
 			baseURL+ZettelReportPageStateProcedure,
 			connect.WithSchema(zettelReportPageStateMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		admitSparePage: carry.NewClient[v1.AdmitSparePageRequest, v1.AdmitSparePageResponse](
+			httpClient,
+			baseURL+ZettelAdmitSparePageProcedure,
+			connect.WithSchema(zettelAdmitSparePageMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
 		reportEditorFocus: carry.NewClient[v1.ReportEditorFocusRequest, v1.ReportEditorFocusResponse](
@@ -2757,6 +2781,7 @@ type zettelClient struct {
 	setPermissionMode                  *carry.Client[v1.SetPermissionModeRequest, v1.SetPermissionModeResponse]
 	selectAccount                      *carry.Client[v1.SelectAccountRequest, v1.SelectAccountResponse]
 	watchFooter                        *connect.Client[v1.WatchFooterRequest, v1.WatchFooterResponse]
+	setFooterPanel                     *carry.Client[v1.SetFooterPanelRequest, v1.SetFooterPanelResponse]
 	updateHeldPrompt                   *carry.Client[v1.UpdateHeldPromptRequest, v1.UpdateHeldPromptResponse]
 	editHeldPrompt                     *carry.Client[v1.EditHeldPromptRequest, v1.EditHeldPromptResponse]
 	foldHeldPrompt                     *carry.Client[v1.FoldHeldPromptRequest, v1.FoldHeldPromptResponse]
@@ -2785,6 +2810,7 @@ type zettelClient struct {
 	reportUserInteraction              *carry.Client[v1.ReportUserInteractionRequest, v1.ReportUserInteractionResponse]
 	reportPageUnloading                *carry.Client[v1.ReportPageUnloadingRequest, v1.ReportPageUnloadingResponse]
 	reportPageState                    *carry.Client[v1.ReportPageStateRequest, v1.ReportPageStateResponse]
+	admitSparePage                     *carry.Client[v1.AdmitSparePageRequest, v1.AdmitSparePageResponse]
 	reportEditorFocus                  *carry.Client[v1.ReportEditorFocusRequest, v1.ReportEditorFocusResponse]
 	reportRecencyReach                 *carry.Client[v1.ReportRecencyReachRequest, v1.ReportRecencyReachResponse]
 	watchHostWorkspace                 *connect.Client[v1.WatchHostWorkspaceRequest, v1.WatchHostWorkspaceResponse]
@@ -3318,6 +3344,11 @@ func (c *zettelClient) WatchFooter(ctx context.Context, req *connect.Request[v1.
 	return c.watchFooter.CallServerStream(ctx, req)
 }
 
+// SetFooterPanel calls zettel.v1.Zettel.SetFooterPanel.
+func (c *zettelClient) SetFooterPanel(ctx context.Context, req *connect.Request[v1.SetFooterPanelRequest]) (*connect.Response[v1.SetFooterPanelResponse], error) {
+	return c.setFooterPanel.CallUnary(ctx, req)
+}
+
 // UpdateHeldPrompt calls zettel.v1.Zettel.UpdateHeldPrompt.
 func (c *zettelClient) UpdateHeldPrompt(ctx context.Context, req *connect.Request[v1.UpdateHeldPromptRequest]) (*connect.Response[v1.UpdateHeldPromptResponse], error) {
 	return c.updateHeldPrompt.CallUnary(ctx, req)
@@ -3456,6 +3487,11 @@ func (c *zettelClient) ReportPageUnloading(ctx context.Context, req *connect.Req
 // ReportPageState calls zettel.v1.Zettel.ReportPageState.
 func (c *zettelClient) ReportPageState(ctx context.Context, req *connect.Request[v1.ReportPageStateRequest]) (*connect.Response[v1.ReportPageStateResponse], error) {
 	return c.reportPageState.CallUnary(ctx, req)
+}
+
+// AdmitSparePage calls zettel.v1.Zettel.AdmitSparePage.
+func (c *zettelClient) AdmitSparePage(ctx context.Context, req *connect.Request[v1.AdmitSparePageRequest]) (*connect.Response[v1.AdmitSparePageResponse], error) {
+	return c.admitSparePage.CallUnary(ctx, req)
 }
 
 // ReportEditorFocus calls zettel.v1.Zettel.ReportEditorFocus.
@@ -4164,6 +4200,9 @@ type ZettelHandler interface {
 	SelectAccount(context.Context, *connect.Request[v1.SelectAccountRequest]) (*connect.Response[v1.SelectAccountResponse], error)
 	// The footer's stream: the view, whole.
 	WatchFooter(context.Context, *connect.Request[v1.WatchFooterRequest], *connect.ServerStream[v1.WatchFooterResponse]) error
+	// The page's word on which panel of the footer the reader has open, kept for
+	// the page's next load. See endpoint_set_footer_panel.proto.
+	SetFooterPanel(context.Context, *connect.Request[v1.SetFooterPanelRequest]) (*connect.Response[v1.SetFooterPanelResponse], error)
 	// Act on a held prompt: deliver now, or discard. See
 	// endpoint_update_held_prompt.proto.
 	UpdateHeldPrompt(context.Context, *connect.Request[v1.UpdateHeldPromptRequest]) (*connect.Response[v1.UpdateHeldPromptResponse], error)
@@ -4263,6 +4302,9 @@ type ZettelHandler interface {
 	// sidebar's loaded-page count read the reason, and compare what Emacs
 	// reports with the web host's frames. See endpoint_report_page_state.proto.
 	ReportPageState(context.Context, *connect.Request[v1.ReportPageStateRequest]) (*connect.Response[v1.ReportPageStateResponse], error)
+	// Whether the host has the memory for a spare page, which Emacs asks right
+	// before it makes one. See endpoint_admit_spare_page.proto.
+	AdmitSparePage(context.Context, *connect.Request[v1.AdmitSparePageRequest]) (*connect.Response[v1.AdmitSparePageResponse], error)
 	// Emacs gained or lost desktop focus; the daemon decides every desktop
 	// banner on it, and a gain answers the newest held banner's workspace,
 	// which Emacs selects. See endpoint_report_editor_focus.proto.
@@ -5095,6 +5137,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelWatchFooterMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelSetFooterPanelHandler := connect.NewUnaryHandler(
+		ZettelSetFooterPanelProcedure,
+		svc.SetFooterPanel,
+		connect.WithSchema(zettelSetFooterPanelMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelUpdateHeldPromptHandler := connect.NewUnaryHandler(
 		ZettelUpdateHeldPromptProcedure,
 		svc.UpdateHeldPrompt,
@@ -5264,6 +5312,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		ZettelReportPageStateProcedure,
 		svc.ReportPageState,
 		connect.WithSchema(zettelReportPageStateMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelAdmitSparePageHandler := connect.NewUnaryHandler(
+		ZettelAdmitSparePageProcedure,
+		svc.AdmitSparePage,
+		connect.WithSchema(zettelAdmitSparePageMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
 	zettelReportEditorFocusHandler := connect.NewUnaryHandler(
@@ -5951,6 +6005,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelSelectAccountHandler.ServeHTTP(w, r)
 		case ZettelWatchFooterProcedure:
 			zettelWatchFooterHandler.ServeHTTP(w, r)
+		case ZettelSetFooterPanelProcedure:
+			zettelSetFooterPanelHandler.ServeHTTP(w, r)
 		case ZettelUpdateHeldPromptProcedure:
 			zettelUpdateHeldPromptHandler.ServeHTTP(w, r)
 		case ZettelEditHeldPromptProcedure:
@@ -6007,6 +6063,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelReportPageUnloadingHandler.ServeHTTP(w, r)
 		case ZettelReportPageStateProcedure:
 			zettelReportPageStateHandler.ServeHTTP(w, r)
+		case ZettelAdmitSparePageProcedure:
+			zettelAdmitSparePageHandler.ServeHTTP(w, r)
 		case ZettelReportEditorFocusProcedure:
 			zettelReportEditorFocusHandler.ServeHTTP(w, r)
 		case ZettelReportRecencyReachProcedure:
@@ -6538,6 +6596,10 @@ func (UnimplementedZettelHandler) WatchFooter(context.Context, *connect.Request[
 	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.WatchFooter is not implemented"))
 }
 
+func (UnimplementedZettelHandler) SetFooterPanel(context.Context, *connect.Request[v1.SetFooterPanelRequest]) (*connect.Response[v1.SetFooterPanelResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.SetFooterPanel is not implemented"))
+}
+
 func (UnimplementedZettelHandler) UpdateHeldPrompt(context.Context, *connect.Request[v1.UpdateHeldPromptRequest]) (*connect.Response[v1.UpdateHeldPromptResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.UpdateHeldPrompt is not implemented"))
 }
@@ -6648,6 +6710,10 @@ func (UnimplementedZettelHandler) ReportPageUnloading(context.Context, *connect.
 
 func (UnimplementedZettelHandler) ReportPageState(context.Context, *connect.Request[v1.ReportPageStateRequest]) (*connect.Response[v1.ReportPageStateResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReportPageState is not implemented"))
+}
+
+func (UnimplementedZettelHandler) AdmitSparePage(context.Context, *connect.Request[v1.AdmitSparePageRequest]) (*connect.Response[v1.AdmitSparePageResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.AdmitSparePage is not implemented"))
 }
 
 func (UnimplementedZettelHandler) ReportEditorFocus(context.Context, *connect.Request[v1.ReportEditorFocusRequest]) (*connect.Response[v1.ReportEditorFocusResponse], error) {
