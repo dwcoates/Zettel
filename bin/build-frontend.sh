@@ -765,7 +765,7 @@ gc_collect() {
         fi
         if [ "$path" = "$entry" ]; then
             keys="$(protected_keys)"
-            if grep -qxF "$(basename "$entry")" <<<"$keys"; then
+            if grep -qxF "$(basename "$entry")" < <(printf '%s\n' "$keys"); then
                 echo "[build-frontend] gc: keep $name (referenced since the sweep began)"
                 node_store_unlock "$entry"
                 return 0
