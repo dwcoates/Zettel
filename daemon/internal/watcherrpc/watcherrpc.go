@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"syscall"
 
 	"connectrpc.com/connect"
 
@@ -68,12 +70,37 @@ func Dial(socketPath string) (watcherv1connect.WatcherClient, func()) {
 // ErrNoDaemon is a host call made while daemon.addr names no daemon.
 var ErrNoDaemon = errors.New("watcherrpc: daemon.addr names no daemon")
 
+// DaemonAbsent reports whether ERR, a host call's, says that no daemon is up:
+// daemon.addr is missing or names none, or nothing listens at the address it
+// names. That is an ordinary state, a deploy's or that of a closed Zettel.
+//
+// A CONNECT THAT TIMED OUT IS NOT ABSENCE: an address is held open for a
+// daemon that does not accept. Neither is a reset (DaemonLeft), nor any answer
+// a daemon gave.
+func DaemonAbsent(err error) bool {
+	return errors.Is(err, ErrNoDaemon) || errors.Is(err, syscall.ECONNREFUSED)
+}
+
+// DaemonLeft reports whether ERR, a host call's, is its connection reset
+// before an answer. A daemon that exits with calls queued resets them, but a
+// reset alone does not say the daemon is gone.
+//
+// A BROKEN PIPE IS THE SAME RESET: the kernel answers it to a write made after
+// the read that was told of the reset.
+func DaemonLeft(err error) bool {
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
+}
+
 // DialHost answers the service's client of the daemon's host service: each
 // connection dials the address daemon.addr at ADDRPATH names when it is
 // dialed, the daemons' shared address while their socket holder keeps one.
 func DialHost(addrPath string) (*HostClient, func()) {
 	transport := h2cclient.DialTransport(func(ctx context.Context) (net.Conn, error) {
 		adv, err := daemonaddr.ReadAdvertisement(addrPath)
+		if errors.Is(err, os.ErrNotExist) {
+			// A daemon that shuts down withdraws the file.
+			return nil, fmt.Errorf("%w: %w", ErrNoDaemon, err)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -35,31 +35,25 @@ func AwaitDaemonState(ctx context.Context, path, daemonPath, addrPath string, lo
 		}
 		return true, nil
 	}
-	changes, stop := kernelevent.Follow(ctx, log, filepath.Dir(daemonPath), filepath.Dir(addrPath))
-	defer stop()
-	for waited := false; ; waited = true {
-		ready, err := stands()
-		if err != nil {
-			return err
-		}
-		if ready {
-			if waited {
-				log.Info("watcher.store.await", "the daemon's state stands; the Watcher starts", dlog.Context{"daemon_path": daemonPath})
-			}
-			return nil
-		}
-		if !waited {
+	waited := false
+	ready := func() (bool, error) {
+		there, err := stands()
+		switch {
+		case err != nil:
+			return false, err
+		case there && waited:
+			log.Info("watcher.store.await", "the daemon's state stands; the Watcher starts", dlog.Context{"daemon_path": daemonPath})
+		case !there && !waited:
+			waited = true
 			log.Info("watcher.store.await", "no daemon has run in this state root yet; the Watcher starts once one does", dlog.Context{"daemon_path": daemonPath, "addr_path": addrPath})
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case err := <-changes:
-			if err != nil {
-				return fmt.Errorf("watcherstore: follow the daemon's state directory: %w", err)
-			}
-		}
+		return there, nil
 	}
+	err := kernelevent.Await(ctx, log, ready, filepath.Dir(daemonPath), filepath.Dir(addrPath))
+	if errors.Is(err, kernelevent.ErrFollowFailed) {
+		return fmt.Errorf("watcherstore: follow the daemon's state directory: %w", err)
+	}
+	return err
 }
 
 // exists reports whether PATH names a file.

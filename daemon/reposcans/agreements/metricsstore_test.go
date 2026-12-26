@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
@@ -45,5 +46,50 @@ func TestTheStoreFileNamesTheStoreTheServiceRuns(t *testing.T) {
 	}
 	if job == nil || store.Job != job[1] {
 		t.Fatalf("store.json job = %q, want scrape.yml's job_name %v", store.Job, job)
+	}
+}
+
+// TestTheMetricsStoreCapsItsQueryCachesAndNeverItsTotal pins the metrics
+// store's memory flags (metrics/AGENTS.md, "Its memory"): the two caches a
+// burst of queries grows are capped, and the total is not, because the total
+// is also what a 30-day query is allowed.
+func TestTheMetricsStoreCapsItsQueryCachesAndNeverItsTotal(t *testing.T) {
+	// Arrange
+	raw, err := repofiles.ReadFile(filepath.Join(sourcescan.RepoRoot(t), "metrics/requirements.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Requirements []struct {
+			ID   string   `json:"id"`
+			Args []string `json:"args"`
+		} `json:"requirements"`
+	}
+
+	// Act
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		t.Fatalf("decode metrics/requirements.json: %v", err)
+	}
+	flags := map[string]string{}
+	for _, r := range manifest.Requirements {
+		if r.ID != "service-victoriametrics" {
+			continue
+		}
+		for _, arg := range r.Args {
+			name, value, _ := strings.Cut(arg, "=")
+			flags[name] = value
+		}
+	}
+
+	// Assert
+	for _, capped := range []string{"-storage.cacheSizeIndexDBDataBlocks", "-storage.cacheSizeStorageMetricName"} {
+		if flags[capped] == "" {
+			t.Errorf("the metrics store's %s is not set: that cache grows with the machine's memory", capped)
+		}
+	}
+	for _, total := range []string{"-memory.allowedBytes", "-memory.allowedPercent"} {
+		if value, set := flags[total]; set {
+			t.Errorf("the metrics store sets %s=%s, which also cuts what its 30-day queries are allowed", total, value)
+		}
 	}
 }

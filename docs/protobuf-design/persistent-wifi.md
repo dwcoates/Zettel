@@ -711,8 +711,11 @@ receiver moves the daemon's pace. The Watcher service links no core proto
 service's standing: `watcher.v1.WatcherHost.WatchHotspot`, a stream scoped to
 its connection that sends the current reading first and then every change.
 The Watcher reopens it after a daemon restart, and while none is open its
-polls keep their normal pace. A watch that never served is recorded at ERROR,
-and one that ended after serving at INFO; neither stops a follow.
+polls keep their normal pace. Once a daemon has withdrawn `daemon.addr` it
+waits for the next one to publish it, an event, and records the absence and the
+reading's return at INFO, once each. A watch that ended after serving, or whose
+connection was reset once, is INFO. One that failed for any other reason is
+ERROR, once per cause until a reading is served. None of them stops a follow.
 
 **The inventory.** Every periodic job Zettel runs that reaches the
 network rather than loopback, as of 2026-12-02, and what happens on the

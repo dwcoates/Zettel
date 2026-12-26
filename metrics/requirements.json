@@ -43,7 +43,9 @@
         "-httpListenAddr=127.0.0.1:{metrics-port}",
         "-promscrape.config={zettel}/metrics/scrape.yml",
         "-promscrape.fileSDCheckInterval=15s",
-        "-search.latencyOffset=5s"
+        "-search.latencyOffset=5s",
+        "-storage.cacheSizeIndexDBDataBlocks=512MB",
+        "-storage.cacheSizeStorageMetricName=256MB"
       ],
       "env": {
         "ZETTEL_METRICS_ROOT": "{zettel}/metrics"

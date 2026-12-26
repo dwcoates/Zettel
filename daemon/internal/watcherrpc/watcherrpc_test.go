@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -270,5 +271,116 @@ func TestWatchHotspotWhileNoDaemonIsAdvertisedFails(t *testing.T) {
 	// Assert
 	if !errors.Is(err, ErrNoDaemon) {
 		t.Fatalf("WatchHotspot = %v, want ErrNoDaemon", err)
+	}
+}
+
+func TestDaemonAbsent(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "daemon.addr names none", err: connect.NewError(connect.CodeUnavailable, ErrNoDaemon), want: true},
+		{name: "nothing listens", err: connect.NewError(connect.CodeUnavailable, syscall.ECONNREFUSED), want: true},
+		{name: "a call the daemon reset", err: connect.NewError(connect.CodeUnavailable, syscall.ECONNRESET)},
+		{name: "a daemon that does not accept", err: connect.NewError(connect.CodeUnavailable, syscall.ETIMEDOUT)},
+		{name: "a daemon's refusal", err: connect.NewError(connect.CodeUnimplemented, errors.New("no such verb"))},
+		{name: "a daemon's clean end", err: ErrHotspotWatchEnded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act and Assert
+			if got := DaemonAbsent(tt.err); got != tt.want {
+				t.Fatalf("DaemonAbsent(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDaemonLeft(t *testing.T) {
+	// Arrange: a daemon that takes the connection and resets it unanswered.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		// The client's first bytes are left unread, and no time is given to
+		// send what is unsent, so the close is a reset.
+		_, _ = conn.Read(make([]byte, 1))
+		_ = conn.(*net.TCPConn).SetLinger(0)
+		_ = conn.Close()
+	}()
+	addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+	if err := os.WriteFile(addrPath, []byte(ln.Addr().String()+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	host, closeIdle := DialHost(addrPath)
+	defer closeIdle()
+
+	// Act
+	err = host.WatchHotspot(context.Background(), func(bool) {})
+
+	// Assert
+	if !DaemonLeft(err) || DaemonAbsent(err) {
+		t.Fatalf("WatchHotspot = %v, want the reset told apart from an absent daemon", err)
+	}
+	if !DaemonLeft(connect.NewError(connect.CodeUnavailable, syscall.EPIPE)) {
+		t.Fatal("a write after the reset does not read as the reset")
+	}
+	if DaemonLeft(ErrNoDaemon) {
+		t.Fatal("no daemon reads as one that left")
+	}
+}
+
+func TestAHostCallWithNoDaemonUpReadsAsAbsent(t *testing.T) {
+	tests := []struct {
+		name string
+		// advertise leaves daemon.addr at ADDRPATH as the case has it.
+		advertise func(t *testing.T, addrPath string)
+	}{
+		{name: "daemon.addr was withdrawn", advertise: func(*testing.T, string) {}},
+		{name: "daemon.addr names an address nothing listens at", advertise: func(t *testing.T, addrPath string) {
+			// Port 1 is privileged and outside the range the kernel hands
+			// out, so no other test's listener is ever at it.
+			if err := os.WriteFile(addrPath, []byte("127.0.0.1:1\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+			tt.advertise(t, addrPath)
+			host, closeIdle := DialHost(addrPath)
+			defer closeIdle()
+
+			// Act
+			err := host.WatchHotspot(context.Background(), func(bool) {})
+
+			// Assert
+			if !DaemonAbsent(err) {
+				t.Fatalf("WatchHotspot = %v, want the daemon read as absent", err)
+			}
+		})
+	}
+}
+
+func TestAHostCallWhoseAdvertisementCannotBeReadIsNotAbsence(t *testing.T) {
+	// Arrange: daemon.addr is a directory.
+	host, closeIdle := DialHost(t.TempDir())
+	defer closeIdle()
+
+	// Act
+	err := host.WatchHotspot(context.Background(), func(bool) {})
+
+	// Assert
+	if err == nil || DaemonAbsent(err) {
+		t.Fatalf("WatchHotspot = %v, want the unreadable advertisement as a failure of its own", err)
 	}
 }

@@ -52,6 +52,21 @@ or unit is checked in, so the two can never disagree about a service.
   (`StandardOutput=append:`), because the daemon reads the store's error log
   to tell a slow boot from a wedged one.
 
+## A service that runs a user's program is given the PATH
+
+A service manager starts a service on a bare `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`
+under launchd), which holds none of the programs the user installed. A service
+that runs one by name (`gh`, `gns`, `claude`) names `PATH` in its entry's
+`env_passthrough`. The Watcher and the news digest did not, and from their first
+start neither found its program (2026-12-23). `daemon/reposcans/daemonrules`
+holds every service of the daemon's module to it
+(`TestEveryServiceThatRunsAUsersProgramIsGivenThePath`); a package that runs
+another such program joins its `userProgramPackages`.
+
+A changed entry reaches an installed service at its next restart, and a deploy
+restarts a service only when its program changed. An entry changed alone is
+applied with `bin/requirements.sh install --only <entry id>`.
+
 ## Priority: Interactive (macOS)
 
 Every rendered plist declares `ProcessType` `Interactive`. The live editor
@@ -154,7 +169,11 @@ passed; every other flag keeps its default.
   GitHub merge queues and workflow runs, and Slack threads, posts on GitHub
   and Slack itself, and reaches workspaces only through the daemon's
   `watcher.v1.WatcherHost`, which it dials at the address `daemon.addr`
-  names at each dial (`docs/protobuf-design/watcher.md`). `--listen-fd`
+  names at each dial (`docs/protobuf-design/watcher.md`). Its definition
+  carries `PATH` through `env_passthrough` (it runs `gh` and `gns`). Once a
+  daemon has withdrawn `daemon.addr` it waits for the next one
+  (`daemonaddr.Mark`), and records the absence and the return once each; a call
+  made while the holder keeps a dead daemon's address open waits in its queue. `--listen-fd`
   serves an already-listening socket a test harness hands over, and
   `ZETTEL_WATCHER_SOCKET` is the daemon's test-only socket override,
   deliberately not set. The service is a command of the daemon's module

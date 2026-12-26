@@ -36,6 +36,7 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
+	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/ghclient"
@@ -103,16 +104,22 @@ type options struct {
 }
 
 // hotspotRedial is how long the hotspot follow waits before it reopens a
-// watch that ended. A daemon restart ends the watch, and the daemon's
-// address is held across the handover, so the expected time to the next
-// accepting daemon is the handover's; the wait is the owned tier's own
-// interval (prwatch.DefaultOwnedEvery, 5s), so a watch that cannot open costs
-// no more than one owned poll's worth of attempts.
+// watch that ended or failed under a daemon that is up. A daemon restart ends
+// the watch, and the daemon's address is held across the handover, so the
+// expected time to the next accepting daemon is the handover's; the wait is
+// the owned tier's own interval (prwatch.DefaultOwnedEvery, 5s), so a watch
+// that cannot open costs no more than one owned poll's worth of attempts.
+// While no daemon is up there is no such wait: the follow waits for the next
+// daemon's advertisement (daemonMark).
 const hotspotRedial = prwatch.DefaultOwnedEvery
 
 // hotspotWatch follows the daemon's hotspot reading, handing each reading to
 // take until the watch ends (watcherrpc.HostClient.WatchHotspot).
 type hotspotWatch func(ctx context.Context, take func(on bool)) error
+
+// daemonMark notes which daemon is advertised now, and answers the wait for
+// the next one (daemonaddr.Mark on daemon.addr).
+type daemonMark func() (next func(ctx context.Context) error, err error)
 
 // followHotspot is the hotspot follow as a service loop: the pace follows
 // the daemon's reading of whether the Mac is on the phone hotspot.
@@ -120,26 +127,51 @@ type hotspotWatch func(ctx context.Context, take func(on bool)) error
 // THE FOLLOW IS CONNECTION-SCOPED. Each watch begins with the current
 // reading, so a daemon that restarted is read again from its first message.
 // While no watch is open the polls keep their normal pace, since a reading
-// that is not being served is no reading. A watch that ended after serving
-// is the daemon restarting under it (INFO) and one that never served is a
-// fault (ERROR); both are reopened after hotspotRedial, and pacing is no
-// part of what the other follows deliver, so none ends the service.
-func followHotspot(watch hotspotWatch, pace *hotspotpace.Pace, clk clock.Clock, log dlog.Logger) func(context.Context) error {
+// that is not being served is no reading. Pacing is no part of what the other
+// follows deliver, so no end of a watch ends the service.
+//
+// A WATCH ENDS IN ONE OF FOUR WAYS, and each is recorded as the change it is,
+// never once per attempt (hotspotOutage):
+//   - it served and ended, the daemon restarting under it: it is reopened
+//     after hotspotRedial;
+//   - no daemon is up (watcherrpc.DaemonAbsent), as during a deploy or while
+//     Zettel is closed: it is reopened when a daemon next advertises itself,
+//     an event, so nothing is asked meanwhile;
+//   - the connection was reset before it served (watcherrpc.DaemonLeft), which
+//     a daemon exiting does and a faulty one that stays up may do too: it is
+//     reopened after hotspotRedial, and a second reset in a row is a fault;
+//   - anything else is a fault: it is reopened after hotspotRedial.
+//
+// While a socket holder keeps a dead daemon's address open the call is no end
+// at all: it waits in the address's queue for the daemon that accepts next.
+func followHotspot(watch hotspotWatch, mark daemonMark, pace *hotspotpace.Pace, clk clock.Clock, log dlog.Logger) func(context.Context) error {
 	return func(ctx context.Context) error {
+		outage := hotspotOutage{log: log}
 		for {
 			served := false
-			err := watch(ctx, func(on bool) {
-				served = true
-				pace.Set(on)
-			})
+			next, err := mark()
+			if err == nil {
+				err = watch(ctx, func(on bool) {
+					served = true
+					outage.over()
+					pace.Set(on)
+				})
+			}
 			pace.Set(false)
 			if ctx.Err() != nil {
 				return nil
 			}
 			if served {
-				log.Info(op, "the daemon's hotspot watch ended; the polls keep their normal pace until it is reopened", dlog.Context{"cause": err.Error()})
-			} else {
-				log.Error(op, "the daemon served no hotspot reading; the polls keep their normal pace on the phone hotspot until a watch is served", dlog.Context{"cause": err.Error()})
+				outage.ended(err)
+			} else if outage.failed(err) == daemonAbsent {
+				err = next(ctx)
+				if ctx.Err() != nil {
+					return nil
+				}
+				if err == nil {
+					continue
+				}
+				outage.failed(err)
 			}
 			select {
 			case <-ctx.Done():
@@ -148,6 +180,53 @@ func followHotspot(watch hotspotWatch, pace *hotspotpace.Pace, clk clock.Clock, 
 			}
 		}
 	}
+}
+
+// hotspotOutage records one stretch in which no daemon serves the hotspot
+// reading, from the end of a served watch, or the service's start, to the next
+// reading served: each thing that ended a watch once, however they alternate
+// (callOutage), and the reading's return once.
+type hotspotOutage struct {
+	log dlog.Logger
+	// stands is whether anything was recorded of the outage.
+	stands bool
+	calls  callOutage
+}
+
+// ended records the end, with ERR, of a watch that served: the daemon
+// restarting under it.
+func (o *hotspotOutage) ended(err error) {
+	o.stands = true
+	o.log.Info(op, "the daemon's hotspot watch ended; the polls keep their normal pace until it is reopened", dlog.Context{"cause": err.Error()})
+}
+
+// failed records that no reading was served, as ERR says, and answers what
+// ERR says about the daemon. A fault is ERROR the first time in this outage;
+// anything the outage already held is DEBUG.
+func (o *hotspotOutage) failed(err error) callEnd {
+	o.stands = true
+	end, news := o.calls.judge(err)
+	fields := dlog.Context{"cause": err.Error()}
+	switch {
+	case !news:
+		o.log.Debug(op, "the daemon still serves no hotspot reading, for a cause already recorded", fields)
+	case end == daemonAbsent:
+		o.log.Info(op, "no daemon is up; the polls keep their normal pace on the phone hotspot until one serves the hotspot reading", fields)
+	case end == daemonLeft:
+		o.log.Info(op, "the daemon closed the hotspot watch before it served a reading; it is asked again", fields)
+	default:
+		o.log.Error(op, "the daemon served no hotspot reading; the polls keep their normal pace on the phone hotspot until a watch is served", fields)
+	}
+	return end
+}
+
+// over records the reading being served again, ending the outage standing.
+func (o *hotspotOutage) over() {
+	if !o.stands {
+		return
+	}
+	*o = hotspotOutage{log: o.log}
+	o.log.Info(op, "a daemon serves the hotspot reading again; the polls follow it", nil)
 }
 
 // runLog is the service's run log.
@@ -208,6 +287,7 @@ func run(o options) (err error) {
 	}
 
 	host, closeIdle := watcherrpc.DialHost(o.layout.DaemonAddr())
+	mark := func() (func(context.Context) error, error) { return daemonaddr.Mark(o.layout.DaemonAddr(), log) }
 	defer closeIdle()
 	// THE PHONE HOTSPOT SLOWS THE POLLS (hotspotpace): the pace follows the
 	// daemon's reading of the persistent-wifi standing (followHotspot).
@@ -229,7 +309,7 @@ func run(o options) (err error) {
 	return service.Serve(servicemain.Run{Server: srv, Listener: ln, Signals: sigc, Context: ctx, Loops: []servicemain.Loop{
 		{Name: "pull_requests", Run: endsWithItsContext(parts.pullRequests.Run)},
 		{Name: "slack_threads", Run: endsWithItsContext(parts.slack.Run)},
-		{Name: "hotspot_pace", Run: followHotspot(host.WatchHotspot, pace, clock.System{}, log)},
+		{Name: "hotspot_pace", Run: followHotspot(host.WatchHotspot, mark, pace, clock.System{}, log)},
 	}, ShutdownGrace: servicemain.ShutdownGrace, LoopsGrace: loopsGrace}, log)
 }
 
@@ -273,7 +353,7 @@ func build(on features.Set, store *watcherstore.Store, host watcherhost.Host, pa
 		return parts{}, fmt.Errorf("zettel-watcher: build the GitHub leaf: %w", err)
 	}
 	briefs := watcherhost.BriefsFrom(promptsDir)
-	reports := hostReports{host: host, log: log}
+	reports := newHostReports(host, log)
 	pullRequests, err := prwatch.New(prwatch.Deps{
 		Store:        store,
 		GH:           gh,
