@@ -2,6 +2,7 @@ package procmetrics
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -49,6 +50,7 @@ func newFixture(t *testing.T, procs ...fixtureProc) procfs {
 	}
 	write(filepath.Join(root, "stat"), "cpu  1 2 3 4\nbtime "+strconv.Itoa(fixtureBoot)+"\nprocesses 9\n")
 	write(filepath.Join(root, "meminfo"), "MemTotal:  16384 kB\nMemFree:  1024 kB\nMemAvailable: 8192 kB\nBuffers:  256 kB\nCached:  4096 kB\nActive:  2048 kB\nInactive:  3072 kB\n")
+	write(filepath.Join(root, "sys", "fs", "file-nr"), "9216\t16\t65536\n")
 	write(filepath.Join(root, "self"), "") // a non-numeric entry, which is no process
 	for _, p := range procs {
 		dir := filepath.Join(root, strconv.Itoa(p.pid))
@@ -152,9 +154,26 @@ func TestProcfsUsage(t *testing.T) {
 	u, err := p.Usage(42)
 
 	// Assert
-	want := Usage{CPUSeconds: 2, ChildCPUSeconds: 0.5, ResidentBytes: 2048 << 10, FootprintBytes: 1536 << 10, DiskReadBytes: 4096, DiskWriteBytes: 8192, Threads: 7, OpenFDs: 3}
+	want := Usage{CPUSeconds: 2, ChildCPUSeconds: 0.5, ResidentBytes: 2048 << 10, FootprintBytes: 1536 << 10, DiskReadBytes: 4096, DiskWriteBytes: 8192, Threads: 7}
 	if err != nil || u != want {
 		t.Fatalf("Usage = (%+v, %v), want %+v", u, err, want)
+	}
+}
+
+func TestProcfsOpenFDs(t *testing.T) {
+	// Arrange
+	p := newFixture(t, liveProc())
+
+	// Act
+	fds, err := p.OpenFDs(42)
+	_, goneErr := p.OpenFDs(43)
+
+	// Assert
+	if err != nil || fds != 3 {
+		t.Fatalf("OpenFDs = (%d, %v), want 3", fds, err)
+	}
+	if !errors.Is(goneErr, ErrGone) {
+		t.Fatalf("OpenFDs of a process that does not exist = %v, want ErrGone", goneErr)
 	}
 }
 
@@ -313,5 +332,55 @@ func TestProcfsMemoryRefusesAMeminfoMissingAState(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "meminfo") {
 		t.Fatalf("Memory = %v, want a meminfo error", err)
+	}
+}
+
+func TestProcfsOpenFiles(t *testing.T) {
+	// Arrange
+	p := newFixture(t)
+
+	// Act
+	open, limit, err := p.OpenFiles()
+
+	// Assert
+	if err != nil || open != 9200 || limit != 65536 {
+		t.Fatalf("OpenFiles = (%d, %d, %v), want 9200 of 65536", open, limit, err)
+	}
+}
+
+func TestProcfsOpenFilesRefusesAFileItCannotRead(t *testing.T) {
+	for name, content := range map[string]string{
+		"two fields":   "9216 0\n",
+		"not a number": "9216 0 many\n",
+		"empty":        "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			p := newFixture(t)
+			if err := os.WriteFile(filepath.Join(p.tree.Root(), "sys", "fs", "file-nr"), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			_, _, err := p.OpenFiles()
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "file-nr") {
+				t.Fatalf("OpenFiles = %v, want an error naming file-nr", err)
+			}
+		})
+	}
+}
+
+func TestProcfsOpenFilesMissingIsAnError(t *testing.T) {
+	// Arrange
+	p := newProcfs(t.TempDir())
+
+	// Act
+	_, _, err := p.OpenFiles()
+
+	// Assert
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("OpenFiles = %v, want the missing file", err)
 	}
 }

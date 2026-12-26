@@ -1,7 +1,7 @@
 // Package procmetrics is the Resource Manager's PROCESS COLLECTOR
 // (docs/PLAN-runtime-metrics.md; docs/protobuf-design/resource-manager.md):
 // CPU, memory, disk, energy, threads and descriptors for every process
-// Zettel runs, and the host's own CPU, memory, disk and power, read from
+// Zettel runs, and the host's own CPU, memory, disk, open files and power, read from
 // the kernel at scrape time.
 //
 // It runs in the Resource Manager service (daemon/cmd/zettel-resources),
@@ -82,7 +82,6 @@ type Usage struct {
 	// (Platform.MeasuresEnergy).
 	EnergyJoules float64
 	Threads      int
-	OpenFDs      int
 }
 
 // Host is the host's own record.
@@ -96,6 +95,11 @@ type Host struct {
 	// critical; zero where the kernel has no level
 	// (Platform.MeasuresMemoryPressure).
 	MemoryPressure int
+	// OpenFiles is how many files every process on the host holds open
+	// together, and OpenFilesLimit how many the kernel allows: at the limit
+	// every open and accept on the host fails (ENFILE).
+	OpenFiles      uint64
+	OpenFilesLimit uint64
 	// DiskFreeBytes and DiskTotalBytes are the volume holding the state root.
 	DiskFreeBytes  uint64
 	DiskTotalBytes uint64
@@ -113,6 +117,10 @@ type Reader interface {
 	// Usage reads one process's usage; ErrGone when it was reaped. An exited
 	// one its parent has not reaped answers its final CPU.
 	Usage(pid int) (Usage, error)
+	// OpenFDs counts the descriptors one process holds open; ErrGone when it
+	// already exited. It is apart from Usage so that a list the kernel
+	// refuses costs the count alone.
+	OpenFDs(pid int) (int, error)
 	// Args reads one process's argv; ErrGone when it already exited.
 	Args(pid int) ([]string, error)
 	// Host reads the host, its disk figures for the volume holding path.

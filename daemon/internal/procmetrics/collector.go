@@ -76,6 +76,10 @@ type pidState struct {
 	// unread is a process of a group whose usage no sample could read yet:
 	// nothing was counted for it.
 	unread bool
+	// fds is how many descriptors it held; fdsUnread is set when the kernel
+	// refused the list, and fds is then no count.
+	fds       int
+	fdsUnread bool
 }
 
 // lifetime is the CPU a process and every child it reaped had used when it
@@ -165,6 +169,7 @@ type Collector struct {
 	hostCPU, hostMemory, hostMemoryTotal *prometheus.Desc
 	hostPressure, hostDiskFree           *prometheus.Desc
 	hostDiskTotal, hostOnBattery         *prometheus.Desc
+	hostOpenFiles, hostOpenFilesLimit    *prometheus.Desc
 }
 
 // New builds a collector.
@@ -197,6 +202,9 @@ func New(deps Deps) (*Collector, error) {
 		hostDiskFree:    desc("zettel_host_disk_free_bytes", "Free bytes on the volume holding the state root.", nil),
 		hostDiskTotal:   desc("zettel_host_disk_total_bytes", "Size of the volume holding the state root.", nil),
 		hostOnBattery:   desc("zettel_host_on_battery", "1 while the host runs on battery, 0 on AC.", nil),
+
+		hostOpenFiles:      desc("zettel_host_open_files", "Files every process on the host holds open together.", nil),
+		hostOpenFilesLimit: desc("zettel_host_open_files_limit", "Files the kernel lets the host hold open: at the limit every open and accept fails.", nil),
 	}, nil
 }
 
@@ -205,6 +213,7 @@ func (c *Collector) Describe(ch chan<- *prometheus.Desc) {
 	for _, d := range []*prometheus.Desc{
 		c.cpu, c.read, c.write, c.energy, c.resident, c.footprint, c.threads, c.fds, c.count,
 		c.hostCPU, c.hostMemory, c.hostMemoryTotal, c.hostPressure, c.hostDiskFree, c.hostDiskTotal, c.hostOnBattery,
+		c.hostOpenFiles, c.hostOpenFilesLimit,
 	} {
 		ch <- d
 	}
@@ -223,6 +232,9 @@ func (c *Collector) Collect(ch chan<- prometheus.Metric) {
 type gauges struct {
 	resident, footprint uint64
 	threads, fds, count int
+	// fdsUnread is set when the descriptors of any process of the group
+	// could not be read: fds is then short, and is not served.
+	fdsUnread bool
 }
 
 // Snapshot is one sample's physical footprint per group: what the rail's
@@ -290,7 +302,9 @@ func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(c.resident, prometheus.GaugeValue, float64(s.resident), lv...)
 		ch <- prometheus.MustNewConstMetric(c.footprint, prometheus.GaugeValue, float64(s.footprint), lv...)
 		ch <- prometheus.MustNewConstMetric(c.threads, prometheus.GaugeValue, float64(s.threads), lv...)
-		ch <- prometheus.MustNewConstMetric(c.fds, prometheus.GaugeValue, float64(s.fds), lv...)
+		if !s.fdsUnread {
+			ch <- prometheus.MustNewConstMetric(c.fds, prometheus.GaugeValue, float64(s.fds), lv...)
+		}
 		ch <- prometheus.MustNewConstMetric(c.count, prometheus.GaugeValue, float64(s.count), lv...)
 	}
 }
@@ -358,6 +372,7 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 		return nil, nil, false
 	}
 	c.note("usage", m.err)
+	c.note("descriptors", m.fdsErr)
 	for pid := range m.gone {
 		delete(here, pid)
 	}
@@ -471,7 +486,8 @@ func (c *Collector) account(m measurement, here presence) map[Group]gauges {
 			s.resident += now.usage.ResidentBytes
 			s.footprint += now.usage.FootprintBytes
 			s.threads += now.usage.Threads
-			s.fds += now.usage.OpenFDs
+			s.fds += now.fds
+			s.fdsUnread = s.fdsUnread || now.fdsUnread
 			s.count++
 		}
 		sums[now.group] = s
@@ -607,6 +623,8 @@ func (c *Collector) collectHost(ch chan<- prometheus.Metric) {
 	}
 	ch <- prometheus.MustNewConstMetric(c.hostDiskFree, prometheus.GaugeValue, float64(h.DiskFreeBytes))
 	ch <- prometheus.MustNewConstMetric(c.hostDiskTotal, prometheus.GaugeValue, float64(h.DiskTotalBytes))
+	ch <- prometheus.MustNewConstMetric(c.hostOpenFiles, prometheus.GaugeValue, float64(h.OpenFiles))
+	ch <- prometheus.MustNewConstMetric(c.hostOpenFilesLimit, prometheus.GaugeValue, float64(h.OpenFilesLimit))
 }
 
 // hostCPUSinceStart answers mode's host CPU seconds since the first host read

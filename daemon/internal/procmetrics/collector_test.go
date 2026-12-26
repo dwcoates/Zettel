@@ -27,6 +27,10 @@ type fakeReader struct {
 	usage    map[int]Usage
 	pidsErr  error
 	usageErr map[int]error
+	// fds is what each pid holds open, zero unless a test sets it, and
+	// fdsErr fails a pid's descriptor read.
+	fds    map[int]int
+	fdsErr map[int]error
 	// identityErr fails a pid's identity read.
 	identityErr map[int]error
 	// order is every pid whose usage was read, in turn.
@@ -106,6 +110,12 @@ func (f *fakeReader) Usage(pid int) (Usage, error) {
 	return u, nil
 }
 
+func (f *fakeReader) OpenFDs(pid int) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fds[pid], f.fdsErr[pid]
+}
+
 func (f *fakeReader) Host(string) (Host, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -155,7 +165,7 @@ func newWorld() *fakeReader {
 		argv: map[int][]string{30: {"node", "main.js", "--listen", "/state/sock/ws1.sock"}},
 		usage: map[int]Usage{
 			testEmacs: {CPUSeconds: 1000, ResidentBytes: 500},
-			testSelf:  {CPUSeconds: 10, ResidentBytes: 100, Threads: 20, OpenFDs: 30},
+			testSelf:  {CPUSeconds: 10, ResidentBytes: 100, Threads: 20},
 			30:        {CPUSeconds: 5, ResidentBytes: 50, DiskWriteBytes: 1000, EnergyJoules: 2},
 			40:        {CPUSeconds: 7, ResidentBytes: 70},
 		},
@@ -164,6 +174,7 @@ func newWorld() *fakeReader {
 			CPUSeconds:       map[string]float64{"user": 1, "idle": 9},
 			MemoryBytes:      map[string]uint64{"wired": 4},
 			MemoryTotalBytes: 16, MemoryPressure: 1, DiskFreeBytes: 3, DiskTotalBytes: 10,
+			OpenFiles: 20, OpenFilesLimit: 60,
 		},
 	}
 }
@@ -526,6 +537,8 @@ func TestTheHostAndItsPowerAreServed(t *testing.T) {
 	mustValue(t, get, 1, "zettel_host_memory_pressure")
 	mustValue(t, get, 3, "zettel_host_disk_free_bytes")
 	mustValue(t, get, 10, "zettel_host_disk_total_bytes")
+	mustValue(t, get, 20, "zettel_host_open_files")
+	mustValue(t, get, 60, "zettel_host_open_files_limit")
 	mustValue(t, get, 1, "zettel_host_on_battery")
 }
 
@@ -676,6 +689,81 @@ func TestAFailedUsageReadIsRecordedAndAGoneProcessIsNot(t *testing.T) {
 	errs := errorRecords(h.log)
 	if len(errs) != 1 || errs[0].Context["step"] != "usage" {
 		t.Fatalf("error records = %+v, want only the usage failure", errs)
+	}
+}
+
+func TestAGroupsDescriptorsAreTheSumOfItsProcesses(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	reader.addProcess(Identity{PID: 41, PPID: 30, Name: "bash", Responsible: testEmacs, StartUnixMicros: 5}, Usage{CPUSeconds: 1})
+	reader.fds = map[int]int{30: 7, 40: 5, 41: 6}
+	h := newHarness(t, reader)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 11, "zettel_process_open_fds", shimTools()...)
+	mustValue(t, get, 7, "zettel_process_open_fds", shim()...)
+}
+
+func TestARefusedDescriptorReadOmitsOnlyItsGroupsDescriptors(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	reader.fds = map[int]int{30: 7}
+	reader.fdsErr = map[int]error{40: errors.New("cannot allocate memory")}
+	h := newHarness(t, reader)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	if got, ok := get("zettel_process_open_fds", shimTools()...); ok {
+		t.Fatalf("the tools' descriptors are served as %v though one process's could not be read", got)
+	}
+	mustValue(t, get, 7, "zettel_process_open_fds", shim()...)
+	mustValue(t, get, 70, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, get, 1, "zettel_process_count", shimTools()...)
+	errs := errorRecords(h.log)
+	if len(errs) != 1 || errs[0].Context["step"] != "descriptors" {
+		t.Fatalf("error records = %+v, want only the descriptors failure", errs)
+	}
+}
+
+func TestAProcessGoneBeforeItsDescriptorsAreReadIsNoFailure(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	reader.fdsErr = map[int]error{40: ErrGone}
+	h := newHarness(t, reader)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 0, "zettel_process_open_fds", shimTools()...)
+	if errs := errorRecords(h.log); len(errs) != 0 {
+		t.Fatalf("error records = %+v, want none for a process that exited", errs)
+	}
+}
+
+func TestAProcessExitingAsItsDescriptorsAreReadIsNoFailure(t *testing.T) {
+	// Arrange: the kernel refuses the list of a process mid-exit.
+	reader := newWorld()
+	reader.fdsErr = map[int]error{40: errors.New("operation not permitted")}
+	reader.onUsage = map[int]func(f *fakeReader){40: func(f *fakeReader) {
+		id := f.ids[40]
+		id.Exited = true
+		f.ids[40] = id
+	}}
+	h := newHarness(t, reader)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 0, "zettel_process_open_fds", shimTools()...)
+	if errs := errorRecords(h.log); len(errs) != 0 {
+		t.Fatalf("error records = %+v, want none for a process that is exiting", errs)
 	}
 }
 

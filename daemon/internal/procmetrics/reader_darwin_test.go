@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,8 +39,72 @@ func TestKernelReadsThisProcessUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Usage(self): %v", err)
 	}
-	if u.CPUSeconds <= 0 || u.CPUSeconds > 3600 || u.ResidentBytes == 0 || u.FootprintBytes == 0 || u.Threads == 0 || u.OpenFDs == 0 {
-		t.Fatalf("Usage(self) = %+v, want plausible CPU, memory, threads and descriptors", u)
+	if u.CPUSeconds <= 0 || u.CPUSeconds > 3600 || u.ResidentBytes == 0 || u.FootprintBytes == 0 || u.Threads == 0 {
+		t.Fatalf("Usage(self) = %+v, want plausible CPU, memory and threads", u)
+	}
+}
+
+func TestKernelCountsTheDescriptorsThisProcessHolds(t *testing.T) {
+	// Arrange
+	before, err := Kernel{}.OpenFDs(os.Getpid())
+	if err != nil {
+		t.Fatalf("OpenFDs(self) before: %v", err)
+	}
+	var pipe [2]int
+	if err := syscall.Pipe(pipe[:]); err != nil {
+		t.Fatalf("open a pipe: %v", err)
+	}
+	defer syscall.Close(pipe[0])
+	defer syscall.Close(pipe[1])
+
+	// Act
+	after, err := Kernel{}.OpenFDs(os.Getpid())
+
+	// Assert
+	if err != nil {
+		t.Fatalf("OpenFDs(self) after: %v", err)
+	}
+	if after != before+2 {
+		t.Fatalf("OpenFDs = %d with a pipe opened, want %d and its two ends", after, before)
+	}
+}
+
+func TestCountFDs(t *testing.T) {
+	refused := errors.New("refused")
+	for name, tc := range map[string]struct {
+		// held is how many descriptors the process holds; err fails the list.
+		held      int
+		err       error
+		want      int
+		wantErr   error
+		wantRooms []int
+	}{
+		"fewer than the room":              {held: 3, want: 3, wantRooms: []int{4}},
+		"none":                             {held: 0, want: 0, wantRooms: []int{4}},
+		"exactly the room is listed again": {held: 4, want: 4, wantRooms: []int{4, 8}},
+		"more than the room":               {held: 9, want: 9, wantRooms: []int{4, 8, 16}},
+		"a process that exited":            {err: syscall.ESRCH, wantErr: ErrGone, wantRooms: []int{4}},
+		"a refused list":                   {err: refused, wantErr: refused, wantRooms: []int{4}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			var rooms []int
+			list := func(room int) (int, error) {
+				rooms = append(rooms, room)
+				return min(tc.held, room), tc.err
+			}
+
+			// Act
+			got, err := countFDs(42, 4, list)
+
+			// Assert
+			if got != tc.want || !errors.Is(err, tc.wantErr) || !slices.Equal(rooms, tc.wantRooms) {
+				t.Fatalf("countFDs = (%d, %v) over rooms %v, want (%d, %v) over %v", got, err, rooms, tc.want, tc.wantErr, tc.wantRooms)
+			}
+			if errors.Is(tc.wantErr, refused) && !strings.Contains(err.Error(), "pid 42") {
+				t.Fatalf("countFDs = %v, want the error to name the pid", err)
+			}
+		})
 	}
 }
 
@@ -143,11 +209,12 @@ func TestKernelAnswersGoneForAProcessThatDoesNotExist(t *testing.T) {
 	// Act
 	_, identityErr := Kernel{}.Identity(absent)
 	_, usageErr := Kernel{}.Usage(absent)
+	_, fdsErr := Kernel{}.OpenFDs(absent)
 	_, argsErr := Kernel{}.Args(absent)
 
 	// Assert
-	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(argsErr, ErrGone) {
-		t.Fatalf("Identity = %v, Usage = %v, Args = %v, want ErrGone from all three", identityErr, usageErr, argsErr)
+	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(fdsErr, ErrGone) || !errors.Is(argsErr, ErrGone) {
+		t.Fatalf("Identity = %v, Usage = %v, OpenFDs = %v, Args = %v, want ErrGone from all four", identityErr, usageErr, fdsErr, argsErr)
 	}
 }
 
@@ -164,6 +231,9 @@ func TestKernelReadsTheHost(t *testing.T) {
 	}
 	if h.DiskTotalBytes == 0 || h.DiskFreeBytes > h.DiskTotalBytes {
 		t.Fatalf("Host disk = free %d of %d", h.DiskFreeBytes, h.DiskTotalBytes)
+	}
+	if h.OpenFiles == 0 || h.OpenFiles > h.OpenFilesLimit {
+		t.Fatalf("Host open files = %d of %d", h.OpenFiles, h.OpenFilesLimit)
 	}
 	if h.MemoryPressure != 1 && h.MemoryPressure != 2 && h.MemoryPressure != 4 {
 		t.Fatalf("pressure = %d, want 1, 2 or 4", h.MemoryPressure)
@@ -190,11 +260,11 @@ func TestKernelCountsTheDescriptorsActuallyOpen(t *testing.T) {
 	// Arrange
 	open := func() int {
 		t.Helper()
-		u, err := Kernel{}.Usage(os.Getpid())
+		n, err := Kernel{}.OpenFDs(os.Getpid())
 		if err != nil {
-			t.Fatalf("Usage(self): %v", err)
+			t.Fatalf("OpenFDs(self): %v", err)
 		}
-		return u.OpenFDs
+		return n
 	}
 	before := open()
 	const opened = 100

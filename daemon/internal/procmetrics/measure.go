@@ -39,6 +39,9 @@ type measurement struct {
 	unreadable map[int]bool
 	// err is a usage read that failed though its process is not exiting.
 	err error
+	// fdsErr is a descriptor list the kernel refused of a process still
+	// running.
+	fdsErr error
 }
 
 // measure reads the usage of every process in groups; ids are the identities
@@ -121,7 +124,9 @@ func (m *measurement) read(pid int) bool {
 	}
 	usage, err := m.reader.Usage(pid)
 	if err == nil {
-		m.live[pid] = pidState{group: m.groups[pid], start: was.StartUnixMicros, usage: usage, exited: was.Exited}
+		state := pidState{group: m.groups[pid], start: was.StartUnixMicros, usage: usage, exited: was.Exited}
+		m.readFDs(pid, &state)
+		m.live[pid] = state
 		return true
 	}
 	delete(m.live, pid)
@@ -135,6 +140,29 @@ func (m *measurement) read(pid int) bool {
 		m.err = fmt.Errorf("procmetrics: pid %d is still here and its usage cannot be read: %w", pid, err)
 	}
 	return true
+}
+
+// readFDs reads how many descriptors a measured process holds into state. An
+// exited one holds none, and a list refused because the process left or is
+// exiting is no failure.
+func (m *measurement) readFDs(pid int, state *pidState) {
+	if state.exited {
+		return
+	}
+	fds, err := m.reader.OpenFDs(pid)
+	if err == nil {
+		state.fds = fds
+		return
+	}
+	if errors.Is(err, ErrGone) {
+		return
+	}
+	now, idErr := m.reader.Identity(pid)
+	if left(m.ids[pid], now, idErr) || idErr == nil && now.Exited {
+		return
+	}
+	state.fdsUnread = true
+	m.fdsErr = fmt.Errorf("procmetrics: pid %d is still here and its descriptors cannot be listed: %w", pid, err)
 }
 
 // stillHere answers whether pid is still the process that was listed, exited

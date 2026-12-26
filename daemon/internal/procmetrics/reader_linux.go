@@ -26,6 +26,9 @@ func (Kernel) Identity(pid int) (Identity, error) { return proc.Identity(pid) }
 // Usage implements Reader.
 func (Kernel) Usage(pid int) (Usage, error) { return proc.Usage(pid) }
 
+// OpenFDs implements Reader.
+func (Kernel) OpenFDs(pid int) (int, error) { return proc.OpenFDs(pid) }
+
 // Args implements Reader.
 func (Kernel) Args(pid int) ([]string, error) { return proc.Args(pid) }
 
@@ -39,6 +42,10 @@ func (Kernel) Host(path string) (Host, error) {
 	if err != nil {
 		return Host{}, err
 	}
+	openFiles, openFilesLimit, err := proc.OpenFiles()
+	if err != nil {
+		return Host{}, err
+	}
 	var fs unix.Statfs_t
 	if err := unix.Statfs(path, &fs); err != nil {
 		return Host{}, fmt.Errorf("procmetrics: statfs %s: %w", path, err)
@@ -47,6 +54,8 @@ func (Kernel) Host(path string) (Host, error) {
 		CPUSeconds:       cpu,
 		MemoryBytes:      memory,
 		MemoryTotalBytes: total,
+		OpenFiles:        openFiles,
+		OpenFilesLimit:   openFilesLimit,
 		DiskFreeBytes:    fs.Bavail * uint64(fs.Bsize),
 		DiskTotalBytes:   fs.Blocks * uint64(fs.Bsize),
 	}, nil
