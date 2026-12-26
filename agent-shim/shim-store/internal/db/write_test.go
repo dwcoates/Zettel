@@ -88,6 +88,9 @@ func TestWriteBatchLandsAPromptAsAPageLineAndNothingElse(t *testing.T) {
 	if len(result.Lines) != 1 {
 		t.Fatalf("lines = %d, want 1", len(result.Lines))
 	}
+	if got := result.Lines[0].AgentID; got != "agent-1" {
+		t.Fatalf("line published to book %q, want agent-1's", got)
+	}
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM detached_work`); got != 0 {
 		t.Fatalf("detached_work rows = %d, want 0", got)
 	}

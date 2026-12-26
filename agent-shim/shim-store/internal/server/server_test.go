@@ -1759,6 +1759,33 @@ func startWatch(h *harness, ctx context.Context, token string) *watcher {
 	return startWatchOf(h, ctx, &storev1.AgentSessionToken{Value: token})
 }
 
+// startStandingWatch is startWatch, returned once the watch stands: entered is
+// the fake store's gate, which its replay query closes. A watch that ended
+// before it is the test's failure.
+func startStandingWatch(t *testing.T, h *harness, ctx context.Context, token string, entered <-chan struct{}) *watcher {
+	t.Helper()
+	w := startWatch(h, ctx, token)
+	var ended error
+	select {
+	case <-entered:
+		return w
+	case ended = <-w.errc:
+	case stream := <-w.streamc:
+		select {
+		case <-entered:
+			w.streamc <- stream
+			return w
+		default:
+			defer testclose.OrFail(t, stream)
+			for stream.Receive() {
+			}
+			ended = stream.Err()
+		}
+	}
+	t.Fatalf("the watch ended before its replay was read: %v", ended)
+	return nil
+}
+
 // startWatchOf is startWatch with the token message itself, which a request
 // may also leave out.
 func startWatchOf(h *harness, ctx context.Context, token *storev1.AgentSessionToken) *watcher {
@@ -1817,8 +1844,7 @@ func TestWatchDeliversTheLinesABulkBatchCommittedBeforeItFailed(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 	store.mu.Lock()
 	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p7", 7)}}
 	store.writeErr = fmt.Errorf("%w: disk is gone", ErrStorage)
@@ -1851,8 +1877,7 @@ func TestWatchDeliversALineWrittenAfterThePin(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. The write lands after the subscription, so it can only arrive live.
 	store.mu.Lock()
@@ -1877,8 +1902,7 @@ func TestWatchDeliversARetirementOnTheRetiredArm(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. The file plane's re-derivation retires a line the watcher drew.
 	retired := line("a1", "p3", 6)
@@ -1906,8 +1930,7 @@ func TestWatchNeverDeliversALineAtOrBelowThePin(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. Ordinal 5 is already in the page; ordinal 6 is not.
 	store.mu.Lock()
@@ -1932,8 +1955,7 @@ func TestWatchNeverDeliversALineOfAnotherBook(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. One batch carrying another agent's line and then this agent's.
 	store.mu.Lock()
@@ -1962,8 +1984,7 @@ func TestWatchDeliversALineWrittenBetweenOpenAndWatchExactlyOnce(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	store.mu.Lock()
 	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p1", 1)}}
@@ -2127,8 +2148,7 @@ func TestWatchEndsWhenAFramesMarkCannotBeMinted(t *testing.T) {
 			store.since = test.replay
 			store.markErr, store.markErrFrom = fmt.Errorf("%w: read failed", ErrStorage), 1
 			h := newHarness(t, store, 0)
-			w := startWatch(h, context.Background(), openSession(t, h, "a1"))
-			<-store.sinceEntered
+			w := startStandingWatch(t, h, context.Background(), openSession(t, h, "a1"), store.sinceEntered)
 
 			// Act.
 			if test.live {
@@ -2159,8 +2179,7 @@ func TestWatchDropsEveryWriteTheCoalescedReplaySuperseded(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 	for seq := uint64(1); seq <= 3; seq++ {
 		store.mu.Lock()
 		store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p1", seq)}}
@@ -2243,8 +2262,7 @@ func TestWatchTokenIsSingleUse(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	startWatch(h, ctx, token)
-	<-store.sinceEntered
+	startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. The same token, a second time.
 	err := startWatch(h, context.Background(), token).refusal(t)
@@ -2341,8 +2359,7 @@ func TestWatchOverflowEndsTheStreamAndLogsAWarning(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act.
 	store.mu.Lock()
@@ -2375,8 +2392,7 @@ func TestABookIsWatchableAgainAfterAnOverflowEndedItsWatch(t *testing.T) {
 	store := newFakeStore()
 	store.sinceRelease = make(chan struct{})
 	h := newHarness(t, store, 1)
-	overrun := startWatch(h, context.Background(), openSession(t, h, "a1"))
-	<-store.sinceEntered
+	overrun := startStandingWatch(t, h, context.Background(), openSession(t, h, "a1"), store.sinceEntered)
 	store.mu.Lock()
 	store.writeResult = WriteResult{Written: 3, Lines: []LineWritten{
 		line("a1", "p1", 1), line("a1", "p2", 2), line("a1", "p3", 3),
@@ -2397,8 +2413,7 @@ func TestABookIsWatchableAgainAfterAnOverflowEndedItsWatch(t *testing.T) {
 	// Act: the store's own recovery, a fresh open and its watch.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, openSession(t, h, "a1"))
-	<-reentered
+	w := startStandingWatch(t, h, ctx, openSession(t, h, "a1"), reentered)
 	writeOne(t, h)
 
 	// Assert.
@@ -2434,8 +2449,7 @@ func TestShutdownEndsAStandingWatchCleanly(t *testing.T) {
 	token := openSession(t, h, "a1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, token)
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, token, store.sinceEntered)
 
 	// Act. 1s: same in-process fake-Store basis as the package's other
 	// shutdown bounds.
@@ -3968,8 +3982,7 @@ func TestAJSONClientsWatchDeliversAPublishedLine(t *testing.T) {
 	h.stream = storev1connect.NewShimStoreClient(h2cClient(), h.url, connect.WithProtoJSON())
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	w := startWatch(h, ctx, openSession(t, h, "a1"))
-	<-store.sinceEntered
+	w := startStandingWatch(t, h, ctx, openSession(t, h, "a1"), store.sinceEntered)
 	published := line("a1", "p5", 5)
 	store.mu.Lock()
 	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{published}}
@@ -4340,8 +4353,7 @@ func TestAnUnusableWatchTokenIsRefusedInOneRecordCarryingItsHash(t *testing.T) {
 			token := openSession(t, h, "a1")
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
-			startWatch(h, ctx, token)
-			<-store.sinceEntered
+			startStandingWatch(t, h, ctx, token, store.sinceEntered)
 			return token
 		}},
 	}
