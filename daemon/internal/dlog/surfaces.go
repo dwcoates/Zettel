@@ -297,6 +297,8 @@ func (d droppedSink) open(string) lineFile { return d }
 
 func (droppedSink) folder() *repeats.Folder { return nil }
 
+func (droppedSink) takeRolls() []logging.RollReport { return nil }
+
 func (d droppedSink) write(line []byte) error {
 	d.s.dropWarnOnce.Do(func() {
 		fmt.Fprintf(os.Stderr,
@@ -490,6 +492,7 @@ func (s *surfaces) ShimSink(dir string) (Borrowed, error) {
 		}
 		ws = resolved
 		rolled, err := sk.rotateShim()
+		s.recordRolls(sk)
 		if err != nil {
 			return nil, err
 		}
@@ -529,7 +532,7 @@ func (s *surfaces) ClientLog(dir string, rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return reopening(func() (lineFile, error) {
+	return s.reopening(func() (lineFile, error) {
 		file, fields, err := s.clientFile(dir, prepared)
 		if err != nil {
 			return nil, err
@@ -576,7 +579,10 @@ func (s *surfaces) CentralClientLog(rec ClientRecord) error {
 	if err != nil || !admitted {
 		return err
 	}
-	return s.writeClient(s.runLog.open(rec.Level), prepared, Context{KeyClientSource: ClientSourceWebhost})
+	return s.reopening(func() (lineFile, error) {
+		file := s.runLog.open(rec.Level)
+		return file, s.writeClient(file, prepared, Context{KeyClientSource: ClientSourceWebhost})
+	})
 }
 
 // preparedClient is a forwarded client record checked and stamped, ready to
@@ -703,7 +709,7 @@ func (s *surfaces) Evict(dir string) error {
 	if !ok {
 		return nil
 	}
-	return closeWorkspace(ws)
+	return s.letGo(ws)
 }
 
 // DetachDir tells the surfaces that the daemon is about to REMOVE a workspace
@@ -771,7 +777,7 @@ func (s *surfaces) AttachDir(dir string) error {
 		"a worktree was created at a detached workspace directory; its sinks link into it again",
 		Context{KeyWorkspaceDir: clean, "dropped_entry": stale != nil})
 	if stale != nil {
-		return closeWorkspace(stale)
+		return s.letGo(stale)
 	}
 	return nil
 }
@@ -794,25 +800,23 @@ func (s *surfaces) Close() error {
 	s.stopOnce.Do(func() { close(s.stop) })
 	<-s.scanDone
 
-	var firstErr error
+	// WHAT A FILE KEPT OF ITS ROLLS IS RECORDED BEFORE THE RUN LOG CLOSES: it is
+	// where the records of a workspace let go of land, and its own.
+	var errs []error
 	for _, ws := range workspaces {
-		if err := closeWorkspace(ws); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, s.letGo(ws))
 	}
-	if err := s.runLog.close(); err != nil && firstErr == nil {
-		firstErr = err
-	}
+	s.recordRolls(runLogRecords{s.runLog})
+	s.recordRolls(runLogWarnings{s.runLog})
+	errs = append(errs, s.runLog.close())
 	s.mu.Lock()
 	stdio := s.stdio
 	s.mu.Unlock()
 	if stdio != nil {
-		if err := stdio.close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, stdio.close())
 	}
 	s.mirror.close()
-	return firstErr
+	return errors.Join(errs...)
 }
 
 // resolve finds (or opens) one named sink of one workspace.
@@ -935,6 +939,7 @@ func (s *surfaces) openOneLocked(ws *workspaceSinks, name, target string) (*sink
 	if _, twin := strings.CutSuffix(name, logging.WarningsSink("")); !twin && !isShimSink(name) {
 		sk.foldRepeats(s)
 	}
+	sk.dirHash = ws.dirHash
 	s.targets[key] = sk.target
 	ws.sinks[name] = sk
 	s.reportSinkOpened(ws, name, sk, remembered)
@@ -1080,7 +1085,7 @@ func (s *surfaces) scanSink(e sinkEntry) {
 	if !result.hardFirst {
 		return
 	}
-	log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
+	log, err := s.reportShimHardCeiling(e.ws, e.sk, result)
 	if err != nil {
 		e.sk.retryHardReport()
 		return
@@ -1089,7 +1094,7 @@ func (s *surfaces) scanSink(e sinkEntry) {
 		Dir:       e.ws.dir,
 		LogID:     e.ws.id,
 		SizeBytes: result.size,
-		HardBytes: hardCap(e.sk.cap),
+		HardBytes: result.hardAt,
 		Log:       log,
 	})
 }
@@ -1105,14 +1110,14 @@ func (s *surfaces) reportShimMarked(ws *workspaceSinks, sk *sink, size int64) {
 	})
 }
 
-func (s *surfaces) reportShimHardCeiling(ws *workspaceSinks, sk *sink, size int64) (Logger, error) {
+func (s *surfaces) reportShimHardCeiling(ws *workspaceSinks, sk *sink, found scanResult) (Logger, error) {
 	log, err := s.Workspace(ws.dir)
 	if err != nil {
 		s.emergency(RuntimeDaemon, err, nil)
 		return nil, fmt.Errorf("bind the hard-ceiling record to workspace %q: %w", ws.dir, err)
 	}
 	log.Error("daemon.dlog.shim_hard_ceiling", "shim.log reached its hard ceiling; forcing a shim roll at the next free turn boundary", Context{
-		"target": sk.target, "size_bytes": size, "cap_bytes": sk.cap, "hard_ceiling_bytes": hardCap(sk.cap),
+		"target": sk.target, "size_bytes": found.size, "cap_bytes": sk.cap, "hard_ceiling_bytes": found.hardAt,
 	})
 	return log, nil
 }
@@ -1145,7 +1150,7 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	line := rec.marshal()
 	s.mirror.enqueue(rec.Level, line)
 
-	err := reopening(func() (lineFile, error) {
+	err := s.reopening(func() (lineFile, error) {
 		_, sk, err := s.resolve(ws.dir, sinkFor("daemon", rec.Level))
 		if err != nil {
 			return nil, errors.Join(cause, err)
@@ -1157,15 +1162,14 @@ func (s *surfaces) reportSinkFailure(ws *workspaceSinks, name string, cause erro
 	}
 }
 
-// closeWorkspace closes every sink of one workspace.
+// closeWorkspace closes every sink of one workspace, and answers every one that
+// failed to. What the sinks kept of their rolls is the caller's to record.
 func closeWorkspace(ws *workspaceSinks) error {
-	var firstErr error
+	var errs []error
 	for _, sk := range ws.sinks {
-		if err := sk.close(); err != nil && firstErr == nil {
-			firstErr = err
-		}
+		errs = append(errs, sk.close())
 	}
-	return firstErr
+	return errors.Join(errs...)
 }
 
 // sinkKeyLocked answers the sink key of one spelling of a workspace

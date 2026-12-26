@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/rolltest"
 	"zettel/logging/zettelhome"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -887,5 +889,65 @@ func TestLocateFailedRecordsAGlobalErrorNamingTheDirAndTheCause(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), `"path":"/work/merged"`) || !strings.Contains(string(raw), `"rpc":"LocateWorkspace"`) {
 		t.Fatalf("the locate failure record carries no path or rpc key: %s", raw)
+	}
+}
+
+func TestARollThatFailsIsRecordedAndTheSidecarGoesOnLogging(t *testing.T) {
+	// Arrange: a log at its cap, and a directory where its replacement goes.
+	base := t.TempDir()
+	logPath := filepath.Join(base, "sidecar.log")
+	if err := os.WriteFile(logPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
+		t.Fatal(err)
+	}
+	rolltest.Block(t, logPath)
+	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act: a record the sink refused would panic.
+	logf.With(logging.Context{Operation: "test-info"}).Log("said", nil)
+	closeLog()
+
+	// Assert
+	rec := requireOnceIn(t, readDurable(t, sharedlogging.WarningsPath(logPath)), "sidecar.log.roll_failed", "error")
+	if ctxString(t, rec, "log") != logPath || ctxString(t, rec, "step") != sharedlogging.StepOpen || ctxString(t, rec, "cause") == "" {
+		t.Errorf("record %+v, want the log, the step and the cause", rec)
+	}
+	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
+		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}
+
+func TestAnExpirysFailedRollIsRecorded(t *testing.T) {
+	// Arrange: an expired log whose roll fails.
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "sidecar.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	rolltest.Fill(t, file, 0)
+	now := time.Now()
+	old := now.Add(-sharedlogging.DefaultRetention - time.Hour)
+	if err := os.Chtimes(file.Path(), old, old); err != nil {
+		t.Fatal(err)
+	}
+	rolltest.Block(t, file.Path())
+	logf := logging.New(io.Discard, file).With(logging.Context{Component: "expiry-test"})
+
+	// Act
+	reportLogExpiry(logf, file.Path())(file.Expire(now))
+
+	// Assert
+	records := readDurable(t, file.Path())
+	rec := requireOnceIn(t, records, "sidecar.log.roll_failed", "error")
+	if ctxString(t, rec, "log") != file.Path() || ctxString(t, rec, "step") != sharedlogging.StepOpen {
+		t.Errorf("record %+v, want the log and the step", rec)
+	}
+	if len(records) != 2 {
+		t.Errorf("records = %+v, want the failed roll alone after what the log held", records)
 	}
 }

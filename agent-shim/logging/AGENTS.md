@@ -61,6 +61,14 @@ and are held to it when they do. Only info records fold. A Go writer hands its r
 under the same lock its file rolls and closes under. It renders a record before
 handing it over, so a template that cannot render fails its own call.
 
+A roll of a log that fails leaves its writer in service (`go/roll.go`,
+`../../logging-contract.md` "Persistence layout"), and the `RotatingFile` keeps a `RollReport` of it. The
+owner takes the reports (`logging.TakeRollReports`) after every write, every
+`WriteHeld` and every `Expire`, once it holds no lock its own records need, and
+records each on that same goroutine. So an owner writes its file through ONE
+function, which ends with that. `Close` answers a failure nobody took as part of
+its error, and drops the report of a roll another process made. A test of an owner's records stands on `go/rolltest`.
+
 Changing the representation means changing the fixture and all three corners
 together. Changing one corner alone fails that corner's test rather than
 producing a log nobody can interleave.

@@ -96,6 +96,7 @@ func TestTheLogsRuleFindsAWorkspaceByAnyOfItsFiles(t *testing.T) {
 	}{
 		{"a warnings file alone", "zettel-" + id + "-shim-1.warn.log", true},
 		{"a generation alone", "zettel-" + id + "-webapp-1.log.2", true},
+		{"what a roll cut off left alone", "zettel-" + id + "-daemon-1.log.next", true},
 		{"a file under the former name", "agent" + "-repl-" + id + "-daemon-1.log", true},
 		{"a file of no known shape", "zettel-" + id + "-notes.txt", false},
 	}

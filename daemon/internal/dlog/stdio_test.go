@@ -6,11 +6,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/rolltest"
 
 	"golang.org/x/sys/unix"
 )
@@ -131,6 +133,11 @@ func TestAdoptStdioTakesOverOnlyTheStdioLog(t *testing.T) {
 			createIn(t, f.logsDir, StdioLogName)
 			return f.std
 		}, want: true, wantName: fmt.Sprintf("%s.%d", StdioLogName, logging.DefaultBackups)},
+		{name: "a failed roll left it one slot past the last", std: func(t *testing.T, f stdioFixture) *os.File {
+			f.moveTo(t, logging.DefaultBackups+1)
+			createIn(t, f.logsDir, StdioLogName)
+			return f.std
+		}, want: true, wantName: fmt.Sprintf("%s.%d", StdioLogName, logging.DefaultBackups+1)},
 		{name: "it was rolled and the path names nothing yet", std: func(t *testing.T, f stdioFixture) *os.File {
 			f.moveTo(t, 1)
 			return f.std
@@ -324,6 +331,8 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 		name string
 		// arrange is what the other daemon left, this one still on its old file.
 		arrange func(t *testing.T, f stdioFixture)
+		// wantSteps are the steps of the rolls the file reports.
+		wantSteps []string
 	}{
 		{name: "the rolled file is under the cap", arrange: func(t *testing.T, f stdioFixture) {
 			f.moveTo(t, 1)
@@ -336,7 +345,8 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 			f.moveTo(t, 1)
 			createIn(t, f.logsDir, StdioLogName)
 		}},
-		{name: "the path names nothing", arrange: func(t *testing.T, f stdioFixture) { f.moveTo(t, 1) }},
+		{name: "the path names nothing, which is a removed log and no roll", arrange: func(t *testing.T, f stdioFixture) { f.moveTo(t, 1) },
+			wantSteps: []string{logging.StepRecreate}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -351,6 +361,13 @@ func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
 			// Assert.
 			if err != nil || !result.rejoined || result.rolled {
 				t.Fatalf("maintain = (%+v, %v), want it rejoined and not rolled", result, err)
+			}
+			var steps []string
+			for _, report := range l.file.TakeRollReports() {
+				steps = append(steps, report.Step)
+			}
+			if !slices.Equal(steps, tc.wantSteps) {
+				t.Errorf("the file reports the steps %v, want %v", steps, tc.wantSteps)
 			}
 			f.writeThroughFd(t, "after\n")
 			if got := readText(t, f.path); got != "after\n" {
@@ -415,34 +432,122 @@ func TestStdioMaintainPointsTheFdsAPassBeforeItCouldNot(t *testing.T) {
 	}
 }
 
-func TestStdioMaintainRegainsTheLogAfterARollThatFailed(t *testing.T) {
-	// Arrange: a roll renamed the file and could not open a fresh one, which
-	// leaves the rotating file holding nothing (zettel/logging rollLocked).
+// expiredGeneration leaves an expired first generation of the stdio log.
+func (f stdioFixture) expiredGeneration(t *testing.T) string {
+	t.Helper()
+	path := createIn(t, f.logsDir, StdioLogName+".1").Name()
+	age(t, path, stdioNow.Add(-logging.DefaultRetention-time.Hour))
+	return path
+}
+
+func TestStdioMaintainKeepsItsFileThroughARollThatFailed(t *testing.T) {
+	// Arrange: a log at the cap that cannot roll, over an expired generation.
 	f := newStdioFixture(t)
 	l := f.adopt(t)
 	if err := f.target.Truncate(CapBytes); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
-	refused := errors.New("reopen refused")
-	l.roll = func(file *logging.RotatingFile) error {
-		f.moveTo(t, 1)
-		return errors.Join(refused, file.Close())
+	old := f.expiredGeneration(t)
+	unblock := rolltest.Block(t, f.path)
+
+	// Act: a pass that cannot roll it, a write, and a pass that can.
+	failed, failedErr := l.maintain(stdioNow)
+	reports := l.file.TakeRollReports()
+	f.writeThroughFd(t, "between\n")
+	unblock()
+	healed, healedErr := l.maintain(stdioNow)
+	f.writeThroughFd(t, "after\n")
+
+	// Assert: the generation was aged all the same, and nothing written was lost.
+	if failedErr != nil || failed.rolled || failed.rejoined || len(failed.removed) != 1 || failed.removed[0] != old {
+		t.Errorf("maintain = (%+v, %v), want %s removed and no roll claimed", failed, failedErr, old)
 	}
-	if _, err := l.maintain(stdioNow); !errors.Is(err, refused) {
-		t.Fatalf("maintain = %v, want the failed roll", err)
+	if len(reports) != 1 || reports[0].Step != logging.StepOpen || reports[0].Rolled {
+		t.Errorf("reports = %+v, want the one failed roll", reports)
 	}
-	l.roll = (*logging.RotatingFile).Roll
+	if healedErr != nil || !healed.rolled {
+		t.Errorf("the next maintain = (%+v, %v), want it rolled", healed, healedErr)
+	}
+	if info, err := os.Stat(f.path + ".1"); err != nil || info.Size() != CapBytes+int64(len("between\n")) {
+		t.Errorf("the rolled file is %v (%v), want the write between the passes at its end", info, err)
+	}
+	if got := readText(t, f.path); got != "after\n" {
+		t.Errorf("the stdio log holds %q, want the write after the roll", got)
+	}
+}
+
+func TestStdioMaintainMovesTheFdsThoughTheRollsLastStepFailed(t *testing.T) {
+	// Arrange: something no roll can remove stands one slot past the last.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+	if err := f.target.Truncate(CapBytes); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	inTheWay := fmt.Sprintf("%s.%d", f.path, logging.LastSlot(logging.DefaultBackups))
+	if err := os.MkdirAll(filepath.Join(inTheWay, "full"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// Act.
+	result, err := l.maintain(stdioNow)
+	reports := l.file.TakeRollReports()
+	f.writeThroughFd(t, "after\n")
+
+	// Assert.
+	if err != nil || !result.rolled {
+		t.Errorf("maintain = (%+v, %v), want it rolled", result, err)
+	}
+	if len(reports) != 1 || reports[0].Step != logging.StepDropOldest || !reports[0].Rolled {
+		t.Errorf("reports = %+v, want the one of the last step", reports)
+	}
+	if got := readText(t, f.path); got != "after\n" {
+		t.Errorf("the stdio log holds %q, want the write after the roll", got)
+	}
+}
+
+func TestStdioMaintainThatJoinsRolledNothing(t *testing.T) {
+	// Arrange: another process rolls the log once this pass has compared its file
+	// with the path.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+	if err := f.target.Truncate(CapBytes); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	l.roll = func(file *logging.RotatingFile) (logging.RollOutcome, error) {
+		rolltest.RolledByAnother(t, f.path)
+		return file.TryRoll()
+	}
+
+	// Act.
+	result, err := l.maintain(stdioNow)
+	f.writeThroughFd(t, "after\n")
+
+	// Assert.
+	if err != nil || result.rolled || !result.rejoined {
+		t.Errorf("maintain = (%+v, %v), want it rejoined and not rolled", result, err)
+	}
+	if got := readText(t, f.path); got != "after\n" {
+		t.Errorf("the stdio log holds %q, want the write after the join", got)
+	}
+}
+
+func TestStdioMaintainAgesTheGenerationsThoughTheRollWasRefused(t *testing.T) {
+	// Arrange.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+	if err := f.target.Truncate(CapBytes); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	old := f.expiredGeneration(t)
+	refused := errors.New("roll refused")
+	l.roll = func(*logging.RotatingFile) (logging.RollOutcome, error) { return logging.RollStayed, refused }
 
 	// Act.
 	result, err := l.maintain(stdioNow)
 
 	// Assert.
-	if err != nil || !result.rejoined {
-		t.Fatalf("maintain = (%+v, %v), want the log held again", result, err)
-	}
-	f.writeThroughFd(t, "after\n")
-	if got := readText(t, f.path); got != "after\n" {
-		t.Errorf("the stdio log holds %q, want the write after the second pass", got)
+	if !errors.Is(err, refused) || result.rolled || len(result.removed) != 1 || present(t, old) {
+		t.Fatalf("maintain = (%+v, %v), want the refusal and %s removed", result, err, old)
 	}
 }
 

@@ -884,16 +884,56 @@ func (l *Logger) write(verbose bool, ctx Context, measuring []string, template, 
 		return
 	}
 	line := encode(id, now, message, context)
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !ctx.SinkEmergency {
+	if ctx.SinkEmergency {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.writeTerminalLocked(line)
+		return
+	}
+	l.toFile(func(file io.Writer) {
 		l.requireSinkLocked()
-		if err := writeAll(l.file, line); err != nil {
+		if err := writeAll(file, line); err != nil {
 			l.sinkFailedLocked(now, ctx.Operation, err)
 		}
-	}
-	if !l.terminalEmergencyOnly || ctx.SinkEmergency {
-		l.writeTerminalLocked(line)
+		if !l.terminalEmergencyOnly {
+			l.writeTerminalLocked(line)
+		}
+	})
+}
+
+// toFile is the ONE way the sidecar's log is written, but for the counts the file
+// asks for as it is let go of (BeforeRelease). WRITE has the file under mu, and
+// what came of a roll it needed is recorded once mu is let go of.
+func (l *Logger) toFile(write func(file io.Writer)) {
+	func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		write(l.file)
+	}()
+	l.recordRolls()
+}
+
+// RecordRolls records what came of an expiry's roll of the sidecar's log.
+func (b *Bound) RecordRolls() { b.logger.recordRolls() }
+
+// recordRolls records what came of the rolls of the sidecar's log since the last
+// call (sharedlogging.RollReport). The caller holds no lock of the logger. The
+// records name no workspace, so none is forwarded.
+func (l *Logger) recordRolls() {
+	for _, r := range sharedlogging.TakeRollReports(l.file) {
+		if r.Elsewhere {
+			l.With(Context{Operation: "sidecar.log.roll_elsewhere"}).
+				Log("a roll of the sidecar's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+					Values{
+						"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+					})
+			continue
+		}
+		l.With(Context{Operation: "sidecar.log.roll_failed", Level: "error"}).
+			Log("a roll of the sidecar's log {log} failed at {step} (rolled: {rolled}), so its {size_bytes} bytes stand against a cap of {cap_bytes}: {cause}",
+				Values{
+					"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
+				})
 	}
 }
 
@@ -909,8 +949,10 @@ func (l *Logger) requireSinkLocked() {
 // OPERATION with CAUSE, says so on the terminal, and panics. The process ends
 // with it, so every count still open is said there first, after COUNT, the one
 // refused if the record was one. No record of the file's is counted from here
-// on: each meets the poison.
+// on: each meets the poison. CAUSE is said with what is not recorded yet of the
+// file's rolls.
 func (l *Logger) sinkFailedLocked(now time.Time, operation string, cause error, count ...[]byte) {
+	cause = sharedlogging.WithRollReports(l.file, cause)
 	l.poisoned = cause
 	counts := append(count, l.fileRepeats.GiveUp(l.countLine)...)
 	// The forwarding queue has not failed, and takes records still.
@@ -936,26 +978,26 @@ func (l *Logger) writeTerminalLocked(line []byte) {
 // line goes to the terminal first, and every other open count's with it, since
 // no caller holds them to say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	var line []byte
-	var operation string
-	err := sharedlogging.WriteHeld(l.file, func() []byte {
-		if c, ok := take(); ok {
-			line, operation = l.countLine(c), c.Identity.Operation
-			if l.poisoned != nil {
-				l.refusedCount(line)
+	l.toFile(func(file io.Writer) {
+		var line []byte
+		var operation string
+		err := sharedlogging.WriteHeld(file, func() []byte {
+			if c, ok := take(); ok {
+				line, operation = l.countLine(c), c.Identity.Operation
+				if l.poisoned != nil {
+					l.refusedCount(line)
+				}
+				l.requireSinkLocked()
 			}
-			l.requireSinkLocked()
+			return line
+		})
+		if err != nil {
+			l.sinkFailedLocked(l.now().Local(), operation, err, line)
 		}
-		return line
+		if line != nil && !l.terminalEmergencyOnly {
+			l.writeTerminalLocked(line)
+		}
 	})
-	if err != nil {
-		l.sinkFailedLocked(l.now().Local(), operation, err, line)
-	}
-	if line != nil && !l.terminalEmergencyOnly {
-		l.writeTerminalLocked(line)
-	}
 }
 
 // refusedCount leaves a count's LINE, which the persistent sink did not take,
@@ -1316,12 +1358,12 @@ func (l *Logger) writeGlobal(rec record, now time.Time, targetOperation string) 
 		panic(fmt.Sprintf("sidecar logging: encode global record: %v", err))
 	}
 	line := append(payload, '\n')
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.requireSinkLocked()
-	if err := writeAll(l.file, line); err != nil {
-		l.sinkFailedLocked(now, targetOperation, err)
-	}
+	l.toFile(func(file io.Writer) {
+		l.requireSinkLocked()
+		if err := writeAll(file, line); err != nil {
+			l.sinkFailedLocked(now, targetOperation, err)
+		}
+	})
 }
 
 func cloneMap(in map[string]any) map[string]any {

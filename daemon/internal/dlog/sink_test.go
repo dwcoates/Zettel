@@ -775,9 +775,9 @@ func TestAClosedSinkRefusesARecordWithoutPoisoning(t *testing.T) {
 	}
 }
 
-// TestAWriteFailureStillPoisonsAfterTheCloseChange pins the other half: the
-// cap-maintenance failure ErrPoisoned exists for still takes the sink out of
-// service for good.
+// TestAWriteFailureStillPoisonsAfterTheCloseChange pins the other half: a
+// failure ErrPoisoned exists for, here a canonical link that is not the
+// daemon's, still takes the sink out of service for good.
 func TestAWriteFailureStillPoisonsAfterTheCloseChange(t *testing.T) {
 	// Arrange: a sink at its cap whose canonical link the daemon no longer
 	// owns, so the rotation the next record needs must refuse.

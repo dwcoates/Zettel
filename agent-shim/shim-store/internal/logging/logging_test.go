@@ -18,6 +18,7 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 	"zettel/logging/repeats/repeatstest"
+	"zettel/logging/rolltest"
 )
 
 type failingWriter struct{ err error }
@@ -1391,5 +1392,151 @@ func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
 	}
 	if clock.Pending() != 0 {
 		t.Errorf("%d timers are set for counts already said", clock.Pending())
+	}
+}
+
+// fullLog is a rotating log at its cap under a logger whose window on "said" is
+// open.
+func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *repeatstest.Clock) {
+	t.Helper()
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "shim-store.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	log, clock := repeating(file, terminal)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
+	rolltest.Fill(t, file, file.Size())
+	return file, log, clock
+}
+
+func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
+	stops := []struct {
+		name string
+		stop func(t *testing.T, path string)
+		want rolltest.Record
+	}{
+		{"a failure", func(t *testing.T, path string) { rolltest.Block(t, path) },
+			rolltest.Record{Operation: "store.log.roll_failed", Level: "error"}},
+		{"a roll left to another process", func(t *testing.T, path string) { rolltest.Occupy(t, path) },
+			rolltest.Record{Operation: "store.log.roll_elsewhere", Level: "info"}},
+		{"a roll another process made", func(t *testing.T, path string) { rolltest.RolledByAnother(t, path) },
+			rolltest.Record{Operation: "store.log.roll_elsewhere", Level: "info", Joined: true}},
+	}
+	writes := []struct {
+		name string
+		act  func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, clock *repeatstest.Clock)
+	}{
+		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, log *Logger, _ *repeatstest.Clock) {
+			log.With(Fields{ZettelSessionID: "z", Table: "event"}).Log(Fields{Operation: "store.db.other"}, "said", nil)
+		}},
+		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *repeatstest.Clock) {
+			clock.Advance(repeats.Window)
+		}},
+		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, _ *repeatstest.Clock) {
+			// The file held ages, which another process may have renamed.
+			held, err := file.File().Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := file.Expire(held.ModTime().Add(sharedlogging.DefaultRetention + time.Hour))
+			if err != nil || result.RolledCurrent {
+				t.Fatalf("Expire = %+v, %v; want no roll of the log's own", result, err)
+			}
+			log.RecordRolls()
+		}},
+	}
+	for _, stop := range stops {
+		for _, write := range writes {
+			t.Run(stop.name+", at "+write.name, func(t *testing.T) {
+				// Arrange
+				var terminal bytes.Buffer
+				file, log, clock := fullLog(t, &terminal)
+				before, err := file.File().Stat()
+				if err != nil {
+					t.Fatal(err)
+				}
+				stop.stop(t, file.Path())
+
+				// Act: a record the sink refused would panic.
+				write.act(t, file, log, clock)
+
+				// Assert
+				body, err := os.ReadFile(file.Path())
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := stop.want
+				want.Log, want.Cap = file.Path(), rolltest.Cap
+				rec := rolltest.Require(t, decodeRaw(t, string(body)), want)
+				if rec["zettel_session_id"] != nil || rec["context"].(map[string]any)["table"] != nil {
+					t.Errorf("record %v, want nothing of the record that needed the roll", rec)
+				}
+				if want.Joined {
+					rolltest.RequireJoined(t, file, before.Mode().Perm())
+				}
+				if left := file.TakeRollReports(); len(left) != 0 || terminal.Len() != 0 {
+					t.Errorf("still kept %v, terminal %q; want nothing left", left, terminal.String())
+				}
+			})
+		}
+	}
+}
+
+func TestATerminalThatFailsAfterAFailedRollSaysBoth(t *testing.T) {
+	// Arrange: a log at its cap, mirrored to a terminal that is gone.
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "shim-store.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	rolltest.Fill(t, file, 0)
+	rolltest.Block(t, file.Path())
+	log := New(file, failingWriter{errors.New("terminal gone")}, false)
+
+	// Act
+	got := fmt.Sprint(capturePanic(t, func() { log.Log(Fields{Operation: "store.db.other"}, "said", nil) }))
+
+	// Assert
+	if !strings.Contains(got, "terminal gone") || !strings.Contains(got, "stopped at "+sharedlogging.StepOpen) {
+		t.Errorf("panic = %q, want the terminal's failure and the roll's", got)
+	}
+}
+
+func decodeRaw(t *testing.T, lines string) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for line := range strings.Lines(lines) {
+		var r map[string]any
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("decode %q: %v", line, err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+func TestALogThatFailsRightAfterItsRollSaysBoth(t *testing.T) {
+	// Arrange: a descriptor that fails the roll and then the append.
+	var terminal bytes.Buffer
+	file, log, _ := fullLog(t, &terminal)
+	if err := file.File().Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := fmt.Sprint(capturePanic(t, func() { log.Log(Fields{Operation: "store.db.other"}, "said", nil) }))
+
+	// Assert
+	said := decodeAll(t, terminal.String())
+	if len(said) == 0 {
+		t.Fatal("nothing on the terminal")
+	}
+	emergency, _ := said[len(said)-1].Context["error"].(string)
+	for where, text := range map[string]string{"panic": got, "terminal": emergency} {
+		if !strings.Contains(text, "file already closed") || !strings.Contains(text, "stopped at "+sharedlogging.StepOpen) {
+			t.Errorf("%s = %q, want the refused append and the failed roll", where, text)
+		}
 	}
 }

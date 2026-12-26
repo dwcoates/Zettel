@@ -52,18 +52,19 @@ func TestARollLocksTheFreshCurrentFileAndReleasesTheRetiredOne(t *testing.T) {
 	}
 }
 
-func TestNamesFile(t *testing.T) {
+func TestFileAt(t *testing.T) {
 	cases := []struct {
-		name   string
-		change func(t *testing.T, path string)
-		want   bool
+		name       string
+		change     func(t *testing.T, path string)
+		wantSame   bool
+		wantAbsent bool
 	}{
-		{name: "the path still names the open file", change: func(*testing.T, string) {}, want: true},
-		{name: "the path was removed", change: func(t *testing.T, path string) { mustRemove(t, path) }, want: false},
+		{name: "the path still names the open file", change: func(*testing.T, string) {}, wantSame: true},
+		{name: "the path was removed", change: func(t *testing.T, path string) { mustRemove(t, path) }, wantAbsent: true},
 		{name: "the path names a newer file", change: func(t *testing.T, path string) {
 			mustRemove(t, path)
 			writeAged(t, path, "new\n", fresh)
-		}, want: false},
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,11 +79,11 @@ func TestNamesFile(t *testing.T) {
 			tc.change(t, path)
 
 			// Act.
-			got, err := NamesFile(path, f)
+			same, absent, err := FileAt(path, f)
 
 			// Assert.
-			if err != nil || got != tc.want {
-				t.Fatalf("NamesFile = (%v, %v), want %v", got, err, tc.want)
+			if err != nil || same != tc.wantSame || absent != tc.wantAbsent {
+				t.Fatalf("FileAt = (%v, %v, %v), want same=%v absent=%v", same, absent, err, tc.wantSame, tc.wantAbsent)
 			}
 		})
 	}
@@ -93,7 +94,7 @@ func TestRenameIfPresentAnswersAnAbsentSourceAsNothingToMove(t *testing.T) {
 	dir := t.TempDir()
 
 	// Act.
-	err := renameIfPresent(filepath.Join(dir, "gone.log.2"), filepath.Join(dir, "gone.log.3"))
+	err := systemDisk.renameIfPresent(filepath.Join(dir, "gone.log.2"), filepath.Join(dir, "gone.log.3"))
 
 	// Assert.
 	if err != nil {
@@ -321,8 +322,35 @@ func TestPruneDirectory(t *testing.T) {
 			wantHeld:    []string{"a.log.1"},
 		},
 		{
+			name:        "an expired replacement goes with its family",
+			files:       []file{{"a.log", expired}, {"a.log.1", expired}, {"a.log.next", expired}},
+			wantRemoved: []string{"a.log", "a.log.1", "a.log.next"},
+		},
+		{
+			name:        "an expired replacement whose log is gone is removed",
+			files:       []file{{"a.log.next", expired}},
+			wantRemoved: []string{"a.log.next"},
+		},
+		{
+			name:     "a fresh replacement is kept",
+			files:    []file{{"a.log.next", fresh}},
+			wantKept: 1,
+		},
+		{
+			name:     "the replacement of a held family is left to its next roll",
+			files:    []file{{"a.log", expired}, {"a.log.next", expired}},
+			hold:     "a.log",
+			wantHeld: []string{"a.log"},
+		},
+		{
+			name:       "a replacement another process holds is left to it",
+			files:      []file{{"a.log.next", expired}},
+			holdShared: "a.log.next",
+			wantHeld:   []string{"a.log.next"},
+		},
+		{
 			name:  "a family owned answers false about is never touched",
-			files: []file{{"a.txt", expired}, {"a.txt.1", expired}},
+			files: []file{{"a.txt", expired}, {"a.txt.1", expired}, {"a.txt.next", expired}},
 		},
 	}
 	for _, tc := range cases {
@@ -383,8 +411,10 @@ func TestPruneGenerations(t *testing.T) {
 			files: map[string]time.Time{"a.log.1": fresh, "a.log.2": expired}, wantRemoved: []string{"a.log.2"}, wantKept: 1},
 		{name: "a generation a writer still holds is kept",
 			files: map[string]time.Time{"a.log.1": expired}, holdShared: "a.log.1", wantHeld: []string{"a.log.1"}},
-		{name: "a slot past the retained ones is not looked at",
-			files: map[string]time.Time{"a.log.4": expired}},
+		{name: "the oldest generation is expired one slot past the last, where a failed roll left it",
+			files: map[string]time.Time{"a.log.3": fresh, "a.log.4": expired}, wantRemoved: []string{"a.log.4"}, wantKept: 1},
+		{name: "a slot no roll reaches is not looked at",
+			files: map[string]time.Time{"a.log.5": expired}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -498,6 +528,11 @@ func TestRemoveFamilies(t *testing.T) {
 			wantPresent: []string{"a.log", "a.log.1"},
 		},
 		{
+			name:        "a replacement goes with its family",
+			files:       []file{{"a.log", "x\n", fresh}, {"a.log.next", "", fresh}},
+			wantRemoved: []string{"a.log", "a.log.next"},
+		},
+		{
 			name:        "a family owned answers false about is never touched",
 			files:       []file{{"a.txt", "x\n", fresh}},
 			wantPresent: []string{"a.txt"},
@@ -549,6 +584,152 @@ func TestRemoveFamilies(t *testing.T) {
 			}
 			if !reflect.DeepEqual(sorted(present), sorted(tc.wantPresent)) {
 				t.Errorf("still present = %v, want %v", present, tc.wantPresent)
+			}
+		})
+	}
+}
+
+// TestAFileThatIsAlsoItsOwnFirstGeneration is about what a roll cut off before its
+// last rename leaves: slot 1 and the path as two names of one file.
+func TestAFileThatIsAlsoItsOwnFirstGeneration(t *testing.T) {
+	owned := func(base string) bool { return base == "a.log" }
+	tests := []struct {
+		name        string
+		at          time.Time
+		hold        bool
+		prune       func(dir string) (PruneReport, error)
+		wantRemoved []string
+		wantHeld    []string
+		wantKept    int
+		wantPresent []string
+	}{
+		{"a discard removes both names", fresh, false,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, false) },
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, nil},
+		{"judging names both and removes neither", fresh, false,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, true) },
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, []string{"a.log", "a.log.1", "a.log.2"}},
+		{"the retention removes both", expired, false,
+			func(dir string) (PruneReport, error) {
+				return PruneDirectory(dir, retentionNow, DefaultRetention, owned)
+			},
+			[]string{"a.log", "a.log.1", "a.log.2"}, nil, 0, nil},
+		{"the retention keeps both while the file is young", fresh, false,
+			func(dir string) (PruneReport, error) {
+				return PruneDirectory(dir, retentionNow, DefaultRetention, owned)
+			},
+			nil, nil, 3, []string{"a.log", "a.log.1", "a.log.2"}},
+		{"a writer holds them", fresh, true,
+			func(dir string) (PruneReport, error) { return RemoveFamilies(dir, owned, false) },
+			nil, []string{"a.log"}, 0, []string{"a.log", "a.log.1", "a.log.2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			current := filepath.Join(dir, "a.log")
+			writeAged(t, current, "four\n", tt.at)
+			writeAged(t, current+".2", "older\n", tt.at)
+			if err := os.Link(current, current+".1"); err != nil {
+				t.Fatal(err)
+			}
+			if tt.hold {
+				openForTest(t, current, 1<<20, 5)
+			}
+
+			// Act
+			report, err := tt.prune(dir)
+
+			// Assert
+			if err != nil || report.Kept != tt.wantKept {
+				t.Errorf("err = %v and %d kept, want none and %d", err, report.Kept, tt.wantKept)
+			}
+			if got := baseNames(report.Removed); !reflect.DeepEqual(got, sorted(tt.wantRemoved)) {
+				t.Errorf("Removed = %v, want %v", got, tt.wantRemoved)
+			}
+			if got := baseNames(report.Held); !reflect.DeepEqual(got, sorted(tt.wantHeld)) {
+				t.Errorf("Held = %v, want %v", got, tt.wantHeld)
+			}
+			var freed int64
+			for _, size := range report.Sizes {
+				freed += size
+			}
+			if want := int64(len("four\n") + len("older\n")); tt.wantRemoved != nil && freed != want {
+				t.Errorf("the sizes add up to %d, want the %d bytes of the two files", freed, want)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var present []string
+			for _, e := range entries {
+				present = append(present, e.Name())
+			}
+			if !reflect.DeepEqual(sorted(present), sorted(tt.wantPresent)) {
+				t.Errorf("still present = %v, want %v", present, tt.wantPresent)
+			}
+		})
+	}
+}
+
+// TestAPathThatChangesBeforeItsLockIsNotRemoved has a pruner's file change its name
+// once the pruner has opened it and before it locks it, so that the lock is free
+// and the file expired, and the path is no longer that file's.
+func TestAPathThatChangesBeforeItsLockIsNotRemoved(t *testing.T) {
+	tests := []struct {
+		name string
+		// base is the expired file pruned, and change what happens to its path.
+		base        string
+		change      func(t *testing.T, path string)
+		wantHeld    []string
+		wantPresent []string
+	}{
+		{"its holder rolls the log and lets go of the file", "a.log", func(t *testing.T, path string) {
+			w := openForTest(t, path, 1<<20, 5)
+			if err := w.Roll(); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"a.log"}, []string{"a.log", "a.log.1"}},
+		{"the log is removed", "a.log", mustRemove, nil, nil},
+		{"another file takes a generation's place", "a.log.1", func(t *testing.T, path string) {
+			mustRemove(t, path)
+			writeAged(t, path, "young\n", fresh)
+		}, []string{"a.log.1"}, []string{"a.log.1"}},
+		{"a generation is removed", "a.log.1", mustRemove, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			path := filepath.Join(dir, tt.base)
+			writeAged(t, path, "x\n", expired)
+			rule := agedPast(retentionNow, DefaultRetention)
+			rule.open = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+				f, err := os.OpenFile(name, flag, perm)
+				tt.change(t, path)
+				return f, err
+			}
+
+			// Act
+			report, err := pruneFamilies(dir, func(base string) bool { return base == "a.log" }, rule)
+
+			// Assert
+			if err != nil || len(report.Removed) != 0 {
+				t.Errorf("Removed = %v, %v; want nothing removed", report.Removed, err)
+			}
+			if got := baseNames(report.Held); !reflect.DeepEqual(got, sorted(tt.wantHeld)) {
+				t.Errorf("Held = %v, want %v", got, tt.wantHeld)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var present []string
+			for _, e := range entries {
+				present = append(present, e.Name())
+			}
+			if !reflect.DeepEqual(sorted(present), sorted(tt.wantPresent)) {
+				t.Errorf("still present = %v, want %v", present, tt.wantPresent)
 			}
 		})
 	}
@@ -646,9 +827,22 @@ func holdShared(t *testing.T, path string) {
 	}
 }
 
+// holdExclusive creates path and holds the lock another process at work on it has.
+func holdExclusive(t *testing.T, path string) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func lockOutcomeOf(t *testing.T, path string) lockOutcome {
 	t.Helper()
-	f, outcome, err := lockExclusive(path)
+	f, outcome, err := lockExclusive(os.OpenFile, path)
 	if err != nil {
 		t.Fatalf("lockExclusive(%q): %v", path, err)
 	}

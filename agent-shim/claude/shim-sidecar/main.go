@@ -474,6 +474,7 @@ func openLoggerTo(terminal io.Writer, storeSocket, stateDir, logPath string) (*l
 // or removed at info. A pass that found nothing to age writes nothing.
 func reportLogExpiry(logf *logging.Bound, logPath string) func(sharedlogging.ExpireResult, error) {
 	return func(result sharedlogging.ExpireResult, err error) {
+		logf.RecordRolls()
 		if err != nil {
 			logf.With(logging.Context{Operation: "sidecar.log.retention_failed", Level: "error", Path: logPath}).
 				Log("the sidecar's log could not be aged by the {default_retention} retention: {cause}", logging.Values{"default_retention": sharedlogging.DefaultRetention.String(), "cause": err.Error()})

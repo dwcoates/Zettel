@@ -36,6 +36,8 @@ func TestStateLogsOwnsEverySinkAndItsGenerations(t *testing.T) {
 		{"daemon.stdio.log", false},
 		{"zettel-0123456789abcdef-notifier-1.log", false},
 		{"daemon.run.log.0", false},
+		{"daemon.run.log.next", false},
+		{"zettel-0123456789abcdef-daemon-12345.log.next", false},
 		{"daemon.run.log.bak", false},
 	}
 	for _, tt := range tests {

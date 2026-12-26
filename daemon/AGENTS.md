@@ -2892,8 +2892,12 @@ a path. The cap scanner therefore marks it at 64 MiB; `ShimSink` rotates the
 marked target when the next replacement shim is prelaunched. At 110% the
 daemon records one workspace error and sends a `ShimRollRequest` to the
 freeness-aware `rollout.Controller`, which forces that process roll at the next
-turn boundary. Reaching either threshold is not sink poison; failures while
-checking or rotating are.
+turn boundary. Reaching either threshold is not sink poison, and neither is a
+roll that fails: the sink goes on with the file it holds and records
+`daemon.dlog.roll_failed` (`dlog/rollfailure.go`, `../logging-contract.md`
+"Persistence layout"). `surfaces.reopening` resolves a record's file, writes it and
+records the file's rolls, so every new way to write a record goes through it. A record the file refuses is poison, and so is a canonical
+link that no longer names the target.
 
 `logging_bypass_test.go` is the bypass lint. It fails any direct `fmt.Print*`,
 `log.Print*`, or `os.Stderr.Write*` call in production code outside the
@@ -3888,7 +3892,7 @@ CLOSED workspace whose newest stamp (`wsm.Workspace.LastTouched`: created, last
 activity, last selection, merge, close) is over 5 days old loses every
 daemon-written log file it has under `<state root>/logs`
 (its `daemon`, `shim`, `webapp` and `sidecar` targets in every shape
-`dlog.ParseWorkspaceLogName` knows, their warnings files and generations),
+`dlog.ParseWorkspaceLogName` knows, their warnings files, generations and the file a cut-off roll left),
 (`untouched_logs`). An open workspace is never eligible, whatever its stamps
 (`open_workspace`): its runtimes hold or reopen those files. The removal is `dlog.Surfaces.DiscardWorkspace`:
 under the mutex every sink open holds it releases the daemon's own

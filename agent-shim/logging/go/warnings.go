@@ -143,5 +143,10 @@ func (p *RotatingPair) Close() error {
 // records are ever held back.
 func (p *RotatingPair) BeforeRelease(write func(io.Writer) error) { p.Log.BeforeRelease(write) }
 
+// TakeRollReports answers what either file keeps of its rolls.
+func (p *RotatingPair) TakeRollReports() []RollReport {
+	return append(p.Log.TakeRollReports(), p.Warnings.TakeRollReports()...)
+}
+
 // WriteHeld implements HeldSink for the log.
 func (p *RotatingPair) WriteHeld(record func() []byte) (int, error) { return p.Log.WriteHeld(record) }

@@ -455,6 +455,7 @@ func openLogger(socketPath, dbPath, logPath string) (*logging.Logger, func(), er
 // or removed at info. A pass that found nothing to age writes nothing.
 func reportLogExpiry(log *logging.Logger, logPath string) func(sharedlogging.ExpireResult, error) {
 	return func(result sharedlogging.ExpireResult, err error) {
+		log.RecordRolls()
 		if err != nil {
 			log.Log(logging.Fields{Operation: "store.log.retention_failed", Level: "error", Path: logPath, ErrorCause: err.Error()},
 				"the store's log could not be aged by the {retention} retention: {cause}", logging.Values{"retention": sharedlogging.DefaultRetention.String(), "cause": err.Error()})

@@ -3,11 +3,14 @@ package dlog
 import (
 	"regexp"
 	"strconv"
+
+	"zettel/logging"
 )
 
 // A WorkspaceLogName is what a workspace log's file name says: every
 // per-workspace target any runtime writes under the state root's logs
-// directory, its warnings file, and the rotated generations of both.
+// directory, its warnings file, the rotated generations of both, and the file a
+// roll of either prepares.
 type WorkspaceLogName struct {
 	// WorkspaceID is the minted 16-hex workspace id, or the 8-hex directory
 	// hash an older instance named its targets by.
@@ -18,6 +21,10 @@ type WorkspaceLogName struct {
 	Warnings bool
 	// Generation is the rotated generation, 0 for the current file.
 	Generation int
+	// Replacement says the file is the one a roll is about to put in place
+	// (logging.ReplacementPath), or was when a crash cut the roll off. It is of
+	// the log's family, and holds no record.
+	Replacement bool
 }
 
 // WrittenByDaemon answers whether the daemon created the file and holds the
@@ -36,13 +43,14 @@ const emacsLogRuntime = "emacs"
 const formerLogPrefix = "agent-repl-"
 
 // The tail every workspace log's name ends in: the warnings infix, and a
-// generation written as splitGeneration (zettel/logging) reads one.
-const logNameTail = `(\.warn)?\.log(?:\.([1-9][0-9]*))?$`
+// generation written as splitGeneration (zettel/logging) reads one, or the
+// suffix of a roll's replacement (logging.ReplacementPath).
+var logNameTail = `(\.warn)?\.log(?:\.([1-9][0-9]*)|(` + regexp.QuoteMeta(logging.ReplacementPath("")) + `))?$`
 
 // workspaceLogNames are the shapes a workspace log's name has had. Each is
 // written out whole, so a name of any other shape is no workspace log and is
 // left alone by everything that asks. The groups are the workspace id, the
-// runtime, the warnings infix and the generation.
+// runtime, the warnings infix, the generation and the replacement's suffix.
 //
 // THE GENERATION HAS NO UPPER BOUND, though no writer keeps more than
 // logging.DefaultBackups. The pruner removes a family by its base, whatever
@@ -65,7 +73,7 @@ func ParseWorkspaceLogName(name string) (WorkspaceLogName, bool) {
 		if m == nil {
 			continue
 		}
-		parsed := WorkspaceLogName{WorkspaceID: m[1], Runtime: m[2], Warnings: m[3] != ""}
+		parsed := WorkspaceLogName{WorkspaceID: m[1], Runtime: m[2], Warnings: m[3] != "", Replacement: m[5] != ""}
 		if m[4] != "" {
 			generation, err := strconv.Atoi(m[4])
 			if err != nil {
@@ -84,5 +92,5 @@ func ParseWorkspaceLogName(name string) (WorkspaceLogName, bool) {
 // log family the daemon writes, which is what a pruner asks about a family.
 func isDaemonWorkspaceLog(base string) (WorkspaceLogName, bool) {
 	name, ok := ParseWorkspaceLogName(base)
-	return name, ok && name.WrittenByDaemon() && name.Generation == 0
+	return name, ok && name.WrittenByDaemon() && name.Generation == 0 && !name.Replacement
 }

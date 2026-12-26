@@ -50,7 +50,8 @@ const DefaultExpireInterval = time.Hour
 // ExpireResult is what one Expire did.
 type ExpireResult struct {
 	// RolledCurrent says the current generation was past the retention and
-	// was rolled away, so the next write starts a fresh file.
+	// was rolled away, so the next write starts a fresh file. It does not say
+	// so of a writer that joined another process's file (RollJoined).
 	RolledCurrent bool
 	// Removed are the generation files removed, oldest slot last.
 	Removed []string
@@ -99,7 +100,7 @@ func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) 
 	cutoff := now.Add(-r.retention)
 	var removed []string
 	var errs []error
-	for i := 1; i <= r.backups; i++ {
+	for i := 1; i <= LastSlot(r.backups); i++ {
 		path := generationPath(r.path, i)
 		info, err := os.Lstat(path)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -127,6 +128,9 @@ func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) 
 // descriptor outright; a writer whose descriptor a child shares rolls only at
 // the child's replacement, so it asks CurrentExpired and ExpireGenerations
 // apart instead.
+//
+// A roll that did not finish is kept for the owner to record (TakeRollReports),
+// the generations are aged all the same, and the next expiry tries again.
 func (r *RotatingFile) Expire(now time.Time) (ExpireResult, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -136,10 +140,11 @@ func (r *RotatingFile) Expire(now time.Time) (ExpireResult, error) {
 	}
 	var result ExpireResult
 	if expired {
-		if err := r.rollLocked(); err != nil {
+		outcome, err := r.rollKeepingLocked()
+		if err != nil {
 			return ExpireResult{}, fmt.Errorf("roll the expired current generation: %w", err)
 		}
-		result.RolledCurrent = true
+		result.RolledCurrent = outcome == RollMade
 	}
 	removed, err := r.expireGenerationsLocked(now)
 	result.Removed = removed
@@ -190,7 +195,8 @@ type PruneReport struct {
 	// Removed are the files removed, or under RemoveFamilies' judgeOnly the
 	// files that would be.
 	Removed []string
-	// Sizes is what each file of Removed held, in bytes.
+	// Sizes is what each file of Removed held, in bytes. Of two names of one
+	// file (roll.go) the generation's is 0, so the sum is what was freed.
 	Sizes map[string]int64
 	// Kept is how many examined files are still inside the retention.
 	Kept int
@@ -202,28 +208,32 @@ type pruneRule struct {
 	expired func(lastWrite time.Time) bool
 	// judgeOnly proves and reports exactly as a pass does and removes nothing.
 	judgeOnly bool
+	// open is os.OpenFile. A test changes the directory once it has opened.
+	open openFunc
 }
 
 // agedPast is the rule that a file goes once its last write is older than
 // retention at now.
 func agedPast(now time.Time, retention time.Duration) pruneRule {
 	cutoff := now.Add(-retention)
-	return pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }}
+	return pruneRule{expired: func(lastWrite time.Time) bool { return lastWrite.Before(cutoff) }, open: os.OpenFile}
 }
 
-// NamesFile answers whether path names the file f has open. A holder of a log
-// several processes roll asks it whether another one rolled the file it holds.
-func NamesFile(path string, f *os.File) (bool, error) { return namesFile(path, f) }
+// FileAt answers whether path names the file f has open, and whether it names
+// nothing at all. A holder of a log several processes roll asks it whether another
+// one rolled the file it holds, or somebody removed it.
+func FileAt(path string, f *os.File) (same, absent bool, err error) { return fileAt(path, f) }
 
 // PruneDirectory removes, from every log family in dir that owned names and no
 // writer holds, each file whose last write is older than retention.
 //
-// A FAMILY is a current file `<base>` and its generations `<base>.<n>`. owned
-// is asked about the base, and must name only families whose every writer is a
-// RotatingFile: the shared lock a RotatingFile holds is the ONLY thing that
-// tells this pruner a family is in use. A file written by anything else (a
-// launchd-held stdout, an editor that opens per write) is never owned here; its
-// writer ages it.
+// A FAMILY is a current file `<base>`, its generations `<base>.<n>` and the
+// replacement a roll cut off by a crash left (ReplacementPath), which the
+// family's next roll would have used. owned is asked about the base, and must
+// name only families whose every writer is a RotatingFile: the shared lock a
+// RotatingFile holds is the ONLY thing that tells this pruner a family is in
+// use. A file written by anything else (a launchd-held stdout, an editor that
+// opens per write) is never owned here; its writer ages it.
 //
 // THE PROOF THAT NOBODY HOLDS A FAMILY is the exclusive flock on its current
 // file, held for as long as any of the family is being removed. A holder's
@@ -252,7 +262,7 @@ func PruneGenerations(current string, backups int, now time.Time, retention time
 	rule := agedPast(now, retention)
 	report := PruneReport{Sizes: map[string]int64{}}
 	var errs []error
-	for i := 1; i <= backups; i++ {
+	for i := 1; i <= LastSlot(backups); i++ {
 		if err := pruneAlone(generationPath(current, i), rule, &report); err != nil {
 			errs = append(errs, err)
 		}
@@ -269,7 +279,7 @@ func PruneGenerations(current string, backups int, now time.Time, retention time
 // judgeOnly takes the same locks and reports the files a removal would take,
 // and removes nothing.
 func RemoveFamilies(dir string, owned func(base string) bool, judgeOnly bool) (PruneReport, error) {
-	return pruneFamilies(dir, owned, pruneRule{expired: func(time.Time) bool { return true }, judgeOnly: judgeOnly})
+	return pruneFamilies(dir, owned, pruneRule{expired: func(time.Time) bool { return true }, judgeOnly: judgeOnly, open: os.OpenFile})
 }
 
 // pruneFamilies applies rule to every owned family of dir nobody holds.
@@ -278,16 +288,29 @@ func pruneFamilies(dir string, owned func(base string) bool, rule pruneRule) (Pr
 	if err != nil {
 		return PruneReport{}, fmt.Errorf("read log directory %q to prune it: %w", dir, err)
 	}
-	families := map[string][]int{}
+	families := map[string]*familyFiles{}
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() {
 			continue
 		}
 		base, gen := splitGeneration(entry.Name())
+		replacement := IsReplacement(entry.Name())
+		if replacement {
+			base = strings.TrimSuffix(base, replacementSuffix)
+		}
 		if !owned(base) {
 			continue
 		}
-		families[base] = append(families[base], gen)
+		f := families[base]
+		if f == nil {
+			f = &familyFiles{}
+			families[base] = f
+		}
+		if replacement {
+			f.replacement = true
+			continue
+		}
+		f.gens = append(f.gens, gen)
 	}
 	bases := make([]string, 0, len(families))
 	for base := range families {
@@ -299,21 +322,30 @@ func pruneFamilies(dir string, owned func(base string) bool, rule pruneRule) (Pr
 	var errs []error
 	for _, base := range bases {
 		report.Families++
-		gens := families[base]
-		sort.Ints(gens)
-		if err := pruneFamily(filepath.Join(dir, base), gens, rule, &report); err != nil {
+		f := families[base]
+		sort.Ints(f.gens)
+		if err := pruneFamily(filepath.Join(dir, base), *f, rule, &report); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return report, errors.Join(errs...)
 }
 
-// pruneFamily ages one family under the exclusive lock on its current file.
-// gens lists the generation numbers present, 0 being the current file.
-func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport) error {
+// familyFiles is what one listing of a directory found of a log.
+type familyFiles struct {
+	// gens are the generation numbers present, 0 being the current file.
+	gens []int
+	// replacement says a roll's replacement is present.
+	replacement bool
+}
+
+// pruneFamily ages the files f of the log at current under the exclusive lock on
+// its current file.
+func pruneFamily(current string, f familyFiles, rule pruneRule, report *PruneReport) error {
+	gens := f.gens
 	var lock *os.File
 	if len(gens) > 0 && gens[0] == 0 {
-		f, outcome, err := lockExclusive(current)
+		f, outcome, err := lockExclusive(rule.open, current)
 		if err != nil {
 			return err
 		}
@@ -328,7 +360,13 @@ func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport
 	}
 	var errs []error
 	for _, gen := range gens {
-		if err := pruneAlone(generationPath(current, gen), rule, report); err != nil {
+		if err := pruneGeneration(generationPath(current, gen), lock, rule, report); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	// A process rolling the log holds the replacement locked, so it is left.
+	if f.replacement {
+		if err := pruneAlone(ReplacementPath(current), rule, report); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -343,11 +381,36 @@ func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport
 	return errors.Join(errs...)
 }
 
+// pruneGeneration removes the generation at path when it is expired. lock is the
+// family's current file under this pass's exclusive lock, nil when there is none.
+//
+// A roll cut off before its last rename leaves the current file in slot 1 as well
+// (roll.go). Locked again, it would read as held, by this pass itself.
+func pruneGeneration(path string, lock *os.File, rule pruneRule, report *PruneReport) error {
+	if lock == nil {
+		return pruneAlone(path, rule, report)
+	}
+	current, err := namesFile(path, lock)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return pruneAlone(path, rule, report)
+	}
+	if err := removeIfExpired(path, lock, rule, report); err != nil {
+		return err
+	}
+	if _, removed := report.Sizes[path]; removed {
+		report.Sizes[path] = 0
+	}
+	return nil
+}
+
 // pruneAlone locks one file exclusively and removes it when it is expired. A
 // held file is skipped: a retiring child may still write the generation its
 // descriptor was renamed into.
 func pruneAlone(path string, rule pruneRule, report *PruneReport) error {
-	f, outcome, err := lockExclusive(path)
+	f, outcome, err := lockExclusive(rule.open, path)
 	if err != nil {
 		return err
 	}
@@ -392,16 +455,29 @@ type lockOutcome int
 const (
 	// lockTaken: the exclusive lock is held, on the returned file.
 	lockTaken lockOutcome = iota
-	// lockHeld: another descriptor holds a lock on the file.
+	// lockHeld: another descriptor holds a lock on the file, or a roll put
+	// another file at the path before this lock was taken.
 	lockHeld
-	// lockGone: the file vanished before it could be opened. Whoever removed
-	// it owns that outcome, and nothing is left here to prune.
+	// lockGone: the path names nothing, from before the open or since. Whoever
+	// removed the file owns that outcome, and nothing is left here to prune.
 	lockGone
 )
 
-// lockExclusive opens path and takes the exclusive flock without waiting.
-func lockExclusive(path string) (*os.File, lockOutcome, error) {
-	f, err := os.Open(path)
+// lockExclusive opens path with open, takes the exclusive flock without waiting,
+// and then checks that the path STILL names the file it locked. A caller removes
+// by path what it judged by the file, and between the open and the lock a holder
+// may have rolled the file away and let go of it, a file in use being at the path
+// now.
+//
+// The check goes on holding for a log's current file and for a replacement:
+// whatever renames either holds a lock on it meanwhile, which this one refuses.
+// It does not for a generation, which a roll shifts without locking it. What keeps
+// a log from rolling while its generations are pruned is the exclusive lock on its
+// current file, or PruneGenerations' caller, who keeps every other holder from it
+// (the daemons' stdio log). A log with no current file has neither: a writer would
+// have to create it and bring it to its cap between the check and the removal.
+func lockExclusive(open openFunc, path string) (*os.File, lockOutcome, error) {
+	f, err := open(path, os.O_RDONLY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, lockGone, nil
 	}
@@ -413,6 +489,15 @@ func lockExclusive(path string) (*os.File, lockOutcome, error) {
 			return nil, lockHeld, closeAfter(f, nil)
 		}
 		return nil, lockTaken, closeAfter(f, fmt.Errorf("lock %q to prune it: %w", path, err))
+	}
+	same, absent, err := fileAt(path, f)
+	switch {
+	case err != nil:
+		return nil, lockTaken, closeAfter(f, err)
+	case absent:
+		return nil, lockGone, closeAfter(f, nil)
+	case !same:
+		return nil, lockHeld, closeAfter(f, nil)
 	}
 	return f, lockTaken, nil
 }

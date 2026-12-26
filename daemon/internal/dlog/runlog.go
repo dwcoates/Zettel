@@ -42,7 +42,7 @@ func openRunLogSized(path string, capBytes int64, backups int) (*runLog, error) 
 // foldRepeats has the run log count its repeated records from here on, their
 // counts written as OWNER's records are.
 func (r *runLog) foldRepeats(owner *surfaces) {
-	r.fold = owner.newFolder(func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error) {
+	r.fold = owner.newFolder(runLogRecords{r}, func(take func() (repeats.Count, bool)) (*repeats.Count, []byte, error) {
 		var taken *repeats.Count
 		var line []byte
 		err := logging.WriteHeld(r.file, func() []byte {
@@ -78,6 +78,9 @@ func (f runLogRecords) write(line []byte) error { return appendRunLog(f.r.file, 
 
 func (runLogWarnings) folder() *repeats.Folder   { return nil }
 func (f runLogWarnings) write(line []byte) error { return appendRunLog(f.r.warnings, line) }
+
+func (f runLogRecords) takeRolls() []logging.RollReport  { return f.r.file.TakeRollReports() }
+func (f runLogWarnings) takeRolls() []logging.RollReport { return f.r.warnings.TakeRollReports() }
 
 func (r *runLog) write(level string, line []byte) error { return r.open(level).write(line) }
 

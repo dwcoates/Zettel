@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/rolltest"
 
 	"golang.org/x/sys/unix"
 )
@@ -37,6 +38,8 @@ func TestIsDaemonLogFamily(t *testing.T) {
 		{"zettel-0054899b8c24410e-daemon-1.log.1", false},
 		{"emacs.central.log", false},
 		{"daemon.run.log.1", false},
+		{logging.ReplacementPath("daemon.run.log"), false},
+		{logging.ReplacementPath("zettel-0054899b8c24410e-daemon-1.log"), false},
 		{"merge-diag.txt", false},
 	}
 	for _, tc := range cases {
@@ -102,6 +105,8 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 		{name: "an expired orphan workspace target", file: "zettel-0054899b8c24410e-daemon-1.log", stale: true},
 		{name: "an expired orphan generation", file: "zettel-0054899b8c24410e-shim-1.log.3", stale: true},
 		{name: "an expired run log generation", file: "daemon.run.log.4", stale: true},
+		{name: "an expired replacement a cut-off roll left", file: "zettel-0054899b8c24410e-daemon-1.log.next", stale: true},
+		{name: "a fresh replacement", file: "zettel-0054899b8c24410e-daemon-1.log.next", wantKept: true},
 		{name: "a fresh orphan workspace target", file: "zettel-0054899b8c24410e-webapp-1.log", wantKept: true},
 		{name: "an expired Emacs target", file: "zettel-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
 		{name: "an expired target under the former name", file: formerLogPrefix + "0054899b8c24410e-daemon-1.log", stale: true},
@@ -224,6 +229,59 @@ func TestRetainOnceLeavesABusyStdioLogToTheOtherDaemon(t *testing.T) {
 	}
 	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(0) {
 		t.Errorf("pass context %v, want no failures", ctx)
+	}
+}
+
+func TestRetainOnceRecordsWhatWentWrongWithARollOfTheStdioLog(t *testing.T) {
+	cases := []struct {
+		name         string
+		arrange      func(t *testing.T, f retentionFixture, std stdioFixture)
+		wantStep     string
+		wantRejoined bool
+	}{
+		{name: "a log past the retention that cannot roll", arrange: func(t *testing.T, f retentionFixture, std stdioFixture) {
+			std.writeThroughFd(t, "old\n")
+			age(t, std.path, f.stale())
+			rolltest.Block(t, std.path)
+		}, wantStep: logging.StepOpen},
+		{name: "a log somebody removed", arrange: func(t *testing.T, _ retentionFixture, std stdioFixture) {
+			if err := os.Remove(std.path); err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+		}, wantStep: logging.StepRecreate, wantRejoined: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newRetentionFixture(t)
+			std := newStdioFixtureIn(t, f.logsDir)
+			f.s.stdio = std.adopt(t)
+			tc.arrange(t, f, std)
+
+			// Act.
+			f.s.retainOnce(f.now)
+
+			// Assert: one record of it, one failure counted, and no roll claimed.
+			var rolls []map[string]any
+			for _, rec := range readRecords(t, f.runLog) {
+				switch rec["operation"] {
+				case "daemon.dlog.roll_failed":
+					rolls = append(rolls, rec)
+				case "daemon.dlog.retention_failed":
+					t.Errorf("record %v, want the roll recorded once", rec)
+				}
+			}
+			if len(rolls) != 1 || rolls[0]["level"] != "error" {
+				t.Fatalf("roll_failed records %v, want one at error", rolls)
+			}
+			if ctx := rolls[0]["context"].(map[string]any); ctx["log"] != std.path || ctx["step"] != tc.wantStep {
+				t.Errorf("roll_failed context %v, want the stdio log at %s", ctx, tc.wantStep)
+			}
+			ctx := f.passRecord(t)["context"].(map[string]any)
+			if ctx["failures"] != float64(1) || ctx["stdio_rolled"] != false || ctx["stdio_rejoined"] != tc.wantRejoined {
+				t.Errorf("pass context %v, want one failure, no roll and rejoined=%v", ctx, tc.wantRejoined)
+			}
+		})
 	}
 }
 

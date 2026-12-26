@@ -132,12 +132,13 @@ func (s *surfaces) retainOnce(now time.Time) {
 	s.retainSinks(now, &pass)
 
 	for _, file := range []*logging.RotatingFile{s.runLog.file, s.runLog.warnings} {
-		if result, err := file.Expire(now); err != nil {
+		result, err := file.Expire(now)
+		pass.failures += s.recordRolls(globalLog{file})
+		if err != nil {
 			s.retentionFailed(&pass, logsite.Msg("the run log could not be aged"), Context{"log": file.Path(), "cause": err.Error()})
-		} else {
-			pass.runLogRolled = pass.runLogRolled || result.RolledCurrent
-			pass.noteRemoved(result.Removed)
 		}
+		pass.runLogRolled = pass.runLogRolled || result.RolledCurrent
+		pass.noteRemoved(result.Removed)
 	}
 
 	s.mu.Lock()
@@ -214,6 +215,7 @@ func (s *surfaces) retentionFailed(pass *retentionPass, message logsite.Message,
 func (s *surfaces) retainSinks(now time.Time, pass *retentionPass) {
 	for _, e := range s.openSinks() {
 		out, err := e.sk.expire(now)
+		pass.failures += s.recordRolls(e.sk)
 		pass.noteRemoved(out.removed)
 		if out.rolled {
 			pass.sinksRolled++
@@ -238,6 +240,7 @@ func (s *surfaces) retainSinks(now time.Time, pass *retentionPass) {
 // retainStdio ages the stdio log the daemon took over at boot.
 func retainStdio(s *surfaces, stdio *stdioLog, now time.Time, pass *retentionPass) {
 	result, err := stdio.maintain(now)
+	pass.failures += s.recordRolls(globalLog{stdio.file})
 	pass.stdioRolled = result.rolled
 	pass.stdioRejoined = result.rejoined
 	pass.stdioHeld = result.held

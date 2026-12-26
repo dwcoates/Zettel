@@ -405,6 +405,7 @@ func TestARecordWhoseSurfacesCloseUnderIt(t *testing.T) {
 }
 
 func TestReopening(t *testing.T) {
+	s, _, _ := foldingSurfaces(t)
 	first, second := &sink{name: "first"}, &sink{name: "second"}
 	closed, full := fmt.Errorf("%w: gone", ErrSinkClosed), errors.New("disk full")
 	type answer struct {
@@ -429,7 +430,7 @@ func TestReopening(t *testing.T) {
 			attempts := 0
 
 			// Act
-			err := reopening(func() (lineFile, error) {
+			err := s.reopening(func() (lineFile, error) {
 				a := tt.answers[attempts]
 				attempts++
 				return a.file, a.err
