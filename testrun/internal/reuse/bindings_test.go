@@ -1,6 +1,10 @@
 package reuse
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +14,7 @@ import (
 
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/confine/confinetest"
+	"zettel/testrun/internal/testdir"
 	"zettel/testrun/roster"
 )
 
@@ -635,14 +640,227 @@ func TestANameCountsOnlyInAUnitThatReadsItsGeneratedFile(t *testing.T) {
 			k := bindingKey(t, root, set, b)
 
 			// Assert
-			var got []string
-			for _, entry := range sortedKeys(k.Manifest) {
-				if full, ok := strings.CutPrefix(entry, "@proto "); ok {
-					got = append(got, full)
+			if got := symbolsIn(k); !slices.Equal(got, tt.want) {
+				t.Fatalf("the key holds %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// Every unit reads the generated code of one language whose service x.v1.Svc
+// takes a Held, and whose package y.v1 holds a message called Svc too.
+func TestAServiceIsNamedAsItsLanguageSpellsIt(t *testing.T) {
+	const goCode, tsCode = "gen/go", "gen/ts"
+	service := []string{"x.v1.Held", "x.v1.Other", "x.v1.Svc"}
+	message := []string{"y.v1.Svc"}
+	both := slices.Concat(service, message)
+	tests := []struct {
+		name string
+		// reads is the generated code the unit reads, text what its source says.
+		reads, text string
+		want        []string
+	}{
+		{name: "a Go comment says the bare name", reads: goCode, text: "// Svc opens the page.\n"},
+		{name: "a Go comment says the full name", reads: goCode, text: "// Package p serves x.v1.Svc.\n"},
+		{name: "a Go identifier spelled so, which is the message", reads: goCode, text: "var m Svc\n", want: message},
+		{name: "a Go string that opens a sentence with it", reads: goCode, text: "var s = \"Svc's log files\"\n", want: message},
+		{name: "a Go string that says it", reads: goCode, text: "var s = \"the Svc app\"\n", want: message},
+		{name: "a Go file that begins with it", reads: goCode, text: "Svc", want: message},
+		{name: "the client", reads: goCode, text: "var c xv1connect.SvcClient\n", want: service},
+		{name: "the client's constructor", reads: goCode, text: "c := xv1connect.NewSvcClient(h, u)\n", want: service},
+		{name: "the handler", reads: goCode, text: "var h xv1connect.SvcHandler\n", want: service},
+		{name: "the handler's constructor", reads: goCode, text: "p, h := xv1connect.NewSvcHandler(s)\n", want: service},
+		{name: "the handler that answers nothing", reads: goCode, text: "type s struct{ xv1connect.UnimplementedSvcHandler }\n", want: service},
+		{name: "the name's constant", reads: goCode, text: "n := xv1connect.SvcName\n", want: service},
+		{name: "a procedure's constant", reads: goCode, text: "p := xv1connect.SvcDoProcedure\n", want: service},
+		{name: "the full name in a string", reads: goCode, text: "d := find(\"x.v1.Svc\")\n", want: both},
+		{name: "a call's URL", reads: goCode, text: "r := get(u + \"/x.v1.Svc/Do\")\n", want: both},
+		{name: "a call's URL as a pattern", reads: goCode, text: "var r = regexp.MustCompile(`^/x\\.v1\\.Svc/Do$`)\n", want: both},
+		{name: "a URL made of its parts", reads: goCode, text: "r := get(u + \"/x.v1.\" + \"Svc/\" + method)\n", want: both},
+		{name: "the quoted bare name", reads: goCode, text: "d := services.ByName(\"Svc\")\n", want: both},
+		{name: "the bare name in backquotes", reads: goCode, text: "d := services.ByName(`Svc`)\n", want: both},
+		{name: "the bare name quoted within a string", reads: goCode, text: "s := \"named \\\"Svc\\\"\"\n", want: both},
+		{name: "the file's descriptor", reads: goCode, text: "s := xv1.File_x_v1_x_proto.Services().Get(0)\n",
+			want: []string{"x.v1.Held", "x.v1.Mode", "x.v1.Other", "x.v1.Outer", "x.v1.Outer.Inner", "x.v1.Svc"}},
+		{name: "a registry walk", reads: goCode, text: "f := protoregistry.GlobalFiles\n",
+			want: []string{"x.v1.Held", "x.v1.Mode", "x.v1.Other", "x.v1.Outer", "x.v1.Outer.Inner", "x.v1.Svc", "y.v1.Svc"}},
+		{name: "the TypeScript constant", reads: tsCode, text: "const c = createClient(Svc, transport);\n", want: both},
+		{name: "a TypeScript comment says the constant's name", reads: tsCode, text: "// Svc opens the page.\n", want: both},
+	}
+	set := bindingSet("id")
+	set.File = append(set.File, &descriptorpb.FileDescriptorProto{Name: proto.String("y/v1/y.proto"), Package: proto.String("y.v1"),
+		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("Svc")}}})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			source := "src/use.go"
+			if tt.reads == tsCode {
+				source = "src/use.ts"
+			}
+			root := confinetest.WriteTree(t, map[string]string{
+				"gen/go/x/v1/x.pb.go": "package xv1\n", "gen/go/y/v1/y.pb.go": "package yv1\n",
+				"gen/ts/x/v1/x_pb.ts": "export {};\n", "gen/ts/y/v1/y_pb.ts": "export {};\n",
+				source: tt.text,
+			})
+			inputs := confine.NewInputSet()
+			for _, tree := range []string{tt.reads, "src"} {
+				if err := inputs.AddTree(tree); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if !slices.Equal(got, tt.want) {
+
+			// Act
+			k := bindingKey(t, root, inputs, mustBindings(t, set))
+
+			// Assert
+			if got := symbolsIn(k); !slices.Equal(got, tt.want) {
 				t.Fatalf("the key holds %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// symbolsIn is the full names of the symbols K holds, sorted.
+func symbolsIn(k Key) []string {
+	var out []string
+	for _, entry := range sortedKeys(k.Manifest) {
+		if full, ok := strings.CutPrefix(entry, "@proto "); ok {
+			out = append(out, full)
+		}
+	}
+	return out
+}
+
+// The checkout's own generated clients are read: a name one exports that names
+// another service, or none, would let a unit use its service unkeyed.
+func TestEveryNameAGeneratedClientExportsNamesItsService(t *testing.T) {
+	// Arrange
+	repo := testdir.RepoRoot(t)
+	b, err := ReadBindings(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clients, err := filepath.Glob(filepath.Join(repo, "proto/gen/go/*/*/*connect/*"+connectSuffix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clients) == 0 {
+		t.Fatal("the checkout holds no generated client")
+	}
+	for _, p := range clients {
+		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(p)))) + "." + filepath.Base(filepath.Dir(filepath.Dir(p)))
+		names := exportedNames(f)
+		for _, name := range names {
+			// The service is the one with the longest name that NAME starts with,
+			// after a New or an Unimplemented: WatcherHostClient is WatcherHost's.
+			service := ""
+			for _, n := range names {
+				s, ok := strings.CutSuffix(n, "Name")
+				if !ok || len(s) <= len(service) {
+					continue
+				}
+				if strings.HasPrefix(name, s) || strings.HasPrefix(name, "New"+s) || strings.HasPrefix(name, "Unimplemented"+s) {
+					service = s
+				}
+			}
+
+			// Act
+			ids, _ := b.Named([]byte(" " + name + "\n"))
+
+			// Assert
+			if !slices.ContainsFunc(ids, func(i int) bool { return b.symbols[i].lang == "go" && b.symbols[i].full == pkg+"."+service }) {
+				t.Errorf("%s exports %s, which does not name the service %s.%s", p, name, pkg, service)
+			}
+		}
+	}
+}
+
+// exportedNames is every name F declares at its top level and exports.
+func exportedNames(f *ast.File) []string {
+	var out []string
+	for _, d := range f.Decls {
+		switch d := d.(type) {
+		case *ast.FuncDecl:
+			if d.Recv == nil && d.Name.IsExported() {
+				out = append(out, d.Name.Name)
+			}
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch spec := spec.(type) {
+				case *ast.TypeSpec:
+					if spec.Name.IsExported() {
+						out = append(out, spec.Name.Name)
+					}
+				case *ast.ValueSpec:
+					for _, name := range spec.Names {
+						if name.IsExported() {
+							out = append(out, name.Name)
+						}
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Only what a compiler acts on names a symbol in a Go file. Every row's text says
+// Outer or walks the registry, and wants names whether the key holds Outer.
+func TestANameInAGoCommentNamesNothing(t *testing.T) {
+	tests := []struct {
+		name, file, text string
+		want             bool
+	}{
+		{name: "a line comment", file: "use.go", text: "package src\n\n// An Outer is drawn.\nvar x int // Outer\n"},
+		{name: "a block comment", file: "use.go", text: "package src\n\n/* An Outer\nis an Outer. */\nvar x int\n"},
+		{name: "a comment that ends the file", file: "use.go", text: "package src // Outer"},
+		{name: "a comment whose lines end in a carriage return", file: "use.go", text: "package src\r\n\r\n/* Outer\r\nOuter\r\n*/\r\n// Outer\r\nvar x int\r\n"},
+		{name: "a registry walk in a comment", file: "use.go", text: "package src\n\n// Not protoregistry.GlobalFiles.\n"},
+		{name: "a file's imports walked in a comment", file: "use.go", text: "package src\n\n// Not File_a_proto.Imports().\n"},
+		{name: "code after a comment", file: "use.go", text: "package src\n\n/* prose */ var o xv1.Outer // prose\n", want: true},
+		{name: "code after a comment whose lines end in a carriage return", file: "use.go", text: "package src\r\n/* a\r\nb\r\nc\r\n*/var o xv1.Outer\r\n", want: true},
+		{name: "code a comment parts", file: "use.go", text: "package src\n\nvar/**/Outer/**/int\n", want: true},
+		{name: "a string holding //", file: "use.go", text: "package src\n\nvar u = \"http://host/Outer\"\n", want: true},
+		{name: "a raw string holding a comment", file: "use.go", text: "package src\n\nvar u = `\n// Outer\n/* a */`\n", want: true},
+		{name: "a quote in a comment before code", file: "use.go", text: "package src\n\n// it's \"open\nvar o xv1.Outer\n", want: true},
+		{name: "a linkname directive", file: "use.go", text: "package src\n\n//go:linkname local zettel/proto/x/v1.Outer\nfunc local()\n", want: true},
+		{name: "an export directive", file: "use.go", text: "package src\n\n//export Outer\nfunc f() {}\n", want: true},
+		{name: "a line directive", file: "use.go", text: "package src\n\n//line Outer.go:1\nvar x int\n", want: true},
+		{name: "a line directive in a block comment", file: "use.go", text: "package src\n\n/*line Outer.go:1*/ var x int\n", want: true},
+		{name: "the C of a file that imports it", file: "use.go", text: "package src\n\n// struct Outer { int x; };\nimport \"C\"\n", want: true},
+		{name: "the C of a file that imports it in backquotes", file: "use.go", text: "package src\n\n// struct Outer { int x; };\nimport `C`\n", want: true},
+		{name: "a file whose string does not end", file: "use.go", text: "package src\n\n// Outer\nvar u = \"open\n", want: true},
+		{name: "a file whose comment does not end", file: "use.go", text: "package src\n\n// Outer\n/*", want: true},
+		{name: "a TypeScript comment", file: "use.ts", text: "// An Outer is drawn.\n", want: true},
+		{name: "an elisp comment", file: "use.el", text: ";; An Outer is drawn.\n", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{"gen/go/x/v1/x.pb.go": "package xv1\n", "src/" + tt.file: tt.text})
+			set := confine.NewInputSet()
+			for _, tree := range []string{"gen", "src"} {
+				if err := set.AddTree(tree); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b := mustBindings(t, bindingSet("id"))
+			before := bindingKey(t, root, set, b)
+
+			// Act
+			write(t, root, "src/"+tt.file, tt.text+"\n")
+			after := bindingKey(t, root, set, b)
+
+			// Assert
+			if got := slices.Contains(symbolsIn(before), "x.v1.Outer"); got != tt.want {
+				t.Errorf("the key holds %v, want x.v1.Outer among them: %v", symbolsIn(before), tt.want)
+			}
+			if before.Digest == after.Digest {
+				t.Error("an edit to the file did not move the key")
 			}
 		})
 	}

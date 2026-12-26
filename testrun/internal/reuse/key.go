@@ -22,7 +22,7 @@ import (
 
 // KeyVersion is part of every key. Changing what a key covers, or how it is
 // spelled, bumps it, so no record made under the old meaning is ever reused.
-const KeyVersion = "reuse-key-v7"
+const KeyVersion = "reuse-key-v8"
 
 // Facts are the non-file inputs of a suite: everything besides the checkout
 // that decides what its tests observe.
@@ -385,8 +385,8 @@ func (h hasher) bytes(p string, info fs.FileInfo) error {
 // connect hashes a service's generated client and handler by their code, its
 // comments left out. Its symbols are its .proto's, but it states no generator
 // version (generatorsOf), so nothing else would tell another generator's code
-// from this one's. Whatever imports it names its service, so a unit it moves is
-// one the service's own change moves already.
+// from this one's. Whatever uses it names its service, so a unit it moves is one
+// the service's own change moves already.
 func (h hasher) connect(p string, info fs.FileInfo) error {
 	code, err := cachedRead(h, p, info, func(c *cachedDigest) (string, bool) { return c.code, c.coded },
 		func(c *cachedDigest, v string) { c.code, c.coded = v, true },

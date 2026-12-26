@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"os"
 	"regexp"
 	"slices"
@@ -30,18 +32,34 @@ import (
 // THE NAMING IS OVER-APPROXIMATED, NEVER UNDER. A symbol is named when any
 // identifier of a unit's non-generated input is one of its generated names,
 // or begins with one followed by "_" (a oneof arm, a nested type, an enum
-// value), so a mention in a comment counts. Code that names a whole
-// generated file (its File_ or file_ descriptor) names every symbol of the
-// file, and code that walks the global registry names every symbol the unit
-// links -- that of every generated file it reads, which is all a registry
-// holds. A symbol is only ever reached downward: code handed one message can
-// reach another its text never names through the file that declares both, so
-// what reaches a file's descriptor counts as a registry walk (globalTokens).
+// value), so a mention in a string counts, and outside Go one in a comment
+// (namingText). Code that names a whole generated file (its File_ or file_
+// descriptor) names every symbol of the file, and code that walks the global
+// registry names every symbol the unit links -- that of every generated file
+// it reads, which is all a registry holds. A symbol is only ever reached
+// downward: code handed one message can reach another its text never names
+// through the file that declares both, so what reaches a file's descriptor
+// counts as a registry walk (globalTokens).
 //
 // A NAME COUNTS ONLY IN A UNIT THAT READS THE GENERATED FILE DECLARING IT, since
-// no code uses a symbol it never loads. The whole service is called Zettel, and
-// until 2026-12-26 a comment naming the product keyed its unit on every message
-// the service takes or answers: 4,065 symbols, for a webapp test that uses none.
+// no code uses a symbol it never loads. The main service is called Zettel, as the
+// product is, and until 2026-12-26 a comment naming the product keyed its unit on
+// every message the service takes or answers: 4,065 symbols, for a webapp test
+// that uses none.
+//
+// A NAME IN A GO COMMENT NAMES NOTHING, since no code uses a symbol through one
+// (withoutComments says which comments a compiler acts on). The comment is in the
+// key all the same: the file that holds it is keyed by its bytes.
+//
+// A SERVICE'S BARE NAME IS A NAME IN TYPESCRIPT ALONE, whose generated code
+// exports a constant spelled so. Go's has no such identifier, so a string that
+// says "Zettel's log files" names nothing. What names a service in Go is each
+// identifier its generated client package exports, its file's descriptor, a
+// registry walk, and its name written as a name is (namesAService): in a URL's
+// path, or as what a descriptor is asked for. Code handed a service's client,
+// handler or descriptor by another package names none of these, but the package
+// that made it does, and its text is an input of the same unit, as is that of
+// every program of the checkout the unit starts.
 //
 // A SYMBOL'S FINGERPRINT HOLDS WHAT ITS FILE SAYS OF IT TOO: the syntax or
 // edition and the file's options decide how a field is read and what code is
@@ -57,6 +75,9 @@ type Bindings struct {
 	symbols []bindingSymbol
 	// byToken maps each generated name to the symbols it names.
 	byToken map[string][]int
+	// byService maps each service's bare name to the services of Go's code
+	// called so, which it names only where namesAService says it does.
+	byService map[string][]int
 	// byFull maps each symbol to its index.
 	byFull map[inLanguage]int
 	// byProto maps each .proto file to the symbols it declares, which a
@@ -114,7 +135,7 @@ var fileWalk = regexp.MustCompile(`Schema\.file\b|\bFile_\w+\.Imports\b`)
 // NewBindings indexes the descriptors of each language's generated code (by
 // bindingLanguage.name), which lives under ROOTS.
 func NewBindings(roots []string, sets map[string]*descriptorpb.FileDescriptorSet) (*Bindings, error) {
-	b := &Bindings{Roots: roots, byToken: map[string][]int{}, byFull: map[inLanguage]int{}, byProto: map[inLanguage][]int{}, unreadable: map[string]error{}}
+	b := &Bindings{Roots: roots, byToken: map[string][]int{}, byService: map[string][]int{}, byFull: map[inLanguage]int{}, byProto: map[inLanguage][]int{}, unreadable: map[string]error{}}
 	for _, lang := range sortedKeys(sets) {
 		for _, f := range sets[lang].GetFile() {
 			if err := b.addFile(lang, f); err != nil {
@@ -277,14 +298,24 @@ func (in symbolsOf) addEnum(outer []string, e *descriptorpb.EnumDescriptorProto)
 	return in.add(in.pkg+"."+strings.Join(path, "."), e, nil, names(path)...)
 }
 
+// addService records a service under the names its generated code gives it.
+//
+// A PROCEDURE'S CONSTANT NAMES THE WHOLE SERVICE, not its one call: it is a
+// string, by which a library whose text no key reads can find the service in
+// the registry, and every call from there.
 func (in symbolsOf) addService(s *descriptorpb.ServiceDescriptorProto) error {
 	name := s.GetName()
-	tokens := []string{name, name + "Client", name + "Handler", "New" + name + "Client", "New" + name + "Handler",
+	tokens := []string{name + "Client", name + "Handler", "New" + name + "Client", "New" + name + "Handler",
 		name + "Name", "Unimplemented" + name + "Handler"}
 	var refs []string
 	for _, m := range s.GetMethod() {
 		tokens = append(tokens, name+m.GetName()+"Procedure")
 		refs = append(refs, strings.TrimPrefix(m.GetInputType(), "."), strings.TrimPrefix(m.GetOutputType(), "."))
+	}
+	if in.lang == "ts" {
+		tokens = append(tokens, name)
+	} else {
+		in.b.byService[name] = append(in.b.byService[name], len(in.b.symbols))
 	}
 	return in.add(in.pkg+"."+name, s, refs, tokens...)
 }
@@ -303,23 +334,103 @@ func (b *Bindings) Bound(rel string) bool {
 	return false
 }
 
+// namingText is what of file P's content DATA names symbols: a Go file's text
+// less its comments (withoutComments), and any other file's whole.
+func namingText(p string, data []byte) []byte {
+	if strings.HasSuffix(p, ".go") {
+		return withoutComments(data)
+	}
+	return data
+}
+
+// withoutComments is the Go source SRC with a space in place of each comment the
+// compiler does not act on (isDirective). A file that imports "C", whose
+// comments hold the C it compiles, and one that does not scan are answered
+// whole.
+func withoutComments(src []byte) []byte {
+	file := token.NewFileSet().AddFile("", -1, len(src))
+	var s scanner.Scanner
+	s.Init(file, src, func(token.Position, string) {}, scanner.ScanComments)
+	var out []byte
+	kept := 0
+	for {
+		pos, tok, lit := s.Scan()
+		switch {
+		case s.ErrorCount > 0:
+			return src
+		case tok == token.EOF:
+			return append(out, src[kept:]...)
+		case tok == token.STRING && (lit == `"C"` || lit == "`C`"):
+			return src
+		case tok == token.COMMENT && !isDirective(lit):
+			// The scanner drops carriage returns from LIT, so the comment's end
+			// is found in SRC.
+			from := file.Offset(pos)
+			to := len(src)
+			if strings.HasPrefix(lit, "/*") {
+				to = from + 2 + bytes.Index(src[from+2:], []byte("*/")) + 2
+			} else if n := bytes.IndexByte(src[from:], '\n'); n >= 0 {
+				to = from + n
+			}
+			out = append(append(out, src[kept:from]...), ' ')
+			kept = to
+		}
+	}
+}
+
+// isDirective reports whether the Go comment LIT is one the compiler or cgo acts
+// on: //go: (//go:linkname names a symbol), //export, and a line directive.
+func isDirective(lit string) bool {
+	for _, d := range []string{"//go:", "//export ", "//line ", "/*line "} {
+		if strings.HasPrefix(lit, d) {
+			return true
+		}
+	}
+	return false
+}
+
 // identifier is one identifier of source text.
 var identifier = regexp.MustCompile(`[A-Za-z_][A-Za-z0-9_]*`)
 
+// namesAService reports whether the identifier at TEXT[FROM:TO], a service's
+// bare name, is written there as the service's: after a ".", as in its full name
+// and a call's URL, or opening a string that ends with it or goes on with a "/".
+// A string that opens a sentence with it ("Zettel's log files") does not. Nor is
+// a name seen that is put together some other way and handed to a library that
+// looks it up in the registry, which no library of the checkout's modules does.
+func namesAService(text []byte, from, to int) bool {
+	if from == 0 {
+		return false
+	}
+	switch before := text[from-1]; before {
+	case '.':
+		return true
+	case '"', '`', '\'':
+		// A "\" closes a string quoted within another.
+		return to < len(text) && (text[to] == before || text[to] == '/' || text[to] == '\\')
+	}
+	return false
+}
+
 // Named is the symbols TEXT names, as indices: each identifier that is a
-// generated name, and each that begins with one followed by "_"; and whether
-// it walks the global registry, which names every symbol its unit links
-// (Linked).
+// generated name, each that begins with one followed by "_", and each service
+// of Go's code named as one (namesAService); and whether it walks the global
+// registry, which names every symbol its unit links (Linked).
 func (b *Bindings) Named(text []byte) ([]int, bool) {
 	hit := map[int]bool{}
 	global := fileWalk.Match(text)
-	for _, raw := range identifier.FindAll(text, -1) {
-		token := string(raw)
+	for _, at := range identifier.FindAllIndex(text, -1) {
+		token := string(text[at[0]:at[1]])
 		if slices.Contains(globalTokens, token) {
 			global = true
 		}
 		for _, i := range b.byToken[token] {
 			hit[i] = true
+		}
+		if services := b.byService[token]; services != nil && namesAService(text, at[0], at[1]) {
+			for _, i := range services {
+				hit[i] = true
+			}
 		}
 		for at := strings.IndexByte(token, '_'); at > 0; {
 			for _, i := range b.byToken[token[:at]] {
@@ -447,7 +558,7 @@ func (h hasher) noteNamed(p string, info os.FileInfo) error {
 	named, err := cachedRead(h, p, info, func(c *cachedDigest) (namedSymbols, bool) { return c.named, c.namedRead },
 		func(c *cachedDigest, v namedSymbols) { c.named, c.namedRead = v, true },
 		func(data []byte) namedSymbols {
-			ids, global := h.bindings.Named(data)
+			ids, global := h.bindings.Named(namingText(p, data))
 			return namedSymbols{ids: ids, global: global}
 		})
 	if err != nil {
