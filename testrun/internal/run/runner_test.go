@@ -985,6 +985,52 @@ func TestRunPrintsEveryVerdictInItsPlace(t *testing.T) {
 	}
 }
 
+// writesOf keeps each write it takes apart.
+type writesOf struct {
+	mu     sync.Mutex
+	writes []string
+}
+
+func (w *writesOf) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writes = append(w.writes, string(p))
+	return len(p), nil
+}
+
+func TestAUnitsBlockIsOneWriteFromItsOpeningLineToItsClosingOne(t *testing.T) {
+	ended := func(outcome Outcome) func(r *Runner) {
+		return func(r *Runner) { r.reportUnit(Result{Spec: spec("u", "s"), Outcome: outcome}, []byte("step\n")) }
+	}
+	tests := []struct {
+		name    string
+		report  func(r *Runner)
+		closing string
+	}{
+		{name: "passed", report: ended(Passed), closing: "[zettel-tests] unit u [s] ok, "},
+		{name: "failed", report: ended(Failed), closing: "[zettel-tests] ERROR: unit u [s] FAILED with "},
+		{name: "stopped", closing: "[zettel-tests] unit u (s) was stopped with the run", report: func(r *Runner) {
+			r.reportStopped(spec("u", "s"), completion{id: "u", output: bytes.NewBufferString("step\n")})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := &writesOf{}
+			r, _, _ := newRunner(1, &fakeExec{})
+			r.Log = &Log{Out: w, Err: w}
+
+			// Act
+			tt.report(r)
+
+			// Assert
+			if want := "[zettel-tests] unit u [s] output:\nstep\n" + tt.closing; len(w.writes) != 1 || !strings.HasPrefix(w.writes[0], want) {
+				t.Fatalf("writes = %q, want one starting %q", w.writes, want)
+			}
+		})
+	}
+}
+
 func TestRunShowsWhatAUnitsDisplayKeeps(t *testing.T) {
 	// Arrange
 	s := spec("g#00", "g")
