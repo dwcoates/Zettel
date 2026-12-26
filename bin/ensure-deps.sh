@@ -137,4 +137,5 @@ elif [ ! -e node_modules ]; then
     link_into_store
 fi
 
+node_store_drop_vitest_cache "$PWD"
 node_store_bounded "npm ci of $PWD" npm ci --no-audit --no-fund

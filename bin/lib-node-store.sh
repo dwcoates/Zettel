@@ -96,6 +96,11 @@ NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
 # user's own data directory, which has never happened to a tree of the store.
 NODE_STORE_WRITABLE_DIRS=(.cache .vite .vite-temp .vitest-cache)
 
+# NODE_STORE_VITEST_CACHE — where a package's vitest keeps its transformed
+# modules, relative to the package (each vite-cache.ts's vitestModuleCacheDir;
+# test-build-frontend.sh holds them to one path).
+NODE_STORE_VITEST_CACHE=.vite-cache/vitest-modules
+
 # NODE_STORE_RETIRED_MINS — how long a tree a repair replaced is kept, in
 # minutes: a day, far past the longest test run or build that may have started
 # on it.
@@ -189,6 +194,9 @@ node_store_bounded() {
 #     still runs on it.
 #   - An absent or dangling link is made.
 #
+# A DIR given another tree loses its vitest cache first
+# (node_store_drop_vitest_cache).
+#
 # Fails, loudly, leaving DIR/node_modules as it was, when the entry could not
 # be installed or repaired: a checkout linked to a tree that does not satisfy
 # its lockfile would run against missing dependencies.
@@ -221,11 +229,35 @@ node_store_link() {
         node_store_say "could not touch $linked, which $dir is leaving"
         return 1
     fi
+    node_store_drop_vitest_cache "$dir" || return 1
     if ! node_store_point_link "$dir/node_modules" "$entry/node_modules"; then
         node_store_say "could not link $dir/node_modules to $entry/node_modules"
         return 1
     fi
     node_store_say "$dir/node_modules -> $entry/node_modules"
+}
+
+# node_store_drop_vitest_cache DIR — remove the modules DIR's vitest transformed
+# on the dependencies DIR is leaving, and what a removal cut short left of any.
+#
+# WHOEVER CHANGES A PACKAGE'S DEPENDENCIES CLEARS THIS, inside the bound of the
+# install. Left there, the first vitest to start finds that the lockfile changed
+# and removes the cache itself before anything else, whatever that vitest was
+# started for. A cache holds some 7,000 files, which take 10-12s to remove
+# (2026-12-26): a merge gate's file listing, which answers in 0.4s and is bound
+# at 4.5s, was killed doing it.
+#
+# The cache is moved aside first, so a vitest that starts meanwhile finds none.
+node_store_drop_vitest_cache() {
+    local cache="$1/$NODE_STORE_VITEST_CACHE"
+    if [ -d "$cache" ] && ! mv "$cache" "$cache.tmp-relinked-$$"; then
+        node_store_say "could not move $cache aside, which was made on the dependencies $1 is leaving"
+        return 1
+    fi
+    if ! rm -rf "$cache".tmp-*; then
+        node_store_say "could not remove $cache.tmp-*, a vitest cache made on dependencies $1 has left"
+        return 1
+    fi
 }
 
 # node_store_point_link LINK TARGET — make LINK a symlink to TARGET, replacing a

@@ -2451,6 +2451,73 @@ t_ensure_deps_links_an_absent_tree_into_the_store() {
     scrap "$root"
 }
 
+# ed_vitest_cache ROOT — give ROOT/pkg a vitest module cache, a leftover of a
+# removal cut short, and vitest's other cache beside them.
+ed_vitest_cache() {
+    mkdir -p "$1/pkg/.vite-cache/vitest-modules" "$1/pkg/.vite-cache/vitest-modules.tmp-1-a" "$1/pkg/.vite-cache/vitest"
+    echo old > "$1/pkg/.vite-cache/vitest-modules/module"
+    echo old > "$1/pkg/.vite-cache/vitest-modules.tmp-1-a/module"
+}
+
+t_ensure_deps_clears_the_vitest_cache_with_the_deps_it_was_made_on() {
+    local root bad=""
+    # Linked into the store.
+    root="$(ed_fixture)"; ed_vitest_cache "$root"
+    ed_run "$root"
+    [ -L "$root/pkg/node_modules" ] && [ "$(ls -A "$root/pkg/.vite-cache")" = vitest ] || bad="$bad linked:$(ls -Am "$root/pkg/.vite-cache")"
+    # Satisfied, so nothing changes.
+    ed_vitest_cache "$root"
+    ed_run "$root"
+    [ -f "$root/pkg/.vite-cache/vitest-modules/module" ] || bad="$bad satisfied"
+    scrap "$root"
+    # Installed privately.
+    root="$(ed_fixture)"; ed_vitest_cache "$root"
+    rm "$root/store/node_modules/.ok"
+    ln -s "$root/store/node_modules" "$root/pkg/node_modules"
+    ed_run "$root"
+    [ ! -L "$root/pkg/node_modules" ] && [ "$(ls -A "$root/pkg/.vite-cache")" = vitest ] || bad="$bad private:$(ls -Am "$root/pkg/.vite-cache")"
+    if [ -z "$bad" ]; then
+        pass "ensure-deps: a package's vitest cache goes with the deps it was made on, and stays with deps that stay"
+    else
+        fail "ensure-deps: a package's vitest cache goes with the deps it was made on" "$bad"
+    fi
+    scrap "$root"
+}
+
+t_ensure_deps_fails_when_the_vitest_cache_cannot_be_cleared() {
+    local root bad="" rc=0
+    # The cache cannot be moved aside.
+    root="$(ed_fixture)"; ed_vitest_cache "$root"
+    printf '#!/bin/bash\n[[ "$*" != *vitest-modules* ]] || exit 1\nexec /bin/mv "$@"\n' > "$root/bin/mv"; chmod +x "$root/bin/mv"
+    ed_run "$root" || rc=$?
+    [ "$rc" -ne 0 ] && [ ! -e "$root/pkg/node_modules" ] && grep -q 'could not move .*vitest-modules aside' "$root/stderr" || bad="$bad move:rc=$rc"
+    scrap "$root"
+    # What was moved aside cannot be removed.
+    root="$(ed_fixture)"; ed_vitest_cache "$root"; rc=0
+    printf '#!/bin/bash\n[[ "$*" != *vitest-modules* ]] || exit 1\nexec /bin/rm "$@"\n' > "$root/bin/rm"; chmod +x "$root/bin/rm"
+    ed_run "$root" || rc=$?
+    [ "$rc" -ne 0 ] && [ ! -e "$root/pkg/node_modules" ] && grep -q 'could not remove .*vitest-modules' "$root/stderr" || bad="$bad remove:rc=$rc"
+    if [ -z "$bad" ]; then
+        pass "ensure-deps: a vitest cache that cannot be cleared fails loudly and links nothing"
+    else
+        fail "ensure-deps: a vitest cache that cannot be cleared fails loudly and links nothing" "$bad $(cat "$root/stderr")"
+    fi
+    scrap "$root"
+}
+
+t_the_cleared_vitest_cache_is_the_one_every_package_uses() {
+    local cache pkg bad=""
+    cache="$(. "$THIS_DIR/lib-node-store.sh"; echo "$NODE_STORE_VITEST_CACHE")"
+    for pkg in webapp agent-shim/claude/shim; do
+        grep -qF "vitestModuleCacheDir = fileURLToPath(new URL(\"$cache\"" "$THIS_DIR/../$pkg/vite-cache.ts" || bad="$bad $pkg"
+    done
+    if [ -z "$bad" ]; then
+        pass "ensure-deps: the vitest cache it clears is the one each package's vite-cache.ts names"
+    else
+        fail "ensure-deps: the vitest cache it clears is the one each package's vite-cache.ts names" "not $cache in:$bad"
+    fi
+}
+
 t_ensure_deps_links_a_second_checkout_without_installing() {
     local root; root="$(ed_fixture)"
     mkdir -p "$root/second/pkg" && cp "$root/pkg/package.json" "$root/pkg/package-lock.json" "$root/second/pkg/"
@@ -3910,6 +3977,9 @@ build_group_dependencies() {
     t_ensure_deps_never_empties_the_store_through_a_link
     t_ensure_deps_installs_privately_in_place_of_an_unsatisfied_link
     t_ensure_deps_links_an_absent_tree_into_the_store
+    t_ensure_deps_clears_the_vitest_cache_with_the_deps_it_was_made_on
+    t_ensure_deps_fails_when_the_vitest_cache_cannot_be_cleared
+    t_the_cleared_vitest_cache_is_the_one_every_package_uses
     t_ensure_deps_links_a_second_checkout_without_installing
     t_ensure_deps_fails_loudly_when_the_store_install_fails
     t_ensure_deps_kills_an_install_past_its_bound
