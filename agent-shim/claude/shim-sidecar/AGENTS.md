@@ -381,10 +381,12 @@ RE-DERIVED (`heal.go`, `internal/convert/version.go`).
 - **A HEAL NEVER HOLDS A LIVE FILE BACK.** `readChanged` skips a healing
   watcher; `healStep` runs after it on half a read slice (`healBudget`),
   one file at a time, active conversations first, at least one bounded batch a
-  step, and rests between two steps `healSpacing` times as long as a step took. A dormant transcript that owes a heal is admitted to the watched
-  set for it (`owesHeal`, asked through `healDebt`, which reads no file's identity
-  in a pass whose recovered cursors owe nothing), is never drained while it is owed, and drops back to
-  dormant once it has finished and drained. The cycle's cursor index follows
+  step, and rests between two steps `healSpacing` times as long as a step took.
+  A dormant transcript that owes a heal is admitted to the watched set for it
+  (`owesHeal`, asked through `healDebt`, which reads no file's identity in a pass
+  whose recovered cursors owe nothing), is never drained while it is owed, and
+  drops back to dormant once it has finished and drained. The cycle's cursor
+  index follows
   every durable advance, so a file re-admitted later in the cycle does not
   start a heal it already did.
 - **IT IS STATED PER FILE.** One INFO `conversion-heal` when a heal begins or
@@ -437,9 +439,9 @@ policy tracks.
   terminal again (ruling R-S2) unless its spool is owed a read again. An
   activation watches its spool again.
 - A watched file SHORTER than its cursor, or replaced under its name, has not
-  drained: its next poll reads it from its start. A parked file is never polled,
+  drained: its next read takes it from its start. A parked file is never read,
   so neither keeps it.
-- A CONVERSATION IS RETIRED ONLY ON A POLL TICK (`retireDrained`), never inside a
+- A CONVERSATION IS RETIRED ONLY BY A LOOK (`retireDrained`), never inside a
   rescan: the first rescan after a store outage starts with no watcher, so
   nothing yet says its files are owed nothing. One whose dropped file has moved
   since, or cannot be read about, is kept for one more full scan.
@@ -474,7 +476,7 @@ account's transcripts are invisible otherwise.
   the meta re-checks, and is the authority: whatever the kernel did not say is
   found here.
 - `ScanChanged` (`change.go`) finds a file AS IT IS MADE. The kernel watches the
-  directories the globs enumerate ("The loop", below) and names the ones that
+  directories the scan enumerates ("The loop", below) and names the ones that
   changed; only those are enumerated again, one `ReadDir` each.
 
 A SCAN COSTS WHAT CHANGED, NOT WHAT IS THERE (`tree.go`, 2026-12-24). It keeps
@@ -695,7 +697,7 @@ lands in another run's card.
   RESCAN ALONE COUNTS THEM: its end states one INFO `hold-spool-summary` with how
   many spools were first held since the last one (`repeat_count`) and how many of
   those are still unclaimed, and nothing when none was. An orderly shutdown
-  states a count no rescan has. A poll tick states none, because a background
+  states a count no rescan has. A discovery states none, because a background
   task's spool nearly always appears by itself: of 15,548 first holds from
   2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were alone in their second. It is
   its own operation so the startup catch-up, which levels `hold-spool`, leaves
@@ -1600,25 +1602,25 @@ the suite rather than quietly shrinking what the feed can show.
   (`identity-refresh`); a record file that cannot be read keeps what was last read
   from it. The link `Resolve`'s fallback glob finds enters by `Reread` too, so its
   removal is seen like any other's.
-- RESOLUTION IS AN IN-MEMORY LOOKUP ON THE POLL PATH, and one directory question
-  stands behind it. `rekeyRotations` resolves EVERY WATCHER ON EVERY TICK, and
+- RESOLUTION IS AN IN-MEMORY LOOKUP ON THE READ PATH, and one directory question
+  stands behind it. `rekeyRotations` resolves EVERY WATCHER BEFORE EVERY READ, and
   `Resolve` used to glob `<state>/shim/*/vendor-id/<id>.json` for every id in
   neither map — ~2900 globs a second on the owner's machine, ~1100 of them for
   cold runs that never resolve. A 10s `sample` of the live sidecar (pid 96084)
   found it holding 76–101% of a core inside `filepath.Glob` under `Resolve`, with
   poll ticks running seconds long. The index now remembers the ids it looked for
   and did not find, and `Index.RecheckLinks` — one stat per workspace, asked ONCE
-  per tick by `rekeyRotations` — drops those misses when a link directory's stamp
-  moved. It takes its own look although `RefreshIfMoved` took one earlier in the
-  tick: it runs right before the transcripts are read, and a row converted under a
-  book the disk already contradicted is never written again. Same shape as the discovery change
-  probe, and for the same reason: a link file lands INSIDE
+  per read by `rekeyRotations`, and only while a file's book is still owed by a
+  link (`awaitsLink`) — drops those misses when a link directory's stamp moved. It
+  takes its own look although `RefreshIfMoved` took one within the second: it runs
+  right before the transcripts are read, and a row converted under a book the disk
+  already contradicted is never written again. Same shape as discovery's, and for
+  the same reason: a link file lands INSIDE
   `shim/<key>/vendor-id/`, so one stat answers for every id under it. `Refresh`
   clears the misses outright and is the backstop for a write the stamps missed.
 - THE BOOK IS RE-RESOLVED BEFORE EVERY READ AND BY EVERY RESCAN (`cycle.go`'s
   `rekeyRotations`, called from `readChanged`, `moveHolds` and `rescan`), because
-  discovery order
-  is not causal order: a link that lands after the transcript was first seen
+  discovery order is not causal order: a link that lands after the transcript was first seen
   moves the watched file's book, and UN-PARKS it when the refusal that parked it
   was that very book move — the one refusal that stops being true. Nothing is
   duplicated, because `write_id` and `upsert_key` are digested from a file

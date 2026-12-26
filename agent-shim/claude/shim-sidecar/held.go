@@ -155,7 +155,7 @@ const (
 // RESCAN alone, one INFO `hold-spool-summary` at most per rescan interval,
 // because a task's spool nearly always appears by itself: of 15,548 first holds
 // from 2026-12-20 23:47 to 2026-12-24 02:18, 7,723 were the only one in their
-// second, so a count per poll tick would write about two records for every
+// second, so a count per discovery would write about two records for every
 // three spools.
 type heldSpools struct {
 	firstSeen map[string]time.Time // by resolved path

@@ -43,7 +43,7 @@ import (
 // unstated until a second look, a second later (RecheckHolds) or the full
 // Scan's, finds it standing, so the ordinary start of a subagent warns nobody.
 //
-// SCAN REMAINS THE BACKSTOP, unchanged, at its own interval, for what the
+// SCAN REMAINS THE BACKSTOP (tree.go), at its own interval, for what the
 // kernel is not asked about:
 //
 //   - a directory nothing has ever put a discoverable file in, and whose parent
@@ -53,7 +53,7 @@ import (
 //     look instead, so a write inside one mtime tick can hide in it.
 
 // maxProbeDepth bounds how far below ONE changed directory a re-enumeration
-// walks. The deepest shape the globs describe is
+// walks. The deepest level the tree holds (tree.go) is
 // projects/<slug>/<session>/subagents/workflows/wf_<id>/, five levels under a
 // projects root, so five is the whole tree and never a truncation of it. The
 // bound exists because a re-enumeration follows directories it has not seen
@@ -379,7 +379,7 @@ func (d *Discoverer) registerDir(dir string) {
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		// Nothing to probe. A directory that appears later is registered by the
-		// scan that first globs something under it, or by its parent's probe.
+		// scan that first finds something under it, or by its parent's enumeration.
 		return
 	}
 	d.probed[dir] = info.ModTime()

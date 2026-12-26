@@ -426,24 +426,23 @@ func (s *sidecar) takeRecordChanges() {
 	sort.Strings(changed)
 	s.records = map[string]bool{}
 	s.recordsNotBefore = s.spaced(func() {
-		now := s.now()
-		if len(changed) == 0 {
-			s.refreshActive(now)
-		} else {
-			s.refreshIdentity(changed)
-			s.applyActive(now, true, false)
-		}
+		s.rereadIdentity(changed)
+		s.refreshActive(s.now())
 		s.listRecordDirs()
 	})
 	s.holdsMoved = true
 }
 
-// refreshIdentity re-reads the identity records under dirs, the directories the
-// kernel named. The index has no narrower read than all of them yet.
-func (s *sidecar) refreshIdentity(dirs []string) {
+// rereadIdentity re-reads the identity records under dirs, the directories the
+// kernel named, whatever their stamps say. What it finds changed is reported by
+// the look that follows it (refreshActive).
+func (s *sidecar) rereadIdentity(dirs []string) {
+	if len(dirs) == 0 {
+		return
+	}
 	s.log.With(logging.Context{Operation: "identity-refresh", Repeat: logging.Repeat(len(dirs))}).LogVerbose(
 		"the shim changed {dirs_length} identity-record director(ies); the records are read again: {dirs}", logging.Values{"dirs_length": len(dirs), "dirs": dirs})
-	s.identity.RefreshKeepingMisses()
+	s.identity.Reread(dirs...)
 }
 
 // recordsRoot is the directory the shims keep one directory of identity records

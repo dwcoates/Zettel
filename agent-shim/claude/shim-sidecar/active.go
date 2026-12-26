@@ -5,7 +5,7 @@ package main
 // Owner ruling, 2026-09-24: "we can only check files that belong to an active
 // workspace." Until then this process watched EVERY transcript under both
 // config roots — 2,085 files on the owner's machine, of which about 19 had
-// changed in the last hour — and the per-watcher tail poll of that time (one stat
+// changed in the last hour — and the per-watcher tail poll (`pollAll`, one stat
 // per watcher per tick) and `rekeyRotations` scaled with that whole corpus.
 //
 // THIS IS AN OPTIMIZATION, and every decision below is shaped by what it costs:
@@ -71,7 +71,7 @@ package main
 // does not exist.
 //
 // DISCOVERY IS NOT PER-FILE. The probe is one stat of `<state>/shim`, two
-// stats and one lock query per workspace, a constant per tick; files are found
+// stats and one lock query per workspace, a constant per look; files are found
 // by the directory-level discovery that already exists (Scan and ScanChanged).
 
 import (
@@ -240,7 +240,7 @@ func (s *sidecar) goDormant(target discover.Target) {
 
 // refreshActive re-reads which conversations are active, admits the dormant
 // files a change made members, and drops the watched files that have drained.
-// It runs on every poll tick and inside every rescan.
+// It runs at every look, when an identity record changes and inside every rescan.
 func (s *sidecar) refreshActive(now time.Time) {
 	s.requireCursors("refreshActive")
 	s.applyActive(now, s.identity.RefreshIfMoved(), false)
@@ -266,8 +266,8 @@ func (s *sidecar) refreshActiveAfterRescanRefresh(now time.Time) {
 //
 // NOTHING IS RETIRED WHILE A RESCAN IS STILL TO ENUMERATE (rescanning). The
 // first rescan after a store outage starts with no watcher at all, so "none of
-// its files is watched" is not yet a fact about any conversation; the next poll
-// tick asks, once the scan has rebuilt the watchers.
+// its files is watched" is not yet a fact about any conversation; the next
+// look asks, once the scan has rebuilt the watchers.
 func (s *sidecar) applyActive(now time.Time, recordsMoved, rescanning bool) {
 	refreshed := recordsMoved
 	next := s.probeActive()
@@ -482,8 +482,8 @@ func (s *sidecar) anyOwedAgain(ended drainingConversation) bool {
 //     watched until the policy has one;
 //   - durable bytes past the committed cursor are owed a read, and so is a file
 //     that is shorter than the cursor or is another file under the same name:
-//     the next poll reads those from their start. A PARKED file is never polled,
-//     so neither of the two can ever be read and neither keeps it;
+//     the next read takes those from their start. A PARKED file is never read,
+//     so neither of the two can ever be taken and neither keeps it;
 //   - a transcript is owed its tail until it has been silent for the tracker's
 //     agent-silence window, the same "an agent has stopped working on this"
 //     bound the boot rewind's at-rest test uses: a vendor process that outlived
@@ -559,12 +559,12 @@ func (s *sidecar) drop(path string, w *watched) {
 // exists: the vendor deleted it, or it is a spool link whose transcript is gone.
 //
 // A FILE THAT VANISHED IS AN ORDINARY END, NOT A FAULT, exactly as a vanished
-// directory is to the change probe (discover/change.go). Keeping it dormant
+// directory is to discovery (discover/change.go). Keeping it dormant
 // offered it to watchTargets again on every tick that admitted dormant files,
 // and each offer warned that its identity could not be read until the next
 // full scan pruned it (2026-12-04: six deleted shell spools, warned once a
 // second each). A file that appears under the name again is rediscovered by
-// the next scan or change probe.
+// the next scan, or by the enumeration of the directory it appears in.
 func (s *sidecar) forgetVanished(target, resolved discover.Target, err error) {
 	s.forgetDormant(target.Path)
 	s.log.With(logging.Context{

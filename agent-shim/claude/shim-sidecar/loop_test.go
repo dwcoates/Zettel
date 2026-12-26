@@ -1341,41 +1341,67 @@ func TestAFileFoundBeforeARescanThatCouldNotReadItsDirectoryIsKept(t *testing.T)
 }
 
 func TestIdentityRecordsThatCouldNotBeReadAreLookedAtAgain(t *testing.T) {
-	// Arrange: a session starts while the records cannot be listed.
-	h := newHarness(t, &fakeStore{})
-	h.transcript(t, "sess-1", typed(1))
-	h.inactiveTranscript(t, "sess-new", typed(2))
-	h.begin(t)
-	h.forget()
-	root := filepath.Join(h.state, "shim")
-	key := h.activate(t, "sess-new")
-	h.unlistable(t, root)
-	h.report(t, root)
-	h.settle(t)
-	for range 2 {
-		h.advance(lookInterval)
-		h.settle(t)
+	tests := []struct {
+		name string
+		// refused is what cannot be read, below the new session's directory of
+		// records, stated the operation and level that say so, and ended what
+		// says it is over.
+		refused       string
+		stated, level string
+		ended         string
+	}{
+		{name: "the root of them", refused: "..", stated: "identity-refresh", level: "error", ended: "the identity-record directories can be listed again"},
+		{name: "the session's directory", refused: ".", stated: "identity-refresh", level: "warn", ended: "this directory of identity records can be read again"},
+		{name: "the session's record", refused: "agent-id.json", stated: "identity-record", level: "warn"},
 	}
-	requireTaken(t, h.store)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a session starts while its record cannot be read.
+			h := newHarness(t, &fakeStore{})
+			h.transcript(t, "sess-1", typed(1))
+			h.inactiveTranscript(t, "sess-new", typed(2))
+			h.begin(t)
+			h.forget()
+			root := filepath.Join(h.state, "shim")
+			own := filepath.Join(root, h.activate(t, "sess-new"))
+			refused := filepath.Join(own, tt.refused)
+			h.unlistable(t, refused)
+			h.report(t, root)
+			h.settle(t)
+			for range 2 {
+				h.advance(lookInterval)
+				h.settle(t)
+			}
+			requireTaken(t, h.store)
 
-	// Act: they can be listed again, and the kernel has nothing more to say.
-	h.listable(t, root)
-	h.advance(lookInterval)
-	h.settle(t)
+			// Act: it can be read again, and the kernel has nothing more to say.
+			h.listable(t, refused)
+			h.advance(lookInterval)
+			h.settle(t)
 
-	// Assert: the session is read, and its own directory is watched.
-	requireTaken(t, h.store, "line-2")
-	if own := filepath.Join(root, key); !h.paths.watching[own] {
-		t.Fatalf("%s is not watched", own)
-	}
-	// The refusal is on record once, however often it was met, and so is its end.
-	h.requireOnce(t, "identity-refresh", "error")
-	if ended := strings.Count(h.logText(), "the identity-record directories can be listed again"); ended != 1 {
-		t.Fatalf("the refusal's end is on record %d time(s), want once", ended)
+			// Assert: the session is read, and its own directory is watched.
+			requireTaken(t, h.store, "line-2")
+			if !h.paths.watching[own] {
+				t.Fatalf("%s is not watched", own)
+			}
+			// The refusal is on record once, however often it was met, and so is
+			// its end.
+			h.requireOnce(t, tt.stated, tt.level)
+			ended := 0
+			for _, r := range h.opsAt(t, tt.stated, "info") {
+				if r.Message == tt.ended {
+					ended++
+				}
+			}
+			if tt.ended != "" && ended != 1 {
+				t.Fatalf("the refusal's end is on record %d time(s), want once", ended)
+			}
+		})
 	}
 }
 
-// unlistable has dir refuse to be listed, though it is there, until listable.
+// unlistable has a directory or file refuse to be read, though it is there, until
+// listable.
 func (h *harness) unlistable(t testing.TB, dir string) {
 	t.Helper()
 	if os.Geteuid() == 0 {
