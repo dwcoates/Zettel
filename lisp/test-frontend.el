@@ -1147,8 +1147,8 @@ The startup check's record is bound fresh, so BODY's writes to
       ;; Assert
       (should (eq zettel-workspace--frontend-missing :xwidget)))))
 
-(ert-deftest zettel-workspace-test-frontend-the-startup-warns-without-xwidget-at-error ()
-  "An Emacs without xwidget-webkit is told so at once, with the recipe out."
+(ert-deftest zettel-workspace-test-frontend-the-startup-shows-nothing-without-xwidget ()
+  "An Emacs without xwidget-webkit records it at ERROR, and shows nothing."
   ;; Arrange
   (let ((errors nil) (warned nil))
     (zettel-workspace-test-frontend--with-editor nil nil
@@ -1157,7 +1157,7 @@ The startup check's record is bound fresh, so BODY's writes to
         ;; Act
         (zettel-workspace--frontend-check-editor)))
     ;; Assert
-    (should (equal (mapcar #'cadr warned) (list (zettel-workspace--frontend-missing-remedy :xwidget))))
+    (should-not warned)
     (should (string-match-p "editor-cannot-host-gui missing=:xwidget" (car errors)))))
 
 (ert-deftest zettel-workspace-test-frontend-the-startup-records-missing-page-primitives ()
@@ -1172,8 +1172,8 @@ gui."
       ;; Assert
       (should (eq zettel-workspace--frontend-missing :page-views)))))
 
-(ert-deftest zettel-workspace-test-frontend-the-startup-warns-without-the-page-primitives ()
-  "An xwidget Emacs without the page primitives is told so at once, at ERROR."
+(ert-deftest zettel-workspace-test-frontend-the-startup-shows-nothing-without-the-page-primitives ()
+  "An xwidget Emacs without the page primitives records it at ERROR alone."
   ;; Arrange
   (let ((errors nil) (warned nil))
     (zettel-workspace-test-frontend--with-editor t nil
@@ -1182,7 +1182,7 @@ gui."
         ;; Act
         (zettel-workspace--frontend-check-editor)))
     ;; Assert
-    (should (equal (mapcar #'cadr warned) (list zettel-workspace--page-views-remedy)))
+    (should-not warned)
     (should (string-match-p "editor-cannot-host-gui missing=:page-views" (car errors)))))
 
 (ert-deftest zettel-workspace-test-frontend-the-startup-is-quiet-in-an-editor-that-hosts-the-gui ()

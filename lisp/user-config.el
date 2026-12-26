@@ -19,6 +19,7 @@
 
 (require 'home)
 (require 'log-site)
+(require 'warning-route)
 
 (defvar zettel-user-config-errors nil
   "The user's files that failed to load, newest first, as (FILE . ERROR).")
@@ -51,18 +52,15 @@ and is otherwise kept in `zettel-user-config-errors' for
   (zettel-user-config-try name (lambda (file) (load file nil 'nomessage 'nosuffix))))
 
 (defun zettel-user-config-report ()
-  "Report each of the user's files that failed to load, in the log and on screen.
-On screen alone when Zettel itself failed so early that it has no log, whose
+  "Record each of the user's files that failed to load, in the log alone.
+Recorded even when Zettel itself failed so early that it has no logger, whose
 error this must not take the place of."
   (dolist (failure (reverse zettel-user-config-errors))
-    (display-warning 'zettel (format "%s did not load, and the rest of it is skipped: %s"
-                                     (abbreviate-file-name (car failure))
-                                     (error-message-string (cdr failure)))
-                     :error)
-    (when (fboundp 'zettel-workspace--emit-log-record)
-      (zettel-workspace--warn '(:zettel-workspace-central "the user's configuration is process-wide")
-                        "user-config: {file} did not load: {error}"
-                        :file (car failure) :error (prin1-to-string (cdr failure))))))
+    (zettel-warnings-record
+     'warn
+     (zettel-workspace--log-msg "user-config: {file} did not load: {error}"
+                                :file (car failure) :error (prin1-to-string (cdr failure)))
+     '(:zettel-workspace-central "the user's configuration is process-wide"))))
 
 (provide 'user-config)
 

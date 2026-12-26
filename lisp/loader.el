@@ -347,6 +347,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; core.el's log writer asks it whether a record repeats one it wrote.
 (zettel-workspace--load-module "log-repeats")
 (zettel-workspace--load-module "core")
+;; Every Emacs warning goes to core.el's log and nowhere else.
+(zettel-workspace--load-module "warning-route")
 (zettel-workspace--load-module "keys")
 ;; WHY: stall-culprit.el times every timer, command and daemon connection
 ;; handler the command loop runs, so stall.el can name what held the loop.

@@ -4282,7 +4282,7 @@ Screening the log name must not demote records that legitimately own a sink."
 `--after-persp-activated' hands this path whatever perspective persp-mode
 activated, including its own \"none\" and the initial \"main\".  Neither
 owns a `:project-dir', so a record attributed to one is unroutable and
-`--note-unroutable-log-workspace' warned about it once per boot."
+the ladder recorded a routing error for it once per boot."
   (zettel-workspace-test--with-clean-state
     ;; Arrange
     (let ((unroutable nil))

@@ -16,12 +16,13 @@
 (defvar zettel-prepared--problem)
 
 (defmacro zettel-test-after-start--reporting (reported &rest body)
-  "Run BODY, gathering in REPORTED each failure as (SCREEN . LOG), newest first."
+  "Run BODY, gathering in REPORTED each failure as (SCREEN . LOG), newest first.
+SCREEN is what was shown, which is nothing."
   (declare (indent 1))
   `(let (shown)
      (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) #'ignore)
                ((symbol-function 'display-warning)
-                (lambda (_type message level) (setq shown (list message level))))
+                (lambda (&rest args) (setq shown args)))
                ((symbol-function 'zettel-workspace--emit-error)
                 (lambda (_scope site &rest values)
                   (push (cons shown (zettel-workspace-log-site-render site values)) ,reported))))
@@ -145,8 +146,7 @@ It compares the two, and a function that was removed equals a missing entry."
                 ((symbol-function 'run-with-idle-timer) (lambda (&rest timer) (push timer timers))))
         (zettel-after-start--next '(("/p/zt.elc") ("/p/two.elc")))))
     (should (equal reported
-                   '((("the native code of /p/zt.elc did not load: Broken file" :error)
-                      . "after-start: the native code of /p/zt.elc did not load: Broken file"))))
+                   '((nil . "after-start: the native code of /p/zt.elc did not load: Broken file"))))
     (should (equal (nthcdr 3 (car timers)) '((("/p/two.elc")))))))
 
 ;;;; ---- Preparing the next start ----------------------------------------
@@ -171,7 +171,7 @@ Return whether its buffer is gone."
       (zettel-test-after-start--reporting reported
         (should (zettel-test-after-start--end-child status code "a file changed\n")))
       (let ((message (format "the next start could not be prepared, so it will be slow: status %s: a file changed" code)))
-        (should (equal reported `(((,message :error) . ,(concat "after-start: " message)))))))))
+        (should (equal reported `((nil . ,(concat "after-start: " message)))))))))
 
 (ert-deftest zettel-test-after-start-prepared-says-nothing-of-one-that-did ()
   "A child that prepared the next start, for the load path of this one, says nothing."
@@ -193,7 +193,7 @@ prepare again and none say so."
         (cl-letf (((symbol-function 'zettel-prepared-current) current))
           (zettel-test-after-start--end-child 'exit 0 "")))
       (let ((message (concat "the next start could not be prepared, so it will be slow: " why)))
-        (should (equal reported `(((,message :error) . ,(concat "after-start: " message)))))))))
+        (should (equal reported `((nil . ,(concat "after-start: " message)))))))))
 
 (ert-deftest zettel-test-after-start-prepared-reports-with-this-emacss-load-path ()
   "The report may load a library, which the path the start began with lacks."
@@ -240,7 +240,7 @@ prepare again and none say so."
     (should-not (buffer-live-p buffer))
     (let ((message (concat "the next start could not be prepared, so it will be slow: "
                            "Searching for program: No such file or directory, nice")))
-      (should (equal reported `(((,message :error) . ,(concat "after-start: " message))))))))
+      (should (equal reported `((nil . ,(concat "after-start: " message))))))))
 
 ;;;; ---- What a start left -----------------------------------------------
 
@@ -273,17 +273,19 @@ Its libraries are no longer held once they are handed on."
     (zettel-test-after-start--reporting reported
       (should (equal (zettel-test-after-start--run nil "End of file" t) '(prepare))))
     (should (equal reported
-                   '((("what was prepared for this start could not be read: End of file" :error)
-                      . "after-start: what was prepared for this start could not be read: End of file"))))))
+                   '((nil . "after-start: what was prepared for this start could not be read: End of file"))))))
 
-(ert-deftest zettel-test-after-start-without-a-log-shows-the-failure ()
-  "Zettel's log missing, the failure is shown and no other error is signalled."
-  (let (shown)
-    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil)
-              ((symbol-function 'zettel-workspace--emit-error) (lambda (&rest _) (error "No log yet")))
-              ((symbol-function 'display-warning) (lambda (_type message _level) (push message shown))))
-      (zettel-after-start--failed "it broke" "why"))
-    (should (equal shown '("it broke: why")))))
+(ert-deftest zettel-test-after-start-without-a-log-records-the-failure ()
+  "Zettel's log missing, the failure reaches the central warnings file."
+  (let* ((state (make-temp-file "zettel-after-start" t))
+         (process-environment (cons (concat "ZETTEL_STATE_DIR=" state) process-environment)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil))
+          (zettel-after-start--failed "it broke" "why")
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "logs/emacs.central.warn.log" state))
+            (should (search-forward "after-start: it broke: why" nil t))))
+      (delete-directory state t))))
 
 (provide 'test-zettel-after-start)
 

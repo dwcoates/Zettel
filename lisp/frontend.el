@@ -310,7 +310,6 @@ open its roster sent for as long as the link stood."
     (when missing
       (zettel-workspace--error zettel-workspace--frontend-editor-scope
                          "elisp.frontend.editor-cannot-host-gui missing={missing}" :missing missing)
-      (display-warning 'zettel-workspace (zettel-workspace--frontend-missing-remedy missing) :error)
       (when (zettel-workspace-link-held-p)
         (zettel-workspace--error zettel-workspace--frontend-editor-scope
                            "elisp.frontend.link-severed missing={missing}" :missing missing)

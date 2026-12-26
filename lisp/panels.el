@@ -137,11 +137,10 @@ via `zettel-workspace--preregistration-log-workspace-p'): it is simply not ours.
 Scheduling the switch machinery for it would feed its name into the
 logging ladder with no sink to route to, ever — not a transient gap that
 registration closes, but a name that will never own one — which is what
-made `zettel-workspace--note-unroutable-log-workspace' warn once per stale
-restored perspective at every boot.
+recorded a routing error for each stale restored perspective at every boot.
 
-A workspace genuinely missing its registration (the anomaly that warning
-exists to shout about) is unaffected: this predicate is FALSE for it
+A workspace genuinely missing its registration (the anomaly the routing-error
+record reports) is unaffected: this predicate is FALSE for it
 whenever it is known or mid-creation, so its records still reach the
 ladder unscreened from their own call sites."
   (and (stringp ws)

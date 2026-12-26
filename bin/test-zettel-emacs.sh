@@ -230,7 +230,7 @@ init_case() {
   local dir="$HOME_DIR/emacs/packages"
   mkdir -p "$CHECKOUT/lisp" "$HOME_DIR/config"
   cp "$THIS_DIR"/../emacs/*.el "$CHECKOUT/emacs/"
-  cp "$THIS_DIR"/../lisp/{home,log-site,user-config,keys}.el "$CHECKOUT/lisp/"
+  cp "$THIS_DIR"/../lisp/{home,log-site,warning-route,user-config,keys}.el "$CHECKOUT/lisp/"
   # shellcheck disable=SC2016 # Lisp's own quotes
   echo '(message "AT zettel, leader %s %s" zettel-keys-leader-key zettel-keys-leader-state-key) (provide (quote zettel))' >"$CHECKOUT/lisp/zettel.el"
   echo '{"packages": [{"name": "stand-in"}]}' >"$CHECKOUT/emacs/packages.json"
@@ -279,15 +279,16 @@ test_init_writes_under_the_home_alone() {
 
 test_an_editor_with_a_broken_user_file_still_loads_zettel() {
   init_case; echo '(error "mine is broken")' >"$HOME_DIR/config/config.el"; rm -r "$HOME_DIR/emacs/packages/mine"
-  # As an interactive Emacs, which starts a server too, and shows a warning only
-  # once it is up.
-  run_init "(progn (require 'server) (defalias 'display-warning (lambda (_ text &rest _) (message \"%s\" text))) (defalias 'server-running-p #'ignore) (defalias 'server-start (lambda () (message \"AT the server\"))) (let ((noninteractive nil)) (load init)))"
+  # As an interactive Emacs, which starts a server too, and holds its warnings
+  # until it is up.
+  run_init "(progn (require 'server) (defalias 'server-running-p #'ignore) (defalias 'server-start (lambda () (message \"AT the server\"))) (let ((noninteractive nil)) (load init)))"
+  local log="$HOME_DIR/state/logs/emacs.central.warn.log"
   if [ "$RC" -eq 0 ] && [ "$(grep '^AT' <<<"$OUT" | tail -3)" = "AT the server
 AT custom.el
-AT zettel, leader M-SPC SPC" ] && grep -q "config.el did not load, and the rest of it is skipped: mine is broken" <<<"$OUT" \
-    && grep -q "packages.json did not load.*the package mine, named by" <<<"$OUT"; then
-    pass "a broken file of the user's is reported, and the rest and Zettel load"
-  else fail "broken user file" "rc=$RC" "$OUT"; fi
+AT zettel, leader M-SPC SPC" ] && grep -q "config/config.el did not load: .*mine is broken" "$log" \
+    && grep -q "packages.json did not load.*the package mine, named by" "$log" && ! grep -q "did not load" <<<"$OUT"; then
+    pass "a broken file of the user's is logged, not shown, and the rest and Zettel load"
+  else fail "broken user file" "rc=$RC" "$OUT" "$(cat "$log" 2>&1)"; fi
 }
 
 test_init_stops_when_a_package_of_zettels_is_not_installed() {

@@ -32,6 +32,8 @@
 (declare-function zettel-user-config-load "user-config" (name))
 (declare-function zettel-user-config-report "user-config" ())
 (declare-function zettel-user-config-try "user-config" (name read))
+(declare-function zettel-warnings-record "warning-route" (level message &optional scope))
+(declare-function zettel-warnings-release "warning-route" ())
 
 (defconst zettel-init-collect-limit (1- (* 256 1024 1024))
   "Bytes Emacs may allocate before it collects its garbage, up to the user's files.
@@ -76,8 +78,12 @@ limit is known for this file's own.")
             (unless noninteractive
               (require 'server)
               (if (server-running-p)
-                  (display-warning 'zettel (format "Another Emacs already serves `%s', so `emacsclient' does not reach this one."
-                                                   server-name))
+                  (zettel-warnings-record
+                   'warn
+                   (zettel-workspace--log-msg
+                    "another Emacs already serves {server}, so emacsclient does not reach this one"
+                    :server server-name)
+                   '(:zettel-workspace-central "the server is process-wide"))
                 (server-start))))
         ;; However far it came, an index that could not be read is reported.
         (zettel-prepared-finish)))
@@ -92,6 +98,7 @@ limit is known for this file's own.")
 ;; Reported even when Zettel's own load signals a module of its that failed.
 (unwind-protect
     (require 'zettel)
-  (zettel-user-config-report))
+  (zettel-user-config-report)
+  (zettel-warnings-release))
 
 ;;; init.el ends here

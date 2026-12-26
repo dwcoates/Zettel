@@ -7254,6 +7254,18 @@ in order."
       (let ((record (zettel-workspace-test--log-record-for path "log-routing-error")))
         (should (equal (alist-get 'level record) "error"))))))
 
+(ert-deftest zettel-workspace-test-a-routing-failure-keeps-the-original-record ()
+  "A record nothing attributes is written centrally beside its routing error."
+  (zettel-workspace-test--with-dropped-debug
+    ;; Arrange
+    (cl-letf (((symbol-function 'zettel-workspace--buffer-owner) (lambda (_buffer) nil))
+              ((symbol-function 'zettel-workspace--ws-current-log-name) (lambda () nil)))
+      ;; Act
+      (zettel-workspace--info nil "elisp.test.unattributed-original")
+      ;; Assert
+      (should (zettel-workspace-test--log-record-for path "log-routing-error"))
+      (should (zettel-workspace-test--log-record-for path "elisp-test-unattributed-original")))))
+
 (ert-deftest zettel-workspace-test-dropped-record-of-a-sinkless-workspace-announces-the-fallback ()
   "A dropped record naming a workspace with no sink still announces the fallback."
   (zettel-workspace-test--with-dropped-debug

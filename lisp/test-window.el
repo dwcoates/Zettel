@@ -895,28 +895,23 @@ one that is a routing error."
       ;; Assert
       (should (eq logged zettel-workspace--global-log-scope)))))
 
-(defmacro zettel-workspace-window-test--capturing-log-outside-context (current-ws records unroutable &rest body)
+(defmacro zettel-workspace-window-test--capturing-log-outside-context (current-ws records &rest body)
   "Run BODY through the real logging ladder outside every log context.
 The current perspective reads as CURRENT-WS, no request or buffer owns the
 record, and durable writes persist at debug.  Each written record's text is
-pushed onto RECORDS and each workspace the ladder could not route onto
-UNROUTABLE, both oldest first once BODY returns.  RECORDS and UNROUTABLE
-are the caller's own variables, so they hold the captures afterwards."
-  (declare (indent 3))
+pushed onto RECORDS, oldest first once BODY returns.  RECORDS is the caller's
+own variable, so it holds the captures afterwards."
+  (declare (indent 2))
   `(let ((zettel-workspace--log-context-workspace nil)
          (zettel-workspace-log-to-file t)
          (zettel-workspace-log-file-level 'debug))
      (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () ,current-ws))
                ((symbol-function 'zettel-workspace--buffer-owner) (lambda (_buffer) nil))
                ((symbol-function 'zettel-workspace--do-log-to-file)
-                (lambda (text &rest _args) (push text ,records)))
-               ((symbol-function 'zettel-workspace--note-unroutable-log-workspace)
-                (lambda (ws) (push ws ,unroutable))))
-       (setq ,records nil
-             ,unroutable nil)
+                (lambda (text &rest _args) (push text ,records))))
+       (setq ,records nil)
        ,@body
-       (setq ,records (nreverse ,records)
-             ,unroutable (nreverse ,unroutable)))))
+       (setq ,records (nreverse ,records)))))
 
 (defun zettel-workspace-window-test--record-matching (records regexp)
   "Return the first record text in RECORDS whose content matches REGEXP."
@@ -927,20 +922,19 @@ are the caller's own variables, so they hold the captures afterwards."
 Before the fix the finder's scope was nil, and outside a log context nil
 has nowhere to go, so the ladder raised `log-routing-error'."
   (zettel-workspace-test--with-clean-state
-    (let (records unroutable)
+    (let (records)
       ;; Arrange / Act
-      (zettel-workspace-window-test--capturing-log-outside-context nil records unroutable
+      (zettel-workspace-window-test--capturing-log-outside-context nil records
         (should-not (zettel-workspace-window--panel-window :view)))
       ;; Assert
-      (should-not unroutable)
       (should-not (zettel-workspace-window-test--record-matching records "log-routing-error")))))
 
 (ert-deftest zettel-workspace-test-window-panel-window-without-workspace-records-the-lookup ()
   "With no workspace current, the finder's own record still reaches the log."
   (zettel-workspace-test--with-clean-state
-    (let (records unroutable)
+    (let (records)
       ;; Arrange / Act
-      (zettel-workspace-window-test--capturing-log-outside-context nil records unroutable
+      (zettel-workspace-window-test--capturing-log-outside-context nil records
         (zettel-workspace-window--panel-window :view))
       ;; Assert
       (should (zettel-workspace-window-test--record-matching
@@ -949,12 +943,11 @@ has nowhere to go, so the ladder raised `log-routing-error'."
 (ert-deftest zettel-workspace-test-window-panel-buffer-without-workspace-raises-no-routing-error ()
   "`--panel-buffer' with no workspace current answers nil and routes centrally."
   (zettel-workspace-test--with-clean-state
-    (let (records unroutable)
+    (let (records)
       ;; Arrange / Act
-      (zettel-workspace-window-test--capturing-log-outside-context nil records unroutable
+      (zettel-workspace-window-test--capturing-log-outside-context nil records
         (should-not (zettel-workspace-window--panel-buffer :input)))
       ;; Assert
-      (should-not unroutable)
       (should (zettel-workspace-window-test--record-matching
                records "window--panel-buffer: ws=nil kind=:input key=:input-buffer"))
       (should-not (zettel-workspace-window-test--record-matching records "log-routing-error")))))
@@ -965,20 +958,19 @@ This is the sidebar's offset (`zettel-workspace-sidebar-view-tell-offset') on
 `window-size-change-functions', asking for the view window right after
 startup activated persp-mode's \"main\" (2026-11-02)."
   (zettel-workspace-test--with-clean-state
-    (let (records unroutable)
+    (let (records)
       ;; Arrange / Act
-      (zettel-workspace-window-test--capturing-log-outside-context "main" records unroutable
+      (zettel-workspace-window-test--capturing-log-outside-context "main" records
         (should-not (zettel-workspace-window--panel-window :view)))
       ;; Assert
-      (should-not unroutable)
       (should-not (zettel-workspace-window-test--record-matching records "log-routing-error")))))
 
 (ert-deftest zettel-workspace-test-window-panel-window-main-outside-context-records-the-lookup ()
   "The startup shape's finder records name \"main\" in their text."
   (zettel-workspace-test--with-clean-state
-    (let (records unroutable)
+    (let (records)
       ;; Arrange / Act
-      (zettel-workspace-window-test--capturing-log-outside-context "main" records unroutable
+      (zettel-workspace-window-test--capturing-log-outside-context "main" records
         (zettel-workspace-window--panel-window :view))
       ;; Assert
       (should (zettel-workspace-window-test--record-matching

@@ -24,6 +24,49 @@
                                           (or load-file-name buffer-file-name)))
       nil t)
 
+;;;; ---- Warnings ----
+
+(defun zettel-workspace-test--warning-calls (files)
+  "Return every call in FILES that would raise an Emacs warning.
+A call is one of the warning functions, or a `funcall' or `apply' of one."
+  (let ((raisers '(display-warning lwarn warn delay-warning)))
+    (seq-filter
+     (lambda (call)
+       (let ((form (nth 2 call)))
+         (or (memq (car form) raisers)
+             (and (memq (car form) '(funcall apply))
+                  (memq (car-safe (cadr form)) '(function quote))
+                  (memq (cadr (cadr form)) raisers)))))
+     (zettel-workspace-test--production-source-calls (append raisers '(funcall apply)) files))))
+
+(defun zettel-workspace-test--elisp-files-with-the-inits ()
+  "Every production Elisp file: lisp/, the Zettel Emacs init and Doom's module."
+  (append (zettel-workspace-test--production-lisp-files)
+          (directory-files (expand-file-name "../emacs/" zettel-workspace-test--module-dir) t "\\.el\\'")
+          (directory-files (expand-file-name "../doom/app/zettel/" zettel-workspace-test--module-dir) t "\\.el\\'")))
+
+(ert-deftest zettel-workspace-test-no-production-file-raises-an-emacs-warning ()
+  "No warning is shown to a user: a failure is logged at its own site.
+Use a `zettel-workspace--warn' or `zettel-workspace--error' rung, or
+`zettel-warnings-record' where the logger may not be up (warning-route.el)."
+  (should-not (mapcar (lambda (call) (list (car call) (cadr call) (car (nth 2 call))))
+                      (zettel-workspace-test--warning-calls (zettel-workspace-test--elisp-files-with-the-inits)))))
+
+(ert-deftest zettel-workspace-test-the-warning-scan-finds-a-planted-call ()
+  "The scan names each way of raising a warning."
+  (zettel-workspace-test--with-temp-dir dir "zettel-warning-scan"
+    ;; Arrange
+    (let ((file (concat dir "planted.el")))
+      (write-region (concat "(defun a () (display-warning 'x \"y\"))\n"
+                            "(defun b () (lwarn 'x :error \"y\"))\n"
+                            "(defun c () (when t (warn \"y\")))\n"
+                            "(defun d () (apply #'warn '(\"y\")))\n"
+                            "(defun e (warn) (funcall #'ignore warn '(warn)))\n")
+                    nil file nil 'quiet)
+      ;; Act / Assert
+      (should (equal (mapcar #'cadr (zettel-workspace-test--warning-calls (list file)))
+                     '(a b c d))))))
+
 ;;;; ---- core.el ----
 
 (defun zettel-workspace-test--walk-executable-form (form file owner visit)
@@ -56,11 +99,12 @@ executable forms and are deliberately excluded."
       (when tail
         (zettel-workspace-test--walk-executable-form tail file owner visit))))))
 
-(defun zettel-workspace-test--production-source-calls (callees)
-  "Return production calls whose head is one of CALLEES.
-Each result is `(RELATIVE-FILE OWNER FORM)'."
+(defun zettel-workspace-test--production-source-calls (callees &optional files)
+  "Return production calls whose head is one of CALLEES, in FILES.
+FILES defaults to the production Lisp files.  Each result is
+`(RELATIVE-FILE OWNER FORM)'."
   (let (calls)
-    (dolist (file (zettel-workspace-test--production-lisp-files))
+    (dolist (file (or files (zettel-workspace-test--production-lisp-files)))
       (with-temp-buffer
         (insert-file-contents file)
         (goto-char (point-min))
@@ -110,7 +154,10 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--do-log-to-file)
         ;; The compiled modules' cache, which writes code and never a log.
         ("elisp-cache.el" zettel-elisp-cache--write write-region)
-        ("elisp-cache.el" zettel-elisp-cache--write-sources write-region))))))
+        ("elisp-cache.el" zettel-elisp-cache--write-sources write-region)
+        ;; A warning raised before the logger is up, or one the logger failed
+        ;; to write, has no other writer.
+        ("warning-route.el" zettel-warnings--write-bare write-region))))))
 
 (ert-deftest zettel-workspace-test-every-logging-rung-calls-the-canonical-emitter ()
   "Every public severity rung's emitter is a thin call into one emitter."
@@ -519,7 +566,9 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     ("verbs.el" zettel-workspace-verbs--deploy-on-success "zettel: deploy%s: %s"
      "reports every component's decision for the user's deploy command")
     ("verbs.el" zettel-workspace-verbs--deploy-on-error "zettel: deploy refused: %s"
-     "reports why the user's deploy command was refused, with its detail"))
+     "reports why the user's deploy command was refused, with its detail")
+    ("warning-route.el" zettel-warnings--emergency "[zettel] LOG SINK FAILURE cause=%s unwritten level=%s: %s"
+     "the last resort for a warning no log file took, kept out of the echo area"))
   "Every permitted production `message' call and its user-facing reason.")
 
 (ert-deftest zettel-workspace-test-message-sites-are-explicitly-user-facing ()

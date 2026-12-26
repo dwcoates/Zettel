@@ -490,7 +490,7 @@ var Suites = []Suite{
 	{Name: "home-lib-harness", Kind: Script, Path: "bin/test-lib-home.sh", Harness: true, Reuse: scripts(moduleScripts, "proto/vocab/home.json")},
 	{Name: "zettel-emacs-harness", Kind: Script, Path: "bin/test-zettel-emacs.sh", Harness: true,
 		Reuse: scripts(moduleScripts, "bin/zettel-emacs", "bin/zettel-emacs-refresh", "launcher/EmacsStarter/",
-			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/user-config.el", "lisp/keys.el")},
+			"emacs/", "lisp/home.el", "lisp/log-site.el", "lisp/warning-route.el", "lisp/user-config.el", "lisp/keys.el")},
 	{Name: "requirements-harness", Kind: SplitScript, Path: "bin/test-requirements.sh", Harness: true, MinUnits: 4, Reuse: scripts(moduleScripts, "launcher/EmacsStarter/starter.c", "proto/vocab/staged-build.json")},
 	// The module's own manifests, read through the runner requirements-harness
 	// tests on fixtures. A requirements.json added where no manifest includes

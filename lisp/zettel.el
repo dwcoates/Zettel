@@ -28,10 +28,20 @@
                           load-path)
               (list zettel--lisp-dir)))
 
-(if zettel-supported-p
-    (load (expand-file-name "loader.el" zettel--lisp-dir) nil 'nomessage t)
-  (display-warning
-   'zettel "This Emacs is not Zettel's build, so Zettel is not loaded.  Run Zettel Emacs, or `zettel-emacs' in a shell."))
+;; After the load path, which these are found on; before the form below, which
+;; a macro of `log-site' is expanded in.
+(require 'log-site)
+(require 'warning-route)
+
+(if (not zettel-supported-p)
+    (zettel-warnings-record-unsupported)
+  ;; NO WARNING IS EVER SHOWN, from where Zettel loads (warning-route.el).
+  (unless noninteractive
+    (zettel-warnings-install)
+    (zettel-warnings-hold))
+  (unwind-protect
+      (load (expand-file-name "loader.el" zettel--lisp-dir) nil 'nomessage t)
+    (zettel-warnings-release)))
 
 (provide 'zettel)
 
