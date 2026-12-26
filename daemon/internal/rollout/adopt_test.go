@@ -4644,7 +4644,8 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t)
+			// The last daemon stops every leftover shim too, so an older one lives.
+			h := newHarness(t, withBootClaimHeld)
 			ws, _ := h.linkedWorkspace(t)
 			hold := ids.LeaseID("abe49b83e6aa4b00")
 			carryFor(t, h, ws, Carry{Hold: &hold, ReadsFinished: true})

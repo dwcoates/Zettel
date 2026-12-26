@@ -290,9 +290,10 @@ func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.
 }
 
 // standDownFinished stands down, off the caller's goroutine and counted on WG,
-// the shim any of FINISHED still has. A finish whose stop failed, or whose daemon ended before
-// it, leaves one holding its workspace's lock, no daemon serves a finished
-// workspace, and the older daemons that could still have stopped it are gone.
+// the shim any of FINISHED still has. A finish whose stop failed, or whose daemon
+// ended before it, leaves one holding its workspace's lock, no daemon serves a
+// finished workspace, and the older daemons that could still have stopped it are
+// gone.
 // They are looked at one after another: a look at one with no shim is a probe
 // of its socket. One that fails is that workspace's own loud error.
 func (c *controller) standDownFinished(ctx context.Context, finished []ids.WorkspaceID, wg *sync.WaitGroup, fields dlog.Context) {

@@ -1141,38 +1141,67 @@ func (d *servingProbeDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.
 }
 
 func TestTransferAcceptsServingOwnershipThatAlreadyMoved(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	ws, _ := h.workspace(t)
-	record, err := h.db.Workspace(context.Background(), ws)
-	if err != nil {
-		t.Fatalf("Workspace: %v", err)
-	}
 	successor := ids.InstanceID("daemon-successor")
-	if err := h.db.ClaimServing(context.Background(), ws, successor); err != nil {
-		t.Fatalf("ClaimServing(successor): %v", err)
+	tests := []struct {
+		name string
+		// during says the successor claims the workspace while the transfer runs,
+		// and otherwise it has before the transfer began.
+		during  bool
+		message string
+	}{
+		{name: "before the transfer", message: "the successor already owns the workspace; its intake is not held here"},
+		{name: "during the transfer", during: true, message: "the successor already owns the workspace"},
 	}
-	var windows sync.WaitGroup
-	finished := make(chan struct{})
-	close(finished)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			var h *harness
+			claim := func(ws ids.WorkspaceID) {
+				if err := h.db.ClaimServing(context.Background(), ws, successor); err != nil {
+					t.Fatalf("ClaimServing(successor): %v", err)
+				}
+			}
+			h = newHarness(t, func(d *Deps) {
+				quiesce := d.Quiesce
+				d.Quiesce = func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
+					lease, err := quiesce(ctx, ws)
+					if tt.during {
+						claim(ws)
+					}
+					return lease, err
+				}
+			})
+			ws, _ := h.workspace(t)
+			record, err := h.db.Workspace(context.Background(), ws)
+			if err != nil {
+				t.Fatalf("Workspace: %v", err)
+			}
+			if !tt.during {
+				claim(ws)
+			}
+			var windows sync.WaitGroup
+			finished := make(chan struct{})
+			close(finished)
 
-	// Act.
-	err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows, finished)
-	windows.Wait()
+			// Act.
+			err = h.c.transfer(context.Background(), record, &handoverPlan{successor: "127.0.0.1:7788"}, &windows, finished)
+			windows.Wait()
 
-	// Assert.
-	if err != nil {
-		t.Fatalf("transfer after the successor claimed serving = %v, want success", err)
-	}
-	infos := levelRecords(records(h.log, opTransfer), "info")
-	found := false
-	for _, record := range infos {
-		if record.Message == "the successor already owns the workspace" && record.Context["owner"] == string(successor) {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("INFO records = %+v, want the already-owned transition", infos)
+			// Assert.
+			if err != nil {
+				t.Fatalf("transfer after the successor claimed serving = %v, want success", err)
+			}
+			infos := levelRecords(records(h.log, opTransfer), "info")
+			found := false
+			for _, record := range infos {
+				if record.Message == tt.message && record.Context["owner"] == string(successor) {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("INFO records = %+v, want the already-owned transition", infos)
+			}
+		})
 	}
 }
 
@@ -1488,8 +1517,8 @@ func TestHandoverNeverTransfersAClosedWorkspace(t *testing.T) {
 					t.Fatalf("MarkFinished: %v", err)
 				}
 				// The stale record: a closed row a leaked path left served.
-				if err := h.db.ClaimServing(ctx, ws, selfInstance); err != nil {
-					t.Fatalf("ClaimServing: %v", err)
+				if claim, err := h.db.ClaimUnownedServingEvenFinished(ctx, ws, selfInstance); err != nil || !claim.Claimed {
+					t.Fatalf("ClaimUnownedServingEvenFinished = %+v, %v; want the row claimed", claim, err)
 				}
 			}
 			if !tt.live {
