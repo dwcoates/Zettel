@@ -16,7 +16,8 @@ import (
 // module is written as plain data ({moduleId, diagnostic, tests}) and lifted
 // into the shape vitest hands a reporter (a TestModule's diagnostic() and
 // children.allTests(), a TestCase's fullName, options, result() and
-// diagnostic()) by liftModules.
+// diagnostic()) by liftModules. A test written `live` is told to the reporter as
+// vitest tells one while it runs: ready, and, unless still pending, its result.
 
 // liftModules is the node prelude that shapes plain module data the way
 // vitest's reporter API presents it.
@@ -25,21 +26,18 @@ const liftModules = `const lift = (ms) => ms.map((m) => ({
   diagnostic: () => ({prepareDuration: 0, environmentSetupDuration: 0, setupDuration: 0, collectDuration: 0, duration: 0, ...m.diagnostic}),
   children: {*allTests() {
     for (const t of m.tests ?? []) yield {
+      id: t.fullName,
+      module: {moduleId: m.moduleId},
+      live: t.live,
       fullName: t.fullName,
       options: {mode: t.mode ?? "run"},
-      result: () => ({state: t.state}),
+      result: () => ({state: t.state, errors: t.errors}),
       diagnostic: () => (t.duration === undefined ? undefined : {duration: t.duration, startTime: t.startTime}),
     };
   }},
 }));`
 
 func runReporter(t *testing.T, files, target string, setTarget bool) (string, error) {
-	t.Helper()
-	return runReporterTo(t, files, target, setTarget, filepath.Join(t.TempDir(), "tests.json"))
-}
-
-// runReporterTo runs the reporter with TESTS as its tests file ("" for none).
-func runReporterTo(t *testing.T, files, target string, setTarget bool, tests string) (string, error) {
 	t.Helper()
 	reads := target + ".reads"
 	if target == "" {
@@ -49,7 +47,7 @@ func runReporterTo(t *testing.T, files, target string, setTarget bool, tests str
 	if !setTarget {
 		items = ""
 	}
-	return runReporterEnv(t, files, VitestItemsEnv+"="+items, unitout.VitestTestsEnv+"="+tests, VitestReadsEnv+"="+reads)
+	return runReporterEnv(t, files, VitestItemsEnv+"="+items, VitestReadsEnv+"="+reads)
 }
 
 // runReporterEnv runs the reporter over FILES with ENV added to this process's.
@@ -59,7 +57,9 @@ func runReporterEnv(t *testing.T, files string, env ...string) (string, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := liftModules + "const { default: R } = await import(process.argv[1]); new R().onTestRunEnd(lift(" + files + "), [], \"passed\");"
+	script := liftModules + "const { default: R } = await import(process.argv[1]); const r = new R(); const ms = lift(" + files + "); " +
+		"for (const m of ms) for (const t of m.children.allTests()) if (t.live) { r.onTestCaseReady(t); if (t.result().state !== 'pending') r.onTestCaseResult(t); } " +
+		"r.onTestRunEnd(ms, [], 'passed');"
 	cmd := exec.Command("node", "--input-type=module", "-e", script, reporter)
 	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.CombinedOutput()
@@ -97,26 +97,26 @@ func TestItemsReporterRefusesAMissingTarget(t *testing.T) {
 	}
 }
 
-func TestItemsReporterWritesEveryTestsTime(t *testing.T) {
-	// Arrange: a test at the top, one in nested suites, a failed one, a
-	// skipped one vitest never ran and a todo.
+func TestItemsReporterWritesEveryTestOnItsOutput(t *testing.T) {
+	// Arrange: a test at the top told as it ran, one in nested suites that
+	// failed, a skipped one vitest never ran and a todo.
 	target := filepath.Join(t.TempDir(), "items.json")
-	tests := filepath.Join(t.TempDir(), "tests.json")
 	files := `[{moduleId: "/p/a.test.ts", tests: [
-	  {fullName: "top", state: "passed", duration: 12, startTime: 1800000000250},
-	  {fullName: "outer > inner > deep", state: "failed", duration: 1500, startTime: 1800000001000},
+	  {fullName: "top", state: "passed", duration: 12, startTime: 1800000000250, live: true},
+	  {fullName: "outer > inner > deep", state: "failed", duration: 1500, startTime: 1800000001000, live: true,
+	   errors: [{name: "AssertionError", message: "want 2", diff: "- 2\n+ 1", stacks: [{method: "", file: "/p/a.test.ts", line: 3, column: 7}]}]},
 	  {fullName: "later", state: "skipped", mode: "skip"},
 	  {fullName: "someday", state: "skipped", mode: "todo"}
 	]}]`
 
 	// Act
-	out, err := runReporterTo(t, files, target, true, tests)
+	out, err := runReporter(t, files, target, true)
 
-	// Assert: the file the runner reads, read the way the runner reads it.
+	// Assert: the lines the runner reads, read the way the runner reads them.
 	if err != nil {
 		t.Fatalf("reporter: %v\n%s", err, out)
 	}
-	got, err := unitout.ParseVitest("webapp", tests, "/p")
+	got, err := unitout.ParseVitest("webapp", "/p", []byte(out), true)
 	want := []unitout.Test{
 		{Suite: "webapp", Name: "a.test.ts > top", Outcome: unitout.Pass, Seconds: 0.012, Start: time.Unix(1_800_000_000, 250_000_000)},
 		{Suite: "webapp", Name: "a.test.ts > outer > inner > deep", Outcome: unitout.Fail, Seconds: 1.5, Start: time.Unix(1_800_000_001, 0)},
@@ -124,22 +124,33 @@ func TestItemsReporterWritesEveryTestsTime(t *testing.T) {
 		{Suite: "webapp", Name: "a.test.ts > someday", Outcome: unitout.Skip, Seconds: 0},
 	}
 	if err != nil || len(got) != len(want) {
-		t.Fatalf("ParseVitest = %+v, %v", got, err)
+		t.Fatalf("ParseVitest = %+v, %v\n%s", got, err, out)
 	}
 	for i := range want {
 		if got[i].Name != want[i].Name || got[i].Outcome != want[i].Outcome || got[i].Seconds != want[i].Seconds || !got[i].Start.Equal(want[i].Start) {
 			t.Fatalf("test %d = %+v, want %+v", i, got[i], want[i])
 		}
 	}
+	if f := got[1].Failure; f == nil || f.Text != "AssertionError: want 2\n- 2\n+ 1\n    at <anonymous> (/p/a.test.ts:3:7)" {
+		t.Fatalf("failure = %+v", f)
+	}
 }
 
-func TestItemsReporterRefusesAMissingTestsTarget(t *testing.T) {
+func TestItemsReporterLeavesATestStillRunningWithNoEnd(t *testing.T) {
+	// Arrange: a test that started and was still pending when the run ended.
+	target := filepath.Join(t.TempDir(), "items.json")
+	files := `[{moduleId: "/p/a.test.ts", tests: [{fullName: "hung", state: "pending", live: true}]}]`
+
 	// Act
-	out, err := runReporterTo(t, "[]", filepath.Join(t.TempDir(), "items.json"), true, "")
+	out, err := runReporter(t, files, target, true)
 
 	// Assert
-	if err == nil || !strings.Contains(out, "ZETTEL_TESTRUN_TESTS names no output file") {
-		t.Fatalf("err = %v, out = %s", err, out)
+	if err != nil {
+		t.Fatalf("reporter: %v\n%s", err, out)
+	}
+	got, err := unitout.ParseVitest("webapp", "/p", []byte(out), false)
+	if err != nil || len(got) != 1 || got[0].Failure == nil || !got[0].Failure.CutOff {
+		t.Fatalf("ParseVitest = %+v, %v; want the test cut off\n%s", got, err, out)
 	}
 }
 
@@ -148,7 +159,7 @@ func TestItemsReporterRefusesAMissingRecordOfReads(t *testing.T) {
 	t.Setenv(VitestReadsEnv, "")
 
 	// Act
-	out, err := runReporterEnv(t, "[]", VitestItemsEnv+"="+filepath.Join(t.TempDir(), "items.json"), unitout.VitestTestsEnv+"="+filepath.Join(t.TempDir(), "tests.json"))
+	out, err := runReporterEnv(t, "[]", VitestItemsEnv+"="+filepath.Join(t.TempDir(), "items.json"))
 
 	// Assert
 	if err == nil || !strings.Contains(out, "ZETTEL_TESTRUN_READS names no output file") {

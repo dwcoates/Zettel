@@ -21,20 +21,27 @@ func ParseItemLines(out []byte, want []string) (map[string]float64, error) {
 		if !strings.HasPrefix(line, ItemMarker+" ") {
 			continue
 		}
-		fields := strings.Fields(line)
-		if len(fields) != 3 {
-			return nil, fmt.Errorf("unreadable item timing %q", line)
+		name, secs, err := itemTiming(line)
+		if err != nil {
+			return nil, err
 		}
-		secs, err := strconv.ParseFloat(fields[2], 64)
-		if err != nil || secs < 0 {
-			return nil, fmt.Errorf("unreadable item timing %q", line)
+		if _, dup := got[name]; dup {
+			return nil, fmt.Errorf("item %s reported twice", name)
 		}
-		if _, dup := got[fields[1]]; dup {
-			return nil, fmt.Errorf("item %s reported twice", fields[1])
-		}
-		got[fields[1]] = secs
+		got[name] = secs
 	}
 	return got, matchItems(got, want)
+}
+
+// itemTiming reads one item timing line: its item and seconds.
+func itemTiming(line string) (string, float64, error) {
+	fields := strings.Fields(line)
+	if len(fields) == 3 {
+		if secs, err := strconv.ParseFloat(fields[2], 64); err == nil && secs >= 0 {
+			return fields[1], secs, nil
+		}
+	}
+	return "", 0, fmt.Errorf("unreadable item timing %q", line)
 }
 
 // matchItems insists the reported items are exactly the wanted ones.

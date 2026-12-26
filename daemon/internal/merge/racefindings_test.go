@@ -790,3 +790,66 @@ func TestBothBriefsNameARaceFindingAlike(t *testing.T) {
 		})
 	}
 }
+
+// failedResult is a failed test's result under digest d1, with its own TEXT ("" for
+// none) and whether it was CUT OFF.
+func failedResult(name, text string, cutOff bool) *testrunv1.TestRunTestResult {
+	digest := "d1"
+	failed := &testrunv1.TestRunTestFailed{}
+	if text != "" {
+		failed.Failure = &testrunv1.TestRunTestFailed_Text{Text: &testrunv1.TestRunTestFailureText{Text: text}}
+	}
+	if cutOff {
+		failed.Ending = &testrunv1.TestRunTestFailed_CutOff{CutOff: &testrunv1.TestRunTestFailureCutOff{}}
+	}
+	return &testrunv1.TestRunTestResult{Name: name, InputsDigest: &digest, Outcome: &testrunv1.TestRunTestResult_Failed{Failed: failed}}
+}
+
+func TestTestOutcomesReadsEachFailedTestsOwnFailure(t *testing.T) {
+	passedResult := func(name string) *testrunv1.TestRunTestResult {
+		digest := "d1"
+		return &testrunv1.TestRunTestResult{Name: name, InputsDigest: &digest, Outcome: &testrunv1.TestRunTestResult_Passed{Passed: &testrunv1.TestRunTestPassed{}}}
+	}
+	tests := []struct {
+		name       string
+		results    []*testrunv1.TestRunTestResult
+		wantFailed []string
+		wantPassed []string
+	}{
+		{name: "two failures keep their own texts",
+			results:    []*testrunv1.TestRunTestResult{failedResult("TestA", "a broke", false), failedResult("TestB", "b broke", false)},
+			wantFailed: []string{"TestA:a broke", "TestB:b broke"}},
+		{name: "a Go test whose subtests say why has the first of their texts",
+			results:    []*testrunv1.TestRunTestResult{failedResult("TestA", "", false), failedResult("TestA/x", "x broke", false), failedResult("TestA/y", "y broke", false)},
+			wantFailed: []string{"TestA:x broke"}},
+		{name: "a failure with no text of its own has its unit's tail",
+			results:    []*testrunv1.TestRunTestResult{failedResult("TestA", "", false)},
+			wantFailed: []string{"TestA:tail"}},
+		{name: "a test cut off is neither failed nor passed",
+			results: []*testrunv1.TestRunTestResult{failedResult("TestA", "killed", true)}},
+		{name: "a test with a case cut off is no pass for another case's",
+			results: []*testrunv1.TestRunTestResult{failedResult("TestA/x", "killed", true), passedResult("TestA/y")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			u := &testrunv1.TestRunUnitEnded{Suite: "daemon", Tests: tt.results,
+				Verdict: &testrunv1.TestRunUnitEnded_Failed{Failed: &testrunv1.TestRunUnitFailed{OutputTail: "tail"}}}
+
+			// Act
+			failed, passed := TestOutcomes([]*testrunv1.TestRunUnitEnded{u})
+
+			// Assert
+			var gotFailed, gotPassed []string
+			for _, f := range failed {
+				gotFailed = append(gotFailed, f.ref.Test+":"+f.failure)
+			}
+			for _, p := range passed {
+				gotPassed = append(gotPassed, p.Ref.Test)
+			}
+			if !slices.Equal(gotFailed, tt.wantFailed) || !slices.Equal(gotPassed, tt.wantPassed) {
+				t.Fatalf("failed %v passed %v, want %v and %v", gotFailed, gotPassed, tt.wantFailed, tt.wantPassed)
+			}
+		})
+	}
+}

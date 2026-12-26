@@ -79,7 +79,7 @@ func TestUnitEndedOf(t *testing.T) {
 		{name: "a cancellation names its cause and took no time", res: result("u", run.Cancelled), check: func(u *testrunv1.TestRunUnitEnded) bool {
 			return u.GetCancelled().GetCancelledByUnitId() == "dep" && u.GetWallMs() == 0
 		}},
-		{name: "a failed and a skipped test", res: result("u", run.Failed, unitout.Test{Name: "A", Outcome: unitout.Fail}, unitout.Test{Name: "B", Outcome: unitout.Skip}), check: func(u *testrunv1.TestRunUnitEnded) bool {
+		{name: "a failed and a skipped test", res: result("u", run.Failed, unitout.Test{Name: "A", Outcome: unitout.Fail, Failure: &unitout.Failure{Text: "a broke"}}, unitout.Test{Name: "B", Outcome: unitout.Skip}), check: func(u *testrunv1.TestRunUnitEnded) bool {
 			return u.GetTests()[0].GetFailed() != nil && u.GetTests()[1].GetSkipped() != nil
 		}},
 		{name: "a confined unit carries its inputs digest", res: digested(result("u", run.Passed), "abc"), check: func(u *testrunv1.TestRunUnitEnded) bool {
@@ -399,5 +399,96 @@ func TestTheEndOfAWaitForARAMDiskSaysWhetherTheRunHasOne(t *testing.T) {
 				t.Fatalf("events = %v, want %v", evs, tc.want)
 			}
 		})
+	}
+}
+
+func TestTestFailedOf(t *testing.T) {
+	cases := []struct {
+		name    string
+		failure unitout.Failure
+		check   func(*testrunv1.TestRunTestFailed) bool
+	}{
+		{name: "a whole text the framework reported", failure: unitout.Failure{Text: "got 1"}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetText().GetText() == "got 1" && f.GetText().GetWhole() != nil && f.GetReported() != nil
+		}},
+		{name: "a cut text says what it left out", failure: unitout.Failure{Text: "got", Omitted: 7}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetText().GetCut().GetOmittedBytes() == 7 && f.GetText().GetWhole() == nil
+		}},
+		{name: "a test cut off", failure: unitout.Failure{Text: "killed", CutOff: true}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetCutOff() != nil && f.GetReported() == nil
+		}},
+		{name: "a test that said nothing", failure: unitout.Failure{Why: unitout.NothingSaid}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetUnattributed().GetNothingSaid() != nil && f.GetText() == nil
+		}},
+		{name: "a test whose subtests say why", failure: unitout.Failure{Why: unitout.OnSubtests}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetUnattributed().GetOnSubtests() != nil
+		}},
+		{name: "a test past the unit's budget", failure: unitout.Failure{Why: unitout.OverUnitBudget}, check: func(f *testrunv1.TestRunTestFailed) bool {
+			return f.GetUnattributed().GetOverUnitBudget() != nil
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := testFailedOf(unitout.Test{Name: "A", Outcome: unitout.Fail, Failure: &tc.failure})
+
+			// Assert
+			if !tc.check(got) {
+				t.Fatalf("testFailedOf = %v", got)
+			}
+		})
+	}
+}
+
+func TestTestFailedOfPanicsOnABrokenReader(t *testing.T) {
+	for name, test := range map[string]unitout.Test{
+		"a failed test read with no failure": {Name: "A", Outcome: unitout.Fail},
+		"a reason unitout does not define":   {Name: "A", Outcome: unitout.Fail, Failure: &unitout.Failure{Why: 99}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Assert
+			defer func() {
+				if recover() == nil {
+					t.Fatal("testFailedOf answered")
+				}
+			}()
+
+			// Act
+			testFailedOf(test)
+		})
+	}
+}
+
+func TestTestEndedStatesOneTestOfItsUnit(t *testing.T) {
+	// Arrange
+	var buf bytes.Buffer
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
+
+	// Act
+	e.TestEnded(run.Spec{Unit: sched.Unit{ID: "u1", Suite: "s"}}, unitout.Test{Name: "TestA", Outcome: unitout.Fail, Failure: &unitout.Failure{Text: "boom"}})
+
+	// Assert
+	got := readAll(t, &buf)
+	if len(got) != 1 {
+		t.Fatalf("events = %v, want one", got)
+	}
+	ev := got[0].GetTestEnded()
+	if ev.GetUnitId() != "u1" || ev.GetSuite() != "s" || ev.GetTest().GetName() != "TestA" || ev.GetTest().GetFailed().GetText().GetText() != "boom" || ev.GetTest().InputsDigest != nil {
+		t.Fatalf("test_ended = %v", ev)
+	}
+}
+
+func TestAFailedUnitsOutputTailIsMadeValidUTF8(t *testing.T) {
+	// Arrange
+	var buf bytes.Buffer
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
+
+	// Act
+	e.UnitEnded(result("u", run.Failed), []byte("bad \xff byte\n"))
+
+	// Assert
+	got := readAll(t, &buf)
+	if len(got) != 1 || got[0].GetUnitEnded().GetFailed().GetOutputTail() != "bad � byte\n" {
+		t.Fatalf("events = %v, want the unit stated with its byte replaced", got)
 	}
 }

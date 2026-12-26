@@ -55,6 +55,7 @@ func splitScriptUnitsForItems(path string, s roster.Suite, items []string) Units
 		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
 			return unitout.ParseHarnessGroups(s.Name, out, selected, passed)
 		}
+		sp.Stream = func() unitout.Reader { return unitout.NewGroupsReader(s.Name, selected) }
 		return sp
 	}
 	return Units{Splits: []Split{{Group: s.Name, Suite: s.Name, Items: items, MinChunks: s.MinUnits, Chunk: chunk}}}
@@ -71,9 +72,10 @@ func sourceCheckUnits(l Layout, s roster.Suite) (Units, error) {
 	chunk := func(id string, selected []string) run.Spec {
 		sp := spec(id, s.Name, filepath.Dir(script), []string{script, "--only", strings.Join(selected, ",")})
 		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, selected) }
-		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) {
-			return unitout.ParseSourceCheck(s.Name, out, selected)
+		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
+			return unitout.ParseSourceCheck(s.Name, out, selected, passed)
 		}
+		sp.Stream = func() unitout.Reader { return unitout.NewSourcesReader(s.Name, selected) }
 		return sp
 	}
 	splits := batchSplits(s.Name, s.Name, BatchFiles(sources, path.Dir, nil, PooledArea, s.Batching()), chunk, nil)

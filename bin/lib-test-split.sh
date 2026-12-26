@@ -3,9 +3,11 @@
 # Shared --list/--only protocol for splittable shell harnesses. A harness calls
 # test_split_init before fixture setup, then test_split_run for each named group.
 #
-# Each group run prints `TESTRUN-ITEM <group> <seconds>`, the line the test
-# runner (testrun) reads into the host's timing history. The clock is bash's
-# own EPOCHREALTIME, so timing a group spawns no process.
+# Each timed group run prints `TESTRUN-START <group>` as it starts, which tells
+# the test runner (testrun) whose output follows, a group that never ends
+# included, and `TESTRUN-ITEM <group> <seconds>` once it ends, the line testrun
+# reads into the host's timing history. The clock is bash's own EPOCHREALTIME,
+# so timing a group spawns no process.
 #
 # A group that recorded a failing case (lib-harness-report.sh's FAIL count grew
 # while it ran) also prints `TESTRUN-FAILED <group>`. The groups of one unit
@@ -147,6 +149,7 @@ test_split_run() {
         "$fn" "$@"
         return
     fi
+    printf 'TESTRUN-START %s\n' "$name"
     # EPOCHREALTIME is seconds.microseconds with the locale's radix; dropping
     # every non-digit leaves whole microseconds.
     start="${EPOCHREALTIME//[!0-9]/}"

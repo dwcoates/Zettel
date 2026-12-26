@@ -30,9 +30,10 @@
 // it. A unit that runs no test (a build, a vet, a typecheck, a lint, a script
 // with no cases) states none. `unit_ended` still lists every test of its unit,
 // and is what the run's verdicts are read from: a `test_ended` only says early
-// what the `unit_ended` will say, except that a Go test that panicked may be
-// stated before the panic reached the output, and the `unit_ended` then holds
-// its whole text.
+// what the `unit_ended` will say, without the test's inputs digest, which a
+// batch of files cannot name until a file has ended. A Go test that failed is
+// stated once the output shows the next test or the package's end, so a panic's
+// text is with its test.
 //
 // A RUN OF TWO PHASES (the test script's --first, which a merge gate starts
 // and RunTests never does) holds its later suites back until its first ones
@@ -220,7 +221,8 @@ message TestRunTestResult {
   // ran the same code, so a test that failed under a digest and passed under
   // it again failed for no change of its inputs: the daemon records it as a
   // queue race finding. UNSET for a test of an unconfined unit, and for a
-  // batch's test whose file the run cannot name.
+  // batch's test whose file the run cannot name, and in a `test_ended`, which
+  // states a test before its unit's `unit_ended` states the digest.
   optional string inputs_digest = 6;
 }
 

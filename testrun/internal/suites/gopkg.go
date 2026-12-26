@@ -241,8 +241,9 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 			counts = filepath.Join(p.Counts, unitTag(id)+".jsonl")
 			sp.Env = append(sp.Env, testenv.LogRecordsOut+"="+counts)
 		}
-		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) {
-			tests, err := unitout.ParseGo(p.Suite, p.Rel, out)
+		sp.Stream = func() unitout.Reader { return unitout.NewGoReader(p.Suite, p.Rel) }
+		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
+			tests, err := unitout.ParseGo(p.Suite, p.Rel, out, passed)
 			if err != nil || counts == "" {
 				return tests, err
 			}

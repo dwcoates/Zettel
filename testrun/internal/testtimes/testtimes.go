@@ -404,6 +404,9 @@ func Encode(report Report, trigger string, at time.Time) []byte {
 	var b bytes.Buffer
 	ms := at.UnixMilli()
 	for _, t := range report.Tests {
+		if t.Untimed {
+			continue
+		}
 		labels := fmt.Sprintf("suite=\"%s\",test=\"%s\",outcome=\"%s\",trigger=\"%s\"",
 			labelValue(t.Suite), labelValue(t.Name), t.Outcome, labelValue(trigger))
 		fmt.Fprintf(&b, "%s{%s} %s %d\n", SeriesName, labels, num(t.Seconds), ms)

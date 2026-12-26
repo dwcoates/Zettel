@@ -110,7 +110,8 @@ for a RAM disk first prints `waitingForRamDisk`, with what it waits for and
 which runs hold the disks, each time that changes, then `ramDiskWaitEnded`:
 such a run is not hung, and stopping it only sends it to the back of the line.
 Then come `planned` (the units and the run's log path), `unit_ended` per unit (verdict, wall time, per-test
-results, and a failed unit's output tail), then `ended` (passed or failed
+results with each failed test's own failure, and a failed unit's output tail;
+the command does not print the per-test `test_ended` events), then `ended` (passed or failed
 counts; a run that failed with every unit passing, such as a full run's
 placement check, names why in `runFailures`, also said on stderr) or `refused` (a selection naming something the roster does not hold,
 or a name the runner cannot find). Read the run's log path from `planned`

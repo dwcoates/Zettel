@@ -424,3 +424,19 @@ func TestNumFormatsASampleValueAtItsShortestExactForm(t *testing.T) {
 		})
 	}
 }
+
+func TestEncodeRecordsNoSampleOfAnUntimedCase(t *testing.T) {
+	// Arrange
+	report := Report{Tests: []unitout.Test{
+		{Suite: "h", Name: "a case", Outcome: unitout.Fail, Untimed: true},
+		{Suite: "h", Name: "a group", Outcome: unitout.Pass, Seconds: 1},
+	}}
+
+	// Act
+	got := string(Encode(report, "local", time.UnixMilli(5)))
+
+	// Assert
+	if strings.Contains(got, `test="a case"`) || !strings.Contains(got, `test="a group"`) {
+		t.Fatalf("encoded:\n%s", got)
+	}
+}

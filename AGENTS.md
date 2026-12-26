@@ -343,6 +343,27 @@ and measured apart (`testrun/internal/cli/phases.go`).
 ordinary and merge-gate runs omit them. `--record` is reserved for the
 canonical post-merge timing run on master.
 
+#### Each test's result, and its own failure
+
+- A run's events (`testrun.v1.TestRunEvent`, its header the contract) state
+  each test as it ends (`test_ended`) and again in its unit's `unit_ended`.
+  - Every suite kind that runs tests reports both, read off the unit's output as
+    it grows (`unitout.Reader`, `testrun/internal/run/tail.go`).
+- A failed test carries its own failure text, bounded (`unitout.TextBytes`,
+  `unitout.UnitTextBytes`), or says why it has none. Never give a test another
+  test's output.
+  - Go: testing's own log records under the test, and the panic whose stack runs
+    through it. What a test printed itself names no test.
+  - vitest: the errors vitest holds for the test.
+  - ERT: what the result line and the condition section say.
+  - XCTest: the lines between the case's start and end lines.
+  - Shell harnesses: a case's `FAIL:` line and its indented evidence; a split
+    harness's group has its failed cases'.
+  - Source checks: what the check said of the source.
+- A test still running when its unit ended is failed and marked cut off.
+  - An unsplit harness states a case only with its verdict, so one that died
+    names no case it was running.
+
 ### A run reuses an earlier pass of each unit's exact inputs (owner rulings, 2026-10-14 and 2026-11-11)
 
 A system's unit and integration suites run every other system as a mock, so

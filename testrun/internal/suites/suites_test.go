@@ -1388,11 +1388,6 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	vitestChunk := vitest.Splits[0].Chunk("webapp#00", []string{"a.test.ts"})
-	for _, kv := range vitestChunk.Env {
-		if path, ok := strings.CutPrefix(kv, unitout.VitestTestsEnv+"="); ok {
-			write(t, path, `[{"file":"`+vitestDir+`/a.test.ts","name":"x","state":"pass","seconds":2.5}]`, 0o644)
-		}
-	}
 	tests := []struct {
 		kind  string
 		chunk run.Spec
@@ -1405,7 +1400,7 @@ func TestEveryChunkKindReadsItsTestTimes(t *testing.T) {
 			want: unitout.Test{Suite: "h", Name: "x", Outcome: unitout.Pass, Seconds: 2.5}},
 		{kind: "go", chunk: goSplit.Chunk("m:p#00", []string{"TestA"}), out: "--- PASS: TestA (2.5s)\n",
 			want: unitout.Test{Suite: "m", Name: "p.TestA", Outcome: unitout.Pass, Seconds: 2.5}},
-		{kind: "vitest", chunk: vitestChunk,
+		{kind: "vitest", chunk: vitestChunk, out: unitout.VitestEndMarker + `{"file":"` + vitestDir + `/a.test.ts","name":"x","state":"pass","seconds":2.5}` + "\n" + unitout.VitestDoneMarker + "1\n",
 			want: unitout.Test{Suite: "webapp", Name: "a.test.ts > x", Outcome: unitout.Pass, File: "a.test.ts", Seconds: 2.5}},
 	}
 	for _, tt := range tests {
@@ -2483,4 +2478,94 @@ func TestJoinRefusesAUnitBothPassesRun(t *testing.T) {
 
 	// Act
 	u.join(u)
+}
+
+func TestEveryChunkKindStreamsItsTests(t *testing.T) {
+	// Arrange
+	module := ertModule(t, map[string]string{"x": ""})
+	ert, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	harness := splitScriptUnitsForItems(filepath.Join(module, "bin", "h.sh"), roster.Suite{Name: "h", Kind: roster.SplitScript}, []string{"x"})
+	goModule := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
+	_, goSplit, err := goPkg{Suite: "m", Module: goModule, Rel: "p", Bin: "/b"}.units()
+	if err != nil {
+		t.Fatal(err)
+	}
+	vitestDir := t.TempDir()
+	vitest, err := vitestUnitsForBatches(Layout{Repo: vitestDir, Work: t.TempDir()}, roster.Suite{Name: "webapp"}, vitestDir, soloBatches([]string{"a.test.ts"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources, script := run.Spec{}, run.Spec{}
+	scriptTests(&script, roster.Suite{Name: "s"})
+	sources.Stream = func() unitout.Reader { return unitout.NewSourcesReader("bc", []string{"a.el"}) }
+	tests := []struct {
+		kind  string
+		chunk run.Spec
+		line  string
+	}{
+		{kind: "ert", chunk: ert.Splits[0].Chunk("ert#00", []string{"x"}), line: "   passed  1/1  x (2.500000 sec)"},
+		{kind: "harness groups", chunk: harness.Splits[0].Chunk("h#00", []string{"x"}), line: "TESTRUN-ITEM x 2.5"},
+		{kind: "harness cases", chunk: script, line: "  PASS: x"},
+		{kind: "source check", chunk: sources, line: "TESTRUN-ITEM a.el 2.5"},
+		{kind: "go", chunk: goSplit.Chunk("m:p#00", []string{"TestA"}), line: "--- PASS: TestA (2.5s)"},
+		{kind: "vitest", chunk: vitest.Splits[0].Chunk("webapp#00", []string{"a.test.ts"}), line: unitout.VitestEndMarker + `{"file":"/a.test.ts","name":"x","state":"pass"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.kind, func(t *testing.T) {
+			// Act
+			if tt.chunk.Stream == nil {
+				t.Fatalf("the %s chunk streams no test", tt.kind)
+			}
+			got := tt.chunk.Stream().Line(tt.line)
+
+			// Assert
+			if len(got) != 1 {
+				t.Fatalf("Line = %+v, want one test", got)
+			}
+		})
+	}
+}
+
+func TestScriptTestsReadsTheSuitesOwnReport(t *testing.T) {
+	cases := []struct {
+		name  string
+		suite roster.Suite
+		out   string
+		want  string
+	}{
+		{name: "a harness's cases", suite: roster.Suite{Name: "h"}, out: "  PASS: a case\n", want: "a case"},
+		{name: "an XCTest suite's cases", suite: roster.Suite{Name: "l", XCTest: true},
+			out: "Test Case '-[T.C p]' passed (0.500 seconds).\n", want: "T.C p"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var u run.Spec
+			scriptTests(&u, tt.suite)
+
+			// Act
+			got, err := u.Tests([]byte(tt.out), true)
+
+			// Assert
+			if err != nil || len(got) != 1 || got[0].Name != tt.want {
+				t.Fatalf("Tests = %+v, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestQuietVitestOutput(t *testing.T) {
+	// Arrange: the reporter starts each marker on a line of its own.
+	out := "one\n\n" + unitout.VitestBeginMarker + "{}\ntwo\n\n" + unitout.VitestDoneMarker + "1\n"
+
+	// Act
+	got := string(QuietVitestOutput([]byte(out), true))
+
+	// Assert
+	if got != "one\ntwo\n" {
+		t.Fatalf("QuietVitestOutput = %q", got)
+	}
 }

@@ -58,10 +58,12 @@ type fakeExec struct {
 }
 
 type fakeProc struct {
-	e    *fakeExec
-	id   string
-	s    script
-	out  *bytes.Buffer
+	e   *fakeExec
+	id  string
+	s   script
+	out *bytes.Buffer
+	// told is the unit's Spec.Output, given what the unit writes.
+	told func([]byte)
 	kill chan struct{}
 	once sync.Once
 }
@@ -91,7 +93,7 @@ func (e *fakeExec) Start(spec Spec, out *bytes.Buffer) (Process, error) {
 	if e.onStart != nil {
 		e.onStart(spec.ID)
 	}
-	return &fakeProc{e: e, id: spec.ID, s: s, out: out, kill: make(chan struct{})}, nil
+	return &fakeProc{e: e, id: spec.ID, s: s, out: out, told: spec.Output, kill: make(chan struct{})}, nil
 }
 
 func (p *fakeProc) Wait() (int, Usage, error) {
@@ -102,6 +104,9 @@ func (p *fakeProc) Wait() (int, Usage, error) {
 		case <-p.kill:
 			exit = 143
 		}
+	}
+	if p.told != nil {
+		p.told([]byte(p.s.output))
 	}
 	p.out.WriteString(p.s.output)
 	p.e.mu.Lock()

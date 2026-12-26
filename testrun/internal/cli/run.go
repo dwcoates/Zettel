@@ -566,7 +566,7 @@ func (j job) alone(ctx context.Context, selected []roster.Suite, p planned) int 
 		ev.PlannedOnly(len(p.plan.Specs))
 		return 0
 	}
-	ran, runErr := j.runUnits(ctx, p, ev.UnitEnded)
+	ran, runErr := j.runUnits(ctx, p, ev.UnitEnded, ev.TestEnded)
 	if runErr != nil {
 		return j.interrupted(ran.results, p.unplanned, runErr, profileDir)
 	}
@@ -630,9 +630,9 @@ func (j job) profile(p *plan.Planned) (string, error) {
 
 // runUnits runs P's units, telling ENDED each one's end, and answers what
 // settling them reads.
-func (j job) runUnits(ctx context.Context, p planned, ended func(run.Result, []byte)) (settleInputs, error) {
+func (j job) runUnits(ctx context.Context, p planned, ended func(run.Result, []byte), testEnded func(run.Spec, unitout.Test)) (settleInputs, error) {
 	d := j.d
-	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, GoCache: d.GoCache, Log: d.Log, Ended: ended, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, GoCache: d.GoCache, Log: d.Log, Ended: ended, TestEnded: testEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
 	start := d.Clock.Now()
 	results, suiteResults, err := runner.Run(ctx, p.plan.Specs)
 	end := d.Clock.Now()

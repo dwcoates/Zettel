@@ -244,7 +244,7 @@ func (j job) phases(ctx context.Context, selected []roster.Suite, hist *history.
 		if res.Outcome == run.Failed {
 			host.Stop()
 		}
-	})
+	}, ev.TestEnded)
 	if runErr != nil || !p.sound() || !ran.passed() {
 		host.Stop()
 		if runErr != nil {
@@ -282,7 +282,7 @@ func (j job) phases(ctx context.Context, selected []roster.Suite, hist *history.
 		return j.ended(ran.results, nil, 1, err.Error(), profileDir)
 	}
 	ev.Planned(q.plan.Specs, j.d.RunLog)
-	ranRest, runErr := rest.runUnits(ctx, q, ev.UnitEnded)
+	ranRest, runErr := rest.runUnits(ctx, q, ev.UnitEnded, ev.TestEnded)
 	ranRest.earlier = <-recorded
 	results := slices.Concat(ran.results, ranRest.results)
 	if runErr != nil {
