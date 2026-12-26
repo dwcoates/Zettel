@@ -25,6 +25,7 @@ import (
 	"zettel/learn/internal/server"
 	"zettel/learn/internal/zlog"
 	"zettel/logging/buildreport"
+	"zettel/logging/clock"
 	"zettel/logging/recordlog"
 	"zettel/logging/zettelhome"
 )
@@ -90,7 +91,7 @@ func run(socketPath, dbPath, logPath string) (err error) {
 	select {
 	case sig := <-sigc:
 		log.Info("learn.shutdown", "received a termination signal", zlog.Context{"signal": sig.String()})
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
 			log.Error("learn.shutdown", "draining in-flight requests failed", zlog.Context{"cause": err.Error()})

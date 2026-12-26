@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // The fetch's bounds.
@@ -49,7 +51,7 @@ func (f HTTPFetcher) Fetch(ctx context.Context, url string) ([]byte, error) {
 	if client == nil {
 		client = &http.Client{}
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

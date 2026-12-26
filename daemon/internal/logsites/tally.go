@@ -45,6 +45,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 const opPass = "daemon.logsites.pass"
@@ -161,7 +162,7 @@ type Report struct {
 func (t *Tallier) Pass(ctx context.Context, reason string) (Report, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, t.passBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, t.passBound)
 	defer cancel()
 	started := t.now()
 	report, err := t.pass(ctx, reason)

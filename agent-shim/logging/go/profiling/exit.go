@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime/pprof"
 	"sync"
 )
 
@@ -21,16 +20,16 @@ import (
 // any window a session would.
 const ExitProfileEnvironment = "ZETTEL_EXIT_PROFILE_DIR"
 
-// StartExitProfile starts RUNTIME's whole-life CPU profile into DIR, which it
+// startExitProfile starts RUNTIME's whole-life CPU profile, CPU, into DIR, which it
 // creates, recording ExitStarted through EVENTS. The returned stop ends the
 // profile and writes it, recording ExitStopped, or Failed when the file could
 // not be finished; it is idempotent. A profile that cannot start is recorded
 // as Failed and answered as an error.
-func StartExitProfile(runtime, dir string, events func(Event)) (func(), error) {
+func startExitProfile(runtime, dir string, cpu CPUProfile, events func(Event)) (func(), error) {
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d.cpu.pprof", runtime, os.Getpid()))
 	f, err := createExitProfile(dir, path)
 	if err == nil {
-		if startErr := pprof.StartCPUProfile(f); startErr != nil {
+		if startErr := cpu.Start(f); startErr != nil {
 			err = errors.Join(fmt.Errorf("profiling: start the whole-life cpu profile: %w", startErr), f.Close())
 		}
 	}
@@ -42,7 +41,7 @@ func StartExitProfile(runtime, dir string, events func(Event)) (func(), error) {
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			pprof.StopCPUProfile()
+			cpu.Stop()
 			if err := f.Close(); err != nil {
 				events(Event{Kind: Failed, Reason: "exit_profile", Files: []string{path}, Err: fmt.Errorf("profiling: close the whole-life cpu profile: %w", err)})
 				return

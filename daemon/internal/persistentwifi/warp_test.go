@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
-	"time"
 
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
@@ -463,15 +463,15 @@ func TestAWarpFailureThatPersistsIsRecordedOnceAndTriedAgain(t *testing.T) {
 
 func TestAWarpCallPastItsBoundNamesTheBound(t *testing.T) {
 	// Arrange.
-	r := newFakeRunner(t).hangPrefix("/t/warp-cli")
-	w := Warp{runner: r, path: "/t/warp-cli", bound: time.Millisecond}
+	clk := newFakeClock(t)
+	w := NewWarp(newFakeRunner(t).outlives("/t/warp-cli", clk, warpCallBound), clk, "/t/warp-cli")
 
 	// Act.
 	_, err := w.Connect(context.Background())
 
 	// Assert.
-	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Connect() error = %v, want the bound's deadline", err)
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not answer within 40ms") {
+		t.Fatalf("Connect() error = %v, want the bound named and its deadline", err)
 	}
 }
 
@@ -570,7 +570,7 @@ func TestGuardResumeWarp(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act.
-			err := GuardResumeWarp(context.Background(), NewWarp(r, "/t/warp-cli"), tc.store, log)
+			err := GuardResumeWarp(context.Background(), NewWarp(r, newFakeClock(t), "/t/warp-cli"), tc.store, log)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -682,7 +682,7 @@ func TestResumeKeptConnectsBeforeItClears(t *testing.T) {
 			fields := dlog.Context{}
 
 			// Act.
-			step, err := resumeKept(context.Background(), NewWarp(r, "/t/warp-cli"), store, fields)
+			step, err := resumeKept(context.Background(), NewWarp(r, newFakeClock(t), "/t/warp-cli"), store, fields)
 
 			// Assert.
 			if step != tc.want || (err != nil) != (tc.want != resumeDone) {

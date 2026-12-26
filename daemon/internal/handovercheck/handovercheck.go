@@ -27,6 +27,7 @@ package handovercheck
 import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/shorthash"
+	"zettel/logging/clock"
 
 	"archive/tar"
 	"bufio"
@@ -102,6 +103,8 @@ type Commander func(ctx context.Context, dir, name string, args ...string) *exec
 type Checker struct {
 	command Commander
 	bound   time.Duration
+	// clock is what bounds a check; a test drives it.
+	clock clock.Source
 }
 
 // New answers a checker that runs its commands through COMMAND, each check
@@ -110,7 +113,7 @@ func New(command Commander, bound time.Duration) *Checker {
 	if command == nil || bound <= 0 {
 		panic("handovercheck: a checker needs a commander and a bound")
 	}
-	return &Checker{command: command, bound: bound}
+	return &Checker{command: command, bound: bound, clock: clock.System{}}
 }
 
 // Production is the checker the daemon runs.
@@ -121,7 +124,7 @@ func Production() *Checker { return New(childproc.CommandContext, Bound) }
 // whose probe does not build, or a check past its bound, none of which the
 // branch can repair.
 func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.bound)
+	ctx, cancel := c.clock.WithTimeout(ctx, c.bound)
 	defer cancel()
 	// THE LOG IS WRITTEN FROM SEVERAL COPIES AT ONCE (the incumbent's output
 	// and its error output beside each later step), so its writes are

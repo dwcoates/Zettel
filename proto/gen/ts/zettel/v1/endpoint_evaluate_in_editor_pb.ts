@@ -26,7 +26,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_evaluate_in_editor.proto.
  */
 export const file_zettel_v1_endpoint_evaluate_in_editor: GenFile = /*@__PURE__*/
-  fileDesc("Cit6ZXR0ZWwvdjEvZW5kcG9pbnRfZXZhbHVhdGVfaW5fZWRpdG9yLnByb3RvEgl6ZXR0ZWwudjEiVgoXRXZhbHVhdGVJbkVkaXRvclJlcXVlc3QSLQoJd29ya3NwYWNlGAEgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIMCgR0ZXh0GAIgASgJIo4BChhFdmFsdWF0ZUluRWRpdG9yUmVzcG9uc2USNQoHc3VjY2VzcxgBIAEoCzIiLnpldHRlbC52MS5FdmFsdWF0ZUluRWRpdG9yU3VjY2Vzc0gAEjEKBWVycm9yGAIgASgLMiAuemV0dGVsLnYxLkV2YWx1YXRlSW5FZGl0b3JFcnJvckgAQggKBnJlc3VsdCJOChdFdmFsdWF0ZUluRWRpdG9yU3VjY2VzcxIzCgdvdXRjb21lGAEgASgLMiIuemV0dGVsLnYxLkVkaXRvckV2YWx1YXRpb25PdXRjb21lIt4BChVFdmFsdWF0ZUluRWRpdG9yRXJyb3ISSAoRdW5rbm93bl93b3Jrc3BhY2UYASABKAsyKy56ZXR0ZWwudjEuRXZhbHVhdGVJbkVkaXRvclVua25vd25Xb3Jrc3BhY2VIABI4Cglub19lZGl0b3IYAiABKAsyIy56ZXR0ZWwudjEuRXZhbHVhdGVJbkVkaXRvck5vRWRpdG9ySAASOAoJdGltZWRfb3V0GAMgASgLMiMuemV0dGVsLnYxLkV2YWx1YXRlSW5FZGl0b3JUaW1lZE91dEgAQgcKBWNhdXNlIiIKIEV2YWx1YXRlSW5FZGl0b3JVbmtub3duV29ya3NwYWNlIhoKGEV2YWx1YXRlSW5FZGl0b3JOb0VkaXRvciIvChhFdmFsdWF0ZUluRWRpdG9yVGltZWRPdXQSEwoLZGVhZGxpbmVfbXMYASABKA1CIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_editor_evaluation, file_workspace_v1_workspace]);
+  fileDesc("Cit6ZXR0ZWwvdjEvZW5kcG9pbnRfZXZhbHVhdGVfaW5fZWRpdG9yLnByb3RvEgl6ZXR0ZWwudjEiVgoXRXZhbHVhdGVJbkVkaXRvclJlcXVlc3QSLQoJd29ya3NwYWNlGAEgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIMCgR0ZXh0GAIgASgJIo4BChhFdmFsdWF0ZUluRWRpdG9yUmVzcG9uc2USNQoHc3VjY2VzcxgBIAEoCzIiLnpldHRlbC52MS5FdmFsdWF0ZUluRWRpdG9yU3VjY2Vzc0gAEjEKBWVycm9yGAIgASgLMiAuemV0dGVsLnYxLkV2YWx1YXRlSW5FZGl0b3JFcnJvckgAQggKBnJlc3VsdCJOChdFdmFsdWF0ZUluRWRpdG9yU3VjY2VzcxIzCgdvdXRjb21lGAEgASgLMiIuemV0dGVsLnYxLkVkaXRvckV2YWx1YXRpb25PdXRjb21lIqACChVFdmFsdWF0ZUluRWRpdG9yRXJyb3ISSAoRdW5rbm93bl93b3Jrc3BhY2UYASABKAsyKy56ZXR0ZWwudjEuRXZhbHVhdGVJbkVkaXRvclVua25vd25Xb3Jrc3BhY2VIABI4Cglub19lZGl0b3IYAiABKAsyIy56ZXR0ZWwudjEuRXZhbHVhdGVJbkVkaXRvck5vRWRpdG9ySAASOAoJdGltZWRfb3V0GAMgASgLMiMuemV0dGVsLnYxLkV2YWx1YXRlSW5FZGl0b3JUaW1lZE91dEgAEkAKDXN0YW5kaW5nX2Rvd24YBCABKAsyJy56ZXR0ZWwudjEuRXZhbHVhdGVJbkVkaXRvclN0YW5kaW5nRG93bkgAQgcKBWNhdXNlIiIKIEV2YWx1YXRlSW5FZGl0b3JVbmtub3duV29ya3NwYWNlIhoKGEV2YWx1YXRlSW5FZGl0b3JOb0VkaXRvciIvChhFdmFsdWF0ZUluRWRpdG9yVGltZWRPdXQSEwoLZGVhZGxpbmVfbXMYASABKA0iHgocRXZhbHVhdGVJbkVkaXRvclN0YW5kaW5nRG93bkIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_zettel_v1_editor_evaluation, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.EvaluateInEditorRequest
@@ -137,6 +137,14 @@ export type EvaluateInEditorError = Message<"zettel.v1.EvaluateInEditorError"> &
      */
     value: EvaluateInEditorTimedOut;
     case: "timedOut";
+  } | {
+    /**
+     * The daemon is standing down and waits on no editor.
+     *
+     * @generated from field: zettel.v1.EvaluateInEditorStandingDown standing_down = 4;
+     */
+    value: EvaluateInEditorStandingDown;
+    case: "standingDown";
   } | { case: undefined; value?: undefined };
 };
 
@@ -193,4 +201,21 @@ export type EvaluateInEditorTimedOut = Message<"zettel.v1.EvaluateInEditorTimedO
  */
 export const EvaluateInEditorTimedOutSchema: GenMessage<EvaluateInEditorTimedOut> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_evaluate_in_editor, 6);
+
+/**
+ * The daemon is standing down (a stop, a restart, a drain), so it ended the
+ * evaluation before the editor answered, or pushed none. An editor it reached
+ * may still evaluate the text. DELIBERATELY EMPTY.
+ *
+ * @generated from message zettel.v1.EvaluateInEditorStandingDown
+ */
+export type EvaluateInEditorStandingDown = Message<"zettel.v1.EvaluateInEditorStandingDown"> & {
+};
+
+/**
+ * Describes the message zettel.v1.EvaluateInEditorStandingDown.
+ * Use `create(EvaluateInEditorStandingDownSchema)` to create a new message.
+ */
+export const EvaluateInEditorStandingDownSchema: GenMessage<EvaluateInEditorStandingDown> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_evaluate_in_editor, 7);
 

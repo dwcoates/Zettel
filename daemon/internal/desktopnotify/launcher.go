@@ -16,6 +16,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // opLauncher is the operation every post to the launcher is recorded under.
@@ -103,7 +104,7 @@ func (l *Launcher) Program() string { return LauncherProgram }
 // (ReportDesktopBannerClicked, Notifier.Clicked).
 func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made func()) (Outcome, error) {
 	began := time.Now()
-	ctx, cancel := context.WithTimeout(ctx, l.bound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, l.bound)
 	defer cancel()
 	outcome, err := l.exchange(ctx, &launcherv1.PostBannerRequest{
 		Banner: &zettelv1.DesktopBanner{

@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // UngatedPermissionModes are the permission modes that DISABLE the consent
@@ -424,7 +425,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		"branch": branch, "worktree_dir": worktreeDir, "base_ref": materializeAt,
 	})
 	materializing := v.now()
-	worktreeCtx, cancelWorktree := context.WithTimeout(ctx, v.worktreeBound)
+	worktreeCtx, cancelWorktree := clock.System{}.WithTimeout(ctx, v.worktreeBound)
 	err = v.deps.Git.CreateWorktree(worktreeCtx, repoDir, branch, materializeAt, worktreeDir)
 	overran := errors.Is(worktreeCtx.Err(), context.DeadlineExceeded)
 	cancelWorktree()

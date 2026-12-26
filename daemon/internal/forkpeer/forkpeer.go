@@ -19,6 +19,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/logging/clock"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -221,7 +222,7 @@ func bounded(ctx context.Context, bound time.Duration) (context.Context, context
 	if bound <= 0 {
 		return callCtx, cancel, func() {}
 	}
-	arrival := time.AfterFunc(bound, func() { cancel(fmt.Errorf("it did not answer within %s", bound)) })
+	arrival := clock.System{}.AfterFunc(bound, func() { cancel(fmt.Errorf("it did not answer within %s", bound)) })
 	return callCtx, cancel, func() { arrival.Stop() }
 }
 
@@ -309,7 +310,7 @@ func (p *Peers) unasked(ctx, callCtx context.Context, address string, parent ids
 // A DAEMON STOPS SERVING BEFORE IT EXITS, and its serving rows name it until then,
 // so its exit is waited out first: read sooner, the row names the same daemon.
 func (p *Peers) left(ctx context.Context, address string, parent ids.WorkspaceID, err error) error {
-	waitCtx, cancel := context.WithTimeoutCause(ctx, p.deps.LeaveBound, fmt.Errorf("it stopped serving and did not exit within %s", p.deps.LeaveBound))
+	waitCtx, cancel := clock.System{}.WithTimeoutCause(ctx, p.deps.LeaveBound, fmt.Errorf("it stopped serving and did not exit within %s", p.deps.LeaveBound))
 	defer cancel()
 	if waitErr := p.deps.AwaitLeft(waitCtx, parent, address); waitErr != nil {
 		if errors.Is(ctx.Err(), context.Canceled) {

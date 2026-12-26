@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/clock"
 )
 
 // JoiningFlag is the successor's binding argv spelling. Go's flag package
@@ -225,7 +226,7 @@ func (s *ProcessSpawner) Spawn(ctx context.Context, incumbentAddress string) (Su
 		close(child.exited)
 	})
 
-	deadline := time.NewTimer(s.Timeout)
+	deadline := clock.System{}.NewTimer(s.Timeout)
 	defer deadline.Stop()
 	// THE REPORT IS WATCHED, NEVER LOOKED FOR ON A TIMER: the state root's
 	// change is the report renamed into place (atomicfile.Replace). The
@@ -410,7 +411,7 @@ func (p *processSuccessor) Stop(ctx context.Context) error {
 	if err := p.process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return fmt.Errorf("rollout: signal the successor %d to stop: %w", p.process.Pid, err)
 	}
-	grace := time.NewTimer(p.stopGrace)
+	grace := clock.System{}.NewTimer(p.stopGrace)
 	defer grace.Stop()
 	select {
 	case <-p.exited:
@@ -421,7 +422,7 @@ func (p *processSuccessor) Stop(ctx context.Context) error {
 	if err := p.process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return fmt.Errorf("rollout: kill the successor %d: %w", p.process.Pid, err)
 	}
-	bound := time.NewTimer(p.reapBound)
+	bound := clock.System{}.NewTimer(p.reapBound)
 	defer bound.Stop()
 	select {
 	case <-p.exited:

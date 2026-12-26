@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/startingshim"
+	"zettel/logging/clock"
 )
 
 // The spawn environment's own names, beside envc's four contracts. They are
@@ -507,7 +508,7 @@ func (c *client) awaitReady(ctx context.Context, ready io.ReadCloser, bound time
 	// Closing READY ends a read still blocked on it, so the goroutine never
 	// outlives this call by more than its one send.
 	defer ready.Close()
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	fields := func(outcome string, extra dlog.Context) dlog.Context {
 		f := dlog.Context{"pid": c.PID(), "uds": c.udsPath, "bound": bound.String(),
@@ -657,7 +658,7 @@ func (c *client) abandonBringUp(ctx context.Context, cause error) {
 	// handed that same dead context would SIGKILL a shim the grace would have
 	// let leave cleanly. GracefulKillBound is exactly what a graceful stop can
 	// cost, so this is the smallest bound that can still observe one.
-	stop, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), GracefulKillBound)
+	stop, cancelStop := clock.System{}.WithTimeout(context.WithoutCancel(ctx), GracefulKillBound)
 	defer cancelStop()
 	if err := c.Kill(stop, KillAttribution{
 		Actor:  "shimclient.bringup",

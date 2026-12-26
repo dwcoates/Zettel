@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // THE WI-FI SCAN (owner ruling, 2026-11-14): the failover joins only networks
@@ -133,7 +134,7 @@ func helperLaunch(tools Tools, wait helperWait, verb, out string, flags ...strin
 // did not answer in time, failed, or names no network for want of the
 // permission is an error naming why. It runs OFF the lock.
 func (c *Controller) scanWifi(ctx context.Context) (wifiScan, error) {
-	bounded, cancel := context.WithTimeout(ctx, c.scanBound)
+	bounded, cancel := c.clock.WithTimeout(ctx, scanBound)
 	defer cancel()
 	start := c.clock.Now()
 	scan, err := c.host.Scan(bounded)
@@ -143,7 +144,7 @@ func (c *Controller) scanWifi(ctx context.Context) (wifiScan, error) {
 	case ctx.Err() != nil:
 		return wifiScan{}, ctx.Err()
 	case bounded.Err() != nil:
-		return wifiScan{}, fmt.Errorf("the Wi-Fi scan did not answer within %s (measured %s): %w", c.scanBound, scanMeasured, bounded.Err())
+		return wifiScan{}, fmt.Errorf("the Wi-Fi scan did not answer within %s (measured %s): %w", scanBound, scanMeasured, bounded.Err())
 	case err != nil:
 		if scan.Authorization == standingNotDetermined {
 			c.askAuthorization(ctx)
@@ -188,7 +189,7 @@ func (c *Controller) askAuthorization(ctx context.Context) {
 	}
 	c.authorizeAsked = true
 	c.mu.Unlock()
-	bounded, cancel := context.WithTimeout(ctx, c.scanBound)
+	bounded, cancel := c.clock.WithTimeout(ctx, scanBound)
 	defer cancel()
 	fields, err := c.host.AskScanPermission(bounded)
 	if err != nil {
@@ -221,16 +222,16 @@ const (
 // signature) kept every scan of the installed build from hearing its
 // standing (2026-11-16 02:53). The next scan asks again, from the installed
 // helper. A scan is never stopped: it ends on its own within scanBound.
-func StopAsks(ctx context.Context, r Runner, tools Tools) (bool, error) {
-	return pkillHelper(ctx, r, tools, "asks", verbAuthorize, "( |$)")
+func StopAsks(ctx context.Context, clk clock.Source, r Runner, tools Tools) (bool, error) {
+	return pkillHelper(ctx, clk, r, tools, "asks", verbAuthorize, "( |$)")
 }
 
 // pkillHelper is THE ONE stop of Wi-Fi helper processes: `pkill -f` of the
 // helper executable installed in TOOLS (TOOLS.WifiApp) running VERB, the rest
-// of its argv matching TAIL (a regexp), bounded by pkillHelperBound. It
+// of its argv matching TAIL (a regexp), bounded by pkillHelperBound on CLK. It
 // reports whether one was running; WHAT names the processes in an error.
-func pkillHelper(ctx context.Context, r Runner, tools Tools, what, verb, tail string) (bool, error) {
-	bounded, cancel := context.WithTimeout(ctx, pkillHelperBound)
+func pkillHelper(ctx context.Context, clk clock.Source, r Runner, tools Tools, what, verb, tail string) (bool, error) {
+	bounded, cancel := clk.WithTimeout(ctx, pkillHelperBound)
 	defer cancel()
 	exe := filepath.Join(tools.WifiApp, wifiAppExecutable)
 	pattern := "^" + regexp.QuoteMeta(exe) + " " + verb + tail

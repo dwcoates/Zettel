@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/sessionwhy"
 
 	"zettel/logging/causelog"
+	"zettel/logging/clock"
 )
 
 // The page series: which pages Emacs's web views hold now (the page views
@@ -149,7 +150,7 @@ func (c *pagesCollector) countUnheld(unheld map[ids.WorkspaceID]pageheld.LoadRea
 	if len(unheld) == 0 {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), pageSessionsReadBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), pageSessionsReadBound)
 	defer cancel()
 	recorded, err := c.recorded(ctx)
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/atomicfile"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/confine"
@@ -93,7 +94,7 @@ func toolGetenv(name string) string {
 }
 
 // execTool is a toolRunner over the real host, killing a command that has not
-// answered within bound. The tool runs in the environment a keyed unit gets
+// answered within bound on clk. The tool runs in the environment a keyed unit gets
 // (toolEnv), never the one that started the run, so what the key
 // holds of it is what the units meet and every run on the host reads it alike.
 //
@@ -101,9 +102,9 @@ func toolGetenv(name string) string {
 // the locale, so a run started under one locale missed every pass recorded
 // under the other. Four merge gates in eleven hours reran the whole of what they
 // selected, 278 to 438 units each, over that one letter.)
-func execTool(bound time.Duration) toolRunner {
+func execTool(clk clock.Source, bound time.Duration) toolRunner {
 	return func(path string, args ...string) (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), bound)
+		ctx, cancel := clk.WithTimeout(context.Background(), bound)
 		defer cancel()
 		cmd := command.Bounded(ctx, path, args...)
 		cmd.Env = toolEnv()
@@ -130,7 +131,7 @@ func hostToolchain(storeDir string) func(roster.Kind) (map[string]string, error)
 			if runtime.GOOS == "darwin" {
 				cache.stubs = darwinStubs
 			}
-			tools, toolsErr = readToolchain(runtime.GOOS, os.Getenv("PATH"), execTool(toolVersionBound), cache)
+			tools, toolsErr = readToolchain(runtime.GOOS, os.Getenv("PATH"), execTool(clock.System{}, toolVersionBound), cache)
 		})
 		return tools, toolsErr
 	}

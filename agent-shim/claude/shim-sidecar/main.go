@@ -65,7 +65,6 @@ import (
 
 	"zettel/shim-claude-sidecar/internal/daemonclient"
 	"zettel/shim-claude-sidecar/internal/logging"
-	"zettel/shim-claude-sidecar/internal/pprofsurface"
 	"zettel/shim-claude-sidecar/internal/stale"
 
 	sharedlogging "zettel/logging"
@@ -147,7 +146,7 @@ func main() {
 		"delay before the first retry of a suspended cycle (Go duration; default $"+RecoverBackoffMinEnv+", else 250ms)")
 	recoverBackoffMaxFlag := flag.String("recover-backoff-max", "",
 		"ceiling the store-recovery ladder's doubling holds forever (Go duration; default $"+RecoverBackoffMaxEnv+", else 10s)")
-	pprofAddr := flag.String("pprof", os.Getenv(pprofsurface.EnvAddr), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6062). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the pprof.enabled record at startup")
+	pprofAddr := flag.String("pprof", os.Getenv(pprofEnvAddr), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6062). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the pprof.enabled record at startup")
 	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the sidecar listens on an ephemeral loopback port and advertises it in targets/sidecar.json under it. Empty = OFF; the launchd plist passes it")
 	flag.Parse()
 

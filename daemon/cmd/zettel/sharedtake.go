@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/server"
+	"zettel/logging/clock"
 )
 
 // holderDaemonSocket is the name the daemon's holder holds the shared
@@ -114,7 +115,7 @@ func (s *sharedTake) take() error {
 			return sockethold.Subscribe(ctx, control, name)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sockethold.TakeBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), sockethold.TakeBound)
 	returned, err := subscribe(ctx, s.holder, holderDaemonSocket)
 	cancel()
 	if err != nil {
@@ -152,7 +153,7 @@ func (s *sharedTake) handBack(file *os.File) error {
 	if give == nil {
 		give = sockethold.Return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sockethold.TakeBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), sockethold.TakeBound)
 	defer cancel()
 	if err := give(ctx, s.holder, holderDaemonSocket, file); err != nil {
 		return fmt.Errorf("hand an unread connection back to the holder at %s: %w", s.holder, err)

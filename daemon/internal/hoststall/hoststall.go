@@ -26,6 +26,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // Period is how often the monitor ticks: its resolution, since a stall
@@ -64,7 +66,7 @@ func New(period time.Duration, now func() time.Time) *Monitor {
 
 // Run receives ticks every period until ctx ends.
 func (m *Monitor) Run(ctx context.Context) {
-	ticker := time.NewTicker(m.period)
+	ticker := clock.System{}.NewTicker(m.period)
 	defer ticker.Stop()
 	m.Follow(ctx, ticker.C)
 }

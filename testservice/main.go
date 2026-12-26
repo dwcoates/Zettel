@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"zettel/logging/buildreport"
+	"zettel/logging/clock"
 	"zettel/logging/recordlog"
 	"zettel/logging/singletonsocket"
 	"zettel/logging/zettelhome"
@@ -102,7 +103,7 @@ func run(socketPath, runsRoot, logPath string, listenFD int) (err error) {
 	select {
 	case sig := <-sigc:
 		log.Info("tests.shutdown", "received a termination signal", recordlog.Context{"signal": sig.String()})
-		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
 		defer cancel()
 		if err := srv.Shutdown(ctx); err != nil {
 			log.Error("tests.shutdown", "draining in-flight requests failed", recordlog.Context{"cause": err.Error()})

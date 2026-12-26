@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/hostcpu"
 	"zettel/logging/hostpower"
 	"zettel/logging/testgovernor"
@@ -100,9 +101,9 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 		log.Errorf("redundancy: %v", err)
 		return 1
 	}
-	ticker := time.NewTicker(cores.Tick)
+	ticker := clock.System{}.NewTicker(cores.Tick)
 	defer ticker.Stop()
-	background := life.NewBackground(ctx, life.JoinBound, time.After, log)
+	background := life.NewBackground(ctx, life.JoinBound, clock.System{}.After, log)
 	defer func() {
 		if err := background.Stop(); err != nil {
 			code = 1

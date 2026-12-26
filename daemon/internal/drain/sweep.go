@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // Sweep runs one pass of the idle sweep and reports what it parked.
@@ -429,7 +430,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	}
 	defer releaseKeepalives()
 
-	directive, cancelDirective := context.WithTimeout(ctx, c.deps.StandBound)
+	directive, cancelDirective := clock.System{}.WithTimeout(ctx, c.deps.StandBound)
 	answer, err := c.deps.Stand.Hibernate(directive, ws)
 	cancelDirective()
 	if err != nil {
@@ -490,7 +491,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 	// THE FLEET RECORDS THE PARK, under the lock that orders it against the
 	// next session's clear (workspace/terminalrecord.go); the sweep hands it
 	// the park's own account.
-	standDown, cancelStandDown := context.WithTimeout(shimlife.WithStandDownDetail(shimlife.WithStandDown(ctx, why.life), why.detail), c.deps.StandBound)
+	standDown, cancelStandDown := clock.System{}.WithTimeout(shimlife.WithStandDownDetail(shimlife.WithStandDown(ctx, why.life), why.detail), c.deps.StandBound)
 	err = c.deps.Stand.KillSession(standDown, ws, false)
 	cancelStandDown()
 	switch {

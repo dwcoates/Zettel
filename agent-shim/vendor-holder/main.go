@@ -64,6 +64,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/fdcap"
 	"zettel/logging/recordlog"
 	"zettel/logging/zettelhome"
@@ -215,8 +216,9 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 		next        *net.UnixConn
 		detaching   bool
 		stdinClosed bool
-		bound       = time.After(cfg.detachBound)
+		bound       = clock.System{}.NewTimer(cfg.detachBound)
 	)
+	defer bound.Stop()
 	closeStdin := func() {
 		if stdinClosed {
 			return
@@ -228,7 +230,8 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 	}
 	attach := func(conn *net.UnixConn) {
 		c := &client{conn: conn, stop: make(chan struct{})}
-		cur, bound = c, nil
+		cur = c
+		bound.Stop()
 		log.Info("vendor-holder.attach", "a client attached", fields)
 		go pump(c, out, events, log)
 		go func() {
@@ -270,7 +273,7 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 					// THE DETACH IS COMPLETE: every byte the client wrote is
 					// in the child's stdin, which stays open for the next.
 					cur, detaching = nil, false
-					bound = time.After(cfg.detachBound)
+					bound.Reset(cfg.detachBound)
 					log.Info("vendor-holder.detach", "the client detached; the child waits for the next client", fields)
 					if next != nil {
 						attach(next)
@@ -302,8 +305,7 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 			detaching = true
 			close(cur.stop)
 			log.Info("vendor-holder.detach", "detaching the client: its stdout ends here", fields)
-		case <-bound:
-			bound = nil
+		case <-bound.C:
 			// AN ABANDONED CHILD ENDS, IT NEVER STALLS FOREVER. Its output from
 			// here on has no reader, so it is discarded so the child can exit.
 			log.Error("vendor-holder.detach", "no client attached within the detach bound; ending the child's stdin", recordlog.Context{"child_pid": cmd.Process.Pid, "detach_bound": cfg.detachBound.String()})

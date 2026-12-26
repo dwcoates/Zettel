@@ -24,6 +24,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/logging/clock"
 )
 
 // Operations the client's records carry.
@@ -100,7 +101,7 @@ func (c *Client) ReapWorktrees(ctx context.Context, req *rmv1.ReapWorktreesReque
 
 // Snapshot answers the service's latest samples within SnapshotBound.
 func (c *Client) Snapshot(ctx context.Context) (*rmv1.SnapshotResponse, error) {
-	ctx, cancel := context.WithTimeout(ctx, SnapshotBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, SnapshotBound)
 	defer cancel()
 	resp, err := c.rpc.Snapshot(ctx, connect.NewRequest(&rmv1.SnapshotRequest{}))
 	if err != nil {

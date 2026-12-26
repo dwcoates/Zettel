@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/types/known/structpb"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
@@ -23,6 +22,8 @@ import (
 	"zettel/shim-claude-sidecar/internal/stale"
 	"zettel/shim-claude-sidecar/internal/storeclient"
 	"zettel/shim-claude-sidecar/internal/tail"
+
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestCycleBeginsOnlyAfterASuccessfulCursorRead(t *testing.T) {
@@ -270,6 +271,7 @@ func TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck(t *testing.T)
 	h := newHarness(t, store)
 	path := h.transcript(t, "sess-1", promptLine)
 	h.sc.options.PollInterval = time.Millisecond
+	rpcClock := h.drivesRPCs(t)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
@@ -285,6 +287,8 @@ func TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck(t *testing.T)
 
 	// Act.
 	stop <- syscall.SIGTERM
+	rpcClock.AwaitArmed(shutdownSettle)
+	rpcClock.Advance(shutdownSettle)
 	select {
 	case <-returned:
 	case <-time.After(2 * time.Second):
@@ -1494,6 +1498,7 @@ func TestSignalUnwedgesTheCycleFromAnInFlightWrite(t *testing.T) {
 			h := newHarness(t, store)
 			h.transcript(t, "sess-1", promptLine)
 			h.sc.options.PollInterval = time.Millisecond
+			rpcClock := h.drivesRPCs(t)
 			if err := h.sc.beginCycle(); err != nil {
 				t.Fatalf("beginCycle: %v", err)
 			}
@@ -1509,8 +1514,12 @@ func TestSignalUnwedgesTheCycleFromAnInFlightWrite(t *testing.T) {
 					t.Fatal("the store was never asked to write, so nothing is wedged to interrupt")
 				}
 			}
-			start := time.Now()
+			signalled := rpcClock.Now()
 			stop <- syscall.SIGTERM
+			if tc.wedged {
+				rpcClock.AwaitArmed(shutdownSettle)
+				rpcClock.Advance(shutdownSettle)
+			}
 
 			// Assert: the signal must not wait out rpcTimeout.
 			select {
@@ -1521,8 +1530,8 @@ func TestSignalUnwedgesTheCycleFromAnInFlightWrite(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatalf("Run did not return within 2s of the signal (rpcTimeout is %s)", rpcTimeout)
 			}
-			if elapsed := time.Since(start); elapsed >= rpcTimeout {
-				t.Fatalf("shutdown took %s, want well under rpcTimeout %s", elapsed, rpcTimeout)
+			if elapsed := rpcClock.Now().Sub(signalled); elapsed > shutdownSettle || shutdownSettle != 250*time.Millisecond {
+				t.Fatalf("shutdown took %s, want at most the 250ms settle (%s), well under rpcTimeout %s", elapsed, shutdownSettle, rpcTimeout)
 			}
 			const record = "shutdown interrupted a write that had not answered within"
 			if got := strings.Contains(h.logText(), record); got != tc.wantRecord {
@@ -1975,12 +1984,14 @@ func TestAShutdownWithdrawingACursorRecoveryIsNotAStoreFailure(t *testing.T) {
 	}
 	shutdown, cancel := context.WithCancel(context.Background())
 	h.sc.shutdown = shutdown
+	rpcClock := h.drivesRPCs(t)
 	entered := make(chan struct{})
 	store.cursorsEntered = entered
 	store.cursorsWedged = true
 	answered := make(chan struct{})
 
-	// Act: the recovery wedges, then the shutdown withdraws it.
+	// Act: the recovery wedges, then the shutdown withdraws it, and the store
+	// says nothing within the settle.
 	go func() {
 		defer close(answered)
 		h.sc.cursorFor(discover.Target{Path: "/private/tmp/b1.output", TaskID: "b1"}, "1:1")
@@ -1991,6 +2002,8 @@ func TestAShutdownWithdrawingACursorRecoveryIsNotAStoreFailure(t *testing.T) {
 		t.Fatal("the store was never asked for a cursor, so nothing is wedged to withdraw")
 	}
 	cancel()
+	rpcClock.AwaitArmed(shutdownSettle)
+	rpcClock.Advance(shutdownSettle)
 	select {
 	case <-answered:
 	case <-time.After(2 * time.Second):

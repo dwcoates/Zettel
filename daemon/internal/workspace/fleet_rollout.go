@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -1517,7 +1518,7 @@ func (f *Fleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	f.oweCutTurn(ctx, ws)
 	ask, end := ctx, context.CancelFunc(func() {})
 	if bound, bounded := ctx.Deadline(); bounded {
-		ask, end = context.WithDeadline(ctx, bound.Add(-shimclient.GracefulKillBound))
+		ask, end = clock.System{}.WithDeadline(ctx, bound.Add(-shimclient.GracefulKillBound))
 	}
 	f.askForcedEnd(ask, ws)
 	end()

@@ -33,9 +33,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/procmetrics"
+	"zettel/logging/clock"
 )
 
 // Every is how often the footprints are sampled.

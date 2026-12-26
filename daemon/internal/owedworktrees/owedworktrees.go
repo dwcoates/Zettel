@@ -32,6 +32,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // op is the operation every record of this package carries.
@@ -80,7 +81,9 @@ var ErrWaitOverran = errors.New("owedworktrees: the wait for the lead's worktree
 
 // Service makes the owed worktrees.
 type Service struct {
-	deps    Deps
+	deps Deps
+	// clock is what bounds the git step and a start's wait; a test drives it.
+	clock   clock.Source
 	wake    chan struct{}
 	mu      sync.Mutex
 	latches map[ids.WorkspaceID]chan struct{}
@@ -91,7 +94,7 @@ func New(deps Deps) (*Service, error) {
 	if deps.DB == nil || deps.Git == nil || deps.Log == nil || deps.Begin == nil || deps.Bound <= 0 {
 		return nil, fmt.Errorf("owedworktrees: a store, git, a log, a begin latch and a positive bound are required (bound %s)", deps.Bound)
 	}
-	return &Service{deps: deps, wake: make(chan struct{}, 1), latches: map[ids.WorkspaceID]chan struct{}{}}, nil
+	return &Service{deps: deps, clock: clock.System{}, wake: make(chan struct{}, 1), latches: map[ids.WorkspaceID]chan struct{}{}}, nil
 }
 
 // Wake asks the service to make every worktree owed now. It never blocks: a
@@ -174,7 +177,7 @@ func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repo
 		cause = fmt.Errorf("repository %s is not registered", lead.Repo)
 	} else {
 		started := time.Now()
-		gitCtx, cancel := context.WithTimeout(ctx, s.deps.Bound)
+		gitCtx, cancel := s.clock.WithTimeout(ctx, s.deps.Bound)
 		cause = s.cut(gitCtx, log, repo.Dir, lead, fields)
 		overran := errors.Is(gitCtx.Err(), context.DeadlineExceeded)
 		cancel()
@@ -282,7 +285,7 @@ func (s *Service) Await(ctx context.Context, ws ids.WorkspaceID) error {
 	}
 	if record.WorktreeOwedFailure == "" {
 		s.Wake()
-		timer := time.NewTimer(s.deps.Bound)
+		timer := s.clock.NewTimer(s.deps.Bound)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():

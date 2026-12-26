@@ -47,6 +47,8 @@ message EvaluateInEditorError {
     EvaluateInEditorNoEditor no_editor = 2;
     // The editor did not answer within the evaluation deadline.
     EvaluateInEditorTimedOut timed_out = 3;
+    // The daemon is standing down and waits on no editor.
+    EvaluateInEditorStandingDown standing_down = 4;
   }
 }
 message EvaluateInEditorUnknownWorkspace {}
@@ -56,3 +58,7 @@ message EvaluateInEditorTimedOut {
   // The deadline, in milliseconds.
   uint32 deadline_ms = 1;
 }
+// The daemon is standing down (a stop, a restart, a drain), so it ended the
+// evaluation before the editor answered, or pushed none. An editor it reached
+// may still evaluate the text. DELIBERATELY EMPTY.
+message EvaluateInEditorStandingDown {}

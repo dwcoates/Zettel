@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/logging/clock"
 )
 
 // WindowCallBound bounds one OpenWindow or CloseWindow call, each answered
@@ -36,7 +37,7 @@ func (c *Client) OpenWindow(r restarttiming.Restart, phase string, bound time.Du
 	opened := make(chan struct{})
 	inflight.Go(func() {
 		defer close(opened)
-		ctx, cancel := context.WithTimeout(context.Background(), WindowCallBound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), WindowCallBound)
 		defer cancel()
 		if _, err := c.rpc.OpenWindow(ctx, connect.NewRequest(req)); err != nil {
 			c.log.Error(opWindow, "the Resource Manager did not open a restart window; it is not measured", fields(err))
@@ -45,7 +46,7 @@ func (c *Client) OpenWindow(r restarttiming.Restart, phase string, bound time.Du
 	return func() {
 		inflight.Go(func() {
 			<-opened
-			ctx, cancel := context.WithTimeout(context.Background(), WindowCallBound)
+			ctx, cancel := clock.System{}.WithTimeout(context.Background(), WindowCallBound)
 			defer cancel()
 			if _, err := c.rpc.CloseWindow(ctx, connect.NewRequest(&rmv1.CloseWindowRequest{WindowId: id})); err != nil {
 				c.log.Error(opWindow, "the Resource Manager did not close a restart window; it ends at its bound unrecorded", fields(err))

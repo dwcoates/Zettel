@@ -12,6 +12,9 @@ import (
 	"testing"
 	"testing/iotest"
 	"time"
+
+	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/scripttest"
 )
 
 func TestOSExecCapturesMergedLinesAndTheExitStatus(t *testing.T) {
@@ -54,13 +57,15 @@ func TestOSExecEndsTheWholeGroupAtItsTimeout(t *testing.T) {
 	// for 30s. OSExec reads that pipe to its end, so it can return before
 	// then only if the timeout ended the grandchild too. (Its pid cannot be
 	// probed instead: a killed orphan answers kill(pid, 0) until init reaps
-	// it.)
-	c := Cmd{Path: "/bin/sh", Args: []string{"-c", "sleep 30 & wait"}, Timeout: 300 * time.Millisecond}
+	// it.) The timeout passes once the grandchild runs.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	running := scripttest.Reports(t, func() { clk.Advance(5 * time.Second) })
+	c := Cmd{Path: "/bin/sh", Args: []string{"-c", "sleep 30 & " + running + "; wait"}, Timeout: 5 * time.Second}
 
 	start := time.Now()
 
 	// Act
-	res, err := OSExec(context.Background(), c)
+	res, err := osExec(context.Background(), clk, c)
 
 	// Assert
 	returned := time.Since(start)

@@ -225,6 +225,7 @@ type EvaluateInEditorError struct {
 	//	*EvaluateInEditorError_UnknownWorkspace
 	//	*EvaluateInEditorError_NoEditor
 	//	*EvaluateInEditorError_TimedOut
+	//	*EvaluateInEditorError_StandingDown
 	Cause         isEvaluateInEditorError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -294,6 +295,15 @@ func (x *EvaluateInEditorError) GetTimedOut() *EvaluateInEditorTimedOut {
 	return nil
 }
 
+func (x *EvaluateInEditorError) GetStandingDown() *EvaluateInEditorStandingDown {
+	if x != nil {
+		if x, ok := x.Cause.(*EvaluateInEditorError_StandingDown); ok {
+			return x.StandingDown
+		}
+	}
+	return nil
+}
+
 type isEvaluateInEditorError_Cause interface {
 	isEvaluateInEditorError_Cause()
 }
@@ -313,11 +323,18 @@ type EvaluateInEditorError_TimedOut struct {
 	TimedOut *EvaluateInEditorTimedOut `protobuf:"bytes,3,opt,name=timed_out,json=timedOut,proto3,oneof"`
 }
 
+type EvaluateInEditorError_StandingDown struct {
+	// The daemon is standing down and waits on no editor.
+	StandingDown *EvaluateInEditorStandingDown `protobuf:"bytes,4,opt,name=standing_down,json=standingDown,proto3,oneof"`
+}
+
 func (*EvaluateInEditorError_UnknownWorkspace) isEvaluateInEditorError_Cause() {}
 
 func (*EvaluateInEditorError_NoEditor) isEvaluateInEditorError_Cause() {}
 
 func (*EvaluateInEditorError_TimedOut) isEvaluateInEditorError_Cause() {}
+
+func (*EvaluateInEditorError_StandingDown) isEvaluateInEditorError_Cause() {}
 
 type EvaluateInEditorUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -437,6 +454,45 @@ func (x *EvaluateInEditorTimedOut) GetDeadlineMs() uint32 {
 	return 0
 }
 
+// The daemon is standing down (a stop, a restart, a drain), so it ended the
+// evaluation before the editor answered, or pushed none. An editor it reached
+// may still evaluate the text. DELIBERATELY EMPTY.
+type EvaluateInEditorStandingDown struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EvaluateInEditorStandingDown) Reset() {
+	*x = EvaluateInEditorStandingDown{}
+	mi := &file_zettel_v1_endpoint_evaluate_in_editor_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EvaluateInEditorStandingDown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EvaluateInEditorStandingDown) ProtoMessage() {}
+
+func (x *EvaluateInEditorStandingDown) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_evaluate_in_editor_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EvaluateInEditorStandingDown.ProtoReflect.Descriptor instead.
+func (*EvaluateInEditorStandingDown) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDescGZIP(), []int{7}
+}
+
 var File_zettel_v1_endpoint_evaluate_in_editor_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDesc = "" +
@@ -450,17 +506,19 @@ const file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDesc = "" +
 	"\x05error\x18\x02 \x01(\v2 .zettel.v1.EvaluateInEditorErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"W\n" +
 	"\x17EvaluateInEditorSuccess\x12<\n" +
-	"\aoutcome\x18\x01 \x01(\v2\".zettel.v1.EditorEvaluationOutcomeR\aoutcome\"\x84\x02\n" +
+	"\aoutcome\x18\x01 \x01(\v2\".zettel.v1.EditorEvaluationOutcomeR\aoutcome\"\xd4\x02\n" +
 	"\x15EvaluateInEditorError\x12Z\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2+.zettel.v1.EvaluateInEditorUnknownWorkspaceH\x00R\x10unknownWorkspace\x12B\n" +
 	"\tno_editor\x18\x02 \x01(\v2#.zettel.v1.EvaluateInEditorNoEditorH\x00R\bnoEditor\x12B\n" +
-	"\ttimed_out\x18\x03 \x01(\v2#.zettel.v1.EvaluateInEditorTimedOutH\x00R\btimedOutB\a\n" +
+	"\ttimed_out\x18\x03 \x01(\v2#.zettel.v1.EvaluateInEditorTimedOutH\x00R\btimedOut\x12N\n" +
+	"\rstanding_down\x18\x04 \x01(\v2'.zettel.v1.EvaluateInEditorStandingDownH\x00R\fstandingDownB\a\n" +
 	"\x05cause\"\"\n" +
 	" EvaluateInEditorUnknownWorkspace\"\x1a\n" +
 	"\x18EvaluateInEditorNoEditor\";\n" +
 	"\x18EvaluateInEditorTimedOut\x12\x1f\n" +
 	"\vdeadline_ms\x18\x01 \x01(\rR\n" +
-	"deadlineMsB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
+	"deadlineMs\"\x1e\n" +
+	"\x1cEvaluateInEditorStandingDownB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
 	file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDescOnce sync.Once
@@ -474,7 +532,7 @@ func file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_evaluate_in_editor_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_zettel_v1_endpoint_evaluate_in_editor_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_zettel_v1_endpoint_evaluate_in_editor_proto_goTypes = []any{
 	(*EvaluateInEditorRequest)(nil),          // 0: zettel.v1.EvaluateInEditorRequest
 	(*EvaluateInEditorResponse)(nil),         // 1: zettel.v1.EvaluateInEditorResponse
@@ -483,22 +541,24 @@ var file_zettel_v1_endpoint_evaluate_in_editor_proto_goTypes = []any{
 	(*EvaluateInEditorUnknownWorkspace)(nil), // 4: zettel.v1.EvaluateInEditorUnknownWorkspace
 	(*EvaluateInEditorNoEditor)(nil),         // 5: zettel.v1.EvaluateInEditorNoEditor
 	(*EvaluateInEditorTimedOut)(nil),         // 6: zettel.v1.EvaluateInEditorTimedOut
-	(*v1.WorkspaceRef)(nil),                  // 7: workspace.v1.WorkspaceRef
-	(*EditorEvaluationOutcome)(nil),          // 8: zettel.v1.EditorEvaluationOutcome
+	(*EvaluateInEditorStandingDown)(nil),     // 7: zettel.v1.EvaluateInEditorStandingDown
+	(*v1.WorkspaceRef)(nil),                  // 8: workspace.v1.WorkspaceRef
+	(*EditorEvaluationOutcome)(nil),          // 9: zettel.v1.EditorEvaluationOutcome
 }
 var file_zettel_v1_endpoint_evaluate_in_editor_proto_depIdxs = []int32{
-	7, // 0: zettel.v1.EvaluateInEditorRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	8, // 0: zettel.v1.EvaluateInEditorRequest.workspace:type_name -> workspace.v1.WorkspaceRef
 	2, // 1: zettel.v1.EvaluateInEditorResponse.success:type_name -> zettel.v1.EvaluateInEditorSuccess
 	3, // 2: zettel.v1.EvaluateInEditorResponse.error:type_name -> zettel.v1.EvaluateInEditorError
-	8, // 3: zettel.v1.EvaluateInEditorSuccess.outcome:type_name -> zettel.v1.EditorEvaluationOutcome
+	9, // 3: zettel.v1.EvaluateInEditorSuccess.outcome:type_name -> zettel.v1.EditorEvaluationOutcome
 	4, // 4: zettel.v1.EvaluateInEditorError.unknown_workspace:type_name -> zettel.v1.EvaluateInEditorUnknownWorkspace
 	5, // 5: zettel.v1.EvaluateInEditorError.no_editor:type_name -> zettel.v1.EvaluateInEditorNoEditor
 	6, // 6: zettel.v1.EvaluateInEditorError.timed_out:type_name -> zettel.v1.EvaluateInEditorTimedOut
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	7, // 7: zettel.v1.EvaluateInEditorError.standing_down:type_name -> zettel.v1.EvaluateInEditorStandingDown
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_evaluate_in_editor_proto_init() }
@@ -515,6 +575,7 @@ func file_zettel_v1_endpoint_evaluate_in_editor_proto_init() {
 		(*EvaluateInEditorError_UnknownWorkspace)(nil),
 		(*EvaluateInEditorError_NoEditor)(nil),
 		(*EvaluateInEditorError_TimedOut)(nil),
+		(*EvaluateInEditorError_StandingDown)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -522,7 +583,7 @@ func file_zettel_v1_endpoint_evaluate_in_editor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDesc), len(file_zettel_v1_endpoint_evaluate_in_editor_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

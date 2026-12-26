@@ -47,6 +47,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/redundancy/proc"
@@ -130,7 +131,7 @@ var askLimit = command.Limit{Expected: 600 * time.Millisecond, Bound: 1500 * tim
 
 // ask answers what one of the host's programs prints, held to askLimit.
 func ask(ctx context.Context, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, askLimit.Bound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, askLimit.Bound)
 	defer cancel()
 	out, err := command.Bounded(ctx, name, args...).Output()
 	var printed []byte

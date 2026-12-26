@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // Host is the machine's own controls the controller drives: the standing's
@@ -94,9 +95,12 @@ var (
 // exists answers whether an optional tool is installed (nil: a stat of a
 // regular file); scanDir is where a scan's answer file goes (empty: the system
 // temporary directory). A platform with no Host is refused.
-func NewHost(cfg Config, runner Runner, exists func(string) bool, scanDir string) (Host, error) {
+func NewHost(cfg Config, runner Runner, clk clock.Source, exists func(string) bool, scanDir string) (Host, error) {
 	if runner == nil {
 		return nil, errors.New("persistentwifi: a runner is required")
+	}
+	if clk == nil {
+		return nil, errors.New("persistentwifi: a clock is required")
 	}
 	if exists == nil {
 		exists = regularFile
@@ -106,7 +110,7 @@ func NewHost(cfg Config, runner Runner, exists func(string) bool, scanDir string
 	}
 	switch cfg.Platform {
 	case "darwin":
-		return &darwinHost{runner: runner, tools: cfg.Tools, exists: exists, scanDir: scanDir}, nil
+		return &darwinHost{runner: runner, tools: cfg.Tools, clock: clk, exists: exists, scanDir: scanDir}, nil
 	case "linux":
 		return newLinuxHost(cfg.Linux, runner)
 	default:

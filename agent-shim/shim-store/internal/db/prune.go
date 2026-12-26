@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -378,7 +379,7 @@ func (d *DB) SweepWriteLedger(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = DefaultLedgerSweepInterval
 	}
-	ticker := time.NewTicker(interval)
+	ticker := clock.System{}.NewTicker(interval)
 	defer ticker.Stop()
 	for {
 		// THE HOOK ROWS THAT DRAW NOTHING ARE DROPPED FIRST (hooksweep.go): all

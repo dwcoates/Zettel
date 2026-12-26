@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // AN ACT ITS CALLER AWAITS ANSWERS ONCE THE SESSION HAS APPLIED IT
@@ -135,7 +136,7 @@ func (q *queue) awaitApplied(ctx context.Context, turn ids.TurnID, answer <-chan
 	if bound == 0 {
 		bound = actApplyBound
 	}
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	select {
 	case err := <-answer:

@@ -166,7 +166,7 @@ func abandonedLaunch(t *testing.T, stop answer) (error, string) {
 		pattern = argv[len(argv)-1]
 		return stop
 	})
-	h := &darwinHost{runner: r, tools: tools, exists: func(string) bool { return true }, scanDir: dir}
+	h := &darwinHost{runner: r, tools: tools, clock: newFakeClock(t), exists: func(string) bool { return true }, scanDir: dir}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := h.JoinHotspot(ctx, "en0", hotspot, "")

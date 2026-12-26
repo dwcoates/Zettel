@@ -140,9 +140,9 @@ EFFECTIVE FLOOR IS REFUSED, not clamped: it describes a ladder that cannot
 climb, and the check is against the effective pair, so a floor above the
 DEFAULT ceiling is refused as well.
 
-`--pprof` mirrors the store's surface (`internal/pprofsurface`): a unix socket
-path or loopback `host:port`, opened before the boot walk, recorded once as a
-`pprof.enabled` WARN; an unsafe bind is refused. No plist names it: on the live
+`--pprof` opens the surface the store has too (`zettel/logging/pprofsurface`): a
+unix socket path or loopback `host:port`, opened before the boot walk, recorded
+once as a `pprof.enabled` WARN; an unsafe bind is refused. No plist names it: on the live
 system run `launchctl setenv ZETTEL_SIDECAR_PPROF_ADDR <addr>` and restart
 the sidecar agent (`launchctl unsetenv` turns it back off).
 

@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 
@@ -378,7 +379,7 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		StopWifiAsks: func(ctx context.Context) (bool, error) {
 			tools := p.WifiTools
 			tools.WifiApp = where.wifiApp
-			return persistentwifi.StopAsks(ctx, p.Runner, tools)
+			return persistentwifi.StopAsks(ctx, clock.System{}, p.Runner, tools)
 		},
 		Launcher:  p.Launcher,
 		ReportDir: where.reportDir,

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/clock/clocktest"
+	"zettel/logging/clock/clocktest"
 	"zettel/protohelpers/rosterwalk"
 
 	conversationv1 "zettel/proto/conversation/v1"

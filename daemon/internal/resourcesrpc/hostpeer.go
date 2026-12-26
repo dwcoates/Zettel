@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/standdown"
+	"zettel/logging/clock"
 )
 
 // opHost is the operation of every record of the host client.
@@ -137,7 +138,7 @@ func (h *HostPeer) ask(ctx context.Context) (*rmv1.HostProcessesResponse, error)
 	if ad.Address == "" {
 		return nil, fmt.Errorf("%w: %s names no address", errUnadvertised, h.AddrPath)
 	}
-	ctx, cancel := context.WithTimeout(ctx, HostBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, HostBound)
 	defer cancel()
 	resp, err := h.Call(ctx, ad.Address)
 	if err != nil {

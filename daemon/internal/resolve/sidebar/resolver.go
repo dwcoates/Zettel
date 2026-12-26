@@ -150,7 +150,7 @@ type core struct {
 	now func() time.Time
 
 	// pageClock arms the page verdicts' clock (WithPageClock); nil is
-	// time.AfterFunc. pageWakeAt is the instant it is armed for, zero when
+	// the wall clock's AfterFunc. pageWakeAt is the instant it is armed for, zero when
 	// none is, and pageWakeStop stops it (page.go). Caller holds mu.
 	pageClock    PageClock
 	pageWakeAt   time.Time

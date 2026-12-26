@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsrecord"
+	"zettel/logging/clock/clocktest"
 )
 
 // GIT IS NEVER CALLED: every git fact below is a scripted answer of fakeGit.

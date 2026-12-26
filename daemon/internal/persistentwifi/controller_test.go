@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -18,7 +19,7 @@ type harness struct {
 	c       *Controller
 	r       *fakeRunner
 	log     *dlog.TestLogger
-	clock   *fakeClock
+	clock   *clocktest.Fake
 	changes []*persistentwifiv1.PersistentWifiState
 	// published is told of every standing OnChange is handed, so a test
 	// driving Run knows a read finished.
@@ -61,7 +62,7 @@ func newHarnessFor(t *testing.T, configured string) *harness {
 	t.Helper()
 	r := newFakeRunner(t)
 	h := &harness{
-		r: r, log: dlog.NewTestLogger(), clock: newFakeClock(), energy: &fakeEnergyStore{r: r}, stored: &fakeStoredMode{}, warp: &fakeWarpStore{r: r},
+		r: r, log: dlog.NewTestLogger(), clock: newFakeClock(t), energy: &fakeEnergyStore{r: r}, stored: &fakeStoredMode{}, warp: &fakeWarpStore{r: r},
 		exists: map[string]bool{tools.Brightness: true},
 		dims:   &fakeLidDims{}, lid: newFakeLidWatcher(), source: newFakePowerSourceWatcher(),
 		freezer: &fakeFreezer{}, telemetry: &fakeQuietTelemetry{},
@@ -143,7 +144,7 @@ func updateRequest(action string) *persistentwifiv1.UpdatePersistentWifiModeRequ
 
 func TestNewRefusesAnIncompleteDeps(t *testing.T) {
 	full := func() Deps {
-		return Deps{Config: Config{Platform: "darwin", Tools: tools, Hotspot: hotspot}, Runner: newFakeRunner(t), Clock: newFakeClock(), Log: dlog.NewTestLogger(),
+		return Deps{Config: Config{Platform: "darwin", Tools: tools, Hotspot: hotspot}, Runner: newFakeRunner(t), Clock: newFakeClock(t), Log: dlog.NewTestLogger(),
 			Lid: newFakeLidWatcher(), PowerSource: newFakePowerSourceWatcher(), LegacyLidDims: &fakeLidDims{},
 			Freezer: &fakeFreezer{}, EnergyRecord: &fakeEnergyStore{}, StoredMode: &fakeStoredMode{}, WarpPause: &fakeWarpStore{},
 			NetworkChanged: newFakeNetwork().changed, PowerChanges: newFakePower().source}
@@ -765,10 +766,16 @@ func TestAJoinedHotspotThatGivesAnAddressIsJoined(t *testing.T) {
 	}
 }
 
+// passesAsTheAddressIsRead makes D pass on the clock as an address read runs,
+// so a wait for the address reads it once and then meets its bound.
+func (h *harness) passesAsTheAddressIsRead(d time.Duration) {
+	h.r.whileRunning(argAddress, func(context.Context) { h.clock.Advance(d) })
+}
+
 func TestAJoinedHotspotThatGivesNoAddressIsAFailedJoinNamingTheBound(t *testing.T) {
 	// Arrange: the helper joins the hotspot, which gives only a self-assigned address.
 	h := newHarness(t).standing(pmsetOn, summary(true, redactedName))
-	h.c.addressBound = 10 * time.Millisecond
+	h.passesAsTheAddressIsRead(addressBound)
 	h.r.on(argJoin, hotspotJoins)
 	h.r.on(argAddress, answer{out: "169.254.65.28\n"})
 
@@ -776,7 +783,7 @@ func TestAJoinedHotspotThatGivesNoAddressIsAFailedJoinNamingTheBound(t *testing.
 	step := h.c.joinHotspot(context.Background(), reading{device: "en0"}, "")
 
 	// Assert.
-	want := "the Mac joined " + hotspot + ", but it gave the Mac no address within 10ms (measured 2.3s)"
+	want := "the Mac joined " + hotspot + ", but it gave the Mac no address within 6s (measured 2.3s)"
 	if step.outcome.arm != hotspotFailedArm || step.outcome.detail != want || step.steps["address_came"] != false ||
 		step.steps["address"] != "169.254.65.28" {
 		t.Fatalf("joinHotspot = %+v, want failed with %q and the self-assigned address recorded", step, want)
@@ -836,7 +843,7 @@ func TestAJoinsRecordNamesWhetherTheHotspotWasSavedBeforeAndAfter(t *testing.T) 
 func TestAJoinWithNoAddressCarriesMacOSsDHCPStandingAndLines(t *testing.T) {
 	// Arrange: the helper joins; the hotspot answers no DHCP.
 	h := newHarness(t).standing(pmsetOn, dhcpSummary("INIT", "no server"))
-	h.c.addressBound = 10 * time.Millisecond
+	h.passesAsTheAddressIsRead(addressBound)
 	h.r.on(argJoin, hotspotJoins)
 	h.r.on(argAddress, answer{code: 1})
 	var logArgv []string
@@ -865,7 +872,7 @@ func TestAJoinWithNoAddressCarriesMacOSsDHCPStandingAndLines(t *testing.T) {
 func TestAJoinWhoseDHCPLogCannotBeReadNamesWhy(t *testing.T) {
 	// Arrange.
 	h := newHarness(t).standing(pmsetOn, summary(true, redactedName))
-	h.c.addressBound = 10 * time.Millisecond
+	h.passesAsTheAddressIsRead(addressBound)
 	h.r.on(argJoin, hotspotJoins)
 	h.r.on(argAddress, answer{code: 1})
 	h.r.onPrefix(argDHCPLog, func([]string) answer { return answer{out: "log: denied", code: 64} })

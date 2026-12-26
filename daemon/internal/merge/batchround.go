@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -315,7 +316,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	if mode.Request != nil && !mode.Request.Unanswered && !mode.Request.Repairing {
 		turn, asked = mode.Request.Turn, mode.Request.AskedAt
 	}
-	bounded, cancel := context.WithTimeout(ctx, o.batchChoiceBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, o.batchChoiceBound)
 	defer cancel()
 	var closed wsm.TurnClose
 	if turn == "" {
@@ -323,7 +324,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 			return 0, false, err
 		}
 		cancel()
-		bounded, cancel = context.WithTimeout(ctx, o.batchChoiceBound)
+		bounded, cancel = clock.System{}.WithTimeout(ctx, o.batchChoiceBound)
 		defer cancel()
 		closed, err = o.deps.AwaitTurnEnd(bounded, lead.ws, turn)
 	} else {

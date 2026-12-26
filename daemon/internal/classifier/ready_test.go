@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock"
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 )
 
 // scriptedProcess is a waiting process that answers as scripted. It ends when
@@ -215,18 +215,18 @@ type stopSignal struct {
 	stopped chan struct{}
 }
 
-func (s stopSignal) AfterFunc(d time.Duration, f func()) clock.Timer {
-	return signaledTimer{Timer: s.Scheduler.AfterFunc(d, f), stopped: s.stopped}
+func (s stopSignal) AfterFunc(d time.Duration, f func()) clock.Callback {
+	return signaledTimer{Callback: s.Scheduler.AfterFunc(d, f), stopped: s.stopped}
 }
 
 type signaledTimer struct {
-	clock.Timer
+	clock.Callback
 	stopped chan struct{}
 }
 
 func (t signaledTimer) Stop() bool {
 	close(t.stopped)
-	return t.Timer.Stop()
+	return t.Callback.Stop()
 }
 
 // TestAProcessThatDiesWaitingLeavesTheSlot pins that the end is watched for.

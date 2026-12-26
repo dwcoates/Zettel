@@ -58,6 +58,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // Deps names every dependency the handler graph needs. It is a struct rather
@@ -397,6 +398,11 @@ type Server interface {
 	// parties call it; the topic's proto.Equal dedupe means a caller never has
 	// to decide whether its edge actually changed anything.
 	PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID)
+
+	// EndEvaluations ends every editor evaluation still waiting on its answer,
+	// and refuses every later one. The exit calls it before it waits for the
+	// calls being answered, which an unanswered evaluation would hold open.
+	EndEvaluations()
 
 	// Daemon pushes a daemon-scoped fact onto every WatchDaemon stream — the
 	// graceful rollout's stand-down announcement. It serves Emacs AND every
@@ -1457,7 +1463,7 @@ func (s *server) awaitAnnouncement(waiting []*daemonWatcher) int {
 	// ONE DEADLINE FOR THE WHOLE SET, not one per stream: the bound is how
 	// long the exit is willing to be held, and a per-stream timer would
 	// multiply it by the number of clients.
-	deadline, cancel := context.WithTimeout(context.Background(), announcementFlush)
+	deadline, cancel := clock.System{}.WithTimeout(context.Background(), announcementFlush)
 	defer cancel()
 	undelivered := 0
 	for _, w := range waiting {

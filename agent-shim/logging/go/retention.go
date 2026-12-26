@@ -36,6 +36,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // DefaultRetention is how long after its last write a log file is kept.
@@ -166,7 +168,7 @@ func ExpireOn(ctx context.Context, r *RotatingFile, ticks <-chan time.Time, now 
 // before r is closed.
 func StartExpiring(r *RotatingFile, report func(ExpireResult, error)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
-	ticker := time.NewTicker(DefaultExpireInterval)
+	ticker := clock.System{}.NewTicker(DefaultExpireInterval)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

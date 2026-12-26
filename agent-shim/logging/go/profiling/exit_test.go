@@ -1,18 +1,15 @@
 package profiling
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"runtime/pprof"
 	"slices"
 	"strings"
 	"testing"
 )
-
-// THESE TESTS NEVER RUN IN PARALLEL: Go holds one CPU profile per process.
 
 // recorder keeps every event a profile records.
 type recorder struct{ events []Event }
@@ -34,7 +31,7 @@ func TestStartExitProfileWritesItsProfileWhenStopped(t *testing.T) {
 	want := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", os.Getpid()))
 
 	// Act
-	stop, err := StartExitProfile("daemon", dir, rec.record)
+	stop, err := startExitProfile("daemon", dir, newFakeCPU(t), rec.record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,21 +59,15 @@ func TestStartExitProfileFailsLoudly(t *testing.T) {
 		}
 		return filepath.Join(file, "sub")
 	}
-	running := func(t *testing.T) string {
-		var buf bytes.Buffer
-		if err := pprof.StartCPUProfile(&buf); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(pprof.StopCPUProfile)
-		return t.TempDir()
-	}
+	open := func(t *testing.T) string { return t.TempDir() }
 	tests := []struct {
 		name    string
 		dir     func(t *testing.T) string
+		cpu     *fakeCPU
 		wantErr string
 	}{
-		{name: "a directory that cannot be made", dir: blocked, wantErr: "create the whole-life profile's directory"},
-		{name: "a process already profiling", dir: running, wantErr: "start the whole-life cpu profile"},
+		{name: "a directory that cannot be made", dir: blocked, cpu: &fakeCPU{}, wantErr: "create the whole-life profile's directory"},
+		{name: "a process already profiling", dir: open, cpu: &fakeCPU{into: io.Discard}, wantErr: "start the whole-life cpu profile"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -84,7 +75,7 @@ func TestStartExitProfileFailsLoudly(t *testing.T) {
 			rec := &recorder{}
 
 			// Act
-			stop, err := StartExitProfile("store", tt.dir(t), rec.record)
+			stop, err := startExitProfile("store", tt.dir(t), tt.cpu, rec.record)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || stop != nil {
@@ -109,7 +100,7 @@ func TestArmProfilesTheWholeLifeWhenAskedAndArmsNoSession(t *testing.T) {
 	rec := &recorder{}
 
 	// Act
-	stop, err := Arm("sidecar", &fakeLevel{}, rec.record, getenv)
+	stop, err := arm("sidecar", &fakeLevel{}, newFakeCPU(t), rec.record, getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +128,7 @@ func TestArmFailsWhenTheWholeLifeProfileCannotStart(t *testing.T) {
 	rec := &recorder{}
 
 	// Act
-	_, err := Arm("daemon", &fakeLevel{}, rec.record, getenv)
+	_, err := arm("daemon", &fakeLevel{}, newFakeCPU(t), rec.record, getenv)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "start the whole-life profile") {

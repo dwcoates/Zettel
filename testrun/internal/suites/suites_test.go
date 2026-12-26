@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/census"
 	"zettel/testrun/internal/cover"
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/run"
@@ -2091,6 +2092,54 @@ func TestAGoChunkIsToldWhereItsHarnessRecordsPhaseCPU(t *testing.T) {
 				t.Fatalf("chunk env = %q, Phases %q; want %s and Phases naming one file in %s", chunk.Env, chunk.Phases, testenv.PhasesOut, tc.phases)
 			}
 		})
+	}
+}
+
+// A GO CHUNK IS TOLD WHERE ITS PROCESSES COUNT THEIR TIMERS (census.Env), and
+// its spec names that same file for the runner to read; a package with no
+// timers directory counts none.
+func TestAGoChunkIsToldWhereItsProcessesCountTheirTimers(t *testing.T) {
+	module := goPackageFixture(t, "func TestA(t *testing.T) {}\n")
+	for _, tc := range []struct{ name, timers string }{
+		{"a timers directory gives each chunk its file", filepath.Join(t.TempDir(), "timers")},
+		{"no timers directory counts none", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			_, split, err := goPkg{Suite: "m", Module: module, Rel: "p", Bin: "/b", Self: "/testrun", After: "m:build", Timers: tc.timers}.units()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, wantEnv := "", false
+			if tc.timers != "" {
+				want, wantEnv = filepath.Join(tc.timers, unitTag("m:p#00")+".jsonl"), true
+			}
+
+			// Act.
+			chunk := split.Chunk("m:p#00", []string{"TestA"})
+
+			// Assert.
+			if chunk.Timers != want || slices.Contains(chunk.Env, census.Env+"="+want) != wantEnv {
+				t.Fatalf("Timers %q, chunk env %q; want %s naming %q (%v)", chunk.Timers, chunk.Env, census.Env, want, wantEnv)
+			}
+			if tc.timers != "" {
+				if info, err := os.Stat(tc.timers); err != nil || !info.IsDir() {
+					t.Fatalf("the timers directory was not made: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// EVERY GO SUITE COUNTS ITS TIMERS: the package a roster suite's build plans
+// names a timers directory of the run's own, never of the checkout.
+func TestEveryPlannedGoPackageCountsItsTimersInTheRunsWorkDirectory(t *testing.T) {
+	// Act.
+	p := GoBuild{}.pkgOf(Layout{Work: "/work"}, roster.Suite{Name: "daemon"}, "internal/x")
+
+	// Assert.
+	if want := filepath.Join("/work", "timers", "daemon"); p.Timers != want {
+		t.Fatalf("Timers = %q, want %q", p.Timers, want)
 	}
 }
 

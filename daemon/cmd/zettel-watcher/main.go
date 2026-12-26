@@ -36,7 +36,6 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/ghclient"
@@ -50,6 +49,7 @@ import (
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/watcherserver"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 

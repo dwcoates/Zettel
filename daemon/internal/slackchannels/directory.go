@@ -38,6 +38,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsclient"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // opRead is the operation of every record about a read of the channels.
@@ -210,7 +211,7 @@ func retryWait(failures int) time.Duration {
 // read runs one read and installs its outcome. It is started only by
 // Response, with d.reading already set.
 func (d *Directory) read() {
-	ctx, cancel := context.WithTimeout(d.deps.Life, ReadBound)
+	ctx, cancel := clock.System{}.WithTimeout(d.deps.Life, ReadBound)
 	defer cancel()
 	started := d.deps.Now()
 	// The count is taken before the read, so a sign-in completed while it ran

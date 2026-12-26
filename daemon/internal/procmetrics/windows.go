@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/powerlabels"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/logging/clock"
 
 	"github.com/prometheus/client_golang/prometheus"
 )

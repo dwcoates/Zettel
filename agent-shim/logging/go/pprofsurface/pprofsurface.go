@@ -1,5 +1,5 @@
-// Package pprofsurface owns shim-store's OPT-IN, LOCAL-ONLY Go profiling
-// surface.
+// Package pprofsurface is the OPT-IN, LOCAL-ONLY Go profiling surface of the
+// store and of the sidecar.
 //
 // There is deliberately no always-on listener. A profiling endpoint exposes
 // goroutine stacks, command lines and heap contents, so it exists only when an
@@ -10,6 +10,7 @@
 package pprofsurface
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -23,22 +24,13 @@ import (
 	"zettel/logging/singletonsocket"
 )
 
-// EnvAddr is the environment variable the surface's address defaults from.
-// Unset or empty means the capability is OFF, which is the shipped state.
-//
-// It is store-specific rather than the daemon's variable: both services are
-// long-lived on one machine, and a single shared variable would silently open
-// two profiling listeners — the second of which would fail to bind the first's
-// socket — whenever an operator meant to profile just one of them.
-const EnvAddr = "ZETTEL_STORE_PPROF_ADDR"
-
 // Path is the mount point every profile hangs off, matching net/http/pprof's
 // own convention so `go tool pprof` URLs need no translation.
 const Path = "/debug/pprof/"
 
 // loopbackHosts are the only TCP hosts a profiling listener may bind. A
 // wildcard bind (an empty host, "0.0.0.0", "::") is NOT among them: it would
-// publish the store's stacks and heap to the network.
+// publish the process's stacks and heap to the network.
 var loopbackHosts = map[string]bool{"127.0.0.1": true, "::1": true, "localhost": true}
 
 // Surface is a running profiling listener.
@@ -52,7 +44,10 @@ type Surface struct {
 	// miss the signal — which is what lets a doomed boot hold the surface open
 	// until it has actually been profiled rather than for a hopeful interval.
 	served     chan struct{}
-	serverOnce sync.Once
+	servedOnce sync.Once
+	// answering holds each connection whose request a handler has finished
+	// and whose response may still be on its way to the socket.
+	answering sync.Map
 }
 
 // Open binds the profiling surface described by addr.
@@ -111,20 +106,44 @@ func newSurface(network, address string, listener net.Listener) *Surface {
 	// registers on the default mux as a side effect, and a process that
 	// serves anything else off that mux would publish profiles it never
 	// mounted.
-	s.server = &http.Server{Handler: s.recordServed(Handler()), ReadHeaderTimeout: 10 * time.Second}
+	s.server = &http.Server{
+		Handler:           s.recordAnswering(Handler()),
+		ReadHeaderTimeout: 10 * time.Second,
+		ConnContext:       func(ctx context.Context, c net.Conn) context.Context { return context.WithValue(ctx, connKey{}, c) },
+		ConnState:         s.recordServed,
+	}
 	return s
 }
 
-// recordServed closes the served channel after the first answered request.
-func (s *Surface) recordServed(next http.Handler) http.Handler {
+// connKey is the request context's key for its connection.
+type connKey struct{}
+
+// recordAnswering marks a request's connection once its handler finished.
+func (s *Surface) recordAnswering(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		next.ServeHTTP(w, r)
-		s.serverOnce.Do(func() { close(s.served) })
+		s.answering.Store(r.Context().Value(connKey{}), nil)
 	})
 }
 
-// Served is closed once the surface has answered a request. An unopened
-// surface never serves anything, so it reports a channel that never closes.
+// recordServed closes the served channel after the first answered request.
+//
+// THE CONNECTION SAYS WHEN, NOT THE HANDLER: net/http writes the end of a
+// response only after its handler returned, and then moves the connection to
+// idle or closes it. A process that exits on Served closes every connection,
+// so a signal at the handler's return cut the very profile it waited for.
+func (s *Surface) recordServed(c net.Conn, state http.ConnState) {
+	if state != http.StateIdle && state != http.StateClosed {
+		return
+	}
+	if _, answered := s.answering.LoadAndDelete(c); answered {
+		s.servedOnce.Do(func() { close(s.served) })
+	}
+}
+
+// Served is closed once a connection is done with a response the surface
+// answered it. An unopened surface never serves anything, so it reports a
+// channel that never closes.
 func (s *Surface) Served() <-chan struct{} {
 	if s == nil {
 		return nil

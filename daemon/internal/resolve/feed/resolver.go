@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // errNotARow is what a family function answers for a frame that DRAWS NOTHING
@@ -734,7 +735,7 @@ func newResolver(deps Deps) (*resolver, error) {
 		deps.Now = time.Now
 	}
 	if deps.AfterFunc == nil {
-		deps.AfterFunc = func(d time.Duration, f func()) Timer { return time.AfterFunc(d, f) }
+		deps.AfterFunc = func(d time.Duration, f func()) Timer { return clock.System{}.AfterFunc(d, f) }
 	}
 	if deps.AnswerStall <= 0 {
 		deps.AnswerStall = DefaultAnswerStall

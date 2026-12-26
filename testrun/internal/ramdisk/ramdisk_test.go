@@ -13,7 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/proctable"
+	"zettel/testrun/internal/scripttest"
 	"zettel/testrun/reap"
 )
 
@@ -863,24 +866,22 @@ func TestUnitPrefixRunsUnitsAtTheDefaultTier(t *testing.T) {
 }
 
 func TestRunBoundedFailsACommandThatOutlivesItsBound(t *testing.T) {
-	// Arrange
-	start := time.Now()
+	// Arrange: the bound passes once the command runs.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	hangs := scripttest.Hangs(t, func() { clk.Advance(CommandBound) })
 
-	// Act
-	_, err := runBounded(100*time.Millisecond, "sleep", "10")
+	// Act: it returns only because the command was killed.
+	_, err := runBounded(clk, CommandBound, "/bin/sh", "-c", hangs)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "did not answer within") {
-		t.Fatalf("runBounded(sleep 10) = %v, want the bound's failure", err)
-	}
-	if took := time.Since(start); took > 5*time.Second {
-		t.Fatalf("runBounded took %s for a 100ms bound, want the command killed at the bound", took)
+	if err == nil || !strings.Contains(err.Error(), "did not answer within 1m0s") {
+		t.Fatalf("runBounded(sleep 300) = %v, want the bound's failure", err)
 	}
 }
 
 func TestRunBoundedAnswersACommandThatFinishesInTime(t *testing.T) {
 	// Act
-	out, err := runBounded(10*time.Second, "echo", "attached")
+	out, err := runBounded(clock.System{}, 10*time.Second, "echo", "attached")
 
 	// Assert
 	if err != nil || strings.TrimSpace(out) != "attached" {
@@ -890,7 +891,7 @@ func TestRunBoundedAnswersACommandThatFinishesInTime(t *testing.T) {
 
 func TestRunBoundedReportsAFailingCommandsOutput(t *testing.T) {
 	// Act
-	_, err := runBounded(10*time.Second, "sh", "-c", "echo refused >&2; exit 3")
+	_, err := runBounded(clock.System{}, 10*time.Second, "sh", "-c", "echo refused >&2; exit 3")
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "did not answer") {
@@ -1500,7 +1501,7 @@ func TestCommandOutcomeKeepsTheDeadlineInTheChain(t *testing.T) {
 
 func TestRunWatchedAnswersACommandThatFinishesInTime(t *testing.T) {
 	// Act
-	out, late, err := runWatched(10*time.Second, 20*time.Second, "echo", "listed")
+	out, late, err := runWatched(clock.System{}, 10*time.Second, 20*time.Second, "echo", "listed")
 
 	// Assert
 	if err != nil || late != nil || strings.TrimSpace(out) != "listed" {
@@ -1510,7 +1511,7 @@ func TestRunWatchedAnswersACommandThatFinishesInTime(t *testing.T) {
 
 func TestRunWatchedReportsAFailingCommandInTime(t *testing.T) {
 	// Act
-	_, late, err := runWatched(10*time.Second, 20*time.Second, "sh", "-c", "echo refused >&2; exit 3")
+	_, late, err := runWatched(clock.System{}, 10*time.Second, 20*time.Second, "sh", "-c", "echo refused >&2; exit 3")
 
 	// Assert
 	if err == nil || late != nil || !strings.Contains(err.Error(), "refused") {
@@ -1518,51 +1519,64 @@ func TestRunWatchedReportsAFailingCommandInTime(t *testing.T) {
 	}
 }
 
+// watchedPastItsBound runs a watched command that outlives its bound of 20ms,
+// under CommandBound's limit: it hangs until released, then runs AFTER.
+func watchedPastItsBound(t *testing.T, after string) (clk *clocktest.Fake, release func(), late <-chan Late, err error) {
+	t.Helper()
+	const bound = 20 * time.Millisecond
+	clk = clocktest.NewFake(t, time.Unix(0, 0))
+	wait, release := scripttest.Held(t)
+	running := scripttest.Reports(t, func() { clk.Advance(bound) })
+	_, late, err = runWatched(clk, bound, CommandBound, "/bin/sh", "-c", running+"; "+wait+"; "+after)
+	return clk, release, late, err
+}
+
+// ended answers how a watched command ended.
+func ended(t *testing.T, late <-chan Late) Late {
+	t.Helper()
+	select {
+	case outcome := <-late:
+		return outcome
+	case <-time.After(10 * time.Second):
+		t.Fatal("the late command never ended")
+		return Late{}
+	}
+}
+
 func TestRunWatchedAnswersAtItsBoundAndWatchesTheLateAnswer(t *testing.T) {
-	// Act: the command cannot finish within 20ms.
-	_, late, err := runWatched(20*time.Millisecond, 20*time.Second, "sh", "-c", "sleep 0.3")
+	// Act: the command ends 300ms after it started.
+	clk, release, late, err := watchedPastItsBound(t, "exit 0")
+	clk.Advance(280 * time.Millisecond)
+	release()
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "did not answer within 20ms") || late == nil {
 		t.Fatalf("runWatched = %v, %v; want the bound's failure and a watch", late, err)
 	}
-	select {
-	case outcome := <-late:
-		if outcome.Err != nil || outcome.Took < 300*time.Millisecond {
-			t.Fatalf("late = %+v, want the answer after at least 300ms", outcome)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the late answer never came")
+	if outcome := ended(t, late); outcome.Err != nil || outcome.Took != 300*time.Millisecond {
+		t.Fatalf("late = %+v, want the answer after 300ms", outcome)
 	}
 }
 
 func TestRunWatchedCarriesTheLateAnswersOutput(t *testing.T) {
-	// Act: the command cannot finish within 20ms.
-	_, late, _ := runWatched(20*time.Millisecond, 20*time.Second, "sh", "-c", "sleep 0.3; echo listed")
+	// Act
+	_, release, late, _ := watchedPastItsBound(t, "echo listed")
+	release()
 
 	// Assert
-	select {
-	case outcome := <-late:
-		if outcome.Err != nil || strings.TrimSpace(outcome.Out) != "listed" {
-			t.Fatalf("late = %+v, want the command's own output", outcome)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the late answer never came")
+	if outcome := ended(t, late); outcome.Err != nil || strings.TrimSpace(outcome.Out) != "listed" {
+		t.Fatalf("late = %+v, want the command's own output", outcome)
 	}
 }
 
 func TestRunWatchedKillsALateCommandAtItsLimit(t *testing.T) {
-	// Act
-	_, late, _ := runWatched(20*time.Millisecond, 200*time.Millisecond, "sleep", "10")
+	// Act: the command is never released.
+	clk, _, late, _ := watchedPastItsBound(t, "exit 0")
+	clk.Advance(CommandBound)
 
 	// Assert
-	select {
-	case outcome := <-late:
-		if outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "did not answer within 200ms") {
-			t.Fatalf("late = %+v, want the limit's failure", outcome)
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the command outlived its limit")
+	if outcome := ended(t, late); outcome.Err == nil || !strings.Contains(outcome.Err.Error(), "did not answer within 1m0s") {
+		t.Fatalf("late = %+v, want the limit's failure", outcome)
 	}
 }
 
@@ -1574,7 +1588,7 @@ func TestScriptDispatchRunsItsCommandThroughTheSharedBoundedRun(t *testing.T) {
 	}
 
 	// Act
-	rest := string(src)[strings.Index(string(src), "func ScriptDispatch("):]
+	rest := string(src)[strings.Index(string(src), "func scriptDispatch("):]
 	body := rest[:strings.Index(rest, "\n}\n")]
 
 	// Assert

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // The load gate (owner rule via the parent workspace, 2026-10-15): a loaded
@@ -38,7 +40,7 @@ type Clock interface {
 type wallClock struct{}
 
 func (wallClock) Now() time.Time                         { return time.Now() }
-func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+func (wallClock) After(d time.Duration) <-chan time.Time { return clock.System{}.After(d) }
 
 // Logger is the module's one logging path (run.Log), as the gate uses it.
 type Logger interface {

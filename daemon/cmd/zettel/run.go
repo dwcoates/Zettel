@@ -36,6 +36,7 @@ import (
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/hostboot"
 	"zettel/logging/hostpower"
 	"zettel/logging/logsite"
@@ -905,6 +906,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	serveErr := h.Serve(serving, accept, server.H2C(srv, log), serveExit{
 		OnShuttingDown: beginShutdown(claim, accept, withdrawal, log),
 		AwaitCreates:   built.AwaitCreates,
+		EndEvaluations: srv.EndEvaluations,
 		EndStreams:     endStreams,
 		Mark:           teardown.mark,
 		Log:            log,
@@ -970,7 +972,7 @@ func reconcile(ctx context.Context, log dlog.Logger, sequence boot.Sequence, bou
 		report, err := sequence.Run(ctx)
 		finished <- outcome{report: report, err: err}
 	}()
-	watchdog := time.NewTimer(bound)
+	watchdog := clock.System{}.NewTimer(bound)
 	defer watchdog.Stop()
 	select {
 	case done := <-finished:
@@ -1067,6 +1069,10 @@ type serveExit struct {
 	// before any answer or stream is ended, so a create's outcome still
 	// reaches its client.
 	AwaitCreates func()
+	// EndEvaluations, when non-nil, ends the editor evaluations nobody has
+	// answered; the shutdown runs it right before it waits for the calls being
+	// answered, each of which such an evaluation is.
+	EndEvaluations func()
 	// EndStreams, when non-nil, ends every standing stream the surface serves
 	// (the server's Close); the shutdown runs it once the pushes owed were
 	// sent, and waits for every stream's end -- each answer and each end
@@ -1192,6 +1198,13 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// stream had been ended 211 microseconds later, so the caller read
 		// `unexpected EOF` from a stop the daemon had performed. This waits
 		// for the handlers; the last wait below waits for their bytes.
+		//
+		// AN UNANSWERED EDITOR EVALUATION IS ENDED FIRST. Its handler returns
+		// only once the editor has run the text, which may take any time, so
+		// it would hold this wait for the whole grace.
+		if exit.EndEvaluations != nil {
+			exit.EndEvaluations()
+		}
 		start := time.Now()
 		gate.AwaitQuiet(time.Until(deadline))
 		mark("serve_await_quiet", start)
@@ -1232,7 +1245,7 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// daemon that never exits whenever anything is watching it, which is
 		// every handover. In-flight unary calls get the grace; whatever is
 		// still open when it expires is closed.
-		shutdown, cancel := context.WithTimeout(context.Background(), grace)
+		shutdown, cancel := clock.System{}.WithTimeout(context.Background(), grace)
 		defer cancel()
 		start = time.Now()
 		held := conns.summary()
@@ -1826,10 +1839,12 @@ func joinBackgroundLoops(loops *runningLoops, bound time.Duration, log dlog.Logg
 		loops.wg.Wait()
 		close(left)
 	}()
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-left:
 		log.Debug("daemon.cmd.serve", "every background loop left before the teardown", nil)
-	case <-time.After(bound):
+	case <-expired.C:
 		recordGoroutineDump(log, "daemon.cmd.serve", logsite.Msg("a background loop outlived its serving context; tearing down under it"), dlog.Context{
 			"bound_ms": bound.Milliseconds(),
 			"loops":    loops.outstanding(),

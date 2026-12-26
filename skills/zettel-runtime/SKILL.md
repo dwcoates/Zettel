@@ -127,7 +127,8 @@ and evaluates it in its ONE error-catching handler with WS's composer current
 (this workspace's by default), and prints the answer: the last form's value as
 `prin1` prints it and whether it reads back, or the read error, or the
 evaluation error, plus the `*Messages*` lines the evaluation added. The call
-waits for the answer (a bounded deadline answers `timed_out`).
+waits for the answer (a bounded deadline answers `timed_out`, and a daemon
+that exits first `standing_down`: the text may still have run).
 
 - Reach for it PROACTIVELY whenever the user suggests or implies unexpected
   runtime state: read the live state (the face, the variable, the workspace

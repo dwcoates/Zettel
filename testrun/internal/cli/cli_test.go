@@ -33,6 +33,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/logging/clock/census"
 	testrunv1 "zettel/proto/testrun/v1"
 )
 
@@ -1366,6 +1367,30 @@ func TestAPushLeavesOutACancelledUnit(t *testing.T) {
 	// Assert
 	if err != nil || len(got.Units) != 1 || got.Units[0].ID != "a" || got.Units[0].Outcome != unitout.Fail || got.Units[0].Wall != 1 {
 		t.Fatalf("pushTimes = %v, units %+v; want only the failed unit, with its wall time", err, got.Units)
+	}
+}
+
+func TestAPushCarriesWhatFiredInEachUnit(t *testing.T) {
+	// Arrange.
+	timers := []census.Count{{Kind: census.Timeout, Site: "zettel/x.ask", Fires: 1, Waited: time.Second}}
+	var got testtimes.Report
+	d := Deps{
+		Log:       &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}},
+		Metrics:   testtimes.Target{Root: "/m", Trigger: "merge_queue"},
+		Roster:    fakeRoster,
+		Admission: noAdmission,
+		PushTimes: func(_ context.Context, _ testtimes.Target, report testtimes.Report, _ time.Time) error {
+			got = report
+			return nil
+		},
+	}
+
+	// Act.
+	err := pushTimes(context.Background(), d, []run.Result{{Spec: run.Spec{Unit: sched.Unit{ID: "a", Suite: "s"}}, Timers: timers}}, nil, runTimes{})
+
+	// Assert.
+	if err != nil || len(got.Units) != 1 || !reflect.DeepEqual(got.Units[0].Timers, timers) {
+		t.Fatalf("pushTimes = %v, units %+v; want one with %+v", err, got.Units, timers)
 	}
 }
 

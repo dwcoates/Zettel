@@ -5,6 +5,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // UseEvery is how often a run's RAM disk is sampled for the space in use.
@@ -54,7 +56,7 @@ func (v *Volume) WatchUse(every time.Duration) {
 	v.sampleUse()
 	go func() {
 		defer close(v.use.done)
-		t := time.NewTicker(every)
+		t := clock.System{}.NewTicker(every)
 		defer t.Stop()
 		for {
 			select {

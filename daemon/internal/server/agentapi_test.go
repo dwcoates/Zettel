@@ -898,13 +898,21 @@ func TestSubmitPromptSurfacesAnUnreadableSender(t *testing.T) {
 
 // evaluating starts an evaluation of TEXT for the harness workspace, with one
 // Emacs daemon stream standing, and answers the push that stream received,
-// the stream, and the channel the rpc's answer arrives on.
+// the stream, and the channel the rpc's answer arrives on. The evaluation
+// never outlives its test: whatever still waits as the test ends is ended, as
+// the daemon's exit ends it, and its rpc has returned.
 func evaluating(t *testing.T, h *harness, text string) (*zettelv1.DaemonEvaluate, *daemonWatcher, <-chan *connect.Response[zettelv1.EvaluateInEditorResponse]) {
 	t.Helper()
 	s := h.Server.(*server)
 	w := emacsWatcher(s)
 	answers := make(chan *connect.Response[zettelv1.EvaluateInEditorResponse], 1)
+	returned := make(chan struct{})
+	t.Cleanup(func() {
+		s.EndEvaluations()
+		<-returned
+	})
 	go func() {
+		defer close(returned)
 		resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&zettelv1.EvaluateInEditorRequest{Workspace: ref(), Text: text}))
 		if err != nil {
 			t.Errorf("EvaluateInEditor: %v", err)
@@ -1008,6 +1016,74 @@ func TestAnEvaluationOutlivesAllButTheLastEditorItReached(t *testing.T) {
 	}
 	if resp := <-answers; resp.Msg.GetSuccess().GetOutcome().GetValue().GetPrinted() != "nil" {
 		t.Fatalf("EvaluateInEditor = %v, want the remaining editor's answer", resp)
+	}
+}
+
+func TestAnUnansweredEvaluationEndsAsTheDaemonStandsDown(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	h := newHarness(t)
+	h.Server.(*server).log = log
+	_, _, answers := evaluating(t, h, "(sleep-for 60)")
+
+	// Act
+	h.Server.EndEvaluations()
+
+	// Assert
+	if resp := <-answers; resp.Msg.GetError().GetStandingDown() == nil {
+		t.Fatalf("EvaluateInEditor = %v, want standing_down", resp)
+	}
+	ended := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "info", Operation: opEvaluate, Message: "the daemon stands down; every evaluation the editor has not answered is ended"})
+	if len(ended) != 1 || ended[0].Context["waiting"] != 1 {
+		t.Fatalf("records = %+v, want one naming the evaluation ended", ended)
+	}
+}
+
+func TestAnEvaluationAskedOfADaemonStandingDownIsNeverPushed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	w := emacsWatcher(h.Server.(*server))
+	h.Server.EndEvaluations()
+
+	// Act
+	resp, err := h.Client.EvaluateInEditor(context.Background(), connect.NewRequest(&zettelv1.EvaluateInEditorRequest{Workspace: ref(), Text: "(+ 1 2)"}))
+
+	// Assert
+	if err != nil || resp.Msg.GetError().GetStandingDown() == nil {
+		t.Fatalf("EvaluateInEditor = %v, %v; want standing_down", resp, err)
+	}
+	if push, waited := w.elisp.take(); waited {
+		t.Fatalf("the editor was pushed %v, want nothing", push.push)
+	}
+}
+
+func TestAnAnswerTakenBeforeTheStandDownIsNotLostToIt(t *testing.T) {
+	// Arrange
+	evals := newEditorEvals("eval")
+	token, pending := evals.open(testWorkspaceID)
+	taken := evals.take(token, testWorkspaceID, &zettelv1.EditorEvaluationOutcome{})
+
+	// Act
+	woken := evals.standDown()
+
+	// Assert
+	select {
+	case <-pending.standingDown:
+		t.Fatal("the stand-down ended an evaluation the editor had answered")
+	default:
+	}
+	if taken != answerTaken || woken != 0 || len(pending.answer) != 1 {
+		t.Fatalf("take = %v, woken %d, answers %d; want the answer taken and nothing woken", taken, woken, len(pending.answer))
+	}
+}
+
+func TestTheProductionEvaluationDeadline(t *testing.T) {
+	// Act
+	got := newHarness(t).Server.(*server).evalDeadline
+
+	// Assert
+	if got != 10*time.Second {
+		t.Fatalf("evalDeadline = %s, want 10s", got)
 	}
 }
 

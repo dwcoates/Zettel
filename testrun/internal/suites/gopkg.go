@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 
+	"zettel/logging/clock/census"
 	"zettel/testrun/gofunc"
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/govet"
@@ -116,6 +117,10 @@ type goPkg struct {
 	// they tell apart from the tests (a daemon's boot, the binary's setup),
 	// one file a chunk (testenv.PhasesOut); "" records none.
 	Phases string
+	// Timers is where each chunk's processes, the test binary and every one it
+	// starts, count the timers that ran out, one file a chunk (census.Env); ""
+	// counts none.
+	Timers string
 	// SpawnedCovDir, under coverage, is where the systems this package's
 	// tests spawn write their counters (testenv.Coverage): every chunk
 	// carries it, with the programs marked instrumented, so the reach of an
@@ -192,7 +197,7 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 		}
 		p.ChunkEnv = append(p.ChunkEnv, p.spawnedEnv()...)
 	}
-	for _, dir := range []string{p.Counts, p.Phases} {
+	for _, dir := range []string{p.Counts, p.Phases, p.Timers} {
 		if dir == "" {
 			continue
 		}
@@ -252,6 +257,10 @@ func (p goPkg) units() (*run.Spec, *Split, error) {
 		if p.Phases != "" {
 			sp.Phases = filepath.Join(p.Phases, unitTag(id)+".jsonl")
 			sp.Env = append(sp.Env, testenv.PhasesOut+"="+sp.Phases)
+		}
+		if p.Timers != "" {
+			sp.Timers = filepath.Join(p.Timers, unitTag(id)+".jsonl")
+			sp.Env = append(sp.Env, census.Env+"="+sp.Timers)
 		}
 		sp.Display = QuietGoTestOutput
 		sp.Profiler = run.GoTestProfiler

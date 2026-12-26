@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/clock"
+	"zettel/logging/clock"
 
 	"google.golang.org/protobuf/proto"
 

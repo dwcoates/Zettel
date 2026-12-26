@@ -9,6 +9,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/scripttest"
 )
 
 const mainOnly = "worktree /repo\nHEAD abc\nbranch refs/heads/master\n\nworktree /wt/other\nHEAD def\nbranch refs/heads/other-work\n"
@@ -337,14 +340,16 @@ func TestScriptDispatchReportsAFailingScriptsOutput(t *testing.T) {
 }
 
 func TestScriptDispatchFailsAScriptThatOutlivesItsBound(t *testing.T) {
-	// Arrange
-	dispatch := ScriptDispatch(script(t, `exec sleep 10`), 100*time.Millisecond)
+	// Arrange: the bound passes once the script runs.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	hangs := scripttest.Hangs(t, func() { clk.Advance(10 * time.Second) })
+	dispatch := scriptDispatch(clk, script(t, hangs), 10*time.Second)
 
 	// Act
 	_, err := dispatch(nil)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "did not answer within 100ms") {
+	if err == nil || !strings.Contains(err.Error(), "did not answer within 10s") {
 		t.Fatalf("dispatch = %v, want the bound's failure", err)
 	}
 }

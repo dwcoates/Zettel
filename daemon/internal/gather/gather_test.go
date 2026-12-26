@@ -14,7 +14,6 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -22,6 +21,7 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/clock/clocktest"
 )
 
 var instant = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)

@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/publish"
+	"zettel/logging/clock"
 )
 
 // RequestGate is what an orderly exit waits on before it stops serving: the
@@ -297,7 +298,7 @@ func (s *Serving) AwaitQuiet(bound time.Duration) int {
 		s.awaitingQuiet()
 	}
 
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	select {
 	case <-quiet:
@@ -384,7 +385,7 @@ func (s *Serving) awaitStreamHandlers(deadline time.Time) int {
 	gone := s.streamsGone
 	s.mu.Unlock()
 
-	timer := time.NewTimer(time.Until(deadline))
+	timer := clock.System{}.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-gone:
@@ -438,7 +439,7 @@ func (s *Serving) answeringCallsLocked() []string {
 // ahead of its stream's end frame, which AwaitStreamsEnded waits onto the
 // socket.
 func (s *Serving) AwaitPushesSent(deadline time.Time) bool {
-	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	ctx, cancel := clock.System{}.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	err := s.pushes.AwaitIdle(ctx)
 	if err == nil {

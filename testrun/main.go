@@ -30,6 +30,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/clock"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/logging/fdcap"
@@ -194,7 +195,7 @@ func runnerCmd(argv []string) int {
 	// THE HOST'S FILE TABLE IS WATCHED FOR THE WHOLE RUN, from before its RAM
 	// disk to past its release: a run that failed while it was full exits as
 	// a host fault, never as failed tests (hostfiles).
-	ticks := time.NewTicker(hostfiles.Every)
+	ticks := clock.System{}.NewTicker(hostfiles.Every)
 	defer ticks.Stop()
 	files := hostfiles.New(log)
 	stop := files.Start(ticks.C)
@@ -537,11 +538,11 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	host.CPUWaitEnded = emitter.CPUWaitEnded
 	// THE CPU GOVERNOR (cores.Governor): every run offers to govern the
 	// host's tests, and the first to hold the role does until it exits.
-	ticker := time.NewTicker(cores.Tick)
+	ticker := clock.System{}.NewTicker(cores.Tick)
 	defer ticker.Stop()
 	// The run's loops are joined, not only cancelled, before the run's reap
 	// (life.Background): a loop left running starts commands the reap finds.
-	background := life.NewBackground(ctx, life.JoinBound, time.After, log)
+	background := life.NewBackground(ctx, life.JoinBound, clock.System{}.After, log)
 	defer func() {
 		if err := background.Stop(); err != nil {
 			code = 1
@@ -561,7 +562,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err != nil {
 		return aborted("read the units' CPU for their time limits: %v", err)
 	}
-	meterTicks := time.NewTicker(cores.Tick)
+	meterTicks := clock.System{}.NewTicker(cores.Tick)
 	defer meterTicks.Stop()
 	meter := &cputime.Meter{Read: (&cores.TestsCPU{Scan: meterMarked.Scan}).ReadGrowthByMark, Ticks: meterTicks.C, Log: log, Pid: os.Getpid()}
 	background.Go("the units' CPU meter", meter.Run)
@@ -570,7 +571,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		if err != nil {
 			return aborted("read the units' CPU for each test's share: %v", err)
 		}
-		cpuTicks := time.NewTicker(cputime.Every)
+		cpuTicks := clock.System{}.NewTicker(cputime.Every)
 		defer cpuTicks.Stop()
 		sampler := &cputime.Sampler{Read: (&cores.TestsCPU{Scan: tagged.Scan}).ReadGrowthByMark, Now: time.Now, Ticks: cpuTicks.C, Log: log, Pid: os.Getpid()}
 		background.Go("the units' CPU sampler", sampler.Run)

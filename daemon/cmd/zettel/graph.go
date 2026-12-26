@@ -27,7 +27,6 @@ import (
 	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/commandcatalog"
 	"zettel/daemon/internal/composermentions"
 	"zettel/daemon/internal/composerselections"
@@ -89,6 +88,7 @@ import (
 	"zettel/daemon/internal/wifirpc"
 	"zettel/daemon/internal/wifitranslate"
 	"zettel/daemon/internal/zettelsession"
+	"zettel/logging/clock"
 
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/prompthandler"
@@ -762,7 +762,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	network := netstate.New(ctx, netstate.Deps{
 		Log:   log,
 		Probe: netstate.NewHTTPProber(guard, os.Getenv, log),
-		After: time.After,
+		After: clock.System{}.After,
 		Now:   time.Now,
 	})
 	p.DB = health.ObserveFaults(p.DB, faultSinks{faultSurfaces, network}, p.Surfaces)
@@ -2552,7 +2552,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				bypassTurnEnds.Run)
 		}),
 		StopShims:         stopEveryShim(fleet, supervisor, rootLossShimStopBound),
-		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, time.After, log),
+		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, clock.System{}.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
 		StateAlone:        freshBootAlone(p.Opts.joining != "", rolloutController),

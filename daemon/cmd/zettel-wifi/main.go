@@ -33,7 +33,6 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/netwatch"
 	"zettel/daemon/internal/persistentwifi"
@@ -42,6 +41,7 @@ import (
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wifimetrics"
 	"zettel/daemon/internal/wifirpc"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 

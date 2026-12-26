@@ -22,8 +22,8 @@ func TestEveryProgramRunGoesThroughRunWithin(t *testing.T) {
 	}{
 		// launcher.go bounds one socket exchange with the launcher, which is no
 		// program run: the launcher is the one resident program, already running.
-		{substr: "context.WithTimeout(", want: []string{"launcher.go"}},
-		{substr: "context.WithTimeoutCause(", want: []string{"backend.go"}},
+		{substr: ".WithTimeout(", want: []string{"launcher.go"}},
+		{substr: ".WithTimeoutCause(", want: []string{"backend.go"}},
 		{substr: "runner.Run(", want: []string{"backend.go"}},
 	}
 	for _, tc := range cases {

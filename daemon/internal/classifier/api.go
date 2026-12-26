@@ -12,11 +12,11 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 // ExplicitInterrupts is the fast path: a prompt whose FIRST WORD is one of

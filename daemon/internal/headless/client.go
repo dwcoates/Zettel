@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // execCall is one vendor process to run to its end.
@@ -166,7 +167,7 @@ func (c *Client) Close() {
 		c.live.Wait()
 		close(collected)
 	})
-	timer := time.NewTimer(c.closeBound)
+	timer := clock.System{}.NewTimer(c.closeBound)
 	defer timer.Stop()
 	select {
 	case <-collected:

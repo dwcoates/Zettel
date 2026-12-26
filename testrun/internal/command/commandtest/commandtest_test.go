@@ -45,7 +45,7 @@ func TestAssertTimedOut(t *testing.T) {
 		err   error
 		fails bool
 	}{
-		{name: "a timeout naming all three passes", err: errors.New("go list did not answer within 100ms; it is expected within 40ms")},
+		{name: "a timeout naming all three passes", err: errors.New("go list did not answer within 10ms; it is expected within 4ms")},
 		{name: "no error fails", fails: true},
 		{name: "another failure fails", err: errors.New("go list: exit status 1"), fails: true},
 	}

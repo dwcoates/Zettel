@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/hoststall"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
+	"zettel/logging/clock"
 )
 
 // THE NETWORK CHANGING REACHES EVERY SHIM (owner ruling, 2026-10-27). The
@@ -90,7 +91,7 @@ func (f *Fleet) NetworkChanged(ctx context.Context) {
 // the bound that it did not (HostStalls).
 func (f *Fleet) tellNetworkChanged(ctx context.Context, log dlog.Logger, client shimclient.Client) {
 	began := f.deps.HostStalls.Mark()
-	bounded, cancel := context.WithTimeout(ctx, f.networkBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, f.networkBound)
 	defer cancel()
 	response, err := client.NetworkChanged(bounded, &shimv1.NetworkChangedRequest{})
 	elapsed, stalled := f.deps.HostStalls.Since(began)

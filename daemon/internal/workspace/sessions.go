@@ -49,6 +49,7 @@ import (
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/startslots"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // ProbeFunc probes ONE workspace's kernel lock, deriving the lock path from the
@@ -314,7 +315,7 @@ type FleetDeps struct {
 	// Required.
 	NetworkChanged func() <-chan struct{}
 	// RetryAfter is the vendor-start run's wait between attempts: it answers
-	// a channel that fires once d has passed. Nil means time.After; it is a
+	// a channel that fires once d has passed. Nil means the wall clock's After; it is a
 	// field so the backoff is driven by a test rather than slept through.
 	RetryAfter func(d time.Duration) <-chan time.Time
 	// VendorRetryWindow is how long a run of retryable vendor-start failures
@@ -616,10 +617,12 @@ func (f *Fleet) DrainStarts(bound time.Duration) bool {
 		f.detached.Wait()
 		close(left)
 	}()
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-left:
 		return true
-	case <-time.After(bound):
+	case <-expired.C:
 		return false
 	}
 }
@@ -724,7 +727,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	}
 	after := deps.RetryAfter
 	if after == nil {
-		after = time.After
+		after = clock.System{}.After
 	}
 	vendorWindow := deps.VendorRetryWindow
 	if vendorWindow <= 0 {
@@ -2718,7 +2721,7 @@ func (f *Fleet) awaitLockReleased(ctx context.Context, log dlog.Logger, lockDir,
 	log.Info(opBringUp, "the workspace lock is held with no shim listening; waiting for its owner to finish going away", dlog.Context{
 		"lock_dir": lockDir, "bound_ms": lockReleaseBound.Milliseconds(),
 	})
-	waitCtx, cancel := context.WithTimeout(ctx, lockReleaseBound)
+	waitCtx, cancel := clock.System{}.WithTimeout(ctx, lockReleaseBound)
 	defer cancel()
 	state, err := f.awaitLock(waitCtx, lockDir, dir)
 	if state != sessionlock.StateHeld {
@@ -3205,7 +3208,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 	// THE CALL IS BOUNDED. See DefaultStartSessionBound: a shim that accepts
 	// the start and never answers held this call, and the workspace's start
 	// gate with it, until the process died.
-	startCtx, endStart := context.WithTimeout(ctx, f.startBound)
+	startCtx, endStart := clock.System{}.WithTimeout(ctx, f.startBound)
 	defer endStart()
 	asked := f.now()
 	response, err := client.StartSession(startCtx, req)
@@ -4553,7 +4556,7 @@ func (f *Fleet) adoptBounded(
 	fields := dlog.Context{"socket": udsPath, "reason": why, "bound_ms": f.adoptBound.Milliseconds()}
 	log.Info(opBringUp, "adopting an already-running shim under the adoption bound", fields)
 
-	bounded, cancel := context.WithTimeout(ctx, f.adoptBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, f.adoptBound)
 	defer cancel()
 	started := f.now()
 	client, err := f.deps.Supervisor.Adopt(bounded, ws, dir, udsPath)

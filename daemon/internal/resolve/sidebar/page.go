@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // THE PAGE VERDICT IS THE PAGE HALF OF WORKSPACE RESOURCE ALLOCATION (owner
@@ -463,7 +464,7 @@ func WithPageRecentFloor(floor int) Option {
 }
 
 // PageClock arms a one-shot timer: FN runs once after D unless the returned
-// stop is called first (WithPageClock). The default is time.AfterFunc.
+// stop is called first (WithPageClock). The default is the wall clock's.
 type PageClock func(d time.Duration, fn func()) (stop func() bool)
 
 // WithPageClock installs the timer the page verdicts' clock is armed on, for
@@ -488,11 +489,11 @@ func (r *resolver) armPageClock(next, now time.Time) {
 	if next.IsZero() {
 		return
 	}
-	clock := r.pageClock
-	if clock == nil {
-		clock = func(d time.Duration, fn func()) func() bool { return time.AfterFunc(d, fn).Stop }
+	arm := r.pageClock
+	if arm == nil {
+		arm = func(d time.Duration, fn func()) func() bool { return clock.System{}.AfterFunc(d, fn).Stop }
 	}
-	r.pageWakeStop = clock(next.Sub(now), r.pageClockFired)
+	r.pageWakeStop = arm(next.Sub(now), r.pageClockFired)
 }
 
 // pageClockFired re-renders once a page verdict's clock ran out, so the

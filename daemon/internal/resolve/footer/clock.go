@@ -1,6 +1,6 @@
 package footer
 
-import "zettel/daemon/internal/clock"
+import "zettel/logging/clock"
 
 // Clock is the resolver's whole dependency on time. It exists because the R1
 // dwell — the one-shot successor push that retires a momentary status — is a
@@ -10,7 +10,7 @@ import "zettel/daemon/internal/clock"
 type Clock = clock.Scheduler
 
 // Timer is one scheduled dwell.
-type Timer = clock.Timer
+type Timer = clock.Callback
 
 // SystemClock is the production Clock: the real one.
 type SystemClock = clock.System

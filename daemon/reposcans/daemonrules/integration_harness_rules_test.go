@@ -113,12 +113,12 @@ func TestEveryBlockingHarnessLockGoesThroughTakeExclusive(t *testing.T) {
 
 // wallBound is a hand-rolled wall-clock bound, or a deadline read off a
 // context, written out in the harness's source.
-var wallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDeadline\(|time\.After\(|time\.NewTimer\(|time\.Now\(\)\.(Add|After|Before)\(|\.Deadline\(\)`)
+var wallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDeadline\(|time\.After\(|time\.NewTimer\(|clock\.System\{\}|time\.Now\(\)\.(Add|After|Before)\(|\.Deadline\(\)`)
 
 // suiteWallBound is wallBound for the suite's tests, less time.Now().Add,
 // which they use for timestamps they hand the daemon as data; a deadline built
 // from one is still caught where it is checked.
-var suiteWallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDeadline\(|time\.After\(|time\.NewTimer\(|time\.Now\(\)\.(After|Before)\(|\.Deadline\(\)`)
+var suiteWallBound = regexp.MustCompile(`context\.WithTimeout\(|context\.WithDeadline\(|time\.After\(|time\.NewTimer\(|clock\.System\{\}|time\.Now\(\)\.(After|Before)\(|\.Deadline\(\)`)
 
 // wallBoundAllowed is every wall-clock bound the harness and the suite keep on
 // purpose, by file and the line's text, with why the granted clock is not the

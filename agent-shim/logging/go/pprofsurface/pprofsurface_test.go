@@ -3,13 +3,14 @@ package pprofsurface
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"zettel/shim-store/internal/testclose"
+	"time"
 )
 
 // shortSock keeps a socket path inside the platform's sun_path limit, which
@@ -22,6 +23,14 @@ func shortSock(t *testing.T, name string) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Join(dir, name)
+}
+
+// closeOrFail closes C, failing the test when it does not close.
+func closeOrFail(t *testing.T, c io.Closer) {
+	t.Helper()
+	if err := c.Close(); err != nil {
+		t.Errorf("close: %v", err)
+	}
 }
 
 // serve runs the surface and returns a client bound to whichever transport it
@@ -48,7 +57,7 @@ func serve(t *testing.T, s *Surface) *http.Client {
 }
 
 func TestOpenIsOffByDefault(t *testing.T) {
-	// Arrange, Act. An unset ZETTEL_PPROF_ADDR reaches Open as "".
+	// Arrange, Act. An unset address variable reaches Open as "".
 	surface, err := Open("")
 
 	// Assert. No listener exists at all: the capability is absent, not bound
@@ -74,7 +83,7 @@ func TestOpenServesProfilesOnAnExplicitLoopbackPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET %s: %v", Path, err)
 	}
-	defer testclose.OrFail(t, response.Body)
+	defer closeOrFail(t, response.Body)
 
 	// Assert.
 	if response.StatusCode != http.StatusOK {
@@ -96,7 +105,7 @@ func TestOpenServesProfilesOnAUnixSocket(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET over unix socket: %v", err)
 	}
-	defer testclose.OrFail(t, response.Body)
+	defer closeOrFail(t, response.Body)
 
 	// Assert.
 	if response.StatusCode != http.StatusOK {
@@ -120,6 +129,18 @@ func TestServedIsOpenUntilTheSurfaceAnswersARequest(t *testing.T) {
 	}
 }
 
+// receive answers what CH carries, failing the test when nothing comes.
+func receive[T any](t *testing.T, ch <-chan T, what string) T {
+	t.Helper()
+	select {
+	case v := <-ch:
+		return v
+	case <-time.After(2 * time.Second):
+		t.Fatalf("%s never happened", what)
+		panic("unreachable")
+	}
+}
+
 func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	// Arrange. This is the signal a failed boot waits on before exiting.
 	surface, err := Open("127.0.0.1:0")
@@ -133,10 +154,88 @@ func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET %s: %v", Path, err)
 	}
-	testclose.OrFail(t, response.Body)
+	closeOrFail(t, response.Body)
 
-	// Assert. The response was fully read, so the handler has returned.
-	<-surface.Served()
+	// Assert.
+	receive(t, surface.Served(), "Served() closing")
+}
+
+func TestAWaitOnServedNeverCutsTheResponseItWaitedFor(t *testing.T) {
+	// Arrange. The surface closes the moment it says it served, as a process
+	// that exits on that signal does.
+	surface, err := Open("127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Open = %v, want a bound surface", err)
+	}
+	client := serve(t, surface)
+	closed := make(chan error, 1)
+	go func() {
+		<-surface.Served()
+		closed <- surface.server.Close()
+	}()
+
+	// Act.
+	response, err := client.Get("http://" + surface.Address() + Path)
+	if err != nil {
+		t.Fatalf("GET %s: %v", Path, err)
+	}
+	defer closeOrFail(t, response.Body)
+	body, err := io.ReadAll(response.Body)
+
+	// Assert.
+	if err != nil || !strings.Contains(string(body), "</html>") {
+		t.Fatalf("the answer = %d bytes, %v; want the whole page", len(body), err)
+	}
+	if err := receive(t, closed, "the server's close"); err != nil {
+		t.Fatalf("close the server: %v", err)
+	}
+}
+
+func TestAnAnsweredRequestIsServedOnceItsConnectionIsDoneWithIt(t *testing.T) {
+	tests := []struct {
+		name string
+		// own is whether the connection that changes state is the answered one.
+		own   bool
+		state http.ConnState
+		want  bool
+	}{
+		{name: "it still answers", own: true, state: http.StateActive},
+		{name: "another connection ends", state: http.StateClosed},
+		{name: "it is kept for another request", own: true, state: http.StateIdle, want: true},
+		{name: "it is closed after the answer", own: true, state: http.StateClosed, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange. A connection whose handler returned.
+			surface, err := Open("127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("Open = %v, want a bound surface", err)
+			}
+			serve(t, surface)
+			answered, other := net.Pipe()
+			defer closeOrFail(t, answered)
+			defer closeOrFail(t, other)
+			surface.answering.Store(answered, nil)
+			conn := other
+			if tc.own {
+				conn = answered
+			}
+
+			// Act.
+			surface.recordServed(conn, tc.state)
+
+			// Assert.
+			served := false
+			select {
+			case <-surface.Served():
+				served = true
+			default:
+			}
+			if served != tc.want {
+				t.Fatalf("served = %t, want %t", served, tc.want)
+			}
+		})
+	}
 }
 
 func TestOpenRestrictsAUnixSocketToItsOwner(t *testing.T) {
@@ -198,7 +297,7 @@ func TestOpenRefusesUnsafeAddresses(t *testing.T) {
 
 			// Assert.
 			if err == nil {
-				testclose.OrFail(t, surface)
+				closeOrFail(t, surface)
 				t.Fatalf("Open(%q) = nil error, want a loud refusal", tc.addr)
 			}
 		})
@@ -217,7 +316,7 @@ func TestOpenRefusesToReplaceANonSocketPath(t *testing.T) {
 
 	// Assert. A profiling knob must never delete an operator's file.
 	if err == nil {
-		testclose.OrFail(t, surface)
+		closeOrFail(t, surface)
 		t.Fatal("Open over a regular file = nil error, want a refusal")
 	}
 	if _, statErr := os.Stat(path); statErr != nil {

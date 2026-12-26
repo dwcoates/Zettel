@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/scriptrunner"
 
+	"zettel/logging/clock"
 	"zettel/logging/procstat"
 	"zettel/logging/zettelhome"
 )
@@ -219,7 +220,7 @@ func runThawGuard(args []string, stderr io.Writer) int {
 		log.Error("daemon.appfreeze.guard", "the thaw guard could not build its tool runner", dlog.Context{"cause": err.Error()})
 		return 1
 	}
-	host, err := persistentwifi.NewHost(wifiConfig, runner, nil, "")
+	host, err := persistentwifi.NewHost(wifiConfig, runner, clock.System{}, nil, "")
 	if err != nil {
 		log.Error("daemon.appfreeze.guard", "the thaw guard could not build the persistent-wifi host", dlog.Context{"cause": err.Error()})
 		return 1
@@ -239,7 +240,7 @@ func runThawGuard(args []string, stderr io.Writer) int {
 			ctx := context.Background()
 			return errors.Join(
 				persistentwifi.GuardRestoreEnergy(ctx, host, energyRecord(*stateDir), log),
-				persistentwifi.GuardResumeWarp(ctx, persistentwifi.NewWarp(runner, wifiConfig.WarpCli), warpPause(*stateDir), log))
+				persistentwifi.GuardResumeWarp(ctx, persistentwifi.NewWarp(runner, clock.System{}, wifiConfig.WarpCli), warpPause(*stateDir), log))
 		},
 	})
 	if err != nil {

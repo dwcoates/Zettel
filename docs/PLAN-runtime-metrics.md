@@ -40,10 +40,10 @@ same data.
   lines. It answers which code is responsible.
 - So metrics get their own always-on, loopback-only listener that serves
   `/metrics` and nothing else. The existing opt-in profiling servers
-  (`daemon/internal/pprofsurface`, `shim-store/internal/pprofsurface`,
-  `shim-sidecar/internal/pprofsurface`) and the `SIGWINCH` profile session
+  (`daemon/internal/pprofsurface`, and `agent-shim/logging/go/pprofsurface`
+  for the store and the sidecar) and the `SIGWINCH` profile session
   (`proto/vocab/profile-session.json`) are unchanged.
-- Merging the three near-identical `pprofsurface` copies is a separate,
+- Merging the daemon's `pprofsurface` into the shared one is a separate,
   behavior-preserving cleanup that this work does not depend on.
 
 ## Architecture

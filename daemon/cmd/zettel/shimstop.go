@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
+	"zettel/logging/clock"
 )
 
 // standDownReason is why the serving lifetime ended. It is TYPED so the one
@@ -74,7 +75,7 @@ func stopEveryShim(fleet shimStopFleet, supervisor shimclient.Supervisor, bound 
 		var stopped int
 		var errs []error
 		for _, ws := range fleet.Workspaces() {
-			stop, cancel := context.WithTimeout(shimlife.WithStandDown(context.WithoutCancel(ctx), shimlife.StandDownShutdown), bound)
+			stop, cancel := clock.System{}.WithTimeout(shimlife.WithStandDown(context.WithoutCancel(ctx), shimlife.StandDownShutdown), bound)
 			err := fleet.KillSession(stop, ws, true)
 			cancel()
 			if err != nil {
@@ -83,7 +84,7 @@ func stopEveryShim(fleet shimStopFleet, supervisor shimclient.Supervisor, bound 
 			}
 			stopped++
 		}
-		sweep, cancel := context.WithTimeout(context.WithoutCancel(ctx), bound)
+		sweep, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), bound)
 		defer cancel()
 		if err := supervisor.StandDownEverySpawn(sweep, "the daemon's state root was lost"); err != nil {
 			errs = append(errs, err)

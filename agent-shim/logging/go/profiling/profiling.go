@@ -24,6 +24,7 @@ import (
 	"time"
 
 	logging "zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 
@@ -129,11 +130,13 @@ type Options struct {
 	Events func(Event)
 	// Max overrides MaxDuration; zero is MaxDuration.
 	Max time.Duration
-	// After schedules the max-duration stop; nil is time.AfterFunc.
+	// After schedules the max-duration stop; nil is the wall clock's AfterFunc.
 	After func(time.Duration, func()) Timer
 	// Level is the runtime's live log threshold, which a session's
 	// LogLevelFile raises. Required: every runtime that profiles logs.
 	Level LevelWindow
+	// CPU is the process's CPU profile; nil is the runtime's own.
+	CPU CPUProfile
 }
 
 // Timer is the part of *time.Timer the max-duration stop needs.
@@ -173,7 +176,10 @@ func New(opts Options) (*Profiler, error) {
 		opts.Max = MaxDuration
 	}
 	if opts.After == nil {
-		opts.After = func(d time.Duration, f func()) Timer { return time.AfterFunc(d, f) }
+		opts.After = func(d time.Duration, f func()) Timer { return clock.System{}.AfterFunc(d, f) }
+	}
+	if opts.CPU == nil {
+		opts.CPU = runtimeCPU{}
 	}
 	return &Profiler{opts: opts, pid: os.Getpid()}, nil
 }
@@ -260,7 +266,7 @@ func (p *Profiler) startLocked(session string) {
 		p.opts.Events(Event{Kind: Failed, Session: session, Err: fmt.Errorf("profiling: create the cpu profile: %w", err)})
 		return
 	}
-	if err := pprof.StartCPUProfile(f); err != nil {
+	if err := p.opts.CPU.Start(f); err != nil {
 		closeErr := f.Close()
 		p.opts.Events(Event{Kind: Failed, Session: session, Err: errors.Join(fmt.Errorf("profiling: start the cpu profile: %w", err), closeErr)})
 		return
@@ -309,7 +315,7 @@ func (p *Profiler) stopLocked(reason string) {
 		}
 	}
 	p.timer.Stop()
-	pprof.StopCPUProfile()
+	p.opts.CPU.Stop()
 	files := []string{p.cpuPath}
 	err := p.cpu.Close()
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/wsm"
 
+	"zettel/logging/clock"
 	"zettel/testrun/seatwait"
 )
 
@@ -270,7 +271,7 @@ type orchestrator struct {
 	// queue_drained script armed (drained.go). Guarded by mu.
 	drainRetries map[wsm.RepoKey]*drainRetry
 	// afterFunc arms a timer that calls F once D has passed, answering its
-	// stop: time.AfterFunc, which a test replaces to fire a drain's re-offer
+	// stop: the wall clock's, which a test replaces to fire a drain's re-offer
 	// at once.
 	afterFunc func(d time.Duration, f func()) (stop func() bool)
 	// lines serializes, per repository, every decision that reads its line
@@ -446,7 +447,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		repoOf:             map[ids.WorkspaceID]wsm.RepoKey{},
 		pumping:            map[wsm.RepoKey]bool{},
 		drainRetries:       map[wsm.RepoKey]*drainRetry{},
-		afterFunc:          func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop },
+		afterFunc:          func(d time.Duration, f func()) func() bool { return clock.System{}.AfterFunc(d, f).Stop },
 		frontClaims:        map[ids.WorkspaceID]struct{}{},
 		headLeases:         map[ids.WorkspaceID]wsm.Lease{},
 		leaseWaits:         map[ids.WorkspaceID]wsm.RepoKey{},

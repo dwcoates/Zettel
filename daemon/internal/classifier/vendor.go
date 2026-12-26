@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
+	"zettel/logging/clock"
 )
 
 // BriefRouting is the routing question's brief, read from the prompts
@@ -158,7 +158,7 @@ func (j *vendorJudge) Judge(ctx context.Context, running, incoming string) (Verd
 // question. It answers the reply and which of the two was asked. RunTimeout
 // bounds the two together: one prompt waits for one classification.
 func (j *vendorJudge) ask(ctx context.Context, question string) (string, Process, error) {
-	ctx, done := context.WithTimeout(ctx, RunTimeout)
+	ctx, done := clock.System{}.WithTimeout(ctx, RunTimeout)
 	defer done()
 	if ready := j.ready.take(); ready != nil {
 		resp, err := ready.Ask(ctx, question)

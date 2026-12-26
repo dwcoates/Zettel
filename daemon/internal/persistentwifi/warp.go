@@ -10,6 +10,7 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 const opWarp = "daemon.persistentwifi.warp"
@@ -121,24 +122,25 @@ func (s WarpPauseFileStore) Clear() error { return s.file().clear() }
 type Warp struct {
 	runner Runner
 	path   string
-	bound  time.Duration
+	// clock is what a call's bound is counted on.
+	clock clock.Source
 }
 
-// NewWarp is the Warp running warp-cli at path.
-func NewWarp(runner Runner, path string) Warp {
-	return Warp{runner: runner, path: path, bound: warpCallBound}
+// NewWarp is the Warp running warp-cli at path, its calls bounded on clk.
+func NewWarp(runner Runner, clk clock.Source, path string) Warp {
+	return Warp{runner: runner, path: path, clock: clk}
 }
 
 // call runs one warp-cli verb, bounded, answering its output and how long it
 // took.
 func (w Warp) call(ctx context.Context, verb string) (string, time.Duration, error) {
-	bounded, cancel := context.WithTimeout(ctx, w.bound)
+	bounded, cancel := w.clock.WithTimeout(ctx, warpCallBound)
 	defer cancel()
 	start := time.Now()
 	out, err := run(bounded, w.runner, w.path, "--accept-tos", verb)
 	took := time.Since(start)
 	if bounded.Err() != nil && ctx.Err() == nil {
-		return out, took, fmt.Errorf("warp-cli %s did not answer within %s (measured %s): %w", verb, w.bound, warpCallExpected, bounded.Err())
+		return out, took, fmt.Errorf("warp-cli %s did not answer within %s (measured %s): %w", verb, warpCallBound, warpCallExpected, bounded.Err())
 	}
 	return out, took, err
 }

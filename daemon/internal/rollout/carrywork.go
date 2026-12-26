@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimclient"
+	"zettel/logging/clock"
 )
 
 // A STALE SHIM IS REPLACED OVER ITS SESSION'S RUNNING WORK (owner ruling,
@@ -132,7 +133,7 @@ func (c *controller) carryShape(ctx context.Context, ws ids.WorkspaceID, fresh s
 		return nil, false
 	}
 	// A CONSTANT OF THE BUILD, answered under the stand-down call's bound.
-	callCtx, endCall := context.WithTimeout(ctx, c.deps.StandDownCallBound)
+	callCtx, endCall := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
 	defer endCall()
 	answer, err := fresh.DescribeCarry(callCtx, &shimv1.DescribeCarryRequest{})
 	switch {
@@ -151,7 +152,7 @@ func (c *controller) carryShape(ctx context.Context, ws ids.WorkspaceID, fresh s
 // failed answers neither: the shim may have let the session go with its answer
 // lost, so it is treated as gone.
 func (c *controller) detach(ctx context.Context, old shimclient.Client, shape *shimv1.CarryShape, live *StandDownLiveError, fields dlog.Context) (*shimv1.DetachedSession, error) {
-	callCtx, endCall := context.WithTimeout(ctx, detachCallBound)
+	callCtx, endCall := clock.System{}.WithTimeout(ctx, detachCallBound)
 	defer endCall()
 	answer, err := old.DetachSession(callCtx, &shimv1.DetachSessionRequest{Successor: shape})
 	if connect.CodeOf(err) == connect.CodeUnimplemented {

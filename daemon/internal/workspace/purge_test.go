@@ -764,3 +764,41 @@ func TestPurgeDueCountsAReopenedWorkspaceAsNoFailure(t *testing.T) {
 		t.Fatalf("PurgeDue = (%+v, %v, %v), want nothing purged and no failure", pass, failures, err)
 	}
 }
+
+func TestThePurgersSleepEndsOnWhatComesFirst(t *testing.T) {
+	at := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name  string
+		next  time.Time
+		woken bool
+		ended bool
+		want  bool
+	}{
+		{name: "the next purge is due", next: at, want: true},
+		{name: "a wake comes before the next purge", next: at.Add(time.Hour), woken: true, want: true},
+		{name: "nothing is due and a wake comes", woken: true, want: true},
+		{name: "the daemon stops before the next purge", next: at.Add(time.Hour), ended: true},
+		{name: "nothing is due and the daemon stops", ended: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			p := NewPurger(nil, nil, func() time.Time { return at }, nil)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.woken {
+				p.Wake()
+			}
+			if tt.ended {
+				cancel()
+			}
+
+			// Act.
+			goesOn := p.sleep(ctx, tt.next)
+
+			// Assert.
+			if goesOn != tt.want {
+				t.Fatalf("sleep = %v, want %v", goesOn, tt.want)
+			}
+		})
+	}
+}

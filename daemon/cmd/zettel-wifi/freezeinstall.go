@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/appfreeze"
 	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/clock"
+	"zettel/logging/clock"
 )
 
 // The install skill's two verbs. They are run by hand from a shell
@@ -96,7 +96,7 @@ func freezeInstallMain(verb string, args []string) int {
 	case hotspotDataVerb:
 		return hotspotDataMain(args)
 	default:
-		ctx, cancel := context.WithTimeout(context.Background(), appfreeze.SurveyTimeout)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), appfreeze.SurveyTimeout)
 		defer cancel()
 		return runFreezeSurvey(ctx, runtime.GOOS, os.Getenv, execTool, sleepFor, os.Stdout, os.Stderr)
 	}

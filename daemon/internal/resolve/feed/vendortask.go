@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 // A MESSAGE FROM AN AGENT OF THIS SESSION (a subagent, to its lead or to a
@@ -138,7 +139,7 @@ func (r *resolver) askVendorTask(s *wsState, id string, t *vendorTask) {
 		"a message from an agent of this session names its sender by task id; the record is asked which agent it is",
 		dlog.Context{"task_id": id})
 	r.deps.Go(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), vendorTaskLookupBound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), vendorTaskLookupBound)
 		defer cancel()
 		agent, err := r.deps.VendorTasks.ResolveVendorTask(ctx, ws, session, id)
 		r.answerVendorTask(ws, id, agent, err)

@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // FEED PAGING ON DEMAND (docs/protobuf-design/feed-paging-on-demand.md).
@@ -597,7 +598,7 @@ func (r *resolver) kickWaitingFeed(s *wsState, f *feedState, addr feedid.Feed, w
 		dlog.Context{"feed": f.key, "agent": agent.GetValue()})
 	ws := s.id
 	inflight.ForWorkspace(string(ws)).Go(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), historyKickBound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), historyKickBound)
 		defer cancel()
 		if _, err := r.loadPushed(ctx, ws, addr, true); err != nil {
 			r.lockedLogger(ws).Error("daemon.feed.history_kick_failed",

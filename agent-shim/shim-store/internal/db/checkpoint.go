@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -442,12 +443,12 @@ type checkpointTimer interface {
 	Stop() bool
 }
 
-type realTimer struct{ t *time.Timer }
+type realTimer struct{ t clock.Timer }
 
 func (r realTimer) C() <-chan time.Time { return r.t.C }
 func (r realTimer) Stop() bool          { return r.t.Stop() }
 
-func newRealTimer(d time.Duration) checkpointTimer { return realTimer{time.NewTimer(d)} }
+func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.System{}.NewTimer(d)} }
 
 // RunCheckpoints is the resident store's checkpoint job. It runs until ctx
 // ends; main.go stops it BEFORE closing the database.

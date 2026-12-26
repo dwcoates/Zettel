@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 // THE TWO ENDS OF A CROSS-SESSION MESSAGE, joined on its delivery id.
@@ -229,7 +230,7 @@ func (r *resolver) askDelivery(id string, d *peerDelivery, from ids.WorkspaceID)
 		"an end of a cross-session message is unknown here; the store is asked which session holds it",
 		dlog.Context{"delivery_id": id})
 	r.deps.Go(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), peerDeliveryLookupBound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), peerDeliveryLookupBound)
 		defer cancel()
 		ends, err := r.deps.PeerDeliveries.ResolvePeerDelivery(ctx, from, id)
 		r.answerDelivery(id, from, ends, err)

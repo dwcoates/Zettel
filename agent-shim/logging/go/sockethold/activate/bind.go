@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // Bind is a socket the holder binds itself: a TCP listener on HOST at a port
@@ -76,8 +78,8 @@ func bindMissing(sockets []Socket, binds []Bind, keep func(name string, f *os.Fi
 // keepInSystemd gives the socket F to systemd's descriptor store under NAME
 // over its notification socket at PATH, and waits until systemd has it:
 // systemd closes the barrier's descriptor once it has processed everything
-// sent before it (sd_notify_barrier).
-func keepInSystemd(path, name string, f *os.File) error {
+// sent before it (sd_notify_barrier). The wait is bounded by keptBound on CLK.
+func keepInSystemd(clk clock.Scheduler, path, name string, f *os.File) error {
 	if path == "" {
 		return fmt.Errorf("activate: NOTIFY_SOCKET is not set, so systemd cannot be given the socket %q to keep", name)
 	}
@@ -105,9 +107,14 @@ func keepInSystemd(path, name string, f *os.File) error {
 	if err != nil {
 		return fmt.Errorf("activate: asking systemd whether it keeps the socket %q: %w", name, err)
 	}
-	if err := done.SetReadDeadline(time.Now().Add(keptBound)); err != nil {
+	// THE BOUND IS CLK'S: as it passes, the pipe's close ends the read. Only a
+	// pipe that takes deadlines has reads a close can end, so one that takes
+	// none is refused here, before anything waits on it.
+	if err := done.SetReadDeadline(time.Time{}); err != nil {
 		return fmt.Errorf("activate: bounding the wait for systemd to keep the socket %q: %w", name, err)
 	}
+	expiry := clk.AfterFunc(keptBound, func() { done.Close() })
+	defer expiry.Stop()
 	if _, err := done.Read(make([]byte, 1)); err != io.EOF {
 		return fmt.Errorf("activate: systemd did not confirm within %s that it keeps the socket %q: %v", keptBound, name, err)
 	}

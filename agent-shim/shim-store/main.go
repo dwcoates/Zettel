@@ -38,10 +38,11 @@ import (
 
 	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
-	"zettel/shim-store/internal/pprofsurface"
 	"zettel/shim-store/internal/server"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock"
+	"zettel/logging/pprofsurface"
 	"zettel/logging/storesocket"
 	"zettel/logging/zettelhome"
 )
@@ -70,7 +71,7 @@ func main() {
 	socketPath := flag.String("socket", socketDefault(zettel), "UDS path to serve store.v1.ShimStore on; defaults to $"+server.EnvSocket+" when set")
 	dbPath := flag.String("db", filepath.Join(zettel.Store(), "events.db"), "SQLite database path")
 	logPath := flag.String("log", filepath.Join(zettel.Log(), "shim-store.log"), "log file path (size-capped, rotated into N generations)")
-	pprofAddr := flag.String("pprof", envStr(pprofsurface.EnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
+	pprofAddr := flag.String("pprof", envStr(pprofEnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
 	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the store listens on an ephemeral loopback port and advertises it in targets/store.json under it. Empty = OFF; the launchd plist passes it")
 	watchBuffer := flag.Int("watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open with known_through")
 	holderPath := flag.String("holder", "", "the socket holder's control socket: the store takes both its listeners from it instead of binding them, so its sockets outlive every restart. Empty = the store binds its own sockets (a test harness's private store)")
@@ -117,12 +118,13 @@ func run(socketPath, readSocketPath, holderPath, dbPath, logPath, pprofAddr, met
 	defer closeLog()
 	defer logProcessExit(log, &err)
 	reportBuild(log, defaultBuildReportDeps())
-	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, log)
+	return runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot, watchBuffer, clock.System{}, log)
 }
 
 // runWithLogger owns errors that reach the process orchestration after logging
 // is available. db.Open and server.Listen retain their lower-layer ownership.
-func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot string, watchBuffer int, log *logging.Logger) (err error) {
+// CLK counts the hold of a failed boot's profiling surface and the drain's grace.
+func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, metricsRoot string, watchBuffer int, clk clock.Source, log *logging.Logger) (err error) {
 	// OPENED BEFORE THE DATABASE, so a store wedged recreating its schema or
 	// on a cold-cache first read of a large database is still profilable.
 	pprofSurface, err := openPprofSurface(pprofAddr, log)
@@ -155,7 +157,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	// still listening while a failed boot is held open to be profiled.
 	defer func() {
 		if err != nil {
-			holdPprofForDiagnosis(pprofSurface, log)
+			holdPprofForDiagnosis(pprofSurface, clk, log)
 		}
 	}()
 
@@ -267,7 +269,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	case first = <-errc:
 		log.Log(logging.Fields{Operation: "store.shutdown", Level: "error"}, "one of the store's servers stopped; stopping the other: {cause}", logging.Values{"cause": first.Error()})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	ctx, cancel := clk.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if shutdownErr := errors.Join(srv.Shutdown(ctx), readSrv.Shutdown(ctx)); shutdownErr != nil {
 		return errors.Join(servingFailure(first), shutdownErr)
@@ -305,6 +307,15 @@ func joinClose(err *error, close func() error) {
 	}
 }
 
+// pprofEnvAddr is the environment variable the profiling surface's address
+// defaults from. Unset or empty means the capability is OFF, the shipped state.
+//
+// It is the store's own rather than the daemon's or the sidecar's: these
+// services are long-lived on one machine, and a shared variable would silently
+// open several profiling listeners, the second of which would fail to bind the
+// first's socket, whenever an operator meant to profile just one of them.
+const pprofEnvAddr = "ZETTEL_STORE_PPROF_ADDR"
+
 // openPprofSurface binds the opt-in profiling surface and records the decision
 // either way.
 //
@@ -321,12 +332,12 @@ func openPprofSurface(addr string, log *logging.Logger) (*pprofsurface.Surface, 
 	}
 	if surface == nil {
 		log.LogVerbose(logging.Fields{Operation: "store.pprof.disabled", Level: "debug"},
-			"Go profiling surface is off env={env} flag=--pprof", logging.Values{"env": pprofsurface.EnvAddr})
+			"Go profiling surface is off env={env} flag=--pprof", logging.Values{"env": pprofEnvAddr})
 		return nil, nil
 	}
 	log.Log(logging.Fields{Operation: "store.pprof.enabled", Level: "warn", Socket: surface.Address()},
 		"Go profiling surface is LISTENING; it exposes goroutine stacks, the command line and heap contents network={network} address={address} url={url} env={env}",
-		logging.Values{"network": surface.Network(), "address": surface.Address(), "url": surface.URL(), "env": pprofsurface.EnvAddr})
+		logging.Values{"network": surface.Network(), "address": surface.Address(), "url": surface.URL(), "env": pprofEnvAddr})
 	go func() {
 		if serveErr := surface.Serve(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			log.Log(logging.Fields{Operation: "store.pprof.serve", Level: "error"}, "pprof surface serve ended: {cause}", logging.Values{"cause": serveErr.Error()})
@@ -342,7 +353,7 @@ func openPprofSurface(addr string, log *logging.Logger) (*pprofsurface.Surface, 
 // ordinary failed boot still exits at once. Only an operator who asked for
 // profiles by name pays this wait, and it is what makes the surface's
 // before-the-database boot order mean anything.
-func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
+func holdPprofForDiagnosis(surface *pprofsurface.Surface, clk clock.Source, log *logging.Logger) {
 	if surface == nil {
 		log.LogVerbose(logging.Fields{Operation: "store.pprof.hold", Level: "debug"},
 			"the boot failed with no profiling surface to hold open", nil)
@@ -350,11 +361,13 @@ func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
 	}
 	log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 		"the boot failed; holding the profiling surface open so it can be profiled url={url} grace_ms={grace_ms}", logging.Values{"url": surface.URL(), "grace_ms": pprofBootFailureGrace.Milliseconds()})
+	expired := clk.NewTimer(pprofBootFailureGrace)
+	defer expired.Stop()
 	select {
 	case <-surface.Served():
 		log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 			"the failed boot was profiled; exiting", nil)
-	case <-time.After(pprofBootFailureGrace):
+	case <-expired.C:
 		log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 			"nobody profiled the failed boot within the grace; exiting grace_ms={grace_ms}", logging.Values{"grace_ms": pprofBootFailureGrace.Milliseconds()})
 	}

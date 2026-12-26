@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 const opEvaluate = "daemon.server.evaluate_in_editor"
@@ -35,11 +36,21 @@ const evaluationDeadline = 10 * time.Second
 // pushed, every Emacs daemon stream the push reaches is added to it under the
 // lock that queues the push (reach), and the last of them closing wakes it
 // (editorGone), so none can wait out the deadline on streams that are gone.
+//
+// AND NONE OUTWAITS THE DAEMON: the exit waits for every call it is answering,
+// so an evaluation left waiting would hold it for its whole grace. The exit
+// stands them down first (standDown), which wakes every one waiting and lets
+// none be opened after.
+//
+// AN EVALUATION ENDS ONE WAY: its answer, its last editor's close and the
+// stand-down each take it out of pending under the lock, so an answer the
+// daemon took is never lost to a stand-down.
 type editorEvals struct {
-	prefix  string
-	mu      sync.Mutex
-	minted  uint64
-	pending map[uint64]*pendingEval
+	prefix    string
+	mu        sync.Mutex
+	stoodDown bool
+	minted    uint64
+	pending   map[uint64]*pendingEval
 }
 
 // pendingEval is one evaluation waiting on its answer.
@@ -47,6 +58,8 @@ type pendingEval struct {
 	ws     ids.WorkspaceID
 	answer chan *zettelv1.EditorEvaluationOutcome
 	gone   chan struct{}
+	// standingDown is closed when the daemon's exit ended the evaluation.
+	standingDown chan struct{}
 	// editors are the Emacs daemon streams the evaluation was pushed to and
 	// that still stand.
 	editors map[*daemonWatcher]struct{}
@@ -56,13 +69,17 @@ func newEditorEvals(prefix string) *editorEvals {
 	return &editorEvals{prefix: prefix, pending: map[uint64]*pendingEval{}}
 }
 
-// open registers an evaluation for WS and answers its token.
+// open registers an evaluation for WS and answers its token, or a nil
+// evaluation once the daemon stands down.
 func (e *editorEvals) open(ws ids.WorkspaceID) (string, *pendingEval) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.stoodDown {
+		return "", nil
+	}
 	e.minted++
 	p := &pendingEval{ws: ws, answer: make(chan *zettelv1.EditorEvaluationOutcome, 1), gone: make(chan struct{}),
-		editors: map[*daemonWatcher]struct{}{}}
+		standingDown: make(chan struct{}), editors: map[*daemonWatcher]struct{}{}}
 	e.pending[e.minted] = p
 	return e.prefix + "-" + strconv.FormatUint(e.minted, 10), p
 }
@@ -155,6 +172,20 @@ func (e *editorEvals) editorMoved(from, to *daemonWatcher) {
 	}
 }
 
+// standDown wakes every evaluation waiting, opens none from here on, and
+// answers how many it woke.
+func (e *editorEvals) standDown() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.stoodDown = true
+	woken := len(e.pending)
+	for n, p := range e.pending {
+		close(p.standingDown)
+		delete(e.pending, n)
+	}
+	return woken
+}
+
 // seq reads a token's count, false for a token not of this daemon's form.
 func (e *editorEvals) seq(token string) (uint64, bool) {
 	rest, ok := strings.CutPrefix(token, e.prefix+"-")
@@ -163,6 +194,15 @@ func (e *editorEvals) seq(token string) (uint64, bool) {
 	}
 	n, err := strconv.ParseUint(rest, 10, 64)
 	return n, err == nil
+}
+
+// EndEvaluations ends every evaluation the editor has not answered, and every
+// one asked for from now on, as standing_down. The exit calls it right before
+// it waits for the calls being answered: what the text does in the editor is
+// not the daemon's to bound, so waiting on it would only spend the exit's grace.
+func (s *server) EndEvaluations() {
+	ended := s.evals.standDown()
+	s.log.Info(opEvaluate, "the daemon stands down; every evaluation the editor has not answered is ended", dlog.Context{"waiting": ended})
 }
 
 // EvaluateInEditor pushes elisp to the editor serving the workspace and
@@ -182,6 +222,10 @@ func (s *server) EvaluateInEditor(
 	}
 	ws := subject.Record.ID
 	token, pending := s.evals.open(ws)
+	if pending == nil {
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "standing_down",
+			Reason: "the daemon is standing down and pushes no evaluation", Info: true})))
+	}
 	defer s.evals.end(token)
 	fields := dlog.Context{"token": token}
 	sent := time.Now()
@@ -195,7 +239,7 @@ func (s *server) EvaluateInEditor(
 	}
 	fields["editors"] = editors
 	subject.Log.Debug(opEvaluate, "pushed an evaluation to the editors", fields)
-	deadline := time.NewTimer(s.evalDeadline)
+	deadline := clock.System{}.NewTimer(s.evalDeadline)
 	defer deadline.Stop()
 	select {
 	case outcome := <-pending.answer:
@@ -206,6 +250,9 @@ func (s *server) EvaluateInEditor(
 	case <-pending.gone:
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "no_editor",
 			Reason: "every Emacs daemon stream the evaluation reached closed before it answered", Info: true})))
+	case <-pending.standingDown:
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "standing_down",
+			Reason: "the daemon is standing down, and the editor had not answered", Info: true})))
 	case <-deadline.C:
 		subject.Log.Warn(opEvaluate, "the editor did not answer an evaluation within the deadline", dlog.Merge(fields, dlog.Context{
 			"deadline_ms": s.evalDeadline.Milliseconds()}))

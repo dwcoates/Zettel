@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // mirrorDepth is the terminal mirror's queue depth. It is generous because the
@@ -132,8 +133,10 @@ func (m *mirror) run() {
 // close stops the drain goroutine, waiting only briefly for it.
 func (m *mirror) close() {
 	m.closeOnce.Do(func() { close(m.done) })
+	expired := clock.System{}.NewTimer(mirrorCloseGrace)
+	defer expired.Stop()
 	select {
 	case <-m.finished:
-	case <-time.After(mirrorCloseGrace):
+	case <-expired.C:
 	}
 }

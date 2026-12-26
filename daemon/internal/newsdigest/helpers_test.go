@@ -13,10 +13,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	store "zettel/daemon/internal/newsdigeststore"
+	"zettel/logging/clock/clocktest"
 )
 
 // repoPromptsDir is the checked-in prompts directory: the brief the

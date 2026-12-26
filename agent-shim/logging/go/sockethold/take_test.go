@@ -6,13 +6,17 @@ import (
 	"net"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 func TestTakeTimedBoundsTheTakeAndAnswersItsTime(t *testing.T) {
 	refused := errors.New("refused")
 	tests := []struct {
-		name    string
-		take    TakeFunc
+		name string
+		take TakeFunc
+		// passes is how long the take runs on the clock.
+		passes  time.Duration
 		wantErr error
 	}{
 		{name: "a take that answers is handed back with its listener", take: func(context.Context, string, string) (net.Listener, error) {
@@ -24,16 +28,23 @@ func TestTakeTimedBoundsTheTakeAndAnswersItsTime(t *testing.T) {
 		{name: "a take that outlasts the bound is cut at it", take: func(ctx context.Context, _, _ string) (net.Listener, error) {
 			<-ctx.Done()
 			return nil, ctx.Err()
-		}, wantErr: context.DeadlineExceeded},
+		}, passes: 500 * time.Millisecond, wantErr: context.DeadlineExceeded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
+			take := func(ctx context.Context, control, name string) (net.Listener, error) {
+				clk.Advance(tt.passes)
+				return tt.take(ctx, control, name)
+			}
+
 			// Act
-			_, took, err := TakeTimed(tt.take, "/control", "name")
+			_, took, err := takeTimed(clk, take, "/control", "name")
 
 			// Assert
-			if !errors.Is(err, tt.wantErr) || took < 0 || took > TakeBound+time.Second {
-				t.Fatalf("TakeTimed = (%s, %v), want %v within the bound", took, err, tt.wantErr)
+			if !errors.Is(err, tt.wantErr) || took != tt.passes {
+				t.Fatalf("takeTimed = (%s, %v), want %v after %s", took, err, tt.wantErr, tt.passes)
 			}
 		})
 	}
@@ -63,8 +74,10 @@ func TestTakeTimedPassesTheControlAndNameThrough(t *testing.T) {
 func TestProbeTimedBoundsTheProbeAndAnswersItsTime(t *testing.T) {
 	failed := errors.New("failed")
 	tests := []struct {
-		name    string
-		probe   ProbeFunc
+		name  string
+		probe ProbeFunc
+		// passes is how long the probe runs on the clock.
+		passes  time.Duration
 		wantErr error
 	}{
 		{name: "a probe that answers is handed back", probe: func(context.Context, string) error { return nil }},
@@ -72,16 +85,23 @@ func TestProbeTimedBoundsTheProbeAndAnswersItsTime(t *testing.T) {
 		{name: "a probe that outlasts the bound is cut at it", probe: func(ctx context.Context, _ string) error {
 			<-ctx.Done()
 			return ctx.Err()
-		}, wantErr: context.DeadlineExceeded},
+		}, passes: 500 * time.Millisecond, wantErr: context.DeadlineExceeded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
+			probe := func(ctx context.Context, control string) error {
+				clk.Advance(tt.passes)
+				return tt.probe(ctx, control)
+			}
+
 			// Act
-			took, err := ProbeTimed(tt.probe, "/control")
+			took, err := probeTimed(clk, probe, "/control")
 
 			// Assert
-			if !errors.Is(err, tt.wantErr) || took < 0 || took > TakeBound+time.Second {
-				t.Fatalf("ProbeTimed = (%s, %v), want %v within the bound", took, err, tt.wantErr)
+			if !errors.Is(err, tt.wantErr) || took != tt.passes {
+				t.Fatalf("probeTimed = (%s, %v), want %v after %s", took, err, tt.wantErr, tt.passes)
 			}
 		})
 	}

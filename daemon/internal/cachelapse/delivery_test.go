@@ -11,12 +11,12 @@ import (
 
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // fakeFaults is an in-memory fault store: every fault opened, with its

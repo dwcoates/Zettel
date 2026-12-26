@@ -376,7 +376,7 @@ func TestLinuxHostConstants(t *testing.T) {
 
 func TestNewHostBuildsTheLinuxHost(t *testing.T) {
 	// Act
-	host, err := NewHost(Config{Platform: "linux", Linux: ltools}, newFakeRunner(t), nil, "")
+	host, err := NewHost(Config{Platform: "linux", Linux: ltools}, newFakeRunner(t), newFakeClock(t), nil, "")
 
 	// Assert
 	if _, ok := host.(*linuxHost); err != nil || !ok {

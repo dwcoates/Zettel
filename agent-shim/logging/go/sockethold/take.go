@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // TakeBound bounds taking one listener from a socket holder, and probing
@@ -28,11 +30,16 @@ type TakeFunc func(ctx context.Context, control, name string) (net.Listener, err
 // CONTROL within TakeBound, and answers how long it took, for the caller to
 // record through its own log.
 func TakeTimed(take TakeFunc, control, name string) (net.Listener, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), TakeBound)
+	return takeTimed(clock.System{}, take, control, name)
+}
+
+// takeTimed is TakeTimed, its bound and its time counted on CLK.
+func takeTimed(clk clock.Source, take TakeFunc, control, name string) (net.Listener, time.Duration, error) {
+	ctx, cancel := clk.WithTimeout(context.Background(), TakeBound)
 	defer cancel()
-	began := time.Now()
+	began := clk.Now()
 	ln, err := take(ctx, control, name)
-	return ln, time.Since(began), err
+	return ln, clk.Now().Sub(began), err
 }
 
 // ProbeFunc is Probe's shape: a caller's seam takes a stand-in of it.
@@ -42,9 +49,14 @@ type ProbeFunc func(ctx context.Context, control string) error
 // TakeBound, the same holder start and exchange a take waits on, and answers
 // how long it took, for the caller to record through its own log.
 func ProbeTimed(probe ProbeFunc, control string) (time.Duration, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), TakeBound)
+	return probeTimed(clock.System{}, probe, control)
+}
+
+// probeTimed is ProbeTimed, its bound and its time counted on CLK.
+func probeTimed(clk clock.Source, probe ProbeFunc, control string) (time.Duration, error) {
+	ctx, cancel := clk.WithTimeout(context.Background(), TakeBound)
 	defer cancel()
-	began := time.Now()
+	began := clk.Now()
 	err := probe(ctx, control)
-	return time.Since(began), err
+	return clk.Now().Sub(began), err
 }

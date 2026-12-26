@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestSetKeepaliveOwing(t *testing.T) {

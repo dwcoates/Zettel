@@ -16,6 +16,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/prometheus/common/expfmt"
 
+	"zettel/logging/clock"
 	"zettel/logging/metrics/storeimport"
 )
 
@@ -184,7 +185,7 @@ func (s *Server) Advertise() error {
 // successor, so no scrape ever read them. A push that fails is recorded
 // through OnError and does not hold the exit.
 func (s *Server) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if err := s.push(ctx); err != nil {
 		s.onError("metrics.push", err)

@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/slackwatch"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/clock"
 )
 
 // reportBound bounds one report the watchers make to the daemon. A report is
@@ -55,7 +56,7 @@ func (r hostReports) SetGithubDeployments(ctx context.Context, deployments []prw
 			Owner: &watcherv1.Workspace{Id: string(d.Workspace)}, PullRequest: prwatch.RefProto(d.PullRequest),
 			Place: uint32(d.Place), Total: uint32(d.Total), QueuedAt: timestamppb.New(d.QueuedAt)})
 	}
-	ctx, cancel := context.WithTimeout(ctx, reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
 	if _, err := r.host.ReportGithubDeployments(ctx, req); err != nil && ctx.Err() == nil {
 		r.log.Error(opReports, "could not report the owned pull requests standing in a GitHub merge queue; the next poll reports them again",
@@ -74,7 +75,7 @@ func (r hostReports) Ended(ctx context.Context, ws ids.WorkspaceID, pr watcherst
 		req.End = &watcherv1.ReportPullRequestEndedRequest_Merged{Merged: &watcherv1.ReportPullRequestEndedMerged{}}
 	}
 	req.Request = watcherhost.RequestID("pull-request-ended", string(ws), pr.String(), how)
-	ctx, cancel := context.WithTimeout(ctx, reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
 	if _, err := r.host.ReportPullRequestEnded(ctx, req); err != nil {
 		return fmt.Errorf("report the end of %s's %s: %w", ws, pr, err)
@@ -84,7 +85,7 @@ func (r hostReports) Ended(ctx context.Context, ws ids.WorkspaceID, pr watcherst
 
 // LinksRedrawn reports that WS's links' badges changed.
 func (r hostReports) LinksRedrawn(ctx context.Context, ws ids.WorkspaceID) error {
-	ctx, cancel := context.WithTimeout(ctx, reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
 	if _, err := r.host.ReportLinksChanged(ctx, &watcherv1.ReportLinksChangedRequest{Workspaces: []*watcherv1.Workspace{{Id: string(ws)}}}); err != nil {
 		return fmt.Errorf("report %s's links changed: %w", ws, err)
@@ -102,7 +103,7 @@ func (r hostReports) RepublishLinks(ctx context.Context, ws ids.WorkspaceID) err
 // followed pull request, which raises its desktop banner. A failure is
 // recorded; the banner is not raised.
 func (r hostReports) Commented(ws ids.WorkspaceID, author, comment string) {
-	ctx, cancel := context.WithTimeout(context.Background(), reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), reportBound)
 	defer cancel()
 	if _, err := r.host.ReportComments(ctx, &watcherv1.ReportCommentsRequest{Workspace: &watcherv1.Workspace{Id: string(ws)},
 		Comments: []*watcherv1.ReportCommentsComment{{Author: author, Markdown: comment}}}); err != nil {
@@ -118,7 +119,7 @@ var errUnknownRepository = errors.New("the reaction settings' repository is not 
 // request id is the intake's name, unique per trigger, so a request repeated
 // after a restart answers the workspace the first one made.
 func (r hostReports) CreateSlackIntake(ctx context.Context, req slackwatch.IntakeRequest) error {
-	ctx, cancel := context.WithTimeout(ctx, reportBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
 	resp, err := r.host.CreateIntake(ctx, &watcherv1.CreateIntakeRequest{Request: watcherhost.RequestID("slack-intake", req.Name),
 		Repository: &watcherv1.Repository{Id: req.RepoID}, Name: req.Name, Brief: req.Brief, Values: req.Values})

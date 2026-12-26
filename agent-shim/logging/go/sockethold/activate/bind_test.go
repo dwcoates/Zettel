@@ -8,6 +8,9 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
 func TestParseBind(t *testing.T) {
@@ -172,7 +175,7 @@ func TestKeepInSystemdWaitsForTheServiceManagerToHaveTheSocket(t *testing.T) {
 	}()
 
 	// Act
-	keepErr := keepInSystemd(path, "daemon", f)
+	keepErr := keepInSystemd(clocktest.NewFake(t, time.Unix(0, 0)), path, "daemon", f)
 
 	// Assert
 	s := <-got
@@ -188,11 +191,13 @@ func TestKeepInSystemdFailures(t *testing.T) {
 	cases := []struct {
 		name string
 		path func(t *testing.T) string
-		want string
+		// waits is whether the exchange waits for its bound.
+		waits bool
+		want  string
 	}{
 		{name: "no notification socket named", path: func(*testing.T) string { return "" }, want: "NOTIFY_SOCKET is not set"},
 		{name: "nothing listens at the notification socket", path: func(t *testing.T) string { return filepath.Join(t.TempDir(), "n") }, want: "giving systemd the socket"},
-		{name: "a service manager that never confirms", path: func(t *testing.T) string { path, _ := serviceManager(t); return path }, want: "did not confirm within"},
+		{name: "a service manager that never confirms", path: func(t *testing.T) string { path, _ := serviceManager(t); return path }, waits: true, want: "did not confirm within 1s"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -203,8 +208,21 @@ func TestKeepInSystemdFailures(t *testing.T) {
 			}
 			defer f.Close()
 
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
+			path := tc.path(t)
+			kept := make(chan error, 1)
+
 			// Act
-			err = keepInSystemd(tc.path(t), "daemon", f)
+			go func() { kept <- keepInSystemd(clk, path, "daemon", f) }()
+			if tc.waits {
+				clk.AwaitArmed(keptBound)
+				clk.Advance(keptBound)
+			}
+			select {
+			case err = <-kept:
+			case <-time.After(2 * time.Second):
+				t.Fatal("keepInSystemd still waits after its bound")
+			}
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

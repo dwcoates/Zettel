@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock/clocktest"
 )
 
 var errScripted = errors.New("scripted failure")

@@ -16,8 +16,12 @@ import (
 // Hang is a script that never answers.
 const Hang = "#!/bin/sh\nexec /bin/sleep 300\n"
 
-// Short is a Limit a hanging command meets at once.
-var Short = command.Limit{Expected: 40 * time.Millisecond, Bound: 100 * time.Millisecond}
+// Short is a Limit a hanging command meets at once. Nothing has to happen
+// inside it but the command's start, which is asked for microseconds after the
+// bound begins, and a command once started is killed however soon the bound
+// passes, so its length only costs time: seven cases of one test wait it out in
+// a row (suites' TestEveryHangingListingFailsAtItsBound).
+var Short = command.Limit{Expected: 4 * time.Millisecond, Bound: 10 * time.Millisecond}
 
 // OnPath writes script as the program name in a directory of the test's own,
 // puts that directory first on PATH for the length of the test, and returns

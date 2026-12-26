@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // FaultRelaunchFailed is the fault kind a relaunch that could not resume
@@ -639,7 +640,7 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 	// or the SIGKILL behind it -- the restart that exists for a stuck
 	// workspace would then be stuck itself. The bound contains the shim's own
 	// teardown worst case (drain.DefaultStandBound).
-	callCtx, endCall := context.WithTimeout(ctx, c.deps.StandDownCallBound)
+	callCtx, endCall := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
 	answer, err := old.KillSession(callCtx, &shimv1.KillSessionRequest{Force: force})
 	endCall()
 	switch {

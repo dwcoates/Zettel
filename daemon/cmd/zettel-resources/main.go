@@ -48,7 +48,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/durationknob"
 	"zettel/daemon/internal/gitclient"
@@ -61,6 +60,7 @@ import (
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/webfootprint"
 	"zettel/daemon/internal/wsrecord"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 

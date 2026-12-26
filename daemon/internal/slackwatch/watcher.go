@@ -29,7 +29,6 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsclient"
 	"zettel/daemon/internal/hotspotpace"
@@ -37,6 +36,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherstore"
+	"zettel/logging/clock"
 )
 
 // The operations this package records under.
@@ -360,7 +360,7 @@ func (w *Watcher) StreamOnce(ctx context.Context, sub watcherstore.SlackThreadSu
 	if err != nil {
 		return fmt.Errorf("read the gns login: %w", err)
 	}
-	window, cancel := context.WithTimeout(ctx, StreamWindow)
+	window, cancel := clock.System{}.WithTimeout(ctx, StreamWindow)
 	defer cancel()
 	key := keyOf(sub)
 	last, err := w.deps.GNS.Stream(window, gnsclient.PipeFor(username, sub.Thread.Channel), sub.Cursor, sub.Thread.ThreadTS, func(m gnsclient.PipeMessage) {

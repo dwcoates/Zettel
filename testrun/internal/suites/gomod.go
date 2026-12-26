@@ -206,6 +206,7 @@ func (b GoBuild) pkgOf(l Layout, s roster.Suite, rel string) goPkg {
 		Programs: s.Programs[rel], ProgramsDir: l.ProgramsDir(),
 		Counts: filepath.Join(l.Work, "log-records", s.Name),
 		Phases: filepath.Join(l.Work, "phases", s.Name),
+		Timers: filepath.Join(l.Work, "timers", s.Name),
 	}
 }
 

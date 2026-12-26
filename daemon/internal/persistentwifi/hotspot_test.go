@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -164,15 +163,14 @@ func TestDarwinJoinHotspotLeavesTheNetworkTheControllerRead(t *testing.T) {
 func TestAHotspotJoinPastItsBoundIsAFailedOutcomeNamingTheBound(t *testing.T) {
 	// Arrange: the helper never answers.
 	h := newHarness(t).standing(pmsetOff, summary(true, "Home"))
-	h.c.hotspotJoinBound = 10 * time.Millisecond
-	h.r.hangPrefix(argJoin)
+	h.r.outlives(argJoin, h.clock, hotspotJoinBound)
 	before := h.c.host.Read(context.Background())
 
 	// Act.
 	step := h.c.joinHotspot(context.Background(), before, "")
 
 	// Assert.
-	if !step.cut || step.outcome.arm != hotspotFailedArm || !strings.Contains(step.outcome.detail, "the hotspot join did not answer within 10ms (measured 14s)") {
+	if !step.cut || step.outcome.arm != hotspotFailedArm || !strings.Contains(step.outcome.detail, "the hotspot join did not answer within 42s (measured 14s)") {
 		t.Fatalf("joinHotspot = %+v, want a failed outcome cut by its bound", step)
 	}
 }

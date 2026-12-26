@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // opProcess files the records of a vendor process's end that no caller is
@@ -93,7 +94,7 @@ type process struct {
 	asked, discarded, over bool
 	// bound ends the process past its time, nil until one is set: past its
 	// Timeout until it answers, past exitBound once it has nothing left to do.
-	bound *time.Timer
+	bound clock.Callback
 }
 
 func newProcess(c *Client, req Request) *process {
@@ -202,8 +203,8 @@ func (p *process) within(d time.Duration, why error) {
 	if p.bound != nil {
 		p.bound.Stop()
 	}
-	var bound *time.Timer
-	bound = time.AfterFunc(d, func() {
+	var bound clock.Callback
+	bound = clock.System{}.AfterFunc(d, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		if p.bound == bound {

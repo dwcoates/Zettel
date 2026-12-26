@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"zettel/logging/buildreport"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
@@ -130,7 +131,7 @@ func WaitFor(wg *sync.WaitGroup, bound time.Duration) bool {
 // within answers whether done closed within BOUND of this process's own
 // running time (WaitFor).
 func within(done <-chan struct{}, bound time.Duration) bool {
-	slice := time.NewTicker(max(bound/waitSlices, 1))
+	slice := clock.System{}.NewTicker(max(bound/waitSlices, 1))
 	defer slice.Stop()
 	return waitSliced(done, slice.C)
 }

@@ -18,6 +18,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // Cmd is one process the measurement runs.
@@ -80,11 +82,14 @@ const (
 
 // OSExec is the real Exec. The process leads its own group, so a timeout
 // ends it and everything it started but what left the group.
-func OSExec(ctx context.Context, c Cmd) (Result, error) {
+func OSExec(ctx context.Context, c Cmd) (Result, error) { return osExec(ctx, clock.System{}, c) }
+
+// osExec is OSExec, the timeout counted on clk.
+func osExec(ctx context.Context, clk clock.Source, c Cmd) (Result, error) {
 	if c.Timeout <= 0 {
 		return Result{}, fmt.Errorf("proc: %s has no timeout", c.Path)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+	ctx, cancel := clk.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	cmd := exec.Command(c.Path, c.Args...)
 	cmd.Dir = c.Dir

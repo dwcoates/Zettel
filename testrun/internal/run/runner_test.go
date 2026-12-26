@@ -16,6 +16,7 @@ import (
 	"zettel/testrun/internal/unitout"
 	"zettel/testrun/testenv"
 
+	"zettel/logging/clock/census"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/testtimes"
 )
@@ -1596,6 +1597,54 @@ func TestRunFailsAPassingUnitWhosePhaseCPUCannotBeRead(t *testing.T) {
 		if !strings.Contains(errOut.String(), part) {
 			t.Fatalf("log %q does not say %q", errOut.String(), part)
 		}
+	}
+}
+
+func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
+	waited := census.Count{Kind: census.Timer, Site: "zettel/x.wait", Fires: 2, Waited: 3 * time.Second}
+	good := `{"kind":"timer","site":"zettel/x.wait","fires":2,"waited_ns":3000000000}` + "\n"
+	bad := `{"kind":"other","site":"zettel/x.wait","fires":2,"waited_ns":1}` + "\n"
+	for _, tc := range []struct {
+		name    string
+		body    string
+		exit    int
+		want    []census.Count
+		outcome Outcome
+		logged  bool
+	}{
+		{name: "a passing unit's timers are read", body: good, want: []census.Count{waited}, outcome: Passed},
+		{name: "a failed unit's timers are read", body: good, exit: 1, want: []census.Count{waited}, outcome: Failed},
+		{name: "a unit no timer ran out in has none", outcome: Passed},
+		{name: "a passing unit whose census cannot be read fails", body: bad, outcome: Failed, logged: true},
+		{name: "a failed unit whose census cannot be read stays failed", body: bad, exit: 1, outcome: Failed, logged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "timers.jsonl")
+			if tc.body != "" {
+				if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s := spec("daemon#00", "daemon")
+			s.Timers = path
+			r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
+
+			// Act.
+			results, _, err := r.Run(context.Background(), []Spec{s})
+
+			// Assert.
+			if err != nil {
+				t.Fatal(err)
+			}
+			if results[0].Outcome != tc.outcome || !reflect.DeepEqual(results[0].Timers, tc.want) {
+				t.Fatalf("outcome %v, Timers = %+v; want %v with %+v", results[0].Outcome, results[0].Timers, tc.outcome, tc.want)
+			}
+			logged := strings.Contains(errOut.String(), "unit daemon#00 (daemon) wrote a timer census the runner cannot read") && strings.Contains(errOut.String(), path)
+			if logged != tc.logged {
+				t.Fatalf("log %q says the census was unreadable: %v, want %v", errOut.String(), logged, tc.logged)
+			}
+		})
 	}
 }
 

@@ -118,7 +118,7 @@ func (c *Controller) joinHotspot(ctx context.Context, before reading, from strin
 	default:
 		started := c.clock.Now()
 		saved := c.hotspotSaved(ctx, before.device)
-		bounded, cancel := context.WithTimeout(ctx, c.hotspotJoinBound)
+		bounded, cancel := c.clock.WithTimeout(ctx, hotspotJoinBound)
 		defer cancel()
 		join, err := c.host.JoinHotspot(bounded, before.device, c.cfg.Hotspot, from)
 		c.recordHelperNotStopped("hotspot", err)
@@ -136,7 +136,7 @@ func (c *Controller) joinOutcome(ctx context.Context, join hotspotJoin, err erro
 	step := hotspotStep{steps: join.steps, cut: cut}
 	switch {
 	case cut:
-		step.outcome = hotspotFailed(join.network, fmt.Sprintf("the hotspot join did not answer within %s (measured %s): %v", c.hotspotJoinBound, hotspotJoinMeasured, err))
+		step.outcome = hotspotFailed(join.network, fmt.Sprintf("the hotspot join did not answer within %s (measured %s): %v", hotspotJoinBound, hotspotJoinMeasured, err))
 	case errors.Is(err, errOnOtherNetwork):
 		step.outcome = hotspotOutcome{arm: hotspotOnOtherNetworkArm, network: join.network, detail: err.Error()}
 	case err != nil:
@@ -155,7 +155,7 @@ func (c *Controller) joinOutcome(ctx context.Context, join hotspotJoin, err erro
 // change signal, so an address that comes between the two wakes the wait.
 // STEPS gains whether the address came, the address, and how long it took.
 func (c *Controller) awaitAddress(ctx context.Context, network string, steps dlog.Context) hotspotOutcome {
-	bounded, cancel := context.WithTimeout(ctx, c.addressBound)
+	bounded, cancel := c.clock.WithTimeout(ctx, addressBound)
 	defer cancel()
 	start := c.clock.Now()
 	for {
@@ -177,7 +177,7 @@ func (c *Controller) awaitAddress(ctx context.Context, network string, steps dlo
 		case <-bounded.Done():
 			steps["address_came"] = false
 			return hotspotFailed(network, fmt.Sprintf("the Mac joined %s, but it gave the Mac no address within %s (measured %s)",
-				network, c.addressBound, addressMeasured))
+				network, addressBound, addressMeasured))
 		}
 	}
 }
@@ -232,7 +232,7 @@ const (
 // runs off the lock.
 func (c *Controller) savedNetworks(ctx context.Context, device string) ([]string, error) {
 	var names []string
-	err := boundedCall(ctx, c.savedNetworksBound, savedNetworksExpected, "the saved networks", func(bounded context.Context) error {
+	err := c.boundedCall(ctx, savedNetworksBound, savedNetworksExpected, "the saved networks", func(bounded context.Context) error {
 		var err error
 		names, err = c.host.SavedNetworks(bounded, device)
 		return err
@@ -266,7 +266,7 @@ func (c *Controller) recordJoinAftermath(ctx context.Context, device string, sta
 		return
 	}
 	var out string
-	err := boundedCall(ctx, c.dhcpLogBound, dhcpLogExpected, "macOS's DHCP log", func(bounded context.Context) error {
+	err := c.boundedCall(ctx, dhcpLogBound, dhcpLogExpected, "macOS's DHCP log", func(bounded context.Context) error {
 		var err error
 		out, err = c.host.DHCPLog(bounded, started)
 		return err

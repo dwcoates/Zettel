@@ -29,7 +29,6 @@ import (
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/agentverbs"
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ghrefs"
@@ -43,6 +42,7 @@ import (
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacesubs"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // THE AGENT API'S COMMANDS: seven nouns over the serving daemon's rpcs.
@@ -157,7 +157,7 @@ func productionCLIDeps() cliDeps {
 		now:            time.Now,
 		pause:          clock.Pause,
 		after: func(d time.Duration, f func()) func() {
-			t := time.AfterFunc(d, f)
+			t := clock.System{}.AfterFunc(d, f)
 			return func() { t.Stop() }
 		},
 		home:  os.UserHomeDir,

@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
+	"zettel/logging/clock"
 )
 
 // A RUNNING SESSION MOVES FROM ONE SHIM TO THE NEXT (rollout, the carry). The
@@ -119,7 +120,7 @@ func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	letGo := f.sessions[ws]
 	f.mu.RUnlock()
 
-	callCtx, endCall := context.WithTimeout(ctx, f.startBound)
+	callCtx, endCall := clock.System{}.WithTimeout(ctx, f.startBound)
 	answer, err := c.StartSession(callCtx, &shimv1.StartSessionRequest{
 		Source:        &shimv1.StartSessionRequest_Attach{Attach: &shimv1.StartSessionAttach{Detached: detached}},
 		WorkspaceName: source{}.withRecord(record).WorkspaceName,

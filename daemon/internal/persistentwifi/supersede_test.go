@@ -1,6 +1,7 @@
 package persistentwifi
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -41,6 +42,13 @@ func (h *harness) attemptsEvery(step, last time.Duration) {
 	}
 }
 
+// hotspotTakesTheMac scripts the hotspot's join to succeed and to give the Mac
+// an address: the link is active, on the hotspot, from the join on.
+func (h *harness) hotspotTakesTheMac() {
+	h.r.on(argJoin, hotspotJoins)
+	h.r.whileRunning(argJoin, func(context.Context) { h.r.on(argSummary, answer{out: summary(true, hotspot)}) })
+}
+
 // TestKnownWifiInSightKeepsTheFailoverOffTheHotspotFor30Seconds pins ruling
 // 1's first guarantee: a known network the survey sees is not dropped for the
 // hotspot while macOS has its window, and macOS, not Zettel, joins it.
@@ -69,7 +77,7 @@ func TestTheHotspotIsJoinedOnceKnownWifiHadItsWindowAndMacOSDidNotJoinIt(t *test
 	// joins.
 	h := lostClosed(t)
 	h.sight(inSight("", home))
-	h.r.on(argJoin, hotspotJoins)
+	h.hotspotTakesTheMac()
 	h.attemptsEvery(5*time.Second, 30*time.Second)
 
 	// Act: the attempt past 30s.
@@ -100,7 +108,7 @@ func TestTheWindowsThirtySecondBoundary(t *testing.T) {
 			// Arrange.
 			h := lostClosed(t)
 			h.sight(inSight("", home))
-			h.r.on(argJoin, hotspotJoins)
+			h.hotspotTakesTheMac()
 			h.tickAt(0)
 			h.c.failover.next = time.Unix(0, 0)
 
@@ -201,10 +209,9 @@ func TestTheMacStaysOnTheHotspotWhileKnownWifiIsInSight(t *testing.T) {
 	// Arrange: nothing in sight at the loss; the hotspot joins; Home comes
 	// into sight on the hotspot.
 	h := lostClosed(t)
-	h.r.on(argJoin, hotspotJoins)
+	h.hotspotTakesTheMac()
 	h.sight(inSight(""), inSight(hotspot, home))
 	h.tickAt(0)
-	h.standing(pmsetOn, summary(true, ""))
 	scans, joins := h.scanCount(), h.r.count(argJoin)
 
 	// Act: beats for two minutes on the hotspot with Home in sight.

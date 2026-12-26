@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // WriteBarrier knows, for every h2 stream a client opened on a counted
@@ -130,7 +132,7 @@ func (b *WriteBarrier) AwaitStreamsWritten(deadline time.Time) int {
 	}
 	drained := b.drained
 	b.mu.Unlock()
-	timer := time.NewTimer(time.Until(deadline))
+	timer := clock.System{}.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-drained:
@@ -173,7 +175,7 @@ func (b *WriteBarrier) GoAway(send func(), deadline time.Time) int {
 	}
 	wentAway := b.wentAway
 	b.mu.Unlock()
-	timer := time.NewTimer(time.Until(deadline))
+	timer := clock.System{}.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	select {
 	case <-wentAway:

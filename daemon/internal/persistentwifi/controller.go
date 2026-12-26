@@ -13,11 +13,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
+	"zettel/logging/clock"
 )
 
 // Operations every record of this package carries.
@@ -32,9 +32,9 @@ type Deps struct {
 	Config Config
 	// Runner runs every host tool. REQUIRED.
 	Runner Runner
-	// Clock stamps the reads and paces the Wi-Fi failover's retries.
-	// REQUIRED.
-	Clock clock.Clock
+	// Clock stamps the reads, paces the Wi-Fi failover's retries and bounds
+	// every tool's call and wait. REQUIRED.
+	Clock clock.Source
 	// NetworkChanged answers a channel closed at the host's next network
 	// change (netwatch.Watcher.Changed): the Wi-Fi link is re-read on it.
 	// REQUIRED.
@@ -85,7 +85,7 @@ type Deps struct {
 type Controller struct {
 	cfg         Config
 	host        Host
-	clock       clock.Clock
+	clock       clock.Source
 	network     func() <-chan struct{}
 	power       kernelevent.Source
 	onChange    func(*persistentwifiv1.PersistentWifiState)
@@ -121,20 +121,6 @@ type Controller struct {
 	// failover is the Wi-Fi failover's retry schedule since Wi-Fi was lost;
 	// the zero value while the failover stands down (failoverDueLocked).
 	failover failoverSchedule
-	// scanBound bounds each scan (scanBound, the constant; a test shortens it).
-	scanBound time.Duration
-	// bluetoothBound bounds each Bluetooth read (bluetoothBound, the
-	// constant; a test shortens it).
-	bluetoothBound time.Duration
-	// hotspotJoinBound bounds each hotspot join (hotspotJoinBound, the
-	// constant; a test shortens it).
-	hotspotJoinBound time.Duration
-	// addressBound bounds the wait for a joined network's address
-	// (addressBound, the constant; a test shortens it).
-	addressBound time.Duration
-	// savedNetworksBound and dhcpLogBound bound a join's diagnostic reads
-	// (the constants; a test shortens them).
-	savedNetworksBound, dhcpLogBound time.Duration
 	// scanCause is why the last Wi-Fi scan named no networks; empty while
 	// scans name them (recordStandingCause).
 	scanCause string
@@ -197,7 +183,7 @@ func New(d Deps) (*Controller, error) {
 	case d.PowerChanges == nil:
 		return nil, fmt.Errorf("persistentwifi: the power settings' change signal is required")
 	}
-	host, err := NewHost(d.Config, d.Runner, d.Exists, d.ScanDir)
+	host, err := NewHost(d.Config, d.Runner, d.Clock, d.Exists, d.ScanDir)
 	if err != nil {
 		return nil, err
 	}
@@ -207,9 +193,7 @@ func New(d Deps) (*Controller, error) {
 		onChange: d.OnChange, log: d.Log,
 		lidWatch: d.Lid, sourceWatch: d.PowerSource, legacy: d.LegacyLidDims, freezer: d.Freezer,
 		telemetry: d.Telemetry, energyStore: d.EnergyRecord, modeStore: d.StoredMode,
-		warp: NewWarp(d.Runner, d.Config.WarpCli), warpStore: d.WarpPause,
-		scanBound: scanBound, bluetoothBound: bluetoothBound, hotspotJoinBound: hotspotJoinBound,
-		addressBound: addressBound, savedNetworksBound: savedNetworksBound, dhcpLogBound: dhcpLogBound,
+		warp: NewWarp(d.Runner, d.Clock, d.Config.WarpCli), warpStore: d.WarpPause,
 	}
 	d.Freezer.OnChange(c.frozenChanged)
 	return c, nil

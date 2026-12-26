@@ -54,6 +54,7 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // Bound is how long one ReviseResponse call may take: just over twice its
@@ -325,7 +326,7 @@ func (r *Reviser) run(ctx context.Context, ws ids.WorkspaceID, ask Ask) {
 	started := time.Now()
 	// THE CALL IS BOUNDED UNDER THE LANE'S STOP, so a Stop or the bound
 	// ends it, whichever comes first.
-	call, cancel := context.WithTimeout(ctx, r.deps.Bound)
+	call, cancel := clock.System{}.WithTimeout(ctx, r.deps.Bound)
 	defer cancel()
 	answer, err := client.ReviseResponse(call, &shimv1.ReviseResponseRequest{
 		Response:    &conversationv1.AgentActivityId{Value: response.Unit},

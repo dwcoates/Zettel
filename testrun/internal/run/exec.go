@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/unitproc"
 )
 
@@ -150,9 +151,11 @@ func (p *osProcess) Kill() {
 	pgid := p.cmd.Process.Pid
 	p.signalGroup(pgid, p.kill)
 	go func() {
+		expired := clock.System{}.NewTimer(p.grace)
+		defer expired.Stop()
 		select {
 		case <-p.done:
-		case <-time.After(p.grace):
+		case <-expired.C:
 			p.signalGroup(pgid, syscall.SIGKILL)
 		}
 	}()

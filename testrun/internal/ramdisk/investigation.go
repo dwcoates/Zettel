@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/command"
 )
 
@@ -224,11 +225,16 @@ func writeBlock(b *strings.Builder, heading, body string) {
 // a failure and a timeout are each an error naming the command, with
 // everything it printed.
 func ScriptDispatch(cli string, bound time.Duration) func(args []string) ([]byte, error) {
+	return scriptDispatch(clock.System{}, cli, bound)
+}
+
+// scriptDispatch is ScriptDispatch, its bound counted on clk.
+func scriptDispatch(clk clock.Source, cli string, bound time.Duration) func(args []string) ([]byte, error) {
 	return func(args []string) ([]byte, error) {
 		if _, err := os.Stat(cli); err != nil {
 			return nil, fmt.Errorf("the agent CLI is missing: %w", err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), bound)
+		ctx, cancel := clk.WithTimeout(context.Background(), bound)
 		defer cancel()
 		cmd := command.Bounded(ctx, cli, args...)
 		var stderr bytes.Buffer

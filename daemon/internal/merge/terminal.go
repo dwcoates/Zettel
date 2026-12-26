@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // This file holds a merge's THREE DISTINCT ENDS and the teardown they share.
@@ -914,14 +915,17 @@ func (o *orchestrator) Drain(ctx context.Context) {
 	const op = "daemon.merge.drain"
 	log := o.deps.Log.Global()
 	bound := o.terminalDrainBound()
-	expired := o.drainRuns(ctx, log, op, bound)
+	expired, goesOn := o.drainRuns(ctx, log, op, bound)
 	// THE REDRAWS IN FLIGHT FINISH LAST, whatever asked for them, and none
 	// starts after this (sharedRedraws.stop): a run's terminal asks for one.
 	drawn := o.redraws.stop()
-	if drawn == nil || expired == nil {
+	if !goesOn {
 		return
 	}
 	defer expired.Stop()
+	if drawn == nil {
+		return
+	}
 	drainStep(ctx, log, op, expired.C, drawn,
 		logsite.Msg("a redraw of a queue outlived the drain's bound; the state client closes under it"),
 		logsite.Msg("the drain was cancelled while a queue was being redrawn; the state client closes under it"),
@@ -930,9 +934,10 @@ func (o *orchestrator) Drain(ctx context.Context) {
 
 // drainRuns is Drain up to the redraws: it suspends the runs mid-step and waits
 // for them, the judgements, the admission steps and the terminals. It answers
-// the drain's one timer, still running, or nil once a step overran BOUND or the
-// drain was cancelled, which was recorded.
-func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string, bound time.Duration) *time.Timer {
+// the drain's one timer, still running and the caller's to stop, and whether
+// the drain goes on: it does not once a step overran BOUND or the drain was
+// cancelled, which was recorded, and the timer is stopped then.
+func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string, bound time.Duration) (expired clock.Timer, goesOn bool) {
 	o.mu.Lock()
 	o.draining = true
 	// AN EXITING DAEMON RE-OFFERS NO FAILED DRAIN: its successor's boot
@@ -982,7 +987,12 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		r.cancel(errDaemonExiting)
 	}
 
-	expired := time.NewTimer(bound)
+	expired = clock.System{}.NewTimer(bound)
+	defer func() {
+		if !goesOn {
+			expired.Stop()
+		}
+	}()
 	// THE OFF-QUEUE JUDGEMENT IN FLIGHT FINISHES TOO, and none starts after
 	// this: it reads the state client, which closes once the drain returns
 	// (2026-11-13: a judgement kicked during an exit read a closed database).
@@ -991,7 +1001,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 			logsite.Msg("the judgement of the merges off their queues outlived the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while the merges off their queues were being judged; the state client closes under it"),
 			dlog.Context{"bound": bound.String()}) {
-			return nil
+			return expired, false
 		}
 	}
 	// THE DEPLOY MEDIATION IN FLIGHT IS CUT AND FINISHES TOO, and none
@@ -1002,7 +1012,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 			logsite.Msg("the deploy check outlived the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while the deploy check was ending; the state client closes under it"),
 			dlog.Context{"bound": bound.String()}) {
-			return nil
+			return expired, false
 		}
 	}
 	// THE ADMISSION STEPS ALREADY IN FLIGHT FINISH FIRST. The ones that began
@@ -1015,7 +1025,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 			logsite.Msg("an admission step outlived the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while an admission step was in flight; the state client closes under it"),
 			dlog.Context{"bound": bound.String(), "in_flight": inFlight}) {
-			return nil
+			return expired, false
 		}
 	}
 	// THE SUSPENDED RUNS LET GO NEXT: a cut wait answers at once, and what a
@@ -1025,13 +1035,13 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 			logsite.Msg("a suspended merge did not let go before the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while a suspended merge was letting go; the state client closes under it"),
 			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "bound": bound.String()}) {
-			return nil
+			return expired, false
 		}
 	}
 	if len(waits) == 0 {
 		log.Debug(op, "the merge drain had no terminal work to wait for",
 			dlog.Context{"suspended": len(suspended)})
-		return expired
+		return expired, true
 	}
 	// THE TEST SEAM, NIL IN PRODUCTION. See orchestrator.onDrainWait: it is
 	// called with the admission already stopped and the terminal work already
@@ -1044,15 +1054,15 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		case <-mark.done:
 		case <-expired.C:
 			o.warnUndrained(op, waits, bound, "the drain's bound expired")
-			return nil
+			return expired, false
 		case <-ctx.Done():
 			o.warnUndrained(op, waits, bound, "the drain was cancelled")
-			return nil
+			return expired, false
 		}
 	}
 	log.Debug(op, "the merge drain finished every terminal it was holding",
 		dlog.Context{"terminals": len(waits), "suspended": len(suspended), "bound": bound.String()})
-	return expired
+	return expired, true
 }
 
 // drainStep waits for one step of the drain, DONE, within the drain's one
@@ -1092,7 +1102,7 @@ func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run) {
 		all = append(all, standing{r: r, idle: idle, running: running})
 	}
 	bound := o.gitStopBound()
-	expired := time.NewTimer(bound)
+	expired := clock.System{}.NewTimer(bound)
 	defer expired.Stop()
 	began := o.deps.Now()
 	// THE TEST SEAM, NIL IN PRODUCTION: called with every gate stopped,
