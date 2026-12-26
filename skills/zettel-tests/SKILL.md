@@ -763,9 +763,13 @@ coverage impact (always none).
 
 44. **A config that named its own directory, and so put the package in every key.**
     - Evidence (2026-12-26): each vitest config imports its package's `protobuf-runtime-aliases.ts`, which said `new URL(".", import.meta.url)` only to join a path onto it. The runner takes a directory a file names so for one it walks, so from 2026-12-14 every file of `webapp`, `webapp-webkit` and `shim` was keyed on its whole package, documents included: 1,369, 1,358 and 1,813 files at the median. Pitfalls 41 and 42 and three rows of the scoreboard cut the keys meanwhile, and the whole package hid that they saved less than was computed.
-    - Fix: the helper takes the calling module's own URL, a directory in anything every test file reads is refused at planning (`refuseTrees` in `testrun/internal/reuse/tsimports.go`), and a test reads the keys of one small file per suite off the real tree (`testrun/internal/reuse/rosterinputs_test.go`). The medians are 66, 47 and 120, and an average landing reruns 11.7% of the 788 files, from 23.0% (`docs/optimization/SCOREBOARD.md`, "Reuse precision").
+    - Fix: the helper takes the calling module's own URL, a directory in anything every test file reads is refused at planning (`refuseTrees` in `testrun/internal/reuse/tsimports.go`), and a test reads the keys of one small file per suite off the real tree (`testrun/internal/reuse/rosterinputs_test.go`). The medians are 66, 47 and 120, and an average landing reruns 11.7% of the 788 files, from 23.0% (`docs/optimization/scoreboard/reuse.md`).
     - General form: check a cut in the keys on the real tree, by what a named small file's key holds, never by what the declarations or a made-up package say.
     - Coverage impact: none; a file that reads what its key lacks is refused the read.
+
+## Before optimizing
+
+Read what root `AGENTS.md`, "Performance lessons", says to read first.
 
 ## Changes that LOOK faster and are refused
 

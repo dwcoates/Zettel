@@ -1,7 +1,7 @@
 # Area 3, shared setup: the ranked list
 
 Kept by the workspace `test-shared-setup`. Goals and results are in
-`SCOREBOARD.md`; this file says what is tackled, in which order, and why.
+`scoreboard/shared-setup.md`; this file says what is tackled, in which order, and why.
 
 ## What was measured, 2026-12-23
 
@@ -42,7 +42,7 @@ samples). The rows overlap.
 ## The list
 
 1. **Create a fresh state database from its final statements.** Landed
-   2026-12-25 (`SCOREBOARD.md`). Cheaper for every
+   2026-12-25 (`scoreboard/shared-setup.md`). Cheaper for every
    boot, every unit test that opens a database, e2e and a user's first start.
 2. **Make the harness cheap.** Landed 2026-12-26 by `cheap-test-harness`.
    Followed paths keep their registrations, the fault latch reads only what

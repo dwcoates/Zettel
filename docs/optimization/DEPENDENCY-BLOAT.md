@@ -56,7 +56,7 @@ of them (computed):
 | Inputs the units share for other reasons | 2 |
 | Neither: a tool, the environment or the key's format | 1 |
 
-`SCOREBOARD.md` counts more gates lost to a tool: the text of `timeout --version`
+`scoreboard/reuse.md` counts more gates lost to a tool: the text of `timeout --version`
 changed with the shell's language. That is fixed in `land-test-reuse`.
 
 **The three batches would still have rerun most of the CPU.** They held 5, 4 and 4

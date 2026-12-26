@@ -1,7 +1,8 @@
 # What an open session costs
 
 `perf-shim`'s document: the shim, its vendor process and their helpers while a
-session is up. The goals and verdicts are in `SCOREBOARD.md`.
+session is up. The goals and verdicts are in
+`scoreboard/production-performance.md`.
 
 ## No change of ours reaches 100 MB a session
 
@@ -79,4 +80,5 @@ this 363 of 370 backups lacked it (2026-12-26).
 - **Skills loaded in place:** the records of `shim.engine.skill_reload` (173 in six
   hours) against `daemon.sessionwatcher.skills_changed`, which asks for a restart.
 - **Seen in isolated runs only:** the reading peaks of a 202 MB transcript and the
-  vendor holder's memory. Their figures are in `SCOREBOARD.md`.
+  vendor holder's memory. Their figures are in
+  `scoreboard/production-performance.md`.

@@ -1,16 +1,17 @@
 # Zettel Optimization: the brief every lead gets
 
 You lead one area, or one team in an area, of the program in `PLAN.md` beside
-this file. Read `PLAN.md` in full first: it holds the owner's rulings and what is
-already measured. This brief is what you must follow and pass on to everyone who
-works for you, in their prompts.
+this file. Read `README.md`, the overview, first: what each area did, and what was
+tried and dropped. Then read `PLAN.md` in full: it holds the owner's rulings. This
+brief is what you must follow and pass on to everyone who works for you, in their
+prompts.
 
 ## The standard
 
 - The owner wants drastic improvement and an exhaustive effort. A small win does
   not finish your area.
 - Set your own goals and raise or change them as you learn. Post them in
-  `SCOREBOARD.md`.
+  your area's file under `scoreboard/`, whose `README.md` says how.
 - Keep going until you have done as well as can be done, or have evidence that
   the remaining cost cannot be reduced. Say which.
 - Measure every claimed improvement before and after, under the same conditions.
@@ -41,17 +42,19 @@ switches either. Tell everyone who works for you.
   others out together. Prepare them while it is in the queue.
 - Landings go one at a time through one queue. Do not split one small idea over
   many landings.
+- How a piece of work is given out and lands is the metaprompt's "One-shot
+  workspaces", and the commands are `/zettel-merge-queue`'s. This brief adds only
+  what follows.
+- Create a workspace only when no existing one covers the work. One that owns it
+  and is disabled is enabled and prompted instead. The owner allows that for work
+  that is ready now, in your own area only (ruling, 2026-12-25).
 - Create an implementer with
   `zettel workspace create -repository here -relationship child -parent here -lands-into main -context fresh -one-shot -model opus -effort high -name NAME -prompt TEXT`,
   so its first turn already runs at both. A team lead is created the same way
   with `-stays-open REASON` in place of `-one-shot`. `zettel workspace status
   NAME` answers the model and the effort, so confirm both there.
-- Pass `-model opus` on every create, a landing child included. Without it the
-  workspace runs on the login's default, which may be Sonnet. A landing child that
-  only lands may stay at the default effort. Set it to high when its merge comes
-  back for a repair, because a repair is implementation.
-- A landing child is for the cases `/zettel-merge-queue` names alone. In those it
-  is always allowed, whatever pacing is in force.
+- Pass `-model opus` on every create. Without it the workspace runs on the login's
+  default, which may be Sonnet.
 - Create an implementer when its work is ready to start, not in advance. Every
   open workspace holds memory on this machine.
 
@@ -71,8 +74,8 @@ switches either. Tell everyone who works for you.
   standing rule that a workspace closes when its work is done.
 - When you are done, report your results, what could still be done and what you
   would try next. Then stay open and idle. The owner will often push further.
-- A lead lands nothing itself. It creates a one-shot child for each change before
-  any of its code is written, and the child implements it and lands it.
+- So a lead lands nothing itself: its changes go to one-shots, as "How you work"
+  says.
 - One-shot implementers do close when they land.
 - Pass this rule to every team lead you create.
 
@@ -98,6 +101,9 @@ switches either. Tell everyone who works for you.
   you need. Ask the workspace `Zettel Optimization` before a profile session of
   the live system, so that only one is open, and always close it.
 - No subagent ever starts, drives or stops Emacs.
+- Never stop, restart, bounce or deploy a daemon. Only the owner has that done.
+- Never use up a real host resource in a test (open files, disk, memory). Inject
+  the error. On 2026-12-23 one such test cut the daemon off for 13 minutes.
 - No test runs the real `git` or calls the vendor.
 
 ## The repository

@@ -43,7 +43,7 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 ## Next, from the assessments of 2026-12-26
 
-The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". What they put first was
+The verdicts are in `scoreboard/production-performance.md`, "Area 9, assessed on the live system". What they put first was
 built the same day, each piece by the lead that owned it, and is deployed.
 
 Asked and not yet ruled: whether `state/logs` gets a total size cap. The lead advises against it. The disk

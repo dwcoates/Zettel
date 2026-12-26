@@ -270,6 +270,7 @@ which every runtime stops by itself.
 
 ## Notes
 
+- **IMPORTANT: Before optimizing Zettel from a profile,** read what its repository's root `AGENTS.md`, "Performance lessons", says to read first.
 - **CRITICAL: Read the stored metrics first.** `/zettel-metrics` says from 30 days of history which version or day a latency or a process's CPU and memory changed; a profile session then finds the code responsible.
 - **CRITICAL: Never leave a session open.** Stop it when the interaction is done.
 - **CRITICAL: Never start Emacs's CPU profiler (`profiler-start 'cpu`) in the live editor.** Its signals crashed an Emacs hosting WebKit (2026-10-25); the collector's `sample` is Emacs's CPU profile.

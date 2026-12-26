@@ -1,8 +1,9 @@
 # The remediation changelog is append-only: every landed fix adds one line, so
 # concurrent branches never truly conflict on it. Union-merge keeps both sides.
 docs/REMEDIATION-CHANGELOG.md merge=union
-# The optimization scoreboard and the owner's open questions grow the same way:
-# each branch adds its own rows or entries. They stood in 19 and 14 of the 34
-# waiting merges that conflicted with master on 2026-12-25.
-docs/optimization/SCOREBOARD.md merge=union
+# The owner's open questions grow the same way: each branch adds its own entries.
+# They stood in 14 of the 34 waiting merges that conflicted with master on
+# 2026-12-25. A file whose old lines are edited must not be merged this way: the
+# old version comes back beside the new one, as it did in the optimization
+# scoreboard.
 docs/optimization/OWNER-TODO.md merge=union
