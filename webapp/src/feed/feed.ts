@@ -757,6 +757,7 @@ export function mountFeed(
         ...shared,
         body: deps.renderers.mergeBody,
         merge: true,
+        deferOpen: (current) => mergeOf(current).result.case !== "update" && mergeOf(current).head?.record?.standing.case !== "live",
         sharedFeed: sharedBubbleOf,
         // The merge-queue question an interrupt raised stands over the tabs.
         overlay: mergeQueueOfferOverlay(ctx, mergeOf),

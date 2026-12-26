@@ -1766,3 +1766,60 @@ describe("mountBubble: an open that never reached the daemon is tried again", ()
     expect([record.level.case, record.context?.cause]).toEqual(["info", "backoff"]);
   });
 });
+
+describe("mountBubble: a merge bubble told to wait opens when it is seen", () => {
+  let report: (seen: boolean) => void = () => undefined;
+  let disconnected = 0;
+
+  beforeEach(() => {
+    disconnected = 0;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          report = (seen) =>
+            callback([{ isIntersecting: seen } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {
+          disconnected += 1;
+        }
+      },
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function deferred() {
+    const mounted = mount(mergeRow("m1"), harness(), { merge: true, deferOpen: () => true });
+    await settle();
+    return mounted;
+  }
+
+  it("stays closed, and reads nothing, until it is seen", async () => {
+    const { bubble, h } = await deferred();
+    expect([bubble.isExpanded(), h.calls.openFeed.length]).toEqual([false, 0]);
+  });
+
+  it("stays closed when reported out of view", async () => {
+    const { bubble } = await deferred();
+    report(false);
+    await settle();
+    expect(bubble.isExpanded()).toBe(false);
+  });
+
+  it("opens once seen, and stops watching", async () => {
+    const { bubble } = await deferred();
+    report(true);
+    await settle();
+    expect([bubble.isExpanded(), disconnected]).toEqual([true, 1]);
+  });
+
+  it("stops watching when disposed", async () => {
+    const { bubble } = await deferred();
+    bubble.dispose();
+    expect(disconnected).toBe(1);
+  });
+});

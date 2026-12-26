@@ -24,6 +24,8 @@ export function mount(
     /** The page's scroll box and tail owner. */
     scroll?: { box: Element; tail: TailFollow };
     merge?: boolean;
+    /** Whether a merge bubble waits to be seen before it opens. */
+    deferOpen?: (row: FeedRow) => boolean;
     /** The feed the bubble opens in place of its own. */
     sharedFeed?: (row: FeedRow) => SharedFeed | undefined;
     /** The question drawn in place of the sub-feed. */
@@ -59,6 +61,7 @@ export function mount(
         ? undefined
         : (host) => opts.composerFactory!(host),
     merge: opts.merge,
+    deferOpen: opts.deferOpen,
     sharedFeed: opts.sharedFeed,
     overlay: opts.overlay,
     scroll: opts.scroll,

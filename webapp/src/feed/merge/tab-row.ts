@@ -18,8 +18,7 @@
 import { createLogger } from "../../log.js";
 import type { FeedMergeTab, FeedRow } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { RowContext, SubfeedView } from "../renderers.js";
-import { drawFeedMergeTab, readMergeTab } from "./tab-strip.js";
-import { drawSummary } from "./tab-set.js";
+import { drawFeedMergeTab, readMergeTab, type MergeTab } from "./tab-strip.js";
 import { mergeTabPanel } from "./tab-panels.js";
 import { replaceTicking } from "../ticking.js";
 
@@ -57,4 +56,22 @@ export function drawFeedMergeTabRow(
 
   el.append(strip, summary, panel);
   return el;
+}
+
+/**
+ * A settled-failed tab's own account, drawn above its content.
+ *
+ * The daemon composed it; the tab's content carries the detail, so this
+ * states the outcome once and does not restate what is below it.
+ */
+export function drawSummary(host: HTMLElement, tab: MergeTab | undefined): void {
+  replaceTicking(host);
+  host.hidden = true;
+  if (tab === undefined || tab.state !== "settled" || tab.outcome !== "failed") return;
+  const settled = tab.value["state"] as { value: { outcome: { value: { summary: string } } } };
+  const el = document.createElement("div");
+  el.className = "merge-tab-failed";
+  el.textContent = settled.value.outcome.value.summary;
+  host.append(el);
+  host.hidden = false;
 }

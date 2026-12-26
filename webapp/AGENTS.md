@@ -207,7 +207,7 @@ and are contract on the same terms:
 | `data-step` + `.footer-activity-merge-step` | the `merge_step` line under `merging` (src/footer/merge-step.ts) | the step's case name: `enqueued` \| `preprocessing` \| `rebasing` \| `conflictResolution` \| `testing` \| `fixing` \| `committing` \| `updatingMain` \| `postprocessing`; a testing line also wears `data-edge` (`started` \| `passed` in `tone-green` \| `failed` in `tone-red`), a rebasing line `data-line` (`running` \| `failed`), an updating-main line `data-update-step` (`fetching` \| `fastForwarding`) | merge queue rework, 2026-09-30 |
 | `data-merge-progress` / `data-merge-attempt` / `data-update-step` | the merge bubble's rebasing tab progress ("3/7"), a fixing sub-subtab's attempt ("attempt 2/3"), and the updating main tab's step (src/feed/merge/step-tabs.ts) | `data-update-step`: `fetching` \| `fastForwarding`; the other two carry no value | merge queue rework, 2026-09-30 |
 | `.merge-queue-header` / `.merge-queue-stage` / `.merge-queue-duration` + `data-queue-place="current"` | the merge bubble's queue tab, a COLUMN TABLE sharing the agents panel's `.footer-columns` subgrid, `.footer-column-header` and duration column (src/columns.ts, src/feed/merge/queue.ts) | the header's `data-column`: `workspace` \| `stage` \| `duration`; each row is exactly three cells (`.merge-queue-label`, `.merge-queue-stage`: the front's active tab label or "waiting", `.merge-queue-duration`: a `.footer-row-clock` ticking from the entry's `stage_entered_at_ms`); "you are here" is gone and this workspace's own row (`data-queue-place="current"`) is subtly highlighted; widths and row heights are measured in test/webkit/merge-queue-columns.webkit.test.ts | merge bubble durations, 2026-10-01 |
-| `data-tab-state` + `.merge-tab-glyph` | every merge tab badge (src/feed/merge/tab-strip.ts) | `pending` (no glyph, no clock: a commit the replay has not reached) \| `live` (●) \| `settled` (✓ or ✗ by `data-tab-outcome`) \| `waitingOnUser` (❓, on a commit whose conflict resolution asks, a fixing attempt that asks, and the rebasing or tests tab it is drawn in, while the merge's agent has a permission ask or question open: the footer reads "merging · waiting on user" for exactly as long) | merge waiting on user, 2026-10-08 |
+| `data-tab-state` + `.merge-tab-glyph` | every merge tab and subtab (src/feed/merge/merge-body.ts, tab-strip.ts) and a lone tab row | `pending` (no glyph, no clock: a commit the replay has not reached) \| `live` (●) \| `settled` (✓ or ✗ by `data-tab-outcome`) \| `waitingOnUser` (❓, on a commit whose conflict resolution asks, a fixing attempt that asks, and the rebasing or tests tab it is drawn in, while the merge's agent has a permission ask or question open: the footer reads "merging · waiting on user" for exactly as long) | merge waiting on user, 2026-10-08 |
 | `.merge-tab-duration` | every merge tab badge, between `.merge-tab-label` and `.merge-tab-glyph` (src/feed/merge/tab-strip.ts) | — (a live tab ticks from its state's `started_at_ms`, a settled one shows `ended_at_ms - started_at_ms`; muted, never wrapping, measured in test/webkit/merge-tab-duration.webkit.test.ts) | merge bubble durations, 2026-10-01 |
 | `.repo.open-section` + `.sb-open-count` | the OPEN WORKSPACES SECTION (`frontend.v1.RosterOpenSection`), the first box of every `.sb-pane`, holding that grouping's `.sb-sections`; and its header's `(N)` count (src/sidebar/roster.ts `drawRosterOpenSection`) | its fold is the daemon's (`foldViewKey("open")`); folded, its `.sb-sections` is not displayed. The count is the shown grouping's `open_count`, shown folded or not, in the Recently Merged count's grey and size | open workspaces section, 2026-10-13 |
 | `data-when` | every row's `.when` column (src/sidebar/row.ts `drawRosterRowWhen`) | the arm drawn: `turnRunning` (ticks `liveElapsedReading` from the footer clock's start, so it reads the strip's number) \| `noTurnRunning` (`0s`, never ticks) \| `backlogged` \| `merged` (ages). An unreceded row's column wears `--receded-opacity`, so every when-column reads in the receded rows' grey | open section turn duration, 2026-10-13 |
@@ -755,8 +755,8 @@ hand any more:
   A bubble's own scroll box (an expanded thinking, prompt, tool or async
   bubble) has NO implicit writer: it moves only on the reader's input. A
   merge tab's agent or test output OPENING is that input (owner request,
-  2026-10-24): the strip opening a tab's panel (`TabPanel.opened`, a click,
-  the auto rule moving on, or the bubble opening) and a run's view newly
+  2026-10-24): a step's panel newly drawn (`TabPanel.opened`: a click,
+  the view following on, or the bubble opening) and a run's view newly
   shown each bring the output's newest page into view once
   (`openAtNewest`), never on a push that restates the tab. A settled run's
   stored output arrives a moment after its tab opens and FINISHES THAT OPENING
@@ -1009,6 +1009,24 @@ hand any more:
   restyled.
 - **NEVER edit `proto/`.** The contract is frozen and the bindings are
   committed; a schema gap is reported, never patched locally.
+
+## The merge bubble's tabs are its record's
+
+`src/feed/merge/merge-body.ts` draws the bubble from two things it never
+merges or copies.
+
+- TABS AND SUBTABS are `FeedMergeHead.record`'s (`record-tabs.ts`), read off
+  the bubble's head row (`RowContext.bubbleRow`). The view follows the current
+  step until the reader picks another; the subtab row shows only for two steps
+  or more; more than seven top tabs fold behind "+N earlier".
+- A STEP'S DETAIL is the sub-feed's tab rows naming it (`FeedMergeTab.step_id`),
+  drawn by `tab-panels.ts`. Another workspace's conflict step shows its files
+  and names that workspace.
+- WHAT THE DATA LACKS IS SAID: no record, a record begun part-way, a step with
+  no detail, a row naming no step. Nothing is invented and no row is dropped.
+- AN ENDED MERGE'S BUBBLE OPENS WHEN IT IS SEEN (`deferOpen`, bubble.ts), so a
+  page loads no detail for a bubble nobody scrolled to. A running one opens at
+  once. An integration test reports it in view (`fireIntersection`).
 
 ## Verification
 

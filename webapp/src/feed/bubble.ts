@@ -72,6 +72,8 @@ import { refreshTitleFolds } from "./title-fold.js";
 import type { TailFollow } from "../scroll.js";
 import { queryAll } from "../dom.js";
 import { FEED_ROW_SELECTOR, feedRowOf } from "./row-id.js";
+import { pageSightObserver } from "../sight-observer.js";
+import { asWork } from "../work-ledger.js";
 import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.feed.bubble");
@@ -98,6 +100,12 @@ export interface BubbleOptions {
    * and `collapse` leaves it open. Its updates never move the feed's scroll.
    */
   merge?: boolean;
+  /**
+   * Whether a merge bubble drawn from ROW waits to come into view before it
+   * opens: an ended merge's detail is not loaded for a bubble nobody has
+   * scrolled to. Unset opens at once, as does a page with no observer.
+   */
+  deferOpen?: (row: FeedRow) => boolean;
   /**
    * The feed the bubble opens in place of its own, as ROW names it, undefined
    * for its own (a merge of a batch opens its batch's bubble,
@@ -208,6 +216,8 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   el.append(headLine, overlaySlot, panel);
 
   let row = opts.row;
+  // Told of each push of the row, for the body drawn from it.
+  const rowListeners = new Set<() => void>();
   // THE SUB-FEED THE BUBBLE OPENS: its own, or the shared one its row names,
   // whose every request is addressed to the workspace that holds it.
   let sub = subFeedOf(row);
@@ -253,7 +263,27 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   }
 
   // A merge bubble opens itself, and is never anything but open.
-  if (merge) void expand();
+  let seen: IntersectionObserver | null = null;
+  if (merge) {
+    const Observer = opts.deferOpen?.(row) === true ? pageSightObserver() : null;
+    if (Observer !== null) {
+      seen = new Observer(
+        asWork("observer", "merge-bubble-sight", (entries: IntersectionObserverEntry[]) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          stopWatchingForView();
+          void expand();
+        }),
+      );
+      seen.observe(el);
+    } else {
+      void expand();
+    }
+  }
+
+  function stopWatchingForView(): void {
+    seen?.disconnect();
+    seen = null;
+  }
 
   return {
     element: el,
@@ -261,9 +291,10 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       row = next;
       followSubFeed();
       drawHead();
+      for (const fn of rowListeners) fn();
       // A merge bubble whose open was refused is asked for again by the next
       // push: nobody can click it open.
-      if (merge && !expanded) void expand();
+      if (merge && !expanded && seen === null) void expand();
       drawOverlay();
     },
     expand,
@@ -532,7 +563,18 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       body: opts.body,
       revealRow: opts.revealRow,
       bubble: opts.bubble,
-      bodyContext: { ...opts.rc, ctx: sub.ctx },
+      bodyContext: {
+        ...opts.rc,
+        ctx: sub.ctx,
+        bubbleRow: {
+          row: () => row,
+          own: opts.ctx.workspace,
+          subscribe: (fn) => {
+            rowListeners.add(fn);
+            return () => rowListeners.delete(fn);
+          },
+        },
+      },
       composerSlot,
     });
     return child;
@@ -749,6 +791,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     if (disposed) return;
     disposed = true;
     cancelOpenRetry();
+    stopWatchingForView();
     stopRetryOnRestore();
     watch?.cancel();
     composer?.dispose();

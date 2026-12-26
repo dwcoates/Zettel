@@ -2132,9 +2132,31 @@ describe("a merge bubble's fold", () => {
   };
   const expanded = () => harness.row("merge-1")?.dataset.expanded;
 
-  it.each(["update", "success", "failed", "abandoned"] as const)("is open for a merge that is %s", async (result) => {
+  /** A merge bubble drawn as ROW and, its merge ended, scrolled into view. */
+  const drawSeen = async (result: MergeResult): Promise<HTMLElement> => {
+    const row = await drawRow(mergeRow(result));
+    fireIntersection(row.querySelector("[data-merge-bubble]") ?? row, true);
+    await harness.settle();
+    return row;
+  };
+
+  it("is open for a running merge with nobody scrolled to it", async () => {
+    // Arrange / Act
+    const row = await drawRow(mergeRow("update"));
+    // Assert
+    expect(row.dataset.expanded).toBe("true");
+  });
+
+  it.each(["success", "failed", "abandoned"] as const)("waits to be seen before it opens a merge that is %s", async (result) => {
     // Arrange / Act
     const row = await drawRow(mergeRow(result));
+    // Assert
+    expect(row.dataset.expanded).toBe("false");
+  });
+
+  it.each(["success", "failed", "abandoned"] as const)("opens a merge that is %s once it is seen", async (result) => {
+    // Arrange / Act
+    const row = await drawSeen(result);
     // Assert
     expect(row.dataset.expanded).toBe("true");
   });
@@ -2157,7 +2179,7 @@ describe("a merge bubble's fold", () => {
 
   it("opens the landed commit's branch log at the commit, the bubble staying open", async () => {
     // Arrange
-    await drawRow(mergeRow("success"));
+    await drawSeen("success");
     // Act
     await harness.click('[data-feed-row="merge-1"] [data-merge-commit]');
     // Assert

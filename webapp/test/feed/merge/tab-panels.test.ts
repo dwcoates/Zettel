@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { childTabsOf, drawTabDuration, readMergeTab, type MergeTab } from "../../../src/feed/merge/tab-strip.js";
+import { drawTabDuration, readMergeTab, type MergeTab } from "../../../src/feed/merge/tab-strip.js";
 import { mergeTabPanel, swapHeading } from "../../../src/feed/merge/tab-panels.js";
 import { createTicker } from "../../../src/clock.js";
 import { harness, mergeRow, rowContext } from "../harness.js";
@@ -145,46 +145,6 @@ describe("mergeTabPanel", () => {
     ]).toEqual(["attempt 2/4", ["r1"]]);
   });
 
-  it.each([
-    ["resolvingConflicts", "conflictResolution"],
-    ["fixingTests", "testsRunFixing"],
-  ] as const)("draws the %s tab's %s subtabs as a nested strip", (parent, child) => {
-    const rows = [
-      tabRow("t-parent", { kind: parent, state: "live" }),
-      tabRow("t-child", { kind: child, state: "live", parent: "t-parent" }),
-    ];
-    const panel = mergeTabPanel(childTabsOf(rows, undefined)[0], new FakeSubfeed(rows), rc());
-    const host = document.createElement("div");
-    host.append(...panel.nodes);
-    expect(host.querySelector(`.merge-strip.is-nested [data-merge-tab="${child}"]`)).not.toBeNull();
-  });
-
-  it("draws a parent tab's children as a nested strip", () => {
-    const rows = [
-      tabRow("t-tests", { kind: "tests", state: "live" }),
-      tabRow("t-run", { kind: "testsRun", state: "live", parent: "t-tests" }),
-    ];
-    const panel = mergeTabPanel(childTabsOf(rows, undefined)[0], new FakeSubfeed(rows), rc());
-    const host = document.createElement("div");
-    host.append(...panel.nodes);
-    expect(host.querySelector('.merge-strip.is-nested [data-merge-tab="testsRun"]')).not.toBeNull();
-  });
-
-  it("draws each run's tally inside its own badge in the tests tab's run strip", () => {
-    const rows = [
-      tabRow("t-tests", { kind: "tests", state: "live" }),
-      tabRow("t-run", { kind: "testsRun", state: "live", parent: "t-tests", payload: { output: { suites: RUN_SUITES(1) } } }),
-    ];
-    const panel = mergeTabPanel(childTabsOf(rows, undefined)[0], new FakeSubfeed(rows), rc());
-    const host = document.createElement("div");
-    host.append(...panel.nodes);
-    const strip = host.querySelector(".merge-strip.is-nested");
-    expect([
-      strip?.querySelector('[data-merge-tab="testsRun"] > .merge-run-tally')?.textContent,
-      strip?.querySelector(":scope > .merge-run-tally"),
-    ]).toEqual(["3/1/7", null]);
-  });
-
   it("draws a run as its suites alone: no strip, and no fixing attempt a stored row parents to it", () => {
     const rows = [
       tabRow("t-run", { kind: "testsRun", state: "settled", outcome: "failed", parent: "t-tests", payload: { output: { suites: RUN_SUITES(1) } } }),
@@ -222,16 +182,6 @@ describe("mergeTabPanel", () => {
     expect(host.innerHTML).toBe(before);
   });
 
-  it("draws a child tab a later push adds to a parent's strip", () => {
-    const parent = tabRow("t-tests", { kind: "tests", state: "live" });
-    const view = new FakeSubfeed([parent]);
-    const panel = mergeTabPanel(tabOf(parent), view, rc());
-    const host = document.createElement("div");
-    host.append(...panel.nodes);
-    view.push([parent, tabRow("t-run", { kind: "testsRun", state: "live", parent: "t-tests" })]);
-    panel.update(tabOf(parent));
-    expect(host.querySelector('[data-merge-tab="testsRun"]')).not.toBeNull();
-  });
 });
 
 describe("the queue tab's panel", () => {

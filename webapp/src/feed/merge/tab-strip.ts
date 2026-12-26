@@ -1,18 +1,10 @@
 /**
  * tab-strip — the merge bubble's tabs: what a tab IS, and the strip they draw.
  *
- * A TAB IS A ROW of the bubble's own sub-feed, not a field of the head. That is
- * the whole reason the merge bubble can be LAZY: a collapsed bubble transfers
- * its head and nothing else, and the tabs arrive with the sub-feed when the
- * reader opens it. It is also why a strip is APPEND-ONLY in served order —
- * a second round of a phase is a SECOND TAB ("committing (2)"), never a
- * reopened one — so a strip is a history of the run, read left to right.
- *
- * STRIPS NEST BY THE ROW'S PARENT. A tab row with no parent is in the bubble's
- * own strip; a subtab names the tab row it is drawn in (a commit under the
- * rebasing tab, a conflict resolution under the resolving-conflicts tab, a
- * run under the tests tab, a fixing attempt under the fixing-tests tab), so
- * `childTabsOf` is the one way a strip finds its tabs, at every level.
+ * A TAB ROW of the bubble's sub-feed is the detail of one step of the merge's
+ * record, which the bubble draws under that step's subtab (merge-body.ts).
+ * This module reads such a row, and draws the badge, the clock and the state
+ * glyph the record's tabs and a lone tab row share.
  *
  * EACH KIND OWNS ITS STATE ONEOF, and since nothing parks every one of them is
  * live or settled, conflict resolution and fixing also waiting on the user
@@ -124,29 +116,6 @@ export interface MergeTab extends TabStanding {
   value: Record<string, unknown>;
 }
 
-/**
- * The merge tabs of one strip, in served order: the tab rows parented to
- * PARENT, or, with no parent, the bubble's own top-level strip.
- */
-export function childTabsOf(rows: readonly FeedRow[], parent: string | undefined): MergeTab[] {
-  const tabs: MergeTab[] = [];
-  for (const row of rows) {
-    if (row.row.case !== "mergeTab") continue;
-    if (row.parent?.row?.value !== parent) continue;
-    tabs.push(readMergeTab(row, row.row.value));
-  }
-  return tabs;
-}
-
-/** Every merge tab row's id in a sub-feed, at every level. */
-export function mergeTabIdsOf(rows: readonly FeedRow[]): Set<string> {
-  const ids = new Set<string>();
-  for (const row of rows) {
-    if (row.row.case === "mergeTab") ids.add(requireMessage(row.id, "FeedRow.id").value);
-  }
-  return ids;
-}
-
 /** One tab row, validated into the shape the strip and the body both read. */
 export function readMergeTab(row: FeedRow, tab: FeedMergeTab): MergeTab {
   const kind = requireCase(tab.kind, `${PATH}.kind`);
@@ -239,66 +208,8 @@ function runSuitesOf(tab: MergeTab): readonly FeedMergeTestSuite[] | undefined {
   return requireMessage(run.output, `${PATH}.tests_run.output`).suites;
 }
 
-/** Bring EL's run tally (`runSuitesOf`) to TAB, just before GLYPH. */
-function placeRunTally(el: HTMLElement, tab: MergeTab, glyph: HTMLElement | null): void {
-  const tally = el.querySelector<HTMLElement>(`:scope > .${RUN_TALLY_CLASS}`);
-  const suites = runSuitesOf(tab);
-  if (suites === undefined) {
-    tally?.remove();
-    return;
-  }
-  if (tally !== null) {
-    updateFeedMergeTestsRunTally(tally, suites);
-    return;
-  }
-  const next = drawFeedMergeTestsRunTally(suites);
-  if (glyph === null) el.append(next);
-  else glyph.before(next);
-}
-
 /** The class of a run tab's tally (`drawFeedMergeTestsRunTally`). */
 const RUN_TALLY_CLASS = "merge-run-tally";
-
-/**
- * Bring EL, a tab drawn from PREVIOUS, to TAB IN PLACE.
- *
- * THE TAB KEEPS ITS ELEMENTS, so a push that changed nothing the reader sees
- * changes nothing drawn: the state glyph is the same element repainted only
- * where its state moved, so a live dot's breath runs on unbroken (a fresh
- * element restarts it, which read as the dot blinking on every push), and the
- * duration is redrawn only when its clock's instants moved, so a live clock
- * keeps its one subscription.
- */
-export function updateFeedMergeTab(
-  el: HTMLElement,
-  tab: MergeTab,
-  previous: MergeTab,
-  opts: { active: boolean; ticker: Ticker },
-): void {
-  el.setAttribute("data-merge-tab", tab.kind);
-  el.setAttribute("data-tab-state", tab.state);
-  if (tab.outcome !== undefined) el.setAttribute("data-tab-outcome", tab.outcome);
-  else el.removeAttribute("data-tab-outcome");
-  el.setAttribute("aria-selected", opts.active ? "true" : "false");
-  el.classList.toggle("is-active", opts.active);
-  const label = el.querySelector(":scope > .merge-tab-label");
-  const nextLabel = drawFeedMergeTabLabel(tab.label);
-  if (label === null) el.prepend(nextLabel);
-  else if (label.textContent !== nextLabel.textContent) label.replaceWith(nextLabel);
-  const duration = el.querySelector(`:scope > .${TAB_DURATION_CLASS}`);
-  if (duration === null || tab.startedMs !== previous.startedMs || tab.endedMs !== previous.endedMs) {
-    const next = drawTabDuration(tab, opts.ticker);
-    if (duration === null) el.append(next);
-    else {
-      stopTicking(duration);
-      duration.replaceWith(next);
-    }
-  }
-  const glyph = el.querySelector<HTMLElement>(":scope > .merge-tab-glyph");
-  placeRunTally(el, tab, glyph);
-  if (glyph === null) el.append(drawTabStateGlyph(tab));
-  else paintTabStateGlyph(glyph, tab);
-}
 
 /** The class of a tab's duration, beside its label. */
 export const TAB_DURATION_CLASS = "merge-tab-duration";
@@ -407,52 +318,4 @@ function tabGlyphOf(tab: TabStanding): [string | null, string] {
       }, { state: tab.state });
       return [null, ""];
   }
-}
-
-/**
- * Which tab the bubble shows when the reader has not chosen one: the MOST
- * RELEVANT tab, which is the one whose state changed last (owner request,
- * 2026-10-13).
- *
- * A TAB'S LAST CHANGE IS ITS LAST INSTANT: when it settled, else when its work
- * began. Those are the daemon's own instants, so the choice is the same whether
- * the strip followed every push or was first drawn just now (a lazily opened
- * bubble, a reloaded page), and a re-push that only moved a clock or redrew a
- * live tab's content moves nothing.
- *
- * A CONCLUSION HANDS THE VIEW BACK TO WHAT IS STILL RUNNING: when the last
- * change was a tab settling, the tab still running is where the merge is (the
- * queue tab of a merge that went back to waiting after rebasing in line), the
- * most recently started one if several are. With nothing running the
- * concluded tab stays shown, since on a settled run that is where it ended.
- *
- * Equal instants go to the later tab, because the strip is chronological: a
- * step that settles as the next begins hands over to the next. A strip with no
- * instant at all (only commits the replay has not reached) shows its last tab.
- */
-export function autoSelectedTab(tabs: readonly MergeTab[]): MergeTab | undefined {
-  const latest = latestBy(tabs, (tab) => tab.endedMs ?? tab.startedMs);
-  if (latest === undefined) return tabs[tabs.length - 1];
-  if (latest.state !== "settled") return latest;
-  // A tab waiting on the user is still under way: the merge is there.
-  const running = tabs.filter(isUnderWay);
-  return latestBy(running, (tab) => tab.startedMs) ?? latest;
-}
-
-/** The tab with the greatest INSTANT, the later one on a tie; tabs without one never win. */
-function latestBy(tabs: readonly MergeTab[], instant: (tab: MergeTab) => number | undefined): MergeTab | undefined {
-  let latest: MergeTab | undefined;
-  let latestMs = -Infinity;
-  for (const tab of tabs) {
-    const ms = instant(tab);
-    if (ms === undefined || ms < latestMs) continue;
-    latest = tab;
-    latestMs = ms;
-  }
-  return latest;
-}
-
-/** Whether TAB's work is under way: running, or held on the user. */
-export function isUnderWay(tab: MergeTab): boolean {
-  return tab.state === "live" || tab.state === "waitingOnUser";
 }

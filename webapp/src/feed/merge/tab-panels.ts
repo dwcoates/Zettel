@@ -2,24 +2,14 @@
  * tab-panels — what a selected merge tab shows beneath its strip, one panel per
  * kind, at every level of the bubble's nested strips.
  *
- * FIVE SHAPES, ONE FACTORY. RESOLVED tabs (committing, a script hook, and
- * updating main in a bubble recorded before deploys) draw their own row. The
- * QUEUE tab draws its snapshot in place, held while a waiting merge is
- * dragged (`queue.ts`). AGENTIC tabs (a prompt hook, a
- * conflict resolution, a fixing attempt) are containers: their content is the
- * sub-feed rows parented to them, drawn through `view.drawRow` — the ordinary
- * row path, chrome included — which is what keeps a merge agent's
- * conversation identical to any other agent's. PARENT tabs (rebasing,
- * resolving conflicts, tests, fixing tests) draw a nested strip of the tab
- * rows parented to them, through the same `createTabSet` the bubble's own
- * strip is. NARRATED subtabs draw their own row and nothing else: a commit its
- * replay's narration, a run its suites.
- *
- * AGENTS DRAW ONLY IN THEIR OWN TABS (owner request, 2026-11-09): a conflict
- * resolution is a subtab of the resolving-conflicts tab, beside the rebasing
- * tab, and a fixing attempt a subtab of the fixing-tests tab, beside the tests
- * tab. A commit's subtab never holds its resolution, and a run's never its
- * remediation.
+ * FOUR SHAPES, ONE FACTORY. RESOLVED tabs (committing, a script hook, the
+ * rebase's narration, a commit's, and updating main in a bubble recorded
+ * before deploys) draw their own row. The QUEUE tab draws its snapshot in
+ * place, held while a waiting merge is dragged (`queue.ts`). AGENTIC tabs (a
+ * prompt hook, a conflict resolution, a fixing attempt) are containers: their
+ * content is the sub-feed rows parented to them, drawn through `view.drawRow`
+ * — the ordinary row path, chrome included — which is what keeps a merge
+ * agent's conversation identical to any other agent's. A RUN draws its suites.
  *
  * AN AGENT STREAM IS THE SAME FOR EVERY MERGE: this workspace's own turns for a
  * sync merge, or the hidden merge workspace's turns the daemon mirrors here for
@@ -37,8 +27,7 @@ import {
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { NEST_ATTRIBUTE, type RowContext, type SubfeedView } from "../renderers.js";
 import { stopTicking } from "../ticking.js";
-import { AGENTIC_KINDS, childTabsOf, type MergeTab } from "./tab-strip.js";
-import { createTabSet, type TabPanel } from "./tab-set.js";
+import { AGENTIC_KINDS, type MergeTab } from "./tab-strip.js";
 import { createFeedMergeQueueTable } from "./queue.js";
 import { createStoredOutput } from "./stored-output.js";
 import {
@@ -71,6 +60,31 @@ const MERGE_TAB_STOP: StopSite = {
   request: buildInterruptMergeTabRequest,
 };
 
+/** One selected tab's content, which follows its tab's later pushes itself. */
+export interface TabPanel {
+  /** The content, drawn off the document. */
+  readonly nodes: readonly HTMLElement[];
+  /**
+   * Bring the content to TAB (the same tab, pushed again) IN PLACE, answering
+   * whether it could; false has the panel drawn afresh.
+   */
+  update(tab: MergeTab): boolean;
+  /**
+   * The reader clicked BADGE, the badge of the tab this panel already shows.
+   * A run whose output could not be read asks for it again here; a panel with
+   * nothing to do leaves it unset, and the click only pins the tab.
+   */
+  reselect?: (badge: HTMLElement) => void;
+  /**
+   * The strip just OPENED this panel: its tab became the one shown (the
+   * reader's click, the auto rule moving on, or the strip's first draw when
+   * its bubble or its parent tab opened), never a redraw of the tab already
+   * shown. A panel holding agent or test output brings its newest page into
+   * view here (`openAtNewest`, scroll.ts); a panel without leaves it unset.
+   */
+  opened?(): void;
+}
+
 const PATH = "FeedMergeTab.kind";
 
 /** The panel of TAB, over VIEW. */
@@ -96,11 +110,12 @@ export function mergeTabPanel(tab: MergeTab, view: SubfeedView, rc: RowContext):
     case "rebaseCommit":
       return rowPanel(tab, () => drawFeedMergeTabRebaseCommit(armOf(tab, "rebaseCommit"), `${PATH}.rebase_commit`));
     case "rebasing":
-      return parentPanel(tab, view, rc, (t) => drawFeedMergeTabRebasing(armOf(t, "rebasing"), `${PATH}.rebasing`, rc));
+      return rowPanel(tab, () => drawFeedMergeTabRebasing(armOf(tab, "rebasing"), `${PATH}.rebasing`, rc));
     case "resolvingConflicts":
     case "tests":
     case "fixingTests":
-      return parentPanel(tab, view, rc, () => null);
+      // These rows only grouped others, which the record's tabs now do.
+      return { nodes: [], update: () => true };
     case "testsRun":
       return runPanel(tab, rc);
     default:
@@ -248,34 +263,6 @@ function agenticRowsOf(tab: MergeTab, view: SubfeedView): HTMLElement[] {
 /** The container a row names, or undefined for a top-level row. */
 function parentOf(row: FeedRow): string | undefined {
   return row.parent?.row?.value;
-}
-
-/**
- * A PARENT tab's panel: an optional heading over a nested strip of the tab
- * rows parented to it, drawn through the same strip the bubble's own is.
- */
-function parentPanel(
-  tab: MergeTab,
-  view: SubfeedView,
-  rc: RowContext,
-  heading: (tab: MergeTab) => HTMLElement | null,
-): TabPanel {
-  const children = (t: MergeTab): MergeTab[] => childTabsOf(view.rows(), t.id);
-  let shown = tab;
-  let head = heading(tab);
-  const host = document.createElement("div");
-  host.className = "merge-substrip";
-  const set = createTabSet(host, rc.ctx.ticker, "nested", (child) => mergeTabPanel(child, view, rc));
-  set.draw(children(tab));
-  return {
-    nodes: head === null ? [host] : [head, host],
-    update(next: MergeTab): boolean {
-      if (!equals(FeedRowSchema, shown.row, next.row)) head = swapHeading(head, heading(next));
-      set.draw(children(next));
-      shown = next;
-      return true;
-    },
-  };
 }
 
 /**

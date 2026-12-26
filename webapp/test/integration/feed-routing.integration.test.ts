@@ -9,6 +9,7 @@
  * nested-content loader is a defect by ruling, and the way to catch it is to
  * compare the two rpc sequences directly.
  */
+import { fireIntersection } from "../intersection-observer";
 import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { afterEach, describe, expect, it } from "vitest";
@@ -467,13 +468,22 @@ describe("a spawn that moves to its detached placement", () => {
   });
 });
 
+/** The element of merge bubble ID, which its sight observer watches. */
+const mergeElement = (id: string): Element => {
+  const row = harness.row(id);
+  if (row === null || row === undefined) throw new Error(`no row ${id}`);
+  return row.querySelector("[data-merge-bubble]") ?? row;
+};
+
 describe("a landed merge the opening page serves", () => {
-  it("is open with no act of the reader's", async () => {
+  it("opens once it is seen, with no act of the reader's", async () => {
     // Arrange / Act: served by the page the feed opens on, not pushed on its tail.
     harness = await startHarness({
       arrange: (fake) =>
         fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(mergeUnit("success"), { id: feedId("bubble") })])),
     });
+    await harness.settle();
+    fireIntersection(mergeElement("bubble"), true);
     await harness.settle();
     // Assert
     expect(harness.row("bubble")?.dataset.expanded).toBe("true");
@@ -501,14 +511,14 @@ describe("the merge bubble's parity with a subagent bubble", () => {
   it("opens through the same rpc sequence for both bubble kinds", async () => {
     // Arrange / Act
     const subagentSequence = await sequenceFor(subagentUnit("live"), "subagent", true);
-    const mergeSequence = await sequenceFor(mergeUnit("success"), "merge", false);
+    const mergeSequence = await sequenceFor(mergeUnit("update"), "merge", false);
     // Assert: a merge-specific nested-content loader would show up here.
     expect(mergeSequence).toEqual(subagentSequence);
   });
 
   it("opens through OpenFeed then a SUBSCRIPTION on the page's stream, and nothing else", async () => {
     // Arrange / Act
-    const sequence = await sequenceFor(mergeUnit("success"), "merge", false);
+    const sequence = await sequenceFor(mergeUnit("update"), "merge", false);
     // Assert: the bubble's tail rides the stream the page already holds. The
     // absence of `watchPage` here is the load-bearing half — the calls were
     // cleared after boot, so a second connection for this tail would appear.
@@ -754,6 +764,10 @@ describe("a merge bubble across a page replace", () => {
     harness = await withRow(mergeRow("update"));
     // Act
     await replacePage(harness, feedPageSuccess([mergeRow(result)]));
+    if (result === "success") {
+      fireIntersection(mergeElement("merge-1"), true);
+      await harness.settle();
+    }
     // Assert
     expect(expanded()).toBe("true");
   });
