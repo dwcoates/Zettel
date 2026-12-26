@@ -9,6 +9,7 @@ func TestMergeStepWordsAreThePlainWordsOfEachStep(t *testing.T) {
 		step MergeStep
 		want string
 	}{
+		{"", ""},
 		{StepAwaitingFree, "waiting"},
 		{StepFinishing, "finishing"},
 		{StepEnqueued, "waiting"},

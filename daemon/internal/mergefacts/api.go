@@ -122,8 +122,14 @@ const (
 )
 
 // Words is the step's word, the merge record's own (mergerecord.WordOf), for
-// a reader that holds a step and no record.
-func (s MergeStep) Words() string { return mergerecord.WordOf(s.RecordStep()) }
+// a reader that holds a step and no record. A merge that stands on no step yet
+// (the zero step, a run before its first) has no word.
+func (s MergeStep) Words() string {
+	if s == "" {
+		return ""
+	}
+	return mergerecord.WordOf(s.RecordStep())
+}
 
 // RecordStep is the merge record's step for the merging step S.
 func (s MergeStep) RecordStep() mergerecord.Step {
