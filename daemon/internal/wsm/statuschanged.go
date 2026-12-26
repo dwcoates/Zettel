@@ -58,7 +58,7 @@ func (s *store) SetStatusChangedAt(ctx context.Context, id WorkspaceID, daemon I
 
 // writeStatusChangedAt is the instant's one write, made as DAEMON's.
 func (s *store) writeStatusChangedAt(ctx context.Context, op string, fields dlog.Context, daemon InstanceID, id WorkspaceID, at time.Time) error {
-	return s.writeAdvancedInstant(ctx, op, fields, s.byServing(daemon), "status_changed_at", id, at)
+	return s.writeAdvancedInstant(ctx, op, fields, servingDaemon(daemon), "status_changed_at", id, at)
 }
 
 // holdStatusChangeLocked keeps at as id's latest held instant. The caller

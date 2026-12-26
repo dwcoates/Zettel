@@ -90,10 +90,10 @@ func TestWriteAdvancedInstantMovesOnlyForwardAndRefusesAnUnknownWorkspace(t *tes
 	}
 	writers := []struct {
 		name string
-		by   func(s *store) workspaceWriter
+		by   factWriter
 	}{
-		{name: "by any daemon", by: func(s *store) workspaceWriter { return s.byAnyDaemon }},
-		{name: "by the serving daemon", by: func(s *store) workspaceWriter { return s.byServing("daemon-this") }},
+		{name: "by any daemon", by: anyDaemon},
+		{name: "by the serving daemon", by: servingDaemon("daemon-this")},
 	}
 	for _, writer := range writers {
 		for _, tt := range tests {
@@ -109,7 +109,7 @@ func TestWriteAdvancedInstantMovesOnlyForwardAndRefusesAnUnknownWorkspace(t *tes
 				// Act
 				var err error
 				for _, at := range tt.writes {
-					err = s.writeAdvancedInstant(ctx, "test.advance", nil, writer.by(s), "last_interacted_at", id, at)
+					err = s.writeAdvancedInstant(ctx, "test.advance", nil, writer.by, "last_interacted_at", id, at)
 				}
 
 				// Assert

@@ -89,16 +89,20 @@ func bumpLastActivity(ctx context.Context, tx *sql.Tx, id WorkspaceID, at time.T
 // writeAdvancedInstant is the one write of a workspace instant that only moves
 // forward and names a workspace that must exist: COLUMN advanced to AT
 // (advanceInstant), and an id that matched no row refused as ErrNotFound
-// (requireOneRow). BY says whose write it is: any daemon's (byAnyDaemon), or the
-// one that serves the workspace alone (byServing).
-func (s *store) writeAdvancedInstant(ctx context.Context, op string, fields dlog.Context, by workspaceWriter, column string, id WorkspaceID, at time.Time) error {
-	return by(ctx, op, fields, id, func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
+// (requireOneRow). BY says whose write it is: any daemon's (anyDaemon), or the
+// one that serves the workspace alone (servingDaemon).
+func (s *store) writeAdvancedInstant(ctx context.Context, op string, fields dlog.Context, by factWriter, column string, id WorkspaceID, at time.Time) error {
+	advance := func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
 		res, err := advanceInstant(ctx, tx, column, id, at)
 		if err != nil {
 			return err
 		}
 		return requireOneRow(res, fmt.Sprintf("wsm: workspace %s", id))
-	})
+	}
+	if by.servingOnly {
+		return s.writeServed(ctx, op, fields, by.daemon, []WorkspaceID{id}, advance)
+	}
+	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error { return advance(ctx, tx, id) })
 }
 
 // advanceInstant advances one workspace's instant COLUMN to at, in the

@@ -64,5 +64,5 @@ func (s *store) SetViewedStatus(ctx context.Context, id WorkspaceID, daemon Inst
 func (s *store) SetInteractedAt(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.set_interacted_at"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "last_interacted_at": at}
-	return s.writeAdvancedInstant(ctx, op, fields, s.byAnyDaemon, "last_interacted_at", id, at)
+	return s.writeAdvancedInstant(ctx, op, fields, anyDaemon, "last_interacted_at", id, at)
 }
