@@ -10,10 +10,10 @@
 #   bin/shellcheck.sh --files   print the scripts it checks, one per line,
 #                               relative to the repository root
 #
-# A script is a file named *.sh, or a file in a bin/ or a hooks directory
-# whose first line is a sh or bash shebang. node_modules trees are not the
-# repository's own, so the walk skips them, and it never descends into another
-# checkout: .claude/worktrees, where Claude Code keeps whole copies of the
+# A script is a file named *.sh, or a file in a bin/ or a hooks directory, no
+# *.md among them, whose first line is a sh or bash shebang. node_modules trees
+# are not the repository's own, so the walk skips them, and it never descends
+# into another checkout: .claude/worktrees, where Claude Code keeps whole copies of the
 # repository, or any directory holding a .git of its own.
 set -euo pipefail
 
@@ -36,6 +36,9 @@ ROOTS=(
 is_script() {
     case "$1" in
         *.sh) return 0 ;;
+        # Documentation, whatever directory it is in: the suite may not read it
+        # (the roster's Unread).
+        *.md) return 1 ;;
     esac
     case "$1" in
         */bin/* | */.githooks/*) sed -n 1p "$1" | grep -E '^#!.*[/ ](ba)?sh( |$)' >/dev/null ;;

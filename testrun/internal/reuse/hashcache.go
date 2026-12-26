@@ -126,14 +126,16 @@ const (
 )
 
 // partKey names one keyPart: the placement, its path, and the set's generated
-// subtrees that bear on the path (generatedAt), the one thing of a set beyond
-// the placement that decides what is hashed. byBytes is set when the unit's
+// subtrees that bear on the path (generatedAt) and the suffixes its subtrees
+// leave unread, all that a set decides of what is hashed beyond the placement.
+// byBytes is set when the unit's
 // generated code is keyed by its bytes though the phase has bindings
 // (Facts.BindingBytes).
 type partKey struct {
 	placement placement
 	path      string
 	generated string
+	unread    string
 	byBytes   bool
 }
 
@@ -152,7 +154,7 @@ func (h hasher) place(pl placement, p string, hash func(h hasher, p string) erro
 	if h.cache == nil {
 		return hash(h, p)
 	}
-	part, err := h.cache.parts.get(partKey{placement: pl, path: p, generated: h.generatedAt(p), byBytes: h.bindings == nil}, func() (keyPart, error) {
+	part, err := h.cache.parts.get(partKey{placement: pl, path: p, generated: h.generatedAt(p), unread: strings.Join(h.unread, "/"), byBytes: h.bindings == nil}, func() (keyPart, error) {
 		own := h
 		own.m, own.use = Manifest{}, newBindingUse()
 		if err := hash(own, p); err != nil {

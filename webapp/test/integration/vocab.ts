@@ -10,23 +10,8 @@
  * do NOT import that module, so a bug in the app's accessors cannot make its
  * own assertions pass.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-
-/**
- * Resolve a vocabulary file next to the protos.
- *
- * Vite serves modules outside its root under a `/@fs` prefix, and that prefix
- * survives into `import.meta.url` when vitest loads this file — so the naive
- * `fileURLToPath(new URL(...))` yields `/@fs/Users/...`, which does not exist.
- * Stripping it is the whole fix; the rest of the path is already correct.
- */
-const vocabPath = (name: string): string => {
-  const resolved = fileURLToPath(new URL(`../../../proto/vocab/${name}`, import.meta.url));
-  return resolved.startsWith("/@fs/") ? resolved.slice("/@fs".length) : resolved;
-};
-
-const vocabFile = (name: string): unknown => JSON.parse(readFileSync(vocabPath(name), "utf8"));
+import paintClasses from "../../../proto/vocab/paint-classes.json";
+import renderColors from "../../../proto/vocab/render-colors.json";
 
 interface RenderColors {
   colors: string[];
@@ -48,8 +33,9 @@ interface PaintClasses {
   ansi_precedence: string[];
 }
 
-export const RENDER_COLORS = vocabFile("render-colors.json") as RenderColors;
-export const PAINT_CLASSES = vocabFile("paint-classes.json") as PaintClasses;
+// Imported by its literal path, so each suite that uses a file is keyed on it.
+export const RENDER_COLORS: RenderColors = renderColors;
+export const PAINT_CLASSES: PaintClasses = paintClasses;
 
 /** proto arm names are lowerCamel in the generated code, snake_case in the file. */
 const snake = (arm: string): string => arm.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);

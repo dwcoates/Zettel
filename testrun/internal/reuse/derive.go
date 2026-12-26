@@ -253,16 +253,20 @@ func (k unitKeyer) unit(set *confine.InputSet, name string, ids []string) (strin
 // unitDesc is a unit's key beside its files: its own name, how it runs, and
 // what of its suite's roster entry the runner acts on without it showing in
 // either: the subtrees the unit may read unhashed (Generated), whether it is
-// refused what git ignores (SourcesOnly), and what its host facts ask
-// (hostFactsDesc).
+// refused what git ignores (SourcesOnly), what of its subtrees it is refused
+// (Unread), and what its host facts ask (hostFactsDesc).
 //
 // THE REST OF THE ENTRY IS LEFT OUT, since each field shows in the unit's
 // files (what it declares) or in its command lines (its widths, its build
 // tags, its programs), or decides only how a run plans it. An entry held
 // whole reran every unit of the suite for one unit's declaration.
 func unitDesc(s roster.Suite, name string, inv suites.Invocation) string {
-	return fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
+	desc := fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
 		s.Name, name, s.Reuse.Generated, s.Reuse.SourcesOnly, inv.Specs) + hostFactsDesc(s, name)
+	if len(s.Reuse.Unread) > 0 {
+		desc += fmt.Sprintf(" unread=%q", s.Reuse.Unread)
+	}
+	return desc
 }
 
 // placeGo places a Go listing in a set: AddGoPackages, or AddGoCompiled for a

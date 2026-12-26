@@ -109,7 +109,7 @@ func fullManifest(repo string, set *confine.InputSet, facts Facts, env KeyEnv) (
 	if facts.BindingBytes {
 		env.Bindings = nil
 	}
-	h := hasher{repo: repo, generated: set.Generated(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: newBindingUse()}
+	h := hasher{repo: repo, generated: set.Generated(), unread: set.Unread(), ignored: env.Ignored, bindings: env.Bindings, m: m, cache: env.Cache, use: newBindingUse()}
 	for _, p := range set.Files() {
 		if err := h.place(placedFile, p, hasher.file); err != nil {
 			return nil, err
@@ -203,6 +203,9 @@ func (m Manifest) Changed(earlier Manifest) []string {
 type hasher struct {
 	repo      string
 	generated []string
+	// unread are the file name suffixes whose files a subtree's walk names and
+	// does not read (confine.InputSet.AddUnread).
+	unread []string
 	// ignored is what git ignores in the checkout, which a walk or a listing
 	// never reads (Ignored).
 	ignored Ignored
@@ -511,6 +514,9 @@ func (h hasher) walk(p string) error {
 		info, err := h.lstat(rel)
 		if err != nil {
 			return fmt.Errorf("reuse: stat %s: %w", rel, err)
+		}
+		if info.Mode().IsRegular() && slices.ContainsFunc(h.unread, func(suffix string) bool { return strings.HasSuffix(rel, suffix) }) {
+			continue
 		}
 		if err := h.entry(rel, info); err != nil {
 			return err

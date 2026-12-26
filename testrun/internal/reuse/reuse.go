@@ -314,8 +314,8 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 }
 
 // addDeclared places what r declares every unit of a suite of kind reads: its
-// Inputs, hashed, its Generated subtrees, readable, and its Lookups, wherever a
-// file is there.
+// Inputs, hashed, its Generated subtrees, readable, its Lookups, wherever a file
+// is there, and what of its subtrees goes Unread.
 func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reuse) error {
 	if err := addInputs(d, set, kind, r.Inputs); err != nil {
 		return err
@@ -329,6 +329,11 @@ func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reus
 			return fmt.Errorf("the generated path %q is not a subtree (end it with /)", p)
 		}
 		if err := set.AddGenerated(rel); err != nil {
+			return err
+		}
+	}
+	for _, suffix := range r.Unread {
+		if err := set.AddUnread(suffix); err != nil {
 			return err
 		}
 	}

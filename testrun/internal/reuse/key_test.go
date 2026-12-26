@@ -14,6 +14,8 @@ import (
 
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/confine/confinetest"
+	"zettel/testrun/internal/suites"
+	"zettel/testrun/roster"
 )
 
 func mustKey(t *testing.T, repo string, set *confine.InputSet, facts Facts) Key {
@@ -469,6 +471,116 @@ func TestFailsItsSuiteAlone(t *testing.T) {
 			// Assert
 			if got != tt.want {
 				t.Fatalf("FailsItsSuiteAlone(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// A file a unit is refused moves its key by its name alone, which a listing
+// shows the unit.
+func TestAnUnreadFileMovesTheKeyByItsNameAlone(t *testing.T) {
+	tests := []struct {
+		name  string
+		path  string
+		moves bool
+	}{
+		{"its contents", "prompts/p.md", false},
+		{"one added", "prompts/new.md", true},
+		{"another file's contents", "prompts/run.sh", true},
+		{"one placed in a flat directory", "pkg/notes.md", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			write(t, root, "prompts/run.sh", "echo")
+			write(t, root, "pkg/notes.md", "notes")
+			set := confinetest.BaseSet(t)
+			if err := set.AddUnread(".md"); err != nil {
+				t.Fatal(err)
+			}
+			before := mustKey(t, root, set, Facts{})
+
+			// Act
+			write(t, root, tt.path, "edited")
+			after := mustKey(t, root, set, Facts{})
+
+			// Assert
+			if moved := before.Digest != after.Digest; moved != tt.moves {
+				t.Fatalf("moved = %v, want %v: %v", moved, tt.moves, after.Manifest.Changed(before.Manifest))
+			}
+		})
+	}
+}
+
+// Units of one run share the parts of their keys, and one that reads a subtree
+// whole must not take the part of one that leaves files of it unread.
+func TestAPhasesCacheKeepsAnUnreadSubtreeApart(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	whole, partly := confinetest.BaseSet(t), confinetest.BaseSet(t)
+	if err := partly.AddUnread(".md"); err != nil {
+		t.Fatal(err)
+	}
+	cache := NewHashCache()
+	key := func(set *confine.InputSet) Manifest {
+		k, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Cache: cache})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k.Manifest
+	}
+
+	// Act
+	first, second := key(partly), key(whole)
+
+	// Assert
+	if _, ok := first["prompts/p.md"]; ok {
+		t.Error("the unit that may not read prompts/p.md is keyed on it")
+	}
+	if _, ok := second["prompts/p.md"]; !ok {
+		t.Error("the unit that reads prompts/p.md is not keyed on it")
+	}
+}
+
+func TestWhatASuiteLeavesUnreadIsPartOfItsUnitsKey(t *testing.T) {
+	// Arrange
+	with, without := roster.Suite{Name: "s", Reuse: &roster.Reuse{Unread: []string{".md"}}}, roster.Suite{Name: "s", Reuse: &roster.Reuse{}}
+
+	// Act
+	a, b := unitDesc(with, "", suites.Invocation{}), unitDesc(without, "", suites.Invocation{})
+
+	// Assert
+	if a == b || !strings.Contains(a, `unread=[".md"]`) {
+		t.Fatalf("the units are %q and %q, want the first to name what it leaves unread", a, b)
+	}
+}
+
+func TestADeclaredUnreadSuffixReachesTheSuitesSet(t *testing.T) {
+	tests := []struct {
+		name, suffix, wantErr string
+	}{
+		{"a suffix", ".md", ""},
+		{"no suffix", "md", "no file name suffix"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			set := confine.NewInputSet()
+
+			// Act
+			err := addDeclared(f.d, set, roster.Script, &roster.Reuse{Unread: []string{tt.suffix}})
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(set.Unread(), []string{tt.suffix}) {
+				t.Fatalf("unread = %q, %v; want %q", set.Unread(), err, tt.suffix)
 			}
 		})
 	}

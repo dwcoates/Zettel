@@ -255,6 +255,11 @@ type Reuse struct {
 	// none is, a unit may see so, which its profile refuses of any other
 	// undeclared path. A file added there later moves every unit's key.
 	Lookups []string
+	// Unread are file name suffixes (".md") whose files the subtrees of Inputs
+	// hold and no unit reads. A listing still names them, and is keyed; their
+	// contents are not keyed, and the unit's profile refuses them. Only a
+	// Script suite declares it (Check).
+	Unread []string
 	// Units are what one unit reads beyond Inputs and its derived graph, by
 	// unit name: the prompts, the vocabulary, the goldens, a tree a source
 	// scan walks.
@@ -644,11 +649,10 @@ var Suites = []Suite{
 	{Name: "webapp", Kind: Vitest, Path: "webapp", IntegrationConfig: "vitest.integration.config.ts",
 		Batch: &Batching{Max: 72, Min: 24},
 		Reuse: &Reuse{Inputs: []string{
-			// The vocabulary and the glyph pictures its tests read as data, and
-			// the scripts its npm hooks run. What it imports, from inside its
-			// package or out, is each file's import graph.
-			"proto/vocab/", "images/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
+			// The glyph pictures its tests read as data. What it imports, from
+			// inside its package or out, the vocabulary's files among them, is
+			// each file's import graph.
+			"images/",
 		},
 			// THE BUILT DIST IS AN OUTPUT, built from the hashed sources (by
 			// bin/build-frontend.sh) and read by no webapp test. Hashed, a run
@@ -672,7 +676,9 @@ var Suites = []Suite{
 		Reuse: &Reuse{Inputs: []string{
 			"webapp/src/", "webapp/test/", "webapp/rules/", "webapp/index.html", "webapp/app-layers.ts",
 			// The vocabulary and the glyph pictures the rules and the tests they
-			// scan read as data, and the scripts its npm hooks run.
+			// scan read as data, and the scripts the lint's npm hook runs. The
+			// vocabulary stays whole here: the lint takes an import it may not
+			// read for one of type any, and says nothing.
 			"proto/vocab/", "images/",
 			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
 			// The lint (webapp-rules:lint, webapp/bin/lint.mjs) covers the whole
@@ -698,9 +704,7 @@ var Suites = []Suite{
 	// share, and reuse is per file whatever the batch.
 	{Name: "webapp-webkit", Kind: Vitest, Path: "webapp", VitestConfig: "vitest.webkit.config.ts", VitestDir: "test/webkit/",
 		Batch: &Batching{Max: 200, Min: 200},
-		Reuse: &Reuse{Inputs: []string{
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs", "bin/vite-server.mjs",
-		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
+		Reuse: &Reuse{Inputs: []string{"bin/vite-server.mjs"}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
 	// `build:integration` builds all three, as
@@ -720,12 +724,11 @@ var Suites = []Suite{
 		// the 3.4 CPU-seconds a batch of 19 files cost (2026-12-23).
 		Batch: &Batching{Max: 256, Min: 64},
 		Reuse: &Reuse{Inputs: append([]string{
-			// The vocabulary, the helpers its integration build compiles
-			// with the logging module they import,
-			// the metaprompt its suite reads back, and the scripts its npm
-			// hooks run. What it imports is each file's import graph.
-			"proto/vocab/", "agent-shim/shim-lock/", "agent-shim/vendor-holder/", "agent-shim/logging/go/", "testdata/",
-			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
+			// The helpers its integration build compiles with the logging module
+			// they import, and the metaprompt its suite reads back. What it
+			// imports, or names by a URL, the vocabulary's files among them, is
+			// each file's import graph.
+			"agent-shim/shim-lock/", "agent-shim/vendor-holder/", "agent-shim/logging/go/", "testdata/",
 			// The capture script's tests run the fake git, which builds its model.
 			"bin/fake-git.sh", "bin/fake-git.go",
 		}, metapromptFiles...), Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
@@ -781,7 +784,9 @@ var Suites = []Suite{
 	// repository's hooks, .claude scripts and bin/. It reads exactly the
 	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
 	// daemon/reposcans holds to the script).
-	{Name: "shellcheck", Kind: Script, Path: "bin/shellcheck.sh", Harness: true, Rules: true, Reuse: harness(ShellcheckRoots...)},
+	{Name: "shellcheck", Kind: Script, Path: "bin/shellcheck.sh", Harness: true, Rules: true,
+		// Documentation is no script (bin/shellcheck.sh, is_script).
+		Reuse: &Reuse{Inputs: ShellcheckRoots, Unread: []string{".md"}}},
 	// The density report scans every system's logging calls.
 	{Name: "logging-density", Kind: Script, Path: "bin/report-logging-density.sh", Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
 	// THE E2E HARNESS and its tests: the world every scenario builds
@@ -1209,6 +1214,9 @@ func Check(suites []Suite) error {
 		}
 		if s.Reuse.SourcesOnly && s.Kind != GoModule {
 			errs = append(errs, fmt.Errorf("roster: %s declares SourcesOnly, but only a Go suite's tests are told what git ignores", s.Name))
+		}
+		if len(s.Reuse.Unread) > 0 && s.Kind != Script {
+			errs = append(errs, fmt.Errorf("roster: %s declares Unread, which only a Script suite's one unit is held to", s.Name))
 		}
 		var both []string
 		for unit, why := range s.Reuse.Never {

@@ -52,11 +52,15 @@ type InputSet struct {
 	// there, and whoever records a pass looks again: one that appeared while
 	// the unit ran is an input that moved.
 	absent map[string]bool
+	// unread are file name suffixes whose files the suite's subtrees hold and
+	// no unit reads. Their names are keyed with the listings; their contents
+	// are not, and are refused.
+	unread map[string]bool
 }
 
 // NewInputSet is an empty set.
 func NewInputSet() *InputSet {
-	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}, absent: map[string]bool{}}
+	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}, absent: map[string]bool{}, unread: map[string]bool{}}
 }
 
 // Clean checks one repository-relative path and normalizes it. A path that
@@ -92,6 +96,29 @@ func (s *InputSet) AddAbsent(p string) error { return s.add(s.absent, p) }
 
 // Absent lists the paths looked for and not there, sorted.
 func (s *InputSet) Absent() []string { return sorted(s.absent) }
+
+// AddUnread leaves the contents of every regular file whose name ends in
+// suffix (".md") out of the subtrees placed: neither keyed nor readable.
+func (s *InputSet) AddUnread(suffix string) error {
+	if len(suffix) < 2 || suffix[0] != '.' || strings.ContainsAny(suffix, `/"`) {
+		return fmt.Errorf("confine: %q is no file name suffix, as \".md\" is", suffix)
+	}
+	s.unread[suffix] = true
+	return nil
+}
+
+// Unread lists the suffixes left out of the subtrees, sorted.
+func (s *InputSet) Unread() []string { return sorted(s.unread) }
+
+// isUnread reports whether p's name ends in a suffix left out.
+func (s *InputSet) isUnread(p string) bool {
+	for suffix := range s.unread {
+		if strings.HasSuffix(p, suffix) {
+			return true
+		}
+	}
+	return false
+}
 
 // Above is every directory above anything the set places, the checkout's root
 // among them.
@@ -167,7 +194,7 @@ func coveredBy(p string, m map[string]bool) bool {
 // Contains reports whether the suite may read the file at p: it is placed
 // itself, or it sits in a placed subtree.
 func (s *InputSet) Contains(p string) bool {
-	return s.files[p] || s.texts[p] || s.flats[path.Dir(p)] || coveredBy(p, s.trees) || coveredBy(p, s.generated)
+	return s.files[p] || s.texts[p] || s.flats[path.Dir(p)] || coveredBy(p, s.trees) && !s.isUnread(p) || coveredBy(p, s.generated)
 }
 
 // KnownAbsent reports whether the suite may see that nothing is at p.
@@ -271,7 +298,7 @@ func (s *InputSet) Overlap() error {
 
 // AddAll places every placement of o in s.
 func (s *InputSet) AddAll(o *InputSet) {
-	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}, {s.absent, o.absent}} {
+	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}, {s.absent, o.absent}, {s.unread, o.unread}} {
 		for p := range pair[1] {
 			pair[0][p] = true
 		}

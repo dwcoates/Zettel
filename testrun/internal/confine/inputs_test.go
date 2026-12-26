@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/confine/confinetest"
 )
@@ -198,5 +200,42 @@ func removeAll(t *testing.T, root, rel string) {
 	t.Helper()
 	if err := os.RemoveAll(filepath.Join(root, rel)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestUnreadSuffixesTravelWithTheSetAndLeaveItsSubtrees(t *testing.T) {
+	// Arrange
+	from, set := confine.NewInputSet(), confine.NewInputSet()
+	for _, err := range []error{from.AddTree("a"), from.AddGenerated("a/made"), from.AddFile("b.md"), from.AddUnread(".md")} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Act
+	set.AddAll(from)
+
+	// Assert
+	if got := set.Unread(); !slices.Equal(got, []string{".md"}) {
+		t.Fatalf("unread = %q, want .md", got)
+	}
+	for p, want := range map[string]bool{"a/x.sh": true, "a/x.md": false, "a/deep/x.md": false, "a/made/x.md": true, "b.md": true} {
+		if got := set.Contains(p); got != want {
+			t.Errorf("Contains(%s) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+func TestAnUnreadSuffixIsAFileNameSuffix(t *testing.T) {
+	for _, suffix := range []string{"", ".", "md", ".m/d", `.m"d`} {
+		t.Run(suffix, func(t *testing.T) {
+			// Act
+			err := confine.NewInputSet().AddUnread(suffix)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "no file name suffix") {
+				t.Fatalf("err = %v, want %q refused", err, suffix)
+			}
+		})
 	}
 }

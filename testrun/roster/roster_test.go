@@ -370,6 +370,9 @@ func TestCheck(t *testing.T) {
 		{"a whole-suite unit's imports", Suite{Name: "s", Kind: E2E, Reuse: &Reuse{Imports: []string{"web/test/"}}}, ""},
 		{"imports on a suite of many units", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{Imports: []string{"web/test/"}}},
 			"s declares Imports, which only a suite that is one unit reads"},
+		{"a script suite's unread files", Suite{Name: "s", Kind: Script, Reuse: &Reuse{Unread: []string{".md"}}}, ""},
+		{"unread files on a suite of many units", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{Unread: []string{".md"}}},
+			"s declares Unread, which only a Script suite's one unit is held to"},
 		{"a suite of another kind reading sources alone", Suite{Name: "s", Kind: E2E, Reuse: &Reuse{SourcesOnly: true}},
 			"s declares SourcesOnly, but only a Go suite's tests are told what git ignores"},
 		{"an ERT suite's own files", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{}, ERTFiles: "test-rules-*.el"}, ""},
@@ -539,6 +542,28 @@ func TestTheWebkitSuiteDeclaresNothingItsPagesDraw(t *testing.T) {
 	}
 	if len(s.Reuse.Units) != 0 {
 		t.Errorf("webapp-webkit declares inputs of its own for %v", s.Reuse.Units)
+	}
+}
+
+// A test imports the vocabulary's file it reads, or names it by a literal URL,
+// and its import graph holds that file. The whole directory, declared for every
+// file, reran them all for an edit to a file only Emacs reads.
+func TestNoTestFileIsKeyedOnTheWholeVocabulary(t *testing.T) {
+	for _, name := range []string{"webapp", "webapp-webkit", "shim"} {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			s, ok := Lookup(name)
+
+			// Assert
+			if !ok {
+				t.Fatalf("the roster has no %s suite", name)
+			}
+			for _, in := range s.Reuse.Inputs {
+				if strings.HasPrefix(in, "proto/vocab/") {
+					t.Errorf("%s declares %s for every file; import the file in the test that reads it", name, in)
+				}
+			}
+		})
 	}
 }
 

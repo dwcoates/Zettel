@@ -105,9 +105,26 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
 	}
-	for _, p := range append(set.Trees(), set.Generated()...) {
+	subtree := func(p string) {
 		fmt.Fprintf(&b, "(allow %s (subpath %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (subpath %s))\n", quote(abs(p)))
+	}
+	for _, p := range set.Trees() {
+		subtree(p)
+	}
+	// What the subtrees leave unread is named by their listings and refused
+	// its contents, since no key holds them. A generated subtree is placed
+	// after, so it stays whole.
+	for _, p := range set.Trees() {
+		for _, suffix := range set.Unread() {
+			if strings.ContainsRune(abs(p), '"') {
+				return "", fmt.Errorf("confine: %q has a double quote, which a profile pattern cannot spell", abs(p))
+			}
+			fmt.Fprintf(&b, "(deny file-read-data (require-all (regex #\"^%s/.*%s$\") (vnode-type REGULAR-FILE)))\n", regexp.QuoteMeta(abs(p)), regexp.QuoteMeta(suffix))
+		}
+	}
+	for _, p := range set.Generated() {
+		subtree(p)
 	}
 	// A REFUSED PATH comes after every allowance, and names file-read-data, so
 	// it wins over them: its contents and its listing are refused, its
