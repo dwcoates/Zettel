@@ -10,7 +10,6 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-sidecar`, enabled and prompted 2026-12-26, as a one-shot: a restart reads only the keep-alive lines (`SIDECAR.md`) | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
@@ -70,6 +69,9 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## To check after its deploy
 
+- A restart of the sidecar (`perf-sidecar`, deployed 2026-12-26 at about 09:42): the first scrape of
+  `zettel_sidecar_read_bytes_total{file="transcript"}` in a new process. The six processes before it had
+  read 215 to 243 MB by then, 194 MB of it from one transcript. It should be about 20 to 65 MB.
 - Compressed frames (`perf-store`): the median of `zettel_store_rpc_seconds` for `OpenAgentSession` and
   `ReadHistoryPage` must not rise, else `compressFramesFrom` goes up. In the 6 h before its deploy on 2026-12-26 they were
   0.56 and 2.68 ms at the median, 5.0 and 18.3 ms at the 95th percentile (936 and 590 calls). The rows from before are compressed
