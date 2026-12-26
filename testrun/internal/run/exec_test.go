@@ -170,7 +170,7 @@ func helperSpec(env []string) Spec {
 
 func newExecLog() (*Log, *bytes.Buffer) {
 	var errs bytes.Buffer
-	return &Log{Out: io.Discard, Err: &errs}, &errs
+	return &Log{Out: io.Discard, Err: &errs, Now: time.Now}, &errs
 }
 
 // waitBounded is Wait with a failure deadline, so a broken kill fails the

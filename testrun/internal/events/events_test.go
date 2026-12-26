@@ -44,7 +44,7 @@ func result(id string, outcome run.Outcome, tests ...unitout.Test) run.Result {
 func TestTheEventsOfARunReadBackInOrder(t *testing.T) {
 	// Arrange
 	var buf bytes.Buffer
-	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 	// Act
 	e.Planned([]run.Spec{{Unit: sched.Unit{ID: "u1", Suite: "s"}}}, "/tmp/run.log")
@@ -151,7 +151,7 @@ func TestEnded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var buf bytes.Buffer
-			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 			// Act
 			e.Ended(tc.results, tc.unplanned, tc.runFailures, tc.profileDir)
@@ -167,7 +167,7 @@ func TestEnded(t *testing.T) {
 func TestRefused(t *testing.T) {
 	// Arrange
 	var buf bytes.Buffer
-	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 	// Act
 	e.Refused("no suite runs it")
@@ -183,7 +183,7 @@ func TestAborted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			// Arrange
 			var buf bytes.Buffer
-			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 			// Act
 			e.Aborted("ERT file test-x.el=a-test", "reuse: read lisp/test-x.el: no such file", treeFault)
@@ -208,7 +208,7 @@ func TestABrokenStreamIsSaidOnceAndTheRunGoesOn(t *testing.T) {
 	// Arrange
 	w := &brokenWriter{}
 	var errs bytes.Buffer
-	e := New(w, &run.Log{Out: io.Discard, Err: &errs})
+	e := New(w, &run.Log{Out: io.Discard, Err: &errs, Now: time.Now})
 
 	// Act
 	e.Refused("a")
@@ -223,7 +223,7 @@ func TestABrokenStreamIsSaidOnceAndTheRunGoesOn(t *testing.T) {
 func TestACPUWaitReadsBackAsItsTwoEvents(t *testing.T) {
 	// Arrange
 	var buf bytes.Buffer
-	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 	// Act
 	e.WaitingForCPU("u1", 71.5, 65)
@@ -245,7 +245,7 @@ func TestACPUWaitReadsBackAsItsTwoEvents(t *testing.T) {
 func TestEventsWrittenFromTwoGoroutinesReadBackWhole(t *testing.T) {
 	// Arrange: a unit's CPU wait is stated beside the run's own loop.
 	var buf bytes.Buffer
-	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+	e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 	const each = 200
 	done := make(chan struct{})
 
@@ -350,7 +350,7 @@ func TestAWaitForARAMDiskSaysWhatItWaitsFor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var buf bytes.Buffer
-			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 			// Act
 			e.WaitingForRAMDisk(tc.wait)
@@ -373,7 +373,7 @@ func TestAWaitForNoKnownReasonPanics(t *testing.T) {
 	}()
 
 	// Act
-	New(io.Discard, &run.Log{Out: io.Discard, Err: io.Discard}).WaitingForRAMDisk(ramdisk.SeatWait{Why: seats.Granted})
+	New(io.Discard, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now}).WaitingForRAMDisk(ramdisk.SeatWait{Why: seats.Granted})
 }
 
 func TestTheEndOfAWaitForARAMDiskSaysWhetherTheRunHasOne(t *testing.T) {
@@ -389,7 +389,7 @@ func TestTheEndOfAWaitForARAMDiskSaysWhetherTheRunHasOne(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			var buf bytes.Buffer
-			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard, Now: time.Now})
 
 			// Act
 			e.RAMDiskWaitEnded(1500*time.Millisecond, tc.failed)

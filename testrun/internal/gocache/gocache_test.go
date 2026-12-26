@@ -63,7 +63,7 @@ func newFixture(t *testing.T, record *string) fixture {
 		Dir:   dir,
 		Clock: clk,
 		Bound: TrimBound,
-		Log:   &run.Log{Out: out, Err: errOut},
+		Log:   &run.Log{Out: out, Err: errOut, Now: time.Now},
 		Trim: func(_ context.Context, d string) error {
 			*trims++
 			began := clk.Now()

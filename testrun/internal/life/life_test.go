@@ -625,8 +625,10 @@ func TestCutLogWritesEveryLineToOneStreamAndFallsBackToTheRunLog(t *testing.T) {
 	// Arrange.
 	path := filepath.Join(t.TempDir(), "run.log")
 
+	now := func() time.Time { return time.Date(2026, 12, 26, 7, 55, 39, 0, time.UTC) }
+
 	// Act.
-	log := CutLog(path)
+	log := CutLog(path, now)
 
 	// Assert.
 	fw, ok := log.Out.(*FallbackWriter)
@@ -635,6 +637,9 @@ func TestCutLogWritesEveryLineToOneStreamAndFallsBackToTheRunLog(t *testing.T) {
 	}
 	if log.Err != log.Out {
 		t.Fatalf("CutLog().Err = %#v, want Out's own writer: two streams lose their order", log.Err)
+	}
+	if got, want := log.Text("x"), "[zettel-tests] 2026-12-26T07:55:39.000Z x\n"; got != want {
+		t.Fatalf("CutLog() writes %q, want %q, stamped from its clock", got, want)
 	}
 }
 
