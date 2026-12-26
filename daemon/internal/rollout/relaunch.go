@@ -345,7 +345,13 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 		// WORK THE SHIM REFUSED TO END IS CARRIED to the fresh shim when the
 		// reason allows it, and waited for only when it cannot be.
 		var live *StandDownLiveError
-		if errors.As(err, &live) && fresh != nil && reason.carriesWork() {
+		if errors.As(err, &live) && live.keepaliveAlone() {
+			// A KEEP-ALIVE IS NO WORK TO CARRY, and the shim lets no session go
+			// under one. It went out after the bounce was decided, so the bounce
+			// is given back at once, prompts flowing, and asked again at the
+			// idle its answer brings.
+			err = live.busy()
+		} else if live != nil && fresh != nil && reason.carriesWork() {
 			var outcome carried
 			outcome, err = c.carryWork(ctx, ws, reason, old, fresh, live, fields)
 			if err == nil && outcome == takenUp {
@@ -591,6 +597,13 @@ type StandDownLiveError struct {
 // busy answers the same refusal, marked Busy.
 func (e *StandDownLiveError) busy() *StandDownLiveError {
 	return &StandDownLiveError{Workspace: e.Workspace, Live: e.Live, Busy: true}
+}
+
+// keepaliveAlone reports whether the shim named an unanswered keep-alive as all
+// that is live in it.
+func (e *StandDownLiveError) keepaliveAlone() bool {
+	return e.Live.GetTurnInFlight() == nil && len(e.Live.GetLiveWork()) == 0 &&
+		e.Live.GetVendorActivity().GetBusy().GetKeepaliveAlone() != nil
 }
 
 // Error implements error.

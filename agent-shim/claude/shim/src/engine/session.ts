@@ -4950,6 +4950,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   let retryOwed = false;
   /** The activity last pushed, so an unchanged reading is not logged as a change. */
   let servedVendorBusyLast: boolean | undefined;
+  /**
+   * Whether that statement named a keep-alive alone. Carried to no other shim:
+   * no session is handed over under a keep-alive (detachBlocker).
+   */
+  let servedKeepaliveAloneLast = false;
 
   /**
    * The vendor's activity AS ANY CONSUMER MAY SEE IT. Whatever the vendor
@@ -4966,7 +4971,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * that re-takes what waited.
    */
   function servedVendorBusy(): boolean {
-    return (vendorBusy && open?.keepalive !== true) || retryOwed || unansweredKeepalives.size > 0;
+    return vendorOwesWork() || unansweredKeepalives.size > 0;
+  }
+
+  /** Whether the vendor runs or owes anything besides a keep-alive. */
+  function vendorOwesWork(): boolean {
+    return (vendorBusy && open?.keepalive !== true) || retryOwed;
+  }
+
+  /** Whether an unanswered keep-alive is all that keeps the vendor busy. */
+  function keepaliveAlone(): boolean {
+    return unansweredKeepalives.size > 0 && !vendorOwesWork();
   }
 
   /** Every keep-alive out and unanswered, the session's own and a parked conversation's alike. */
@@ -4984,7 +4999,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   function vendorActivity(): conversationv1.SessionVendorActivity {
     return create(conversationv1.SessionVendorActivitySchema, {
       state: servedVendorBusy()
-        ? { case: "busy", value: create(conversationv1.SessionVendorActivityBusySchema, {}) }
+        ? {
+            case: "busy",
+            value: create(
+              conversationv1.SessionVendorActivityBusySchema,
+              keepaliveAlone() ? { keepaliveAlone: create(conversationv1.SessionVendorActivityKeepaliveAloneSchema, {}) } : {},
+            ),
+          }
         : { case: "idle", value: create(conversationv1.SessionVendorActivityIdleSchema, {}) },
     });
   }
@@ -4998,9 +5019,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   function refreshVendorActivity(why: string): void {
     const busy = servedVendorBusy();
-    if (busy === servedVendorBusyLast) return;
+    const alone = keepaliveAlone();
+    if (busy === servedVendorBusyLast && alone === servedKeepaliveAloneLast) return;
     servedVendorBusyLast = busy;
-    LOGGER.info({ busy, vendor_busy: vendorBusy, why }, "the vendor's activity level changed and was pushed");
+    servedKeepaliveAloneLast = alone;
+    LOGGER.info({ busy, keepalive_alone: alone, vendor_busy: vendorBusy, why }, "the vendor's activity level changed and was pushed");
     pushes.push(create(conversationv1.SessionUpdateSchema, { update: { case: "vendorActivity", value: vendorActivity() } }));
   }
 

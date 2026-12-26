@@ -21001,6 +21001,37 @@ describe("the vendor's activity level", () => {
     expect(levels).toEqual(["idle", "busy", "idle", "busy", "idle"]);
   });
 
+  it("names an unanswered keep-alive as all that keeps the vendor busy", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    keepaliveNow(h);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // Act
+    const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Assert
+    const cause = response.result.case === "failure" ? response.result.value.cause : undefined;
+    const state = cause?.case === "live" ? cause.value.vendorActivity?.state : undefined;
+    expect(state?.case === "busy" && state.value.keepaliveAlone !== undefined).toBe(true);
+  });
+
+  it("names no keep-alive for a vendor busy with work of its own", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await h.engine.onSdkMessage(vendorState("running"));
+
+    // Act
+    const response = await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Assert
+    const cause = response.result.case === "failure" ? response.result.value.cause : undefined;
+    const state = cause?.case === "live" ? cause.value.vendorActivity?.state : undefined;
+    expect(state?.case === "busy" ? [state.case, state.value.keepaliveAlone] : [state?.case]).toEqual(["busy", undefined]);
+  });
+
   it("states busy from a keep-alive's send to its answer", async () => {
     // Arrange
     const h = harness();

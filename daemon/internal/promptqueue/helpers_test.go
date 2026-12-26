@@ -977,20 +977,34 @@ type fakeWatcher struct {
 	// refusedLive is every stand-down refusal the queue handed the watcher
 	// (OnStandDownRefusedLive).
 	refusedLive []*conversationv1.SessionLive
-	// refusedAsked is when the shim was asked, for each of refusedLive.
-	refusedAsked []time.Time
 	// shimLive is the shim's standing statement of live work, which Free
 	// honors as the real watcher does; clearShimLive drops it.
 	shimLive *sessionwatcher.ShimLive
+	// keepaliveOut is an unanswered keep-alive, all that keeps the workspace
+	// from being free unless work stands beside it.
+	keepaliveOut bool
+}
+
+// keepalive stands an unanswered keep-alive, or ends it.
+func (w *fakeWatcher) keepalive(out bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.keepaliveOut = out
+}
+
+// KeepaliveAlone answers whether the keep-alive is out with nothing beside it.
+func (w *fakeWatcher) KeepaliveAlone() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.keepaliveOut && w.inFlight == nil && len(w.live.Agents)+len(w.live.Shells)+len(w.live.Monitors) == 0
 }
 
 // OnStandDownRefusedLive records the refusal and holds the statement, as the
 // real watcher does.
-func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive, asked time.Time) {
+func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.refusedLive = append(w.refusedLive, live)
-	w.refusedAsked = append(w.refusedAsked, asked)
 	stated := sessionwatcher.ShimLive{LiveWork: len(live.GetLiveWork())}
 	if value := live.GetTurnInFlight().GetValue(); value != "" {
 		turn := ids.TurnID(value)
@@ -1022,13 +1036,6 @@ func (w *fakeWatcher) refusals() []*conversationv1.SessionLive {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]*conversationv1.SessionLive(nil), w.refusedLive...)
-}
-
-// askedAt answers when the shim was asked, for each refusal handed over.
-func (w *fakeWatcher) askedAt() []time.Time {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return append([]time.Time(nil), w.refusedAsked...)
 }
 
 // SessionFactsIn answers whether the facts are in, as the real watcher does.
@@ -1078,7 +1085,7 @@ func (w *fakeWatcher) takeFacts(running *ids.TurnID) {
 func (w *fakeWatcher) Free() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return !w.factsPending && w.inFlight == nil && len(w.live.Agents)+len(w.live.Shells)+len(w.live.Monitors) == 0 && w.shimLive == nil
+	return !w.factsPending && w.inFlight == nil && len(w.live.Agents)+len(w.live.Shells)+len(w.live.Monitors) == 0 && w.shimLive == nil && !w.keepaliveOut
 }
 
 // RetryOwed answers the fixture's retry statement.

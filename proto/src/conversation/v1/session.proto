@@ -1241,7 +1241,16 @@ message SessionVendorActivityIdle {}
 // The vendor is doing, or owes, something; what it is lives on the turn,
 // live-work and ask planes when the shim has seen it start, and nowhere yet
 // when it has not.
-message SessionVendorActivityBusy {}
+message SessionVendorActivityBusy {
+  // SET while an unanswered keep-alive is all that keeps the vendor busy. It
+  // is no work to carry to another shim: a consumer waits for its idle, which
+  // comes within the shim's own bound on the answer. UNSET when anything else
+  // runs or is owed, and by a shim built before this statement existed.
+  SessionVendorActivityKeepaliveAlone keepalive_alone = 1;
+}
+
+// The vendor is busy with an unanswered keep-alive and nothing else.
+message SessionVendorActivityKeepaliveAlone {}
 
 // The model in effect for subsequent responses.
 message SessionModelChanged {

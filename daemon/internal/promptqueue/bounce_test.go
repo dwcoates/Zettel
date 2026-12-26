@@ -2087,17 +2087,13 @@ func TestADeferralRecordsTheWatchersOwnReadingBesideTheRefusal(t *testing.T) {
 // liveStatementRun is a replacement run's live refusal carrying the shim's
 // statement, as rollout.StandDownLiveError carries it: a deferral
 // (errDeferredRun) the queue matches structurally.
-type liveStatementRun struct {
-	live  *conversationv1.SessionLive
-	asked time.Time
-}
+type liveStatementRun struct{ live *conversationv1.SessionLive }
 
 func (e liveStatementRun) Error() string {
 	return "rollout: relaunch: stand down: " + errDeferredRun.Error()
 }
 func (e liveStatementRun) Unwrap() error                            { return errDeferredRun }
 func (e liveStatementRun) RefusedLive() *conversationv1.SessionLive { return e.live }
-func (e liveStatementRun) AskedAt() time.Time                       { return e.asked }
 
 // refusedOverTurn is the 2026-12-01 refusal: the shim names a turn in flight
 // the watcher no longer holds.
@@ -2177,22 +2173,6 @@ func TestALiveRefusalIsHandedToTheWatcher(t *testing.T) {
 	// Assert
 	if got := h.watcher.refusals(); len(got) != 1 || got[0] != refusal.live {
 		t.Fatalf("refusals handed over = %v, want the shim's statement once", got)
-	}
-}
-
-func TestALiveRefusalIsHandedOverWithWhenTheShimWasAsked(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	g := newGate()
-	refusal := refusedOverTurn("6cd940bda1eb40af")
-	refusal.asked = time.Date(2026, 12, 24, 4, 50, 49, 0, time.UTC)
-
-	// Act
-	refuseFreeReplacement(t, h, g, refusal)
-
-	// Assert
-	if got := h.watcher.askedAt(); len(got) != 1 || !got[0].Equal(refusal.asked) {
-		t.Fatalf("asked = %v, want %v once", got, refusal.asked)
 	}
 }
 
@@ -3140,6 +3120,79 @@ func TestACarryingReplacementStartsOverRunningWorkWithoutForcingIt(t *testing.T)
 	}
 	if !logged(h.log.Records(), "info", opBounce, "bouncing now over the work in flight, which the fresh shim takes over") {
 		t.Fatalf("records = %+v, want the carry said", h.log.Records())
+	}
+}
+
+// AN UNANSWERED KEEP-ALIVE IS WAITED FOR, NEVER CARRIED: drained for the
+// attempt, the workspace would hold the user's prompt behind it.
+func TestACarryingReplacementWaitsOutAKeepalive(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+
+	// Act
+	decision, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale"))
+
+	// Assert
+	if err != nil || decision.Now || g.runs.Load() != 0 {
+		t.Fatalf("RequestBounce = (%+v, %v) with %d runs, want it registered and nothing drained", decision, err, g.runs.Load())
+	}
+}
+
+func TestAReplacementBehindAKeepaliveRunsAtItsAnswer(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+	h.watcher.keepalive(false)
+
+	// Act
+	h.q.OnFree(theWorkspace)
+
+	// Assert
+	g.awaitStart(t)
+	g.finish(h, nil)
+	if got := g.runs.Load(); got != 1 {
+		t.Fatalf("the replacement ran %d times, want once", got)
+	}
+}
+
+func TestAnEdgeUnderAKeepaliveLeavesTheReplacementWaiting(t *testing.T) {
+	// Arrange: a turn the replacement could not start over ends with a
+	// keep-alive out.
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, g.carrying("build_stale")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+
+	// Act
+	h.q.OnTurnEnded(theWorkspace, "some-turn", wsm.CloseCompleted)
+
+	// Assert
+	if got := g.runs.Load(); got != 0 {
+		t.Fatalf("the replacement ran %d times under the keep-alive, want none", got)
+	}
+}
+
+func TestAKeepaliveBesideWorkStillLetsTheWorkBeCarried(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.watcher.keepalive(true)
+	g := newGate()
+
+	// Act
+	decision := startCarryingReplacement(t, h, g)
+
+	// Assert
+	g.finish(h, nil)
+	if !decision.Now {
+		t.Fatalf("decision = %+v, want the running work carried now", decision)
 	}
 }
 

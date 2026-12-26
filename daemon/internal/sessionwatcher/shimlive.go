@@ -99,6 +99,10 @@ type ShimLive struct {
 	// a shim whose contract predates SESSION_CONTRACT_VENDOR_ACTIVITY_LEVEL
 	// names no activity, and its vendor is read as idle.
 	VendorBusy bool
+	// KeepaliveAlone is whether the shim named an unanswered keep-alive as all
+	// that is live in it: no turn, no detached work, nothing else of the
+	// vendor's.
+	KeepaliveAlone bool
 	// At is when this watcher took the statement.
 	At time.Time
 	// Source names the statement: a stand-down refusal, or a re-announcement.
@@ -119,6 +123,7 @@ func shimLiveOf(turn *conversationv1.TurnId, liveWork int, activity *conversatio
 		stated.Turn = &named
 	}
 	stated.VendorBusy = activity != nil && vendorBusyOf(activity)
+	stated.KeepaliveAlone = stated.Turn == nil && liveWork == 0 && keepaliveAloneOf(activity)
 	return stated
 }
 

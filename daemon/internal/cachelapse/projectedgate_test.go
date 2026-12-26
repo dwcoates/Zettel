@@ -271,6 +271,62 @@ func TestRaiseGateThatTheFleetDeclinesIsRecordedAndLeftForTheNextProjection(t *t
 	}
 }
 
+// declinedGate is a gate the fleet declined to raise while a keep-alive kept
+// the session busy.
+func declinedGate(t *testing.T) *harness {
+	t.Helper()
+	h := projectedHarness(t, visibleWorkspace())
+	h.raiseOutcome = false
+	h.db.projected = map[ids.WorkspaceID]wsm.ProjectedColdGate{theWorkspace: {Workspace: theWorkspace, DueAt: h.clock.Now(), Cold: &conversationv1.SessionCold{ContextTokens: 120_000}}}
+	h.keeper.raiseGate(context.Background(), theWorkspace, h.clock.Now())
+	return h
+}
+
+func TestADeclinedGateIsArmedAgainWhenTheSessionFallsFree(t *testing.T) {
+	// Arrange
+	h := declinedGate(t)
+
+	// Act
+	h.keeper.SessionFree(theWorkspace, false)
+	h.applyQueued()
+
+	// Assert
+	if at, armed := h.keeper.gateDue[theWorkspace]; !armed || !at.Equal(h.clock.Now()) {
+		t.Fatalf("gate instant = (%v, %v), want it due now", at, armed)
+	}
+}
+
+func TestAFreeEdgeArmsNoGateThatWasNotDeclined(t *testing.T) {
+	// Arrange
+	h := projectedHarness(t, visibleWorkspace())
+
+	// Act
+	h.keeper.SessionFree(theWorkspace, false)
+	h.applyQueued()
+
+	// Assert
+	if at, armed := h.keeper.gateDue[theWorkspace]; armed {
+		t.Fatalf("gate armed for %v, want none", at)
+	}
+}
+
+func TestAProjectionRestatedAfterADeclinedGateKeepsItsOwnInstant(t *testing.T) {
+	// Arrange: a turn reached the vendor, so the cache moved.
+	h := declinedGate(t)
+	later := h.clock.Now().Add(time.Hour)
+	h.keeper.OnCacheLapse(theWorkspace, statedGate(later, 120_000))
+	h.applyQueued()
+
+	// Act
+	h.keeper.SessionFree(theWorkspace, false)
+	h.applyQueued()
+
+	// Assert
+	if at := h.keeper.gateDue[theWorkspace]; !at.Equal(later.Truncate(time.Millisecond)) {
+		t.Fatalf("gate instant = %v, want the restated %v", at, later)
+	}
+}
+
 func TestRaiseGateThatFailsIsLoggedAndAskedAgainShortly(t *testing.T) {
 	// Arrange
 	h := projectedHarness(t, visibleWorkspace())

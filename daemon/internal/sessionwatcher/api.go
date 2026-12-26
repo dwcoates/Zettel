@@ -827,6 +827,10 @@ type Watcher interface {
 	// ShimLive reports the shim's standing statement of work live in it, and
 	// false when none stands.
 	ShimLive() (ShimLive, bool)
+	// KeepaliveAlone reports that an unanswered keep-alive is all that keeps
+	// the workspace from being free, as the shim states it. Its idle always
+	// comes, within the shim's bound on the answer, and is a freeness edge.
+	KeepaliveAlone() bool
 	// AwaitFree blocks until the workspace is free, or until ctx ends. It is
 	// driven by the stream edges — OnTurnEnded and OnLiveWorkChanged — so a
 	// lease holder waits on an EVENT rather than on a poll. A watcher closed

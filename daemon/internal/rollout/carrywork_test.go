@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/bounce"
@@ -230,6 +231,32 @@ func TestASessionThatCannotMoveStaysWithItsShim(t *testing.T) {
 				t.Fatalf("records = %+v, want %q at %s with %v", records(c.log, opRelaunch), tt.says, tt.level, tt.facts)
 			}
 		})
+	}
+}
+
+// A KEEP-ALIVE IS NO WORK TO CARRY: the bounce is given back at once, to be
+// asked again at the idle its answer brings.
+func TestARefusalOverAKeepaliveAloneCarriesNothing(t *testing.T) {
+	// Arrange
+	c := newCarry(t)
+	c.old.killAnswer = &shimv1.KillSessionResponse{Result: &shimv1.KillSessionResponse_Failure{Failure: &shimv1.KillSessionFailure{
+		Cause: &shimv1.KillSessionFailure_Live{Live: &conversationv1.SessionLive{
+			VendorActivity: &conversationv1.SessionVendorActivity{State: &conversationv1.SessionVendorActivity_Busy{Busy: &conversationv1.SessionVendorActivityBusy{
+				KeepaliveAlone: &conversationv1.SessionVendorActivityKeepaliveAlone{},
+			}}},
+		}},
+	}}}
+
+	// Act
+	c.run(t, ReasonBuildStale)
+
+	// Assert
+	deferrals := c.registry.Deferrals()
+	if len(deferrals) != 1 || !errors.Is(deferrals[0], ErrStandDownLive) || !errors.Is(deferrals[0], bounce.ErrCarryBusy) {
+		t.Fatalf("deferrals = %v, want one live refusal, asked again at the next edge", deferrals)
+	}
+	if taken := c.order.Taken(); indexOf(taken, "hold_verbs") >= 0 || indexOf(taken, "detach_session") >= 0 || c.client() != c.old {
+		t.Fatalf("steps = %v, want no hand-over tried and the old shim serving", taken)
 	}
 }
 

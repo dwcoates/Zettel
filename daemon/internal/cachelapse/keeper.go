@@ -375,6 +375,9 @@ type Keeper struct {
 	// gateDue is every armed projected cold gate's instant, owned by Run alone
 	// (projectedgate.go).
 	gateDue map[ids.WorkspaceID]time.Time
+	// gateDeclined is every workspace whose due gate the fleet declined to
+	// raise; its next free edge asks again (gateFree). Owned by Run alone.
+	gateDeclined map[ids.WorkspaceID]struct{}
 	// beats is every armed keep-alive, owned by Run alone (schedule.go).
 	beats map[ids.WorkspaceID]time.Time
 	// restores is every parked session's armed restore, owned by Run alone.
@@ -496,14 +499,15 @@ func New(deps Deps) (*Keeper, error) {
 	}
 	return &Keeper{
 		deps: deps, wake: make(chan struct{}, 1), flights: newFlights(),
-		deadlines: map[ids.WorkspaceID]time.Time{},
-		gateDue:   map[ids.WorkspaceID]time.Time{},
-		beats:     map[ids.WorkspaceID]time.Time{},
-		restores:  map[ids.WorkspaceID]time.Time{},
-		restoring: map[ids.WorkspaceID]bool{},
-		sent:      map[ids.WorkspaceID]time.Time{},
-		answering: map[ids.WorkspaceID]time.Time{},
-		answerBy:  map[ids.WorkspaceID]time.Time{},
+		deadlines:    map[ids.WorkspaceID]time.Time{},
+		gateDue:      map[ids.WorkspaceID]time.Time{},
+		gateDeclined: map[ids.WorkspaceID]struct{}{},
+		beats:        map[ids.WorkspaceID]time.Time{},
+		restores:     map[ids.WorkspaceID]time.Time{},
+		restoring:    map[ids.WorkspaceID]bool{},
+		sent:         map[ids.WorkspaceID]time.Time{},
+		answering:    map[ids.WorkspaceID]time.Time{},
+		answerBy:     map[ids.WorkspaceID]time.Time{},
 
 		answerKeepsUp: map[ids.WorkspaceID]bool{},
 		keepLives:     map[ids.WorkspaceID]*keepLiveRun{},
@@ -808,6 +812,7 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 		k.retireGateProjection(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, "a cold gate was raised")
 		k.reconcile(ctx, e.ws, e.why)
 	case edgeFree:
+		k.gateFree(e.ws)
 		k.schedule(ctx, e.ws, e.why)
 	case edgeRestored:
 		k.restored(ctx, e.ws, e.err)
@@ -931,6 +936,7 @@ func (k *Keeper) reconcile(ctx context.Context, ws ids.WorkspaceID, why string) 
 func (k *Keeper) forget(ws ids.WorkspaceID) {
 	delete(k.deadlines, ws)
 	delete(k.gateDue, ws)
+	delete(k.gateDeclined, ws)
 	delete(k.beats, ws)
 	delete(k.restores, ws)
 	delete(k.sent, ws)

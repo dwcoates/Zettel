@@ -1301,6 +1301,11 @@ asks for the workspaces it wants open with the `OpenTabs` server stream.
   pending and is asked again when the keep-alive settles (`RetryPark`). A
   successor reads a predecessor's keep-alive off the row, and the lapse the
   shim restates to its new watch says whether it was answered.
+- **No bounce cuts one either**: the shim refuses every unforced stand-down
+  under an unanswered keep-alive and states it as all that keeps its vendor
+  busy (`SessionVendorActivityBusy.keepalive_alone`). A bounce waits for it
+  undrained, so a prompt still goes straight in, and never tries to carry it
+  (`promptqueue` `keepaliveAlone`).
 - **Collapse stands the session down** (`drain.StandDownWithheld`, called by
   `FoldSpace(collapse)`, which `UpdateSidebarView`'s space fold reaches, and by the cache keeper at a backlogged workspace's lapse): the
   idle sweep's own gate and park, on the fleet's detached lifetime. A

@@ -1588,15 +1588,6 @@ func TestALiveRefusalOfAnUnforcedStandDownDefersTheBounce(t *testing.T) {
 				t.Fatalf("refusal = {workspace %q, turn %q}, want {%q, %q}", refusal.Workspace, got, ws, "vendor-turn")
 			}
 		}},
-		{name: "the deferral carries when the shim was asked", assert: func(t *testing.T, h *harness, ws ids.WorkspaceID, old *fakeShim, done chan error) {
-			var refusal *StandDownLiveError
-			if deferrals := h.registry.Deferrals(); len(deferrals) != 1 || !errors.As(deferrals[0], &refusal) {
-				t.Fatalf("deferrals = %v, want one *StandDownLiveError", deferrals)
-			}
-			if refusal.AskedAt().IsZero() || refusal.busy().AskedAt() != refusal.AskedAt() {
-				t.Fatalf("asked = %v, marked busy %v; want the instant of the ask on both", refusal.AskedAt(), refusal.busy().AskedAt())
-			}
-		}},
 		{name: "the requester is not told", assert: func(t *testing.T, h *harness, ws ids.WorkspaceID, old *fakeShim, done chan error) {
 			select {
 			case err := <-done:
