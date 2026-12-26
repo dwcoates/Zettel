@@ -60,6 +60,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"zettel/daemon/internal/diskspace"
 )
 
 // Kernel is the real Reader.
@@ -279,9 +281,9 @@ func (Kernel) Host(path string) (Host, error) {
 	if err != nil {
 		return Host{}, fmt.Errorf("procmetrics: read kern.maxfiles: %w", err)
 	}
-	var fs unix.Statfs_t
-	if err := unix.Statfs(path, &fs); err != nil {
-		return Host{}, fmt.Errorf("procmetrics: statfs %s: %w", path, err)
+	volume, err := diskspace.Of(path)
+	if err != nil {
+		return Host{}, fmt.Errorf("procmetrics: read the volume: %w", err)
 	}
 	return Host{
 		CPUSeconds:       cpu,
@@ -290,7 +292,7 @@ func (Kernel) Host(path string) (Host, error) {
 		MemoryPressure:   int(pressure),
 		OpenFiles:        uint64(openFiles),
 		OpenFilesLimit:   uint64(openFilesLimit),
-		DiskFreeBytes:    fs.Bavail * uint64(fs.Bsize),
-		DiskTotalBytes:   fs.Blocks * uint64(fs.Bsize),
+		DiskFreeBytes:    volume.FreeBytes,
+		DiskTotalBytes:   volume.TotalBytes,
 	}, nil
 }

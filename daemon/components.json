@@ -285,6 +285,7 @@
         "internal/childproc",
         "internal/ctxend",
         "internal/dirpath",
+        "internal/diskspace",
         "internal/dlog",
         "internal/durationknob",
         "internal/envc",
