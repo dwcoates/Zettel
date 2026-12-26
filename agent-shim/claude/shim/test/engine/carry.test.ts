@@ -250,6 +250,7 @@ const OWNERS: readonly Owner[] = [
       watchers: "this process's streams: a reader opens its own again on the next shim",
       bashWatchers: "this process's streams: a reader opens its own again on the next shim",
       sessionStreamEnds: "this process's streams: a reader opens its own again on the next shim",
+      runsConcludedHere: "written by the teardown, and read only as this process then ends its streams",
       titleTail: "a cache over the transcript, read again from its start",
       transcriptIndex: "a cache over the transcript, read again from its start",
       readLiveEnd: "a cache over the transcript, read again from its start",
