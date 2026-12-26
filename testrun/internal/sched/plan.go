@@ -128,9 +128,8 @@ func packSorted(sorted []Item, k int) [][]Item {
 // Every splittable suite is cut to one common target chunk size: a chunk much
 // longer than its peers is the one the run waits on, and a chunk much shorter
 // pays its overhead for little work. The candidate sizes are the C/k a suite
-// could produce up to as many as run side by side, of many only those a
-// simulation tells apart (candidates), and each is simulated with the runner's
-// own policy.
+// could produce up to as many as run side by side, thinned where they are many
+// (candidates), and each is simulated with the runner's own policy.
 //
 // The winner is the plan with the LEAST TOTAL WORK among those whose makespan
 // is within MakespanSlack of the best. Pure makespan would buy a 1% faster run
@@ -264,8 +263,8 @@ func (c Chunkable) load() float64 {
 
 // candidates is the chunk counts PlanRun simulates a run of, one for each group:
 // what each candidate size cuts, each different cut once. Of more than
-// mostSimulated, it is what the sizes thinned by the smallest step that leaves so
-// few do.
+// mostSimulated, it is what the sizes thinned by the first step to leave so few
+// do, each step twice the one before.
 //
 // EVERY GO PACKAGE IS A GROUP, and each offers as many sizes as its chunks fit
 // side by side, 48 on 12 cores. The 457 groups of one merge gate gave thousands
@@ -354,8 +353,8 @@ func leastMakespan(atomic []Unit, chunkables []Chunkable, capacity Capacity) flo
 	return work / capacity.Size
 }
 
-// thinned is the sorted SIZES without those whose simulation would say next to
-// nothing a kept one's does not:
+// thinned is the sorted SIZES without those a kept one stands for, the more
+// closely the smaller STEP is:
 //
 //   - A size with a kept one at most STEP of it above it. THE LARGER IS KEPT, so
 //     what stands for a dropped size never has more chunks, and the group whose

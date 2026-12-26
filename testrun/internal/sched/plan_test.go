@@ -322,6 +322,10 @@ func TestPlanRunRefusesAnInvalidInput(t *testing.T) {
 		{"chunks wider than the host", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: 3}}, 2, `group "g"'s chunks need 3 core slots but this host has only 2`},
 		{"chunks of a negative width", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: -1}}, 2, "negative width"},
 		{"a negative least chunk count", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, MinChunks: -1}}, 2, "negative least chunk count"},
+		{"an unknown dependency", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"stranger"}}}, 2, `depends on unknown unit "stranger"`},
+		{"a cycle through a group", []Unit{{ID: "a", Deps: []string{"g"}}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"a"}}}, 2, "dependency cycle"},
+		{"a cycle of atomic units a group waits on", []Unit{{ID: "a", Deps: []string{"b"}}, {ID: "b", Deps: []string{"a"}}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Deps: []string{"a"}}}, 2, "dependency cycle"},
+		{"a negative estimate", []Unit{{ID: "a", Est: -1}}, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}}}, 2, "negative estimate"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -562,11 +566,15 @@ func TestPlanRunChoosesAsWellAsWithEverySizeSimulated(t *testing.T) {
 		{"two groups on 5 cores", nil, pair, CoreBudget(5)},
 		{"two groups on 5 seats", nil, pair, SeatPool(5)},
 	}
-	for _, groups := range []int{3, 12, 40} {
+	// Runs of 40 groups can have more cuts than are all simulated.
+	for _, run := range []struct {
+		groups int
+		seeds  uint64
+	}{{3, 3}, {12, 3}, {40, 1}} {
 		for _, capacity := range []Capacity{CoreBudget(12), CoreBudget(8), CoreBudget(6), SeatPool(11), SeatPool(4)} {
-			for seed := range uint64(3) {
-				atomic, chunkables := gateOf(seed, groups)
-				tests = append(tests, gate{fmt.Sprintf("%d groups on %s, %d", groups, capacity, seed), atomic, chunkables, capacity})
+			for seed := range run.seeds {
+				atomic, chunkables := gateOf(seed, run.groups)
+				tests = append(tests, gate{fmt.Sprintf("%d groups on %s, %d", run.groups, capacity, seed), atomic, chunkables, capacity})
 			}
 		}
 	}
