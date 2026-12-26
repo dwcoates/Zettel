@@ -301,6 +301,8 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
   - A vitest batch failing with "reads that only another file ... declares" names the file and the path: declare the path under that file in the suite's `Reuse.Units`.
   - Declare it for that unit in `Reuse.Units["<unit>"]`, or in `Reuse.Inputs` only when every unit of the suite reads it. Never widen a profile.
   - A refused read does not always say "operation not permitted": a listing of an undeclared directory comes back EMPTY (`filepath.Glob` drops the refusal), so a scan that globs a directory fails on finding nothing. Its declaration is the directory (a `/`-suffixed subtree).
+  - A path that does not exist is refused the same way. When a tool looks for a file, finds it missing and would carry on, declare the path in the suite's `Reuse.Lookups`.
+  - A vitest file reads a file of `proto/vocab/` by importing it, or by `new URL("<literal path>", import.meta.url)`, so its import graph holds it. A path built from a template is seen by no graph and is refused.
   - A harness never walks the checkout itself: the walk is a repository scan in `daemon/reposcans` (`checkoutscans` for one of every file), and the harness tests the script on fixtures with ordinary inputs.
   - What a unit reads of the HOST that no file, tool or keyed variable holds (who is signed in, a CPU clamp) is a `Reuse.HostFacts` entry of that unit: a command of the checkout whose output's digest joins the key.
   - A unit that reads `proto/gen/` as text rather than through its symbols is named in `Reuse.BindingBytes`, which keys it on the bytes.
