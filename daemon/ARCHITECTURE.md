@@ -623,7 +623,7 @@ Subscriptions are durable (wsm layout 55) and end with the workspace's close
 
 ```go
 type Tracker struct{ ... }              // New(Deps{Feed, Footer, Topbar, Now, Log})
-func (t *Tracker) SetRegistry(sidebar.Registry)   // sidebar.WithRegistrySink
+func (t *Tracker) SetRegistry(sidebarapi.Registry)   // sidebar.WithRegistrySink
 // status marks (arm, canonical color, markers): sidebar.WithMarkSink; summaries: the summary keeper
 ```
 

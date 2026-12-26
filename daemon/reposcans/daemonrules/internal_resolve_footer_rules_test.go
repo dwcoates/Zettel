@@ -62,7 +62,7 @@ func TestMinimalRowsAreBuiltOnlyByTheSharedHelper(t *testing.T) {
 
 // TestNoFooterSourceSpellsALiveItemPrefix pins the footer's live-work records
 // to the session watcher's one spelling of an item's name
-// (sessionwatcher.NameAgent and its siblings): a hand-written prefix here
+// (sessionapi.NameAgent and its siblings): a hand-written prefix here
 // would drift from the names every other record uses.
 func TestNoFooterSourceSpellsALiveItemPrefix(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFooterDir)

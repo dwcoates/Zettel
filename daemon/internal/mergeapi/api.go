@@ -104,7 +104,7 @@ const (
 	StepAwaitingTurn MergeStep = "awaiting_turn"
 	// StepGithubMergeQueue is no merge the orchestrator runs: the workspace's
 	// owned pull request stands in its GitHub merge queue, and GitHub lands it
-	// (merge.GithubDeployment). GithubPlace and GithubTotal carry its place.
+	// (GithubDeployment). GithubPlace and GithubTotal carry its place.
 	StepGithubMergeQueue MergeStep = "github_merge_queue"
 	// StepTestingFix and StepDeployingFix are no queue's merge: the
 	// repository's merge queue lead finished its fix, which runs its gate and

@@ -256,7 +256,7 @@ type Deps struct {
 	// DONE once with how its start ended. It returns at once.
 	Restore func(ws ids.WorkspaceID, done func(error))
 	// HandedOver answers whether a restore's error is a HANDOVER rather than a
-	// failure (workspace.HandedOver): the workspace belongs to another daemon
+	// failure (workspaceapi.HandedOver): the workspace belongs to another daemon
 	// now, or this one is exiting.
 	HandedOver func(error) bool
 	Clock      clock.Clock

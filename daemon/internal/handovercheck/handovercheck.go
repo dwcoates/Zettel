@@ -163,7 +163,7 @@ func (e *UnkilledError) Unwrap() error { return e.Err }
 
 // killedExitBound is how long a group whose every member was SIGKILLed may take
 // to be gone. Each exit takes under a millisecond once it has a CPU
-// (shimclient.EscalationBound); on a host as busy as a gate makes it a killed
+// (shimapi.EscalationBound); on a host as busy as a gate makes it a killed
 // process waits for one first, so this is the bound the rollout gives the same
 // wait (rollout.DefaultSuccessorReapBound).
 const killedExitBound = 5 * time.Second

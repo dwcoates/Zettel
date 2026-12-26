@@ -12,7 +12,7 @@ import (
 // request (an owned pull-request link, workspacelinks.go) is its one owner in
 // `pull_request_owners` (watcherservice.go), and no other open workspace may
 // be. The owner is the workspace the daemon draws at the pull request's place
-// in its GitHub merge queue (merge.GithubDeployment), so two owners would
+// in its GitHub merge queue (mergeapi.GithubDeployment), so two owners would
 // stand at one place.
 //
 // THE STORE ENFORCES IT: the owners table's key is the pull request, so no

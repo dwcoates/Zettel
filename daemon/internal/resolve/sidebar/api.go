@@ -83,7 +83,7 @@ type Resolver interface {
 	// SetGithubQueue installs, WHOLE, every workspace whose owned pull request
 	// stands in a GitHub merge queue, in queue order: each row is drawn where
 	// it is filed, carrying its GitHub place (frontend.v1.RosterRowQueueGithub).
-	// The merge orchestrator is the one caller (merge.GithubDeployment).
+	// The merge orchestrator is the one caller (mergeapi.GithubDeployment).
 	SetGithubQueue(entries []GithubQueueEntry)
 	// SetOffQueue installs, WHOLE, every merge that left its queue without
 	// landing and whose request still stands, oldest departure first: each is

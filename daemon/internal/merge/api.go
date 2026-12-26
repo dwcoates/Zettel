@@ -1059,7 +1059,7 @@ type Freeness interface {
 	AwaitFree(ctx context.Context, ws ids.WorkspaceID) error
 	// Blockers names what keeps the workspace from being free right now --
 	// its turn in flight ("turn:<id>") and each live detached item
-	// (sessionwatcher.LiveWorkSet.Names) -- empty when it is free.
+	// (sessionapi.LiveWorkSet.Names) -- empty when it is free.
 	Blockers(ws ids.WorkspaceID) []string
 }
 

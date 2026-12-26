@@ -97,7 +97,7 @@ const standBoundMargin = 500 * time.Millisecond
 // and both are inside it:
 //
 //   - the shim's own teardown, inside the rpc: shimTeardownWorstCase, 5s;
-//   - the process stop that follows it: shimclient.GracefulKillBound, the
+//   - the process stop that follows it: GracefulKillBound, the
 //     SIGTERM grace (1.25s) plus the SIGKILL and the reap (250ms);
 //   - standBoundMargin, 500ms, so both land inside this rather than on it.
 //
