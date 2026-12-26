@@ -3,6 +3,7 @@ package convert
 // attachment_test.go — hooks, and the context the vendor SILENTLY pulled in.
 
 import (
+	"encoding/json"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -206,20 +207,61 @@ func TestDynamicSkillDeltaNamesSkillsWithoutInventingTheirBodies(t *testing.T) {
 }
 
 func TestInvokedSkillsAttachmentCarriesTheBodyItActuallyHas(t *testing.T) {
-	// Arrange.
+	// Arrange: the vendor's own record, whose skills no call asked for, with
+	// another skill after the ones it holds.
 	c := newTestConverter(t)
-	body := `{"type":"invoked_skills","skills":[{"name":"workspace","path":"userSettings:workspace","content":"# body"}]}`
+	record := decode(t, corpusLine(t, "attachments/invoked_skills.jsonl"))
+	attachment, _ := record["attachment"].(map[string]any)
+	recorded, _ := attachment["skills"].([]any)
+	if len(recorded) == 0 {
+		t.Fatal("the recorded attachment holds no skill, so nothing would be asserted")
+	}
+	recorded = append(recorded, map[string]any{"name": "a-second-skill", "path": "/skills/second/SKILL.md", "content": "# the second skill's body"})
+	attachment["skills"] = recorded
+	line, err := json.Marshal(record)
+	if err != nil {
+		t.Fatalf("encoding the attachment with a second skill: %v", err)
+	}
 
 	// Act.
-	entries := convertLines(t, c, attachmentLineOf("s1", body))
+	entries := convertLines(t, c, string(line))
 
-	// Assert.
-	skills := activityOf(entries[0]).GetContextInjected().GetSkills().GetSkills()
-	if len(skills) != 1 {
-		t.Fatalf("skills = %d, want 1", len(skills))
+	// Assert: every skill, in the book of the agent that was reading.
+	if len(entries) != 1 {
+		t.Fatalf("the attachment made %d entries, want 1", len(entries))
 	}
-	if got := skills[0].GetContent(); got != "# body" {
-		t.Fatalf("content = %q, want the injected body", got)
+	if got := pageLine(entries[0]).GetPageAgentId().GetValue(); got != testAttribution(0).AgentID {
+		t.Errorf("the skills landed in book %q, want the reading agent's %q", got, testAttribution(0).AgentID)
+	}
+	skills := activityOf(entries[0]).GetContextInjected().GetSkills().GetSkills()
+	if len(skills) != len(recorded) {
+		t.Fatalf("skills = %d, want the %d attached", len(skills), len(recorded))
+	}
+	for i, skill := range skills {
+		want, _ := recorded[i].(map[string]any)
+		if skill.GetName() != want["name"] || skill.GetContent() != want["content"] {
+			t.Errorf("skill %d is %q with %d bytes, want %q and the attachment's body", i, skill.GetName(), len(skill.GetContent()), want["name"])
+		}
+	}
+}
+
+func TestAnAttachmentTheReaderDoesNotServeIsWithheldUnderItsOwnName(t *testing.T) {
+	for _, kind := range []string{"deferred_tools_delta", "agent_listing_delta"} {
+		t.Run(kind, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+
+			// Act.
+			entries := convertLines(t, c, corpusLine(t, "attachments/"+kind+".jsonl"))
+
+			// Assert.
+			if len(entries) != 1 || pageLine(entries[0]) != nil {
+				t.Fatalf("entries = %v, want one that is no page line", entries)
+			}
+			if got, want := ResidueLabel(entries[0]), "vendor_specific/attachment/"+kind; got != want {
+				t.Errorf("the attachment is withheld as %q, want %q", got, want)
+			}
+		})
 	}
 }
 

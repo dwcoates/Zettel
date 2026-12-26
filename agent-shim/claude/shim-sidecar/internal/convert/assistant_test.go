@@ -6,6 +6,8 @@ package convert
 import (
 	"bytes"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,6 +95,61 @@ func TestExactlyOneUnitPerResponseCarriesUsage(t *testing.T) {
 	first := entryByKey(t, entries, ActivityKey(BlockActivityID("msg_1", 0)))
 	if activityOf(first).GetUsage() == nil {
 		t.Fatal("usage must ride the response's FIRST content block's unit")
+	}
+}
+
+// The vendor writes one response over several lines and states its whole usage
+// on each of them.
+func TestAResponseWrittenOverSeveralLinesHasOneUsageAndDistinctUnits(t *testing.T) {
+	const (
+		thinking = `{"type":"thinking","thinking":"r"}`
+		text     = `{"type":"text","text":"p"}`
+	)
+	tests := []struct {
+		name   string
+		blocks []string
+		want   []string
+	}{
+		{
+			name:   "opening with thinking",
+			blocks: []string{thinking, text, text},
+			want:   []string{BlockActivityID("msg_1", 0), BlockActivityID("msg_1", 1), BlockActivityID("msg_1", 2)},
+		},
+		{
+			name:   "opening with a tool call",
+			blocks: []string{toolCall("toolu_1", "Bash", `{"command":"ls"}`), thinking},
+			want:   []string{"toolu_1", BlockActivityID("msg_1", 1)},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			c := newTestConverter(t)
+			var lines []string
+			for i, block := range tc.blocks {
+				line := assistantWith("a"+strconv.Itoa(i), "msg_1", ts1, block)
+				lines = append(lines, strings.TrimSuffix(line, "}}")+`,"usage":{"input_tokens":2,"output_tokens":120}}}`)
+			}
+
+			// Act.
+			entries := convertLines(t, c, lines...)
+
+			// Assert.
+			var units, carriers []string
+			for _, e := range entries {
+				id := activityOf(e).GetActivityId().GetValue()
+				units = append(units, id)
+				if activityOf(e).GetUsage() != nil {
+					carriers = append(carriers, id)
+				}
+			}
+			if !slices.Equal(units, tc.want) {
+				t.Errorf("the response's units are %v, want one for each block, %v", units, tc.want)
+			}
+			if !slices.Equal(carriers, tc.want[:1]) {
+				t.Errorf("the usage is on %v, want it on the first block's unit alone, %v", carriers, tc.want[:1])
+			}
+		})
 	}
 }
 
@@ -496,22 +553,29 @@ func loggedConverter(t *testing.T) (*Converter, *bytes.Buffer) {
 // which is a decision this converter took — not the exempt set, which it did
 // not.
 func TestASpawnOnlyResponseNamesTheDeferredAnnounce(t *testing.T) {
-	// Arrange.
+	// Arrange: the vendor's own spawn-only response, as the main agent's.
 	c, sink := loggedConverter(t)
+	record := decode(t, corpusLine(t, "content-blocks/tool_use_spawn_only.jsonl"))
+	delete(record, "isSidechain")
+	delete(record, "agentId")
 
 	// Act.
-	entries := convertLines(t, c, assistantWith("a1", "msg_1", ts1,
-		toolCall("toolu_spawn", "Agent", `{"subagent_type":"Explore","prompt":"look"}`)))
+	entries := c.Line(record, testAttribution(0), nil)
 
 	// Assert.
 	if len(entries) != 0 {
 		t.Fatalf("a spawn-only response minted %d entry(ies), want the unit deferred to the launch's answer", len(entries))
 	}
-	if !strings.Contains(sink.String(), "announces at its result") {
-		t.Errorf("the no-units record does not name the deferred announce: %s", sink.String())
+	rec := recordForMessage(t, sink, "produced no units")
+	if rec["level"] != "debug" || rec["operation"] != "assistant-line" {
+		t.Errorf("the no-units record is %v at %v, want assistant-line at debug", rec["operation"], rec["level"])
 	}
-	if strings.Contains(sink.String(), "exempt set") {
-		t.Errorf("the no-units record blames the exempt set for a deferred announce: %s", sink.String())
+	message, _ := rec["message"].(string)
+	if !strings.Contains(message, "announces at its result") {
+		t.Errorf("the no-units record does not name the deferred announce: %s", message)
+	}
+	if strings.Contains(message, "exempt set") {
+		t.Errorf("the no-units record blames the exempt set for a deferred announce: %s", message)
 	}
 }
 

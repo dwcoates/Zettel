@@ -3,6 +3,7 @@ package convert
 // settle_test.go — the joins, the exempt set, and the TaskStop carve-out.
 
 import (
+	"strings"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -259,6 +260,42 @@ func TestSkillDocumentSettlesItsInvocationBySourceToolUseId(t *testing.T) {
 	}
 	if settled != 1 {
 		t.Fatalf("settled skill units = %d, want 1", settled)
+	}
+}
+
+func TestASkillDocumentLeavesEveryOtherOpenCallUnsettled(t *testing.T) {
+	// Arrange: two skills asked for, the second most recently.
+	c := newTestConverter(t)
+	invoked := func(call, skill string) []string {
+		return []string{
+			assistantWith("a-"+call, "msg_"+call, ts1, toolCall(call, "Skill", `{"skill":"`+skill+`"}`)),
+			toolResultLine("u-"+call, call, ts2, `[{"type":"text","text":"`+skill+`"}]`, `{"commandName":"`+skill+`","success":true}`),
+		}
+	}
+	doc := `{"type":"user","uuid":"doc","isSidechain":false,"isMeta":true,"sourceToolUseID":"toolu_first",` +
+		`"timestamp":"` + ts2 + `","message":{"role":"user","content":[{"type":"text","text":"# the first skill"}]}}`
+
+	// Act.
+	entries := convertLines(t, c, append(append(invoked("toolu_first", "graphify"), invoked("toolu_second", "profile")...), doc)...)
+
+	// Assert: the document names the first, whatever was asked for since.
+	settled := map[string]string{}
+	started := map[string]bool{}
+	for _, e := range entries {
+		use := activityOf(e).GetSkillUse()
+		if use.GetStart() != nil {
+			started[e.GetUpsertKey()] = true
+		}
+		if done := use.GetSuccess(); done != nil {
+			settled[e.GetUpsertKey()] = done.GetDocument().GetMarkdown()
+		}
+	}
+	first, second := ActivityKey("toolu_first"), ActivityKey("toolu_second")
+	if !started[first] || !started[second] {
+		t.Fatalf("the calls started are %v, want both", started)
+	}
+	if len(settled) != 1 || settled[first] != "# the first skill" {
+		t.Errorf("the settled calls are %v, want the first alone with its own document", settled)
 	}
 }
 
@@ -750,8 +787,17 @@ func TestAnUnlaunchedAgentStopIsWarnedOnlyWhenTheLaunchCouldHaveBeenSeen(t *test
 			if got := entries[0].GetAgentUpdate().GetUnservedItem().GetVendorSpecific().GetKind(); got != "task_stop/unlaunched" {
 				t.Fatalf("kind = %q, want task_stop/unlaunched in both cases", got)
 			}
-			if got := levelForMessage(t, sink, tc.wantMessage); got != tc.wantLevel {
-				t.Fatalf("the unattributable stop was recorded at %q, want %q", got, tc.wantLevel)
+			rec := recordForMessage(t, sink, tc.wantMessage)
+			if rec["level"] != tc.wantLevel || rec["operation"] != "task-stop" {
+				t.Errorf("the unattributable stop was recorded as %v at %v, want task-stop at %q", rec["operation"], rec["level"], tc.wantLevel)
+			}
+			if context, _ := rec["context"].(map[string]any); context["task_id"] != "a9" {
+				t.Errorf("the record's context is %v, want it to name task a9", context)
+			}
+			for _, key := range allKeys(entries) {
+				if strings.HasPrefix(key, "bash:") {
+					t.Errorf("the stop of an unknown task wrote the shell row %s", key)
+				}
 			}
 		})
 	}

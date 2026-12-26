@@ -5,6 +5,7 @@ package handler
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -654,6 +655,24 @@ func exitCodeOf(t *testing.T, entries []*storev1.StoreEntry) (int32, bool) {
 		return success.GetCompleted().GetTermination().GetExited().GetCode(), true
 	}
 	return 0, false
+}
+
+func TestARecordedSpoolCutMidOutputIsNotEnded(t *testing.T) {
+	// Arrange: a real run's output, taken while it was still running.
+	raw := readFixture(t, filepath.Join(corpusRoot(t), "spools", "bash-midoutput.output"))
+	h := NewShellOutputHandler(testLogger(t))
+
+	// Act.
+	entries := h.Handle(spoolFrames(raw, 0), spoolContext("/t/b1.output", "bbkq1", "toolu_run1"))
+
+	// Assert: its one row is its tail, whole.
+	if len(entries) != 1 {
+		t.Fatalf("the spool made rows %v, want its tail alone", allKeys(entries))
+	}
+	tail := entries[0].GetAgentUpdate().GetBash().GetFrame().GetTail()
+	if tail.GetText() != raw || tail.GetBytesOmitted() != 0 {
+		t.Errorf("the tail holds %d bytes with %d omitted, want all %d", len(tail.GetText()), tail.GetBytesOmitted(), len(raw))
+	}
 }
 
 func TestTheWrapperExitLineEndsTheRunAsCompleted(t *testing.T) {

@@ -319,6 +319,19 @@ func TestKeepaliveRecordsAreClassifiedByTheirLinks(t *testing.T) {
 			wantStored: false,
 		},
 		{
+			name: "the keep-alive's tool call after an interposed compaction",
+			lines: func(t *testing.T) []string {
+				return []string{
+					kaPrompt(t, "k1", "", "pk", ka),
+					kaBoundary(t, "b1"),
+					kaSummary(t, "s1", "b1"),
+					kaReply(t, "k2", "k1", "msg_k", "."),
+					kaCall(t, "k3", "k2", "msg_k", "toolu_k"),
+				}
+			},
+			wantStored: false,
+		},
+		{
 			name: "a record naming no parent after a keep-alive",
 			lines: func(t *testing.T) []string {
 				return []string{kaPrompt(t, "k1", "", "pk", ka), kaReply(t, "x1", "", "msg_x", "unchained")}
@@ -340,6 +353,22 @@ func TestKeepaliveRecordsAreClassifiedByTheirLinks(t *testing.T) {
 				t.Fatalf("subject produced %d entrie(s) (stored=%v), want stored=%v", counts[len(counts)-1], stored, tc.wantStored)
 			}
 		})
+	}
+}
+
+func TestACompactionInsideAKeepaliveIsOneCutWithItsSummary(t *testing.T) {
+	// Arrange.
+	c := newTestConverter(t)
+
+	// Act.
+	entries := convertLines(t, c, kaPrompt(t, "k1", "", "pk", ka), kaBoundary(t, "b1"), kaSummary(t, "s1", "b1"))
+
+	// Assert: the prompt around it is stored as nothing, and the cut is served.
+	if len(entries) != 1 {
+		t.Fatalf("the compaction made entries %v, want the one cut", allKeys(entries))
+	}
+	if got := frameOf(entries[0]).GetUpdate().GetContextCut().GetCompacted().GetSummary().GetMarkdown(); got != "the story so far" {
+		t.Errorf("the cut's summary is %q, want the summary written after its boundary", got)
 	}
 }
 

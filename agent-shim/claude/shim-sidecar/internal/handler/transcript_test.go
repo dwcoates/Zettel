@@ -213,6 +213,25 @@ func TestAttributionPrefersTheReadersIdentitiesOverThePath(t *testing.T) {
 	}
 }
 
+func TestARecordNamingAnotherSessionLandsInItsFilesBook(t *testing.T) {
+	// Arrange: a resumed session's file can hold records of the one before.
+	const session, other = "file-session", "d1ffe4e4-d1ff-4d1f-8d1f-d1ffd1ffd1ff"
+	h := NewSessionTranscriptHandler(testLogger(t))
+	line := `{"type":"assistant","uuid":"a1","isSidechain":false,"sessionId":"` + other + `","timestamp":"2026-07-23T00:00:00.000Z",` +
+		`"message":{"id":"msg_1","role":"assistant","content":[{"type":"text","text":"ok"}]}}`
+
+	// Act.
+	entries := h.Handle(framesFrom(t, line), sessionContext("/p/projects/proj/"+session+".jsonl", session))
+
+	// Assert.
+	if len(entries) != 1 {
+		t.Fatalf("the record made %d entries, want 1", len(entries))
+	}
+	if got := pageLine(entries[0]).GetPageAgentId().GetValue(); got != session {
+		t.Errorf("the record landed in book %q, want its file's %q", got, session)
+	}
+}
+
 func TestAttributionFallsBackToThePathWhenTheReaderSuppliesNothing(t *testing.T) {
 	// Arrange. Every seam field is read DEFENSIVELY: empty means not yet
 	// supplied, and a book that cannot be named is a record that cannot be served.

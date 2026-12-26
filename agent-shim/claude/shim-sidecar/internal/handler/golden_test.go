@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -206,6 +207,13 @@ func TestGoldenCorpusEveryEntryCarriesEnvelopeDuties(t *testing.T) {
 		if e.GetAgentUpdate().GetAgentInfo() == nil {
 			t.Fatalf("entry write_id=%s sets no agent_info arm", e.GetWriteId())
 		}
+		// A line that carries nothing is drawn as an empty row.
+		if line := pageLine(e); line != nil {
+			item := line.GetAgentItem()
+			if item.GetAgentFrame() == nil && item.GetAgentPrompt() == nil && item.GetPeerMessage() == nil {
+				t.Fatalf("page line write_id=%s carries no frame, prompt or message", e.GetWriteId())
+			}
+		}
 	}
 }
 
@@ -322,6 +330,39 @@ func TestGoldenRealTranscriptJoinsBothBashResultsToTheirCalls(t *testing.T) {
 	}
 	if orphans != 0 {
 		t.Fatalf("orphan tool results = %d, want 0 in a file carrying both calls and both results", orphans)
+	}
+}
+
+// The captured session opens with the skills its context was given, and then
+// holds two API responses, each one thinking block and then one Bash call.
+const (
+	capturedSkills    = "context:skills:f840991e-f0e6-492b-8ae1-09e8d48c299e:d048e6d2-67f3-4131-929e-bd2f0abb7aac"
+	capturedThinking1 = "msg_011CdwKJSPRurr1J5dkq3UTJ:0"
+	capturedThinking2 = "msg_011CdwKKaU8iPheLaxxxiqX2:0"
+)
+
+func TestGoldenRealTranscriptWritesItsUnitsInFileOrderWithOneUsagePerResponse(t *testing.T) {
+	// Arrange + Act.
+	entries := driveRealTranscript(t)
+
+	// Assert.
+	var order []string
+	carriers := map[string]bool{}
+	for _, e := range entries {
+		activity := activityOf(e)
+		id := activity.GetActivityId().GetValue()
+		if id != "" && !slices.Contains(order, id) {
+			order = append(order, id)
+		}
+		if activity.GetUsage() != nil {
+			carriers[id] = true
+		}
+	}
+	if want := []string{capturedSkills, capturedThinking1, capturedMovedBashCall, capturedThinking2, capturedCompletedBashCall}; !slices.Equal(order, want) {
+		t.Errorf("the units were first written in the order %v, want the file's %v", order, want)
+	}
+	if len(carriers) != 2 || !carriers[capturedThinking1] || !carriers[capturedThinking2] {
+		t.Errorf("usage is on %v, want it on the first unit of each response", carriers)
 	}
 }
 
@@ -666,6 +707,9 @@ func TestGoldenCorpusAnnouncesNoDetachedWork(t *testing.T) {
 		frame := e.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame()
 		if frame.GetDetachedWork() != nil {
 			t.Errorf("entry %q announces detached work; the stream plane owns that announcement", e.GetUpsertKey())
+		}
+		if strings.HasPrefix(e.GetUpsertKey(), "detached:") {
+			t.Errorf("entry %q is keyed as an announcement of detached work", e.GetUpsertKey())
 		}
 	}
 }

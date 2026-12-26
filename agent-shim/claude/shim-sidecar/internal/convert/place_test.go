@@ -121,6 +121,24 @@ func TestOpeningInstantOfAnEntryStatingNoStartIsZero(t *testing.T) {
 	}
 }
 
+func TestLinePlacesARecordAtItsOwnTimestamp(t *testing.T) {
+	// Arrange
+	c := newTestConverter(t)
+	line := corpusLine(t, "transcript-lines/system-api_error.jsonl")
+	recorded, _ := decode(t, line)["timestamp"].(string)
+
+	// Act
+	entries := convertLines(t, c, line)
+
+	// Assert
+	if len(entries) != 1 {
+		t.Fatalf("the record made %d entries, want 1", len(entries))
+	}
+	if at, ordinal := placeOf(entries[0]); at == 0 || at != ParseInstant(recorded) || ordinal != 0 {
+		t.Fatalf("place = %d.%d, want the record's own %d.0", at, ordinal, ParseInstant(recorded))
+	}
+}
+
 func TestLinePlacesAResultsSettleAtItsCall(t *testing.T) {
 	// Arrange
 	c := newTestConverter(t)
