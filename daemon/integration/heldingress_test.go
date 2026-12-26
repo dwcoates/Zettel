@@ -181,6 +181,7 @@ func TestAHeldPromptWhoseReferenceIsGoneIsSetAsideOnceThePersonPromptsAgain(t *t
 	t.Parallel()
 	// Arrange: a held reply to a row the conversation does not have.
 	f := newCanonical(t)
+	f.d.ExpectWarnings("daemon.heldingress.lost_reference")
 	name := "held-ref_20260928T120001.000000001_aaaaaaaa_k-r1.json"
 	heldWriteReferring(t, f.d.StateDir, name, f.ws.GetDir(), "k-r1", "about that", &zettelv1.HostWorkspaceNextPromptReference{
 		Reference: &zettelv1.HostWorkspaceNextPromptReference_Reply{Reply: &zettelv1.HostWorkspaceNextPromptReferenceReply{
