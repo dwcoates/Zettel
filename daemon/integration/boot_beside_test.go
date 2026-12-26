@@ -152,13 +152,13 @@ func TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds(t *testing.T) {
 	// Assert: its shim is adopted, its hold is let go, and the file says the new
 	// daemon is alone on it.
 	for what, message := range map[string]string{
-		"the ended daemon's shim adopted":     "adopted a shim a gone daemon left running",
-		"the ended daemon's hold released":    "released a handover's hold that no running daemon would have released",
+		"the ended daemon's hold released":    "released a restart hold that no running daemon would have released",
 		"the statement that it is alone":      "this daemon is the only one on the state database; stored data takes the forms only its layout and newer ones read",
 		"the last daemon's work taken on now": "every older daemon has ended; this daemon now does what only the last daemon may",
 	} {
 		beside.AwaitLogRecord(beside.RunLogPath(), what, func(r harness.LogRecord) bool { return r.Message == message })
 	}
+	f.shim.AwaitCount(harness.RPCWatchSession, watches+1)
 	after := readElderState(t, db, f.ws.GetId())
 	if after.serving == before.serving || after.serving == "" || after.lease != "" || after.owed ||
 		after.layout != wsm.LayoutVersion || after.aloneThrough.Int64 != int64(wsm.LayoutVersion) {

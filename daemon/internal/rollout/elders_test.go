@@ -220,9 +220,7 @@ func TestATakeoverThatCannotReadWhoServesWhatTakesUpNoMergeOfAnElders(t *testing
 			if !reviewed || !handed(ws) {
 				t.Fatalf("reviewed %v; want the takeover's review to leave the workspace's merges", reviewed)
 			}
-			h.c.mu.Lock()
-			h.c.created[ws] = true
-			h.c.mu.Unlock()
+			h.c.Created(ws)
 			if handed(ws) {
 				t.Fatal("the merges of a workspace created here are left to an older daemon")
 			}

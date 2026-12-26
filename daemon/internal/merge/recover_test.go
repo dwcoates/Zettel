@@ -587,7 +587,7 @@ func TestADisplacedTurnWhoseMergeCannotBeReadIsLeftAndRecorded(t *testing.T) {
 			h.o.RecoverDisplaced(context.Background(), provenLast(t))
 
 			// Assert.
-			if rec, found := recordWith(h, "error", "daemon.merge.recover_displaced"); !found || rec.Message != tt.message || rec.Context["workspace"] != string(theWorkspace) {
+			if rec, found := recordWith(h, "error", "daemon.merge.recover_displaced"); !found || rec.Message != tt.message || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("record = %+v (%v), want %q at ERROR", rec, found, tt.message)
 			}
 			if len(h.db.retired) != 0 || len(h.queue.submissions) != 0 {
