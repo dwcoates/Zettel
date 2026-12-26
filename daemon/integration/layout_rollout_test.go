@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	_ "modernc.org/sqlite"
@@ -25,7 +26,10 @@ import (
 // successor that exited refusing the older layout, so five workspaces were
 // transferred to a dead address and their quiesce holds outlived every daemon
 // after it. A breaking layout is a restart now, which the test below stages
-// with real daemon processes. The handover's own refusals are unit-pinned in
+// with real daemon processes. NO MIGRATION RUNS HERE: the staged build only
+// answers that its layout is the next one, by a breaking step, and the
+// replacement the incumbent spawns is the incumbent's own program. The
+// migration is internal/wsm's to prove. The handover's own refusals are unit-pinned in
 // internal/rollout (TestASuccessorThatDiesBeforeItIsReadyIsHandedNothing) and
 // a dead daemon's holds in internal/boot
 // (TestTheBootReleasesALeaseItsOwnerLeftBehind).
@@ -40,8 +44,8 @@ func stateDB(t *testing.T, d *harness.Daemon) string {
 	return layout.DB()
 }
 
-// rawStateDB opens the state database with no layout check at all: its layout
-// is the replacement's, not this build's.
+// rawStateDB opens the state database beside the daemon that serves it, with
+// no layout check and no migration.
 func rawStateDB(t *testing.T, d *harness.Daemon) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", stateDB(t, d)+"?_pragma=busy_timeout(5000)&_pragma=synchronous(OFF)")
@@ -93,6 +97,7 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 	incumbent := harness.AddrAdvertisement(string(before))
 
 	// Act
+	began := time.Now()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonNewLayout)
 
 	// Assert: a plain bounce is announced -- no successor is listening.
@@ -111,8 +116,14 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 	if err != nil || health.Msg == nil {
 		t.Fatalf("DaemonHealth on the replacement = (%v, %v), want it serving", health, err)
 	}
-	// Assert: the replacement adopted the running shim rather than starting
-	// another session, and no hold outlived the incumbent.
+	// Assert: the replacement found the workspace in the state the incumbent
+	// left and adopted its running shim: it watches the session there, and
+	// started no other on it. No hold outlived the incumbent.
+	watched, cancel := d.WaitCtx()
+	defer cancel()
+	harness.AwaitLogRecordFor(t, watched, harness.WorkspaceLogPath(f.ws.GetDir(), "shim"), "the replacement watching the session on the running shim", func(r harness.LogRecord) bool {
+		return r.Operation == "shim.fake."+harness.RPCWatchSession && recordedAt(t, r).After(began)
+	})
 	if got := f.shim.Count(harness.RPCStartSession); got != 1 {
 		t.Fatalf("StartSession was called %d times across the restart, want the original 1", got)
 	}

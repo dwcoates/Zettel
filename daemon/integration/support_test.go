@@ -81,18 +81,6 @@ func newOpenedOn(t *testing.T, owner *harness.Daemon) *fixture {
 	return f
 }
 
-// newOpenedWithProfile is newOpened for a fake shim that must be born with a
-// profile in force — a condition the daemon can meet on its very first request
-// or its very first idle sweep, which a control-socket script filed after the
-// workspace is open would be racing.
-func newOpenedWithProfile(t *testing.T, opts harness.Opts, profile harness.ShimProfile) *fixture {
-	t.Helper()
-	f := newRegistered(t, opts)
-	f.d.WriteShimProfile(f.ws.GetDir(), profile)
-	f.openWatched()
-	return f
-}
-
 // openWatched opens the workspace and holds both of its frontend watches.
 //
 // AN OPENED WORKSPACE HAS ALL THREE CONNECTIVITY HOPS UP (daemon.md invariant
@@ -611,4 +599,19 @@ func expectSessionKillRecords(d *harness.Daemon) {
 		// rather than raced on.
 		"daemon.shimclient.redial", "daemon.sessionwatcher.reopen",
 	)
+}
+
+// shutdownNow stands the daemon down the way a bounce does: every session
+// forced down, then the exit.
+func shutdownNow(t *testing.T, d *harness.Daemon) {
+	t.Helper()
+	resp, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
+			Reason: drainReasonOperator("emacs"),
+		}},
+	}))
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("UpdateShutdownSchedule{now} = (%v, %v), want a success", resp, err)
+	}
+	d.AwaitExit()
 }

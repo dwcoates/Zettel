@@ -79,7 +79,11 @@ func skillCards(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, turn
 // ("!skill", which the fake's skillInvocationOf resolves to "fake-skill") and
 // is the one step in which both planes meet in a real store: the shim's
 // stream and the sidecar's transcript write one card under one key, and the
-// card settles once.
+// page holds that one card. How often it was drawn settled is not asserted,
+// though each redraw is a push on the feed's stream: the count is no contract,
+// since the second plane's write may restate the settled card. The sidecar's
+// record of that read is forwarded to the daemon and filed in the workspace's
+// own log.
 //
 // Seam: skill
 // Seam: two-plane-episode
@@ -124,4 +128,12 @@ func testSkillInvocation(t *testing.T) {
 	if cards, want := skillCards(t, w, ws, turn), []string{row.GetId().GetValue()}; !slices.Equal(cards, want) {
 		t.Errorf("the page's skill cards for the turn = %q, want the loaded one alone, %q", cards, want)
 	}
+
+	// THE SIDECAR'S DIAGNOSTICS REACH THE WORKSPACE'S OWN LOG: it reads the
+	// daemon's address and roster and forwards what it says of this
+	// workspace's transcript, and the daemon files it there. Its level is not
+	// matched: while the sidecar catches up at boot it is DEBUG, then INFO.
+	w.Daemon.AwaitLogRecord(harness.WorkspaceLogPath(ws.GetDir(), "sidecar"), "the sidecar's forwarded record of reading the turn's transcript", func(r harness.LogRecord) bool {
+		return r.Operation == "tail-pickup" && r.WorkspaceID == ws.GetId()
+	})
 }

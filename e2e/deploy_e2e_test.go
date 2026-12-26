@@ -126,13 +126,10 @@ func dpSelect(t *testing.T, ctx context.Context, client zettelv1connect.ZettelCl
 // Seam: interrupt-live-tool
 // Seam: answer-path
 func testADeployOverARunningTurnHandsItOverAndEndsNothing(t *testing.T) {
-	// Arrange. The sidecar forwards its per-file diagnostics to the daemon it
-	// was started against, and one can land after a workspace has moved. The
-	// daemon refuses it correctly (transferring_away), but ClientLogError has
-	// no such arm yet, so the refusal is recorded as UNLANDED
-	// (docs/investigations/2026-09-21-doom-workspace-ux.md, item 8's class).
+	// Arrange. NO WARNING IS EXPECTED: a diagnostic the sidecar or the page
+	// forwards after its workspace moved is filed by whichever daemon it
+	// reaches (server.subjectForClientLog), never refused.
 	w := stack.ScenarioLifecycleWorld(t, harness.Opts{DurableState: true, Timeout: stack.HandoverChainTimeout})
-	w.ExpectWarnings("daemon.refusal.unlanded_arm.standing", "daemon.refusal.unlanded_arm")
 	w.StageDeployBuild(harness.DeployStaleDaemon)
 	running, onPage := w.NewWorkspace(t), w.NewWorkspace(t)
 

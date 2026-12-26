@@ -133,12 +133,12 @@ type WorldOpts struct {
 // -> store), so tearing the store down never races a live writer.
 //
 // GUARANTEE: a store or sidecar process that exits before the test's own
-// cleanup runs — for any reason OTHER than a deliberate Store.Stop /
-// Store.StartSameDB cycle — fails the test. This is automatic and requires
-// no action from the test; there is no opt-out. It mirrors
-// harness.Daemon's own unconditional warning sweep for the same reason: a
-// check a test must remember to ask for is a check the tests that need it
-// most (a store or sidecar that silently died) will forget to ask for.
+// cleanup runs — for any reason OTHER than a deliberate Store.Stop or
+// World.RestartStore — fails the test. This is automatic and requires no
+// action from the test; there is no opt-out. It mirrors harness.Daemon's own
+// unconditional warning sweep for the same reason: a check a test must
+// remember to ask for is a check the tests that need it most (a store or
+// sidecar that silently died) will forget to ask for.
 //
 // Loud skips (never a fail): no `node` on PATH, the shim's deps not
 // installed (names the exact `npm ci` command — never runs it), no `go` on
@@ -195,7 +195,7 @@ func newWorld(t testing.TB, opts WorldOpts, family *lifecycleServices) *World {
 		store, storeDB = family.store, family.storeDB
 	} else {
 		storeDB = filepath.Join(t.TempDir(), "store.db")
-		store = startStore(t, shortSocketPath(t, "store"), storeDB, filepath.Join(logsDir, "store.log"), lockDir)
+		store = startStore(t, shortSocketPath(t, "store"), storeDB, filepath.Join(logsDir, "store.log"), lockDir, "")
 	}
 
 	// ONE spool root for the whole world. The fake SDK inside every shim
@@ -728,6 +728,13 @@ type Store struct {
 	LogPath string
 	Client  storev1connect.ShimStoreClient
 
+	// args and lockDir are what every process of this store is started with.
+	args    []string
+	lockDir string
+	// holder is the control socket of the holder that keeps this store's
+	// sockets, or "" for a store that binds its own, which no test restarts.
+	holder string
+
 	cmd     *exec.Cmd
 	exit    *processExit
 	stopped bool
@@ -740,8 +747,9 @@ type Store struct {
 // until a real rpc against it succeeds — readiness is the store's own
 // statement, never an elapsed duration. lockDir is its ZETTEL_LOCK_DIR:
 // the daemon's own lock dir, so the build report the store writes at boot is
-// the one the daemon's deploy reads.
-func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
+// the one the daemon's deploy reads. HOLDER is the control socket of the
+// holder that keeps the store's sockets, or "" to have the store bind them.
+func startStore(t testing.TB, socket, dbPath, logPath, lockDir, holder string) *Store {
 	t.Helper()
 	bin := requireStoreBinary(t)
 	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
@@ -750,22 +758,21 @@ func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
 	if lockDir == "" {
 		t.Fatal("e2e: the store needs the world's lock dir; an empty one would write its build report over the owner's own in $ZETTEL_HOME/run")
 	}
-	// The store's --log lives under the daemon's state root, so its argv names
-	// the state directory a daemon's stray reap matches on: it is the test's.
-	cmd := startService(t, "store", "start", bin, []string{"--socket", socket, "--db", dbPath, "--log", logPath}, lockDir,
-		"ZETTEL_STORE_SOCKET="+socket,
-		// The store's database is thrown away with the world: no forced flushes.
-		"ZETTEL_TEST_SQLITE_UNSYNCED=1")
+	args := []string{"--socket", socket, "--db", dbPath, "--log", logPath}
+	if holder != "" {
+		args = append(args, "--holder", holder)
+	}
 	s := &Store{
 		t:       t,
 		bin:     bin,
 		Socket:  socket,
 		DBPath:  dbPath,
 		LogPath: logPath,
-		Client:  storeClient(socket),
-		cmd:     cmd,
-		exit:    watchProcess(cmd),
+		args:    args,
+		lockDir: lockDir,
+		holder:  holder,
 	}
+	s.launch("start")
 	t.Cleanup(func() {
 		if !s.Exited() {
 			s.Stop()
@@ -773,6 +780,47 @@ func startStore(t testing.TB, socket, dbPath, logPath, lockDir string) *Store {
 	})
 	s.awaitReady()
 	return s
+}
+
+// launch starts one process of the store. VERB names it in a failure.
+func (s *Store) launch(verb string) {
+	s.t.Helper()
+	// The store's --log lives under the daemon's state root, so its argv names
+	// the state directory a daemon's stray reap matches on: it is the test's.
+	s.cmd = startService(s.t, "store", verb, s.bin, s.args, s.lockDir,
+		"ZETTEL_STORE_SOCKET="+s.Socket,
+		// The store's database is thrown away with the world: no forced flushes.
+		"ZETTEL_TEST_SQLITE_UNSYNCED=1")
+	s.exit = watchProcess(s.cmd)
+	s.Client = storeClient(s.Socket)
+}
+
+// RestartStore stops the world's store and starts another process over the
+// same database, under everything the world runs, as a deploy that changes the
+// store does: its sockets stay with their holder, so a call made meanwhile
+// queues for the new process instead of being refused. It returns once the new
+// process answers. Only a store behind a holder can be restarted, which is a
+// lifecycle family's (holdStoreSockets).
+func (w *World) RestartStore(t testing.TB) {
+	t.Helper()
+	s := w.Store
+	if s.holder == "" {
+		t.Fatal("e2e: RestartStore on a store that binds its own sockets; a lifecycle family's store is the one behind a holder")
+	}
+	stopProcess(t, "store", s.cmd, s.exit, s.LogPath)
+	if !s.exit.exited() {
+		t.Fatal("e2e: the store is still running, so no other can open its database")
+	}
+	// The process is the family's, so it is started on the suite, whose
+	// failure is this test's.
+	fatal, _ := harness.RecoverSuiteBuild(func() {
+		s.launch("restart")
+		s.awaitReady()
+	})
+	if fatal != nil {
+		t.Fatalf("e2e: the store did not restart: %s", fatal.Message)
+	}
+	latchExit(w.Daemon, "the store", s.exit)
 }
 
 // storeDumpBound is how long a store asked for its goroutines has to write
@@ -1257,6 +1305,26 @@ func AwaitCursorAdvance(t testing.TB, w *World, projectDir string, baseline map[
 			}
 		}
 		return false
+	})
+}
+
+// AwaitTranscriptsRead waits until the sidecar has durably read every
+// transcript it holds a cursor of under projectDir to the file's end, so it
+// has nothing left to write of a session that is quiet.
+func AwaitTranscriptsRead(t testing.TB, w *World, projectDir string) {
+	t.Helper()
+	awaitCursors(t, w, DefaultTimeout, "the sidecar to read every transcript under "+projectDir+" to its end", func(cursors []*storev1.CursorState) bool {
+		read := CursorOffsetsUnder(cursors, projectDir)
+		for path, offset := range read {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatalf("e2e: stat a transcript the sidecar reads: %v", err)
+			}
+			if offset < info.Size() {
+				return false
+			}
+		}
+		return len(read) > 0
 	})
 }
 

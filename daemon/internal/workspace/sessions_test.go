@@ -926,6 +926,9 @@ type fleetFixture struct {
 	sessionsUp []ids.WorkspaceID
 	// bringUps records every BringUps edge, in order.
 	bringUps []bringUpEdge
+	// edgesAtUp is how many BringUps edges had been told when each session was
+	// told to be up, in sessionsUp's order.
+	edgesAtUp []int
 	// bundle is the installed shim bundle every spawn holds.
 	bundle     *fakeBundle
 	fleet      *Fleet
@@ -1146,7 +1149,10 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		Steps: func(ws ids.WorkspaceID, step opentabs.Step) {
 			f.steps = append(f.steps, step)
 		},
-		SessionsUp: func(ws ids.WorkspaceID) { f.sessionsUp = append(f.sessionsUp, ws) },
+		SessionsUp: func(ws ids.WorkspaceID) {
+			f.sessionsUp = append(f.sessionsUp, ws)
+			f.edgesAtUp = append(f.edgesAtUp, len(f.bringUps))
+		},
 		ChatSystemPrompt: func() (string, error) {
 			return f.chatPrompt, f.chatPromptErr
 		},
@@ -4385,6 +4391,25 @@ func TestStartRaisesTheBringUpForItsOwnDuration(t *testing.T) {
 	}
 }
 
+// TestTheSessionIsUpBeforeItsBringUpEnds pins the order of a start's two
+// reports: a bring-up that ended first would draw the row for a workspace
+// whose session is not up yet.
+func TestTheSessionIsUpBeforeItsBringUpEnds(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+
+	// Act
+	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Assert
+	if !slices.Equal(f.sessionsUp, []ids.WorkspaceID{ws.ID}) || !slices.Equal(f.edgesAtUp, []int{1}) {
+		t.Fatalf("sessions up = %v after %v bring-up edges, want %s once, after the raise alone", f.sessionsUp, f.edgesAtUp, ws.ID)
+	}
+}
+
 // TestNewestAdoptableDecidesTheDirectorysNewestTranscript covers every arm of
 // the one adoption decision: adoptable, too fresh, none, and a failed probe.
 func TestNewestAdoptableDecidesTheDirectorysNewestTranscript(t *testing.T) {
@@ -6054,6 +6079,57 @@ func TestABringUpRecordsWhetherAKeepalivesRestoreMadeIt(t *testing.T) {
 			}
 			if got := session.KeepaliveRestoredAt != nil; got != tt.want {
 				t.Fatalf("recorded as a keep-alive's restore = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheHoldOfAUserAskedBringUpOutlivesAReplacedShimAndNotAParkedSession(t *testing.T) {
+	broughtUp := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
+	replaced := func(f *fleetFixture, ws ids.WorkspaceID) error {
+		_, err := f.fleet.Resume(context.Background(), ws, f.client)
+		return err
+	}
+	started := func(cause shimlife.StartCause) func(*fleetFixture, ids.WorkspaceID) error {
+		return func(f *fleetFixture, ws ids.WorkspaceID) error {
+			return f.fleet.Start(shimlife.WithStart(context.Background(), cause), ws)
+		}
+	}
+	parked := &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: broughtUp}
+	tests := []struct {
+		name     string
+		terminal *wsm.SessionTerminal
+		up       func(*fleetFixture, ids.WorkspaceID) error
+		want     func(got *time.Time) bool
+	}{
+		{name: "a deploy replaces the shim: the hold runs on from the bring-up", up: replaced,
+			want: func(got *time.Time) bool { return got != nil && got.Equal(broughtUp) }},
+		{name: "a boot takes the standing session over: the hold runs on", up: started(shimlife.StartBoot),
+			want: func(got *time.Time) bool { return got != nil && got.Equal(broughtUp) }},
+		{name: "a keep-alive restores a parked session: no hold is owed", terminal: parked, up: started(shimlife.StartKeepalive),
+			want: func(got *time.Time) bool { return got == nil }},
+		{name: "the user restarts it: the hold starts anew", up: started(shimlife.StartRestart),
+			want: func(got *time.Time) bool { return got != nil && !got.Equal(broughtUp) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1", UserBroughtUpAt: &broughtUp, Terminal: tt.terminal}
+
+			// Act.
+			if err := tt.up(f, ws.ID); err != nil {
+				t.Fatalf("bringing the session up: %v", err)
+			}
+
+			// Assert.
+			session, found, err := f.db.Session(context.Background(), ws.ID)
+			if err != nil || !found {
+				t.Fatalf("Session = (%v, %v)", found, err)
+			}
+			if !tt.want(session.UserBroughtUpAt) {
+				t.Fatalf("the user's bring-up is recorded at %v, it was at %v", session.UserBroughtUpAt, broughtUp)
 			}
 		})
 	}

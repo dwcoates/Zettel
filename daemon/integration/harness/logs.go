@@ -979,6 +979,11 @@ const OpTurnEnded = "daemon.promptqueue.turn_ended"
 // that turn is still in flight once it is on the record.
 const TurnCloseStamped = "stamped the turn's close"
 
+// TurnEndedNothingHeld is the message of the OpTurnEnded record a turn's end
+// writes once the queue looked for the next held prompt and found none. An end
+// that delivered one writes no such record.
+const TurnEndedNothingHeld = "the turn ended; nothing is waiting to be delivered"
+
 // ShimVerbOrder answers the shim.v1 verbs one workspace's fake shim received,
 // in arrival order.
 //

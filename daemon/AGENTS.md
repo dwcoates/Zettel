@@ -274,15 +274,14 @@ mechanics (`integration/shareddaemon_test.go`).
   goes with it. The daemon
   therefore holds only the running cases' workspaces and repositories; one
   that kept every finished case's cost more CPU than a daemon per case.
-- **A case that changes state the whole daemon owns joins its group**:
-  `newInGroup(t, group)` or `newRegisteredInGroup(t, group)`, one daemon per
-  `daemonGroup`, its cases running one at a time. The groups are
-  `groupLoginTerminal` (one login terminal per
-  account root) and
-  `groupDerived` (a case creating a child or a fork, whose notice reaches its
-  source after the case: `newDerivingOpened`). A new
-  precondition is a new `daemonGroup`
-  constant, never a daemon for one case.
+- **A case may use state the whole daemon owns on the canonical daemon only if
+  no other case touches that state and the case restores it before it ends.**
+  Today that is the account root's one login terminal:
+  `TestOpenLoginSpawnsThePtyAndReplaysItsScrollback` alone opens it, and ends
+  it with `CloseLogin`. When a second case needs such a state, or a case cannot
+  restore it, the cases that need it leave the canonical daemon for one
+  `sharedDaemon` of their own and run one at a time on it; none starts a daemon
+  for itself.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
@@ -545,8 +544,11 @@ environment. Every flag is optional.
     ends each standing stream with its end frame"), the BACKGROUND LOOPS and the PROMPT QUEUE's own
     goroutines are joined (both bounded by `loopJoinBound`, 2s, and an overrun
     is reported, never waited on), and then
-    the state client and the log sinks are closed. The join is registered last
-    so it runs FIRST of every teardown: a loop's iteration reads and writes the
+    the state client and the log sinks are closed. Every step of the exit
+    stands in one list, in its order and with its reason
+    (`cmd/zettel/exitorder.go`), and `run` arms a step where it makes what the
+    step ends. The merges drain first, with everything they use still running, and
+    the joins come next, before every other teardown: a loop's iteration reads and writes the
     state client off its own goroutine — the drain sweep's park releases
     the lease and then tells the prompt queue — and a SIGTERM landing inside one
     left `daemon.promptqueue.lease_changed: could not read the standing holds —
@@ -719,7 +721,6 @@ ending row, live and on replay.
 | `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
-| `ZETTEL_HOLDOUT_WARN_EVERY` | test only | compresses the rollout's never-free holdout warning cadence (a Go duration; the default is ten minutes). A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults `5m` after start, then `24h`). Same refusal rule |

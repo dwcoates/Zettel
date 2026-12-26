@@ -417,9 +417,10 @@ to every harness, fake and fixture a test uses, in every language.
   slice of it: a hard link, a key prefix, a fresh workspace, a fresh buffer.
 - Our own service under test runs as ONE canonical process per test process
   that every integration case shares on its own slice. A case starts its own
-  only for the two reasons AGENTS.md "Integration tests share one canonical process, each case on its own slice" names: process-wide modal state (a group
-  process shared by every case needing that precondition) and the process's
-  own lifecycle (a fresh one). Starting the service per case is the most
+  only for the two reasons AGENTS.md "Integration tests share one canonical process, each case on its own slice" names: process-wide
+  state another case touches or the case cannot restore (one process shared by
+  every case needing that precondition) and the process's own lifecycle (a
+  fresh one). Starting the service per case is the most
   expensive pitfall measured (2026-11-20: per-case daemons were 69% of the
   daemon suite's CPU per merge gate); pitfall 19.
 - What a case may share is ruled by AGENTS.md "Integration tests share one canonical process, each case on its own slice".
@@ -430,7 +431,7 @@ Each suite's entry names how a new test takes the shared process; its AGENTS.md
 section holds the rest.
 
 - **Daemon integration (`daemon/integration`)**: a case takes the canonical daemon with `newCanonical(t)`, `newCanonicalRegistered(t)` or `canonicalView(t)`; its slice is its own repository and workspace, and an id it mints (a turn id, a URL a stub records) carries its workspace id, since a turn id is unique across the daemon.
-  - A case that changes daemon-wide state takes its group with `newInGroup(t, group)`; only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
+  - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise the cases that need it share one `sharedDaemon` of their own, one at a time. Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
   - The rest: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
 - **webapp integration** (`webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
   - The mount is per FILE, not per worker, because the setup resets the page before each file; chrome (footer, topbar, rail) is pushed onto it, and what a case opens through a control is undone by the file's `endCase`.

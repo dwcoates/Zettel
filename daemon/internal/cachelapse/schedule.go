@@ -38,7 +38,7 @@ const (
 	// KeepaliveInterval is how long after the cache clock a beat is due: 52
 	// minutes (ruled 2026-09-17), inside the subscription's one-hour cache
 	// window with an eight-minute margin against a slow turn. Deps.Interval
-	// carries it, or a test run's compressed cadence (IntervalFromEnv).
+	// carries it.
 	KeepaliveInterval = 52 * time.Minute
 	// CacheWindow is how long the vendor keeps a prompt cache bought at the
 	// subscription's hour tier after its last write. A conversation whose

@@ -11,28 +11,26 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
   fixes it.
 - `RULES.md`: how a test is judged. `MOVER-BRIEF.md`: how a group is moved.
 
-| Suite | Tests | Stay | State |
-| --- | --- | --- | --- |
-| daemon/integration | 275 | 32 | Moved: all five groups. Two more are in the tree and wait (item 2 below). |
-| e2e steps | 59 | 6 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
-| store | 188 | 10 | Moved. |
-| sidecar | 134 | 4 | Published. |
-| learn | 3 | 1 | Moved. |
+| Suite | Tests audited | Stay | Gained since, not audited | State on 2026-12-26 |
+| --- | --- | --- | --- | --- |
+| daemon/integration | 274 | 31 | 10 | Moved. |
+| e2e steps | 59 | 6 | 0 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
+| store | 188 | 10 | 0 | Moved. |
+| sidecar | 134 | 4 | 0 | Published. `e2e-tests-to-units` has it, and it is queued. |
+| learn | 3 | 1 | 0 | Moved. |
 
 In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
-it, share its setup or tune its waits.
+it, share its setup or tune its waits. A `not-audited` row there is a test master
+gained after the audit of 2026-12-23: it stands, and nobody has judged yet
+whether it needs a running program.
 
-## Once the first two joint landings are on master
+## What is not on master yet
 
-1. The sidecar movers, from `audit-store-sidecar.tsv`.
-2. The tests that wait for `internal/turnpath`: the vendor block hold
-   (`TestAPromptDuringAUsageLimit...`) and the roster's bring-up walk
-   (`TestRosterBringUpWalkIsMonotoneFromAColdSubmit`).
-3. The order of the daemon's shutdown as one list with a test, agreed with
-   `daemon-decomposition`.
-4. The three variables of `daemon/internal/cachelapse` that no harness sets any
-   more, `ZETTEL_TEST_KEEPALIVE_INTERVAL`, `ZETTEL_TEST_KEEPALIVE_RUN_CAP` and
-   `ZETTEL_TEST_SMALL_CONTEXT_TOKENS`,
-   and `ZETTEL_HOLDOUT_WARN_EVERY` of `daemon/cmd/zettel/graph.go`, which no
-   harness sets either. Removing one removes its refusal of a malformed value.
-5. The CPU of the tests that stay, measured in the gates, and the scoreboard.
+| Work | Workspace | On 2026-12-26 |
+| --- | --- | --- |
+| The sidecar's tests, from `audit-store-sidecar.tsv`, around the loop `sidecar-kernel-events` landed | `e2e-tests-to-units` | Queued |
+| The rows of `audit-realtest-and-processes.tsv` for `gitclient`, `zettel-wsm-probe` and the elisp driver's tests | `test-pruning` | Not in this branch |
+
+After the landings: an audit of the `not-audited` rows, the CPU of the tests that
+stay, measured in the gates, and the scoreboard. Their mean before, over three
+days of merge gates, was about 36 CPU-seconds a gate for the daemon's.

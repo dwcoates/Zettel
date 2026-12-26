@@ -2,6 +2,7 @@ package stack
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"testing"
 
 	"zettel/daemon/integration/harness"
+	"zettel/logging/sockethold/holdtest"
+	"zettel/logging/storesocket"
 )
 
 // LIFECYCLE FAMILIES (AGENTS.md "Integration tests share one canonical
@@ -28,8 +31,10 @@ import (
 // every step's daemon: the store reports its build there once, and each
 // step's sidecar reports there as it starts, before its daemon is handed over.
 //
-// WHO MAY NOT JOIN ONE. A step that stops or restarts the store (its lifecycle
-// is the subject) keeps NewWorld; a family's store is shared and refuses it.
+// WHO MAY NOT JOIN ONE. A step that stops the store for good keeps NewWorld; a
+// family's store is shared and refuses it. A step may restart it
+// (World.RestartStore): its sockets are a holder's, as production's are, and
+// the next step finds the same database behind them.
 
 // lifecycleServices is one family's shared store.
 type lifecycleServices struct {
@@ -145,8 +150,48 @@ func newLifecycleServices(suite testing.TB) *lifecycleServices {
 	if err := os.MkdirAll(logsDir, 0o755); err != nil {
 		suite.Fatalf("e2e: mkdir %s: %v", logsDir, err)
 	}
-	svc.store = startStore(suite, shortSocketPath(suite, "store"), svc.storeDB, filepath.Join(logsDir, "store.log"), svc.lockDir)
+	socket := shortSocketPath(suite, "store")
+	svc.store = startStore(suite, socket, svc.storeDB, filepath.Join(logsDir, "store.log"), svc.lockDir, holdStoreSockets(suite, socket))
 	svc.store.shared = true
 	suite.Cleanup(func() { svc.store.shared = false })
 	return svc
+}
+
+// holdStoreSockets keeps the two sockets of the store at SOCKET open until t
+// ends, and answers the control socket a store takes them from (--holder). It
+// is the holder's own code in this process, in place of the launchd job and
+// the sockethold program production runs. The names are the ones the store
+// asks for (agent-shim/shim-store/requirements.json, socket-holder-store).
+func holdStoreSockets(t testing.TB, socket string) string {
+	t.Helper()
+	readSocket := storesocket.ReadPath(socket)
+	t.Cleanup(func() {
+		if err := os.Remove(readSocket); err != nil {
+			t.Errorf("e2e: remove the store's read-only socket: %v", err)
+		}
+	})
+	return holdtest.Start(t, map[string]*os.File{
+		"store":      listeningSocket(t, socket),
+		"store-read": listeningSocket(t, readSocket),
+	}, nil)
+}
+
+// listeningSocket is a listening unix socket at PATH, as the descriptor a
+// holder keeps.
+func listeningSocket(t testing.TB, path string) *os.File {
+	t.Helper()
+	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatalf("e2e: listen on %s: %v", path, err)
+	}
+	// The path stays when this listener closes: the holder keeps the socket.
+	ln.SetUnlinkOnClose(false)
+	file, err := ln.File()
+	if err != nil {
+		t.Fatalf("e2e: the descriptor of %s: %v", path, err)
+	}
+	if err := ln.Close(); err != nil {
+		t.Fatalf("e2e: close the listener of %s: %v", path, err)
+	}
+	return file
 }

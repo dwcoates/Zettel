@@ -29,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/e2e/kit/perfphase"
 	"zettel/e2e/kit/stack"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -169,30 +170,30 @@ func (r *PerfRecorder) Assert(t *testing.T, p50Budget, p95Budget time.Duration) 
 	t.Helper()
 	r.Report(t)
 
-	verdict := perfVerdictPass
+	verdict := perfphase.Pass
 	switch {
 	case len(r.samples) != PerfSamples:
 		// A percentile over a short sample is not the percentile it claims to
 		// be, so this is a failure and never a quiet report (§D1).
-		verdict = perfVerdictFail
+		verdict = perfphase.Fail
 		t.Errorf("perf %s: n = %d, want exactly %d samples", r.name, len(r.samples), PerfSamples)
-	case perfDeclined():
-		verdict = perfVerdictDeclined
+	case phase.Calibration().Declined:
+		verdict = perfphase.Declined
 	default:
 		if r.P50() > p50Budget {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 			t.Errorf("perf %s: p50 = %s, want at most the budget %s", r.name, r.P50(), p50Budget)
 		}
 		if r.P95() > p95Budget {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 			t.Errorf("perf %s: p95 = %s, want at most the budget %s", r.name, r.P95(), p95Budget)
 		}
 		if !perfBaselineStep(t, r.name, verdict, len(r.samples), r.P50(), r.P95()) {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 		}
 	}
 
-	perfRecordSummary(perfSummaryRow{
+	phase.Record(perfphase.Row{
 		Name:      r.name,
 		N:         len(r.samples),
 		P50:       r.P50(),
@@ -202,43 +203,11 @@ func (r *PerfRecorder) Assert(t *testing.T, p50Budget, p95Budget time.Duration) 
 		Verdict:   verdict,
 	})
 
-	if perfDeclined() {
+	if phase.Calibration().Declined {
 		// A skip, but never a silent one: the reason carries the calibration
 		// numbers so a reader's eye cannot pass over it (§D2).
-		t.Skipf("PERF DECLINED: %s — %s", r.name, perfCalibrationSummary())
+		t.Skipf("PERF DECLINED: %s — %s", r.name, phase.Calibration())
 	}
-}
-
-// perfDeclineArea ends an area the calibration guard DECLINED, before the area
-// spends anything on a measurement it may not assert.
-//
-// WHY AN AREA NEEDS THIS AND A LOCALLY MEASURED ASSERTION DOES NOT.
-// `PerfRecorder.Assert` and `PerfShipped.Assert` both handle a decline at the
-// END: they report the samples and assert nothing (§D2). That works when the
-// samples are already in hand. It does not work for an area whose samples are
-// produced by a CHILD PROCESS under its own wall-clock bound: on the box that
-// declined, `webapp/test/webapp-layer/perf.layer.test.ts` drives 80 real chain
-// traversals, and the run that produced this helper spent its whole
-// `WebappLayerPerfTimeout` doing so and then FAILED on the bound — a red
-// reported by a phase that had already decided it would assert nothing.
-//
-// A decline must skip loudly, never run into a wall bound, so the area ends
-// HERE: no child is started, and therefore no child has to be waited out.
-//
-// It is loud in both of the two ways §D2 requires. Every assertion the area
-// would have made is recorded as a DECLINED summary row, so the phase summary
-// carries the same "measured nothing" line it would have carried had the child
-// run; and the skip names the calibration numbers that tripped it.
-//
-// The caller passes the assertion names the area owns, so the summary is
-// identical in shape to the one the area's own subtests would have produced.
-func perfDeclineArea(t *testing.T, names ...string) {
-	t.Helper()
-	for _, name := range names {
-		perfRecordSummary(perfSummaryRow{Name: name, Verdict: perfVerdictDeclined})
-	}
-	t.Skipf("PERF DECLINED: the whole area is skipped before its child starts — %s",
-		perfCalibrationSummary())
 }
 
 // ===========================================================================
@@ -278,12 +247,12 @@ func perfBaselinePath(name string) string {
 // suites saturated the box recorded the numbers of a run whose budgets it had
 // just failed. The verdict so far is therefore the gate, and a skipped
 // repetition says so rather than passing quietly.
-func perfBaselineStep(t *testing.T, name string, verdict perfVerdict, n int, p50, p95 time.Duration) bool {
+func perfBaselineStep(t *testing.T, name string, verdict perfphase.Verdict, n int, p50, p95 time.Duration) bool {
 	t.Helper()
 	if !perfWritingBaselines() {
 		return perfAssertBaseline(t, name, n, p50, p95)
 	}
-	if verdict != perfVerdictPass {
+	if verdict != perfphase.Pass {
 		t.Logf("perf %s: this repetition FAILED its budget, so it is NOT recorded as a baseline (n=%d p50=%s p95=%s)",
 			name, n, p50, p95)
 		return true
@@ -449,28 +418,28 @@ func (s PerfShipped) Assert(t *testing.T, p50Budget, p95Budget time.Duration) {
 	t.Helper()
 	s.Report(t)
 
-	verdict := perfVerdictPass
+	verdict := perfphase.Pass
 	switch {
 	case s.N != PerfSamples:
-		verdict = perfVerdictFail
+		verdict = perfphase.Fail
 		t.Errorf("perf %s: n = %d, want exactly %d samples", s.Name, s.N, PerfSamples)
-	case perfDeclined():
-		verdict = perfVerdictDeclined
+	case phase.Calibration().Declined:
+		verdict = perfphase.Declined
 	default:
 		if s.P50 > p50Budget {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 			t.Errorf("perf %s: p50 = %s, want at most the budget %s", s.Name, s.P50, p50Budget)
 		}
 		if s.P95 > p95Budget {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 			t.Errorf("perf %s: p95 = %s, want at most the budget %s", s.Name, s.P95, p95Budget)
 		}
 		if !perfBaselineStep(t, s.Name, verdict, s.N, s.P50, s.P95) {
-			verdict = perfVerdictFail
+			verdict = perfphase.Fail
 		}
 	}
 
-	perfRecordSummary(perfSummaryRow{
+	phase.Record(perfphase.Row{
 		Name:      s.Name,
 		N:         s.N,
 		P50:       s.P50,
@@ -480,8 +449,8 @@ func (s PerfShipped) Assert(t *testing.T, p50Budget, p95Budget time.Duration) {
 		Verdict:   verdict,
 	})
 
-	if perfDeclined() {
-		t.Skipf("PERF DECLINED: %s — %s", s.Name, perfCalibrationSummary())
+	if phase.Calibration().Declined {
+		t.Skipf("PERF DECLINED: %s — %s", s.Name, phase.Calibration())
 	}
 }
 
@@ -518,54 +487,9 @@ const PerfCalibrationLoopbackProbes = 100
 // wall-clock-only probe is not.
 const PerfCalibrationCPUIterations = 20_000_000
 
-// PerfCalibrationFactor is how far above its recorded baseline either probe
-// may run before the phase DECLINES.
-//
-// 1.5, NOT THE 2.5 AN EARLIER DRAFT CARRIED, and the reason is a measurement
-// this guard's own bring-up produced: THE CPU PROBE IS BARELY SENSITIVE TO
-// LOAD ON A 16-CORE HOST. Sampled 25 times at load average 3.9 it ran
-// 42.0-43.0 ms, and inside a perf run at load average 10.6 it ran 42.0 ms —
-// a single-threaded loop does not slow down while free cores remain, so on
-// this box the probe only moves once the load average passes the core count.
-// A 2.5x gate on a probe with that little travel is a gate that never closes.
-const PerfCalibrationFactor = 1.5
-
-// The calibration baselines, MEASURED ON THIS BOX and recorded in
-// PERF-SPEC.md §D2. They are constants rather than a baseline file because
-// they gate the baseline machinery itself: a guard that reads the artifact it
-// exists to protect has nothing to fall back on when that artifact is absent.
-const (
-	// PerfCalibrationLoopbackBaseline is the p50 of one DaemonHealth round
-	// trip. MEASURED — see PERF-SPEC.md §I2 for the readings; set at a
-	// round-up of the observed max, so the gate closes at 1.5x it.
-	//
-	// THIS IS THE PROBE THAT ACTUALLY DISCRIMINATES: unlike the CPU loop it
-	// crosses a socket and schedules two processes, so it degrades as soon as
-	// the box has more runnable work than it can dispatch promptly.
-	PerfCalibrationLoopbackBaseline = 230 * time.Microsecond
-	// PerfCalibrationCPUBaseline is the fixed CPU probe's duration, MEASURED:
-	// 42.0 ms as the minimum of 25 samples at load average 3.9, on the same
-	// host. An earlier draft guessed 12 ms and DECLINED every run — the guess
-	// was wrong by 3.5x, which is exactly why a threshold in this suite is a
-	// measurement and never an estimate.
-	PerfCalibrationCPUBaseline = 42 * time.Millisecond
-)
-
-type perfCalibration struct {
-	Loopback time.Duration
-	CPU      time.Duration
-	Declined bool
-	Reason   string
-}
-
-var (
-	perfCalibrationMu sync.Mutex
-	// perfCalibrationState is the CURRENT assertion's calibration.
-	perfCalibrationState perfCalibration
-	// perfPhaseHadDecline records whether ANY assertion in this phase was
-	// declined, for the summary block.
-	perfPhaseHadDecline bool
-)
+// phase is this run's perf phase: the current assertion's calibration and the
+// summary's rows. Its judgement and its words are kit/perfphase's.
+var phase perfphase.Phase
 
 // perfCalibrate runs the guard for the assertion the caller is about to take,
 // on the caller's world.
@@ -595,19 +519,13 @@ var (
 // world would both cost a bring-up and measure a different moment.
 func perfCalibrate(t *testing.T, w *stack.World) {
 	t.Helper()
-	loopback := perfLoopbackProbe(t, w)
-	cpu := perfCalibrationCPUOnce()
-	declined, reason := perfCalibrationVerdict(loopback, cpu)
-
-	perfCalibrationMu.Lock()
-	defer perfCalibrationMu.Unlock()
-	perfCalibrationState = perfCalibration{Loopback: loopback, CPU: cpu, Declined: declined, Reason: reason}
-	if declined {
-		perfPhaseHadDecline = true
-		t.Logf("PERF DECLINED: %s", perfCalibrationSummaryLocked())
+	calibration := perfphase.Calibrate(perfLoopbackProbe(t, w), perfCalibrationCPUOnce())
+	phase.SetCalibration(calibration)
+	if calibration.Declined {
+		t.Logf("PERF DECLINED: %s", calibration)
 		return
 	}
-	t.Logf("perf calibration: %s", perfCalibrationSummaryLocked())
+	t.Logf("perf calibration: %s", calibration)
 }
 
 // perfLoopbackProbe times PerfCalibrationLoopbackProbes sequential DaemonHealth
@@ -640,21 +558,6 @@ func perfLoopbackProbe(t *testing.T, w *stack.World) time.Duration {
 // perfCalibrationCPUOnce times the fixed CPU loop once per process.
 var perfCalibrationCPUOnce = sync.OnceValue(perfCPUProbe)
 
-// perfCalibrationVerdict answers whether these probe readings decline the
-// phase, and why.
-func perfCalibrationVerdict(loopback, cpu time.Duration) (bool, string) {
-	var reasons []string
-	if ratio := float64(loopback) / float64(PerfCalibrationLoopbackBaseline); ratio > PerfCalibrationFactor {
-		reasons = append(reasons, fmt.Sprintf("loopback %s is %.1fx its baseline %s (limit %.1fx)",
-			loopback, ratio, PerfCalibrationLoopbackBaseline, PerfCalibrationFactor))
-	}
-	if ratio := float64(cpu) / float64(PerfCalibrationCPUBaseline); ratio > PerfCalibrationFactor {
-		reasons = append(reasons, fmt.Sprintf("cpu %s is %.1fx its baseline %s (limit %.1fx)",
-			cpu, ratio, PerfCalibrationCPUBaseline, PerfCalibrationFactor))
-	}
-	return len(reasons) > 0, strings.Join(reasons, "; ")
-}
-
 // perfCPUProbe times a deterministic, allocation-free integer loop.
 //
 // The accumulator is returned into a package variable so the compiler cannot
@@ -675,88 +578,11 @@ func perfCPUProbe() time.Duration {
 // elimination. Read by nothing; that is the point.
 var perfCPUProbeSink uint64
 
-func perfDeclined() bool {
-	perfCalibrationMu.Lock()
-	defer perfCalibrationMu.Unlock()
-	return perfCalibrationState.Declined
-}
-
-func perfCalibrationSummary() string {
-	perfCalibrationMu.Lock()
-	defer perfCalibrationMu.Unlock()
-	return perfCalibrationSummaryLocked()
-}
-
-// perfCalibrationSummaryLocked is perfCalibrationSummary with the lock already
-// held by the caller.
-func perfCalibrationSummaryLocked() string {
-	c := perfCalibrationState
-	s := fmt.Sprintf("loopback p/call %s (baseline %s), cpu probe %s (baseline %s), factor %.1f, cores %d",
-		c.Loopback, PerfCalibrationLoopbackBaseline, c.CPU, PerfCalibrationCPUBaseline,
-		PerfCalibrationFactor, runtime.NumCPU())
-	if c.Reason != "" {
-		s += " — DECLINED: " + c.Reason
-	}
-	return s
-}
-
-// ===========================================================================
-// The phase summary (§D4).
-// ===========================================================================
-
-type perfVerdict string
-
-const (
-	perfVerdictPass     perfVerdict = "PASS"
-	perfVerdictFail     perfVerdict = "FAIL"
-	perfVerdictDeclined perfVerdict = "DECLINED"
-)
-
-type perfSummaryRow struct {
-	Name      string
-	N         int
-	P50       time.Duration
-	P95       time.Duration
-	P50Budget time.Duration
-	P95Budget time.Duration
-	Verdict   perfVerdict
-}
-
-var (
-	perfSummaryMu   sync.Mutex
-	perfSummaryRows []perfSummaryRow
-)
-
-func perfRecordSummary(row perfSummaryRow) {
-	perfSummaryMu.Lock()
-	defer perfSummaryMu.Unlock()
-	perfSummaryRows = append(perfSummaryRows, row)
-}
-
 // perfReportSummary writes the phase's final block. Called from runSuite after
 // m.Run, so it lands whatever the outcome; the !perf build defines it as a
 // no-op, which is why main_test.go needs no build tag of its own.
 func perfReportSummary() {
-	perfSummaryMu.Lock()
-	defer perfSummaryMu.Unlock()
-	if len(perfSummaryRows) == 0 {
-		return
+	if err := phase.Report(os.Stderr); err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: write the perf phase's summary: %v\n", err)
 	}
-	var b strings.Builder
-	b.WriteString("\n=== PERF PHASE SUMMARY ===\n")
-	b.WriteString("last calibration: " + perfCalibrationSummary() + "\n")
-	perfCalibrationMu.Lock()
-	hadDecline := perfPhaseHadDecline
-	perfCalibrationMu.Unlock()
-	if hadDecline {
-		b.WriteString("PERF DECLINED: at least one assertion below reported its samples and asserted nothing; " +
-			"a DECLINED row is neither a pass nor a failure.\n")
-	}
-	fmt.Fprintf(&b, "%-44s %3s %10s %10s %10s %10s  %s\n",
-		"assertion", "n", "p50", "p95", "p50 budget", "p95 budget", "verdict")
-	for _, row := range perfSummaryRows {
-		fmt.Fprintf(&b, "%-44s %3d %10s %10s %10s %10s  %s\n",
-			row.Name, row.N, row.P50, row.P95, row.P50Budget, row.P95Budget, row.Verdict)
-	}
-	fmt.Fprint(os.Stderr, b.String())
 }

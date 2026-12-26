@@ -36,9 +36,10 @@ func TestSubagents(t *testing.T) {
 	)
 }
 
-// TestDaemonLifecycle is the daemon's stop, and the cold gate a crash and a cold boot raise.
+// TestDaemonLifecycle is the daemon's stop, the cold gate a crash and a cold
+// boot raise, and the store restarted under the session the gate's answer opens.
 //
-// Seam: daemon -> store, shim and sidecar, the whole process tree across a stop, a crash and a cold boot
+// Seam: daemon -> store, shim and sidecar, the whole process tree across a stop, a crash, a cold boot and a store's restart
 func TestDaemonLifecycle(t *testing.T) {
 	scenario(t,
 		testHostRequestedStopLeavesNoProcessBehind,

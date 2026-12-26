@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -51,6 +52,25 @@ func TestALifecycleStepThatNamesItsOwnStateRootIsRefused(t *testing.T) {
 	}
 	if allowed != nil {
 		t.Fatalf("lifecycleOptsAllowed(DurableState) = %v, want it allowed", allowed)
+	}
+}
+
+func TestAStoreThatBindsItsOwnSocketsIsNotRestarted(t *testing.T) {
+	// Arrange: a running store no process stands behind, so a stop that went
+	// ahead ends in a failure of its own instead of a panic.
+	store := &Store{cmd: &exec.Cmd{}, exit: runningProcess()}
+	w := &World{Store: store}
+	r := harness.NewRecordingTB(t, "TestUser")
+
+	// Act
+	harness.Within(func() { w.RestartStore(r) })
+
+	// Assert
+	if !strings.Contains(r.Failures(), "RestartStore on a store that binds its own sockets") {
+		t.Fatalf("failures = %q, want the restart refused", r.Failures())
+	}
+	if store.exit.asked.Load() {
+		t.Fatal("the store was asked to stop, want it left running")
 	}
 }
 

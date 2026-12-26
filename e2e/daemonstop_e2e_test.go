@@ -23,7 +23,13 @@ package e2e
 
 import (
 	"context"
+	"fmt"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +79,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 		return r.GetPermission().GetOpen() != nil
 	})
 	before := w.StrayPIDs()
+	holders := lockHolders(t, w)
 	if len(before) < 2 {
 		t.Fatalf("only %d process(es) name this world's state root before the stop (%v); the daemon and at least one shim were expected, so this test could pass without reclaiming anything", len(before), before)
 	}
@@ -106,6 +113,14 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	if left := awaitWorldStraysGone(t, w, straySettleBound); len(left) > 0 {
 		t.Fatalf("the host's stop left %d process(es) alive: %v — a shim outliving its daemon keeps ~95 MiB resident and holds the workspace lock that refuses the next session", len(left), left)
 	}
+	// THE LOCK HOLDERS ARE NO STRAY: they name the lock directory, which is
+	// beside the state root and not in it, so the listing above cannot see one
+	// that outlived its shim.
+	settling, cancelSettling := grantedclock.WithBound(context.Background(), straySettleBound)
+	defer cancelSettling()
+	if err := stack.AwaitPIDsGone(settling, holders); err != nil {
+		t.Fatalf("the host's stop left a lock holder of the shim's alive, which refuses the next session: %v", err)
+	}
 	// The store and the sidecar are the test's OWN and were spared from the
 	// stray key, so their survival has to be stated separately: a stop that
 	// reclaimed them too would be over-broad in exactly the way the exemption
@@ -118,6 +133,27 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	}
 	assertNoConclusionBudgetSpent(t, w)
 	assertNoWarningInAnySystemLog(t, w)
+}
+
+// lockHolders answers the `shim-lock` processes holding W's kernel locks: the
+// real shim's children, one for its workspace and one for its session.
+func lockHolders(t *testing.T, w *stack.World) []int {
+	t.Helper()
+	var pids []int
+	for _, lock := range []string{"workspace", "session"} {
+		out, err := exec.Command("pgrep", "-f", regexp.QuoteMeta(w.LockDir)+"/"+lock+"-").Output()
+		if err != nil {
+			t.Fatalf("no process holds the %s lock of a live session in %s: %v", lock, w.LockDir, err)
+		}
+		for _, field := range strings.Fields(string(out)) {
+			pid, err := strconv.Atoi(field)
+			if err != nil {
+				t.Fatalf("pgrep answered %q, want pids: %v", out, err)
+			}
+			pids = append(pids, pid)
+		}
+	}
+	return pids
 }
 
 // assertNoWarningInAnySystemLog fails the test on every WARN or worse in ANY
@@ -133,6 +169,16 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 // daemon's log and `the store could not be reached` in every shim's.
 func assertNoWarningInAnySystemLog(t *testing.T, w *stack.World) {
 	t.Helper()
+	for _, warning := range systemWarnings(t, w) {
+		t.Error(warning)
+	}
+}
+
+// systemWarnings is every WARN or worse in the logs of W's systems. The store
+// of a lifecycle family logs beside the steps' state roots, not under W's own,
+// so its log is read by its own path.
+func systemWarnings(t *testing.T, w *stack.World) []string {
+	t.Helper()
 	pattern := filepath.Join(w.StateDir, "logs", "*.log")
 	paths, err := filepath.Glob(pattern)
 	if err != nil {
@@ -141,14 +187,19 @@ func assertNoWarningInAnySystemLog(t *testing.T, w *stack.World) {
 	if len(paths) == 0 {
 		t.Fatalf("no log matches %s, so this assertion could pass reading nothing", pattern)
 	}
+	if !slices.Contains(paths, w.Store.LogPath) {
+		paths = append(paths, w.Store.LogPath)
+	}
+	var found []string
 	for _, path := range paths {
 		for _, r := range harness.ReadLog(t, path) {
 			switch r.Level {
 			case "warn", "warning", "error", "fatal":
-				t.Errorf("%s: %s %s: %s", filepath.Base(path), r.Level, r.Operation, r.Message)
+				found = append(found, fmt.Sprintf("%s: %s %s: %s", filepath.Base(path), r.Level, r.Operation, r.Message))
 			}
 		}
 	}
+	return found
 }
 
 // assertNoConclusionBudgetSpent fails when any of W's system logs records a

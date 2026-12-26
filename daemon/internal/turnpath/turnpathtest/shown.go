@@ -10,6 +10,8 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/protohelpers/rosterwalk"
+
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/protoarm"
 )
@@ -88,6 +90,40 @@ func (w *Workspace) Row() *frontendv1.RosterRow {
 		w.d.t.Fatalf("turnpathtest: the roster holds no row for %s", w.ID)
 	}
 	return row
+}
+
+// RowWalk runs ACT, a step or several, and answers every status the roster
+// published the workspace's row with, from the one standing before ACT to the
+// one standing after it, consecutive repeats collapsed: for a test of the
+// states a row passes through, which Shown, read between steps, never sees.
+func (w *Workspace) RowWalk(act func()) []string {
+	w.d.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// EACH PUSH IS WORK IN FLIGHT UNTIL IT IS READ, so a step of ACT ends with
+	// every push it caused in the walk.
+	pushes, read := w.d.Path.Sidebar.Topic().SubscribeCounted(ctx)
+	var walk []string
+	ended := make(chan struct{})
+	// inflight: joined: the walk waits for it.
+	go func() {
+		defer close(ended)
+		for push := range pushes {
+			for _, row := range rosterwalk.AllRows(push) {
+				if row.GetWorkspace().GetWorkspace().GetId() != string(w.ID) {
+					continue
+				}
+				if says := status(row); len(walk) == 0 || walk[len(walk)-1] != says {
+					walk = append(walk, says)
+				}
+			}
+			read()
+		}
+	}()
+	act()
+	cancel()
+	<-ended
+	return walk
 }
 
 // rowSays is one feed row in words.

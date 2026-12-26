@@ -160,6 +160,10 @@ type hooks struct {
 	// It is a seam because a loop that outlasts the serving lifetime up to that
 	// wait has no other event to end on.
 	JoiningLoops func()
+	// Exiting is told, as the exit begins, which steps it is about to run, in
+	// their order; nil, which production leaves it, is told nothing. It is a
+	// seam because most of the steps leave nothing behind to observe.
+	Exiting func(steps []exitStep)
 }
 
 // productionHooks are the real seams.
@@ -250,8 +254,13 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if err != nil {
 		return fmt.Errorf("zettel: open the run log: %w", err)
 	}
-	defer logging.CloseReporting(os.Stderr, "zettel", surfaces.Close)
 	log := surfaces.Global()
+	// WHAT THE EXIT OWES IS ARMED WHERE IT IS MADE, and runs in exitOrder's
+	// order however this function ends.
+	teardown := newTeardownClock(log)
+	exit := newExitSteps(teardown, h.Exiting)
+	defer exit.run()
+	exit.arm(exitCloseLog, func() { logging.CloseReporting(os.Stderr, "zettel", surfaces.Close) })
 	joining := opts.joining != ""
 	log.Info("daemon.cmd.boot", "the daemon boot started", dlog.Context{
 		"joining":    joining,
@@ -259,19 +268,20 @@ func run(ctx context.Context, opts options, h hooks) error {
 		"git_binary": gitclient.Binary(),
 		"started_in": opts.startedIn,
 	})
-	defer log.Info("daemon.cmd.exit", "the daemon process ended", dlog.Context{
-		"joining":    joining,
-		"state_root": layout.Dir(),
+	exit.arm(exitRecordEnd, func() {
+		log.Info("daemon.cmd.exit", "the daemon process ended", dlog.Context{
+			"joining":    joining,
+			"state_root": layout.Dir(),
+		})
 	})
-	teardown := newTeardownClock(log)
-	defer teardown.report()
+	exit.arm(exitReportTeardown, teardown.report)
 
 	// SIGQUIT IS TAKEN OVER BEFORE ANYTHING CAN WEDGE. Emacs launches the
 	// daemon with its stderr discarded, so the runtime's own SIGQUIT dump goes
 	// nowhere: pid 31984 spent ten hours listening and accepting nothing, and
 	// the one gesture that would have named its blocking call produced no
 	// evidence at all. The dump now lands in the run log.
-	defer armGoroutineDump(log)()
+	exit.arm(exitDisarmGoroutineDump, armGoroutineDump(log))
 
 	// PPROF BEFORE ANY DEPENDENCY. A wildcard or routable bind is refused here
 	// rather than opened, and an empty setting is OFF, which is the default.
@@ -284,7 +294,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		return fmt.Errorf("zettel: open the profiling surface: %w", err)
 	}
 	if profiling != nil {
-		defer profiling.Close()
+		exit.arm(exitPprofClose, func() { profiling.Close() })
 	}
 
 	// THE METRICS SURFACE LISTENS FROM BOOT and advertises only when this
@@ -302,10 +312,10 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 		return fmt.Errorf("zettel: open the metrics surface: %w", err)
 	}
-	// THE SURFACE CLOSES ONCE, before the state client does (the
-	// metrics_close step below) or at this defer when the boot ends sooner.
+	// THE SURFACE CLOSES ONCE, before the state client does (exitMetricsClose,
+	// armed below) or at this step when the boot ends sooner.
 	closeMetrics := sync.OnceFunc(metricsSurface.Close)
-	defer closeMetrics()
+	exit.arm(exitMetricsCloseUnreadState, closeMetrics)
 	surfaces.BindRecordCounter(metricsSurface)
 	bootRestarts := h.Restarts
 	if bootRestarts == nil {
@@ -330,7 +340,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// daemon's CPU and memory while it boots are measured apart from its
 	// steady state; a boot that ends sooner closes it on the way out.
 	closeBootWindow := bootWindows.OpenWindow(restarttiming.DaemonBoot, string(restarttiming.BootSessionsUp), bootWindowBound, restarttiming.Watched{Process: restarttiming.ProcessDaemon})
-	defer closeBootWindow()
+	exit.arm(exitCloseBootWindow, closeBootWindow)
 
 	// RUNTIME PROFILING is armed beside the surface: a session the collector
 	// opens (bin/profile-zettel.sh) starts it on SIGWINCH without a restart.
@@ -339,7 +349,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		log.Error("daemon.cmd.profiling", "the runtime profiler could not be armed", dlog.Context{"error": err.Error()})
 		return err
 	}
-	defer stopProfiling()
+	exit.arm(exitStopProfiling, stopProfiling)
 
 	// THE ADDRESS CLAIM IS THE EXCLUSIVITY CLAIM, and it is taken before any
 	// socket is touched. A successor is distinguishable because it was SPAWNED
@@ -406,7 +416,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 		return fmt.Errorf("zettel: claim the daemon address: %w", err)
 	}
-	defer teardown.step("claim_close", func() { claim.Close() })
+	exit.arm(exitClaimClose, func() { claim.Close() })
 	bootTimer.Reached(restarttiming.BootClaim)
 	// THE LIFE LOCK IS HELD FROM BEFORE THE STATE DATABASE OPENS UNTIL AFTER IT
 	// CLOSES, so every newer daemon of the state root sees this one running for
@@ -439,7 +449,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 			"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
 		return fmt.Errorf("zettel: hold the life lock: %w", err)
 	}
-	defer teardown.step("life_release", func() {
+	exit.arm(exitLifeRelease, func() {
 		if err := life.Release(); err != nil {
 			log.Error("daemon.cmd.life", "this daemon's life lock could not be released; the kernel frees it with this process", dlog.Context{
 				"state_dir": layout.Dir(), "instance": string(instance), "error": err.Error()})
@@ -477,13 +487,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 
 	accept := server.NewSharedAccept(claim.Listener(), log)
-	// THE ACCEPT'S PUMPS ARE JOINED BEFORE THE LOG CLOSES. The pump of the
-	// holder's handed-back connections records its end ("daemon.server.returned")
-	// when its stream ends; a boot that returns before Serve (the graph step
-	// failing) never closed the accept, so that record was written after
-	// `defer surfaces.Close()` and the log refused it (daemon.dlog.sink_failure).
-	// Deferred here, it runs before claim_close and before the log's close.
-	defer teardown.step("accept_close", func() { accept.Close() })
+	// ARMED BEFORE ANYTHING CAN FAIL: a boot that returned before Serve (the
+	// graph step failing) never closed the accept, and its pumps outlived it.
+	exit.arm(exitAcceptClose, func() { accept.Close() })
 	shared := &sharedTake{holder: holder, accept: accept, claim: claim, log: log,
 		ensure: (&holderensure.Ensurer{Holders: func() ([]holderensure.Holder, error) { return holders, nil }, Probe: sockethold.Probe, Install: installHolder, Log: log}).Ensure}
 	if err := shared.acquire(); err != nil {
@@ -595,7 +601,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// records that the early call already took the file down so the no-op is not
 	// mistaken for a successor having taken over.
 	withdrawal := &addrWithdrawal{claim: claim, log: log}
-	defer teardown.step("addr_withdraw", withdrawal.finish)
+	exit.arm(exitAddrWithdraw, withdrawal.finish)
 
 	// THE REGISTRY REFUSES TEMPORARY FOLDERS (owner ruling, 2026-10-06), and
 	// the guard is built from the environment ONCE, here: its test-run seam
@@ -683,7 +689,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	// THE CLOSE RELEASES EVERY LEASE THIS PROCESS STILL OWNS (wsm Close), so
 	// its failure is a lease left behind and is said at ERROR, never dropped.
-	defer teardown.step("state_close", func() {
+	exit.arm(exitStateClose, func() {
 		if err := db.Close(); err != nil {
 			log.Error("daemon.cmd.state", "the state client did not close cleanly; a lease this process held may be left behind", dlog.Context{
 				"path":  layout.DB(),
@@ -700,12 +706,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 			"env": wsm.EnvTestStateInMemory, "incumbent": standing.Incumbent, "error": err.Error()})
 		return err
 	}
-	// THE METRICS SURFACE CLOSES BEFORE THE STATE CLIENT. Its close pushes
-	// every series one last time, the state collector's workspace counts
-	// among them, and they are read from this client; closed after it, the
-	// last push read a closed database and recorded the failure at every
-	// exit (2026-10-20). Deferred after state_close, so it runs first.
-	defer teardown.step("metrics_close", closeMetrics)
+	// The last push reads the state client, so the surface's close is owed
+	// again here, where exitOrder runs it while the client is open.
+	exit.arm(exitMetricsClose, closeMetrics)
 	// AN ORDINARY BOOT EXPECTS EVERY OPEN WORKSPACE'S STREAMS BACK, timed from
 	// the process's start. A successor expects what its handover's manifest
 	// names instead (the rollout arms those).
@@ -727,7 +730,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// context or by the daemon's own orderly exit — the drain's deadline and
 	// the handover's last transfer both end the process through it.
 	serving, stopServing := context.WithCancel(ctx)
-	defer stopServing()
+	exit.arm(exitStopServing, stopServing)
 	inflight.Standing(func() {
 		<-serving.Done()
 		teardown.begin(time.Now())
@@ -766,48 +769,34 @@ func run(ctx context.Context, opts options, h hooks) error {
 		return err
 	}
 
-	// THE WATCHERS CLOSE BEFORE THE STATE CLIENT. Deferred here, after
-	// `defer db.Close()`, so it runs FIRST: a session watcher's sinks read the
-	// state client off the watcher's own goroutine, and the orderly exit that
-	// closed the store under one would leave a turn end being handled with a
-	// refused read on a path that owes no error at all.
-	//
-	// THE TEARDOWNS ARE ARMED BEFORE THE BOOT RUNS, NOT AFTER IT. The boot
-	// sequence ADOPTS surviving shims (boot step "adopt"), which installs a
-	// live watcher whose frame pump is already delivering into the resolvers;
+	// THE GRAPH'S TEARDOWNS ARE ARMED BEFORE THE BOOT RUNS, NOT AFTER IT. The
+	// boot sequence ADOPTS surviving shims (boot step "adopt"), which installs
+	// a live watcher whose frame pump is already delivering into the resolvers;
 	// a LATER step of the same sequence can still fail the boot outright
 	// (restoreHolds on a corrupt held_prompts row is the worked example), and
 	// `sequence.Run`'s error returns from this function. Armed after the run,
-	// these defers were never registered on that path, so `defer db.Close()`
-	// closed the store under the adopted watcher's in-flight frames and the
-	// feed resolver's next workspace lookup read a closed database. Arming
-	// them here makes the failed boot tear down in exactly the order the
-	// orderly exit does.
+	// they were never owed on that path, so the state client closed under the
+	// adopted watcher's in-flight frames and the feed resolver's next workspace
+	// lookup read a closed database. Armed here, a failed boot tears down in
+	// exactly the order the orderly exit does.
+	//
+	// The drain and the spent schedule's end take their own context, because
+	// the process's signal context is already cancelled by the time they run.
 	if built.EndSpentSchedule != nil {
-		defer teardown.step("end_spent_schedule", func() { built.EndSpentSchedule(context.Background()) })
+		exit.arm(exitEndSpentSchedule, func() { built.EndSpentSchedule(context.Background()) })
 	}
-	// The order among the watchers, the banners and the roster's writes is
-	// closeRosterChangers's.
-	defer closeRosterChangers(teardown, built)
-
-	// THE MERGE DRAIN RUNS ONCE, BEFORE EVERY OTHER TEARDOWN: a daemon that
-	// served drains first of all (below, after the last join is deferred), and
-	// this defer covers a boot that failed before that. Deferred after the
-	// watchers and after `defer db.Close()`, so it runs BEFORE both: a merge
-	// that has reached its terminal is still writing merged_at, closed and its
-	// lease release, and closing the state client under those writes lost them
-	// to failed transactions and left the lease held. The wait is BOUNDED
-	// (merge.TerminalDrainBound) and takes its own context, because the
-	// process's signal context is already cancelled by the time it runs.
-	// THE MERGE QUEUE NOTICES STOP RIGHT AFTER THE MERGE DRAIN, and before
-	// the watchers and the state client: deferred here, before DrainMerges
-	// is, so it runs after it. A merge landing inside the drain reports its
-	// landing, and the notices deliver every pending change before they stop.
+	exit.armBuilt(exitClosePaceWrites, built.ClosePaceWrites)
+	exit.armBuilt(exitCloseRosterWrites, built.CloseRosterWrites)
+	exit.armBuilt(exitSettleRoster, built.SettleRoster)
+	exit.armBuilt(exitCloseHeadless, built.CloseHeadless)
+	exit.armBuilt(exitCloseBanners, built.CloseBanners)
+	exit.armBuilt(exitCloseWatchers, built.CloseWatchers)
 	if built.Notices != nil {
-		defer teardown.step("stop_merge_notices", built.Notices.Stop)
+		exit.arm(exitStopMergeNotices, built.Notices.Stop)
 	}
-	drainMerges := mergesDrain(teardown, built)
-	defer drainMerges()
+	if built.DrainMerges != nil {
+		exit.arm(exitDrainMerges, func() { built.DrainMerges(context.Background()) })
+	}
 
 	sequence, err := h.Boot(built.Boot)
 	if err != nil {
@@ -839,7 +828,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if err != nil {
 		return fmt.Errorf("zettel: build the server: %w", err)
 	}
-	defer teardown.step("server_close", func() { srv.Close() })
+	exit.arm(exitServerClose, func() { srv.Close() })
 
 	leaveStep = steps.Enter("opening_views")
 	err = openSurface(startsteps.With(serving, steps), log, srv, built)
@@ -849,16 +838,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	// The background loops start only now, for the same reason: each of them
 	// can push, and pushing into a surface that does not exist is a drop.
-	//
-	// AND THE EXIT JOINS THEM, for the same reason the watchers and the merge
-	// drain are joined above. A loop's iteration reads and writes the state
-	// client off its OWN goroutine: the drain sweep's park releases the
-	// lease and then tells the prompt queue, and a SIGTERM landing inside that
-	// step left `daemon.promptqueue.lease_changed: could not read the standing
-	// holds — sql: database is closed` in the log of an ORDERLY exit
-	// (reproduced at -count=10 -parallel 8). So no loop is still running when
-	// the watchers or the state client are torn down. The merge drain alone runs
-	// before the loops are joined (below).
+	// The exit joins them (exitJoinLoops).
 	loops := runningLoops{joining: h.JoiningLoops}
 	startLoops(serving, &loops, built, log)
 	// THE BRING-UP IS THE ONE BOOT STEP THAT DOES NOT GATE READINESS, and it
@@ -912,34 +892,16 @@ func run(ctx context.Context, opts options, h hooks) error {
 			},
 		}.run(serving)
 	})
-	defer teardown.step("join_loops", func() { joinBackgroundLoops(&loops, loopJoinBound, log) })
-	// AND THE QUEUE'S OWN GOROUTINES, for the same reason and on the same
-	// bound: a classification verdict and a background revival each read and
-	// write the state client off their own goroutine.
+	exit.arm(exitJoinLoops, func() { joinBackgroundLoops(&loops, loopJoinBound, log) })
 	if built.DrainQueue != nil {
-		defer teardown.step("join_queue", func() { joinQueueWork(built.DrainQueue, loopJoinBound, log) })
+		exit.arm(exitJoinQueue, func() { joinQueueWork(built.DrainQueue, loopJoinBound, log) })
 	}
-	// AND THE DETACHED SESSION STARTS, on the same bound and for the same
-	// reason: the register's revival brings a session up off the answer's
-	// goroutine, and one still in flight at the exit reads and writes the
-	// state client. The drain ENDS them before it waits, so an exit landing
-	// inside a start costs the shim call's cancellation rather than the whole
-	// bound.
 	if built.DrainStarts != nil {
-		defer teardown.step("join_starts", func() { joinDetachedStarts(built.DrainStarts, loopJoinBound, log) })
+		exit.arm(exitJoinStarts, func() { joinDetachedStarts(built.DrainStarts, loopJoinBound, log) })
 	}
-	// AND THE DEPLOYS MERGE LANDINGS STARTED, on the same bound: each records
-	// how it ended only once its Deploy returns, which a handover makes
-	// happen while this daemon stands down.
 	if built.DrainLandings != nil {
-		defer teardown.step("join_landings", func() { joinLandingDeploys(built.DrainLandings, loopJoinBound, log) })
+		exit.arm(exitJoinLandings, func() { joinLandingDeploys(built.DrainLandings, loopJoinBound, log) })
 	}
-	// THE MERGES DRAIN BEFORE THE JOINS ABOVE, so this defer is the last: the
-	// drain lets the act a merge queue lead's finish carries whole reach its
-	// end, and one put before the user submits its brief to the prompt queue,
-	// whose lifetime join_queue ends. The immediate shutdown drains with everything
-	// still running too (drain.ShutdownNow).
-	defer drainMerges()
 
 	log.Info("daemon.cmd.serve", "serving", dlog.Context{
 		"address": claim.Address(),
@@ -956,7 +918,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// withdrawal.begin takes daemon.addr down at the START of the shutdown
 	// sequence, before the listener stops accepting, so a client forwarding
 	// during shutdown finds no address rather than a present address backed by
-	// a listener that no longer accepts. The deferred finish above is the
+	// a listener that no longer accepts. The finish armed above is the
 	// safety net for boot errors and paths that never reached serving.
 	endStreams := func() {
 		if err := srv.Close(); err != nil {
@@ -1874,60 +1836,6 @@ func (r *runningLoops) outstanding() []string {
 	}
 	sort.Strings(names)
 	return names
-}
-
-// closeRosterChangers closes what changes the roster, then the durable writes
-// still held, as teardown steps in this order; a nil step is skipped.
-//
-// THE BANNERS CLOSE AFTER THE WATCHERS: no turn end can raise another banner
-// then.
-//
-// THE HEADLESS VENDOR PROCESSES END AFTER THE BANNERS, the last of what asks
-// them: the loops, the queue and the session starts were joined before this.
-// Ended first, a banner's summary in flight would be a failed call rather than
-// the stand-down it is.
-//
-// THE ROSTER SETTLES AFTER THE BANNERS, the last of what changes it, and
-// BEFORE ITS WRITERS CLOSE. A change the roster took POSTED (its footer status
-// edge, sidebar resolver.FooterStatusChanged) is reported off its caller's
-// goroutine, and closing the watch fleet severs every footer, which posts
-// exactly such an edge. Unsettled, that batch reached the status-change
-// writer after its Close, which then writes on the caller's goroutine, and
-// after the state client closed, against a closed database (2026-11-25).
-// Settled, every posted change has reached its writer before the writer
-// flushes, so the write is made while the state client is open.
-//
-// THE HELD WRITES ARE WRITTEN LAST, the roster's and then the reveal pacer's,
-// whose blocks settle on the watchers' frames, and before the state client
-// closes, which `run` arms to run after this.
-func closeRosterChangers(teardown *teardownClock, built *graph) {
-	steps := []struct {
-		name string
-		fn   func()
-	}{
-		{"close_watchers", built.CloseWatchers},
-		{"close_banners", built.CloseBanners},
-		{"close_headless", built.CloseHeadless},
-		{"settle_roster", built.SettleRoster},
-		{"close_roster_writes", built.CloseRosterWrites},
-		{"close_pace_writes", built.ClosePaceWrites},
-	}
-	for _, s := range steps {
-		if s.fn != nil {
-			teardown.step(s.name, s.fn)
-		}
-	}
-}
-
-// mergesDrain is the exit's drain of the merges as one teardown step that runs
-// once, however often it is deferred: a daemon that served drains before every
-// join, and a boot that failed before serving drains among its other teardowns.
-func mergesDrain(teardown *teardownClock, built *graph) func() {
-	return sync.OnceFunc(func() {
-		if built.DrainMerges != nil {
-			teardown.step("drain_merges", func() { built.DrainMerges(context.Background()) })
-		}
-	})
 }
 
 // joinBackgroundLoops waits, bounded, for every background loop to leave, and

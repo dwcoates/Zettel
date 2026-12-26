@@ -138,23 +138,56 @@ func servingHooks(sequence boot.Sequence) *testHooks {
 	return th
 }
 
-// runIn runs the spine against a state root, returning its error.
+// runIn runs the spine against a state root, returning its error. Its state
+// lives in memory (stateInMemory); a test whose subject is the state file runs
+// runOverStateFile.
 func runIn(t *testing.T, root string, adjust ...func(*options)) error {
 	t.Helper()
 	return runHooksIn(t, root, newTestHooks().hooks, adjust...)
 }
 
-// runHooksIn is runIn with the test's own hooks.
+// runHooksIn is runIn with the test's own hooks. A joining daemon keeps the
+// state file: joining is reading it, and it refuses the memory seam.
 func runHooksIn(t *testing.T, root string, h hooks, adjust ...func(*options)) error {
 	t.Helper()
-	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
-	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
-	t.Setenv(dlog.LevelEnvironment, "info")
+	opts := testOptions(t, root, adjust...)
+	if opts.joining == "" {
+		stateInMemory(t)
+	}
+	bootEnvironment(t)
+	return run(context.Background(), opts, h)
+}
+
+// runOverStateFile is runIn over the state root's wsm.db, for a test whose
+// subject is that file.
+func runOverStateFile(t *testing.T, root string) error {
+	t.Helper()
+	return runHooksOverStateFile(t, root, newTestHooks().hooks)
+}
+
+// runHooksOverStateFile is runOverStateFile with the test's own hooks.
+func runHooksOverStateFile(t *testing.T, root string, h hooks) error {
+	t.Helper()
+	bootEnvironment(t)
+	return run(context.Background(), testOptions(t, root), h)
+}
+
+// testOptions are a test daemon's options over ROOT, served from the test's
+// own holder.
+func testOptions(t *testing.T, root string, adjust ...func(*options)) options {
+	t.Helper()
 	opts := options{stateDir: root, holder: testHolder(t)}
 	for _, a := range adjust {
 		a(&opts)
 	}
-	return run(context.Background(), opts, h)
+	return opts
+}
+
+// stateInMemory keeps the state of the daemons the test runs in memory: a boot
+// over a fresh root builds the whole schema on disk otherwise.
+func stateInMemory(t *testing.T) {
+	t.Helper()
+	t.Setenv(wsm.EnvTestStateInMemory, "1")
 }
 
 // testHolder serves a shared loopback listener, named "daemon", on a control
@@ -216,6 +249,7 @@ func TestRunWithNoHolderFlagTakesTheDeclaredHolder(t *testing.T) {
 	}
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 
 	// Act
@@ -351,7 +385,7 @@ func TestAnUnsyncedStateDatabaseIsRecordedAtBoot(t *testing.T) {
 	root := shortRoot(t)
 
 	// Act.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 
 	// Assert.
 	raw, err := os.ReadFile(filepath.Join(root, "logs", "daemon.run.log"))
@@ -832,6 +866,7 @@ func TestABootErrorBeforeServingWithdrawsViaTheDefer(t *testing.T) {
 	// Arrange.
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	th := newTestHooks()
 	bootErr := errors.New("graph refused to build")
@@ -882,7 +917,7 @@ func TestAJoiningDaemonServesTheAddressItReported(t *testing.T) {
 	bootEnvironment(t)
 	root := shortRoot(t)
 	// A first boot writes the state database a successor joins.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 	incumbent, before := publishedIncumbent(t, root)
 	th := servingHooks(&answeringSequence{})
 	serving := servedAddress(th)
@@ -973,6 +1008,7 @@ func bootWithPprofSocket(t *testing.T) pprofBoot {
 	t.Helper()
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	root := shortRoot(t)
 	out := pprofBoot{socket: filepath.Join(root, "p.sock")}
@@ -1029,7 +1065,7 @@ func TestPprofServesOverAUnixSocketWhileTheDaemonRuns(t *testing.T) {
 	}
 }
 
-// TestThePprofSurfaceClosesWhenTheDaemonEnds pins run's deferred Close of an
+// TestThePprofSurfaceClosesWhenTheDaemonEnds pins the exit's close of an
 // open profiling surface: once run returns, its socket is gone.
 func TestThePprofSurfaceClosesWhenTheDaemonEnds(t *testing.T) {
 	// Arrange, Act.
@@ -1130,7 +1166,7 @@ func TestTheBootOpensAFreshWorkspaceStateAndLeavesTheLegacyDatabaseAlone(t *test
 	}
 
 	// Act.
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 
 	// Assert.
 	if got, err := os.ReadFile(legacy); err != nil || string(got) != "legacy sqlite bytes" {
@@ -1145,7 +1181,7 @@ func TestTheBootRefusesAForeignLayoutVersionInOneErrorRecord(t *testing.T) {
 	// Arrange: a first boot stamps the layout row, which is then moved past
 	// what this build knows.
 	root := shortRoot(t)
-	_ = runIn(t, root)
+	_ = runOverStateFile(t, root)
 	handle, err := sql.Open("sqlite", filepath.Join(root, "wsm.db"))
 	if err != nil {
 		t.Fatalf("open wsm.db: %v", err)
@@ -1156,7 +1192,7 @@ func TestTheBootRefusesAForeignLayoutVersionInOneErrorRecord(t *testing.T) {
 	handle.Close()
 
 	// Act.
-	err = runIn(t, root)
+	err = runOverStateFile(t, root)
 
 	// Assert.
 	if err == nil {
@@ -1879,6 +1915,12 @@ func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []p
 // what the boot handed its graph.
 func runCapturingProcess(t *testing.T, root string, adjust ...func(*options)) process {
 	t.Helper()
+	return capturedProcess(t, func(h hooks) error { return runHooksIn(t, root, h, adjust...) })
+}
+
+// capturedProcess answers what the boot RUN makes hands its graph.
+func capturedProcess(t *testing.T, run func(hooks) error) process {
+	t.Helper()
 	th := newTestHooks()
 	var handed process
 	reached := false
@@ -1886,7 +1928,7 @@ func runCapturingProcess(t *testing.T, root string, adjust ...func(*options)) pr
 		handed, reached = p, true
 		return nil, errServed
 	}
-	_ = runHooksIn(t, root, th.hooks, adjust...)
+	_ = run(th.hooks)
 	if !reached {
 		t.Fatal("the spine never reached its graph")
 	}
@@ -1913,7 +1955,7 @@ func holdElder(t *testing.T, root, instance, address string) {
 
 // TestABootStandsToOlderDaemonsAsItsLookFound pins that an ordinary boot is the
 // last daemon only when it found no other running, and otherwise joins the one
-// it found.
+// it found. Its state is a file, which a boot beside another daemon demands.
 func TestABootStandsToOlderDaemonsAsItsLookFound(t *testing.T) {
 	const address = "127.0.0.1:41111"
 	tests := []struct {
@@ -1942,7 +1984,7 @@ func TestABootStandsToOlderDaemonsAsItsLookFound(t *testing.T) {
 			tt.arrange(t, root)
 
 			// Act
-			got := runCapturingProcess(t, root).Elders
+			got := capturedProcess(t, func(h hooks) error { return runHooksOverStateFile(t, root, h) }).Elders
 
 			// Assert
 			if got.joins() != tt.wantJoins || got.Beside != tt.wantJoins || got.Incumbent != tt.wantAddress {
@@ -2600,6 +2642,7 @@ func TestTheBootMeasuresTheDaemonUntilItEnds(t *testing.T) {
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	th := newTestHooks()
 
 	// Act
@@ -2628,6 +2671,9 @@ func TestTheBootTimesTheClaimFromTheProcessStart(t *testing.T) {
 			root := shortRoot(t)
 			t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 			t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+			if tc.joining == "" {
+				stateInMemory(t)
+			}
 			th := newTestHooks()
 
 			// Act
@@ -2743,8 +2789,8 @@ func TestTheMergeDrainFindsTheStateClientOpen(t *testing.T) {
 // daemon that served: what a drained merge still submits goes through the
 // prompt queue, whose work the exit ends right after.
 func TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined(t *testing.T) {
-	// Arrange: a daemon whose serving ends at once and whose drains record
-	// their order.
+	// Arrange: a daemon whose serving ends at once, its lifetime with it so
+	// no loop is waited for, and whose drains record their order.
 	th := servingHooks(&answeringSequence{})
 	var order []string
 	join := func(name string) func(time.Duration) bool {
@@ -2753,14 +2799,19 @@ func TestTheMergesDrainBeforeTheWorkTheyHandOnIsJoined(t *testing.T) {
 			return true
 		}
 	}
-	th.hooks.Graph = func(context.Context, process) (*graph, error) {
+	var leave func()
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		leave = func() { p.Exit(standDownOrderly) }
 		return &graph{
 			StandDownDisabled: noneDisabled,
 			DrainMerges:       func(context.Context) { order = append(order, "merges") },
 			DrainLandings:     join("landings"), DrainStarts: join("starts"), DrainQueue: join("queue"),
 		}, nil
 	}
-	th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error { return nil }
+	th.hooks.Serve = func(context.Context, net.Listener, http.Handler, serveExit) error {
+		leave()
+		return nil
+	}
 
 	// Act
 	err := runHooksIn(t, shortRoot(t), th.hooks)
@@ -3185,60 +3236,6 @@ func TestEveryHTTP1AnswerClosesItsConnection(t *testing.T) {
 	}
 }
 
-// TestCloseRosterChangersRunsItsStepsInOrder pins the 2026-11-25 exit that
-// wrote a roster status edge against the closed state client: the roster
-// settles after the banners close and before its durable writers do. The
-// headless processes end after the banners, whose summaries ask them. A
-// step the graph left nil is skipped as its neighbors are.
-func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
-	tests := []struct {
-		name    string
-		nilStep string
-		want    string
-	}{
-		{name: "the roster settles after the banners and before the held writes are made", want: "close_watchers close_banners close_headless settle_roster close_roster_writes close_pace_writes"},
-		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_headless close_roster_writes close_pace_writes"},
-		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers close_headless settle_roster close_roster_writes close_pace_writes"},
-		{name: "a nil headless close is skipped", nilStep: "close_headless", want: "close_watchers close_banners settle_roster close_roster_writes close_pace_writes"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			var ran []string
-			record := func(name string) func() {
-				if name == tt.nilStep {
-					return nil
-				}
-				return func() { ran = append(ran, name) }
-			}
-			built := &graph{
-				CloseWatchers:     record("close_watchers"),
-				CloseBanners:      record("close_banners"),
-				CloseHeadless:     record("close_headless"),
-				SettleRoster:      record("settle_roster"),
-				CloseRosterWrites: record("close_roster_writes"),
-				ClosePaceWrites:   record("close_pace_writes"),
-			}
-			teardown := newTeardownClock(dlog.NewTestLogger())
-
-			// Act
-			closeRosterChangers(teardown, built)
-
-			// Assert
-			if got := strings.Join(ran, " "); got != tt.want {
-				t.Fatalf("ran %q, want %q", got, tt.want)
-			}
-			var stepped []string
-			for _, s := range teardown.steps {
-				stepped = append(stepped, s.name)
-			}
-			if got := strings.Join(stepped, " "); got != tt.want {
-				t.Fatalf("teardown steps %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // TestRunEndsASpentScheduleWhileTheStateClientIsOpen pins that a daemon
 // standing down clears the drain schedule it carried out, before the state
 // client closes: a spent schedule left standing drained the next daemon at its
@@ -3248,6 +3245,7 @@ func TestRunEndsASpentScheduleWhileTheStateClientIsOpen(t *testing.T) {
 	root := shortRoot(t)
 	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
 	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	stateInMemory(t)
 	t.Setenv(dlog.LevelEnvironment, "info")
 	ended := 0
 	var stateErr error
@@ -3290,36 +3288,6 @@ func TestABootEndingAtTheGraphStepJoinsTheSharedAcceptPumps(t *testing.T) {
 	}
 	if strings.Contains(string(stacks), "SharedAccept).pump") {
 		t.Fatalf("a SharedAccept pump outlived run:\n%s", stacks)
-	}
-}
-
-func TestMergesDrainRunsOnceHoweverOftenItIsDeferred(t *testing.T) {
-	tests := []struct {
-		name  string
-		built func(drains *int) *graph
-		want  int
-	}{
-		{name: "a graph with merges drains them once", want: 1, built: func(drains *int) *graph {
-			return &graph{DrainMerges: func(context.Context) { *drains++ }}
-		}},
-		{name: "a graph with none drains nothing", built: func(*int) *graph { return &graph{} }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			drains := 0
-			teardown := newTeardownClock(dlog.NewTestLogger())
-			drain := mergesDrain(teardown, tt.built(&drains))
-
-			// Act
-			drain()
-			drain()
-
-			// Assert
-			if drains != tt.want || len(teardown.steps) != tt.want {
-				t.Fatalf("drained %d times in steps %+v, want %d", drains, teardown.steps, tt.want)
-			}
-		})
 	}
 }
 
@@ -3456,6 +3424,7 @@ func TestMoveStoredRowsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T
 func TestEveryBootMintsItsOwnInstance(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	root := shortRoot(t)
 	var instances []ids.InstanceID
 	th := newTestHooks()
@@ -3576,6 +3545,7 @@ func awaitServed(t *testing.T, serving <-chan string, ended <-chan error) string
 func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	pending := wsm.Workspace{ID: "w-pending"}
 	sequence := newBringingUp(pending)
 	th := servingHooks(sequence)
@@ -3640,6 +3610,7 @@ func TestTheDaemonAnswersWhileItsSessionsComeUp(t *testing.T) {
 func TestAnExitDuringTheBringUpEndsItBeforeTheTeardown(t *testing.T) {
 	// Arrange.
 	bootEnvironment(t)
+	stateInMemory(t)
 	sequence := newBringingUp()
 	th := servingHooks(sequence)
 	leftFirst := false

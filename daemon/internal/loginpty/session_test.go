@@ -2,6 +2,8 @@ package loginpty
 
 import (
 	"context"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -157,6 +159,45 @@ func TestResizeRefusesANonPositiveGeometry(t *testing.T) {
 			// Assert.
 			if err == nil {
 				t.Fatalf("resize(%+v) = nil error, want a refusal", tc.size)
+			}
+		})
+	}
+}
+
+func TestAReadOfAClosedPtyIsAFailureOnlyWhenTheSessionDidNotCloseIt(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		closePty func(s *session) error
+		want     int
+	}{
+		{"the session closed it", func(s *session) error { return s.close() }, 0},
+		{"something else closed it", func(s *session) error { return s.ptmx.Close() }, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a terminal closed before the reader's next read, as a
+			// close does to a login that is still printing.
+			terminal, child, err := os.Pipe()
+			if err != nil {
+				t.Fatalf("making the terminal: %v", err)
+			}
+			defer child.Close()
+			log := dlog.NewTestLogger()
+			ended := ""
+			s := newSession("/roots/default", &exec.Cmd{}, terminal, log, func(root string) { ended = root })
+			if err := tc.closePty(s); err != nil {
+				t.Fatalf("closing the terminal: %v", err)
+			}
+
+			// Act.
+			s.pump()
+
+			// Assert: only the unasked close is recorded, and both end the login.
+			failures := dlog.RecordQuery{Level: dlog.LevelError, Operation: "login.pty.read"}
+			if got := len(dlog.FilterRecords(log.Records(), failures)); got != tc.want {
+				t.Fatalf("read failures recorded = %d, want %d: %v", got, tc.want, log.Records())
+			}
+			if ended != "/roots/default" || !s.Exited() {
+				t.Fatalf("the login ended = (%q, %v), want its own root told and the session over", ended, s.Exited())
 			}
 		})
 	}

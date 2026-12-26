@@ -611,10 +611,10 @@ call can hold. Six steps make them, listed in `scenarios_test.go`:
 
 | Step | What crosses |
 |---|---|
-| `TestTurns/SkillInvocation` | The shim's stream and the sidecar's transcript write one card into the real store under one key, and it settles once with its document. |
+| `TestTurns/SkillInvocation` | The shim's stream and the sidecar's transcript write one card into the real store under one key, and the page holds that one card with its document. |
 | `TestTurns/AChatThreadLivesItsWholeLife` | The daemon files a chat thread with the real learn service, whose graph holds it, and whose search finds it by a word it never says. |
 | `TestSubagents/BashDetachedStartAndComplete` | A prompt submitted to the daemon comes back drawn, and the vendor's detached shell writes a spool file the sidecar tails, the store keeps and the daemon draws while the command still runs. |
-| `TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind` | The daemon's requested stop ends the real shim, its lock holder and its vendor child, within no spent bound. |
+| `TestDaemonLifecycle/HostRequestedStopLeavesNoProcessBehind` | The daemon's requested stop ends the real shim and the two processes that hold its kernel locks, within no spent bound. The fake vendor runs inside the shim, so no vendor process is in it. |
 | `TestDaemonLifecycle/ColdGate` | A restarted daemon meets a real shim that refuses to resume cold, draws the conversation from the real store meanwhile, and the clear starts a new session under a rotated identity. |
 | `TestLanding/ADeployOverARunningTurnHandsItOverAndEndsNothing` | A deploy hands a workspace with a running turn, and a free one, from one daemon to its successor under a mounted page. The page first answers a real permission ask and a real question and logs a record that joins the daemon's and the shim's. |
 

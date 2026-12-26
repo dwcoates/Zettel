@@ -87,3 +87,7 @@ e2e step, with a header row:
 A sidecar replacement drives a read directly (`pollOnce`, `pollAll`, or the tailer
 and converter). It never starts `Run` and never depends on `PollInterval` or a
 ticker, because `test-waits` is replacing the poll loop with file events.
+- A test that needs time takes `clocktest.Fake` (`NewFake`, `NewElapsing`,
+  `AwaitArmed`, `Advance`). `clocktest.Scripted` and `clocktest.Manual` are
+  going, and a rule will refuse any clock written by hand, in tests too
+  (`one-fake-clock`, 2026-12-24).

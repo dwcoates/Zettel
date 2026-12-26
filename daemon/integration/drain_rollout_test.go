@@ -177,9 +177,9 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	t.Parallel()
 	// Arrange: a turn in flight when the drain's deadline passes.
 	f := newOpened(t, harness.Opts{})
-	resp := f.submit("do the thing", "k-drain-now", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	if resp.GetSuccess().GetTurn().GetTurn().GetValue() == "" {
-		t.Fatalf("SubmitPrompt = %v, want a minted TurnId", resp)
+	turn := f.submit("do the thing", "k-drain-now", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT).GetSuccess().GetTurn().GetTurn().GetValue()
+	if turn == "" {
+		t.Fatal("SubmitPrompt minted no TurnId")
 	}
 	f.shim.ExpectStartTurn()
 
@@ -193,13 +193,11 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
 	}
 
-	// Assert: still up, and the vendor is never interrupted for a drain.
-	if f.d.Exited() {
-		t.Fatal("the daemon exited before its in-flight turn ended, want it to wait out the turn")
-	}
-	if got := f.shim.Count(harness.RPCKillTurn); got != 0 {
-		t.Fatalf("KillTurn was called %d times during a drain, want 0: the vendor is never interrupted", got)
-	}
+	// Assert: the drain found the running turn, and waits for it.
+	f.d.AwaitLogRecord(f.d.RunLogPath(), "the drain waiting for the running turn's workspace", func(r harness.LogRecord) bool {
+		return r.Operation == opDrainFire && r.WorkspaceID == f.ws.GetId() &&
+			r.Message == "waiting for a workspace to fall free; nothing is interrupted"
+	})
 
 	// Act: let the turn conclude.
 	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
@@ -207,6 +205,32 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	// Assert: the daemon exits once quiet.
 	if code := f.d.AwaitExit(); code != 0 {
 		t.Fatalf("the daemon's exit code after a drained shutdown = %d, want an orderly 0", code)
+	}
+	// Assert: neither the drain's end nor the exit came before the turn's end.
+	// It is read off what the daemon wrote, once it has gone: an exit that
+	// went without waiting wrote its records before the turn's.
+	ended := firstRecord(t, harness.ReadLog(t, harness.WorkspaceLogPath(f.ws.GetDir(), "daemon")), "the turn's end", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.sessionwatcher.turn_ended" && r.Context["turn_id"] == turn
+	})
+	runLog := f.d.RunLog()
+	for _, after := range []struct {
+		what string
+		pred func(harness.LogRecord) bool
+	}{
+		{"the drain finding every workspace quiet", func(r harness.LogRecord) bool {
+			return r.Operation == opDrainFire && r.Message == "every workspace is quiet; announced the scheduled shutdown"
+		}},
+		{"the exit's first record", func(r harness.LogRecord) bool { return r.Operation == "daemon.cmd.exit" }},
+	} {
+		if r := firstRecord(t, runLog, after.what, after.pred); recordedAt(t, r).Before(recordedAt(t, ended)) {
+			t.Errorf("%s is recorded at %s, before the turn's end at %s; the drain waits the turn out", after.what, r.Timestamp, ended.Timestamp)
+		}
+	}
+	// Assert: over the shim's whole life, the exit included, the vendor was
+	// never interrupted. The shim's log outlives both.
+	asked := harness.ShimVerbOrder(t, f.ws.GetDir())
+	if !slices.Contains(asked, harness.RPCStartTurn) || slices.Contains(asked, harness.RPCKillTurn) {
+		t.Fatalf("the shim was asked %v, want the turn started and never killed: a drain interrupts nothing", asked)
 	}
 	// Assert: the schedule went with it, or the next daemon would shut down
 	// for it again.
@@ -216,6 +240,30 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	// No further submission is made once the drain fires (the turn's own
 	// terminal frame is pushed, never submitted), so NoteRefusal is never
 	// called and the orderly exit itself logs nothing above DEBUG.
+}
+
+// opDrainFire is the operation a due schedule's drain is recorded under
+// (internal/drain).
+const opDrainFire = "daemon.drain.fire"
+
+// firstRecord answers the first of RECORDS that PRED accepts.
+func firstRecord(t *testing.T, records []harness.LogRecord, what string, pred func(harness.LogRecord) bool) harness.LogRecord {
+	t.Helper()
+	at := slices.IndexFunc(records, pred)
+	if at < 0 {
+		t.Fatalf("no record says %s", what)
+	}
+	return records[at]
+}
+
+// recordedAt is the instant R was written.
+func recordedAt(t *testing.T, r harness.LogRecord) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339Nano, r.Timestamp)
+	if err != nil {
+		t.Fatalf("the timestamp of record %+v does not parse: %v", r, err)
+	}
+	return at
 }
 
 // ---- Handover ----
@@ -231,6 +279,11 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 // shim the successor adopts is judged old and replaced: the free workspace's at
 // once, and the busy one's in the middle of its turn, whose held prompts then
 // drain on the newer shim. Nothing on the way is a warning, on either daemon.
+//
+// A PROMPT IS LEFT IN THE HELD-PROMPT INGRESS between the transfer and the busy
+// workspace's adoption ($ZETTEL_STATE_DIR/held-prompts, internal/heldingress):
+// neither daemon may take it until the successor owns every workspace, and then
+// the successor takes it once.
 //
 // THE SUCCESSOR'S ADOPTION IS HELD FOR THE PARTICIPANTS
 // (adoptAwaitsParticipantsEnv): the cases before the adoptions read the
@@ -255,9 +308,8 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	}
 	incumbentRoster := d.WatchRoster()
 	// THE FREE WORKSPACE HAS RUN A TURN, which holds its idle session up
-	// (wsm.ShimIdleHold). One that ran none is held by its start alone, which
-	// the relaunch's record clears: the successor parks the newer shim within
-	// milliseconds of its bring-up, before the test can ask it anything.
+	// (wsm.ShimIdleHold), so the successor does not park the newer shim before
+	// the test can ask it anything.
 	if ran := free.submit("the free workspace's turn", "k-handover-0", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); ran.GetSuccess() == nil {
 		t.Fatalf("SubmitPrompt(free) = %v, want the turn accepted", ran)
 	}
@@ -287,14 +339,7 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 	// THE INCUMBENT HAS JUDGED ITS OWN SHIMS before the newer bundle is
 	// installed: a judgement landing after the install reads them as old, and
 	// the incumbent replaces them before the successor can adopt them.
-	awaitRunLogWithin(t, d, "the incumbent's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == opStaleness && r.Context["why"] == "fresh_boot"
-	})
-	for _, f := range []*fixture{free, busy} {
-		awaitRunLogWithin(t, d, "the incumbent's judgement of a shim it started", func(r harness.LogRecord) bool {
-			return r.PID == d.PID() && r.Operation == opStaleness && r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
-		})
-	}
+	awaitShimsJudged(t, d, free, busy)
 
 	// Act: land a commit on the daemon's own checkout, which fires the
 	// self-merge rollout.
@@ -453,6 +498,36 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		})
 	}
 
+	// AN ENTRY OF THE HELD-PROMPT INGRESS GOES PAST EVERY RPC'S REFUSAL, since
+	// the ingress submits through the prompt handler directly: only the daemon
+	// that serves may take one. The incumbent stops the moment its handover
+	// begins, and the successor starts once it owns every workspace it was
+	// handed, so one written in between waits on disk.
+	d.AwaitLogRecord(d.RunLogPath(), "the incumbent leaving the intake", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Operation == "daemon.heldingress.gate" && r.Level == "info" &&
+			strings.Contains(r.Message, "does not serve")
+	})
+
+	// Act: a client writes a prompt while neither daemon serves the busy
+	// workspace.
+	entry := heldWrite(t, d.StateDir, "held_20260928T120001.000000001_aaaaaaaa_k-handover-held.json", busy.ws.GetDir(), "k-handover-held", "written mid-handover")
+	body, err := os.ReadFile(entry)
+	if err != nil {
+		t.Fatalf("read the entry: %v", err)
+	}
+	// The incumbent's barrier is the one asked: a successor holding an adoption
+	// for its participants is never idle. That the successor took nothing early
+	// is read off its ingest record, once it has written one.
+	expectUntaken := func(t *testing.T) {
+		t.Helper()
+		harness.AwaitIdleAt(t, d.Ctx(), d.PrivateClient())
+		if left, err := os.ReadFile(entry); err != nil || string(left) != string(body) {
+			t.Fatalf("the entry reads (%q, %v), want it left as written, %q", left, err, body)
+		}
+	}
+
+	t.Run("the incumbent leaves a prompt written between the transfer and the adoption", expectUntaken)
+
 	// Act: the free workspace's participants adopt together, through the
 	// shared address; whichever daemon answers there, the adoption is the
 	// successor's.
@@ -493,36 +568,82 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 		}
 		awaitViewWithin(t, d, incumbentRoster, "the incumbent's roster naming the free workspace", rosterNames(free))
 	})
+	t.Run("the written prompt still waits once the free workspace is adopted", expectUntaken)
 
 	// Act: the busy workspace's participants adopt it mid-turn.
+	lastAdoption := time.Now()
 	adopted = adoptBothParticipants(d, shared, busy.ws)
 
 	// The owner's rulings: a handover moves a workspace (2026-09-27) and a
 	// newer build replaces its shim (2026-12-21) WITHOUT waiting for its work to
 	// end and without interrupting it.
-	t.Run("the busy workspace is adopted and its shim replaced mid-turn, and its held prompts drain in order", func(t *testing.T) {
+	var newer *harness.ShimControl
+	t.Run("the busy workspace is adopted and its shim replaced mid-turn", func(t *testing.T) {
 		requireAdopted(t, adopted)
-		newer := awaitReplacementShim(t, d, busy)
+		newer = awaitReplacementShim(t, d, busy)
 		if shell := newer.ExpectWatchBash(); shell.GetWork().GetValue() != "work-handover-1" {
 			t.Fatalf("the newer shim's shell watch = %v, want the running shell's", shell)
 		}
 		newer.AwaitAgentWatch()
+	})
+	t.Run("the successor alone takes the written prompt, once the last workspace is being adopted", func(t *testing.T) {
+		ctx, cancel := d.WaitCtx()
+		defer cancel()
+		ingested := harness.AwaitLogRecordFor(t, ctx, harness.WorkspaceLogPath(busy.ws.GetDir(), "daemon"), "the successor's ingest", func(r harness.LogRecord) bool {
+			return r.Operation == "daemon.heldingress.ingest" && r.Level == "info" && r.Context["idempotency_key"] == "k-handover-held"
+		})
+		if ingested.PID == d.PID() {
+			t.Fatalf("the incumbent (pid %d) ingested the entry after its handover began; only the serving daemon may", d.PID())
+		}
+		if at := recordedAt(t, ingested); at.Before(lastAdoption) {
+			t.Fatalf("the successor ingested the entry at %s, before the last workspace's adoption began at %s", at, lastAdoption)
+		}
+		assertIngressEmpty(t, d.StateDir)
+	})
+	t.Run("the held prompts and the written one wait for the carried turn's end, then go in order and once each", func(t *testing.T) {
+		if newer == nil {
+			t.Fatal("no newer shim took the busy workspace's turn over, so nothing can end it")
+		}
 		// The adopted turn is still running, so nothing held has gone. The
 		// barrier is the successor's: the workspace is its now.
 		successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
 		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
 		// Each turn's end on the successor's watch sends the next held prompt,
 		// exactly once.
-		for i, want := range []string{"second", "third"} {
+		var last string
+		for i, want := range []string{"second", "third", "written mid-handover"} {
 			newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-			if got := text(newer.ExpectStartTurn().GetSaid()); got != want {
+			sent := newer.ExpectStartTurn()
+			if got := text(sent.GetSaid()); got != want {
 				t.Fatalf("held prompt %d drained as %q, want %q", i+1, got, want)
 			}
+			last = sent.GetTurn().GetValue()
 			expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, i+1)
 		}
+		// Nothing waits behind the last one: a prompt taken twice would be sent
+		// again once its turn ends. The successor's own record is waited for,
+		// because the barrier does not cover its reading of the frame, and the
+		// record is written only when nothing was left to send.
+		newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+		ctx, cancel := d.WaitCtx()
+		defer cancel()
+		harness.AwaitLogRecordFor(t, ctx, harness.WorkspaceLogPath(busy.ws.GetDir(), "daemon"), "the successor finding nothing held behind the last prompt", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == harness.OpTurnEnded && r.Message == harness.TurnEndedNothingHeld && r.Context["turn"] == last
+		})
+		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 3)
 		// Read off the shims' log, which holds what the replaced shim was
-		// asked too.
+		// asked too: the carried turn it started, and none of the prompts the
+		// newer one was sent.
 		asked := harness.ShimVerbOrder(t, busy.ws.GetDir())
+		started := 0
+		for _, rpc := range asked {
+			if rpc == harness.RPCStartTurn {
+				started++
+			}
+		}
+		if want := 4; started != want {
+			t.Errorf("the busy workspace's two shims were sent %d StartTurns, want %d, the carried turn's and one for each waiting prompt: %v", started, want, asked)
+		}
 		for _, rpc := range []string{harness.RPCKillTurn, harness.RPCStopBash} {
 			if slices.Contains(asked, rpc) {
 				t.Errorf("%s was called; a handover interrupts nothing: %v", rpc, asked)
@@ -562,6 +683,24 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 // opStaleness is the operation a daemon's judgements of its shims' builds are
 // recorded under (internal/rollout).
 const opStaleness = "daemon.rollout.staleness"
+
+// awaitShimsJudged waits until D has made every judgement of its shims' builds
+// that it makes unasked: its boot's sweep, and the one of each shim of FS as
+// that shim first reports. The sweep judges a shim that is already up too, so
+// the first report's own judgement is the one waited for, by what it was made
+// for. A newer bundle installed later is then judged only when something asks.
+func awaitShimsJudged(t *testing.T, d *harness.Daemon, fs ...*fixture) {
+	t.Helper()
+	awaitRunLogWithin(t, d, "the daemon's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Operation == opStaleness && r.Context["why"] == "fresh_boot"
+	})
+	for _, f := range fs {
+		awaitRunLogWithin(t, d, "the daemon's judgement of a shim it started", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Operation == opStaleness && r.Context["judged_for"] == "shim_report" &&
+				r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
+		})
+	}
+}
 
 // awaitReplacementShim waits until the successor of D has judged F's adopted
 // shim old and stood it down by an order that forces nothing, and a newer one

@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/rollout"
 )
 
 // controlledAfter is a cadence the test fires: asked reports each arm, and
@@ -32,7 +33,7 @@ func TestTheExitClosesTheCreateGateNamingNoSuccessor(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	awaitCreatesAtExit(gate, time.Minute, newControlledAfter().after, log)()
+	awaitCreatesAtExit(gate, newControlledAfter().after, log)()
 
 	// Assert.
 	_, _, err := gate.Admit(context.Background())
@@ -53,18 +54,21 @@ func TestTheExitWaitsForTheCreatesInFlight(t *testing.T) {
 	log := dlog.NewTestLogger()
 	done := make(chan struct{})
 	go func() {
-		awaitCreatesAtExit(gate, time.Minute, cadence.after, log)()
+		awaitCreatesAtExit(gate, cadence.after, log)()
 		close(done)
 	}()
-	<-cadence.asked
+	first := <-cadence.asked
 
 	// Act: the cadence fires once, then the create finishes.
 	cadence.tick <- time.Time{}
-	<-cadence.asked
+	second := <-cadence.asked
 	release()
 	<-done
 
 	// Assert.
+	if want := rollout.DefaultHoldoutWarnEvery; first != want || second != want {
+		t.Fatalf("the wait asked for ticks after %v and %v, want every %v", first, second, want)
+	}
 	records := log.Records()
 	if _, ok := dlog.FindRecord(records, dlog.RecordQuery{Level: "warn", Message: "the exit is still waiting for creates in flight to finish"}); !ok {
 		t.Fatalf("records = %+v, want the holdout named on the cadence", records)

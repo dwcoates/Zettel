@@ -5,6 +5,7 @@ package integration
 import (
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -27,12 +28,14 @@ import (
 // passes. The run goes on on the test service through any stop of the merge,
 // and the resumed merge watches it. The gate is checked in to REPO
 // (Repo.WriteTestAllScript); it answers the file the first run creates as it
-// begins holding, and the pipe.
-func firstRunHoldsGate(t *testing.T, repo *harness.Repo) (started, hold string) {
+// begins holding, the pipe, and the file each run writes one line to as it
+// starts.
+func firstRunHoldsGate(t *testing.T, repo *harness.Repo) (started, hold, runs string) {
 	t.Helper()
 	gateDir := t.TempDir()
 	started = filepath.Join(gateDir, "first-run")
 	hold = filepath.Join(gateDir, "hold")
+	runs = filepath.Join(gateDir, "runs")
 	if err := syscall.Mkfifo(hold, 0o600); err != nil {
 		t.Fatalf("making the gate's pipe: %v", err)
 	}
@@ -44,10 +47,11 @@ func firstRunHoldsGate(t *testing.T, repo *harness.Repo) (started, hold string) 
 	// reader the open answers ENXIO at once and there is nothing to release.
 	t.Cleanup(func() { releaseHold(t, hold) })
 	body := "#!/bin/sh\n" +
+		"echo \"run $*\" >> '" + runs + "'\n" +
 		"if [ ! -f '" + started + "' ]; then : > '" + started + "'; cat '" + hold + "' > /dev/null; fi\n" +
 		"echo 'daemon: passed in 1s'\nexit 0\n"
 	repo.WriteTestAllScript(body)
-	return started, hold
+	return started, hold, runs
 }
 
 // releaseHold gives a reader blocked on the pipe at path its EOF, and does
@@ -71,12 +75,16 @@ func releaseHold(t *testing.T, path string) {
 // rolling deploy, the most common restart of all: the incumbent's transfer of
 // the workspace suspends its merge mid-gate, and the successor that adopts the
 // workspace resumes THAT merge at its recorded step, under the same lease --
-// its bubble's identity -- and lands it.
+// its bubble's identity -- and lands it. NO RUN OF THE GATE IS REPEATED: the one
+// the incumbent started goes on on the test service through the handover, and
+// the resumed merge watches that very run (internal/merge/gateservice.go). The
+// gate is two runs of its script, the rule suites and then the rest, and the
+// handover falls in the first.
 func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T) {
 	t.Parallel()
 	// Arrange: a merge held inside its test gate.
 	repo := harness.NewRepo(t)
-	started, hold := firstRunHoldsGate(t, repo)
+	started, hold, runs := firstRunHoldsGate(t, repo)
 	repo.DeploysAsZettel()
 	// The handover chains a second real daemon's boot onto this one's context.
 	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout})
@@ -128,4 +136,14 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 	d.AwaitRunLogRecordFromAnyProcess("the successor's landing", func(r harness.LogRecord) bool {
 		return r.PID != d.PID() && harness.IsLandingDeployed(r)
 	})
+	// Assert: the successor watched the incumbent's run of the rule suites to
+	// its end and ran only the rest itself. A repeated run would have passed
+	// too, so only the runs' count tells.
+	ran, err := os.ReadFile(runs)
+	if err != nil {
+		t.Fatalf("read the gate's runs: %v", err)
+	}
+	if got := strings.Split(strings.TrimSpace(string(ran)), "\n"); len(got) != 2 || got[0] == got[1] {
+		t.Fatalf("the gate ran %d times, want the incumbent's run of the rule suites carried over and one run of the rest:\n%s", len(got), ran)
+	}
 }

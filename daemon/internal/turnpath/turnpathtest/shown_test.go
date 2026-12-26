@@ -1,6 +1,7 @@
 package turnpathtest
 
 import (
+	"slices"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
@@ -79,5 +80,23 @@ func TestAStatusIsItsArmAndWhatIsUnderIt(t *testing.T) {
 				t.Fatalf("status = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestARowWalkIsEveryStatusTheRosterPublishedInOrder(t *testing.T) {
+	// Arrange
+	d := New(t)
+	ws, other := d.OpenWorkspace("feature"), d.OpenWorkspace("other")
+
+	// Act: two steps, with another workspace's row moving between them.
+	walk := ws.RowWalk(func() {
+		ws.Submit("first")
+		other.Submit("elsewhere")
+		ws.Answer("one")
+	})
+
+	// Assert
+	if want := []string{"ready", "thinking", "done"}; !slices.Equal(walk, want) {
+		t.Fatalf("the walk = %v, want %v", walk, want)
 	}
 }
