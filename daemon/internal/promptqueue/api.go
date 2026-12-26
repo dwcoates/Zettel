@@ -27,7 +27,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
 )
@@ -451,7 +450,7 @@ type Deps struct {
 	// daemon's acceptance of a turn — because nothing on the shim's streams
 	// states it, and a roster left to infer it reads `ready` while a turn runs.
 	// REQUIRED.
-	Sidebar sidebar.Resolver
+	Sidebar Sidebar
 	// Edges is told each turn's start, where the shim took it, and its end,
 	// where the queue closes it (wsedges.Hub): the one origin of the turn
 	// edges agents are told of.

@@ -47,7 +47,6 @@ import (
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
@@ -793,7 +792,7 @@ type Deps struct {
 	// (StandingFinishes.Reconsider).
 	StandingFinishes FinishRequestReporter
 	Topbar           topbar.Resolver
-	Sidebar          sidebar.Resolver
+	Sidebar          Sidebar
 	Host             HostRelay
 	// Watcher is the Watcher service's passthrough: the follows an owned
 	// link derives, a create's Slack subscription, and a link's

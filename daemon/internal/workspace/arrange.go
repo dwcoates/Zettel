@@ -14,7 +14,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/sidebar"
 )
 
 // The ArrangeSidebar verbs: the repository grouping's arrangement, which the
@@ -199,7 +198,7 @@ func (v *verbs) SidebarArrangement(ctx context.Context) ([]sidebarapi.ArrangedRe
 	if err != nil {
 		return nil, fmt.Errorf("read the sidebar arrangement: %w", err)
 	}
-	out := sidebar.Arranged(reg, log)
+	out := v.deps.Sidebar.Arranged(reg, log)
 	log.Debug(opSidebarArrangement, "read the sidebar arrangement", dlog.Context{"repositories": len(out)})
 	return out, nil
 }

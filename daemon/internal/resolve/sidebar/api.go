@@ -144,6 +144,12 @@ type Resolver interface {
 	// Thread reports whether the last push lists WS as a chat thread, with
 	// its revision.
 	Thread(ws ids.WorkspaceID) (uint64, bool)
+	// Tabs answers the editor's tab bar as REG draws it, reading nothing the
+	// roster itself holds. A broken store is recorded on LOG and fails hard.
+	Tabs(reg Registry, log dlog.Logger) []Tab
+	// Arranged answers REG's arrangement for an agent, reading nothing the
+	// roster itself holds.
+	Arranged(reg Registry, log dlog.Logger) []ArrangedRepository
 	// Revision answers the revision of the push last resolved (frontend.v1
 	// RosterPush.revision), zero before any: every push at that revision or
 	// later carries every change made before the call.

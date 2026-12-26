@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -31,7 +32,6 @@ import (
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -662,7 +662,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 		Merges:        h.merges,
 		Freeness:      h.freeness,
 		Standing:      h.liveStanding,
-		Folds:         sidebar.ArrangementFolds,
+		Folds:         collapsedFolds,
 		Reviving:      h.reviving.Reviving,
 		Delivering: func(ws ids.WorkspaceID) bool {
 			if h.delivering == nil {
@@ -720,6 +720,41 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 	return h
 }
 
+// collapsedFolds is a tab bar that folds every workspace of a collapsed
+// repository or subsection but the repository's own lead. What the bar really
+// folds is the sidebar's to prove (sidebar.ArrangementFolds).
+func collapsedFolds(arrangement viewstate.Arrangement, _ dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold {
+	repositories := map[ids.RepoID]string{}
+	for _, repo := range arrangement.Repositories {
+		if repo.Folded {
+			repositories[repo.ID] = repo.Name
+		}
+	}
+	subsections := map[ids.SubsectionID]string{}
+	for _, sub := range arrangement.Subsections {
+		if sub.Folded {
+			subsections[sub.ID] = sub.Name
+		}
+	}
+	folds := map[ids.WorkspaceID]sidebarapi.Fold{}
+	for _, ws := range arrangement.Workspaces {
+		if ws.Finished || ws.InBacklog() || ws.LeadsRepository() {
+			continue
+		}
+		if name, collapsed := repositories[ws.Repo]; collapsed {
+			folds[ws.ID] = sidebarapi.Fold{By: sidebarapi.FoldedByRepository, Repository: name}
+			continue
+		}
+		if ws.Subsection == nil {
+			continue
+		}
+		if name, collapsed := subsections[*ws.Subsection]; collapsed {
+			folds[ws.ID] = sidebarapi.Fold{By: sidebarapi.FoldedBySubsection, Subsection: name}
+		}
+	}
+	return folds
+}
+
 // liveStanding answers WS's visibility and fold as the roster would derive
 // them for an idle row: the fold is the stored arrangement's, read from the
 // harness's own store and never through Deps.DB, so a test can tell a read
@@ -734,7 +769,7 @@ func (h *harness) liveStanding(ws ids.WorkspaceID) (visibilitystate.Visibility, 
 	if err != nil {
 		h.t.Fatalf("Workspace: %v", err)
 	}
-	folded, err := bringup.Folds(ctx, h.db, sidebar.ArrangementFolds, dlog.NewTestLogger())
+	folded, err := bringup.Folds(ctx, h.db, collapsedFolds, dlog.NewTestLogger())
 	if err != nil {
 		h.t.Fatalf("Folds: %v", err)
 	}

@@ -52,7 +52,6 @@ import (
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/scriptrunner"
@@ -3978,9 +3977,9 @@ func (f *fakeFooter) SetStartFailed(ws ids.WorkspaceID, failure *footer.StartFai
 	f.startFailed[ws] = failure
 }
 
-// fakeSidebar is a sidebar.Resolver.
+// fakeSidebar is the roster the verbs tell and ask.
 type fakeSidebar struct {
-	sidebar.Resolver
+	Sidebar
 
 	// mu guards every field: concurrent selects tell the roster things from
 	// several goroutines at once.
@@ -4045,6 +4044,35 @@ func (s *fakeSidebar) KeysNarrowedAfter(selected ids.WorkspaceID, narrow bool) *
 type openOwnedTold struct {
 	WS   ids.WorkspaceID
 	Open bool
+}
+
+// Tabs draws every open workspace that leads no repository, in place order and
+// under no fold: enough of a tab bar to tell which workspaces a landing read.
+func (s *fakeSidebar) Tabs(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.Tab {
+	var tabs []sidebarapi.Tab
+	for _, ws := range reg.Workspaces {
+		if ws.Finished || ws.InBacklog() || ws.LeadsRepository() {
+			continue
+		}
+		tabs = append(tabs, sidebarapi.Tab{Workspace: ws, Withheld: ws.Withheld(false)})
+	}
+	slices.SortStableFunc(tabs, func(a, b sidebarapi.Tab) int { return cmp.Compare(a.Workspace.Place, b.Workspace.Place) })
+	return tabs
+}
+
+// Arranged lists every workspace of REG under its repository, unnested.
+func (s *fakeSidebar) Arranged(reg sidebarapi.Registry, _ dlog.Logger) []sidebarapi.ArrangedRepository {
+	var out []sidebarapi.ArrangedRepository
+	for _, repo := range reg.Repositories {
+		arranged := sidebarapi.ArrangedRepository{Repository: repo}
+		for _, ws := range reg.Workspaces {
+			if ws.Repo == repo.ID {
+				arranged.Entries = append(arranged.Entries, sidebarapi.ArrangedEntry{Workspace: sidebarapi.ArrangedWorkspace{Workspace: ws}})
+			}
+		}
+		out = append(out, arranged)
+	}
+	return out
 }
 
 func (s *fakeSidebar) SetOpenOwnedPullRequest(ws ids.WorkspaceID, open bool) {

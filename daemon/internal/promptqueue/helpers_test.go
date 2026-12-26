@@ -31,7 +31,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
@@ -1558,7 +1557,7 @@ func (f *fakeFeed) mirrored() []*frontendv1.FeedRow {
 // fakeFooter records the waiting-interrupting status.
 // fakeSidebar records the roster's own turn facts.
 type fakeSidebar struct {
-	sidebar.Resolver
+	Sidebar
 	mu    sync.Mutex
 	turns []*footer.TurnStarted
 	ends  []sessionwatcher.TurnClose

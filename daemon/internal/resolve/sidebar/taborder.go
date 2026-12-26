@@ -506,6 +506,9 @@ func Tabs(reg Registry, log dlog.Logger) []Tab {
 	return tabsOf(spaces)
 }
 
+// Tabs is Resolver.Tabs.
+func (r *resolver) Tabs(reg Registry, log dlog.Logger) []Tab { return Tabs(reg, log) }
+
 // tabsOf is Tabs over an Open tree already built (openTree), so the roster
 // asks the tab bar's reading of the tree it is drawing rather than building
 // the tree twice. A lead that takes no tab (leadTakesTab) is no tab.

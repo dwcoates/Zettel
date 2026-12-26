@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -475,7 +474,7 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 		log.Error(opSetBacklogged, "the registry does not carry the workspace just backlogged", nil)
 		return fmt.Errorf("land after hiding %q: the registry does not carry it", backlogged)
 	}
-	target, by, found := sidebarapi.LandingTarget(shown, sidebar.Tabs(shown, log), shown.Workspaces[at], nil)
+	target, by, found := sidebarapi.LandingTarget(shown, v.deps.Sidebar.Tabs(shown, log), shown.Workspaces[at], nil)
 	if !found {
 		log.Info(opSetBacklogged, "the tab bar draws no other workspace beside the backlogged one; the selection stays", nil)
 		return nil

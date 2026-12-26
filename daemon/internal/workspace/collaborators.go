@@ -2,9 +2,13 @@ package workspace
 
 import (
 	"context"
+	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // This file is what the package calls of the other components, each as an interface
@@ -80,4 +84,73 @@ type MergeQueue interface {
 	// merge that was waiting waits again on the fresh session. A workspace a
 	// transfer took meanwhile stays the transfer's.
 	ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error
+}
+
+// Sidebar is the roster (sidebar.Resolver).
+type Sidebar interface {
+	// SetRegistry installs the durable half, called on any WSM change.
+	SetRegistry(reg sidebarapi.Registry)
+	// KeysNarrowedAfter answers the space the number keys are narrowed to
+	// once SELECTED is selected, over the Open tree the last render drew
+	// (keysnarrowing.go); NARROW is a shift-click's ask.
+	KeysNarrowedAfter(selected ids.WorkspaceID, narrow bool) *ids.WorkspaceID
+	// PickSection records the section the heading's menu picked as the one
+	// shown, until the next selection, or standing change of the selected
+	// workspace, moves it (the shown section follows the selection).
+	PickSection(section viewstate.ShownSection)
+	// SetSelected records the user's selection, which also clears that
+	// workspace's attention marker.
+	SetSelected(ws ids.WorkspaceID)
+	// SetRegistrySelected is SetRegistry and then SetSelected in ONE
+	// mutation and ONE push: a select's republished registry and the
+	// selection reach every client together. STAMP is what the roster
+	// states about the select that made ws current; the zero stamp is a
+	// selection no select of this daemon's made.
+	SetRegistrySelected(reg sidebarapi.Registry, ws ids.WorkspaceID, stamp sidebarapi.SelectStamp)
+	// SetSelection installs a select's change, read back in the store's own
+	// write (viewstate.Selection), into the registry the roster holds, and the
+	// selection with STAMP, in ONE mutation and ONE push, with NO registry
+	// read: a switch reaches every client without waiting on the whole
+	// registry. It answers false, installing nothing, when the registry the
+	// roster holds cannot take the change -- none installed yet, or one
+	// carrying no row, repository or subsection the change names -- and the
+	// caller installs a whole registry instead (SetRegistrySelected).
+	SetSelection(sel viewstate.Selection, stamp sidebarapi.SelectStamp) bool
+	// Selected answers the workspace the roster's selection names right now,
+	// and false when it names none. It lets a caller ask whether the roster
+	// already agrees with the selection WSM stores before pushing a roster
+	// that would change nothing.
+	Selected() (ids.WorkspaceID, bool)
+	// Tabs answers the editor's tab bar as REG draws it, reading nothing the
+	// roster itself holds. A broken store is recorded on LOG and fails hard.
+	Tabs(reg sidebarapi.Registry, log dlog.Logger) []sidebarapi.Tab
+	// Arranged answers REG's arrangement for an agent, reading nothing the
+	// roster itself holds.
+	Arranged(reg sidebarapi.Registry, log dlog.Logger) []sidebarapi.ArrangedRepository
+	// Revision answers the revision of the push last resolved (frontend.v1
+	// RosterPush.revision), zero before any: every push at that revision or
+	// later carries every change made before the call.
+	Revision() uint64
+	// SetInteracted records that the user interacted with the workspace AT
+	// (zettel.v1.ReportUserInteraction, or a link followed in its page), which
+	// this daemon serves:
+	// the row is drawn viewed (frontend.v1.RosterRowViewed) on the arm it
+	// stands on now, until its next turn starts, and AT becomes the row's
+	// interaction recency (frontend.v1.RosterRowLastInteracted). It takes on
+	// every arm. An interaction before the workspace's last turn started, or
+	// before the user last left a draft in its composer (SetUnviewed), counts
+	// toward the recency and views nothing.
+	SetInteracted(ws ids.WorkspaceID, at time.Time)
+	// SetUnviewed lowers the workspace's viewed fact because the user switched
+	// away, AT, with text still in its composer
+	// (zettel.v1.UserInteractionLeftWithDraft): the row is drawn unviewed
+	// until the user's next interaction, and its interaction recency stands.
+	// Idempotent: a row that is not viewed changes nothing.
+	SetUnviewed(ws ids.WorkspaceID, at time.Time)
+	// SetOpenOwnedPullRequest installs whether the workspace owns a pull
+	// request that is still open (linkstate.OwnedPullRequestOpen), which the row's
+	// open-owned-pull-request marker states. Its sole producer is the
+	// workspace verbs, at registration, on every ChangeWorkspaceLinks, and on
+	// every end of a followed pull request.
+	SetOpenOwnedPullRequest(ws ids.WorkspaceID, open bool)
 }

@@ -42,6 +42,11 @@ func Arranged(reg Registry, log dlog.Logger) []ArrangedRepository {
 	return out
 }
 
+// Arranged is Resolver.Arranged.
+func (r *resolver) Arranged(reg Registry, log dlog.Logger) []ArrangedRepository {
+	return Arranged(reg, log)
+}
+
 // families nests one run's workspaces as the sidebar does and lists its open
 // families root by root, a closed workspace's open children in its place,
 // each workspace's children in drawn order: its own repository's, then its

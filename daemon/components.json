@@ -416,6 +416,11 @@
     "internal/merge": [
       "cmd/zettel"
     ],
+    "internal/resolve/sidebar": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
     "internal/server": [
       "cmd/zettel"
     ],
