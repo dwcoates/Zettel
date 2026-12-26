@@ -1,19 +1,8 @@
 package feed
 
 import (
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
-)
-
-type (
-	MergeFoldOutcome = mergefacts.MergeFoldOutcome
-)
-
-const (
-	MergeFoldKept        = mergefacts.MergeFoldKept
-	MergeFoldNoHead      = mergefacts.MergeFoldNoHead
-	MergeFoldStoreFailed = mergefacts.MergeFoldStoreFailed
 )
 
 type (

@@ -1919,8 +1919,6 @@ func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedR
 // which the caller runs or queues, and whether the row had to be written
 // (encodeDurable). Called with r.mu held.
 func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) (*durableWrite, bool) {
-	// A MERGE HEAD'S FOLD IS SETTLED HERE, AND ONLY IN mergefold.go.
-	r.settleMergeFold(s, at.feed, row)
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
 	prior, seen := f.rank[id]
 	at.persists = true

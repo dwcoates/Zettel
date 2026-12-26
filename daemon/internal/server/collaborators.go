@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/sidebarapi"
@@ -882,10 +881,6 @@ type FeedViews interface {
 	// root feed names, with its unit and what it says now, and false for any
 	// other row (revision.go).
 	RevisableFinalResponse(ws ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RevisableResponse, bool)
-	// SetMergeFold records the reader's fold on a merge bubble's head row and
-	// restates the row with it (mergefold.go), and answers what became of the
-	// fold.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // FeedImages resolves the images a feed draws and a composer carries

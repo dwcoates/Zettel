@@ -285,20 +285,6 @@ func validateSelectFeedRowRequest(req *zettelv1.SelectFeedRowRequest) *connect.E
 	return invalid("move", "a selection move is required")
 }
 
-// validateFoldMergeBubbleRequest requires the workspace, the row and the fold.
-func validateFoldMergeBubbleRequest(req *zettelv1.FoldMergeBubbleRequest) *connect.Error {
-	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
-		return err
-	}
-	if err := validateFeedID("row", req.GetRow()); err != nil {
-		return err
-	}
-	if req.GetFold() == nil {
-		return invalid("fold", "a fold is required")
-	}
-	return nil
-}
-
 // validateReadMergeTestsRunOutputRequest requires the workspace and the row.
 func validateReadMergeTestsRunOutputRequest(req *zettelv1.ReadMergeTestsRunOutputRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {

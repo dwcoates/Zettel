@@ -71,7 +71,6 @@ import "zettel/v1/endpoint_find_pull_request_owner.proto";
 import "zettel/v1/endpoint_find_workspaces.proto";
 import "zettel/v1/endpoint_finish_workspace.proto";
 import "zettel/v1/endpoint_fold_held_prompt.proto";
-import "zettel/v1/endpoint_fold_merge_bubble.proto";
 import "zettel/v1/endpoint_forget_repository.proto";
 import "zettel/v1/endpoint_get_feed_page.proto";
 import "zettel/v1/endpoint_get_memory_overview.proto";
@@ -245,11 +244,6 @@ service Zettel {
   // or previous node in the tree it targets. See
   // endpoint_find_entry_neighbor.proto.
   rpc FindEntryNeighbor(FindEntryNeighborRequest) returns (FindEntryNeighborResponse);
-
-  // The reader opened or closed a merge bubble: the daemon records the fold
-  // on the bubble's durable head row, so it survives pushes, reloads and
-  // restarts. See endpoint_fold_merge_bubble.proto.
-  rpc FoldMergeBubble(FoldMergeBubbleRequest) returns (FoldMergeBubbleResponse);
 
   // The painted output of one settled run of a merge's suites, asked for as
   // the run's tab is drawn: the run's row says only which suites have some.

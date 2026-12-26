@@ -644,27 +644,14 @@ hand any more:
   fired only for the reader's own scroll back to the tail after the view had
   left it), which closes EVERY expanded entry once (INFO
   `feed.tail-reached-collapse`) and drops the jump watches. A MERGE BUBBLE
-  (`data-merge-bubble`) IS OPEN BY DEFAULT AND NEVER COLLAPSES AUTOMATICALLY,
-  save a merge that ended in success, which the DAEMON ships folded (owner
-  ruling, 2026-10-08; module AGENTS.md "A merge bubble never collapses
-  automatically, save a success"). The return to the tail skips it, a jump
-  that opened one never watches it (DEBUG `feed.jump-merge-unwatched`), a
-  page replace opens again one the reader left open, and once the reader has
-  toggled it a push stating the daemon's default leaves the reader's fold
-  (DEBUG `feed.bubble-reader-fold-kept`). Each fold the READER makes, and only
-  that, is recorded through `FoldMergeBubble` (`src/feed/fold-merge-bubble.ts`,
-  the bubble's `readerFold`) on the daemon's durable head, so a push, a page,
-  a reload and a daemon restart all draw it the way the reader left it; a
-  refused or failed record is a `controlPlaneFailed` on the chip and the
-  bubble keeps the toggle. "Left the view" is
+  (`data-merge-bubble`) IS ALWAYS OPEN AND CANNOT BE FOLDED (owner ruling,
+  2026-12-26; module AGENTS.md "A merge bubble is always open and cannot be
+  folded"). The return to the tail skips it and a jump that lands on one never
+  watches it (DEBUG `feed.jump-merge-unwatched`). "Left the view" is
   ONE detector, `createLeftViewWatch` (`src/feed/left-view.ts`: seen first,
   then wholly out, once; a detached row is no departure), shared by the jump
   watch and the selection's `left_view` (selection-visibility.ts). Every
-  expansion is client-owned but one: `FeedMergeFold` is the merge bubble's
-  fold at its first draw and again whenever a push CHANGES it to open
-  (folded until the merge fails, open once it has; owner ruling, 2026-10-08),
-  and it carries the reader's own last fold once `FoldMergeBubble` recorded
-  one. A bubble the daemon will not
+  expansion is client-owned. A bubble the daemon will not
   open for a jump is ERROR `feed.jump-expand-failed` and a
   `controlPlaneFailed` on the chip.
 - **ONE COLOR RULE FOR EVERY TOKEN COUNT** (owner, 2026-12-27): green through

@@ -69,7 +69,7 @@ var mergeSurfaces = []struct {
 }{
 	{&frontendv1.FooterStatus{}, false, []string{"merging", "merge_failed", "merged", "merge"}},
 	{&frontendv1.RosterRow{}, false, []string{"merge_paused", "merge_turn", "merge", "merging", "merge_queued", "merge_failed", "merged"}},
-	{&frontendv1.FeedMergeHead{}, true, []string{"glyph", "runtime", "fold", "version", "branch_line", "shared_bubble", "record"}},
+	{&frontendv1.FeedMergeHead{}, true, []string{"glyph", "runtime", "version", "branch_line", "shared_bubble", "record"}},
 }
 
 // TestEveryMergeSurfaceSpeaksOfAMergeThroughItsRecord pins what the footer,

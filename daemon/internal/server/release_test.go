@@ -544,21 +544,6 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			}
 			return resp.Msg.GetError().GetTransferringAway(), nil
 		}},
-		{"a fold of a merge bubble the store holds", func(h *harness) (any, error) {
-			h.Feed.mergeHeads = map[string]bool{"row-1": true}
-			resp, err := foldMerge(t, h, "row-1", true)
-			if err != nil {
-				return nil, err
-			}
-			return resp.Msg.GetError().GetTransferringAway(), nil
-		}},
-		{"a fold of a row the store does not hold", func(h *harness) (any, error) {
-			resp, err := foldMerge(t, h, "row-1", true)
-			if err != nil {
-				return nil, err
-			}
-			return resp.Msg.GetError().GetTransferringAway(), nil
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

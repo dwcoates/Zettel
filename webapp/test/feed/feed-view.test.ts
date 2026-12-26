@@ -127,7 +127,6 @@ function stubBubble(row: FeedRow): BubbleLike & { updates: number; expands: numb
       return true;
     },
     isExpanded: () => false,
-    isHeldOpenByReader: () => false,
     collapse: () => undefined,
     child: () => null,
     dispose: () => el.remove(),
@@ -354,50 +353,6 @@ describe("createFeedController: painting a page", () => {
     const { controller, host } = fixture();
     controller.applyPage(page([responseRow("b")]), "replace");
     expect(host.querySelector(".stub-response")).not.toBeNull();
-  });
-
-  it("re-opens a merge bubble the reader had open across a page replace", () => {
-    // Arrange
-    const { controller, bubbles } = fixture();
-    controller.applyPage(page([mergeRow("m1")]), "replace");
-    const before = bubbles.get("m1");
-    before?.element.setAttribute("data-merge-bubble", "");
-    if (before !== undefined) {
-      before.isExpanded = () => true;
-      before.isHeldOpenByReader = () => true;
-    }
-    // Act
-    controller.applyPage(page([mergeRow("m1")]), "replace");
-    // Assert
-    expect(bubbles.get("m1")?.expands).toBe(1);
-  });
-
-  it("leaves a merge bubble open only by the daemon's fold to the replaced row's fold", () => {
-    // Arrange
-    const { controller, bubbles } = fixture();
-    controller.applyPage(page([mergeRow("m1")]), "replace");
-    const before = bubbles.get("m1");
-    before?.element.setAttribute("data-merge-bubble", "");
-    if (before !== undefined) before.isExpanded = () => true;
-    // Act
-    controller.applyPage(page([mergeRow("m1")]), "replace");
-    // Assert
-    expect(bubbles.get("m1")?.expands).toBe(0);
-  });
-
-  it("leaves a subagent bubble the reader had open to the replace", () => {
-    // Arrange
-    const { controller, bubbles } = fixture();
-    controller.applyPage(page([subagentRow("b1")]), "replace");
-    const before = bubbles.get("b1");
-    if (before !== undefined) {
-      before.isExpanded = () => true;
-      before.isHeldOpenByReader = () => true;
-    }
-    // Act
-    controller.applyPage(page([subagentRow("b1")]), "replace");
-    // Assert
-    expect(bubbles.get("b1")?.expands).toBe(0);
   });
 
   it("replaces the rows whole on a newest page, accumulating nothing", () => {
@@ -6178,25 +6133,6 @@ describe("createFeedController: a page that opens at its tail", () => {
       feed.turn(20);
       // Assert
       expect(feed.row("r00")?.querySelector(".tool-fold")?.classList.contains(EXPANDED_CLASS)).toBe(true);
-    });
-
-    it("reopens the merge bubble the reader had open, once", () => {
-      // Arrange
-      const feed = opening();
-      const rows = [withOrder(mergeRow("m"), "a"), ...rowsUpTo(20)];
-      feed.controller.applyPage(page(rows), "replace");
-      feed.controller.placeWaitingRows();
-      const before = feed.bubbles.get("m");
-      if (before === undefined) throw new Error("the merge bubble is not drawn");
-      before.element.setAttribute("data-merge-bubble", "");
-      before.isExpanded = () => true;
-      before.isHeldOpenByReader = () => true;
-      feed.controller.applyPage(page(rows), "replace");
-      feed.firstFrames();
-      // Act
-      feed.turn(30);
-      // Assert
-      expect(feed.bubbles.get("m")?.expands).toBe(1);
     });
 
     it("prompts for nothing though every row that stood is removed", () => {

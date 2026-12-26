@@ -58,7 +58,6 @@ import {
 } from "./selection-visibility.js";
 import { guardMalformed } from "../rpc/guard.js";
 import { selectFeedRow } from "./select-feed-row.js";
-import { foldMergeBubble } from "./fold-merge-bubble.js";
 import { mergeQueueOfferOverlay } from "./merge/queue-offer.js";
 import { refreshHasMore } from "./bubble-more.js";
 import { refreshTitleFolds } from "./title-fold.js";
@@ -101,7 +100,7 @@ import type { ZettelClient } from "../rpc/client.js";
 import { FEED_STREAM, describeFeedPush, feedDelivery } from "./feed-delivery.js";
 import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
-import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
+import { mountBubble, type SharedFeed } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
 import {
   createFeedController,
@@ -757,61 +756,23 @@ export function mountFeed(
       return mountBubble({
         ...shared,
         body: deps.renderers.mergeBody,
-        initialFolded: mergeFoldOf(row).folded,
-        foldOf: mergeFoldOf,
         merge: true,
-        // A PINNED MERGE BUBBLE CANNOT BE FOLDED: while the merge is in
-        // flight it stands at the feed's bottom as the one thing happening
-        // there. Once it settles where it stands, it folds like any bubble.
-        collapsible: (current) => current.order?.pinned === undefined,
         sharedFeed: sharedBubbleOf,
         // The merge-queue question an interrupt raised stands over the tabs.
         overlay: mergeQueueOfferOverlay(ctx, mergeOf),
-        // THE READER'S FOLD OUTLIVES THE PAGE AND WINS (owner ruling,
-        // 2026-10-08): it is recorded on the daemon's durable head, so a
-        // reload, a page and a daemon restart all draw the bubble the way the
-        // reader left it, over the daemon's default.
-        readerFold: (folded) =>
-          void guardMalformed(
-            ctx,
-            "feed.merge-fold",
-            foldMergeBubble(ctx, requireMessage(row.id, "FeedRow.id"), folded),
-          ),
       });
     }
-    // A subagent row ships no fold, so it starts collapsed and transfers
-    // nothing but its head until the reader asks for more -- synchronous and
-    // detached alike, since the two are one bubble that moved placement. A
-    // child's bubble ships none either: its sub-feed is the child's own root
-    // feed, opened on its row's FeedId the same way.
+    // A subagent bubble starts collapsed and transfers nothing but its head
+    // until the reader asks for more -- synchronous and detached alike, since
+    // the two are one bubble that moved placement. A child's bubble is the
+    // same: its sub-feed is the child's own root feed, opened on its row's
+    // FeedId.
     return mountBubble({
       ...shared,
       body: defaultBubbleBody,
-      initialFolded: true,
     });
   }
 
-  /**
-   * The fold on a merge row's head, and who decided it. An unset decider is a
-   * malformed row.
-   */
-  function mergeFoldOf(row: FeedRow): WireFold {
-    const fold = requireMessage(
-      requireMessage(mergeOf(row).head, "FeedMerge.head").fold,
-      "FeedMergeHead.fold",
-    );
-    const decided = requireCase(fold.decidedBy, "FeedMergeFold.decided_by");
-    switch (decided.case) {
-      case "daemon":
-        return { folded: fold.folded, byReader: false };
-      case "reader":
-        return { folded: fold.folded, byReader: true };
-      default: {
-        const other: { case: string } = decided;
-        return unreachableArm("FeedMergeFold.decided_by", other.case);
-      }
-    }
-  }
 
   /** The batch's bubble a merge row opens in place of its own, if it names one. */
   function sharedBubbleOf(row: FeedRow): SharedFeed | undefined {
@@ -1129,10 +1090,8 @@ export function mountFeed(
         return;
       }
       if (isMergeBubble(bubble.element)) {
-        // A MERGE BUBBLE NEVER COLLAPSES AUTOMATICALLY (owner ruling,
-        // 2026-10-08): the one a jump opened stays open until the reader
-        // closes it, so no watch closes it on leaving the view.
-        log.debug("a jump opened a merge bubble; it is never watched, only the reader folds it", {
+        // A merge bubble is always open, so no watch has anything to close.
+        log.debug("a jump landed on a merge bubble; it is never watched", {
           operation: "feed.jump-merge-unwatched",
           context: { row: id.value },
         });
@@ -1253,8 +1212,7 @@ export function mountFeed(
    * of an entry closed here is dropped, and one still in view stands, to
    * close its entry once it leaves the view.
    *
-   * A MERGE BUBBLE IS EXEMPT (owner ruling, 2026-10-08): a merge bubble the
-   * reader opened stays open until the reader closes it.
+   * A MERGE BUBBLE IS EXEMPT: it is always open (owner ruling, 2026-12-26).
    */
   function collapseEveryExpandedEntry(): void {
     // The entry is its feed row, whose edges the section or bubble hangs in.

@@ -3823,7 +3823,10 @@ message FeedMergeHead {
   reserved 2;
   reserved "label";
   FeedMergeRuntime runtime = 3;
-  FeedMergeFold fold = 4;
+  // Tag 4 (`fold`) is RETIRED: a merge bubble is always expanded and cannot be
+  // folded (owner ruling, 2026-12-26).
+  reserved 4;
+  reserved "fold";
   // Tag 5 RETIRED (optional FeedMergeWorkspaceSwitch workspace_switch): the
   // switch to a hidden merge workspace went with the async merge.
   reserved 5;
@@ -4023,44 +4026,6 @@ message FeedContextCutCompactionFailed {
   // "nothing to compact".
   FeedOutcomeMarker marker = 2;
 }
-
-// The bubble's ▸/▾ state, and who decided it.
-//
-// A MERGE BUBBLE IS OPEN BY DEFAULT AND NEVER COLLAPSES AUTOMATICALLY (owner
-// ruling, 2026-10-08, superseding the same day's "folded until it fails").
-// Queued, running, waiting on the user, in conflicts, failed or abandoned, it
-// is drawn open, and nothing folds it: not a push, a page reload, a jump, a
-// scroll, a sweep or a daemon restart.
-//
-// THE ONE EXCEPTION: a merge that ended in SUCCESS is drawn folded, both when
-// it lands live and when its row is restored or repainted from history after
-// a reload or a daemon restart. The daemon alone decides this default, at one
-// site (daemon/internal/resolve/feed/mergefold.go).
-//
-// THE READER'S FOLD ALWAYS WINS. Each fold or unfold the reader makes
-// (zettel.v1.FoldMergeBubble) is recorded on this durable row with the
-// `reader` arm, and from then on every push, page, reload and restart carries
-// it, over any default, a success included. A client applies this message at
-// the bubble's first draw and again whenever a push CHANGES `folded`.
-message FeedMergeFold {
-  // True for a folded bubble, false for an open one.
-  bool folded = 1;
-  // WHO DECIDED `folded`. Unset is a malformed row.
-  oneof decided_by {
-    // The daemon's default for the merge: folded for a success, open for
-    // everything else.
-    FeedMergeFoldByDaemon daemon = 2;
-    // The reader's explicit fold or unfold, recorded through
-    // zettel.v1.FoldMergeBubble; it outranks every default.
-    FeedMergeFoldByReader reader = 3;
-  }
-}
-
-// `FeedMergeFold.folded` is the daemon's default for the merge's state.
-message FeedMergeFoldByDaemon {}
-
-// `FeedMergeFold.folded` is the reader's own fold, recorded on the durable row.
-message FeedMergeFoldByReader {}
 
 // THE TAB FAMILY — one row per drawn tab of a merge bubble's sub-feed, at
 // every level of its strips.

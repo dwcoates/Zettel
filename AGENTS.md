@@ -3684,38 +3684,18 @@ that summary first; the vendor's own `ai-title` (the shim reads it in
 workspace name only when neither exists. The branch suffix is a different
 fact and its rule is unchanged.
 
-## A merge bubble never collapses automatically, save a success
+## A merge bubble is always open and cannot be folded
 
-Owner ruling, 2026-10-08. A merge bubble is OPEN by default, and only the
-READER folds it, with ONE exception: a merge that ended in success.
+Owner ruling, 2026-12-26. A merge bubble is always expanded, a landed one
+included, and has no fold.
 
-- **Nothing collapses an open merge bubble automatically.** Not a push, not
-  the return to the feed's tail, not a jump's left-view watch, not a scroll,
-  a window blur or a hidden page, not a page replace, not a full page reload,
-  not a daemon restart, and not the merge's own failure, conflicts, waiting on
-  the user or abandonment.
-- **The one exception: a merge that ended in SUCCESS is drawn folded,** both
-  when it lands live and when its head row is restored or repainted from the
-  durable record after a reload or a daemon restart. The daemon decides it at
-  ONE documented site, `mergeFoldDefault`
-  (`daemon/internal/resolve/feed/mergefold.go`); the merge orchestrator
-  composes its head with no fold, and the resolver settles it on every
-  publication (`settleMergeFold`) and every restore
-  (`resettleRestoredMergeFold`).
-- **The reader's fold always wins.** Each fold or unfold the reader makes is
-  sent as `zettel.v1.FoldMergeBubble`
-  (`webapp/src/feed/fold-merge-bubble.ts`), and the daemon records it on the
-  bubble's durable head row under `FeedMergeFold.decided_by.reader`. Every
-  later push, page, reload and daemon restart carries it over the default,
-  a success included. On the page, once the reader has toggled a bubble, a
-  push still stating the daemon's default leaves the reader's fold standing
-  (DEBUG `feed.bubble-reader-fold-kept`).
-- **Only the reader's toggle is sent.** A fold the daemon applied, a jump's
-  expansion and a replace's reopening are never recorded. A refused or failed
-  record is filed in the failure sink (`control_plane_failed`), which records
-  it; the bubble keeps the reader's toggle.
-- **A merge bubble a jump opened is never watched** (DEBUG
-  `feed.jump-merge-unwatched`), so leaving the view never folds it.
+- Its head is no toggle, and nothing closes it: not a push, not the return to
+  the feed's tail, not a jump's left-view watch, not a page replace, a reload
+  or a daemon restart.
+- No fold travels on the wire (`frontend.v1.FeedMergeHead` states none) and
+  no rpc records one.
+- A sub-feed open that was refused is asked for again by the row's next push,
+  since no click can reopen it.
 
 ## Feed vocabulary: interim, final and thinking responses
 

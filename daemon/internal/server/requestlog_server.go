@@ -164,13 +164,6 @@ func (s *requestLoggingServer) SubmitPrompt(
 	return serveUnary(s, ctx, "SubmitPrompt", req, s.server.SubmitPrompt)
 }
 
-func (s *requestLoggingServer) FoldMergeBubble(
-	ctx context.Context,
-	req *connect.Request[zettelv1.FoldMergeBubbleRequest],
-) (*connect.Response[zettelv1.FoldMergeBubbleResponse], error) {
-	return serveUnary(s, ctx, "FoldMergeBubble", req, s.server.FoldMergeBubble)
-}
-
 func (s *requestLoggingServer) ReadMergeTestsRunOutput(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReadMergeTestsRunOutputRequest],

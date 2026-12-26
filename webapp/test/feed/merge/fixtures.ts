@@ -209,7 +209,6 @@ export function mergeHead(
       ...(record === undefined ? {} : { record }),
       branchLine: branchLineInit(opts.label ?? "branch → master"),
       runtime: { startedAtMs: opts.startedAtMs ?? 0n },
-      fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       version:
         opts.version === undefined
           ? undefined

@@ -36,11 +36,9 @@ import {
   FeedMergeUpdatingMainStepSchema,
   FeedCommandPanelSchema,
   FeedDiffLineSchema,
-  FeedMergeFoldSchema,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
 import { HARNESS_EPOCH_MS, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
-import { FoldMergeBubbleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { ROOT_FEED } from "./fake-daemon";
 import {
@@ -2128,47 +2126,20 @@ describe("a live detached shell head's stop", () => {
 describe("a merge bubble's fold", () => {
   /** A merge bubble in RESULT, at merge-1. */
   const mergeRow = (result: MergeResult) => activityRow(mergeUnit(result), { id: feedId("merge-1") });
-  /** The landed merge bubble, which arrives folded (the daemon's success default). */
-  const drawLanded = () => drawRow(mergeRow("success"));
-  /** The same row, its fold now the reader's recorded FOLDED. */
-  const readerRow = (result: MergeResult, folded: boolean) => {
-    const row = mergeRow(result);
-    if (row.row.case !== "activity" || row.row.value.unit.case !== "merge") throw new Error("not a merge row");
-    const head = row.row.value.unit.value.head;
-    if (head === undefined) throw new Error("no head");
-    head.fold = create(FeedMergeFoldSchema, { folded, decidedBy: { case: "reader", value: {} } });
-    return row;
-  };
   const push = async (row: FeedRow) => {
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, row);
     await harness.settle();
   };
   const expanded = () => harness.row("merge-1")?.dataset.expanded;
 
-  it.each(["update", "failed", "abandoned"] as const)("starts open for a merge that is %s", async (result) => {
+  it.each(["update", "success", "failed", "abandoned"] as const)("is open for a merge that is %s", async (result) => {
     // Arrange / Act
     const row = await drawRow(mergeRow(result));
     // Assert
     expect(row.dataset.expanded).toBe("true");
   });
 
-  it("starts folded for a merge that succeeded", async () => {
-    // Arrange / Act
-    const row = await drawLanded();
-    // Assert
-    expect(row.dataset.expanded).toBe("false");
-  });
-
-  it("folds a running bubble once its merge succeeds live", async () => {
-    // Arrange
-    await drawRow(mergeRow("update"));
-    // Act
-    await push(mergeRow("success"));
-    // Assert
-    expect(expanded()).toBe("false");
-  });
-
-  it.each(["failed", "abandoned"] as const)("leaves a running bubble open when its merge is %s", async (result) => {
+  it.each(["success", "failed", "abandoned"] as const)("leaves a running bubble open when its merge is %s", async (result) => {
     // Arrange
     await drawRow(mergeRow("update"));
     // Act
@@ -2177,19 +2148,16 @@ describe("a merge bubble's fold", () => {
     expect(expanded()).toBe("true");
   });
 
-  it("leaves a running bubble open across its repeated pushes", async () => {
-    // Arrange
-    await drawRow(mergeRow("update"));
-    // Act
-    await push(mergeRow("update"));
+  it("offers no toggle on a merge bubble's head", async () => {
+    // Arrange / Act
+    const row = await drawRow(mergeRow("success"));
     // Assert
-    expect(expanded()).toBe("true");
+    expect(row.querySelector("[data-expand]")).toBeNull();
   });
 
-  it("opens the landed commit's branch log at the commit, leaving the fold as it was", async () => {
+  it("opens the landed commit's branch log at the commit, the bubble staying open", async () => {
     // Arrange
-    await drawLanded();
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
+    await drawRow(mergeRow("success"));
     // Act
     await harness.click('[data-feed-row="merge-1"] [data-merge-commit]');
     // Assert
@@ -2200,91 +2168,6 @@ describe("a merge bubble's fold", () => {
         : request.target.case,
       expanded(),
     ]).toEqual([[MERGE_LANDED_ON.repositoryDir, MERGE_LANDED_ON.branch, "abc1234"], "true"]);
-  });
-
-  it("opens on the reader's toggle", async () => {
-    // Arrange
-    await drawLanded();
-    // Act
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Assert
-    expect(expanded()).toBe("true");
-  });
-
-  it("keeps the reader's open over a re-push stating the success default folded", async () => {
-    // Arrange
-    await drawLanded();
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Act
-    await push(mergeRow("success"));
-    // Assert
-    expect(expanded()).toBe("true");
-  });
-
-  it("draws a landed bubble open when its recorded fold is the reader's open", async () => {
-    // Arrange / Act
-    const row = await drawRow(readerRow("success", false));
-    // Assert
-    expect(row.dataset.expanded).toBe("true");
-  });
-
-  it("draws a running bubble folded when its recorded fold is the reader's close", async () => {
-    // Arrange / Act
-    const row = await drawRow(readerRow("update", true));
-    // Assert
-    expect(row.dataset.expanded).toBe("false");
-  });
-
-  it("records the reader's open with FoldMergeBubble on the head row", async () => {
-    // Arrange
-    await drawLanded();
-    // Act
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Assert
-    const [request] = harness.fake.calls<{ row?: { value: string }; fold: { case?: string } }>("foldMergeBubble");
-    expect([request?.row?.value, request?.fold.case]).toEqual(["merge-1", "open"]);
-  });
-
-  it("records the reader's close with FoldMergeBubble on the head row", async () => {
-    // Arrange
-    await drawLanded();
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Act
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Assert
-    const requests = harness.fake.calls<{ fold: { case?: string } }>("foldMergeBubble");
-    expect(requests.map((r) => r.fold.case)).toEqual(["open", "close"]);
-  });
-
-  it("keeps the reader's open bubble open when the daemon refuses to record the fold", async () => {
-    // Arrange
-    await drawLanded();
-    harness.fake.answer(
-      "foldMergeBubble",
-      create(FoldMergeBubbleResponseSchema, {
-        result: { case: "error", value: { cause: { case: "notAMergeBubble", value: { row: { value: "merge-1" } } } } },
-      }),
-    );
-    // Act
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    // Assert
-    expect(expanded()).toBe("true");
-  });
-
-  it("files a refused fold in the failure sink", async () => {
-    // Arrange
-    await drawLanded();
-    harness.fake.answer(
-      "foldMergeBubble",
-      create(FoldMergeBubbleResponseSchema, {
-        result: { case: "error", value: { cause: { case: "notAMergeBubble", value: { row: { value: "merge-1" } } } } },
-      }),
-    );
-    // Act
-    await harness.click('[data-feed-row="merge-1"] [data-expand]');
-    await harness.settle();
-    // Assert
-    expect(filedFailureArms()).toContain("controlPlaneFailed");
   });
 });
 

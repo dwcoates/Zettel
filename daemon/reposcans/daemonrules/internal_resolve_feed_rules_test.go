@@ -154,26 +154,6 @@ func TestTheReplayedPerTurnReadsAreReadRecordedCalls(t *testing.T) {
 	}
 }
 
-func TestEveryRecordedHeadRewriteGoesThroughOneHelper(t *testing.T) {
-	sourcescan.InPackage(t, internalResolveFeedDir)
-	// Arrange
-	source, err := repofiles.ReadFile("mergefold_test.go")
-	if err != nil {
-		t.Fatalf("read: %v", err)
-	}
-
-	// The needle is assembled so this test's own source never matches it.
-	needle := "encoded, err := proto." + "Marshal(row)"
-
-	// Act
-	marshals := strings.Count(string(source), needle)
-
-	// Assert
-	if marshals != 1 {
-		t.Fatalf("a recorded head is re-marshalled at %d sites in mergefold_test.go, want one, in rewriteRecordedHead", marshals)
-	}
-}
-
 // THE ONE DRAW A LIVE PROMPT GETS composes no row of its own: it goes through
 // the function a replayed prompt does.
 func TestTheAcceptedPromptDrawsThroughPromptRow(t *testing.T) {

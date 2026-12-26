@@ -1688,7 +1688,6 @@ export const mergeUnit = (result: MergeResult): ActivityUnit => ({
       ...(result === "update" ? { record: mergeRecordInit("testing") } : {}),
       // R2: the INITIAL fold, the daemon's default: open, save a success
       // (owner ruling, 2026-10-08).
-      fold: { folded: result === "success", decidedBy: { case: "daemon", value: {} } },
     },
     result:
       result === "update"

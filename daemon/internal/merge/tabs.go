@@ -180,9 +180,6 @@ func headRow(ws ids.WorkspaceID, lease ids.LeaseID, line branchLine, pullRequest
 			Glyph:      &frontendv1.FeedMergeGlyph{Icon: vocab.MergeHeadGlyph},
 			BranchLine: line.view(pullRequest),
 			Runtime:    &frontendv1.FeedMergeRuntime{StartedAtMs: startedMS},
-			// NO FOLD: the feed resolver settles it on publication, the
-			// reader's recorded fold or the daemon's default, at its one
-			// deciding site (resolve/feed/mergefold.go).
 		},
 	}
 	switch r := result.(type) {

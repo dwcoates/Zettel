@@ -46,8 +46,6 @@ type Feed interface {
 	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom.
 	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
-	// SetMergeFold folds or unfolds a merge bubble's head row.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome
 }
 
 // Footer draws a workspace's merge in its footer (footer.Resolver).

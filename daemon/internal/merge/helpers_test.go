@@ -4178,10 +4178,6 @@ type fakeFeed struct {
 	// onUpsert, when set, runs on every push before it is recorded, so a test
 	// can read the harness's state at the instant a row is published.
 	onUpsert func(row *frontendv1.FeedRow)
-	// folds is every merge fold the merge set on a bubble, in order.
-	folds []foldCall
-	// foldOutcome, when set, is what every SetMergeFold answers.
-	foldOutcome mergefacts.MergeFoldOutcome
 	// db, when set, records every publication as the resolver's durable
 	// record does, so the store holds what the feed drew.
 	db *fakeDB
@@ -4220,43 +4216,6 @@ func (f *fakeFeed) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 // row is drawn again by a new daemon, and Feed offers it no other.
 func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
 	return f.record(ws, feed, row, false)
-}
-
-// foldCall is one SetMergeFold the merge made.
-type foldCall struct {
-	ws     ids.WorkspaceID
-	row    string
-	folded bool
-}
-
-// SetMergeFold records the fold and answers it kept when the row was ever
-// published as a merge head, as the resolver does.
-func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) mergefacts.MergeFoldOutcome {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.folds = append(f.folds, foldCall{ws: ws, row: id.GetValue(), folded: folded})
-	if f.foldOutcome != 0 {
-		return f.foldOutcome
-	}
-	for _, r := range f.rows {
-		if r.WS == ws && r.Row.GetId().GetValue() == id.GetValue() && r.Row.GetActivity().GetMerge().GetHead() != nil {
-			return mergefacts.MergeFoldKept
-		}
-	}
-	return mergefacts.MergeFoldNoHead
-}
-
-// foldsOf answers the folds set on WS's bubbles.
-func (f *fakeFeed) foldsOf(ws ids.WorkspaceID) []foldCall {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []foldCall
-	for _, c := range f.folds {
-		if c.ws == ws {
-			out = append(out, c)
-		}
-	}
-	return out
 }
 
 // UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom:

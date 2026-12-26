@@ -6067,8 +6067,8 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-/* A bubble that cannot be folded now (a pinned merge) offers no toggle. */
-.tool-card.bubble-fold[data-collapsible="false"] > .bubble-head { cursor: default; }
+/* A merge bubble cannot be folded, so its head offers no toggle. */
+.tool-card.bubble-fold[data-merge-bubble] > .bubble-head { cursor: default; }
 
 /* The composer's own one-line reason, sharing the merge gate's slot and its
    muted, non-alarming tone: a session coming back up is deliberate and benign. */

@@ -1441,8 +1441,7 @@ func (o *orchestrator) publishAbandonedWith(ctx context.Context, ws ids.Workspac
 }
 
 // endAbandonedBubble ends the bubble LEDGER addresses for a merge with no run
-// in this process on the abandoned terminal reading SUMMARY, and closes it
-// when CAUSE releases or requeues it (closeReleasedBubble). It is the one
+// in this process on the abandoned terminal reading SUMMARY. It is the one
 // ending publishAbandonedWith and a merge put back in line at its cold gate
 // share, and answers false when the entry carries no queued time, which is a
 // defect recorded at ERROR: the bubble is not ended.
@@ -1464,7 +1463,7 @@ func (o *orchestrator) endAbandonedBubble(ctx context.Context, ws ids.WorkspaceI
 				Abandoned: &frontendv1.FeedMergeAbandoned{Summary: summary},
 			},
 		}, headAbandoned)
-	o.closeReleasedBubble(ctx, ws, ledger, cause)
+	o.forgetBubble(ledger)
 	return true
 }
 
@@ -1721,7 +1720,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 			EndedAtMs: r.o.nowMS(),
 			Reason:    &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{Summary: summary}},
 		})
-		r.o.closeReleasedBubble(ctx, r.ws, r.lease.ID, cause)
+		r.o.forgetBubble(r.lease.ID)
 		// A MERGE PUT BACK IN LINE HAS NOT ENDED: its requester is told
 		// nothing until it does.
 		if !cause.Requeues() {
@@ -1752,36 +1751,5 @@ func (r *run) closeOpenRounds(ctx context.Context, outcome sessionstate.TabOutco
 	sort.Slice(open, func(i, j int) bool { return open[i].key() < open[j].key() })
 	for _, round := range open {
 		r.closeTab(ctx, round, outcome)
-	}
-}
-
-// closeReleasedBubble drops what is kept of an abandoned merge's bubble, whose
-// head was just ended, and closes the bubble of a merge the user or the operator
-// RELEASED from the queue (owner ruling, 2026-10-12), exactly as the reader's
-// own close does: the reader's fold, recorded on the durable head, so it holds
-// across every push, reload and restart and the reader can open it again. The
-// head was just ended (abandoned), which also settled it out of the pinned
-// spot a live sync head takes, into its place as an ended row. A merge given
-// up under something else ending (its workspace closed, the daemon shut down)
-// keeps its bubble open, as every non-success end does.
-func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, cause AbandonCause) {
-	const op = "daemon.merge.abandoned"
-	o.forgetBubble(lease)
-	// A BUBBLE A MERGE PUT BACK IN LINE LEFT BEHIND is closed as a released
-	// one: its merge goes on under a new bubble.
-	if !cause.Releases() && !cause.Requeues() {
-		return
-	}
-	switch outcome := o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true); outcome {
-	case mergefacts.MergeFoldKept:
-		o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case mergefacts.MergeFoldNoHead:
-		o.log(ctx, ws).Error(op, "a released merge's bubble could not be closed: its head is not in the feed", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-	case mergefacts.MergeFoldStoreFailed:
-		// The feed recorded the failure with its cause.
-	default:
-		panic(fmt.Sprintf("merge: the feed answered an unknown merge fold outcome %d", outcome))
 	}
 }

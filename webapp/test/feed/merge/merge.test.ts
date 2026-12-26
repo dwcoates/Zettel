@@ -252,7 +252,6 @@ describe("drawFeedMerge: malformed views", () => {
         glyph: { icon: "merge" },
         branchLine: { source: { text: "x" } },
         runtime: { startedAtMs: 0n },
-        fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       },
     });
     expect(() => draw(msg)).toThrow(MalformedView);
@@ -269,7 +268,6 @@ describe("drawFeedMerge: malformed views", () => {
         glyph: { icon: "merge" },
         branchLine: { source: { text: "x" } },
         runtime: { startedAtMs: 0n },
-        fold: { folded: true, decidedBy: { case: "daemon", value: {} } },
       },
       result: { case: "error", value: { endedAtMs: 1n } },
     });

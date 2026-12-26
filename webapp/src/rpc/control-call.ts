@@ -3,7 +3,7 @@
  * surface is the warning chip.
  *
  * A gesture that changes something the daemon holds (the feed's selection, a
- * merge bubble's fold, an image overlay, a response highlight) calls one unary
+ * an image overlay, a response highlight) calls one unary
  * rpc and draws nothing from its answer: the change arrives on the page's
  * streams. Every such call reads its answer the same way, so they read it
  * here:

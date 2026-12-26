@@ -22,21 +22,10 @@
  * wholly ABOVE the viewport, is compensated through the scroll module's
  * content-preserving cause (`prependCompensation`).
  *
- * THE FOLD IS THE READER'S BETWEEN THE DAEMON'S CHANGES (R2). A merge row
- * ships `FeedMergeFold` and a subagent row ships nothing, so a subagent
- * bubble starts collapsed and a merge bubble starts where the daemon says. A
- * re-push redraws the head and leaves the fold alone unless the daemon's fold
- * itself CHANGED, which is applied once, because a bubble snapping shut under
- * a reader who opened it is the whole failure R2 names.
- *
- * A MERGE BUBBLE IS OPEN BY DEFAULT AND NEVER COLLAPSES AUTOMATICALLY, save a
- * merge that ended in success (owner ruling, 2026-10-08). The DAEMON decides
- * that default, at one site (`resolve/feed/mergefold.go`); this end applies
- * the fold it ships, so a success pushed live folds the bubble once. Each fold
- * the READER makes is handed to `readerFold`, which records it on the
- * daemon's durable head so a reload draws the bubble the way the reader left
- * it, and from then on THE READER'S FOLD WINS on this page too: a push still
- * stating the daemon's default never overrides it.
+ * A SUBAGENT BUBBLE STARTS FOLDED and is the reader's to fold. A MERGE BUBBLE
+ * IS ALWAYS OPEN AND CANNOT BE FOLDED, a landed one included (owner ruling,
+ * 2026-12-26): it opens on its first draw, its head is no toggle, and nothing
+ * on this end closes it.
  */
 import { drawToolHead } from "./cards/tool-head.js";
 import { armButtonRole, CONTROL_SELECTOR } from "../control.js";
@@ -103,43 +92,12 @@ export interface BubbleOptions {
   bubble: BubbleFactory;
   /** The per-bubble composer, when this build has one (R7). */
   composerFactory?: ComposerFactory;
-  /** The fold this bubble takes on its first draw. */
-  initialFolded: boolean;
-  /**
-   * The daemon's fold as a push states it, for a row that ships one (a merge
-   * row; a subagent row ships none and leaves this unset). A push whose fold
-   * DIFFERS from the last one applied is applied once, as the first draw's
-   * was; a push repeating it changes nothing, so the reader's own toggle
-   * stands between two changes. Once the reader has toggled the bubble on
-   * this page, only a fold the READER decided (another page's toggle) is
-   * applied; the daemon's default never overrides the reader's.
-   */
-  foldOf?: (row: FeedRow) => WireFold;
-  /**
-   * Told each fold the READER makes with the head's toggle (true: closed,
-   * false: opened), and nothing else: never a fold a push applied, never a
-   * jump's or a replace's `expand`, never a `collapse` call. A merge bubble's
-   * feed records it on the daemon (`FoldMergeBubble`); a subagent bubble
-   * leaves it unset. An open the daemon refused is no fold and is not told.
-   */
-  readerFold?: (folded: boolean) => void;
   /**
    * Whether this is a MERGE bubble, marked `data-merge-bubble` on its element.
-   * The feed holds a merge bubble to its own rules (owner rulings,
-   * 2026-10-08): nothing on this end ever closes it but the reader's toggle
-   * and the daemon's fold (not the return to the tail, not a jump's watch),
-   * and its updates never move the feed's scroll.
+   * A merge bubble is always open and has no fold: its head toggles nothing
+   * and `collapse` leaves it open. Its updates never move the feed's scroll.
    */
   merge?: boolean;
-  /**
-   * Whether the reader may fold the bubble as its row now stands, read on
-   * every draw. Unset means always. A merge bubble may not be folded while it
-   * is PINNED to the feed's bottom (`FeedRowOrder.pinned`): the merge is the
-   * one thing happening there. While it is not collapsible the bubble is held
-   * open, the head's click and keys fold nothing, and neither does a fold the
-   * daemon or a caller asks for.
-   */
-  collapsible?: (row: FeedRow) => boolean;
   /**
    * The feed the bubble opens in place of its own, as ROW names it, undefined
    * for its own (a merge of a batch opens its batch's bubble,
@@ -187,14 +145,6 @@ export const OVERLAY_AUTOFOCUS_ATTRIBUTE = "data-autofocus";
 /** The overlay slot's tag: a connect-hook element, so its focus waits for the page. */
 const OVERLAY_SLOT_TAG = "ar-bubble-overlay";
 
-/** The daemon's fold on a bubble row, and whether the reader decided it. */
-export interface WireFold {
-  /** True for a folded bubble, false for an open one. */
-  readonly folded: boolean;
-  /** True when the fold is the reader's recorded one, false for the daemon's default. */
-  readonly byReader: boolean;
-}
-
 /** Another workspace's sub-feed, opened as a page of that workspace opens it. */
 export interface SharedFeed {
   readonly workspace: WorkspaceRef;
@@ -223,9 +173,13 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   // `tabIndex`, `aria-expanded` and Enter/Space activation all ride it, the
   // affordance the removed `<button>` used to carry.
   const headLine = drawToolHead("bubble-head");
-  headLine.setAttribute("data-expand", id.value);
-  armButtonRole(headLine);
-  headLine.setAttribute("aria-expanded", "false");
+  // A merge bubble's head is no toggle: it has no fold to say anything about.
+  const merge = opts.merge === true;
+  if (!merge) {
+    headLine.setAttribute("data-expand", id.value);
+    armButtonRole(headLine);
+    headLine.setAttribute("aria-expanded", "false");
+  }
 
   const headSlot = document.createElement("span");
   headSlot.className = "bubble-head-slot";
@@ -257,17 +211,11 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   // THE SUB-FEED THE BUBBLE OPENS: its own, or the shared one its row names,
   // whose every request is addressed to the workspace that holds it.
   let sub = subFeedOf(row);
-  let wireFold = opts.initialFolded;
-  // Whether the reader toggled this bubble on this page: from then on the
-  // daemon's default fold never overrides the reader's (applyWireFold).
-  let readerHeld = false;
   let expanded = false;
-  // WHETHER THE BUBBLE IS STILL WANTED OPEN. An open is a round trip, and a
-  // fold can land while it is in flight -- the daemon's success fold on a
-  // merge bubble drawn open at its queueing, or the reader's own collapse.
-  // Every expand sets it and every fold clears it, and an open that completes
-  // finds it cleared and closes again, so the fold that arrived mid-open is
-  // the one that stands.
+  // WHETHER THE BUBBLE IS STILL WANTED OPEN. An open is a round trip, and the
+  // reader can fold the bubble while it is in flight. Every expand sets this
+  // and every fold clears it, and an open that completes finds it cleared and
+  // closes again, so the fold that arrived mid-open is the one that stands.
   let wantOpen = false;
   let child: FeedController | null = null;
   let watch: StreamHandle | null = null;
@@ -276,8 +224,8 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   let disposed = false;
   // AN OPEN THAT NEVER REACHED THE DAEMON IS TRIED AGAIN, on the shared
   // stream backoff and at once when the page's link comes back, for as long as
-  // the bubble is wanted open. A pinned merge bubble takes no click, so
-  // without this a transport blip during a daemon handover left its head
+  // the bubble is wanted open. A merge bubble takes no click, so without this
+  // a transport blip during a daemon handover left its head
   // saying "the daemon could not be reached" for good (2026-10-17).
   const retryAfter = pageAfter("bubble-open-retry");
   let cancelRetry: (() => void) | null = null;
@@ -295,26 +243,17 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   // CLICKING THE HEAD IS THE TOGGLE. A click that lands on an interactive
   // control the head carries — the stop button (`data-interrupt`), a link — is
   // that control's own act and never the fold's, so those are ignored here and
-  // do their own thing.
-  headLine.addEventListener("click", (event) => {
-    if (isInteractiveTarget(event.target)) return;
-    if (!collapsible()) {
-      log.debug("a click on a bubble that cannot be folded now folds nothing", {
-        operation: "feed.bubble-fold-held",
-        context: { row: id.value },
-      });
-      return;
-    }
-    toggleFold();
-  });
-  // KEYBOARD PARITY WITH THE REMOVED BUTTON comes from `armButtonRole`
-  // above: Enter and Space click the head, and the click is the toggle. A key
-  // pressed while an inner control holds focus belongs to that control.
+  // do their own thing. Keyboard parity comes from `armButtonRole` above:
+  // Enter and Space click the head.
+  if (!merge) {
+    headLine.addEventListener("click", (event) => {
+      if (isInteractiveTarget(event.target)) return;
+      toggleFold();
+    });
+  }
 
-  // The wire's fold is the INITIAL state, so an unfolded merge bubble opens
-  // itself once, here, and never again on a re-push.
-  if (!opts.initialFolded) void expand();
-  holdOpenWhileNotCollapsible();
+  // A merge bubble opens itself, and is never anything but open.
+  if (merge) void expand();
 
   return {
     element: el,
@@ -322,15 +261,15 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       row = next;
       followSubFeed();
       drawHead();
-      applyWireFold();
-      holdOpenWhileNotCollapsible();
+      // A merge bubble whose open was refused is asked for again by the next
+      // push: nobody can click it open.
+      if (merge && !expanded) void expand();
       drawOverlay();
     },
     expand,
     isExpanded: () => expanded,
-    isHeldOpenByReader: () => readerHeld && expanded,
     collapse: () => {
-      if (expanded && collapsible()) collapse();
+      if (expanded && !merge) collapse();
     },
     child: () => child,
     dispose,
@@ -379,20 +318,6 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     const state = head.getAttribute("data-state");
     if (state === null) el.removeAttribute("data-state");
     else el.setAttribute("data-state", state);
-  }
-
-  /** Whether the reader may fold the bubble as its row now stands. */
-  function collapsible(): boolean {
-    return opts.collapsible?.(row) ?? true;
-  }
-
-  /**
-   * A bubble that cannot be folded is open: one whose row turned
-   * uncollapsible while folded opens here.
-   */
-  function holdOpenWhileNotCollapsible(): void {
-    el.setAttribute("data-collapsible", collapsible() ? "true" : "false");
-    if (!collapsible() && !expanded) void expand();
   }
 
   /**
@@ -460,44 +385,6 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     panel.hidden = shown || !expanded;
   }
 
-  /**
-   * THE DAEMON'S FOLD, APPLIED ON ITS CHANGE ONLY. A merge bubble is open
-   * until its merge succeeds, when the daemon ships it folded; that change
-   * folds it, once. A re-push repeating the fold leaves whatever the reader
-   * did, and so does a push stating the daemon's default after the reader
-   * toggled the bubble here: the reader's fold always wins.
-   */
-  function applyWireFold(): void {
-    if (opts.foldOf === undefined) return;
-    const next = opts.foldOf(row);
-    if (next.folded === wireFold) return;
-    if (readerHeld && !next.byReader) {
-      log.debug("a push stated the daemon's default fold over the reader's; the reader's stands", {
-        operation: "feed.bubble-reader-fold-kept",
-        context: { row: id.value, folded: next.folded, expanded },
-      });
-      return;
-    }
-    wireFold = next.folded;
-    if (next.folded && !collapsible()) {
-      log.debug("the daemon's fold reached a bubble that cannot be folded now; it stays open", {
-        operation: "feed.bubble-fold-held",
-        context: { row: id.value, byReader: next.byReader },
-      });
-      return;
-    }
-    log.info("the daemon's fold for a bubble changed to {fold}; applying it", {
-      operation: "feed.bubble-fold-applied",
-      context: { row: id.value, folded: next.folded, byReader: next.byReader, expanded },
-    }, { fold: next.folded ? "folded" : "open" });
-    if (next.folded) {
-      wantOpen = false;
-      if (expanded) collapse();
-      return;
-    }
-    void expand();
-  }
-
   /** Show or hide the sub-feed, and say so on the element and the head. */
   function applyExpanded(next: boolean): void {
     expanded = next;
@@ -508,8 +395,8 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     // before the bubble is mounted; the feed copies the attribute up when it
     // adopts the row, and this keeps the two agreeing on every toggle after.)
     feedRowOf(el)?.setAttribute("data-expanded", next ? "true" : "false");
-    // `aria-expanded` rides the head now that the head is the toggle.
-    headLine.setAttribute("aria-expanded", next ? "true" : "false");
+    // `aria-expanded` rides the head where the head is the toggle.
+    if (!merge) headLine.setAttribute("aria-expanded", next ? "true" : "false");
     panel.hidden = !next || (overlayKey !== undefined && !overlayDismissed);
     // The head's title fold follows this fold (title-fold.ts): re-measure it on
     // the toggle, which lifts or restores its one-line cap.
@@ -530,25 +417,9 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     announceReaderToggle(el);
     if (expanded) {
       collapse();
-      tellReaderFold(true);
       return;
     }
-    void expand().then((opened) => {
-      if (!opened) return;
-      tellReaderFold(false);
-    });
-  }
-
-  /**
-   * Hand the reader's fold to `readerFold`. The daemon records it and echoes
-   * it on the row's next push, so it is the fold the wire now states: the
-   * echo reads as a repeat rather than as a change of the daemon's own.
-   */
-  function tellReaderFold(folded: boolean): void {
-    if (opts.readerFold === undefined) return;
-    wireFold = folded;
-    readerHeld = true;
-    opts.readerFold(folded);
+    void expand();
   }
 
   /**

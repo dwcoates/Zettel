@@ -276,7 +276,6 @@ func TestARunningMergeWhoseSessionParksAtItsColdGateGoesBackToItsPlace(t *testin
 	c := newChain(t)
 	inGate, _ := c.runner.hold(c.dirs[theWorkspace])
 	enqueue(t, c.h)
-	oldHead := headRowID(t, c.h, theWorkspace)
 	oldLedger, _ := c.h.o.leaseOf(theWorkspace)
 	done := admitAsync(c.h, context.Background())
 	<-inGate
@@ -302,10 +301,6 @@ func TestARunningMergeWhoseSessionParksAtItsColdGateGoesBackToItsPlace(t *testin
 	}
 	if got, want := c.h.feed.lastAbandonedSummary(), runningSummaries[CauseColdGate]; got != want {
 		t.Fatalf("the old bubble ended %q, want %q", got, want)
-	}
-	folds := c.h.feed.foldsOf(theWorkspace)
-	if len(folds) != 1 || folds[0].row != oldHead || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the old bubble closed once", folds)
 	}
 	if _, _, standing := c.h.o.bubbleTabs.standing(oldLedger, roundTabKey(TabQueue, 1)); standing {
 		t.Fatal("the tabs of the ended bubble are still kept")
@@ -725,7 +720,6 @@ func TestHidingAWorkspaceAtItsColdGateTakesItsMergeOffTheQueue(t *testing.T) {
 	// Arrange
 	h := twoInLine(t)
 	h.o.ColdGateRaised(theWorkspace)
-	head := headRowID(t, h, theWorkspace)
 
 	// Act
 	h.o.OnBacklogged(theWorkspace)
@@ -736,9 +730,6 @@ func TestHidingAWorkspaceAtItsColdGateTakesItsMergeOffTheQueue(t *testing.T) {
 	}
 	if got, want := h.feed.lastAbandonedSummary(), abandonSummaries[CauseBackloggedAtColdGate]; got != want {
 		t.Fatalf("the bubble ended %q, want %q", got, want)
-	}
-	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 1 || folds[0].row != head || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the released bubble closed once", folds)
 	}
 }
 
@@ -883,12 +874,11 @@ func TestColdGateCausesRequeueOrRelease(t *testing.T) {
 	}
 }
 
-func TestEndAbandonedBubbleEndsAndClosesTheBubbleOfAMergePutBackInLine(t *testing.T) {
+func TestEndAbandonedBubbleEndsTheBubbleOfAMergePutBackInLine(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	enqueue(t, h)
 	ledger, _ := h.o.leaseOf(theWorkspace)
-	head := headRowID(t, h, theWorkspace)
 	entry := entryIn(t, h, theWorkspace)
 
 	// Act
@@ -897,31 +887,6 @@ func TestEndAbandonedBubbleEndsAndClosesTheBubbleOfAMergePutBackInLine(t *testin
 	// Assert
 	if !ended || h.feed.lastAbandonedSummary() != "put back" {
 		t.Fatalf("ended %v with %q, want the bubble ended reading the summary", ended, h.feed.lastAbandonedSummary())
-	}
-	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 1 || folds[0].row != head || !folds[0].folded {
-		t.Fatalf("folds = %+v, want the bubble closed once", folds)
-	}
-	if _, _, standing := h.o.bubbleTabs.standing(ledger, roundTabKey(TabQueue, 1)); standing {
-		t.Fatal("the tabs of the ended bubble are still kept")
-	}
-}
-
-func TestEndAbandonedBubbleLeavesTheBubbleOfAMergeGivenUpOpen(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	enqueue(t, h)
-	ledger, _ := h.o.leaseOf(theWorkspace)
-	entry := entryIn(t, h, theWorkspace)
-
-	// Act
-	ended := h.o.endAbandonedBubble(context.Background(), theWorkspace, ledger, entry, CauseWorkspaceClosed, "given up")
-
-	// Assert
-	if !ended {
-		t.Fatal("the bubble was not ended")
-	}
-	if folds := h.feed.foldsOf(theWorkspace); len(folds) != 0 {
-		t.Fatalf("folds = %+v, want a bubble given up under its workspace closing left open", folds)
 	}
 	if _, _, standing := h.o.bubbleTabs.standing(ledger, roundTabKey(TabQueue, 1)); standing {
 		t.Fatal("the tabs of the ended bubble are still kept")
