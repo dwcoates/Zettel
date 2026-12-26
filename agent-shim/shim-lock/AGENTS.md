@@ -1,8 +1,8 @@
 # agent-shim/shim-lock/
 
-`shim-lock` HOLDS one kernel `flock(2)` on behalf of a parent that cannot take
-one itself. It is the shim's session and workspace claim, spelled as a child
-process.
+`shim-lock` TAKES one kernel `flock(2)` on behalf of a parent that cannot take
+one itself, and exits, leaving the parent holding it. It is how the shim makes
+its session and workspace claims.
 
 ## Why it exists
 
@@ -13,33 +13,28 @@ shim used to reach one through `open(2)`'s `O_EXLOCK`, which exists only on
 macOS/BSD — so on Linux the shim refused to start ANY session and every Linux
 deployment was dead in the water.
 
-This binary is ONE code path on both platforms. It is deliberately not a
-library: the property that makes the claim trustworthy is that a kernel lock
-dies with the process holding it, and only a process can be that holder.
+This binary is ONE code path on both platforms. A flock belongs to the OPEN FILE
+DESCRIPTION, which a descriptor handed to a child shares, so the lock this
+process takes on the shim's open file is the shim's once this process exits.
 
 ## The protocol
 
-`shim-lock <lock-path>` — the shim's `src/locks.ts` is its only speaker.
+`shim-lock --inherited <lock-path>` — the shim's `src/locks.ts` is its only
+speaker.
 
 | channel | meaning |
 | --- | --- |
-| argv | exactly one argument, the lock file path (its directory is created) |
+| argv | `--inherited` and the lock file path |
+| fd 3 | that file, opened by the shim |
 | stdout | the single line `locked`, written ONLY once the flock is held |
-| stdin | read and discarded; EOF is the release |
 | stderr | structured JSON records (`internal/logging`) |
-| exit 0 | stdin reached EOF and the lock was released |
+| exit 0 | the lock is held on the inherited descriptor |
 | exit 1 | anything failed |
-| exit 2 | the arguments were not one lock path |
+| exit 2 | the arguments were neither form |
 | exit 3 | the lock is HELD BY ANOTHER PROCESS (`EWOULDBLOCK`) |
 
 Three rules the protocol rests on, none of them negotiable:
 
-- **Only the shim's end releases the lock.** The holder ignores SIGTERM,
-  SIGINT and SIGHUP: it sits in the shim's process group, and a group stop
-  (SIGTERM) starts the shim's graceful stand-down, during which its session
-  still runs. Released then, the lock read free under a live session and a
-  booting daemon adopted it as inert (2026-10-03). Stdin's EOF -- the shim's
-  exit or deliberate release -- and SIGKILL still release it.
 - **The ready line comes after the flock, never before it.** The shim reads it
   as proof the claim is made; announcing intent would let a session start over
   a lock nobody holds.
@@ -53,10 +48,20 @@ Three rules the protocol rests on, none of them negotiable:
 
 ## Release on death, however death comes
 
-The shim keeps the write end of this process's stdin. When the shim exits —
-cleanly, on a crash, on SIGKILL — the kernel closes that pipe, this process
-reads EOF and exits, and the kernel drops the lock with its last descriptor.
-There is no stale lock to reap and no PID-reuse hazard.
+The shim's descriptor is the lock's only holder. When the shim exits —
+cleanly, on a crash, on SIGKILL — the kernel closes it and drops the lock.
+There is no stale lock to reap, no PID-reuse hazard, and no second process
+whose own death could free the lock under a live session.
+
+## The form an earlier build's shim speaks
+
+`shim-lock <lock-path>`, with no descriptor, is how a shim built before
+2026-12-24 claims its locks: this process opens the file, holds the lock until
+its stdin ends, and ignores SIGTERM, SIGINT and SIGHUP, which reach the shim's
+whole group (released on one, the lock read free under a live session and a
+booting daemon adopted it as inert, 2026-10-03). A shim outlives the deploy that
+replaces this binary, so the form stays until no such shim can still start a
+session, and then goes.
 
 ## Where the binary lives
 
@@ -88,4 +93,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
-- No lesson recorded yet.
+- A HOLDER THAT LIVED AS LONG AS ITS SESSION COST 3MB, AND A SESSION HAD TWO
+  (2026-12-23: 146 of them held 438MB for 73 sessions). Nothing about a kernel
+  lock needs a process of its own: the lock now stays on the shim's own open
+  file, and this process runs for a few milliseconds.

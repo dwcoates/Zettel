@@ -53,7 +53,8 @@ The rules, each one load-bearing:
   last client's close, so it waits for that close and is then attached.
 - **No client, no reading.** With no client attached the holder stops reading
   the child's stdout, so the pipe fills and the child STALLS on its next
-  write. Nothing is buffered beyond one 64KB chunk in hand, and nothing is
+  write. Nothing is buffered beyond one 64KB chunk in hand (read into one of
+  two buffers, reused for the holder's life), and nothing is
   lost. Grounded 2026-11-30 against claude 2.1.311 (and 60s without a client
   again 2026-12-21 against 2.1.354, nothing lost): a child detached for 60s
   mid-turn held its memory flat (294MB to 309MB) and resumed the turn the
@@ -109,3 +110,14 @@ The suite re-executes its own test binary as the child (`TestMain` honors
 `VENDOR_HOLDER_TEST_CHILD`), so it drives a REAL child over a REAL socket and
 pipes, with signals handed to `run` on a channel. It synchronizes on the ready
 line, on EOF and on the holder's own records, never on a clock.
+
+## Performance lessons (living document)
+
+THIS SECTION IS A LIVING DOCUMENT. Whenever an important performance lesson
+about vendor-holder is found, add or update an entry here: what was heavy, the
+evidence with numbers and the date, and the fix.
+
+- A BUFFER MADE PER READ HELD MORE THAN HALF OF THE HOLDER (2026-12-23). Every
+  read of the child's stdout made a fresh 64KB buffer, and Go's collector lets
+  4MB of them gather before it runs: 8.6MB a holder after 5,000 messages. Two
+  buffers, handed back once written, hold it at 3.9MB.

@@ -76,6 +76,11 @@ const runtimeName = "vendor-holder"
 // the most the holder ever buffers; the rest stays in the kernel's pipe.
 const chunkSize = 64 * 1024
 
+// chunkBuffers is how many chunk buffers the holder ever makes: one being
+// written to the client while the other is read into. A buffer made per read
+// held 7MB of a holder that needs 2 (2026-12-23).
+const chunkBuffers = 2
+
 // config is the holder's arguments.
 type config struct {
 	socket      string
@@ -186,27 +191,10 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 		return fail("writing the ready line", err)
 	}
 
-	// THE CHILD'S STDOUT IS READ ONLY ON DEMAND: a chunk is read, then handed
-	// over an unbuffered channel that only an attached client's pump receives
-	// from. With no client nothing receives, this goroutine blocks, the pipe
-	// fills, and the child stalls on its next write.
-	out := make(chan []byte)
-	go func() {
-		defer close(out)
-		for {
-			buf := make([]byte, chunkSize)
-			n, err := stdout.Read(buf)
-			if n > 0 {
-				out <- buf[:n]
-			}
-			if err != nil {
-				if !errors.Is(err, io.EOF) {
-					log.Error("vendor-holder.stdout", "reading the child's stdout failed", recordlog.Context{"child_pid": cmd.Process.Pid, "cause": err.Error()})
-				}
-				return
-			}
-		}
-	}()
+	out := newChunks()
+	go out.read(stdout, func(err error) {
+		log.Error("vendor-holder.stdout", "reading the child's stdout failed", recordlog.Context{"child_pid": cmd.Process.Pid, "cause": err.Error()})
+	})
 
 	events := make(chan any)
 	go func() {
@@ -326,12 +314,57 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 	}
 }
 
+// chunks carries the child's stdout from its one reader to whoever sends it on.
+//
+// THE CHILD'S STDOUT IS READ ONLY ON DEMAND: a chunk is read, then handed over
+// an unbuffered channel that only an attached client's pump receives from.
+// With no client nothing receives, the reader blocks, the pipe fills, and the
+// child stalls on its next write.
+type chunks struct {
+	// full hands over each chunk read, and is closed at the stdout's end.
+	full chan []byte
+	// free holds the buffers nobody is reading into or writing from. Whoever
+	// takes a chunk from full gives it back here once done with its bytes.
+	free chan []byte
+}
+
+func newChunks() chunks {
+	c := chunks{full: make(chan []byte), free: make(chan []byte, chunkBuffers)}
+	for range chunkBuffers {
+		c.free <- make([]byte, chunkSize)
+	}
+	return c
+}
+
+// read hands over every chunk of STDOUT until it ends, telling FAILED when it
+// ends in anything but EOF.
+func (c chunks) read(stdout io.Reader, failed func(error)) {
+	defer close(c.full)
+	for buf := range c.free {
+		n, err := stdout.Read(buf)
+		if n > 0 {
+			c.full <- buf[:n]
+		} else {
+			c.done(buf)
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				failed(err)
+			}
+			return
+		}
+	}
+}
+
+// done gives CHUNK's buffer back to be read into.
+func (c chunks) done(chunk []byte) { c.free <- chunk[:cap(chunk)] }
+
 // pump sends the child's stdout to C until the child's stdout ends or C is
 // detached. A write that fails (the client went away) discards the rest, so
 // the child is never stalled by a reader that is gone, unless C was being
 // detached: then the child is kept for the next client and only the chunk in
 // hand is lost, loudly.
-func pump(c *client, out <-chan []byte, events chan<- any, log *recordlog.Logger) {
+func pump(c *client, out chunks, events chan<- any, log *recordlog.Logger) {
 	for {
 		// A detach wins over a chunk that is also ready, so the cut comes as
 		// soon as it is asked.
@@ -345,12 +378,14 @@ func pump(c *client, out <-chan []byte, events chan<- any, log *recordlog.Logger
 		case <-c.stop:
 			endDetached(c, log)
 			return
-		case chunk, ok := <-out:
+		case chunk, ok := <-out.full:
 			if !ok {
 				events <- evStdoutEnded{}
 				return
 			}
-			if _, err := c.conn.Write(chunk); err != nil {
+			_, err := c.conn.Write(chunk)
+			out.done(chunk)
+			if err != nil {
 				select {
 				case <-c.stop:
 					log.Error("vendor-holder.detach", "the detaching client went away before reading its last bytes", recordlog.Context{"lost_bytes": len(chunk), "cause": err.Error()})
@@ -373,8 +408,9 @@ func endDetached(c *client, log *recordlog.Logger) {
 }
 
 // discard drains the child's stdout to nowhere until it ends.
-func discard(out <-chan []byte, events chan<- any) {
-	for range out {
+func discard(out chunks, events chan<- any) {
+	for chunk := range out.full {
+		out.done(chunk)
 	}
 	events <- evStdoutEnded{}
 }

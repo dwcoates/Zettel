@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -18,17 +19,21 @@ import (
 // without a `go build` step or a staged artifact.
 const helperEnv = "SHIM_LOCK_TEST_HELPER_ARGS"
 
+// helperArgSeparator parts the arguments in helperEnv: a byte no lock path here
+// holds, and one an environment variable may (a NUL is refused).
+const helperArgSeparator = "\n"
+
 // helperNoArgs asks the helper to run with an EMPTY argument list, which no
 // non-empty value of helperEnv could express.
-const helperNoArgs = "\x00none"
+const helperNoArgs = "\nnone"
 
 func TestMain(m *testing.M) {
 	if spec, ok := os.LookupEnv(helperEnv); ok {
-		args := strings.Split(spec, "\x00")
+		args := strings.Split(spec, helperArgSeparator)
 		if spec == helperNoArgs {
 			args = nil
 		}
-		os.Exit(run(args, os.Stdin, os.Stdout, os.Stderr))
+		os.Exit(run(args, inheritedFD, os.Stdin, os.Stdout, os.Stderr))
 	}
 	os.Exit(m.Run())
 }
@@ -49,7 +54,7 @@ func startHolder(t *testing.T, args ...string) *holder {
 	t.Helper()
 	spec := helperNoArgs
 	if len(args) > 0 {
-		spec = strings.Join(args, "\x00")
+		spec = strings.Join(args, helperArgSeparator)
 	}
 	cmd := exec.Command(os.Args[0])
 	cmd.Env = append(os.Environ(), helperEnv+"="+spec)
@@ -130,6 +135,117 @@ func probeBusy(t *testing.T, lockPath string) bool {
 	}
 	t.Fatalf("probe flock %s: %v", lockPath, err)
 	return false
+}
+
+// openLock opens LOCKPATH as the shim does before it spawns the helper.
+func openLock(t *testing.T, lockPath string) *os.File {
+	t.Helper()
+	f, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatalf("open %s: %v", lockPath, err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	return f
+}
+
+// takeInherited runs the helper to its end over FILE as its descriptor 3, and
+// answers its exit code and what it wrote.
+func takeInherited(t *testing.T, file *os.File) (code int, stdout, stderr string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), helperEnv+"="+inheritedFlag+helperArgSeparator+file.Name())
+	cmd.ExtraFiles = []*os.File{file}
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	if err != nil && !errors.As(err, &exitErr) {
+		t.Fatalf("running the helper: %v", err)
+	}
+	return cmd.ProcessState.ExitCode(), out.String(), errOut.String()
+}
+
+// THE LOCK STAYS WITH THE CALLER'S DESCRIPTOR once the helper that took it is
+// gone, and goes with it.
+func TestTheInheritedLockIsTheCallersUntilItsDescriptorCloses(t *testing.T) {
+	// Arrange
+	lockPath := filepath.Join(t.TempDir(), "inherited.lock")
+	file := openLock(t, lockPath)
+
+	// Act
+	code, stdout, stderr := takeInherited(t, file)
+	heldAfterTheHelper := probeBusy(t, lockPath)
+	if err := file.Close(); err != nil {
+		t.Fatalf("closing the caller's descriptor: %v", err)
+	}
+
+	// Assert
+	if code != exitOK || stdout != ReadyLine+"\n" {
+		t.Fatalf("exit = %d, stdout = %q, want %d and the ready line (stderr: %s)", code, stdout, exitOK, stderr)
+	}
+	if !heldAfterTheHelper {
+		t.Fatal("the lock went with the helper instead of staying with the caller")
+	}
+	if probeBusy(t, lockPath) {
+		t.Fatal("the lock outlived the caller's descriptor")
+	}
+}
+
+func TestAnInheritedFileLockedElsewhereIsRefusedWithTheDistinctHeldCode(t *testing.T) {
+	// Arrange: another open of the same file holds the lock.
+	lockPath := filepath.Join(t.TempDir(), "inherited-held.lock")
+	if code, _, stderr := takeInherited(t, openLock(t, lockPath)); code != exitOK {
+		t.Fatalf("the first claim's exit = %d (stderr: %s)", code, stderr)
+	}
+
+	// Act
+	code, stdout, stderr := takeInherited(t, openLock(t, lockPath))
+
+	// Assert
+	if code != exitHeld || stdout != "" {
+		t.Fatalf("exit = %d, stdout = %q, want %d and nothing", code, stdout, exitHeld)
+	}
+	if !strings.Contains(stderr, "already held by another process") {
+		t.Fatalf("stderr = %q, want the held diagnostic", stderr)
+	}
+}
+
+// A STOP SENT TO THE SHIM'S PROCESS GROUP NEVER CUTS A CLAIM SHORT.
+func TestTheInheritedClaimIgnoresAStopOfTheShimsGroup(t *testing.T) {
+	// Arrange
+	stops := []os.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
+	t.Cleanup(func() { signal.Reset(stops...) })
+	file := openLock(t, filepath.Join(t.TempDir(), "inherited-stopped.lock"))
+	var stdout, stderr strings.Builder
+
+	// Act
+	code := run([]string{inheritedFlag, file.Name()}, int(file.Fd()), nil, &stdout, &stderr)
+
+	// Assert
+	if code != exitOK {
+		t.Fatalf("exit = %d, want %d (stderr: %s)", code, exitOK, stderr.String())
+	}
+	for _, stop := range stops {
+		if !signal.Ignored(stop) {
+			t.Errorf("%s would have ended the claim", stop)
+		}
+	}
+}
+
+func TestRunFailsLoudlyWhenTheInheritedDescriptorIsNoFile(t *testing.T) {
+	// Arrange: no such descriptor, as a caller that handed none down leaves it.
+	var stdout, stderr strings.Builder
+
+	// Act
+	code := run([]string{inheritedFlag, "/run/a.lock"}, -1, nil, &stdout, &stderr)
+
+	// Assert
+	if code != exitError || stdout.String() != "" {
+		t.Fatalf("exit = %d, stdout = %q, want %d and nothing", code, stdout.String(), exitError)
+	}
+	if !strings.Contains(stderr.String(), "flock failed") {
+		t.Fatalf("stderr = %q, want the flock diagnostic", stderr.String())
+	}
 }
 
 func TestHolderTakesAFreeLockAndTheGoProbeSeesItBusy(t *testing.T) {
@@ -297,7 +413,7 @@ func TestSecondHolderTakesTheLockTheFirstReleased(t *testing.T) {
 	second.awaitReady(t)
 }
 
-func TestRunRefusesArgumentsThatAreNotOneLockPath(t *testing.T) {
+func TestRunRefusesArgumentsThatNameNoLockPath(t *testing.T) {
 	tests := []struct {
 		name string
 		args []string
@@ -306,6 +422,8 @@ func TestRunRefusesArgumentsThatAreNotOneLockPath(t *testing.T) {
 		{name: "an empty path", args: []string{""}},
 		{name: "a blank path", args: []string{"   "}},
 		{name: "two paths, which would claim only one", args: []string{"/a.lock", "/b.lock"}},
+		{name: "an inherited file with no path", args: []string{inheritedFlag}},
+		{name: "an inherited file with a blank path", args: []string{inheritedFlag, " "}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -313,7 +431,7 @@ func TestRunRefusesArgumentsThatAreNotOneLockPath(t *testing.T) {
 			var stdout, stderr strings.Builder
 
 			// Act
-			code := run(tc.args, strings.NewReader(""), &stdout, &stderr)
+			code := run(tc.args, -1, strings.NewReader(""), &stdout, &stderr)
 
 			// Assert
 			if code != exitUsage {
@@ -322,7 +440,7 @@ func TestRunRefusesArgumentsThatAreNotOneLockPath(t *testing.T) {
 			if stdout.String() != "" {
 				t.Fatalf("stdout = %q, want nothing", stdout.String())
 			}
-			if !strings.Contains(stderr.String(), "exactly one argument") {
+			if !strings.Contains(stderr.String(), "shim-lock takes the lock file path") {
 				t.Fatalf("stderr = %q, want the usage diagnostic", stderr.String())
 			}
 		})
@@ -340,7 +458,7 @@ func TestRunFailsLoudlyWhenTheLockPathCannotBeOpened(t *testing.T) {
 	var stdout, stderr strings.Builder
 
 	// Act
-	code := run([]string{filepath.Join(blocker, "a.lock")}, strings.NewReader(""), &stdout, &stderr)
+	code := run([]string{filepath.Join(blocker, "a.lock")}, -1, strings.NewReader(""), &stdout, &stderr)
 
 	// Assert
 	if code != exitError {
@@ -358,7 +476,7 @@ func TestRunReportsAStderrSinkThatSwallowedItsRecords(t *testing.T) {
 	var stdout strings.Builder
 
 	// Act
-	code := run([]string{lockPath}, strings.NewReader(""), &stdout, failingWriter{})
+	code := run([]string{lockPath}, -1, strings.NewReader(""), &stdout, failingWriter{})
 
 	// Assert: silence is reported, not shrugged off.
 	if code != exitError {
@@ -381,7 +499,7 @@ func TestRunFailsLoudlyWhenTheLockPathIsADirectory(t *testing.T) {
 	var stdout, stderr strings.Builder
 
 	// Act
-	code := run([]string{lockPath}, strings.NewReader(""), &stdout, &stderr)
+	code := run([]string{lockPath}, -1, strings.NewReader(""), &stdout, &stderr)
 
 	// Assert
 	if code != exitError {
@@ -399,7 +517,7 @@ func TestRunFailsWhenTheReadyLineCannotBeWritten(t *testing.T) {
 	var stderr strings.Builder
 
 	// Act
-	code := run([]string{lockPath}, strings.NewReader(""), failingWriter{}, &stderr)
+	code := run([]string{lockPath}, -1, strings.NewReader(""), failingWriter{}, &stderr)
 
 	// Assert
 	if code != exitError {
@@ -417,7 +535,7 @@ func TestRunFailsWhenTheHoldingReadOfStdinFails(t *testing.T) {
 	var stdout, stderr strings.Builder
 
 	// Act
-	code := run([]string{lockPath}, failingReader{}, &stdout, &stderr)
+	code := run([]string{lockPath}, -1, failingReader{}, &stdout, &stderr)
 
 	// Assert
 	if code != exitError {
