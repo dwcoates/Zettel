@@ -8,13 +8,14 @@ import (
 	"syscall"
 	"testing"
 
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/disk/disktest"
 )
 
 const otherKey = "deadbeef"
 
 // watched is an index over stateDir on a watched disk under a settled clock.
-func watched(t *testing.T, stateDir string) (*Index, *disktest.Watched, *[]string) {
+func watched(t *testing.T, stateDir string) (*Index, *disktest.Watched, *repeatstest.Capture) {
 	t.Helper()
 	idx, logs := index(t, stateDir)
 	disk := disktest.Watch()
@@ -326,7 +327,7 @@ func TestADirectoryThatCannotBeReadKeepsItsRecords(t *testing.T) {
 			if !sameAnswers(during, before) {
 				t.Fatalf("while unreadable the index answered %+v, want the last read's %+v", during, before)
 			}
-			records := parseLogLines(t, *logs)
+			records := parseLogLines(t, logs.Lines())
 			if stated := requireOnceIn(t, records, "identity-refresh", "warn"); !strings.Contains(stated.Message, at) {
 				t.Fatalf("the failure %q does not name %s", stated.Message, at)
 			}
@@ -383,7 +384,7 @@ func TestARecordFileThatCannotBeRead(t *testing.T) {
 			if got := answers(idx); !sameAnswers(got, all) {
 				t.Fatalf("once readable the index answered %+v, want %+v", got, all)
 			}
-			requireOnceIn(t, parseLogLines(t, *logs), "identity-record", "warn")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "identity-record", "warn")
 		})
 	}
 }
@@ -478,7 +479,7 @@ func TestAnUnreadableDirectoryThatGoesEndsItsFailure(t *testing.T) {
 	idx.RefreshKeepingMisses()
 
 	// Assert.
-	requireOnceIn(t, parseLogLines(t, *logs), "identity-refresh", "info")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "identity-refresh", "info")
 	if len(idx.failures) != 0 {
 		t.Fatalf("failures still kept: %v", idx.failures)
 	}
