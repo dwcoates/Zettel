@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"

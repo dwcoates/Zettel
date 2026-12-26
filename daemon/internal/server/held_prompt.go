@@ -53,7 +53,7 @@ const (
 // ends as a direct send ends it, when it still stands.
 func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingress.Answer, error) {
 	var none heldingress.Answer
-	ctx = prompthandler.WithRedrive(ctx)
+	ctx = prompthandler.WithHeldRedrive(ctx)
 	subject, refused, err := s.resolveRef(ctx, opSubmitHeld, p.Workspace.Ref())
 	switch {
 	case err != nil:

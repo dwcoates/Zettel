@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // opIntake is the operation an intake workspace's creation is recorded under,
@@ -225,19 +226,22 @@ var errNeedsCreateGate = errors.New("workspace: the question's hand-off needs a 
 // DefaultCardQuestionBound bounds one try at handing a card's question over,
 // whose long case is creating an intake workspace. MEASURED from the daemon's
 // records of 113 creates, 2026-12-21 to 2026-12-24, from the worktree step's
-// start to the created workspace: median 10.7s, p90 45.6s, slowest healthy
-// 99.1s, on a host busy with other workspaces' work. Four minutes is 2.4 times
-// the slowest. A second question about one card waits out the first's create
-// inside its own bound and then only sends, so its slowest healthy case is the
-// same create's. Waiting for the create gate is no part of a try, so no part of
-// what this bounds: how long a stand-down lasts says nothing about the hand-off.
-const DefaultCardQuestionBound = 4 * time.Minute
+// start to the created workspace: median 10.7s, p90 45.6s, slowest 99.1s, on an
+// ordinary host. On a busy one the worktree step alone is healthy for as long as
+// five minutes (DefaultWorktreeBound, 2026-12-23), so the slowest healthy create
+// is taken as five and a half. Twelve minutes is a little over twice that, and
+// past the worktree step's own bound, which therefore names a step that hangs. A
+// second question about one card waits out the first's create inside its own
+// bound and then only sends, so its slowest healthy case is the same create's.
+// Waiting for the create gate is no part of a try, so no part of what this
+// bounds: how long a stand-down lasts says nothing about the hand-off.
+const DefaultCardQuestionBound = 12 * time.Minute
 
 // tryCardQuestion is handCardQuestion under its bound, whose overrun is
 // recorded here. The overrun's error is no context's end: a caller still
 // waiting reads one as its own leaving.
 func (v *verbs) tryCardQuestion(ctx context.Context, log dlog.Logger, q cardQuestion) (CardQuestionAnswer, error) {
-	bounded, cancel := context.WithTimeout(ctx, v.cardQuestionBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, v.cardQuestionBound)
 	defer cancel()
 	answer, err := v.handCardQuestion(bounded, log, q)
 	if err != nil && ctx.Err() == nil && errors.Is(bounded.Err(), context.DeadlineExceeded) {
@@ -312,7 +316,7 @@ func (v *verbs) handCardQuestion(ctx context.Context, log dlog.Logger, q cardQue
 func (v *verbs) BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error {
 	if _, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key), asker); err != nil {
 		v.deps.Log.Global().Error(opIntake, "could not record that a prompt is a question being handed over; it was not handed over", dlog.WithCause(dlog.Context{
-			"workspace": string(asker), "idempotency_key": key,
+			dlog.KeyWorkspaceID: string(asker), "idempotency_key": key,
 		}, err))
 		return fmt.Errorf("record that the prompt of %s sent under %q is a question: %w", asker, key, err)
 	}
@@ -326,7 +330,7 @@ func (v *verbs) CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, ke
 	_, begun, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key))
 	if err != nil {
 		v.deps.Log.Global().Error(opIntake, "could not read whether a held prompt was a question already being handed over", dlog.WithCause(dlog.Context{
-			"workspace": string(asker), "idempotency_key": key,
+			dlog.KeyWorkspaceID: string(asker), "idempotency_key": key,
 		}, err))
 		return false, fmt.Errorf("read whether the prompt of %s sent under %q was a question: %w", asker, key, err)
 	}

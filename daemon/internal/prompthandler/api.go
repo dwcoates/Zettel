@@ -69,11 +69,10 @@ func (d *DuplicateSubmission) Error() string { return ErrDuplicateSubmission.Err
 
 func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
 
-// InFlightError answers a RE-DRIVE (WithRedrive) of a key whose earlier
-// submission is still running in this process. A re-driver goes through many
-// workspaces' entries one after another, so it is told at once and looks again
-// when Done closes, rather than wait here in front of all the others. Every
-// other submission waits for the running one instead.
+// InFlightError answers a held prompt's re-drive (WithHeldRedrive) of a key
+// whose earlier submission is still running in this process. Every other
+// submission, another caller's re-drive included, waits for the running one
+// instead.
 type InFlightError struct {
 	// Done closes when the running submission has ended.
 	Done <-chan struct{}
@@ -97,10 +96,27 @@ func WithRedrive(ctx context.Context) context.Context {
 	return promptqueue.WithRedrive(ctx)
 }
 
-// WithoutRedrive clears WithRedrive's mark, for a submission of its own that a
-// re-driven one makes (promptqueue.WithoutRedrive).
+// heldRedriveKey marks a context whose submission is a held prompt's re-drive.
+type heldRedriveKey struct{}
+
+// WithHeldRedrive is WithRedrive for the held-prompt ingress, which goes through
+// many workspaces' entries one after another: a submission whose first try still
+// runs is told so at once (InFlightError), and the ingress looks again when that
+// try ends, rather than wait here in front of all the others.
+func WithHeldRedrive(ctx context.Context) context.Context {
+	return WithRedrive(context.WithValue(ctx, heldRedriveKey{}, true))
+}
+
+// WithoutRedrive clears WithRedrive's and WithHeldRedrive's marks, for a
+// submission of its own that a re-driven one makes (promptqueue.WithoutRedrive).
 func WithoutRedrive(ctx context.Context) context.Context {
-	return promptqueue.WithoutRedrive(ctx)
+	return promptqueue.WithoutRedrive(context.WithValue(ctx, heldRedriveKey{}, false))
+}
+
+// isHeldRedrive reports whether ctx carries WithHeldRedrive's mark.
+func isHeldRedrive(ctx context.Context) bool {
+	marked, _ := ctx.Value(heldRedriveKey{}).(bool)
+	return marked
 }
 
 // isRedrive reports whether ctx carries WithRedrive's mark.

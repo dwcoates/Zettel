@@ -256,7 +256,7 @@ Answers the symbol `absent' when the body carries no such member."
 (defun zettel-workspace-test-hi--write-reply (key)
   "Write ws-one's entry under KEY of a prompt that replies to row r1."
   (zettel-workspace-held-ingress-write
-   "ws-one" (zettel-workspace-test--user-said "about that") :user-sent key nil
+   "ws-one" (zettel-workspace-test--user-said "about that") :user-sent key (zettel-workspace--now) nil
    zettel-workspace-test-hi--reference))
 
 (ert-deftest zettel-workspace-held-ingress-write-carries-what-the-prompt-referred-to ()
@@ -278,7 +278,7 @@ daemon does not read."
   (zettel-workspace-test-hi--with
     ;; Act
     (let* ((path (zettel-workspace-held-ingress-write
-                  "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1"))
+                  "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now)))
            (body (with-temp-buffer
                    (insert-file-contents path)
                    (json-parse-buffer :object-type 'alist))))
@@ -292,7 +292,7 @@ daemon does not read."
     ;; Arrange: one of each, in both orders.
     (let ((paths (list (zettel-workspace-test-hi--write-reply "k-1")
                        (zettel-workspace-held-ingress-write
-                        "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-2")
+                        "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-2" (zettel-workspace--now))
                        (zettel-workspace-test-hi--write-reply "k-3"))))
       ;; Act, Assert
       (should (equal (zettel-workspace-held-ingress-entries "ws-one") paths))
@@ -306,7 +306,7 @@ daemon does not read."
     (let ((first (zettel-workspace-test-hi--write-reply "k-1")))
       ;; Act
       (let ((second (zettel-workspace-held-ingress-write
-                     "ws-one" (zettel-workspace-test--user-said "about that") :user-sent "k-1")))
+                     "ws-one" (zettel-workspace-test--user-said "about that") :user-sent "k-1" (zettel-workspace--now))))
         ;; Assert
         (should (equal second first))
         (should (equal (length (zettel-workspace-test-hi--files)) 1))))))

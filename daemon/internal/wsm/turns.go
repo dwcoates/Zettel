@@ -380,7 +380,7 @@ func (s *store) HasTurns(ctx context.Context, id WorkspaceID) (bool, error) {
 // HasTurnOfOrigin reports whether ID has ever recorded a turn of ORIGIN.
 func (s *store) HasTurnOfOrigin(ctx context.Context, id WorkspaceID, origin string) (bool, error) {
 	var has bool
-	err := s.read(ctx, "daemon.wsm.has_turn_of_origin", dlog.Context{"workspace": string(id), "origin": origin}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.has_turn_of_origin", dlog.Context{dlog.KeyWorkspaceID: string(id), "origin": origin}, func(ctx context.Context) error {
 		return s.q(ctx).QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM turns WHERE workspace_id = ? AND origin = ?)`, id, origin).Scan(&has)
 	})
@@ -587,7 +587,7 @@ func (s *store) AcceptIdempotencyKey(ctx context.Context, id WorkspaceID, key st
 // and stamps nothing.
 func (s *store) SubmissionAccepted(ctx context.Context, id WorkspaceID, key string) (bool, error) {
 	accepted := false
-	err := s.read(ctx, "daemon.wsm.submission_accepted", dlog.Context{"workspace": string(id), "idempotency_key": key}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.submission_accepted", dlog.Context{dlog.KeyWorkspaceID: string(id), "idempotency_key": key}, func(ctx context.Context) error {
 		var (
 			claimed TurnID
 			at      sql.NullInt64
@@ -617,7 +617,7 @@ func (s *store) SubmissionAccepted(ctx context.Context, id WorkspaceID, key stri
 // refused, or still to be tried again. It binds nothing.
 func (s *store) SubmissionClaimed(ctx context.Context, id WorkspaceID, key string) (bool, error) {
 	claimed := false
-	err := s.read(ctx, "daemon.wsm.submission_claimed", dlog.Context{"workspace": string(id), "idempotency_key": key}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.submission_claimed", dlog.Context{dlog.KeyWorkspaceID: string(id), "idempotency_key": key}, func(ctx context.Context) error {
 		return s.q(ctx).QueryRowContext(ctx,
 			`SELECT EXISTS (SELECT 1 FROM idempotency_keys WHERE workspace_id = ? AND idempotency_key = ?)`, id, key).Scan(&claimed)
 	})

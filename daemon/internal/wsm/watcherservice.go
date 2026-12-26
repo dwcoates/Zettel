@@ -354,7 +354,7 @@ func (s *store) ServiceRequestWorkspace(ctx context.Context, service, request st
 // for, false when it is recorded for none.
 func (s *store) ServiceRequestOf(ctx context.Context, service string, ws WorkspaceID) (ServiceRequest, bool, error) {
 	req, found := ServiceRequest{Service: service}, false
-	err := s.read(ctx, "daemon.wsm.service_request_of", dlog.Context{"service": service, "workspace": string(ws)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.service_request_of", dlog.Context{"service": service, dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT request_id FROM service_requests WHERE service = ? AND workspace_id = ?
 			ORDER BY made_at DESC, request_id DESC LIMIT 1`, service, ws).Scan(&req.ID)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -404,7 +404,7 @@ func (s *store) ClaimServiceRequest(ctx context.Context, service, request string
 // PutServiceRequest records WS as the workspace SERVICE's request REQUEST is
 // acted on for, in place of any it named before.
 func (s *store) PutServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.put_service_request", dlog.Context{"service": service, "request": request, "workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.put_service_request", dlog.Context{"service": service, "request": request, dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := requireWorkspaceRow(ctx, tx, ws); err != nil {
 			return err
 		}

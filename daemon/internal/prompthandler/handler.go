@@ -869,7 +869,7 @@ func (h *handler) mintTurn(ctx context.Context, ws ids.WorkspaceID, idempotencyK
 		log.Debug(opSubmit, "the submission carried no idempotency key", dlog.Context{"turn": string(turn)})
 		return claim{turn: turn}, nil
 	}
-	if isRedrive(ctx) {
+	if isHeldRedrive(ctx) {
 		release, running := h.keys.tryAcquire(ws, idempotencyKey)
 		if running != nil {
 			log.Debug(opSubmit, "the re-driven submission's first try is still running; the re-driver looks again when it ends", nil)

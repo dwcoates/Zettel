@@ -356,11 +356,11 @@ func TestWithRedriveSetsTheQueuesOwnMark(t *testing.T) {
 
 func TestWithoutRedriveClearsTheQueuesOwnMark(t *testing.T) {
 	// Act
-	ctx := WithoutRedrive(WithRedrive(context.Background()))
+	ctx := WithoutRedrive(WithHeldRedrive(context.Background()))
 
 	// Assert
-	if promptqueue.IsRedrive(ctx) {
-		t.Fatal("promptqueue.IsRedrive(WithoutRedrive(ctx)) = true, want the mark cleared for the queue too")
+	if promptqueue.IsRedrive(ctx) || isHeldRedrive(ctx) {
+		t.Fatal("a mark stands after WithoutRedrive, want both cleared, the queue's too")
 	}
 }
 
@@ -2025,28 +2025,6 @@ func TestSubmitSurfacesAFailedUserPromptStamp(t *testing.T) {
 	}
 }
 
-func TestSubmitToADisabledWorkspaceIsRefusedBeforeAnythingIsRecognized(t *testing.T) {
-	for _, text := range []string{"hello", "/compact", "/status", "/model opus"} {
-		t.Run(text, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			at := time.Unix(100, 0)
-			h.db.disabledAt = &at
-
-			// Act
-			_, err := h.submit(text)
-
-			// Assert
-			if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
-				t.Fatalf("err = %v, want ErrWorkspaceDisabled", err)
-			}
-			if len(h.queue.submissions) != 0 || h.queue.attempts != 0 {
-				t.Fatalf("submitted = %+v, want nothing queued", h.queue.submissions)
-			}
-		})
-	}
-}
-
 func TestHandOffRecordsItsKeyOnlyWhenTheSendWasTaken(t *testing.T) {
 	refused := errors.New("the addressee's daemon is shutting down")
 	tests := []struct {
@@ -2108,34 +2086,53 @@ func TestASubmissionOfAHandedOffKeyIsADuplicate(t *testing.T) {
 	}
 }
 
-func TestARedriveOfARunningHandOffIsToldAtOnce(t *testing.T) {
-	// Arrange: the hand-off runs until gate closes.
-	h := newHarness(t)
-	entered, gate := make(chan struct{}), make(chan struct{})
-	first := make(chan error, 1)
-	go func() {
-		first <- h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) {
-			close(entered)
-			<-gate
-			return true, nil
+func TestOnlyAHeldPromptsRedriveIsToldAtOnceThatItsFirstTryRuns(t *testing.T) {
+	tests := []struct {
+		name string
+		mark func(context.Context) context.Context
+		// waits is whether the submission waits for the first try, which its
+		// caller, already gone, then ends.
+		waits bool
+	}{
+		{name: "a held prompt's", mark: WithHeldRedrive},
+		{name: "another caller's re-drive", mark: WithRedrive, waits: true},
+		{name: "an ordinary retry", mark: func(ctx context.Context) context.Context { return ctx }, waits: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a hand-off runs until gate closes.
+			h := newHarness(t)
+			entered, gate := make(chan struct{}), make(chan struct{})
+			first := make(chan error, 1)
+			go func() {
+				first <- h.h.HandOff(context.Background(), theWorkspace, "key-1", func() (bool, error) {
+					close(entered)
+					<-gate
+					return true, nil
+				})
+			}()
+			<-entered
+			gone, leave := context.WithCancel(context.Background())
+			leave()
+
+			// Act
+			_, err := h.h.Submit(tc.mark(gone), theWorkspace, userSaid("hello"), "key-1",
+				conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
+
+			// Assert
+			close(gate)
+			if firstErr := <-first; firstErr != nil {
+				t.Fatalf("the hand-off: %v", firstErr)
+			}
+			var running *InFlightError
+			if errors.Is(err, context.Canceled) != tc.waits || errors.As(err, &running) == tc.waits {
+				t.Fatalf("Submit = %v, want it to wait: %v", err, tc.waits)
+			}
+			if running != nil {
+				<-running.Done
+			}
 		})
-	}()
-	<-entered
-
-	// Act
-	_, err := h.h.Submit(WithRedrive(context.Background()), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil, wsm.DeliveryOrdinary, nil)
-
-	// Assert
-	close(gate)
-	if firstErr := <-first; firstErr != nil {
-		t.Fatalf("the hand-off: %v", firstErr)
 	}
-	var running *InFlightError
-	if !errors.As(err, &running) {
-		t.Fatalf("Submit = %v, want an InFlightError", err)
-	}
-	<-running.Done
 }
 
 func TestHandOffSurfacesItsFailures(t *testing.T) {
@@ -2241,5 +2238,27 @@ func TestEarlierTryWhoseRecordCannotBeReadFailsAndIsLogged(t *testing.T) {
 	// Assert
 	if !errors.Is(err, h.db.claimErr) || !loggedAt(h, opSubmit, dlog.LevelError) {
 		t.Fatalf("EarlierTry = %v, want the read's failure, recorded at error", err)
+	}
+}
+
+func TestSubmitToADisabledWorkspaceIsRefusedBeforeAnythingIsRecognized(t *testing.T) {
+	for _, text := range []string{"hello", "/compact", "/status", "/model opus"} {
+		t.Run(text, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			at := time.Unix(100, 0)
+			h.db.disabledAt = &at
+
+			// Act
+			_, err := h.submit(text)
+
+			// Assert
+			if !errors.Is(err, promptqueue.ErrWorkspaceDisabled) {
+				t.Fatalf("err = %v, want ErrWorkspaceDisabled", err)
+			}
+			if len(h.queue.submissions) != 0 || h.queue.attempts != 0 {
+				t.Fatalf("submitted = %+v, want nothing queued", h.queue.submissions)
+			}
+		})
 	}
 }
