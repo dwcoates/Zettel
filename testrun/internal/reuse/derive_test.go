@@ -163,8 +163,8 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 	// Arrange
 	f := newFixture(t)
 	write(t, f.d.Repo, "lock/dep/dep.go", "package dep")
-	write(t, f.d.Repo, "learn/go.mod", "module learn")
-	write(t, f.d.Repo, "learn/main.go", "package main")
+	write(t, f.d.Repo, "src/services/learn/go.mod", "module learn")
+	write(t, f.d.Repo, "src/services/learn/main.go", "package main")
 	lockDir := filepath.Join(f.d.Repo, "lock")
 	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
 		if dir != lockDir || !tests {
@@ -188,7 +188,7 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["."].Set
-	for _, p := range []string{"lock/dep/dep.go", "learn/main.go", "testrun/internal/confine/confine.go"} {
+	for _, p := range []string{"lock/dep/dep.go", "src/services/learn/main.go", "testrun/internal/confine/confine.go"} {
 		if !set.Contains(p) {
 			t.Errorf("the package's set does not place %s", p)
 		}
@@ -283,9 +283,9 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 		"/lock/dep/dep.go":                  "package dep",
 		"/lock/dep/dep_test.go":             "package dep",
 		"/lock/dep/AGENTS.md":               "prose",
-		"/learn/go.mod":                     "module learn",
-		"/learn/main.go":                    "package main",
-		"/learn/main_test.go":               "package main",
+		"/src/services/learn/go.mod":        "module learn",
+		"/src/services/learn/main.go":       "package main",
+		"/src/services/learn/main_test.go":  "package main",
 		"/testrun/main_test.go":             "package main",
 	} {
 		write(t, f.d.Repo, strings.TrimPrefix(p, "/"), body)
@@ -328,12 +328,12 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 		{name: "a dependency's prose", edit: "/lock/dep/AGENTS.md", reused: true},
 		{name: "a file added beside a dependency that no build compiles", edit: "/lock/dep/notes.txt", reused: true},
 		{name: "the integration package's own prose", edit: "/lock/integration/AGENTS.md", reused: true},
-		{name: "a program's test file", edit: "/learn/main_test.go", reused: true},
+		{name: "a program's test file", edit: "/src/services/learn/main_test.go", reused: true},
 		{name: "the runner's test file", edit: "/testrun/internal/confine/confine_test.go", reused: true},
 		{name: "a linked package's source", edit: "/lock/dep/dep.go"},
 		{name: "the integration package's test source", edit: "/lock/integration/a_test.go"},
 		{name: "the integration package's testdata", edit: "/lock/integration/testdata/c.json"},
-		{name: "a program's source", edit: "/learn/main.go"},
+		{name: "a program's source", edit: "/src/services/learn/main.go"},
 		{name: "how the runner plans", edit: "/testrun/main.go", reused: true},
 		{name: "how the runner confines", edit: "/testrun/internal/confine/confine.go"},
 		{name: "a module's go.mod", edit: "/lock/go.mod"},
@@ -386,7 +386,7 @@ func TestAnIntegrationPassCannotReadAFileNoBuildCompiles(t *testing.T) {
 	if !slices.Contains(set.Dirs(), "lock/integration") {
 		t.Errorf("Dirs = %v, want the tested package's directory, its binary's working directory", set.Dirs())
 	}
-	for _, p := range []string{"/lock/dep/dep_test.go", "/lock/dep/AGENTS.md", "/learn/main_test.go"} {
+	for _, p := range []string{"/lock/dep/dep_test.go", "/lock/dep/AGENTS.md", "/src/services/learn/main_test.go"} {
 		if set.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("the integration pass may read %s", p)
 		}

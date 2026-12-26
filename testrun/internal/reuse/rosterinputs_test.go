@@ -213,7 +213,8 @@ func TestADocumentIsReadByTheUnitsThatNameItAlone(t *testing.T) {
 		inDirectory bool
 	}{
 		{"webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
-		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
+		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
+		{"src/services/resources/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
 		{"agent-shim/claude/shim-sidecar/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
 	}
 	repo := testdir.RepoRoot(t)
