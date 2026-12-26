@@ -28,6 +28,10 @@ type Chunkable struct {
 	Deps     []string
 	// Slots is every chunk's width, as Unit.Slots: zero is one slot.
 	Slots int
+	// MinChunks is the least number of chunks the group is cut into, however
+	// little the estimates say a cut saves; more than its items or the slots
+	// allow is as many as they do. Zero is no floor.
+	MinChunks int
 	// Overlap is how many of its items one chunk runs side by side
 	// (roster.Parallel.Tests): zero and one run them one after another.
 	Overlap int
@@ -90,8 +94,10 @@ func Pack(items []Item, k int) [][]Item {
 	return packSorted(sorted, k)
 }
 
-// packSorted is Pack after its invariant-preserving sort. PlanRun prepares
-// each group once and reuses that ordering across every candidate.
+// packSorted is Pack after its invariant-preserving sort. Of chunks equally
+// light the one with fewer items is next, so no chunk is left empty by items
+// measured at no time at all. PlanRun prepares each group once and reuses that
+// ordering across every candidate.
 func packSorted(sorted []Item, k int) [][]Item {
 	if k > len(sorted) {
 		k = len(sorted)
@@ -101,7 +107,7 @@ func packSorted(sorted []Item, k int) [][]Item {
 	for _, it := range sorted {
 		lightest := 0
 		for c := 1; c < k; c++ {
-			if load[c] < load[lightest] {
+			if load[c] < load[lightest] || load[c] == load[lightest] && len(chunks[c]) < len(chunks[lightest]) {
 				lightest = c
 			}
 		}
@@ -134,6 +140,9 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
 		}
 		if c.Slots < 0 {
 			return Plan{}, fmt.Errorf("sched: splittable group %q has a negative width %d", c.Group, c.Slots)
+		}
+		if c.MinChunks < 0 {
+			return Plan{}, fmt.Errorf("sched: splittable group %q has a negative least chunk count %d", c.Group, c.MinChunks)
 		}
 		if c.Width() > n {
 			return Plan{}, fmt.Errorf("sched: splittable group %q's chunks need %d core slots but this host has only %d", c.Group, c.Width(), n)
@@ -255,7 +264,7 @@ func chunkCounts(chunkables []Chunkable, size float64, slots int) []int {
 		if !math.IsInf(size, 1) && size > 0 {
 			k = int(math.Ceil(total/size - 1e-9))
 		}
-		k = max(1, min(k, len(c.Items), slots/c.Width()))
+		k = max(1, min(max(k, c.MinChunks), len(c.Items), slots/c.Width()))
 		counts[i] = k
 	}
 	return counts

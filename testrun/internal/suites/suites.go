@@ -76,6 +76,9 @@ type Split struct {
 	// OverheadCap bounds history's per-process estimate when the suite can
 	// prove a tighter startup bound. Zero leaves the measured value unbounded.
 	OverheadCap float64
+	// MinChunks is the least number of chunks the planner cuts the split into
+	// (roster.Suite.MinUnits); zero leaves the count to the planner.
+	MinChunks int
 	// Chunk builds the spec of one chunk from its items. The chunk's unit,
 	// width included, is the scheduler's (sched.Chunkable), so Chunk never
 	// sets it.

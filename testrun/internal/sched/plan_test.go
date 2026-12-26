@@ -41,6 +41,12 @@ func TestPack(t *testing.T) {
 			k:     1,
 			want:  [][]string{{"a", "b"}},
 		},
+		{
+			name:  "items that take no time leave no chunk empty",
+			items: []Item{{"a", 1}, {"b", 0}, {"c", 0}, {"d", 0}},
+			k:     3,
+			want:  [][]string{{"a"}, {"b", "d"}, {"c"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -213,6 +219,37 @@ func TestPlanRunKeepsOneChunkWhenSplittingSavesLessThanTheSlack(t *testing.T) {
 	}
 }
 
+func TestPlanRunCutsAGroupIntoItsLeastChunks(t *testing.T) {
+	// Arrange: a long atomic unit sets the makespan, so the planner alone
+	// would leave the group in one chunk.
+	atomic := []Unit{{ID: "long", Suite: "x", Est: 100}}
+	items := []Item{{"a", 4}, {"b", 3}, {"c", 2}, {"d", 2}}
+	tests := []struct {
+		name         string
+		least, slots int
+		want         [][]Item
+	}{
+		{"no floor leaves one chunk", 0, 8, [][]Item{{{"a", 4}, {"b", 3}, {"c", 2}, {"d", 2}}}},
+		{"the floor is met with even chunks", 2, 8, [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
+		{"more than the items is one chunk an item", 9, 8, [][]Item{{{"a", 4}}, {{"b", 3}}, {{"c", 2}}, {{"d", 2}}}},
+		{"more than the slots is as many as the slots", 4, 2, [][]Item{{{"a", 4}, {"d", 2}}, {{"b", 3}, {"c", 2}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			p, err := PlanRun(atomic, []Chunkable{{Group: "g", Suite: "s", Items: items, Overhead: 1, MinChunks: tt.least}}, tt.slots)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := p.Chunks["g"]; !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("chunks = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestPlanRunFillsAroundALongAtomicUnit(t *testing.T) {
 	// Arrange: a 10s atomic unit holds one of two slots for the whole run, so
 	// the splittable suite gets one slot and splitting it buys nothing.
@@ -279,6 +316,7 @@ func TestPlanRunRefusesAnInvalidInput(t *testing.T) {
 		{"a unit wider than the host", []Unit{{ID: "w", Slots: 3}}, nil, 2, `unit "w" needs 3 core slots but this host has only 2`},
 		{"chunks wider than the host", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: 3}}, 2, `group "g"'s chunks need 3 core slots but this host has only 2`},
 		{"chunks of a negative width", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, Slots: -1}}, 2, "negative width"},
+		{"a negative least chunk count", nil, []Chunkable{{Group: "g", Items: []Item{{"a", 1}}, MinChunks: -1}}, 2, "negative least chunk count"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

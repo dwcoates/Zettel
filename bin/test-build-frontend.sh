@@ -3567,6 +3567,16 @@ build_group_staging() {
     t_launcher_stages_without_installing_and_installs_in_place
     t_out_writes_nothing_live
     t_in_place_fresh_fixture_builds_nothing
+    t_in_place_launcher_stamps_the_installed_app
+    t_out_logs_a_built_target_with_its_source_tree
+    t_out_go_builds_pass_buildvcs_false
+    t_out_go_builds_pass_trimpath
+    t_out_go_builds_link_without_dwarf
+    t_out_refuses_a_relative_dir
+    t_out_creates_an_absent_dir
+}
+
+build_group_staging_reuse() {
     t_out_reuses_every_installed_artifact_of_an_unchanged_tree
     t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build
     t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist
@@ -3583,13 +3593,6 @@ build_group_staging() {
     t_out_reuse_check_writes_nothing_live_and_links_once
     t_out_reuse_check_failing_build_fails_the_target
     t_out_reuse_copies_the_installed_launcher
-    t_in_place_launcher_stamps_the_installed_app
-    t_out_logs_a_built_target_with_its_source_tree
-    t_out_go_builds_pass_buildvcs_false
-    t_out_go_builds_pass_trimpath
-    t_out_go_builds_link_without_dwarf
-    t_out_refuses_a_relative_dir
-    t_out_creates_an_absent_dir
 }
 
 # --- the proto target: generation only when proto's sources changed ---------
@@ -3888,6 +3891,7 @@ test_split_run healing build_group_healing
 test_split_run read-only build_group_read_only
 test_split_run dependencies build_group_dependencies
 test_split_run staging build_group_staging
+test_split_run staging-reuse build_group_staging_reuse
 test_split_run proto build_group_proto
 test_split_run webapp-typecheck build_group_webapp_typecheck
 

@@ -72,6 +72,8 @@ func TestPlannedHoldsWhatThePlanFoundToRunInEachUnit(t *testing.T) {
 			return plannedSpec(id, append([]string{"run"}, items...))
 		}}}}
 	}
+	placedInFour := split("TestA", "TestB")
+	placedInFour.Splits[0].MinChunks = 4
 	files := roster.Suite{Name: "m", Kind: roster.Vitest}
 	tests := []struct {
 		name       string
@@ -81,6 +83,7 @@ func TestPlannedHoldsWhatThePlanFoundToRunInEachUnit(t *testing.T) {
 	}{
 		{name: "a test found that was missed before is another unit", suite: plannedSuite, a: split("TestA"), b: split("TestA", "TestB")},
 		{name: "the order they were found in is not", suite: plannedSuite, a: split("TestA", "TestB"), b: split("TestB", "TestA"), wantTheOne: true},
+		{name: "the least number of units it is placed in is not", suite: plannedSuite, a: split("TestA", "TestB"), b: placedInFour, wantTheOne: true},
 		{name: "a batch's other files are not a file's", suite: files, a: split("a.test.ts"), b: split("a.test.ts", "b.test.ts"), wantTheOne: true},
 	}
 	for _, tt := range tests {

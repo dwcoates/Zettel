@@ -1198,6 +1198,7 @@ func TestARosterEditMovesOnlyTheUnitsItIsAbout(t *testing.T) {
 		{name: "one file's declared input", edit: func(s *roster.Suite) { s.Reuse.Units = map[string][]string{declaring: {"prompts/"}} },
 			moved: []string{declaring, "knip", "typecheck"}},
 		{name: "the suite's batch size", edit: func(s *roster.Suite) { s.Batch = &roster.Batching{Max: 7, Min: 3} }},
+		{name: "the least number of units it is placed in", edit: func(s *roster.Suite) { s.MinUnits = 4 }},
 		{name: "a subtree every unit reads unhashed", edit: func(s *roster.Suite) { s.Reuse.Generated = []string{"web/node_modules/", "web/dist/"} },
 			moved: []string{"knip", declaring, "test/a.test.ts", "test/b.test.ts", "typecheck"}},
 	}

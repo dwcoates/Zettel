@@ -10,6 +10,7 @@ import (
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/history"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/suites"
 )
 
@@ -168,6 +169,25 @@ func TestBuildGivesEachChunkItsSplitsWidth(t *testing.T) {
 		if s.Width() != 2 {
 			t.Fatalf("%s is %d wide, want the split's 2", s.ID, s.Width())
 		}
+	}
+}
+
+func TestBuildCutsASplitIntoItsLeastChunks(t *testing.T) {
+	// Arrange: a longer atomic unit sets the run's length, so nothing but the
+	// split's own floor cuts it.
+	sp := split("it", "a", "b", "c")
+	sp.MinChunks = 3
+	est := estimates{UnitKey("long"): 100}
+
+	// Act
+	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{{Unit: sched.Unit{ID: "long", Suite: "x"}}}, Splits: []suites.Split{sp}}}, 4, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Chunks["it"]; got != 3 {
+		t.Fatalf("chunks = %d, want the split's least, 3", got)
 	}
 }
 
