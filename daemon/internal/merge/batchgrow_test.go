@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 )
 
@@ -38,6 +39,43 @@ func queued(aside string, merges ...string) []mergestate.MergeQueueEntry {
 		out = append(out, e)
 	}
 	return out
+}
+
+func TestWhatHoldsAQueuesBatches(t *testing.T) {
+	ended := deployHold{check: &deploystate.DeployCheck{DeployEnding: "succeeded"}}
+	fixing := deployHold{check: &deploystate.DeployCheck{DeployEnding: "succeeded", Dispatched: true}}
+	tests := []struct {
+		name      string
+		paused    bool
+		elsewhere bool
+		hold      deployHold
+		want      batchHold
+	}{
+		{name: "nothing"},
+		{name: "a pause", paused: true, want: batchHold{stopped: true}},
+		{name: "a handover", elsewhere: true, want: batchHold{stopped: true}},
+		{name: "a deploy that ended, its check owed", hold: ended, want: batchHold{deploy: true}},
+		{name: "a fix of the last deploy", hold: fixing, want: batchHold{deploy: true, stopped: true}},
+		{name: "a landed merge still deploying", hold: deployHold{deploying: &deploystate.DeployingMerge{}}, want: batchHold{deploy: true, stopped: true}},
+		{name: "a pause and an ended deploy", paused: true, hold: ended, want: batchHold{deploy: true, stopped: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.standing.mu.Lock()
+			h.standing.serves = !tt.elsewhere
+			h.standing.mu.Unlock()
+
+			// Act
+			got := h.o.batchHoldUnder(tt.paused, tt.hold)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("batchHoldUnder = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestWhereABatchStands(t *testing.T) {

@@ -39,11 +39,7 @@ type batchHold struct {
 
 // batchHoldOf reads what holds REPO's batches.
 func (o *orchestrator) batchHoldOf(ctx context.Context, repo mergestate.RepoKey) (batchHold, error) {
-	held, err := o.queueHeld(ctx, repo)
-	if err != nil || !held {
-		return batchHold{}, err
-	}
-	prepares, err := o.preparesBatch(ctx, repo)
+	paused, err := o.deps.DB.MergeQueuePaused(ctx, repo)
 	if err != nil {
 		return batchHold{}, err
 	}
@@ -51,7 +47,17 @@ func (o *orchestrator) batchHoldOf(ctx context.Context, repo mergestate.RepoKey)
 	if err != nil {
 		return batchHold{}, err
 	}
-	return batchHold{deploy: hold.holdsQueue(), stopped: !prepares}, nil
+	return o.batchHoldUnder(paused, hold), nil
+}
+
+// batchHoldUnder answers what holds the batches of a queue that is PAUSED or not and
+// whose last deploy holds it as HOLD says.
+func (o *orchestrator) batchHoldUnder(paused bool, hold deployHold) batchHold {
+	stopped := paused || !o.deps.Standing.ServesQueue()
+	if !stopped && hold.holdsQueue() {
+		stopped = !hold.letsPrepare(o.startedAt)
+	}
+	return batchHold{deploy: hold.holdsQueue(), stopped: stopped}
 }
 
 // batchView is a queue at one instant, as every rule about its batches judges it. It
@@ -72,6 +78,12 @@ func (o *orchestrator) batchViewOf(ctx context.Context, repo mergestate.RepoKey,
 	if err != nil {
 		return batchView{}, err
 	}
+	return o.batchViewUnder(hold, entries), nil
+}
+
+// batchViewUnder answers the queue whose stored entries are ENTRIES and whose batches
+// HOLD holds, as they are judged.
+func (o *orchestrator) batchViewUnder(hold batchHold, entries []mergestate.MergeQueueEntry) batchView {
 	out := batchView{hold: hold, entries: entries, steps: map[ids.WorkspaceID]mergeapi.MergeStep{}, resuming: map[ids.WorkspaceID]bool{}}
 	for _, e := range entries {
 		if r, running := o.runFor(e.Workspace); running {
@@ -79,7 +91,7 @@ func (o *orchestrator) batchViewOf(ctx context.Context, repo mergestate.RepoKey,
 		}
 		out.resuming[e.Workspace] = o.pendingResume(e.Workspace)
 	}
-	return out, nil
+	return out
 }
 
 // stageOf answers where BATCH of MODE, not landed, stands, and the merge whose

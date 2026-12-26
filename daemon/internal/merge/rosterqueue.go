@@ -282,13 +282,8 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	view, err := o.batchViewOf(ctx, repo, entries)
-	if err != nil {
-		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not read where the queue's batches stand, so the roster is not told the queue"),
-			logsite.Msg("the read of where the batches stand ended when its context was cancelled; the roster is not told the queue"),
-			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
-		return
-	}
+	// JUDGED UNDER THE PAUSE AND THE HOLD THE QUEUE IS DRAWN FROM, read once above.
+	view := o.batchViewUnder(o.batchHoldUnder(pause != nil, hold), entries)
 	batches := rosterBatches(mode, view)
 	for i := range line {
 		b := batches[line[i].Workspace]
