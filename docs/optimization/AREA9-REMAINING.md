@@ -12,9 +12,8 @@ with its own.
 | --- | --- |
 | `store-file-rewrite`, queued 2026-12-26 | nothing |
 | `perf-switching`, enabled and prompted 2026-12-26: the spare page, `SPARE-PAGE.md` | nothing |
-| `refused-prompt-keeps-retry`, opened again and prompted 2026-12-26: the retry edges left | nothing |
+| `refused-prompt-keeps-retry`, queued 2026-12-26: the retry edges left | nothing |
 | `store-live-fragments`, queued 2026-12-26 | nothing |
-| `state-database-compaction`, deployed 2026-12-26 08:25. Still to see: `daemon.wsm.compact` saying "compacted the state database", and `wsm.db` near 0.1 GB instead of 3.36 | nothing |
 | `registry-follow-revision`, queued 2026-12-26 | `followed-link-serving-daemon` |
 
 ## Free to start
@@ -79,6 +78,11 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - The daemon used 0.021 cores and 10 mW.
 - On 2026-12-24 from about 21:30 to 22:00, WebKit's GPU process used 0.3 cores and 0.3 to
   0.7 W with nothing else running. Something on a shown page was animating. Cause unknown.
+
+## Checked after its deploy
+
+- `state-database-compaction`, 2026-12-26 08:26: `wsm.db` went from 3,355 MB to 169 MB in 2.7 s,
+  one minute after the new daemon started. Writes waited that long, reads did not.
 
 ## Measured, and not worth a change
 
