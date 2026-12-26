@@ -285,3 +285,20 @@ proves but says nothing of a statement that holds no fault.
   but leaves the failed turn's work undone unless the prompt asks for it.
 - Waits on the answer: this behavior only.
 - Goes ahead without it: everything else about retries.
+
+## Should landings made while the repository's lead was disabled still be checked?
+
+- Raised by: daemon state, `perf-daemon-state`, 2026-12-26
+- Today: after each landing the repository's lead is told to review the errors and
+  warnings production logged since the one before. The lead has been disabled since the
+  night of 2026-12-26, so by 10:41 that day 37 landings waited. Enabling it tells it of
+  them one after another, oldest first, each a turn of its own. Pausing the checks
+  instead drops what waits.
+- Options:
+  - Leave it (recommended). Nothing is lost unreviewed, and pausing the checks before
+    enabling the lead already drops the backlog when that is wanted.
+  - On enabling, tell the lead of all that waits as one span. One turn instead of 37,
+    but an error is then no longer tied to one landing.
+- Waits on the answer: this behavior only.
+- Goes ahead without it: the waiting checks no longer fail or hold the state database's
+  larger rows.

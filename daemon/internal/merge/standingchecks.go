@@ -134,6 +134,51 @@ func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo merges
 	return recorded.Workspace, standing, nil
 }
 
+// ledBy answers the queue WS is a standing lead of and its role there, and
+// false when it leads none. A read that fails answers the role it was read
+// for.
+func (o *orchestrator) ledBy(ctx context.Context, ws ids.WorkspaceID) (leadRole, mergestate.RepoKey, bool, error) {
+	for _, r := range standingRoles {
+		repo, isLead, err := o.queueOfLead(ctx, r.role, ws)
+		if err != nil || isLead {
+			return r, repo, isLead, err
+		}
+	}
+	return leadRole{}, "", false, nil
+}
+
+// leadIsDisabled reports whether queue Q's recorded lead in role R is disabled
+// (zettel.v1.SetWorkspaceDisabled). A queue with no lead, or whose lead is
+// gone, has none disabled.
+func (o *orchestrator) leadIsDisabled(ctx context.Context, r leadRole, q checkedQueue) (bool, error) {
+	recorded, found, err := o.deps.DB.LeadOf(ctx, r.role, q.repository.ID)
+	if err != nil || !found {
+		return false, err
+	}
+	record, err := o.deps.DB.Workspace(ctx, recorded.Workspace)
+	if errors.Is(err, state.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && record.Disabled(), err
+}
+
+// leadEnabled runs the check pass again when WS, just enabled, is a queue's
+// standing lead: the pass then runs the rounds it passed over while the lead was
+// disabled (productionPass). Any other workspace's enabling runs none.
+func (o *orchestrator) leadEnabled(ctx context.Context, ws ids.WorkspaceID) {
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
+	r, repo, isLead, err := o.ledBy(ctx, ws)
+	if err != nil {
+		o.deployCheckFailed(ctx, r.roleFields(fields), logsite.Msg("could not read whether the enabled workspace is a lead; a round it waits for runs at the queue's next pass"), err)
+		return
+	}
+	if !isLead {
+		return
+	}
+	o.deps.Log.Global().Info(opDeployCheck, "a lead was enabled; the deploy check pass runs what waited for it", withField(r.roleFields(fields), "repo", string(repo)))
+	o.checkAgain(context.WithoutCancel(ctx))
+}
+
 // checkAdopted runs the deploy check pass when WS, a workspace this daemon has
 // just come to serve (AdoptWorkspace, called after its standing turned
 // owned), is a queue's recorded merge queue lead or a remediation finish's
@@ -147,23 +192,14 @@ func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo merges
 // lifetime (enterDeployCheck), which the daemon's exit cuts.
 func (o *orchestrator) checkAdopted(ctx context.Context, ws ids.WorkspaceID) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
-	var (
-		repo   mergestate.RepoKey
-		isLead bool
-	)
-	for _, r := range standingRoles {
-		var err error
-		repo, isLead, err = o.queueOfLead(ctx, r.role, ws)
-		if err != nil {
-			o.deployCheckFailed(ctx, r.roleFields(fields), logsite.Msg("could not read whether the adopted workspace is a lead; a round its adoption owes waits for the queue's next pass"), err)
-			return
-		}
-		if isLead {
-			fields = r.roleFields(fields)
-			break
-		}
+	r, repo, isLead, err := o.ledBy(ctx, ws)
+	if err != nil {
+		o.deployCheckFailed(ctx, r.roleFields(fields), logsite.Msg("could not read whether the adopted workspace is a lead; a round its adoption owes waits for the queue's next pass"), err)
+		return
 	}
-	if !isLead {
+	if isLead {
+		fields = r.roleFields(fields)
+	} else {
 		finish, err := o.deps.DB.RemediationFinishOf(ctx, ws)
 		if err != nil {
 			o.deployCheckFailed(ctx, fields, logsite.Msg("could not read whether the adopted workspace has a remediation finish; a finish its adoption owes waits for the queue's next pass"), err)

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
@@ -324,6 +325,117 @@ func TestASpanToldToAWorkspaceNoLongerTheLeadIsToldToTheLeadAfresh(t *testing.T)
 			}
 			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tc.wantLevel, Operation: opProduction, Message: tc.wantRecord}); !ok {
 				t.Fatalf("records = %v, want %q at %s", h.logs.Records(), tc.wantRecord, tc.wantLevel)
+			}
+		})
+	}
+}
+
+// disableLead records the repository's lead disabled or enabled, as the store
+// reads it, telling the queue nothing.
+func disableLead(h *harness, disabled bool) {
+	h.db.mu.Lock()
+	defer h.db.mu.Unlock()
+	lead := h.db.workspaces["ws-fixer"]
+	lead.DisabledAt = nil
+	if disabled {
+		at := deployStarted
+		lead.DisabledAt = &at
+	}
+	h.db.workspaces["ws-fixer"] = lead
+}
+
+func TestADisabledLeadsSpanWaitsAndIsToldOnceItIsEnabled(t *testing.T) {
+	// Arrange
+	h := production(t)
+	deployEnds(t, h, deploystate.DeployFinished)
+	disableLead(h, true)
+
+	// Act: a pass while it is disabled, then the enable alone.
+	h.o.Check(context.Background())
+	whileDisabled := len(productionTellings(h))
+	c, err := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h))
+	disableLead(h, false)
+	h.o.DisabledChanged("ws-fixer", false)
+
+	// Assert
+	if whileDisabled != 0 || err != nil || c == nil || c.Prompted() {
+		t.Fatalf("while disabled: %d tellings, check (%+v, %v); want none told and the span still due, never marked told", whileDisabled, c, err)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opProduction, Message: "the repository lead is disabled; its production checks wait until it is enabled"}); !ok {
+		t.Fatalf("records = %v, want the wait recorded at info", h.logs.Records())
+	}
+	if told := productionTellings(h); len(told) == 0 {
+		t.Fatal("the enabled lead was told nothing, want its waiting span")
+	}
+}
+
+func TestEnablingAWorkspaceThatLeadsNoQueueRunsNoPass(t *testing.T) {
+	// Arrange
+	h := production(t)
+	deployEnds(t, h, deploystate.DeployFinished)
+
+	// Act
+	h.o.DisabledChanged("ws-other", false)
+
+	// Assert
+	if told := productionTellings(h); len(told) != 0 {
+		t.Fatalf("tellings = %+v, want no pass", told)
+	}
+}
+
+func TestALeadWhoseRecordCannotBeReadIsToldNothing(t *testing.T) {
+	// Arrange
+	h := production(t)
+	deployEnds(t, h, deploystate.DeployFinished)
+	h.db.workspaceErr = errors.New("database is closed")
+
+	// Act
+	h.o.productionPass(context.Background())
+
+	// Assert
+	if told := productionTellings(h); len(told) != 0 {
+		t.Fatalf("tellings = %+v, want none", told)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opProduction, Message: "could not read whether the repository lead is disabled; its span stays due"}); !ok {
+		t.Fatalf("records = %v, want the failed read at ERROR", h.logs.Records())
+	}
+}
+
+func TestAFailedProductionTurnIsAnErrorOnlyForAnEnabledLead(t *testing.T) {
+	cases := []struct {
+		name     string
+		disabled bool
+		readErr  error
+		want     []string
+	}{
+		{name: "an enabled lead's failure is an error", want: []string{"error the turn failed"}},
+		{name: "a lead disabled under the round is no failure", disabled: true, want: []string{"info the repository lead was disabled before it was told of the span; the span waits until it is enabled"}},
+		{name: "a lead whose record cannot be read is taken as enabled, and says so", readErr: errors.New("database is closed"),
+			want: []string{"error could not read whether the repository lead is disabled; its failure is recorded as an enabled lead's", "error the turn failed"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := production(t)
+			disableLead(h, tc.disabled)
+			queues, err := h.o.productionQueues(context.Background(), opProduction)
+			if err != nil || len(queues) != 1 {
+				t.Fatalf("productionQueues = (%v, %v), want one", queues, err)
+			}
+			h.db.workspaceErr = tc.readErr
+
+			// Act
+			h.o.productionTurnFailed(context.Background(), queues[0], dlog.Context{}, logsite.Msg("the turn failed"), errors.New("refused"))
+
+			// Assert
+			var got []string
+			for _, rec := range h.logs.Records() {
+				if rec.Operation == opProduction {
+					got = append(got, string(rec.Level)+" "+rec.Message)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("records = %q, want %q", got, tc.want)
 			}
 		})
 	}
