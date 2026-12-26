@@ -1612,7 +1612,7 @@ It answers every item loaded without loading anything."
                      '((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :skip absent)))))
       ;; Assert
       (should (equal (list outcomes zettel-workspace-test-eb--loaded)
-                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :artifact nil :outcome absent
+                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :seconds nil :artifact nil :outcome absent
                          :message nil :error nil))
                        nil))))))
 
@@ -1625,9 +1625,39 @@ text."
     ;; Act
     (let ((outcomes (zettel-workspace--elisp-load-files '((:module "a" :file "/m/lisp/a.el" :sha "aa")))))
       ;; Assert
-      (should (equal outcomes
+      (should (numberp (plist-get (car outcomes) :seconds)))
+      (should (equal (list (cl-loop for (key value) on (car outcomes) by #'cddr
+                                    unless (eq key :seconds) append (list key value)))
                      '((:module "a" :file "/m/lisp/a.el" :sha "aa" :artifact nil :outcome failed
                         :message "Boom in a" :error "(error \"Boom in a\")")))))))
+
+(ert-deftest zettel-workspace-test-eb-load-files-hands-on-the-resolved-name ()
+  "Compiled forms are applied under the true name resolved as they were read."
+  (zettel-workspace-test-eb--with-harness
+    (let ((applied nil))
+      (cl-letf (((symbol-function 'zettel-elisp-cache-forms) (lambda (_artifact) '((ignore))))
+                ((symbol-function 'zettel-elisp-cache-apply) (lambda (&rest args) (push args applied))))
+        (zettel-workspace--elisp-load-files
+         (list (zettel-workspace--elisp-item-read '(:module "a" :file "/m/lisp/a.el" :artifact "x")))))
+      (should (equal applied (list (list "/m/lisp/a.el" '((ignore)) (file-truename "/m/lisp/a.el"))))))))
+
+(ert-deftest zettel-workspace-test-eb-load-times-names-the-slowest-first ()
+  "The loads' sum and the slowest modules are told; an untimed outcome is none."
+  (should (equal (zettel-workspace--elisp-load-times
+                  '((:module "a" :seconds 0.001) (:module "old") (:module "b" :seconds 0.0125)
+                    (:module "c" :seconds 0.0005) (:module "d" :seconds 0.002)))
+                 '(16 . "b=12.5,d=2.0,a=1.0")))
+  (should (equal (zettel-workspace--elisp-load-times '((:module "old"))) '(0 . ""))))
+
+(ert-deftest zettel-workspace-test-eb-reload-records-what-its-loads-took ()
+  "The record of a finished reload has the loads' share and the slowest module."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (zettel-workspace--elisp-reload-run root "any")
+      (should (cl-some (lambda (record)
+                         (string-match-p "reload-complete .* loads-ms=[0-9]+ slowest=core=[0-9.]+\\'" (cdr record)))
+                       zettel-workspace-test-eb--logs)))))
 
 ;;;; ---- The finish is the loaded build's ----
 

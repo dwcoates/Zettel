@@ -36,9 +36,18 @@
 ;; 89 modules read or write another's state as they load (2026-12-23;
 ;; titlebar.el takes status.el's color, clipboard-image.el binds a key in the
 ;; map input.el fills), so evaluating the changed ones alone could leave the
-;; rest on what the old build gave them.  Evaluating them all took 8 ms, so
-;; there is nothing to save.  A push of the very build this Emacs runs
-;; compiled loads nothing.
+;; rest on what the old build gave them.  Only a module whose top level does
+;; nothing but define could be left out safely: 24 of 97, and the cheapest
+;; ones.  Evaluating all 97 took 5 ms, and 20 with the files and hooks of a
+;; full editor beside them (2026-12-26), so there is little to save.  A push of
+;; the very build this Emacs runs compiled loads nothing.  Nor is step 3 cut
+;; into turns: a timer, a process filter or a key between two of them would run
+;; on half of each build.
+;;
+;; WHAT STEP 3 COSTS BESIDE THE LOADS is kept out of it: `reload-complete' says
+;; how long the loads took (`loads-ms') of the whole piece (`held-ms') and names
+;; the slowest modules.  Three walks of every symbol in Lisp and three variable
+;; watchers added again were half of the piece until 2026-12-26.
 ;;
 ;; Everything runs OUT of the process filter that delivered the push: loading
 ;; from inside a filter runs arbitrary top-level code (and the event loop) in
@@ -226,8 +235,8 @@ The exact FILE, never a `.elc' beside it (NOSUFFIX), quietly."
 
 (defun zettel-workspace--elisp-load-files (plan)
   "Load PLAN's files in order, calling nothing of Zettel's by name.
-PLAN is a list of plists (:module MODULE :file FILE :sha SHA256 :skip
-OUTCOME :artifact ARTIFACT :forms FORMS), only :file required; an item whose
+PLAN is a list of plists (:module MODULE :file FILE :truename TRUENAME :sha
+SHA256 :skip OUTCOME :artifact ARTIFACT :forms FORMS), only :file required; an item whose
 :skip is non-nil is not loaded and has that outcome, and one with :forms has
 those, its compiled code, evaluated in place of its source
 \(`zettel-elisp-cache-apply').  THE ONE LOOP both a deploy's reload and the
@@ -242,8 +251,9 @@ a `failed' outcome and the rest still load: stopping at the first failure
 would strand every later module's timers.
 
 Returns one plist per item, in PLAN's order: (:module :file :sha :artifact
-:outcome OUTCOME :message MESSAGE :error ERROR), :artifact the compiled code
-loaded, nil when the source was, OUTCOME `loaded', `failed' or the
+:seconds :outcome OUTCOME :message MESSAGE :error ERROR), :seconds what the
+load took, nil when it was skipped, :artifact the compiled code loaded, nil
+when the source was, OUTCOME `loaded', `failed' or the
 item's :skip, and for `failed' MESSAGE the error's message and ERROR its
 `prin1' text."
   (let ((load (symbol-function 'zettel-workspace--elisp-reload-load-file))
@@ -252,20 +262,24 @@ item's :skip, and for `failed' MESSAGE the error's message and ERROR its
     (dolist (item plan)
       (let ((file (plist-get item :file))
             (outcome (plist-get item :skip))
+            (began nil)
+            (seconds nil)
             (message nil)
             (printed nil))
         (unless outcome
+          (setq began (float-time))
           (condition-case err
               (progn (if (plist-get item :forms)
-                         (funcall apply-forms file (plist-get item :forms))
+                         (funcall apply-forms file (plist-get item :forms) (plist-get item :truename))
                        (funcall load file))
                      (setq outcome 'loaded))
             (error
              (setq outcome 'failed
                    message (error-message-string err)
-                   printed (prin1-to-string err)))))
+                   printed (prin1-to-string err))))
+          (setq seconds (- (float-time) began)))
         (setq outcomes (cons (list :module (plist-get item :module) :file file
-                                   :sha (plist-get item :sha)
+                                   :sha (plist-get item :sha) :seconds seconds
                                    :artifact (and (plist-get item :forms) (plist-get item :artifact))
                                    :outcome outcome
                                    :message message :error printed)
@@ -632,13 +646,15 @@ modules read as they load."
       (zettel-workspace--elisp-reload-later reload #'zettel-workspace--elisp-reload-read-slice items nil))))
 
 (defun zettel-workspace--elisp-item-read (item)
-  "Return ITEM with its compiled :forms read.
-One that cannot be read is an ERROR, and is returned with only its file, so
-it loads from source."
+  "Return ITEM with its compiled :forms and its file's :truename.
+Both are read here, before the piece that holds the editor.  An item whose
+forms cannot be read is an ERROR, and is returned with only its file, so it
+loads from source."
   (if (not (plist-get item :artifact))
       item
     (condition-case err
-        (append item (list :forms (zettel-elisp-cache-forms (plist-get item :artifact))))
+        (append item (list :forms (zettel-elisp-cache-forms (plist-get item :artifact))
+                           :truename (file-truename (plist-get item :file))))
       (error
        (zettel-workspace--error zettel-workspace--elisp-build-log-scope
                           "elisp.elisp-build.artifact-unreadable module={module} artifact={artifact} error={error}"
@@ -784,6 +800,20 @@ of every source found, in order, and FAILURES a list of (MODULE . REASON)."
                               "elisp.elisp-build.reload-module-failed module={module} file={file} error={error}"
                               :module module :file (prin1-to-string file) :error (plist-get outcome :error))))))
     (cons (nreverse entries) (nreverse failures))))
+
+(defconst zettel-workspace--elisp-slowest-count 3
+  "How many modules a reload's record names as the slowest to load.")
+
+(defun zettel-workspace--elisp-load-times (outcomes)
+  "Return (TOTAL-MS . SLOWEST) of OUTCOMES, what the modules' loads took.
+SLOWEST is a text MODULE=MS,..., the slowest first.  An outcome of a build
+from before loads were timed has no :seconds and counts as none."
+  (let* ((timed (seq-filter (lambda (outcome) (plist-get outcome :seconds)) outcomes))
+         (ms (lambda (outcome) (* 1000 (plist-get outcome :seconds))))
+         (sorted (sort (copy-sequence timed) (lambda (a b) (> (funcall ms a) (funcall ms b))))))
+    (cons (round (apply #'+ (mapcar ms timed)))
+          (mapconcat (lambda (outcome) (format "%s=%.1f" (plist-get outcome :module) (funcall ms outcome)))
+                     (seq-take sorted zettel-workspace--elisp-slowest-count) ","))))
 
 (defun zettel-workspace--elisp-reload-report-heartbeat (result)
   "Log the heartbeat assertion RESULT of a reload; a failed timer is an ERROR."
@@ -1075,12 +1105,14 @@ pushed one, nil otherwise; every failure is already recorded at ERROR."
            ;; is how long the reload held the person up (`elisp_reload'); nil
            ;; when the clock was set back meanwhile.
            (held (zettel-workspace-latency-report-editor-since
-                  :elisp-reload (plist-get result :started))))
+                  :elisp-reload (plist-get result :started)))
+           (loads (zettel-workspace--elisp-load-times outcomes)))
       (zettel-workspace--info zettel-workspace--elisp-build-log-scope
-                        "elisp.elisp-build.reload-complete modules={modules} recorded={recorded} compiled={compiled} failed={failed} build={build} held-ms={held_ms}"
+                        "elisp.elisp-build.reload-complete modules={modules} recorded={recorded} compiled={compiled} failed={failed} build={build} held-ms={held_ms} loads-ms={loads_ms} slowest={slowest}"
                         :modules (length outcomes) :recorded (length entries)
                         :compiled (length zettel-workspace--elisp-loaded-artifacts) :failed (length failures)
-                        :build (prin1-to-string loaded-build) :held_ms (and held (round (* 1000 held))))
+                        :build (prin1-to-string loaded-build) :held_ms (and held (round (* 1000 held)))
+                        :loads_ms (car loads) :slowest (cdr loads))
       (unless (plist-get result :compile-tried)
         (zettel-workspace-elisp-compile-loaded root))
       (zettel-workspace--ws-redraw-tab-bar)
