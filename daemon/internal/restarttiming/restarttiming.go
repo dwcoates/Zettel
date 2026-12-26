@@ -256,7 +256,9 @@ const (
 	SessionSlotWait SessionPhase = "slot_wait"
 	// SessionCompaction is one attempt's summaries, asked of the shim before
 	// its StartSession: a cold gate's or an owed compaction, and an owed
-	// carried summary. Only an attempt that asked for one has it.
+	// carried summary. It holds the wait after each to take back the slot the
+	// start gave away while the model wrote. Only an attempt that asked for one
+	// has it.
 	SessionCompaction SessionPhase = "compaction"
 	// SessionVendor is one attempt's StartSession: the vendor's session started
 	// or resumed, or the start refused. It holds the call alone: neither a

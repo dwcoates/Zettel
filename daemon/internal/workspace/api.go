@@ -1352,8 +1352,8 @@ type ColdResume struct {
 	// remediated re-open runs, in order, on the caller's behalf.
 	//
 	// WHY A CALLBACK AND NOT A SINK. The compaction the gate's `compact`
-	// remediation spends happens INSIDE StartSession, before any session
-	// watcher exists to carry its frames, so the fleet opens a watch of its
+	// remediation spends happens in the SummarizeConversation that precedes
+	// StartSession, before any session watcher exists to carry its frames, so the fleet opens a watch of its
 	// own for the duration and hands the phases back to the verb that is
 	// drawing them. The verb owns the surface; the fleet owns the stream.
 	// Nil is legal and means nobody is watching.

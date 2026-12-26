@@ -3621,7 +3621,7 @@ func TestAStartSessionCallThatFailsWhileItsCallerWaitsIsAnError(t *testing.T) {
 // ---------------------------------------------------------------------------
 // The compaction phases a remediated re-open relays.
 //
-// The gate's `compact` remediation runs INSIDE StartSession, so there is no
+// The gate's `compact` remediation runs before StartSession, so there is no
 // session watcher to carry its frames: the re-open opens a watch of its own
 // for the duration. Owner's report, 2026-09-14 — the compaction ran with the
 // daemon writing one record at the very end and nothing anywhere while it went.

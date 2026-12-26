@@ -2154,8 +2154,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * WHERE A COLD-GATE COMPACTION HAS GOT TO.
    *
-   * The compaction the cold gate performs runs INSIDE `StartSession`, so it has
-   * no turn to narrate through and no frame of its own: without this arm a user
+   * The compaction the cold gate performs runs in `SummarizeConversation`,
+   * before `StartSession`, so it has no turn to narrate through and no frame of its own: without this arm a user
    * who answered the gate with "compact and resume" watches a minute of nothing
    * anywhere. Each phase is one frame, and a consumer draws the last one stated.
    *
