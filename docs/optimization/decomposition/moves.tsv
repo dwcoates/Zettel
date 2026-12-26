@@ -1829,3 +1829,11 @@ internal/mergeapi	StepTesting	internal/mergefacts
 internal/mergeapi	StepTestingFix	internal/mergefacts
 internal/mergeapi	TestMergeStepWordsAreThePlainWordsOfEachStep	internal/mergefacts
 internal/mergeapi	TestTheStoredEmojiAckSpellingIsTheOriginators	internal/mergefacts
+internal/sessionapi	ExpectedStop	internal/failureclass
+internal/sessionapi	FailureClass	internal/failureclass
+internal/sessionapi	NetworkFailed	internal/failureclass
+internal/sessionapi	NoFailure	internal/failureclass
+internal/sessionapi	TestFailureClassNamesEveryClass	internal/failureclass
+internal/sessionapi	VendorBlocked	internal/failureclass
+internal/sessionapi	VendorFailed	internal/failureclass
+internal/sessionapi	ZettelFailed	internal/failureclass

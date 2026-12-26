@@ -1,4 +1,4 @@
-package sessionapi
+package failureclass
 
 // FailureClass is what a turn-ending agent failure means for the workspace's
 // status: which rung it leaves the workspace on, and how its turn end reads.
