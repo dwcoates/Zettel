@@ -5,13 +5,14 @@ import { createQuiet, type QuietSource } from "../../src/quiet.js";
 import { createEditorIngressView, type EditorIngressView } from "../../src/held/editor-ingress.js";
 import { createEditorNotices, type EditorNotices } from "../../src/footer/editor-notice.js";
 import { LevelWindow } from "../../../agent-shim/logging/ts/level-window.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
 import { FOCUS_LEFT_EMACS, connectToHost, type HostLink, type PendingPageCall } from "../../src/host/embed.js";
 import { HOST_CHANNEL, type PageToHost } from "../../src/host/protocol.js";
 import { createPresence, type PresenceSource } from "../../src/presence.js";
 import { createFocusLeft, FOCUS_LEFT_COMPOSER, type FocusLeftSource } from "../../src/focus-left.js";
+import { FRAME_MS, installAnimationFrames } from "../animation-frames.js";
 import { FakeLatencyEnv } from "../fake-latency-env.js";
 import { captureLogRecords, type LogCapture } from "../log-capture.js";
 import { createWebhostPresses, type WebhostPressSource } from "../../src/webhost-pressed.js";
@@ -34,7 +35,7 @@ let sidebarOffset: SidebarOffsetSource;
 let webhostPresses: WebhostPressSource;
 let presses: number;
 let leftFor: string[];
-let firstPaint: FakeLatencyEnv;
+let firstPaint: FakeLatencyEnv | undefined;
 let link: HostLink | null;
 let received: PageToHost[];
 let capture: LogCapture;
@@ -111,7 +112,7 @@ beforeEach(() => {
   slots = [];
   admissions = [];
   sidebarOffset = createSidebarOffset();
-  firstPaint = new FakeLatencyEnv();
+  firstPaint = undefined;
   webhostPresses = createWebhostPresses();
   presses = 0;
   webhostPresses.onPressed(() => {
@@ -126,6 +127,8 @@ beforeEach(() => {
 
 afterEach(() => {
   link?.dispose();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
   focusLeft.dispose();
   presence.dispose();
   pageDoc.documentElement.removeAttribute(CONVERSATION_DRAWN_ATTRIBUTE);
@@ -195,16 +198,36 @@ describe("joining", () => {
 describe("the startup's first paint", () => {
   it("answers when it is painted once Emacs awaits it", () => {
     // Arrange
+    const paint = new FakeLatencyEnv();
+    link?.dispose();
+    firstPaint = paint;
+    link = connect(pageWin);
     fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true });
 
     // Act
     fromHost({ channel: HOST_CHANNEL, kind: "paintAwaited" });
-    firstPaint.runFrames();
-    firstPaint.wall = 1_700_000_000_123;
-    firstPaint.runFrames();
+    paint.runFrames();
+    paint.wall = 1_700_000_000_123;
+    paint.runFrames();
 
     // Assert
     expect(received).toContainEqual({ channel: HOST_CHANNEL, kind: "painted", atMs: 1_700_000_000_123 });
+  });
+
+  it("times it by the page's own frames and clock when it is handed none", () => {
+    // Arrange
+    link?.dispose();
+    const frames = installAnimationFrames();
+    firstPaint = undefined;
+    link = connect(pageWin);
+    fromHost({ channel: HOST_CHANNEL, kind: "presence", shown: true });
+
+    // Act
+    fromHost({ channel: HOST_CHANNEL, kind: "paintAwaited" });
+    frames.run(2);
+
+    // Assert
+    expect(received).toContainEqual({ channel: HOST_CHANNEL, kind: "painted", atMs: 2 * FRAME_MS });
   });
 });
 

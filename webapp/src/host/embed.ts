@@ -21,7 +21,7 @@
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../feed/conversation-drawn.js";
 import { LEVEL_WINDOW_OPERATION, createLogger } from "../log.js";
 import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../agent-shim/logging/ts/level-window.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 import { overlayDismissal } from "../overlay/dismiss.js";
 import type { PresenceSource } from "../presence.js";
 import type { QuietSource } from "../quiet.js";
@@ -128,7 +128,7 @@ function isTextField(element: Element | null): boolean {
 /** Connect the page in ENV to Emacs; null when the page is in no Emacs web view. */
 export function connectToHost(env: EmbedEnv): HostLink | null {
   const { doc, win, presence, quiet, levelWindow, editorIngress, editorNotices, focusLeft, webhostPresses, gateSlot, gateAdmitted, sidebarOffset } = env;
-  const firstPaint = env.firstPaint ?? { frame: nextFrame, wallNow: () => Date.now(), monoNow: () => performance.now() };
+  const firstPaint = env.firstPaint ?? { frame: pageFrame("first-paint"), wallNow: () => Date.now(), monoNow: () => performance.now() };
   const handler = emacsMessageHandler(win);
   if (handler === undefined) return null;
   // EMACS HAS A COMPOSER OF ITS OWN, so the page's gate waits to be told that
