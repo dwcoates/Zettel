@@ -2,7 +2,9 @@ package integration
 
 import (
 	"testing"
+
 	storev1 "zettel/proto/store/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -10,10 +12,10 @@ import (
 // CRITIQUE 3 — a REAL store bounce in the middle of an ingest.
 //
 // The store-unreachable invariant is written against a store that dies and comes
-// back, and every other subject about it drives that through a fake store that
-// merely refuses. This one stops the real store binary and starts it again on
-// the SAME socket and the SAME database, which is what a launchd restart of the
-// store does to a running sidecar.
+// back, and the unit tests about it drive that through a fake store that merely
+// refuses. This one takes the fake store's server off its socket and puts it
+// back on the SAME socket with everything it held, which is what a launchd
+// restart of the store does to a running sidecar.
 //
 // WHAT MUST HOLD ACROSS IT IS EXACTLY WHAT HOLDS ACROSS A RESTART: no gap and no
 // repeat. The cursor rides its records in one transaction, so the position the
@@ -42,7 +44,7 @@ func TestAStoreBounceMidIngestLeavesNoGapAndNoRepeat(t *testing.T) {
 	cut := 9 // the first response's blocks are on disk; its result is not
 
 	// Act: ingest the head, take the store away, keep WRITING, bring it back.
-	startSidecar(t, opts)
+	process := startSidecar(t, opts)
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 	for _, line := range captured.Lines[:cut] {
 		g.AppendLine(line)
@@ -53,6 +55,11 @@ func TestAStoreBounceMidIngestLeavesNoGapAndNoRepeat(t *testing.T) {
 	for _, line := range captured.Lines[cut:] {
 		g.AppendLine(line)
 	}
+	// THE STORE COMES BACK ONLY ONCE THE SIDECAR HAS MET THE OUTAGE. One that is
+	// back before anything is written to it is no bounce at all.
+	process.Daemon.awaitRequest(ctx, func(req *zettelv1.ClientLogRequest) bool {
+		return req.GetRecord().GetOperation() == "storeclient-write-batch" && req.GetRecord().GetError() != nil
+	})
 	store.Resume()
 	lines := store.awaitBookUnits(ctx, t, captured.Session,
 		capturedThinking1, capturedBashCall1, capturedThinking2, capturedBashCall2)
@@ -95,40 +102,9 @@ func TestAStoreBounceMidIngestLeavesNoGapAndNoRepeat(t *testing.T) {
 			t.Errorf("unit %q is missing after a store bounce; the book holds %v", want, sortedStrings(keysOf(toSet(seen))))
 		}
 	}
-}
-
-// TestAStoreBounceLeavesOneCursorRowAtTheFilesFullLength asserts the OTHER half
-// of "no gap": the recovered store ends holding a single cursor row for the
-// file, at the length the vendor actually wrote — so nothing between the outage
-// and the recovery was skipped, and the file was not re-keyed as a second one.
-func TestAStoreBounceLeavesOneCursorRowAtTheFilesFullLength(t *testing.T) {
-	t.Parallel()
-	// Arrange.
-	ctx, cancel := testContext(t)
-	defer cancel()
-	socket := shortSocketPath(t, "bounce-cursor")
-	store := startFakeStoreAt(t, socket)
-	tree := newVendorTree(t)
-	captured := loadCapturedSession(t)
-	opts := defaultSidecarOptions(t, socket, tree)
-	cut := 9
-
-	// Act.
-	startSidecar(t, opts)
-	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
-	for _, line := range captured.Lines[:cut] {
-		g.AppendLine(line)
-	}
-	awaitCursorAtLeast(ctx, t, store.Client, g.Path(), 1)
-	store.Stop()
-
-	for _, line := range captured.Lines[cut:] {
-		g.AppendLine(line)
-	}
-	store.Resume()
-	awaitCursorAtLeast(ctx, t, store.Client, g.Path(), g.Offset())
-
-	// Assert.
+	// And the file has ONE cursor row, at the length the vendor wrote: nothing
+	// written during the outage was skipped, and the file was not keyed twice.
+	store.awaitStoredCursor(ctx, t, g.Path(), g.Offset())
 	rows := cursorsForPath(ctx, t, store.Client, g.Path())
 	if len(rows) != 1 {
 		t.Fatalf("the store holds %d cursor rows for one file after a bounce: %v", len(rows), describeCursors(rows))

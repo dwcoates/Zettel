@@ -88,13 +88,8 @@ upgrade is involved.
   `OpenAgentSession` REFUSES it as `unknown_agent`. HEARD-OF BUT UNWRITTEN IS
   NOT THE SAME STATE: an agent already in the register serves an EMPTY page,
   never a refusal. Production is unaffected — the sidecar never opens a book —
-  but the integration harness reads books back, and it must not confuse the two:
-  a POLLING read (`awaitBookLines`, `awaitBookUnits`, `awaitBookLine`, via
-  `bookLinesIfKnown`) treats `unknown_agent` as "the first batch has not
-  committed yet" and keeps waiting, while a ONE-SHOT read (`openBook`,
-  `bookLines`, `watchBook`) fails the subject on it, because naming an
-  unregistered agent there means asserting against a book nothing ever wrote.
-  NEVER seed a book by any path but a real write.
+  but a test that reads a book back must not confuse the two. NEVER seed a book
+  by any path but a real write.
 - `ZETTEL_STORE_SOCKET`, when set, is the DEFAULT of `--store-socket`; an
   explicit flag beats it. Default when unset:
   `$ZETTEL_HOME/sock/store.sock` (`XDG_CACHE_HOME` honored).
@@ -126,15 +121,16 @@ PACKAGE DEFAULT — zero is the only meaning "unset" has, and `internal/stale`,
 `held.go` and `cycle.go` fill their own defaults, so there is one place that
 knows each. A MALFORMED OR NEGATIVE VALUE IS A BOOTSTRAP ERROR: the process
 states it once on stderr and exits non-zero rather than starting on a window
-the operator did not choose. They exist so the integration suite can exercise a
-policy that is otherwise measured in half-hours; nothing in production passes
-them.
+the operator did not choose. `parseOptions` (`main.go`) reads every flag and its
+variable, and `main_test.go` proves that each reaches `Options`. They exist so a
+real sidecar in a test can reach a policy that is otherwise measured in
+half-hours; nothing in production passes them.
 
 The last two are the STORE-RECOVERY LADDER's floor and ceiling (`cycle.go`,
 `recoverBackoffMin` / `recoverBackoffMax`). They were the only windows in this
-process with no override, which is why the outage subjects — which run a REAL
-sidecar, so the injected clock the cycle's unit tests advance does not reach it
-— used to wait out real rungs of production's ladder. A CEILING BELOW THE
+process with no override, so an outage subject that runs a REAL sidecar, which
+the unit tests' injected clock does not reach, waited out real rungs of
+production's ladder. A CEILING BELOW THE
 EFFECTIVE FLOOR IS REFUSED, not clamped: it describes a ladder that cannot
 climb, and the check is against the effective pair, so a floor above the
 DEFAULT ceiling is refused as well.
@@ -727,9 +723,9 @@ is a different thing:
   NOT A DEFECT TO PATCH AROUND: both arms are unservable residue holding the same
   bytes, so nothing is lost, and the day workflow ingestion lands is the day the
   attribution is designed. Do not add a run_id-to-task_id mapping to make the
-  declared kind reachable sooner. The integration suite asserts what is actually
+  declared kind reachable sooner. The unit tests assert what is actually
   guaranteed — the bytes land, and nothing workflow-shaped is ever converted or
-  paged — and deliberately does not assert the arm.
+  paged — and deliberately do not assert the arm.
 - anything else — an unmapped vendor task kind. Logged at ERROR once, stated as
   `spool-skip` `reason=unrecognized_prefix`, and never read.
 
@@ -885,7 +881,7 @@ INFO records and rolled the 64 MB durable log five times over.
   operation that demoted anything (`reason` names the operation, `repeat_count`
   the total; an operation that demoted nothing states nothing), and `cycle.go`
   then writes one INFO `catchup-end`. A subject asserting a STEADY-STATE
-  per-item record waits on `catchup-end` (`awaitCatchupEnd`), never on the first
+  per-item record waits on `catchup-end`, never on the first
   production cycle — between the two the walk is still draining.
 - NOTHING IS SILENCED, HERE EITHER. The demoted record is written in full at
   DEBUG, so a subject that asserts the per-item detail reads the log with
@@ -1518,9 +1514,13 @@ run.
 - Every test process exports `ZETTEL_FORBID_VENDOR_CALLS=1` in `TestMain`.
 - A fixture whose mtime matters (the LOST policy's activity clock IS the file's
   mtime) must be stamped on the harness clock with `os.Chtimes`.
-- The integration suite exercises the LOST arms through the window flags above
-  (`integration/lost_policy_test.go`), with every wait a bounded receive on a
-  real signal: a cursor advance, a store read, a log line.
+- What a decision of the reader does is a UNIT test here, over the in-process
+  harness (`support_test.go`): files on disk, the fake store, and an injected
+  clock. The LOST arms are `detached_test.go`'s, on that clock.
+- `integration/` keeps only what needs a real process or a real socket: a start
+  that is refused, a boot, stop and restart, a store that goes away and comes
+  back, and a record's way to the daemon. The list is
+  `docs/optimization/tier-moves/STAY.tsv`.
 - A coverage run of the suite (`zettel test run -suite sidecar -coverage`)
   reports per-function and aggregate statement coverage for this module; it is
   available for a review pass, never a gate.
@@ -1535,26 +1535,16 @@ number that started failing.
 
 A BOUND IS A FAILURE BOUND, NOT A COST. If a green run PAYS a bound, it is not
 a bound — it is a sleep with a justification attached, and the fix is a signal
-to end on, not a smaller number. Two of the rows below were exactly that and
-are now signals.
-
-Measured on `go test ./integration/ -count=1 -json`, green, at the package's own
-parallelism: suite wall **11.8s**, slowest whole subject **2.82s**, slowest
-subtest **0.87s**.
+to end on, not a smaller number.
 
 | Bound | Where | Old | New | Basis |
 | --- | --- | --- | --- | --- |
-| `waitBudget` | `integration/helpers_test.go` | 50s | **10s** | ~3x the slowest whole subject (2.82s, `TestMockKeepAliveTurnsStoreNothing`; 0.92s alone). A subject's own wall time bounds every wait inside it. The old 50s cited a ~16.6s max for `TestMockScenarios/!subagent`, which measures **0.33s** — the number was ~50x its own premise. Costs nothing on green. |
-| `snapshotBudget` | `integration/helpers_test.go` | 1s | 1s, **no longer paid** | Unchanged as a number and no longer reached: `watchBashRun` ends on the row count its caller read off the wire, and cancels its context BEFORE closing the stream (closing first waits for the server, which is how the whole budget used to be paid on the way out of a healthy call). Three subjects paid 1s each on every green run; they now pay ~0. |
-| `growthSilence` | `integration/lost_policy_test.go` | (was `shortSilence`, 150ms) | **750ms** | ~5x the worst observed iteration (~150ms under this package's parallelism; ~10ms quiet) of the one subject that must KEEP a file alive across a silence window. INHERENT: the policy under test IS a silence window. Every other short-window subject keeps `shortSilence` (150ms). |
+| `waitBudget` | `integration/helpers_test.go` | 50s | **10s** | ~3x the slowest whole subject when it was measured (2.82s, a mocked vendor scenario that has since left the suite). A subject's own wall time bounds every wait inside it. Costs nothing on green. |
 | `RecoverBackoffMin`/`Max` (suite) | `integration/helpers_test.go` | (no override existed) | **5ms / 20ms** | The same ladder shape — first rung, doubling, ceiling held forever — at a scale the suite observes rather than sits through. Production's 250ms/10s is untouched; see `--recover-backoff-min` / `--recover-backoff-max`. |
-| `UnownedSpoolWindow` (suite) | `integration/helpers_test.go` | 200ms | 200ms | Unchanged, and now used by the spool-ownership subject too, which rode its own 2s. Its "held is not tailed" assertion is an ORDERING on the write stream, so no window length can make it race. |
+| `UnownedSpoolWindow` (suite) | `integration/helpers_test.go` | 200ms | 200ms | Unchanged. No subject waits on it: the hold itself is `held_test.go`'s, on the injected clock. |
 
 Per-site exception, deliberately NOT tightened by this pass:
 
-- `pollTick` (`integration/helpers_test.go`, 20ms) is a poll cadence, not a
-  failure bound — tightening it would only add CPU and log churn, not
-  correctness margin.
 - `rpcTimeout` (`cycle.go`, 30s), `dialTimeout`
   (`internal/storeclient/client.go`, 5s), `UnownedSpoolWindow` (`held.go`,
   60s default), `lookInterval` (`loop.go`), `DefaultRescanInterval` (`main.go`),
@@ -1567,11 +1557,12 @@ Per-site exception, deliberately NOT tightened by this pass:
   `--unowned-spool-window`, `--recover-backoff-min`, `--recover-backoff-max`),
   never by waiting them out.
 
-### Parallelism, and the interlock that replaced the long timers
+### Parallelism
 
-Every subject in `integration/` declares `t.Parallel()`. They were always safe
-to: each owns its own `t.TempDir()` trees, its own randomly-named sockets, and
-its own sidecar and store processes, and the only package-level state is
+Every subject in `integration/` declares `t.Parallel()`, except the restart
+subject, which sets this process's own environment to ask for a profile. They
+were always safe to: each owns its own `t.TempDir()` trees, its own
+randomly-named sockets, and its own sidecar and store processes, and the only package-level state is
 `sync.Once`-guarded build output written before `m.Run`.
 
 - **The mocked vendor's scenarios are NOT driven here.** The shim's suite
@@ -1597,20 +1588,9 @@ its own sidecar and store processes, and the only package-level state is
   it names an innocent scenario. The daemon fixed the h2c shape of the same
   defect in `daemon/internal/shimclient/transport.go`; the two must stay in
   step.
-- **A subject that must act between two things the sidecar does back to back
-  stops the sidecar, it does not out-run it.** `writeGate`
-  (`integration/helpers_test.go`, on both the fake store and the recording
-  proxy) withholds the ANSWER to one chosen batch. A batch is written
-  synchronously inside the cycle and the cursor advances only on a durable
-  success, so a store that has not answered is a cycle that has not moved on.
-  That is what the hold subjects use instead of a stretched redelivery.
-  Release the gate inside the subject: a process frozen in a withheld write
-  leaves `shutdownSettle` (250ms) after SIGTERM, not at once, so a subject that
-  must end one where it stands has `sidecarProc.Kill`.
-- **Never wait on a count where you mean a set.** `awaitBookLines(…, 4)` is
-  satisfied by any four lines; `awaitBookUnits(…, ids…)` waits for the units the
-  assertions actually read. The same rule cost four captured-transcript subjects
-  their determinism the moment they ran concurrently.
+- **Never wait on a count where you mean a set.** Four lines are any four
+  lines; `awaitBookUnits(…, ids…)` waits for the units the assertions actually
+  read.
 
 ## Conversion rules
 

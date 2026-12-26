@@ -133,26 +133,6 @@ func (r *liveRoot) record(t *testing.T, key, original string) {
 	r.mu.Unlock()
 }
 
-// link writes the pointer file a rotation leaves behind, by tmp-and-rename.
-func (r *liveRoot) link(t *testing.T, key, vendorID, original string) {
-	t.Helper()
-	dir := filepath.Join(r.state, "shim", key, "vendor-id")
-	mustMkdirAll(t, dir)
-	temporary := filepath.Join(dir, vendorID+".json.tmp")
-	mustWriteFile(t, temporary, `{
-  "vendor_session_id": "`+vendorID+`",
-  "original_vendor_session_id": "`+original+`",
-  "linked_at_ms": 1735689700000
-}
-`)
-	if err := os.Rename(temporary, filepath.Join(dir, vendorID+".json")); err != nil {
-		t.Fatalf("renaming %s into place: %v", temporary, err)
-	}
-	r.mu.Lock()
-	r.recorded[vendorID] = key
-	r.mu.Unlock()
-}
-
 // hold takes a workspace's lock, unless this subject already holds it.
 func (r *liveRoot) hold(t *testing.T, key string) {
 	t.Helper()
@@ -175,19 +155,4 @@ func (r *liveRoot) hold(t *testing.T, key string) {
 		t.Fatalf("setting the times of the workspace lock %s: %v", path, err)
 	}
 	r.held[key] = file
-}
-
-// release lets a workspace's lock go, as the death of its shim does.
-func (r *liveRoot) release(t *testing.T, key string) {
-	t.Helper()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	file, ok := r.held[key]
-	if !ok {
-		t.Fatalf("workspace %s's lock is not held", key)
-	}
-	delete(r.held, key)
-	if err := file.Close(); err != nil {
-		t.Fatalf("releasing workspace %s's lock: %v", key, err)
-	}
 }

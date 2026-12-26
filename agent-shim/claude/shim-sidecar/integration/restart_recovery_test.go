@@ -1,11 +1,16 @@
 package integration
 
 import (
-	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
-	storev1 "zettel/proto/store/v1"
+	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/testrun/testenv"
 )
 
 // SUBJECT 5 — restart recovery: no gaps and no repeats.
@@ -18,25 +23,47 @@ import (
 
 // TestARestartLeavesNoGapAndNoRepeat stops the sidecar mid-file, grows the file,
 // restarts, and asserts the book holds each unit exactly once.
+//
+// IT IS ALSO THE SUITE'S ONE ORDERLY BOOT AND STOP of a real process, so it
+// asserts what only a process proves of those: the start record's roots, the
+// build report's directory, the whole-life profile written on SIGTERM, and that
+// every record of a healthy life keeps the logging contract. The profile is asked for through this process's own environment, so the test is
+// not parallel.
+//
+// AND IT PROVES THE PROCESS READS ON THE KERNEL'S EVENTS. A session that was
+// there before the boot is read first, so the boot's scan is over by the time the
+// subject's own transcript is made, and no rescan comes around within the test:
+// that transcript is found only because the kernel reported it. A path the
+// kernel refuses is looked at once a second instead, which is an ERROR in the
+// log, and a healthy life has none.
 func TestARestartLeavesNoGapAndNoRepeat(t *testing.T) {
-	t.Parallel()
 	// Arrange.
 	ctx, cancel := testContext(t)
 	defer cancel()
+	profiles := t.TempDir()
+	t.Setenv(testenv.ProfileDir, profiles)
 	store := startFakeStore(t)
 	tree := newVendorTree(t)
 	captured := loadCapturedSession(t)
 	opts := defaultSidecarOptions(t, store.Socket, tree)
+	opts.RescanEvery = time.Hour
 	cut := 9 // stop after the first response's blocks have been written
+
+	const earlier = "71717171-7171-4171-8171-717171717171"
+	before := newGrowingFile(t, tree.sessionPath(captured.Slug, earlier))
+	before.AppendLine(encodeRecord(t, retargetSession(t, decodeRecord(t, captured.Lines[7]), earlier, "/work/there-before-the-boot")))
 
 	// Act: read the head of the file, stop, grow it, read the rest.
 	first := startSidecar(t, opts)
+	firstPID := first.cmd.Process.Pid
+	store.awaitStoredCursor(ctx, t, before.Path(), before.Offset())
 	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
 	for _, line := range captured.Lines[:cut] {
 		g.AppendLine(line)
 	}
 	store.awaitStoredCursor(ctx, t, g.Path(), 1)
 	first.Stop()
+	firstLog := readLog(t, opts.LogPath)
 
 	for _, line := range captured.Lines[cut:] {
 		g.AppendLine(line)
@@ -62,112 +89,76 @@ func TestARestartLeavesNoGapAndNoRepeat(t *testing.T) {
 			t.Errorf("unit %q is missing after a restart; the book holds %v", want, sortedStrings(keysOf(toSet(seen))))
 		}
 	}
+	assertAHealthyLifesRecords(t, firstLog)
+	assertStartRecordNamesTheRootsAsGlobbed(t, firstLog, tree, store.Socket)
+	if _, err := os.Stat(filepath.Join(liveLockDir(opts.StateDir), "shim-claude-sidecar.build.json")); err != nil {
+		t.Errorf("no build report in the launch's own run directory: %v", err)
+	}
+	assertWholeLifeProfile(t, firstLog, filepath.Join(profiles, testenv.ProfileName(t.Name()), fmt.Sprintf("sidecar-%d.cpu.pprof", firstPID)))
 }
 
-// TestARestartMintsIdenticalWriteIdsForReplayedRecords asserts a re-read yields
-// the identical write_id, which is what makes absorption possible at all.
-func TestARestartMintsIdenticalWriteIdsForReplayedRecords(t *testing.T) {
-	t.Parallel()
-	// Arrange.
-	ctx, cancel := testContext(t)
-	defer cancel()
-	fake := startFakeStore(t)
-	tree := newVendorTree(t)
-	captured := loadCapturedSession(t)
-	opts := defaultSidecarOptions(t, fake.Socket, tree)
-
-	// Act: ingest the whole file, stop, and start again over an empty-cursor
-	// store so every record is necessarily re-read.
-	first := startSidecar(t, opts)
-	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
-	for _, line := range captured.Lines {
-		g.AppendLine(line)
+// assertAHealthyLifesRecords fails on a record of the process that lacks a field
+// every record owes, carries a key it has nothing to say under, or warns.
+func assertAHealthyLifesRecords(t *testing.T, records []logRecord) {
+	t.Helper()
+	if len(records) == 0 {
+		t.Fatal("the process wrote no record")
 	}
-	awaitCursorInBatches(ctx, t, fake, g.Path(), g.Offset())
-	firstPass := writeIDsByKey(fake.Entries())
-	first.Stop()
-
-	before := fake.BatchCount()
-	startSidecar(t, opts)
-	fake.awaitBatches(ctx, t, before+1)
-	awaitCursorInBatches(ctx, t, fake, g.Path(), g.Offset())
-
-	// Assert.
-	secondPass := writeIDsByKey(fake.Entries()[countEntriesInBatches(fake.Batches()[:before]):])
-	for key, id := range secondPass {
-		if was, ok := firstPass[key]; ok && was != id {
-			t.Errorf("unit %q minted write_id %q on the first read and %q on the second; the digest must be deterministic",
-				key, was, id)
+	for _, r := range records {
+		if r.Timestamp == "" || r.Runtime != "sidecar" || r.PID == 0 || r.Operation == "" || r.Message == "" || r.Context == nil ||
+			(r.Verbosity != "normal" && r.Verbosity != "verbose") {
+			t.Errorf("a record lacks a field every record owes: %+v", r)
+		}
+		if r.Level != "info" && r.Level != "debug" {
+			t.Errorf("a healthy life wrote a record at %q: op=%q message=%q context=%v", r.Level, r.Operation, r.Message, r.Context)
+		}
+		for key, value := range r.Context {
+			if value == "" {
+				t.Errorf("record %q carries %q as an empty string; an unowned fact is an absent key", r.Operation, key)
+			}
 		}
 	}
 }
 
-// TestARestartRewindsToTheInProgressTurnsFirstRecord asserts R10's rewind: the
-// sidecar is stopped between a tool_use line and its tool_result, the result is
-// then appended, and the result UPSERTS its call rather than landing as residue.
-func TestARestartRewindsToTheInProgressTurnsFirstRecord(t *testing.T) {
-	t.Parallel()
-	// Arrange.
-	ctx, cancel := testContext(t)
-	defer cancel()
-	store := startFakeStore(t)
-	tree := newVendorTree(t)
-	captured := loadCapturedSession(t)
-	opts := defaultSidecarOptions(t, store.Socket, tree)
-
-	// Act: stop with the call written and its result still to come.
-	first := startSidecar(t, opts)
-	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
-	for _, line := range captured.Lines[:9] { // through the Bash call, before its result
-		g.AppendLine(line)
-	}
-	// THE WAIT IS ON THE CALL'S OWN UNIT, not on a line count. The subject's
-	// whole premise is that the reader was stopped with the CALL written and
-	// its result still to come; "at least one line" is satisfied by the user
-	// prompt that precedes it, which would stop the reader before the premise
-	// held.
-	store.awaitBookUnits(ctx, t, captured.Session, capturedBashCall1)
-	first.Stop()
-
-	for _, line := range captured.Lines[9:11] { // the hook attachment and the tool_result
-		g.AppendLine(line)
-	}
-	startSidecar(t, opts)
-	// And the wait AFTER the restart is on the restarted reader's own durable
-	// statement that it read the appended bytes. "At least two lines" is
-	// already true of the book the FIRST reader left behind, so it waited for
-	// nothing at all and read back a book the result had not reached.
-	awaitCursorAtLeast(ctx, t, store.Client, g.Path(), g.Offset())
-	lines := store.Book(captured.Session)
-
-	// Assert: the call's unit is settled in place, and nothing doubled.
-	var calls int
-	for _, at := range lines {
-		a := activityOf(at)
-		if a == nil || a.GetActivityId().GetValue() != capturedBashCall1 {
-			continue
-		}
-		calls++
-		if a.GetBash() == nil {
-			t.Errorf("the settled unit %q lost its bash item", capturedBashCall1)
+// assertStartRecordNamesTheRootsAsGlobbed fails unless the one start record
+// names each root by the spelling discovery globs it under, which is what every
+// path logged after it begins with. The tree is under t.TempDir(), whose two
+// spellings differ on macOS.
+func assertStartRecordNamesTheRootsAsGlobbed(t *testing.T, records []logRecord, tree *vendorTree, storeSocket string) {
+	t.Helper()
+	var starts []logRecord
+	for _, r := range records {
+		if r.Operation == "start" {
+			starts = append(starts, r)
 		}
 	}
-	if calls != 1 {
-		t.Fatalf("the call's unit appears %d times after the rewind, wanted exactly once", calls)
+	if len(starts) != 1 {
+		t.Fatalf("one boot wrote %d start records, want 1", len(starts))
+	}
+	for name, root := range map[string]string{"config root": tree.Root, "spool root": tree.SpoolRoot} {
+		if resolved := discover.Normalize(root); !strings.Contains(starts[0].Message, resolved) {
+			t.Errorf("the start record does not name the %s as discovery globs it, %s: %s", name, resolved, starts[0].Message)
+		}
+	}
+	for key, want := range map[string]string{"component": "sidecar", "store_socket": storeSocket} {
+		if got := starts[0].Context[key]; got != want {
+			t.Errorf("the start record's %s = %v, want %q", key, got, want)
+		}
 	}
 }
 
-// writeIDsByKey indexes each upsert_key's most recent write_id.
-func writeIDsByKey(entries []*storev1.StoreEntry) map[string]string {
-	out := make(map[string]string, len(entries))
-	for _, e := range entries {
-		out[e.GetUpsertKey()] = e.GetWriteId()
+// assertWholeLifeProfile fails unless the stopped sidecar wrote its profile to
+// path and its log says so.
+func assertWholeLifeProfile(t *testing.T, records []logRecord, path string) {
+	t.Helper()
+	if info, err := os.Stat(path); err != nil || info.Size() == 0 {
+		t.Errorf("the sidecar's whole-life profile %s: %v, want a written profile", path, err)
 	}
-	return out
-}
-
-func countEntriesInBatches(batches []*storev1.WriteBatchRequest) int {
-	return len(entriesOf(batches))
+	if !slices.ContainsFunc(records, func(r logRecord) bool {
+		return strings.HasSuffix(r.Operation, "profiling.exit_stopped") && strings.Contains(r.Message, path)
+	}) {
+		t.Errorf("the sidecar's log has no profiling.exit_stopped record naming %s", path)
+	}
 }
 
 func toSet(counts map[string]int) map[string]bool {
@@ -176,94 +167,4 @@ func toSet(counts map[string]int) map[string]bool {
 		out[k] = true
 	}
 	return out
-}
-
-// TestAReReadOfAResidueRecordStoresNothingTwice re-aims what used to be a
-// subject about ONE RESIDUE ROW ingested twice. Residue is never persisted now,
-// so there is no row for the vendor's uuid to key and no write id to compare:
-// the idempotence that survives is the reader's, not the store's.
-//
-// WHAT THE RESTART STILL GUARANTEES, and what this pins:
-//   - a re-read is the ORDINARY case — the boot rewind re-reads the in-progress
-//     turn on every restart by design — so the same residue records really are
-//     classified a second time, which the withholding records show;
-//   - and the second pass stores NOTHING for them: no residue row on either
-//     pass, and no upsert_key the first pass had not already written, so the
-//     replay adds nothing beside itself.
-func TestAReReadOfAResidueRecordStoresNothingTwice(t *testing.T) {
-	t.Parallel()
-	// Arrange.
-	ctx, cancel := testContext(t)
-	defer cancel()
-	fake := startFakeStore(t)
-	tree := newVendorTree(t)
-	captured := loadCapturedSession(t)
-	// The withholding records are the only trace a re-read of residue leaves.
-	opts := debugLogging(defaultSidecarOptions(t, fake.Socket, tree))
-
-	// Act: ingest the whole file, stop, and start again over a store that holds
-	// no cursor, so every record is necessarily read a second time.
-	first := startSidecar(t, opts)
-	g := newGrowingFile(t, tree.sessionPath(captured.Slug, captured.Session))
-	for _, line := range captured.Lines {
-		g.AppendLine(line)
-	}
-	awaitCursorInBatches(ctx, t, fake, g.Path(), g.Offset())
-	firstPassKeys := upsertKeySet(fake.Entries())
-	firstPassDrops := len(residueDropRecords(t, opts.LogPath))
-	first.Stop()
-
-	before := fake.BatchCount()
-	startSidecar(t, opts)
-	fake.awaitBatches(ctx, t, before+1)
-	awaitCursorInBatches(ctx, t, fake, g.Path(), g.Offset())
-	secondPass := fake.Entries()[countEntriesInBatches(fake.Batches()[:before]):]
-
-	// Assert: the capture really does hold residue, or nothing was checked.
-	if firstPassDrops == 0 {
-		t.Fatal("the capture produced no residue at all, so nothing was checked")
-	}
-	// The second reader classified it again — the re-read happened.
-	awaitResidueDropsAtLeast(ctx, t, opts.LogPath, firstPassDrops+1)
-	// Nor anything else the first pass had not already written: a replay lands
-	// on the rows it landed on before, never beside them.
-	for _, e := range secondPass {
-		if !firstPassKeys[e.GetUpsertKey()] {
-			t.Errorf("the re-read wrote a NEW row %q; a replay must land on the rows the first pass wrote", e.GetUpsertKey())
-		}
-	}
-}
-
-// residueDropRecords answers every withholding record the sidecar has written,
-// so a subject can count re-classifications rather than only name them.
-func residueDropRecords(t *testing.T, logPath string) []logRecord {
-	t.Helper()
-	var out []logRecord
-	for _, r := range readLog(t, logPath) {
-		if r.Operation == "residue-drop" {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
-// awaitResidueDropsAtLeast waits until the sidecar has said it classified and
-// withheld at least n records. A COUNT rather than a match, because the fact
-// under test is that the SAME residue was classified a second time, which no
-// single record can state.
-func awaitResidueDropsAtLeast(ctx context.Context, t *testing.T, logPath string, n int) {
-	t.Helper()
-	tick := time.NewTicker(pollTick)
-	defer tick.Stop()
-	for {
-		got := len(residueDropRecords(t, logPath))
-		if got >= n {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("the sidecar withheld %d residue record(s), wanted at least %d, within the deadline", got, n)
-		case <-tick.C:
-		}
-	}
 }
