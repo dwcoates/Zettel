@@ -35,6 +35,10 @@ const seen = "file-read* file-test-existence"
 // undeclared file was there, and its pass outlived the file. The kernel judges
 // it by the path, so an absent undeclared path answers "not permitted" too, and
 // a test that holds a file to be gone must declare where it would be.
+//
+// ONE EXCEPTION: a path refused WITHIN a placement (InputSet.Refuse, what git
+// ignores) shows that it is there, and its metadata. The placement's listing
+// names it anyway, and a walk looks at each entry before it can pass one over.
 func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range append([]string{repo}, denyRoots...) {
 		if !filepath.IsAbs(p) {
@@ -52,9 +56,12 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		fmt.Fprintf(&b, "(deny %s (subpath %s))\n", seen, quote(r))
 	}
 	abs := func(p string) string { return filepath.Join(repo, filepath.FromSlash(p)) }
-	// One rule for them all: a unit may look for a few hundred.
+	// A path known to be absent answers so, and that alone: were it to appear
+	// while the unit runs, its contents and its metadata are refused. One rule
+	// for them all, though each path still costs the sandbox's start about
+	// 1.5ms of CPU (2026-12-24).
 	if absent := set.Absent(); len(absent) > 0 {
-		fmt.Fprintf(&b, "(allow %s", seen)
+		b.WriteString("(allow file-test-existence")
 		for _, p := range absent {
 			fmt.Fprintf(&b, " (subpath %s)", quote(abs(p)))
 		}

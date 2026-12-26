@@ -244,7 +244,11 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 		}
 	}
 	if runsNode(s) {
-		if err := addScope(NewImportGraph(d.Repo), set); err != nil {
+		scopes, err := newScope(d, NewImportGraph(d.Repo))
+		if err != nil {
+			return nil, err
+		}
+		if err := scopes.add(set); err != nil {
 			return nil, fmt.Errorf("reuse: %s's scope: %w", s.Name, err)
 		}
 	}

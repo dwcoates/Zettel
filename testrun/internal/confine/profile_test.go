@@ -221,6 +221,42 @@ func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
 	}
 }
 
+// What a unit may see of a path known to be absent is that nothing is there. A
+// file another unit writes there meanwhile is no input, and stays unread.
+func TestAPathKnownToBeAbsentIsNeverReadThoughItAppears(t *testing.T) {
+	const refused, absent = "Operation not permitted", "No such file or directory"
+	tests := []struct{ name, script, path, want string }{
+		{"opening where nothing is", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "other/node_modules/none", absent},
+		{"looking where nothing is", "stat($ARGV[0]) ? 'seen' : $!", "other/node_modules/none", absent},
+		{"opening what appeared", "open(my $f, '<', $ARGV[0]) ? 'read' : $!", "other/node_modules/dep.js", refused},
+		{"looking at what appeared", "stat($ARGV[0]) ? 'seen' : $!", "other/node_modules/dep.js", refused},
+		{"listing what appeared", "opendir(my $d, $ARGV[0]) ? 'listed' : $!", "other/node_modules", refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			set := confinetest.BaseSet(t)
+			if err := set.AddAbsent("other/node_modules"); err != nil {
+				t.Fatal(err)
+			}
+			profile, err := confine.Profile(root, []string{root}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, root, "other/node_modules/dep.js", "appeared")
+
+			// Act
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-e", "print("+tt.script+")", filepath.Join(root, tt.path)).CombinedOutput()
+
+			// Assert
+			if err != nil || string(out) != tt.want {
+				t.Fatalf("answered %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestTheProfileRefusesASiblingCheckoutWhole(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, confinetest.BaseFiles)

@@ -47,8 +47,10 @@ type InputSet struct {
 	refused map[string]bool
 	// absent are paths the suite's tools look for that are not there. A unit
 	// may see so, there and beneath; everywhere else a path outside the set
-	// is refused whether or not it exists. No key names them: whoever derives
-	// the set looks for each one, and places it once it is there.
+	// is refused whether or not it exists. No key names them, so whoever
+	// derives the set looks for each one and places it otherwise once it is
+	// there, and whoever records a pass looks again: one that appeared while
+	// the unit ran is an input that moved.
 	absent map[string]bool
 }
 
@@ -94,9 +96,19 @@ func (s *InputSet) Absent() []string { return sorted(s.absent) }
 // Above is every directory above anything the set places, the checkout's root
 // among them.
 func (s *InputSet) Above() []string {
-	above := map[string]bool{".": true}
+	var placed [][]string
 	for _, m := range []map[string]bool{s.files, s.texts, s.dirs, s.flats, s.trees, s.generated} {
-		for p := range m {
+		placed = append(placed, sorted(m))
+	}
+	return DirsAbove(placed...)
+}
+
+// DirsAbove is every directory above any of the paths, sorted, the checkout's
+// root among them.
+func DirsAbove(paths ...[]string) []string {
+	above := map[string]bool{".": true}
+	for _, ps := range paths {
+		for _, p := range ps {
 			for d := path.Dir(p); !above[d]; d = path.Dir(d) {
 				above[d] = true
 			}

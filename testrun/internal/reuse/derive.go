@@ -687,7 +687,7 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // file's graph; the integration bundle's build is infra.
 
 // vitestManifests are the package files every vitest unit reads when present.
-var vitestManifests = []string{"package.json", "package-lock.json", "tsconfig.json"}
+var vitestManifests = []string{"package.json", "package-lock.json", "tsconfig.json", ".npmrc"}
 
 func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, []string, error) {
 	d, s := k.d, k.s
@@ -727,6 +727,10 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 	}
 	graph := NewImportGraph(d.Repo)
+	scopes, err := newScope(d, graph)
+	if err != nil {
+		return nil, nil, err
+	}
 	listings, err := packageListings(d.Repo, pkgRel, env)
 	if err != nil {
 		return nil, nil, err
@@ -748,7 +752,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 			return nil, nil, err
 		}
 		for _, m := range vitestManifests {
-			if err := graph.addIfFile(set, path.Join(pkgRel, m)); err != nil {
+			if err := graph.addLookup(set, path.Join(pkgRel, m)); err != nil {
 				return nil, nil, err
 			}
 		}
@@ -802,7 +806,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 					return err
 				}
 			}
-			return addScope(graph, own)
+			return scopes.add(own)
 		}); err != nil {
 			return nil, nil, err
 		}
@@ -820,8 +824,13 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 		set.AddAll(env)
 		set.AddAll(all)
-		if err := addScope(graph, set); err != nil {
+		if err := scopes.add(set); err != nil {
 			return nil, nil, err
+		}
+		if check == knipCheck {
+			if err := scopes.addKnip(set); err != nil {
+				return nil, nil, err
+			}
 		}
 		b.units[check].Set = set
 		if b.units[check].Desc, err = k.unit(set, check, b.units[check].Specs); err != nil {
@@ -829,47 +838,6 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 	}
 	return b.list(), b.infra, nil
-}
-
-// scopeFiles are the files a node tool looks for in every directory above a
-// file it reads: package.json, which says how the file's modules resolve and
-// what npm runs; tsconfig.json, which says how Vite, esbuild and tsc compile
-// it; and .gitignore, which hides files from knip. Above the checkout's root
-// knip climbs on, since the checkout's own .git is refused it, and what it
-// finds there is neither keyed nor refused, as no file outside the checkout is.
-var scopeFiles = []string{"package.json", "tsconfig.json", ".gitignore"}
-
-// installDir is the directory those tools look for beside each scope file, for
-// a module or a command (npm puts every node_modules/.bin above it on PATH).
-const installDir = "node_modules"
-
-// addScope places what a node tool looks for in each directory above anything
-// set places. A scope file that is there is an input. What is not there may be
-// seen to be absent (InputSet.AddAbsent), for these tools end at a refusal
-// where they pass over a missing file. ONE ADDED LATER JOINS THE SET, and so
-// moves the key, by being there.
-//
-// AN INSTALL THAT IS THERE STAYS REFUSED unless the suite declares it
-// (roster.Reuse.Generated): what it holds follows from a package-lock.json this
-// set does not name, and its directory is often a link out of the checkout,
-// where nothing is refused.
-func addScope(graph *ImportGraph, set *confine.InputSet) error {
-	for _, d := range set.Above() {
-		for _, f := range scopeFiles {
-			if err := graph.addLookup(set, path.Join(d, f)); err != nil {
-				return err
-			}
-		}
-		if err := graph.addIfAbsent(set, path.Join(d, installDir)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// runsNode reports whether a suite's units run node tools over the checkout.
-func runsNode(s roster.Suite) bool {
-	return s.Kind == roster.Vitest || s.Kind == roster.E2E || s.NpmDeps != "" || len(s.Reuse.Imports) > 0
 }
 
 // packageListings is every directory of the package at pkgRel that vitest's

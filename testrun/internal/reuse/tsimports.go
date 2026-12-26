@@ -40,6 +40,8 @@ type ImportGraph struct {
 	// neither outlives the checkout it read.
 	scans *memo[string, fileScan]
 	stats *memo[string, pathStat]
+	// there holds whether anything is at each path a tool looks for (exists).
+	there *memo[string, bool]
 }
 
 // fileScan is what one file's text names.
@@ -60,7 +62,7 @@ type pathStat struct {
 
 // NewImportGraph is a graph over the checkout at repo.
 func NewImportGraph(repo string) *ImportGraph {
-	return &ImportGraph{repo: repo, scans: newMemo[string, fileScan](), stats: newMemo[string, pathStat]()}
+	return &ImportGraph{repo: repo, scans: newMemo[string, fileScan](), stats: newMemo[string, pathStat](), there: newMemo[string, bool]()}
 }
 
 // specifierPatterns find the module specifiers a file names.
@@ -160,7 +162,7 @@ func (g *ImportGraph) Closure(entries []string) ([]string, error) {
 // checkout an input of 19 shim units, the integration files, the typecheck
 // and knip among them, so 284 of 286 landings reran them (measured
 // 2026-12-23). What such a file reads under the root is declared in the
-// roster or, for the package's typecheck and knip, derived (addScope).
+// roster or, for the package's typecheck and knip, derived (scope).
 func (g *ImportGraph) ReadTrees(files []string) ([]string, error) {
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -462,36 +464,37 @@ func (g *ImportGraph) statIs(p string, is func(fs.FileMode) bool) (bool, error) 
 
 func (g *ImportGraph) abs(p string) string { return filepath.Join(g.repo, filepath.FromSlash(p)) }
 
-// addIfFile places p in set when it is a file of the checkout.
-func (g *ImportGraph) addIfFile(set *confine.InputSet, p string) error {
-	ok, err := g.isFile(p)
-	if err != nil || !ok {
-		return err
-	}
-	return set.AddFile(p)
-}
-
-// addLookup places a path a tool looks for: an input when a file is there,
-// known to be absent when nothing is. A file added there later joins the set,
-// and so moves the key.
+// addLookup places a path a tool looks for and passes over when it is missing:
+// an input when anything is there, else known to be absent. A file added there
+// later joins the set, and so moves the key. What is there and is no file
+// fails the key loudly (hasher.entry).
 func (g *ImportGraph) addLookup(set *confine.InputSet, p string) error {
-	if err := g.addIfFile(set, p); err != nil {
+	there, err := g.exists(p)
+	if err != nil {
 		return err
 	}
-	return g.addIfAbsent(set, p)
+	if there {
+		return set.AddFile(p)
+	}
+	return set.AddAbsent(p)
 }
 
-// addIfAbsent places p in set as known to be absent when nothing is there: no
-// file, no directory, and no link either, whose target may yet appear.
-func (g *ImportGraph) addIfAbsent(set *confine.InputSet, p string) error {
-	_, err := os.Lstat(g.abs(p))
+// exists reports whether anything is at p: a file, a directory, or a link,
+// whatever it points to.
+func (g *ImportGraph) exists(p string) (bool, error) {
+	return g.there.get(p, func() (bool, error) { return lookFor(g.repo, p) })
+}
+
+// lookFor reports whether anything is at p in the checkout at repo.
+func lookFor(repo, p string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(repo, filepath.FromSlash(p)))
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return set.AddAbsent(p)
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("reuse: lstat %s: %w", p, err)
+		return false, fmt.Errorf("reuse: look for %s: %w", p, err)
 	}
-	return nil
+	return true, nil
 }
 
 // setupFilesPattern finds a vitest config's setupFiles and globalSetup

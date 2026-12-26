@@ -749,7 +749,10 @@ var Suites = []Suite{
 		Reuse: &Reuse{Inputs: []string{
 			"bin/background.sh", "proto/scripts/", "proto/Makefile", "proto/package.json", "proto/package-lock.json", "proto/src/", "proto/gen/",
 			"launcher/Package.swift", "launcher/Package.resolved", "launcher/Sources/", "launcher/Tests/",
-		}, Generated: []string{"proto/node_modules/", "proto/.build/"}, BindingBytes: []string{""}},
+		}, Generated: []string{"proto/node_modules/", "proto/.build/"}, BindingBytes: []string{""},
+			// npm ci takes the first of these for the lockfile, and reads
+			// the last for its settings.
+			Lookups: []string{"proto/npm-shrinkwrap.json", "proto/yarn.lock", "proto/.npmrc"}},
 		Builds: []string{"proto/.build/"}},
 	// The istanbul honesty probes (bin/coverage-honesty.mjs): whether each
 	// package's per-file coverage numbers are still a measurement. They run

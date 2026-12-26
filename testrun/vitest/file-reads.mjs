@@ -87,7 +87,7 @@ function wrap(owner, name, kind) {
 const kinds = {
   read: ["readFile", "open", "copyFile", "cp"],
   list: ["readdir", "opendir"],
-  stat: ["stat", "lstat", "access"],
+  stat: ["stat", "lstat", "access", "realpath", "readlink", "statfs"],
 };
 for (const [kind, names] of Object.entries(kinds)) {
   for (const name of names) {
@@ -96,7 +96,12 @@ for (const [kind, names] of Object.entries(kinds)) {
     wrap(fs.promises, name, kind);
   }
 }
-wrap(fs, "existsSync", "stat");
+for (const name of ["exists", "existsSync", "watch", "watchFile"]) {
+  wrap(fs, name, "stat");
+}
+wrap(fs.promises, "watch", "stat");
+wrap(fs.realpath, "native", "stat");
+wrap(fs.realpathSync, "native", "stat");
 wrap(fs, "createReadStream", "read");
 syncBuiltinESMExports();
 
