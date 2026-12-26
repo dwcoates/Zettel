@@ -19,6 +19,7 @@ import {
   snapshotExpanded,
   isCappedSection,
   installClickExpand,
+  OPEN_BY_DEFAULT_ATTRIBUTE,
   isExpanded,
   ownsSection,
   sectionAt,
@@ -917,6 +918,12 @@ describe("expandedSectionAt", () => {
     expect(expandedSectionAt(feed.querySelector("#card") as HTMLElement, feed)).toBeNull();
   });
 
+  it("answers null inside a section open by default, which has no scroll to hold", () => {
+    const feed = feedOf();
+    feed.querySelector("#open")?.setAttribute(OPEN_BY_DEFAULT_ATTRIBUTE, "");
+    expect(expandedSectionAt(feed.querySelector("#text") as HTMLElement, feed)).toBeNull();
+  });
+
   it("answers null on the feed itself", () => {
     const feed = feedOf();
     expect(expandedSectionAt(feed, feed)).toBeNull();
@@ -942,6 +949,45 @@ describe("expandedSectionsOf", () => {
     const open = expandedSectionsOf(host);
     // Assert
     expect(open).toEqual([host]);
+  });
+});
+
+describe("a section open by default", () => {
+  /** A default-open box, open or folded. */
+  function box(open: boolean): HTMLElement {
+    const node = el("bubble-scroll", ...(open ? [EXPANDED_CLASS] : []));
+    node.setAttribute(OPEN_BY_DEFAULT_ATTRIBUTE, "");
+    return node;
+  }
+
+  it("is not closed by the window losing focus", () => {
+    // Arrange
+    const host = document.createElement("div");
+    const open = box(true);
+    host.append(open);
+    document.body.replaceChildren(host);
+    const uninstall = installClickExpand(host, () => "");
+    // Act
+    window.dispatchEvent(new FocusEvent("blur"));
+    // Assert
+    expect(open.classList.contains(EXPANDED_CLASS)).toBe(true);
+    uninstall();
+  });
+
+  it.each([
+    ["folded", false],
+    ["open", true],
+  ])("stays %s across a redraw that replaces its element", (_name, open) => {
+    // Arrange
+    const next = box(true);
+    // Act
+    carryExpanded(box(open), next);
+    // Assert
+    expect(next.classList.contains(EXPANDED_CLASS)).toBe(open);
+  });
+
+  it("is snapshotted as folded, so a page replace keeps the fold", () => {
+    expect(snapshotExpanded([["r1", box(false)]]).get("r1")).toEqual(["!bubble-scroll:0"]);
   });
 });
 

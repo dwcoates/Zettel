@@ -32,7 +32,7 @@
  * that builds a bubble, a scroll box or a body of its own.
  */
 import { placeChildren } from "../dom.js";
-import { BUBBLE_EXPAND_ONLY_CLASS, BUBBLE_STRIP_CLASS } from "../expand.js";
+import { BUBBLE_EXPAND_ONLY_CLASS, BUBBLE_STRIP_CLASS, EXPANDED_CLASS, OPEN_BY_DEFAULT_ATTRIBUTE } from "../expand.js";
 import { BUBBLE_MORE_ATTRIBUTE, BUBBLE_MORE_ELLIPSIS, BUBBLE_MORE_FADE } from "../feed/bubble-more.js";
 import { BUBBLE_BOX_CLASS, bubbleBox, isCappedBox } from "../feed/bubble-scroll.js";
 import { stopTicking } from "../feed/ticking.js";
@@ -199,6 +199,12 @@ interface CappedSpecBase {
    * toggle (expand.ts) is what reveals it. Drawn before the footer.
    */
   expandOnly?: readonly HTMLElement[];
+  /**
+   * The box is OPEN on its first draw and no auto-collapse closes it
+   * (expand.ts `OPEN_BY_DEFAULT_ATTRIBUTE`). A redraw in place keeps what the
+   * reader last made of it, folded or open.
+   */
+  openByDefault?: boolean;
 }
 
 /** A capped bubble that signals more with the shared fade (the default). */
@@ -219,6 +225,7 @@ interface UncappedSpec {
   capLines: typeof BUBBLE_UNCAPPED;
   more?: never;
   expandOnly?: never;
+  openByDefault?: never;
 }
 
 /** A bubble's cap: its line limit, and how it signals what the limit hides. */
@@ -276,6 +283,10 @@ export function drawBubble(spec: BubbleSpec, previous?: HTMLElement): DrawnBubbl
   const bubble = reused?.bubble ?? document.createElement("div");
   const body = reused?.body ?? createBubbleBody();
   const scroll = reused?.scroll ?? bubbleBox(body, capped);
+  const openByDefault = spec.openByDefault === true;
+  scroll.toggleAttribute(OPEN_BY_DEFAULT_ATTRIBUTE, openByDefault);
+  // THE FIRST DRAW ALONE OPENS IT: a reused box keeps the reader's own fold.
+  if (openByDefault && reused === null) scroll.classList.add(EXPANDED_CLASS);
 
   const hooks = [BUBBLE_CLASS, "md", ...(spec.hooks ?? [])];
   for (const old of drawnHooks.get(bubble) ?? []) {

@@ -335,8 +335,8 @@ export function mountFeed(
   //
   // A READER'S TOGGLE MAKES THE ENTRY THEIRS: an entry a jump expanded and the
   // reader then toggled by hand is no longer the jump's to close. The one
-  // exception is a root-feed THINKING bubble or INTERIM response a click
-  // opens: it closes again once wholly out of view (`watchOwnClick`).
+  // exception is a root-feed INTERIM response a click opens: it closes again
+  // once wholly out of view (`watchOwnClick`).
   //
   // A ROOT-FEED PROMPT OR RESPONSE BUBBLE'S BOX IS THE SELECTION'S
   // (bubble-selection.ts), a thinking or interim one's apart: a click on it selects
