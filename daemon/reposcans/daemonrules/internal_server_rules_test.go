@@ -1066,11 +1066,11 @@ func TestEveryParticipantEdgeStatesItsHopsThroughOneShape(t *testing.T) {
 }
 
 // TestFindTakesSummaryFields fails when the find read maps a stored summary
-// to its wire fields by hand instead of through workspace.SummaryFields.
+// to its wire fields by hand instead of through workspaceapi.SummaryFields.
 func TestFindTakesSummaryFields(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Act
-	callers := sourcescan.Sites(t, internalServerDir, "workspace.SummaryFields(")
+	callers := sourcescan.Sites(t, internalServerDir, "workspaceapi.SummaryFields(")
 	handRolled := sourcescan.Sites(t, internalServerDir, "LongSummary = &")
 
 	// Assert: the find read maps a summary through the one mapping.

@@ -779,7 +779,8 @@ func TestEveryNoSessionRefusalStatesItsCause(t *testing.T) {
 
 	// Assert
 	for _, site := range sites {
-		if site != "api.go" {
+		// moved.go keeps the package's own name for the refusal.
+		if site != "api.go" && site != "moved.go" {
 			t.Fatalf("ErrNoSession named outside api.go in %v; refuse with noSession(cause)", sites)
 		}
 	}

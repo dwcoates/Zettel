@@ -441,8 +441,8 @@ func TestAnUndeclaredOffQueueCausePanics(t *testing.T) {
 	}
 }
 
-// exitCauses names every cause constant this package declares, by its Go
-// name, with its value: the table TestEveryExitCauseKeepsOrEndsItsRequest
+// exitCauses names every cause constant this package or its contract declares,
+// by its Go name, with its value: the table TestEveryExitCauseKeepsOrEndsItsRequest
 // classifies. That it names every declared cause is a rule over the sources,
 // held in reposcans (daemonrules.TestTheExitCauseTableNamesEveryDeclaredCause).
 var exitCauses = map[string]string{
@@ -453,11 +453,11 @@ var exitCauses = map[string]string{
 	"CauseAheadDidNotLand":      string(CauseAheadDidNotLand),
 	"CauseAgentGaveUp":          string(CauseAgentGaveUp),
 	"causeMerged":               causeMerged,
-	"causeFailed":               causeFailed,
-	"causeRestartFailed":        causeRestartFailed,
+	"CauseFailed":               causeFailed,
+	"CauseRestartFailed":        causeRestartFailed,
 	"causeRestartResume":        causeRestartResume,
-	"causeFinishFailed":         causeFinishFailed,
-	"causeEnqueueFailed":        causeEnqueueFailed,
+	"CauseFinishFailed":         causeFinishFailed,
+	"CauseEnqueueFailed":        causeEnqueueFailed,
 	"CauseColdGate":             string(CauseColdGate),
 	"CauseDisabled":             string(CauseDisabled),
 	"CauseBackloggedAtColdGate": string(CauseBackloggedAtColdGate),
