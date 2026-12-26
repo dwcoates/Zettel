@@ -1668,3 +1668,10 @@ internal/promptqueue	GatePassNotBegun	internal/promptapi
 internal/promptqueue	GatePassUp	internal/promptapi
 internal/promptqueue	GateSend	internal/promptapi
 internal/promptqueue	SentBy	internal/promptapi
+internal/heldsubmit	Answer	internal/promptapi
+internal/heldsubmit	ErrAwaitingFirstAnswer	internal/promptapi
+internal/heldsubmit	ErrReferenceUnread	internal/promptapi
+internal/heldsubmit	HandOffFailedError	internal/promptapi
+internal/heldsubmit	LostReferenceError	internal/promptapi
+internal/heldsubmit	NotTakenError	internal/promptapi
+internal/heldsubmit	Prompt	internal/promptapi
