@@ -43,10 +43,10 @@ export interface BurstResult {
 
 /** What showing a page that missed part of a turn cost. */
 export interface ShowResult {
-  /** From the show to its first frame painted, and the rows drawn by then. */
+  /** From the show to its first frame painted, and the turn's rows drawn by then. */
   firstFrameMs: number;
   firstFrameDraws: number;
-  /** From the show to the last missed row drawn, and every row it drew. */
+  /** From the show to the last missed row drawn, and every row of the turn drawn. */
   caughtUpMs: number;
   draws: number;
   /** All of the page's drawing, in ms. */
@@ -224,20 +224,26 @@ function watchBlocks(): () => number {
   };
 }
 
-/** Send TURN to the page while it is not shown, and wait until all of it is there. */
-async function missed(turn: readonly FeedRow[]): Promise<void> {
+/**
+ * Send TURN to the page while it is not shown, and wait until all of it is
+ * there. Answers how many rows had been drawn before it: a turn of many rows
+ * does not rest (src/draw-pace.ts), so some of it may be drawn already.
+ */
+async function missed(turn: readonly FeedRow[]): Promise<number> {
   await tailed;
   // THE REST NEVER ENDS BY ITSELF HERE, however slowly a loaded host gets the
-  // turn to the page, so only the show or the turn's end draws it.
+  // turn to the page, so nothing here waits on a clock.
   const setTimer = globalThis.setTimeout.bind(globalThis);
   globalThis.setTimeout = ((fn: () => void, ms = 0) => (ms > FRAME_FALLBACK_MS ? 0 : setTimer(fn, ms))) as typeof setTimeout;
   pagePresence().setShown(false);
   // The first push is drawn at once, so the rest of the turn waits.
   send([response("before", "a", 1)]);
   while (draws < 1) await task();
+  const before = draws;
   // THE LAST ROW TWICE: replacing the first of the two says every row is there.
   send([...turn, turn[turn.length - 1]]);
   while (superseded < 1) await task();
+  return before;
 }
 
 /** COUNT responses, each a row of its own, in feed order. */
@@ -257,8 +263,7 @@ window.feedBurst = {
     return { draws, superseded, drawMs, longestBlockMs: blocked(), endsNewest: text.includes(`fragment ${pushes - 1} `) };
   },
   async show(rows) {
-    await missed(responses(rows));
-    const before = draws;
+    const before = await missed(responses(rows));
     const blocked = watchBlocks();
     const shownAt = performance.now();
     pagePresence().setShown(true);

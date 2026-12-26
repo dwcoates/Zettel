@@ -113,6 +113,18 @@ async function drawOne(pass: DrawPass): Promise<void> {
   pass.ranDry();
 }
 
+/** An unshown page whose one queue has just been drawn and rests on one state, asking for it. */
+async function resting() {
+  const h = paced({ shown: false });
+  const pass = h.pace.pass();
+  await drawOne(pass);
+  h.tasks.run();
+  pass.filled(1);
+  const admitted = ask(pass);
+  await settle();
+  return { h, pass, admitted };
+}
+
 describe("a turn on a shown page", () => {
   it("draws the first push after a quiet spell at once", async () => {
     const { pace } = paced();
@@ -334,18 +346,6 @@ describe("a turn where nothing is painted", () => {
 });
 
 describe("the rest of an unshown page", () => {
-  /** An unshown page whose one queue has just been drawn, asking for its next frame. */
-  async function resting() {
-    const h = paced({ shown: false });
-    const pass = h.pace.pass();
-    await drawOne(pass);
-    h.tasks.run();
-    pass.filled(1);
-    const admitted = ask(pass);
-    await settle();
-    return { h, pass, admitted };
-  }
-
   it("draws a queue's first push at once", async () => {
     expect(await admits(paced({ shown: false }).pace.pass())).toBe(true);
   });
@@ -378,6 +378,30 @@ describe("the rest of an unshown page", () => {
     const { pass, admitted } = await resting();
     pass.hurry();
     expect(await admitted()).toBe(true);
+  });
+
+  it("goes on while one state replaces another", async () => {
+    const { pass, admitted } = await resting();
+    pass.filled(1);
+    expect(await admitted()).toBe(false);
+  });
+
+  it("is cut short by a second frame that replaced none", async () => {
+    const { pass, admitted } = await resting();
+    pass.filled(2);
+    expect(await admitted()).toBe(true);
+  });
+
+  it("is not taken by a backlog the page was hidden with", async () => {
+    // Arrange: a shown page's queue is drawn, and two more frames wait in it.
+    const h = paced();
+    const pass = h.pace.pass();
+    await drawOne(pass);
+    pass.filled(2);
+    // Act
+    h.show(false);
+    // Assert
+    expect(await admits(pass)).toBe(true);
   });
 
   it("is taken again after a hurried draw", async () => {
@@ -510,17 +534,49 @@ describe("drawsUnseen", () => {
 });
 
 describe("a page shown while it is behind", () => {
-  /** An unshown page whose queue rests on WAITING frames, asking for the first. */
+  /**
+   * An unshown page in the middle of a backlog: its rest was ended with WAITING
+   * frames in the queue, and the turn it had is spent.
+   */
   async function behindBy(waiting: number) {
     const h = paced({ shown: false });
     const pass = h.pace.pass();
     await drawOne(pass);
-    h.tasks.run();
+    h.advance(DRAW_BUDGET_MS);
     pass.filled(waiting);
+    pass.hurry();
     const admitted = ask(pass);
     await settle();
     return { h, pass, admitted };
   }
+
+  it("draws what rested in every queue before its first frame, whatever the budget says", async () => {
+    // Arrange
+    const { h, pass, admitted } = await resting();
+    const other = h.pace.pass();
+    other.filled(1);
+    const otherAdmitted = ask(other);
+    await settle();
+    h.show(true);
+    await admitted();
+    h.advance(DRAW_BUDGET_MS);
+    // Act
+    pass.ranDry();
+    // Assert
+    expect(await otherAdmitted()).toBe(true);
+  });
+
+  it("holds what arrives after the show to the budget", async () => {
+    // Arrange
+    const { h, pass, admitted } = await resting();
+    h.show(true);
+    await admitted();
+    h.advance(DRAW_BUDGET_MS);
+    // Act
+    pass.filled(1);
+    // Assert
+    expect(await admits(pass)).toBe(false);
+  });
 
   it("draws one turn and no more before the first frame has painted", async () => {
     // Arrange: the show's turn spends its budget.
@@ -585,6 +641,8 @@ describe("a page shown while it is behind", () => {
     const { h, pass, admitted } = await behindBy(2);
     h.see(false);
     h.show(true);
+    // The unshown page's spent turn ends, and the next one draws.
+    h.tasks.run();
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
