@@ -1496,3 +1496,7 @@ internal/persistentwifi	ErrNoAction	internal/wifiapi
 internal/persistentwifi	ValidUpdate	internal/wifiapi
 internal/persistentwifi	ValidateUpdate	internal/wifiapi
 internal/wifitranslate	RequestToService	internal/networkapi
+internal/netstate	EvidenceCLIWords	internal/networkapi
+internal/netstate	EvidenceFaultOpen	internal/networkapi
+internal/netstate	EvidenceOutageStanding	internal/networkapi
+internal/netstate	EvidenceReachabilityCheck	internal/networkapi

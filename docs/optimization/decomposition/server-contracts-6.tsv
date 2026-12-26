@@ -1,0 +1,6 @@
+# What decided a failure was the network's, beside its type, for
+# daemon/reposcans/movedecls -spec. The server's tests name one of them.
+internal/netstate	EvidenceFaultOpen	internal/networkapi
+internal/netstate	EvidenceCLIWords	internal/networkapi
+internal/netstate	EvidenceReachabilityCheck	internal/networkapi
+internal/netstate	EvidenceOutageStanding	internal/networkapi
