@@ -81,7 +81,7 @@ func TestEveryCreateSpecBuilderGoesThroughNewCreateSpec(t *testing.T) {
 		"internal/workspace/batchmediators.go:batchMediatorSpec",
 		"internal/workspace/commandsupport.go:RequestCommandSupport",
 		"internal/workspace/deploychecks.go:leadSpec",
-		"internal/workspace/intake.go:CreateIntake",
+		"internal/workspace/intake.go:createIntake",
 		"internal/workspace/pendingcreates.go:decodeHeldSpec",
 		"internal/workspace/productionchildren.go:productionChildSpec",
 	}

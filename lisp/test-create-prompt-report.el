@@ -7,9 +7,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar zettel-workspace-test-create-prompt-report--sent nil
   "Every report sent, newest first, as (CONN REQUEST KEYS), never answered here.")
