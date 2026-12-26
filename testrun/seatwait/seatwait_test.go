@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+	"zettel/testrun/runline"
 )
 
 func reading(holders ...Holder) Reading {
@@ -135,5 +137,22 @@ func TestTookLineSaysHowLongItWaited(t *testing.T) {
 				t.Fatalf("TookLine = %q, want it to begin %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestAStampedSeatLineReadsBack(t *testing.T) {
+	// Arrange
+	wait := Wait{Reason: Memory, Reading: reading()}
+	stamped := func(message string) string {
+		return strings.TrimSuffix(runline.Format(time.Date(2026, 12, 26, 7, 55, 39, 0, time.UTC), message), "\n")
+	}
+
+	// Act
+	got, waiting, err := Parse(stamped(wait.Line()))
+	ended := Ended(stamped(TookLine(1, 5, "1m40s", reading())))
+
+	// Assert
+	if err != nil || !waiting || got.Line() != wait.Line() || !ended {
+		t.Fatalf("Parse() = (%+v, %v, %v), Ended(took) = %v; want the wait back and ended", got, waiting, err, ended)
 	}
 }

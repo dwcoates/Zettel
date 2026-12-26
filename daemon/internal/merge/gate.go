@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/resolve/footer"
 
+	"zettel/testrun/runline"
 	"zettel/testrun/seatwait"
 )
 
@@ -750,7 +751,7 @@ func (g *gateRun) runnerEdge(line string) {
 }
 
 // testrunPrefix opens every line the test runner itself prints.
-const testrunPrefix = "[zettel-tests]"
+const testrunPrefix = runline.Prefix
 
 // since is the seconds since the gate began.
 func (g *gateRun) since() float64 { return g.r.o.deps.Now().Sub(g.begun).Seconds() }

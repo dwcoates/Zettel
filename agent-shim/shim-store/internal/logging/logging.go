@@ -516,19 +516,16 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 		return
 	}
 	line := encode(id, at, message, context)
-	l.toFile(func(file io.Writer) { l.writeLine(file, id.Operation, line) })
-}
-
-// writeLine writes LINE, a record of OPERATION, to FILE and the terminal. Only
-// toFile runs it.
-func (l *Logger) writeLine(file io.Writer, operation, line string) {
-	if l.state.poisoned != nil {
-		panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
-	}
-	if err := writeFull(file, line); err != nil {
-		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), operation, err)
-	}
-	l.mirrorLocked(line)
+	l.toFile(func(file io.Writer) {
+		if l.state.poisoned != nil {
+			panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
+		}
+		if err := writeFull(file, line); err != nil {
+			// Written here and in no helper: the function is part of the site's key.
+			l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), id.Operation, err)
+		}
+		l.mirrorLocked(line)
+	})
 }
 
 // toFile is the ONE way the store's log is written, but for the counts the file

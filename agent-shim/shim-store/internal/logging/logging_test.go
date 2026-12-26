@@ -1164,6 +1164,10 @@ func (f *refusing) Write(p []byte) (int, error) {
 	return f.Buffer.Write(p)
 }
 
+// WriteString is Write: the Buffer's own, which io.WriteString would take,
+// refuses nothing.
+func (f *refusing) WriteString(s string) (int, error) { return f.Write([]byte(s)) }
+
 func (f *refusing) BeforeRelease(write func(io.Writer) error) { f.release = write }
 
 func (f *refusing) WriteHeld(record func() []byte) (int, error) {

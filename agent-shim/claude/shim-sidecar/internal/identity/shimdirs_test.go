@@ -406,7 +406,7 @@ func TestARecordFileWhoseDirectoryIsAFileNowIsAbsent(t *testing.T) {
 	if got := idx.Lookup(rotated); got.Source != SourceUnrecorded {
 		t.Fatalf("the absent link still answers %+v, want unrecorded", got)
 	}
-	for _, rec := range parseLogLines(t, *logs) {
+	for _, rec := range parseLogLines(t, logs.Lines()) {
 		if rec.Level == "warn" || rec.Level == "error" {
 			t.Errorf("an absent record produced %q at %q: %s", rec.Operation, rec.Level, rec.Message)
 		}

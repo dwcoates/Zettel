@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"testing"
 
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -21,14 +22,14 @@ type watchHarness struct {
 	watches *pathWatches
 	kernel  *fakePaths
 	openErr error
-	logs    []string
+	logs    repeatstest.Capture
 	dir     string
 }
 
 func newWatchHarness(t *testing.T) *watchHarness {
 	t.Helper()
 	w := &watchHarness{kernel: newFakePaths(), dir: t.TempDir()}
-	log := logging.New(sliceWriter{lines: &w.logs}, io.Discard).With(logging.Context{Component: "watches-test"})
+	log := logging.New(&w.logs, io.Discard).With(logging.Context{Component: "watches-test"})
 	w.watches = newPathWatches(func() (pathWatch, error) {
 		if w.openErr != nil {
 			return nil, w.openErr
@@ -51,7 +52,7 @@ func (w *watchHarness) file(t *testing.T, name string) string {
 // stated is the path-watch records at one level.
 func (w *watchHarness) stated(t *testing.T, level string) []logRecord {
 	t.Helper()
-	return opsAt(parseLogLines(t, w.logs), "path-watch", level)
+	return opsAt(parseLogLines(t, w.logs.Lines()), "path-watch", level)
 }
 
 func wanted(paths ...string) map[string]bool {

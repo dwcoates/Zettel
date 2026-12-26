@@ -41,6 +41,10 @@ func TestParseGateReuseReadsTheRunsReuse(t *testing.T) {
 		{name: "a run that printed no total sums its suites", wantOK: true,
 			text: "[zettel-tests] a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[zettel-tests] b: reuse: 1 units, 0 reused, 1 run (1 never reused)\n",
 			want: GateReuse{Units: 5, Reused: 1, Run: 4, Why: map[string]int{"inputs changed": 3, "never reused": 1}}},
+		{name: "stamped lines read as unstamped ones", wantOK: true,
+			text: "[zettel-tests] 2026-12-26T03:55:39.007-04:00 a: reuse: 4 units, 1 reused, 3 run (3 inputs changed)\n[zettel-tests] 2026-12-26T03:55:39.008-04:00 reuse: 10 units, 6 reused, 4 run (4 inputs changed)\n",
+			want: GateReuse{Units: 10, Reused: 6, Run: 4, Why: map[string]int{"inputs changed": 4}}},
+		{name: "a reuse line quoted inside another line is not the runner's", text: "    out = \"[zettel-tests] reuse: 4 units, 1 reused, 3 run\"\n"},
 		{name: "a log with no reuse line", text: "[zettel-tests] the run's session is 1\n"},
 	}
 	for _, tt := range tests {

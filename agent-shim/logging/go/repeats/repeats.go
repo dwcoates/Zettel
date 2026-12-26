@@ -42,6 +42,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -142,7 +143,7 @@ type AfterFunc func(d time.Duration, f func()) (stop func() bool)
 
 // SystemAfterFunc is the one production AfterFunc.
 func SystemAfterFunc(d time.Duration, f func()) (stop func() bool) {
-	return time.AfterFunc(d, f).Stop
+	return clock.System{}.AfterFunc(d, f).Stop
 }
 
 // Options are a Folder's collaborators. All are required.

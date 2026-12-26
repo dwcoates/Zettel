@@ -602,6 +602,26 @@ Emacs reads it anew."
     ;; Assert
     (should (equal looked-over 0))))
 
+(ert-deftest zettel-workspace-test-helpers-an-image-holds-no-record-a-later-one-could-repeat ()
+  "The maker's open records are let go of before its state is looked over."
+  (let* ((zettel-workspace-log-repeats--files (make-hash-table :test #'equal))
+         (zettel-workspace-test--image-files nil)
+         (zettel-workspace-test--image-variables nil)
+         (zettel-workspace-test--image-primitives nil)
+         (zettel-workspace-test--image-made-at nil)
+         (path (expand-file-name "x.log" zettel-workspace-test--temp-root))
+         (looked-over nil))
+    ;; Arrange: a log written under the maker's root as the modules loaded.
+    (zettel-workspace-log-repeats--open path path)
+    (cl-letf (((symbol-function 'zettel-workspace-test--root-references)
+               (lambda (_root)
+                 (setq looked-over (hash-table-count zettel-workspace-log-repeats--files))
+                 nil)))
+      ;; Act
+      (zettel-workspace-test--prepare-image nil))
+    ;; Assert
+    (should (equal looked-over 0))))
+
 (ert-deftest zettel-workspace-test-helpers-an-image-with-a-stuck-path-is-refused ()
   "Preparing an image names what it cannot move, and prepares nothing."
   (let ((zettel-workspace-test--image-files nil)

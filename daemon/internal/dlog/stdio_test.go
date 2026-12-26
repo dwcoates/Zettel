@@ -552,10 +552,11 @@ func TestStdioMaintainAgesTheGenerationsThoughTheRollWasRefused(t *testing.T) {
 }
 
 func TestStdioMaintainMovesTheFdsThoughTheRetiredFileWouldNotClose(t *testing.T) {
-	// Arrange.
+	// Arrange: another daemon rolled the log, so its path names a fresh file.
 	f := newStdioFixture(t)
 	l := f.adopt(t)
 	f.moveTo(t, 1)
+	createIn(t, f.logsDir, StdioLogName)
 	refused := errors.New("close refused")
 	l.release = func(c io.Closer) error {
 		err := c.Close()

@@ -164,9 +164,9 @@ type Extract<T, U> = T extends U ? T : never;
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
     writeFileSync(path.join(root, file), text);
   };
-  const read = (file: string): string | undefined => {
+  const read = (asked: string): string | undefined => {
     try {
-      return readFileSync(file, "utf8");
+      return readFileSync(asked, "utf8");
     } catch {
       return undefined;
     }
