@@ -135,11 +135,12 @@ The phases before the painting wait for no frame. In ms, p50 / p95:
 | rows placed to painted | not measured | not measured | not measured |
 
 A spare standing idle held 74 MB in the same runs. That is not the build: on the
-same locked screen the branch that had measured 57 MB held 71, and this
-one with the bench's own wait in place of the built one 72 to 73. Over 60 s of standing idle the spare took 37 ms of
-processor time and over 10 s 40 ms, so it is the end of its load.
+same locked screen the branch that had measured 57 MB held 71, and this one with
+the bench's own wait in place of the built one 72 to 73. The spare took 37 ms of
+processor time over 60 s of standing idle and 40 ms over 10 s, so what it takes
+is the end of its load.
 
 To finish the measurement, run the bench again on an unlocked screen. After the
 deploy the whole switch is also in `switch_first_spare` against `switch_first`.
 
-These leave out Emacs's own part of a switch, which the bench does not have.
+The bench leaves out Emacs's own part of a switch, which it does not have.
