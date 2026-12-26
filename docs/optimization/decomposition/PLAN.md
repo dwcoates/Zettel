@@ -3,8 +3,8 @@
 The plan of area 10, kept by the workspace `daemon-decomposition`. It replaces
 sections 1.3, 1.4 and 7 of `docs/investigations/2026-11-26-daemon-refactor-plan.md`,
 whose other sections still hold. Every figure was measured on 2026-12-23 unless
-it says otherwise. `./blast_radius.py` beside this file measures them again in a
-few seconds, replaying the daemon commits of the last four weeks against the
+it says otherwise. `./blast_radius.py` beside this file measures them again in half
+a minute, replaying the daemon commits of the last four weeks against the
 checkout's own import graph.
 
 ## 1. Where the cost is
@@ -361,12 +361,12 @@ names (`blast_radius.py --window 1d --costliest 6 --until c3539a5f88`):
 | Test packages a commit by Go alone, median | 15 | 15 |
 | The same, mean | 31.8 | 27.3 |
 | The same, 90th percentile | 83 | 64 |
-| Test packages with protobuf counted, median | 23 | 22 |
-| The same, mean | 36.4 | 31.6 |
-| The same, 90th percentile | 88 | 70 |
+| Test packages with protobuf counted, median | 23 | 21 |
+| The same, mean | 36.4 | 31.0 |
+| The same, 90th percentile | 88 | 69 |
 | Unit CPU-seconds a commit by Go alone, median | 79 | 79 |
-| The same, mean | 113.3 | 110.9 |
-| Unit CPU-seconds with protobuf counted, mean | 121.8 | 120.1 |
+| The same, mean | 112.9 | 110.5 |
+| Unit CPU-seconds with protobuf counted, mean | 121.4 | 119.5 |
 | Commits that rerun `internal/deploy` | 34% | 23% |
 
 - The CPU hardly moved, because `internal/merge` and `internal/wsm` cost 74 of the
@@ -387,6 +387,7 @@ names (`blast_radius.py --window 1d --costliest 6 --until c3539a5f88`):
 | What a failed turn means, `internal/failureclass` | 0.3 | 1 |
 | A held prompt submitted again, `internal/heldretry` | 0.2 | 1 |
 | `internal/health` asks for a workspace's directory, not its row | under 0.1 | 2 |
+| Two tests name the generated file they read, instead of a message's parent file, which counts as naming every message the test links | 0.6 | 1 |
 
 Not cut, each with what cutting it alone would save:
 
@@ -397,12 +398,13 @@ Not cut, each with what cutting it alone would save:
 | `internal/metricsapi` reads the whole service's methods, to know a stalled one's name | 0.3 |
 | The same with the three others that name the whole service (`internal/promptroute`, `internal/configmonitor`'s test, `internal/rostermirror`) | 0.9 |
 | `internal/sessionapi` names the messages of the history page | under 0.1 |
+| The tests of `internal/resolve/footer` and `internal/watcherpass` look messages up by name, which counts as naming all they link | 0.2 at most |
 | `state/mergestate`'s stored test output, `state/sessionstate`'s turn start, `internal/mergeapi`'s queue status | 0.0 |
 | `internal/workspaceapi`'s creation job | 0.1 |
 
-**The logger stays whole.** `internal/dlog` is linked by nearly every test: 14
-landings in four weeks edited its production code, and each reran 166 test packages
-or more. About 10 of the 18 that edited it at all, tests included, changed only how
+**The logger stays whole.** `internal/dlog` is linked by more than half of the test
+packages: 14 landings in four weeks edited its production code, and each reran 166
+of the 306. About 10 of the 18 that edited it at all, tests included, changed only how
 its files are written, kept and rotated. A package of their own for those would save
 about 3.6 test packages a commit. It is not done, for two reasons:
 
@@ -551,7 +553,7 @@ with every change to the store.
   the rows further by subject does not move it, so 45 needs fewer packages that read
   the whole row, or the logger split. It is the goal that could fail.
 - These figures leave protobuf out, as the goals did when they were set. With it
-  counted the median is 22 and the 90th percentile 70.
+  counted the median is 21 and the 90th percentile 69.
 - The simulation judges a historic change by the names it touched, and files a
   name it cannot place under the registry. It is an estimate, and the replay
   after each landing is the result.
