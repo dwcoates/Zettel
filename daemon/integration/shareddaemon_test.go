@@ -18,7 +18,14 @@ import (
 // fixture which of that section's reasons it has.
 
 // sharedDaemon is one daemon the suite starts once and how its start ended.
+//
+// ONLY THIS FILE NAMES THE TYPE, and it declares every shared daemon there is
+// (theCanonicalDaemon and the groups), so a case can only share one of them:
+// a shared daemon of a case's own would be a fresh daemon by another name
+// (daemonrules, TestTheSuitesSharedDaemonsAreTheDeclaredOnes).
 type sharedDaemon struct {
+	// what names the daemon in a failed start's report.
+	what string
 	// opts builds what the daemon starts with on the suite, nil for none.
 	opts   func(testing.TB) harness.Opts
 	once   sync.Once
@@ -33,7 +40,7 @@ type sharedDaemon struct {
 // owner answers the daemon, started on the suite at the first call. A start
 // that failed fails every case that asks; a precondition it lacked skips
 // every case that asks, with the same reason.
-func (s *sharedDaemon) owner(t *testing.T, what string) *harness.Daemon {
+func (s *sharedDaemon) owner(t *testing.T) *harness.Daemon {
 	t.Helper()
 	s.once.Do(func() {
 		s.fatal, s.skip = harness.RecoverSuiteBuild(func() {
@@ -46,21 +53,21 @@ func (s *sharedDaemon) owner(t *testing.T, what string) *harness.Daemon {
 	})
 	switch {
 	case s.fatal != nil:
-		t.Fatalf("integration: %s did not start: %s", what, s.fatal.Message)
+		t.Fatalf("integration: %s did not start: %s", s.what, s.fatal.Message)
 	case s.skip != nil:
-		t.Skipf("integration: %s did not start: %s", what, s.skip.Reason)
+		t.Skipf("integration: %s did not start: %s", s.what, s.skip.Reason)
 	}
 	return s.daemon
 }
 
-var theCanonicalDaemon sharedDaemon
+var theCanonicalDaemon = &sharedDaemon{what: "the canonical daemon"}
 
 // canonicalOwner answers the suite's canonical daemon. A case never uses the
 // owner itself: it takes a view (canonicalView, newCanonical,
 // newCanonicalRegistered).
 func canonicalOwner(t *testing.T) *harness.Daemon {
 	t.Helper()
-	return theCanonicalDaemon.owner(t, "the canonical daemon")
+	return theCanonicalDaemon.owner(t)
 }
 
 // canonicalView is t's view of the canonical daemon, for a case that
@@ -112,57 +119,40 @@ func newCanonicalWithProfile(t *testing.T, profile harness.ShimProfile) *fixture
 // A daemon group is the daemon of one process-wide precondition: every case
 // that changes it shares the group's daemon, one at a time, and never the
 // canonical daemon, whose other cases' contracts the change would move.
-type daemonGroup string
 
-const (
-	// groupHostState is the daemon whose one-per-host standings a case
-	// changes: the editor's focus, which every desktop banner turns on; the
-	// machine's persistent wifi mode, lid and power source; and the news
-	// digest. No case of it reads a standing another one moves, so one daemon
-	// serves them all, one at a time, and a case that moves the machine puts
-	// it back.
-	groupHostState daemonGroup = "what the host holds once"
-)
-
-var (
-	groupsMu sync.Mutex
-	groups   = map[daemonGroup]*sharedDaemon{}
-	// groupOpts are what a group's daemon starts with beyond the default.
-	groupOpts = map[daemonGroup]func(testing.TB) harness.Opts{
-		groupHostState: func(t testing.TB) harness.Opts { return harness.Opts{NewsDigestEnv: newsDigestEnv(t)} },
-	}
-)
+// groupHostState is the daemon whose one-per-host standings a case changes:
+// the editor's focus, which every desktop banner turns on; the machine's
+// persistent wifi mode, lid and power source; and the news digest. No case of
+// it reads a standing another one moves, so one daemon serves them all, one at
+// a time, and a case that moves the machine puts it back.
+var groupHostState = &sharedDaemon{
+	what: "the daemon of what the host holds once",
+	opts: func(t testing.TB) harness.Opts { return harness.Opts{NewsDigestEnv: newsDigestEnv(t)} },
+}
 
 // newInGroup is newCanonical on GROUP's daemon, holding the group's toggle
 // for t's whole life, so no two cases change the group's precondition at
 // once.
-func newInGroup(t *testing.T, group daemonGroup) *fixture {
+func newInGroup(t *testing.T, group *sharedDaemon) *fixture {
 	t.Helper()
 	return newOpenedOn(t, groupOwner(t, group))
 }
 
 // viewInGroup is t's view of GROUP's daemon, for a case that registers its
 // slice itself, holding the group's toggle as newInGroup does.
-func viewInGroup(t *testing.T, group daemonGroup) *harness.Daemon {
+func viewInGroup(t *testing.T, group *sharedDaemon) *harness.Daemon {
 	t.Helper()
 	return groupOwner(t, group).View(t)
 }
 
 // groupOwner answers GROUP's daemon, started at its first case, and takes the
 // group's toggle for t's whole life.
-func groupOwner(t *testing.T, group daemonGroup) *harness.Daemon {
+func groupOwner(t *testing.T, group *sharedDaemon) *harness.Daemon {
 	t.Helper()
-	groupsMu.Lock()
-	g, ok := groups[group]
-	if !ok {
-		g = &sharedDaemon{opts: groupOpts[group]}
-		groups[group] = g
-	}
-	groupsMu.Unlock()
-	owner := g.owner(t, "the daemon of "+string(group))
-	g.toggle.Lock()
+	owner := group.owner(t)
+	group.toggle.Lock()
 	// Registered first, so it runs last: the case's own cleanups end its
 	// slice before the next case of the group starts.
-	t.Cleanup(g.toggle.Unlock)
+	t.Cleanup(group.toggle.Unlock)
 	return owner
 }
