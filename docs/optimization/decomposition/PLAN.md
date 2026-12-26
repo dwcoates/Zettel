@@ -415,11 +415,34 @@ about 3.6 test packages a commit. It is not done, for two reasons:
 - `dlog.Logger` is sealed by methods without a public name, which is what keeps
   logging to one function. Whatever builds a logger stays in its package.
 
-**Step g, next**, gives the merge queue its own storage, request handlers and
-sidebar section, and is judged by the share of its landings that stay inside it.
-The replay now prints that share for every component. Over these commits it is 23%
-for merge, 27% for the views, 11% for the verbs, 10% for the session and for state,
-9% for the server and for deploy, and 6% for the prompt queue.
+**Step g as planned is dropped (2026-12-26).** It was to give the merge queue its own
+storage, request handlers and sidebar section, judged by the share of its landings
+that stay inside it. Counting the files named for the queue in those components as
+its own takes that share from 24% to 25% of its 145 landings. Counting the whole
+state component, server and views as its own takes it to 39%. Its single commits
+stay inside 59% of the time, so what leaves it is mostly features that need several
+parts, and landings that hold several changes. 3 of the 125 landings that edit the
+store edit its merge files alone, so moving those saves no test either. The replay
+still prints the share, and it is no longer what a step is judged by: the CPU a
+landing reruns is.
+
+**Why the dearest tests rerun**, over 452 commits:
+
+| | CPU-seconds a run | Commits that rerun it | It was edited | Its tests alone were | Only what it links was |
+| --- | --- | --- | --- | --- | --- |
+| `internal/merge` | 73 | 259 | 134 | 20 | 105 |
+| `internal/wsm` | 81 | 162 | 112 | 21 | 29 |
+| `internal/server` | 24 | 239 | 122 | 17 | 100 |
+
+If every test reran only when its own package is edited, the median commit would
+still cost 55 CPU-seconds, over the goal of 32. So what is left is inside the large
+packages, where any edit reruns every test of 44,000 lines.
+
+**Step g, next: the merge queue is divided from within.** Of its 136 landings, 55
+edit one or two of its 110 files, and 47 edit none of its five busiest (`api.go`,
+`orchestrator.go`, `queue.go`, `terminal.go`, `process.go`). Its edits cost 21.6
+CPU-seconds a commit, of which at most about 8 can go that way. Its tests' tie to the
+real store costs 4.5 more: 28 commits rerun them through `internal/wsm` alone.
 
 Three steps were weighed again the same day and do not go ahead as planned:
 
@@ -434,13 +457,9 @@ Three steps were weighed again the same day and do not go ahead as planned:
   store would rerun for, so at most half of its 33 to 40 CPU-seconds a commit can
   go. `test-shared-setup` and `test-pruning` are making the same tests cheaper.
   Weigh it again with their result.
-- **`internal/merge` is not split into packages.** Two types, `orchestrator` and
-  `run`, own 26,000 of its 44,800 lines, and 11 of its 108 files (2,400 lines) use
-  none of its largest types, so a split is a redesign of the queue and not a move
-  of declarations. Its 63 CPU-seconds are spread evenly over 2,247 tests of one
-  harness. It reruns on 59% of commits and is edited itself on a third of them:
-  what is left to gain is a cheaper harness and fewer tests, which
-  `test-shared-setup` and `test-pruning` own.
+- **`internal/merge` is not split by moving declarations.** Two types,
+  `orchestrator` and `run`, own 26,000 of its 44,800 lines, so a split is a redesign
+  of the queue. That is no reason to leave it, and step g takes it up.
 
 The steps as first planned, whose content still holds:
 
