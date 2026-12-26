@@ -331,7 +331,7 @@ describe("the workspace lock", () => {
   test("a shim killed outright leaves its workspace free for the next one", async () => {
     // The shim's open file is its lock's only holder, so the kernel drops the
     // lock with the process and no helper is left to keep it.
-    const first = await spawnRealLockShim();
+    const first = await spawnRealLockShim({ realProcess: true });
     sessionStarted(await first.clients.h1.startSession(freshSession()));
     const second = await secondShimOver(first);
 
