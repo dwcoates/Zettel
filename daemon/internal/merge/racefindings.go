@@ -2,6 +2,7 @@ package merge
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,12 +80,19 @@ type failedTest struct {
 // ran under a script older than the field, and proves nothing, so it is left
 // out. A Go test is named by its top-level name: a subtest's failure fails
 // its test, and a test passed only when none of its subtests failed in the
-// run.
+// run or was cut off. A test cut off (still running when its unit ended) is
+// neither failed nor passed: it said no verdict of its own.
+//
+// A failed test's failure is its own text, the first of its subtests' for a Go
+// test; one with no text of its own (and any result of an events file from
+// before tests carried one) has its unit's output tail.
 func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, passed []deploystate.TestPass) {
 	type key struct{ suite, test, digest string }
 	failures := map[key]string{}
+	tails := map[key]string{}
 	var failedOrder []key
 	passes := map[key]bool{}
+	cut := map[key]bool{}
 	var passOrder []key
 	for _, u := range units {
 		for _, t := range u.GetTests() {
@@ -93,11 +101,16 @@ func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, pas
 			}
 			k := key{suite: u.GetSuite(), test: topLevelTest(t.GetName()), digest: t.GetInputsDigest()}
 			switch {
+			case t.GetFailed().GetCutOff() != nil:
+				cut[k] = true
 			case t.GetFailed() != nil:
-				if _, seen := failures[k]; !seen {
+				if _, seen := tails[k]; !seen {
 					failedOrder = append(failedOrder, k)
+					tails[k] = u.GetFailed().GetOutputTail()
 				}
-				failures[k] = u.GetFailed().GetOutputTail()
+				if failures[k] == "" {
+					failures[k] = t.GetFailed().GetText().GetText()
+				}
 			case t.GetPassed() != nil:
 				if !passes[k] {
 					passOrder = append(passOrder, k)
@@ -107,10 +120,10 @@ func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, pas
 		}
 	}
 	for _, k := range failedOrder {
-		failed = append(failed, failedTest{ref: deploystate.RaceFindingRef{Suite: k.suite, Test: k.test}, digest: k.digest, failure: failures[k]})
+		failed = append(failed, failedTest{ref: deploystate.RaceFindingRef{Suite: k.suite, Test: k.test}, digest: k.digest, failure: cmp.Or(failures[k], tails[k])})
 	}
 	for _, k := range passOrder {
-		if _, failedToo := failures[k]; failedToo {
+		if _, failedToo := tails[k]; failedToo || cut[k] {
 			continue
 		}
 		passed = append(passed, deploystate.TestPass{Ref: deploystate.RaceFindingRef{Suite: k.suite, Test: k.test}, InputsDigest: k.digest})
@@ -220,7 +233,7 @@ func (r *run) racesOnly(ctx context.Context) (bool, error) {
 		}
 		named := false
 		for _, t := range u.GetTests() {
-			if t.GetFailed() == nil {
+			if t.GetFailed() == nil || t.GetFailed().GetCutOff() != nil {
 				continue
 			}
 			if t.GetInputsDigest() == "" {

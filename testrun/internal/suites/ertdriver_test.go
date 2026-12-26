@@ -305,7 +305,7 @@ func TestERTDriverStampsEveryTestsStartForItsCPUShare(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit = %d\n%s", exit, out)
 	}
-	tests, err := unitout.ParseERT("ert", []byte(out))
+	tests, err := unitout.ParseERT("ert", []byte(out), true)
 	if err != nil || len(tests) != 3 {
 		t.Fatalf("ParseERT = %+v, %v\n%s", tests, err, out)
 	}

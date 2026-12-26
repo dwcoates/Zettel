@@ -694,3 +694,19 @@ func TestTestRunSaysARerunThatRanNothing(t *testing.T) {
 		})
 	}
 }
+
+func TestTestRunPrintsNoTestEndedFrame(t *testing.T) {
+	// Arrange
+	daemon := &testRunsDaemon{frames: []*zettelv1.RunTestsResponse{
+		eventFrame(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_TestEnded{TestEnded: &testrunv1.TestRunTestEnded{UnitId: "u"}}}),
+		endedFrame(true),
+	}}
+
+	// Act
+	code, out, errOut := runTestCLI(t, daemon, "run", "-go", "pkg=TestA")
+
+	// Assert
+	if code != exitSuccess || strings.Count(out, "\n") != 1 || strings.Contains(out, "testEnded") {
+		t.Fatalf("exit %d, stdout %q, stderr %q; want the ended frame alone", code, out, errOut)
+	}
+}

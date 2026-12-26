@@ -44,6 +44,14 @@ type Spec struct {
 	// (suites' Go chunks), so a unit killed where it hung prints every
 	// goroutine's stack.
 	KillSignal syscall.Signal
+	// Stream, when set, answers a reader of the unit's output as it is
+	// written: fed each line, it answers the tests that ended with it
+	// (Runner.TestEnded). Tests stays the unit's whole account.
+	Stream func() unitout.Reader
+	// Output, when set, is given each piece of the unit's output as it is
+	// written, all of it before the process's Wait returns, from one goroutine.
+	// The Runner sets it from Stream.
+	Output func([]byte)
 	// Bound is the unit's time limit: a unit still running at it is killed
 	// and fails. REQUIRED, positive: every unit is bounded (plan.Build sizes
 	// it from the unit's expected time), and a run refuses a unit without
@@ -306,6 +314,11 @@ type Runner struct {
 	// nil for a unit that never started): a caller streaming the run's
 	// progress (events.Emitter).
 	Ended func(res Result, output []byte)
+	// TestEnded, when set, is told each test of a unit as the unit's output
+	// says it ended (Spec.Stream), and, before the unit's Ended, every test
+	// the output had not said by then: each once. Units run together call it
+	// from their own goroutines at once.
+	TestEnded func(spec Spec, t unitout.Test)
 	// CPU, when set, answers the CPU each unit's tree used over time, which
 	// each of the unit's tests is given its share of
 	// (testtimes.AttributeCPU). Nil measures no test's CPU.
@@ -498,6 +511,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		suiteOf(s.Suite, now)
 		starts[s.ID] = now
 	}
+	streams := map[string]*streamed{}
 	start := func(s Spec, deadline time.Time) {
 		begin(s)
 		if s.Abreast > 0 {
@@ -505,6 +519,13 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		}
 		s.Env = append(append([]string(nil), s.Env...), cores.UnitEnvEntry(r.Pid, s.ID))
 		out := &bytes.Buffer{}
+		if r.TestEnded != nil {
+			st := newStreamed(s, r.TestEnded)
+			streams[s.ID] = st
+			if st.reader != nil {
+				s.Output = st.feed
+			}
+		}
 		p, err := r.Exec.Start(s, out)
 		if err != nil {
 			unstarted(s, err, out)
@@ -669,6 +690,9 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			}
 			judged = judged.Reported(err)
 			res.Tests = tests
+			if st := streams[c.id]; st != nil {
+				st.rest(tests)
+			}
 		}
 		if r.CPU != nil {
 			intervals := r.CPU.Take(c.id)

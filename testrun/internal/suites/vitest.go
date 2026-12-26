@@ -1,6 +1,7 @@
 package suites
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -216,10 +217,9 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 		if len(names) > 0 {
 			argv = append(argv, "-t", VitestNamePattern(names))
 		}
-		testsOut := filepath.Join(work, "items", tag+".tests.json")
 		readsOut := filepath.Join(work, "items", tag+".reads")
 		argv = append(argv, vitestReadsFlag(l.Repo))
-		env := []string{VitestItemsEnv + "=" + itemsOut, unitout.VitestTestsEnv + "=" + testsOut,
+		env := []string{VitestItemsEnv + "=" + itemsOut,
 			VitestReadsEnv + "=" + readsOut, VitestReadsRootEnv + "=" + l.Repo}
 		if l.Coverage {
 			// A chunk is confined to its own files' inputs, so it reports
@@ -229,13 +229,42 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 		}
 		sp := spec(id, s.Name, dir, append(argv, items...), env...)
 		sp.Items = func([]byte) (map[string]float64, error) { return unitout.ParseVitestItems(itemsOut, dir, items) }
-		sp.Tests = func([]byte, bool) ([]unitout.Test, error) { return unitout.ParseVitest(s.Name, testsOut, dir) }
+		vitestTests(&sp, s.Name, dir)
 		sp.Profiler = run.NodeProfiler
 		sp.Reads = readsOut
 		return sp
 	}
 	chunk := func(id string, items []string) run.Spec { return named(id, items, nil) }
 	return batchSplits(VitestIntegrationGroup(s.Name), s.Name, batches, chunk, named), nil
+}
+
+// vitestTests reads a vitest unit's tests off the marker lines the items
+// reporter writes into its output, which are not part of what the run shows of
+// the unit.
+func vitestTests(sp *run.Spec, suite, dir string) {
+	sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
+		return unitout.ParseVitest(suite, dir, out, passed)
+	}
+	sp.Stream = func() unitout.Reader { return unitout.NewVitestReader(suite, dir) }
+	sp.Display = QuietVitestOutput
+}
+
+// QuietVitestOutput is a vitest unit's output without the reporter's marker
+// lines.
+func QuietVitestOutput(out []byte, _ bool) []byte {
+	var b bytes.Buffer
+	for line := range bytes.SplitAfterSeq(out, []byte("\n")) {
+		if unitout.VitestMarkerLine(line) {
+			// The reporter starts each marker on a line of its own, so the
+			// blank line that leaves goes with it.
+			if bytes.HasSuffix(b.Bytes(), []byte("\n\n")) || b.Len() == 1 {
+				b.Truncate(b.Len() - 1)
+			}
+			continue
+		}
+		b.Write(line)
+	}
+	return b.Bytes()
 }
 
 func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileBatch) (Units, error) {
@@ -286,10 +315,9 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 		if len(names) > 0 {
 			argv = append(argv, "-t", VitestNamePattern(names))
 		}
-		testsOut := filepath.Join(work, "items", tag+".tests.json")
 		readsOut := filepath.Join(work, "items", tag+".reads")
 		argv = append(argv, vitestReadsFlag(l.Repo))
-		env := []string{VitestItemsEnv + "=" + itemsOut, unitout.VitestTestsEnv + "=" + testsOut,
+		env := []string{VitestItemsEnv + "=" + itemsOut,
 			VitestReadsEnv + "=" + readsOut, VitestReadsRootEnv + "=" + l.Repo}
 		if coverage {
 			// A chunk is confined to its own files' inputs, so it reports
@@ -299,7 +327,7 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 		}
 		sp := spec(id, s.Name, dir, append(argv, items...), env...)
 		sp.Items = func([]byte) (map[string]float64, error) { return unitout.ParseVitestItems(itemsOut, dir, items) }
-		sp.Tests = func([]byte, bool) ([]unitout.Test, error) { return unitout.ParseVitest(s.Name, testsOut, dir) }
+		vitestTests(&sp, s.Name, dir)
 		sp.Profiler = run.NodeProfiler
 		sp.Reads = readsOut
 		return sp

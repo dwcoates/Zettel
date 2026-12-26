@@ -249,6 +249,11 @@ func streamTestRun(c *cliCall, req *zettelv1.RunTestsRequest) int {
 	var runFailures []string
 	for stream.Receive() {
 		frame := stream.Msg()
+		// A test's own end repeats in its unit's unit_ended, which is what
+		// this command prints of it.
+		if frame.GetEvent().GetTestEnded() != nil {
+			continue
+		}
 		text, err := protojson.Marshal(frame)
 		if err != nil {
 			c.failed("render a frame: %v", err)

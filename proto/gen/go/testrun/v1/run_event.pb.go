@@ -18,7 +18,22 @@
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
 // `cpu_wait_ended` once it has its cores, in that order, before its own
-// `unit_ended`.
+// `unit_ended`. A unit that runs tests states `test_ended` for each as the test
+// ends, all of them before its `unit_ended`.
+//
+// EVERY KIND OF SUITE THAT RUNS TESTS REPORTS EACH AS IT ENDS, because every
+// one of them writes a line when a test ends, which the runner reads off the
+// unit's output as it grows, woken by the kernel when the file is written: Go
+// (`go test -v`), vitest (the runner's own reporter), ERT, XCTest (the
+// launcher), the shell harnesses (each case; each group of a split one) and the
+// source checks (each source). Nothing is polled and no unit does more work for
+// it. A unit that runs no test (a build, a vet, a typecheck, a lint, a script
+// with no cases) states none. `unit_ended` still lists every test of its unit,
+// and is what the run's verdicts are read from: a `test_ended` only says early
+// what the `unit_ended` will say, without the test's inputs digest, which a
+// batch of files cannot name until a file has ended. A Go test that failed is
+// stated once the output shows the next test or the package's end, so a panic's
+// text is with its test.
 //
 // A RUN OF TWO PHASES (the test script's --first, which a merge gate starts
 // and RunTests never does) holds its later suites back until its first ones
@@ -67,6 +82,7 @@ type TestRunEvent struct {
 	//	*TestRunEvent_Dropped
 	//	*TestRunEvent_WaitingForRamDisk
 	//	*TestRunEvent_RamDiskWaitEnded
+	//	*TestRunEvent_TestEnded
 	Event         isTestRunEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -199,6 +215,15 @@ func (x *TestRunEvent) GetRamDiskWaitEnded() *TestRunRamDiskWaitEnded {
 	return nil
 }
 
+func (x *TestRunEvent) GetTestEnded() *TestRunTestEnded {
+	if x != nil {
+		if x, ok := x.Event.(*TestRunEvent_TestEnded); ok {
+			return x.TestEnded
+		}
+	}
+	return nil
+}
+
 type isTestRunEvent_Event interface {
 	isTestRunEvent_Event()
 }
@@ -260,6 +285,11 @@ type TestRunEvent_RamDiskWaitEnded struct {
 	RamDiskWaitEnded *TestRunRamDiskWaitEnded `protobuf:"bytes,10,opt,name=ram_disk_wait_ended,json=ramDiskWaitEnded,proto3,oneof"`
 }
 
+type TestRunEvent_TestEnded struct {
+	// One test has ended, stated while its unit still runs.
+	TestEnded *TestRunTestEnded `protobuf:"bytes,11,opt,name=test_ended,json=testEnded,proto3,oneof"`
+}
+
 func (*TestRunEvent_Planned) isTestRunEvent_Event() {}
 
 func (*TestRunEvent_UnitEnded) isTestRunEvent_Event() {}
@@ -280,6 +310,72 @@ func (*TestRunEvent_WaitingForRamDisk) isTestRunEvent_Event() {}
 
 func (*TestRunEvent_RamDiskWaitEnded) isTestRunEvent_Event() {}
 
+func (*TestRunEvent_TestEnded) isTestRunEvent_Event() {}
+
+// One test that ended, stated before its unit's unit_ended.
+type TestRunTestEnded struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. The unit running the test, as planned.
+	UnitId string `protobuf:"bytes,1,opt,name=unit_id,json=unitId,proto3" json:"unit_id,omitempty"`
+	// REQUIRED. The roster suite the unit belongs to.
+	Suite string `protobuf:"bytes,2,opt,name=suite,proto3" json:"suite,omitempty"`
+	// REQUIRED. The test's result, as its unit's unit_ended will list it.
+	Test          *TestRunTestResult `protobuf:"bytes,3,opt,name=test,proto3" json:"test,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestEnded) Reset() {
+	*x = TestRunTestEnded{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestEnded) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestEnded) ProtoMessage() {}
+
+func (x *TestRunTestEnded) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestEnded.ProtoReflect.Descriptor instead.
+func (*TestRunTestEnded) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *TestRunTestEnded) GetUnitId() string {
+	if x != nil {
+		return x.UnitId
+	}
+	return ""
+}
+
+func (x *TestRunTestEnded) GetSuite() string {
+	if x != nil {
+		return x.Suite
+	}
+	return ""
+}
+
+func (x *TestRunTestEnded) GetTest() *TestRunTestResult {
+	if x != nil {
+		return x.Test
+	}
+	return nil
+}
+
 // The cases a rerun (TestRunRequest.drop_missing) dropped because the tree no
 // longer holds them: each is a selection of the request, exactly as it was
 // sent, so its caller can forget it.
@@ -293,7 +389,7 @@ type TestRunDropped struct {
 
 func (x *TestRunDropped) Reset() {
 	*x = TestRunDropped{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[1]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -305,7 +401,7 @@ func (x *TestRunDropped) String() string {
 func (*TestRunDropped) ProtoMessage() {}
 
 func (x *TestRunDropped) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[1]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,7 +414,7 @@ func (x *TestRunDropped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunDropped.ProtoReflect.Descriptor instead.
 func (*TestRunDropped) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{1}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *TestRunDropped) GetCases() []*TestRunDroppedCase {
@@ -342,7 +438,7 @@ type TestRunDroppedCase struct {
 
 func (x *TestRunDroppedCase) Reset() {
 	*x = TestRunDroppedCase{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[2]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -354,7 +450,7 @@ func (x *TestRunDroppedCase) String() string {
 func (*TestRunDroppedCase) ProtoMessage() {}
 
 func (x *TestRunDroppedCase) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[2]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -367,7 +463,7 @@ func (x *TestRunDroppedCase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunDroppedCase.ProtoReflect.Descriptor instead.
 func (*TestRunDroppedCase) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{2}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TestRunDroppedCase) GetSelection() *TestSelection {
@@ -399,7 +495,7 @@ type TestRunPlanned struct {
 
 func (x *TestRunPlanned) Reset() {
 	*x = TestRunPlanned{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[3]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -411,7 +507,7 @@ func (x *TestRunPlanned) String() string {
 func (*TestRunPlanned) ProtoMessage() {}
 
 func (x *TestRunPlanned) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[3]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -424,7 +520,7 @@ func (x *TestRunPlanned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunPlanned.ProtoReflect.Descriptor instead.
 func (*TestRunPlanned) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{3}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *TestRunPlanned) GetUnits() []*TestRunPlannedUnit {
@@ -455,7 +551,7 @@ type TestRunPlannedUnit struct {
 
 func (x *TestRunPlannedUnit) Reset() {
 	*x = TestRunPlannedUnit{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[4]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -467,7 +563,7 @@ func (x *TestRunPlannedUnit) String() string {
 func (*TestRunPlannedUnit) ProtoMessage() {}
 
 func (x *TestRunPlannedUnit) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[4]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -480,7 +576,7 @@ func (x *TestRunPlannedUnit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunPlannedUnit.ProtoReflect.Descriptor instead.
 func (*TestRunPlannedUnit) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{4}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *TestRunPlannedUnit) GetUnitId() string {
@@ -508,7 +604,7 @@ type TestRunLog struct {
 
 func (x *TestRunLog) Reset() {
 	*x = TestRunLog{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[5]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -520,7 +616,7 @@ func (x *TestRunLog) String() string {
 func (*TestRunLog) ProtoMessage() {}
 
 func (x *TestRunLog) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[5]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -533,7 +629,7 @@ func (x *TestRunLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunLog.ProtoReflect.Descriptor instead.
 func (*TestRunLog) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{5}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TestRunLog) GetPath() string {
@@ -562,8 +658,11 @@ type TestRunUnitEnded struct {
 	//	*TestRunUnitEnded_Cancelled
 	Verdict isTestRunUnitEnded_Verdict `protobuf_oneof:"verdict"`
 	// The tests the unit ran, each with its own outcome, where the unit's output
-	// states them (Go, vitest and ERT do; a harness states its groups). Empty for
-	// a unit that ran no test (a build) or never started.
+	// states them: a Go test or subtest, a vitest or XCTest case, an ERT test, a
+	// shell harness's case (a split harness states its groups instead), or a
+	// source check's source. A test a unit was still running when it ended is
+	// listed as failed and cut off. Empty for a unit that ran no test (a build)
+	// or never started.
 	Tests []*TestRunTestResult `protobuf:"bytes,8,rep,name=tests,proto3" json:"tests,omitempty"`
 	// The digest of the unit's declared inputs, the reuse key the run confined
 	// the unit to: every file and environment value its tests may read. A
@@ -579,7 +678,7 @@ type TestRunUnitEnded struct {
 
 func (x *TestRunUnitEnded) Reset() {
 	*x = TestRunUnitEnded{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[6]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -591,7 +690,7 @@ func (x *TestRunUnitEnded) String() string {
 func (*TestRunUnitEnded) ProtoMessage() {}
 
 func (x *TestRunUnitEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[6]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -604,7 +703,7 @@ func (x *TestRunUnitEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunUnitEnded.ProtoReflect.Descriptor instead.
 func (*TestRunUnitEnded) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{6}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TestRunUnitEnded) GetUnitId() string {
@@ -710,7 +809,7 @@ type TestRunUnitPassed struct {
 
 func (x *TestRunUnitPassed) Reset() {
 	*x = TestRunUnitPassed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[7]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -722,7 +821,7 @@ func (x *TestRunUnitPassed) String() string {
 func (*TestRunUnitPassed) ProtoMessage() {}
 
 func (x *TestRunUnitPassed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[7]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -735,7 +834,7 @@ func (x *TestRunUnitPassed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunUnitPassed.ProtoReflect.Descriptor instead.
 func (*TestRunUnitPassed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{7}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{8}
 }
 
 // The unit failed.
@@ -753,7 +852,7 @@ type TestRunUnitFailed struct {
 
 func (x *TestRunUnitFailed) Reset() {
 	*x = TestRunUnitFailed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[8]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -765,7 +864,7 @@ func (x *TestRunUnitFailed) String() string {
 func (*TestRunUnitFailed) ProtoMessage() {}
 
 func (x *TestRunUnitFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[8]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -778,7 +877,7 @@ func (x *TestRunUnitFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunUnitFailed.ProtoReflect.Descriptor instead.
 func (*TestRunUnitFailed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{8}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TestRunUnitFailed) GetExitCode() int32 {
@@ -806,7 +905,7 @@ type TestRunUnitCancelled struct {
 
 func (x *TestRunUnitCancelled) Reset() {
 	*x = TestRunUnitCancelled{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[9]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -818,7 +917,7 @@ func (x *TestRunUnitCancelled) String() string {
 func (*TestRunUnitCancelled) ProtoMessage() {}
 
 func (x *TestRunUnitCancelled) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[9]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -831,7 +930,7 @@ func (x *TestRunUnitCancelled) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunUnitCancelled.ProtoReflect.Descriptor instead.
 func (*TestRunUnitCancelled) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{9}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TestRunUnitCancelled) GetCancelledByUnitId() string {
@@ -846,7 +945,8 @@ type TestRunTestResult struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The test's name as its framework reports it: a Go test with its subtest
 	// path (TestFoo/a_case), a vitest test's full name, an ERT test's symbol, or
-	// a harness group.
+	// a harness's case or group, an XCTest case ("Target.Class test"), or a
+	// source check's source.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// How long the test ran, in milliseconds, where its framework says.
 	WallMs int64 `protobuf:"varint,2,opt,name=wall_ms,json=wallMs,proto3" json:"wall_ms,omitempty"`
@@ -866,7 +966,8 @@ type TestRunTestResult struct {
 	// ran the same code, so a test that failed under a digest and passed under
 	// it again failed for no change of its inputs: the daemon records it as a
 	// queue race finding. UNSET for a test of an unconfined unit, and for a
-	// batch's test whose file the run cannot name.
+	// batch's test whose file the run cannot name, and in a `test_ended`, which
+	// states a test before its unit's `unit_ended` states the digest.
 	InputsDigest  *string `protobuf:"bytes,6,opt,name=inputs_digest,json=inputsDigest,proto3,oneof" json:"inputs_digest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -874,7 +975,7 @@ type TestRunTestResult struct {
 
 func (x *TestRunTestResult) Reset() {
 	*x = TestRunTestResult{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[10]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -886,7 +987,7 @@ func (x *TestRunTestResult) String() string {
 func (*TestRunTestResult) ProtoMessage() {}
 
 func (x *TestRunTestResult) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[10]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -899,7 +1000,7 @@ func (x *TestRunTestResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunTestResult.ProtoReflect.Descriptor instead.
 func (*TestRunTestResult) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{10}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *TestRunTestResult) GetName() string {
@@ -991,7 +1092,7 @@ type TestRunTestPassed struct {
 
 func (x *TestRunTestPassed) Reset() {
 	*x = TestRunTestPassed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[11]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1003,7 +1104,7 @@ func (x *TestRunTestPassed) String() string {
 func (*TestRunTestPassed) ProtoMessage() {}
 
 func (x *TestRunTestPassed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[11]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1016,19 +1117,34 @@ func (x *TestRunTestPassed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunTestPassed.ProtoReflect.Descriptor instead.
 func (*TestRunTestPassed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{11}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{12}
 }
 
-// The test failed.
+// The test failed: what its failure said, and whether the test got to report it.
 type TestRunTestFailed struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// THE TEST'S OWN FAILURE, NEVER ANOTHER TEST'S. Exactly one arm is set by a
+	// current runner. Unset in events written by a runner older than these arms.
+	//
+	// Types that are valid to be assigned to Failure:
+	//
+	//	*TestRunTestFailed_Text
+	//	*TestRunTestFailed_Unattributed
+	Failure isTestRunTestFailed_Failure `protobuf_oneof:"failure"`
+	// How the test came to be failed. Unset in events written by an older runner.
+	//
+	// Types that are valid to be assigned to Ending:
+	//
+	//	*TestRunTestFailed_Reported
+	//	*TestRunTestFailed_CutOff
+	Ending        isTestRunTestFailed_Ending `protobuf_oneof:"ending"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TestRunTestFailed) Reset() {
 	*x = TestRunTestFailed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[12]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1040,7 +1156,7 @@ func (x *TestRunTestFailed) String() string {
 func (*TestRunTestFailed) ProtoMessage() {}
 
 func (x *TestRunTestFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[12]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1053,7 +1169,569 @@ func (x *TestRunTestFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunTestFailed.ProtoReflect.Descriptor instead.
 func (*TestRunTestFailed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{12}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *TestRunTestFailed) GetFailure() isTestRunTestFailed_Failure {
+	if x != nil {
+		return x.Failure
+	}
+	return nil
+}
+
+func (x *TestRunTestFailed) GetText() *TestRunTestFailureText {
+	if x != nil {
+		if x, ok := x.Failure.(*TestRunTestFailed_Text); ok {
+			return x.Text
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailed) GetUnattributed() *TestRunTestFailureUnattributed {
+	if x != nil {
+		if x, ok := x.Failure.(*TestRunTestFailed_Unattributed); ok {
+			return x.Unattributed
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailed) GetEnding() isTestRunTestFailed_Ending {
+	if x != nil {
+		return x.Ending
+	}
+	return nil
+}
+
+func (x *TestRunTestFailed) GetReported() *TestRunTestFailureReported {
+	if x != nil {
+		if x, ok := x.Ending.(*TestRunTestFailed_Reported); ok {
+			return x.Reported
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailed) GetCutOff() *TestRunTestFailureCutOff {
+	if x != nil {
+		if x, ok := x.Ending.(*TestRunTestFailed_CutOff); ok {
+			return x.CutOff
+		}
+	}
+	return nil
+}
+
+type isTestRunTestFailed_Failure interface {
+	isTestRunTestFailed_Failure()
+}
+
+type TestRunTestFailed_Text struct {
+	// What the test's own failure said.
+	Text *TestRunTestFailureText `protobuf:"bytes,1,opt,name=text,proto3,oneof"`
+}
+
+type TestRunTestFailed_Unattributed struct {
+	// No text of the unit's output could be given to this test.
+	Unattributed *TestRunTestFailureUnattributed `protobuf:"bytes,2,opt,name=unattributed,proto3,oneof"`
+}
+
+func (*TestRunTestFailed_Text) isTestRunTestFailed_Failure() {}
+
+func (*TestRunTestFailed_Unattributed) isTestRunTestFailed_Failure() {}
+
+type isTestRunTestFailed_Ending interface {
+	isTestRunTestFailed_Ending()
+}
+
+type TestRunTestFailed_Reported struct {
+	// The test ran to its end and reported its failure.
+	Reported *TestRunTestFailureReported `protobuf:"bytes,3,opt,name=reported,proto3,oneof"`
+}
+
+type TestRunTestFailed_CutOff struct {
+	// The test was still running when its unit ended (it was killed for
+	// hanging, it timed out, or the process crashed), so it has no verdict of
+	// its own and may have failed for another test's doing.
+	CutOff *TestRunTestFailureCutOff `protobuf:"bytes,4,opt,name=cut_off,json=cutOff,proto3,oneof"`
+}
+
+func (*TestRunTestFailed_Reported) isTestRunTestFailed_Ending() {}
+
+func (*TestRunTestFailed_CutOff) isTestRunTestFailed_Ending() {}
+
+// A failed test's own failure text: its assertion, the diff and the location,
+// as its framework prints them, and for a test cut off the line saying why its
+// unit ended.
+type TestRunTestFailureText struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED, never empty, at most a few thousand bytes. A cut text says where
+	// it was cut and how many bytes were left out, in a line of its own.
+	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// Whether `text` holds all the test's failure said.
+	//
+	// Types that are valid to be assigned to Extent:
+	//
+	//	*TestRunTestFailureText_Whole
+	//	*TestRunTestFailureText_Cut
+	Extent        isTestRunTestFailureText_Extent `protobuf_oneof:"extent"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureText) Reset() {
+	*x = TestRunTestFailureText{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureText) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureText) ProtoMessage() {}
+
+func (x *TestRunTestFailureText) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureText.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureText) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *TestRunTestFailureText) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *TestRunTestFailureText) GetExtent() isTestRunTestFailureText_Extent {
+	if x != nil {
+		return x.Extent
+	}
+	return nil
+}
+
+func (x *TestRunTestFailureText) GetWhole() *TestRunTestFailureTextWhole {
+	if x != nil {
+		if x, ok := x.Extent.(*TestRunTestFailureText_Whole); ok {
+			return x.Whole
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailureText) GetCut() *TestRunTestFailureTextCut {
+	if x != nil {
+		if x, ok := x.Extent.(*TestRunTestFailureText_Cut); ok {
+			return x.Cut
+		}
+	}
+	return nil
+}
+
+type isTestRunTestFailureText_Extent interface {
+	isTestRunTestFailureText_Extent()
+}
+
+type TestRunTestFailureText_Whole struct {
+	// It is whole.
+	Whole *TestRunTestFailureTextWhole `protobuf:"bytes,2,opt,name=whole,proto3,oneof"`
+}
+
+type TestRunTestFailureText_Cut struct {
+	// It was cut to its bound, from its middle.
+	Cut *TestRunTestFailureTextCut `protobuf:"bytes,3,opt,name=cut,proto3,oneof"`
+}
+
+func (*TestRunTestFailureText_Whole) isTestRunTestFailureText_Extent() {}
+
+func (*TestRunTestFailureText_Cut) isTestRunTestFailureText_Extent() {}
+
+// The text is the failure whole.
+type TestRunTestFailureTextWhole struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureTextWhole) Reset() {
+	*x = TestRunTestFailureTextWhole{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureTextWhole) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureTextWhole) ProtoMessage() {}
+
+func (x *TestRunTestFailureTextWhole) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureTextWhole.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureTextWhole) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{15}
+}
+
+// The text was cut to its bound.
+type TestRunTestFailureTextCut struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// REQUIRED. How many bytes of the failure were left out.
+	OmittedBytes  uint64 `protobuf:"varint,1,opt,name=omitted_bytes,json=omittedBytes,proto3" json:"omitted_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureTextCut) Reset() {
+	*x = TestRunTestFailureTextCut{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureTextCut) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureTextCut) ProtoMessage() {}
+
+func (x *TestRunTestFailureTextCut) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureTextCut.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureTextCut) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *TestRunTestFailureTextCut) GetOmittedBytes() uint64 {
+	if x != nil {
+		return x.OmittedBytes
+	}
+	return 0
+}
+
+// Why a failed test carries no text. The unit's output tail and the run's log
+// may still say more.
+type TestRunTestFailureUnattributed struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Exactly one arm is set.
+	//
+	// Types that are valid to be assigned to Reason:
+	//
+	//	*TestRunTestFailureUnattributed_NothingSaid
+	//	*TestRunTestFailureUnattributed_OnSubtests
+	//	*TestRunTestFailureUnattributed_OverUnitBudget
+	Reason        isTestRunTestFailureUnattributed_Reason `protobuf_oneof:"reason"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureUnattributed) Reset() {
+	*x = TestRunTestFailureUnattributed{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureUnattributed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureUnattributed) ProtoMessage() {}
+
+func (x *TestRunTestFailureUnattributed) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureUnattributed.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureUnattributed) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *TestRunTestFailureUnattributed) GetReason() isTestRunTestFailureUnattributed_Reason {
+	if x != nil {
+		return x.Reason
+	}
+	return nil
+}
+
+func (x *TestRunTestFailureUnattributed) GetNothingSaid() *TestRunTestFailureNothingSaid {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunTestFailureUnattributed_NothingSaid); ok {
+			return x.NothingSaid
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailureUnattributed) GetOnSubtests() *TestRunTestFailureOnSubtests {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunTestFailureUnattributed_OnSubtests); ok {
+			return x.OnSubtests
+		}
+	}
+	return nil
+}
+
+func (x *TestRunTestFailureUnattributed) GetOverUnitBudget() *TestRunTestFailureOverUnitBudget {
+	if x != nil {
+		if x, ok := x.Reason.(*TestRunTestFailureUnattributed_OverUnitBudget); ok {
+			return x.OverUnitBudget
+		}
+	}
+	return nil
+}
+
+type isTestRunTestFailureUnattributed_Reason interface {
+	isTestRunTestFailureUnattributed_Reason()
+}
+
+type TestRunTestFailureUnattributed_NothingSaid struct {
+	// The unit's output holds nothing the framework gives to this test.
+	NothingSaid *TestRunTestFailureNothingSaid `protobuf:"bytes,1,opt,name=nothing_said,json=nothingSaid,proto3,oneof"`
+}
+
+type TestRunTestFailureUnattributed_OnSubtests struct {
+	// A Go test that failed only because subtests of it did: each of those
+	// carries its own text.
+	OnSubtests *TestRunTestFailureOnSubtests `protobuf:"bytes,2,opt,name=on_subtests,json=onSubtests,proto3,oneof"`
+}
+
+type TestRunTestFailureUnattributed_OverUnitBudget struct {
+	// The unit's failed tests together already carry as much text as one unit
+	// may, so this one's was left out.
+	OverUnitBudget *TestRunTestFailureOverUnitBudget `protobuf:"bytes,3,opt,name=over_unit_budget,json=overUnitBudget,proto3,oneof"`
+}
+
+func (*TestRunTestFailureUnattributed_NothingSaid) isTestRunTestFailureUnattributed_Reason() {}
+
+func (*TestRunTestFailureUnattributed_OnSubtests) isTestRunTestFailureUnattributed_Reason() {}
+
+func (*TestRunTestFailureUnattributed_OverUnitBudget) isTestRunTestFailureUnattributed_Reason() {}
+
+// The framework printed nothing of the test's own.
+type TestRunTestFailureNothingSaid struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureNothingSaid) Reset() {
+	*x = TestRunTestFailureNothingSaid{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureNothingSaid) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureNothingSaid) ProtoMessage() {}
+
+func (x *TestRunTestFailureNothingSaid) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureNothingSaid.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureNothingSaid) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{18}
+}
+
+// Only the test's subtests said why it failed.
+type TestRunTestFailureOnSubtests struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureOnSubtests) Reset() {
+	*x = TestRunTestFailureOnSubtests{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureOnSubtests) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureOnSubtests) ProtoMessage() {}
+
+func (x *TestRunTestFailureOnSubtests) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureOnSubtests.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureOnSubtests) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{19}
+}
+
+// The unit's budget for failure text was spent.
+type TestRunTestFailureOverUnitBudget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureOverUnitBudget) Reset() {
+	*x = TestRunTestFailureOverUnitBudget{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureOverUnitBudget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureOverUnitBudget) ProtoMessage() {}
+
+func (x *TestRunTestFailureOverUnitBudget) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureOverUnitBudget.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureOverUnitBudget) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{20}
+}
+
+// The test reported its own failure.
+type TestRunTestFailureReported struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureReported) Reset() {
+	*x = TestRunTestFailureReported{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureReported) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureReported) ProtoMessage() {}
+
+func (x *TestRunTestFailureReported) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureReported.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureReported) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{21}
+}
+
+// The test was running when its unit ended.
+type TestRunTestFailureCutOff struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TestRunTestFailureCutOff) Reset() {
+	*x = TestRunTestFailureCutOff{}
+	mi := &file_testrun_v1_run_event_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TestRunTestFailureCutOff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TestRunTestFailureCutOff) ProtoMessage() {}
+
+func (x *TestRunTestFailureCutOff) ProtoReflect() protoreflect.Message {
+	mi := &file_testrun_v1_run_event_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TestRunTestFailureCutOff.ProtoReflect.Descriptor instead.
+func (*TestRunTestFailureCutOff) Descriptor() ([]byte, []int) {
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{22}
 }
 
 // The test was skipped.
@@ -1065,7 +1743,7 @@ type TestRunTestSkipped struct {
 
 func (x *TestRunTestSkipped) Reset() {
 	*x = TestRunTestSkipped{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[13]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1077,7 +1755,7 @@ func (x *TestRunTestSkipped) String() string {
 func (*TestRunTestSkipped) ProtoMessage() {}
 
 func (x *TestRunTestSkipped) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[13]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1090,7 +1768,7 @@ func (x *TestRunTestSkipped) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunTestSkipped.ProtoReflect.Descriptor instead.
 func (*TestRunTestSkipped) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{13}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{23}
 }
 
 // How the run ended.
@@ -1115,7 +1793,7 @@ type TestRunEnded struct {
 
 func (x *TestRunEnded) Reset() {
 	*x = TestRunEnded{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[14]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1805,7 @@ func (x *TestRunEnded) String() string {
 func (*TestRunEnded) ProtoMessage() {}
 
 func (x *TestRunEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[14]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1818,7 @@ func (x *TestRunEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunEnded.ProtoReflect.Descriptor instead.
 func (*TestRunEnded) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{14}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *TestRunEnded) GetOutcome() isTestRunEnded_Outcome {
@@ -1221,7 +1899,7 @@ type TestRunEndedPlanned struct {
 
 func (x *TestRunEndedPlanned) Reset() {
 	*x = TestRunEndedPlanned{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[15]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1233,7 +1911,7 @@ func (x *TestRunEndedPlanned) String() string {
 func (*TestRunEndedPlanned) ProtoMessage() {}
 
 func (x *TestRunEndedPlanned) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[15]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1246,7 +1924,7 @@ func (x *TestRunEndedPlanned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunEndedPlanned.ProtoReflect.Descriptor instead.
 func (*TestRunEndedPlanned) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{15}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *TestRunEndedPlanned) GetPlannedUnits() int32 {
@@ -1267,7 +1945,7 @@ type TestRunEndedPassed struct {
 
 func (x *TestRunEndedPassed) Reset() {
 	*x = TestRunEndedPassed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[16]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1279,7 +1957,7 @@ func (x *TestRunEndedPassed) String() string {
 func (*TestRunEndedPassed) ProtoMessage() {}
 
 func (x *TestRunEndedPassed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[16]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1292,7 +1970,7 @@ func (x *TestRunEndedPassed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunEndedPassed.ProtoReflect.Descriptor instead.
 func (*TestRunEndedPassed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{16}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TestRunEndedPassed) GetPassedUnits() int32 {
@@ -1327,7 +2005,7 @@ type TestRunEndedFailed struct {
 
 func (x *TestRunEndedFailed) Reset() {
 	*x = TestRunEndedFailed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[17]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1339,7 +2017,7 @@ func (x *TestRunEndedFailed) String() string {
 func (*TestRunEndedFailed) ProtoMessage() {}
 
 func (x *TestRunEndedFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[17]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1352,7 +2030,7 @@ func (x *TestRunEndedFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunEndedFailed.ProtoReflect.Descriptor instead.
 func (*TestRunEndedFailed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{17}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TestRunEndedFailed) GetFailedUnits() int32 {
@@ -1406,7 +2084,7 @@ type TestRunAborted struct {
 
 func (x *TestRunAborted) Reset() {
 	*x = TestRunAborted{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[18]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1418,7 +2096,7 @@ func (x *TestRunAborted) String() string {
 func (*TestRunAborted) ProtoMessage() {}
 
 func (x *TestRunAborted) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[18]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1431,7 +2109,7 @@ func (x *TestRunAborted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunAborted.ProtoReflect.Descriptor instead.
 func (*TestRunAborted) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{18}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *TestRunAborted) GetSelection() string {
@@ -1466,7 +2144,7 @@ type TestRunAbortedTreeFault struct {
 
 func (x *TestRunAbortedTreeFault) Reset() {
 	*x = TestRunAbortedTreeFault{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[19]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1478,7 +2156,7 @@ func (x *TestRunAbortedTreeFault) String() string {
 func (*TestRunAbortedTreeFault) ProtoMessage() {}
 
 func (x *TestRunAbortedTreeFault) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[19]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1491,7 +2169,7 @@ func (x *TestRunAbortedTreeFault) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunAbortedTreeFault.ProtoReflect.Descriptor instead.
 func (*TestRunAbortedTreeFault) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{19}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{29}
 }
 
 // The selection could not be run.
@@ -1510,7 +2188,7 @@ type TestRunRefused struct {
 
 func (x *TestRunRefused) Reset() {
 	*x = TestRunRefused{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[20]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1522,7 +2200,7 @@ func (x *TestRunRefused) String() string {
 func (*TestRunRefused) ProtoMessage() {}
 
 func (x *TestRunRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[20]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1535,7 +2213,7 @@ func (x *TestRunRefused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRefused.ProtoReflect.Descriptor instead.
 func (*TestRunRefused) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{20}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *TestRunRefused) GetDetail() string {
@@ -1561,7 +2239,7 @@ type TestRunRefusedNothingLeft struct {
 
 func (x *TestRunRefusedNothingLeft) Reset() {
 	*x = TestRunRefusedNothingLeft{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[21]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1573,7 +2251,7 @@ func (x *TestRunRefusedNothingLeft) String() string {
 func (*TestRunRefusedNothingLeft) ProtoMessage() {}
 
 func (x *TestRunRefusedNothingLeft) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[21]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1586,7 +2264,7 @@ func (x *TestRunRefusedNothingLeft) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRefusedNothingLeft.ProtoReflect.Descriptor instead.
 func (*TestRunRefusedNothingLeft) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{21}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{31}
 }
 
 // A unit waits to start for the host's CPU. Every test and build on the host
@@ -1606,7 +2284,7 @@ type TestRunWaitingForCpu struct {
 
 func (x *TestRunWaitingForCpu) Reset() {
 	*x = TestRunWaitingForCpu{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[22]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1618,7 +2296,7 @@ func (x *TestRunWaitingForCpu) String() string {
 func (*TestRunWaitingForCpu) ProtoMessage() {}
 
 func (x *TestRunWaitingForCpu) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[22]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1631,7 +2309,7 @@ func (x *TestRunWaitingForCpu) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunWaitingForCpu.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForCpu) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{22}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *TestRunWaitingForCpu) GetUnitId() string {
@@ -1668,7 +2346,7 @@ type TestRunCpuWaitEnded struct {
 
 func (x *TestRunCpuWaitEnded) Reset() {
 	*x = TestRunCpuWaitEnded{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1680,7 +2358,7 @@ func (x *TestRunCpuWaitEnded) String() string {
 func (*TestRunCpuWaitEnded) ProtoMessage() {}
 
 func (x *TestRunCpuWaitEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[23]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1693,7 +2371,7 @@ func (x *TestRunCpuWaitEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunCpuWaitEnded.ProtoReflect.Descriptor instead.
 func (*TestRunCpuWaitEnded) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{23}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TestRunCpuWaitEnded) GetUnitId() string {
@@ -1735,7 +2413,7 @@ type TestRunWaitingForRamDisk struct {
 
 func (x *TestRunWaitingForRamDisk) Reset() {
 	*x = TestRunWaitingForRamDisk{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1747,7 +2425,7 @@ func (x *TestRunWaitingForRamDisk) String() string {
 func (*TestRunWaitingForRamDisk) ProtoMessage() {}
 
 func (x *TestRunWaitingForRamDisk) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[24]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1760,7 +2438,7 @@ func (x *TestRunWaitingForRamDisk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunWaitingForRamDisk.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForRamDisk) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{24}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TestRunWaitingForRamDisk) GetReason() isTestRunWaitingForRamDisk_Reason {
@@ -1856,7 +2534,7 @@ type TestRunWaitingForRamDiskOutranked struct {
 
 func (x *TestRunWaitingForRamDiskOutranked) Reset() {
 	*x = TestRunWaitingForRamDiskOutranked{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1868,7 +2546,7 @@ func (x *TestRunWaitingForRamDiskOutranked) String() string {
 func (*TestRunWaitingForRamDiskOutranked) ProtoMessage() {}
 
 func (x *TestRunWaitingForRamDiskOutranked) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[25]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1881,7 +2559,7 @@ func (x *TestRunWaitingForRamDiskOutranked) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use TestRunWaitingForRamDiskOutranked.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForRamDiskOutranked) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{25}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{35}
 }
 
 // Runs of this one's rank came earlier and have not been given a disk yet.
@@ -1896,7 +2574,7 @@ type TestRunWaitingForRamDiskInLine struct {
 
 func (x *TestRunWaitingForRamDiskInLine) Reset() {
 	*x = TestRunWaitingForRamDiskInLine{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1908,7 +2586,7 @@ func (x *TestRunWaitingForRamDiskInLine) String() string {
 func (*TestRunWaitingForRamDiskInLine) ProtoMessage() {}
 
 func (x *TestRunWaitingForRamDiskInLine) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[26]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1921,7 +2599,7 @@ func (x *TestRunWaitingForRamDiskInLine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunWaitingForRamDiskInLine.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForRamDiskInLine) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{26}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *TestRunWaitingForRamDiskInLine) GetRunsAhead() uint32 {
@@ -1945,7 +2623,7 @@ type TestRunWaitingForRamDiskNoRoom struct {
 
 func (x *TestRunWaitingForRamDiskNoRoom) Reset() {
 	*x = TestRunWaitingForRamDiskNoRoom{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1957,7 +2635,7 @@ func (x *TestRunWaitingForRamDiskNoRoom) String() string {
 func (*TestRunWaitingForRamDiskNoRoom) ProtoMessage() {}
 
 func (x *TestRunWaitingForRamDiskNoRoom) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[27]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1970,7 +2648,7 @@ func (x *TestRunWaitingForRamDiskNoRoom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunWaitingForRamDiskNoRoom.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForRamDiskNoRoom) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{27}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *TestRunWaitingForRamDiskNoRoom) GetNeededMib() uint64 {
@@ -2001,7 +2679,7 @@ type TestRunWaitingForRamDiskLowMemory struct {
 
 func (x *TestRunWaitingForRamDiskLowMemory) Reset() {
 	*x = TestRunWaitingForRamDiskLowMemory{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2013,7 +2691,7 @@ func (x *TestRunWaitingForRamDiskLowMemory) String() string {
 func (*TestRunWaitingForRamDiskLowMemory) ProtoMessage() {}
 
 func (x *TestRunWaitingForRamDiskLowMemory) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[28]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2026,7 +2704,7 @@ func (x *TestRunWaitingForRamDiskLowMemory) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use TestRunWaitingForRamDiskLowMemory.ProtoReflect.Descriptor instead.
 func (*TestRunWaitingForRamDiskLowMemory) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{28}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *TestRunWaitingForRamDiskLowMemory) GetAvailableMib() uint64 {
@@ -2059,7 +2737,7 @@ type TestRunRamDiskHolder struct {
 
 func (x *TestRunRamDiskHolder) Reset() {
 	*x = TestRunRamDiskHolder{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2071,7 +2749,7 @@ func (x *TestRunRamDiskHolder) String() string {
 func (*TestRunRamDiskHolder) ProtoMessage() {}
 
 func (x *TestRunRamDiskHolder) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[29]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2084,7 +2762,7 @@ func (x *TestRunRamDiskHolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskHolder.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskHolder) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{29}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *TestRunRamDiskHolder) GetRun() isTestRunRamDiskHolder_Run {
@@ -2142,7 +2820,7 @@ type TestRunRamDiskHolderWorkspace struct {
 
 func (x *TestRunRamDiskHolderWorkspace) Reset() {
 	*x = TestRunRamDiskHolderWorkspace{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2832,7 @@ func (x *TestRunRamDiskHolderWorkspace) String() string {
 func (*TestRunRamDiskHolderWorkspace) ProtoMessage() {}
 
 func (x *TestRunRamDiskHolderWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[30]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2845,7 @@ func (x *TestRunRamDiskHolderWorkspace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskHolderWorkspace.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskHolderWorkspace) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{30}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *TestRunRamDiskHolderWorkspace) GetName() string {
@@ -2188,7 +2866,7 @@ type TestRunRamDiskHolderByHand struct {
 
 func (x *TestRunRamDiskHolderByHand) Reset() {
 	*x = TestRunRamDiskHolderByHand{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2200,7 +2878,7 @@ func (x *TestRunRamDiskHolderByHand) String() string {
 func (*TestRunRamDiskHolderByHand) ProtoMessage() {}
 
 func (x *TestRunRamDiskHolderByHand) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[31]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2213,7 +2891,7 @@ func (x *TestRunRamDiskHolderByHand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskHolderByHand.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskHolderByHand) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{31}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TestRunRamDiskHolderByHand) GetPid() uint32 {
@@ -2243,7 +2921,7 @@ type TestRunRamDiskWaitEnded struct {
 
 func (x *TestRunRamDiskWaitEnded) Reset() {
 	*x = TestRunRamDiskWaitEnded{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2255,7 +2933,7 @@ func (x *TestRunRamDiskWaitEnded) String() string {
 func (*TestRunRamDiskWaitEnded) ProtoMessage() {}
 
 func (x *TestRunRamDiskWaitEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[32]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2268,7 +2946,7 @@ func (x *TestRunRamDiskWaitEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskWaitEnded.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskWaitEnded) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{32}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TestRunRamDiskWaitEnded) GetWaitedMs() int64 {
@@ -2330,7 +3008,7 @@ type TestRunRamDiskWaitEndedGranted struct {
 
 func (x *TestRunRamDiskWaitEndedGranted) Reset() {
 	*x = TestRunRamDiskWaitEndedGranted{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2342,7 +3020,7 @@ func (x *TestRunRamDiskWaitEndedGranted) String() string {
 func (*TestRunRamDiskWaitEndedGranted) ProtoMessage() {}
 
 func (x *TestRunRamDiskWaitEndedGranted) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[33]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2355,7 +3033,7 @@ func (x *TestRunRamDiskWaitEndedGranted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskWaitEndedGranted.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskWaitEndedGranted) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{33}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{43}
 }
 
 // The run runs on the host's own disk, which is slower and wears it.
@@ -2369,7 +3047,7 @@ type TestRunRamDiskWaitEndedFailed struct {
 
 func (x *TestRunRamDiskWaitEndedFailed) Reset() {
 	*x = TestRunRamDiskWaitEndedFailed{}
-	mi := &file_testrun_v1_run_event_proto_msgTypes[34]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2381,7 +3059,7 @@ func (x *TestRunRamDiskWaitEndedFailed) String() string {
 func (*TestRunRamDiskWaitEndedFailed) ProtoMessage() {}
 
 func (x *TestRunRamDiskWaitEndedFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_run_event_proto_msgTypes[34]
+	mi := &file_testrun_v1_run_event_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2394,7 +3072,7 @@ func (x *TestRunRamDiskWaitEndedFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestRunRamDiskWaitEndedFailed.ProtoReflect.Descriptor instead.
 func (*TestRunRamDiskWaitEndedFailed) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{34}
+	return file_testrun_v1_run_event_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *TestRunRamDiskWaitEndedFailed) GetDetail() string {
@@ -2409,7 +3087,7 @@ var File_testrun_v1_run_event_proto protoreflect.FileDescriptor
 const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"\n" +
 	"\x1atestrun/v1/run_event.proto\x12\n" +
-	"testrun.v1\x1a\x1atestrun/v1/selection.proto\"\xac\x05\n" +
+	"testrun.v1\x1a\x1atestrun/v1/selection.proto\"\xeb\x05\n" +
 	"\fTestRunEvent\x126\n" +
 	"\aplanned\x18\x01 \x01(\v2\x1a.testrun.v1.TestRunPlannedH\x00R\aplanned\x12=\n" +
 	"\n" +
@@ -2422,8 +3100,14 @@ const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"\adropped\x18\b \x01(\v2\x1a.testrun.v1.TestRunDroppedH\x00R\adropped\x12W\n" +
 	"\x14waiting_for_ram_disk\x18\t \x01(\v2$.testrun.v1.TestRunWaitingForRamDiskH\x00R\x11waitingForRamDisk\x12T\n" +
 	"\x13ram_disk_wait_ended\x18\n" +
-	" \x01(\v2#.testrun.v1.TestRunRamDiskWaitEndedH\x00R\x10ramDiskWaitEndedB\a\n" +
-	"\x05event\"F\n" +
+	" \x01(\v2#.testrun.v1.TestRunRamDiskWaitEndedH\x00R\x10ramDiskWaitEnded\x12=\n" +
+	"\n" +
+	"test_ended\x18\v \x01(\v2\x1c.testrun.v1.TestRunTestEndedH\x00R\ttestEndedB\a\n" +
+	"\x05event\"t\n" +
+	"\x10TestRunTestEnded\x12\x17\n" +
+	"\aunit_id\x18\x01 \x01(\tR\x06unitId\x12\x14\n" +
+	"\x05suite\x18\x02 \x01(\tR\x05suite\x121\n" +
+	"\x04test\x18\x03 \x01(\v2\x1d.testrun.v1.TestRunTestResultR\x04test\"F\n" +
 	"\x0eTestRunDropped\x124\n" +
 	"\x05cases\x18\x01 \x03(\v2\x1e.testrun.v1.TestRunDroppedCaseR\x05cases\"e\n" +
 	"\x12TestRunDroppedCase\x127\n" +
@@ -2465,8 +3149,33 @@ const file_testrun_v1_run_event_proto_rawDesc = "" +
 	"\rinputs_digest\x18\x06 \x01(\tH\x01R\finputsDigest\x88\x01\x01B\t\n" +
 	"\aoutcomeB\x10\n" +
 	"\x0e_inputs_digest\"\x13\n" +
-	"\x11TestRunTestPassed\"\x13\n" +
-	"\x11TestRunTestFailed\"\x14\n" +
+	"\x11TestRunTestPassed\"\xbb\x02\n" +
+	"\x11TestRunTestFailed\x128\n" +
+	"\x04text\x18\x01 \x01(\v2\".testrun.v1.TestRunTestFailureTextH\x00R\x04text\x12P\n" +
+	"\funattributed\x18\x02 \x01(\v2*.testrun.v1.TestRunTestFailureUnattributedH\x00R\funattributed\x12D\n" +
+	"\breported\x18\x03 \x01(\v2&.testrun.v1.TestRunTestFailureReportedH\x01R\breported\x12?\n" +
+	"\acut_off\x18\x04 \x01(\v2$.testrun.v1.TestRunTestFailureCutOffH\x01R\x06cutOffB\t\n" +
+	"\afailureB\b\n" +
+	"\x06ending\"\xb2\x01\n" +
+	"\x16TestRunTestFailureText\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12?\n" +
+	"\x05whole\x18\x02 \x01(\v2'.testrun.v1.TestRunTestFailureTextWholeH\x00R\x05whole\x129\n" +
+	"\x03cut\x18\x03 \x01(\v2%.testrun.v1.TestRunTestFailureTextCutH\x00R\x03cutB\b\n" +
+	"\x06extent\"\x1d\n" +
+	"\x1bTestRunTestFailureTextWhole\"@\n" +
+	"\x19TestRunTestFailureTextCut\x12#\n" +
+	"\romitted_bytes\x18\x01 \x01(\x04R\fomittedBytes\"\xa1\x02\n" +
+	"\x1eTestRunTestFailureUnattributed\x12N\n" +
+	"\fnothing_said\x18\x01 \x01(\v2).testrun.v1.TestRunTestFailureNothingSaidH\x00R\vnothingSaid\x12K\n" +
+	"\von_subtests\x18\x02 \x01(\v2(.testrun.v1.TestRunTestFailureOnSubtestsH\x00R\n" +
+	"onSubtests\x12X\n" +
+	"\x10over_unit_budget\x18\x03 \x01(\v2,.testrun.v1.TestRunTestFailureOverUnitBudgetH\x00R\x0eoverUnitBudgetB\b\n" +
+	"\x06reason\"\x1f\n" +
+	"\x1dTestRunTestFailureNothingSaid\"\x1e\n" +
+	"\x1cTestRunTestFailureOnSubtests\"\"\n" +
+	" TestRunTestFailureOverUnitBudget\"\x1c\n" +
+	"\x1aTestRunTestFailureReported\"\x1a\n" +
+	"\x18TestRunTestFailureCutOff\"\x14\n" +
 	"\x12TestRunTestSkipped\"\xeb\x01\n" +
 	"\fTestRunEnded\x128\n" +
 	"\x06passed\x18\x01 \x01(\v2\x1e.testrun.v1.TestRunEndedPassedH\x00R\x06passed\x128\n" +
@@ -2552,86 +3261,107 @@ func file_testrun_v1_run_event_proto_rawDescGZIP() []byte {
 	return file_testrun_v1_run_event_proto_rawDescData
 }
 
-var file_testrun_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_testrun_v1_run_event_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_testrun_v1_run_event_proto_goTypes = []any{
 	(*TestRunEvent)(nil),                      // 0: testrun.v1.TestRunEvent
-	(*TestRunDropped)(nil),                    // 1: testrun.v1.TestRunDropped
-	(*TestRunDroppedCase)(nil),                // 2: testrun.v1.TestRunDroppedCase
-	(*TestRunPlanned)(nil),                    // 3: testrun.v1.TestRunPlanned
-	(*TestRunPlannedUnit)(nil),                // 4: testrun.v1.TestRunPlannedUnit
-	(*TestRunLog)(nil),                        // 5: testrun.v1.TestRunLog
-	(*TestRunUnitEnded)(nil),                  // 6: testrun.v1.TestRunUnitEnded
-	(*TestRunUnitPassed)(nil),                 // 7: testrun.v1.TestRunUnitPassed
-	(*TestRunUnitFailed)(nil),                 // 8: testrun.v1.TestRunUnitFailed
-	(*TestRunUnitCancelled)(nil),              // 9: testrun.v1.TestRunUnitCancelled
-	(*TestRunTestResult)(nil),                 // 10: testrun.v1.TestRunTestResult
-	(*TestRunTestPassed)(nil),                 // 11: testrun.v1.TestRunTestPassed
-	(*TestRunTestFailed)(nil),                 // 12: testrun.v1.TestRunTestFailed
-	(*TestRunTestSkipped)(nil),                // 13: testrun.v1.TestRunTestSkipped
-	(*TestRunEnded)(nil),                      // 14: testrun.v1.TestRunEnded
-	(*TestRunEndedPlanned)(nil),               // 15: testrun.v1.TestRunEndedPlanned
-	(*TestRunEndedPassed)(nil),                // 16: testrun.v1.TestRunEndedPassed
-	(*TestRunEndedFailed)(nil),                // 17: testrun.v1.TestRunEndedFailed
-	(*TestRunAborted)(nil),                    // 18: testrun.v1.TestRunAborted
-	(*TestRunAbortedTreeFault)(nil),           // 19: testrun.v1.TestRunAbortedTreeFault
-	(*TestRunRefused)(nil),                    // 20: testrun.v1.TestRunRefused
-	(*TestRunRefusedNothingLeft)(nil),         // 21: testrun.v1.TestRunRefusedNothingLeft
-	(*TestRunWaitingForCpu)(nil),              // 22: testrun.v1.TestRunWaitingForCpu
-	(*TestRunCpuWaitEnded)(nil),               // 23: testrun.v1.TestRunCpuWaitEnded
-	(*TestRunWaitingForRamDisk)(nil),          // 24: testrun.v1.TestRunWaitingForRamDisk
-	(*TestRunWaitingForRamDiskOutranked)(nil), // 25: testrun.v1.TestRunWaitingForRamDiskOutranked
-	(*TestRunWaitingForRamDiskInLine)(nil),    // 26: testrun.v1.TestRunWaitingForRamDiskInLine
-	(*TestRunWaitingForRamDiskNoRoom)(nil),    // 27: testrun.v1.TestRunWaitingForRamDiskNoRoom
-	(*TestRunWaitingForRamDiskLowMemory)(nil), // 28: testrun.v1.TestRunWaitingForRamDiskLowMemory
-	(*TestRunRamDiskHolder)(nil),              // 29: testrun.v1.TestRunRamDiskHolder
-	(*TestRunRamDiskHolderWorkspace)(nil),     // 30: testrun.v1.TestRunRamDiskHolderWorkspace
-	(*TestRunRamDiskHolderByHand)(nil),        // 31: testrun.v1.TestRunRamDiskHolderByHand
-	(*TestRunRamDiskWaitEnded)(nil),           // 32: testrun.v1.TestRunRamDiskWaitEnded
-	(*TestRunRamDiskWaitEndedGranted)(nil),    // 33: testrun.v1.TestRunRamDiskWaitEndedGranted
-	(*TestRunRamDiskWaitEndedFailed)(nil),     // 34: testrun.v1.TestRunRamDiskWaitEndedFailed
-	(*TestSelection)(nil),                     // 35: testrun.v1.TestSelection
+	(*TestRunTestEnded)(nil),                  // 1: testrun.v1.TestRunTestEnded
+	(*TestRunDropped)(nil),                    // 2: testrun.v1.TestRunDropped
+	(*TestRunDroppedCase)(nil),                // 3: testrun.v1.TestRunDroppedCase
+	(*TestRunPlanned)(nil),                    // 4: testrun.v1.TestRunPlanned
+	(*TestRunPlannedUnit)(nil),                // 5: testrun.v1.TestRunPlannedUnit
+	(*TestRunLog)(nil),                        // 6: testrun.v1.TestRunLog
+	(*TestRunUnitEnded)(nil),                  // 7: testrun.v1.TestRunUnitEnded
+	(*TestRunUnitPassed)(nil),                 // 8: testrun.v1.TestRunUnitPassed
+	(*TestRunUnitFailed)(nil),                 // 9: testrun.v1.TestRunUnitFailed
+	(*TestRunUnitCancelled)(nil),              // 10: testrun.v1.TestRunUnitCancelled
+	(*TestRunTestResult)(nil),                 // 11: testrun.v1.TestRunTestResult
+	(*TestRunTestPassed)(nil),                 // 12: testrun.v1.TestRunTestPassed
+	(*TestRunTestFailed)(nil),                 // 13: testrun.v1.TestRunTestFailed
+	(*TestRunTestFailureText)(nil),            // 14: testrun.v1.TestRunTestFailureText
+	(*TestRunTestFailureTextWhole)(nil),       // 15: testrun.v1.TestRunTestFailureTextWhole
+	(*TestRunTestFailureTextCut)(nil),         // 16: testrun.v1.TestRunTestFailureTextCut
+	(*TestRunTestFailureUnattributed)(nil),    // 17: testrun.v1.TestRunTestFailureUnattributed
+	(*TestRunTestFailureNothingSaid)(nil),     // 18: testrun.v1.TestRunTestFailureNothingSaid
+	(*TestRunTestFailureOnSubtests)(nil),      // 19: testrun.v1.TestRunTestFailureOnSubtests
+	(*TestRunTestFailureOverUnitBudget)(nil),  // 20: testrun.v1.TestRunTestFailureOverUnitBudget
+	(*TestRunTestFailureReported)(nil),        // 21: testrun.v1.TestRunTestFailureReported
+	(*TestRunTestFailureCutOff)(nil),          // 22: testrun.v1.TestRunTestFailureCutOff
+	(*TestRunTestSkipped)(nil),                // 23: testrun.v1.TestRunTestSkipped
+	(*TestRunEnded)(nil),                      // 24: testrun.v1.TestRunEnded
+	(*TestRunEndedPlanned)(nil),               // 25: testrun.v1.TestRunEndedPlanned
+	(*TestRunEndedPassed)(nil),                // 26: testrun.v1.TestRunEndedPassed
+	(*TestRunEndedFailed)(nil),                // 27: testrun.v1.TestRunEndedFailed
+	(*TestRunAborted)(nil),                    // 28: testrun.v1.TestRunAborted
+	(*TestRunAbortedTreeFault)(nil),           // 29: testrun.v1.TestRunAbortedTreeFault
+	(*TestRunRefused)(nil),                    // 30: testrun.v1.TestRunRefused
+	(*TestRunRefusedNothingLeft)(nil),         // 31: testrun.v1.TestRunRefusedNothingLeft
+	(*TestRunWaitingForCpu)(nil),              // 32: testrun.v1.TestRunWaitingForCpu
+	(*TestRunCpuWaitEnded)(nil),               // 33: testrun.v1.TestRunCpuWaitEnded
+	(*TestRunWaitingForRamDisk)(nil),          // 34: testrun.v1.TestRunWaitingForRamDisk
+	(*TestRunWaitingForRamDiskOutranked)(nil), // 35: testrun.v1.TestRunWaitingForRamDiskOutranked
+	(*TestRunWaitingForRamDiskInLine)(nil),    // 36: testrun.v1.TestRunWaitingForRamDiskInLine
+	(*TestRunWaitingForRamDiskNoRoom)(nil),    // 37: testrun.v1.TestRunWaitingForRamDiskNoRoom
+	(*TestRunWaitingForRamDiskLowMemory)(nil), // 38: testrun.v1.TestRunWaitingForRamDiskLowMemory
+	(*TestRunRamDiskHolder)(nil),              // 39: testrun.v1.TestRunRamDiskHolder
+	(*TestRunRamDiskHolderWorkspace)(nil),     // 40: testrun.v1.TestRunRamDiskHolderWorkspace
+	(*TestRunRamDiskHolderByHand)(nil),        // 41: testrun.v1.TestRunRamDiskHolderByHand
+	(*TestRunRamDiskWaitEnded)(nil),           // 42: testrun.v1.TestRunRamDiskWaitEnded
+	(*TestRunRamDiskWaitEndedGranted)(nil),    // 43: testrun.v1.TestRunRamDiskWaitEndedGranted
+	(*TestRunRamDiskWaitEndedFailed)(nil),     // 44: testrun.v1.TestRunRamDiskWaitEndedFailed
+	(*TestSelection)(nil),                     // 45: testrun.v1.TestSelection
 }
 var file_testrun_v1_run_event_proto_depIdxs = []int32{
-	3,  // 0: testrun.v1.TestRunEvent.planned:type_name -> testrun.v1.TestRunPlanned
-	6,  // 1: testrun.v1.TestRunEvent.unit_ended:type_name -> testrun.v1.TestRunUnitEnded
-	14, // 2: testrun.v1.TestRunEvent.ended:type_name -> testrun.v1.TestRunEnded
-	20, // 3: testrun.v1.TestRunEvent.refused:type_name -> testrun.v1.TestRunRefused
-	22, // 4: testrun.v1.TestRunEvent.waiting_for_cpu:type_name -> testrun.v1.TestRunWaitingForCpu
-	23, // 5: testrun.v1.TestRunEvent.cpu_wait_ended:type_name -> testrun.v1.TestRunCpuWaitEnded
-	18, // 6: testrun.v1.TestRunEvent.aborted:type_name -> testrun.v1.TestRunAborted
-	1,  // 7: testrun.v1.TestRunEvent.dropped:type_name -> testrun.v1.TestRunDropped
-	24, // 8: testrun.v1.TestRunEvent.waiting_for_ram_disk:type_name -> testrun.v1.TestRunWaitingForRamDisk
-	32, // 9: testrun.v1.TestRunEvent.ram_disk_wait_ended:type_name -> testrun.v1.TestRunRamDiskWaitEnded
-	2,  // 10: testrun.v1.TestRunDropped.cases:type_name -> testrun.v1.TestRunDroppedCase
-	35, // 11: testrun.v1.TestRunDroppedCase.selection:type_name -> testrun.v1.TestSelection
-	4,  // 12: testrun.v1.TestRunPlanned.units:type_name -> testrun.v1.TestRunPlannedUnit
-	5,  // 13: testrun.v1.TestRunPlanned.log:type_name -> testrun.v1.TestRunLog
-	7,  // 14: testrun.v1.TestRunUnitEnded.passed:type_name -> testrun.v1.TestRunUnitPassed
-	8,  // 15: testrun.v1.TestRunUnitEnded.failed:type_name -> testrun.v1.TestRunUnitFailed
-	9,  // 16: testrun.v1.TestRunUnitEnded.cancelled:type_name -> testrun.v1.TestRunUnitCancelled
-	10, // 17: testrun.v1.TestRunUnitEnded.tests:type_name -> testrun.v1.TestRunTestResult
-	11, // 18: testrun.v1.TestRunTestResult.passed:type_name -> testrun.v1.TestRunTestPassed
-	12, // 19: testrun.v1.TestRunTestResult.failed:type_name -> testrun.v1.TestRunTestFailed
-	13, // 20: testrun.v1.TestRunTestResult.skipped:type_name -> testrun.v1.TestRunTestSkipped
-	16, // 21: testrun.v1.TestRunEnded.passed:type_name -> testrun.v1.TestRunEndedPassed
-	17, // 22: testrun.v1.TestRunEnded.failed:type_name -> testrun.v1.TestRunEndedFailed
-	15, // 23: testrun.v1.TestRunEnded.planned:type_name -> testrun.v1.TestRunEndedPlanned
-	19, // 24: testrun.v1.TestRunAborted.tree_fault:type_name -> testrun.v1.TestRunAbortedTreeFault
-	21, // 25: testrun.v1.TestRunRefused.nothing_left:type_name -> testrun.v1.TestRunRefusedNothingLeft
-	25, // 26: testrun.v1.TestRunWaitingForRamDisk.outranked:type_name -> testrun.v1.TestRunWaitingForRamDiskOutranked
-	26, // 27: testrun.v1.TestRunWaitingForRamDisk.in_line:type_name -> testrun.v1.TestRunWaitingForRamDiskInLine
-	27, // 28: testrun.v1.TestRunWaitingForRamDisk.no_room:type_name -> testrun.v1.TestRunWaitingForRamDiskNoRoom
-	28, // 29: testrun.v1.TestRunWaitingForRamDisk.low_memory:type_name -> testrun.v1.TestRunWaitingForRamDiskLowMemory
-	29, // 30: testrun.v1.TestRunWaitingForRamDisk.holders:type_name -> testrun.v1.TestRunRamDiskHolder
-	30, // 31: testrun.v1.TestRunRamDiskHolder.workspace:type_name -> testrun.v1.TestRunRamDiskHolderWorkspace
-	31, // 32: testrun.v1.TestRunRamDiskHolder.by_hand:type_name -> testrun.v1.TestRunRamDiskHolderByHand
-	33, // 33: testrun.v1.TestRunRamDiskWaitEnded.granted:type_name -> testrun.v1.TestRunRamDiskWaitEndedGranted
-	34, // 34: testrun.v1.TestRunRamDiskWaitEnded.failed:type_name -> testrun.v1.TestRunRamDiskWaitEndedFailed
-	35, // [35:35] is the sub-list for method output_type
-	35, // [35:35] is the sub-list for method input_type
-	35, // [35:35] is the sub-list for extension type_name
-	35, // [35:35] is the sub-list for extension extendee
-	0,  // [0:35] is the sub-list for field type_name
+	4,  // 0: testrun.v1.TestRunEvent.planned:type_name -> testrun.v1.TestRunPlanned
+	7,  // 1: testrun.v1.TestRunEvent.unit_ended:type_name -> testrun.v1.TestRunUnitEnded
+	24, // 2: testrun.v1.TestRunEvent.ended:type_name -> testrun.v1.TestRunEnded
+	30, // 3: testrun.v1.TestRunEvent.refused:type_name -> testrun.v1.TestRunRefused
+	32, // 4: testrun.v1.TestRunEvent.waiting_for_cpu:type_name -> testrun.v1.TestRunWaitingForCpu
+	33, // 5: testrun.v1.TestRunEvent.cpu_wait_ended:type_name -> testrun.v1.TestRunCpuWaitEnded
+	28, // 6: testrun.v1.TestRunEvent.aborted:type_name -> testrun.v1.TestRunAborted
+	2,  // 7: testrun.v1.TestRunEvent.dropped:type_name -> testrun.v1.TestRunDropped
+	34, // 8: testrun.v1.TestRunEvent.waiting_for_ram_disk:type_name -> testrun.v1.TestRunWaitingForRamDisk
+	42, // 9: testrun.v1.TestRunEvent.ram_disk_wait_ended:type_name -> testrun.v1.TestRunRamDiskWaitEnded
+	1,  // 10: testrun.v1.TestRunEvent.test_ended:type_name -> testrun.v1.TestRunTestEnded
+	11, // 11: testrun.v1.TestRunTestEnded.test:type_name -> testrun.v1.TestRunTestResult
+	3,  // 12: testrun.v1.TestRunDropped.cases:type_name -> testrun.v1.TestRunDroppedCase
+	45, // 13: testrun.v1.TestRunDroppedCase.selection:type_name -> testrun.v1.TestSelection
+	5,  // 14: testrun.v1.TestRunPlanned.units:type_name -> testrun.v1.TestRunPlannedUnit
+	6,  // 15: testrun.v1.TestRunPlanned.log:type_name -> testrun.v1.TestRunLog
+	8,  // 16: testrun.v1.TestRunUnitEnded.passed:type_name -> testrun.v1.TestRunUnitPassed
+	9,  // 17: testrun.v1.TestRunUnitEnded.failed:type_name -> testrun.v1.TestRunUnitFailed
+	10, // 18: testrun.v1.TestRunUnitEnded.cancelled:type_name -> testrun.v1.TestRunUnitCancelled
+	11, // 19: testrun.v1.TestRunUnitEnded.tests:type_name -> testrun.v1.TestRunTestResult
+	12, // 20: testrun.v1.TestRunTestResult.passed:type_name -> testrun.v1.TestRunTestPassed
+	13, // 21: testrun.v1.TestRunTestResult.failed:type_name -> testrun.v1.TestRunTestFailed
+	23, // 22: testrun.v1.TestRunTestResult.skipped:type_name -> testrun.v1.TestRunTestSkipped
+	14, // 23: testrun.v1.TestRunTestFailed.text:type_name -> testrun.v1.TestRunTestFailureText
+	17, // 24: testrun.v1.TestRunTestFailed.unattributed:type_name -> testrun.v1.TestRunTestFailureUnattributed
+	21, // 25: testrun.v1.TestRunTestFailed.reported:type_name -> testrun.v1.TestRunTestFailureReported
+	22, // 26: testrun.v1.TestRunTestFailed.cut_off:type_name -> testrun.v1.TestRunTestFailureCutOff
+	15, // 27: testrun.v1.TestRunTestFailureText.whole:type_name -> testrun.v1.TestRunTestFailureTextWhole
+	16, // 28: testrun.v1.TestRunTestFailureText.cut:type_name -> testrun.v1.TestRunTestFailureTextCut
+	18, // 29: testrun.v1.TestRunTestFailureUnattributed.nothing_said:type_name -> testrun.v1.TestRunTestFailureNothingSaid
+	19, // 30: testrun.v1.TestRunTestFailureUnattributed.on_subtests:type_name -> testrun.v1.TestRunTestFailureOnSubtests
+	20, // 31: testrun.v1.TestRunTestFailureUnattributed.over_unit_budget:type_name -> testrun.v1.TestRunTestFailureOverUnitBudget
+	26, // 32: testrun.v1.TestRunEnded.passed:type_name -> testrun.v1.TestRunEndedPassed
+	27, // 33: testrun.v1.TestRunEnded.failed:type_name -> testrun.v1.TestRunEndedFailed
+	25, // 34: testrun.v1.TestRunEnded.planned:type_name -> testrun.v1.TestRunEndedPlanned
+	29, // 35: testrun.v1.TestRunAborted.tree_fault:type_name -> testrun.v1.TestRunAbortedTreeFault
+	31, // 36: testrun.v1.TestRunRefused.nothing_left:type_name -> testrun.v1.TestRunRefusedNothingLeft
+	35, // 37: testrun.v1.TestRunWaitingForRamDisk.outranked:type_name -> testrun.v1.TestRunWaitingForRamDiskOutranked
+	36, // 38: testrun.v1.TestRunWaitingForRamDisk.in_line:type_name -> testrun.v1.TestRunWaitingForRamDiskInLine
+	37, // 39: testrun.v1.TestRunWaitingForRamDisk.no_room:type_name -> testrun.v1.TestRunWaitingForRamDiskNoRoom
+	38, // 40: testrun.v1.TestRunWaitingForRamDisk.low_memory:type_name -> testrun.v1.TestRunWaitingForRamDiskLowMemory
+	39, // 41: testrun.v1.TestRunWaitingForRamDisk.holders:type_name -> testrun.v1.TestRunRamDiskHolder
+	40, // 42: testrun.v1.TestRunRamDiskHolder.workspace:type_name -> testrun.v1.TestRunRamDiskHolderWorkspace
+	41, // 43: testrun.v1.TestRunRamDiskHolder.by_hand:type_name -> testrun.v1.TestRunRamDiskHolderByHand
+	43, // 44: testrun.v1.TestRunRamDiskWaitEnded.granted:type_name -> testrun.v1.TestRunRamDiskWaitEndedGranted
+	44, // 45: testrun.v1.TestRunRamDiskWaitEnded.failed:type_name -> testrun.v1.TestRunRamDiskWaitEndedFailed
+	46, // [46:46] is the sub-list for method output_type
+	46, // [46:46] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_testrun_v1_run_event_proto_init() }
@@ -2651,34 +3381,50 @@ func file_testrun_v1_run_event_proto_init() {
 		(*TestRunEvent_Dropped)(nil),
 		(*TestRunEvent_WaitingForRamDisk)(nil),
 		(*TestRunEvent_RamDiskWaitEnded)(nil),
+		(*TestRunEvent_TestEnded)(nil),
 	}
-	file_testrun_v1_run_event_proto_msgTypes[6].OneofWrappers = []any{
+	file_testrun_v1_run_event_proto_msgTypes[7].OneofWrappers = []any{
 		(*TestRunUnitEnded_Passed)(nil),
 		(*TestRunUnitEnded_Failed)(nil),
 		(*TestRunUnitEnded_Cancelled)(nil),
 	}
-	file_testrun_v1_run_event_proto_msgTypes[10].OneofWrappers = []any{
+	file_testrun_v1_run_event_proto_msgTypes[11].OneofWrappers = []any{
 		(*TestRunTestResult_Passed)(nil),
 		(*TestRunTestResult_Failed)(nil),
 		(*TestRunTestResult_Skipped)(nil),
 	}
+	file_testrun_v1_run_event_proto_msgTypes[13].OneofWrappers = []any{
+		(*TestRunTestFailed_Text)(nil),
+		(*TestRunTestFailed_Unattributed)(nil),
+		(*TestRunTestFailed_Reported)(nil),
+		(*TestRunTestFailed_CutOff)(nil),
+	}
 	file_testrun_v1_run_event_proto_msgTypes[14].OneofWrappers = []any{
+		(*TestRunTestFailureText_Whole)(nil),
+		(*TestRunTestFailureText_Cut)(nil),
+	}
+	file_testrun_v1_run_event_proto_msgTypes[17].OneofWrappers = []any{
+		(*TestRunTestFailureUnattributed_NothingSaid)(nil),
+		(*TestRunTestFailureUnattributed_OnSubtests)(nil),
+		(*TestRunTestFailureUnattributed_OverUnitBudget)(nil),
+	}
+	file_testrun_v1_run_event_proto_msgTypes[24].OneofWrappers = []any{
 		(*TestRunEnded_Passed)(nil),
 		(*TestRunEnded_Failed)(nil),
 		(*TestRunEnded_Planned)(nil),
 	}
-	file_testrun_v1_run_event_proto_msgTypes[18].OneofWrappers = []any{}
-	file_testrun_v1_run_event_proto_msgTypes[24].OneofWrappers = []any{
+	file_testrun_v1_run_event_proto_msgTypes[28].OneofWrappers = []any{}
+	file_testrun_v1_run_event_proto_msgTypes[34].OneofWrappers = []any{
 		(*TestRunWaitingForRamDisk_Outranked)(nil),
 		(*TestRunWaitingForRamDisk_InLine)(nil),
 		(*TestRunWaitingForRamDisk_NoRoom)(nil),
 		(*TestRunWaitingForRamDisk_LowMemory)(nil),
 	}
-	file_testrun_v1_run_event_proto_msgTypes[29].OneofWrappers = []any{
+	file_testrun_v1_run_event_proto_msgTypes[39].OneofWrappers = []any{
 		(*TestRunRamDiskHolder_Workspace)(nil),
 		(*TestRunRamDiskHolder_ByHand)(nil),
 	}
-	file_testrun_v1_run_event_proto_msgTypes[32].OneofWrappers = []any{
+	file_testrun_v1_run_event_proto_msgTypes[42].OneofWrappers = []any{
 		(*TestRunRamDiskWaitEnded_Granted)(nil),
 		(*TestRunRamDiskWaitEnded_Failed)(nil),
 	}
@@ -2688,7 +3434,7 @@ func file_testrun_v1_run_event_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_testrun_v1_run_event_proto_rawDesc), len(file_testrun_v1_run_event_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   35,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -87,6 +87,15 @@ t_item_line_is_the_runners_shape() {
     fi
 }
 
+t_each_group_says_it_starts_before_it_runs() {
+    run --only beta
+    if [ "$RC" -eq 0 ] && [ "$(head -n 2 <<<"$OUT")" = $'TESTRUN-START beta\nran beta' ]; then
+        pass "a group prints TESTRUN-START <group> before its own output"
+    else
+        fail "a group prints TESTRUN-START <group> before its own output" "rc=$RC out=$OUT err=$ERR"
+    fi
+}
+
 t_only_refuses_an_unknown_group() {
     run --only alpha,delta
     if [ "$RC" -eq 2 ] && [[ "$ERR" == *"unknown harness item: delta"* ]] && [ -z "$OUT" ]; then
@@ -220,7 +229,7 @@ cases_harness() {
 
 t_every_case_in_one_group_runs() {
     cases_harness $'t_a() { echo a; }\ntest_b() {\n    echo "b $1"\n}\ngroup_one() {\n    t_a\n    test_b 1\n    test_b 2\n}\ngroup_two() {\n    echo other\n}'
-    if [ "$RC" -eq 0 ] && [ -z "$ERR" ] && [ "$(grep -v '^TESTRUN-ITEM' <<<"$OUT")" = $'a\nb 1\nb 2\nother' ]; then
+    if [ "$RC" -eq 0 ] && [ -z "$ERR" ] && [ "$(grep -v '^TESTRUN-' <<<"$OUT")" = $'a\nb 1\nb 2\nother' ]; then
         pass "a harness whose every case is in one group runs, a case called twice with other arguments included"
     else
         fail "a harness whose every case is in one group runs, a case called twice with other arguments included" "rc=$RC out=$OUT err=$ERR"
@@ -298,6 +307,7 @@ t_list_prints_every_group_in_order_and_runs_none
 t_no_argument_runs_every_group
 t_only_runs_exactly_the_named_groups
 t_item_line_is_the_runners_shape
+t_each_group_says_it_starts_before_it_runs
 t_only_refuses_an_unknown_group
 t_an_unknown_group_names_what_the_script_listed
 t_only_refuses_an_empty_list

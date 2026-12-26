@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -71,6 +72,15 @@ func (e *Emitter) UnitEnded(res run.Result, output []byte) {
 	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_UnitEnded{UnitEnded: UnitEndedOf(res, output)}})
 }
 
+// TestEnded states that test t of the unit SPEC ended, ahead of its unit's
+// verdict. It carries no inputs digest: a batch names a test's file only once
+// the file has ended, and the unit's verdict states every digest.
+func (e *Emitter) TestEnded(spec run.Spec, t unitout.Test) {
+	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_TestEnded{TestEnded: &testrunv1.TestRunTestEnded{
+		UnitId: spec.ID, Suite: spec.Suite, Test: testResultOf(t, ""),
+	}}})
+}
+
 // UnitEndedOf is the event stating one unit's verdict.
 func UnitEndedOf(res run.Result, output []byte) *testrunv1.TestRunUnitEnded {
 	ended := &testrunv1.TestRunUnitEnded{UnitId: res.Spec.ID, Suite: res.Spec.Suite, WallMs: res.End.Sub(res.Start).Milliseconds()}
@@ -78,7 +88,7 @@ func UnitEndedOf(res run.Result, output []byte) *testrunv1.TestRunUnitEnded {
 	case run.Passed:
 		ended.Verdict = &testrunv1.TestRunUnitEnded_Passed{Passed: &testrunv1.TestRunUnitPassed{}}
 	case run.Failed:
-		ended.Verdict = &testrunv1.TestRunUnitEnded_Failed{Failed: &testrunv1.TestRunUnitFailed{ExitCode: int32(res.Exit), OutputTail: outtail.OfFailure(output)}}
+		ended.Verdict = &testrunv1.TestRunUnitEnded_Failed{Failed: &testrunv1.TestRunUnitFailed{ExitCode: int32(res.Exit), OutputTail: strings.ToValidUTF8(outtail.OfFailure(output), "�")}}
 	case run.Cancelled:
 		ended.WallMs = 0
 		ended.Verdict = &testrunv1.TestRunUnitEnded_Cancelled{Cancelled: &testrunv1.TestRunUnitCancelled{CancelledByUnitId: res.CancelledBy}}
@@ -119,13 +129,50 @@ func testResultOf(t unitout.Test, digest string) *testrunv1.TestRunTestResult {
 	case unitout.Pass:
 		r.Outcome = &testrunv1.TestRunTestResult_Passed{Passed: &testrunv1.TestRunTestPassed{}}
 	case unitout.Fail:
-		r.Outcome = &testrunv1.TestRunTestResult_Failed{Failed: &testrunv1.TestRunTestFailed{}}
+		r.Outcome = &testrunv1.TestRunTestResult_Failed{Failed: testFailedOf(t)}
 	case unitout.Skip:
 		r.Outcome = &testrunv1.TestRunTestResult_Skipped{Skipped: &testrunv1.TestRunTestSkipped{}}
 	default:
 		panic("events: a test with an outcome unitout does not define: " + t.Outcome)
 	}
 	return r
+}
+
+// testFailedOf is what a failed test's result says of its failure. Every
+// reader of a runner's output gives a failed test one, so a failed test
+// without is a broken reader.
+func testFailedOf(t unitout.Test) *testrunv1.TestRunTestFailed {
+	f := t.Failure
+	if f == nil {
+		panic("events: the failed test " + t.Name + " was read with no failure")
+	}
+	failed := &testrunv1.TestRunTestFailed{}
+	if f.CutOff {
+		failed.Ending = &testrunv1.TestRunTestFailed_CutOff{CutOff: &testrunv1.TestRunTestFailureCutOff{}}
+	} else {
+		failed.Ending = &testrunv1.TestRunTestFailed_Reported{Reported: &testrunv1.TestRunTestFailureReported{}}
+	}
+	why := &testrunv1.TestRunTestFailureUnattributed{}
+	switch f.Why {
+	case unitout.Attributed:
+		text := &testrunv1.TestRunTestFailureText{Text: f.Text,
+			Extent: &testrunv1.TestRunTestFailureText_Whole{Whole: &testrunv1.TestRunTestFailureTextWhole{}}}
+		if f.Omitted > 0 {
+			text.Extent = &testrunv1.TestRunTestFailureText_Cut{Cut: &testrunv1.TestRunTestFailureTextCut{OmittedBytes: uint64(f.Omitted)}}
+		}
+		failed.Failure = &testrunv1.TestRunTestFailed_Text{Text: text}
+		return failed
+	case unitout.NothingSaid:
+		why.Reason = &testrunv1.TestRunTestFailureUnattributed_NothingSaid{NothingSaid: &testrunv1.TestRunTestFailureNothingSaid{}}
+	case unitout.OnSubtests:
+		why.Reason = &testrunv1.TestRunTestFailureUnattributed_OnSubtests{OnSubtests: &testrunv1.TestRunTestFailureOnSubtests{}}
+	case unitout.OverUnitBudget:
+		why.Reason = &testrunv1.TestRunTestFailureUnattributed_OverUnitBudget{OverUnitBudget: &testrunv1.TestRunTestFailureOverUnitBudget{}}
+	default:
+		panic(fmt.Sprintf("events: a test failure unattributed for no reason unitout defines: %d", f.Why))
+	}
+	failed.Failure = &testrunv1.TestRunTestFailed_Unattributed{Unattributed: why}
+	return failed
 }
 
 // Ended states how the run ended, from every unit's result, the suites that

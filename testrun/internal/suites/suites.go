@@ -48,6 +48,7 @@ import (
 	"zettel/logging/zettelhome"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 )
 
@@ -371,7 +372,19 @@ func scriptUnits(l Layout, s roster.Suite) (Units, error) {
 		}
 		u.Env, u.Keeps = append(u.Env, UnitKeptEnv+"="+kept), true
 	}
+	scriptTests(&u, s)
 	return Units{Atomic: []run.Spec{u}}, nil
+}
+
+// scriptTests reads a whole script suite's tests off its output: its XCTest
+// cases, or the cases its harness reports (bin/lib-harness-report.sh).
+func scriptTests(u *run.Spec, s roster.Suite) {
+	parse, stream := unitout.ParseHarnessCases, unitout.NewCasesReader
+	if s.XCTest {
+		parse, stream = unitout.ParseXCTest, unitout.NewXCTestReader
+	}
+	u.Tests = func(out []byte, passed bool) ([]unitout.Test, error) { return parse(s.Name, out, passed) }
+	u.Stream = func() unitout.Reader { return stream(s.Name) }
 }
 
 func executableScriptPath(l Layout, s roster.Suite) (string, error) {

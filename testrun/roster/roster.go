@@ -122,6 +122,9 @@ type Suite struct {
 	// which is the blast radius the merge gate gives a change under bin/. A
 	// suite whose Reuse.Scripts hold bin/ is one without the mark (Harnesses).
 	Harness bool
+	// XCTest marks a script suite whose tests are XCTest cases; any other
+	// script suite's are the cases its harness reports.
+	XCTest bool
 	// Rules marks a suite of repository-wide rule checks: tests that read the
 	// module's sources and hold them to a structural rule (gofmt, one home per
 	// pattern, the byte-compiler, shellcheck). A merge's gate runs the rule
@@ -526,7 +529,7 @@ var Suites = []Suite{
 	// SwiftPM. From outside its package it reads its generated bindings and
 	// the two contracts its cases hold it to. The prose and the installer's
 	// files in launcher/ are none of its inputs.
-	{Name: "launcher", Kind: Script, Path: "launcher/test.sh",
+	{Name: "launcher", Kind: Script, Path: "launcher/test.sh", XCTest: true,
 		Reuse: &Reuse{Inputs: []string{"launcher/Package.swift", "launcher/Package.resolved",
 			"launcher/Sources/", "launcher/Tests/", "launcher/Bundle/Info.plist", "proto/gen/swift/",
 			"proto/vocab/log-timestamp.json", "proto/vocab/home.json"},

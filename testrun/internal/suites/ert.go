@@ -150,7 +150,8 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 			append(slices.Clone(start), "--eval", form),
 			fakeDaemonEnv+"="+daemon, ELNCacheEnv+"="+eln)
 		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, items) }
-		sp.Tests = func(out []byte, _ bool) ([]unitout.Test, error) { return unitout.ParseERT(s.Name, out) }
+		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) { return unitout.ParseERT(s.Name, out, passed) }
+		sp.Stream = func() unitout.Reader { return unitout.NewERTReader(s.Name) }
 		return sp
 	}
 	named := func(id string, items []string, byItem map[string][]string) run.Spec {

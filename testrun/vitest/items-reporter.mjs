@@ -9,12 +9,19 @@
 // wrongly. This reporter writes { "<absolute file>": seconds, ... } to the
 // path in ZETTEL_TESTRUN_ITEMS when the run finishes.
 //
-// It also writes every individual test's time, for the metrics store
-// (testrun/internal/unitout), to the path in ZETTEL_TESTRUN_TESTS:
-// [{ "file", "name" (its suites and its own name, joined by " > "), "state"
-// (pass, fail, skip or todo), "seconds", "start" (the unix seconds it started
-// at, 0 for a test that never ran) }, ...]. The start places the test in its
-// chunk's CPU over time, for its share (testtimes.AttributeCPU).
+// It also writes each test on the run's standard output, where the runner reads
+// it as the run goes (testrun/internal/unitout, ParseVitest), one line each:
+//
+//   TESTRUN-VITEST-BEGIN {"file", "name"}   as a test starts
+//   TESTRUN-VITEST-END {"file", "name", "state", "seconds", "start", "failure"}
+//   TESTRUN-VITEST-DONE <tests ended>       once the run has ended
+//
+// "name" is its suites and its own name, joined by " > "; "state" is pass, fail,
+// skip or todo; "start" is the unix seconds it started at, 0 for a test that
+// never ran, and places the test in its chunk's CPU over time, for its share
+// (testtimes.AttributeCPU); "failure" is what a failed test's own errors said.
+// A test that began and never ran to an end gets no END line: the runner reads
+// it as cut off.
 //
 // And it adds a line { "file", "kind": "idle" } to the record of reads
 // (file-reads.mjs) at ZETTEL_TESTRUN_READS for each file none of whose tests
@@ -40,22 +47,70 @@ function stateOf(testCase) {
   throw new Error(`items-reporter: ${testCase.fullName} ended in the unknown state ${state}`);
 }
 
+/** How many of a failed test's stack frames its failure names. */
+const FRAMES = 5;
+
+/** What a failed test's own errors said: each message, diff and location. */
+function failureOf(testCase) {
+  const said = [];
+  for (const error of testCase.result().errors ?? []) {
+    said.push(`${error.name ?? "Error"}: ${error.message}`);
+    if (error.diff) {
+      said.push(error.diff);
+    }
+    for (const frame of (error.stacks ?? []).slice(0, FRAMES)) {
+      said.push(`    at ${frame.method || "<anonymous>"} (${frame.file}:${frame.line}:${frame.column})`);
+    }
+  }
+  return said.join("\n");
+}
+
+/** Writes one marker line, on a line of its own whatever was written before. */
+function mark(marker, body) {
+  process.stdout.write(`\nTESTRUN-VITEST-${marker} ${body}\n`);
+}
+
 export default class ItemsReporter {
+  /** The ids of the tests that started, and of those whose end is written. */
+  begun = new Set();
+  ended = new Set();
+
+  onTestCaseReady(testCase) {
+    this.begun.add(testCase.id);
+    mark("BEGIN", JSON.stringify({ file: testCase.module.moduleId, name: testCase.fullName }));
+  }
+
+  onTestCaseResult(testCase) {
+    this.end(testCase);
+  }
+
+  end(testCase) {
+    const state = stateOf(testCase);
+    const t = testCase.diagnostic();
+    this.ended.add(testCase.id);
+    mark(
+      "END",
+      JSON.stringify({
+        file: testCase.module.moduleId,
+        name: testCase.fullName,
+        state,
+        seconds: (t?.duration ?? 0) / 1000,
+        start: (t?.startTime ?? 0) / 1000,
+        ...(state === "fail" ? { failure: failureOf(testCase) } : {}),
+      }),
+    );
+  }
+
   onTestRunEnd(testModules) {
     const target = process.env.ZETTEL_TESTRUN_ITEMS;
     if (!target) {
       throw new Error("items-reporter: ZETTEL_TESTRUN_ITEMS names no output file");
-    }
-    const testsTarget = process.env.ZETTEL_TESTRUN_TESTS;
-    if (!testsTarget) {
-      throw new Error("items-reporter: ZETTEL_TESTRUN_TESTS names no output file");
     }
     const readsTarget = process.env.ZETTEL_TESTRUN_READS;
     if (!readsTarget) {
       throw new Error("items-reporter: ZETTEL_TESTRUN_READS names no output file");
     }
     const out = {};
-    const tests = [];
     const idle = [];
     for (const m of testModules ?? []) {
       const d = m.diagnostic();
@@ -64,14 +119,12 @@ export default class ItemsReporter {
       const states = [];
       for (const testCase of m.children.allTests()) {
         states.push(stateOf(testCase));
-        const t = testCase.diagnostic();
-        tests.push({
-          file: m.moduleId,
-          name: testCase.fullName,
-          state: states.at(-1),
-          seconds: (t?.duration ?? 0) / 1000,
-          start: (t?.startTime ?? 0) / 1000,
-        });
+        // A test whose end was never told: one that never ran ends here, and
+        // one that started and is still pending was cut off.
+        const cutOff = this.begun.has(testCase.id) && testCase.result().state === "pending";
+        if (!this.ended.has(testCase.id) && !cutOff) {
+          this.end(testCase);
+        }
       }
       if (states.every((s) => s === "skip" || s === "todo")) {
         idle.push(`${JSON.stringify({ file: m.moduleId, kind: "idle" })}\n`);
@@ -79,6 +132,6 @@ export default class ItemsReporter {
     }
     appendFileSync(readsTarget, idle.join(""));
     writeFileSync(target, JSON.stringify(out));
-    writeFileSync(testsTarget, JSON.stringify(tests));
+    mark("DONE", String(this.ended.size));
   }
 }

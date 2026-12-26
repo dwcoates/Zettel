@@ -70,6 +70,9 @@ type osProcess struct {
 	kill  syscall.Signal
 	id    string
 	root  string
+	// tail follows the output while the unit runs, nil when its Spec asked
+	// for none.
+	tail  *tail
 	ended func(id string, cpu float64) error
 }
 
@@ -100,12 +103,22 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 	if err != nil {
 		return nil, fmt.Errorf("run: create the output file for %s: %w", spec.ID, err)
 	}
+	var follow *tail
+	if spec.Output != nil {
+		follow = startTail(spec.ID, f.Name(), f, e.Log, spec.Output)
+	}
 	if err := os.Remove(f.Name()); err != nil {
+		if follow != nil {
+			follow.stop()
+		}
 		f.Close()
 		return nil, fmt.Errorf("run: unlink the output file %s of %s: %w", f.Name(), spec.ID, err)
 	}
 	cmd := unitproc.Command(unitproc.Unit{Prefix: e.Prefix, Argv: spec.Argv, Dir: spec.Dir, Env: spec.Env, Root: root}, os.Environ(), f)
 	if err := cmd.Start(); err != nil {
+		if follow != nil {
+			follow.stop()
+		}
 		f.Close()
 		return nil, fmt.Errorf("run: start %s (%v in %s): %w", spec.ID, spec.Argv, spec.Dir, err)
 	}
@@ -113,7 +126,7 @@ func (e OSExec) start(spec Spec, out *bytes.Buffer, root string) (Process, error
 	if kill == 0 {
 		kill = syscall.SIGTERM
 	}
-	return &osProcess{cmd: cmd, file: f, out: out, done: make(chan struct{}), log: e.Log, grace: e.Grace, kill: kill, id: spec.ID, root: root, ended: e.Ended}, nil
+	return &osProcess{cmd: cmd, file: f, out: out, done: make(chan struct{}), log: e.Log, grace: e.Grace, kill: kill, id: spec.ID, root: root, tail: follow, ended: e.Ended}, nil
 }
 
 // Wait implements Process. The unit's temp root is removed once it has exited
@@ -140,6 +153,9 @@ func (p *osProcess) wait() (int, Usage, error) {
 	defer p.file.Close()
 	waitErr := p.cmd.Wait()
 	usage := usageOf(p.cmd.ProcessState)
+	if p.tail != nil {
+		p.tail.stop()
+	}
 	if err := p.ended(p.id, usage.CPU); err != nil {
 		p.log.Errorf("unit %s ended after %.3fs of CPU, but stating it failed, so what the host's core readings missed of it stays missing: %v", p.id, usage.CPU, err)
 	}

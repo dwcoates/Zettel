@@ -60,6 +60,9 @@ func runHelper(mode string) int {
 		}
 		announce()
 		blockForever()
+	case "print-and-wait":
+		fmt.Fprint(os.Stdout, "early\n")
+		blockForever()
 	case "grandchild":
 		// Hold the held FIFO's write end for as long as this process lives.
 		held, err := os.OpenFile(os.Getenv("TESTRUN_HELD_FIFO"), os.O_WRONLY, 0)
@@ -666,5 +669,52 @@ func TestOSExecStatesWhatAUnitUsedAsItIsReaped(t *testing.T) {
 				t.Fatalf("errors %q; want %q", got, tc.wantLog)
 			}
 		})
+	}
+}
+
+func TestOSExecHandsOnAllOfAUnitsOutputBeforeWaitReturns(t *testing.T) {
+	// Arrange
+	log, errs := newExecLog()
+	spec := helperSpec([]string{helperEnv + "=exit:0"})
+	var got []byte
+	spec.Output = func(piece []byte) { got = append(got, piece...) }
+	p, err := OSExec{Log: log, Grace: time.Second, TmpParent: t.TempDir(), Ended: unstated}.Start(spec, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err = waitBounded(t, p)
+
+	// Assert
+	if err != nil || string(got) != "to stdout\nto stderr\n" || errs.Len() > 0 {
+		t.Fatalf("Output = %q, %v, log %q", got, err, errs)
+	}
+}
+
+func TestOSExecHandsOnOutputWhileTheUnitRuns(t *testing.T) {
+	// Arrange: the unit prints a line and then runs until it is killed.
+	log, _ := newExecLog()
+	spec := helperSpec([]string{helperEnv + "=print-and-wait"})
+	said := make(chan string, 1)
+	spec.Output = func(piece []byte) { said <- string(piece) }
+	p, err := OSExec{Log: log, Grace: KillGrace, TmpParent: t.TempDir(), Ended: unstated}.Start(spec, &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	var got string
+	select {
+	case got = <-said:
+	case <-time.After(30 * time.Second):
+		t.Error("no output was handed on while the unit ran")
+	}
+	p.Kill()
+	_, err = waitBounded(t, p)
+
+	// Assert
+	if got != "early\n" || err != nil {
+		t.Fatalf("Output = %q, %v; want the line while the unit ran", got, err)
 	}
 }
