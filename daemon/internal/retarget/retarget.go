@@ -20,7 +20,6 @@ import (
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -157,7 +156,7 @@ func (s *Service) notify(ctx context.Context, change workspacestate.ParentChange
 	if err != nil {
 		return "", fmt.Errorf("mint the idempotency key: %w", err)
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, viewapi.SaidText(text), key, Origin, nil, promptstate.DeliveryDeferred, nil)
+	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, promptstate.SaidText(text), key, Origin, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		return "", fmt.Errorf("submit: %w", err)
 	}

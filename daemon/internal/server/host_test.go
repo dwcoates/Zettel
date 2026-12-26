@@ -12,10 +12,10 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -325,7 +325,7 @@ func TestTheInitialPromptRidesTheHostView(t *testing.T) {
 			jobs: map[ids.WorkspaceID]workspacestate.CreationJob{
 				testWorkspaceID: {Workspace: testWorkspaceID, InitialPrompt: "fix the feed"},
 			},
-			want: viewapi.SaidText("fix the feed"),
+			want: promptstate.SaidText("fix the feed"),
 		},
 		{
 			name: "a workspace created without a prompt leaves it unset",

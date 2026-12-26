@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -678,7 +678,7 @@ func (s *server) hostInitialPrompt(
 	if !found || strings.TrimSpace(job.InitialPrompt) == "" {
 		return nil, true
 	}
-	return viewapi.SaidText(job.InitialPrompt), true
+	return promptstate.SaidText(job.InitialPrompt), true
 }
 
 // logHostStreamRead records a read the host stream's composition could not

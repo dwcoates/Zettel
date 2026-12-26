@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
@@ -103,7 +102,7 @@ func (c Composer) SubmitAs(ctx context.Context, prompts promptapi.Submitter, ws 
 	if err != nil {
 		return "", &Error{Step: StepMint, Err: err}
 	}
-	outcome, err := prompts.Submit(ctx, ws, viewapi.SaidText(text), key, origin, nil, delivery, nil)
+	outcome, err := prompts.Submit(ctx, ws, promptstate.SaidText(text), key, origin, nil, delivery, nil)
 	if err != nil {
 		return "", &Error{Step: StepSubmit, Err: err}
 	}

@@ -10,8 +10,8 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -293,7 +293,7 @@ func TestAgentSentPrompt(t *testing.T) {
 			sender := &workspacev1.WorkspaceRef{Id: "w-from", Dir: "/tmp/w-from"}
 
 			// Act
-			req := agentSentPrompt(to.Ref(), sender, viewapi.SaidText("hello"), "k1", tt.asUser)
+			req := agentSentPrompt(to.Ref(), sender, promptstate.SaidText("hello"), "k1", tt.asUser)
 
 			// Assert
 			if req.GetWorkspace().GetId() != "w-to" || req.GetWorkspace().GetDir() != "/tmp/w-to" {

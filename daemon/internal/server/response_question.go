@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
@@ -396,7 +397,7 @@ func (s *server) ownQuestionSaid(subject resolved, row *frontendv1.FeedId, card 
 	subject.Log.Info(opResponseQuestion, "the prompt asks about a card of a workspace that answers its own questions; it is delivered to that workspace", dlog.Context{
 		"row": row.GetValue(), "card": card.Arm,
 	})
-	return viewapi.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", said)))
+	return promptstate.SaidText(questionPrompt(card, s.saidText(subject.Log, "said", said)))
 }
 
 // questionTaken tells WS's page and its composer that a sent prompt took the
@@ -428,7 +429,7 @@ func (s *server) handOffFailed(subject resolved, resp *zettelv1.SubmitPromptResp
 // its own, never the re-drive a held question's hand-off is.
 func (s *server) cardQuestionSend(subject resolved, key, question string) workspaceapi.CardQuestionSend {
 	return func(ctx context.Context, to workspacestate.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.submitAgentSent(promptapi.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), viewapi.SaidText(question), workspaceapi.CardQuestionKey(key), true))
+		resp, err := s.submitAgentSent(promptapi.WithoutRedrive(ctx), agentSentPrompt(to.Ref(), subject.Record.Ref(), promptstate.SaidText(question), workspaceapi.CardQuestionKey(key), true))
 		if err != nil {
 			return nil, err
 		}

@@ -2,6 +2,7 @@ package feed
 
 import (
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
 )
 
@@ -58,6 +59,6 @@ var (
 	ErrUnknownFeed        = viewapi.ErrUnknownFeed
 	ErrUnknownToken       = viewapi.ErrUnknownToken
 	QuestionSelection     = viewapi.QuestionSelection
-	SaidText              = viewapi.SaidText
-	SaidTextWithImages    = viewapi.SaidTextWithImages
+	SaidText              = promptstate.SaidText
+	SaidTextWithImages    = promptstate.SaidTextWithImages
 )

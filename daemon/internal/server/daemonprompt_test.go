@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -39,7 +38,7 @@ func (o *adoptingOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (work
 
 func daemonPrompt() *connect.Request[zettelv1.SubmitPromptRequest] {
 	req := connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: ref(), Said: viewapi.SaidText("a notice"), IdempotencyKey: "key-1",
+		Workspace: ref(), Said: promptstate.SaidText("a notice"), IdempotencyKey: "key-1",
 		Origin:   conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE,
 		Delivery: zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED.Enum(),
 	})

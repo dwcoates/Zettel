@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessioncommand"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
@@ -39,5 +38,5 @@ func SubmitCompaction(ctx context.Context, prompts Submitter, ws ids.WorkspaceID
 	if err != nil {
 		return Outcome{}, fmt.Errorf("%w: %w", ErrCompactionKey, err)
 	}
-	return prompts.Submit(ctx, ws, viewapi.SaidText(CompactionText(instructions)), key, origin, nil, promptstate.DeliveryDeferred, nil)
+	return prompts.Submit(ctx, ws, promptstate.SaidText(CompactionText(instructions)), key, origin, nil, promptstate.DeliveryDeferred, nil)
 }

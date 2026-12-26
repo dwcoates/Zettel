@@ -3,7 +3,7 @@ package workspaceapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/viewapi"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
@@ -14,7 +14,7 @@ import (
 // THE COMPOSITION ITSELF LIVES IN THE FEED PACKAGE, which draws a fork's
 // ported prompt rows from the same shape and cannot import this one. This is
 // the name the daemon's ingress paths already code against.
-func SaidText(text string) *conversationv1.UserSaid { return viewapi.SaidText(text) }
+func SaidText(text string) *conversationv1.UserSaid { return promptstate.SaidText(text) }
 
 // ContextSelectionKind is which kind of bubble the context workspace's feed
 // had selected (zettel.v1.HostWorkspaceSelection's arms). Its value is
