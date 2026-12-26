@@ -248,9 +248,10 @@ func TestEveryDaemonFaultRaiserSharesRaiseDaemonFault(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange / Act
 	shared := sourcescan.Count(t, internalWorkspaceDir, "v.raiseDaemonFault(")
+	handRolled := regexp.MustCompile(`Health\.OpenFaults\(ctx, ` + storeName("FaultScope{Kind:").String())
 	var byHand []string
 	for _, file := range sourcescan.Production(t, internalWorkspaceDir) {
-		if file.Name != "daemonfault.go" && strings.Contains(string(file.Source), "Health.OpenFaults(ctx, wsm.FaultScope{Kind:") {
+		if file.Name != "daemonfault.go" && handRolled.Match(file.Source) {
 			byHand = append(byHand, file.Name)
 		}
 	}
@@ -305,8 +306,8 @@ func TestFoldTabsMembershipIsTheSharedOne(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Act
 	shared := sourcescan.Count(t, internalWorkspaceDir, "wsm.SpaceFoldOf(lead, all).Members")
-	byHand := sourcescan.Count(t, internalWorkspaceDir, "func(ws wsm.Workspace) bool { return ws.Repo ==") +
-		sourcescan.Count(t, internalWorkspaceDir, "func(ws wsm.Workspace) bool { return ws.Subsection")
+	byHand := len(sourcescan.SitesMatching(t, internalWorkspaceDir, storeName("Workspace) bool { return ws.Repo =="))) +
+		len(sourcescan.SitesMatching(t, internalWorkspaceDir, storeName("Workspace) bool { return ws.Subsection")))
 
 	// Assert
 	if shared != 1 || byHand != 0 {

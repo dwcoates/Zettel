@@ -390,13 +390,13 @@ func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller ca
 	}
 	if starved.admitted {
 		holders, total := heaviestHolders(starved.meanwhile)
-		log.Info(opConnPressure, "an operation waited past its budget for one of the state database's {connection} connections; the operations named held them meanwhile",
-			dlog.Merge(fields, dlog.Context{
+		log.With(fields).Info(opConnPressure, "an operation waited past its budget for one of the state database's {connection} connections; the operations named held them meanwhile",
+			dlog.Context{
 				"operation": op, "connection": string(u.role), "caller": caller.outsideStore(), "waited_ms": waited.Milliseconds(), "budget_ms": connWaitBudget.Milliseconds(),
 				"holds_meanwhile": len(starved.meanwhile), "held_meanwhile_ms": total.Milliseconds(), "holders": holders,
 				"callers":                      heaviestCallers(starved.meanwhile),
 				"waits_past_budget_since_last": starved.absorbed,
-			}))
+			})
 	}
 }
 

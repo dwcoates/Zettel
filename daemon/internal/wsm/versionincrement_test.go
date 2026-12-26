@@ -57,7 +57,7 @@ func TestAVersionIncrementThatContradictsItsSourceIsInvalid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange in the table. Act.
-			err := tt.source.validate()
+			err := tt.source.Validate()
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {

@@ -27,11 +27,11 @@ func scanLease(row interface{ Scan(...any) error }) (Lease, error) {
 		return Lease{}, err
 	}
 	l.Holder = LeaseHolder(holder)
-	if !l.Holder.valid() {
+	if !l.Holder.Valid() {
 		return Lease{}, &DecodeError{Table: "leases", Row: string(l.ID), Field: "holder", Err: fmt.Errorf("unknown lease holder %d", holder)}
 	}
 	l.Policy = LeasePolicy(policy)
-	if !l.Policy.valid() {
+	if !l.Policy.Valid() {
 		return Lease{}, &DecodeError{Table: "leases", Row: string(l.ID), Field: "policy", Err: fmt.Errorf("unknown lease policy %d", policy)}
 	}
 	l.AcquiredAt = sqlrows.FromNanos(acquired)
@@ -65,7 +65,7 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 		return Lease{}, err
 	}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "holder": holder.String(), "policy": policy.String()}
-	if !holder.valid() || !policy.valid() {
+	if !holder.Valid() || !policy.Valid() {
 		err := fmt.Errorf("wsm: undeclared lease holder %d or policy %d", int(holder), int(policy))
 		s.log.Error(op, "refused an undeclared lease holder or policy", withError(fields, err))
 		return Lease{}, err
@@ -91,7 +91,7 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 		// still taken: a closed workspace whose shim is still up is stood
 		// down under one (drain.sweep), and a merge's hold outlives the
 		// workspace it lands.
-		if holder.occupiesOpenOnly() {
+		if holder.OccupiesOpenOnly() {
 			if err := requireOpenWorkspaceRow(ctx, tx, id); err != nil {
 				return err
 			}
@@ -471,7 +471,7 @@ func (s *store) Lease(ctx context.Context, id WorkspaceID) (Lease, bool, error) 
 func (s *store) SetLeasePolicy(ctx context.Context, leaseID LeaseID, p LeasePolicy) error {
 	const op = "daemon.wsm.set_lease_policy"
 	fields := dlog.Context{"lease": string(leaseID), "policy": p.String()}
-	if !p.valid() {
+	if !p.Valid() {
 		err := fmt.Errorf("wsm: undeclared lease policy %d", int(p))
 		s.log.Error(op, "refused an undeclared lease policy", withError(fields, err))
 		return err

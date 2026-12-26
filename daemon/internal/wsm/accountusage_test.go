@@ -312,7 +312,7 @@ func TestEveryStoredWindowHasItsColumnsAndItsSlot(t *testing.T) {
 	var usage AccountUsage
 
 	// Act
-	slots := usage.windows()
+	slots := usage.Windows()
 
 	// Assert
 	if len(slots) != len(accountUsageWindowNames) {

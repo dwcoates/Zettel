@@ -81,9 +81,6 @@ func backfillPullRequestOwners(ctx context.Context, tx *sql.Tx, log dlog.Logger)
 	return nil
 }
 
-// ServiceWatcher names the Watcher's requests in service_requests.
-const ServiceWatcher = "watcher"
-
 // A FEED CARD'S QUESTION IS HANDED TO ONE WORKSPACE, however often its send is
 // tried (workspace.Verbs.AskAboutCard), and which one is recorded here under
 // the asker and the send's idempotency key.
@@ -260,13 +257,6 @@ func (s *store) createWatcherViews(ctx context.Context, conn *sql.Conn, over boo
 	return nil
 }
 
-// LinkFollow is a link's follow standing: the subscription its workspace
-// holds to the link's pull request in the Watcher, read through the attach.
-type LinkFollow struct {
-	// Ended is set once the pull request merged or closed.
-	Ended *PullRequestEnd
-}
-
 // followsOf reads the follow of each pull request each of IDS holds through
 // the attached Watcher views, keyed by workspace and pull request.
 func followsOf(ctx context.Context, q sqlrows.Querier, ids []WorkspaceID) (map[WorkspaceID]map[PullRequestKey]LinkFollow, error) {
@@ -419,12 +409,6 @@ func recordServiceRequestInTx(ctx context.Context, tx *sql.Tx, req ServiceReques
 	_, err := tx.ExecContext(ctx, `INSERT INTO service_requests (service, request_id, workspace_id, made_at) VALUES (?, ?, ?, ?)`,
 		req.Service, req.ID, ws, sqlrows.Nanos(nowUTC()))
 	return err
-}
-
-// ServiceRequest is a service's request a create is made for.
-type ServiceRequest struct {
-	Service string
-	ID      string
 }
 
 // ClaimServiceRequest records SERVICE's request REQUEST as acted on for WS,

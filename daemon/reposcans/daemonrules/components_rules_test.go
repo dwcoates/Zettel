@@ -41,11 +41,61 @@ type componentMap struct {
 	// Closed names, for each package whose importers are limited, every
 	// package that may import it.
 	Closed map[string][]string `json:"closed"`
+	// Contracts are the packages components meet through: the types,
+	// constants and interfaces one offers the others. A contract imports only
+	// the foundation and other contracts, and does no I/O.
+	Contracts []string `json:"contracts"`
 }
+
+// ioPackages are the standard packages that reach outside the process. A
+// contract importing one would carry behavior into everything that names it,
+// and a store's statements would slip past the scans of the store's package.
+var ioPackages = []string{"database/sql", "io/fs", "net", "net/http", "os", "os/exec", "syscall"}
 
 // packageImports is the daemon packages each daemon package imports, its test
 // files' imports included: a test's import reruns the package just the same.
 type packageImports map[string][]string
+
+// reachesOutside reports whether an import of PATH reaches outside the process:
+// one of ioPackages, or the generated Connect code of any service, which also
+// adds 70 to 160 MB of archive to every binary that links it.
+func reachesOutside(path string) bool {
+	return slices.Contains(ioPackages, path) || strings.HasPrefix(path, "zettel/proto/") && strings.HasSuffix(path, "connect")
+}
+
+// packageIO is the imports that reach outside the process (reachesOutside) of
+// each daemon package's production files.
+type packageIO map[string][]string
+
+// contractLogger is the one foundation package that does I/O which a contract
+// may import: a value's fields in a log record are named with its types.
+const contractLogger = "internal/dlog"
+
+// contractViolations answers every way IMPORTS and IO break MAP's contracts: a
+// contract that is no package, one that imports a package neither in the
+// foundation nor a contract, and one that does I/O, itself or through a
+// foundation package it imports.
+func contractViolations(m componentMap, imports packageImports, io packageIO) []string {
+	var found []string
+	for _, contract := range slices.Sorted(slices.Values(m.Contracts)) {
+		if _, exists := imports[contract]; !exists {
+			found = append(found, fmt.Sprintf("contract %s is no package any more: remove it from the map", contract))
+			continue
+		}
+		for _, imported := range imports[contract] {
+			if imported != contract && !slices.Contains(m.Contracts, imported) && !slices.Contains(m.Components[foundationComponent].Packages, imported) {
+				found = append(found, fmt.Sprintf("contract %s imports %s, which is neither in the foundation nor a contract: leave the code that needs it with the component", contract, imported))
+			}
+			if imported != contractLogger && !slices.Contains(m.Contracts, imported) && len(io[imported]) > 0 {
+				found = append(found, fmt.Sprintf("contract %s imports %s, which imports %s: a contract does no I/O, so leave the code that needs it with the component", contract, imported, strings.Join(io[imported], ", ")))
+			}
+		}
+		for _, outside := range io[contract] {
+			found = append(found, fmt.Sprintf("contract %s imports %s: a contract does no I/O, so leave the code that needs it with the component", contract, outside))
+		}
+	}
+	return found
+}
 
 // componentViolations answers every way IMPORTS breaks MAP: a package in two
 // components or in none that exists, an import out of the foundation, and an
@@ -100,8 +150,8 @@ func readComponentMap(root string) (componentMap, error) {
 
 // readPackageImports reads the imports of every daemon package under ROOT
 // but reposcans, which is a module of its own.
-func readPackageImports(root string) (packageImports, error) {
-	imports := packageImports{}
+func readPackageImports(root string) (packageImports, packageIO, error) {
+	imports, io := packageImports{}, packageIO{}
 	fset := token.NewFileSet()
 	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -137,10 +187,13 @@ func readPackageImports(root string) (packageImports, error) {
 			if ours && !slices.Contains(imports[pkg], inside) {
 				imports[pkg] = append(imports[pkg], inside)
 			}
+			if !strings.HasSuffix(path, "_test.go") && reachesOutside(imported) && !slices.Contains(io[pkg], imported) {
+				io[pkg] = append(io[pkg], imported)
+			}
 		}
 		return nil
 	})
-	return imports, err
+	return imports, io, err
 }
 
 // TestTheDaemonsComponentBoundariesHold is the gate over the real module.
@@ -151,17 +204,17 @@ func TestTheDaemonsComponentBoundariesHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports, err := readPackageImports(root)
+	imports, io, err := readPackageImports(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	violations := componentViolations(m, imports)
+	violations := append(componentViolations(m, imports), contractViolations(m, imports, io)...)
 
 	// Assert
-	if len(m.Components[foundationComponent].Packages) == 0 || len(m.Closed) == 0 {
-		t.Fatal("the component map names no foundation or no closed package, so the rule holds nothing")
+	if len(m.Components[foundationComponent].Packages) == 0 || len(m.Closed) == 0 || len(m.Contracts) == 0 {
+		t.Fatal("the component map names no foundation, no closed package or no contract, so the rule holds nothing")
 	}
 	if len(violations) > 0 {
 		t.Fatalf("the daemon's component boundaries (daemon/components.json) are broken:\n%s", strings.Join(violations, "\n"))
@@ -260,6 +313,78 @@ func TestComponentViolations(t *testing.T) {
 	}
 }
 
+// TestContractViolations drives the contract rule over fixture maps.
+func TestContractViolations(t *testing.T) {
+	var m componentMap
+	if err := json.Unmarshal([]byte(`{
+		"components": {"foundation": {"packages": ["internal/ids", "internal/dlog"]}, "state": {"packages": ["internal/state/a"]}},
+		"contracts": ["internal/state/a", "internal/state/b"]
+	}`), &m); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name    string
+		imports packageImports
+		io      packageIO
+		want    []string
+	}{
+		{
+			name:    "the foundation, another contract and its own external test pass",
+			imports: packageImports{"internal/state/a": {"internal/ids", "internal/state/b", "internal/state/a"}, "internal/state/b": nil},
+		},
+		{
+			name:    "a package that is no contract may import a component and do I/O",
+			imports: packageImports{"internal/state/a": nil, "internal/state/b": nil, "internal/wsm": {"internal/merge"}},
+			io:      packageIO{"internal/wsm": {"database/sql"}},
+		},
+		{
+			name:    "a contract importing a component fails",
+			imports: packageImports{"internal/state/a": {"internal/wsm"}, "internal/state/b": nil},
+			want:    []string{"contract internal/state/a imports internal/wsm, which is neither"},
+		},
+		{
+			name:    "a contract doing I/O fails",
+			imports: packageImports{"internal/state/a": nil, "internal/state/b": nil},
+			io:      packageIO{"internal/state/b": {"database/sql", "os"}},
+			want:    []string{"contract internal/state/b imports database/sql", "contract internal/state/b imports os"},
+		},
+		{
+			name:    "a contract doing I/O through a foundation package fails",
+			imports: packageImports{"internal/state/a": {"internal/ids"}, "internal/state/b": nil},
+			io:      packageIO{"internal/ids": {"os", "os/exec"}},
+			want:    []string{"contract internal/state/a imports internal/ids, which imports os, os/exec"},
+		},
+		{
+			name:    "the logger, which does I/O, passes",
+			imports: packageImports{"internal/state/a": {"internal/dlog"}, "internal/state/b": nil},
+			io:      packageIO{"internal/dlog": {"os"}},
+		},
+		{
+			name:    "a contract that is gone fails",
+			imports: packageImports{"internal/state/a": nil},
+			want:    []string{"contract internal/state/b is no package any more"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the case.
+
+			// Act
+			got := contractViolations(m, tc.imports, tc.io)
+
+			// Assert
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d violations %q, want %d", len(got), got, len(tc.want))
+			}
+			for i, want := range tc.want {
+				if !strings.HasPrefix(got[i], want) {
+					t.Errorf("violation %d is %q, want it to start with %q", i, got[i], want)
+				}
+			}
+		})
+	}
+}
+
 // TestReadComponentMapRefusesAnUnknownField covers the map's error paths.
 func TestReadComponentMapRefusesAnUnknownField(t *testing.T) {
 	for name, body := range map[string]string{"an unknown field": `{"close": {}}`, "malformed": `{`} {
@@ -301,14 +426,14 @@ func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("internal/a/a.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"os\"\n")
-	write("internal/a/a_test.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"zettel/daemon/internal/c\"\n")
+	write("internal/a/a.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"os\"\nimport _ \"zettel/proto/zettel/v1/zettelv1connect\"\nimport _ \"zettel/proto/zettel/v1\"\n")
+	write("internal/a/a_test.go", "package a\nimport _ \"zettel/daemon/internal/b\"\nimport _ \"zettel/daemon/internal/c\"\nimport _ \"net\"\n")
 	write("internal/b/b.go", "package b\n")
 	write("reposcans/x/x.go", "package x\n")
 	write("internal/a/testdata/broken.go", "not go")
 
 	// Act
-	got, err := readPackageImports(root)
+	got, io, err := readPackageImports(root)
 
 	// Assert
 	if err != nil {
@@ -318,9 +443,12 @@ func TestReadPackageImportsReadsTestFilesAndNotReposcans(t *testing.T) {
 	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+	if want := (packageIO{"internal/a": {"os", "zettel/proto/zettel/v1/zettelv1connect"}}); !maps.EqualFunc(io, want, slices.Equal[[]string]) {
+		t.Fatalf("got I/O %v, want %v: a test file's import is not the package's", io, want)
+	}
 
 	write("internal/b/bad.go", "not go")
-	if _, err := readPackageImports(root); err == nil {
+	if _, _, err := readPackageImports(root); err == nil {
 		t.Fatal("a source that does not parse was passed over")
 	}
 }

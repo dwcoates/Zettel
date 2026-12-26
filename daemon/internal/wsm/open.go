@@ -189,7 +189,7 @@ type store struct {
 	// heldDurableRows are the durable feed rows a READ-ONLY handle was asked
 	// to record, latest per row (a held settle kept), written at the
 	// promotion (PutDurableFeedRow), under heldMu as heldVisibilities are.
-	heldDurableRows map[heldRowKey]DurableFeedRow
+	heldDurableRows map[heldRowKey]preparedRow
 
 	// writeTurn is held by the transactions that may write the file: the
 	// daemon's together, or one of a background pass's alone (inTurn,

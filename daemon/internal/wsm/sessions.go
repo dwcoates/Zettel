@@ -127,18 +127,6 @@ func insertOwed(ctx context.Context, tx *sql.Tx, ws WorkspaceID, owed *OwedStart
 	return insertOwedStartWork(ctx, tx, ws, *owed)
 }
 
-// OwedField is OWED as a record field: "none", "compact" or
-// "summary_of:<id>". It is the one spelling every package's records use.
-func OwedField(owed *OwedStartWork) string {
-	switch {
-	case owed == nil:
-		return "none"
-	case owed.Compact:
-		return "compact"
-	}
-	return "summary_of:" + owed.SummaryOf
-}
-
 // BindSessionToOwnFork binds workspace SESS.Workspace to a fork of its own
 // conversation PARENTVENDORSESSIONID, made at the next bring-up: in ONE
 // transaction the session is bound with no vendor id, any fork it still owed

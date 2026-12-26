@@ -132,7 +132,7 @@ func (s *server) ReleaseWorkspace(ws ids.WorkspaceID) {
 	retireEntry(s, s.composerEntryTopics, ws)
 	s.releaseReveals(ws)
 	s.log.Info(op, "released a workspace another daemon serves for good",
-		dlog.Context{"workspace": string(ws), "streams_held": streams})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "streams_held": streams})
 }
 
 // isReleased reports whether WS was released.
@@ -186,7 +186,7 @@ func (s *server) releasedAlready(op string, ws ids.WorkspaceID) bool {
 		return false
 	}
 	s.log.Error(op, "a step of a workspace's transfer came after the workspace was released; it changed nothing",
-		dlog.Context{"workspace": string(ws), "invariant_violation": "a workspace is released after the last step of its transfer"})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "invariant_violation": "a workspace is released after the last step of its transfer"})
 	return true
 }
 
@@ -198,7 +198,7 @@ func (s *server) lateChange(op string, ws ids.WorkspaceID) bool {
 	if !s.isReleased(ws) {
 		return false
 	}
-	s.log.Debug(op, "the workspace is another daemon's for good; the change was not kept", dlog.Context{"workspace": string(ws)})
+	s.log.Debug(op, "the workspace is another daemon's for good; the change was not kept", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return true
 }
 
@@ -213,6 +213,6 @@ func (s *server) nobodyReads(op string, ws ids.WorkspaceID, topics ...retirable)
 		return false
 	}
 	s.log.Debug(op, "the workspace is another daemon's for good and no stream of it is left here; nothing was published",
-		dlog.Context{"workspace": string(ws)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return true
 }

@@ -31,20 +31,6 @@ CREATE TABLE merge_queue_untold_notices (
 );
 `
 
-// UntoldMergeNotice is a subscriber's latest notice of one queue that may not
-// have been told yet.
-type UntoldMergeNotice struct {
-	// Subscriber is the workspace whose agent the notice is for.
-	Subscriber WorkspaceID
-	// Repo is the queue the notice is about, by its queue key.
-	Repo RepoKey
-	// Turn is the turn the notice was submitted as; empty when its submission
-	// failed and nothing was submitted.
-	Turn TurnID
-	// Sentences states every change the notice says, oldest first.
-	Sentences []string
-}
-
 // UntoldMergeNotice answers SUBSCRIBER's untold notice of REPO's queue, and
 // whether one is recorded.
 func (s *store) UntoldMergeNotice(ctx context.Context, subscriber WorkspaceID, repo RepoKey) (UntoldMergeNotice, bool, error) {

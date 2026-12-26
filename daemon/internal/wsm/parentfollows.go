@@ -1,7 +1,5 @@
 package wsm
 
-import "fmt"
-
 // A PARENT FOLLOWS ONLY THE CHILDREN AN AGENT PUT UNDER IT (owner rulings B17,
 // B28, B32 and 2026-12-04). Whether a workspace's parent follows it -- is given
 // its one update (ParentFollowedEvents) and the derived-workspace notices
@@ -42,27 +40,6 @@ BEGIN
   UPDATE workspaces SET parent_follows = 0 WHERE id = NEW.id;
 END;
 `
-
-// ParentEdge is a workspace's recorded parent and whether that parent follows
-// it. The zero value is a top-level workspace.
-type ParentEdge struct {
-	// Parent is the recorded parent, nil for a top-level workspace.
-	Parent *WorkspaceID
-	// Follows is whether Parent follows the workspace. Never set without a
-	// Parent.
-	Follows bool
-}
-
-// TopLevel is the edge of a workspace with no parent.
-var TopLevel = ParentEdge{}
-
-// check fails a following with no parent, which no write may store.
-func (e ParentEdge) check(id WorkspaceID) error {
-	if e.Follows && e.Parent == nil {
-		return fmt.Errorf("wsm: workspace %s: a parent edge that follows with no parent", id)
-	}
-	return nil
-}
 
 // createdEdge is the edge a create records: followed when an agent asked for
 // the create (REQUESTEDBY), quiet when the user did.

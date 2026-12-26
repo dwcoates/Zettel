@@ -497,7 +497,7 @@ func TestTheOneHolderIndexCoversExactlyTheExclusiveSlots(t *testing.T) {
 	// Arrange
 	var exclusive []string
 	for slot := MergeSlotNone; slot <= MergeSlotAwaitingFixingTests; slot++ {
-		if slot.valid() && slot.Exclusive() {
+		if slot.Valid() && slot.Exclusive() {
 			exclusive = append(exclusive, fmt.Sprint(int(slot)))
 		}
 	}

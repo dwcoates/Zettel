@@ -8,17 +8,6 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// QueueContextOptimization is what one repository's merge queue does to the
-// context of a workspace entering it (daemon/internal/merge's
-// enqueuecompaction.go). Each half is on unless the repository turned it off
-// (owner ruling, 2026-12-23).
-type QueueContextOptimization struct {
-	// Compaction is the compaction of the entering workspace's conversation.
-	Compaction bool
-	// ModelSwitch is the switch of its session to the queue's own model.
-	ModelSwitch bool
-}
-
 // queueContextDDL is the layout-266 addition: which halves of the queue's
 // context optimization a repository turned off, on the row that already holds
 // its queue's pause. IT IS ADDITIVE: the previous build neither reads nor

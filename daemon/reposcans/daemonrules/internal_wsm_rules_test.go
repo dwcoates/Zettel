@@ -18,6 +18,81 @@ import (
 // internalWsmDir is the package these rules hold, under the daemon module's root.
 const internalWsmDir = "internal/wsm"
 
+// internalStateDir holds the packages of the state database's row types, which
+// the store reads and writes (docs/optimization/decomposition/PLAN.md).
+const internalStateDir = "internal/state"
+
+// storeSources is every production source of the store and of its row types,
+// each named by its path under internal/. A rule against a shape that could be
+// written in either place reads both.
+func storeSources(t *testing.T) []sourcescan.File {
+	t.Helper()
+	root := sourcescan.DaemonRoot(t)
+	var files []sourcescan.File
+	for _, dir := range append([]string{internalWsmDir}, statePackages(t)...) {
+		for _, file := range sourcescan.Production(t, filepath.Join(root, filepath.FromSlash(dir))) {
+			file.Name = strings.TrimPrefix(dir, "internal/") + "/" + file.Name
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
+// statePackages is every package under internalStateDir, itself included.
+func statePackages(t *testing.T) []string {
+	t.Helper()
+	root := sourcescan.DaemonRoot(t)
+	var dirs []string
+	err := repofiles.WalkDir(filepath.Join(root, filepath.FromSlash(internalStateDir)), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		rel, err := filepath.Rel(root, filepath.Dir(path))
+		if err == nil && !slices.Contains(dirs, filepath.ToSlash(rel)) {
+			dirs = append(dirs, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatalf("walk %s: %v", internalStateDir, err)
+	}
+	if len(dirs) == 0 {
+		t.Fatalf("no package under %s", internalStateDir)
+	}
+	return dirs
+}
+
+// storeName matches REST wherever a source takes it from the store or from a
+// package of its row types, under either name while moved.go keeps both. A ban
+// spelled "wsm.X" alone would pass the same code once it names the row's package.
+func storeName(rest string) *regexp.Regexp {
+	return regexp.MustCompile(`\b(?:wsm|state|[a-z]+state)\.` + regexp.QuoteMeta(rest))
+}
+
+func TestStoreName(t *testing.T) {
+	cases := []struct {
+		name, source string
+		want         bool
+	}{
+		{"the store's own name", "x == wsm.FaultScope{Kind: k}", true},
+		{"the row package's name", "x == viewstate.FaultScope{Kind: k}", true},
+		{"the shared state package's name", "x == state.FaultScope{Kind: k}", true},
+		{"another package's name", "x == health.FaultScope{Kind: k}", false},
+		{"another name of the store", "x == wsm.FaultScopes", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			got := storeName("FaultScope{Kind:").MatchString(tc.source)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("storeName matches %q = %v, want %v", tc.source, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestTheWorkspaceInstantWritersShareWriteAdvancedInstant pins that the status
 // change and interaction instants are written through the one helper, so a
 // hand-rolled copy of its statement or its existence check fails here.
@@ -137,7 +212,11 @@ func TestNoSiteHandRollsTheMainWorktreeRule(t *testing.T) {
 	var offenders []string
 
 	// Act
-	for _, dir := range []string{".", filepath.Join("..", "workspace")} {
+	dirs := []string{".", filepath.Join("..", "workspace")}
+	for _, dir := range statePackages(t) {
+		dirs = append(dirs, filepath.Join("..", "..", filepath.FromSlash(dir)))
+	}
+	for _, dir := range dirs {
 		files, err := repofiles.Glob(filepath.Join(dir, "*.go"))
 		if err != nil {
 			t.Fatalf("glob %s: %v", dir, err)
@@ -602,7 +681,7 @@ func TestNoDaemonSourceComposesAWorkspaceRefByHand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Abs: %v", err)
 	}
-	self, err := filepath.Abs("ref.go")
+	self, err := filepath.Abs(filepath.Join("..", "state", "workspacestate", "ref.go"))
 	if err != nil {
 		t.Fatalf("Abs: %v", err)
 	}
@@ -643,7 +722,7 @@ func TestNoDaemonSourceComposesAWorkspaceRefByHand(t *testing.T) {
 var handRolledLookup = regexp.MustCompile(`for _, (\w+) := range (?:repos|repositories) \{\s*if (?:[\w.]+ != "" && )?(?:string\()?(\w+)\.(?:ID|Dir)\)? [!=]= `)
 
 // lookupHome is the one file allowed the loop: the lookups themselves.
-const lookupHome = "repositoryfind.go"
+const lookupHome = "internal/state/workspacestate/repositoryfind.go"
 
 // TestNoProductionCodeHandRollsARepositoryLookup pins that every site that
 // finds a repository in a listed registry goes through RepositoryWithID or
@@ -666,7 +745,7 @@ func TestNoProductionCodeHandRollsARepositoryLookup(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		if path == filepath.Join(root, "internal", "wsm", lookupHome) {
+		if path == filepath.Join(root, filepath.FromSlash(lookupHome)) {
 			return nil
 		}
 		data, err := repofiles.ReadFile(path)
@@ -686,7 +765,7 @@ func TestNoProductionCodeHandRollsARepositoryLookup(t *testing.T) {
 		t.Fatalf("walk %s: %v", root, err)
 	}
 	if len(offenders) > 0 {
-		t.Fatalf("hand-rolled repository lookups in %v; use wsm.RepositoryWithID or wsm.RepositoryAt", offenders)
+		t.Fatalf("hand-rolled repository lookups in %v; use workspacestate.RepositoryWithID or workspacestate.RepositoryAt", offenders)
 	}
 }
 
@@ -726,8 +805,8 @@ func TestRetiredFieldsAreCarriedThroughCarryUnknown(t *testing.T) {
 
 	// Act
 	var offenders []string
-	for _, file := range sourcescan.Production(t, internalWsmDir) {
-		if file.Name != "rowrewrite.go" && handRolled.Match(file.Source) {
+	for _, file := range storeSources(t) {
+		if file.Name != "wsm/rowrewrite.go" && handRolled.Match(file.Source) {
 			offenders = append(offenders, file.Name)
 		}
 	}
@@ -801,8 +880,8 @@ func TestEveryRowRewriteReEncodesThroughEditFeedRow(t *testing.T) {
 
 	// Act
 	var offenders []string
-	for _, file := range sourcescan.Production(t, internalWsmDir) {
-		if file.Name != "rowrewrite.go" && reEncodes.Match(file.Source) {
+	for _, file := range storeSources(t) {
+		if file.Name != "wsm/rowrewrite.go" && reEncodes.Match(file.Source) {
 			offenders = append(offenders, file.Name)
 		}
 	}
@@ -846,7 +925,7 @@ func TestOwedWorkIsSpelledOnlyByOwedField(t *testing.T) {
 
 	// Act
 	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "wsm", "sessions.go") {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "state", "sessionstate", "sessions.go") {
 			return err
 		}
 		body, err := repofiles.ReadFile(path)
@@ -864,7 +943,7 @@ func TestOwedWorkIsSpelledOnlyByOwedField(t *testing.T) {
 		t.Fatalf("walk the daemon's packages: %v", err)
 	}
 	if len(offenders) != 0 {
-		t.Fatalf("files spelling owed work by hand = %v, want every one through wsm.OwedField", offenders)
+		t.Fatalf("files spelling owed work by hand = %v, want every one through sessionstate.OwedField", offenders)
 	}
 }
 
@@ -1030,7 +1109,7 @@ func handRolledNames(t *testing.T, selector string) []string {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		if strings.HasSuffix(filepath.ToSlash(filepath.Dir(path)), "internal/wsm") {
+		if strings.HasSuffix(filepath.ToSlash(filepath.Dir(path)), "internal/state/promptstate") {
 			return nil
 		}
 		file, err := sourcescan.ParseFile(path)
@@ -1118,7 +1197,7 @@ func TestNoSourceSpellsASettledMergeByHand(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "wsm", "visibility.go") {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 		src, err := repofiles.ReadFile(path)

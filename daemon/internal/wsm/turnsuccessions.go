@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -42,45 +41,6 @@ CREATE TABLE turn_successions (
 );
 `
 
-// TurnSuccessionKind is how a prompt left its turn for another. ITS SPELLINGS
-// ARE DURABLE.
-type TurnSuccessionKind string
-
-// The succession kinds.
-const (
-	// SuccessionFolded is a prompt the vendor folded into the turn already
-	// running (conversation.v1.AgentPrompt.folded_into): that turn answers it.
-	SuccessionFolded TurnSuccessionKind = "folded"
-	// SuccessionReheld is a prompt held again under a new turn: a join the
-	// vendor gave back before taking it in, or a try the vendor blocked.
-	SuccessionReheld TurnSuccessionKind = "reheld"
-	// SuccessionResubmitted is a prompt submitted again as a new turn: one
-	// folded into a turn that then failed, or one a merge displaced and put
-	// back.
-	SuccessionResubmitted TurnSuccessionKind = "resubmitted"
-	// SuccessionResumed is a turn a stand-down cut, whose work the resumption
-	// turn continues.
-	SuccessionResumed TurnSuccessionKind = "resumed"
-)
-
-// valid reports whether the kind is declared.
-func (k TurnSuccessionKind) valid() bool {
-	switch k {
-	case SuccessionFolded, SuccessionReheld, SuccessionResubmitted, SuccessionResumed:
-		return true
-	}
-	return false
-}
-
-// TurnSuccession is one move of a prompt from Turn to Successor.
-type TurnSuccession struct {
-	Workspace WorkspaceID
-	Turn      TurnID
-	Kind      TurnSuccessionKind
-	Successor TurnID
-	At        time.Time
-}
-
 // errSuccessionCycle is a chain of successions that returns to a turn it left:
 // every successor is a freshly minted turn, so it is an invariant violation.
 var errSuccessionCycle = errors.New("wsm: a turn succession chain returns to a turn it left")
@@ -106,7 +66,7 @@ func validateSuccession(m TurnSuccession) error {
 	switch {
 	case m.Workspace == "" || m.Turn == "" || m.Successor == "":
 		return errors.New("wsm: a turn succession names its workspace and both turns")
-	case !m.Kind.valid():
+	case !m.Kind.Valid():
 		return fmt.Errorf("wsm: undeclared turn succession kind %q", m.Kind)
 	case m.Turn == m.Successor:
 		return errors.New("wsm: a turn does not succeed itself")

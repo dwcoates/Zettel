@@ -15,7 +15,7 @@ import (
 func (s *store) PutCreationJob(ctx context.Context, job CreationJob) error {
 	const op = "daemon.wsm.put_creation_job"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(job.Workspace), "materialized": job.Materialized, "one_shot": job.OneShot, "finish_placement": string(job.FinishPlacement)}
-	if !job.FinishPlacement.valid() || (job.FinishPlacement != FinishPlacementAsked && !job.OneShot) {
+	if !job.FinishPlacement.Valid() || (job.FinishPlacement != FinishPlacementAsked && !job.OneShot) {
 		err := fmt.Errorf("wsm: a creation job fixes a finish placement of front or back on a one-shot only, not %q (one-shot %v)", job.FinishPlacement, job.OneShot)
 		s.log.Error(op, "refused a creation job's finish placement", withError(fields, err))
 		return err
@@ -108,7 +108,7 @@ func scanCreationJob(row rowScanner) (CreationJob, error) {
 		return CreationJob{}, err
 	}
 	job.CreatedAt = sqlrows.FromNanos(created)
-	if !job.FinishPlacement.valid() {
+	if !job.FinishPlacement.Valid() {
 		return CreationJob{}, &DecodeError{Table: "creation_jobs", Row: id, Field: "finish_placement", Err: fmt.Errorf("unknown placement %q", job.FinishPlacement)}
 	}
 	return job, nil

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -49,28 +48,6 @@ UPDATE pull_request_subscriptions SET origin = 'requested'
        OR (o.subscribed_at = pull_request_subscriptions.subscribed_at AND o.subscriber < pull_request_subscriptions.subscriber)));
 CREATE UNIQUE INDEX pull_request_subscriptions_one_owner ON pull_request_subscriptions(owner, repo, number) WHERE origin = 'owned_link';
 `
-
-// PullRequestOwnedElsewhereError refuses storing a pull request owned while
-// another open workspace owns it.
-type PullRequestOwnedElsewhereError struct {
-	PullRequest PullRequestKey
-	// Owner is the workspace that owns it, OwnerName its name.
-	Owner     WorkspaceID
-	OwnerName string
-}
-
-func (e *PullRequestOwnedElsewhereError) Error() string {
-	return fmt.Sprintf("wsm: %s is owned by workspace %s (%s)", e.PullRequest, e.OwnerName, e.Owner)
-}
-
-// PullRequestOwner is the workspace a pull request's canonical owned link
-// belongs to (zettel.v1.FindPullRequestOwnerOwned).
-type PullRequestOwner struct {
-	Workspace WorkspaceID
-	// Closed is true when the owner is a closed workspace, which a click
-	// reopens before selecting it.
-	Closed bool
-}
 
 // PullRequestOwnerOf answers the workspace that owns PR, and false when none
 // does. An open owner is the one `pull_request_owners` names. A close ends

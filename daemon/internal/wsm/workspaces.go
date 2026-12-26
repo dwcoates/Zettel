@@ -68,10 +68,6 @@ const workspaceColumns = `id, repo_id, dir, name, branch, parent_branch, ` + rea
 // reaction system, spelled as lifecycleconfig.OriginatorEmojiAck.String().
 const emojiAckColumn = `EXISTS (SELECT 1 FROM workspace_originators WHERE workspace_originators.workspace_id = workspaces.id AND workspace_originators.originator = '` + OriginatorEmojiAck + `')`
 
-// OriginatorEmojiAck is the stored spelling of the emoji-ack originator
-// (lifecycleconfig.OriginatorEmojiAck.String()), which emojiAckColumn matches.
-const OriginatorEmojiAck = "emoji_ack"
-
 // mergeTurnStartedColumn derives MergeTurnStartedAt: the newest start of the
 // workspace's turns that began at or before its own merge-queue entry was
 // enqueued, so the turn that asked for the merge. NULL while the workspace has
@@ -170,7 +166,7 @@ func scanWorkspace(row interface{ Scan(...any) error }) (Workspace, error) {
 	}
 	if end.Valid {
 		result := TurnResultEnd(end.String)
-		if !result.valid() {
+		if !result.Valid() {
 			return Workspace{}, &DecodeError{Table: "workspaces", Row: string(ws.ID), Field: "result_end", Err: fmt.Errorf("unknown turn-end arm %q", end.String)}
 		}
 		ws.Result = &TurnResult{End: result}
@@ -198,7 +194,7 @@ func scanWorkspace(row interface{ Scan(...any) error }) (Workspace, error) {
 	}
 	// A FOLLOWING WITH NO PARENT IS CORRUPTION: the trigger clears it whenever
 	// the parent goes (parentfollows.go).
-	if err := (ParentEdge{Parent: ws.Parent, Follows: ws.ParentFollows}).check(ws.ID); err != nil {
+	if err := (ParentEdge{Parent: ws.Parent, Follows: ws.ParentFollows}).Check(ws.ID); err != nil {
 		return Workspace{}, &DecodeError{Table: "workspaces", Row: string(ws.ID), Field: "parent_follows", Err: err}
 	}
 	if contextFrom.Valid {
@@ -431,10 +427,10 @@ func (s *store) RegisterWorkspace(ctx context.Context, dir string, facts Registe
 		// instant, the cause and the outcome stand and fall with the flag).
 		var closureAt, closureBy, finishOutcome any
 		if facts.Finish != nil {
-			if !facts.Finish.By.valid() {
+			if !facts.Finish.By.Valid() {
 				return fmt.Errorf("wsm: register %s: unknown finish cause %q", normalized, facts.Finish.By)
 			}
-			if !facts.Finish.Outcome.stored() {
+			if !facts.Finish.Outcome.Stored() {
 				return fmt.Errorf("wsm: register %s: a finish is never written as %s", normalized, facts.Finish.Outcome)
 			}
 			out.Finished = true
@@ -547,24 +543,6 @@ func (s *store) RegisterWorkspace(ctx context.Context, dir string, facts Registe
 	}
 	s.recordUnparented(op, unparented)
 	return out, created, nil
-}
-
-// vacatedDirMark joins a landed row's former directory to its id in the
-// directory it is moved to (VacatedDir). A colon never appears in a git
-// branch name, so no name a create is given derives a directory holding it.
-const vacatedDirMark = ":landed-"
-
-// VacatedDir answers the directory a LANDED workspace's row moves to when a
-// create claims the directory it held, DIR (RegisterWorkspace): unique to
-// the row, and never a directory any create derives (vacatedDirMark).
-func VacatedDir(dir string, id WorkspaceID) string {
-	return dir + vacatedDirMark + string(id)
-}
-
-// IsVacatedDir reports whether DIR is one VacatedDir answered: the row was
-// moved off its directory, which a later workspace now holds.
-func IsVacatedDir(dir string) bool {
-	return strings.Contains(dir, vacatedDirMark)
 }
 
 // vacateLandedDir moves LANDED, a row whose work landed and whose worktree
@@ -932,12 +910,12 @@ func (s *store) FinishDeparentingChildren(ctx context.Context, id WorkspaceID, f
 // under OP once it commits.
 func (s *store) markFinished(ctx context.Context, op string, id WorkspaceID, finish Finish, children ChildrenPolicy) ([]FamilyRef, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_at": finish.At, "finish_by": string(finish.By), "finish_outcome": finish.Outcome.String(), "children": children.String()}
-	if !finish.By.valid() {
+	if !finish.By.Valid() {
 		err := fmt.Errorf("wsm: workspace %s: unknown finish cause %q", id, finish.By)
 		s.log.Error(op, "refused a finish with no declared cause", withError(fields, err))
 		return nil, err
 	}
-	if !finish.Outcome.stored() {
+	if !finish.Outcome.Stored() {
 		err := fmt.Errorf("wsm: workspace %s: a finish is never written as %s", id, finish.Outcome)
 		s.log.Error(op, "refused a finish with no outcome", withError(fields, err))
 		return nil, err
@@ -982,7 +960,7 @@ type closeEffects struct {
 // ChildrenDeparent the open child frontier leaves the family in the same
 // transaction.
 func markFinishedInTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, finish Finish, children ChildrenPolicy) (closeEffects, error) {
-	if !finish.By.valid() || !finish.Outcome.stored() {
+	if !finish.By.Valid() || !finish.Outcome.Stored() {
 		panic(fmt.Sprintf("wsm: finish of %s by %q as %q: every caller validates the cause and the outcome first", id, finish.By, finish.Outcome))
 	}
 	var (
@@ -1248,7 +1226,7 @@ func (s *store) SetResult(ctx context.Context, id WorkspaceID, result *TurnResul
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var end any
 	if result != nil {
-		if !result.End.valid() {
+		if !result.End.Valid() {
 			err := fmt.Errorf("wsm: unknown turn-end arm %q", result.End)
 			s.log.Error(op, "refused an undeclared turn-end arm", withError(fields, err))
 			return err
@@ -1555,58 +1533,6 @@ func (s *store) logCurrentChange(op string, fields dlog.Context, change currentC
 			"landing": change.committed.String,
 		}))
 	}
-}
-
-// SelectionWrite says what a Select writes when the workspace is not
-// current already.
-type SelectionWrite int
-
-const (
-	// SelectRecording makes the workspace current and stamps its
-	// last-selected instant (SetCurrent).
-	SelectRecording SelectionWrite = iota
-	// SelectKeepingHistory makes the workspace current and keeps the instant
-	// as a recency walk's landing (SetCurrentKeepingLastSelected).
-	SelectKeepingHistory
-)
-
-// String names the write for the record.
-func (w SelectionWrite) String() string {
-	switch w {
-	case SelectRecording:
-		return "recording"
-	case SelectKeepingHistory:
-		return "keeping_history"
-	}
-	panic(fmt.Sprintf("wsm: unknown selection write %d", int(w)))
-}
-
-// Selection is what one Select changed, READ BACK INSIDE THE WRITE'S OWN
-// TRANSACTION: the rows as the write left them, so a caller that keeps the
-// registry in memory takes the selection from the same decision the store
-// recorded, and the two can never disagree.
-type Selection struct {
-	// Current is the workspace the select made current.
-	Current WorkspaceID
-	// Again is true when Current was current already: a RE-SELECTION, which
-	// changes no view, so the current flag and every instant stand and only
-	// the attention marker is cleared.
-	Again bool
-	// Previous is the workspace that stopped being current, nil when none
-	// was or on a re-selection.
-	Previous *WorkspaceID
-	// Workspaces are the rows of every workspace the write touched: the one
-	// made current first, then the one that stopped being current and a
-	// recency walk's landing it committed. Each appears once.
-	Workspaces []Workspace
-	// Repository is the repository holding Current, its section expanded.
-	Repository Repository
-	// Subsection is the subsection Current's family sits in, expanded; nil
-	// when it sits in none.
-	Subsection *Subsection
-	// KeysNarrowedTo is the narrowing the write recorded beside the selection
-	// (SidebarView.KeysNarrowedTo), nil for none.
-	KeysNarrowedTo *WorkspaceID
 }
 
 // Select records the user's selection of workspace ID at AT as WRITE says,

@@ -246,7 +246,7 @@ func TestMergeSourceKeepOpenFollowsClosesRequester(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			err := tt.source.validate()
+			err := tt.source.Validate()
 
 			// Assert
 			if (err != nil) != tt.wantErr {

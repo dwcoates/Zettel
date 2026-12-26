@@ -102,10 +102,12 @@ func TestAnOpenIsTimedStepByStep(t *testing.T) {
 			want:       []string{"other=", "waiting=gate", "checking=", "worktree="},
 		},
 		{
+			// Refused before its directory gate, so nothing is waited for or
+			// checked (TestAnOpenOfAnUnknownWorkspaceMakesNoGate).
 			name:       "an unknown one",
 			arrange:    func(*testing.T, *fixture) {},
 			wantLabels: "open/refused//none/none",
-			want:       []string{"other=", "waiting=gate", "checking="},
+			want:       []string{"other=", "waiting="},
 		},
 		{
 			name: "one whose reopen fails",

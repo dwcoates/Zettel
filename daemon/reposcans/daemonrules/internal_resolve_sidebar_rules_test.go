@@ -114,8 +114,8 @@ func TestTheSidebarFilesFamiliesThroughTheSharedWalk(t *testing.T) {
 func TestEveryReadOfTheTabBarsFoldsGoesThroughCollapsedFolds(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveSidebarDir)
 	// Act
-	sidebarSites := sourcescan.Sites(t, internalResolveSidebarDir, "tab.Withheld != wsm.WithheldCollapsed")
-	bringupSites := sourcescan.Sites(t, "internal/bringup", "wsm.WithheldCollapsed")
+	sidebarSites := sourcescan.SitesMatching(t, internalResolveSidebarDir, regexp.MustCompile(`tab\.Withheld != `+storeName("WithheldCollapsed").String()))
+	bringupSites := sourcescan.SitesMatching(t, "internal/bringup", storeName("WithheldCollapsed"))
 
 	// Assert
 	if !slices.Equal(sidebarSites, []string{"taborder.go"}) || len(bringupSites) != 0 {

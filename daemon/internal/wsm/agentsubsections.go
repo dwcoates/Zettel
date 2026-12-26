@@ -3,7 +3,6 @@ package wsm
 import (
 	"context"
 	"database/sql"
-	"errors"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -40,11 +39,6 @@ ALTER TABLE subsections ADD COLUMN created_by TEXT;
 // a constituent (an agent's, or the one-shots one) a write left empty and so
 // removed.
 const opPruneAgentSubsection = "daemon.wsm.prune_agent_subsection"
-
-// ErrNoOpenConstituent refuses an agent-created subsection none of whose
-// members is open: it would be removed by the very write that created it.
-// Nothing is written.
-var ErrNoOpenConstituent = errors.New("wsm: an agent-created subsection would have no open workspace")
 
 // emptySubsectionsWhere selects, over `workspaces AS w`, the open lead of
 // every subsection no open workspace sits in, a child counting where its root

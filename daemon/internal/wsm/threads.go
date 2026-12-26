@@ -17,71 +17,6 @@ import (
 	"zettel/daemon/internal/sqlrows"
 )
 
-// A CHAT THREAD IS A KIND OF WORKSPACE (learn, docs/knowledge-graph/PLAN.md).
-// It reuses the whole session lifecycle a workspace has -- a shim, its turns,
-// interrupt, rollback, hibernation, its name and summary -- and has nothing a
-// repository gives a workspace: no worktree, no branch, no merge, no deploy.
-//
-// THE WORKSPACES TABLE REQUIRES A REPOSITORY for every row (repo_id NOT NULL,
-// owner ruling 2026-09-13), and eighteen tables reference it, so a thread is
-// not modeled by rebuilding that table: threads belong to ONE repository row
-// of kind `zettel`, the zettel home (~/zettel/threads), which is a container of
-// threads and never a git repository. Two triggers make the pairing
-// structural: a thread's repository is the zettel home, and nothing else lives
-// there. Every repository feature skips the zettel home by its kind, and every
-// workspace feature that needs a branch skips a thread by its kind.
-
-// WorkspaceKind is what a workspace is.
-type WorkspaceKind string
-
-const (
-	// WorkspaceKindRepository is an agent workspace: a git worktree of a
-	// registered repository.
-	WorkspaceKindRepository WorkspaceKind = "repository"
-	// WorkspaceKindThread is a learn chat thread, living in the zettel home.
-	WorkspaceKindThread WorkspaceKind = "thread"
-)
-
-// RepositoryKind is what a repository row is.
-type RepositoryKind string
-
-const (
-	// RepositoryKindGit is a git repository registered by its main worktree.
-	RepositoryKindGit RepositoryKind = "git"
-	// RepositoryKindZettel is the zettel home: the one container every thread
-	// belongs to. It is not a git repository.
-	RepositoryKindZettel RepositoryKind = "zettel"
-)
-
-// IsThread reports whether the workspace is a learn chat thread.
-func (w Workspace) IsThread() bool { return w.Kind == WorkspaceKindThread }
-
-// LastInteractedAt is when the user last interacted with the workspace: the
-// latest of its selection, its activity and its creation. Opening a thread
-// counts, so the sidebar's thread list and the Chat app's "most recent" read
-// the same instant.
-func (w Workspace) LastInteractedAt() time.Time {
-	at := w.CreatedAt
-	for _, t := range []*time.Time{w.LastSelectedAt, w.LastActivityAt} {
-		if t != nil && t.After(at) {
-			at = *t
-		}
-	}
-	return at
-}
-
-// AskedAt is when a thread was last asked a question, or created when it has
-// not been asked one yet: the Chats list's order, newest first.
-func (w Workspace) AskedAt() time.Time {
-	if w.LastAskedAt != nil && w.LastAskedAt.After(w.CreatedAt) {
-		return *w.LastAskedAt
-	}
-	return w.CreatedAt
-}
-
-// IsZettelHome reports whether the repository is the zettel home.
-func (r Repository) IsZettelHome() bool { return r.Kind == RepositoryKindZettel }
-
 // threadsDDL is the layout-78 addition: the kinds, and the two triggers that
 // keep threads and the zettel home paired.
 //
@@ -117,10 +52,6 @@ BEGIN
   SELECT RAISE(ABORT, 'wsm: a thread lives in the zettel home, and nothing else does');
 END;
 `
-
-// ErrThreadNameTaken refuses a thread whose directory another workspace
-// already holds.
-var ErrThreadNameTaken = errors.New("wsm: a workspace already holds this thread's directory")
 
 // RegisterThread records a new chat thread whose directory is dir, inside the
 // zettel home (dir's parent), minting the zettel home's repository row on first
@@ -193,23 +124,6 @@ func ensureZettelHome(ctx context.Context, tx *sql.Tx, home string) (RepoID, err
 	return id, nil
 }
 
-// ThreadAsk is where a thread prompt's question was asked from, decided when it
-// is sent. It rides the submission and the held prompt (threadsDDL), so it
-// survives every hold, re-hold and restart before delivery.
-type ThreadAsk struct {
-	// Parent is where the question came from.
-	Parent *learnv1.NodeParent
-}
-
-// GetParentNodeID answers the node the question was asked of, "" for a thread
-// start or a nil ask.
-func (a *ThreadAsk) GetParentNodeID() string {
-	if a == nil {
-		return ""
-	}
-	return a.Parent.GetNode().GetNode().GetId()
-}
-
 // encodeThreadAsk renders an ask as its column, NULL for none.
 func encodeThreadAsk(a *ThreadAsk) (any, error) {
 	if a == nil {
@@ -238,17 +152,6 @@ func decodeThreadAsk(table, row string, parent []byte) (*ThreadAsk, error) {
 		return nil, &DecodeError{Table: table, Row: row, Field: "thread_parent", Err: errors.New("a thread ask's parent names an origin")}
 	}
 	return &ThreadAsk{Parent: &decoded}, nil
-}
-
-// ThreadQuestion is a thread turn's question as learn will record it: the
-// words the user typed, and where they asked them from. It rides the turn row
-// (threadsDDL) from delivery until the answer is known.
-type ThreadQuestion struct {
-	// Text is the question as the user typed it, without the quoted material
-	// the daemon adds for the model.
-	Text string
-	// Parent is where the question came from.
-	Parent *learnv1.NodeParent
 }
 
 // encodeThreadQuestion renders a question as its two columns, both NULL for

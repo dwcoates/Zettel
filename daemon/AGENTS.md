@@ -391,6 +391,12 @@ already stand:
 - **A closed package is imported only by the packages listed beside it.** Take
   what you need from the component's contract package, or through an interface
   you declare yourself. Never add an importer to the list to get past the rule.
+- **A contract package imports only the foundation and other contracts, and does
+  no I/O, itself or through a foundation package it imports.** `internal/dlog` is
+  the one exception, for a value's fields in a log record. Components meet through contracts, so whatever one imports, every
+  component that names it is rebuilt and retested for. The state database's row
+  types are contracts (`internal/state/...`); the statements that read and write
+  them stay in `internal/wsm`. A new row type goes in the package of its group.
 - **A package that is renamed or removed leaves the map in the same change.** A
   new package joins it when it belongs to the foundation or to a component's
   boundary; until then the rules do not concern it.

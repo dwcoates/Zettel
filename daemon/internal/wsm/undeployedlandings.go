@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"sort"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -34,16 +33,6 @@ CREATE TABLE undeployed_landings (
   covered         INTEGER NOT NULL DEFAULT 0
 );
 `
-
-// UndeployedLanding is one landing waiting for the deploy that carries it.
-type UndeployedLanding struct {
-	// MergeWorkspace is the workspace the merge ran in; it names the row.
-	MergeWorkspace WorkspaceID
-	// MergeName is that workspace's name, which the deploy's notice quotes.
-	MergeName string
-	// LandedAt is when the merge landed.
-	LandedAt time.Time
-}
 
 // RecordUndeployedLanding records a landing as waiting for its deploy.
 // Recording the same merge workspace twice keeps the first row.

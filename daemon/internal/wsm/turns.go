@@ -55,7 +55,7 @@ func scanTurn(row interface{ Scan(...any) error }) (Turn, error) {
 	case !closed.Valid && !kind.Valid:
 	case closed.Valid && kind.Valid:
 		how := TurnClose(kind.Int64)
-		if !how.valid() {
+		if !how.Valid() {
 			return Turn{}, &DecodeError{Table: "turns", Row: id, Field: "close_kind", Err: fmt.Errorf("unknown turn close %d", kind.Int64)}
 		}
 		at := sqlrows.FromNanos(closed.Int64)
@@ -182,7 +182,7 @@ func (s *store) PutTurn(ctx context.Context, t Turn) error {
 func (s *store) CloseTurn(ctx context.Context, turn TurnID, at time.Time, how TurnClose) error {
 	const op = "daemon.wsm.close_turn"
 	fields := dlog.Context{"turn": string(turn), "close_kind": int(how), "at": at}
-	if !how.valid() {
+	if !how.Valid() {
 		err := fmt.Errorf("wsm: undeclared turn close %d", int(how))
 		s.log.Error(op, "refused an undeclared turn close", withError(fields, err))
 		return err

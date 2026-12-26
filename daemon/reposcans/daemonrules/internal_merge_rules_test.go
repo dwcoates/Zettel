@@ -957,6 +957,9 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 		// No drain: a merge queue lead's landing waits for its script, which it
 		// leaves running at the bound; the exit waits for that act by stopWait.
 		"landingscript.go:runLanding",
+		// No drain: a take-back waits for the run a suspension took to let go,
+		// and is refused, to be tried again, when the run does not.
+		"owedtakeback.go:awaitSuspendedRun",
 		// The drain's terminal waits: a bound that runs out records every
 		// merge left undrained, not the one step.
 		"terminal.go:drainRuns",
@@ -971,20 +974,22 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 		"transfer.go:awaitEnd",
 	}
 	if !slices.Equal(byHand, waits) {
-		t.Fatalf("a bound is waited out by hand at %v, want %v (a lead's landing script, the drain's terminal waits, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
+		t.Fatalf("a bound is waited out by hand at %v, want %v (a lead's landing script, a take-back's wait for a suspended run, the drain's terminal waits, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
 	}
-	// Four more hold up no drain: the merge queue lead's time to choose a
+	// These hold up no drain either: the merge queue lead's time to choose a
 	// batch, armed again once the lead is asked, a queue's drain asked again
-	// after a delay, and the seam that delay is armed through. A landing's wait
+	// after a delay, the seam that delay is armed through, and an owed
+	// take-back's next try, which the exit stops. A landing's wait
 	// for the main checkout's lock ends with its run's context, which a drain
-	// cuts. The last is the stop wait, whose one bound the git stop and the act a
+	// cuts, and its wait for the directory of a workspace it closes ends at its
+	// own bound or with that context. The last is the stop wait, whose one bound the git stop and the act a
 	// lead's finish carries share at the exit; each records what outlived it.
-	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "checkoutlock.go:holdMainCheckout", "orchestrator.go:newOrchestrator", "terminal.go:newStopWait"}
+	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "checkoutlock.go:holdMainCheckout", "orchestrator.go:newOrchestrator", "owedtakeback.go:oweTakeBack", "terminal.go:holdClosing", "terminal.go:newStopWait"}
 	want := append(others, waits...)
 	slices.Sort(want)
 	slices.Sort(armed)
 	if !slices.Equal(armed, want) {
-		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, the main checkout's lock, the stop wait, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
+		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, an owed take-back tried again, the main checkout's lock, a closing workspace's directory, the stop wait, and the six waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
 	}
 }
 
@@ -1176,7 +1181,8 @@ func TestEveryLogIsCreatedThroughCreateLog(t *testing.T) {
 }
 
 // TestASuspensionAwaitsEveryOwnEndThroughAwaitOwnEnd holds suspendFor's runs
-// that end by themselves -- in their terminal, or abandoned -- to the one
+// that end by themselves -- starting as the suspension came, in their
+// terminal, or abandoned -- to the one
 // bounded wait, so neither drifts into a hand-rolled copy.
 func TestASuspensionAwaitsEveryOwnEndThroughAwaitOwnEnd(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
@@ -1188,8 +1194,8 @@ func TestASuspensionAwaitsEveryOwnEndThroughAwaitOwnEnd(t *testing.T) {
 	handRolled := strings.Count(body, "case <-mark.done") + strings.Count(body, "o.forgetMoved(ws)\n\t\tlog.Info(op, \"the merge was abandoned")
 
 	// Assert.
-	if calls != 2 || handRolled != 0 {
-		t.Fatalf("suspendFor waits through awaitOwnEnd %d times with %d hand-rolled waits, want 2 and none", calls, handRolled)
+	if calls != 3 || handRolled != 0 {
+		t.Fatalf("suspendFor waits through awaitOwnEnd %d times with %d hand-rolled waits, want 3 and none", calls, handRolled)
 	}
 }
 
@@ -1217,11 +1223,11 @@ func orchestratorMethodBody(t *testing.T, name string) string {
 func TestOrchestratorMethodBodyAnswersOneMethodWhole(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange + Act.
-	body := orchestratorMethodBody(t, "forgetMoved")
+	body := orchestratorMethodBody(t, "forgetMovedLocked")
 
 	// Assert.
-	if !strings.HasPrefix(body, "\nfunc (o *orchestrator) forgetMoved(") || strings.Count(body, "\nfunc ") != 1 || !strings.Contains(body, "delete(o.displaces, ws)") {
-		t.Fatalf("body = %q, want forgetMoved alone and whole", body)
+	if !strings.HasPrefix(body, "\nfunc (o *orchestrator) forgetMovedLocked(") || strings.Count(body, "\nfunc ") != 1 || !strings.Contains(body, "delete(o.displaces, ws)") {
+		t.Fatalf("body = %q, want forgetMovedLocked alone and whole", body)
 	}
 }
 
@@ -1341,7 +1347,7 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 		{needle: "RosterRowDetailMergeStage_Held{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "FeedMergeTabHeld{", want: []string{"bubbleview.go:renderTab"}},
 		{needle: "facts.Held =", want: []string{"orchestrator.go:install", "redraw.go:standInLine"}},
-		{needle: "o.bubbleTabs.forget(", want: []string{"bubbleview.go:forgetBubble", "livebubbles.go:endOffQueue", "transfer.go:forgetMoved"}},
+		{needle: "o.bubbleTabs.forget(", want: []string{"bubbleview.go:forgetBubble", "livebubbles.go:endOffQueue", "transfer.go:forgetMovedLocked"}},
 		{needle: "o.bubbleTabs.moved(", want: []string{"bubbleview.go:moveHold"}},
 		{needle: "o.facts[ws] =", want: []string{"orchestrator.go:install"}},
 		{needle: "viewOf(", want: []string{"rosterstages.go:stagesOf"}},

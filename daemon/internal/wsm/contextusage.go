@@ -45,19 +45,6 @@ const sessionContextBankDDL = `
 ALTER TABLE workspace_context_usage ADD COLUMN banked_tokens INTEGER NOT NULL DEFAULT 0 CHECK (banked_tokens >= 0);
 `
 
-// ContextUsageRecord is a workspace's last-known context fact: Usage is the
-// last reading, or Cut reports a cut has discarded it with no fresh reading
-// since. Exactly one holds.
-type ContextUsageRecord struct {
-	// Usage is the vendor's last get_context_usage answer, nil when Cut.
-	Usage *conversationv1.SessionContextUsage
-	// Cut reports a context cut stands with no fresh reading.
-	Cut bool
-	// BankedTokens is the context every earlier cut discarded, summed: the
-	// part of the workspace's total session context the live context is not.
-	BankedTokens int64
-}
-
 // WorkspaceContextUsage answers workspace ID's last-known context fact, false
 // when none was ever recorded. A stored reading that does not decode is a
 // DecodeError.

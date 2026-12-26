@@ -33,13 +33,6 @@ func (s *store) SetChildrenFolded(ctx context.Context, id WorkspaceID, folded bo
 		})
 }
 
-// OpenedFold is one fold an expand opened: the stamp kind and target the
-// user's open of it is recorded under (AttentionKind).
-type OpenedFold struct {
-	Kind   AttentionKind
-	Target string
-}
-
 // ExpandChildrenWithAncestry records workspace ID's children as expanded and
 // expands every fold above it in the same write, so the row the user
 // expanded is drawn: the children fold of each ancestor, the subsection fold

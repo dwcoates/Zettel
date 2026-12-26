@@ -82,7 +82,7 @@ func scanHeldPrompt(row interface{ Scan(...any) error }) (HeldPrompt, error) {
 	// A delivery this build does not know is never read as the ordinary one: a
 	// deferred prompt misread would be classified and could interject.
 	h.Delivery = Delivery(delivery)
-	if !h.Delivery.valid() {
+	if !h.Delivery.Valid() {
 		return HeldPrompt{}, &DecodeError{Table: "held_prompts", Row: id, Field: "delivery", Err: fmt.Errorf("unknown delivery %d", delivery)}
 	}
 
@@ -109,7 +109,7 @@ func scanHeldPrompt(row interface{ Scan(...any) error }) (HeldPrompt, error) {
 		if holdKind.Int64 == retiredHoldColdGate || holdKind.Int64 == retiredHoldColdGateKept {
 			kind = HoldReconnect
 		}
-		if !kind.valid() {
+		if !kind.Valid() {
 			return HeldPrompt{}, &DecodeError{Table: "held_prompts", Row: id, Field: "hold_kind", Err: fmt.Errorf("unknown hold kind %d", holdKind.Int64)}
 		}
 		h.Hold = &kind
@@ -129,7 +129,7 @@ func scanHeldPrompt(row interface{ Scan(...any) error }) (HeldPrompt, error) {
 	case !arm.Valid && !reason.Valid && !command.Valid && !classAt.Valid:
 	case arm.Valid && reason.Valid && command.Valid && classAt.Valid:
 		verdict := ClassificationArm(arm.Int64)
-		if !verdict.valid() {
+		if !verdict.Valid() {
 			return HeldPrompt{}, &DecodeError{Table: "held_prompts", Row: id, Field: "classification_arm", Err: fmt.Errorf("unknown classification arm %d", arm.Int64)}
 		}
 		cmd := conversationv1.SessionCommand(command.Int64)
@@ -306,7 +306,7 @@ func (s *store) PutHeldPrompt(ctx context.Context, h HeldPrompt) error {
 // decoder's rules and the writer's rules are the same rules.
 func validateHold(h HeldPrompt) error {
 	if h.Hold != nil {
-		if !h.Hold.valid() {
+		if !h.Hold.Valid() {
 			return fmt.Errorf("wsm: undeclared hold kind %d", int(*h.Hold))
 		}
 		if *h.Hold == HoldShutdown && h.ScheduleID == "" {
@@ -315,7 +315,7 @@ func validateHold(h HeldPrompt) error {
 	} else if h.ScheduleID != "" {
 		return errors.New("wsm: a schedule id without a hold kind")
 	}
-	if !h.Delivery.valid() {
+	if !h.Delivery.Valid() {
 		return fmt.Errorf("wsm: undeclared delivery %d", int(h.Delivery))
 	}
 	if h.Act != nil {
@@ -323,7 +323,7 @@ func validateHold(h HeldPrompt) error {
 			return err
 		}
 	}
-	if h.Classification != nil && !h.Classification.Arm.valid() {
+	if h.Classification != nil && !h.Classification.Arm.Valid() {
 		return fmt.Errorf("wsm: undeclared classification arm %d", int(h.Classification.Arm))
 	}
 	return nil
@@ -369,7 +369,7 @@ func requireStandingHold(ctx context.Context, tx *sql.Tx, turn TurnID, retired e
 func (s *store) UpdateHeldPromptClassification(ctx context.Context, turn TurnID, c Classification) error {
 	const op = "daemon.wsm.update_held_prompt_classification"
 	fields := dlog.Context{"turn": string(turn), "classification_arm": c.Arm.String()}
-	if !c.Arm.valid() {
+	if !c.Arm.Valid() {
 		err := fmt.Errorf("wsm: undeclared classification arm %d", int(c.Arm))
 		s.log.Error(op, "refused an undeclared classification arm", withError(fields, err))
 		return err
@@ -456,7 +456,7 @@ func (s *store) UpdateHeldPromptHold(ctx context.Context, turn TurnID, h *HoldKi
 	fields := dlog.Context{"turn": string(turn)}
 	var kind, schedule any
 	if h != nil {
-		if !h.valid() {
+		if !h.Valid() {
 			err := fmt.Errorf("wsm: undeclared hold kind %d", int(*h))
 			s.log.Error(op, "refused an undeclared hold kind", withError(fields, err))
 			return err

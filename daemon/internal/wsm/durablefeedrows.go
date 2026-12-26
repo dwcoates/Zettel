@@ -9,59 +9,40 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// DurableFeedRow is one daemon-synthesized feed row a new daemon draws again:
-// the row as last published, and the place it was first drawn at.
-type DurableFeedRow struct {
-	// Workspace owns the row.
-	Workspace WorkspaceID
-	// RowID is the row's FeedId value, unique within the workspace.
-	RowID string
-	// Plane is the feed plane the row was first drawn in, as the feed resolver
-	// numbers it.
-	Plane int
-	// OrderKey is the order key the row was first drawn at, which every later
-	// publication restates — or, on the one publication that SETTLES a pinned
-	// row, the key it settles at.
-	OrderKey string
-	// SettledFrom is set on the one publication that settles a pinned row
-	// (frontend.v1 FeedRowOrder.pinned): the pin key the row is recorded at
-	// now, which OrderKey replaces. The replacement is a compare-and-set — it
-	// is refused unless the recorded key is exactly this one — so a row moves
-	// at most once and only from where the caller believes it stands. Empty on
-	// every other publication, whose key must match the recorded one.
-	SettledFrom string
-	// Row is the encoded frontend.v1.FeedRow as last published.
-	Row []byte
+// preparedRow is a durable feed row ready to be written (prepareRow). HOW A
+// ROW IS STORED IS THIS PACKAGE'S OWN: the row its callers name says nothing
+// of it.
+type preparedRow struct {
+	DurableFeedRow
 	// split is the row in two when it is a run carrying its test output
 	// inline, for the write to store instead of Row once the file lets it
-	// (storesOutputApart). Set by prepare alone.
+	// (storesOutputApart).
 	split *splitRun
 }
 
-// prepare answers the row ready to be written: judged drawable (validate), and
+// prepareRow answers the row ready to be written: judged drawable (validateFeedRow), and
 // a run that carries its test output inline split in two beside it
 // (splitRunRow). WHICH FORM IS STORED IS THE WRITE'S TO DECIDE, in its own
 // transaction (writeDurableFeedRow), so a row held on a read-only handle is
 // decided when the promotion writes it, not when it is held. The split is made
 // here so its compression holds no connection.
-func (r DurableFeedRow) prepare() (DurableFeedRow, error) {
-	if err := r.validate(); err != nil {
-		return DurableFeedRow{}, err
+func prepareRow(row DurableFeedRow) (preparedRow, error) {
+	if err := validateFeedRow(row); err != nil {
+		return preparedRow{}, err
 	}
-	split, err := splitRunRow(r.Row)
+	split, err := splitRunRow(row.Row)
 	if err != nil {
-		return DurableFeedRow{}, fmt.Errorf("wsm: a durable feed row does not split from its test output: %w", err)
+		return preparedRow{}, fmt.Errorf("wsm: a durable feed row does not split from its test output: %w", err)
 	}
-	r.split = split
-	return r, nil
+	return preparedRow{DurableFeedRow: row, split: split}, nil
 }
 
-// validate refuses a row that could not be drawn again. THE ROW CARRIES ITS
+// validateFeedRow refuses a row that could not be drawn again. THE ROW CARRIES ITS
 // OWN KEY: the encoded frontend.v1.FeedRowOrder.key is OrderKey, which the
 // resolver stamped before it recorded the row, so a new daemon restoring it
 // never reads it as restated at another key (roworderinrow.go). A row that
 // does not decode, carries no order, or carries another key is refused.
-func (r DurableFeedRow) validate() error {
+func validateFeedRow(r DurableFeedRow) error {
 	switch {
 	case r.Workspace == "":
 		return errors.New("wsm: a durable feed row names its workspace")
@@ -102,20 +83,20 @@ func (r DurableFeedRow) validate() error {
 func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) (bool, error) {
 	const op = "daemon.wsm.put_durable_feed_row"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
-	row, err := row.prepare()
+	prepared, err := prepareRow(row)
 	if err != nil {
 		s.log.Error(op, "refused a durable feed row that could not be drawn again", withError(fields, err))
 		return false, err
 	}
 	s.mu.RLock()
 	if s.ReadOnly() {
-		s.holdDurableRowLocked(row)
+		s.holdDurableRowLocked(prepared)
 		s.mu.RUnlock()
 		s.log.Debug(op, "held the durable feed row until this handle writes; the incumbent is still the writer", fields)
 		return false, nil
 	}
 	s.mu.RUnlock()
-	if err := s.writeDurableFeedRow(ctx, op, fields, row, false); err != nil {
+	if err := s.writeDurableFeedRow(ctx, op, fields, prepared, false); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -136,11 +117,11 @@ type heldRowKey struct {
 // publication restates the settled key, so dropping the settle would make the
 // promotion's write fail its compare-and-set against the pin key still
 // recorded.
-func (s *store) holdDurableRowLocked(row DurableFeedRow) {
+func (s *store) holdDurableRowLocked(row preparedRow) {
 	s.heldMu.Lock()
 	defer s.heldMu.Unlock()
 	if s.heldDurableRows == nil {
-		s.heldDurableRows = make(map[heldRowKey]DurableFeedRow)
+		s.heldDurableRows = make(map[heldRowKey]preparedRow)
 	}
 	key := heldRowKey{workspace: row.Workspace, row: row.RowID}
 	if prior, held := s.heldDurableRows[key]; held && prior.SettledFrom != "" && row.SettledFrom == "" {
@@ -177,7 +158,7 @@ func (s *store) writeHeldDurableRowsLocked(ctx context.Context) {
 // A RUN'S TEST OUTPUT GOES INTO ITS OWN TABLE, in this transaction, once no
 // build that would refuse the marked row can read the file (storesOutputApart);
 // until then the row is stored as it was given, its output inline.
-func (s *store) writeDurableFeedRow(ctx context.Context, op string, fields dlog.Context, row DurableFeedRow, held bool) error {
+func (s *store) writeDurableFeedRow(ctx context.Context, op string, fields dlog.Context, row preparedRow, held bool) error {
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		if row.split != nil {
 			apart, err := storesOutputApart(ctx, tx)

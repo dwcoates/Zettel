@@ -1,0 +1,58 @@
+package ids
+
+import (
+	"encoding/hex"
+
+	"github.com/google/uuid"
+)
+
+// IDLength is how many characters every minted identifier has.
+//
+// It is 16 because the state root's socket layout is budgeted against a
+// 16-character workspace id: stateroot.CheckSocketPathBudget refuses a state
+// root where "sock/<16 chars>.sock" would overflow a unix-domain socket path.
+// Widening an id here silently invalidates that check, so the two constants
+// move together or not at all.
+const IDLength = 16
+
+// Mint returns a fresh opaque identifier: the first eight bytes of a random
+// UUID, hex-encoded. Opaque, byte-wise comparable, never parsed, and never
+// derived from a path.
+func Mint() string {
+	u := uuid.New()
+	return hex.EncodeToString(u[:IDLength/2])
+}
+
+// NewWorkspaceID mints a workspace identity.
+func NewWorkspaceID() WorkspaceID { return WorkspaceID(Mint()) }
+
+// NewRepoID mints a repository identity.
+func NewRepoID() RepoID { return RepoID(Mint()) }
+
+// NewInstanceID mints this daemon process's identity.
+func NewInstanceID() InstanceID { return InstanceID(Mint()) }
+
+// NewLeaseID mints one occupancy-lease acquisition's identity.
+func NewLeaseID() LeaseID { return LeaseID(Mint()) }
+
+// NewTurnID mints a turn identity. It is the daemon's own, never a vendor
+// identifier.
+func NewTurnID() TurnID { return TurnID(Mint()) }
+
+// NewHostSessionID mints one SESSION's host-facing identity: the echo token
+// the host stream carries and Emacs correlates transcripts, health probes and
+// fault windows against. Sessions rotate under one workspace, and this is what
+// distinguishes them; it is the daemon's own, never the vendor's.
+func NewHostSessionID() string { return Mint() }
+
+// NewTaskID mints a task identity.
+func NewTaskID() TaskID { return TaskID(Mint()) }
+
+// NewFaultID mints a fault identity.
+func NewFaultID() FaultID { return FaultID(Mint()) }
+
+// NewSelectionID mints one select's identity, which the roster states with
+// the selection it made (frontend.v1.RosterCurrentWorkspace.selection_id) so
+// a client's record of painting it is keyed to that select. It is stored
+// nowhere: it lives as long as the selection it names.
+func NewSelectionID() string { return Mint() }

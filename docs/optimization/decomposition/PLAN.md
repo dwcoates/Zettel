@@ -59,8 +59,8 @@ From the bottom up. A package imports only from the rows below its own.
 | Layer | What it holds |
 | --- | --- |
 | Foundation | leaves: ids, logs, clocks, git, sockets |
-| Rows, `internal/state/<group>` | the row types, constants and sentinel errors of one group of tables |
-| Contracts, `internal/<component>api` | the interfaces, values and pure functions one component offers the others |
+| Rows, `internal/state/<group>state` | the row types, constants and sentinel errors of one group of tables |
+| Contracts, `internal/<component>api` | the values and pure functions one component offers the others |
 | Stores | one package per group of tables, over one shared connection |
 | Components | the implementations, imported only by the composition |
 | Composition | a module's own constructor, such as `internal/turnpath`, and `cmd/zettel` |
@@ -70,9 +70,33 @@ notice.
 
 Rules of the design:
 
+- A rows package is named `sessionstate`, `mergestate` and so on. `session` and
+  `merge` alone are already a package or a variable in 139 of the files that
+  import the state client, and every one would need an import under another name.
 - A consumer declares the narrow interface it needs of the state client, with
   its own rows' types in it. Nothing but the composition names the whole client.
-- A contract package imports the foundation, rows and other contracts only.
+  The same holds for every component: its contract carries no `Resolver` or
+  `Queue` interface, since one shared interface reruns every consumer each time
+  one of them needs a method. Consumers use few of them (measured 2026-12-23):
+
+  | Used by | Sidebar | Footer | Feed | Prompt queue |
+  | --- | --- | --- | --- | --- |
+  | workspace verbs | 10 | 13 | 18 | 12 |
+  | server | 7 | 3 | 30 | 10 |
+  | merge | 4 | 1 | 4 | 6 |
+  | prompt queue | 3 | 7 | 13 | |
+
+- A contract package, rows included, imports the foundation and other contracts
+  only, and does no I/O. `daemon/components.json` lists the contracts, and a rule
+  test holds both.
+- Reading a row that an older build stored in a shape since retired stays with the
+  store, and so does the form a row is stored in. Carrying one forward can need
+  the code that draws it, which no contract may import.
+- No contract imports generated Connect code, which `test-builds` measured at 70
+  to 160 MB of archive for about 12 MB of code. It reaches the components through
+  about ten client packages (`shimclient`, `learnclient`, `rollout` and others),
+  so each client's errors and values go in a contract, a consumer declares the
+  calls it makes, and only the composition links the client.
 - One database, one connection and one layout version stay. A transaction over
   two groups is written in one place, over both stores, never as two calls. The
   tables' groups are a boundary of code, not of the file.
@@ -87,8 +111,14 @@ Rules of the design:
 
 1. **State contracts.** Rows by group, and narrow interfaces at every consumer.
    This lands first, because every other suite's narrowness depends on it.
-2. **Component contracts**, in independent landings: views, session and queue,
-   merge and deploy, workspace verbs.
+2. **Component contracts**, in independent landings, dearest first by what
+   `test-builds` measured each package's importers cost to recompile, weighted by
+   how often landings change it (CPU-seconds per landing): the sidebar (23), the
+   workspace verbs (19), merge (17), the footer (7), the feed (7), the server and
+   the prompt queue (6 each). `internal/wsm` costs 34, which is why step 1 is
+   first. What moves out of each is its event structs, constants and pure
+   functions; its interface is replaced by one at each consumer. The
+   constructors and their options are used by `cmd/zettel` alone, so they stay.
 3. **Component suites.** The tests that `test-tier-moves` keeps move out of the
    one integration package, each into the suite of the component it proves,
    built by that component's constructor. What needs a whole daemon stays: boot,
@@ -98,9 +128,44 @@ Rules of the design:
    merge queue is the first to be judged, with a small API for the agent turns
    of its fix rounds.
 
-Declarations move by a program, not by hand, so a landing is made again from the
-latest `master` instead of being rebased. The moved names are listed in
-`moves.tsv`, which keeps the replay comparable across layouts.
+Declarations move by a program, `daemon/reposcans/movedecls`, not by hand, so a
+landing is made again from the latest `master` instead of being rebased. A split
+lands in two kinds of step, which keep it clear of the open branches:
+
+1. **The move** changes only the package that is split. It keeps an alias, in
+   `moved.go`, for every name that left, so all its users still compile as they
+   are.
+2. **Repointing** has the packages of one component name the originals, and
+   declares the narrow interface each needs of the state client. Each component
+   lands by itself. The last one deletes `moved.go`, and
+   `daemon/components.json` then closes the implementation package.
+
+The program builds the tree it is about to leave before it writes any of it, and
+refuses unless every declaration still means what it did
+(`daemon/reposcans/movedecls/verify.go`). What a build cannot show, such as a
+variable with two names that something writes to, or a file only Linux builds, it
+refuses by a check of its own (`refuse.go`). What it writes is a commit of its own,
+with nothing done by hand in it, so a branch that conflicts with a split makes the
+split itself instead of resolving it. With `S` the split's commit, from a clean
+worktree:
+
+```bash
+git merge --no-edit S~1 && (cd daemon/reposcans && go run ./movedecls -module .. -spec ../../docs/optimization/decomposition/state-rows.tsv) && git add -A && git commit -m "the state split, made on this branch" && git merge -s ours -m "on the state split" S
+```
+
+The first step has only the branch's real conflicts. When it stops on one, resolve
+it, commit, and run the whole line again. The last step says that the split is in,
+and takes nothing from it, as the program has just made the same one. It holds for
+a branch that has merged a later `master` too.
+
+The moved names are listed in `moves.tsv`, which keeps the replay comparable
+across layouts. The commit after the split adds them, so no branch that makes the
+split has to. The replay improves with the second kind of step, not the first.
+
+Tests link what they open. 20 packages open the real state store in a test, so
+those tests go to a package of their own beside the unit tests, or the unit tests
+rerun with every change to the store. Left where they are, the median commit
+reruns 10 packages instead of 9, and 75 CPU-seconds on average instead of 72.
 
 ## 5. Goals
 

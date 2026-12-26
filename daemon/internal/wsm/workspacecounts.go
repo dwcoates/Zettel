@@ -7,24 +7,6 @@ import (
 	"zettel/daemon/internal/sqlrows"
 )
 
-// The standings a workspace is counted under (WorkspaceCount.Standing): a
-// closed workspace is closed whether or not it is also backlogged.
-const (
-	StandingOpen       = "open"
-	StandingBacklogged = "backlogged"
-	StandingClosed     = "closed"
-)
-
-// WorkspaceCount is how many of the roster's members (listRosterMembers) one
-// repository holds in one standing.
-type WorkspaceCount struct {
-	// Repository is the repository's name, the zettel home's included.
-	Repository string
-	// Standing is StandingOpen, StandingBacklogged or StandingClosed.
-	Standing string
-	Count    int
-}
-
 // workspaceCountsQuery counts, in the database, the rows listRosterMembers
 // loads, so a reader that needs only the counts never decodes a row or runs a
 // row's derived columns.

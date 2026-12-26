@@ -43,13 +43,6 @@ CREATE TABLE intake_cards (
 CREATE INDEX intake_cards_by_card ON intake_cards(asker_id, row_value);
 `
 
-// IntakeCard is the feed card a `?` question's intake workspace was made for:
-// the card's row on the feed of the workspace that asked.
-type IntakeCard struct {
-	Asker WorkspaceID
-	Row   string
-}
-
 // insertIntakeRow records workspace ID as an ephemeral intake workspace as of
 // AT, inside the transaction that inserts it (RegisterFacts.Intake), and the
 // card it was made for when CARD is set (RegisterFacts.IntakeCard).

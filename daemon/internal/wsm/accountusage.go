@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -176,69 +175,6 @@ ALTER TABLE account_usage ADD COLUMN monthly_limit_minor INTEGER;
 ALTER TABLE account_usage ADD COLUMN monthly_currency TEXT;
 `
 
-// AllowanceVerdict is the vendor's last verdict on one allowance window, as
-// the account_usage row stores it. Empty is "no verdict observed yet".
-type AllowanceVerdict string
-
-// The verdicts, spelled as the rows store them.
-const (
-	VerdictNone           AllowanceVerdict = ""
-	VerdictAllowed        AllowanceVerdict = "allowed"
-	VerdictAllowedWarning AllowanceVerdict = "allowed_warning"
-	VerdictRejected       AllowanceVerdict = "rejected"
-)
-
-// valid reports whether v is one of the stored verdicts.
-func (v AllowanceVerdict) valid() bool {
-	switch v {
-	case VerdictNone, VerdictAllowed, VerdictAllowedWarning, VerdictRejected:
-		return true
-	}
-	return false
-}
-
-// AllowanceFigures is one figured allowance window.
-type AllowanceFigures struct {
-	// Utilization is the drawn fraction, 0..1.
-	Utilization float64
-	// ResetsAtS is when the window resets, epoch seconds.
-	ResetsAtS int64
-	// Verdict is the vendor's last verdict on the window.
-	Verdict AllowanceVerdict
-	// VerdictResetsAtS is the reset, epoch seconds, of the window instance
-	// the verdict is about; 0 when unknown.
-	VerdictResetsAtS int64
-}
-
-// MonthlySpendFigures is the account's month-to-date spend, in the currency's
-// minor unit.
-type MonthlySpendFigures struct {
-	// SpentMinor is what the account spent this month.
-	SpentMinor int64
-	// LimitMinor is the monthly limit, nil when the spend is uncapped.
-	LimitMinor *int64
-	// Currency is the ISO 4217 code both amounts are in.
-	Currency string
-}
-
-// AccountUsage is the last usage evidence the daemon read for one account
-// root: the allowance windows the vendor's rate-limit events and plan-usage
-// reads figured, and the monthly spend the plan-usage reads stated.
-type AccountUsage struct {
-	// ConfigDir is the account root's path.
-	ConfigDir string
-	// ObservedAt is when the daemon last filed evidence for the account.
-	ObservedAt time.Time
-	// Weekly, WeeklyOpus, WeeklySonnet and Overage are the figured windows,
-	// nil when a window was never figured.
-	Weekly       *AllowanceFigures
-	WeeklyOpus   *AllowanceFigures
-	WeeklySonnet *AllowanceFigures
-	Overage      *AllowanceFigures
-	// MonthlySpend is the month-to-date spend, nil when none was read.
-	MonthlySpend *MonthlySpendFigures
-}
-
 // SetAccountUsage records an account root's usage evidence, replacing what
 // the root had. An empty root or a verdict outside the vocabulary is a caller
 // defect, refused loudly rather than persisted.
@@ -253,7 +189,7 @@ type AccountUsage struct {
 func (s *store) SetAccountUsage(ctx context.Context, usage AccountUsage) error {
 	const op = "daemon.wsm.set_account_usage"
 	fields := dlog.Context{"config_dir": usage.ConfigDir}
-	if err := usage.validate(); err != nil {
+	if err := usage.Validate(); err != nil {
 		s.log.Error(op, "refused account usage that cannot be stored", withError(fields, err))
 		return err
 	}
@@ -342,15 +278,10 @@ func accountUsageSelect() string {
 	return "SELECT " + strings.Join(accountUsageColumns(), ", ") + " FROM account_usage ORDER BY config_dir"
 }
 
-// windows is the usage's windows in accountUsageWindowNames order.
-func (u *AccountUsage) windows() []**AllowanceFigures {
-	return []**AllowanceFigures{&u.Weekly, &u.WeeklyOpus, &u.WeeklySonnet, &u.Overage}
-}
-
 // writeAccountUsage is the row's upsert, through the package's one writer.
 func (s *store) writeAccountUsage(ctx context.Context, op string, fields dlog.Context, usage AccountUsage) error {
 	args := []any{usage.ConfigDir, usage.ObservedAt.UnixNano()}
-	for _, w := range usage.windows() {
+	for _, w := range usage.Windows() {
 		args = append(args, windowArgs(*w)...)
 	}
 	args = append(args, spendArgs(usage.MonthlySpend)...)
@@ -358,22 +289,6 @@ func (s *store) writeAccountUsage(ctx context.Context, op string, fields dlog.Co
 		_, err := tx.ExecContext(ctx, accountUsageUpsert(), args...)
 		return err
 	})
-}
-
-// validate refuses what the table cannot faithfully hold.
-func (u AccountUsage) validate() error {
-	if u.ConfigDir == "" {
-		return fmt.Errorf("wsm: account usage names no account root")
-	}
-	for _, w := range u.windows() {
-		if *w != nil && !(*w).Verdict.valid() {
-			return fmt.Errorf("wsm: invalid allowance verdict %q", (*w).Verdict)
-		}
-	}
-	if m := u.MonthlySpend; m != nil && m.Currency == "" {
-		return fmt.Errorf("wsm: a monthly spend names no currency")
-	}
-	return nil
 }
 
 // spendArgs is the monthly spend's three columns, all NULL when none was
@@ -429,7 +344,7 @@ func (s *store) AccountUsages(ctx context.Context) ([]AccountUsage, error) {
 				return err
 			}
 			usage.ObservedAt = sqlrows.FromNanos(observed)
-			decoded := usage.windows()
+			decoded := usage.Windows()
 			for i, name := range accountUsageWindowNames {
 				figures, err := windows[i].decode()
 				if err != nil {
@@ -440,7 +355,7 @@ func (s *store) AccountUsages(ctx context.Context) ([]AccountUsage, error) {
 			if usage.MonthlySpend, err = spend.decode(); err != nil {
 				return &DecodeError{Table: "account_usage", Row: usage.ConfigDir, Field: "monthly_spend", Err: err}
 			}
-			if err := usage.validate(); err != nil {
+			if err := usage.Validate(); err != nil {
 				return &DecodeError{Table: "account_usage", Row: usage.ConfigDir, Field: "config_dir", Err: err}
 			}
 			out = append(out, usage)
@@ -484,7 +399,7 @@ func (w *storedWindow) decode() (*AllowanceFigures, error) {
 		return nil, fmt.Errorf("a window's columns are all set or all NULL, not %d of 3", set)
 	}
 	verdict := AllowanceVerdict(w.verdict.String)
-	if !verdict.valid() {
+	if !verdict.Valid() {
 		return nil, fmt.Errorf("a stored verdict is allowed, allowed_warning, rejected or empty, not %q", w.verdict.String)
 	}
 	return &AllowanceFigures{

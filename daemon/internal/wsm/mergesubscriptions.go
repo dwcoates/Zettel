@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -48,10 +47,6 @@ CREATE TABLE merge_queue_subscriptions (
 );
 `
 
-// EveryRepository is the scope of a subscription to every repository's merge
-// queue: MergeQueueSubscription.Repo when the subscription names none.
-const EveryRepository RepoKey = ""
-
 // legacyMergeQueueDetail is what every row's detail column holds. A
 // subscription once chose how much of a queue's change it was told; every one
 // is now told the same changes (internal/mergenotice), and nothing reads the
@@ -61,23 +56,6 @@ const EveryRepository RepoKey = ""
 // closest to what every subscription is now told. Dropping the column is a
 // breaking layout step, left until no running build reads it (org/todo.md).
 const legacyMergeQueueDetail = 4
-
-// MergeQueueSubscription is one workspace's subscription to one scope's merge
-// queue changes.
-type MergeQueueSubscription struct {
-	// Subscriber is the workspace whose agent is told.
-	Subscriber WorkspaceID
-	// Repo is the queue subscribed to, by its queue key; EveryRepository
-	// subscribes to every repository's queue.
-	Repo RepoKey
-	// SubscribedAt is when the subscription was taken, or last taken again.
-	SubscribedAt time.Time
-}
-
-// ErrSubscriberClosed is a subscription refused because its subscriber is
-// closed: a close is what ends a subscription, so one taken while closed
-// would never end.
-var ErrSubscriberClosed = errors.New("wsm: a closed workspace cannot subscribe")
 
 // SubscribeMergeQueue records SUB, standing in for the subscription its
 // subscriber already holds in the same scope, and answers whether it replaced

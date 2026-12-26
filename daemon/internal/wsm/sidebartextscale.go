@@ -2,12 +2,6 @@ package wsm
 
 import "context"
 
-// DefaultSidebarTextScale is the sidebar text zoom multiplier when no
-// preference has ever been set, which an ABSENT sidebar_text_scale row means.
-// The daemon's clamp range is the server package's; this is only the
-// persistence default.
-const DefaultSidebarTextScale = 1.0
-
 // sidebarTextScaleDDL is the layout-264 addition: the single daemon-global
 // sidebar text zoom (frontend.v1.SidebarTextScale), persisted so the zoom a
 // trackpad pinch over the sidebar settled at survives a daemon restart. A
