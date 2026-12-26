@@ -199,7 +199,9 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 	log.Info(opForgetRepository, "forgetting the repository and every workspace record under it", dlog.Context{
 		"workspaces": len(workspaces),
 	})
-	report, err := v.deps.DB.ForgetRepository(ctx, repository.ID)
+	report, err := deleteRows(v, func() (workspacestate.RetireReport, error) {
+		return v.deps.DB.ForgetRepository(ctx, repository.ID)
+	})
 	var inUse *workspacestate.RepositoryInUseError
 	if errors.As(err, &inUse) {
 		// A merge queued after the judgment, which the deletion's own

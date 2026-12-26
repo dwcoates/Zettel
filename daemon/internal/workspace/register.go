@@ -698,14 +698,50 @@ func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record w
 	return v.bringUpViews(ctx, log, v.factsNow(standings), record)
 }
 
+// holdRow reads the row of ID and keeps it standing until RELEASE: no forget or
+// purge deletes it meanwhile (verbs.rowDeletions), so views brought up from it
+// read every other row of the workspace. FOUND is false, holding nothing, when
+// the workspace was forgotten before the read; a failed read holds nothing
+// either, and is the caller's to record.
+//
+// A bring-up that held nothing met a forget halfway: a lead whose worktree was
+// just made was deleted with its repository between two of its reads, and the
+// second was recorded as an ERROR (2026-12-26).
+func (v *verbs) holdRow(ctx context.Context, id ids.WorkspaceID) (record workspacestate.Workspace, release func(), found bool, err error) {
+	v.rowDeletions.RLock()
+	record, err = v.deps.DB.Workspace(ctx, id)
+	if err == nil {
+		return record, v.rowDeletions.RUnlock, true, nil
+	}
+	v.rowDeletions.RUnlock()
+	if errors.Is(err, state.ErrNotFound) {
+		v.deps.Log.Global().Info(opRegister, "the workspace was forgotten before its views were brought up; there is nothing to draw", dlog.Context{dlog.KeyWorkspaceID: string(id)})
+		return workspacestate.Workspace{}, nil, false, nil
+	}
+	return workspacestate.Workspace{}, nil, false, err
+}
+
+// deleteRows runs DELETION, the store's deletion of workspace rows, once no
+// views are being brought up from any row (holdRow).
+func deleteRows[R any](v *verbs, deletion func() (R, error)) (R, error) {
+	v.rowDeletions.Lock()
+	defer v.rowDeletions.Unlock()
+	return deletion()
+}
+
 // BringUpMadeLead implements Verbs. The row is read again, so the views state
-// the lead as it stands once its worktree is settled.
+// the lead as it stands once its worktree is settled, and it is held until they
+// are installed (holdRow). A lead forgotten meanwhile has no views to bring up.
 func (v *verbs) BringUpMadeLead(ctx context.Context, id ids.WorkspaceID) error {
-	record, err := v.deps.DB.Workspace(ctx, id)
+	record, release, found, err := v.holdRow(ctx, id)
 	if err != nil {
 		v.deps.Log.Global().Error(opRegister, "could not read the lead whose worktree was just made; its topbar is not drawn", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(id)}, err))
 		return fmt.Errorf("bring up the made lead %q: %w", id, err)
 	}
+	if !found {
+		return nil
+	}
+	defer release()
 	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(id)})
 	if err := v.bringUpViewsAlone(ctx, log, record); err != nil {
 		return fmt.Errorf("bring up the made lead %q: %w", id, err)
@@ -998,8 +1034,20 @@ type servingWalk struct {
 	facts walkFacts
 }
 
+// bringUp brings WS's views up from its row as it stands now, held until they
+// are installed (holdRow): a daemon that serves can forget a workspace the walk
+// has not reached yet, and that one is passed over.
 func (w servingWalk) bringUp(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace) error {
-	return w.v.bringUpViews(ctx, log, w.facts, ws)
+	record, release, found, err := w.v.holdRow(ctx, ws.ID)
+	if err != nil {
+		log.Error(opRegister, "could not read the workspace again to bring its views up", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}, err))
+		return fmt.Errorf("read %q to bring its views up: %w", ws.ID, err)
+	}
+	if !found {
+		return nil
+	}
+	defer release()
+	return w.v.bringUpViews(ctx, log, w.facts, record)
 }
 
 func (servingWalk) finish(context.Context, dlog.Logger) error { return nil }

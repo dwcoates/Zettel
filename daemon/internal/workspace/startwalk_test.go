@@ -497,17 +497,150 @@ func TestBringUpMadeLeadRecordsALeadItCannotRead(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	drawn := drawInto(t, f)
+	f.db.workspaceErr = errFake
 
 	// Act.
-	err := f.verbs.BringUpMadeLead(context.Background(), "nobody")
+	err := f.verbs.BringUpMadeLead(context.Background(), "docs")
 
 	// Assert.
-	if err == nil || len(drawn.views.Namings) != 0 {
+	if !errors.Is(err, errFake) || len(drawn.views.Namings) != 0 {
 		t.Fatalf("BringUpMadeLead = %v drawing %+v, want a failure and nothing drawn", err, drawn.views.Namings)
 	}
 	const message = "could not read the lead whose worktree was just made; its topbar is not drawn"
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRegister, Message: message}); !ok {
 		t.Fatalf("records = %+v, want the failed read at ERROR", f.log.logger.Records())
+	}
+}
+
+// TestBringUpMadeLeadPassesOverALeadForgottenMeanwhile covers a lead deleted
+// with its repository between its worktree's settle and its bring-up: nothing is
+// drawn, and nothing failed.
+func TestBringUpMadeLeadPassesOverALeadForgottenMeanwhile(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "forgotten")
+
+	// Assert.
+	if err != nil || len(drawn.binds) != 0 {
+		t.Fatalf("BringUpMadeLead = %v binding %v, want no failure and nothing bound", err, drawn.binds)
+	}
+	requireRecord(t, f, "info", opRegister, "the workspace was forgotten before its views were brought up; there is nothing to draw")
+	if _, failed := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError}); failed {
+		t.Fatalf("records = %+v, want none at ERROR", f.log.logger.Records())
+	}
+}
+
+// TestPublishRegistryPassesOverAWorkspaceForgottenMeanwhile covers one deleted
+// after the walk read the arrangement and before it reached it.
+func TestPublishRegistryPassesOverAWorkspaceForgottenMeanwhile(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	f.workspace("w2", worktreeDir(t))
+	drawn := drawInto(t, f)
+	f.db.afterReadArrangement = func() { delete(f.db.workspaces, "w1") }
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if err != nil || drawn.binds["w1"] != 0 || drawn.binds["w2"] != 1 {
+		t.Fatalf("PublishRegistry = %v binding %v, want w2 alone bound", err, drawn.binds)
+	}
+}
+
+func TestPublishRegistryRecordsAWorkspaceItCannotReadAgain(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", worktreeDir(t))
+	drawInto(t, f)
+	f.db.afterReadArrangement = func() { f.db.workspaceErr = errFake }
+
+	// Act.
+	err := f.verbs.PublishRegistry(context.Background())
+
+	// Assert.
+	if !errors.Is(err, errFake) {
+		t.Fatalf("PublishRegistry = %v, want %v", err, errFake)
+	}
+	requireRecord(t, f, "error", opRegister, "could not read the workspace again to bring its views up")
+}
+
+// TestNoRowIsDeletedWhileItsViewsAreBroughtUp pins both halves of
+// verbs.rowDeletions: a deletion cannot begin at any read a bring-up makes, and
+// no bring-up can begin while rows are being deleted.
+func TestNoRowIsDeletedWhileItsViewsAreBroughtUp(t *testing.T) {
+	bringUps := map[string]func(*fixture) error{
+		"a made lead's":      func(f *fixture) error { return f.verbs.BringUpMadeLead(context.Background(), "w1") },
+		"the serving walk's": func(f *fixture) error { return f.verbs.PublishRegistry(context.Background()) },
+	}
+	for name, bringUp := range bringUps {
+		t.Run("bring-up: "+name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", worktreeDir(t))
+			drawInto(t, f)
+			v := f.mutable(t)
+			reads := 0
+			f.db.onWorkspace = func() {
+				reads++
+				if v.rowDeletions.TryLock() {
+					v.rowDeletions.Unlock()
+					t.Error("a deletion could begin while the views were brought up")
+				}
+			}
+
+			// Act.
+			err := bringUp(f)
+
+			// Assert.
+			if err != nil || reads == 0 {
+				t.Fatalf("bring-up = %v over %d reads, want the row read", err, reads)
+			}
+			if !v.rowDeletions.TryLock() {
+				t.Fatal("the row is still held after the bring-up")
+			}
+		})
+	}
+	deletions := map[string]func(*testing.T, *fixture) error{
+		"a repository's forget": func(t *testing.T, f *fixture) error {
+			repo, _ := forgettableRepository(t, f, "repo-a", "", 1)
+			pointGitAt(f, repo.Dir)
+			_, err := f.verbs.ForgetRepository(context.Background(), repoFile(t, repo.Dir))
+			return err
+		},
+		"a purge": func(t *testing.T, f *fixture) error {
+			return purgeOf(f, f.threadToPurge(t))
+		},
+	}
+	for name, deletion := range deletions {
+		t.Run("deletion: "+name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			v := f.mutable(t)
+			deleted := 0
+			f.db.onDeleteRows = func() {
+				deleted++
+				if v.rowDeletions.TryRLock() {
+					v.rowDeletions.RUnlock()
+					t.Error("a bring-up could begin while the rows were deleted")
+				}
+			}
+
+			// Act.
+			err := deletion(t, f)
+
+			// Assert.
+			if err != nil || deleted != 1 {
+				t.Fatalf("deletion = %v, run %d times, want once", err, deleted)
+			}
+			if !v.rowDeletions.TryRLock() {
+				t.Fatal("the rows are still held after the deletion")
+			}
+		})
 	}
 }
 

@@ -124,7 +124,8 @@ type Verbs interface {
 	// worktree was just made (internal/owedworktrees): its directory is bound and
 	// its topbar's naming and account are installed. The roster's walks pass over
 	// a lead that owes its worktree, so without it the lead's topbar would stay
-	// blank until the next walk. Every failure is recorded here.
+	// blank until the next walk. A lead forgotten meanwhile has no views, and is
+	// no failure. Every failure is recorded here.
 	BringUpMadeLead(ctx context.Context, id ids.WorkspaceID) error
 	// RepublishRoster re-reads the registry and installs the roster from it,
 	// and does nothing else: no workspace's resolvers are bound again, no
