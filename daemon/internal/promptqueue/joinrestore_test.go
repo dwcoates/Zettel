@@ -49,7 +49,7 @@ func restoredArrivalJoin(t *testing.T, h *harness) {
 
 // foldThenFail folds t1 into running-turn, then fails running-turn.
 func foldThenFail(h *harness) {
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	h.watcher.idle()
 	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
 }
@@ -82,7 +82,7 @@ func TestARestoredJoinFolds(t *testing.T) {
 			tc.restore(t, h)
 
 			// Act
-			h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+			h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 
 			// Assert
 			if logged(h.log.Records(), dlog.LevelError, opJoin, foldedNotMine) {
@@ -217,7 +217,7 @@ func TestAnUnreadRestoredJoinFoldsWithoutAnInvariantRecord(t *testing.T) {
 	h.q.OnJoiningRestored(theWorkspace, "t1", "running-turn")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 
 	// Assert
 	if logged(h.log.Records(), dlog.LevelError, opJoin, foldedNotMine) {

@@ -21,6 +21,18 @@ import (
 // the turn's close is stamped, the acts queued behind the turn drain, and the
 // next prompt is popped and delivered.
 func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose) {
+	q.turnOver(ws, turn, how, "")
+}
+
+// OnTurnFolded is the LifecycleSink's fold: TURN never ran, and INTO is the turn
+// that took its prompt.
+func (q *queue) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
+	q.turnOver(ws, turn, wsm.CloseFolded, into)
+}
+
+// turnOver is one turn's end, whichever the sink told it as. INTO is the turn
+// that took a folded prompt, "" for every other close.
+func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, into ids.TurnID) {
 	ctx := context.Background()
 	log, err := q.logger(ctx, ws)
 	if err != nil {
@@ -46,12 +58,12 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 	// ends here like any turn, so what is held is delivered.
 	folded := how == wsm.CloseFolded
 	if folded {
-		unanswered, goesOn := q.onFolded(ctx, ws, turn, log)
+		unanswered, goesOn := q.onFolded(ctx, ws, turn, into, log)
+		if len(unanswered) > 0 {
+			defer q.resubmitFolded(ws, into, unanswered, log)
+		}
 		if goesOn {
 			return
-		}
-		if len(unanswered) > 0 {
-			defer q.resubmitFolded(ws, unanswered[0].into, unanswered, log)
 		}
 	}
 	// A WITHDRAWN PROMPT IS HELD AGAIN. One still waiting to join ran no turn,
@@ -75,8 +87,7 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 	q.mu.Lock()
 	tookIn := q.stateLocked(ws).takeFoldedLocked(turn)
 	q.mu.Unlock()
-	failed := how.Failed()
-	if failed && len(tookIn) > 0 {
+	if how.Failed() && len(tookIn) > 0 {
 		defer q.resubmitFolded(ws, turn, tookIn, log)
 	}
 	how = q.resumeShimCrash(ctx, ws, turn, how, log)
@@ -96,7 +107,7 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 		// THE TURN PROMPTS WERE SENT TO JOIN ENDED WITHOUT FOLDING THEM IN, so
 		// the oldest now runs as its own turn: its join is over, and the rest
 		// now join it.
-		joined, joinStood = state.standJoinsLocked(turn, failed)
+		joined, joinStood = state.standJoinsLocked(turn)
 	}
 	q.mu.Unlock()
 	q.deps.Footer.SetInterrupting(ws, false)

@@ -153,9 +153,6 @@ type wsState struct {
 	// (restandLocked) and one stating that it was folded can end it
 	// (onFolded). Guarded by q.mu.
 	stood joiningPrompt
-	// stoodAfterFailure reports that the turn `stood` was sent to join failed.
-	// Guarded by q.mu.
-	stoodAfterFailure bool
 	// folded are the prompts the vendor folded into a running turn, by the
 	// turn they joined, kept until that turn ends (join.go). Guarded by q.mu.
 	folded map[ids.TurnID][]joiningPrompt

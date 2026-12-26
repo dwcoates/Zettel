@@ -1432,6 +1432,10 @@ func (o *turnEndOrder) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, _ sessio
 	o.told = append(o.told, "queue "+string(ws)+"/"+string(turn))
 }
 
+func (o *turnEndOrder) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
+	o.told = append(o.told, "queue "+string(ws)+"/"+string(turn)+" into "+string(into))
+}
+
 func (o *turnEndOrder) turnEnded(ws ids.WorkspaceID) {
 	o.told = append(o.told, "checks "+string(ws))
 }
@@ -1448,6 +1452,22 @@ func TestATurnsEndReachesTheQueueAndThenTheDeployChecks(t *testing.T) {
 
 	// Assert: the queue stamps the close before the checks read it.
 	if !slices.Equal(order.told, []string{"queue ws-1/turn-1", "checks ws-1"}) {
+		t.Fatalf("told %v, want the queue, then the deploy checks", order.told)
+	}
+}
+
+func TestAFoldReachesTheQueueWithTheTurnItNamesAndThenTheDeployChecks(t *testing.T) {
+	// Arrange
+	order := &turnEndOrder{}
+	sink := newTestLifecycle(dlog.NewTestLogger())
+	sink.queue = order
+	sink.turnEnded = order.turnEnded
+
+	// Act
+	sink.OnTurnFolded("ws-1", "turn-2", "turn-1")
+
+	// Assert
+	if !slices.Equal(order.told, []string{"queue ws-1/turn-2 into turn-1", "checks ws-1"}) {
 		t.Fatalf("told %v, want the queue, then the deploy checks", order.told)
 	}
 }

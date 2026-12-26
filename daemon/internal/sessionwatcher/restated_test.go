@@ -638,6 +638,9 @@ func TestARestatedFoldEndsAJoinThatStoodInFlight(t *testing.T) {
 	if folded := foldedTurns(got); !slices.Equal(folded, []ids.TurnID{"turn-2"}) {
 		t.Fatalf("turns ended folded = %v, want turn-2", folded)
 	}
+	if into := requireEvent(t, got, "lifecycle.OnTurnEnded").into; into != "turn-1" {
+		t.Fatalf("the end names %q as the turn that took the prompt, want turn-1, which the row names", into)
+	}
 	if turn := h.w.TurnInFlight(); turn != nil {
 		t.Fatalf("turn in flight = %v, want none: a folded turn never runs", *turn)
 	}

@@ -529,6 +529,13 @@ func (s *lifecycleSink) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how ses
 	s.turnEnded(ws)
 }
 
+// OnTurnFolded closes the turn of a prompt folded into another, then tells the
+// deploy checks, as every turn's end does.
+func (s *lifecycleSink) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
+	s.queue.OnTurnFolded(ws, turn, into)
+	s.turnEnded(ws)
+}
+
 // OnLiveWorkChanged has no consumer beyond the watcher itself: FREENESS is
 // answered inside the watcher, from the same set, and the roster hears the set
 // on its own sink. It is recorded rather than dropped silently, so a future

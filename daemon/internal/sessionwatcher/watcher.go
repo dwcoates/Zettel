@@ -1021,7 +1021,7 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 	w.log.Info("daemon.sessionwatcher.turn_folded", "the vendor folded a joining prompt into the turn in flight; its own turn ends unrun", dlog.Context{
 		"turn_id": string(turn), "folded_into": string(into),
 	})
-	w.turnEndedLocked(turn, wsm.CloseFolded, false)
+	w.endTurnLocked(endedTurn{turn: turn, how: wsm.CloseFolded, into: into}, false)
 }
 
 // nextToStandLocked moves the joining turn `turn` ahead of every other turn
@@ -2953,6 +2953,8 @@ type restoredJoin struct {
 type endedTurn struct {
 	turn ids.TurnID
 	how  TurnClose
+	// into is the turn a folded prompt was taken into; "" for every other end.
+	into ids.TurnID
 }
 
 // flushTurnEnds hands every recorded turn end to the lifecycle sink WITHOUT
@@ -3023,6 +3025,10 @@ func (w *watcher) flushTurnEnds() {
 		w.sinks.Lifecycle.OnTurnAdopted(w.ws, turn)
 	}
 	for _, ended := range pending {
+		if ended.how == wsm.CloseFolded {
+			w.sinks.Lifecycle.OnTurnFolded(w.ws, ended.turn, ended.into)
+			continue
+		}
 		w.sinks.Lifecycle.OnTurnEnded(w.ws, ended.turn, ended.how)
 	}
 	// THE DEATH IS TOLD AFTER THE TURNS IT ENDED, so the queue has closed them

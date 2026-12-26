@@ -428,6 +428,9 @@ type Queue interface {
 	// OnTurnEnded is the LifecycleSink's turn end: pop the queue and deliver
 	// the next prompt.
 	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose)
+	// OnTurnFolded is the LifecycleSink's fold: the turn never ran, its prompt
+	// taken into INTO. It closes unrun, and the prompt's fate follows INTO's.
+	OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID)
 	// OnTurnAdopted is the LifecycleSink's adopted turn (vendor-started, or
 	// started by a prompt typed on claude.ai): its durable row is recorded,
 	// under the origin and words its prompt row stated, and the roster takes

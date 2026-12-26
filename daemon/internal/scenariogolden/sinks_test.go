@@ -47,6 +47,7 @@ func (nop) OnHistoryPage(ids.WorkspaceID, *conversationv1.AgentId, *conversation
 func (nop) OnLink(ids.WorkspaceID, sessionwatcher.LinkState)                                    {}
 func (nop) OnLiveWorkChanged(ids.WorkspaceID, sessionwatcher.LiveWorkSet)                       {}
 func (nop) OnTurnEnded(ids.WorkspaceID, ids.TurnID, sessionwatcher.TurnClose)                   {}
+func (nop) OnTurnFolded(_ ids.WorkspaceID, _, _ ids.TurnID)                                     {}
 func (nop) OnTurnAdopted(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                           {}
 func (nop) OnTurnHeldAtAttach(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                      {}
 func (nop) OnTurnsEndedUnobserved(ids.WorkspaceID, []ids.TurnID)                                {}

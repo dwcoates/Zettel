@@ -458,6 +458,12 @@ type LifecycleSink interface {
 	// OnTurnEnded is what pops the prompt queue and releases a
 	// hold-for-turn-end.
 	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how TurnClose)
+	// OnTurnFolded is the end of a turn that never ran: the vendor took its
+	// prompt into INTO, which the prompt's row names. It is told in order with
+	// OnTurnEnded, and stands in its place. INTO is usually the turn in flight,
+	// but it may have ended before this is told: a catch-up can bring its
+	// terminal ahead of the fold.
+	OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID)
 	// OnTurnAdopted is a turn no queue delivered, which the shim adopted and
 	// announced with its prompt row (promptorigin.Adopted): one the VENDOR
 	// started on its own (a subagent's hand-back arriving, a task

@@ -4155,6 +4155,7 @@ func (q *fakeQueue) SubmitSessionAct(context.Context, ids.WorkspaceID, promptque
 	return nil
 }
 func (q *fakeQueue) OnTurnEnded(ids.WorkspaceID, ids.TurnID, wsm.TurnClose)         {}
+func (q *fakeQueue) OnTurnFolded(_ ids.WorkspaceID, _, _ ids.TurnID)                {}
 func (q *fakeQueue) OnTurnAdopted(ids.WorkspaceID, sessionwatcher.AdoptedTurn)      {}
 func (q *fakeQueue) OnTurnHeldAtAttach(ids.WorkspaceID, sessionwatcher.AdoptedTurn) {}
 func (q *fakeQueue) OnTurnsEndedUnobserved(ids.WorkspaceID, []ids.TurnID)           {}

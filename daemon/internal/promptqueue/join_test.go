@@ -217,7 +217,7 @@ func TestAFoldedJoinClosesItsTurnAsFoldedAndRaisesNoBanner(t *testing.T) {
 	sentToJoin(t, h)
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 
 	// Assert
 	how, ok := h.db.closedTurn("t1")
@@ -238,7 +238,7 @@ func TestAFoldedJoinLeavesTheSessionFreeAtTheRunningTurnsEnd(t *testing.T) {
 	// Arrange: the vendor folds the prompt in.
 	h := newHarness(t)
 	sentToJoin(t, h)
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 
 	// Act: the running turn ends, then the next prompt arrives.
 	h.watcher.idle()
@@ -289,7 +289,7 @@ func TestAFoldReadWhileTheJoinIsAnsweredIsTheJoiningPrompts(t *testing.T) {
 	h := newHarness(t)
 	h.sender.callHook = func(what string) {
 		if what == "JoinRunningTurn" {
-			h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+			h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 		}
 	}
 
@@ -328,7 +328,7 @@ func TestAFoldedJoinLeavesTheRunningTurnsInterruptStanding(t *testing.T) {
 	before := len(h.footer.interruptions())
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 
 	// Assert
 	if got := len(h.footer.interruptions()); got != before {
@@ -340,7 +340,7 @@ func TestAFoldedJoinLetsTheNextPromptBeClassifiedAgain(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	sentToJoin(t, h)
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	asked := askedCount(h)
 	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
 
@@ -362,7 +362,7 @@ func TestAFoldedCloseForATurnThatNeverJoinedIsAnError(t *testing.T) {
 	running(t, h, "running-turn", "the running work")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "stray", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "stray", "running-turn")
 
 	// Assert
 	if !logged(h.log.Records(), dlog.LevelError, opJoin, "a turn closed as folded that was not the prompt joining the running turn") {
@@ -491,7 +491,7 @@ func TestRouteArmRefusesAnUndeclaredRoute(t *testing.T) {
 func foldedThenEnded(t *testing.T, h *harness, how wsm.TurnClose) {
 	t.Helper()
 	sentToJoin(t, h)
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	h.watcher.idle()
 	h.q.OnTurnEnded(theWorkspace, "running-turn", how)
 }
@@ -654,7 +654,7 @@ func TestAResubmittedFoldedPromptKeepsItsSender(t *testing.T) {
 	h.q.waitForClassifications()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFolded)
+	h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	h.watcher.idle()
 	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseFailed)
 
