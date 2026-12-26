@@ -36,6 +36,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/sessionwatcher"
@@ -359,6 +360,9 @@ type options struct {
 	// workspaceDir resolves a workspace the topbar was never bound to
 	// (WithWorkspaceDir); nil resolves none.
 	workspaceDir viewbind.Registry
+	// stalls watches the resolver's lock for a wedge (WithStalls); nil leaves
+	// it unwatched.
+	stalls lockwatch.Registry
 }
 
 // WithWorkspaceDir sets how the topbar resolves the directory of a workspace
@@ -377,6 +381,12 @@ func WithWorkspaceDir(resolve viewbind.Registry) Option {
 // it publishes each strip a fact moved, once, at its current state
 // (viewquiet).
 func WithQuiet(g *viewquiet.Gate) Option { return func(o *options) { o.quiet = g } }
+
+// WithStalls has the lock stall watchdog watch the topbar's one lock. Its long
+// holds are recorded with or without it (lockwatch.TimedMutex).
+func WithStalls(registry lockwatch.Registry) Option {
+	return func(o *options) { o.stalls = registry }
+}
 
 // WithClock injects the clock the cold gate's rise is stamped by.
 func WithClock(c Clock) Option { return func(o *options) { o.clock = c } }

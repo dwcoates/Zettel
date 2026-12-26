@@ -173,18 +173,27 @@ func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, link
 		target = minted
 		mintedTarget = true
 	}
+	// A TARGET MINTED FOR AN OPEN THAT FAILS GOES WITH IT: nothing remembers it
+	// and no link names it, so left behind, a directory whose link cannot be
+	// placed grew one empty file for every record of its workspace.
+	unmint := func(cause error) error {
+		if !mintedTarget {
+			return cause
+		}
+		return errors.Join(cause, os.Remove(target))
+	}
 	file, err := logging.OpenRotating(target, capBytes, backups)
 	if err != nil {
-		return nil, fmt.Errorf("open log target %q for append: %w", target, err)
+		return nil, unmint(fmt.Errorf("open log target %q for append: %w", target, err))
 	}
 	// Every file a roll puts in its place gets the mode of the one before.
 	if err := file.File().Chmod(0o600); err != nil {
-		return nil, errors.Join(fmt.Errorf("set log target %q permissions: %w", target, err), file.Close())
+		return nil, unmint(errors.Join(fmt.Errorf("set log target %q permissions: %w", target, err), file.Close()))
 	}
 	info, err := os.Stat(target)
 	if err != nil {
 		file.Close()
-		return nil, fmt.Errorf("stat log target %q: %w", target, err)
+		return nil, unmint(fmt.Errorf("stat log target %q: %w", target, err))
 	}
 	s := &sink{
 		name:         name,
@@ -203,7 +212,7 @@ func openSinkSized(logsDir, workspaceDir, workspaceID, name, target string, link
 	s.link = filepath.Join(linkDir, name+".log")
 	if err := replaceLink(s.link, target); err != nil {
 		file.Close()
-		return nil, err
+		return nil, unmint(err)
 	}
 	return s, nil
 }

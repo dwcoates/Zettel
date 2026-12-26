@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/deployedversion"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
@@ -53,7 +54,10 @@ type core struct {
 	// projects (statusArm); the roster holds no more of it (footerread.go).
 	footer footerSource
 
-	mu    sync.Mutex
+	// stalls watches mu for a wedge (WithStalls); nil leaves it unwatched.
+	stalls lockwatch.Registry
+
+	mu    lockwatch.TimedMutex
 	state *rosterState
 	topic publish.Topic[*frontendv1.RosterPush]
 	// revision is the last push's RosterPush.revision: raised for every push
@@ -251,8 +255,22 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStat
 		colors: colors, log: log, footer: readerOf(footer), state: newRosterState(),
 		now: time.Now, pageFloor: PageRecentFloor,
 	}
+	// EVERY RECORD OF THE ROSTER GOES THROUGH THE HELD-BACK SURFACES, so none is
+	// written under mu: one may have to open its workspace's log again, which
+	// reads the state database.
+	c.log = c.mu.HoldBack(log)
 	c.initQueue()
 	return c.commitView(), nil
+}
+
+// watchLock has the roster's lock record its long holds, and the watchdog watch
+// it (WithStalls). It is called once, before the first change.
+func (c *core) watchLock() {
+	c.mu.Watch(c.stalls, "sidebar.resolver", lockwatch.Holds{
+		// DIRECT: the watchdog reports a wedge of this lock while it stands.
+		Log: dlog.Direct(c.log.Global()), Operation: "daemon.sidebar.lock_held",
+		Message: logsite.Msg("the roster's one lock was held past its budget; every change and every read of the roster waited behind the hold"),
+	})
 }
 
 // assertTables checks the roster_status table row for row against the
@@ -310,43 +328,6 @@ func (r *resolver) FooterStatusChanged(ws ids.WorkspaceID) {
 // Topic is the one editor-global roster publication.
 func (r *resolver) Topic() *publish.Topic[*frontendv1.RosterPush] { return &r.topic }
 
-// logFor answers the logger a workspace-scoped record goes to. It resolves the
-// workspace's OWN durable sink from the registry's directory; a fact for a
-// workspace the registry does not carry is an invariant violation, recorded as
-// one rather than written globally by default.
-//
-// A REGISTERED WORKSPACE WHOSE DIRECTORY CANNOT HOST A SINK IS ORDINARY: a
-// landed workspace keeps its registry row after its worktree is reaped, and
-// the roster renders it on. Its records go to the central sink naming it
-// (dlog.Surfaces.WorkspaceOrCentral, the surface for callers that render
-// every workspace the registry holds), and nothing about it is a violation.
-//
-// THE SINK IS RESOLVED ONCE PER DIRECTORY AND KEPT (kept.log), never once per
-// row per render: the registry index finds the record, and a kept sink
-// re-resolves its directory on every record anyway (dlog.Surfaces.Workspace).
-// Only an OPEN workspace's central fallback is resolved again, since its
-// worktree may be recreated and its own sink then resolves.
-func (r *resolver) logFor(ws ids.WorkspaceID) dlog.Logger {
-	if rec, ok := r.state.record(ws); ok {
-		k := r.state.keptOf(ws)
-		if k.log != nil && k.logDir == rec.Dir && (!k.logCentral || rec.Finished) {
-			return k.log
-		}
-		log, err := r.log.Workspace(rec.Dir)
-		k.logCentral = err != nil
-		if k.logCentral {
-			log = r.log.WorkspaceOrCentral(rec.Dir)
-		}
-		k.log, k.logDir = log.With(dlog.Context{"workspace_id": string(ws)}), rec.Dir
-		return k.log
-	}
-	return r.log.Global().With(dlog.Context{
-		"workspace_id":        string(ws),
-		"invariant_violation": "roster fact for a workspace the registry does not carry",
-		"remediation":         "install the registry before routing the workspace's frames",
-	})
-}
-
 // assertArm records an arm the render-colors table cannot paint. The table is
 // asserted whole at construction, so this catches only a table mutated
 // underneath the resolver — loudly, never silently.
@@ -391,23 +372,33 @@ func (r *resolver) mutateIf(operation string, message logsite.Message, ctx dlog.
 // a registry install (setRegistry), a merge queue (keepRowQueues), the page
 // clock, whose verdicts each row's key carries.
 func (r *resolver) mutateTouchingOwn(operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
+	r.mutateInstalling(nil, operation, message, ctx, apply)
+}
+
+// mutateInstalling is mutateTouchingOwn for a change that installs RECORDS in
+// the registry, whose log sinks are resolved before it is applied (sinks.go).
+func (r *resolver) mutateInstalling(records []wsm.Workspace, operation string, message logsite.Message, ctx dlog.Context, apply func() bool) {
 	r.commit(&mutation{
-		operation: operation, message: message, ctx: ctx, log: r.log.Global(), touchesOwn: true,
+		operation: operation, message: message, ctx: ctx, log: r.log.Global(), touchesOwn: true, records: records,
 		apply: func(dlog.Logger) bool { return apply() },
 	})
 }
 
 // applyBatch applies every mutation of one combined commit (combine.go) under
-// the lock, and resolves and publishes the roster ONCE for all of them. It
-// answers what the caller reports off the lock.
-func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
+// the lock, and resolves and publishes the roster ONCE for all of them. SINKS
+// are the log sinks resolved for the batch (resolveSinks). It answers what the
+// caller reports off the lock.
+func (r *resolver) applyBatch(batch []*mutation, sinks map[sinkKey]sink) batchOutcome {
 	r.mu.Lock()
+	// Deferred, so a render that panics still writes the records it kept back.
+	defer r.mu.Unlock()
 	var last *mutation
 	causes := map[ids.WorkspaceID]string{}
 	for _, m := range batch {
+		r.installSinks(m, sinks)
 		if m.scoped {
-			// THE WORKSPACE'S OWN SINK, resolved under the lock that reads the
-			// registry it is looked up in.
+			// THE WORKSPACE'S OWN SINK, looked up under the lock that reads the
+			// registry which says whether the workspace is one.
 			m.log = r.logFor(m.ws)
 		}
 		m.changed = m.apply(m.log)
@@ -433,7 +424,6 @@ func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
 		}
 	}
 	if last == nil {
-		r.mu.Unlock()
 		return batchOutcome{}
 	}
 	ready := r.state.regSeen
@@ -533,7 +523,6 @@ func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
 	if push != nil {
 		r.topic.Publish(push)
 	}
-	r.mu.Unlock()
 	return out
 }
 
@@ -619,13 +608,14 @@ func (r *resolver) report(batch []*mutation, out batchOutcome) {
 		if ctx == nil {
 			ctx = dlog.Context{}
 		}
+		log := dlog.Direct(m.log)
 		switch {
 		case !out.ready:
-			m.log.Debug(m.operation, "the roster took a fact before any registry and published nothing", ctx)
+			log.Debug(m.operation, "the roster took a fact before any registry and published nothing", ctx)
 		case out.quiet:
-			m.log.Debug(m.operation, "the roster took a fact while the lid is closed and quiet; its facts are derived and the roster waits for the lid to open", ctx)
+			log.Debug(m.operation, "the roster took a fact while the lid is closed and quiet; its facts are derived and the roster waits for the lid to open", ctx)
 		default:
-			m.log.Log(dlog.LevelDebug, m.operation, m.message, ctx)
+			log.Log(dlog.LevelDebug, m.operation, m.message, ctx)
 		}
 	}
 }
@@ -881,7 +871,7 @@ func (r *resolver) selectedWorkspace() *wsm.Workspace {
 // carrying one was composed by a caller that skipped the store.
 func (r *resolver) SetRegistry(reg Registry) {
 	r.assertArrangement(reg)
-	r.mutateTouchingOwn("daemon.sidebar.set_registry", logsite.Msg("the roster took a registry snapshot"),
+	r.mutateInstalling(reg.Workspaces, "daemon.sidebar.set_registry", logsite.Msg("the roster took a registry snapshot"),
 		registryContext(reg), func() bool {
 			r.installRegistry(reg)
 			return true
@@ -908,7 +898,7 @@ func (r *resolver) SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp S
 	r.assertArrangement(reg)
 	ctx := stampContext(registryContext(reg), stamp)
 	ctx["workspace_id"] = string(ws)
-	r.mutateTouchingOwn("daemon.sidebar.set_registry_selected",
+	r.mutateInstalling(reg.Workspaces, "daemon.sidebar.set_registry_selected",
 		logsite.Msg("the roster took a registry snapshot and the selection, and cleared the workspace's attention marker"),
 		ctx, func() bool {
 			r.installRegistry(reg)
@@ -933,7 +923,7 @@ func (r *resolver) SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp S
 func (r *resolver) SetSelection(sel wsm.Selection, stamp SelectStamp) bool {
 	ctx := stampContext(dlog.Context{"workspace_id": string(sel.Current), "again": sel.Again, "rows": len(sel.Workspaces)}, stamp)
 	applied := false
-	r.mutateTouchingOwn("daemon.sidebar.set_selection",
+	r.mutateInstalling(sel.Workspaces, "daemon.sidebar.set_selection",
 		logsite.Msg("the roster took the select's change and the selection, and cleared the workspace's attention marker"),
 		ctx, func() bool {
 			reg, ok := patchedRegistry(r.state.reg, r.state.regSeen, sel)

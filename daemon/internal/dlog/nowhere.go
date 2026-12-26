@@ -1,6 +1,10 @@
 package dlog
 
-import "zettel/logging/logsite"
+import (
+	"time"
+
+	"zettel/logging/logsite"
+)
 
 // Nowhere answers a Logger that records nothing: the default of a component
 // that logs nowhere until its owner hands it a real Logger (a store handle
@@ -10,11 +14,11 @@ func Nowhere() Logger { return nowhere{} }
 
 type nowhere struct{}
 
-func (nowhere) Debug(string, template, Context)               {}
-func (nowhere) Info(string, template, Context)                {}
-func (nowhere) Warn(string, template, Context)                {}
-func (nowhere) Error(string, template, Context)               {}
-func (nowhere) Log(string, string, logsite.Message, Context)  {}
-func (nowhere) logAt(string, string, string, string, Context) {}
-func (n nowhere) With(Context) Logger                         { return n }
-func (n nowhere) Measuring(...string) Logger                  { return n }
+func (nowhere) Debug(string, template, Context)                          {}
+func (nowhere) Info(string, template, Context)                           {}
+func (nowhere) Warn(string, template, Context)                           {}
+func (nowhere) Error(string, template, Context)                          {}
+func (nowhere) Log(string, string, logsite.Message, Context)             {}
+func (nowhere) logAt(time.Time, string, string, string, string, Context) {}
+func (n nowhere) With(Context) Logger                                    { return n }
+func (n nowhere) Measuring(...string) Logger                             { return n }

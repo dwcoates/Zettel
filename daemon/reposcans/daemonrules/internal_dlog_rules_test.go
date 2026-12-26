@@ -43,7 +43,7 @@ func TestEveryWorkspaceEntryIsBuiltByTheOneConstructor(t *testing.T) {
 
 	// Assert.
 	if built != 1 {
-		t.Fatalf("surfaces.go builds a workspace entry %d times, want once, in newWorkspaceEntryLocked", built)
+		t.Fatalf("surfaces.go builds a workspace entry %d times, want once, in openInTurn", built)
 	}
 }
 

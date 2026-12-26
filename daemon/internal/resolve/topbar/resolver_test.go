@@ -1814,7 +1814,7 @@ func TestAnUnboundWorkspaceIsResolvedThroughTheRegistry(t *testing.T) {
 				return
 			}
 			r.mu.Lock()
-			dir := r.states["ws-unbound"].dir
+			dir := r.states["ws-unbound"].bound.Dir
 			r.mu.Unlock()
 			if dir != tt.wantDir {
 				t.Fatalf("bound dir = %q, want %q", dir, tt.wantDir)

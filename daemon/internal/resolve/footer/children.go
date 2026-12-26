@@ -63,10 +63,7 @@ func (r *resolver) SetOpenChildren(parent ids.WorkspaceID, children []OpenChild)
 		if child.Mark.GetArm().GetName() != "" {
 			continue
 		}
-		r.mu.Lock()
-		log := r.logOf(parent, r.stateLocked(parent))
-		r.mu.Unlock()
-		log.Error("daemon.footer.set_open_children", "an open child was handed to the footer without its status mark",
+		r.workspaceLog(parent).Error("daemon.footer.set_open_children", "an open child was handed to the footer without its status mark",
 			dlog.Context{
 				"parent":              string(parent),
 				"child_id":            child.Ref.GetId(),

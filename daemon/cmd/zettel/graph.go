@@ -673,7 +673,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Now:   time.Now,
 	})
 	// THE LOCK STALL WATCHDOG is built before every component whose hot lock
-	// it watches (the feed, the session watchers, the prompt queue), and it
+	// it watches (the view resolvers, the session watchers, the prompt queue), and it
 	// runs as a background loop. A wedged lock is otherwise invisible until
 	// Emacs's unary timeout, and its evidence dies with the SIGQUIT that finds
 	// it (daemon/AGENTS.md "The lock stall watchdog").

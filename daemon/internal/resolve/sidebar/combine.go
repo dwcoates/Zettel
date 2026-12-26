@@ -64,10 +64,13 @@ type mutation struct {
 	message   logsite.Message
 	ctx       dlog.Context
 	// log is the change's sink. A workspace-scoped change (scoped) has it
-	// resolved under the lock, from the registry the batch is applied to.
+	// looked up under the lock (logFor).
 	log    dlog.Logger
 	ws     ids.WorkspaceID
 	scoped bool
+	// records are the workspace records the change installs in the registry,
+	// whose log sinks are resolved before it is applied (sinks.go).
+	records []wsm.Workspace
 	// touchesOwn marks an unscoped change that moves the version of what it
 	// changed itself (a registry install, a merge queue's statement, the
 	// footer's status edge); every other unscoped change moves the epoch
@@ -180,7 +183,7 @@ func (r *resolver) leadBatch(self *mutation) {
 	}
 	r.qmu.Unlock()
 
-	out := r.applyBatch(batch)
+	out := r.applyBatch(batch, r.resolveSinks(batch))
 
 	r.qmu.Lock()
 	switch {

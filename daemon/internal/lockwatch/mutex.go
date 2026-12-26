@@ -65,6 +65,14 @@ func (m *Mutex) Unlock() {
 	m.mu.Unlock()
 }
 
+// Held reports whether m is held right now, by anyone. A record written while
+// it is waits for the release (TimedMutex.HoldBack), and a test's fakes refuse a
+// call made under a lock no such call may be made under (lockwatchtest).
+func (m *Mutex) Held() bool {
+	_, held := m.hold()
+	return held
+}
+
 // hold reports the mutex's current hold: a value that is the same for as long
 // as one hold lasts, and whether the mutex is held at all.
 func (m *Mutex) hold() (uint64, bool) {

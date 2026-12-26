@@ -7,7 +7,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/claudesettings"
-	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -49,18 +49,12 @@ type modelTotals struct {
 // wsState is one workspace's whole topbar accumulation. In-memory only: a
 // resolver aggregates, it never stores.
 type wsState struct {
-	// unboundRecorded records that a frame for this never-bound workspace was
-	// already recorded at ERROR, so the violation is stated once per
-	// workspace rather than at every lookup of its logger.
-	unboundRecorded bool
 	// quietStale records that a fact moved while the quiet gate stood, so
 	// leaving it publishes this strip once (followQuiet).
 	quietStale bool
-	// dir is the workspace directory, bound at registration or resolved
-	// through the registry at the first frame (resolveUnboundLocked).
-	dir string
-	// log is the workspace-bound logger, nil until the directory is bound.
-	log dlog.Logger
+	// bound is the workspace's directory and its logger, bound at registration
+	// or through the registry at the first frame (boundLocked).
+	bound viewbind.Binding
 
 	// naming is the WSM-derived workspace name and session line.
 	naming Naming

@@ -3,6 +3,9 @@ package lockwatch
 import (
 	"sync"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 func TestMutexHold(t *testing.T) {
@@ -26,8 +29,8 @@ func TestMutexHold(t *testing.T) {
 			tt.act(&m)
 
 			// Assert.
-			if _, held := m.hold(); held != tt.wantHeld {
-				t.Fatalf("held = %v, want %v", held, tt.wantHeld)
+			if _, held := m.hold(); held != tt.wantHeld || m.Held() != tt.wantHeld {
+				t.Fatalf("held = %v, Held = %v, want %v", held, m.Held(), tt.wantHeld)
 			}
 		})
 	}
@@ -122,6 +125,14 @@ func BenchmarkLockUnlock(b *testing.B) {
 			m.Unlock()
 		}
 	})
+	b.Run("lockwatch.TimedMutex", func(b *testing.B) {
+		m := benchmarkedTimed()
+		b.ReportAllocs()
+		for range b.N {
+			m.Lock()
+			m.Unlock()
+		}
+	})
 }
 
 // BenchmarkLockUnlockContended measures the same pair with every P contending.
@@ -146,4 +157,21 @@ func BenchmarkLockUnlockContended(b *testing.B) {
 			}
 		})
 	})
+	b.Run("lockwatch.TimedMutex", func(b *testing.B) {
+		m := benchmarkedTimed()
+		b.ReportAllocs()
+		b.RunParallel(func(pb *testing.PB) {
+			for pb.Next() {
+				m.Lock()
+				m.Unlock()
+			}
+		})
+	})
+}
+
+// benchmarkedTimed is a TimedMutex on the real clock.
+func benchmarkedTimed() *TimedMutex {
+	var m TimedMutex
+	m.Watch(nil, "test.lock", Holds{Log: dlog.NewTestLogger(), Operation: opHeld, Message: logsite.Msg("the benchmark's lock was held past its budget")})
+	return &m
 }

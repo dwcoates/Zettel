@@ -5,7 +5,6 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -86,13 +85,8 @@ type kept struct {
 	factsKey  rowKey
 	factsKept bool
 
-	// log is the workspace's resolved log sink (logFor), resolved for logDir.
-	// A sink that fell back to the central one (logCentral) is kept only for
-	// a closed workspace, whose directory does not come back; an open one's
-	// is resolved again, since its worktree may be recreated.
-	log        dlog.Logger
-	logDir     string
-	logCentral bool
+	// sink is the workspace's resolved log sink (sinks.go).
+	sink sink
 }
 
 // registryIndex is what the roster derives from one registry, once per

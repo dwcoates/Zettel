@@ -16,7 +16,7 @@ import (
 )
 
 // atCap replaces the open sink NAME of dir's workspace with one of rolltest.Cap
-// standing at it, wired as an opened one is (openOneLocked). Records already
+// standing at it, wired as an opened one is (openOne). Records already
 // counted for the sink belong to the one it replaces.
 func atCap(t *testing.T, s *surfaces, dir, name string) *sink {
 	t.Helper()

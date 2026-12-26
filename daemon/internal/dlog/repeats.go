@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"zettel/logging/logsite"
 )
@@ -36,6 +37,7 @@ type repeatBuffer struct {
 
 // pendingRecord is one gathered debug record and the logger it goes out on.
 type pendingRecord struct {
+	at                            time.Time
 	l                             Logger
 	operation, template, function string
 	ctx                           Context
@@ -50,40 +52,40 @@ func NewRepeatFilter(log Logger, last map[string]string) *RepeatFilter {
 // Debug implements Logger: a record naming a workspace waits for Flush; any
 // other goes out now.
 func (f *RepeatFilter) Debug(operation string, message template, ctx Context) {
-	f.logAt(LevelDebug, operation, string(message), logsite.Caller(), ctx)
+	f.logAt(time.Time{}, LevelDebug, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Info implements Logger.
 func (f *RepeatFilter) Info(operation string, message template, ctx Context) {
-	f.logAt(LevelInfo, operation, string(message), logsite.Caller(), ctx)
+	f.logAt(time.Time{}, LevelInfo, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Warn implements Logger.
 func (f *RepeatFilter) Warn(operation string, message template, ctx Context) {
-	f.logAt(LevelWarn, operation, string(message), logsite.Caller(), ctx)
+	f.logAt(time.Time{}, LevelWarn, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Error implements Logger.
 func (f *RepeatFilter) Error(operation string, message template, ctx Context) {
-	f.logAt(LevelError, operation, string(message), logsite.Caller(), ctx)
+	f.logAt(time.Time{}, LevelError, operation, string(message), logsite.Caller(), ctx)
 }
 
 // Log implements Logger.
 func (f *RepeatFilter) Log(level, operation string, message logsite.Message, ctx Context) {
-	f.logAt(level, operation, message.Template(), message.Forwarded(), ctx)
+	f.logAt(time.Time{}, level, operation, message.Template(), message.Forwarded(), ctx)
 }
 
-func (f *RepeatFilter) logAt(level, operation, template, function string, ctx Context) {
+func (f *RepeatFilter) logAt(at time.Time, level, operation, template, function string, ctx Context) {
 	key := repeatKey(f.ctx, ctx)
 	if level != LevelDebug || key == "" {
-		f.base.logAt(level, operation, template, function, ctx)
+		f.base.logAt(at, level, operation, template, function, ctx)
 		return
 	}
 	b := f.shared
 	if _, seen := b.groups[key]; !seen {
 		b.order = append(b.order, key)
 	}
-	b.groups[key] = append(b.groups[key], pendingRecord{l: f.base, operation: operation, template: template, function: function, ctx: ctx})
+	b.groups[key] = append(b.groups[key], pendingRecord{at: at, l: f.base, operation: operation, template: template, function: function, ctx: ctx})
 }
 
 // With implements Logger: the derived logger gathers into the same render's
@@ -115,7 +117,7 @@ func (f *RepeatFilter) Flush() (skipped, drawn int) {
 		}
 		b.last[key] = print
 		for _, rec := range group {
-			rec.l.logAt(LevelDebug, rec.operation, rec.template, rec.function, rec.ctx)
+			rec.l.logAt(rec.at, LevelDebug, rec.operation, rec.template, rec.function, rec.ctx)
 		}
 	}
 	for key := range b.last {

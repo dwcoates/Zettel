@@ -3,6 +3,7 @@ package viewbind
 import (
 	"zettel/logging/logsite"
 
+	"zettel/daemon/internal/callstack"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
@@ -88,7 +89,7 @@ func (l LateArrival) Record(surfaces dlog.Surfaces, ws ids.WorkspaceID, change s
 		surfaces.Global().Log(dlog.LevelDebug, l.Operation, l.Fact, fields)
 		return
 	}
-	fields["source"] = source()
+	fields["source"] = callstack.Outward(1)
 	fields["invariant_violation"] = "a released workspace's session watcher is closed"
 	surfaces.Global().Log(dlog.LevelError, l.Operation, l.Frame, fields)
 }

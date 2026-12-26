@@ -88,6 +88,14 @@ type resolver struct {
 	// its bare references resolve against (pullrefs.go, knownPulls). It lives
 	// here for the reason pullTargets does.
 	pullKnown map[ids.WorkspaceID]*pullrefs.Known
+	// accounts is the logged-in email each workspace's session spends as,
+	// absent for a logged-out root (SetAccount). It lives here for the reason
+	// pullTargets does: a bind changes the conversation, never the account.
+	accounts map[ids.WorkspaceID]string
+	// networks is what each workspace's network faults said (reconnect.go).
+	// It lives here for the reason pullTargets does: an outage outlasts the
+	// conversation it met.
+	networks map[ids.WorkspaceID]*networkStanding
 	// responseLinksSeen is the web links each workspace's responses named
 	// that the response link sink took (responselinks.go).
 	responseLinksSeen map[ids.WorkspaceID]map[string]bool
@@ -129,13 +137,6 @@ type wsState struct {
 	// reconnected is the turns whose connection failure the network coming
 	// back answered (reconnect.go): their connection-failed card is not drawn.
 	reconnected map[ids.TurnID]bool
-	// networkFaults is the network faults standing for the workspace, by
-	// record id (reconnect.go): the last one closing is the connection back.
-	networkFaults map[string]bool
-	// networkBackAtMs is when the last network fault closed, epoch ms, 0 when
-	// none has closed in this process (reconnect.go): a connection-failed
-	// ending that failed at or before it was answered by that return.
-	networkBackAtMs int64
 	// promptSaid is each delivered prompt as said, by the turn it opened, so a
 	// rollback can hand it back to the composer (rollback.go).
 	promptSaid map[ids.TurnID]*conversationv1.UserSaid
@@ -339,10 +340,6 @@ type wsState struct {
 	// model is the model the session runs, from its start and its model
 	// changes; "" until one is seen. A live ending's marker names it.
 	model string
-	// account is the logged-in email the session spends as, and accountKnown
-	// whether one is (SetAccount). A live ending's marker names it.
-	account      string
-	accountKnown bool
 	// turnInFlight is the turn the session is running, learned from the rows
 	// it stamps. It is what a session-scoped death (query_died) terminates.
 	turnInFlight *ids.TurnID
@@ -777,6 +774,8 @@ func newResolver(deps Deps) (*resolver, error) {
 		pullTargets:       map[ids.WorkspaceID]pullrefs.Target{},
 		pullUnowned:       map[ids.WorkspaceID]string{},
 		pullKnown:         map[ids.WorkspaceID]*pullrefs.Known{},
+		accounts:          map[ids.WorkspaceID]string{},
+		networks:          map[ids.WorkspaceID]*networkStanding{},
 		responseLinksSeen: map[ids.WorkspaceID]map[string]bool{},
 	}
 	r.mu.report = &holdReport{log: deps.Log.Global(), now: deps.Now}
@@ -902,7 +901,6 @@ func newWSState(ws ids.WorkspaceID, born time.Time) *wsState {
 		signedIn:             map[ids.TurnID]bool{},
 		signInTurns:          map[ids.TurnID]bool{},
 		reconnected:          map[ids.TurnID]bool{},
-		networkFaults:        map[string]bool{},
 		promptSaid:           map[ids.TurnID]*conversationv1.UserSaid{},
 		turnAddresses:        map[ids.TurnID]*sessionwatcher.OutputAddress{},
 		turnSenders:          map[ids.TurnID]ids.WorkspaceID{},

@@ -271,9 +271,10 @@ func sortedKeys(set map[string]struct{}) []string {
 }
 
 // workspaceLog answers the workspace's logger without mutating anything, for
-// the records written outside a mutation.
+// the records written outside a mutation, with the lock free: each is written as
+// it is made.
 func (r *resolver) workspaceLog(ws ids.WorkspaceID) dlog.Logger {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.logOf(ws, r.stateLocked(ws))
+	return dlog.Direct(r.logOf(ws, r.boundLocked(ws)))
 }

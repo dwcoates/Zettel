@@ -1038,8 +1038,8 @@ func (w *watched) Watch(_ *lockwatch.Mutex, lock string, _ ids.WorkspaceID, _ dl
 	return func() {}
 }
 
-// TestEveryPartsHotLocksAreWatched proves Deps.Stalls reaches the feed, the
-// watchers and the queue.
+// TestEveryPartsHotLocksAreWatched proves Deps.Stalls reaches the view
+// resolvers, the watchers and the queue.
 func TestEveryPartsHotLocksAreWatched(t *testing.T) {
 	// Arrange
 	stalls := &watched{}
@@ -1051,7 +1051,7 @@ func TestEveryPartsHotLocksAreWatched(t *testing.T) {
 	// Assert
 	stalls.mu.Lock()
 	defer stalls.mu.Unlock()
-	for _, part := range []string{"feed.", "sessionwatcher.", "promptqueue."} {
+	for _, part := range []string{"footer.", "topbar.", "sidebar.", "feed.", "sessionwatcher.", "promptqueue."} {
 		if !slices.ContainsFunc(stalls.locks, func(lock string) bool { return strings.HasPrefix(lock, part) }) {
 			t.Errorf("no lock of %s is watched: %q", part, stalls.locks)
 		}

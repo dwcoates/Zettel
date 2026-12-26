@@ -1835,23 +1835,25 @@ func TestDetachDirIsRecordedAtDebug(t *testing.T) {
 	t.Fatal("the run log carries no daemon.dlog.dir_detached record")
 }
 
-// TestNewWorkspaceEntryRecordsTheMintedEntry pins the one entry constructor.
-func TestNewWorkspaceEntryRecordsTheMintedEntry(t *testing.T) {
+// TestTheFirstResolveOfADetachedDirectoryInstallsADetachedEntry pins what the
+// one place an entry is built puts in it.
+func TestTheFirstResolveOfADetachedDirectoryInstallsADetachedEntry(t *testing.T) {
 	// Arrange.
 	s, _ := testSurfaces(t)
-	dir := filepath.Clean(t.TempDir())
+	dir := sinkKey(t, t.TempDir())
+	if err := s.DetachDir(dir); err != nil {
+		t.Fatalf("DetachDir: %v", err)
+	}
 
 	// Act.
-	s.mu.Lock()
-	ws, err := s.newWorkspaceEntryLocked(dir, true)
-	s.mu.Unlock()
+	ws, sk, err := s.resolve(dir, "daemon")
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("newWorkspaceEntryLocked: %v", err)
+		t.Fatalf("resolve: %v", err)
 	}
-	if ws.id != mintedTestID(dir) || !ws.detached || s.workspaces[dir] != ws {
-		t.Fatalf("entry = %+v, want the minted, detached entry recorded under its directory", ws)
+	if ws.id != mintedTestID(dir) || !ws.detached || entryOf(s, dir) != ws || ws.sinks["daemon"] != sk {
+		t.Fatalf("entry = %+v, want the minted, detached entry installed under its directory with its sink", ws)
 	}
 }
 
@@ -2488,7 +2490,7 @@ func TestOpenSinksSnapshotsEveryOpenSink(t *testing.T) {
 	for _, e := range entries {
 		got[e.ws.dir+"|"+e.name] = e.sk == e.ws.sinks[e.name]
 	}
-	// Each sink opens with its warnings twin (openPairLocked).
+	// Each sink opens with its warnings twin (openPair).
 	want := map[string]bool{
 		sinkKey(t, first) + "|daemon": true, sinkKey(t, first) + "|webapp": true, sinkKey(t, second) + "|daemon": true,
 		sinkKey(t, first) + "|daemon.warn": true, sinkKey(t, first) + "|webapp.warn": true, sinkKey(t, second) + "|daemon.warn": true,

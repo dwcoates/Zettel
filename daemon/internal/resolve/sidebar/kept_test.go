@@ -89,6 +89,13 @@ func (s *countedSurfaces) refuse(dir string) {
 	s.refused[dir] = true
 }
 
+// restore makes DIR a directory whose own sink resolves again.
+func (s *countedSurfaces) restore(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.refused, dir)
+}
+
 // renderCost is what the renders since a mark derived and built, summed.
 type renderCost struct {
 	renders, armsDerived, rowsBuilt, treesBuilt int

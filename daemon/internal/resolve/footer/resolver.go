@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
@@ -30,7 +31,7 @@ type resolver struct {
 	log  dlog.Surfaces
 	opts options
 
-	mu sync.Mutex
+	mu lockwatch.TimedMutex
 	// daemonFaults are the DAEMON-scoped standing faults: they belong to no
 	// workspace and so stand on every workspace's strip, because it is every
 	// workspace that is owed the service the daemon cannot give.
@@ -51,6 +52,8 @@ type resolver struct {
 	// what the roster still reads of each (release.go). Both under mu.
 	released viewbind.Released
 	remnants map[ids.WorkspaceID]*wsState
+	// binder binds a workspace met before it was bound, off mu (boundLocked).
+	binder viewbind.Binder
 
 	// persistMu orders the usage writes, which run outside mu; persisted is
 	// the generation each root last wrote.
@@ -101,6 +104,15 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		released:   viewbind.Released{},
 		remnants:   map[ids.WorkspaceID]*wsState{},
 	}
+	// EVERY RECORD OF THE RESOLVER GOES THROUGH THE HELD-BACK SURFACES, so none
+	// is written under mu: one may have to open its workspace's log again, which
+	// reads the state database.
+	r.log = r.mu.HoldBack(log)
+	r.binder = r.newBinder()
+	r.mu.Watch(o.stalls, "footer.resolver", lockwatch.Holds{
+		Log: log.Global(), Operation: "daemon.footer.lock_held",
+		Message: logsite.Msg("the footer's one lock was held past its budget; every workspace's footer waited behind the hold"),
+	})
 	o.quiet.Follow(QuietViewName, r.followQuiet)
 	return r, nil
 }
@@ -190,9 +202,9 @@ func (r *resolver) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.stateLocked(ws)
-	s.dir = dir
-	s.log = log.With(dlog.Context{"workspace_id": string(ws)})
-	s.log.Debug("daemon.footer.bind", "the footer resolver bound a workspace to its log sink",
+	s.bound.Dir = dir
+	s.bound.Log = log.With(dlog.Context{"workspace_id": string(ws)})
+	s.bound.Log.Debug("daemon.footer.bind", "the footer resolver bound a workspace to its log sink",
 		dlog.Context{"workspace_dir": dir})
 	return nil
 }
@@ -205,7 +217,7 @@ func (r *resolver) stateLocked(ws ids.WorkspaceID) *wsState {
 		s = newWSState()
 		s.id = ws
 		if r.released.Dropped(ws) {
-			s.log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
+			s.bound.Log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
 			return s
 		}
 		r.states[ws] = s
@@ -220,55 +232,6 @@ func (r *resolver) RetryStanding(ws ids.WorkspaceID) bool {
 	defer r.mu.Unlock()
 	s, ok := r.states[ws]
 	return ok && s.retryBlocks()
-}
-
-// logOf answers the workspace's logger. Every workspace is bound
-// (SetWorkspaceDir) at registration or resolvable through the registry
-// (resolveUnboundLocked), so a frame for one that is neither is an invariant
-// violation: it is recorded at ERROR, with the registry's cause and the
-// frame's source (viewbind.Violation),
-// on the global sink, the only one that exists before a directory is known,
-// and the frame is served on that sink.
-//
-// IT DOES NOT CRASH THE DAEMON (owner's ruling, 2026-11-21). A panic here
-// ran on whatever goroutine sent the frame and took every workspace down:
-// the boot's revival of a queued prompt for a workspace whose directory was
-// gone raised its recorded cold gate here, and the daemon crash-looped 32
-// times. The ERROR record is the violation's loud surface; the frame is
-// logged on the global sink, tagged with the workspace.
-func (r *resolver) logOf(ws ids.WorkspaceID, s *wsState) dlog.Logger {
-	if s.log != nil {
-		return s.log
-	}
-	log, cause := r.resolveUnboundLocked(ws, s)
-	if cause == nil {
-		return log
-	}
-	if !s.unboundRecorded {
-		s.unboundRecorded = true
-		viewbind.Violation{
-			Operation: "daemon.footer.unbound_workspace",
-			Message:   logsite.Msg("a footer record arrived for a workspace whose directory was never bound"),
-			Invariant: "footer resolver frame for a workspace with no bound directory",
-		}.Record(r.log, ws, cause)
-	}
-	return r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
-}
-
-// resolveUnboundLocked resolves the logger of a workspace the footer was never
-// bound to, through the registry (viewbind.Resolve), and binds it. A workspace
-// the registry cannot answer is not resolved: the cause is returned, and logOf
-// records the violation with it. Caller holds r.mu.
-func (r *resolver) resolveUnboundLocked(ws ids.WorkspaceID, s *wsState) (dlog.Logger, error) {
-	dir, log, err := viewbind.Resolve(r.log, r.opts.workspaceDir, ws)
-	if err != nil {
-		return nil, err
-	}
-	s.dir = dir
-	s.log = log
-	s.log.Debug("daemon.footer.bind", "the footer resolved an unbound workspace through the registry",
-		dlog.Context{"workspace_dir": dir})
-	return s.log, nil
 }
 
 // mutate runs one accumulation change under the lock and republishes the whole
@@ -290,83 +253,105 @@ func (r *resolver) mutateFrame(ws ids.WorkspaceID, operation string, message log
 // change is mutate and mutateFrame's one body. A change ORIGIN may no longer
 // make to a released workspace is recorded and changes nothing.
 func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation string, message logsite.Message, ctx dlog.Context, apply func(*wsState)) {
-	r.mu.Lock()
-	if r.released.Refuses(ws, origin) {
-		r.mu.Unlock()
+	c, taken := r.takeChange(ws, origin, apply)
+	if !taken {
 		r.recordLate(ws, operation, origin)
 		return
 	}
-	s := r.stateLocked(ws)
+	if c.spent != nil && r.opts.turnSpent != nil {
+		r.opts.turnSpent(ws, *c.spent)
+	}
+
+	if ctx == nil {
+		ctx = dlog.Context{}
+	}
+	c.own.log(operation, message, ctx)
+	for _, peer := range c.peers {
+		peer.log(operation, logsite.Msg("the footer redrew the account's usage another workspace on the root learned"), ctx)
+	}
+	for _, awaiter := range c.awaiters {
+		awaiter.log(operation, logsite.Msg("the footer redrew a merge waiting for this workspace to fall free"), ctx)
+	}
+	if c.usageMoved {
+		record := c.own.logger.Debug
+		if c.armAfter != c.armBefore {
+			record = c.own.logger.Info
+		}
+		record("daemon.footer.account_usage", "the account's usage evidence changed", dlog.Context{
+			"config_dir": c.account, "arm": c.armAfter, "previous_arm": c.armBefore,
+			"peers": len(c.peers), "cause": operation,
+		})
+	}
+	if c.write != nil {
+		r.persistUsage(*c.write)
+	}
+	r.tellVendorServes(operation, c.served)
+	pubs := append(append([]publication{c.own}, c.peers...), c.awaiters...)
+	r.tellStatusChanged(pubs)
+}
+
+// takenChange is what one change leaves to be recorded and told once the lock is
+// released.
+type takenChange struct {
+	own publication
+	// peers are the other workspaces on the account whose usage moved, and
+	// awaiters those whose merge waits on this one, each republished.
+	peers, awaiters []publication
+	usageMoved      bool
+	// account is the workspace's account root, and armBefore and armAfter its
+	// usage arm around the change.
+	account, armBefore, armAfter string
+	write                        *usageWrite
+	served                       []vendorServed
+	spent                        *TurnSpent
+}
+
+// takeChange applies a change to WS from ORIGIN and publishes what it moved, all
+// under the lock, or answers false when ORIGIN may no longer make one.
+//
+// THE LOCK IS RELEASED BY DEFER, so a change that records an error and panics
+// has that record written, and leaves the lock free.
+func (r *resolver) takeChange(ws ids.WorkspaceID, origin viewbind.Origin, apply func(*wsState)) (takenChange, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s, taken := r.takenLocked(ws, origin)
+	if !taken {
+		return takenChange{}, false
+	}
 	s.seen = true
 	blockBefore := s.vendorBlock()
 	usageBefore, generationBefore, armBefore := s.usage, s.usage.generation, s.usage.arm()
 	apply(s)
-	log := r.logOf(ws, s)
-	served, servedNow := servedEdge(ws, blockBefore, s, log)
+	var c takenChange
+	if edge, ok := servedEdge(ws, blockBefore, s, r.logOf(ws, s)); ok {
+		c.served = []vendorServed{edge}
+	}
 	// PUBLISHED UNDER THE LOCK THAT RENDERED IT, so views reach the topic in
 	// the order the changes were made. Published after the unlock, a change
 	// rendered first could be published second, and a stale view overwrote a
 	// newer one on the wire (2026-10-02: the roster walked submitting, ready,
 	// thinking for an accepted prompt). Topic.Publish only enqueues, so it
 	// never waits on a subscriber.
-	own := r.publishLocked(ws, s)
-	// THE ACCOUNT'S USAGE MOVED: every other workspace on the same root draws
-	// it now, and the root's evidence is kept durable.
-	var (
-		peers []publication
-		write *usageWrite
-	)
+	c.own = r.publishLocked(ws, s)
 	// A MERGE WAITING ON THIS WORKSPACE FROM ANOTHER draws what this one runs,
 	// so every change here redraws it.
-	var awaiters []publication
 	for _, awaiter := range r.awaitersLocked(ws) {
-		awaiters = append(awaiters, r.publishLocked(awaiter, r.states[awaiter]))
+		c.awaiters = append(c.awaiters, r.publishLocked(awaiter, r.states[awaiter]))
 	}
-	usageMoved := s.usage != usageBefore || s.usage.generation != generationBefore
-	if usageMoved {
+	// THE ACCOUNT'S USAGE MOVED: every other workspace on the same root draws
+	// it now, and the root's evidence is kept durable.
+	c.usageMoved = s.usage != usageBefore || s.usage.generation != generationBefore
+	if c.usageMoved {
 		for _, peer := range r.peersLocked(ws, s.account) {
-			peers = append(peers, r.publishLocked(peer, r.states[peer]))
+			c.peers = append(c.peers, r.publishLocked(peer, r.states[peer]))
 		}
 		if s.account != "" && s.usage.figured() {
-			write = &usageWrite{generation: s.usage.generation, record: s.usage.record(s.account)}
+			c.write = &usageWrite{generation: s.usage.generation, record: s.usage.record(s.account)}
 		}
 	}
-	armAfter := s.usage.arm()
-	spent := s.spent
-	s.spent = nil
-	r.mu.Unlock()
-	if spent != nil && r.opts.turnSpent != nil {
-		r.opts.turnSpent(ws, *spent)
-	}
-
-	if ctx == nil {
-		ctx = dlog.Context{}
-	}
-	own.log(operation, message, ctx)
-	for _, peer := range peers {
-		peer.log(operation, logsite.Msg("the footer redrew the account's usage another workspace on the root learned"), ctx)
-	}
-	for _, awaiter := range awaiters {
-		awaiter.log(operation, logsite.Msg("the footer redrew a merge waiting for this workspace to fall free"), ctx)
-	}
-	if usageMoved {
-		record := log.Debug
-		if armAfter != armBefore {
-			record = log.Info
-		}
-		record("daemon.footer.account_usage", "the account's usage evidence changed", dlog.Context{
-			"config_dir": s.account, "arm": armAfter, "previous_arm": armBefore,
-			"peers": len(peers), "cause": operation,
-		})
-	}
-	if write != nil {
-		r.persistUsage(*write)
-	}
-	if servedNow {
-		r.tellVendorServes(operation, []vendorServed{served})
-	}
-	pubs := append(append([]publication{own}, peers...), awaiters...)
-	r.tellStatusChanged(pubs)
+	c.account, c.armBefore, c.armAfter = s.account, armBefore, s.usage.arm()
+	c.spent, s.spent = s.spent, nil
+	return c, true
 }
 
 // awaitersLocked lists the workspaces whose merge waits for ws to fall free
@@ -384,7 +369,8 @@ func (r *resolver) awaitersLocked(ws ids.WorkspaceID) []ids.WorkspaceID {
 // publication is one workspace's view as published under the lock, with what
 // its records need once the lock is released.
 type publication struct {
-	ws           ids.WorkspaceID
+	ws ids.WorkspaceID
+	// logger writes the publication's records, made once the lock is released.
 	logger       dlog.Logger
 	arm          string
 	armChanged   bool
@@ -422,14 +408,15 @@ func (r *resolver) publishLocked(ws ids.WorkspaceID, s *wsState) publication {
 	} else {
 		view = r.render(ws, s)
 	}
-	p := publication{ws: ws, logger: r.logOf(ws, s), jumps: s.drainJumpNotes()}
+	log := r.logOf(ws, s)
+	p := publication{ws: ws, logger: dlog.Direct(log), jumps: s.drainJumpNotes()}
 	p.arm, p.armChanged, p.previousArm = s.observeArm(view)
 	p.sub, p.subChanged, p.previousSub = s.observeSubstatus(view)
 	p.line, p.lineChanged, p.previousLine = s.observeLine(view)
 	p.clockChanged = s.observeClock(view)
 	s.published = view.GetStrip().GetStatus()
 	p.mergeStartChanged = s.observeMergeStart(mergeStartedAt(s.merge))
-	p.sessionChanged = s.observeSession(r.sessionStatusOf(s, p.logger))
+	p.sessionChanged = s.observeSession(r.sessionStatusOf(s, log))
 	if !quiet {
 		r.topicLocked(ws).Publish(view)
 	}
@@ -468,7 +455,7 @@ func (r *resolver) tellStatusChanged(pubs []publication) {
 // A QUERY IS NOT A FRAME. The roster asks for every workspace it lists, bound
 // or not (a closed workspace is never bound), so an unbound workspace's
 // answer is resolved on the global sink without the unbound-frame violation
-// logOf records for a fact.
+// boundLocked records for a fact.
 func (r *resolver) Status(ws ids.WorkspaceID) *frontendv1.FooterStatus {
 	return publishedOrResolved(r, ws, func(s *wsState) *frontendv1.FooterStatus { return s.published }, r.status)
 }
@@ -540,7 +527,8 @@ func (r *resolver) TurnClock(ws ids.WorkspaceID) *frontendv1.FooterClock {
 // the log (dlog.WithoutDebug).
 func publishedOrResolved[T any](r *resolver, ws ids.WorkspaceID, published func(*wsState) *T, resolve func(*wsState, dlog.Logger) *T) *T {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	// The roster reads this under its own lock.
+	defer r.mu.UnlockNested()
 	s, ok := r.states[ws]
 	if !ok {
 		s, ok = r.remnants[ws]
@@ -554,11 +542,7 @@ func publishedOrResolved[T any](r *resolver, ws ids.WorkspaceID, published func(
 		s = newWSState()
 		s.id = ws
 	}
-	log := s.log
-	if log == nil {
-		log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
-	}
-	return resolve(s, dlog.WithoutDebug(log))
+	return resolve(s, dlog.WithoutDebug(r.logOf(ws, s)))
 }
 
 // log writes the publication's records, after the lock is released.
@@ -620,10 +604,25 @@ func logLineChange(log dlog.Logger, operation, arm string, line activityLine, ch
 // published at all until its first fact, and a daemon fault is not the fact
 // that makes a workspace's strip exist.
 func (r *resolver) mutateAll(operation string, message logsite.Message, ctx dlog.Context, apply func(*wsState), global func()) {
+	out, served := r.takeChangeOfAll(apply, global)
+	if ctx == nil {
+		ctx = dlog.Context{}
+	}
+	dlog.Direct(r.log.Global()).Log(dlog.LevelDebug, operation, message, ctx)
+	for _, p := range out {
+		p.log(operation, message, ctx)
+	}
+	r.tellVendorServes(operation, served)
+	r.tellStatusChanged(out)
+}
+
+// takeChangeOfAll is takeChange for a resolver-wide change: GLOBAL under the
+// lock, then APPLY to every workspace that has a footer, each republished.
+func (r *resolver) takeChangeOfAll(apply func(*wsState), global func()) (out []publication, served []vendorServed) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	global()
-	out := make([]publication, 0, len(r.states))
-	var served []vendorServed
+	out = make([]publication, 0, len(r.states))
 	for ws, s := range r.states {
 		if !s.seen {
 			continue
@@ -637,17 +636,7 @@ func (r *resolver) mutateAll(operation string, message logsite.Message, ctx dlog
 		// states.
 		out = append(out, r.publishLocked(ws, s))
 	}
-	r.mu.Unlock()
-
-	if ctx == nil {
-		ctx = dlog.Context{}
-	}
-	r.log.Global().Log(dlog.LevelDebug, operation, message, ctx)
-	for _, p := range out {
-		p.log(operation, message, ctx)
-	}
-	r.tellVendorServes(operation, served)
-	r.tellStatusChanged(out)
+	return out, served
 }
 
 // render builds the whole view from the accumulation. Nothing partial is ever

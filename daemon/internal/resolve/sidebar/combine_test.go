@@ -57,7 +57,7 @@ type combineFixture struct {
 	r        sidebar.Resolver
 	revision uint64
 	gate     *gatedFooter
-	surfaces *dlog.TestSurfaces
+	surfaces *countedSurfaces
 	queued   chan int
 }
 
@@ -78,7 +78,7 @@ func newCombineFixture(t *testing.T, opts ...sidebar.Option) *combineFixture {
 		t.Fatalf("footer.New: %v", err)
 	}
 	gate := &gatedFooter{Resolver: f, gated: wsA, entered: make(chan struct{}), released: make(chan struct{})}
-	surfaces := dlog.NewTestSurfaces()
+	surfaces := newCountedSurfaces()
 	clock := sidebar.WithClock(func() time.Time { return epoch })
 	r, err := sidebar.New(testColors(), surfaces, gate, append([]sidebar.Option{clock}, opts...)...)
 	if err != nil {
@@ -197,7 +197,7 @@ func TestTheCombinedCommit(t *testing.T) {
 
 		// Assert
 		causes := map[string]any{}
-		for _, rec := range armChanges(fx.surfaces) {
+		for _, rec := range armChanges(fx.surfaces.TestSurfaces) {
 			causes[fmt.Sprint(rec.Context[dlog.KeyWorkspaceDir])] = rec.Context["cause"]
 		}
 		want := map[string]any{

@@ -158,6 +158,7 @@ func New(deps Deps) (*Path, error) {
 	footerOpts := []footer.Option{
 		footer.WithClock(deps.Clock),
 		footer.WithQuiet(deps.Quiet),
+		footer.WithStalls(deps.Stalls),
 		footer.WithVendorServes(vendorServes.VendorServes),
 		footer.WithStatusChanged(statusChanged.StatusChanged),
 		footer.WithAccountUsages(usages),
@@ -175,7 +176,8 @@ func New(deps Deps) (*Path, error) {
 	// THE CONTROLS OUTLIVE THE SHIM: the topbar keeps them in wsm (layout 89).
 	topbarResolver, err := topbar.New(deps.Colors, deps.Log,
 		topbar.WithClock(deps.Clock), topbar.WithSelectionStore(deps.State),
-		topbar.WithQuiet(deps.Quiet), topbar.WithWorkspaceDir(deps.WorkspaceDir))
+		topbar.WithQuiet(deps.Quiet), topbar.WithWorkspaceDir(deps.WorkspaceDir),
+		topbar.WithStalls(deps.Stalls))
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the topbar resolver: %w", err)
 	}
@@ -214,7 +216,8 @@ func New(deps Deps) (*Path, error) {
 		// late-bound (shimHoldForwarder).
 		sidebar.WithShimHoldSink(shimHolds.ShimHoldChanged),
 		sidebar.WithVisibilityTelemetry(deps.VisibilityTelemetry),
-		sidebar.WithQuiet(deps.Quiet))
+		sidebar.WithQuiet(deps.Quiet),
+		sidebar.WithStalls(deps.Stalls))
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the sidebar resolver: %w", err)
 	}

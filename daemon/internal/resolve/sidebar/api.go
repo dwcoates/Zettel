@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/deployedversion"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/footer"
@@ -530,6 +531,7 @@ func New(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStatus, opts
 	for _, opt := range opts {
 		opt(r)
 	}
+	r.watchLock()
 	return r, nil
 }
 
@@ -591,6 +593,12 @@ func WithQuiet(g *viewquiet.Gate) Option {
 		r.quiet = g
 		g.Follow(QuietViewName, r.followQuiet)
 	}
+}
+
+// WithStalls has the lock stall watchdog watch the roster's one lock. Its long
+// holds are recorded with or without it (lockwatch.TimedMutex).
+func WithStalls(registry lockwatch.Registry) Option {
+	return func(r *resolver) { r.stalls = registry }
 }
 
 // WithViewedSink installs the sink the resolver tells its viewed changes.

@@ -113,7 +113,7 @@ func (r *resolver) zettelCause(s *wsState, substatus string, log dlog.Logger) *f
 			log.Info("daemon.footer.start_failed_activity",
 				"the footer states a bring-up failure in plain words; the failure's own account is this record's detail",
 				dlog.Context{
-					"workspace_dir": s.dir,
+					"workspace_dir": s.bound.Dir,
 					"detail":        s.startFailed.detail,
 				})
 		}

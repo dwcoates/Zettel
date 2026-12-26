@@ -2,6 +2,7 @@ package dlog
 
 import (
 	"context"
+	"time"
 
 	"crypto/md5"
 	"encoding/hex"
@@ -81,7 +82,14 @@ type TestLogger struct {
 	base    Context
 	// appended closes at the next append and is replaced by it (Await).
 	appended chan struct{}
+	// observe is told the operation of every record as it is written (Observe).
+	observe func(operation string)
 }
+
+// Observe has FN told the operation of every record at the instant the code
+// under test writes it, on the goroutine that does. It is set before the first
+// record.
+func (l *TestLogger) Observe(fn func(operation string)) { l.observe = fn }
 
 // NewTestLogger returns a Logger that writes nowhere and remembers everything.
 func NewTestLogger() *TestLogger { return &TestLogger{} }
@@ -112,7 +120,7 @@ func (l *TestLogger) Log(level, operation string, message logsite.Message, ctx C
 }
 
 // logAt implements Logger.
-func (l *TestLogger) logAt(level, operation, template, function string, ctx Context) {
+func (l *TestLogger) logAt(_ time.Time, level, operation, template, function string, ctx Context) {
 	l.append(level, operation, template, function, ctx)
 }
 
@@ -142,6 +150,9 @@ func (l *TestLogger) Records() []Record {
 func (l *TestLogger) append(level, operation, template, function string, ctx Context) string {
 	merged := stamp(l.base, ctx)
 	text := logsite.MustRender(operation, template, merged)
+	if l.observe != nil {
+		l.observe(operation)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.records = append(l.records, Record{
@@ -235,7 +246,7 @@ func (l *derivedTestLogger) Log(level, operation string, message logsite.Message
 	l.emit(level, operation, message.Template(), message.Forwarded(), ctx)
 }
 
-func (l *derivedTestLogger) logAt(level, operation, template, function string, ctx Context) {
+func (l *derivedTestLogger) logAt(_ time.Time, level, operation, template, function string, ctx Context) {
 	l.emit(level, operation, template, function, ctx)
 }
 
@@ -315,6 +326,10 @@ type ClientLogCall struct {
 
 // NewTestSurfaces returns Surfaces that write nowhere and remember everything.
 func NewTestSurfaces() *TestSurfaces { return &TestSurfaces{logger: NewTestLogger()} }
+
+// Observe has FN told of every record written through any of the loggers
+// (TestLogger.Observe).
+func (s *TestSurfaces) Observe(fn func(operation string)) { s.logger.Observe(fn) }
 
 // Global implements Surfaces.
 func (s *TestSurfaces) Global() Logger { return s.logger }
