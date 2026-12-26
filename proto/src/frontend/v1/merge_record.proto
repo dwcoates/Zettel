@@ -1,0 +1,215 @@
+// merge_record.proto — THE ONE RECORD OF A MERGE, as every surface draws it.
+//
+// Each merge, or batch of merges, has one durable, append-only history of
+// steps in the daemon (daemon/internal/mergerecord). `MergeRecord` is the one
+// projection of that history: the sidebar, the footer and the merge bubble's
+// head are all drawn from it, and no other message states a merge's status or
+// words one of its steps.
+//
+// IT IS SENT WHOLE. A surface that shows a merge carries its MergeRecord on
+// the stream that carries the surface, and names it by MergeRef. A page holding
+// two copies of one merge draws the one with the higher `revision`.
+//
+// DETAIL LOADS BY STEP ID. Every step and tab has a stable id, so what a step
+// holds is fetched and kept live by (merge, step) without changing these
+// messages. No detail states the merge's status.
+
+syntax = "proto3";
+
+package frontend.v1;
+
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/frontend/v1;frontendv1";
+
+// A merge, named.
+message MergeRef {
+  // Stable for the merge's whole life, a daemon handover included.
+  string id = 1;
+}
+
+// One merge, or one batch of merges, as it stands.
+message MergeRecord {
+  MergeRef merge = 1;
+
+  // Grows by one with every write of the record and never goes back, across a
+  // daemon handover too. A page draws the highest it has seen.
+  uint64 revision = 2;
+
+  // The merges in the record, in landing order. One for a single merge.
+  repeated MergeMember members = 3;
+
+  // The top tabs, strictly chronological, left to right. THE LAST IS THE
+  // CURRENT ONE, and its last step is the current step. A finished tab never
+  // starts again: going back to a step opens a new tab, so no two adjacent
+  // tabs are of one kind.
+  repeated MergeTab tabs = 4;
+
+  // The word every surface draws for the merge: the current step's while the
+  // merge is live, and how it ended afterwards.
+  MergeWord word = 5;
+
+  // WHERE THE MERGE STANDS AS A WHOLE.
+  oneof standing {
+    MergeStandingLive live = 6;
+    MergeStandingMerged merged = 7;
+    MergeStandingFailed failed = 8;
+    MergeStandingAbandoned abandoned = 9;
+  }
+
+  // When the earliest of its merges joined the queue: the head's total counts
+  // from here, and the tabs' times sum to it.
+  int64 queued_at_ms = 10;
+
+  // PRESENT on a record that did not see the merge from its start (a merge
+  // already under way when its record was first written): what the record
+  // cannot show is said here rather than invented.
+  optional MergeHistoryMissing history_missing = 11;
+}
+
+// What a record lacks.
+message MergeHistoryMissing {
+  // The instant the record begins at: nothing before it was recorded.
+  int64 recorded_from_ms = 1;
+}
+
+// One merge of the record.
+message MergeMember {
+  // The workspace merging.
+  MergeWorkspace workspace = 1;
+}
+
+// A workspace named inside a record: its reference and its name, structured,
+// so a client can draw the name clickable and never bakes it into a label.
+message MergeWorkspace {
+  workspace.v1.WorkspaceRef ref = 1;
+  string name = 2;
+}
+
+// A word the projection composed, drawn verbatim. THE ONLY WORDING OF A STEP.
+message MergeWord {
+  string text = 1;
+}
+
+// The merge is in line or being worked on.
+message MergeStandingLive {
+  // PRESENT while the merge is paused or held: its word stands with a paused
+  // mark, and the time counts in the step it holds.
+  optional MergePaused paused = 1;
+}
+
+// The merge's queue is paused, or the merge is held.
+message MergePaused {}
+
+// The merge landed and its deploy, when it has one, ended.
+message MergeStandingMerged {
+  int64 ended_at_ms = 1;
+}
+
+// The merge failed.
+message MergeStandingFailed {
+  int64 ended_at_ms = 1;
+}
+
+// The merge was taken off the queue without running to an end.
+message MergeStandingAbandoned {
+  int64 ended_at_ms = 1;
+}
+
+// One top tab: consecutive steps of one kind of work.
+message MergeTab {
+  // Stable: the id of the tab's first step.
+  string id = 1;
+
+  // WHICH KIND OF WORK the tab is. The arm names it; `word` is its drawn word.
+  oneof kind {
+    MergeTabWaiting waiting = 2;
+    MergeTabUpdating updating = 3;
+    MergeTabTesting testing = 4;
+    MergeTabLanding landing = 5;
+  }
+
+  MergeWord word = 6;
+
+  // The subtabs, strictly chronological. The row of them is drawn only when
+  // there is more than one. At least one.
+  repeated MergeStep steps = 7;
+
+  // How the tab's time and mark stand: live for the current tab, else settled
+  // passed or failed. A testing tab is marked by its last test run. Its time
+  // is the sum of its steps'.
+  MergeSpan span = 8;
+}
+
+message MergeTabWaiting {}
+message MergeTabUpdating {}
+message MergeTabTesting {}
+message MergeTabLanding {}
+
+// When something began, and whether and how it ended.
+message MergeSpan {
+  int64 started_at_ms = 1;
+  oneof state {
+    MergeSpanLive live = 2;
+    MergeSpanPassed passed = 3;
+    MergeSpanFailed failed = 4;
+  }
+}
+
+// Still running; the client ticks the elapsed time.
+message MergeSpanLive {}
+
+// Ended without failing.
+message MergeSpanPassed {
+  int64 ended_at_ms = 1;
+}
+
+// Ended failed.
+message MergeSpanFailed {
+  int64 ended_at_ms = 1;
+}
+
+// One step: one subtab of a tab.
+message MergeStep {
+  // Stable across the merge's life: what detail loads by.
+  string id = 1;
+
+  MergeWord word = 2;
+
+  // WHICH STEP. The tab it sits in follows from it.
+  oneof kind {
+    MergeStepWaiting waiting = 3;
+    MergeStepFinishing finishing = 4;
+    MergeStepGithubQueue github_queue = 5;
+    MergeStepPreDeploy pre_deploy = 6;
+    MergeStepRebasing rebasing = 7;
+    MergeStepResolvingConflicts resolving_conflicts = 8;
+    MergeStepTestRun test_run = 9;
+    MergeStepFixing fixing = 10;
+    MergeStepCommitting committing = 11;
+    MergeStepDeploying deploying = 12;
+    MergeStepPostDeploy post_deploy = 13;
+  }
+
+  MergeSpan span = 14;
+
+  // PRESENT when the step is one workspace's alone (a batch's conflict
+  // resolution in one merge's workspace): the tab names it.
+  optional MergeWorkspace workspace = 15;
+
+  // What the subtab reads ("running"), where it differs from the word the
+  // head, sidebar and footer draw ("testing").
+  MergeWord label = 16;
+}
+
+message MergeStepWaiting {}
+message MergeStepFinishing {}
+message MergeStepGithubQueue {}
+message MergeStepPreDeploy {}
+message MergeStepRebasing {}
+message MergeStepResolvingConflicts {}
+message MergeStepTestRun {}
+message MergeStepFixing {}
+message MergeStepCommitting {}
+message MergeStepDeploying {}
+message MergeStepPostDeploy {}
