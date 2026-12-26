@@ -925,7 +925,7 @@ subagent, closing another workspace, cut from origin, naming a landing
 target or naming a reasoning effort is an agent\='s request, never the
 editor\='s, so one answering an editor create is a breach."
   (let ((message "CreateWorkspaceError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(ungatedWithoutConsent noSlug briefMissing unknownRepository worktreeCreationFailed spawnFailed oneShotPolicyMissing namingFailed insideTemporaryDirectory unknownForkSource forkSourceHasNoConversation forkSourceHasNoFinishedTurn nameReserved nameHeld nameBranchExists invalidName unknownContextWorkspace unknownOwner unknownRequester parentNotOpen transferringAway standingDown modelNotInCatalog modelCatalogUnknown lifecycleConfigInvalid creationHookFailed))
+    (zettel-workspace-wire-verbs--check-keys message json '(ungatedWithoutConsent noSlug briefMissing unknownRepository worktreeCreationFailed spawnFailed oneShotPolicyMissing namingFailed insideTemporaryDirectory unknownForkSource forkSourceHasNoConversation forkSourceHasNoFinishedTurn nameReserved nameHeld nameBranchExists invalidName unknownContextWorkspace unknownOwner unknownRequester parentNotOpen transferringAway standingDown modelNotInCatalog modelCatalogUnknown lifecycleConfigInvalid creationHookFailed mergeQueueSpace))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -954,6 +954,8 @@ editor\='s, so one answering an editor create is a breach."
          (list 'modelCatalogUnknown :model-catalog-unknown #'zettel-workspace-wire-decode-create-workspace-model-catalog-unknown)
          (list 'lifecycleConfigInvalid :lifecycle-config-invalid #'zettel-workspace-wire-decode-deploy-config-invalid)
          (list 'creationHookFailed :creation-hook-failed #'zettel-workspace-wire-decode-create-workspace-creation-hook-failed)
+         (list 'mergeQueueSpace :merge-queue-space
+               (zettel-workspace-wire-verbs--empty-arm "CreateWorkspaceMergeQueueSpace"))
          zettel-workspace-wire-verbs--parent-not-open-arm)))))
 
 (defun zettel-workspace-wire-decode-create-workspace-creation-hook-failed (json)
@@ -1782,7 +1784,7 @@ no footer in front of it can say WHY the finish was refused; the footer
 itself stays the place the reasons are read."
   (let ((message "WorkspaceFinishBlocked"))
     (zettel-workspace-wire-verbs--check-keys
-     message json '(turnInFlight liveWork heldPrompts mergeQueued summary))
+     message json '(turnInFlight liveWork mergeQueued summary))
     (list :turn-in-flight (zettel-workspace-wire--decode-bool message 'turnInFlight json)
           :live-work (zettel-workspace-wire--decode-uint32 message 'liveWork json)
           :merge-queued (zettel-workspace-wire--decode-bool message 'mergeQueued json)
@@ -2078,7 +2080,7 @@ The relaunch was attempted and failed: the workspace was not restarted."
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((message "RestartWorkspaceError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted noSession relaunchFailed))
+    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted relaunchFailed))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -2775,13 +2777,16 @@ No reply target rides the request: the daemon holds the feed's selection
   (zettel-workspace-wire-decode-turn-id json))
 
 (defun zettel-workspace-wire-decode-submit-prompt-turn (json)
-  "Decode SubmitPromptTurn from JSON into (:turn TURN-ID).
+  "Decode SubmitPromptTurn from JSON into (:turn TURN-ID :held BOOL).
 The minted turn is what the client matches against FeedRow.turn, so it is
-non-optional: a turn arm without it is a contract breach."
+non-optional: a turn arm without it is a contract breach.  HELD is t when
+the prompt waits behind the workspace's work instead of being delivered;
+protojson omits a false, so an absent `held' is nil."
   (let ((message "SubmitPromptTurn"))
-    (zettel-workspace-wire-verbs--check-keys message json '(turn))
+    (zettel-workspace-wire-verbs--check-keys message json '(turn held))
     (list :turn (zettel-workspace-wire-decode-submit-prompt-turn-turn
-                 (zettel-workspace-wire-verbs--require message "turn" (cdr (assq 'turn json)))))))
+                 (zettel-workspace-wire-verbs--require message "turn" (cdr (assq 'turn json))))
+          :held (zettel-workspace-wire--decode-bool message 'held json))))
 
 (defun zettel-workspace-wire-verbs--decode-panel-payload (json)
   "Return the panel arm's payload JSON verbatim.
