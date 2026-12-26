@@ -66,7 +66,7 @@ func statePackages(t *testing.T) []string {
 // package of its row types, under either name while moved.go keeps both. A ban
 // spelled "wsm.X" alone would pass the same code once it names the row's package.
 func storeName(rest string) *regexp.Regexp {
-	return regexp.MustCompile(`\b(?:wsm|state|[a-z]+state)\.` + regexp.QuoteMeta(rest))
+	return regexp.MustCompile(`\b(?:wsm|state|[a-z]+state|rowvalues)\.` + regexp.QuoteMeta(rest))
 }
 
 func TestStoreName(t *testing.T) {
@@ -77,6 +77,7 @@ func TestStoreName(t *testing.T) {
 		{"the store's own name", "x == wsm.FaultScope{Kind: k}", true},
 		{"the row package's name", "x == faultstate.FaultScope{Kind: k}", true},
 		{"the shared state package's name", "x == state.FaultScope{Kind: k}", true},
+		{"the package of the values several rows hold", "x == rowvalues.FaultScope{Kind: k}", true},
 		{"another package's name", "x == health.FaultScope{Kind: k}", false},
 		{"another name of the store", "x == wsm.FaultScopes", false},
 	}
