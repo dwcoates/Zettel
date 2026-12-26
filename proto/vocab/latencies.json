@@ -74,7 +74,7 @@
     },
     {
       "name": "switch_first_spare",
-      "description": "first switch that took the spare page (keystroke to page painted); each is a switch_first too",
+      "description": "first switch that took the spare page (keystroke to page painted)",
       "start": "Emacs takes the switch keystroke (elisp.host.editor-switch)",
       "end": "the page's feed painted (feed.page-placed), by a page that was the spare",
       "measured_by": "webapp",

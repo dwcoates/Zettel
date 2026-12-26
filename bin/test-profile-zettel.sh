@@ -411,7 +411,7 @@ if [ -n "$first_row" ] && [ -n "$echo_row" ] && [ "$first_row" -lt "$echo_row" ]
 else
     fail "the latency table puts the interaction furthest over budget first" "$report"
 fi
-if grep -q 'Not exercised in this session: prompt to first response text (vendor-bound).' <<<"$report"; then
+if grep -q 'Not exercised in this session: first switch that took the spare page (keystroke to page painted); prompt to first response text (vendor-bound).' <<<"$report"; then
     pass "an interaction with no edges in the session is named as not exercised"
 else
     fail "an interaction with no edges in the session is named as not exercised" "$report"
