@@ -39,7 +39,7 @@ const (
 )
 
 // SubmitHeld submits a prompt the daemon did not take when it was sent
-// (heldsubmit.Submitter): SubmitPrompt's body for a prompt of this editor's,
+// (heldingress.Submitter): SubmitPrompt's body for a prompt of this editor's,
 // with the reference the prompt was held with in place of what stands now.
 //
 // THE EARLIER TRY IS ASKED FOR FIRST. A prompt already accepted is a duplicate

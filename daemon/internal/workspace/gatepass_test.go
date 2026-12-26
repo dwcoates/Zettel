@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/shimclient"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -32,7 +31,7 @@ func gatedFixture(t *testing.T) *fixture {
 }
 
 // servedGateOf answers w1's gate once this daemon serves it.
-func servedGateOf(t *testing.T, f *fixture) promptqueue.ServedGate {
+func servedGateOf(t *testing.T, f *fixture) ServedGate {
 	t.Helper()
 	gate, served, err := f.verbs.AwaitServedGate(context.Background(), "w1")
 	if err != nil || !served {

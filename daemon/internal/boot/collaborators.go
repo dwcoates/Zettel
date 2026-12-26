@@ -2,8 +2,11 @@ package boot
 
 import (
 	"context"
+	"time"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // This file is what the package calls of the other components, each as an interface
@@ -28,4 +31,33 @@ type MergeQueue interface {
 	// merge (a queued merge drawn `done` until the takeover settled, then
 	// `merge_queued` again, at the 2026-11-23 15:35 handover).
 	PublishRosterQueues(ctx context.Context) error
+}
+
+// Queue is what the boot calls of the prompt queue (promptqueue.Queue).
+type Queue interface {
+	// ReleaseReconnectHolds is told that a session has come up on the
+	// workspace, however it came up (a start, a retried vendor start, a
+	// relaunch's resume, a cold-gate re-open): it un-stamps every reconnect
+	// hold and delivers the next entry down the ordinary path.
+	//
+	// It is also told that the workspace's cold gate was raised or is gone,
+	// which is how the tray follows the gate: nothing is delivered into a
+	// session that does not serve.
+	ReleaseReconnectHolds(ws ids.WorkspaceID)
+	// CloseOrphans closes, in one transaction, every turn of the workspace
+	// that has no terminal, as orphaned, and draws each one's ending in the
+	// feed. It is THE DOOR for a boot's and a teardown's close (turnclose.go):
+	// no other production code closes a turn row.
+	CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error)
+	// OnLeaseChanged re-evaluates every hold against the new lease policy.
+	OnLeaseChanged(ws ids.WorkspaceID)
+	// RestoreHolds reloads every standing hold at boot, ALL-OR-NOTHING: a
+	// corrupt row fails the restore and nothing is loaded.
+	RestoreHolds(ctx context.Context) error
+	// DriveArrivalWaits drives every stored arrival wait at boot, once the
+	// holds are restored and the adopted sessions released: each prompt
+	// delivered on arrival that waited across the restart is delivered, or
+	// waits again under what keeps it, and a workspace with no shim is
+	// revived for it (arrival.go). An unreadable wait drives none.
+	DriveArrivalWaits(ctx context.Context) error
 }

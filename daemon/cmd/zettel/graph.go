@@ -1276,10 +1276,16 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return turnpath.Sessions{}, fmt.Errorf("zettel: build the branch commit recounter: %w", err)
 		}
 		return turnpath.Sessions{
-			State:          p.DB,
-			History:        fleet,
-			Client:         fleet.Sender,
-			Watcher:        fleet.Watcher,
+			State:   p.DB,
+			History: fleet,
+			Client: func(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
+				sender, up := fleet.Sender(ws)
+				if !up {
+					return nil, false
+				}
+				return sender, true
+			},
+			Watcher:        func(ws ids.WorkspaceID) (promptqueue.Watcher, bool) { return fleet.Watcher(ws) },
 			Revive:         fleet.Start,
 			SessionStarted: fleet.Serving,
 			SessionAbsent:  fleet.SessionAbsent,

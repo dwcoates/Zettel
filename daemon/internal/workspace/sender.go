@@ -12,7 +12,6 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
@@ -50,8 +49,8 @@ import (
 const coldThresholdPolicy = math.MaxUint64
 
 // Sender answers the workspace's queue delivery surface, false when no session
-// is up. It is the promptqueue.ClientFunc the queue is wired with.
-func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
+// is up. The composition hands it to the queue as its promptqueue.ClientFunc.
+func (f *Fleet) Sender(ws ids.WorkspaceID) (*sender, bool) {
 	client, ok := f.Client(ws)
 	if !ok {
 		return nil, false
@@ -70,7 +69,7 @@ func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
 			// Read AT THE CALL, not here: the queue may hold this sender across a
 			// wait, and the watcher a turn is bounded by is the one standing when
 			// the turn is handed over.
-			return f.sessionWatcher(ws)
+			return f.Watcher(ws)
 		},
 		recordModel: func(ctx context.Context, model string) error {
 			return f.deps.DB.SetSessionModel(ctx, ws, model)
@@ -79,22 +78,9 @@ func (f *Fleet) Sender(ws ids.WorkspaceID) (promptqueue.Sender, bool) {
 }
 
 // Watcher answers the workspace's session watcher, false when no session is
-// up. It is the promptqueue.WatcherFunc: an accepted turn is handed over to
-// the watcher that will see it end.
-func (f *Fleet) Watcher(ws ids.WorkspaceID) (promptqueue.Watcher, bool) {
-	f.mu.RLock()
-	session, ok := f.sessions[ws]
-	f.mu.RUnlock()
-	if !ok || session.watcher == nil {
-		return nil, false
-	}
-	return session.watcher, true
-}
-
-// sessionWatcher answers the workspace's watcher on its FULL surface, for the
-// callers that drive its lifecycle rather than a turn's. Watcher above narrows
-// it to the prompt queue's contract, which carries none of that.
-func (f *Fleet) sessionWatcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool) {
+// up. The composition hands it to the queue as its promptqueue.WatcherFunc: an
+// accepted turn is handed over to the watcher that will see it end.
+func (f *Fleet) Watcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool) {
 	f.mu.RLock()
 	session, ok := f.sessions[ws]
 	f.mu.RUnlock()
@@ -109,7 +95,7 @@ func (f *Fleet) sessionWatcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool
 // (sessionwatcher.Watcher.AbandonRefusedAsk). With no watcher up there is no
 // stream the views stand it from, and false is the answer.
 func (f *Fleet) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
-	watcher, ok := f.sessionWatcher(ws)
+	watcher, ok := f.Watcher(ws)
 	if !ok {
 		return false
 	}
@@ -452,12 +438,3 @@ func setPermissionModeArm(failure *shimv1.SetSessionPermissionModeFailure) strin
 		return ArmShimUnspecified
 	}
 }
-
-// The compile-time assertions that the fleet answers the queue's two source
-// functions and that the watcher answers the queue's watcher slice.
-var (
-	_ promptqueue.ClientFunc  = (*Fleet)(nil).Sender
-	_ promptqueue.WatcherFunc = (*Fleet)(nil).Watcher
-	_ promptqueue.Sender      = (*sender)(nil)
-	_ promptqueue.Watcher     = (sessionwatcher.Watcher)(nil)
-)

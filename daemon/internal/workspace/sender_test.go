@@ -634,7 +634,7 @@ func TestFleetSenderRecordsTheModelOnTheWorkspacesSessionRow(t *testing.T) {
 	}
 
 	// Act.
-	err := got.(*sender).recordModel(context.Background(), "haiku")
+	err := got.recordModel(context.Background(), "haiku")
 
 	// Assert.
 	if err != nil || f.db.sessions[ws.ID].Model != "haiku" {
@@ -662,7 +662,7 @@ func TestFleetSenderStatesTheMainWatchsNewestPointer(t *testing.T) {
 	f.watcher.pointers = sessionapi.Pointers{Main: sessionapi.Held{Pointer: senderPointer}}
 
 	// Act.
-	known, err := got.(*sender).opening(context.Background(), "turn-1")
+	known, err := got.opening(context.Background(), "turn-1")
 
 	// Assert.
 	if err != nil {

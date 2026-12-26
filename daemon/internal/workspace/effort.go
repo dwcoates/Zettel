@@ -203,7 +203,7 @@ func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.Workspac
 	// NO WATCHER, NO TURN TO WAIT OUT: a nil channel leaves the outcome alone
 	// to answer.
 	var turnOpened <-chan struct{}
-	if watcher, up := f.sessionWatcher(ws); up {
+	if watcher, up := f.Watcher(ws); up {
 		turnOpened = watcher.TurnOpened()
 	}
 	outcome := make(chan error, 1)

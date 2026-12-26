@@ -80,7 +80,7 @@ func (f *Fleet) awaitVerbs(ws ids.WorkspaceID) {
 // StandDownAsked tells the session's watcher that an unforced stand-down is
 // about to be asked of its shim (sessionwatcher.Watcher.StandDownAsked).
 func (f *Fleet) StandDownAsked(ws ids.WorkspaceID) {
-	if watcher, ok := f.sessionWatcher(ws); ok {
+	if watcher, ok := f.Watcher(ws); ok {
 		watcher.StandDownAsked()
 	}
 }
@@ -88,7 +88,7 @@ func (f *Fleet) StandDownAsked(ws ids.WorkspaceID) {
 // LetGo tells the session's watcher its shim let the session go
 // (sessionwatcher.Watcher.LetGo). The caller then hangs up on that shim.
 func (f *Fleet) LetGo(ws ids.WorkspaceID) {
-	if watcher, ok := f.sessionWatcher(ws); ok {
+	if watcher, ok := f.Watcher(ws); ok {
 		watcher.LetGo()
 	}
 }
@@ -96,7 +96,7 @@ func (f *Fleet) LetGo(ws ids.WorkspaceID) {
 // Lost tells the session's watcher that no shim took the let-go session up, for
 // REASON (sessionwatcher.Watcher.Lost).
 func (f *Fleet) Lost(ws ids.WorkspaceID, reason string) {
-	if watcher, ok := f.sessionWatcher(ws); ok {
+	if watcher, ok := f.Watcher(ws); ok {
 		watcher.Lost(reason)
 	}
 }

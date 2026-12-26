@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergelogs"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -42,7 +43,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
@@ -549,10 +549,20 @@ type Verbs interface {
 	// gate: answered compact by the default summarizer (Haiku, all the
 	// context), the one answer an agent may give (answers.go).
 	PassColdGate(ctx context.Context, ws ids.WorkspaceID) error
-	// GatePasser passes a cold gate for the agents' prompts waiting at it:
-	// PassColdGate made by the prompt queue, once this daemon has adopted the
-	// workspace (gatepass.go).
-	promptqueue.GatePasser
+	// AwaitServedGate and TellColdGatePassFailed pass a cold gate for the
+	// agents' prompts waiting at it: PassColdGate made by the prompt queue,
+	// once this daemon has adopted the workspace (gatepass.go).
+	//
+	// AwaitServedGate waits until this daemon has adopted WS and answers WS's
+	// gate, to pass; false when another daemon serves WS. An error is a wait
+	// that did not end in the adoption: CTX ended, or the adoption did not
+	// come within its bound.
+	AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error)
+	// TellColdGatePassFailed tells SENDER how PASS, the pass of WS's cold gate
+	// its prompt started, failed (promptapi.GatePassNotBegun or
+	// GatePassFailed), and that the prompt waits at the gate for the user's
+	// answer.
+	TellColdGatePassFailed(ctx context.Context, sender, ws ids.WorkspaceID, pass promptapi.GatePass)
 	// SetModel switches the session's model through the QUEUE's session-act
 	// path, so it cannot overtake a queued prompt.
 	SetModel(ctx context.Context, ws ids.WorkspaceID, model string) error
@@ -772,11 +782,11 @@ type Deps struct {
 	// `#<number>` references link into its repository under the owner of the
 	// account its directory is routed to (bindPullTarget).
 	PullOwners pullrefs.Owners
-	Queue      promptqueue.Queue
+	Queue      Queue
 	// TurnStops is the queue's part in a turn stop (the interrupt verb): it
 	// withdraws the accepted turn a stop lands on while the session is still
 	// coming up, and orders a kill behind its turn's start.
-	TurnStops promptqueue.TurnStops
+	TurnStops TurnStops
 	Merge     MergeQueue
 	Rollout   rollout.Controller
 	Drain     drain.Controller

@@ -48,7 +48,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
@@ -3166,7 +3165,7 @@ type fakeQueue struct {
 	// driven are the workspaces DriveWaiting was asked for.
 	driven   []ids.WorkspaceID
 	driveErr error
-	promptqueue.Queue
+	Queue
 
 	// settingsRevivals is every ReviveForSettings asked; reviveErr its answer.
 	settingsRevivals []ids.WorkspaceID

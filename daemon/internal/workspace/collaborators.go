@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
@@ -469,4 +470,83 @@ type Topbar interface {
 	// login by itself: the daemon determined the root must sign in again (a
 	// turn or a start the vendor rejected for the credential).
 	RequestSignIn(ws ids.WorkspaceID)
+}
+
+// Queue is what the fleet and its verbs call of the prompt queue
+// (promptqueue.Queue).
+type Queue interface {
+	// ReviveForSettings starts WS's shim for a pick that holds no row -- an
+	// effort pick, or remote control turned on (workspace
+	// UpdateRemoteControlMode) -- (a model or permission-mode pick is held by
+	// SubmitSessionAct and
+	// starts it there). It returns at once; a shim already up is no change,
+	// and a revival in flight is joined. ErrNoSession when the queue has no
+	// revival wired.
+	ReviveForSettings(ctx context.Context, ws ids.WorkspaceID) error
+	// RollBack runs a rollback while owning the workspace's turn sequence
+	// (under the delivery lock), dropping the planned held prompts only once
+	// it succeeds; ErrHoldsChanged when they are no longer the ones standing.
+	RollBack(ctx context.Context, ws ids.WorkspaceID, since time.Time, drop []ids.TurnID, perform func(context.Context) error) error
+	// Submit runs one submission through recognition-free delivery: the lease
+	// policy, the classifier, the hold decision, and the shim call. The
+	// disposition is the answer.
+	Submit(ctx context.Context, sub promptapi.Submission) (promptapi.Disposition, error)
+	// ColdGateAnswered settles what a cold gate's answer does to the prompts
+	// held at the gate (gatefate.go): discarded, kept for the user, or sent
+	// once the remediated session is up. The answer calls it BEFORE it brings
+	// the session back, and an error refuses the answer.
+	ColdGateAnswered(ctx context.Context, ws ids.WorkspaceID, fate promptapi.GateFate) error
+	// SubmitSessionAct sends a session act down the same path.
+	SubmitSessionAct(ctx context.Context, ws ids.WorkspaceID, act promptapi.Act) error
+	// CloseOrphans closes, in one transaction, every turn of the workspace
+	// that has no terminal, as orphaned, and draws each one's ending in the
+	// feed. It is THE DOOR for a boot's and a teardown's close (turnclose.go):
+	// no other production code closes a turn row.
+	CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error)
+	// OnLeaseChanged re-evaluates every hold against the new lease policy.
+	OnLeaseChanged(ws ids.WorkspaceID)
+	// DriveWaiting brings an enabled workspace's session up when a held
+	// prompt or an arrival wait stands for it, and does nothing otherwise
+	// (disabled.go). The session coming up delivers them.
+	DriveWaiting(ctx context.Context, ws ids.WorkspaceID) error
+	// DropArrivalWaits ends every arrival wait of WS with nothing delivered,
+	// for a finish that holds the workspace's lease: a finishing workspace
+	// closes, so nothing will ever serve them, and a wait left standing is
+	// delivered by the lease's release into a finished workspace. It answers
+	// how many were dropped; a wait the store would not read or end fails it,
+	// with the rest standing.
+	DropArrivalWaits(ctx context.Context, ws ids.WorkspaceID) (int, error)
+}
+
+// TurnStops follows the delivery and the end of a turn being stopped
+// (promptqueue.TurnStops).
+type TurnStops interface {
+	// WithdrawRevivalTurn is a turn stop that lands while the workspace's
+	// session is still coming up: it retires the accepted turn the status
+	// surfaces already show (the first prompt held for the revival), so the
+	// stop they offer is honored rather than answered "nothing running" and
+	// then run anyway. It reports false, and retires nothing, when no revival
+	// is in flight or nothing waits on it, which is when the turn (if any) is
+	// already the session's own to kill.
+	WithdrawRevivalTurn(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// RevivalTurn answers, without retiring it, the accepted turn the status
+	// surfaces show while WS's session is still coming up: the turn a
+	// WithdrawRevivalTurn would withdraw. It reports false when no revival is
+	// in flight or nothing waits on it. A stop of detached work asks it, so
+	// that a workspace whose session is not up yet is not answered "nothing
+	// running" while its accepted turn stands.
+	RevivalTurn(ctx context.Context, ws ids.WorkspaceID) (ids.TurnID, bool, error)
+	// WithdrawUnstartedTurn returns once no call that opens TURN on WS stands:
+	// the shim has the turn, or its start failed. A kill for the turn waits on
+	// it, so the kill can never reach the shim ahead of the start and find no
+	// turn open. It reports true when no session took the start: the prompt was
+	// held for the session's next coming up, and is withdrawn, so the stopped
+	// turn never runs and there is nothing to kill. It answers ctx's error when
+	// ctx ends first.
+	WithdrawUnstartedTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error)
+	// OnTurnStopping tells the queue the shim confirmed the kill of TURN, the
+	// running turn of WS: until TURN closes, no prompt is classified against
+	// it, sent to join it, or sent to interrupt it again. What is submitted
+	// meanwhile is held, unjudged, and runs next when TURN ends (stopping.go).
+	OnTurnStopping(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID)
 }

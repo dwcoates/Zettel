@@ -27,7 +27,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
@@ -217,7 +216,7 @@ type Deps struct {
 	// Supervisor adopts the surviving shims.
 	Supervisor shimclient.Supervisor
 	// Queue restores the held prompts.
-	Queue promptqueue.Queue
+	Queue Queue
 	// Merge recovers in-flight merges.
 	Merge MergeQueue
 	// Rollout reconciles the intent manifest (persisting every disposition as

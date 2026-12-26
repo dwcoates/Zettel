@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
 	"zettel/daemon/internal/children"
+	"zettel/daemon/internal/heldingress"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/promptapi"
@@ -18,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
@@ -912,10 +913,10 @@ func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, rec
 // which is built before the server: bound once the server exists. A prompt that
 // arrives before it is answered with an error, and its entry stays.
 type heldPromptsForwarder struct {
-	latebound.Ref[heldsubmit.Submitter]
+	latebound.Ref[heldingress.Submitter]
 }
 
-// SubmitHeld implements heldsubmit.Submitter through the bound server.
+// SubmitHeld implements heldingress.Submitter through the bound server.
 func (f *heldPromptsForwarder) SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error) {
 	target, ok := f.Load()
 	if !ok {

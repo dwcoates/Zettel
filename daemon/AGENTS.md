@@ -2720,7 +2720,7 @@ with no hold and no verdict, drawn "classifying", with nothing to re-drive it.
 - **AN AGENT'S CREATE PROMPT PASSES THE GATE** (owner ruling, 2026-12-22,
   `gatepass.go`), as another agent's prompt does; a user's create prompt waits
   for the user's answer.
-  - A pass waits for the workspace's adoption (`GatePasser.AwaitServedGate`)
+  - A pass waits for the workspace's adoption (`workspace.Verbs.AwaitServedGate`)
     and is asked only of the gate that answers.
   - Only a compaction that began and failed spends a prompt's one pass, on the
     prompt's own row (`gate_pass_spent`). A pass that never began or was cut is

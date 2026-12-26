@@ -10,7 +10,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/logging/logsite"
 )
 
@@ -46,8 +45,15 @@ func (v *verbs) awaitServed(ctx context.Context, ws ids.WorkspaceID) (served, wa
 	return false, waited, fmt.Errorf("the adoption wait of %s ended at the standing %d", ws, reached)
 }
 
-// AwaitServedGate implements promptqueue.GatePasser.
-func (v *verbs) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (promptqueue.ServedGate, bool, error) {
+// ServedGate is the cold gate of a workspace this daemon serves.
+type ServedGate interface {
+	// Pass answers the gate, when it stands, by the compaction PassColdGate
+	// makes, and answers how that ended once its re-open settled.
+	Pass(ctx context.Context) promptapi.GatePass
+}
+
+// AwaitServedGate implements Verbs.
+func (v *verbs) AwaitServedGate(ctx context.Context, ws ids.WorkspaceID) (ServedGate, bool, error) {
 	_, log, err := v.record(ctx, "AwaitServedGate", ws)
 	if err != nil {
 		return nil, false, err
@@ -68,7 +74,7 @@ type servedGate struct {
 	ws ids.WorkspaceID
 }
 
-// Pass implements promptqueue.ServedGate.
+// Pass implements ServedGate.
 func (g servedGate) Pass(ctx context.Context) promptapi.GatePass {
 	outcome, answered, err := g.v.compactColdGate(ctx, "PassColdGateForPrompts", g.ws,
 		logsite.Msg("an agent's prompt waits at the cold gate; it is passed by a compaction at once"))
@@ -116,7 +122,7 @@ const (
 	BriefColdGatePassNotBegun = "workspace-cold-gate-pass-not-begun"
 )
 
-// TellColdGatePassFailed implements promptqueue.GatePasser: SENDER's agent is
+// TellColdGatePassFailed implements Verbs: SENDER's agent is
 // told how PASS, the pass of WS's cold gate its prompt started, failed, and
 // that its prompt waits at the gate for the user's answer. A notice that
 // cannot be composed or queued is recorded at ERROR where it failed.

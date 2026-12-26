@@ -163,7 +163,7 @@ func (f *Fleet) freshStartPending(ws ids.WorkspaceID) bool {
 // notePage hands a loaded page to the workspace's views: its session watcher's
 // when one is up, the views directly otherwise.
 func (f *Fleet) notePage(ws ids.WorkspaceID, target *conversationv1.AgentId, page *conversationv1.HistoryPage, newest bool) {
-	if watcher, watched := f.sessionWatcher(ws); watched {
+	if watcher, watched := f.Watcher(ws); watched {
 		watcher.NoteHistoryLoaded(target, page, newest)
 		return
 	}

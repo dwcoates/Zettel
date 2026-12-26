@@ -5,7 +5,7 @@
 // one, a handover refusal) writes the prompt here instead of holding it in its
 // own memory. The directory needs no live daemon, survives a restart of the
 // client, the daemon and the shim alike, and is read by the ONE path a typed
-// prompt takes: every entry is handed to the server's SubmitHeld (heldsubmit.Submitter)
+// prompt takes: every entry is handed to the server's SubmitHeld (Submitter)
 // under the idempotency key the client first submitted it with, and with what
 // it referred to when it was sent. So the queue holds,
 // classifies and delivers it by its ordinary rules, it lands in the held tray
@@ -31,9 +31,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/state/workspacestate"
@@ -62,6 +62,19 @@ type Ingress interface {
 // registered workspace. It is wsm.DB.WorkspaceByDir.
 type WorkspaceByDirFunc func(ctx context.Context, dir string) (workspacestate.Workspace, error)
 
+// Submitter submits a held prompt exactly as SubmitPrompt submits a sent one,
+// with the prompt's own reference in place of what is asked about, highlighted
+// or selected now. It is the server's (server.Server.SubmitHeld), so the two
+// share one body and cannot come to mean different things.
+//
+// Besides the prompt handler's and the queue's own errors it answers
+// *promptapi.LostReferenceError, promptapi.ErrReferenceUnread,
+// promptapi.ErrAwaitingFirstAnswer, *promptapi.NotTakenError and
+// *promptapi.HandOffFailedError.
+type Submitter interface {
+	SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error)
+}
+
 // Deps are the ingress's collaborators.
 type Deps struct {
 	// Dir is the ingress directory.
@@ -73,7 +86,7 @@ type Deps struct {
 	// Prompts is the SubmitPrompt body the rpc shares, which is what makes an
 	// ingested prompt indistinguishable from a typed one — and what dedupes it
 	// by its idempotency key.
-	Prompts heldsubmit.Submitter
+	Prompts Submitter
 	// Pending is the held section: told every workspace's unaccepted entries
 	// after each sweep, and each entry the queue answered at once.
 	Pending holds.IngressSink

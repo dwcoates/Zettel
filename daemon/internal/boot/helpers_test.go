@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
@@ -118,7 +118,7 @@ type orphanCloser interface {
 // fakeQueue is the prompt queue's restore half and its orphan door. Every
 // other verb is absent: the boot sequence calls exactly these two.
 type fakeQueue struct {
-	promptqueue.Queue
+	Queue
 	mu  sync.Mutex
 	err error
 	// orphans is where the door closes them: the harness's own store, or one a

@@ -123,7 +123,6 @@
         "internal/classifier",
         "internal/contextcut",
         "internal/heldingress",
-        "internal/heldsubmit",
         "internal/holdfold",
         "internal/promptapi",
         "internal/promptorigin",
@@ -415,6 +414,14 @@
     ],
     "internal/merge": [
       "cmd/zettel"
+    ],
+    "internal/prompthandler": [
+      "cmd/zettel"
+    ],
+    "internal/promptqueue": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
     ],
     "internal/resolve/feed": [
       "cmd/zettel",

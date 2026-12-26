@@ -441,7 +441,7 @@ func (f *Fleet) oweCutTurn(ctx context.Context, ws ids.WorkspaceID) {
 	if reason == shimlife.StandDownKill || (!stated && !f.deps.Supervisor.StandingDown()) {
 		return
 	}
-	watcher, ok := f.sessionWatcher(ws)
+	watcher, ok := f.Watcher(ws)
 	if !ok {
 		return
 	}
@@ -1136,7 +1136,7 @@ func (f *Fleet) askForcedEnd(ctx context.Context, ws ids.WorkspaceID) {
 		// shim the next line is about to stop. It stays OPEN, though — the
 		// shim writes its terminals as the session ends, and the caller's Stop
 		// is what closes it.
-		if watcher, ok := f.sessionWatcher(ws); ok {
+		if watcher, ok := f.Watcher(ws); ok {
 			watcher.SessionEnding("the daemon is ending the session")
 		}
 		// THE LATCH IS ARMED BEFORE THE ASK, so it is armed before the

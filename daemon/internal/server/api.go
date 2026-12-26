@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -39,7 +40,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/imageorigin"
 	"zettel/daemon/internal/inflight"
@@ -439,9 +439,10 @@ type Server interface {
 	// answered on its op through it.
 	CreateProgress(opID string) workspaceapi.CreateProgress
 
-	// Submitter submits the prompts the held-prompt ingress finds
-	// (held_prompt.go).
-	heldsubmit.Submitter
+	// SubmitHeld submits a held prompt exactly as SubmitPrompt submits a sent
+	// one, with the prompt's own reference in place of what is asked about,
+	// highlighted or selected now (held_prompt.go).
+	SubmitHeld(ctx context.Context, p promptapi.HeldPrompt) (promptapi.HeldAnswer, error)
 
 	// AwaitLinksTold waits, within BOUND, until every followed link a click
 	// began to tell of is recorded or its failure is (tellLinkFollowed), and

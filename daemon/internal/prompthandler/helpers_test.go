@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptqueue"
 )
 
 // This file holds the prompt handler's fakes. Nothing here reaches a database,
@@ -280,7 +279,7 @@ func (d *fakeDB) AcceptIdempotencyKey(_ context.Context, _ ids.WorkspaceID, key 
 
 // fakeQueue records every forward the handler makes.
 type fakeQueue struct {
-	promptqueue.Queue
+	Queue
 
 	mu sync.Mutex
 
