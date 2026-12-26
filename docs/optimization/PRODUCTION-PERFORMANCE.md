@@ -13,13 +13,6 @@ averaged each session's series over the time it existed and then added them up,
 which counts sessions that never ran together. It overstated every group by up
 to seven times. `perf-shim` found it.
 
-**Memory is the sum at each instant, averaged afterward**:
-`avg_over_time((sum(zettel_process_footprint_bytes{process="shim"}))[1d:5m])`.
-The first version of this file, and the production line of `SCOREBOARD.md`,
-averaged each session's series over the time it existed and then added them up,
-which counts sessions that never ran together. It overstated every group by up
-to seven times. `perf-shim` found it.
-
 ## What was found first
 
 - **The CPU attributed to the daemon was mostly not the daemon.** The `daemon`

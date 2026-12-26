@@ -1,0 +1,58 @@
+# Area 9: what is left, and in which order
+
+Kept by `production-performance`. "Landed" is judged by commit subject on master,
+because batch landings rebase commits. At most two workspaces of the area work at
+one time. The owner of a branch lands it: it is enabled and prompted, and no new
+workspace is made for work one already covers. An owner carries related branches in
+with its own.
+
+## Working now, since 2026-12-25
+
+| Owner | Carries as well |
+| --- | --- |
+| `app-open-timing` | `perf-startup-and-services`, `sweeps-keep-their-day` |
+| `name-from-ready-process` | `short-chats-skip-summary` |
+
+## Free to start, in this order
+
+1. `store-fewer-checkpoints`, with `store-ledger-numbers` in it, and these documents.
+2. `unanswered-keep-alives`: its unfinished work is saved as a commit. Every keep-alive
+   lost this way costs a cold read of a whole conversation.
+3. `last-daemon-proof`. Expect conflicts in about ten files.
+4. `refused-prompt-keeps-retry`: second read and tests owed.
+5. `held-prompt-references`: tests owed.
+6. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
+7. `perf-switching`: lazy descriptors, kept layers and one measuring pass a frame. Tests
+   of the newest bench case owed.
+
+## Waiting for a merge
+
+| Work | Waits for |
+| --- | --- |
+| `feed-page-tail-first`, with `perf-webapp-memory` | `feed-draw-newest-only`, `land-removed-children` |
+| `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
+| `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
+| `state-database-compaction` | `state-reads-own-connections` |
+| `exit-finishes-landing` | `landing-steps-overlap` |
+| `sidecar-drained-stays-dropped`, then `sidecar-run-endings` in two landings, the shim's part first | `sidecar-lock-events` |
+| `store-file-rewrite` | the deploy of `store-fewer-checkpoints` |
+| `store-live-fragments` | that deploy, and `store-outage-feed-recovery` (`test-tier-moves`) |
+
+To close when `land-editor-stalls` has deployed: `quiet-idle-editor`,
+`workspace-open-latency`, `cheap-composer-keystrokes`, `precompiled-elisp-reload`,
+`cheap-roster-pushes`, `attribute-editor-stalls`. To close when `land-uncaught-errors`
+and `release-handed-over-views` have deployed: `feed-release-workspace`.
+
+`unit-verdict-after-its-output` belongs to `test-admission`.
+
+## Planned, not begun
+
+- Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
+  missed update after a cut watch, keep-alive offsets, one record for each pickup burst.
+- Daemon and prompts: the topbar's reads at a start (only if `daemon.cmd.start_steps` says
+  they cost), the queue tabs' memory (measured again first), the retry edges left, the walk
+  after each merge, and whatever the state database's own timings name.
+- Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`).
+- Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
+- Rank processor time again after a day of the corrected attribution, from 2026-12-26.
+- No one has looked at energy while idle, or the page on the phone.

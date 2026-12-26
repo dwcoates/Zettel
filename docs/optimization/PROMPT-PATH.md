@@ -60,6 +60,61 @@ profile session.
   faults scan (item 3), so it is to be read again once that has landed.
 - **The sidecar**, as above.
 
+## Answers from the wrong daemon during a handover
+
+While two daemons run, the newer one takes every call, and the older one keeps
+serving a busy workspace, sometimes for hours. Nine reads on the newer daemon answered
+for such a workspace from its own memory, which holds nothing about it, so they said
+"idle". They were found by reading the code on 2026-12-24. None was reproduced.
+
+1. **Changes files under a running turn** (`served-workspace-files`, whose main sync half
+   lands first as `land-main-sync-waits`): the main sync
+   fast-forwards a main checkout, and a merge that closes another workspace when it
+   lands (`-close-after`) removes that workspace's worktree. The rule: outside a landing,
+   a daemon never changes the files of a workspace it does not serve. It puts the act
+   off until it does. A landing moves its target's checkout whoever serves it, as it
+   does with one daemon. The list first named a merge that lands another workspace's
+   branch. That cannot happen: no request can carry that source since 2026-10-13.
+2. **Wrong answers** (a second change, after the first): a gather accepts a target that
+   stands at a question or says it is working when it needs input, a followed
+   workspace is reported idle during a turn, hiding a family leaves a child's turn
+   running, and a hidden workspace's keep-alives stop. "Running" and "free" get a third
+   answer, "served elsewhere", which every caller has to handle. One more is fixed in
+   `registry-follow-revision`: a followed link is recorded on the daemon that takes the
+   click, not on the one serving the workspace. That change makes the store refuse what
+   the wrong daemon writes, so the two land together.
+3. **Left until somebody sees them happen**, since the code alone does not settle
+   whether they do:
+   - The sidebar's memory popup may say that nothing runs in such a workspace
+     (`daemon/internal/memorypopup`). It is display only.
+   - A finish that waits for a child may miss that the child finished on the other
+     daemon (`daemon/internal/workspace/standingfinishes.go`).
+
+## What the shim's turn start costs, before and after
+
+Measured by `shim-turn-start` on 2026-12-24, before and after taken in turn, on made-up
+conversations and a private store, at a load of 86 to 126. In ms:
+
+| step | before | after |
+|---|---|---|
+| look a prompt up, 3 MB conversation, p50 | 11.9 | 0.8 |
+| the same, 8 MB | 91 | 2.1 |
+| the same, 14 MB | 226 | 6.7 |
+| the same, 29 MB | 576 | 11.2 |
+| write the row and read the page, p50 | 42.2 | 17.3 |
+| the same, p90 | 173 | 102 |
+
+The goal of 20 ms at p90 is not shown to be met: at this load the store call alone
+takes longer. It is to be read from live turns, whose records now time each step.
+
+Two things are left to read there:
+
+- **The vendor submit** waits for a keep-alive's rollback, which can replace the vendor's
+  query. That may be the worst case seen (742 ms); `submit_ms` will show it.
+- **The shim's write to the store has no time limit**, and never had one. It now also
+  reads the page, so a stuck read would hold back the session's later rows. The limit is
+  two to three times the slowest healthy write in the new records.
+
 ## The list, ranked
 
 1. A lead's prompt starts no process and writes nothing when already paused.
@@ -69,11 +124,62 @@ profile session.
 4. Timing for every stage of a prompt, held prompts included, and for the first
    output's way from the shim to the page.
 5. The shim's start of a turn: time its steps, and look a prompt up without parsing
-   the whole conversation (`shim-turn-start`).
+   the whole conversation (`shim-turn-start`, in the merge queue). Then a time limit on
+   the shim's write to the store, from the times it records.
 6. An edit that changes no entry costs the page and the daemon next to nothing.
 7. A one-shot's mark is taken back after the prompt is drawn (27 ms, one sample).
    Happens once per workspace: only if the stage timing shows it matters.
 8. A prompt to a parked session: agree the boundary with `perf-workspace-open`.
+9. A send that takes longer than the 10 s Emacs waits is tried again and must mean the
+   same (`held-prompt-references`). Today a question about a card, or a prompt sent with
+   highlighted words, can reach the asker as an ordinary prompt as well as, or instead
+   of, where it was meant to go. A prompt that quoted a bubble arrives without the quote.
+   The held entry will carry what the prompt referred to when it was sent. Read from the
+   code on 2026-12-24, not reproduced: 17 of 2,294 sends in 7 days took over 10 s, most
+   sends come from agents, which are not affected, and no prompt was held in 12 hours.
+10. A prompt the vendor refuses must not cost the failed turn its promised retry
+    (`refused-prompt-keeps-retry`). The shim ends the retry when the prompt is submitted,
+    not when it is taken, so after a refusal the failed work is lost without a word. The
+    daemon goes on waiting for the retry, and a merge or a check that waits for that turn
+    stands still until some later turn ends. Read from the code on 2026-12-24. The same
+    change ends the retries when a rollback removes the failed turn. Whether an interrupt
+    between two tries should end them too is asked in `OWNER-TODO.md`.
+    Added on 2026-12-24, also read from the code: a prompt sent while a retry replaces the
+    vendor's query is refused and fails, after its row was drawn; it must wait for the
+    replacement.
+11. A landing that leaves a workspace open must also leave it its session and worktree
+    (`served-workspace-files`). Today it removes both by force when the workspace's own
+    pull requests are not merged yet, or when the landing could not be stamped, with one
+    daemon too. Read from the code on 2026-12-24.
+12. Handover edges, one change, started 2026-12-24: a finished workspace can be claimed by
+    another daemon; a takeover stops offering queues at the first error; a failed
+    take-back leaves the workspace marked as taken; a surrender skips the suspension of
+    merges; a merge can wait for the old daemon's exit; a held prompt waits for the next
+    roster change; and a workspace whose older daemon died is answered as served here
+    before its shim is adopted.
+    Three more, from `served-workspace-files`: a finish frees the serving row before the
+    session stops and the worktree goes, so a successor can dial the shim in the middle of
+    the teardown; a take-back that loses the row to the successor never releases the
+    transfer's hold, which then lasts until the process exits; and two landings waited out
+    one after the other could take 44 s, more than the 42 s the wait for an adoption has.
+    Seen live on 2026-12-24: four workspaces taken back by a daemon started before
+    `f78d92b374` stayed drained there, so it refused their prompts and their merges never
+    started. That cause is fixed on master.
+    At work in `handover-edges`. An Opus review added three: replacements lost when the
+    carry fails after the seal, a session left without a watcher when its close fails, and
+    perhaps merges taken back while the daemon exits.
+13. Retries, the edges left, not started, all read from the code by
+    `refused-prompt-keeps-retry` on 2026-12-24: a rollback past a turn whose retry was
+    already made looks refused; a keep-alive's rollback can overlap the user's; a retry
+    that is owed but not stated is lost when the shim dies within about five seconds
+    (needs a new statement in the contract); a retry can go out into a network fault that
+    opened again, which costs one turn; a prompt queued before the failure runs, and the
+    retry is still made after it, which may be meant; and a reaped session's cleanup can
+    delete a cold gate an answer has taken. Three more are fixed by `stale-retry-status`,
+    which is in the queue.
+14. Known and accepted in `registry-follow-revision`: across the one deploy that brings it,
+    a followed link's view asked of an older daemon is lost and recorded; and a link
+    followed just as its workspace moves can draw the row as viewed over a draft.
 
 ## Goals
 

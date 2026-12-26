@@ -72,15 +72,21 @@ copy of the live WAL.
 
 ## Rows nobody can ask for
 
-- Frames of conversations whose transcript is gone from the disk: 247,048 rows,
-  549 MB. Those with a transcript: 165,333 rows, 493 MB.
-- Rows the store never serves in a page (session updates and residue): 343,388
-  rows, 170 MB.
+Counted on 2026-12-24 from the store's own index, the daemon's records and the
+transcripts on disk. The sizes are from a sample of 55,000 rows.
+
+| Whose conversation | Conversations | Rows | Frames |
+| --- | --- | --- | --- |
+| A workspace the daemon still holds | 265 | 106,315 | 415 MB |
+| No workspace, but its transcript is on disk | 187 | 94,038 | 221 MB |
+| Only a fork reads it | 2 | 2,230 | 5 MB |
+| **Nobody: no workspace, no fork, no transcript** | 956 | 209,798 | 489 MB |
+
+- Rows the store never serves in a page (session updates and residue) are another
+  343,388 rows and 170 MB.
 - The store has no call that deletes a conversation. The daemon's purge of a
   finished workspace deletes its transcripts and its record, and leaves its rows
   here forever.
-- "Gone" was judged by the transcript's file name under every `~/.claude*`
-  directory. It is not yet checked against the workspaces the daemon still holds.
 
 ## The list
 
@@ -109,7 +115,43 @@ copy of the live WAL.
    The purge is already owed until every step is done, so a store that is down
    delays it and loses nothing.
 10. **Compress large frames.** The last section has the design.
-11. **Answer without gzip.** Every client reaches the store over a local socket, yet
+11. **A watch that is opened again can miss an update.** This is a fault, not a cost,
+    and it was there before this work. After a broken link the daemon states the last
+    line it holds, and the store serves only lines first written after that one
+    (`pageWrittenAfterSQL`). A line it already held that was updated or withdrawn
+    while no watch stood is served by neither the page nor the watch. A response that
+    ended in that time never settles until its page is loaded again.
+    - After `store-live-fragments` one more case has the same cause. An open block whose
+      text is only in its row, after a store restart or a quiet spell, is brought up to
+      date for such a reader by the next fragment, and not by the opening itself.
+    - **Between the shim and the store this is built**, in `store-outage-feed-recovery`
+      (`docs/protobuf-design/feed-watch-write-mark.md` on that branch). Each frame of a
+      watch states a write mark, and a watch that was cut is resumed by the last one. It
+      lands before `store-live-fragments`.
+    - **A frame that is no write** (a streamed fragment, or the start of an open block
+      said again) repeats the mark its watch has already come through. So a frame without
+      a mark means one thing: more of the replay follows. `store-live-fragments` does
+      this when it merges that branch.
+    - **What is left** is the daemon opening its watch on the shim again. It still states
+      only a line, so `shim.v1` and the daemon have to carry the mark too.
+12. **The record ends some runs that still run.** A fault, not a cost. The store takes
+    the settle of a call for the ending of the run that the call started
+    (`closeDetachedByOrigin`). The live database shows it, read on 2026-12-24:
+    - All 303 subagents that a `SendMessage` resumed were closed within a second of
+      their announcement, by the send's own settle. So none was among the live work
+      while it ran.
+    - A shell call that a stop cuts settles too, although the shell it launched may go
+      on. Read from the code: no such row is in the live database.
+    - The rule: a cut call ends no run, and a result the vendor returned does. Three
+      shell runs in the record have such a result as their only ending, and their
+      transcripts show that it was right.
+    - The end of a resumed run is already on record: the shim writes it in a row of its
+      own, after the announcement, in all 303. So the send's settle will end no run
+      either, and that row will.
+    - The shim's part of this deploys before the store's. Until then an old shim could
+      write a lost subagent over the message that was sent.
+      `sidecar-run-endings` builds the store's part.
+13. **Answer without gzip.** Every client reaches the store over a local socket, yet
     the answers to its producers and to the daemon were compressed.
     - Before, on the live store (one approved profile, 2026-12-24): 24% of all it had
       ever allocated, 18 of its 61 MB of live heap, and 4.4% of its CPU time.
@@ -505,17 +547,16 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
   when every frame is copied, and only this job copies them, so nothing else may
   checkpoint the database beside it. A writer outside the store is not covered: a
   `sqlite3` shell that writes checkpoints by itself past 1,000 pages, so the live
-  database is opened from outside read-only. The short copies end at one that reached the
-  log's end, since the next write then restarts the log by itself.
+  database is opened from outside read-only. The short copies end at one that
+  reached the log's end, since the next write then restarts the log by itself.
 - **Growth is counted by the log's salt.** The job told a restarted log only by its
   frame count having fallen. A new log already past the old mark was counted from
   that mark, so its checkpoint came at up to twice the trigger.
 - A reader that pins the log is reported as today, about a minute after the first
   checkpoint that finds nothing it can copy. A checkpoint that a reader cut short,
   or that copied nothing, has a check of its own a minute on, which writes do not
-  put off. On a store written to
-  at least once a minute, the first checkpoint is a growth one, so the log can reach
-  64 MB before the pin is seen.
+  put off. On a store written to at least once a minute, the first checkpoint is a
+  growth one, so the log can reach 64 MB before the pin is seen.
 - A read in progress when a write begins also keeps the log from restarting at that
   write. The next complete copy gives it another chance.
 - Opening the store after a crash reads the whole log once: 25 to 76 ms at 64 MB,
@@ -526,3 +567,50 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
 - All of these were measured on 2026-12-24 on a synthetic 1 GB database whose
   writes touch pages at random, at load averages of 40 to 80, with the files in the
   system's cache. The live file is four times that size.
+
+## Design: a purged workspace's conversations are deleted
+
+**Waits for the owner**: see `OWNER-TODO.md`. The owner ruled on 2026-10-27 that
+the daemon only reads the store.
+
+- **What may go** is a conversation that no workspace the daemon holds names, that
+  no fork's lineage names, and whose transcript is gone. A fork reads its parent's
+  conversation from the store after the parent is purged, so a book a fork names
+  stays until the last such fork is purged.
+- **Who decides**: the daemon alone knows workspaces and forks. It answers from one
+  read of its own records, and names the conversations to delete, never the ones to
+  keep. A mistake in the list then keeps rows, and does not delete them.
+- **How it reaches the store**: a service of its own on a socket of its own, with
+  one call that deletes one conversation. The daemon still cannot write or change a
+  line of any conversation, and the read-only service stays read-only.
+- **When**: a step of the purge, before the transcripts are deleted and before the
+  record is forgotten. A purge is owed until every step is done, so a store that is
+  down delays it and loses nothing. Deleting a conversation twice does nothing.
+- **What goes with it**: the rows of its book and of every agent below it, their
+  places, ask, turn and delivery lines, the agent, workflow, detached work and task
+  rows, and the ledger rows. Its files' cursors go once the transcripts are deleted.
+- **How much at once**: small batches through the bulk tier, so that no turn waits.
+- **The write marks must survive it.** A mark proves which database it came from by
+  the first `entry` row, which nothing deletes today (`internal/db/writemark.go` on
+  `store-outage-feed-recovery`). Deleting the conversation that holds that row would
+  make the store refuse every open watch's mark, and each would go back to resuming by
+  its last line. So the proof has to move to something no deletion touches first.
+- **The 956 already orphaned** go through the same call, once, from the same
+  question asked of every conversation in the store.
+
+## Checked: SQLite's WAL-reset bug
+
+SQLite 3.51.2, which every module bundles, can corrupt a database when a commit
+restarts the log just as a checkpoint starts (sqlite.org/wal.html, section 11).
+
+- **The store cannot meet it.** Its one checkpoint job starts only when a reading
+  under the writer found frames waiting, and the log restarts only once all of them
+  are copied. Every checkpoint path added later must keep both rules.
+  `internal/db/checkpoint_test.go` pins them: a checkpoint with nothing waiting is
+  skipped whether or not it holds the writer, a commit that lands after the reading
+  is added to the same log, and only one statement in the store checkpoints.
+- The daemon's and the learn service's databases have one writing connection each, so
+  one process cannot meet it. Two daemons share a database for a moment during a
+  rollout. That case was not examined.
+- The fix is in SQLite 3.51.3, `modernc.org/sqlite` v1.46.2, which needs Go 1.25. The
+  repository builds with 1.24. It should come with the next toolchain upgrade.
