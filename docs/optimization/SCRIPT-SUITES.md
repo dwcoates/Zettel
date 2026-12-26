@@ -108,7 +108,8 @@ The leads this list started from:
   gate that selected them: `requirements`, `background`, `home-lib` and
   `personal-values`. The `proto` suite was a fifth, for its isolation check.
   `reuse-harnesses` ended that for all five. The two logging-density suites ran as
-  often, since they read every system's sources.
+  often, since they read every system's sources; now only the report does ("Why they
+  run" below).
 - To weigh: split the walk from the cases, so the cases are reused; move logic out
   of bash into Go where a unit test costs microseconds, starting with
   `bin/requirements.sh` (3,044 lines) and `bin/build-frontend.sh`; build one
@@ -139,8 +140,9 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
    its own for each link (two runs of each in turn, on a loaded machine).
 3. **The launcher's Swift suite** (50 to 56 CPU-s): `swift-build-reuse` has it
    ("The Swift suites" below).
-4. **No tool shows redundancy for shell.** `shell-fault-injection` is building one.
-   No case goes, and no harness is rewritten, before it can check the result.
+4. **No tool shows redundancy for shell, and none will.** `shim-suite`'s measurement
+   for vitest cost more than its removals could save, so `shell-fault-injection` was
+   closed. A rewritten case is proven by faults put in by hand.
 5. **`readiness-harness`** (43 to 64 s of wall, 30 to 33 CPU-s). Fixed (figures
    below). These are pairs run in turn by hand, on a machine at load 30
    to 90.
@@ -154,8 +156,8 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
      index lists in 0.006. One status and one listing for all systems would save
      about 0.5. A deploy asks the same questions through `bin/build-frontend.sh`.
 6. **`build-frontend-harness`'s fixtures**: 0.58 to 0.04 CPU-s each, about sixty a
-   run. Fixed (figures below). `bin/build-frontend.sh` itself waits for
-   seven unlanded branches.
+   run. Fixed (figures below). Two unlanded branches still change
+   `bin/build-frontend.sh`: `deploy-config-in-binary` and `app-open-timing`.
 7. **Stubs that start through `/usr/bin/env bash`** cost about 7 CPU-ms a start,
    and through `/bin/bash` about 2.3. Changed in the four files that start the most.
 8. **`realtest-harness` and `install-harness`** (57 s of wall for `realtest` in one
@@ -198,10 +200,10 @@ calls counted in its source, about 150 of `bin/build-frontend.sh` and at least 2
 | # | What | Measured | Saves | State |
 | --- | --- | --- | --- | --- |
 | 1 | `bin/lib-home.sh` answers in variables and digests with macOS's `sha256sum` | the applications folder of a named home, 27 to 4 CPU-ms; one build call, median 196 to 157 ms of wall (40 pairs in turn) | about 3 CPU-s of build-frontend, most of which its CPU figure does not show; under 1 of requirements, whose check costs the same | with this change |
-| 2 | Requirements' packages cases: each of 9 rows installs from scratch | a first install 382 CPU-ms, one with nothing to do 109, a check 108, a plain check 27 | about 3 CPU-s | after the fault tool |
-| 3 | `bin/lib-node-store.sh` keys each package several times | `deps` into an empty store 662 CPU-ms, with 13 `shasum`, 34 `basename` and 29 `dirname` | 2 to 3 CPU-s | open: `node-store-locked` landed on 2026-12-25 |
-| 4 | `bin/build-frontend.sh` asks git for the revision once per target | 14 CPU-ms on the fixture, 90 to 260 on this checkout | about 1 CPU-s, and 1.5 to 4 of a real deploy | after the unlanded branches that change it |
-| 5 | `bin/requirements.sh` starts `jq` three times a run | 3.4 CPU-ms each | about 1 CPU-s for one start fewer | open |
+| 2 | Requirements' packages cases: each of 9 rows installs from scratch | a first install 382 CPU-ms, one with nothing to do 109, a check 108, a plain check 27 | about 3 CPU-s | done: the rows share one installed world. Six of the check's questions broken by hand were reported by the seven rows that ask them |
+| 3 | `bin/lib-node-store.sh` keys each package several times | `deps` into an empty store 662 CPU-ms, with 13 `shasum`, 34 `basename` and 29 `dirname` | 2 to 3 CPU-s | done: an entry's name is asked in a variable. 360 of them, a sweep's over 120 worktrees: 5.7 to 0.6 CPU-s |
+| 4 | `bin/build-frontend.sh` asks git for the revision once per target | 14 CPU-ms on the fixture, 90 to 260 on this checkout | about 1 CPU-s, and 1.5 to 4 of a real deploy | open. Reading it once a run saves a deploy nothing: the daemon starts the script once for each target (`daemon/internal/deploy/builder.go`), so it would have to hand the revision in. Seventeen stamps of this checkout cost 2.6 CPU-s, and 0.2 read once. `deploy-config-in-binary` changes that file, so this waits for it |
+| 5 | `bin/requirements.sh` starts `jq` three times a run | 3.4 CPU-ms each | about 1 CPU-s for one start fewer | not worth it: about 4 a day, and only a manifest with no `includes`, which is a fixture's, could skip one |
 
 Measured and not worth doing:
 
@@ -214,6 +216,58 @@ Measured and not worth doing:
 - The floor of a run: starting bash and parsing `bin/requirements.sh` is 5.6 CPU-ms,
   and the check that every case is in a group 11 a unit.
 - Running cases in one shell: 10 to 15% (2026-12-23), for cases that share state.
+
+#### Why they run
+
+Read from the reuse lines of the 69 test logs merge gates wrote in the 24 hours to
+03:50 on 2026-12-26. "Runs" are the gates a suite was not reused in. A key moved by
+"names" is one whose first change was a generated message (`@proto`) that no harness
+reads; one moved by "tree" held over a thousand changed files, from a branch cut
+before the key was narrowed.
+
+| Suite | Runs | Names | Tree | A tool | Its own files | Landings a week that move it now |
+| --- | --- | --- | --- | --- | --- | --- |
+| `build-frontend-harness` | 22 | 16 | | 2 | 4 | 22 |
+| `requirements-harness` | 5 | | | 1 | 4 | 27 |
+| `proto` | 10 | | | | 10 | 69 |
+| `launcher` | 18 | 16 | | | 2 | 10 |
+| `shellcheck` | 40 | 21 | 10 | 2 | 7 | 44 |
+| `readiness-harness` | 22 | 16 | | 2 | 4 | 17 |
+| `realtest-harness` | 22 | 16 | | 2 | 4 | 20 |
+| `logging-density-harness` | 40 | 18 | | 2 | 20 | 14, from 226 |
+| `logging-density` | 40 | 18 | | 2 | 20 | 226 |
+| `install-harness` | 22 | 16 | | 2 | 4 | 35 |
+| `logs-harness` | 21 | 16 | | 1 | 4 | 16 |
+| `personal-values-harness` | 5 | | | | 5 | 28 |
+| `deploy-stamp-lib-harness` | 23 | 12 | 4 | 1 | 6 | 26 |
+| `background-harness` | 4 | | 1 | | 3 | 13 |
+| `home-lib-harness` | 4 | | | 1 | 3 | 17 |
+
+- The last column replays the 254 landings of the week to 2026-12-26 against the
+  files each suite's newest pass was keyed on.
+- `test-reuse`'s landing of 01:01 that night ended the names and the tree: in the 19
+  test logs from then to 04:05, no key of these suites moved for either.
+- `logging-density-harness` declared every system's sources for one case, the report
+  over the repository. That case is now the `logging-density` suite's
+  (`bin/test-report-logging-density.sh repository`), and the harness is keyed on
+  `bin/` scripts alone. Its 2.9 CPU-s run about 2 times a day, not 32.
+
+What is left, not done:
+
+- **The listing of `bin/`.** Every harness is keyed on it, so a script added there
+  reruns them all: 10 landings in that week. It costs about 105 CPU-s a day over all
+  of them. Without it a harness that lists the directory would be refused the read,
+  and a glob hides that refusal.
+- **`shellcheck`**: 20 CPU-s a run, 44 landings in a week, so about 130 a day. It is
+  one unit, and shellcheck shares nothing between files: one at a time costs the same.
+  `bin/test-build-frontend.sh` alone is 3.9, `bin/test-requirements.sh` 1.6 and
+  `bin/requirements.sh` 1.5. A unit for each script, keyed on what it sources, would
+  save about 100 a day. It needs a new kind of suite, like `byte-compile`'s.
+- **`launcher`**: 58 and 67 CPU-s in two gates, nearly all of it compiling
+  `swift-protobuf` and itself in a new worktree ("The Swift suites" below). About 95
+  a day at 10 landings a week.
+- **`proto`** runs on nearly every contract change, which it must. It took 49 CPU-s
+  in the gate that compiled its generator, and 8.5 in one that did not have to.
 
 #### The Swift suites: `swift-build-reuse`
 
