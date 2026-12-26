@@ -341,6 +341,8 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
 | The run is cut (signal, lost RAM disk, lost sentinel) | As today, in either phase. The planning and the rule phase's records are waited for. While the checkout is made ready, a cut kills the npm installs, and the run plans nothing |
 | The daemon stops | The run goes on on the test service. The next daemon watches it from its first line |
 | The test service loses the run | The gate starts over with the rule phase |
+| The recorded run was stopped before a resumed merge watched it | A stopped run is no verdict: the gate starts over as after a lost run, and no fixing attempt is spent |
+| The merge ends while its record still names a run | The end of the merge stops the run. A suspension never does: the resumed merge watches the run again |
 
 ## What changes where
 

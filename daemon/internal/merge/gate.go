@@ -389,9 +389,9 @@ func (g *gateRun) failed(ctx context.Context, result GateResult) gateVerdict {
 // queue's pause) runs again from its start when the merge resumes; any other
 // could not run.
 //
-// A RUN ITS RECORD STILL NAMES IS STOPPED unless a later resume watches it
-// (keepsTestRun): a gate can end on an error before it ever watched the run a
-// resumed merge recorded, and nothing would watch that run again.
+// A RUN THE MERGE'S RECORD STILL NAMES IS LEFT TO THE MERGE'S END, which stops
+// it (teardown): a suspension can still take the merge between here and there,
+// and its resume watches that run again.
 func (g *gateRun) unrun(ctx context.Context, err error) error {
 	r, round := g.r, g.round
 	// THE CUT NAMES WHAT CUT IT. A suspension names itself (suspendedFor),
@@ -405,9 +405,6 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 		g.cut(ctx, "the merge's abandonment ("+string(cause)+")", "the merge ends, so it does not run again")
 	} else if ctx.Err() != nil {
 		g.cut(ctx, "its run's cancellation ("+context.Cause(ctx).Error()+")", "the merge ends, so it does not run again")
-	}
-	if !r.keepsTestRun() && !errors.Is(err, errMergeStopping) {
-		r.retireTestRun(ctx, "the gate ended before it could watch the run")
 	}
 	const unrun = "the test gate could not run"
 	r.endRun(ctx, round, unrun, g.tracker.view(nil).GetSuites(), g.link(), "failed")
@@ -518,8 +515,10 @@ func gateDidNotRun(code int) (string, bool) {
 // gateNothing passes a gate whose selection is EMPTY without starting the
 // runner (owner ruling, 2026-10-12): nothing the branch changed is something a
 // suite tests. It is still drawn truthfully: the testing step, and a tests tab
-// settled with no suite rows whose log says no suite was selected and why.
+// settled with no suite rows whose log says no suite was selected and why. A run
+// a resumed merge's record names is stopped: the merge goes on without it.
 func (r *run) gateNothing(ctx context.Context, round tabRound, paths []string, selection SuiteSelection, begun time.Time) (gateVerdict, error) {
+	r.retireTestRun(ctx, "no suite is selected for the merge's change any more")
 	log := r.o.testLog(r.lease.ID, round.n)
 	r.setStep(ctx, footer.StepTesting, nil)
 	// THE RUN IS A SUBTAB OF THE ONE TESTS TAB, which stands live again for it.

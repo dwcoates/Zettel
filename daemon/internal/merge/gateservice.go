@@ -25,8 +25,8 @@ import (
 // runOnService runs ARGV in DIR on the test service, or watches the run this
 // round already started there, writing every line to the round's log and
 // following its edges. It answers the run as the gate reads it, or LOST
-// naming why the service lost the run -- the gate then runs again from its
-// start -- or an error: one wrapping gateUnstartedError for a run that could
+// naming why the run has no verdict (the service lost it, or it was stopped)
+// -- the gate then runs again from its start -- or an error: one wrapping gateUnstartedError for a run that could
 // not be started or watched, any other for a log that could not be written.
 //
 // A WATCH CUT BY THE GATE'S OWN END STOPS THE RUN; ONE CUT BY THE DAEMON'S
@@ -82,6 +82,11 @@ func (g *gateRun) runOnService(ctx context.Context, dir string, argv []string) (
 	if end.Lost {
 		return scriptrunner.Run{}, end.LostDetail, nil
 	}
+	// A STOPPED RUN JUDGED NOTHING. A merge that died between stopping its run
+	// and dropping its record leaves a resume to watch the stopped run.
+	if end.Stopped {
+		return scriptrunner.Run{}, "the run was stopped before it ended", nil
+	}
 	// A GATE WHOSE LOG FAILED IS AN UNRUNNABLE GATE rather than a lost log,
 	// because the file is the only account of a failure that survives the run.
 	if writeErr != nil {
@@ -111,6 +116,8 @@ func (g *gateRun) serviceRun(ctx context.Context, dir string, argv []string) (st
 	if err := r.checkpoint(ctx, TabTests, func(d *progressDoc) {
 		d.TestRun, d.TestRunSuites, d.TestRunFirst = run, g.start.Suites, g.start.First
 	}); err != nil {
+		// Its one stop is here, so the merge's end finds no run to stop again.
+		g.forgetRun()
 		if stopErr := r.o.deps.Tests.Stop(context.WithoutCancel(ctx), run); stopErr != nil {
 			r.o.log(ctx, r.ws).Error("daemon.merge.tests", "the gate's run could not be recorded, and stopping it failed; it runs on with no record naming it", withField(withField(fields, "run", run), "error", stopErr.Error()))
 		}

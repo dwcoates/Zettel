@@ -1460,43 +1460,23 @@ func TestACutGateListsItsUnstartedSuitesAsNotRun(t *testing.T) {
 	}
 }
 
-func TestAGateThatEndsWithoutAVerdictStopsARunNothingWatchesAgain(t *testing.T) {
-	tests := []struct {
-		name     string
-		err      error
-		arrange  func(r *run)
-		wantStop bool
-	}{
-		{name: "an error of its own", err: errors.New("boom"), wantStop: true},
-		{name: "the daemon's exit", err: errors.New("boom"), arrange: func(r *run) { r.o.draining = true }},
-		{name: "a stop the daemon's exit began", err: errMergeStopping},
-		{name: "a suspension whose resume watches it", err: errors.New("boom"), arrange: func(r *run) { r.suspendedBy, r.suspending = suspendExit, true }},
+func TestAnEmptySelectionStopsTheRecordedRun(t *testing.T) {
+	// Arrange: the change a resumed merge gates selects no suite any more.
+	h := newHarness(t)
+	r := phasedGateRun(t, h, []string{"docs/a-plan.md"})
+	round := r.openTestsRound(context.Background())
+	recorded := startedHeld(t, h)
+	r.prog.TestRun = recorded
+
+	// Act
+	verdict, err := r.gatePhases(context.Background(), round, "tip", "head", noCheckpoint)
+
+	// Assert
+	if err != nil || !verdict.result.Passed {
+		t.Fatalf("gate = %+v, %v; want its pass with nothing run", verdict, err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			r := phasedGateRun(t, h, shimChange)
-			g := r.newGateRun(r.openTestsRound(context.Background()), h.clock(), []string{"shim"})
-			recorded := startedHeld(t, h)
-			r.prog.TestRun = recorded
-			if tt.arrange != nil {
-				h.o.mu.Lock()
-				tt.arrange(r)
-				h.o.mu.Unlock()
-			}
-
-			// Act
-			_ = g.unrun(context.Background(), tt.err)
-
-			// Assert
-			if stopped := slices.Contains(h.tests.stopped(), recorded); stopped != tt.wantStop {
-				t.Fatalf("the recorded run was stopped: %v, want %v", stopped, tt.wantStop)
-			}
-			if kept := r.prog.TestRun == recorded; kept == tt.wantStop {
-				t.Fatalf("the record names %q, want the run kept on it exactly when it goes on", r.prog.TestRun)
-			}
-		})
+	if stops := h.tests.stopped(); !slices.Equal(stops, []string{recorded}) || r.prog.TestRun != "" {
+		t.Fatalf("stopped %v and recorded %q, want the recorded run %s stopped and dropped", stops, r.prog.TestRun, recorded)
 	}
 }
 

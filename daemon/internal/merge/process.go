@@ -224,15 +224,11 @@ func (r *run) resumeAttempt(ctx context.Context, res *progressDoc) (outcome, boo
 		return r.goOnAfterResumedStep(ctx, tip, targetBranch, r.fixesUsed)
 	case TabTests:
 		if gaveUp, err := r.rebaseSettled(ctx, tip, targetBranch); err != nil || gaveUp != nil {
-			if gaveUp != nil {
-				r.retireTestRun(ctx, "the resumed merge gave up before its gate")
-			}
 			out, again, err, _ := finish(gaveUp, err)
 			return out, again, err
 		}
 		now, err := r.landsOn(ctx)
 		if err != nil {
-			r.retireTestRun(ctx, "the resumed merge could not go on to its gate")
 			return outcome{}, false, err
 		}
 		if now != tip || (r.batch != nil && !r.batch.last) {
