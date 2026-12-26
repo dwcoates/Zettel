@@ -8,8 +8,12 @@ with its own.
 
 ## Working now, since 2026-12-25
 
-Nothing. All that the assessments of 2026-12-26 put first is landed and deployed. What is left is to be read from
-the live system over the next days, or waits for the owner or for the word of `Zettel Optimization`.
+| Owner | Carries as well |
+| --- | --- |
+| `perf-daemon-views`, prompted 2026-12-26: every open page's own copy of all merged rows | these documents |
+
+All else the assessments of 2026-12-26 put first is landed and deployed. What is left is to be read from the live
+system over the next days, or waits for the owner.
 
 ## Free to start
 
@@ -47,10 +51,20 @@ had 144 GB free on 2026-12-26 with 7.2 GB of logs, and a cap of 1 GB would keep 
 
 ## Planned, not begun
 
-- Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
-  tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
+
+## What the daemon's heap holds
+
+One profile of the live daemon, 2026-12-26 at 11:58, 70 s after its start, with 7 pages open: 110 MB live, in a process
+of 313 MB. What Go keeps for collecting, and gives back late, is most of the rest.
+
+- 27 MB is for linking workspace names: each open page's tracker (`mentionTargetsTracker`) holds its own fresh copy of
+  every merged workspace's row, 20 MB over 7 pages, and its own targets, 7 MB. All are made again at each landing.
+- 39 MB is feeds, 22 of it the recorded rows a start draws again, which was measured before and left alone.
+- 23 MB is sidebar rows, 20 of it the copies above. The state database's rows are 15, the footers 5, the log 5.
+- The merge queue's tabs do not show at all, so they are off the list.
+- The daemon was young: one that has served for hours may hold more in its feeds.
 
 ## Energy while idle
 
