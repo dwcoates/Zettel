@@ -169,6 +169,59 @@ func TestSeedCorpusNamesTheShapeTheFileRefused(t *testing.T) {
 	}
 }
 
+// terminalRecorder records every session terminal kind written through it,
+// which the file alone cannot show for a terminal cleared afterwards.
+type terminalRecorder struct {
+	DB
+	written []string
+}
+
+func (r *terminalRecorder) SetSessionTerminal(ctx context.Context, id WorkspaceID, terminal SessionTerminal) error {
+	r.written = append(r.written, terminal.Kind)
+	return r.DB.SetSessionTerminal(ctx, id, terminal)
+}
+
+// TestTheCorpusWritesOnlyKnownSessionTerminalKinds pins the corpus to the
+// terminal kinds production writes: the handover gate has a branch read what
+// the target tip's corpus wrote, so an unknown kind would be refused there.
+func TestTheCorpusWritesOnlyKnownSessionTerminalKinds(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	recorder := &terminalRecorder{DB: s}
+	known := map[string]bool{"killed": true, TerminalParked: true}
+
+	// Act
+	if err := SeedCorpus(context.Background(), recorder, t.TempDir(), "corpus"); err != nil {
+		t.Fatalf("SeedCorpus: %v", err)
+	}
+
+	// Assert
+	rows, err := s.db().QueryContext(context.Background(), `SELECT terminal_kind FROM sessions WHERE terminal_kind IS NOT NULL`)
+	if err != nil {
+		t.Fatalf("read the terminal kinds: %v", err)
+	}
+	defer rows.Close()
+	var stored []string
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			t.Fatalf("scan a terminal kind: %v", err)
+		}
+		stored = append(stored, kind)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the terminal kinds: %v", err)
+	}
+	if len(stored) == 0 || len(recorder.written) == 0 {
+		t.Fatalf("the corpus stores %v and writes %v, want some of each", stored, recorder.written)
+	}
+	for _, kind := range append(stored, recorder.written...) {
+		if !known[kind] {
+			t.Errorf("the corpus writes the session terminal kind %q, want only killed or parked", kind)
+		}
+	}
+}
+
 func TestProbeEveryReadReadsTheCorpus(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)

@@ -386,15 +386,14 @@ var corpusSessionsAndTurns = []corpusStep{
 		}
 		return db.ParkSession(ctx, ws.ID, "idle past the cache", time.Now().UTC())
 	}},
-	{"a session killed, one revived and one deleted", func(ctx context.Context, db DB, c *corpus) error {
+	{"a session killed and one revived", func(ctx context.Context, db DB, c *corpus) error {
 		now := time.Now().UTC()
 		for _, one := range []struct {
 			name, kind string
 			revive     bool
 		}{
 			{stKilled, "killed", false},
-			{stRevived, "shim_died", true},
-			{stDeleted, terminalDeleted, false},
+			{stRevived, "killed", true},
 		} {
 			ws, err := c.named(ctx, db, one.name)
 			if err != nil {
@@ -866,14 +865,13 @@ const (
 	stBound   = "st-bound"
 	stKilled  = "st-killed"
 	stRevived = "st-revived"
-	stDeleted = "st-deleted"
 	stBypass  = "st-bypass"
 	stRemote  = "st-remote"
 	stLeased  = "st-leased"
 )
 
 // stWorkspaces is every workspace the area registers.
-var stWorkspaces = []string{stTurns, stCut, stForked, stOwnFork, stBound, stKilled, stRevived, stDeleted, stBypass, stRemote, stLeased}
+var stWorkspaces = []string{stTurns, stCut, stForked, stOwnFork, stBound, stKilled, stRevived, stBypass, stRemote, stLeased}
 
 // stPromptLimit bounds the conversation prompts the read probe asks for: more
 // than any conversation the corpus writes.
