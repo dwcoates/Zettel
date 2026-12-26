@@ -36,6 +36,7 @@ var ErrTargetNotFound = errors.New("feed: the walk reached the conversation's st
 // source is up to read the next one from, and EMIT's own error when the page
 // could not be handed over. Pages already handed over stay loaded either way.
 func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
+	r.prime(ws)
 	addr := feedid.Feed{Root: true}
 	served := func(w *walk) bool { return r.targetServed(ws, addr, w, target) }
 	return r.walkThrough(ctx, ws, addr, oldestHeld, target, served, emit)
@@ -55,6 +56,7 @@ func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHe
 // it is read (publishShell), and that call may be any agent's, so the root's
 // pages are read first and then each agent's.
 func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *frontendv1.FeedId) error {
+	r.prime(ws)
 	ref, err := r.deps.Decode(row)
 	if err != nil {
 		return fmt.Errorf("%w: %q does not decode: %w", ErrTargetNotFound, row.GetValue(), err)
@@ -119,8 +121,8 @@ func (r *resolver) nextAgentBook(ws ids.WorkspaceID, walked map[string]bool) (fe
 
 // walkThrough is LoadThrough's walk of the feed ADDR, which ends once SERVED
 // says it reached TARGET. SERVED is called with r.mu held.
+// Its callers have primed WS.
 func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, oldestHeld *string, target *frontendv1.FeedId, served func(*walk) bool, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
-	r.prime(ws)
 	mu := r.loadMu(ws)
 	mu.Lock()
 	defer mu.Unlock()
