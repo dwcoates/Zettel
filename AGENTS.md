@@ -849,6 +849,9 @@ alone, and never on the measurement alone: a reader decides each removal (see
   `src/highlight.ts` with `test/highlight.test.ts` and `test/markdown.test.ts`,
   206 tests of node and jsdom under 137 faults, no difference. The measurement
   took 137 s of CPU and called 37 tests removable, the oracle took 304 s.
+  NOT VALIDATED SINCE proofs by several tests, and the second look at a weak or
+  missing one, came to it (2026-12-26): remove no test on it before `redundancy
+  validate` finds no difference again.
   - Its faults are a schema too (`internal/redundancy/vitestmeasure/js/schema.mjs`).
     A vite plugin rewrites each module as it is served, so no source is written.
   - A few long-lived vitest processes (`-jobs`, for each config and environment its own) serve

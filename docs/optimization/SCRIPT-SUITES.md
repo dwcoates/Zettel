@@ -290,6 +290,11 @@ and is not worth its CPU as a way to make gates cheaper.
   fresh processes for each fault. No difference. The measurement cost 137 CPU-s and
   89 s of wall time, and with the oracle 461 CPU-s and 414 s. Another area measured
   beside it, so its wall times are high.
+- THE VALIDATION IS OWED AGAIN: how a verdict is reached changed on 2026-12-26 (tests
+  that catch a fault only together, and a second look at weak proofs). A run that day
+  was stopped after 19 minutes, still tracing: a worker asks for its cores anew for
+  each visit, and beside two other measurements each wait took 2 to 4 minutes. Run
+  it while no other measurement runs, and before any case is removed on one.
 - THE REAL MEASUREMENT, 2026-12-26: the feed (`feed`, `feed-view` and `bubble`, with
   the four integration files that cover them), 806 tests under the 5,825 faults of
   `src/feed/feed.ts`, `feed-view.ts`, `bubble.ts` and `src/scroll.ts`. It was
