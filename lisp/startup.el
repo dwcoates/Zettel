@@ -2,10 +2,10 @@
 
 ;;; Commentary:
 
-;; The editor's startup, timed and reported: each milestone from the Emacs
-;; process's start to every tab open is recorded once per process and
-;; reported to the daemon's metrics (`ReportLatencies', the `editor_start'
-;; restart).
+;; The editor's startup, timed and reported: each milestone from the app's
+;; opening to every tab open and the first page painted is recorded once per
+;; process and reported to the daemon's metrics (`ReportLatencies', the
+;; `editor_start' restart).
 ;;
 ;; The editor's first open (open-tabs.el) ends by arming
 ;; `zettel-startup-idle-hook' for the next idle stretch: what a configuration
@@ -19,8 +19,8 @@
 
 (require 'cl-lib)
 
-(declare-function zettel-workspace-daemon--spawned-here-p "daemon" ())
-(declare-function zettel-workspace-latency-report-startup "latency-report" (milestones))
+(declare-function zettel-workspace-daemon-started-for-this-emacs-p "daemon" ())
+(declare-function zettel-workspace-latency-report-startup "latency-report" (process milestones))
 (declare-function zettel-workspace-verbs-fold-backlog "verbs" (conn))
 
 (defconst zettel-workspace-startup--central
@@ -30,91 +30,146 @@
 ;;;; ---- The editor's startup milestones -----------------------------------
 
 ;; EACH MILESTONE IS REACHED ONCE PER EMACS PROCESS and timed from the
-;; process's start (`before-init-time'), so it is the time since launch the
-;; user waited, not the length of a step:
+;; process's start as the kernel has it, so it is the time since the app was
+;; opened that the user waited, not the length of a step.  The app's starter
+;; program and the start script each become the next (exec), so the kernel's
+;; start of this process is the opening of the app; Emacs's own first instant
+;; (`before-init-time') comes later.
 ;;
+;;   :emacs-started  Emacs's own clock started (`before-init-time')
+;;   :configured     Zettel's load began: the configuration before it is done
+;;   :zettel-loaded  every Zettel module loaded
 ;;   :init           Emacs's init files loaded (`after-init-time')
 ;;   :daemon-linked  the first WatchDaemon stream accepted
 ;;   :first-tab      the startup's first workspace tab opened
 ;;   :all-tabs       the startup's open finished: the editor is ready
+;;   :first-page     the page the startup lands on painted its conversation
+;;
+;; The first four happen before this file can be told of them, so they are read
+;; off the variables that hold their instants when the startup is reported.
+;; The last is the page's own instant (webhost.el), and may come after the
+;; startup's end, or never.
 ;;
 ;; THE REPORT WAITS FOR THE STARTUP TO END, because every milestone carries
-;; how this Emacs came to a daemon (spawned it, or found it running), and
-;; the startup's milestones are one batch.  At the end they are handed to
-;; latency-report.el, which keeps each until a report of it is acknowledged,
-;; so a daemon handover during the startup loses nothing.  A milestone
-;; reached after the end is handed over at once.  A hot reload of this file
-;; keeps all of it: the variables are `defvar's, and a reload is no new
-;; startup.
+;; how this Emacs came to a daemon (spawned it, or found it running), and a
+;; moment longer (`zettel-workspace-startup--report-delay'), because asking the
+;; kernel is no work for the startup it measures.  The milestones are then handed
+;; to latency-report.el, which keeps each until a report of it is acknowledged,
+;; so a daemon handover during the startup loses nothing.  A milestone reached
+;; after that is handed over at once.  A hot reload of this file keeps all of
+;; it: the variables are `defvar's, and a reload is no new startup.
 
-(defvar zettel-workspace-startup--milestones nil
-  "The startup milestones this process reached, oldest first.
-Each is (KEYWORD . SECONDS-SINCE-PROCESS-START).")
+(defvar zettel-workspace--load-began)
+(defvar zettel-workspace--load-ended)
+
+(defconst zettel-workspace-startup--report-delay 1
+  "Seconds between the startup's end and its report.
+Long enough that the last tab's opening and its redraws are over.")
+
+(defvar zettel-workspace-startup--reached nil
+  "The startup milestones this process was told of, oldest first.
+Each is (KEYWORD . TIME), TIME the instant it was reached.")
+
+(defvar zettel-workspace-startup--reported nil
+  "The keyword of every milestone the report has been through.
+Non-nil once the startup was reported.")
+
+(defvar zettel-workspace-startup--process-start nil
+  "When the kernel started this process, once it was asked.")
 
 (defvar zettel-workspace-startup--daemon nil
   "How this Emacs came to a daemon: `:spawned' or `:running', or nil before.
 Decided at the first link-up.")
 
-(defvar zettel-workspace-startup--ended nil
-  "Non-nil once the startup's open finished; the milestones are reported from then.")
-
-(defun zettel-workspace-startup--since-process-start (&optional at)
-  "Seconds from this Emacs process's start to AT, or to now when AT is nil."
-  (float-time (time-subtract (or at (current-time)) before-init-time)))
-
-(defun zettel-workspace-startup--record (milestone seconds)
-  "Record MILESTONE as reached SECONDS after the process start.
-After the startup's end it is handed to the report at once."
-  (let ((cell (cons milestone seconds)))
-    (setq zettel-workspace-startup--milestones (append zettel-workspace-startup--milestones (list cell)))
-    (zettel-workspace--info zettel-workspace-startup--central
-                      "elisp.startup.milestone milestone={milestone} seconds={seconds}" :milestone milestone :seconds (format "%.3f" seconds))
-    (when zettel-workspace-startup--ended
-      (zettel-workspace-startup--report (list cell)))))
-
-(defun zettel-workspace-startup-reach (milestone)
-  "Record that the editor's startup reached MILESTONE now, once per process.
-The `:init' milestone is read off `after-init-time' the first time any
-other is reached, so it is recorded at its own instant and in its order."
-  (when (and after-init-time (not (assq :init zettel-workspace-startup--milestones)))
-    (zettel-workspace-startup--record :init (zettel-workspace-startup--since-process-start after-init-time)))
-  (unless (assq milestone zettel-workspace-startup--milestones)
-    (zettel-workspace-startup--record milestone (zettel-workspace-startup--since-process-start))))
+(defun zettel-workspace-startup-reach (milestone &optional at)
+  "Record that the editor's startup reached MILESTONE at AT, once per process.
+AT is a time value, now when nil.  Once the startup was reported, MILESTONE
+is reported at once."
+  (unless (assq milestone zettel-workspace-startup--reached)
+    (let ((at (or at (current-time))))
+      (setq zettel-workspace-startup--reached
+            (append zettel-workspace-startup--reached (list (cons milestone at))))
+      (zettel-workspace--info zettel-workspace-startup--central
+                        "elisp.startup.milestone milestone={milestone} at={at}"
+                        :milestone milestone :at (format-time-string "%F %T.%3N" at))
+      (when zettel-workspace-startup--reported
+        (zettel-workspace-startup--report)))))
 
 (defun zettel-workspace-startup-on-link-up (conn &rest _)
   "Reach `:daemon-linked' at the first link-up, on CONN.
-The first link-up also decides how this Emacs came to a daemon: a daemon
-this process spawned and still runs is `:spawned', any other `:running'.
+The first link-up also decides how this Emacs came to a daemon: one started
+with it, by this process or beside it, is `:spawned', any other `:running'.
 It also folds the sidebar's backlog, which every startup opens
 folded (owner request, 2026-10-27): once per process, so a later link-up
 \(a daemon handover) leaves the fold as the user left it."
   (unless zettel-workspace-startup--daemon
     (setq zettel-workspace-startup--daemon
-          (if (zettel-workspace-daemon--spawned-here-p) :spawned :running))
+          (if (zettel-workspace-daemon-started-for-this-emacs-p) :spawned :running))
     (zettel-workspace-startup-reach :daemon-linked)
     (zettel-workspace-verbs-fold-backlog conn)))
 
 (defun zettel-workspace-startup-ended ()
-  "The startup's open finished: reach `:all-tabs' and report the startup."
+  "The startup's open finished: reach `:all-tabs' and have the startup reported.
+A startup that ended before any link-up named no daemon, which the open's
+order makes impossible: it is an invariant violation."
   (zettel-workspace-startup-reach :all-tabs)
-  (setq zettel-workspace-startup--ended t)
-  (zettel-workspace-startup--report zettel-workspace-startup--milestones))
-
-(defun zettel-workspace-startup--report (milestones)
-  "Hand MILESTONES, a list of (KEYWORD . SECONDS), to the report.
-Each carries how this Emacs came to a daemon.  A startup that ended
-before any link-up named no daemon, which the open's order makes
-impossible: it is an invariant violation."
   (unless zettel-workspace-startup--daemon
     (zettel-workspace--fatal zettel-workspace-startup--central
-                       "elisp.startup.report no-daemon milestones={milestones}" :milestones (prin1-to-string milestones)))
-  (zettel-workspace--info zettel-workspace-startup--central
-                    "elisp.startup.report queued milestones={milestones} daemon={daemon}"
-                    :milestones (length milestones) :daemon zettel-workspace-startup--daemon)
-  (zettel-workspace-latency-report-startup
-   (mapcar (lambda (cell)
-             (list :milestone (car cell) :daemon zettel-workspace-startup--daemon :seconds (cdr cell)))
-           milestones)))
+                       "elisp.startup.ended no-daemon milestones={milestones}"
+                       :milestones (prin1-to-string zettel-workspace-startup--reached)))
+  (run-at-time zettel-workspace-startup--report-delay nil #'zettel-workspace-startup--report))
+
+(defun zettel-workspace-startup--milestones ()
+  "Every milestone reached so far, (KEYWORD . TIME), in the order of their times.
+Those from before this file could be told of them are read off the
+variables that hold their instants, for the first report alone: one that
+had not come by then is left out, for a later reload may stamp it."
+  (sort (append (unless zettel-workspace-startup--reported
+                  (cl-remove-if-not
+                   #'cdr
+                   (list (cons :emacs-started before-init-time)
+                         (cons :configured (bound-and-true-p zettel-workspace--load-began))
+                         (cons :zettel-loaded (bound-and-true-p zettel-workspace--load-ended))
+                         (cons :init after-init-time))))
+                (copy-sequence zettel-workspace-startup--reached))
+        (lambda (a b) (time-less-p (cdr a) (cdr b)))))
+
+(defun zettel-workspace-startup--kernel-start ()
+  "When the kernel started this process, or nil when it does not say."
+  (alist-get 'start (process-attributes (emacs-pid))))
+
+(defun zettel-workspace-startup--report ()
+  "Report every milestone not yet reported, timed from the kernel's start.
+Each carries how this Emacs came to a daemon.  With no start from the kernel
+nothing is reported, for there is no other instant the times could count
+from.  Nor is a milestone from before the process started: the clock was set
+in between, and none of the times holds."
+  (let ((start (or zettel-workspace-startup--process-start
+                   (setq zettel-workspace-startup--process-start (zettel-workspace-startup--kernel-start))))
+        (milestones (cl-remove-if (lambda (cell) (memq (car cell) zettel-workspace-startup--reported))
+                                  (zettel-workspace-startup--milestones))))
+    (setq zettel-workspace-startup--reported
+          (append zettel-workspace-startup--reported (mapcar #'car milestones)))
+    (if (null start)
+        (zettel-workspace--error zettel-workspace-startup--central
+                           "elisp.startup.report no-process-start pid={pid} milestones={milestones}: the kernel did not say when this process started; the startup is not reported"
+                           :pid (emacs-pid) :milestones (prin1-to-string (mapcar #'car milestones)))
+      (let* ((timed (mapcar (lambda (cell)
+                              (cons (car cell) (float-time (time-subtract (cdr cell) start))))
+                            milestones))
+             (said (mapconcat (lambda (cell) (format "%s=%.3f" (car cell) (cdr cell))) timed " ")))
+        (if (cl-some (lambda (cell) (< (cdr cell) 0)) timed)
+            (zettel-workspace--info zettel-workspace-startup--central
+                              "elisp.startup.report clock-set milestones={milestones}: the clock was set during the startup; it is not reported"
+                              :milestones said)
+          (zettel-workspace--info zettel-workspace-startup--central
+                            "elisp.startup.report queued milestones={milestones} daemon={daemon}"
+                            :milestones said :daemon zettel-workspace-startup--daemon)
+          (zettel-workspace-latency-report-startup
+           (list :pid (emacs-pid) :started-at-ms (car (time-convert start 1000)))
+           (mapcar (lambda (cell)
+                     (list :milestone (car cell) :daemon zettel-workspace-startup--daemon :seconds (cdr cell)))
+                   timed)))))))
 
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-startup-on-link-up)
 

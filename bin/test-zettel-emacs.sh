@@ -2,7 +2,8 @@
 # Hermetic tests for bin/zettel-emacs, bin/zettel-emacs-refresh, the order
 # emacs/init.el loads in, and the app's starter (launcher/EmacsStarter/starter.c).
 #
-# NO WINDOW OPENS AND NO DAEMON STARTS. Each case has a checkout and a home of
+# NO WINDOW OPENS AND NO DAEMON STARTS: a case that starts one starts a stand-in
+# that says how it was started and ends. Each case has a checkout and a home of
 # its own, both in paths holding a space, and an Emacs that prints what it was
 # started with. The load order alone runs the real Emacs, in batch, over
 # stand-ins for every package and for Zettel itself.
@@ -32,6 +33,7 @@ new_case() {
 #!/bin/bash
 for a in "$@"; do printf 'arg:%s\n' "$a"; done >&"${FAKE_OUT:-1}"
 printf 'ZETTEL_HOME=%s\n' "${ZETTEL_HOME-unset}" >&"${FAKE_OUT:-1}"
+printf 'early daemon:%s\n' "${ZETTEL_EARLY_DAEMON_PID-none}" >&"${FAKE_OUT:-1}"
 exit "${FAKE_EXIT:-0}"
 EOF
   chmod +x "$FAKE_EMACS"
@@ -116,6 +118,78 @@ test_no_emacs_is_refused_by_both_commands() {
     [ "$RC" -eq 1 ] && grep -qF "($FAKE_EMACS)" <<<"$OUT" || bad="$bad [$command: rc=$RC $OUT]"
   done
   if [ -z "$bad" ]; then pass "an Emacs that is not there is refused by name"; else fail "no emacs" "$bad"; fi
+}
+
+# ---- the daemon started beside Emacs ----
+
+# fake_daemon: the checkout's daemon, a stand-in that writes one line to
+# DAEMON_SAYS: its process, its process group, the home it was given and its
+# arguments.
+fake_daemon() {
+  mkdir -p "$CHECKOUT/daemon/bin"
+  DAEMON_SAYS="$HOME_DIR/daemon says"; mkfifo "$DAEMON_SAYS"
+  # shellcheck disable=SC2016 # the stand-in's own words
+  printf '#!/bin/bash\necho "$$ $(ps -o pgid= -p $$ | tr -d " ") $ZETTEL_HOME $*" >"$ZETTEL_HOME/daemon says"\n' >"$CHECKOUT/daemon/bin/zettel"
+  chmod +x "$CHECKOUT/daemon/bin/zettel"
+}
+
+# daemon_said: the stand-in's line, or a failure when none came. Ten seconds is
+# the bound of a wait that ends as soon as the stand-in has started.
+daemon_said() { local line; read -r -t 10 line <>"$DAEMON_SAYS" && printf '%s' "$line"; }
+
+test_a_daemon_starts_beside_emacs_which_is_told_its_process() {
+  local own said pid bad=""
+  mkdir -p "$TMP/own emacs"
+  for own in "" "$TMP/own emacs"; do
+    new_case; fake_daemon; [ -z "$own" ] || own_init "$own"
+    run ZETTEL_EARLY_DAEMON_PID=1 "$CHECKOUT/bin/zettel-emacs"
+    said="$(daemon_said)" || said="nothing"
+    pid="${said%% *}"
+    # A group of its own is one named by its own process.
+    [ "$RC" -eq 0 ] && [ "$said" = "$pid $pid $HOME_DIR -start-as-recorded" ] && has "early daemon:$pid" \
+      || bad="$bad [${own:-the checkout}: rc=$RC said=$said $OUT]"
+  done
+  if [ -z "$bad" ]; then pass "a daemon starts beside Emacs in a process group of its own, and Emacs is told its process"; else fail "early daemon" "$bad"; fi
+}
+
+test_no_daemon_starts_beside_an_emacs_that_may_have_none() {
+  local bad=""
+  new_case; fake_daemon
+  run ZETTEL_EARLY_DAEMON_PID=1 "$CHECKOUT/bin/zettel-emacs" --batch
+  [ "$RC" -eq 0 ] && has "early daemon:none" || bad="$bad [with arguments: rc=$RC $OUT]"
+  new_case
+  run "$CHECKOUT/bin/zettel-emacs"
+  [ "$RC" -eq 0 ] && has "early daemon:none" || bad="$bad [no daemon built: rc=$RC $OUT]"
+  if [ -z "$bad" ]; then pass "no daemon starts beside an Emacs given arguments, or without a built daemon"; else fail "no early daemon" "$bad"; fi
+}
+
+# A start that is refused is read off bash's own trace of the script, since a
+# daemon started before the refusal would say so only some time after it.
+test_no_daemon_starts_for_an_emacs_that_is_refused() {
+  local bad="" init rc
+  for init in "$TMP" /no/such/dir; do
+    new_case; fake_daemon; own_init "$init"
+    run bash -x "$CHECKOUT/bin/zettel-emacs"
+    rc=0; grep -q '^+* *start_daemon_beside 0$' <<<"$OUT" || rc=$?
+    case "$init" in
+      "$TMP") [ "$RC" -eq 0 ] && [ "$rc" -eq 0 ] && daemon_said >/dev/null || bad="$bad [started: rc=$RC $OUT]" ;;
+      *) [ "$RC" -eq 1 ] && [ "$rc" -eq 1 ] || bad="$bad [refused: rc=$RC $OUT]" ;;
+    esac
+  done
+  if [ -z "$bad" ]; then pass "a daemon starts only once Emacs is sure to"; else fail "early daemon of a refused Emacs" "$bad"; fi
+}
+
+# The subshell that starts the daemon fails through a printf of BASH_ENV's, as
+# it would when it could start no process.
+test_emacs_starts_when_no_daemon_could_be() {
+  new_case; fake_daemon
+  # shellcheck disable=SC2016 # the function's own words
+  echo 'printf() { [ "${FUNCNAME[1]:-}" != start_daemon_beside ] || [ "$1" != "%s" ] || return 1; builtin printf "$@"; }' >"$HOME_DIR/fails"
+  run BASH_ENV="$HOME_DIR/fails" "$CHECKOUT/bin/zettel-emacs"
+  if [ "$RC" -eq 0 ] && has "early daemon:none" && has "zettel-emacs: no daemon was started beside Emacs, which starts one itself" \
+    && daemon_said >/dev/null; then
+    pass "Emacs starts, and is told of no daemon, when none could be started beside it"
+  else fail "no process for the early daemon" "rc=$RC" "$OUT"; fi
 }
 
 # installer_stub: the checkout's installer, which prints what it was asked for.

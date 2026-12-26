@@ -109,12 +109,12 @@ message ReportLatenciesRequest {
   // The finished interactions since the client's last acknowledged report,
   // oldest first. An empty batch is valid and records nothing.
   repeated ReportedLatency latencies = 1;
-  // The milestones of the reporting editor's own startup reached since its
-  // last acknowledged report, oldest first. Sent by Emacs only; each
-  // milestone is reported once per editor process, and kept and sent again
-  // with the next batch until a report is acknowledged, so a daemon handover
-  // during the startup does not lose it.
-  repeated ReportedEditorStartup editor_startup = 2;
+  // Retired 2026-12-24 for `editor_startup_timeline': its milestones were timed
+  // from a later instant and named no process, so nothing could be checked. An
+  // editor and a daemon from either side of the change each pass over the
+  // other's field, and everything beside it is still recorded.
+  reserved 2;
+  reserved "editor_startup";
   // The editor's own latencies since its last acknowledged report, oldest
   // first: interactions that belong to the editor as a whole rather than to
   // one workspace. Sent by Emacs only, and kept and sent again with the next
@@ -135,6 +135,36 @@ message ReportLatenciesRequest {
   // the webapp only, and kept and sent again with the next batch until a
   // report is acknowledged, as `latencies' are.
   repeated ReportedPageStall page_stalls = 6;
+  // The milestones of the reporting editor's own startup reached since its
+  // last acknowledged report, and the process they are timed from. Sent by
+  // Emacs only, and unset when there are none. Each milestone is reported once
+  // per editor process, and kept and sent again with the next batch until a
+  // report is acknowledged, so a daemon handover during the startup does not
+  // lose it.
+  EditorStartupTimeline editor_startup_timeline = 7;
+}
+
+// Milestones of one editor's startup, and the operating-system process they are
+// timed from. The daemon asks the kernel how long this process has been awake
+// and compares that with how old `started_at_ms' makes it. The two differ by
+// what the host slept, and by what its wall clock was set forward or back,
+// since the process began. The milestones are instants of that wall clock, so a
+// startup across either is no measurement, and the daemon records none of it.
+//
+// On Linux the kernel derives the start from the wall clock when it is asked
+// and does not say how long the host slept, so only a change of the clock after
+// the editor asked is seen there.
+message EditorStartupTimeline {
+  // Its pid on the daemon's host, which is the editor's host. Positive;
+  // anything else is InvalidArgument.
+  int32 pid = 1;
+  // When the kernel started it, on the host's wall clock, in Unix
+  // milliseconds: the instant every milestone is counted from. Positive;
+  // anything else is InvalidArgument.
+  int64 started_at_ms = 2;
+  // The milestones reached, oldest first. At least one; none is
+  // InvalidArgument.
+  repeated ReportedEditorStartup milestones = 3;
 }
 
 // ---- Editor memory: how often the editor collects, and what it allocated ----
@@ -507,8 +537,10 @@ message ReportedEditorLatency {
 
 // Which milestone of the editor's startup was reached. A closed set of
 // moments in one startup, not a state of anything: each is reached at most
-// once per editor process, in this order, though a startup that fails before
-// one never reaches it.
+// once per editor process, and a startup that fails before one never reaches
+// it. A startup reaches them in the order EMACS_STARTED, CONFIGURED,
+// ZETTEL_LOADED, INIT, DAEMON_LINKED, FIRST_TAB; ALL_TABS and FIRST_PAGE
+// follow in either order.
 enum EditorStartupMilestone {
   // Never sent: a request carrying it is refused as InvalidArgument.
   EDITOR_STARTUP_MILESTONE_UNSPECIFIED = 0;
@@ -523,13 +555,31 @@ enum EditorStartupMilestone {
   // is over and the editor is ready. Reached at once by a startup with no
   // tabs to open.
   EDITOR_STARTUP_MILESTONE_ALL_TABS = 4;
+  // Emacs's own clock started (`before-init-time'): what comes before it is
+  // the app's starter program, the start script and Emacs's own launch.
+  EDITOR_STARTUP_MILESTONE_EMACS_STARTED = 5;
+  // The part of the person's configuration that comes before Zettel is done,
+  // and Zettel's own load begins.
+  EDITOR_STARTUP_MILESTONE_CONFIGURED = 6;
+  // Every Zettel module is loaded. Never reached when one failed to load.
+  EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED = 7;
+  // The page of the workspace the startup lands on has its conversation
+  // painted in the window: the person can work. Its instant is the page's own,
+  // read when its frame was painted, never when the editor heard of it. A
+  // startup that lands on no page never reaches it, nor one whose person
+  // switched for themself before the landing, nor one whose person left that
+  // page, whose page was removed, or whose window was not visible, before it was
+  // painted, nor one whose page's frames were held back longer than a paint takes, as behind
+  // another app's window.
+  EDITOR_STARTUP_MILESTONE_FIRST_PAGE = 8;
 }
 
-// One milestone of the editor's startup, timed by the editor from its own
-// process start, so each milestone is a cumulative time since launch rather
-// than the length of a step. The daemon records it in its restart metrics as
-// the `editor_start` restart, the milestone its phase and the daemon arm its
-// cause.
+// One milestone of the editor's startup, timed from the editor process's start
+// as the kernel has it: the moment the app was opened, since the app's starter
+// program and the start script each replace themselves with the next. So each
+// milestone is a cumulative time since launch rather than the length of a step.
+// The daemon records it in its restart metrics as the `editor_start` restart,
+// the milestone its phase and the daemon arm its cause.
 message ReportedEditorStartup {
   // Which milestone was reached. Required; UNSPECIFIED is InvalidArgument.
   EditorStartupMilestone milestone = 1;
@@ -541,9 +591,9 @@ message ReportedEditorStartup {
     EditorStartupDaemonSpawned spawned = 2;
     EditorStartupDaemonRunning running = 3;
   }
-  // Seconds from the editor process's start to the milestone, on the
-  // editor's own clock. Finite and not negative; anything else is
-  // InvalidArgument.
+  // Seconds from the editor process's start
+  // (EditorStartupTimeline.started_at_ms) to the milestone, on the host's wall
+  // clock. Finite and not negative; anything else is InvalidArgument.
   double seconds_since_process_start = 4;
 }
 
@@ -598,9 +648,12 @@ message ReportLatenciesSleptStall {
 // Every latency in the batch was recorded.
 message ReportLatenciesRecorded {
   // How many latencies were recorded: the lengths of the batch's
-  // `latencies` and `page_stalls` together. Every editor startup milestone, editor latency and editor
+  // `latencies` and `page_stalls` together. Every editor latency and editor
   // stall in the batch is recorded too and is not counted here, since none
-  // names a workspace, so none is ever dropped.
+  // names a workspace, so none is ever dropped. So is every editor startup
+  // milestone, or none of them: none when the clock did not hold since the
+  // editor started (EditorStartupTimeline), and none when the kernel could not
+  // say, the editor having exited or the read having failed.
   uint32 recorded = 1;
 }
 

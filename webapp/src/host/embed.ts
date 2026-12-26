@@ -4,7 +4,8 @@
  * A page that boots in its own web view in Emacs (host/protocol.ts) says
  * hello, takes what Emacs sends (whether it is shown, the commands Emacs gives
  * it, its gate band's slot), and pushes the facts Emacs reads back: that its
- * conversation is drawn, its selection, its held response highlight, and
+ * conversation is drawn, when it was painted if the app's startup landed on
+ * it, its selection, its held response highlight, and
  * whether a text field holds its keyboard. A page in no Emacs web view (a
  * browser, a suite) does none of it.
  *
@@ -20,12 +21,14 @@
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../feed/conversation-drawn.js";
 import { LEVEL_WINDOW_OPERATION, createLogger } from "../log.js";
 import type { AppliedLevel, LevelWindow, WindowLevel } from "../../../agent-shim/logging/ts/level-window.js";
+import { pageFrame } from "../frame.js";
 import { overlayDismissal } from "../overlay/dismiss.js";
 import type { PresenceSource } from "../presence.js";
 import type { QuietSource } from "../quiet.js";
 import { FOCUS_LEFT_EMACS, focusLeftReason, type FocusLeftSource } from "../focus-left.js";
 import { emacsMessageHandler, HOST_CHANNEL, parseHostToPage, type HostToPage, type PageToHost } from "./protocol.js";
 import { createCallAnswers, runQueuedCalls } from "./answers.js";
+import { reportFirstPaint, type FirstPaintEnv } from "./first-paint.js";
 import { pageMutationObserver } from "../dom.js";
 import { fromJson, type JsonObject } from "@bufbuild/protobuf";
 import { UserSaidSchema } from "../../../proto/gen/ts/conversation/v1/user_pb";
@@ -87,6 +90,8 @@ export interface EmbedEnv {
   readonly gateAdmitted: (admitted: boolean) => void;
   /** The page's sidebar offset, which Emacs tells (`sidebarOffset`). */
   readonly sidebarOffset: SidebarOffsetSource;
+  /** What times the startup's first paint, when Emacs asks for it (`paintAwaited`); the page's own frames and clock when absent. */
+  readonly firstPaint?: FirstPaintEnv;
 }
 
 /** What the page hands Emacs at `window.zettelPage`. */
@@ -123,6 +128,7 @@ function isTextField(element: Element | null): boolean {
 /** Connect the page in ENV to Emacs; null when the page is in no Emacs web view. */
 export function connectToHost(env: EmbedEnv): HostLink | null {
   const { doc, win, presence, quiet, levelWindow, editorIngress, editorNotices, focusLeft, webhostPresses, gateSlot, gateAdmitted, sidebarOffset } = env;
+  const firstPaint = env.firstPaint ?? { frame: pageFrame("first-paint"), wallNow: () => Date.now(), monoNow: () => performance.now() };
   const handler = emacsMessageHandler(win);
   if (handler === undefined) return null;
   // EMACS HAS A COMPOSER OF ITS OWN, so the page's gate waits to be told that
@@ -147,6 +153,9 @@ export function connectToHost(env: EmbedEnv): HostLink | null {
         if (message.reloadStartedAtMs !== undefined) presence.setReloadStartedAt(message.reloadStartedAtMs);
         if (message.downtimeStartedAtMs !== undefined) presence.setDowntimeStartedAt(message.downtimeStartedAtMs);
         presence.setShown(message.shown, message.switchStartedAtMs ?? null);
+        return;
+      case "paintAwaited":
+        reportFirstPaint(presence, firstPaint, (atMs) => send({ channel: HOST_CHANNEL, kind: "painted", atMs }));
         return;
       case "heldIngress":
         editorIngress.set(decodeHeldIngress(message.entries));

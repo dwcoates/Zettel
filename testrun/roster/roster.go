@@ -665,7 +665,7 @@ var Suites = []Suite{
 			"agreements": {
 				"agent-shim/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
 				"daemon/AGENTS.md", "daemon/internal/storagesweep/sweep.go", "daemon/internal/storagesweep/buildcache.go",
-				"daemon/internal/storagesweep/growth.go", "daemon/internal/storagesweep/bounded.go",
+				"daemon/internal/storagesweep/growth.go",
 				"daemon/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
 				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",

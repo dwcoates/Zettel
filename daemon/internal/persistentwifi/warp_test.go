@@ -163,30 +163,30 @@ func TestParseWarpStatus(t *testing.T) {
 	}
 }
 
-func TestOnHotspot(t *testing.T) {
+func TestHotspotOf(t *testing.T) {
 	joined := func(name *string) *persistentwifiv1.PersistentWifiState {
 		return &persistentwifiv1.PersistentWifiState{Wifi: &persistentwifiv1.PersistentWifiState_Joined{Joined: &persistentwifiv1.PersistentWifiJoined{NetworkName: name}}}
 	}
 	cases := []struct {
-		name      string
-		state     *persistentwifiv1.PersistentWifiState
-		on, known bool
+		name  string
+		state *persistentwifiv1.PersistentWifiState
+		want  hotspotKind
 	}{
-		{name: "not joined is off it", state: &persistentwifiv1.PersistentWifiState{Wifi: &persistentwifiv1.PersistentWifiState_NotJoined{NotJoined: &persistentwifiv1.PersistentWifiNotJoined{}}}, on: false, known: true},
-		{name: "another network is off it", state: joined(proto.String("Home")), on: false, known: true},
-		{name: "the hotspot is on it", state: joined(proto.String("Ada's iPhone")), on: true, known: true},
-		{name: "the other apostrophe is on it", state: joined(proto.String("Ada’s iPhone")), on: true, known: true},
-		{name: "a withheld name is not known", state: joined(nil), known: false},
-		{name: "an unread link is not known", state: &persistentwifiv1.PersistentWifiState{}, known: false},
+		{name: "not joined is off it", state: &persistentwifiv1.PersistentWifiState{Wifi: &persistentwifiv1.PersistentWifiState_NotJoined{NotJoined: &persistentwifiv1.PersistentWifiNotJoined{}}}, want: hotspotOff},
+		{name: "another network is off it", state: joined(proto.String("Home")), want: hotspotOff},
+		{name: "the hotspot is on it", state: joined(proto.String("Ada's iPhone")), want: hotspotOn},
+		{name: "the other apostrophe is on it", state: joined(proto.String("Ada’s iPhone")), want: hotspotOn},
+		{name: "a withheld name is not known", state: joined(nil), want: hotspotUnknown},
+		{name: "an unread link is not known", state: &persistentwifiv1.PersistentWifiState{}, want: hotspotUnknown},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			on, known := OnHotspot(tc.state, "Ada's iPhone")
+			got := hotspotOf(tc.state, "Ada's iPhone")
 
 			// Assert.
-			if on != tc.on || known != tc.known {
-				t.Fatalf("OnHotspot() = (%v, %v), want (%v, %v)", on, known, tc.on, tc.known)
+			if got != tc.want {
+				t.Fatalf("hotspotOf() = %v, want %v", got, tc.want)
 			}
 		})
 	}

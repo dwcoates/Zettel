@@ -112,6 +112,22 @@ func TestNewRefusesAMissingHostSleep(t *testing.T) {
 	}
 }
 
+// TestNewRefusesMissingProcessAges pins that the processes' ages are required:
+// a startup the host slept through would otherwise be recorded as hours.
+func TestNewRefusesMissingProcessAges(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.ProcessAges = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the processes' ages") {
+		t.Fatalf("New = %v, want the refusal naming the processes' ages", err)
+	}
+}
+
 // TestNewRefusesAMissingWebappDist pins that the asset origin is required: a
 // surface with no dist directory would serve a blank webview.
 func TestNewRefusesAMissingWebappDist(t *testing.T) {

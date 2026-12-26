@@ -56,6 +56,7 @@ import (
 	"fmt"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -192,6 +193,23 @@ func countFDs(pid, room int, list func(room int) (int, error)) (int, error) {
 		}
 		room *= 2
 	}
+}
+
+// AwakeAge answers how long the host has been awake since the process started
+// and the wall-clock instant it was read at, ErrGone once it exited. The kernel
+// stamps a process's start on the clock that stops in sleep and that nothing
+// sets (mach_absolute_time), and an exec keeps the stamp, so the age does not
+// depend on the wall clock.
+func (Kernel) AwakeAge(pid int) (time.Duration, time.Time, error) {
+	var ru C.struct_rusage_info_v6
+	if rc, err := C.pm_rusage(C.pid_t(pid), &ru); rc != 0 {
+		if gone(err) {
+			return 0, time.Time{}, ErrGone
+		}
+		return 0, time.Time{}, fmt.Errorf("procmetrics: read the start of pid %d: %v", pid, err)
+	}
+	now, readAt := C.mach_absolute_time(), time.Now()
+	return time.Duration(machToSeconds(now-ru.ri_proc_start_abstime) * float64(time.Second)), readAt, nil
 }
 
 // Args implements Reader: kern.procargs2 is argc, the exec path, then argv.

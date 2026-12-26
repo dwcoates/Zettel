@@ -205,6 +205,16 @@ interface SidebarOffsetMessage {
   readonly pixels: number;
 }
 
+/**
+ * host -> page: the app's startup landed on this page, which Emacs now shows
+ * drawn; say when it is painted (`painted`, host/first-paint.ts). Sent to one
+ * page, once per Emacs.
+ */
+interface PaintAwaitedMessage {
+  readonly channel: typeof HOST_CHANNEL;
+  readonly kind: "paintAwaited";
+}
+
 /** Every message the host sends a page. */
 export type HostToPage =
   | GateAdmittedMessage
@@ -214,6 +224,7 @@ export type HostToPage =
   | EditorNoticeMessage
   | LogLevelMessage
   | PresenceMessage
+  | PaintAwaitedMessage
   | DismissOverlaysMessage
   | FocusMovedMessage
   | QuietMessage
@@ -230,6 +241,18 @@ interface DrawnMessage {
   readonly channel: typeof HOST_CHANNEL;
   readonly kind: "drawn";
   readonly what: DrawnWhat;
+}
+
+/**
+ * page -> host: when the page was painted, answered once to `paintAwaited`
+ * (host/first-paint.ts). Never sent by a page left before its frame came, nor
+ * by one whose frames were held back.
+ */
+interface PaintedMessage {
+  readonly channel: typeof HOST_CHANNEL;
+  readonly kind: "painted";
+  /** The wall-clock instant (Unix milliseconds), read as its frame was painted. */
+  readonly atMs: number;
 }
 
 /** page -> host: the page's selection, and whether the page has focus. */
@@ -265,6 +288,7 @@ interface EditingMessage {
 export type PageToHost =
   | HelloMessage
   | DrawnMessage
+  | PaintedMessage
   | SelectionMessage
   | ResponseHighlightMessage
   | EditingMessage;
@@ -299,6 +323,8 @@ export function parseHostToPage(data: unknown): HostToPage | null {
         ...(downtimeStartedAtMs === undefined ? {} : { downtimeStartedAtMs }),
       };
     }
+    case "paintAwaited":
+      return { channel: HOST_CHANNEL, kind: "paintAwaited" };
     case "dismissOverlays":
       return { channel: HOST_CHANNEL, kind: "dismissOverlays" };
     case "sidebarOffset":
@@ -368,6 +394,10 @@ export function parsePageToHost(data: unknown): PageToHost | null {
     case "drawn":
       return data.what === "page" || data.what === "refused"
         ? { channel: HOST_CHANNEL, kind: "drawn", what: data.what }
+        : null;
+    case "painted":
+      return typeof data.atMs === "number" && Number.isInteger(data.atMs) && data.atMs > 0
+        ? { channel: HOST_CHANNEL, kind: "painted", atMs: data.atMs }
         : null;
     case "selection":
       return (data.text === null || typeof data.text === "string") && typeof data.focused === "boolean"

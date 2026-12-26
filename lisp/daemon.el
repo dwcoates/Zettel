@@ -310,16 +310,36 @@ only what it started, and never kills what it did not.")
 
 (defvar zettel-workspace-daemon--boot-process nil
   "The process whose boot the address wait is currently watching, or nil.
+It is a pid for the daemon started beside this Emacs, and `claim-lost' once
+the process it was ended because another daemon holds the boot claim.
 Kept apart from `zettel-workspace--frontend-daemon-process\=', which the sentinel
 clears the moment the child dies: the boot wait needs the DEAD process in
 hand to report why it never published an address.")
+
+(defun zettel-workspace-daemon--take-early-pid ()
+  "Return the pid ZETTEL_EARLY_DAEMON_PID names, or nil, and unset it.
+A program this Emacs starts, another Emacs among them, must not take the
+process for its own."
+  (let ((stated (getenv "ZETTEL_EARLY_DAEMON_PID")))
+    (setenv "ZETTEL_EARLY_DAEMON_PID" nil)
+    (and stated (string-match-p "\\`[0-9]+\\'" stated) (string-to-number stated))))
+
+(defvar zettel-workspace-daemon--early-pid (zettel-workspace-daemon--take-early-pid)
+  "The process bin/zettel-emacs started a daemon in beside this Emacs, or nil.
+It is the daemon's own process if the daemon stood up, and gone if it stood
+aside (the daemon's internal/earlystart).")
+
+(defvar zettel-workspace-daemon--early-spent nil
+  "Non-nil once an ensure has taken the early daemon into account.
+Only the first ensure may wait for `zettel-workspace-daemon--early-pid': days
+later that number can name any other process.")
 
 (defvar zettel-workspace-daemon-launch-failure nil
   "Detail of a refused or failed daemon LAUNCH, or nil.
 Set when a required account root is empty, and when a spawned daemon exits
 before it publishes `daemon.addr\='.  Drawn as
 `zettel-workspace-daemon-mode-line-segment\=' and cleared by the next launch that
-gets as far as a spawn.")
+gets as far as a spawn, or by a link when the daemon was only late.")
 
 (defvar zettel-workspace-daemon-build-failure nil
   "The last build failure's detail string, or nil.
@@ -446,6 +466,10 @@ this rejection is what keeps it from being read as the new daemon.")
 The wait polls every tick, so recording each read logged the same line ~55
 times in 30 seconds (2026-11-21); once per wait carries the fact.")
 
+(defvar zettel-workspace-daemon--boot-ask nil
+  "The boot-claim ask the boot wait stands on, or nil.
+An object of its own per ask, as `zettel-workspace-daemon--departure-ask' is.")
+
 (defvar zettel-workspace-daemon--own-address nil
   "The address the daemon THIS Emacs spawned published, or nil.
 Kept so its exit can be matched to the link it stood on, and recorded
@@ -466,7 +490,8 @@ told from the one it waits for.")
   "The function the departure wait calls once the daemon is gone.")
 
 (defvar zettel-workspace-daemon--ensure-in-flight nil
-  "Non-nil while an ensure is between its start and its outcome.
+  "The ensure between its start and its outcome, or nil.
+It is the object `zettel-workspace-daemon--settle' takes, one per ensure.
 A second ensure while one is under way would spawn a second daemon,
 which is the one thing this file exists to prevent.")
 
@@ -498,27 +523,18 @@ until the stack finished building."
      (unless (process-live-p process)
        (funcall on-exit (process-exit-status process))))))
 
-(defun zettel-workspace--frontend-file-mtime (path)
-  "External-boundary wrapper: PATH's mtime as a float, or nil when absent."
-  (let ((attributes (file-attributes path))) ;; ALLOW-EXTERNAL-BOUNDARY
-    (and attributes (float-time (file-attribute-modification-time attributes)))))
-
-(defun zettel-workspace--frontend-source-files (dir regexp)
-  "External-boundary wrapper: DIR's source files matching REGEXP, recursively.
-REGEXP nil means every file.  `node_modules', `dist' and `bin' are never
-descended into: they hold artifacts, not sources, and an artifact newer
-than itself would make every tree permanently stale."
-  (when (file-directory-p dir) ;; ALLOW-EXTERNAL-BOUNDARY
-    (directory-files-recursively
-     dir (or regexp "") nil
-     (lambda (subdir)
-       (not (member (file-name-nondirectory (directory-file-name subdir))
-                    '("node_modules" "dist" "bin")))))))
+(defvar zettel-workspace-daemon--stdio-log-mark 0
+  "The size of the daemon stdio log when this Emacs last spawned a daemon.
+Every daemon appends to that log, so only what follows is the new one's.")
 
 (defun zettel-workspace--frontend-spawn-daemon (argv environment)
   "External-boundary wrapper: spawn ARGV under ENVIRONMENT, return the process.
 ENVIRONMENT is a complete `process-environment' value, which is how
 `ZETTEL_STATE_DIR' is exported EXPLICITLY rather than inherited."
+  (setq zettel-workspace-daemon--stdio-log-mark
+        (or (file-attribute-size
+             (file-attributes (zettel-workspace-daemon--stdio-log-path))) ;; ALLOW-EXTERNAL-BOUNDARY
+            0))
   (let ((process-environment environment))
     (make-process ;; ALLOW-EXTERNAL-BOUNDARY
      :name "zettel"
@@ -597,25 +613,33 @@ caller a blank where the reason belongs."
         (zettel-workspace-daemon--run-log-last-line path)))))
 
 (defun zettel-workspace--frontend-stdio-log-tail ()
-  "External-boundary wrapper: the last non-blank line of the daemon stdio log.
+  "External-boundary wrapper: the last line the spawned daemon wrote to stderr.
 
 THE OTHER HALF OF THE DIAGNOSIS.  The run log is the daemon\='s own
 contract JSONL, so a daemon that died before its logger stood up writes
 nothing to it; whatever it did say went to stderr, and since the spawn is
 detached that stderr is a FILE rather than the `*zettel*' buffer.
 Answers a DESCRIPTION rather than nil for the same reason the run-log
-tail does: an absent or empty file is itself part of the answer."
+tail does: a daemon that wrote nothing is itself part of the answer, and an
+earlier daemon\='s last line is not."
   (let ((path (zettel-workspace-daemon--stdio-log-path)))
     (if (not (file-readable-p path)) ;; ALLOW-EXTERNAL-BOUNDARY
         (format "<no readable %s>" path)
       (with-temp-buffer
-        (insert-file-contents path) ;; ALLOW-EXTERNAL-BOUNDARY
+        (let ((size (file-attribute-size (file-attributes path)))) ;; ALLOW-EXTERNAL-BOUNDARY
+          (insert-file-contents ;; ALLOW-EXTERNAL-BOUNDARY
+           path nil
+           ;; A log shorter than it was has been rotated: all of it is new.
+           (if (< size zettel-workspace-daemon--stdio-log-mark)
+               0
+             zettel-workspace-daemon--stdio-log-mark)
+           size))
         (goto-char (point-max))
         (skip-chars-backward " \t\n\r")
         (let ((end (point)))
           (forward-line 0)
           (if (= (point) end)
-              (format "<%s is empty>" path)
+              "nothing on stderr"
             (buffer-substring-no-properties (point) end)))))))
 
 ;;;; ---- The mode-line segment ----
@@ -674,10 +698,10 @@ so an earlier outcome's timer cannot wipe a later one's note."
 (defun zettel-workspace-daemon-on-link-up (&optional _conn)
   "Settle the bring-up lifecycle once the primary link stands.
 Registered on `zettel-workspace-link-up-functions'.  Which outcome it is turns
-on the same liveness question the provenance line asks: a daemon this
-Emacs started is `ready', one it attached to is `adopted'."
+on the same question the provenance line asks: a daemon started with this
+Emacs, by it or beside it, is `ready', one it attached to is `adopted'."
   (zettel-workspace-daemon--set-lifecycle
-   (if (zettel-workspace-daemon--spawned-here-p) 'ready 'adopted)))
+   (if (zettel-workspace-daemon-started-for-this-emacs-p) 'ready 'adopted)))
 
 (defun zettel-workspace-daemon-on-open-progress-change ()
   "Repaint the segment when open-progress.el's state moves.
@@ -753,111 +777,6 @@ timer wipe the later one's status."
 
 ;;;; ---- The build ----
 
-(defconst zettel-workspace-daemon--default-build-targets '("shim" "webapp" "daemon" "lock" "vendor-holder")
-  "The targets `bin/build-frontend.sh' builds when given none.
-Mirrors the script's own default set; the elisp pre-check has to know
-which artifacts a default run would cover in order to decide whether one
-is worth starting at all.")
-
-(defconst zettel-workspace-daemon--go-source-regexp "\\(?:\\.go\\|go\\.mod\\|go\\.sum\\)\\'"
-  "Which files under a Go module count as its sources.")
-
-(defconst zettel-workspace-daemon--build-target-specs
-  (let ((root zettel-workspace--frontend-root)
-        (cache-bin (zettel-home "bin")))
-    (cl-flet ((at (relative) (expand-file-name relative root)))
-      (list
-       (list "shim"
-             :artifact (at "agent-shim/claude/shim/dist/main.js")
-             :sources (list (at "agent-shim/claude/shim/src"))
-             :files (list (at "agent-shim/claude/shim/package.json")
-                          (at "agent-shim/claude/shim/tsconfig.json")
-                          (at "agent-shim/claude/shim/build.mjs")))
-       (list "webapp"
-             :artifact (at "webapp/dist/index.html")
-             :sources (list (at "webapp/src"))
-             :files (list (at "webapp/package.json")
-                          (at "webapp/tsconfig.json")
-                          (at "webapp/vite.config.ts")))
-       (list "daemon"
-             :artifact (at "daemon/bin/zettel")
-             :sources (list (at "daemon") (at "agent-shim/logging/go")
-                            (at "proto/gen/go") (at "proto/helpers/go"))
-             ;; The build embeds the repository's own deploy config.
-             :files (list (at ".zettel/lifecycle.yaml"))
-             :match zettel-workspace-daemon--go-source-regexp)
-       (list "store"
-             :artifact (expand-file-name "shim-store" cache-bin)
-             :sources (list (at "agent-shim/shim-store") (at "agent-shim/wire")
-                            (at "agent-shim/logging/go") (at "proto/gen/go")
-                            (at "proto/helpers/go"))
-             :match zettel-workspace-daemon--go-source-regexp)
-       (list "sidecar"
-             :artifact (expand-file-name "shim-claude-sidecar" cache-bin)
-             :sources (list (at "agent-shim/claude/shim-sidecar") (at "agent-shim/wire")
-                            (at "agent-shim/logging/go") (at "proto/gen/go")
-                            (at "proto/helpers/go"))
-             :match zettel-workspace-daemon--go-source-regexp)
-       ;; The shim spawns this for every kernel claim and refuses to start a
-       ;; session without it, which is why it is in the DEFAULT target set
-       ;; while the two launchd services are not.  It reads no proto.
-       (list "lock"
-             :artifact (expand-file-name "shim-lock" cache-bin)
-             :sources (list (at "agent-shim/shim-lock") (at "agent-shim/logging/go"))
-             :match zettel-workspace-daemon--go-source-regexp)
-       ;; The shim holds every vendor child with this one, so it is a default
-       ;; target for the same reason.
-       (list "vendor-holder"
-             :artifact (expand-file-name "vendor-holder" cache-bin)
-             :sources (list (at "agent-shim/vendor-holder") (at "agent-shim/logging/go"))
-             :match zettel-workspace-daemon--go-source-regexp))))
-  "Per-target artifact and source set, mirroring `bin/build-frontend.sh'.
-
-WHY A SECOND COPY OF THE STALENESS QUESTION.  The script owns staleness
-and remains the authority INSIDE a build — it still re-decides every
-target and skips the fresh ones.  This spec only answers the cheaper
-question the script cannot answer without being started: is starting it
-worth a subprocess at all?  On a fresh tree the script costs seconds of
-`npm'/`go' startup to conclude nothing changed, and Emacs used to pay
-that on every boot.")
-
-(defun zettel-workspace-daemon--target-stale-p (spec)
-  "Return non-nil when SPEC's artifact is missing or older than its sources."
-  (let* ((plist (cdr spec))
-         (artifact (plist-get plist :artifact))
-         (artifact-mtime (zettel-workspace--frontend-file-mtime artifact)))
-    (if (null artifact-mtime)
-        t
-      (let ((newest 0)
-            (sources (append (plist-get plist :files)
-                             (apply #'append
-                                    (mapcar (lambda (dir)
-                                              (zettel-workspace--frontend-source-files
-                                               dir (plist-get plist :match)))
-                                            (plist-get plist :sources))))))
-        (dolist (file sources)
-          (let ((mtime (zettel-workspace--frontend-file-mtime file)))
-            (when (and mtime (> mtime newest))
-              (setq newest mtime))))
-        ;; `>=' and not `>': the script uses the same comparison, and a
-        ;; source written in the same second as the artifact is a source the
-        ;; build may not have seen.
-        (>= newest artifact-mtime)))))
-
-(defun zettel-workspace-daemon--stale-targets (targets)
-  "Return the subset of TARGETS needing a build; nil for TARGETS's default set.
-An UNKNOWN target name is reported stale: a target this spec cannot
-reason about must never be silently skipped."
-  (seq-filter
-   (lambda (name)
-     (let ((spec (assoc name zettel-workspace-daemon--build-target-specs)))
-       (if (null spec)
-           (progn
-             (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-target-unknown target={target}" :target (prin1-to-string name))
-             t)
-         (zettel-workspace-daemon--target-stale-p spec))))
-   (or targets zettel-workspace-daemon--default-build-targets)))
-
 (defun zettel-workspace-daemon--build-finished (exit-code)
   "Settle the running build with EXIT-CODE and answer every waiting caller."
   (let* ((duration (- (float-time) (or zettel-workspace-daemon--build-started (float-time))))
@@ -895,9 +814,12 @@ reason about must never be silently skipped."
 TARGETS is a list of build-script target names, or nil for the script's
 own default set (the whole stack).
 
-ASYNCHRONOUS.  CONTINUATION runs from the build process's sentinel, and
-SYNCHRONOUSLY on the two paths that start no process at all: a missing
-script, and a tree where nothing is stale.
+ASYNCHRONOUS.  CONTINUATION runs from a process's sentinel, and
+SYNCHRONOUSLY on the one path that starts no process: a missing script.
+
+THE SCRIPT SAYS WHETHER A BUILD IS OWED, before one is started: its
+`--looks-fresh' reads file times and runs no build tool, while the build
+itself spends seconds on `npm' and `go' to conclude nothing changed.
 
 COALESCING.  A request arriving while a build runs joins that build
 instead of starting a second one; both continuations settle together.
@@ -916,44 +838,81 @@ mode-line segment is raised, and the interactive ensure is the retry."
       (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-coalesced targets={targets}"
                         :targets (prin1-to-string (or targets 'default)))
       (push continuation zettel-workspace-daemon--build-continuations))
-     ((null (zettel-workspace-daemon--stale-targets targets))
-      ;; Nothing moved, so nothing is spawned: the script's own check would
-      ;; reach the same verdict, after paying a subprocess to do it.
-      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-skipped-fresh targets={targets}"
-                        :targets (prin1-to-string (or targets 'default)))
-      (funcall continuation nil))
      (t
-      (with-current-buffer (get-buffer-create zettel-workspace-daemon-build-buffer)
-        (erase-buffer))
-      (zettel-workspace--info
-       '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
-       "elisp.daemon.building what={what}" :what running-label)
-      (zettel-workspace--phase-echo
-       '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
-       "building the daemon\u2026")
       (setq zettel-workspace-daemon--build-in-flight t
-            zettel-workspace-daemon--build-continuations (list continuation)
-            zettel-workspace-daemon--build-started (float-time)
-            zettel-workspace-daemon--build-labels (cons running-label done-label)
-            zettel-workspace-daemon--build-target-names targets)
-      (zettel-workspace-daemon--set-build-status 'building nil)
-      ;; A signal out of the spawn must not leave the in-flight guard raised:
-      ;; a stuck guard would coalesce every later build onto a process that
-      ;; never existed.  The signal itself is re-raised, never swallowed.
-      (let ((process (condition-case err
-                         (zettel-workspace--frontend-run-build-script
-                          (cons zettel-workspace-daemon-build-script targets)
-                          #'zettel-workspace-daemon--build-finished)
-                       (error
-                        (setq zettel-workspace-daemon--build-in-flight nil
-                              zettel-workspace-daemon--build-continuations nil)
-                        (zettel-workspace-daemon--set-build-status nil nil)
-                        (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-spawn-failed error={error}" :error (prin1-to-string err))
-                        (signal (car err) (cdr err))))))
-        ;; Only when the build is still running: a stub (or a process that
-        ;; exited before this returned) may already have settled it.
-        (when zettel-workspace-daemon--build-in-flight
-          (setq zettel-workspace-daemon--build-process process)))))))
+            zettel-workspace-daemon--build-continuations (list continuation))
+      (zettel-workspace-daemon--run-build-script
+       (cons "--looks-fresh" targets)
+       (lambda (exit-code)
+         (if (eq exit-code 0)
+             (zettel-workspace-daemon--build-not-owed targets)
+           (zettel-workspace-daemon--start-build targets (cons running-label done-label))))
+       ;; Its one caller is on the stack, and hears the signal itself.
+       (lambda (err _waiting) (signal (car err) (cdr err))))))))
+
+(defun zettel-workspace-daemon--run-build-script (args on-exit on-unstarted)
+  "Run the build script with ARGS in an emptied capture buffer.
+ON-EXIT receives its exit code.  A signal out of the spawn must not leave the
+in-flight guard raised: a stuck guard would coalesce every later build onto a
+process that never existed.  ON-UNSTARTED then receives the error and the
+callers that were waiting, whose answer is its to give."
+  (with-current-buffer (get-buffer-create zettel-workspace-daemon-build-buffer)
+    (erase-buffer))
+  (let* ((settled nil)
+         (failure nil)
+         (process (condition-case err
+                      (zettel-workspace--frontend-run-build-script
+                       (cons zettel-workspace-daemon-build-script args)
+                       (lambda (exit-code)
+                         (setq settled t)
+                         (funcall on-exit exit-code)))
+                    (error
+                     ;; One that already exited did start: the error is ON-EXIT's.
+                     (when settled (signal (car err) (cdr err)))
+                     (setq failure err)
+                     nil))))
+    (if failure
+        (let ((waiting (nreverse zettel-workspace-daemon--build-continuations)))
+          (setq zettel-workspace-daemon--build-in-flight nil
+                zettel-workspace-daemon--build-continuations nil)
+          (zettel-workspace-daemon--set-build-status nil nil)
+          (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-spawn-failed error={error}" :error (prin1-to-string failure))
+          (funcall on-unstarted failure waiting))
+      ;; Only while this run lasts: one that already exited (a stub's) may have
+      ;; started the next, whose process stands here.
+      (unless settled
+        (setq zettel-workspace-daemon--build-process process)))))
+
+(defun zettel-workspace-daemon--build-not-owed (targets)
+  "Answer every waiting caller that TARGETS needed no build."
+  (let ((continuations (nreverse zettel-workspace-daemon--build-continuations)))
+    (setq zettel-workspace-daemon--build-in-flight nil
+          zettel-workspace-daemon--build-process nil
+          zettel-workspace-daemon--build-continuations nil)
+    (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.build-skipped-fresh targets={targets}"
+                      :targets (prin1-to-string (or targets 'default)))
+    (dolist (continuation continuations)
+      (funcall continuation nil))))
+
+(defun zettel-workspace-daemon--start-build (targets labels)
+  "Build TARGETS for the callers already waiting.
+LABELS is (RUNNING . DONE), what the build is called while and after it runs."
+  (zettel-workspace--info
+   '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+   "elisp.daemon.building what={what}" :what (car labels))
+  (zettel-workspace--phase-echo
+   '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+   "building the daemon\u2026")
+  (setq zettel-workspace-daemon--build-started (float-time)
+        zettel-workspace-daemon--build-labels labels
+        zettel-workspace-daemon--build-target-names targets)
+  (zettel-workspace-daemon--set-build-status 'building nil)
+  (zettel-workspace-daemon--run-build-script
+   targets #'zettel-workspace-daemon--build-finished
+   ;; From the sentinel of the question before it, a signal reaches no caller.
+   (lambda (err waiting)
+     (dolist (continuation waiting)
+       (funcall continuation (format "the build could not start: %s" (error-message-string err)))))))
 
 (defun zettel-workspace-daemon--report-build-failure (detail)
   "Surface build failure DETAIL: the buffer, a WARNING, an echo, the segment."
@@ -974,13 +933,18 @@ mode-line segment is raised, and the interactive ensure is the retry."
    "build failure: {detail}" :detail detail)
   (zettel-workspace-daemon--refresh-segment))
 
+(defvar zettel-workspace-daemon--launch-late nil
+  "Non-nil when the standing launch failure is a daemon not heard from in time.
+Such a daemon may still come to serve, which ends the failure.")
+
 (defun zettel-workspace-daemon--report-launch-failure (detail)
   "Surface launch failure DETAIL: an error line, an echo, the segment.
 LOUD BY CONTRACT.  The failures this reports — a missing account root, a
 daemon that exits before it publishes its address — used to show up only as
 a status-2 log line followed by a thirty-second boot timeout, with every
 verb afterwards failing on a nil connection."
-  (setq zettel-workspace-daemon-launch-failure detail)
+  (setq zettel-workspace-daemon-launch-failure detail
+        zettel-workspace-daemon--launch-late nil)
   (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.launch-failed detail={detail}" :detail detail)
   ;; Same one-call rule as the build failure above, and loud for the same
   ;; reason: a daemon that never launched is not progress chatter. The slug
@@ -994,8 +958,15 @@ verb afterwards failing on a nil connection."
   "Clear a recorded launch failure and take its mode-line segment down."
   (when zettel-workspace-daemon-launch-failure
     (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.launch-failure-cleared")
-    (setq zettel-workspace-daemon-launch-failure nil)
+    (setq zettel-workspace-daemon-launch-failure nil
+          zettel-workspace-daemon--launch-late nil)
     (zettel-workspace-daemon--refresh-segment)))
+
+(defun zettel-workspace-daemon--clear-late-launch (&optional _conn _old-conn)
+  "Clear the failure of a daemon that was only late, now that one is linked.
+Any other failure stands: a crash-looping daemon links too, between crashes."
+  (when zettel-workspace-daemon--launch-late
+    (zettel-workspace-daemon--clear-launch-failure)))
 
 (defun zettel-workspace-daemon--clear-build-failure ()
   "Clear a recorded build failure and take its mode-line segment down."
@@ -1115,6 +1086,22 @@ process it started itself is the only daemon that is its own."
        (process-live-p zettel-workspace--frontend-daemon-process)
        t))
 
+(defun zettel-workspace-daemon--advertised-pid ()
+  "Return the pid `daemon.addr' names, or nil when it names none or cannot be read."
+  (condition-case err
+      (zettel-workspace-connect-read-daemon-addr-pid)
+    (error
+     (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.addr-pid-unreadable error={error}" :error (prin1-to-string err))
+     nil)))
+
+(defun zettel-workspace-daemon-started-for-this-emacs-p ()
+  "Return non-nil when the daemon serving now was started with this Emacs.
+It is the one this Emacs spawned, or the one started beside it."
+  (or (zettel-workspace-daemon--spawned-here-p)
+      (and zettel-workspace-daemon--early-pid
+           (eql zettel-workspace-daemon--early-pid
+                (zettel-workspace-daemon--advertised-pid)))))
+
 (defun zettel-workspace-daemon--report-provenance (address)
   "Record whose daemon the adopted one at ADDRESS is.
 A FOREIGN daemon — one this Emacs did not spawn — is the normal
@@ -1125,14 +1112,20 @@ rather than inferred from the absence of a start line."
   ;; adopt path from the probe verdict and the cold start from the boot
   ;; wait -- so this is the one place the lifecycle can learn that an
   ;; address exists without either path having to remember to say so.
-  (unless (zettel-workspace-daemon--spawned-here-p)
-    (zettel-workspace--phase-echo
-     '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
-     "found a running daemon."))
-  (zettel-workspace-daemon--set-lifecycle 'linking)
-  (if (zettel-workspace-daemon--spawned-here-p)
-      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.own-adopted address={address}" :address (prin1-to-string address))
-    (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.foreign-adopted address={address}" :address (prin1-to-string address))))
+  (let ((started (zettel-workspace-daemon-started-for-this-emacs-p)))
+    (unless started
+      (zettel-workspace--phase-echo
+       '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+       "found a running daemon."))
+    (zettel-workspace-daemon--set-lifecycle 'linking)
+    (cond
+     ((zettel-workspace-daemon--spawned-here-p)
+      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.own-adopted address={address}" :address (prin1-to-string address)))
+     (started
+      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.early-adopted address={address} pid={pid}"
+                        :address (prin1-to-string address) :pid zettel-workspace-daemon--early-pid))
+     (t
+      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.foreign-adopted address={address}" :address (prin1-to-string address))))))
 
 (defun zettel-workspace-daemon--report-verdict (address verdict)
   "Log the adopted daemon at ADDRESS and surface VERDICT's faults, if any."
@@ -1150,6 +1143,14 @@ rather than inferred from the absence of a start line."
 
 ;;;; ---- The boot wait ----
 
+(defconst zettel-workspace-daemon--claim-free-status 0
+  "The probe\='s exit status for a boot claim NOBODY holds.
+Mirrors the daemon\='s own `exitSuccess\='.")
+
+(defconst zettel-workspace-daemon--claim-held-status 3
+  "The probe\='s exit status for a boot claim a live process holds.
+Mirrors the daemon\='s own `exitClaimLost\='.")
+
 (defun zettel-workspace-daemon--cancel-boot-wait ()
   "Cancel any pending boot poll and forget its continuation."
   (when (timerp zettel-workspace-daemon--boot-timer)
@@ -1157,6 +1158,7 @@ rather than inferred from the absence of a start line."
   (setq zettel-workspace-daemon--boot-timer nil
         zettel-workspace-daemon--boot-deadline nil
         zettel-workspace-daemon--boot-process nil
+        zettel-workspace-daemon--boot-ask nil
         zettel-workspace-daemon--boot-rejected-pid nil
         zettel-workspace-daemon--boot-rejection-logged nil
         zettel-workspace-daemon--boot-continuation nil))
@@ -1172,7 +1174,9 @@ PID is the advertisement's advertiser pid, nil when it names none."
 
 (defun zettel-workspace-daemon--await-address (on-ready &optional process rejected-pid)
   "Poll `daemon.addr=' until it appears, then call ON-READY with the address.
-ON-READY receives nil when the boot timeout elapses first.  A TIMER poll,
+ON-READY receives nil when the boot timeout elapses first, and `again' when
+the daemon waited for is gone and none boots in its place, so whoever wants
+one must decide anew.  A TIMER poll,
 never a sleep: the daemon writes its address atomically when it is ready
 to serve, so the file='s appearance IS readiness and nothing else has to
 be probed.
@@ -1180,7 +1184,14 @@ be probed.
 PROCESS is the daemon THIS Emacs spawned, when there is one.  A process
 that EXITS ends the wait at once, with the tail of its run log: a daemon
 that died is never going to publish an address, and waiting out the full
-timeout to say so buries the reason it died.
+timeout to say so buries the reason it died.  One exit does not: a daemon
+that lost the boot claim says another holds it, whose address the wait goes
+on for.  That holder may be leaving rather than booting, so the wait asks for
+the claim as it goes on, and a claim nobody holds is `again'.
+
+PROCESS may also be a PID, the daemon started beside this Emacs
+\(`zettel-workspace-daemon--early-pid').  Its end is no failure, since it may
+have stood aside: it is `again' too.
 
 REJECTED-PID is the advertiser this ensure already judged stale: its pid,
 or `pid-less' for a legacy file that names none.  An advertisement by that
@@ -1231,7 +1242,18 @@ dependence on the scheduler and no sleep anywhere."
       (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.booted address={address}" :address (prin1-to-string address))
       (zettel-workspace-daemon--cancel-boot-wait)
       (when on-ready (funcall on-ready address)))
-     ((zettel-workspace-daemon--exited-p zettel-workspace-daemon--boot-process)
+     ((and (integerp zettel-workspace-daemon--boot-process)
+           (not (zettel-workspace-daemon--advertiser-alive-p zettel-workspace-daemon--boot-process)))
+      (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.early-ended pid={pid}"
+                        :pid zettel-workspace-daemon--boot-process)
+      (zettel-workspace-daemon--cancel-boot-wait)
+      (when on-ready (funcall on-ready 'again)))
+     ((and (zettel-workspace-daemon--exited-p zettel-workspace-daemon--boot-process)
+           (or (not (eql (process-exit-status zettel-workspace-daemon--boot-process)
+                         zettel-workspace-daemon--claim-held-status))
+               ;; A live daemon that did not answer holds the claim: this wait
+               ;; refuses its address, so it has nothing to go on for.
+               (zettel-workspace-daemon--advertiser-alive-p zettel-workspace-daemon--boot-rejected-pid)))
       (let ((status (process-exit-status zettel-workspace-daemon--boot-process))
             (tail (zettel-workspace--frontend-run-log-tail))
             ;; BOTH TAILS, because the spawn is detached: a daemon that
@@ -1243,21 +1265,65 @@ dependence on the scheduler and no sleep anywhere."
                            :status (prin1-to-string status) :run_log tail :stdio_log stdio)
         (zettel-workspace-daemon--cancel-boot-wait)
         (zettel-workspace-daemon--report-launch-failure
-         (format "the daemon exited (status %s) before it published its address: %s"
-                 status tail)))
+         ;; WHY IT DIED IS ON STDERR: the run log's last record is normally the
+         ;; exit's own, which says no more than that.
+         (format "the daemon exited (status %s) before it published its address: %s (its run log ends: %s)"
+                 status stdio tail)))
       (when on-ready (funcall on-ready nil)))
      ((>= (float-time) deadline)
       (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-timeout seconds={seconds} file={file}"
                          :seconds (format "%.1f" zettel-workspace-daemon-boot-timeout-seconds)
                          :file (prin1-to-string (zettel-workspace-connect-daemon-addr-file)))
-      (zettel-workspace-daemon--cancel-boot-wait)
+      (let ((which (pcase zettel-workspace-daemon--boot-process
+                     ('claim-lost "another daemon holds the boot claim and")
+                     ((pred integerp) "the daemon started with Emacs")
+                     (_ "the daemon"))))
+        (zettel-workspace-daemon--cancel-boot-wait)
+        ;; A failure of another kind says more than that this daemon is late: a
+        ;; crash loop names the panic it dies of.
+        (when (or zettel-workspace-daemon--launch-late
+                  (null zettel-workspace-daemon-launch-failure))
+          (zettel-workspace-daemon--report-launch-failure
+           (format "%s published no address in %.0f seconds"
+                   which zettel-workspace-daemon-boot-timeout-seconds))
+          (setq zettel-workspace-daemon--launch-late t)))
       (when on-ready (funcall on-ready nil)))
+     ((eq zettel-workspace-daemon--boot-process 'claim-lost)
+      (zettel-workspace-daemon--boot-ask-claim))
      (t
-      (zettel-workspace--log '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-waiting remaining={remaining}"
-                       :remaining (format "%.3f" (- deadline (float-time))))
-      (setq zettel-workspace-daemon--boot-timer
-            (run-with-timer zettel-workspace-daemon-boot-poll-interval-seconds nil
-                            #'zettel-workspace-daemon--boot-tick))))))
+      (when (zettel-workspace-daemon--exited-p zettel-workspace-daemon--boot-process)
+        (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-claim-lost waiting-for=the-daemon-that-holds-it")
+        (setq zettel-workspace-daemon--boot-process 'claim-lost))
+      (zettel-workspace-daemon--boot-wait-on)))))
+
+(defun zettel-workspace-daemon--boot-wait-on ()
+  "Schedule the boot wait's next poll."
+  (zettel-workspace--log '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-waiting remaining={remaining}"
+                   :remaining (format "%.3f" (- zettel-workspace-daemon--boot-deadline (float-time))))
+  (setq zettel-workspace-daemon--boot-timer
+        (run-with-timer zettel-workspace-daemon-boot-poll-interval-seconds nil
+                        #'zettel-workspace-daemon--boot-tick)))
+
+(defun zettel-workspace-daemon--boot-ask-claim ()
+  "Go on waiting for the daemon that holds the boot claim, while one does.
+A claim nobody holds ends the wait with `again': the holder left without
+publishing an address, and no daemon is booting."
+  (let ((ask (list 'boot)))
+    (setq zettel-workspace-daemon--boot-ask ask)
+    (zettel-workspace-daemon--ask-boot-claim
+     (lambda (claim)
+       (cond
+        ((not (eq zettel-workspace-daemon--boot-ask ask))
+         (zettel-workspace--log '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-ask-superseded claim={claim}"
+                          :claim (prin1-to-string claim)))
+        ((eq claim 'free)
+         (let ((on-ready zettel-workspace-daemon--boot-continuation))
+           (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-claim-freed deciding=again")
+           (zettel-workspace-daemon--cancel-boot-wait)
+           (when on-ready (funcall on-ready 'again))))
+        (t
+         (setq zettel-workspace-daemon--boot-ask nil)
+         (zettel-workspace-daemon--boot-wait-on)))))))
 
 (defun zettel-workspace-daemon--cancel-departure-wait ()
   "Cancel any pending departure poll and forget its continuation."
@@ -1267,14 +1333,6 @@ dependence on the scheduler and no sleep anywhere."
         zettel-workspace-daemon--departure-ask nil
         zettel-workspace-daemon--departure-deadline nil
         zettel-workspace-daemon--departure-continuation nil))
-
-(defconst zettel-workspace-daemon--claim-free-status 0
-  "The probe\='s exit status for a boot claim NOBODY holds.
-Mirrors the daemon\='s own `exitSuccess\='.")
-
-(defconst zettel-workspace-daemon--claim-held-status 3
-  "The probe\='s exit status for a boot claim a live process holds.
-Mirrors the daemon\='s own `exitClaimLost\='.")
 
 (defconst zettel-workspace-daemon--claim-probe-timeout-seconds 0.2
   "Seconds the boot-claim probe may take before its answer is `undecided\='.
@@ -1518,6 +1576,9 @@ THE LEVEL FOLLOWS WHO ASKED.  A daemon exit is not one fact:
     daemon reporting its own failure, and that is an ERROR, announced or
     not.
 
+  - A DAEMON THAT LOST THE BOOT CLAIM ended because another one runs, which
+    is what the claim is for -- INFO, `requested=claim-lost'.
+
 The request is CONSUMED here, so it excuses exactly the one exit it
 ordered and the next unrequested departure is heard in full."
   (let* ((status (process-exit-status proc))
@@ -1548,7 +1609,8 @@ ordered and the next unrequested departure is heard in full."
       (setq zettel-workspace-daemon--announced-departure nil))
     (when (eq zettel-workspace-daemon--handed-over proc)
       (setq zettel-workspace-daemon--handed-over nil))
-    (let ((requested-as (cond (requested "t") (handover "handover") (announced "announced"))))
+    (let ((requested-as (cond (requested "t") (handover "handover") (announced "announced")
+                              ((eql status zettel-workspace-daemon--claim-held-status) "claim-lost"))))
       (if (and (not requested-as) linked-address)
           (progn
             ;; A PARKED EXIT SUPERSEDES NONE: one already standing is decided
@@ -1784,40 +1846,43 @@ assertion is about that list.  This is the launch wrapper around it."
                   (directory-file-name (file-name-directory stdio)))
             (zettel-workspace-daemon--argv))))
 
-(defun zettel-workspace-daemon--environment ()
-  "Return the spawn environment, with `ZETTEL_STATE_DIR' set EXPLICITLY.
-ONE state root is the cross-system contract; a child that inherited a
-different one would be a silent split-brain, so the value Emacs resolved
-is stated on the spawn rather than assumed."
+(defun zettel-workspace-daemon--stated-environment ()
+  "Return the variables Emacs states on a spawn, each NAME=VALUE.
+`ZETTEL_STATE_DIR' is set EXPLICITLY.  ONE state root is the cross-system
+contract; a child that inherited a different one would be a silent
+split-brain, so the value Emacs resolved is stated on the spawn rather than
+assumed."
   (let* ((root (and (stringp zettel-workspace-daemon-multi-repo-root)
                     (not (string-empty-p zettel-workspace-daemon-multi-repo-root))
                     (expand-file-name zettel-workspace-daemon-multi-repo-root)))
-         (base (cl-remove-if
-                (lambda (entry)
-                  (or (string-prefix-p "ZETTEL_STATE_DIR=" entry)
-                      (and root (string-prefix-p "MULTI_REPO_ROOT=" entry))
-                      (zettel-workspace-daemon--editor-env-entry-p entry)))
-                process-environment))
-         (env (cons (format "ZETTEL_STATE_DIR=%s"
-                            (directory-file-name (zettel-workspace--global-state-dir)))
-                    base)))
-    ;; THE DAEMON READS THE ROOT FROM THE ENVIRONMENT, not from a flag, so
-    ;; a configured root is STATED here the same way the state root is.  An
-    ;; unconfigured one leaves the inherited value alone: nil is "Emacs has
-    ;; no opinion", not "unset whatever the session had".
-    (when root
-      (push (format "MULTI_REPO_ROOT=%s" (directory-file-name root)) env))
+         ;; THE DAEMON READS THE ROOT FROM THE ENVIRONMENT, not from a flag,
+         ;; so a configured root is STATED here the same way the state root
+         ;; is.  An unconfigured one leaves the inherited value alone: nil is
+         ;; "Emacs has no opinion", not "unset whatever the session had".
+         (stated (append
+                  (and root (list (cons "MULTI_REPO_ROOT" (directory-file-name root))))
+                  (list (cons "ZETTEL_STATE_DIR"
+                              (directory-file-name (zettel-workspace--global-state-dir)))))))
     ;; EVERY LATER DAEMON TAKES THE USER'S SETTINGS FRESH from the env file
     ;; `zettel-workspace-daemon-record-env-file' records, so a setting added
     ;; after Emacs started reaches it through an ordinary deploy (the daemon's
     ;; userenv).  What Emacs states itself is named here, and the file never
     ;; overrides it.
-    (cons (format "ZETTEL_EMACS_STATED_ENV=%s"
-                  (string-join (append '("ZETTEL_STATE_DIR")
-                                       (and root '("MULTI_REPO_ROOT")))
-                               ","))
-          (cl-remove-if (apply-partially #'string-prefix-p "ZETTEL_EMACS_STATED_ENV=")
-                        env))))
+    (mapcar (lambda (entry) (concat (car entry) "=" (cdr entry)))
+            (cons (cons "ZETTEL_EMACS_STATED_ENV"
+                        (string-join (nreverse (mapcar #'car stated)) ","))
+                  stated))))
+
+(defun zettel-workspace-daemon--environment ()
+  "Return the spawn environment: what Emacs states, over what it runs in."
+  (let* ((stated (zettel-workspace-daemon--stated-environment))
+         (names (mapcar (lambda (entry) (car (split-string entry "="))) stated)))
+    (append stated
+            (cl-remove-if
+             (lambda (entry)
+               (or (member (car (split-string entry "=")) names)
+                   (zettel-workspace-daemon--editor-env-entry-p entry)))
+             process-environment))))
 
 (defvar zettel-workspace-daemon-editor-env-names nil
   "Variables that say which configuration THIS Emacs runs, never a daemon's.
@@ -1841,6 +1906,19 @@ environment of the one before it."
   :type 'file
   :group 'zettel-workspace)
 
+(defun zettel-workspace-daemon--write-record (record text)
+  "Make the file RECORD hold TEXT, or be absent when TEXT is nil.
+Return non-nil when it was not so already."
+  (let ((stands (and (file-exists-p record)
+                     (with-temp-buffer
+                       (insert-file-contents record)
+                       (buffer-string)))))
+    (unless (equal stands text)
+      (if text
+          (zettel-workspace--write-file-atomically record text)
+        (delete-file record))
+      t)))
+
 (defun zettel-workspace-daemon-record-env-file (&optional _conn _old-conn)
   "Record which env file this Emacs uses, in `env-file' of the state directory.
 Every new daemon reads the path there (the daemon's userenv.Named).  It is
@@ -1853,23 +1931,45 @@ the one before it."
         (text (and (file-readable-p zettel-workspace-env-file)
                    (concat (expand-file-name zettel-workspace-env-file) "\n"))))
     (condition-case err
-        (let ((stands (and (file-exists-p record)
-                           (with-temp-buffer
-                             (insert-file-contents record)
-                             (buffer-string)))))
-          (unless (equal stands text)
-            (if text
-                (zettel-workspace--write-file-atomically record text)
-              (delete-file record))
-            (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
-                                    "elisp.daemon.env-file-recorded file={file}"
-                                    :file (or (and text (string-trim-right text "\n")) "none"))))
+        (when (zettel-workspace-daemon--write-record record text)
+          (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
+                                  "elisp.daemon.env-file-recorded file={file}"
+                                  :file (or (and text (string-trim-right text "\n")) "none")))
       (error
        (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces")
                                 "elisp.daemon.env-file-record-failed record={record} file={file} error={error}"
                                 :record record
                                 :file zettel-workspace-env-file
                                 :error (error-message-string err))))))
+
+(defun zettel-workspace-daemon-record-launch (&optional _conn _old-conn)
+  "Record how this Emacs starts its daemon, in `daemon-launch.json'.
+The app's starter starts the next daemon from it before Emacs has loaded (the
+daemon's internal/earlystart).  It is written at every link.  It holds no
+value of the user's environment, which that start reads from the env file.
+While an account root the daemon needs is not set, nothing is recorded, since
+no daemon could start so."
+  (let* ((scope '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces"))
+         (record (zettel-workspace--global-state-file "daemon-launch.json"))
+         (text (and (null (zettel-workspace-daemon--missing-config-flags))
+                    (concat
+                     (decode-coding-string
+                      (json-serialize
+                       (list :program (car zettel-workspace-daemon-command)
+                             :command (vconcat (zettel-workspace-daemon--spawn-argv))
+                             :stated (vconcat (zettel-workspace-daemon--stated-environment))
+                             :looksFresh (vector zettel-workspace-daemon-build-shell
+                                                 zettel-workspace-daemon-build-script
+                                                 "--looks-fresh")))
+                      'utf-8)
+                     "\n"))))
+    (condition-case err
+        (when (zettel-workspace-daemon--write-record record text)
+          (zettel-workspace--info scope "elisp.daemon.launch-recorded record={record} recorded={recorded}"
+                            :record record :recorded (if text "t" "nil")))
+      (error
+       (zettel-workspace--error scope "elisp.daemon.launch-record-failed record={record} error={error}"
+                          :record record :error (error-message-string err))))))
 
 ;;;; ---- A crash loop is said, since no daemon lives to say it ----
 
@@ -1976,13 +2076,31 @@ log holds none or cannot be read."
 
 ;;;; ---- The entry point ----
 
-(defun zettel-workspace-daemon--settle (on-ready outcome)
-  "End the ensure with OUTCOME and hand it to ON-READY."
+(defun zettel-workspace-daemon--settle (ensure outcome)
+  "End ENSURE with OUTCOME and hand it to the caller.
+ENSURE is one run of `zettel-workspace-daemon-ensure', as a list of its
+caller's ON-READY."
   (setq zettel-workspace-daemon--ensure-in-flight nil)
   (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.ensure-settled ready={ready}"
                     :ready (if outcome "t" "nil"))
-  (when on-ready (funcall on-ready outcome))
+  (when (car ensure) (funcall (car ensure) outcome))
   outcome)
+
+(defun zettel-workspace-daemon--guard-ensure (ensure step)
+  "Call STEP, one part of ENSURE, and answer its caller if STEP signals.
+EVERY PART IS CALLED THROUGH THIS, since most run from a sentinel or a timer,
+where a signal reaches no caller.  The in-flight flag refuses a second ensure,
+so one left raised would disable cold start for the rest of the session.  The
+signal is recorded and re-raised, once ENSURE has settled with nil.  One from
+after ENSURE had settled is only re-raised, though another ensure, which the
+caller may have begun on its answer, be in flight."
+  (condition-case err
+      (funcall step)
+    (error
+     (when (eq zettel-workspace-daemon--ensure-in-flight ensure)
+       (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.ensure-failed error={error}" :error (prin1-to-string err))
+       (zettel-workspace-daemon--settle ensure nil))
+     (signal (car err) (cdr err)))))
 
 (defun zettel-workspace-daemon--advertiser-alive-p (pid)
   "Return non-nil when PID names a process alive on this host.
@@ -2029,9 +2147,9 @@ a daemon writes or removes those; see
                             "elisp.daemon.stale-addr-remove-failed address={address} reason={reason} file={file} error={error}"
                             :address (prin1-to-string address) :reason reason :file (prin1-to-string file) :error (prin1-to-string err)))))))
 
-(defun zettel-workspace-daemon--build-and-start (on-ready &optional rejected-pid)
+(defun zettel-workspace-daemon--build-and-start (ensure &optional rejected-pid)
   "Build, start a daemon, wait for its address, and link to it.
-ON-READY receives the connection, or nil.  The build is asynchronous, so
+ENSURE is settled with the connection, or nil.  The build is asynchronous, so
 everything after it lives in the continuation.
 
 REJECTED-PID is the advertiser this ensure already judged stale (its pid,
@@ -2040,33 +2158,69 @@ advertisement as the new daemon's readiness, whatever address it names."
   (zettel-workspace-daemon--build
    nil
    (lambda (failure)
-     (if failure
-         (progn
-           (zettel-workspace-daemon--report-build-failure failure)
-           (zettel-workspace-daemon--settle on-ready nil))
-       (zettel-workspace-daemon--clear-build-failure)
-       (let ((proc (zettel-workspace-daemon--start)))
-        (if (null proc)
-           (zettel-workspace-daemon--settle on-ready nil)
-         (zettel-workspace-daemon--await-address
-          (lambda (address)
-           (if (null address)
-               (zettel-workspace-daemon--settle on-ready nil)
-             ;; STATE whose daemon this is on the own-spawn path too.  The
-             ;; adopt path reports provenance from the probe verdict, but a
-             ;; cold start never probes -- and a log that only ever carries
-             ;; `foreign-adopted' would say the session attached to someone
-             ;; else's daemon every single time it started its own.
-             (zettel-workspace-daemon--report-provenance address)
-              (setq zettel-workspace-daemon--own-address address)
-              (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.linking address={address}" :address (prin1-to-string address))
-              (zettel-workspace-daemon--settle on-ready (zettel-workspace-link-connect))))
-          proc rejected-pid)))))))
+     (zettel-workspace-daemon--guard-ensure
+      ensure
+      (lambda ()
+        (if failure
+            (progn
+              (zettel-workspace-daemon--report-build-failure failure)
+              (zettel-workspace-daemon--settle ensure nil))
+          (zettel-workspace-daemon--clear-build-failure)
+          (let ((proc (zettel-workspace-daemon--start)))
+            (if (null proc)
+                (zettel-workspace-daemon--settle ensure nil)
+              (zettel-workspace-daemon--await-address
+               (lambda (outcome)
+                 ;; One that lost the boot claim ended: the address is the winner's.
+                 (when (and (stringp outcome) (not (zettel-workspace-daemon--exited-p proc)))
+                   (setq zettel-workspace-daemon--own-address outcome))
+                 (zettel-workspace-daemon--boot-waited outcome ensure))
+               proc rejected-pid)))))))))
 
-(defun zettel-workspace-daemon--begin (on-ready)
-  "Take the cold-start decision for `zettel-workspace-daemon-ensure'.
-Separated from the entry point so the in-flight flag's release covers the
-WHOLE decision, signals included."
+(defun zettel-workspace-daemon--boot-waited (outcome ensure)
+  "Go on with ENSURE from a boot wait's OUTCOME.
+OUTCOME is what `zettel-workspace-daemon--await-address' hands on: an address,
+nil, or `again'."
+  (zettel-workspace-daemon--guard-ensure
+   ensure
+   (lambda ()
+     (pcase outcome
+       ('nil (zettel-workspace-daemon--settle ensure nil))
+       ('again (zettel-workspace-daemon--begin ensure))
+       (address (zettel-workspace-daemon--link-booted address ensure))))))
+
+(defun zettel-workspace-daemon--link-booted (address ensure)
+  "Link to the daemon that published ADDRESS and settle ENSURE with it.
+It STATES whose daemon this is.  The adopt path reports provenance from the
+probe verdict, but a cold start never probes -- and a log that only ever
+carries `foreign-adopted' would say the session attached to someone else's
+daemon every single time it started its own."
+  (zettel-workspace-daemon--report-provenance address)
+  (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.linking address={address}" :address (prin1-to-string address))
+  (zettel-workspace-daemon--settle ensure (zettel-workspace-link-connect)))
+
+(defun zettel-workspace-daemon--await-early-or-start (ensure early &optional rejected-pid)
+  "Wait for EARLY, the daemon started beside this Emacs, or start one.
+EARLY is its pid, or nil when this ensure has none to wait for.  ENSURE and
+REJECTED-PID are as in `zettel-workspace-daemon--build-and-start'.  An early
+daemon that ends with no address stood aside or died, and the decision taken
+again starts one here.  One still there past the boot timeout holds the boot
+claim, so none is started beside it."
+  (if (or (eql early rejected-pid)
+          (not (zettel-workspace-daemon--advertiser-alive-p early)))
+      (zettel-workspace-daemon--build-and-start ensure rejected-pid)
+    (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.early-awaited pid={pid}" :pid early)
+    (zettel-workspace-daemon--set-lifecycle 'starting)
+    (zettel-workspace-daemon--await-address
+     (lambda (outcome) (zettel-workspace-daemon--boot-waited outcome ensure))
+     early rejected-pid)))
+
+(defun zettel-workspace-daemon--begin (ensure &optional early)
+  "Take the cold-start decision for ENSURE.
+EARLY is the pid of the daemon started beside this Emacs, given to the first
+decision alone.  The caller runs this under
+`zettel-workspace-daemon--guard-ensure', as each part that runs later does for
+itself, so the in-flight flag's release covers the WHOLE decision."
   (let ((address (condition-case err
                      (zettel-workspace-connect-read-daemon-addr)
                    (error
@@ -2075,7 +2229,7 @@ WHOLE decision, signals included."
     (if (null address)
         (progn
           (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.addr-absent")
-          (zettel-workspace-daemon--build-and-start on-ready))
+          (zettel-workspace-daemon--await-early-or-start ensure early))
       ;; AN ADVERTISEMENT CARRIES ITS ADVERTISER'S PID.  A pid that names no
       ;; live process is a dead advertiser, and a dead advertiser's address
       ;; is ABSENT -- note it at INFO, LEAVE the file for the booting daemon
@@ -2084,11 +2238,7 @@ WHOLE decision, signals included."
       ;; none of the dial-failed / transport-failure records a
       ;; live-but-unreachable daemon rightly earns.  A LEGACY file names no
       ;; pid (nil), and an ALIVE pid is a real daemon: both dial and probe.
-      (let ((pid (condition-case err
-                     (zettel-workspace-connect-read-daemon-addr-pid)
-                   (error
-                    (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.addr-pid-unreadable error={error}" :error (prin1-to-string err))
-                    nil))))
+      (let ((pid (zettel-workspace-daemon--advertised-pid)))
         (if (and pid (not (zettel-workspace-daemon--advertiser-alive-p pid)))
             (progn
               ;; Regression 2026-11-21: this branch deleted the file, which only
@@ -2097,26 +2247,31 @@ WHOLE decision, signals included."
               (zettel-workspace-daemon--note-dead-advertiser address pid)
               ;; The dead PID travels with the boot wait: the file still names
               ;; it until the new daemon replaces it, and it is never readiness.
-              (zettel-workspace-daemon--build-and-start on-ready pid))
+              (zettel-workspace-daemon--await-early-or-start ensure early pid))
           (zettel-workspace-daemon--probe
            address
            (lambda (verdict)
-             (zettel-workspace-daemon--report-verdict address verdict)
-             (zettel-workspace-daemon--settle on-ready (zettel-workspace-link-connect)))
+             (zettel-workspace-daemon--guard-ensure
+              ensure
+              (lambda ()
+                (zettel-workspace-daemon--report-verdict address verdict)
+                (zettel-workspace-daemon--settle ensure (zettel-workspace-link-connect)))))
            (lambda (detail)
              (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.stale-addr address={address} detail={detail}"
                                :address (prin1-to-string address) :detail (prin1-to-string detail))
-             (if pid
-                 ;; A LIVE PROCESS'S ADVERTISEMENT IS NOT OURS TO DELETE: only a
-                 ;; daemon removes a file that names a pid.  Spawn with that pid
-                 ;; refused as readiness; the new daemon either boots or loses
-                 ;; the boot claim to it, which is the honest outcome.
-                 (zettel-workspace-daemon--build-and-start on-ready pid)
-               ;; A LEGACY file names no advertiser, so no daemon will ever
-               ;; replace it: it goes FIRST, and a pid-less advertisement is
-               ;; refused as readiness in case it somehow survives.
-               (zettel-workspace-daemon--retire-stale-addr address "probe-refused")
-               (zettel-workspace-daemon--build-and-start on-ready 'pid-less)))))))))
+             (zettel-workspace-daemon--guard-ensure
+              ensure
+              (lambda ()
+                ;; A LIVE PROCESS'S ADVERTISEMENT IS NOT OURS TO DELETE: only a
+                ;; daemon removes a file that names a pid.  Go on with that pid
+                ;; refused as readiness; the new daemon either boots or loses
+                ;; the boot claim to it, which is the honest outcome.
+                ;; A LEGACY file names no advertiser, so no daemon will ever
+                ;; replace it: it goes FIRST, and a pid-less advertisement is
+                ;; refused as readiness in case it somehow survives.
+                (unless pid
+                  (zettel-workspace-daemon--retire-stale-addr address "probe-refused"))
+                (zettel-workspace-daemon--await-early-or-start ensure early (or pid 'pid-less)))))))))))
 
 (defun zettel-workspace-daemon-schedule-ensure ()
   "Schedule `zettel-workspace-daemon-ensure' on an idle timer and return the timer.
@@ -2139,7 +2294,9 @@ ON-READY receives the primary connection, or nil when no daemon could be
 brought up.  The whole decision, in order:
 
   - a link already stands            => nothing to do
-  - `daemon.addr' absent             => build, start, wait, link
+  - `daemon.addr' absent             => wait for the daemon started beside this
+                                        Emacs, if it lives, or build, start,
+                                        wait; then link
   - present and the daemon ANSWERS   => ADOPT it (healthy or not) and link
   - present and NOTHING answers      => a stale file; treat it as absent
 
@@ -2154,6 +2311,7 @@ nil (`zettel-workspace--frontend-link-refused-p')."
     (when on-ready (funcall on-ready nil))
     nil)
    ((zettel-workspace-link-up-p)
+    (setq zettel-workspace-daemon--early-spent t)
     (zettel-workspace--log '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.ensure-noop reason=link-up")
     (when on-ready (funcall on-ready (zettel-workspace-link-primary)))
     (zettel-workspace-link-primary))
@@ -2161,18 +2319,13 @@ nil (`zettel-workspace--frontend-link-refused-p')."
     (zettel-workspace--info '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.ensure-already-in-flight")
     nil)
    (t
-    (setq zettel-workspace-daemon--ensure-in-flight t)
-    ;; A SIGNAL out of the ensure must not leave the in-flight flag raised:
-    ;; the flag is what refuses a second ensure, so one stuck at t disables
-    ;; cold start for the rest of the session — silently, because every
-    ;; later ensure would look like an ordinary concurrent one.  The signal
-    ;; itself is re-raised, never swallowed.
-    (condition-case err
-        (zettel-workspace-daemon--begin on-ready)
-      (error
-       (setq zettel-workspace-daemon--ensure-in-flight nil)
-       (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.ensure-failed error={error}" :error (prin1-to-string err))
-       (signal (car err) (cdr err)))))))
+    (let ((ensure (list on-ready))
+          (early (and (not zettel-workspace-daemon--early-spent)
+                      zettel-workspace-daemon--early-pid)))
+      (setq zettel-workspace-daemon--ensure-in-flight ensure
+            zettel-workspace-daemon--early-spent t)
+      (zettel-workspace-daemon--guard-ensure
+       ensure (lambda () (zettel-workspace-daemon--begin ensure early)))))))
 
 ;;;; ---- Interactive commands ----
 
@@ -2309,7 +2462,10 @@ the ensure."
         (zettel-workspace-daemon--ask-boot-claim (lambda (claim) (funcall answer (eq claim 'free))))))
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-on-link-up)
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-record-env-file)
+(add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-record-launch)
+(add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon--clear-late-launch)
 (add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-record-env-file)
+(add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-record-launch)
 (add-hook 'zettel-workspace-link-down-functions #'zettel-workspace-daemon-on-link-down)
 (add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-on-link-promote)
 (add-hook 'zettel-workspace-open-progress-change-functions

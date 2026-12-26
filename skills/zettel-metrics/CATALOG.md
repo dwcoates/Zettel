@@ -266,11 +266,48 @@ for metrics that show where restart time goes and when it regressed):
 | `service_restart` | `store` (its sidecar with it), `sidecar`, `holder` (a socket holder, with its proof of serving), `learn`, `tests` (the test service, with its merge gates taken off and put back), `persistent_wifi`, `watcher`, `login`, `chessboard`, `news_digest`, `launcher` (registered with LaunchServices and restarted) | | `deploy.Restarter`, for a deploy and a boot alike; each is timed from the restart's start until the service is back in service (the new process serving or its socket answering). Only the store and the sidecar open a resource window; the others are timed alone. A rollback's restart of a service is timed too (the services beyond the first two added 2026-11-30) |
 | `workspace_start` | `start`, `wake` | `boot`, `takeover` | the bring-up, per workspace |
 | `session_start` | `shim`, `slot_wait`, `compaction`, `vendor`, `watch`, `total`, each its own duration (`slot_wait`, `compaction` and `vendor` at most once per attempt). `compaction` (added 2026-12-23) is every summary the attempt asked for before its StartSession, a compacted resume's or a carried conversation's, and is recorded only by an attempt that asked for one; since 2026-12-25 it also covers the wait to take back the slot the start gave away while the model wrote, which the daemon log's `the start waited to take its slot back after its summary` states past 2 s; `vendor` is the attempt's StartSession calls alone since 2026-12-23, where before it was the whole attempt, summaries included (18 to 25 s of a compacting `resume`), and is recorded only by an attempt that sent one, with that call's own outcome (a cold refusal is `ok`); the daemon's own reads and writes around both are in `total` alone, and in no phase of a `relaunch` or `cold_answer`, which record no `total` | `fresh`, `resume`, `wake`, `adopted`, `relaunch`, `cold_answer`; and, on `total` alone, `compacted` (added 2026-12-23): the total of a start that compacted, whatever its kind (but `relaunch` and `cold_answer`, which record no `total`), so every other cause's `total` is of starts that did not (`total` without `cause` compares across the change). The start's other phases keep its own kind | the session fleet, per workspace, whoever asked for the start |
-| `editor_start` | `init`, `daemon_linked`, `first_tab`, `all_tabs`, each from the Emacs process's start | `spawned`, `running` | Emacs, reported through `ReportLatencies` once its startup's open ends |
+| `editor_start` | in the order a start reaches them: `emacs_started` (Emacs's own clock began: the app's starter program, the start script and Emacs's launch are over), `configured` (the configuration before Zettel is done and Zettel's load begins), `zettel_loaded` (every Zettel module loaded), `init` (Emacs's init files loaded), `daemon_linked`, `first_tab`, then in either order `all_tabs` and `first_page` (the page the start lands on has its conversation painted in the window: the person can work). Each is the whole time from the app being opened, so the time between two is their difference | `spawned` (a daemon started with this Emacs, by it or beside it by `bin/zettel-emacs`), `running` | Emacs, reported through `ReportLatencies` a second after its startup's open ends (see "How a start of the app is timed" below) |
 | `shim_restart` | `wait`, `prelaunch`, `stand_down`, `resume`, `run`; and, of a replacement made under the session's running work (added 2026-12-21), `detach` (from asking the fresh shim what state it reads until the old shim let the session go and exited), `attach` (the fresh shim taking it up) and `carry` (the two together, how long the session was unserved) in place of `stand_down` and `resume` | the relaunch reason (`build_stale`, `skills_changed`, `restart_verb`, `query_died`, `shim_log_hard_ceiling`, `rename`) | the rollout's bounce engine, per workspace |
 | `handover_transfer` | `wait`, `run` | | the outgoing daemon, per workspace |
 | `workspace_reconnect` | `host`, `web` | `cold`, `successor`, `webapp_reload` | the daemon, per workspace: from a boot's start, a handover's manifest or a webview reload's push until the workspace's Emacs host or webview stream opens on it; buckets widened 2026-11-22 past the shared set's 233s top to 377, 610, 987 and 1597s, since 374 of 1,048 cold-boot web samples in 30 days exceeded 233s |
 | `reconnect_wave` | `host_first`, `host_last`, `host_spread`, `web_first`, `web_last`, `web_spread` | `cold`, `successor`, `webapp_reload` | the daemon (`restarttiming.Reconnects`, added 2026-11-20), ONE WAVE PER RESTART AND PHASE, holding every connection of that kind the restart expects back (a cold boot's open workspaces, every participant a handover's manifest names, every webview a deploy's webapp reload pushes to): the first back and the last back, each from the restart's start, and the spread from the first to the last, the span the sidebar's rows come back over. `successor`'s `host_last` is the slowest workspace's handoff to the successor. A wave one of whose workspaces a later restart expected again times only its first. Before 2026-11-21 a handover and a webapp reload opened a wave per workspace, so their `successor` and `webapp_reload` marks of earlier versions are each one workspace's, every spread 0 |
+
+How a start of the app is timed (`editor_start`):
+
+- **The base changed on 2026-12-24.** Every phase now counts from the kernel's
+  start of the Emacs process, which is when the app was opened: the app's
+  starter program and the start script each become the next program without a
+  new process. Before, `init`, `daemon_linked`, `first_tab` and `all_tabs`
+  counted from Emacs's own first instant (`before-init-time`), which is about
+  what `emacs_started` reads now, so those four read longer by that much from
+  that version on. `emacs_started`, `configured`, `zettel_loaded` and
+  `first_page` began the same day.
+- **`first_page` is the page's own instant**, the frame painted after Emacs
+  showed the drawn page, not when Emacs heard of it. A start has none when it
+  lands on no page (a cold gate holds it back), when the page shows a refusal,
+  when the person switched for themself first (even to the page the start would
+  have landed on), when the page was removed, when the person left the page or the
+  window was not visible before the paint, or when the page's frames were held back more than 2s, as behind another
+  app's window. So its count is lower than `all_tabs`'s. The page's records
+  `page.first-paint-unseen` and `page.first-paint-held-back` and Emacs's
+  `elisp.webhost.no-first-page`, whose `cause` names it, say which. Only a page
+  that ended between Emacs's ask and its paint, a frame or two, leaves neither.
+- **A start the host slept or changed its clock through is not recorded at
+  all.** The daemon compares the process's age by the wall clock with how long
+  the kernel says the host was awake since the process began, and drops the
+  whole start when they differ by more than 100ms and 500 millionths of its
+  age, which is how far a clock may drift as it is kept right. Each
+  dropped start is an INFO record of `ReportLatencies` with its milestones. The
+  start of 2026-12-20 that reads 50,160s is one from before the check: the Mac
+  booted with its clock about 14 hours slow and it was set right during the
+  start. On Linux a suspend is not seen, nor a change of the clock made during
+  the start, unless a milestone then falls before the process began; and a
+  `first_page` that comes after such a start's report is still recorded.
+- **Its buckets are its own since 2026-12-24**: 0.1, 0.25, 0.5, 1, 1.3, 1.6, 2,
+  2.5, 3, 4, 5, 6, 8, 10, 13, 21, 34, 55, 89, 144, 233, so 1, 1.3, 2, 3, 4, 6
+  and 10 seconds are told apart. Every older bound is among them, but a
+  percentile over a window that holds versions from both sides of the change
+  mixes two sets of buckets: read each side by itself.
 
 Not built, each recorded with its reason:
 

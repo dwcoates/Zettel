@@ -211,9 +211,15 @@
 # collection is opportunistic and must never delay a build.
 #
 # Usage:
+#   build-frontend.sh --looks-fresh [shim|webapp|daemon|store|sidecar|lock|vendor-holder ...]
 #   build-frontend.sh [--force] [--dry-run] [-v] [--out DIR]
 #                     [shim|webapp|daemon|store|sidecar|lock|vendor-holder|sockethold|learn|tests|persistent-wifi|watcher|login|chessboard|news-digest|resources|launcher|proto|deps|gc ...]
 #     --force            rebuild the selected artifacts unconditionally
+#     --looks-fresh      build nothing; exit 0 when no source file of the named
+#                        targets (default: the ones Emacs builds before it
+#                        starts a daemon) changed since their stamps were
+#                        written, and 1 when a build is worth starting. It reads
+#                        file times alone, so it answers without any build tool
 #     --out DIR          staging mode: build every selected target into the
 #                        layout above under the ABSOLUTE DIR, never in place
 #     --dry-run          gc only: report what WOULD be collected, delete nothing
@@ -300,6 +306,7 @@ NODE_STORE="$(node_store_root)"
 GRACE_MINS="${ZETTEL_NODE_STORE_GRACE_MINS:-60}"
 
 FORCE=0
+LOOKS_FRESH=0
 DRY_RUN=0
 VERBOSE=0
 # Staging mode's root; empty means build in place. See STAGING MODE above.
@@ -312,6 +319,7 @@ TARGETS=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --force) FORCE=1 ;;
+        --looks-fresh) LOOKS_FRESH=1 ;;
         --dry-run) DRY_RUN=1 ;;
         -v|--verbose) VERBOSE=1 ;;
         --out)
@@ -528,6 +536,80 @@ if [ "${#TARGETS[@]}" -eq 0 ]; then
     TARGETS=(shim webapp daemon lock vendor-holder)
 fi
 
+# looks_fresh TARGET — return 0 when TARGET's artifact and stamp stand and no
+# source file is newer than the stamp, and 1 otherwise. A target it holds no
+# source list for never looks fresh.
+#
+# THE STAMP'S TIME, NOT THE ARTIFACT'S: every build and every deploy writes the
+# stamp, while an artifact its sources left unchanged keeps its old time. Read
+# off the artifact, shim-lock and vendor-holder looked stale for good once a
+# test helper of the logging module changed (2026-12-24), and every start with
+# no daemon ran this whole script to find nothing to build.
+#
+# IT MAY CALL A FRESH TARGET STALE, NEVER THE REVERSE for a changed file: it
+# asks about whole modules and packages, tests included, and not only about what
+# the build reads. The build it then leads to decides by content
+# (stamp_is_stale). A file that was only deleted is not seen: no time is
+# left to compare.
+looks_fresh() {
+    local artifact stamp module="" newer dir
+    # Outputs and installs stand inside some source directories.
+    local -a sources=() match=(-name '*') outputs=(-name node_modules -o -name dist)
+    case "$1" in
+        shim)
+            artifact="$SHIM_ARTIFACT" stamp="$SHIM_TREE_STAMP"
+            sources=("$SHIM_DIR") ;;
+        webapp)
+            artifact="$WEBAPP_ARTIFACT" stamp="$WEBAPP_TREE_STAMP"
+            sources=("$WEBAPP_DIR") ;;
+        daemon) artifact="$DAEMON_ARTIFACT" stamp="$DAEMON_TREE_STAMP" module="$DAEMON_DIR" ;;
+        store) artifact="$STORE_ARTIFACT" stamp="$STORE_TREE_STAMP" module="$STORE_DIR" ;;
+        sidecar) artifact="$SIDECAR_ARTIFACT" stamp="$SIDECAR_TREE_STAMP" module="$SIDECAR_DIR" ;;
+        lock) artifact="$LOCK_ARTIFACT" stamp="$LOCK_TREE_STAMP" module="$LOCK_DIR" ;;
+        vendor-holder) artifact="$VENDOR_HOLDER_ARTIFACT" stamp="$VENDOR_HOLDER_TREE_STAMP" module="$VENDOR_HOLDER_DIR" ;;
+        learn) artifact="$LEARN_ARTIFACT" stamp="$LEARN_TREE_STAMP" module="$LEARN_DIR" ;;
+        *) return 1 ;;
+    esac
+    if [ -n "$module" ]; then
+        [ -f "$module/go.mod" ] || return 1
+        # The module and every module of this checkout its go.mod compiles in
+        # (its `replace` lines). The syntax trees' modules hold C beside Go.
+        match=(-name '*.go' -o -name go.mod -o -name go.sum -o -name '*.c' -o -name '*.h')
+        outputs+=(-o -name bin)
+        sources=("$module")
+        while IFS= read -r dir; do
+            sources+=("$module/$dir")
+        done < <(sed -n 's/.*=> *\(\.[^ ]*\).*/\1/p' "$module/go.mod")
+        # The daemon's build takes in the repository's own deploy config.
+        if [ "$1" = daemon ] && [ -f "$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" ]; then
+            match+=(-o -name "$(basename "$DEPLOY_STAMP_LIFECYCLE_CONFIG")")
+            sources+=("$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG")
+        fi
+    else
+        # A page or shim bundle takes in the shared TypeScript beside its
+        # package, and the page the shared images and its configuration's helpers.
+        outputs+=(-o -name coverage -o -name .vite-cache -o -name .typecheck-cache)
+        sources+=("$PROTO_DIR/ts" "$PROTO_DIR/gen/ts" "$PROTO_DIR/vocab" "$ROOT/agent-shim/logging/ts")
+        [ "$1" != webapp ] || sources+=("$ROOT/images" "$THIS_DIR/vite-server.mjs" "$THIS_DIR/vite-server.d.mts" "$THIS_DIR/require-background.mjs")
+    fi
+    [ -e "$artifact" ] && [ -s "$stamp" ] || return 1
+    # A source that is gone fails find, and is a reason to build.
+    newer="$(find "${sources[@]}" \( "${outputs[@]}" \) -prune \
+        -o -type f \( "${match[@]}" \) -newer "$stamp" -print -quit 2>/dev/null)" || return 1
+    [ -z "$newer" ]
+}
+
+if [ "$LOOKS_FRESH" -eq 1 ]; then
+    for target in "${TARGETS[@]}"; do
+        if ! looks_fresh "$target"; then
+            echo "[build-frontend] $target: worth a build"
+            exit 1
+        fi
+    done
+    echo "[build-frontend] every target looks fresh"
+    exit 0
+fi
+
 require_bin() {
     # require_bin BIN HUMAN-HINT
     if ! command -v "$1" >/dev/null 2>&1; then
@@ -548,6 +630,10 @@ trap 'rm -rf "$RUN_SCRATCH"' EXIT
 # stamp and the outcome line ask from command substitutions.
 SOURCE_ID_CACHE="$RUN_SCRATCH/source-ids"
 mkdir "$SOURCE_ID_CACHE"
+
+# TARGET_BEGAN — a file dated when the target being built was begun, before any
+# of its sources was read (date_stamp).
+TARGET_BEGAN="$RUN_SCRATCH/target-began"
 
 # system_source_id NAME — echo the source-tree id of the files NAME's build
 # reads, or return 1 when it cannot be determined (no git, no checkout, a
@@ -602,6 +688,23 @@ stamp_is_stale() {
 # stale one, which keeps the next run honest: no stamp means stale.
 stamp_source_tree() {
     write_source_tree "$2" "$(system_source_id "$1" || true)"
+    date_stamp "$2"
+}
+
+# date_stamp STAMP — give a standing stamp the time its target was begun, which
+# looks_fresh compares every source file against. A file saved after that
+# instant, during a long build say, is thus newer than the stamp.
+date_stamp() {
+    [ ! -e "$1" ] || touch -r "$TARGET_BEGAN" "$1"
+}
+
+# skip_fresh NAME STAMP — say that NAME's artifact is up to date and leave it.
+# Its stamp is dated again, so looks_fresh stops asking for a build over a
+# source file whose change did not reach this artifact.
+skip_fresh() {
+    date_stamp "$2"
+    echo "[build-frontend] $1: fresh, skipping"
+    report_outcome "$1" fresh
 }
 
 # report_outcome TARGET OUTCOME — the one line a deploy's log says each target's
@@ -880,8 +983,7 @@ build_shim() {
         return 0
     fi
     if ! source_is_stale shim "$SHIM_ARTIFACT" "$SHIM_TREE_STAMP"; then
-        echo "[build-frontend] shim: fresh, skipping"
-        report_outcome shim fresh
+        skip_fresh shim "$SHIM_TREE_STAMP"
         return 0
     fi
     require_bin npm "install Node.js"
@@ -965,8 +1067,7 @@ build_webapp() {
         # the artifact standing here is the one the webview must address, and a
         # stamp missing beside it would leave that address unbuildable.
         write_webapp_build_id
-        echo "[build-frontend] webapp: fresh, skipping"
-        report_outcome webapp fresh
+        skip_fresh webapp "$WEBAPP_TREE_STAMP"
         return 0
     fi
     require_bin npm "install Node.js"
@@ -1036,8 +1137,7 @@ build_daemon() {
         return 0
     fi
     if ! source_is_stale daemon "$DAEMON_ARTIFACT" "$DAEMON_TREE_STAMP"; then
-        echo "[build-frontend] daemon: fresh, skipping"
-        report_outcome daemon fresh
+        skip_fresh daemon "$DAEMON_TREE_STAMP"
         return 0
     fi
     require_bin go "install the Go toolchain"
@@ -1082,8 +1182,7 @@ build_service() {
         return 0
     fi
     if ! source_is_stale "$name" "$artifact" "$tree_stamp"; then
-        echo "[build-frontend] $name: fresh, skipping"
-        report_outcome "$name" fresh
+        skip_fresh "$name" "$tree_stamp"
         return 0
     fi
     require_bin go "install the Go toolchain"
@@ -1112,8 +1211,7 @@ build_launcher() {
         return 0
     fi
     if ! source_is_stale launcher "$LAUNCHER_ARTIFACT" "$LAUNCHER_TREE_STAMP"; then
-        echo "[build-frontend] launcher: fresh, skipping"
-        report_outcome launcher fresh
+        skip_fresh launcher "$LAUNCHER_TREE_STAMP"
         return 0
     fi
     require_bin swift "install Xcode or its command line tools"
@@ -1207,6 +1305,7 @@ build_proto() {
 
 EXPLICIT_GC=0
 for target in "${TARGETS[@]}"; do
+    touch "$TARGET_BEGAN"
     case "$target" in
         deps)   build_deps ;;
         shim)   build_shim ;;

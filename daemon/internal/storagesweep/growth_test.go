@@ -28,7 +28,6 @@ func (v *fakeVolume) readFree(string) (int64, error) {
 const gib int64 = 1 << 30
 
 func TestRoomUnderABound(t *testing.T) {
-	bounded := BoundedDir{Bound: 64 * gib, Target: 56 * gib}
 	tests := []struct {
 		name string
 		size int64
@@ -42,7 +41,7 @@ func TestRoomUnderABound(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act.
-			got := roomUnder(bounded, tt.size)
+			got := roomUnder(64*gib, tt.size)
 
 			// Assert.
 			if got != tt.want {
@@ -54,26 +53,22 @@ func TestRoomUnderABound(t *testing.T) {
 
 func known(bytes int64) freeSpace { return freeSpace{bytes: bytes, known: true} }
 
-func TestWhenABuildCacheTrimIsDue(t *testing.T) {
+func TestWhenTheVolumeHasFilledByTheRoom(t *testing.T) {
 	const free = 100 * gib
 	filling := &cacheGrowth{baseline: known(free), room: 8 * gib}
 	tests := []struct {
 		name string
 		// last is what the last pass left; nil is no pass yet.
 		last   *cacheGrowth
-		after  time.Duration
 		volume fakeVolume
 		want   bool
 	}{
 		{name: "no pass has ended", want: true},
-		{name: "the volume filled by less than the room", last: filling, after: time.Minute, volume: fakeVolume{free: free - 8*gib + 1}},
-		{name: "the volume filled by the room", last: filling, after: time.Minute, volume: fakeVolume{free: free - 8*gib}, want: true},
-		{name: "the volume was freed", last: filling, after: time.Minute, volume: fakeVolume{free: free + 50*gib}},
-		{name: "the cadence passed though nothing grew", last: filling, after: DefaultBuildCacheEvery, volume: fakeVolume{free: free}, want: true},
-		{name: "a pass with no growth to judge waits for the cadence", last: &cacheGrowth{room: anyGrowth}, after: time.Minute},
-		{name: "a pass with no growth to judge is repeated at the cadence", last: &cacheGrowth{room: anyGrowth}, after: DefaultBuildCacheEvery, want: true},
-		{name: "a volume that cannot be read waits for the cadence", last: filling, after: time.Minute, volume: fakeVolume{err: errors.New("input/output error")}},
-		{name: "a cache removed since waits for the cadence", last: filling, after: time.Minute, volume: fakeVolume{err: fs.ErrNotExist}},
+		{name: "the volume filled by less than the room", last: filling, volume: fakeVolume{free: free - 8*gib + 1}},
+		{name: "the volume filled by the room", last: filling, volume: fakeVolume{free: free - 8*gib}, want: true},
+		{name: "the volume was freed", last: filling, volume: fakeVolume{free: free + 50*gib}},
+		{name: "a volume that cannot be read waits for the cadence", last: filling, volume: fakeVolume{err: errors.New("input/output error")}},
+		{name: "a cache removed since waits for the cadence", last: filling, volume: fakeVolume{err: fs.ErrNotExist}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -86,11 +81,11 @@ func TestWhenABuildCacheTrimIsDue(t *testing.T) {
 			}
 
 			// Act.
-			got := s.buildCacheTrimDue(now.Add(tt.after))
+			got := s.buildCacheFilled(now.Add(time.Minute))
 
 			// Assert.
 			if got != tt.want {
-				t.Fatalf("due = %v, want %v", got, tt.want)
+				t.Fatalf("filled = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -130,7 +125,7 @@ func TestGrowthIsCountedAcrossChecks(t *testing.T) {
 			var due []bool
 			for i, read := range tt.reads {
 				*w.volume = read
-				due = append(due, s.buildCacheTrimDue(now.Add(time.Duration(i+1)*time.Minute)))
+				due = append(due, s.buildCacheFilled(now.Add(time.Duration(i+1)*time.Minute)))
 			}
 
 			// Assert.
@@ -155,7 +150,7 @@ func TestAnUnreadableVolumeIsRecordedWithItsCause(t *testing.T) {
 	s.growth.passed(now, known(100*gib), 8*gib)
 
 	// Act.
-	s.buildCacheTrimDue(now.Add(time.Minute))
+	s.buildCacheFilled(now.Add(time.Minute))
 
 	// Assert.
 	errs := w.buildCacheRecords(dlog.LevelError)
@@ -173,7 +168,7 @@ func TestATrimMadeDueByGrowthIsRecordedWithWhatFilled(t *testing.T) {
 	s.growth.passed(now, known(100*gib), 8*gib)
 
 	// Act.
-	s.buildCacheTrimDue(now.Add(2 * time.Minute))
+	s.buildCacheFilled(now.Add(2 * time.Minute))
 
 	// Assert.
 	records := w.buildCacheRecords(dlog.LevelInfo)
@@ -189,49 +184,61 @@ func TestATrimMadeDueByGrowthIsRecordedWithWhatFilled(t *testing.T) {
 }
 
 func TestWhatAPassRecordsForTheNextTrim(t *testing.T) {
-	one := func(dir string) []BoundedDir {
-		return []BoundedDir{{Name: "go-build", Dir: dir, Bound: 8 * gib, Target: 8 * gib}}
-	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	trim := func(ctx context.Context, s *Sweeper) (Report, error) { return s.TrimBuildCache(ctx, false) }
+	unlistable := func(w *world) { w.cache.readErrs[cacheRoot] = errors.New("input/output error") }
 	tests := []struct {
-		name    string
-		bounded func(dir string) []BoundedDir
+		name          string
+		bound, target int64
 		// unused is a file the age rule deletes, of so many bytes; zero is none.
 		unused       int64
+		arrange      func(*world)
 		volume       fakeVolume
 		ctx          context.Context
 		pass         func(context.Context, *Sweeper) (Report, error)
 		wantErr      error
 		wantBaseline freeSpace
 		wantRoom     int64
-		wantNone     bool
+		// wantNone is a pass that recorded nothing, and wantUnkept one whose
+		// record this process alone goes by.
+		wantNone, wantUnkept bool
 	}{
-		{name: "the room under the bound of a cache that needed no trim", bounded: one, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: 8*gib - 30},
-		{name: "the least room of several caches", bounded: func(dir string) []BoundedDir {
-			return []BoundedDir{{Name: "a", Dir: dir, Bound: 8 * gib, Target: 8 * gib}, {Name: "b", Dir: dir, Bound: 6 * gib, Target: 6 * gib}}
-		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: 6*gib - 30},
-		{name: "what both rules deleted is free space the pass leaves", bounded: func(dir string) []BoundedDir {
-			return []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15, Target: 15}}
-		}, unused: 5, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 5 + 20), wantRoom: minBuildCacheRoom},
-		{name: "nothing bounded leaves any growth", bounded: func(string) []BoundedDir { return nil }, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: anyGrowth},
-		{name: "a volume that cannot be read leaves the room without a baseline", bounded: one, volume: fakeVolume{err: errors.New("input/output error")}, pass: trim, wantRoom: 8*gib - 30},
-		{name: "the whole sweep records its pass too", bounded: one, volume: fakeVolume{free: 700},
+		{name: "the room under the bound of a cache that needed no trim", bound: 8 * gib, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: 8*gib - 30},
+		{name: "what both rules deleted is free space the pass leaves", bound: 15, unused: 5, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 5 + 20), wantRoom: minBuildCacheRoom},
+		{name: "a cache trimmed to its target may grow to its bound", bound: 64 * gib, target: 56 * gib, arrange: func(w *world) {
+			w.cached("0c", cacheFile{name: "big-a", mod: now.Add(-day - time.Hour), size: 14 * gib}, cacheFile{name: "bigger-d", mod: now, size: 56*gib - 10})
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 20 + 14*gib), wantRoom: 8 * gib},
+		{name: "a cache trimmed below its target by the last entry it took", bound: 64 * gib, target: 56 * gib, arrange: func(w *world) {
+			w.cached("0c", cacheFile{name: "big-a", mod: now.Add(-day - time.Hour), size: 20 * gib}, cacheFile{name: "bigger-d", mod: now, size: 50*gib - 10})
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 20 + 20*gib), wantRoom: 14 * gib},
+		{name: "an entry that cannot be read leaves the least room", bound: 64 * gib, arrange: func(w *world) {
+			w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 50 * gib, infoErr: errors.New("input/output error")})
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: minBuildCacheRoom},
+		{name: "a subdirectory that cannot be listed leaves the least room", bound: 64 * gib, arrange: func(w *world) {
+			w.cache.readErrs[w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 50 * gib})] = errors.New("input/output error")
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: minBuildCacheRoom},
+		{name: "a volume that cannot be read leaves the room without a baseline", bound: 8 * gib, volume: fakeVolume{err: errors.New("input/output error")}, pass: trim, wantRoom: 8*gib - 30},
+		{name: "the whole sweep records its pass too", bound: 8 * gib, volume: fakeVolume{free: 700},
 			pass: func(ctx context.Context, s *Sweeper) (Report, error) { return s.Sweep(ctx, false) }, wantBaseline: known(700), wantRoom: 8*gib - 30},
-		{name: "a dry run records nothing", bounded: one,
+		{name: "a missing cache leaves the least room", bound: 8 * gib, arrange: func(w *world) { delete(w.cache.dirs, cacheRoot) }, volume: fakeVolume{err: fs.ErrNotExist}, pass: trim, wantRoom: minBuildCacheRoom},
+		{name: "a cache that cannot be listed leaves the least room, for this process alone", bound: 8 * gib, arrange: unlistable, volume: fakeVolume{free: 700}, pass: trim,
+			wantBaseline: known(700), wantRoom: minBuildCacheRoom, wantUnkept: true},
+		{name: "a dry run records nothing", bound: 8 * gib,
 			pass: func(ctx context.Context, s *Sweeper) (Report, error) { return s.TrimBuildCache(ctx, true) }, wantNone: true},
-		{name: "a pass stopped with its context records nothing", bounded: one, ctx: cancelled, pass: trim, wantErr: context.Canceled, wantNone: true},
+		{name: "a pass stopped with its context records nothing", bound: 8 * gib, ctx: cancelled, pass: trim, wantErr: context.Canceled, wantNone: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			w := newWorld(t)
-			dir, _, _, _ := w.goCache()
-			w.bounded = tt.bounded(dir)
-			w.cached("0a")
+			w.threeEntries()
+			w.bound, w.target = tt.bound, tt.target
 			if tt.unused > 0 {
-				w.cached("0a", cacheFile{name: "h1-a", mod: now.Add(-30 * day), size: tt.unused})
+				w.cached("0d", cacheFile{name: "h1-a", mod: now.Add(-30 * day), size: tt.unused})
+			}
+			if tt.arrange != nil {
+				tt.arrange(w)
 			}
 			w.volume = &tt.volume
 			s := w.sweeper()
@@ -243,6 +250,9 @@ func TestWhatAPassRecordsForTheNextTrim(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("the pass answered %v, want %v", err, tt.wantErr)
 			}
+			if kept := exists(w.growthPath()); kept != (!tt.wantNone && !tt.wantUnkept) {
+				t.Fatalf("a record for the next process was kept: %v", kept)
+			}
 			at, baseline, room := s.growth.last()
 			if tt.wantNone {
 				if !at.IsZero() {
@@ -253,7 +263,80 @@ func TestWhatAPassRecordsForTheNextTrim(t *testing.T) {
 			if !at.Equal(now) || baseline != tt.wantBaseline || room != tt.wantRoom {
 				t.Fatalf("recorded (%v, %+v, %d), want (%v, %+v, %d)", at, baseline, room, now, tt.wantBaseline, tt.wantRoom)
 			}
+			if tt.wantUnkept {
+				return
+			}
+			next := w.sweeper()
+			next.loadGrowth()
+			if keptAt, keptBaseline, keptRoom := next.growth.last(); !keptAt.Equal(at) || keptBaseline != baseline || keptRoom != room {
+				t.Fatalf("the next process takes up (%v, %+v, %d), want what the pass left", keptAt, keptBaseline, keptRoom)
+			}
 		})
+	}
+}
+
+// keepGrowth keeps kept as an earlier process would have.
+func (w *world) keepGrowth(kept keptGrowth) {
+	w.t.Helper()
+	w.cacheDir = cacheRoot
+	if err := w.sweeper().growthFile().Save(kept); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func TestAPassOfThisProcessStandsOverAnEarlierOnes(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.keepGrowth(keptGrowth{Dir: cacheRoot, At: now.Add(-time.Hour), Room: gib})
+	s := w.sweeper()
+	s.growth.passed(now, known(100*gib), 8*gib)
+
+	// Act.
+	s.loadGrowth()
+
+	// Assert.
+	if at, baseline, room := s.growth.last(); !at.Equal(now) || baseline != known(100*gib) || room != 8*gib {
+		t.Fatalf("the growth is (%v, %+v, %d), want this process's own pass", at, baseline, room)
+	}
+}
+
+func TestAGrowthRecordThatCannotBeReadIsAnErrorAndMakesATrimDue(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.cacheDir = cacheRoot
+	w.write(w.growthPath(), "{", now)
+	s := w.sweeper()
+
+	// Act.
+	s.loadGrowth()
+
+	// Assert.
+	errs := w.buildCacheRecords(dlog.LevelError)
+	if len(errs) != 1 || errs[0].Context["record"] != w.growthPath() || errs[0].Context["cause"] == "" {
+		t.Fatalf("error records %+v, want one naming the record and the cause", errs)
+	}
+	if !s.buildCacheFilled(now) {
+		t.Fatal("no trim is due though nothing says how far the cache grew")
+	}
+}
+
+func TestAGrowthRecordThatCannotBeKeptIsAnErrorAndTheTrimStands(t *testing.T) {
+	// Arrange: a directory stands where the record goes.
+	w := newWorld(t)
+	w.threeEntries()
+	w.write(filepath.Join(w.growthPath(), "in-the-way"), "", now)
+	s := w.sweeper()
+
+	// Act.
+	_, err := s.TrimBuildCache(context.Background(), false)
+
+	// Assert.
+	errs := w.buildCacheRecords(dlog.LevelError)
+	if err != nil || len(errs) != 1 || errs[0].Context["record"] != w.growthPath() || errs[0].Context["cause"] == "" {
+		t.Fatalf("TrimBuildCache = %v, error records %+v; want the trim done and one record", err, errs)
+	}
+	if at, _, _ := s.growth.last(); !at.Equal(now) || !exists(w.trimmedPath()) {
+		t.Fatal("the trim is not this process's last pass, or was not recorded as completed")
 	}
 }
 
@@ -264,8 +347,8 @@ type scheduled struct {
 	done chan struct{}
 }
 
-// schedule starts w's build cache schedule and answers once its first trim is
-// over.
+// schedule starts w's build cache schedule and answers once its first look is
+// over, and the trim it may have run.
 func (w *world) schedule(s *Sweeper) *scheduled {
 	ctx, stop := context.WithCancel(context.Background())
 	out := &scheduled{w: w, stop: stop, done: make(chan struct{})}
@@ -274,12 +357,13 @@ func (w *world) schedule(s *Sweeper) *scheduled {
 		s.runBuildCacheTrims(ctx)
 	}()
 	<-w.clock.Asked
+	out.check()
 	return out
 }
 
 // check runs one check of the schedule, and answers once it is over.
 func (r *scheduled) check() {
-	r.w.clock.Fire <- now
+	r.w.clock.Fire <- r.w.clock.Now()
 	<-r.w.clock.Asked
 }
 
@@ -294,9 +378,8 @@ func (r *scheduled) end() {
 func TestTheBuildCacheIsTrimmedAsItsVolumeFills(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
-	dir, _, _, _ := w.goCache()
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 8 * gib, Target: 8 * gib}}
 	w.cached("0a")
+	w.bound = 8 * gib
 	w.volume.free = 100 * gib
 	trims := func() int { return len(w.boundedMessages()) }
 
@@ -319,9 +402,8 @@ func TestTheBuildCacheIsTrimmedAsItsVolumeFills(t *testing.T) {
 func TestATrimAnotherSweepRefusedIsRetriedAtTheNextCheck(t *testing.T) {
 	// Arrange: another daemon sweeps while the schedule starts.
 	w := newWorld(t)
-	dir, _, _, _ := w.goCache()
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 8 * gib, Target: 8 * gib}}
 	w.cached("0a")
+	w.bound = 8 * gib
 	s := w.sweeper()
 	var run *scheduled
 

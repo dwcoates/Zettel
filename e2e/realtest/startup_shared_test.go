@@ -295,7 +295,7 @@ var (
 		What: "the mode-line segment reporting an adopted daemon",
 	}
 	// feedbackLifecycleReady is the segment's SPAWN outcome: link-up with the
-	// daemon this Emacs started still live.
+	// daemon started with this Emacs, by it or beside it, still live.
 	feedbackLifecycleReady = startupFeedbackMarker{
 		ID:   "lifecycle:ready",
 		Re:   regexp.MustCompile(`^elisp\.daemon\.lifecycle state=ready(\s|$)`),
@@ -343,6 +343,13 @@ var (
 		ID:   "daemon:started",
 		Re:   regexp.MustCompile(`^elisp\.daemon\.started(\s|$)`),
 		What: "this Emacs spawning a daemon of its own",
+	}
+	// feedbackDaemonEarly is the third: the daemon bin/zettel-emacs started
+	// beside this Emacs, which Emacs never spawned and which is its own.
+	feedbackDaemonEarly = startupFeedbackMarker{
+		ID:   "daemon:early",
+		Re:   regexp.MustCompile(`^elisp\.daemon\.early-adopted(\s|$)`),
+		What: "this Emacs finding the daemon started beside it",
 	}
 	feedbackDaemonAdopted = startupFeedbackMarker{
 		ID:   "daemon:adopted",

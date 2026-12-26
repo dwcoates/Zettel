@@ -1,5 +1,7 @@
 package persistentwifi
 
+import "zettel/daemon/internal/jsonrecord"
+
 // StoredMode is the user's own persistent-wifi choice, kept apart from what
 // the host runs: AC power forces the host's mode on (effectiveMode) without
 // overwriting the choice, which applies again on battery.
@@ -23,18 +25,18 @@ type StoredModeStore interface {
 // directory, beside the energy mode's record.
 const StoredModeFile = "stored-mode.json"
 
-// StoredModeFileStore keeps the choice as one JSON file (jsonRecord).
+// StoredModeFileStore keeps the choice as one JSON file (jsonrecord.File).
 type StoredModeFileStore struct{ Path string }
 
-func (s StoredModeFileStore) file() jsonRecord[StoredMode] {
-	return jsonRecord[StoredMode]{path: s.Path, what: "the stored persistent wifi mode"}
+func (s StoredModeFileStore) file() jsonrecord.File[StoredMode] {
+	return jsonrecord.File[StoredMode]{Path: s.Path, What: "the stored persistent wifi mode"}
 }
 
 // Load implements StoredModeStore.
-func (s StoredModeFileStore) Load() (StoredMode, bool, error) { return s.file().load() }
+func (s StoredModeFileStore) Load() (StoredMode, bool, error) { return s.file().Load() }
 
 // Save implements StoredModeStore.
-func (s StoredModeFileStore) Save(m StoredMode) error { return s.file().save(m) }
+func (s StoredModeFileStore) Save(m StoredMode) error { return s.file().Save(m) }
 
 // effectiveMode is THE ONE DERIVATION of the mode the host is held to: on
 // whenever the machine draws AC power, whatever the user's stored choice, and

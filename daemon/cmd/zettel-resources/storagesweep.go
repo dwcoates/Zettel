@@ -24,6 +24,17 @@ import (
 // at once.
 const storageSweepLockName = "storage-sweep.lock"
 
+// The files the storage sweep keeps under the state root's sweeps directory:
+// when the last whole sweep and the last trim of the Go build cache completed,
+// what that trim knew of the cache, and what it left for the next one's need to
+// be judged by.
+const (
+	storageSweepCompletedFile = "storage-sweep.json"
+	buildCacheCompletedFile   = "build-cache-trim.json"
+	buildCacheMemoryFile      = "build-cache.memory"
+	buildCacheGrowthFile      = "build-cache-growth.json"
+)
+
 // The cache directories the storage sweep ages, each with the override its
 // WRITER honors (bin/profile-zettel.sh; testrun/internal/reuse), so the
 // sweep reads the same directory the writer filled.
@@ -43,23 +54,36 @@ const (
 // directories, the host's aged cache directories, and the logs the surfaces
 // write under the state root.
 func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, layout stateroot.Layout, runDir string, getenv func(string) string, log dlog.Logger) (*storagesweep.Sweeper, error) {
+	deps, err := storageSweepDeps(registry, logs, layout, runDir, getenv, log)
+	if err != nil {
+		return nil, err
+	}
+	sweeper, err := storagesweep.New(deps)
+	if err != nil {
+		return nil, fmt.Errorf("zettel-resources: build the storage sweep: %w", err)
+	}
+	return sweeper, nil
+}
+
+// storageSweepDeps is what the production storage sweep is built from. A cache
+// directory that cannot be resolved is a BOOT FATAL, recorded here.
+func storageSweepDeps(registry storagesweep.Registry, logs storagesweep.Logs, layout stateroot.Layout, runDir string, getenv func(string) string, log dlog.Logger) (storagesweep.Deps, error) {
 	aged, err := storageAgedDirs(getenv)
 	if err != nil {
 		log.Error(opBuild, "the storage sweep's cache directories could not be resolved", dlog.Context{"cause": err.Error()})
-		return nil, err
+		return storagesweep.Deps{}, err
 	}
 	buildCache, err := goBuildCacheDir(getenv, os.ReadFile, os.UserConfigDir, os.UserCacheDir)
 	if err != nil {
 		log.Error(opBuild, "the storage sweep's Go build cache could not be resolved", dlog.Context{"cause": err.Error()})
-		return nil, err
+		return storagesweep.Deps{}, err
 	}
-	sweeper, err := storagesweep.New(storagesweep.Deps{
+	return storagesweep.Deps{
 		Registry: registry,
 		Clock:    clock.System{},
 		LockPath: filepath.Join(runDir, storageSweepLockName),
 		ShimDir:  layout.ShimDir(),
 		Aged:     aged,
-		Bounded:  storageBoundedDirs(buildCache),
 		LogsDir:  layout.LogsDir(),
 		Logs:     logs,
 
@@ -68,7 +92,14 @@ func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, l
 		Zone:                 time.Local,
 		BuildCacheEvery:      storagesweep.DefaultBuildCacheEvery,
 		BuildCacheCheckEvery: storagesweep.DefaultBuildCacheCheckEvery,
+		BuildCacheBound:      storagesweep.DefaultGoBuildCacheBound,
+		BuildCacheTarget:     storagesweep.DefaultGoBuildCacheTarget,
 		VolumeFree:           volumeFree,
+		BuildCacheMemory:     filepath.Join(layout.SweepsDir(), buildCacheMemoryFile),
+		BuildCacheGrowth:     filepath.Join(layout.SweepsDir(), buildCacheGrowthFile),
+
+		CompletedPath:           filepath.Join(layout.SweepsDir(), storageSweepCompletedFile),
+		BuildCacheCompletedPath: filepath.Join(layout.SweepsDir(), buildCacheCompletedFile),
 
 		LandedAfter: storagesweep.DefaultLandedAfter,
 		ClosedAfter: storagesweep.DefaultClosedAfter,
@@ -76,11 +107,7 @@ func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, l
 		StartDelay:  storagesweep.DefaultStartDelay,
 		Every:       storagesweep.DefaultEvery,
 		Log:         log,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("zettel-resources: build the storage sweep: %w", err)
-	}
-	return sweeper, nil
+	}, nil
 }
 
 // goBuildCacheDir is the Go build cache the go command on this host uses,
@@ -154,18 +181,6 @@ func storageAgedDirs(getenv func(string) string) ([]storagesweep.AgedDir, error)
 		}},
 		{Name: "test-passes", Dir: cmp.Or(getenv(envTestPasses), home.Path("test-passes")), After: storagesweep.DefaultAgedAfter},
 	}, nil
-}
-
-// storageBoundedDirs are the caches the sweep keeps under a size: the host's
-// Go build cache at buildCache (goBuildCacheDir), or none on a host that has
-// no build cache.
-func storageBoundedDirs(buildCache string) []storagesweep.BoundedDir {
-	if buildCache == "" {
-		return nil
-	}
-	return []storagesweep.BoundedDir{{
-		Name: "go-build", Dir: buildCache, Bound: storagesweep.DefaultGoBuildCacheBound, Target: storagesweep.DefaultGoBuildCacheTarget,
-	}}
 }
 
 // volumeFree is how many bytes the volume holding DIR has free for this user.

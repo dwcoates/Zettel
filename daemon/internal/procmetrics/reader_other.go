@@ -2,7 +2,10 @@
 
 package procmetrics
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // errUnsupported is every read on a platform with no kernel reader here,
 // which Zettel runs on none of; a surface turned on there records this
@@ -28,6 +31,11 @@ func (Kernel) Identity(int) (Identity, error) { return Identity{}, errUnsupporte
 
 // Usage implements Reader.
 func (Kernel) Usage(int) (Usage, error) { return Usage{}, errUnsupported }
+
+// AwakeAge refuses, as every read does.
+func (Kernel) AwakeAge(int) (time.Duration, time.Time, error) {
+	return 0, time.Time{}, errUnsupported
+}
 
 // Args implements Reader.
 func (Kernel) Args(int) ([]string, error) { return nil, errUnsupported }

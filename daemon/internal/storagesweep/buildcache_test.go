@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -42,12 +43,19 @@ type fakeCacheFS struct {
 	dirs       map[string][]cacheFile
 	readErrs   map[string]error
 	removeErrs map[string]error
-	read       []string
-	removed    []string
+	// touched moves an entry's time on
+	// as it is next read, as a build taking it up does.
+	touched map[string]time.Time
+	read    []string
+	// stated is every entry whose size and time were read.
+	stated  []string
+	removed []string
+	// onRemove and onLstat, when set, run as an entry is deleted and read.
+	onRemove, onLstat func()
 }
 
 func newFakeCacheFS() *fakeCacheFS {
-	return &fakeCacheFS{dirs: map[string][]cacheFile{}, readErrs: map[string]error{}, removeErrs: map[string]error{}}
+	return &fakeCacheFS{dirs: map[string][]cacheFile{}, readErrs: map[string]error{}, removeErrs: map[string]error{}, touched: map[string]time.Time{}}
 }
 
 func (f *fakeCacheFS) ReadDir(dir string) ([]fs.DirEntry, error) {
@@ -66,12 +74,47 @@ func (f *fakeCacheFS) ReadDir(dir string) ([]fs.DirEntry, error) {
 	return out, nil
 }
 
+func (f *fakeCacheFS) Lstat(path string) (fs.FileInfo, error) {
+	f.stated = append(f.stated, path)
+	if f.onLstat != nil {
+		f.onLstat()
+	}
+	file := f.file(path)
+	if file == nil {
+		return nil, fs.ErrNotExist
+	}
+	if at, moved := f.touched[path]; moved {
+		file.mod = at
+	}
+	return *file, file.infoErr
+}
+
 func (f *fakeCacheFS) Remove(path string) error {
 	if err := f.removeErrs[path]; err != nil {
 		return err
 	}
 	f.removed = append(f.removed, path)
+	f.drop(path)
+	if f.onRemove != nil {
+		f.onRemove()
+	}
 	return nil
+}
+
+// file is the entry at path, nil when there is none.
+func (f *fakeCacheFS) file(path string) *cacheFile {
+	files := f.dirs[filepath.Dir(path)]
+	i := slices.IndexFunc(files, func(c cacheFile) bool { return c.name == filepath.Base(path) })
+	if i < 0 {
+		return nil
+	}
+	return &files[i]
+}
+
+// drop takes the entry at path out of the cache.
+func (f *fakeCacheFS) drop(path string) {
+	dir := filepath.Dir(path)
+	f.dirs[dir] = slices.DeleteFunc(f.dirs[dir], func(c cacheFile) bool { return c.name == filepath.Base(path) })
 }
 
 const cacheRoot = "/cache/go-build"
@@ -499,8 +542,7 @@ func TestATrimHeldByAnotherDaemonDeletesNothing(t *testing.T) {
 }
 
 func TestTheBuildCacheIsTrimmedAtTheStartAndThenOnItsCadence(t *testing.T) {
-	// Arrange: one entry to take at the start, and one that ages past the
-	// cutoff only by the second trim.
+	// Arrange: one entry to take at the start, and one to take an hour on.
 	w := newWorld(t)
 	sub := w.cached("0a", cacheFile{name: "h1-a", mod: now.Add(-30 * day)})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -513,23 +555,80 @@ func TestTheBuildCacheIsTrimmedAtTheStartAndThenOnItsCadence(t *testing.T) {
 		s.runBuildCacheTrims(ctx)
 	}()
 	firstWait := <-w.clock.Asked
+	w.clock.Fire <- now
+	secondWait := <-w.clock.Asked
 	afterStart := slices.Clone(w.cache.removed)
 	w.cache.dirs[sub] = append(w.cache.dirs[sub], cacheFile{name: "h2-a", mod: now.Add(-30 * day)})
 	w.clock.Set(now.Add(DefaultBuildCacheEvery))
 	w.clock.Fire <- now
-	secondWait := <-w.clock.Asked
+	thirdWait := <-w.clock.Asked
 	cancel()
 	<-done
 
 	// Assert.
-	if firstWait != DefaultBuildCacheCheckEvery || secondWait != DefaultBuildCacheCheckEvery {
-		t.Fatalf("waits %v then %v, want a check every %v", firstWait, secondWait, DefaultBuildCacheCheckEvery)
+	if firstWait != 0 || secondWait != DefaultBuildCacheCheckEvery || thirdWait != DefaultBuildCacheCheckEvery {
+		t.Fatalf("waits %v, %v, %v, want none and then a check every %v", firstWait, secondWait, thirdWait, DefaultBuildCacheCheckEvery)
 	}
 	if want := []string{filepath.Join(sub, "h1-a")}; !slices.Equal(afterStart, want) {
-		t.Fatalf("removed before the first wait %v, want %v", afterStart, want)
+		t.Fatalf("removed at the start %v, want %v", afterStart, want)
 	}
 	if want := filepath.Join(sub, "h2-a"); !slices.Contains(w.cache.removed, want) {
 		t.Fatalf("removed %v, want the cadence's trim to take %s", w.cache.removed, want)
+	}
+}
+
+// TestAStartTrimsOnlyWhenATrimIsDue pins that a restart does not go over the
+// cache again: what counts is when a trim last completed, a whole sweep being
+// one, and how far the volume has filled since, whichever process ran it.
+func TestAStartTrimsOnlyWhenATrimIsDue(t *testing.T) {
+	tests := []struct {
+		name string
+		// before is what an earlier process did, ten minutes before the start.
+		before func(*world)
+		// filled is how much of the volume was written since.
+		filled int64
+		want   bool
+	}{
+		{name: "after another process's trim", before: func(w *world) { w.trim(false) }},
+		{name: "after a whole sweep", before: func(w *world) { w.sweep(false) }},
+		{name: "after a trim the volume filled by less than the room since", before: func(w *world) { w.trim(false) }, filled: 8*gib - 11},
+		{name: "after a trim the volume filled by the room since", before: func(w *world) { w.trim(false) }, filled: 8*gib - 10, want: true},
+		{name: "after a trim that left no record of its room", before: func(w *world) {
+			w.trim(false)
+			if err := os.Remove(w.growthPath()); err != nil {
+				w.t.Fatal(err)
+			}
+		}, want: true},
+		{name: "after a trim of another cache", before: func(w *world) {
+			w.trim(false)
+			w.keepGrowth(keptGrowth{Dir: "/elsewhere", At: now, Room: 8 * gib})
+		}, want: true},
+		{name: "a dry run is no trim", before: func(w *world) { w.trim(true) }, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWorld(t)
+			w.cached("0a", cacheFile{name: "h1-a", mod: now.Add(-day), size: 10})
+			w.bound = 8 * gib
+			w.volume.free = 100 * gib
+			tt.before(w)
+			w.clock.Set(now.Add(10 * time.Minute))
+			w.volume.free -= tt.filled
+			w.cache.read = nil
+
+			// Act: the schedule's first look.
+			run := w.schedule(w.sweeper())
+			run.end()
+
+			// Assert.
+			if trimmed := len(w.cache.read) > 0; trimmed != tt.want {
+				t.Fatalf("the start trimmed: %v, want %v", trimmed, tt.want)
+			}
+			if errs := w.errors(); len(errs) != 0 {
+				t.Fatalf("errors %+v, want none", errs)
+			}
+		})
 	}
 }
 
@@ -549,7 +648,7 @@ func TestAHostWithNoBuildCacheSchedulesNoTrims(t *testing.T) {
 func TestRunStartsBothSchedulesAndReturnsWhenTheyStop(t *testing.T) {
 	// Arrange.
 	w := newWorld(t)
-	sub := w.cached("0a", cacheFile{name: "h1-a", mod: now.Add(-30 * day)})
+	w.cached("0a", cacheFile{name: "h1-a", mod: now.Add(-30 * day)})
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan error, 1)
 	s := w.sweeper()
@@ -557,19 +656,505 @@ func TestRunStartsBothSchedulesAndReturnsWhenTheyStop(t *testing.T) {
 	// Act.
 	go func() { result <- s.Run(ctx) }()
 	waits := []time.Duration{<-w.clock.Asked, <-w.clock.Asked}
-	removed := slices.Clone(w.cache.removed)
 	cancel()
 	err := <-result
 
 	// Assert.
 	slices.Sort(waits)
-	if want := []time.Duration{DefaultBuildCacheCheckEvery, DefaultStartDelay}; !slices.Equal(waits, want) {
-		t.Fatalf("waits %v, want the sweep's start delay and the build cache's check %v", waits, want)
-	}
-	if want := []string{filepath.Join(sub, "h1-a")}; !slices.Equal(removed, want) {
-		t.Fatalf("removed by the start's trim %v, want %v", removed, want)
+	if want := []time.Duration{0, DefaultStartDelay}; !slices.Equal(waits, want) {
+		t.Fatalf("waits %v, want the build cache's trim at once and the sweep's start delay %v", waits, want)
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run = %v, want context.Canceled", err)
+	}
+}
+
+// --- the size bound ------------------------------------------------------
+
+// threeEntries gives the sweeper a build cache of three entries of 10 bytes
+// last used 3, 2 and 1 days ago, in two of its subdirectories.
+func (w *world) threeEntries() (oldest, middle, newest string) {
+	a := w.cached("0a", cacheFile{name: "aaa-a", mod: now.Add(-3 * day), size: 10}, cacheFile{name: "ccc-d", mod: now.Add(-1 * day), size: 10})
+	b := w.cached("0b", cacheFile{name: "bbb-d", mod: now.Add(-2 * day), size: 10})
+	w.cache.dirs[cacheRoot] = append(w.cache.dirs[cacheRoot], cacheFile{name: "trim.txt", mod: now.Add(-30 * day), size: 100})
+	return filepath.Join(a, "aaa-a"), filepath.Join(b, "bbb-d"), filepath.Join(a, "ccc-d")
+}
+
+// boundedMessages is the size bound's records, by message.
+func (w *world) boundedMessages() []string {
+	var out []string
+	for _, r := range w.log.Records() {
+		if r.Operation == opBounded {
+			out = append(out, r.Message)
+		}
+	}
+	return out
+}
+
+func TestTheSizeBound(t *testing.T) {
+	runs := []struct {
+		name string
+		run  func(*world, bool) Report
+	}{
+		{"in the whole sweep", (*world).sweep},
+		// THE BOUND HOLDS AT THE TRIMS' CADENCE and not only in the daily
+		// sweep: every entry here is inside the age rule's window.
+		{"in the build cache's own trim", (*world).trim},
+	}
+	tests := []struct {
+		name        string
+		bound       int64
+		target      int64
+		dryRun      bool
+		wantGone    int
+		wantRemoved []Removal
+		wantMessage string
+	}{
+		{name: "a cache within its bound is only measured, though past its target", bound: 30, target: 10,
+			wantMessage: "a bounded cache is within its bound"},
+		{name: "a cache past its bound loses its least recently used entries until it is down to its target", bound: 29, target: 15, wantGone: 2,
+			wantRemoved: []Removal{{Path: cacheRoot, Reason: ReasonOverBound, Bytes: 20}},
+			wantMessage: "trimmed a bounded cache's least recently used entries down to its target"},
+		{name: "a dry run deletes nothing and reports what would go", bound: 29, target: 15, dryRun: true,
+			wantRemoved: []Removal{{Path: cacheRoot, Reason: ReasonOverBound, Bytes: 20}},
+			wantMessage: "would trim a bounded cache's least recently used entries down to its target"},
+		{name: "a cache whose target is its bound loses only what is past it", bound: 20, target: 20, wantGone: 1,
+			wantRemoved: []Removal{{Path: cacheRoot, Reason: ReasonOverBound, Bytes: 10}},
+			wantMessage: "trimmed a bounded cache's least recently used entries down to its target"},
+	}
+	for _, r := range runs {
+		for _, tt := range tests {
+			t.Run(r.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange
+				w := newWorld(t)
+				oldest, middle, newest := w.threeEntries()
+				w.bound, w.target = tt.bound, tt.target
+
+				// Act
+				report := r.run(w, tt.dryRun)
+
+				// Assert
+				if want := []Measured{{Name: "go-build", Dir: cacheRoot, Bytes: 30, Bound: tt.bound}}; !slices.Equal(report.Measured, want) {
+					t.Fatalf("measured %+v, want %+v", report.Measured, want)
+				}
+				if want := []string{oldest, middle, newest}[:tt.wantGone]; !slices.Equal(w.cache.removed, want) {
+					t.Fatalf("deleted %v, want %v", w.cache.removed, want)
+				}
+				if !slices.Equal(report.Removed, tt.wantRemoved) {
+					t.Fatalf("removed %+v, want %+v", report.Removed, tt.wantRemoved)
+				}
+				if got := w.boundedMessages(); !slices.Equal(got, []string{tt.wantMessage}) {
+					t.Fatalf("records %q, want %q", got, tt.wantMessage)
+				}
+			})
+		}
+	}
+}
+
+func TestTheSizeBoundMeasuresOnlyWhatTheAgeRuleLeft(t *testing.T) {
+	// Arrange: an aged entry that alone puts the cache past its bound.
+	w := newWorld(t)
+	w.threeEntries()
+	w.cached("0c", cacheFile{name: "old-d", mod: now.Add(-30 * day), size: 1000})
+	w.bound = 30
+
+	// Act
+	report := w.trim(false)
+
+	// Assert
+	if len(w.cache.removed) != 1 || report.Measured[0].Bytes != 30 {
+		t.Fatalf("deleted %v, measured %+v; want the aged entry alone gone and the other 30 bytes measured", w.cache.removed, report.Measured)
+	}
+}
+
+func TestTheSizeBoundStopsWithItsContext(t *testing.T) {
+	// Arrange: the context ends as the first entry is deleted.
+	w := newWorld(t)
+	oldest, _, _ := w.threeEntries()
+	w.bound = 1
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w.cache.onRemove = cancel
+
+	// Act
+	_, err := w.sweeper().TrimBuildCache(ctx, false)
+
+	// Assert: nothing is remembered and no completion recorded, so the next
+	// start trims again.
+	if !errors.Is(err, context.Canceled) || !slices.Equal(w.cache.removed, []string{oldest}) {
+		t.Fatalf("TrimBuildCache = %v having deleted %v, want it stopped after the first", err, w.cache.removed)
+	}
+	if got := w.boundedMessages(); !slices.Equal(got, []string{"the trim of a bounded cache stopped with the daemon"}) {
+		t.Fatalf("records %q, want the trim stopped", got)
+	}
+	if exists(w.trimmedPath()) || exists(w.memoryPath()) {
+		t.Fatal("a trim that was stopped was recorded as completed or remembered")
+	}
+}
+
+func TestAnEntryThatCannotBeTakenIsAnErrorAndTheBoundGoesOn(t *testing.T) {
+	denied := errors.New("permission denied")
+	tests := []struct {
+		name  string
+		stuck func(*world, string)
+	}{
+		{"it cannot be deleted", func(w *world, path string) { w.cache.removeErrs[path] = denied }},
+		{"it cannot be read again", func(w *world, path string) { w.cache.file(path).infoErr = denied }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the oldest entry is known from an earlier trim, and
+			// refuses, so the two next oldest go in its place.
+			w := newWorld(t)
+			oldest, middle, newest := w.threeEntries()
+			w.trim(false)
+			w.bound = 5
+			tt.stuck(w, oldest)
+
+			// Act
+			report := w.trim(false)
+
+			// Assert
+			errs := w.errors()
+			if report.Failures != 1 || len(errs) != 1 || errs[0].Operation != opBounded || errs[0].Context["path"] != oldest || errs[0].Context["cause"] != "permission denied" {
+				t.Fatalf("report %+v errors %v, want the stuck entry's failure recorded", report, errs)
+			}
+			if want := []string{middle, newest}; !slices.Equal(w.cache.removed, want) {
+				t.Fatalf("deleted %v, want %v", w.cache.removed, want)
+			}
+		})
+	}
+}
+
+// TestTheSizeBoundHoldsBesideAFailureOfTheAgeRule: what the age rule could not
+// read is left out of the size, what it could not delete is counted in it, and
+// the bound runs either way.
+func TestTheSizeBoundHoldsBesideAFailureOfTheAgeRule(t *testing.T) {
+	denied := errors.New("permission denied")
+	tests := []struct {
+		name string
+		fail func(*world)
+		want int64
+	}{
+		{"an entry it could not read", func(w *world) {
+			w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 100, infoErr: denied})
+		}, 30},
+		{"a subdirectory it could not list", func(w *world) {
+			w.cache.readErrs[w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 100})] = denied
+		}, 30},
+		{"an entry it could not delete", func(w *world) {
+			sub := w.cached("0c", cacheFile{name: "h1-a", mod: now.Add(-30 * day), size: 5})
+			w.cache.removeErrs[filepath.Join(sub, "h1-a")] = denied
+		}, 35},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWorld(t)
+			oldest, _, _ := w.threeEntries()
+			tt.fail(w)
+			w.bound = 25
+
+			// Act.
+			report := w.trim(false)
+
+			// Assert.
+			if report.Failures != 1 || report.Measured[0].Bytes != tt.want || !slices.Equal(w.cache.removed, []string{oldest}) {
+				t.Fatalf("deleted %v, report %+v; want one failure, %d bytes measured and the oldest entry gone", w.cache.removed, report, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheSizeBoundRecordsTheEntriesItRead(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.threeEntries()
+	w.trim(false)
+	w.bound = 15
+
+	// Act.
+	w.trim(false)
+
+	// Assert: the age rule read nothing it knew, and the bound the two it took.
+	records := dlog.FilterRecords(w.log.Records(), dlog.RecordQuery{Level: "info", Operation: opBounded})
+	ages := w.buildCacheRecords("info")
+	if last := records[len(records)-1].Context; last["read"] != 2 || ages[len(ages)-1].Context["read"] != 0 {
+		t.Fatalf("the bound's record %v and the age rule's %v, want 2 and 0 entries read", last, ages[len(ages)-1].Context)
+	}
+}
+
+// TestTheTrimWorksOnRealFiles holds OSBuildCacheFS to what the scripted
+// filesystem stands for.
+func TestTheTrimWorksOnRealFiles(t *testing.T) {
+	// Arrange: an aged entry, and two of which the older puts the cache over.
+	w := newWorld(t)
+	w.cacheDir = filepath.Join(w.root, "go-build")
+	aged, older, newer := filepath.Join(w.cacheDir, "0a", "h1-a"), filepath.Join(w.cacheDir, "0a", "h2-d"), filepath.Join(w.cacheDir, "0b", "h3-d")
+	w.write(aged, "12345", now.Add(-30*day))
+	w.write(older, "12345", now.Add(-time.Hour))
+	w.write(newer, "12345", now)
+	w.bound = 5
+	s := w.sweeper()
+	s.deps.BuildCacheFS = OSBuildCacheFS{}
+
+	// Act.
+	report, err := s.TrimBuildCache(context.Background(), false)
+
+	// Assert.
+	if err != nil || report.Failures != 0 || exists(aged) || exists(older) || !exists(newer) {
+		t.Fatalf("TrimBuildCache = (%+v, %v), left %v %v %v; want only the newest entry left", report, err, exists(aged), exists(older), exists(newer))
+	}
+}
+
+// --- what a trim remembers -----------------------------------------------
+
+// TestATrimReadsOnlyWhatIsNew is the point of the memory: a second trim lists
+// the cache and reads the size and time of nothing it already knows.
+func TestATrimReadsOnlyWhatIsNew(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.threeEntries()
+	w.trim(false)
+	sub := w.cached("0b", cacheFile{name: "new-d", mod: now.Add(-day), size: 5})
+	w.cache.stated = nil
+
+	// Act.
+	report := w.trim(false)
+
+	// Assert.
+	if want := []string{filepath.Join(sub, "new-d")}; !slices.Equal(w.cache.stated, want) {
+		t.Fatalf("read %v, want only the new entry", w.cache.stated)
+	}
+	if report.Measured[0].Bytes != 35 || report.Kept[KeepRecentlyUsedBuildCache] != 4 {
+		t.Fatalf("report %+v, want every entry measured and kept", report)
+	}
+}
+
+// TestAnEntryReadAsItWasWrittenIsReadAgain: the trim outlasts cacheSettle, so
+// what is settled is judged by when the entry was read, not by when the trim
+// ended.
+func TestAnEntryReadAsItWasWrittenIsReadAgain(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	sub := w.cached("0a", cacheFile{name: "young-d", mod: now, size: 1}, cacheFile{name: "whole-d", mod: now.Add(-day), size: 5})
+	w.cache.onLstat = func() { w.clock.Set(now.Add(2 * cacheSettle)) }
+	w.trim(false)
+	w.cache.file(filepath.Join(sub, "young-d")).size = 10
+	w.cache.stated = nil
+
+	// Act.
+	report := w.trim(false)
+
+	// Assert.
+	if want := []string{filepath.Join(sub, "young-d")}; !slices.Equal(w.cache.stated, want) || report.Measured[0].Bytes != 15 {
+		t.Fatalf("read %v and measured %+v, want the young entry read again and 15 bytes", w.cache.stated, report.Measured)
+	}
+}
+
+// TestAnEntryThatGrewIsCountedAsTheSizeBoundReachesIt: a build wrote whole an
+// entry remembered cut short, so more has to go than was measured.
+func TestAnEntryThatGrewIsCountedAsTheSizeBoundReachesIt(t *testing.T) {
+	tests := []struct {
+		name  string
+		used  bool
+		bound int64
+		// wantGone picks the entries deleted of oldest, middle and newest.
+		wantGone func(oldest, middle, newest string) []string
+	}{
+		{"and is deleted", false, 18, func(oldest, middle, _ string) []string { return []string{oldest, middle} }},
+		{"and is in use again", true, 22, func(_, middle, newest string) []string { return []string{middle, newest} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: 10 bytes are remembered of the oldest, which holds 14.
+			w := newWorld(t)
+			oldest, middle, newest := w.threeEntries()
+			w.trim(false)
+			w.cache.file(oldest).size = 14
+			if tt.used {
+				w.cache.touched[oldest] = now
+			}
+			w.bound = tt.bound
+
+			// Act.
+			w.trim(false)
+
+			// Assert.
+			if want := tt.wantGone(oldest, middle, newest); !slices.Equal(w.cache.removed, want) {
+				t.Fatalf("deleted %v, want %v", w.cache.removed, want)
+			}
+		})
+	}
+}
+
+func TestAnEntryGoneSinceTheLastTrimIsForgotten(t *testing.T) {
+	// Arrange: the go command trimmed one entry itself.
+	w := newWorld(t)
+	oldest, _, _ := w.threeEntries()
+	w.trim(false)
+	w.cache.drop(oldest)
+
+	// Act.
+	report := w.trim(false)
+
+	// Assert.
+	if report.Measured[0].Bytes != 20 || report.Failures != 0 {
+		t.Fatalf("report %+v, want the two entries left measured", report)
+	}
+}
+
+// TestARememberedEntryIsReadAgainBeforeEitherRuleTakesIt pins that nothing is
+// deleted on what was remembered: an entry used since the last trim is kept by
+// the age rule, and takes its true place in the size bound's order.
+func TestARememberedEntryIsReadAgainBeforeEitherRuleTakesIt(t *testing.T) {
+	tests := []struct {
+		name string
+		// later is how long after the first trim the second runs.
+		later time.Duration
+		bound int64
+		// wantGone picks the entries deleted of oldest, middle and newest.
+		wantGone func(oldest, middle, newest string) []string
+	}{
+		{"the age rule", 14 * day, 1000, func(_, middle, newest string) []string { return []string{newest, middle} }},
+		{"the size bound", 0, 20, func(_, middle, _ string) []string { return []string{middle} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a build took the oldest entry up after the first trim.
+			w := newWorld(t)
+			oldest, middle, newest := w.threeEntries()
+			w.trim(false)
+			w.clock.Set(now.Add(tt.later))
+			w.cache.touched[oldest] = now.Add(tt.later)
+			w.bound = tt.bound
+
+			// Act.
+			report := w.trim(false)
+
+			// Assert.
+			if want := tt.wantGone(oldest, middle, newest); !slices.Equal(w.cache.removed, want) || report.Failures != 0 {
+				t.Fatalf("deleted %v (report %+v), want %v and the entry in use kept", w.cache.removed, report, want)
+			}
+		})
+	}
+}
+
+func TestAnEntryGoneAsTheSizeBoundReachesItIsNoFailure(t *testing.T) {
+	tests := []struct {
+		name string
+		gone func(*world, string)
+	}{
+		{"when it is read", func(w *world, path string) { w.cache.file(path).infoErr = fs.ErrNotExist }},
+		{"when it is deleted", func(w *world, path string) { w.cache.removeErrs[path] = fs.ErrNotExist }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the oldest entry is listed and known, and then gone.
+			w := newWorld(t)
+			oldest, _, _ := w.threeEntries()
+			w.trim(false)
+			w.bound = 20
+			tt.gone(w, oldest)
+
+			// Act.
+			report := w.trim(false)
+
+			// Assert: its bytes are gone too, so nothing else has to go.
+			if report.Failures != 0 || len(w.cache.removed) != 0 {
+				t.Fatalf("deleted %v, report %+v; want nothing more deleted and no failure", w.cache.removed, report)
+			}
+		})
+	}
+}
+
+func TestADryRunTrimRemembersNothing(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.threeEntries()
+
+	// Act.
+	w.trim(true)
+
+	// Assert.
+	if exists(w.memoryPath()) {
+		t.Fatal("a dry run kept a memory of the cache")
+	}
+}
+
+func TestATrimThatLearnedNothingWritesNoMemory(t *testing.T) {
+	// Arrange: the memory's time is moved back, so a write would show.
+	w := newWorld(t)
+	w.threeEntries()
+	w.trim(false)
+	w.touch(w.memoryPath(), now.Add(-day))
+
+	// Act.
+	w.trim(false)
+
+	// Assert.
+	info, err := os.Stat(w.memoryPath())
+	if err != nil || !info.ModTime().Equal(now.Add(-day)) {
+		t.Fatalf("the memory was written again (%v, %v), want it left alone", info, err)
+	}
+}
+
+func TestAMemoryThatCannotBeReadIsAnErrorAndIsReplaced(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.threeEntries()
+	w.write(w.memoryPath(), "not a memory", now)
+
+	// Act.
+	first := w.trim(false)
+	w.cache.stated = nil
+	w.trim(false)
+
+	// Assert: the first trim read everything, and the second had its memory.
+	errs := w.errors()
+	if len(errs) != 1 || errs[0].Operation != opBuildCache || errs[0].Context["path"] != w.memoryPath() || errs[0].Context["cause"] == "" {
+		t.Fatalf("errors %+v, want one naming the memory and the cause", errs)
+	}
+	if first.Measured[0].Bytes != 30 || len(w.cache.stated) != 0 {
+		t.Fatalf("report %+v, then read %v; want everything measured and then nothing read", first, w.cache.stated)
+	}
+}
+
+func TestAMemoryThatCannotBeReadIsReplacedThoughTheCacheIsEmpty(t *testing.T) {
+	// Arrange.
+	w := newWorld(t)
+	w.cached("0a")
+	w.write(w.memoryPath(), "not a memory", now)
+
+	// Act.
+	w.trim(false)
+	w.trim(false)
+
+	// Assert.
+	if errs := w.errors(); len(errs) != 1 {
+		t.Fatalf("errors %+v, want the first trim's alone", errs)
+	}
+}
+
+func TestAMemoryThatCannotBeKeptIsAnErrorAndTheTrimStands(t *testing.T) {
+	// Arrange: the memory's place is a directory.
+	w := newWorld(t)
+	oldest, _, _ := w.threeEntries()
+	w.bound = 20
+	s := w.sweeper()
+	blocker := filepath.Join(w.root, "blocker")
+	w.write(blocker, "", now)
+	s.deps.BuildCacheMemory = filepath.Join(blocker, "memory")
+
+	// Act.
+	_, err := s.TrimBuildCache(context.Background(), false)
+
+	// Assert.
+	errs := w.buildCacheRecords("error")
+	if err != nil || !slices.Equal(w.cache.removed, []string{oldest}) || len(errs) != 2 {
+		t.Fatalf("TrimBuildCache = %v, deleted %v, errors %+v; want the trim done and its memory's read and write failures recorded", err, w.cache.removed, errs)
+	}
+	if last := errs[1]; last.Context["path"] != s.deps.BuildCacheMemory || last.Message != "what this trim knows of the Go build cache could not be kept; the next reads more of it" {
+		t.Fatalf("record %+v, want the write failure", last)
 	}
 }

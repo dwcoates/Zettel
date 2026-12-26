@@ -65,6 +65,7 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 		s.deps.Log.Error(opLogs, "the logs directory could not be listed; no logs are swept", dlog.Context{
 			"dir": s.deps.LogsDir, "cause": err.Error(),
 		})
+		report.skipped = true
 		return
 	}
 	logged := map[string]bool{}
@@ -87,6 +88,7 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 		}
 		report.Failures++
 		s.deps.Log.Error(opLogs, "the workspaces could not be read; no logs are swept", dlog.Context{"cause": err.Error()})
+		report.skipped = true
 		return
 	}
 	cutoff := now.Add(-s.deps.LogsAfter)

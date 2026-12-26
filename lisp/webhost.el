@@ -99,6 +99,7 @@
 (declare-function zettel-workspace-sidebar-view-focus-moved "sidebar-view" (cause))
 (declare-function zettel-workspace-sidebar-view-navigate "sidebar-view" (conn))
 (declare-function zettel-workspace-sidebar-view-kill "sidebar-view" ())
+(declare-function zettel-workspace-startup-reach "startup" (milestone &optional at))
 (declare-function xwidget-get "xwidget" (xwidget propname))
 (declare-function xwidget-put "xwidget" (xwidget propname value))
 
@@ -151,6 +152,12 @@ entry, as does removing it.")
 
 (defvar zettel-workspace--webhost-shown nil
   "The workspace id whose page is shown, or nil.")
+
+(defvar zettel-workspace--webhost-first-page nil
+  "The workspace id whose page is to say when it is painted, or nil.
+It is the one the startup landed on, until its page is asked or the
+startup is known to have no first page
+\(`zettel-workspace--webhost-no-first-page').")
 
 (defvar zettel-workspace--webhost-views)
 (defvar zettel-workspace--webhost-incoming)
@@ -1133,6 +1140,61 @@ it and the daemon change before it are forgotten once handed."
       (zettel-workspace--webhost-post view (zettel-workspace--webhost-message
                                       "sidebarOffset" :pixels zettel-workspace--webhost-sidebar-offset)))))
 
+;;;; ---- The startup's first page ------------------------------------------------
+
+;; THE STARTUP ENDS FOR THE PERSON WHEN THE PAGE IT LANDS ON IS PAINTED
+;; (startup.el, `:first-page').  Emacs asks that page once, at the moment the
+;; page has drawn its conversation and its slot shows it, and the page answers
+;; with the instant its next frame was painted.  An Emacs too busy to hear the
+;; answer does not lengthen it; one too busy to hear that the page has drawn
+;; does, for the ask waits for it.  A startup has no such instant when the
+;; person switched for themself first (`left'), or its page was dropped
+;; (`removed'), is held back at a cold gate (`held-back') or refused its
+;; conversation (`refused'): each ends the wait with one record, so a page
+;; shown much later is never taken for the startup's.
+
+(defun zettel-workspace-webhost-await-first-page (ws)
+  "Have WS's page, which the startup lands on, say when it is first painted.
+Called before the switch that shows it: a page on screen by then is there by
+the person's own switch, and was painted at an instant nobody asked for."
+  (setq zettel-workspace--webhost-first-page (zettel-workspace--webhost-id ws))
+  (when (equal zettel-workspace--webhost-first-page zettel-workspace--webhost-shown)
+    (zettel-workspace--webhost-no-first-page 'left)))
+
+(defun zettel-workspace--webhost-ask-first-paint ()
+  "Ask the startup's first page when it is painted, once it is drawn and shown.
+A SHOW LOADS THE PAGE IT SHOWS, so one shown with no view is held back, and
+what loads it is the person's own answer, however much later."
+  (when-let* ((id zettel-workspace--webhost-first-page)
+              ((equal id zettel-workspace--webhost-shown)))
+    (let* ((view (gethash id zettel-workspace--webhost-views))
+           (drawn (and view (zettel-workspace-webhost-view-ready view)
+                       (zettel-workspace-webhost-view-drawn view))))
+      (cond
+       ((null view) (zettel-workspace--webhost-no-first-page 'held-back))
+       ((null drawn) nil)
+       ((equal drawn "page")
+        (setq zettel-workspace--webhost-first-page nil)
+        (zettel-workspace--webhost-post view (zettel-workspace--webhost-message "paintAwaited")))
+       (t (zettel-workspace--webhost-no-first-page 'refused))))))
+
+(defun zettel-workspace--webhost-no-first-page (cause)
+  "Stop awaiting the startup's first page, if one is awaited, for CAUSE.
+CAUSE is `left', `removed', `held-back' or `refused' (see above)."
+  (when-let ((id zettel-workspace--webhost-first-page))
+    (setq zettel-workspace--webhost-first-page nil)
+    (zettel-workspace--info (zettel-workspace--webhost-answer-ws (list :id id))
+                      "elisp.webhost.no-first-page id={id} cause={cause}: the startup has no first page"
+                      :id id :cause cause)))
+
+(defun zettel-workspace--webhost-first-page-painted (id at-ms)
+  "Page ID says it was painted AT-MS: the startup reached its first page."
+  (if (and (integerp at-ms) (> at-ms 0))
+      (zettel-workspace-startup-reach :first-page (cons at-ms 1000))
+    (zettel-workspace--error (zettel-workspace--webhost-answer-ws (list :id id))
+                       "elisp.webhost.page-painted id={id} at-ms={at_ms}: not an instant; the startup's first page is not timed"
+                       :id id :at_ms (prin1-to-string at-ms))))
+
 ;;;; ---- Hearing a page ----------------------------------------------------------
 
 (defun zettel-workspace--webhost-page-callback (xwidget event-type)
@@ -1297,7 +1359,10 @@ NAME is the page's workspace, or its id when no workspace is known by it."
          (when-let ((timer (zettel-workspace-webhost-view-timer view)))
            (cancel-timer timer)
            (setf (zettel-workspace-webhost-view-timer view) nil))
-         (zettel-workspace--webhost-set-ready view))))
+         (zettel-workspace--webhost-set-ready view)))
+       (zettel-workspace--webhost-ask-first-paint))
+      ("painted"
+       (zettel-workspace--webhost-first-page-painted id (plist-get message :atMs)))
       ("selection"
        (setf (zettel-workspace-webhost-view-selection-text view) (plist-get message :text)
              (zettel-workspace-webhost-view-selection-focused view) (plist-get message :focused)))
@@ -1517,6 +1582,11 @@ the show, so the page can measure it."
       (let ((previous (and zettel-workspace--webhost-shown
                            (gethash zettel-workspace--webhost-shown zettel-workspace--webhost-views))))
         (setq zettel-workspace--webhost-shown id)
+        ;; A SWITCH OF THE PERSON'S OWN is not the startup's landing, even to
+        ;; the page the startup meant to land on.
+        (when (or switch-started
+                  (not (equal id zettel-workspace--webhost-first-page)))
+          (zettel-workspace--webhost-no-first-page 'left))
         ;; The profile report pairs this with the switch it ends, so it names
         ;; the switch: two switches to one page are never one repeated record.
         (zettel-workspace--info ws "elisp.webhost.show ws={ws} id={id} switch-started-ms={switch_started_ms}"
@@ -1533,6 +1603,7 @@ the show, so the page can measure it."
           (if (zettel-workspace-webhost-view-hello next)
               (zettel-workspace--webhost-post-id id (zettel-workspace--webhost-presence t switch-started))
             (setf (zettel-workspace-webhost-view-pending-switch next) switch-started)))
+        (zettel-workspace--webhost-ask-first-paint)
         (when (zettel-workspace-webhost-xwidget)
           (zettel-workspace--webhost-call "show" id))
         ;; THE SIDEBAR'S HIGHLIGHT MOVES WITH THE PAGE, in the same command:
@@ -1570,6 +1641,8 @@ recorded at DEBUG with its cause, so the teardown that asked stays visible."
         (remhash id zettel-workspace--webhost-held-ingress)
         (when shown
           (setq zettel-workspace--webhost-shown nil))
+        (when (equal id zettel-workspace--webhost-first-page)
+          (zettel-workspace--webhost-no-first-page 'removed))
         (zettel-workspace--webhost-drop-views id "removed")
         (when (and held-back (zettel-workspace-webhost-xwidget))
           (zettel-workspace--webhost-call "endHoldBack" id))

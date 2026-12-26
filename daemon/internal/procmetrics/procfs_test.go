@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A /proc fixture: the reader parses files, so a tree of them is the whole
@@ -51,6 +52,7 @@ func newFixture(t *testing.T, procs ...fixtureProc) procfs {
 	write(filepath.Join(root, "stat"), "cpu  1 2 3 4\nbtime "+strconv.Itoa(fixtureBoot)+"\nprocesses 9\n")
 	write(filepath.Join(root, "meminfo"), "MemTotal:  16384 kB\nMemFree:  1024 kB\nMemAvailable: 8192 kB\nBuffers:  256 kB\nCached:  4096 kB\nActive:  2048 kB\nInactive:  3072 kB\n")
 	write(filepath.Join(root, "sys", "fs", "file-nr"), "9216\t16\t65536\n")
+	write(filepath.Join(root, "uptime"), "11.50 40.00\n")
 	write(filepath.Join(root, "self"), "") // a non-numeric entry, which is no process
 	for _, p := range procs {
 		dir := filepath.Join(root, strconv.Itoa(p.pid))
@@ -146,6 +148,53 @@ func TestProcfsIdentity(t *testing.T) {
 	}
 }
 
+func TestProcfsAwakeAgeIsTheUptimeSinceTheStart(t *testing.T) {
+	// Arrange: started 3s after a boot 11.5s ago.
+	p := newFixture(t, liveProc())
+	before := time.Now()
+
+	// Act
+	age, readAt, err := p.AwakeAge(42)
+
+	// Assert
+	if err != nil || age != 8500*time.Millisecond {
+		t.Fatalf("AwakeAge = (%v, %v), want 8.5s", age, err)
+	}
+	if readAt.Before(before) || readAt.After(time.Now()) {
+		t.Fatalf("read at %v, want an instant of the call", readAt)
+	}
+}
+
+func TestProcfsAwakeAgeRefusesAnUptimeItCannotRead(t *testing.T) {
+	tests := []struct {
+		name   string
+		uptime string // "" for no file
+	}{{"no uptime", ""}, {"a malformed uptime", "soon\n"}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			p := newFixture(t, liveProc())
+			path := filepath.Join(p.tree.Root(), "uptime")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if tt.uptime != "" {
+				if err := os.WriteFile(path, []byte(tt.uptime), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			_, _, err := p.AwakeAge(42)
+
+			// Assert
+			if err == nil || errors.Is(err, ErrGone) {
+				t.Fatalf("AwakeAge = %v, want an error that is not ErrGone", err)
+			}
+		})
+	}
+}
+
 func TestProcfsUsage(t *testing.T) {
 	// Arrange
 	p := newFixture(t, liveProc())
@@ -202,10 +251,11 @@ func TestProcfsAnswersGoneForAProcessThatDoesNotExist(t *testing.T) {
 	_, identityErr := p.Identity(42)
 	_, usageErr := p.Usage(42)
 	_, argsErr := p.Args(42)
+	_, _, ageErr := p.AwakeAge(42)
 
 	// Assert
-	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(argsErr, ErrGone) {
-		t.Fatalf("Identity = %v, Usage = %v, Args = %v, want ErrGone from all three", identityErr, usageErr, argsErr)
+	if !errors.Is(identityErr, ErrGone) || !errors.Is(usageErr, ErrGone) || !errors.Is(argsErr, ErrGone) || !errors.Is(ageErr, ErrGone) {
+		t.Fatalf("Identity = %v, Usage = %v, Args = %v, AwakeAge = %v, want ErrGone from all four", identityErr, usageErr, argsErr, ageErr)
 	}
 }
 
@@ -226,6 +276,12 @@ func TestProcfsRefusesMalformedFiles(t *testing.T) {
 			name: "a stat cut short",
 			proc: fixtureProc{pid: 42, stat: "42 (node) S 1 42"},
 			read: func(p procfs) error { _, err := p.Identity(42); return err },
+			want: "has no field 22",
+		},
+		{
+			name: "a stat cut short of its start",
+			proc: fixtureProc{pid: 42, stat: "42 (node) S 1 42"},
+			read: func(p procfs) error { _, _, err := p.AwakeAge(42); return err },
 			want: "has no field 22",
 		},
 		{

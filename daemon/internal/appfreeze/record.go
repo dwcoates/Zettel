@@ -1,15 +1,11 @@
 package appfreeze
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"syscall"
 
-	"zettel/daemon/internal/atomicfile"
+	"zettel/daemon/internal/jsonrecord"
 )
 
 // Record is the frozen set: every process the quiet state may have stopped,
@@ -51,51 +47,22 @@ const (
 	OwnersFile = "frozen-apps.owners"
 )
 
-// FileStore keeps the record as one JSON file, replaced atomically and
-// synced, so a crash leaves the old record or the new, never half of either.
-// It is a file rather than a state-database row because the thaw guard reads
+// FileStore keeps the record as one JSON file (jsonrecord.File). It is a file rather than a state-database row because the thaw guard reads
 // it after every daemon is gone (guard.go).
 type FileStore struct{ Path string }
 
-// Load implements Store.
-func (s FileStore) Load() (Record, bool, error) {
-	body, err := os.ReadFile(s.Path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return Record{}, false, nil
-	}
-	if err != nil {
-		return Record{}, false, fmt.Errorf("read the frozen set %s: %w", s.Path, err)
-	}
-	var r Record
-	if err := json.Unmarshal(body, &r); err != nil {
-		return Record{}, false, fmt.Errorf("the frozen set %s is not a record: %w", s.Path, err)
-	}
-	return r, true, nil
+func (s FileStore) file() jsonrecord.File[Record] {
+	return jsonrecord.File[Record]{Path: s.Path, What: "the frozen set"}
 }
+
+// Load implements Store.
+func (s FileStore) Load() (Record, bool, error) { return s.file().Load() }
 
 // Save implements Store.
-func (s FileStore) Save(r Record) error {
-	body, err := json.Marshal(r)
-	if err != nil {
-		// A Record is ints and strings; one that does not marshal is a bug.
-		panic(fmt.Sprintf("appfreeze: a frozen set did not marshal: %v", err))
-	}
-	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
-		return fmt.Errorf("make the frozen set's directory: %w", err)
-	}
-	if err := atomicfile.Replace(s.Path, body, atomicfile.Options{Sync: true}); err != nil {
-		return fmt.Errorf("keep the frozen set %s: %w", s.Path, err)
-	}
-	return nil
-}
+func (s FileStore) Save(r Record) error { return s.file().Save(r) }
 
 // Clear implements Store.
-func (s FileStore) Clear() error {
-	if err := os.Remove(s.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("clear the frozen set %s: %w", s.Path, err)
-	}
-	return nil
-}
+func (s FileStore) Clear() error { return s.file().Clear() }
 
 // Signaler sends one signal to one process. KillSignaler is the production
 // one; a test records the signals instead, so no test signals a real process.

@@ -23,7 +23,8 @@
 (defmacro zettel-workspace-test-latency-report--with (&rest body)
   "Run BODY with empty queues, a live link, a recording rpc and captured timers."
   (declare (indent 0))
-  `(let ((zettel-workspace-latency-report--startup nil)
+  `(let ((zettel-workspace-latency-report--milestones nil)
+         (zettel-workspace-latency-report--startup-process nil)
          (zettel-workspace-latency-report--editor nil)
          (zettel-workspace-latency-report--in-flight nil)
          (zettel-workspace-latency-report--timer nil)
@@ -63,6 +64,10 @@
   '(:milestone :all-tabs :daemon :running :seconds 4.0)
   "One startup milestone as startup.el queues it.")
 
+(defconst zettel-workspace-test-latency-report--process
+  '(:pid 4242 :started-at-ms 1700000000000)
+  "The process startup.el says its milestones are timed from.")
+
 (ert-deftest zettel-workspace-test-latency-report-since-queues-the-time-passed ()
   "A latency given by its start is queued with the seconds since, and answers them."
   (zettel-workspace-test-latency-report--with
@@ -91,12 +96,40 @@
 them."
   (zettel-workspace-test-latency-report--with
     ;; Act
-    (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+    (zettel-workspace-latency-report-startup
+     zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
     ;; Assert
-    (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-startup)
-                   (list zettel-workspace-test-latency-report--milestone)))
-    (should-not zettel-workspace-latency-report--startup)
+    (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-startup-timeline)
+                   (append zettel-workspace-test-latency-report--process
+                           (list :milestones (list zettel-workspace-test-latency-report--milestone)))))
+    (should-not zettel-workspace-latency-report--milestones)
     (should (zettel-workspace-test-latency-report--recorded-p 'info "elisp.latency-report.ok milestones=1 latencies=0 outcome=:recorded"))))
+
+(ert-deftest zettel-workspace-test-latency-report-no-milestones-send-no-startup ()
+  "A report with no milestones sends no startup timeline."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (setq zettel-workspace-latency-report--startup-process zettel-workspace-test-latency-report--process)
+    (zettel-workspace-latency-report-editor :stall 0.2)
+    ;; Act
+    (zettel-workspace-latency-report--scheduled)
+    ;; Assert
+    (should (= (length zettel-workspace-test-latency-report--sent) 1))
+    (should-not (plist-member (car zettel-workspace-test-latency-report--sent) :editor-startup-timeline))))
+
+(ert-deftest zettel-workspace-test-latency-report-a-send-that-signals-is-not-in-flight ()
+  "A send the encoder refuses signals, and leaves the next report free to go."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (cl-letf (((symbol-function 'zettel-workspace-rpc-report-latencies)
+               (lambda (&rest _) (error "Refused"))))
+      ;; Act
+      (should-error (zettel-workspace-latency-report-startup
+                     zettel-workspace-test-latency-report--process
+                     (list (copy-sequence zettel-workspace-test-latency-report--milestone)))))
+    ;; Assert
+    (should-not zettel-workspace-latency-report--in-flight)
+    (should (= (length zettel-workspace-latency-report--milestones) 1))))
 
 (ert-deftest zettel-workspace-test-latency-report-an-editor-latency-waits-for-the-delay ()
   "An editor latency schedules one send after the delay, rather than sending now."
@@ -203,11 +236,12 @@ resent."
     (setq zettel-workspace-test-latency-report--answer
           '(:response (:arm :error :value (:arm :workspace-ref-mismatch :value nil))))
     ;; Act
-    (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+    (zettel-workspace-latency-report-startup
+     zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
     (zettel-workspace-latency-report-flush 'conn)
     ;; Assert
     (should (= (length zettel-workspace-test-latency-report--sent) 1))
-    (should-not zettel-workspace-latency-report--startup)
+    (should-not zettel-workspace-latency-report--milestones)
     (should (zettel-workspace-test-latency-report--recorded-p 'error "elisp.latency-report.refused milestones=1 latencies=0"))))
 
 (ert-deftest zettel-workspace-test-latency-report-a-malformed-report-is-dropped-and-the-next-one-sent ()
@@ -220,7 +254,8 @@ and what was queued while it was out goes next."
                  (lambda (_conn request &rest keys)
                    (push request zettel-workspace-test-latency-report--sent)
                    (unless fail (setq fail (plist-get keys :on-failure))))))
-        (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+        (zettel-workspace-latency-report-startup
+         zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
         (zettel-workspace-latency-report-editor :stall 0.4)
         ;; Act
         (funcall fail '(:kind :http :code "invalid_argument" :message "not a method"))))
@@ -228,7 +263,7 @@ and what was queued while it was out goes next."
     (should (= (length zettel-workspace-test-latency-report--sent) 2))
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
                    '((:kind :stall :seconds 0.4 :ended-at-ms 1700000000000))))
-    (should-not zettel-workspace-latency-report--startup)
+    (should-not zettel-workspace-latency-report--milestones)
     (should (zettel-workspace-test-latency-report--recorded-p
              'error "elisp.latency-report.malformed milestones=1 latencies=0 detail=.*not a method"))))
 
@@ -238,9 +273,10 @@ and what was queued while it was out goes next."
     ;; Arrange
     (setq zettel-workspace-test-latency-report--answer '(:response (:arm :other)))
     ;; Act
-    (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+    (zettel-workspace-latency-report-startup
+     zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
     ;; Assert
-    (should-not zettel-workspace-latency-report--startup)
+    (should-not zettel-workspace-latency-report--milestones)
     (should (zettel-workspace-test-latency-report--recorded-p 'error "elisp.latency-report.unknown-arm milestones=1 latencies=0 arm=:other"))))
 
 (ert-deftest zettel-workspace-test-latency-report-one-report-at-a-time ()
@@ -248,7 +284,8 @@ and what was queued while it was out goes next."
   (zettel-workspace-test-latency-report--with
     ;; Arrange
     (setq zettel-workspace-test-latency-report--answer nil)
-    (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+    (zettel-workspace-latency-report-startup
+     zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
     ;; Act
     (zettel-workspace-latency-report-flush 'conn)
     ;; Assert
@@ -263,7 +300,8 @@ and what was queued while it was out goes next."
                  (lambda (_conn request &rest keys)
                    (push request zettel-workspace-test-latency-report--sent)
                    (unless answer (setq answer (plist-get keys :on-response))))))
-        (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+        (zettel-workspace-latency-report-startup
+         zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
         (zettel-workspace-latency-report-editor :stall 0.4)
         ;; Act
         (funcall answer (cadr zettel-workspace-test-latency-report--recorded))))
@@ -271,7 +309,7 @@ and what was queued while it was out goes next."
     (should (= (length zettel-workspace-test-latency-report--sent) 2))
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
                    '((:kind :stall :seconds 0.4 :ended-at-ms 1700000000000))))
-    (should-not (plist-get (car zettel-workspace-test-latency-report--sent) :editor-startup))))
+    (should-not (plist-get (car zettel-workspace-test-latency-report--sent) :editor-startup-timeline))))
 
 (ert-deftest zettel-workspace-test-latency-report-no-link-keeps-the-queue ()
   "With no link standing nothing is sent, and the measurements wait."
@@ -279,10 +317,11 @@ and what was queued while it was out goes next."
     ;; Arrange
     (setq zettel-workspace-test-latency-report--link nil)
     ;; Act
-    (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+    (zettel-workspace-latency-report-startup
+     zettel-workspace-test-latency-report--process (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
     ;; Assert
     (should-not zettel-workspace-test-latency-report--sent)
-    (should (= (length zettel-workspace-latency-report--startup) 1))))
+    (should (= (length zettel-workspace-latency-report--milestones) 1))))
 
 (ert-deftest zettel-workspace-test-latency-report-nothing-queued-sends-nothing ()
   "A flush with empty queues makes no call."

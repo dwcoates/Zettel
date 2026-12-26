@@ -300,8 +300,16 @@ const (
 // EditorMilestone is one milestone of an editor's startup, its `phase`.
 type EditorMilestone string
 
-// The editor startup milestones, in the order a startup reaches them.
+// The editor startup milestones, in the order a startup reaches them, but
+// that all_tabs and first_page come in either order.
 const (
+	// EditorEmacsStarted is Emacs's own clock started.
+	EditorEmacsStarted EditorMilestone = "emacs_started"
+	// EditorConfigured is Zettel's load begun: what the person's
+	// configuration does before it is done.
+	EditorConfigured EditorMilestone = "configured"
+	// EditorZettelLoaded is every Zettel module loaded.
+	EditorZettelLoaded EditorMilestone = "zettel_loaded"
 	// EditorInit is the editor's own initialization finished.
 	EditorInit EditorMilestone = "init"
 	// EditorDaemonLinked is the editor linked to a serving daemon.
@@ -310,6 +318,9 @@ const (
 	EditorFirstTab EditorMilestone = "first_tab"
 	// EditorAllTabs is every tab the startup opens opened or failed.
 	EditorAllTabs EditorMilestone = "all_tabs"
+	// EditorFirstPage is the page of the workspace the startup lands on with
+	// its conversation painted: the person can work.
+	EditorFirstPage EditorMilestone = "first_page"
 )
 
 // EditorDaemon is how an editor came to a daemon, an editor startup's

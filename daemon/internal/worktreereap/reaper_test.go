@@ -34,6 +34,7 @@ func TestNewRefusesAMissingCollaboratorOrWindow(t *testing.T) {
 		{"expiry", func(d *Deps) { d.ExpireAfter = 0 }},
 		{"closed expiry", func(d *Deps) { d.ClosedExpireAfter = 0 }},
 		{"start delay", func(d *Deps) { d.StartDelay = 0 }},
+		{"record of its completions", func(d *Deps) { d.CompletedPath = "" }},
 		{"cadence", func(d *Deps) { d.Every = -time.Hour }},
 	}
 	for _, tc := range cases {
@@ -247,7 +248,7 @@ func TestTheIdleThresholdIsTheConfiguredOne(t *testing.T) {
 	}
 
 	// Act.
-	report, err := r.Sweep(context.Background())
+	report, err := r.SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if err != nil || len(report.Removed) != 1 || report.Removed[0] != dir {
@@ -661,7 +662,7 @@ func TestARegistryThatCannotBeReadEndsTheSweepAtError(t *testing.T) {
 	w.registry.reposErr = errScripted
 
 	// Act.
-	_, err := w.reaper().Sweep(context.Background())
+	_, err := w.reaper().SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if !errors.Is(err, errScripted) || len(w.records("error", opSweep)) != 1 {
@@ -697,7 +698,7 @@ func TestAWorkspaceListThatCannotBeReadEndsTheSweep(t *testing.T) {
 			}
 
 			// Act.
-			report, err := w.reaper().Sweep(ctx)
+			report, err := w.reaper().SweepWith(ctx, Options{})
 
 			// Assert.
 			if !errors.Is(err, tt.wantErr) {
@@ -727,7 +728,7 @@ func TestALiveSessionListThatCannotBeReadEndsTheSweep(t *testing.T) {
 	w.liveErr = errScripted
 
 	// Act.
-	report, err := w.reaper().Sweep(context.Background())
+	report, err := w.reaper().SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if !errors.Is(err, errScripted) {
@@ -755,7 +756,7 @@ func TestADaemonWithNoRecordsYetIsSweptForNothing(t *testing.T) {
 	w.registry.reposErr = fmt.Errorf("%w: /state/wsm.db", wsrecord.ErrNoDatabase)
 
 	// Act.
-	report, err := w.reaper().Sweep(context.Background())
+	report, err := w.reaper().SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if err != nil || len(report.Removed) != 0 || len(w.git.called()) != 0 {
@@ -826,7 +827,7 @@ func TestACancelledSweepStopsAndSaysSo(t *testing.T) {
 	cancel()
 
 	// Act.
-	_, err := w.reaper().Sweep(ctx)
+	_, err := w.reaper().SweepWith(ctx, Options{})
 
 	// Assert.
 	if !errors.Is(err, context.Canceled) || len(w.git.called()) != 0 {
@@ -846,13 +847,13 @@ func TestASweepIsRefusedWhileAnotherIsRunning(t *testing.T) {
 	r := w.reaper()
 	first := make(chan error, 1)
 	go func() {
-		_, err := r.Sweep(context.Background())
+		_, err := r.SweepWith(context.Background(), Options{})
 		first <- err
 	}()
 	<-w.git.entered
 
 	// Act.
-	_, err := r.Sweep(context.Background())
+	_, err := r.SweepWith(context.Background(), Options{})
 	close(w.git.release)
 
 	// Assert.
@@ -877,11 +878,11 @@ func TestASweepHeldByAnotherProcessIsSkippedAtInfo(t *testing.T) {
 	t.Cleanup(func() { held.Release() })
 
 	// Act.
-	report := w.sweep()
+	report, err := w.reaper().SweepWith(context.Background(), Options{})
 
 	// Assert.
-	if len(report.Removed) != 0 || len(w.git.called()) != 0 || len(w.records("info", opSweep)) != 1 {
-		t.Fatalf("report %+v, git calls %v, want nothing swept and one INFO", report, w.git.called())
+	if !errors.Is(err, ErrHeldElsewhere) || len(report.Removed) != 0 || len(w.git.called()) != 0 || len(w.records("info", opSweep)) != 1 {
+		t.Fatalf("SweepWith = %v, report %+v, git calls %v; want ErrHeldElsewhere, nothing swept and one INFO", err, report, w.git.called())
 	}
 }
 
@@ -891,7 +892,7 @@ func TestASweepLockThatCannotBeToldAboutIsAnError(t *testing.T) {
 	w.writeAged(w.root+"/locks", longAgo)
 
 	// Act.
-	_, err := w.reaper().Sweep(context.Background())
+	_, err := w.reaper().SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if err == nil {

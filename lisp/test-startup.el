@@ -15,43 +15,80 @@
 
 ;;;; ---- The editor's startup milestones ----
 
-(defvar zettel-workspace-test-startup--queued nil "Every batch handed to the report, newest first.")
-(defvar zettel-workspace-test-startup--records nil "Every info record, newest first, as (LEVEL TEXT).")
+(defvar zettel-workspace-test-startup--queued nil "Every batch handed to the report, newest first, as (PROCESS . MILESTONES).")
+(defvar zettel-workspace-test-startup--records nil "Every record, newest first, as (LEVEL TEXT).")
 (defvar zettel-workspace-test-startup--spawned nil "Whether the stubbed daemon was spawned by this Emacs.")
 (defvar zettel-workspace-test-startup--folds nil "Every connection the backlog was folded on, newest first.")
+(defvar zettel-workspace-test-startup--due nil "The report's armed timers, newest first, as (SECS FUNCTION).")
+(defvar zettel-workspace-test-startup--kernel nil "The kernel's start of this process, or nil when it does not say.")
+(defvar zettel-workspace-test-startup--asked 0 "How many times the kernel was asked.")
+
+(defun zettel-workspace-test-startup--at (seconds)
+  "The instant SECONDS after the process start, to the millisecond."
+  (cons (+ 1700000000000 (round (* 1000 seconds))) 1000))
 
 (defmacro zettel-workspace-test-startup--with-milestones (&rest body)
   "Run BODY with fresh milestone state, a stepping clock and a recording report.
-The clock answers 1, 2, 3, ... seconds since the process start, one per read;
-the init instant is 0.5 seconds.  This Emacs spawned its daemon unless BODY
-rebinds `zettel-workspace-test-startup--spawned'."
+The kernel started the process at second 0; the clock answers 1, 2, 3, ...
+seconds since then, one per read.  Emacs started at 0.5, Zettel's load ran from
+0.6 to 0.8 and the init files were loaded at 0.9.  This Emacs spawned its
+daemon unless BODY rebinds `zettel-workspace-test-startup--spawned'."
   (declare (indent 0))
-  `(let ((zettel-workspace-startup--milestones nil)
+  `(let ((zettel-workspace-startup--reached nil)
+         (zettel-workspace-startup--reported nil)
+         (zettel-workspace-startup--process-start nil)
          (zettel-workspace-startup--daemon nil)
-         (zettel-workspace-startup--ended nil)
          (zettel-workspace-test-startup--queued nil)
          (zettel-workspace-test-startup--records nil)
          (zettel-workspace-test-startup--spawned t)
          (zettel-workspace-test-startup--folds nil)
-         (after-init-time nil)
+         (zettel-workspace-test-startup--due nil)
+         (zettel-workspace-test-startup--asked 0)
+         (zettel-workspace-test-startup--kernel (zettel-workspace-test-startup--at 0))
+         (before-init-time (zettel-workspace-test-startup--at 0.5))
+         (zettel-workspace--load-began (zettel-workspace-test-startup--at 0.6))
+         (zettel-workspace--load-ended (zettel-workspace-test-startup--at 0.8))
+         (after-init-time (zettel-workspace-test-startup--at 0.9))
          (clock 0))
-     (cl-letf (((symbol-function 'zettel-workspace-startup--since-process-start)
-                (lambda (&optional at) (if at 0.5 (setq clock (1+ clock)))))
-               ((symbol-function 'zettel-workspace-daemon--spawned-here-p)
+     (cl-letf (((symbol-function 'current-time)
+                (lambda () (zettel-workspace-test-startup--at (setq clock (1+ clock)))))
+               ((symbol-function 'zettel-workspace-startup--kernel-start)
+                (lambda ()
+                  (setq zettel-workspace-test-startup--asked (1+ zettel-workspace-test-startup--asked))
+                  zettel-workspace-test-startup--kernel))
+               ((symbol-function 'run-at-time)
+                (lambda (secs _repeat fn &rest _) (push (list secs fn) zettel-workspace-test-startup--due)))
+               ((symbol-function 'emacs-pid) (lambda () 4242))
+               ((symbol-function 'zettel-workspace-daemon-started-for-this-emacs-p)
                 (lambda () zettel-workspace-test-startup--spawned))
                ((symbol-function 'zettel-workspace--emit-info)
                 (lambda (_ws fmt &rest args) (push (list 'info (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-startup--records)))
+               ((symbol-function 'zettel-workspace--emit-error)
+                (lambda (_ws fmt &rest args) (push (list 'error (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-startup--records)))
                ((symbol-function 'zettel-workspace-latency-report-startup)
-                (lambda (milestones) (push milestones zettel-workspace-test-startup--queued)))
+                (lambda (process milestones) (push (cons process milestones) zettel-workspace-test-startup--queued)))
                ((symbol-function 'zettel-workspace-verbs-fold-backlog)
                 (lambda (conn) (push conn zettel-workspace-test-startup--folds))))
        ,@body)))
 
+(defun zettel-workspace-test-startup--run-to-its-report ()
+  "Link up, end the startup and let its report come due."
+  (zettel-workspace-startup-on-link-up 'conn)
+  (zettel-workspace-startup-ended)
+  (funcall (cadr (pop zettel-workspace-test-startup--due))))
+
 (defun zettel-workspace-test-startup--queued-milestones (&optional n)
   "The milestones of the Nth newest batch handed over (0 the newest), as (MILESTONE
-DAEMON SECONDS)."
-  (mapcar (lambda (m) (list (plist-get m :milestone) (plist-get m :daemon) (plist-get m :seconds)))
-          (nth (or n 0) zettel-workspace-test-startup--queued)))
+DAEMON SECONDS), the seconds to the millisecond."
+  (mapcar (lambda (m) (list (plist-get m :milestone) (plist-get m :daemon)
+                            (/ (fround (* 1000 (plist-get m :seconds))) 1000)))
+          (cdr (nth (or n 0) zettel-workspace-test-startup--queued))))
+
+(defun zettel-workspace-test-startup--seconds-reached ()
+  "Every milestone this file was told of, as (MILESTONE . SECONDS)."
+  (mapcar (lambda (cell)
+            (cons (car cell) (float-time (time-subtract (cdr cell) (zettel-workspace-test-startup--at 0)))))
+          zettel-workspace-startup--reached))
 
 (ert-deftest zettel-workspace-test-startup-a-milestone-is-reached-once ()
   "A milestone reached twice keeps its first instant."
@@ -60,17 +97,18 @@ DAEMON SECONDS)."
     (zettel-workspace-startup-reach :first-tab)
     (zettel-workspace-startup-reach :first-tab)
     ;; Assert
-    (should (equal zettel-workspace-startup--milestones '((:first-tab . 1))))))
+    (should (equal (zettel-workspace-test-startup--seconds-reached) '((:first-tab . 1.0))))))
 
-(ert-deftest zettel-workspace-test-startup-init-is-read-off-after-init-time-first ()
-  "The init instant is recorded before the first other milestone, at its own time."
+(ert-deftest zettel-workspace-test-startup-a-milestone-is-recorded-with-its-instant ()
+  "Reaching a milestone writes one record naming it and the instant it was reached,
+which may be earlier than now."
   (zettel-workspace-test-startup--with-milestones
-    ;; Arrange
-    (setq after-init-time (current-time))
     ;; Act
-    (zettel-workspace-startup-reach :daemon-linked)
+    (zettel-workspace-startup-reach :first-page (zettel-workspace-test-startup--at 0.25))
     ;; Assert
-    (should (equal zettel-workspace-startup--milestones '((:init . 0.5) (:daemon-linked . 1))))))
+    (should (equal zettel-workspace-test-startup--records
+                   (list (list 'info (format "elisp.startup.milestone milestone=:first-page at=%s"
+                                             (format-time-string "%F %T.%3N" (zettel-workspace-test-startup--at 0.25)))))))))
 
 (ert-deftest zettel-workspace-test-startup-the-first-link-up-decides-the-daemon ()
   "The first link-up reaches daemon-linked and names how the daemon came; later
@@ -85,7 +123,7 @@ ones change nothing."
       (zettel-workspace-startup-on-link-up 'conn)
       ;; Assert
       (should (eq zettel-workspace-startup--daemon (cdr case)))
-      (should (equal zettel-workspace-startup--milestones '((:daemon-linked . 1)))))))
+      (should (equal (zettel-workspace-test-startup--seconds-reached) '((:daemon-linked . 1.0)))))))
 
 (ert-deftest zettel-workspace-test-startup-the-first-link-up-folds-the-backlog ()
   "The first link-up folds the sidebar's backlog on its connection."
@@ -106,55 +144,117 @@ stands."
     ;; Assert
     (should (equal zettel-workspace-test-startup--folds '(conn)))))
 
-(ert-deftest zettel-workspace-test-startup-nothing-is-reported-before-the-startup-ends ()
-  "Milestones wait for the startup's end, so they travel as one batch."
+(ert-deftest zettel-workspace-test-startup-nothing-is-asked-or-reported-before-the-report-is-due ()
+  "The startup itself neither asks the kernel nor reports: its end only arms the
+report."
   (zettel-workspace-test-startup--with-milestones
     ;; Act
     (zettel-workspace-startup-on-link-up 'conn)
     (zettel-workspace-startup-reach :first-tab)
+    (should-not zettel-workspace-test-startup--due)
+    (zettel-workspace-startup-ended)
     ;; Assert
-    (should-not zettel-workspace-test-startup--queued)))
+    (should (equal zettel-workspace-test-startup--due
+                   (list (list zettel-workspace-startup--report-delay #'zettel-workspace-startup--report))))
+    (should-not zettel-workspace-test-startup--queued)
+    (should (= zettel-workspace-test-startup--asked 0))))
 
-(ert-deftest zettel-workspace-test-startup-the-end-hands-every-milestone-to-the-report ()
-  "The startup's end hands every milestone, with the daemon arm, to the report in
-one batch."
+(ert-deftest zettel-workspace-test-startup-the-report-hands-over-every-milestone-from-the-kernels-start ()
+  "The report hands over every milestone in the order of their instants, those
+Emacs and the loader stamped too, timed from the kernel's start of this process."
   (zettel-workspace-test-startup--with-milestones
     ;; Arrange
     (setq zettel-workspace-test-startup--spawned nil)
     (zettel-workspace-startup-on-link-up 'conn)
     (zettel-workspace-startup-reach :first-tab)
-    ;; Act
+    ;; Painted before the last tab opened, heard of before it too.
+    (zettel-workspace-startup-reach :first-page (zettel-workspace-test-startup--at 2.25))
     (zettel-workspace-startup-ended)
+    ;; Act
+    (funcall (cadr (car zettel-workspace-test-startup--due)))
     ;; Assert
     (should (= (length zettel-workspace-test-startup--queued) 1))
+    (should (equal (car (car zettel-workspace-test-startup--queued)) '(:pid 4242 :started-at-ms 1700000000000)))
     (should (equal (zettel-workspace-test-startup--queued-milestones)
-                   '((:daemon-linked :running 1) (:first-tab :running 2) (:all-tabs :running 3))))
-    (should (assoc '(info "elisp.startup.report queued milestones=3 daemon=:running")
-                   (mapcar #'list zettel-workspace-test-startup--records)))))
+                   '((:emacs-started :running 0.5) (:configured :running 0.6) (:zettel-loaded :running 0.8)
+                     (:init :running 0.9) (:daemon-linked :running 1.0) (:first-tab :running 2.0)
+                     (:first-page :running 2.25) (:all-tabs :running 3.0))))
+    (should (member '(info "elisp.startup.report queued milestones=:emacs-started=0.500 :configured=0.600 :zettel-loaded=0.800 :init=0.900 :daemon-linked=1.000 :first-tab=2.000 :first-page=2.250 :all-tabs=3.000 daemon=:running")
+                    zettel-workspace-test-startup--records))))
 
-(ert-deftest zettel-workspace-test-startup-a-milestone-after-the-end-is-handed-over-at-once ()
-  "A milestone first reached after the end goes to the report on its own."
+(ert-deftest zettel-workspace-test-startup-a-load-that-failed-reports-no-loaded-milestone ()
+  "A milestone whose instant was never stamped is left out."
   (zettel-workspace-test-startup--with-milestones
     ;; Arrange
-    (zettel-workspace-startup-on-link-up 'conn)
-    (zettel-workspace-startup-ended)
+    (setq zettel-workspace--load-ended nil)
     ;; Act
-    (zettel-workspace-startup-reach :first-tab)
+    (zettel-workspace-test-startup--run-to-its-report)
+    ;; Assert
+    (should (equal (mapcar #'car (zettel-workspace-test-startup--queued-milestones))
+                   '(:emacs-started :configured :init :daemon-linked :all-tabs)))))
+
+(ert-deftest zettel-workspace-test-startup-a-milestone-after-the-report-is-handed-over-at-once ()
+  "A milestone first reached after the report goes to it on its own, timed from the
+same start, which the kernel is not asked for again."
+  (zettel-workspace-test-startup--with-milestones
+    ;; Arrange
+    (zettel-workspace-test-startup--run-to-its-report)
+    ;; Act
+    (zettel-workspace-startup-reach :first-page (zettel-workspace-test-startup--at 4.5))
     ;; Assert
     (should (= (length zettel-workspace-test-startup--queued) 2))
-    (should (equal (zettel-workspace-test-startup--queued-milestones) '((:first-tab :spawned 3))))))
+    (should (equal (zettel-workspace-test-startup--queued-milestones) '((:first-page :spawned 4.5))))
+    (should (= zettel-workspace-test-startup--asked 1))))
+
+(ert-deftest zettel-workspace-test-startup-a-load-that-ends-after-the-report-is-no-milestone ()
+  "The instant a later reload stamps is not the startup's: a milestone after the
+report brings nothing with it."
+  (zettel-workspace-test-startup--with-milestones
+    ;; Arrange
+    (setq zettel-workspace--load-ended nil)
+    (zettel-workspace-test-startup--run-to-its-report)
+    (setq zettel-workspace--load-ended (zettel-workspace-test-startup--at 4000))
+    ;; Act
+    (zettel-workspace-startup-reach :first-page (zettel-workspace-test-startup--at 4.5))
+    ;; Assert
+    (should (equal (zettel-workspace-test-startup--queued-milestones) '((:first-page :spawned 4.5))))))
 
 (ert-deftest zettel-workspace-test-startup-a-link-up-hands-nothing-over ()
   "A link-up only reaches daemon-linked: sending what waits is the report's own
 job."
   (zettel-workspace-test-startup--with-milestones
     ;; Arrange
-    (zettel-workspace-startup-on-link-up 'conn)
-    (zettel-workspace-startup-ended)
+    (zettel-workspace-test-startup--run-to-its-report)
     ;; Act
     (zettel-workspace-startup-on-link-up 'conn)
     ;; Assert
     (should (= (length zettel-workspace-test-startup--queued) 1))))
+
+(ert-deftest zettel-workspace-test-startup-no-start-from-the-kernel-reports-nothing ()
+  "When the kernel does not say when the process started, nothing is reported from
+any other instant, and the record says so at ERROR."
+  (zettel-workspace-test-startup--with-milestones
+    ;; Arrange
+    (setq zettel-workspace-test-startup--kernel nil)
+    ;; Act
+    (zettel-workspace-test-startup--run-to-its-report)
+    ;; Assert
+    (should-not zettel-workspace-test-startup--queued)
+    (should (equal (cl-remove 'info zettel-workspace-test-startup--records :key #'car)
+                   '((error "elisp.startup.report no-process-start pid=4242 milestones=(:emacs-started :configured :zettel-loaded :init :daemon-linked :all-tabs): the kernel did not say when this process started; the startup is not reported"))))))
+
+(ert-deftest zettel-workspace-test-startup-a-clock-set-during-the-startup-reports-nothing ()
+  "A milestone from before the process started says the clock was set since:
+nothing is reported, and the record says why."
+  (zettel-workspace-test-startup--with-milestones
+    ;; Arrange
+    (setq zettel-workspace-test-startup--kernel (zettel-workspace-test-startup--at 0.7))
+    ;; Act
+    (zettel-workspace-test-startup--run-to-its-report)
+    ;; Assert
+    (should-not zettel-workspace-test-startup--queued)
+    (should (cl-some (lambda (r) (string-prefix-p "elisp.startup.report clock-set milestones=:emacs-started=-0.200 " (cadr r)))
+                     zettel-workspace-test-startup--records))))
 
 (ert-deftest zettel-workspace-test-startup-an-end-before-any-link-up-is-fatal ()
   "A startup that ended naming no daemon is an invariant violation, raised loudly."
@@ -164,7 +264,13 @@ job."
                  (zettel-workspace-test--fatal-into fatals)))
         ;; Act / Assert
         (should-error (zettel-workspace-startup-ended))
-        (should-not zettel-workspace-test-startup--queued)))))
+        (should-not zettel-workspace-test-startup--due)))))
+
+(ert-deftest zettel-workspace-test-startup-the-kernel-says-when-this-process-started ()
+  "The kernel's start of this very process comes before Emacs's own first instant."
+  (let ((start (zettel-workspace-startup--kernel-start)))
+    (should start)
+    (should (time-less-p start before-init-time))))
 
 ;;;; ---- What runs once Emacs is idle after the startup ----
 

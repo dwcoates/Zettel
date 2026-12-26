@@ -50,6 +50,10 @@
   "Every startup milestone the open reached, and `:ended' for the startup's end, in
 order.")
 
+(defvar zettel-workspace-test-open-tabs--first-page nil
+  "Every workspace whose page the open awaited as the startup's first, with how
+many switches had been asked for by then, newest first.")
+
 (defmacro zettel-workspace-test-open-tabs--with (&rest body)
   "Run BODY with fresh opens in their process-start state, boundaries stubbed.
 A ref id names the workspace of the same name."
@@ -84,6 +88,7 @@ A ref id names the workspace of the same name."
            (zettel-workspace-test-open-tabs--armed 0)
            (zettel-workspace-test-open-tabs--noted nil)
            (zettel-workspace-test-open-tabs--milestones nil)
+           (zettel-workspace-test-open-tabs--first-page nil)
            (zettel-workspace-test-open-tabs--rows-noted nil)
            (zettel-workspace-test-open-tabs--noted-at-show nil)
            (zettel-workspace-test-open-tabs--buffer (generate-new-buffer " *open-tabs-page*")))
@@ -144,6 +149,10 @@ A ref id names the workspace of the same name."
                               (append zettel-workspace-test-open-tabs--switches
                                       (list (cons ws trigger))))
                         t))
+                     ((symbol-function 'zettel-workspace-webhost-await-first-page)
+                      (lambda (ws)
+                        (push (cons ws (length zettel-workspace-test-open-tabs--switches))
+                              zettel-workspace-test-open-tabs--first-page)))
                      ((symbol-function 'zettel-workspace-startup-idle-arm)
                       (lambda () (cl-incf zettel-workspace-test-open-tabs--armed)))
                      ((symbol-function 'zettel-workspace-startup-reach)
@@ -1987,6 +1996,21 @@ drawn."
         (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--opened "b" :ready)))
       ;; Assert
       (should (member "elisp.open-tabs.startup-lands ws=b source=roster" infos)))))
+
+(ert-deftest zettel-workspace-test-open-tabs-the-landing-awaits-its-page-before-it-switches ()
+  "The startup awaits the page of the workspace it lands on, and no other, before
+the switch that shows it."
+  (zettel-workspace-test-open-tabs--with
+    ;; Arrange
+    (zettel-workspace-test-open-tabs--selected-before "b")
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                     (zettel-workspace-test-open-tabs--row "b"))
+    ;; Act
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--opened "a" :ready))
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--opened "b" :ready))
+    ;; Assert
+    (should (equal zettel-workspace-test-open-tabs--first-page '(("b" . 0))))
+    (should (equal zettel-workspace-test-open-tabs--switches '(("b" . startup))))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-landing-with-no-selection-names-the-first-drawn-source ()
   "With no selection before the restart, the landing record names `first-drawn'."

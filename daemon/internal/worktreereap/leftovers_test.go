@@ -185,7 +185,7 @@ func TestAWorktreesDirectoryThatCannotBeResolvedIsAnError(t *testing.T) {
 	}
 
 	// Act.
-	report, err := r.Sweep(context.Background())
+	report, err := r.SweepWith(context.Background(), Options{})
 
 	// Assert.
 	if err != nil || report.Failures != 1 || len(w.records("error", opLeftover)) != 1 {

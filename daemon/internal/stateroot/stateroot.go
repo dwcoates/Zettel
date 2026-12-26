@@ -72,6 +72,11 @@ func (l Layout) DaemonAddr() string { return filepath.Join(l.dir, "daemon.addr")
 // settings are read through (internal/userenv).
 func (l Layout) EnvFileRecord() string { return filepath.Join(l.dir, "env-file") }
 
+// LaunchRecord is the file Emacs records in how it starts its daemon
+// (lisp/daemon.el `zettel-workspace-daemon-record-launch`), which the app's
+// starter starts one from before Emacs has loaded (internal/earlystart).
+func (l Layout) LaunchRecord() string { return filepath.Join(l.dir, "daemon-launch.json") }
+
 // DB is the workspace-state-manager database. The old state.db is abandoned
 // in place and never opened.
 func (l Layout) DB() string { return filepath.Join(l.dir, "wsm.db") }
@@ -112,6 +117,11 @@ func (l Layout) IntentManifest() string { return filepath.Join(l.IntentDir(), "m
 // could not hand to a live daemon, ingested into the prompt queue once one
 // serves (internal/heldingress).
 func (l Layout) HeldPromptDir() string { return filepath.Join(l.dir, "held-prompts") }
+
+// SweepsDir holds what the Resource Manager's sweeps keep between its lives:
+// when each last completed, and what the last trim of the Go build cache knew of
+// it. The service makes it with the first file it keeps.
+func (l Layout) SweepsDir() string { return filepath.Join(l.dir, "sweeps") }
 
 // VendorHolderDir holds the sockets and files of the processes that hold each
 // session's vendor child (agent-shim/vendor-holder), named for the workspace.

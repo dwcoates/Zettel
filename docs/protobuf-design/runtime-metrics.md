@@ -254,7 +254,7 @@ owner's delegation.
 - Why the milestone is an enum and the daemon is a `oneof`: the milestone is a closed set of moments that no sibling field depends on, while how the editor came to a daemon is a condition of the startup, which this project's design principles model as a `oneof`.
 - Why it rides `ReportLatencies` rather than a new RPC: the batch already has the acknowledgment and resend-with-the-next-batch semantics a report needs to survive a daemon handover mid-startup, and a second endpoint would be a second copy of that protocol.
 - Consequences:
-  - `ReportLatenciesRecorded.recorded` keeps counting latencies only, since a milestone names no workspace and is never dropped.
+  - `ReportLatenciesRecorded.recorded` keeps counting latencies only, since a milestone names no workspace and is never dropped for one. Since decision 13 a whole startup may be left unrecorded.
   - The daemon's `server.LatencyRecorder` gains the restart recorder, and Emacs gains its first `ReportLatencies` client (call 8 said Emacs reports nothing yet; that call is superseded for the startup).
 - Decided under the owner's delegation; additive, so no consumer breaks.
 
@@ -299,3 +299,17 @@ owner's delegation.
   - A walk of an unviewed workspace notes nothing.
   - It overlaps `reload_blank` for the same deploy and starts no later than it.
 - Additive.
+
+### 13. An editor's startup is a timeline that names its process, and reaches four more milestones
+
+- What (2026-12-24):
+  - `zettel.v1.EditorStartupMilestone` gains `EMACS_STARTED = 5`, `CONFIGURED = 6`, `ZETTEL_LOADED = 7` and `FIRST_PAGE = 8`.
+  - `zettel.v1.ReportLatenciesRequest` gains `EditorStartupTimeline editor_startup_timeline = 6`: the editor's pid, when the kernel started it, and the milestones, each counted from that start. `repeated ReportedEditorStartup editor_startup = 2` is retired with `reserved`.
+  - The host-to-page protocol (webapp `host/protocol.ts`, not a protobuf) gains `paintAwaited`, which Emacs sends the page the startup landed on once it is drawn and shown, and its answer `painted`, which carries the instant.
+- Why the process and not only longer seconds: the milestones are instants of the wall clock, and only the kernel can say whether that clock held since the process started. The daemon needs the pid to ask it and the start to compare with. A start that slept or was set through is recorded not at all (`docs/METRICS-JUDGEMENT-CALLS.md`, call 20).
+- Why one message around the milestones: one batch comes from one Emacs, so one process stands for all of it, and milestones without a process cannot be sent.
+- Why not the pid of the `WatchDaemon` stream (decision 10): a report is kept and sent again across a handover, and may reach a daemon before the stream does.
+- Why a new field and not the process beside the old one: the old field's seconds count from a later instant, so the same field would mean two things. A daemon from before the new milestones would also refuse the whole batch for a milestone it does not know. With a field of its own, each side passes over the other's and records the rest of the batch.
+- What Linux cannot say: its kernel derives a process's start from the wall clock when asked, and does not say how long the host slept. The daemon sees only a change of the clock made after the editor asked.
+- Why Emacs asks the page and the page does not simply report its first paint: every page draws, and only Emacs knows which one the startup landed on.
+- Decided under the owner's delegation. Not breaking: a new field, and one retired with `reserved`.

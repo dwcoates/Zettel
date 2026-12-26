@@ -31,6 +31,10 @@ var editorMilestones = map[zettelv1.EditorStartupMilestone]restarttiming.EditorM
 	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_DAEMON_LINKED: restarttiming.EditorDaemonLinked,
 	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_FIRST_TAB:     restarttiming.EditorFirstTab,
 	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS:      restarttiming.EditorAllTabs,
+	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_EMACS_STARTED: restarttiming.EditorEmacsStarted,
+	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_CONFIGURED:    restarttiming.EditorConfigured,
+	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED: restarttiming.EditorZettelLoaded,
+	zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_FIRST_PAGE:    restarttiming.EditorFirstPage,
 }
 
 // ValidateEditorStartup checks one reported editor startup milestone and

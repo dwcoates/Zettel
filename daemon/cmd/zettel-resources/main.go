@@ -200,7 +200,7 @@ func build(o options, surfaces dlog.Surfaces, log dlog.Logger) (built, error) {
 		return built{}, fmt.Errorf("zettel-resources: build the git leaf: %w", err)
 	}
 	records := wsrecord.Reader{Path: o.layout.DB()}
-	reaper, err := buildWorktreeReaper(git, records, liveSessions(procmetrics.Kernel{}, o.layout.SockDir()), runDir, log)
+	reaper, err := buildWorktreeReaper(git, records, liveSessions(procmetrics.Kernel{}, o.layout.SockDir()), runDir, o.layout.SweepsDir(), log)
 	if err != nil {
 		return built{}, err
 	}

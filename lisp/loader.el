@@ -31,6 +31,10 @@
 ;; area, on purpose: a failure to load core.el breaks the whole logging
 ;; system, which is exactly the genuine fatal condition the user must see.
 
+(defvar zettel-workspace--load-began (current-time)
+  "When this Emacs process began to load Zettel (startup.el reports it).
+A reload keeps the first load's instant.")
+
 (defvar zettel-workspace--global-log-scope)
 
 ;; Defined by the modules this file loads.
@@ -768,6 +772,8 @@ load, never the daemon."
     (zettel-workspace--report-load-errors zettel-workspace--load-errors)
   (zettel-workspace--info '(:zettel-workspace-central "module loading is process-wide")
                     "Loaded Zettel package.")
+  (defvar zettel-workspace--load-ended (current-time)
+    "When this Emacs process had every module loaded, as `--load-began'.")
   (zettel-workspace--elisp-compile-after-start zettel-workspace--checkout-root noninteractive))
 (setq zettel-workspace--elisp-startup-manifest nil)
 

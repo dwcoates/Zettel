@@ -265,8 +265,10 @@ func (EditorLatencyKind) EnumDescriptor() ([]byte, []int) {
 
 // Which milestone of the editor's startup was reached. A closed set of
 // moments in one startup, not a state of anything: each is reached at most
-// once per editor process, in this order, though a startup that fails before
-// one never reaches it.
+// once per editor process, and a startup that fails before one never reaches
+// it. A startup reaches them in the order EMACS_STARTED, CONFIGURED,
+// ZETTEL_LOADED, INIT, DAEMON_LINKED, FIRST_TAB; ALL_TABS and FIRST_PAGE
+// follow in either order.
 type EditorStartupMilestone int32
 
 const (
@@ -283,6 +285,23 @@ const (
 	// is over and the editor is ready. Reached at once by a startup with no
 	// tabs to open.
 	EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS EditorStartupMilestone = 4
+	// Emacs's own clock started (`before-init-time'): what comes before it is
+	// the app's starter program, the start script and Emacs's own launch.
+	EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_EMACS_STARTED EditorStartupMilestone = 5
+	// The part of the person's configuration that comes before Zettel is done,
+	// and Zettel's own load begins.
+	EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_CONFIGURED EditorStartupMilestone = 6
+	// Every Zettel module is loaded. Never reached when one failed to load.
+	EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED EditorStartupMilestone = 7
+	// The page of the workspace the startup lands on has its conversation
+	// painted in the window: the person can work. Its instant is the page's own,
+	// read when its frame was painted, never when the editor heard of it. A
+	// startup that lands on no page never reaches it, nor one whose person
+	// switched for themself before the landing, nor one whose person left that
+	// page, whose page was removed, or whose window was not visible, before it was
+	// painted, nor one whose page's frames were held back longer than a paint takes, as behind
+	// another app's window.
+	EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_FIRST_PAGE EditorStartupMilestone = 8
 )
 
 // Enum value maps for EditorStartupMilestone.
@@ -293,6 +312,10 @@ var (
 		2: "EDITOR_STARTUP_MILESTONE_DAEMON_LINKED",
 		3: "EDITOR_STARTUP_MILESTONE_FIRST_TAB",
 		4: "EDITOR_STARTUP_MILESTONE_ALL_TABS",
+		5: "EDITOR_STARTUP_MILESTONE_EMACS_STARTED",
+		6: "EDITOR_STARTUP_MILESTONE_CONFIGURED",
+		7: "EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED",
+		8: "EDITOR_STARTUP_MILESTONE_FIRST_PAGE",
 	}
 	EditorStartupMilestone_value = map[string]int32{
 		"EDITOR_STARTUP_MILESTONE_UNSPECIFIED":   0,
@@ -300,6 +323,10 @@ var (
 		"EDITOR_STARTUP_MILESTONE_DAEMON_LINKED": 2,
 		"EDITOR_STARTUP_MILESTONE_FIRST_TAB":     3,
 		"EDITOR_STARTUP_MILESTONE_ALL_TABS":      4,
+		"EDITOR_STARTUP_MILESTONE_EMACS_STARTED": 5,
+		"EDITOR_STARTUP_MILESTONE_CONFIGURED":    6,
+		"EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED": 7,
+		"EDITOR_STARTUP_MILESTONE_FIRST_PAGE":    8,
 	}
 )
 
@@ -402,12 +429,6 @@ type ReportLatenciesRequest struct {
 	// The finished interactions since the client's last acknowledged report,
 	// oldest first. An empty batch is valid and records nothing.
 	Latencies []*ReportedLatency `protobuf:"bytes,1,rep,name=latencies,proto3" json:"latencies,omitempty"`
-	// The milestones of the reporting editor's own startup reached since its
-	// last acknowledged report, oldest first. Sent by Emacs only; each
-	// milestone is reported once per editor process, and kept and sent again
-	// with the next batch until a report is acknowledged, so a daemon handover
-	// during the startup does not lose it.
-	EditorStartup []*ReportedEditorStartup `protobuf:"bytes,2,rep,name=editor_startup,json=editorStartup,proto3" json:"editor_startup,omitempty"`
 	// The editor's own latencies since its last acknowledged report, oldest
 	// first: interactions that belong to the editor as a whole rather than to
 	// one workspace. Sent by Emacs only, and kept and sent again with the next
@@ -427,9 +448,16 @@ type ReportLatenciesRequest struct {
 	// report, oldest first, each with the work that held the thread. Sent by
 	// the webapp only, and kept and sent again with the next batch until a
 	// report is acknowledged, as `latencies' are.
-	PageStalls    []*ReportedPageStall `protobuf:"bytes,6,rep,name=page_stalls,json=pageStalls,proto3" json:"page_stalls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PageStalls []*ReportedPageStall `protobuf:"bytes,6,rep,name=page_stalls,json=pageStalls,proto3" json:"page_stalls,omitempty"`
+	// The milestones of the reporting editor's own startup reached since its
+	// last acknowledged report, and the process they are timed from. Sent by
+	// Emacs only, and unset when there are none. Each milestone is reported once
+	// per editor process, and kept and sent again with the next batch until a
+	// report is acknowledged, so a daemon handover during the startup does not
+	// lose it.
+	EditorStartupTimeline *EditorStartupTimeline `protobuf:"bytes,7,opt,name=editor_startup_timeline,json=editorStartupTimeline,proto3" json:"editor_startup_timeline,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *ReportLatenciesRequest) Reset() {
@@ -469,13 +497,6 @@ func (x *ReportLatenciesRequest) GetLatencies() []*ReportedLatency {
 	return nil
 }
 
-func (x *ReportLatenciesRequest) GetEditorStartup() []*ReportedEditorStartup {
-	if x != nil {
-		return x.EditorStartup
-	}
-	return nil
-}
-
 func (x *ReportLatenciesRequest) GetEditorLatencies() []*ReportedEditorLatency {
 	if x != nil {
 		return x.EditorLatencies
@@ -500,6 +521,90 @@ func (x *ReportLatenciesRequest) GetEditorMemory() []*ReportedEditorMemory {
 func (x *ReportLatenciesRequest) GetPageStalls() []*ReportedPageStall {
 	if x != nil {
 		return x.PageStalls
+	}
+	return nil
+}
+
+func (x *ReportLatenciesRequest) GetEditorStartupTimeline() *EditorStartupTimeline {
+	if x != nil {
+		return x.EditorStartupTimeline
+	}
+	return nil
+}
+
+// Milestones of one editor's startup, and the operating-system process they are
+// timed from. The daemon asks the kernel how long this process has been awake
+// and compares that with how old `started_at_ms' makes it. The two differ by
+// what the host slept, and by what its wall clock was set forward or back,
+// since the process began. The milestones are instants of that wall clock, so a
+// startup across either is no measurement, and the daemon records none of it.
+//
+// On Linux the kernel derives the start from the wall clock when it is asked
+// and does not say how long the host slept, so only a change of the clock after
+// the editor asked is seen there.
+type EditorStartupTimeline struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its pid on the daemon's host, which is the editor's host. Positive;
+	// anything else is InvalidArgument.
+	Pid int32 `protobuf:"varint,1,opt,name=pid,proto3" json:"pid,omitempty"`
+	// When the kernel started it, on the host's wall clock, in Unix
+	// milliseconds: the instant every milestone is counted from. Positive;
+	// anything else is InvalidArgument.
+	StartedAtMs int64 `protobuf:"varint,2,opt,name=started_at_ms,json=startedAtMs,proto3" json:"started_at_ms,omitempty"`
+	// The milestones reached, oldest first. At least one; none is
+	// InvalidArgument.
+	Milestones    []*ReportedEditorStartup `protobuf:"bytes,3,rep,name=milestones,proto3" json:"milestones,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EditorStartupTimeline) Reset() {
+	*x = EditorStartupTimeline{}
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EditorStartupTimeline) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EditorStartupTimeline) ProtoMessage() {}
+
+func (x *EditorStartupTimeline) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EditorStartupTimeline.ProtoReflect.Descriptor instead.
+func (*EditorStartupTimeline) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *EditorStartupTimeline) GetPid() int32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *EditorStartupTimeline) GetStartedAtMs() int64 {
+	if x != nil {
+		return x.StartedAtMs
+	}
+	return 0
+}
+
+func (x *EditorStartupTimeline) GetMilestones() []*ReportedEditorStartup {
+	if x != nil {
+		return x.Milestones
 	}
 	return nil
 }
@@ -535,7 +640,7 @@ type ReportedEditorMemory struct {
 
 func (x *ReportedEditorMemory) Reset() {
 	*x = ReportedEditorMemory{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -547,7 +652,7 @@ func (x *ReportedEditorMemory) String() string {
 func (*ReportedEditorMemory) ProtoMessage() {}
 
 func (x *ReportedEditorMemory) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -560,7 +665,7 @@ func (x *ReportedEditorMemory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedEditorMemory.ProtoReflect.Descriptor instead.
 func (*ReportedEditorMemory) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReportedEditorMemory) GetCollections() uint64 {
@@ -611,7 +716,7 @@ type ReportedEditorStall struct {
 
 func (x *ReportedEditorStall) Reset() {
 	*x = ReportedEditorStall{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +728,7 @@ func (x *ReportedEditorStall) String() string {
 func (*ReportedEditorStall) ProtoMessage() {}
 
 func (x *ReportedEditorStall) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +741,7 @@ func (x *ReportedEditorStall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedEditorStall.ProtoReflect.Descriptor instead.
 func (*ReportedEditorStall) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ReportedEditorStall) GetSeconds() float64 {
@@ -696,7 +801,7 @@ type EditorStallCulprit struct {
 
 func (x *EditorStallCulprit) Reset() {
 	*x = EditorStallCulprit{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +813,7 @@ func (x *EditorStallCulprit) String() string {
 func (*EditorStallCulprit) ProtoMessage() {}
 
 func (x *EditorStallCulprit) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +826,7 @@ func (x *EditorStallCulprit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallCulprit.ProtoReflect.Descriptor instead.
 func (*EditorStallCulprit) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EditorStallCulprit) GetWork() isEditorStallCulprit_Work {
@@ -989,7 +1094,7 @@ type EditorStallTimer struct {
 
 func (x *EditorStallTimer) Reset() {
 	*x = EditorStallTimer{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1001,7 +1106,7 @@ func (x *EditorStallTimer) String() string {
 func (*EditorStallTimer) ProtoMessage() {}
 
 func (x *EditorStallTimer) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1014,7 +1119,7 @@ func (x *EditorStallTimer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallTimer.ProtoReflect.Descriptor instead.
 func (*EditorStallTimer) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EditorStallTimer) GetFunction() *EditorStallFunction {
@@ -1037,7 +1142,7 @@ type EditorStallProcessFilter struct {
 
 func (x *EditorStallProcessFilter) Reset() {
 	*x = EditorStallProcessFilter{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1049,7 +1154,7 @@ func (x *EditorStallProcessFilter) String() string {
 func (*EditorStallProcessFilter) ProtoMessage() {}
 
 func (x *EditorStallProcessFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1062,7 +1167,7 @@ func (x *EditorStallProcessFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallProcessFilter.ProtoReflect.Descriptor instead.
 func (*EditorStallProcessFilter) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *EditorStallProcessFilter) GetRpcMethod() string {
@@ -1084,7 +1189,7 @@ type EditorStallProcessSentinel struct {
 
 func (x *EditorStallProcessSentinel) Reset() {
 	*x = EditorStallProcessSentinel{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1201,7 @@ func (x *EditorStallProcessSentinel) String() string {
 func (*EditorStallProcessSentinel) ProtoMessage() {}
 
 func (x *EditorStallProcessSentinel) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1214,7 @@ func (x *EditorStallProcessSentinel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallProcessSentinel.ProtoReflect.Descriptor instead.
 func (*EditorStallProcessSentinel) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{7}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EditorStallProcessSentinel) GetRpcMethod() string {
@@ -1130,7 +1235,7 @@ type EditorStallCommand struct {
 
 func (x *EditorStallCommand) Reset() {
 	*x = EditorStallCommand{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1142,7 +1247,7 @@ func (x *EditorStallCommand) String() string {
 func (*EditorStallCommand) ProtoMessage() {}
 
 func (x *EditorStallCommand) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1155,7 +1260,7 @@ func (x *EditorStallCommand) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallCommand.ProtoReflect.Descriptor instead.
 func (*EditorStallCommand) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *EditorStallCommand) GetFunction() *EditorStallFunction {
@@ -1175,7 +1280,7 @@ type EditorStallGarbageCollection struct {
 
 func (x *EditorStallGarbageCollection) Reset() {
 	*x = EditorStallGarbageCollection{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1187,7 +1292,7 @@ func (x *EditorStallGarbageCollection) String() string {
 func (*EditorStallGarbageCollection) ProtoMessage() {}
 
 func (x *EditorStallGarbageCollection) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1200,7 +1305,7 @@ func (x *EditorStallGarbageCollection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallGarbageCollection.ProtoReflect.Descriptor instead.
 func (*EditorStallGarbageCollection) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{10}
 }
 
 // Nothing the editor times ran as long as the stall's untimed remainder.
@@ -1213,7 +1318,7 @@ type EditorStallUnattributed struct {
 
 func (x *EditorStallUnattributed) Reset() {
 	*x = EditorStallUnattributed{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1225,7 +1330,7 @@ func (x *EditorStallUnattributed) String() string {
 func (*EditorStallUnattributed) ProtoMessage() {}
 
 func (x *EditorStallUnattributed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1238,7 +1343,7 @@ func (x *EditorStallUnattributed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallUnattributed.ProtoReflect.Descriptor instead.
 func (*EditorStallUnattributed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{11}
 }
 
 // Emacs's redisplay held the loop: laying out and drawing its frames,
@@ -1252,7 +1357,7 @@ type EditorStallRedisplay struct {
 
 func (x *EditorStallRedisplay) Reset() {
 	*x = EditorStallRedisplay{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1264,7 +1369,7 @@ func (x *EditorStallRedisplay) String() string {
 func (*EditorStallRedisplay) ProtoMessage() {}
 
 func (x *EditorStallRedisplay) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1382,7 @@ func (x *EditorStallRedisplay) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallRedisplay.ProtoReflect.Descriptor instead.
 func (*EditorStallRedisplay) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{11}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{12}
 }
 
 // The filter or sentinel of a process that is not a daemon connection (a
@@ -1293,7 +1398,7 @@ type EditorStallProcessOutput struct {
 
 func (x *EditorStallProcessOutput) Reset() {
 	*x = EditorStallProcessOutput{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1410,7 @@ func (x *EditorStallProcessOutput) String() string {
 func (*EditorStallProcessOutput) ProtoMessage() {}
 
 func (x *EditorStallProcessOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1423,7 @@ func (x *EditorStallProcessOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallProcessOutput.ProtoReflect.Descriptor instead.
 func (*EditorStallProcessOutput) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{13}
 }
 
 // The hooks around a command held the loop.
@@ -1332,7 +1437,7 @@ type EditorStallCommandHooks struct {
 
 func (x *EditorStallCommandHooks) Reset() {
 	*x = EditorStallCommandHooks{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1344,7 +1449,7 @@ func (x *EditorStallCommandHooks) String() string {
 func (*EditorStallCommandHooks) ProtoMessage() {}
 
 func (x *EditorStallCommandHooks) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1357,7 +1462,7 @@ func (x *EditorStallCommandHooks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallCommandHooks.ProtoReflect.Descriptor instead.
 func (*EditorStallCommandHooks) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{13}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EditorStallCommandHooks) GetCommand() *EditorStallFunction {
@@ -1378,7 +1483,7 @@ type EditorStallNative struct {
 
 func (x *EditorStallNative) Reset() {
 	*x = EditorStallNative{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1390,7 +1495,7 @@ func (x *EditorStallNative) String() string {
 func (*EditorStallNative) ProtoMessage() {}
 
 func (x *EditorStallNative) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1403,7 +1508,7 @@ func (x *EditorStallNative) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallNative.ProtoReflect.Descriptor instead.
 func (*EditorStallNative) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{15}
 }
 
 // The editor was neither running a unit nor using the processor: it waited
@@ -1417,7 +1522,7 @@ type EditorStallBlocked struct {
 
 func (x *EditorStallBlocked) Reset() {
 	*x = EditorStallBlocked{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1429,7 +1534,7 @@ func (x *EditorStallBlocked) String() string {
 func (*EditorStallBlocked) ProtoMessage() {}
 
 func (x *EditorStallBlocked) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1442,7 +1547,7 @@ func (x *EditorStallBlocked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallBlocked.ProtoReflect.Descriptor instead.
 func (*EditorStallBlocked) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{15}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{16}
 }
 
 // The stall sampler's check for waiting input held the loop: Emacs reads
@@ -1456,7 +1561,7 @@ type EditorStallInputProbe struct {
 
 func (x *EditorStallInputProbe) Reset() {
 	*x = EditorStallInputProbe{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1468,7 +1573,7 @@ func (x *EditorStallInputProbe) String() string {
 func (*EditorStallInputProbe) ProtoMessage() {}
 
 func (x *EditorStallInputProbe) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1481,7 +1586,7 @@ func (x *EditorStallInputProbe) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallInputProbe.ProtoReflect.Descriptor instead.
 func (*EditorStallInputProbe) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{17}
 }
 
 // Writing the log record of a stall held the loop. DELIBERATELY EMPTY: the
@@ -1494,7 +1599,7 @@ type EditorStallRecord struct {
 
 func (x *EditorStallRecord) Reset() {
 	*x = EditorStallRecord{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1506,7 +1611,7 @@ func (x *EditorStallRecord) String() string {
 func (*EditorStallRecord) ProtoMessage() {}
 
 func (x *EditorStallRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1519,7 +1624,7 @@ func (x *EditorStallRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallRecord.ProtoReflect.Descriptor instead.
 func (*EditorStallRecord) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{18}
 }
 
 // Queueing a stall's report to the daemon held the loop. DELIBERATELY EMPTY:
@@ -1532,7 +1637,7 @@ type EditorStallReport struct {
 
 func (x *EditorStallReport) Reset() {
 	*x = EditorStallReport{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1544,7 +1649,7 @@ func (x *EditorStallReport) String() string {
 func (*EditorStallReport) ProtoMessage() {}
 
 func (x *EditorStallReport) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1557,7 +1662,7 @@ func (x *EditorStallReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallReport.ProtoReflect.Descriptor instead.
 func (*EditorStallReport) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{19}
 }
 
 // A reload of Zettel's elisp into the running editor held the loop. The
@@ -1571,7 +1676,7 @@ type EditorStallElispReload struct {
 
 func (x *EditorStallElispReload) Reset() {
 	*x = EditorStallElispReload{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1583,7 +1688,7 @@ func (x *EditorStallElispReload) String() string {
 func (*EditorStallElispReload) ProtoMessage() {}
 
 func (x *EditorStallElispReload) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1596,7 +1701,7 @@ func (x *EditorStallElispReload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallElispReload.ProtoReflect.Descriptor instead.
 func (*EditorStallElispReload) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{20}
 }
 
 // The function a timer or a command ran.
@@ -1616,7 +1721,7 @@ type EditorStallFunction struct {
 
 func (x *EditorStallFunction) Reset() {
 	*x = EditorStallFunction{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1628,7 +1733,7 @@ func (x *EditorStallFunction) String() string {
 func (*EditorStallFunction) ProtoMessage() {}
 
 func (x *EditorStallFunction) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1641,7 +1746,7 @@ func (x *EditorStallFunction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallFunction.ProtoReflect.Descriptor instead.
 func (*EditorStallFunction) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *EditorStallFunction) GetFunction() isEditorStallFunction_Function {
@@ -1701,7 +1806,7 @@ type EditorStallFunctionNamed struct {
 
 func (x *EditorStallFunctionNamed) Reset() {
 	*x = EditorStallFunctionNamed{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1713,7 +1818,7 @@ func (x *EditorStallFunctionNamed) String() string {
 func (*EditorStallFunctionNamed) ProtoMessage() {}
 
 func (x *EditorStallFunctionNamed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1726,7 +1831,7 @@ func (x *EditorStallFunctionNamed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallFunctionNamed.ProtoReflect.Descriptor instead.
 func (*EditorStallFunctionNamed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *EditorStallFunctionNamed) GetSymbol() string {
@@ -1746,7 +1851,7 @@ type EditorStallFunctionAnonymous struct {
 
 func (x *EditorStallFunctionAnonymous) Reset() {
 	*x = EditorStallFunctionAnonymous{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1758,7 +1863,7 @@ func (x *EditorStallFunctionAnonymous) String() string {
 func (*EditorStallFunctionAnonymous) ProtoMessage() {}
 
 func (x *EditorStallFunctionAnonymous) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1771,7 +1876,7 @@ func (x *EditorStallFunctionAnonymous) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStallFunctionAnonymous.ProtoReflect.Descriptor instead.
 func (*EditorStallFunctionAnonymous) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{23}
 }
 
 // One stall of a page's main thread while someone saw the page: how late the
@@ -1798,7 +1903,7 @@ type ReportedPageStall struct {
 
 func (x *ReportedPageStall) Reset() {
 	*x = ReportedPageStall{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1810,7 +1915,7 @@ func (x *ReportedPageStall) String() string {
 func (*ReportedPageStall) ProtoMessage() {}
 
 func (x *ReportedPageStall) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1823,7 +1928,7 @@ func (x *ReportedPageStall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedPageStall.ProtoReflect.Descriptor instead.
 func (*ReportedPageStall) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ReportedPageStall) GetWorkspace() *v1.WorkspaceRef {
@@ -1877,7 +1982,7 @@ type PageStallCulprit struct {
 
 func (x *PageStallCulprit) Reset() {
 	*x = PageStallCulprit{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1889,7 +1994,7 @@ func (x *PageStallCulprit) String() string {
 func (*PageStallCulprit) ProtoMessage() {}
 
 func (x *PageStallCulprit) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1902,7 +2007,7 @@ func (x *PageStallCulprit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallCulprit.ProtoReflect.Descriptor instead.
 func (*PageStallCulprit) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PageStallCulprit) GetWork() isPageStallCulprit_Work {
@@ -2074,7 +2179,7 @@ type PageStallStream struct {
 
 func (x *PageStallStream) Reset() {
 	*x = PageStallStream{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2086,7 +2191,7 @@ func (x *PageStallStream) String() string {
 func (*PageStallStream) ProtoMessage() {}
 
 func (x *PageStallStream) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2099,7 +2204,7 @@ func (x *PageStallStream) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallStream.ProtoReflect.Descriptor instead.
 func (*PageStallStream) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{25}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PageStallStream) GetRpcMethod() string {
@@ -2121,7 +2226,7 @@ type PageStallUnary struct {
 
 func (x *PageStallUnary) Reset() {
 	*x = PageStallUnary{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2238,7 @@ func (x *PageStallUnary) String() string {
 func (*PageStallUnary) ProtoMessage() {}
 
 func (x *PageStallUnary) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2251,7 @@ func (x *PageStallUnary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallUnary.ProtoReflect.Descriptor instead.
 func (*PageStallUnary) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{26}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PageStallUnary) GetRpcMethod() string {
@@ -2166,7 +2271,7 @@ type PageStallFrame struct {
 
 func (x *PageStallFrame) Reset() {
 	*x = PageStallFrame{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2178,7 +2283,7 @@ func (x *PageStallFrame) String() string {
 func (*PageStallFrame) ProtoMessage() {}
 
 func (x *PageStallFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2191,7 +2296,7 @@ func (x *PageStallFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallFrame.ProtoReflect.Descriptor instead.
 func (*PageStallFrame) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{27}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{28}
 }
 
 // Timers held the thread. Which timer is in the page's `page.stall' record,
@@ -2204,7 +2309,7 @@ type PageStallTimer struct {
 
 func (x *PageStallTimer) Reset() {
 	*x = PageStallTimer{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2216,7 +2321,7 @@ func (x *PageStallTimer) String() string {
 func (*PageStallTimer) ProtoMessage() {}
 
 func (x *PageStallTimer) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2229,7 +2334,7 @@ func (x *PageStallTimer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallTimer.ProtoReflect.Descriptor instead.
 func (*PageStallTimer) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{28}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{29}
 }
 
 // Observer callbacks held the thread. Which observer is in the page's
@@ -2242,7 +2347,7 @@ type PageStallObserver struct {
 
 func (x *PageStallObserver) Reset() {
 	*x = PageStallObserver{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2254,7 +2359,7 @@ func (x *PageStallObserver) String() string {
 func (*PageStallObserver) ProtoMessage() {}
 
 func (x *PageStallObserver) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2267,7 +2372,7 @@ func (x *PageStallObserver) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallObserver.ProtoReflect.Descriptor instead.
 func (*PageStallObserver) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{29}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{30}
 }
 
 // Editor or host-page calls held the thread. Which call is in the page's
@@ -2280,7 +2385,7 @@ type PageStallEditor struct {
 
 func (x *PageStallEditor) Reset() {
 	*x = PageStallEditor{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2292,7 +2397,7 @@ func (x *PageStallEditor) String() string {
 func (*PageStallEditor) ProtoMessage() {}
 
 func (x *PageStallEditor) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2305,7 +2410,7 @@ func (x *PageStallEditor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallEditor.ProtoReflect.Descriptor instead.
 func (*PageStallEditor) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{30}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{31}
 }
 
 // The page's own start held the thread. Which phase is in the page's
@@ -2318,7 +2423,7 @@ type PageStallBoot struct {
 
 func (x *PageStallBoot) Reset() {
 	*x = PageStallBoot{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2330,7 +2435,7 @@ func (x *PageStallBoot) String() string {
 func (*PageStallBoot) ProtoMessage() {}
 
 func (x *PageStallBoot) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2343,7 +2448,7 @@ func (x *PageStallBoot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallBoot.ProtoReflect.Descriptor instead.
 func (*PageStallBoot) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{31}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{32}
 }
 
 // The engine's rendering held the thread. DELIBERATELY EMPTY: the arm is the
@@ -2356,7 +2461,7 @@ type PageStallRendering struct {
 
 func (x *PageStallRendering) Reset() {
 	*x = PageStallRendering{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2368,7 +2473,7 @@ func (x *PageStallRendering) String() string {
 func (*PageStallRendering) ProtoMessage() {}
 
 func (x *PageStallRendering) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2381,7 +2486,7 @@ func (x *PageStallRendering) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallRendering.ProtoReflect.Descriptor instead.
 func (*PageStallRendering) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{32}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{33}
 }
 
 // Nothing the page times ran as long as the stall's untimed remainder.
@@ -2394,7 +2499,7 @@ type PageStallUnattributed struct {
 
 func (x *PageStallUnattributed) Reset() {
 	*x = PageStallUnattributed{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2406,7 +2511,7 @@ func (x *PageStallUnattributed) String() string {
 func (*PageStallUnattributed) ProtoMessage() {}
 
 func (x *PageStallUnattributed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2419,7 +2524,7 @@ func (x *PageStallUnattributed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageStallUnattributed.ProtoReflect.Descriptor instead.
 func (*PageStallUnattributed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{33}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{34}
 }
 
 // One finished editor-wide interaction.
@@ -2443,7 +2548,7 @@ type ReportedEditorLatency struct {
 
 func (x *ReportedEditorLatency) Reset() {
 	*x = ReportedEditorLatency{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[34]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2455,7 +2560,7 @@ func (x *ReportedEditorLatency) String() string {
 func (*ReportedEditorLatency) ProtoMessage() {}
 
 func (x *ReportedEditorLatency) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[34]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2468,7 +2573,7 @@ func (x *ReportedEditorLatency) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedEditorLatency.ProtoReflect.Descriptor instead.
 func (*ReportedEditorLatency) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{34}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ReportedEditorLatency) GetKind() EditorLatencyKind {
@@ -2492,11 +2597,12 @@ func (x *ReportedEditorLatency) GetEndedAtMs() int64 {
 	return 0
 }
 
-// One milestone of the editor's startup, timed by the editor from its own
-// process start, so each milestone is a cumulative time since launch rather
-// than the length of a step. The daemon records it in its restart metrics as
-// the `editor_start` restart, the milestone its phase and the daemon arm its
-// cause.
+// One milestone of the editor's startup, timed from the editor process's start
+// as the kernel has it: the moment the app was opened, since the app's starter
+// program and the start script each replace themselves with the next. So each
+// milestone is a cumulative time since launch rather than the length of a step.
+// The daemon records it in its restart metrics as the `editor_start` restart,
+// the milestone its phase and the daemon arm its cause.
 type ReportedEditorStartup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Which milestone was reached. Required; UNSPECIFIED is InvalidArgument.
@@ -2511,9 +2617,9 @@ type ReportedEditorStartup struct {
 	//	*ReportedEditorStartup_Spawned
 	//	*ReportedEditorStartup_Running
 	Daemon isReportedEditorStartup_Daemon `protobuf_oneof:"daemon"`
-	// Seconds from the editor process's start to the milestone, on the
-	// editor's own clock. Finite and not negative; anything else is
-	// InvalidArgument.
+	// Seconds from the editor process's start
+	// (EditorStartupTimeline.started_at_ms) to the milestone, on the host's wall
+	// clock. Finite and not negative; anything else is InvalidArgument.
 	SecondsSinceProcessStart float64 `protobuf:"fixed64,4,opt,name=seconds_since_process_start,json=secondsSinceProcessStart,proto3" json:"seconds_since_process_start,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
@@ -2521,7 +2627,7 @@ type ReportedEditorStartup struct {
 
 func (x *ReportedEditorStartup) Reset() {
 	*x = ReportedEditorStartup{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2533,7 +2639,7 @@ func (x *ReportedEditorStartup) String() string {
 func (*ReportedEditorStartup) ProtoMessage() {}
 
 func (x *ReportedEditorStartup) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2546,7 +2652,7 @@ func (x *ReportedEditorStartup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportedEditorStartup.ProtoReflect.Descriptor instead.
 func (*ReportedEditorStartup) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{35}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ReportedEditorStartup) GetMilestone() EditorStartupMilestone {
@@ -2614,7 +2720,7 @@ type EditorStartupDaemonSpawned struct {
 
 func (x *EditorStartupDaemonSpawned) Reset() {
 	*x = EditorStartupDaemonSpawned{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[36]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2626,7 +2732,7 @@ func (x *EditorStartupDaemonSpawned) String() string {
 func (*EditorStartupDaemonSpawned) ProtoMessage() {}
 
 func (x *EditorStartupDaemonSpawned) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[36]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2639,7 +2745,7 @@ func (x *EditorStartupDaemonSpawned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStartupDaemonSpawned.ProtoReflect.Descriptor instead.
 func (*EditorStartupDaemonSpawned) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{36}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{37}
 }
 
 // The editor linked to a daemon that was already serving. DELIBERATELY
@@ -2652,7 +2758,7 @@ type EditorStartupDaemonRunning struct {
 
 func (x *EditorStartupDaemonRunning) Reset() {
 	*x = EditorStartupDaemonRunning{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[37]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2664,7 +2770,7 @@ func (x *EditorStartupDaemonRunning) String() string {
 func (*EditorStartupDaemonRunning) ProtoMessage() {}
 
 func (x *EditorStartupDaemonRunning) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[37]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2677,7 +2783,7 @@ func (x *EditorStartupDaemonRunning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditorStartupDaemonRunning.ProtoReflect.Descriptor instead.
 func (*EditorStartupDaemonRunning) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{37}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{38}
 }
 
 // THE ARM IS THE OUTCOME.
@@ -2694,7 +2800,7 @@ type ReportLatenciesResponse struct {
 
 func (x *ReportLatenciesResponse) Reset() {
 	*x = ReportLatenciesResponse{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[38]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2706,7 +2812,7 @@ func (x *ReportLatenciesResponse) String() string {
 func (*ReportLatenciesResponse) ProtoMessage() {}
 
 func (x *ReportLatenciesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[38]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2719,7 +2825,7 @@ func (x *ReportLatenciesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesResponse.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{38}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ReportLatenciesResponse) GetResult() isReportLatenciesResponse_Result {
@@ -2787,7 +2893,7 @@ type ReportLatenciesSuccess struct {
 
 func (x *ReportLatenciesSuccess) Reset() {
 	*x = ReportLatenciesSuccess{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2799,7 +2905,7 @@ func (x *ReportLatenciesSuccess) String() string {
 func (*ReportLatenciesSuccess) ProtoMessage() {}
 
 func (x *ReportLatenciesSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2812,7 +2918,7 @@ func (x *ReportLatenciesSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesSuccess.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesSuccess) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{39}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ReportLatenciesSuccess) GetOutcome() isReportLatenciesSuccess_Outcome {
@@ -2898,7 +3004,7 @@ type ReportLatenciesSleptStall struct {
 
 func (x *ReportLatenciesSleptStall) Reset() {
 	*x = ReportLatenciesSleptStall{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[40]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2910,7 +3016,7 @@ func (x *ReportLatenciesSleptStall) String() string {
 func (*ReportLatenciesSleptStall) ProtoMessage() {}
 
 func (x *ReportLatenciesSleptStall) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[40]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2923,7 +3029,7 @@ func (x *ReportLatenciesSleptStall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesSleptStall.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesSleptStall) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{40}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ReportLatenciesSleptStall) GetEndedAtMs() int64 {
@@ -2944,9 +3050,12 @@ func (x *ReportLatenciesSleptStall) GetSleptSeconds() float64 {
 type ReportLatenciesRecorded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// How many latencies were recorded: the lengths of the batch's
-	// `latencies` and `page_stalls` together. Every editor startup milestone, editor latency and editor
+	// `latencies` and `page_stalls` together. Every editor latency and editor
 	// stall in the batch is recorded too and is not counted here, since none
-	// names a workspace, so none is ever dropped.
+	// names a workspace, so none is ever dropped. So is every editor startup
+	// milestone, or none of them: none when the clock did not hold since the
+	// editor started (EditorStartupTimeline), and none when the kernel could not
+	// say, the editor having exited or the read having failed.
 	Recorded      uint32 `protobuf:"varint,1,opt,name=recorded,proto3" json:"recorded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2954,7 +3063,7 @@ type ReportLatenciesRecorded struct {
 
 func (x *ReportLatenciesRecorded) Reset() {
 	*x = ReportLatenciesRecorded{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[41]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2966,7 +3075,7 @@ func (x *ReportLatenciesRecorded) String() string {
 func (*ReportLatenciesRecorded) ProtoMessage() {}
 
 func (x *ReportLatenciesRecorded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[41]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2979,7 +3088,7 @@ func (x *ReportLatenciesRecorded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesRecorded.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesRecorded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{41}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ReportLatenciesRecorded) GetRecorded() uint32 {
@@ -3006,7 +3115,7 @@ type ReportLatenciesPartlyRecorded struct {
 
 func (x *ReportLatenciesPartlyRecorded) Reset() {
 	*x = ReportLatenciesPartlyRecorded{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[42]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3018,7 +3127,7 @@ func (x *ReportLatenciesPartlyRecorded) String() string {
 func (*ReportLatenciesPartlyRecorded) ProtoMessage() {}
 
 func (x *ReportLatenciesPartlyRecorded) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[42]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3031,7 +3140,7 @@ func (x *ReportLatenciesPartlyRecorded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesPartlyRecorded.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesPartlyRecorded) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{42}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ReportLatenciesPartlyRecorded) GetRecorded() uint32 {
@@ -3059,7 +3168,7 @@ type ReportLatenciesMetricsOff struct {
 
 func (x *ReportLatenciesMetricsOff) Reset() {
 	*x = ReportLatenciesMetricsOff{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[43]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3071,7 +3180,7 @@ func (x *ReportLatenciesMetricsOff) String() string {
 func (*ReportLatenciesMetricsOff) ProtoMessage() {}
 
 func (x *ReportLatenciesMetricsOff) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[43]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3084,7 +3193,7 @@ func (x *ReportLatenciesMetricsOff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesMetricsOff.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesMetricsOff) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{43}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{44}
 }
 
 // The daemon's refusals. Validation failures (an unspecified kind, an unset
@@ -3105,7 +3214,7 @@ type ReportLatenciesError struct {
 
 func (x *ReportLatenciesError) Reset() {
 	*x = ReportLatenciesError{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[44]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3117,7 +3226,7 @@ func (x *ReportLatenciesError) String() string {
 func (*ReportLatenciesError) ProtoMessage() {}
 
 func (x *ReportLatenciesError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[44]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3130,7 +3239,7 @@ func (x *ReportLatenciesError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportLatenciesError.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{44}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ReportLatenciesError) GetCause() isReportLatenciesError_Cause {
@@ -3176,7 +3285,7 @@ type ReportLatenciesWorkspaceRefMismatch struct {
 
 func (x *ReportLatenciesWorkspaceRefMismatch) Reset() {
 	*x = ReportLatenciesWorkspaceRefMismatch{}
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[45]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3188,7 +3297,7 @@ func (x *ReportLatenciesWorkspaceRefMismatch) String() string {
 func (*ReportLatenciesWorkspaceRefMismatch) ProtoMessage() {}
 
 func (x *ReportLatenciesWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[45]
+	mi := &file_zettel_v1_endpoint_report_latencies_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3201,7 +3310,7 @@ func (x *ReportLatenciesWorkspaceRefMismatch) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ReportLatenciesWorkspaceRefMismatch.ProtoReflect.Descriptor instead.
 func (*ReportLatenciesWorkspaceRefMismatch) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{45}
+	return file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ReportLatenciesWorkspaceRefMismatch) GetWorkspaceId() string {
@@ -3233,15 +3342,21 @@ const file_zettel_v1_endpoint_report_latencies_proto_rawDesc = "" +
 	"\x0fReportedLatency\x122\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1e.zettel.v1.ReportedLatencyKindR\x04kind\x128\n" +
 	"\tworkspace\x18\x02 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12\x18\n" +
-	"\aseconds\x18\x03 \x01(\x01R\aseconds\"\xb2\x03\n" +
+	"\aseconds\x18\x03 \x01(\x01R\aseconds\"\xd9\x03\n" +
 	"\x16ReportLatenciesRequest\x128\n" +
-	"\tlatencies\x18\x01 \x03(\v2\x1a.zettel.v1.ReportedLatencyR\tlatencies\x12G\n" +
-	"\x0eeditor_startup\x18\x02 \x03(\v2 .zettel.v1.ReportedEditorStartupR\reditorStartup\x12K\n" +
+	"\tlatencies\x18\x01 \x03(\v2\x1a.zettel.v1.ReportedLatencyR\tlatencies\x12K\n" +
 	"\x10editor_latencies\x18\x03 \x03(\v2 .zettel.v1.ReportedEditorLatencyR\x0feditorLatencies\x12C\n" +
 	"\reditor_stalls\x18\x04 \x03(\v2\x1e.zettel.v1.ReportedEditorStallR\feditorStalls\x12D\n" +
 	"\reditor_memory\x18\x05 \x03(\v2\x1f.zettel.v1.ReportedEditorMemoryR\feditorMemory\x12=\n" +
 	"\vpage_stalls\x18\x06 \x03(\v2\x1c.zettel.v1.ReportedPageStallR\n" +
-	"pageStalls\"\x90\x01\n" +
+	"pageStalls\x12X\n" +
+	"\x17editor_startup_timeline\x18\a \x01(\v2 .zettel.v1.EditorStartupTimelineR\x15editorStartupTimelineJ\x04\b\x02\x10\x03R\x0eeditor_startup\"\x8f\x01\n" +
+	"\x15EditorStartupTimeline\x12\x10\n" +
+	"\x03pid\x18\x01 \x01(\x05R\x03pid\x12\"\n" +
+	"\rstarted_at_ms\x18\x02 \x01(\x03R\vstartedAtMs\x12@\n" +
+	"\n" +
+	"milestones\x18\x03 \x03(\v2 .zettel.v1.ReportedEditorStartupR\n" +
+	"milestones\"\x90\x01\n" +
 	"\x14ReportedEditorMemory\x12 \n" +
 	"\vcollections\x18\x01 \x01(\x04R\vcollections\x12-\n" +
 	"\x12collection_seconds\x18\x02 \x01(\x01R\x11collectionSeconds\x12'\n" +
@@ -3387,13 +3502,17 @@ const file_zettel_v1_endpoint_report_latencies_proto_rawDesc = "" +
 	" EDITOR_LATENCY_KIND_ELISP_RELOAD\x10\x02\x12\"\n" +
 	"\x1eEDITOR_LATENCY_KIND_INPUT_WAIT\x10\x03\x12'\n" +
 	"#EDITOR_LATENCY_KIND_VIEWED_REATTACH\x10\x04\x12,\n" +
-	"(EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN\x10\x05*\xe0\x01\n" +
+	"(EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN\x10\x05*\x8a\x03\n" +
 	"\x16EditorStartupMilestone\x12(\n" +
 	"$EDITOR_STARTUP_MILESTONE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEDITOR_STARTUP_MILESTONE_INIT\x10\x01\x12*\n" +
 	"&EDITOR_STARTUP_MILESTONE_DAEMON_LINKED\x10\x02\x12&\n" +
 	"\"EDITOR_STARTUP_MILESTONE_FIRST_TAB\x10\x03\x12%\n" +
-	"!EDITOR_STARTUP_MILESTONE_ALL_TABS\x10\x04B!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
+	"!EDITOR_STARTUP_MILESTONE_ALL_TABS\x10\x04\x12*\n" +
+	"&EDITOR_STARTUP_MILESTONE_EMACS_STARTED\x10\x05\x12'\n" +
+	"#EDITOR_STARTUP_MILESTONE_CONFIGURED\x10\x06\x12*\n" +
+	"&EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED\x10\a\x12'\n" +
+	"#EDITOR_STARTUP_MILESTONE_FIRST_PAGE\x10\bB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
 	file_zettel_v1_endpoint_report_latencies_proto_rawDescOnce sync.Once
@@ -3408,116 +3527,118 @@ func file_zettel_v1_endpoint_report_latencies_proto_rawDescGZIP() []byte {
 }
 
 var file_zettel_v1_endpoint_report_latencies_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_zettel_v1_endpoint_report_latencies_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_zettel_v1_endpoint_report_latencies_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_zettel_v1_endpoint_report_latencies_proto_goTypes = []any{
 	(ReportedLatencyKind)(0),                    // 0: zettel.v1.ReportedLatencyKind
 	(EditorLatencyKind)(0),                      // 1: zettel.v1.EditorLatencyKind
 	(EditorStartupMilestone)(0),                 // 2: zettel.v1.EditorStartupMilestone
 	(*ReportedLatency)(nil),                     // 3: zettel.v1.ReportedLatency
 	(*ReportLatenciesRequest)(nil),              // 4: zettel.v1.ReportLatenciesRequest
-	(*ReportedEditorMemory)(nil),                // 5: zettel.v1.ReportedEditorMemory
-	(*ReportedEditorStall)(nil),                 // 6: zettel.v1.ReportedEditorStall
-	(*EditorStallCulprit)(nil),                  // 7: zettel.v1.EditorStallCulprit
-	(*EditorStallTimer)(nil),                    // 8: zettel.v1.EditorStallTimer
-	(*EditorStallProcessFilter)(nil),            // 9: zettel.v1.EditorStallProcessFilter
-	(*EditorStallProcessSentinel)(nil),          // 10: zettel.v1.EditorStallProcessSentinel
-	(*EditorStallCommand)(nil),                  // 11: zettel.v1.EditorStallCommand
-	(*EditorStallGarbageCollection)(nil),        // 12: zettel.v1.EditorStallGarbageCollection
-	(*EditorStallUnattributed)(nil),             // 13: zettel.v1.EditorStallUnattributed
-	(*EditorStallRedisplay)(nil),                // 14: zettel.v1.EditorStallRedisplay
-	(*EditorStallProcessOutput)(nil),            // 15: zettel.v1.EditorStallProcessOutput
-	(*EditorStallCommandHooks)(nil),             // 16: zettel.v1.EditorStallCommandHooks
-	(*EditorStallNative)(nil),                   // 17: zettel.v1.EditorStallNative
-	(*EditorStallBlocked)(nil),                  // 18: zettel.v1.EditorStallBlocked
-	(*EditorStallInputProbe)(nil),               // 19: zettel.v1.EditorStallInputProbe
-	(*EditorStallRecord)(nil),                   // 20: zettel.v1.EditorStallRecord
-	(*EditorStallReport)(nil),                   // 21: zettel.v1.EditorStallReport
-	(*EditorStallElispReload)(nil),              // 22: zettel.v1.EditorStallElispReload
-	(*EditorStallFunction)(nil),                 // 23: zettel.v1.EditorStallFunction
-	(*EditorStallFunctionNamed)(nil),            // 24: zettel.v1.EditorStallFunctionNamed
-	(*EditorStallFunctionAnonymous)(nil),        // 25: zettel.v1.EditorStallFunctionAnonymous
-	(*ReportedPageStall)(nil),                   // 26: zettel.v1.ReportedPageStall
-	(*PageStallCulprit)(nil),                    // 27: zettel.v1.PageStallCulprit
-	(*PageStallStream)(nil),                     // 28: zettel.v1.PageStallStream
-	(*PageStallUnary)(nil),                      // 29: zettel.v1.PageStallUnary
-	(*PageStallFrame)(nil),                      // 30: zettel.v1.PageStallFrame
-	(*PageStallTimer)(nil),                      // 31: zettel.v1.PageStallTimer
-	(*PageStallObserver)(nil),                   // 32: zettel.v1.PageStallObserver
-	(*PageStallEditor)(nil),                     // 33: zettel.v1.PageStallEditor
-	(*PageStallBoot)(nil),                       // 34: zettel.v1.PageStallBoot
-	(*PageStallRendering)(nil),                  // 35: zettel.v1.PageStallRendering
-	(*PageStallUnattributed)(nil),               // 36: zettel.v1.PageStallUnattributed
-	(*ReportedEditorLatency)(nil),               // 37: zettel.v1.ReportedEditorLatency
-	(*ReportedEditorStartup)(nil),               // 38: zettel.v1.ReportedEditorStartup
-	(*EditorStartupDaemonSpawned)(nil),          // 39: zettel.v1.EditorStartupDaemonSpawned
-	(*EditorStartupDaemonRunning)(nil),          // 40: zettel.v1.EditorStartupDaemonRunning
-	(*ReportLatenciesResponse)(nil),             // 41: zettel.v1.ReportLatenciesResponse
-	(*ReportLatenciesSuccess)(nil),              // 42: zettel.v1.ReportLatenciesSuccess
-	(*ReportLatenciesSleptStall)(nil),           // 43: zettel.v1.ReportLatenciesSleptStall
-	(*ReportLatenciesRecorded)(nil),             // 44: zettel.v1.ReportLatenciesRecorded
-	(*ReportLatenciesPartlyRecorded)(nil),       // 45: zettel.v1.ReportLatenciesPartlyRecorded
-	(*ReportLatenciesMetricsOff)(nil),           // 46: zettel.v1.ReportLatenciesMetricsOff
-	(*ReportLatenciesError)(nil),                // 47: zettel.v1.ReportLatenciesError
-	(*ReportLatenciesWorkspaceRefMismatch)(nil), // 48: zettel.v1.ReportLatenciesWorkspaceRefMismatch
-	(*v1.WorkspaceRef)(nil),                     // 49: workspace.v1.WorkspaceRef
+	(*EditorStartupTimeline)(nil),               // 5: zettel.v1.EditorStartupTimeline
+	(*ReportedEditorMemory)(nil),                // 6: zettel.v1.ReportedEditorMemory
+	(*ReportedEditorStall)(nil),                 // 7: zettel.v1.ReportedEditorStall
+	(*EditorStallCulprit)(nil),                  // 8: zettel.v1.EditorStallCulprit
+	(*EditorStallTimer)(nil),                    // 9: zettel.v1.EditorStallTimer
+	(*EditorStallProcessFilter)(nil),            // 10: zettel.v1.EditorStallProcessFilter
+	(*EditorStallProcessSentinel)(nil),          // 11: zettel.v1.EditorStallProcessSentinel
+	(*EditorStallCommand)(nil),                  // 12: zettel.v1.EditorStallCommand
+	(*EditorStallGarbageCollection)(nil),        // 13: zettel.v1.EditorStallGarbageCollection
+	(*EditorStallUnattributed)(nil),             // 14: zettel.v1.EditorStallUnattributed
+	(*EditorStallRedisplay)(nil),                // 15: zettel.v1.EditorStallRedisplay
+	(*EditorStallProcessOutput)(nil),            // 16: zettel.v1.EditorStallProcessOutput
+	(*EditorStallCommandHooks)(nil),             // 17: zettel.v1.EditorStallCommandHooks
+	(*EditorStallNative)(nil),                   // 18: zettel.v1.EditorStallNative
+	(*EditorStallBlocked)(nil),                  // 19: zettel.v1.EditorStallBlocked
+	(*EditorStallInputProbe)(nil),               // 20: zettel.v1.EditorStallInputProbe
+	(*EditorStallRecord)(nil),                   // 21: zettel.v1.EditorStallRecord
+	(*EditorStallReport)(nil),                   // 22: zettel.v1.EditorStallReport
+	(*EditorStallElispReload)(nil),              // 23: zettel.v1.EditorStallElispReload
+	(*EditorStallFunction)(nil),                 // 24: zettel.v1.EditorStallFunction
+	(*EditorStallFunctionNamed)(nil),            // 25: zettel.v1.EditorStallFunctionNamed
+	(*EditorStallFunctionAnonymous)(nil),        // 26: zettel.v1.EditorStallFunctionAnonymous
+	(*ReportedPageStall)(nil),                   // 27: zettel.v1.ReportedPageStall
+	(*PageStallCulprit)(nil),                    // 28: zettel.v1.PageStallCulprit
+	(*PageStallStream)(nil),                     // 29: zettel.v1.PageStallStream
+	(*PageStallUnary)(nil),                      // 30: zettel.v1.PageStallUnary
+	(*PageStallFrame)(nil),                      // 31: zettel.v1.PageStallFrame
+	(*PageStallTimer)(nil),                      // 32: zettel.v1.PageStallTimer
+	(*PageStallObserver)(nil),                   // 33: zettel.v1.PageStallObserver
+	(*PageStallEditor)(nil),                     // 34: zettel.v1.PageStallEditor
+	(*PageStallBoot)(nil),                       // 35: zettel.v1.PageStallBoot
+	(*PageStallRendering)(nil),                  // 36: zettel.v1.PageStallRendering
+	(*PageStallUnattributed)(nil),               // 37: zettel.v1.PageStallUnattributed
+	(*ReportedEditorLatency)(nil),               // 38: zettel.v1.ReportedEditorLatency
+	(*ReportedEditorStartup)(nil),               // 39: zettel.v1.ReportedEditorStartup
+	(*EditorStartupDaemonSpawned)(nil),          // 40: zettel.v1.EditorStartupDaemonSpawned
+	(*EditorStartupDaemonRunning)(nil),          // 41: zettel.v1.EditorStartupDaemonRunning
+	(*ReportLatenciesResponse)(nil),             // 42: zettel.v1.ReportLatenciesResponse
+	(*ReportLatenciesSuccess)(nil),              // 43: zettel.v1.ReportLatenciesSuccess
+	(*ReportLatenciesSleptStall)(nil),           // 44: zettel.v1.ReportLatenciesSleptStall
+	(*ReportLatenciesRecorded)(nil),             // 45: zettel.v1.ReportLatenciesRecorded
+	(*ReportLatenciesPartlyRecorded)(nil),       // 46: zettel.v1.ReportLatenciesPartlyRecorded
+	(*ReportLatenciesMetricsOff)(nil),           // 47: zettel.v1.ReportLatenciesMetricsOff
+	(*ReportLatenciesError)(nil),                // 48: zettel.v1.ReportLatenciesError
+	(*ReportLatenciesWorkspaceRefMismatch)(nil), // 49: zettel.v1.ReportLatenciesWorkspaceRefMismatch
+	(*v1.WorkspaceRef)(nil),                     // 50: workspace.v1.WorkspaceRef
 }
 var file_zettel_v1_endpoint_report_latencies_proto_depIdxs = []int32{
 	0,  // 0: zettel.v1.ReportedLatency.kind:type_name -> zettel.v1.ReportedLatencyKind
-	49, // 1: zettel.v1.ReportedLatency.workspace:type_name -> workspace.v1.WorkspaceRef
+	50, // 1: zettel.v1.ReportedLatency.workspace:type_name -> workspace.v1.WorkspaceRef
 	3,  // 2: zettel.v1.ReportLatenciesRequest.latencies:type_name -> zettel.v1.ReportedLatency
-	38, // 3: zettel.v1.ReportLatenciesRequest.editor_startup:type_name -> zettel.v1.ReportedEditorStartup
-	37, // 4: zettel.v1.ReportLatenciesRequest.editor_latencies:type_name -> zettel.v1.ReportedEditorLatency
-	6,  // 5: zettel.v1.ReportLatenciesRequest.editor_stalls:type_name -> zettel.v1.ReportedEditorStall
-	5,  // 6: zettel.v1.ReportLatenciesRequest.editor_memory:type_name -> zettel.v1.ReportedEditorMemory
-	26, // 7: zettel.v1.ReportLatenciesRequest.page_stalls:type_name -> zettel.v1.ReportedPageStall
-	7,  // 8: zettel.v1.ReportedEditorStall.culprit:type_name -> zettel.v1.EditorStallCulprit
-	8,  // 9: zettel.v1.EditorStallCulprit.timer:type_name -> zettel.v1.EditorStallTimer
-	9,  // 10: zettel.v1.EditorStallCulprit.process_filter:type_name -> zettel.v1.EditorStallProcessFilter
-	10, // 11: zettel.v1.EditorStallCulprit.process_sentinel:type_name -> zettel.v1.EditorStallProcessSentinel
-	11, // 12: zettel.v1.EditorStallCulprit.command:type_name -> zettel.v1.EditorStallCommand
-	12, // 13: zettel.v1.EditorStallCulprit.garbage_collection:type_name -> zettel.v1.EditorStallGarbageCollection
-	13, // 14: zettel.v1.EditorStallCulprit.unattributed:type_name -> zettel.v1.EditorStallUnattributed
-	14, // 15: zettel.v1.EditorStallCulprit.redisplay:type_name -> zettel.v1.EditorStallRedisplay
-	15, // 16: zettel.v1.EditorStallCulprit.process_output:type_name -> zettel.v1.EditorStallProcessOutput
-	16, // 17: zettel.v1.EditorStallCulprit.command_hooks:type_name -> zettel.v1.EditorStallCommandHooks
-	17, // 18: zettel.v1.EditorStallCulprit.native:type_name -> zettel.v1.EditorStallNative
-	18, // 19: zettel.v1.EditorStallCulprit.blocked:type_name -> zettel.v1.EditorStallBlocked
-	19, // 20: zettel.v1.EditorStallCulprit.input_probe:type_name -> zettel.v1.EditorStallInputProbe
-	20, // 21: zettel.v1.EditorStallCulprit.stall_record:type_name -> zettel.v1.EditorStallRecord
-	21, // 22: zettel.v1.EditorStallCulprit.stall_report:type_name -> zettel.v1.EditorStallReport
-	22, // 23: zettel.v1.EditorStallCulprit.elisp_reload:type_name -> zettel.v1.EditorStallElispReload
-	23, // 24: zettel.v1.EditorStallTimer.function:type_name -> zettel.v1.EditorStallFunction
-	23, // 25: zettel.v1.EditorStallCommand.function:type_name -> zettel.v1.EditorStallFunction
-	23, // 26: zettel.v1.EditorStallCommandHooks.command:type_name -> zettel.v1.EditorStallFunction
-	24, // 27: zettel.v1.EditorStallFunction.named:type_name -> zettel.v1.EditorStallFunctionNamed
-	25, // 28: zettel.v1.EditorStallFunction.anonymous:type_name -> zettel.v1.EditorStallFunctionAnonymous
-	49, // 29: zettel.v1.ReportedPageStall.workspace:type_name -> workspace.v1.WorkspaceRef
-	27, // 30: zettel.v1.ReportedPageStall.culprit:type_name -> zettel.v1.PageStallCulprit
-	28, // 31: zettel.v1.PageStallCulprit.stream:type_name -> zettel.v1.PageStallStream
-	29, // 32: zettel.v1.PageStallCulprit.unary:type_name -> zettel.v1.PageStallUnary
-	30, // 33: zettel.v1.PageStallCulprit.frame:type_name -> zettel.v1.PageStallFrame
-	31, // 34: zettel.v1.PageStallCulprit.timer:type_name -> zettel.v1.PageStallTimer
-	32, // 35: zettel.v1.PageStallCulprit.observer:type_name -> zettel.v1.PageStallObserver
-	33, // 36: zettel.v1.PageStallCulprit.editor:type_name -> zettel.v1.PageStallEditor
-	34, // 37: zettel.v1.PageStallCulprit.boot:type_name -> zettel.v1.PageStallBoot
-	35, // 38: zettel.v1.PageStallCulprit.rendering:type_name -> zettel.v1.PageStallRendering
-	36, // 39: zettel.v1.PageStallCulprit.unattributed:type_name -> zettel.v1.PageStallUnattributed
-	1,  // 40: zettel.v1.ReportedEditorLatency.kind:type_name -> zettel.v1.EditorLatencyKind
-	2,  // 41: zettel.v1.ReportedEditorStartup.milestone:type_name -> zettel.v1.EditorStartupMilestone
-	39, // 42: zettel.v1.ReportedEditorStartup.spawned:type_name -> zettel.v1.EditorStartupDaemonSpawned
-	40, // 43: zettel.v1.ReportedEditorStartup.running:type_name -> zettel.v1.EditorStartupDaemonRunning
-	42, // 44: zettel.v1.ReportLatenciesResponse.success:type_name -> zettel.v1.ReportLatenciesSuccess
-	47, // 45: zettel.v1.ReportLatenciesResponse.error:type_name -> zettel.v1.ReportLatenciesError
-	44, // 46: zettel.v1.ReportLatenciesSuccess.recorded:type_name -> zettel.v1.ReportLatenciesRecorded
-	45, // 47: zettel.v1.ReportLatenciesSuccess.partly_recorded:type_name -> zettel.v1.ReportLatenciesPartlyRecorded
-	46, // 48: zettel.v1.ReportLatenciesSuccess.metrics_off:type_name -> zettel.v1.ReportLatenciesMetricsOff
-	43, // 49: zettel.v1.ReportLatenciesSuccess.slept_stalls:type_name -> zettel.v1.ReportLatenciesSleptStall
-	48, // 50: zettel.v1.ReportLatenciesError.workspace_ref_mismatch:type_name -> zettel.v1.ReportLatenciesWorkspaceRefMismatch
-	51, // [51:51] is the sub-list for method output_type
-	51, // [51:51] is the sub-list for method input_type
-	51, // [51:51] is the sub-list for extension type_name
-	51, // [51:51] is the sub-list for extension extendee
-	0,  // [0:51] is the sub-list for field type_name
+	38, // 3: zettel.v1.ReportLatenciesRequest.editor_latencies:type_name -> zettel.v1.ReportedEditorLatency
+	7,  // 4: zettel.v1.ReportLatenciesRequest.editor_stalls:type_name -> zettel.v1.ReportedEditorStall
+	6,  // 5: zettel.v1.ReportLatenciesRequest.editor_memory:type_name -> zettel.v1.ReportedEditorMemory
+	27, // 6: zettel.v1.ReportLatenciesRequest.page_stalls:type_name -> zettel.v1.ReportedPageStall
+	5,  // 7: zettel.v1.ReportLatenciesRequest.editor_startup_timeline:type_name -> zettel.v1.EditorStartupTimeline
+	39, // 8: zettel.v1.EditorStartupTimeline.milestones:type_name -> zettel.v1.ReportedEditorStartup
+	8,  // 9: zettel.v1.ReportedEditorStall.culprit:type_name -> zettel.v1.EditorStallCulprit
+	9,  // 10: zettel.v1.EditorStallCulprit.timer:type_name -> zettel.v1.EditorStallTimer
+	10, // 11: zettel.v1.EditorStallCulprit.process_filter:type_name -> zettel.v1.EditorStallProcessFilter
+	11, // 12: zettel.v1.EditorStallCulprit.process_sentinel:type_name -> zettel.v1.EditorStallProcessSentinel
+	12, // 13: zettel.v1.EditorStallCulprit.command:type_name -> zettel.v1.EditorStallCommand
+	13, // 14: zettel.v1.EditorStallCulprit.garbage_collection:type_name -> zettel.v1.EditorStallGarbageCollection
+	14, // 15: zettel.v1.EditorStallCulprit.unattributed:type_name -> zettel.v1.EditorStallUnattributed
+	15, // 16: zettel.v1.EditorStallCulprit.redisplay:type_name -> zettel.v1.EditorStallRedisplay
+	16, // 17: zettel.v1.EditorStallCulprit.process_output:type_name -> zettel.v1.EditorStallProcessOutput
+	17, // 18: zettel.v1.EditorStallCulprit.command_hooks:type_name -> zettel.v1.EditorStallCommandHooks
+	18, // 19: zettel.v1.EditorStallCulprit.native:type_name -> zettel.v1.EditorStallNative
+	19, // 20: zettel.v1.EditorStallCulprit.blocked:type_name -> zettel.v1.EditorStallBlocked
+	20, // 21: zettel.v1.EditorStallCulprit.input_probe:type_name -> zettel.v1.EditorStallInputProbe
+	21, // 22: zettel.v1.EditorStallCulprit.stall_record:type_name -> zettel.v1.EditorStallRecord
+	22, // 23: zettel.v1.EditorStallCulprit.stall_report:type_name -> zettel.v1.EditorStallReport
+	23, // 24: zettel.v1.EditorStallCulprit.elisp_reload:type_name -> zettel.v1.EditorStallElispReload
+	24, // 25: zettel.v1.EditorStallTimer.function:type_name -> zettel.v1.EditorStallFunction
+	24, // 26: zettel.v1.EditorStallCommand.function:type_name -> zettel.v1.EditorStallFunction
+	24, // 27: zettel.v1.EditorStallCommandHooks.command:type_name -> zettel.v1.EditorStallFunction
+	25, // 28: zettel.v1.EditorStallFunction.named:type_name -> zettel.v1.EditorStallFunctionNamed
+	26, // 29: zettel.v1.EditorStallFunction.anonymous:type_name -> zettel.v1.EditorStallFunctionAnonymous
+	50, // 30: zettel.v1.ReportedPageStall.workspace:type_name -> workspace.v1.WorkspaceRef
+	28, // 31: zettel.v1.ReportedPageStall.culprit:type_name -> zettel.v1.PageStallCulprit
+	29, // 32: zettel.v1.PageStallCulprit.stream:type_name -> zettel.v1.PageStallStream
+	30, // 33: zettel.v1.PageStallCulprit.unary:type_name -> zettel.v1.PageStallUnary
+	31, // 34: zettel.v1.PageStallCulprit.frame:type_name -> zettel.v1.PageStallFrame
+	32, // 35: zettel.v1.PageStallCulprit.timer:type_name -> zettel.v1.PageStallTimer
+	33, // 36: zettel.v1.PageStallCulprit.observer:type_name -> zettel.v1.PageStallObserver
+	34, // 37: zettel.v1.PageStallCulprit.editor:type_name -> zettel.v1.PageStallEditor
+	35, // 38: zettel.v1.PageStallCulprit.boot:type_name -> zettel.v1.PageStallBoot
+	36, // 39: zettel.v1.PageStallCulprit.rendering:type_name -> zettel.v1.PageStallRendering
+	37, // 40: zettel.v1.PageStallCulprit.unattributed:type_name -> zettel.v1.PageStallUnattributed
+	1,  // 41: zettel.v1.ReportedEditorLatency.kind:type_name -> zettel.v1.EditorLatencyKind
+	2,  // 42: zettel.v1.ReportedEditorStartup.milestone:type_name -> zettel.v1.EditorStartupMilestone
+	40, // 43: zettel.v1.ReportedEditorStartup.spawned:type_name -> zettel.v1.EditorStartupDaemonSpawned
+	41, // 44: zettel.v1.ReportedEditorStartup.running:type_name -> zettel.v1.EditorStartupDaemonRunning
+	43, // 45: zettel.v1.ReportLatenciesResponse.success:type_name -> zettel.v1.ReportLatenciesSuccess
+	48, // 46: zettel.v1.ReportLatenciesResponse.error:type_name -> zettel.v1.ReportLatenciesError
+	45, // 47: zettel.v1.ReportLatenciesSuccess.recorded:type_name -> zettel.v1.ReportLatenciesRecorded
+	46, // 48: zettel.v1.ReportLatenciesSuccess.partly_recorded:type_name -> zettel.v1.ReportLatenciesPartlyRecorded
+	47, // 49: zettel.v1.ReportLatenciesSuccess.metrics_off:type_name -> zettel.v1.ReportLatenciesMetricsOff
+	44, // 50: zettel.v1.ReportLatenciesSuccess.slept_stalls:type_name -> zettel.v1.ReportLatenciesSleptStall
+	49, // 51: zettel.v1.ReportLatenciesError.workspace_ref_mismatch:type_name -> zettel.v1.ReportLatenciesWorkspaceRefMismatch
+	52, // [52:52] is the sub-list for method output_type
+	52, // [52:52] is the sub-list for method input_type
+	52, // [52:52] is the sub-list for extension type_name
+	52, // [52:52] is the sub-list for extension extendee
+	0,  // [0:52] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_report_latencies_proto_init() }
@@ -3525,8 +3646,8 @@ func file_zettel_v1_endpoint_report_latencies_proto_init() {
 	if File_zettel_v1_endpoint_report_latencies_proto != nil {
 		return
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[3].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[4].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[5].OneofWrappers = []any{
 		(*EditorStallCulprit_Timer)(nil),
 		(*EditorStallCulprit_ProcessFilter)(nil),
 		(*EditorStallCulprit_ProcessSentinel)(nil),
@@ -3543,11 +3664,11 @@ func file_zettel_v1_endpoint_report_latencies_proto_init() {
 		(*EditorStallCulprit_StallReport)(nil),
 		(*EditorStallCulprit_ElispReload)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[20].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[21].OneofWrappers = []any{
 		(*EditorStallFunction_Named)(nil),
 		(*EditorStallFunction_Anonymous)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[24].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[25].OneofWrappers = []any{
 		(*PageStallCulprit_Stream)(nil),
 		(*PageStallCulprit_Unary)(nil),
 		(*PageStallCulprit_Frame)(nil),
@@ -3558,21 +3679,21 @@ func file_zettel_v1_endpoint_report_latencies_proto_init() {
 		(*PageStallCulprit_Rendering)(nil),
 		(*PageStallCulprit_Unattributed)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[34].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[35].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[36].OneofWrappers = []any{
 		(*ReportedEditorStartup_Spawned)(nil),
 		(*ReportedEditorStartup_Running)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[38].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39].OneofWrappers = []any{
 		(*ReportLatenciesResponse_Success)(nil),
 		(*ReportLatenciesResponse_Error)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[39].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[40].OneofWrappers = []any{
 		(*ReportLatenciesSuccess_Recorded)(nil),
 		(*ReportLatenciesSuccess_PartlyRecorded)(nil),
 		(*ReportLatenciesSuccess_MetricsOff)(nil),
 	}
-	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[44].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_latencies_proto_msgTypes[45].OneofWrappers = []any{
 		(*ReportLatenciesError_WorkspaceRefMismatch)(nil),
 	}
 	type x struct{}
@@ -3581,7 +3702,7 @@ func file_zettel_v1_endpoint_report_latencies_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_report_latencies_proto_rawDesc), len(file_zettel_v1_endpoint_report_latencies_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   46,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

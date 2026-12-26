@@ -119,6 +119,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`pathfollow.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`pathfollow.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 2m | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge runs beside its test gate: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-24 at a load average of 75-86, as a gate beside it makes it: 11.7s and 19.5s with the build cache warm, 45.7s with it empty; about 2.6 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
+| `earlystart.CheckBound` (internal/earlystart) | 4s | none | the recorded build check of an early start (`bin/build-frontend.sh --looks-fresh`), which reads file times: three times its slowest of eight runs on 2026-12-24 (1.36s under a load of 129). Past it no daemon is started early, and Emacs starts one |
 | `promptroute.DefaultForwardBound` | 58s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (48s: `landingbound.Transfer`, 28s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
 | `forkpeer.DefaultAnswerBound` | `rollout.DefaultAdoptionWaitBound` + `workspace.DefaultForkConnectBound` + `workspace.DefaultForkHoldBound` (63.5s) | `forkpeer.Deps.AnswerBound` (tests only) | ONE answer about a fork's parent from the other daemon that serves it, which may first wait out its adoption of the parent, its connection to the parent's shim, and another fork's hold. Not in the sum: whatever else keeps the answer there (a bounce, a prompt being delivered, the parent's vendor restarting at a rollback's cut). Its expiry is ERROR and refuses the fork |
 | `forkpeer.DefaultLeaveBound` | 8s | `forkpeer.Deps.LeaveBound` (tests only) | a fork's wait for a daemon that stopped serving to exit, after which its serving rows name nobody and where the parent went is read again. MEASURED over the 9 exits logged in the 5 days to 2026-12-24 (`since_serving_stopped_ms`): median 2.5s, worst 2.8s; about 3 times the worst. Its expiry is ERROR and refuses the fork |
@@ -427,6 +428,7 @@ environment. Every flag is optional.
 | `--layout-version` | print the state layout this binary writes (`wsm.LayoutVersion`) and exit, opening nothing; a deploy asks it of the STAGED binary | off |
 | `--migration-kind-from=N` | print whether the migration steps from layout N to this binary's own are `additive` or `breaking` (`wsm.ChainKind`) and exit, opening nothing; exit 1 with the reason on stderr when no chain reaches this layout; a deploy asks it of the STAGED binary | unset |
 | `--replacing` | this daemon replaces an incumbent restarting across a state layout change: it waits `rollout.ReplacementClaimWait` (1m) for the boot claim instead of `daemonaddr.ClaimWaitBound`; exclusive with `--joining` | off |
+| `-start-as-recorded` | become the daemon Emacs last recorded for this state root (`daemon-launch.json`, `internal/earlystart`), or exit 0 when one holds the boot claim, none is recorded, or a build is owed first. `bin/zettel-emacs` runs it beside the Emacs it starts | off |
 
 ## Run and boot order (binding; `cmd/zettel`)
 
@@ -723,7 +725,7 @@ ending row, live and on replay.
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
 | `ZETTEL_WORKTREE_REAP_EXPIRE` | operator | the reaper's expiry (a Go duration; default `168h`, 7 days): how long a worktree that never lands may exist over unbroken repository activity before it is preserved and removed. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |
-| `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults `5m` after start, then `24h`). Same refusal rule |
+| `ZETTEL_WORKTREE_REAP_START_DELAY` / `ZETTEL_WORKTREE_REAP_EVERY` | test only | compress the reaper's schedule (defaults: no full sweep in the `5m` after a start, and `24h` from one's completion to the next). Same refusal rule |
 | `ZETTEL_NEWS_DIGEST_SOURCES` | test only (read by the news digest service) | a JSON file of sources (`[{key, name, url, home, format}]`, format one of `atom`, `rss`, `npm`, `changelog`, `page`) that REPLACES the news digest's real sources; they are fetched unguarded, the real ones only when `ZETTEL_FORBID_VENDOR_CALLS` is unset. A missing or malformed file is a BOOT REFUSAL. See "The news digest" |
 | `ZETTEL_NEWS_DIGEST_START_DELAY` / `ZETTEL_NEWS_DIGEST_EVERY` / `ZETTEL_NEWS_DIGEST_RECHECK` | test only (read by the news digest service) | compress the news digest's schedule (defaults `2m` after start, `24h` from the previous run's end, a `15m` longest wait). A malformed or non-positive value is a BOOT REFUSAL |
 | `ZETTEL_INTEGRATION_ARTIFACTS` | test only (harness, not the daemon) | the directory a FAILING integration test copies its daemon's `<state root>/logs/*.log` into, one subdirectory per test (`integration/harness/artifacts.go`); unset, a failing test prints a bounded tail of each log instead, so a red in a full run never leaves only its failure line. The e2e layer's sibling is `ZETTEL_E2E_ARTIFACTS` |
@@ -1049,7 +1051,8 @@ See ARCHITECTURE.md "State root layout": `daemon.addr`, `wsm.db`,
 `logs/daemon.run.log`, the per-workspace sink targets in `logs/`,
 `sock/<workspace-id>.sock`, `intent/manifest.json`,
 `output/workspace_commands_*.json`, `held-prompts/held*.json` (the
-held-prompt ingress: ARCHITECTURE.md "heldingress"), `vendor/` (each held
+held-prompt ingress: ARCHITECTURE.md "heldingress"), `sweeps/` (what the
+Resource Manager's sweeps keep), `vendor/` (each held
 vendor child's socket and files), `merge-logs/`,
 `directory-gates/<workspace-id>/` (a workspace's directory gate while held:
 `internal/workspace/dirgate.go`).
@@ -4010,13 +4013,38 @@ Rules that fall out of it, and that a change to any of these numbers must keep:
 The Resource Manager service (`cmd/zettel-resources`, "The Resource
 Manager is its own service" above) deletes Zettel's own stored data once
 nothing will read it again; the daemon only passes `PruneStorage` through. One
-background loop (`storage_sweep` in the service's `main.go`): the first sweep
-`10m` after start, then one every `24h`, under `internal/sweepguard` with
-`<lock dir>/storage-sweep.lock`. `zettel runtime prune-storage
+background loop (`storage_sweep` in the service's `main.go`): one sweep a day,
+kept across restarts ("A sweep keeps its day" below), under
+`internal/sweepguard` with `<lock dir>/storage-sweep.lock`. `zettel runtime prune-storage
 [-preview]` (`zettel.v1.PruneStorage`) runs one now; `-preview` judges
 exactly as a sweep does and deletes nothing. Beside it, on its own goroutine
-and under the same guard, the Go build cache is trimmed alone as the service
-starts, as the cache grows, and at least every `1h` (below).
+and under the same guard, the Go build cache is trimmed alone as it grows, and
+at least every `1h` (below).
+
+**A sweep keeps its day across restarts** (`internal/sweepguard`, `Timetable`).
+A deploy restarts the service 6 to 10 times a day, and a schedule counted from
+the start ran every daily sweep after each one (2026-12-23). So each schedule
+keeps the time its sweep last COMPLETED in a file under `<state root>/sweeps`
+(`storage-sweep.json`, `build-cache-trim.json`, `worktree-sweep.json`), and the
+next is due a full cadence after it, whichever process is up then. A start
+first looks after its start delay (`10m` for this sweep, `5m` for the
+worktrees', none for the build cache's trim), so nothing runs earlier.
+
+- Completed means run to its end, by the schedule or by a person's request. A
+  dry run, a sweep that was stopped, one that failed outright, a storage sweep
+  that had to skip a whole rule (the registry or a directory it judges could not
+  be read) and one refused because another was running are not.
+- A failed sweep is tried again a cadence later, or by the next start. A refused
+  one is judged again at the schedule's next look, by the record the other sweep
+  left.
+- No record is a first run. One that cannot be read is an ERROR, and one from
+  the future means the clock was set back, an INFO. Neither says when the sweep
+  is due, so the schedule goes by this process's own sweeps, and a start sweeps.
+- A schedule reads the time and the record again at least every hour
+  (`RecheckEvery`), because a timer stands still while the machine sleeps.
+- A sweep whose need the clock alone does not tell gives its timetable a second
+  reason (`Sooner`), asked every `CheckEvery`: the build cache's growth is the one
+  there is.
 
 **Shim state** (`<state root>/shim/<key>`, `sessionlock.WorkspaceKey` of the
 workspace directory, the shim's identity and transcript backups). The
@@ -4083,26 +4111,41 @@ names, resolved at boot without running the go command (`goBuildCacheDir` in
 command's environment file, else `<user cache dir>/go-build`; `off` is a host
 with no cache). NEVER `go clean -cache` and never the directory itself:
 everything in it but those entry files stays. The whole sweep trims it, and
-so does the trim's own schedule (`Sweeper.TrimBuildCache`: at the service's
-start, then whenever one is due, below), because a daily trim alone lets a day
-of entries past the window pile up; a trim that finds a sweep running leaves the cache to it.
-Wherever the age rule runs, the cache's size bound (`bounded.go`: past 64 GiB,
-down to 56 GiB, least recently used entries first, `over_bound`) runs right
-AFTER it (`Sweeper.trimCaches`), so the bound measures and trims only what the
-age rule left; both read the one cache `goBuildCacheDir` resolved.
-A trim is due once the cache may have reached its bound (`growth.go`). Each
-pass records the volume's free space and the ROOM it left under the bound, at
-least 4 GiB; every minute (`DefaultBuildCacheCheckEvery`) the free space is read
-again (one `statfs`), and once the volume has filled by that room the cache is
-measured and trimmed. Space something else frees moves the count's start up, so
-it hides no growth after the check that sees it. A pass costs about 4
-CPU-seconds on 225,000 files, so the cache is never walked just to learn its
-size. A volume that cannot be read is one ERROR until it can be read again, and
+so does the trim's own schedule (`Sweeper.TrimBuildCache`: an hour after the last
+one completed, or as soon as the cache may have grown to its bound, below),
+because a daily trim alone lets a day of entries past the window pile up; a trim
+that finds a sweep running leaves the cache to it, and a whole sweep counts as a
+trim. Every trim is one pass over the cache for both its rules
+(`Sweeper.trimCache`): the age rule, and right AFTER it the size bound (past 64
+GiB, down to 56 GiB, least recently used entries first, `over_bound`), so the
+bound measures and trims only what the age rule left.
+A trim is due before its hour once the cache may have reached its bound
+(`growth.go`). Each pass records the volume's free space and the ROOM it left
+under the bound, at least 4 GiB, and just that when part of the cache could not
+be read; every minute (`DefaultBuildCacheCheckEvery`) the
+free space is read again (one `statfs`), and once the volume has filled by that
+room the cache is trimmed. The record is kept in
+`<state root>/sweeps/build-cache-growth.json`, so a start counts what was written
+while no service ran, and one that finds none trims at once. Space something else
+frees moves the count's start up, so it hides no growth after the check that sees
+it. A volume that cannot be read is one ERROR until it can be read again, and
 leaves the trims to the hour. A trim that cannot take the sweep's lock is one
-ERROR, tried again once the volume has filled by 4 GiB. Why not the hour alone: on 2026-12-23,
-with about 60 worktrees building, the cache reached 152 GiB between two trims.
+ERROR, tried again once the volume has filled by 4 GiB. Why not the hour alone: on
+2026-12-23, with about 60 worktrees building, the cache reached 152 GiB between
+two trims.
+A TRIM READS ONLY WHAT IT DOES NOT KNOW (`cachememory.go`). It lists every
+subdirectory, but takes the size and time of an entry an earlier trim read from
+`<state root>/sweeps/build-cache.memory`: an entry's time only moves forward, so
+one kept by its remembered time is kept rightly. Nothing is deleted on what was
+remembered; an entry a rule is about to take is read again first. An entry a go
+command left cut short and a later build wrote whole counts for too little until
+then, so the bound can only delete too little. Reading all of them was the whole
+cost of a trim: measured 2026-12-24 with 240,000 entries, a trim that knew
+nothing read 507 MB from disk and used 6.6 CPU-seconds, and the next two read 59
+MB and used 0.8 (`docs/optimization/STARTUP-AND-SERVICES.md`, "Item 3").
 Each trim is one INFO record (`daemon.storagesweep.build_cache`) with its
-cutoff, entry count, bytes and kept count; a subdirectory's failures are one
+cutoff, entry count, bytes, kept count and how many entries it `read`, and one of the size bound
+(`daemon.storagesweep.bounded`) with its own; a subdirectory's failures are one
 ERROR record with their count and the first one's path and cause, and an
 entry already gone (the go command trims too) is no failure. The walk goes
 through `storagesweep.BuildCacheFS`, which the unit suite scripts, so no test
@@ -4126,8 +4169,8 @@ that cannot be read ends the sweep at ERROR.
 
 **Schedule.** One background loop (`worktree_reaper` in the service's `main.go`): the
 closed workspaces' worktrees are swept AT ONCE when the daemon starts (below),
-then the first full sweep runs `5m` after start and one every `24h`, so a
-daemon that restarts daily still sweeps daily. Time comes from an injected `Clock`; the unit suite fires
+then a full sweep runs once a day, never earlier than `5m` after a start, its
+day kept across restarts ("A sweep keeps its day across restarts" above). Time comes from an injected `Clock`; the unit suite fires
 the schedule by hand and never sleeps. **One sweep at a time**: in process a
 `TryLock` refuses a second (`ErrSweepRunning`), and across processes the sweep
 holds `<lock dir>/worktree-reap.lock` (`internal/recordlock`) for its whole run,

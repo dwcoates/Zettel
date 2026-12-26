@@ -4,6 +4,7 @@ package procmetrics
 
 import (
 	"fmt"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -28,6 +29,9 @@ func (Kernel) Usage(pid int) (Usage, error) { return proc.Usage(pid) }
 
 // OpenFDs implements Reader.
 func (Kernel) OpenFDs(pid int) (int, error) { return proc.OpenFDs(pid) }
+
+// AwakeAge answers how long ago the process started (procfs.AwakeAge).
+func (Kernel) AwakeAge(pid int) (time.Duration, time.Time, error) { return proc.AwakeAge(pid) }
 
 // Args implements Reader.
 func (Kernel) Args(pid int) ([]string, error) { return proc.Args(pid) }

@@ -29,7 +29,7 @@ func buildTestReaper(t *testing.T) (*worktreereap.Reaper, *dlog.TestLogger, erro
 	if err != nil {
 		t.Fatalf("gitclient.New: %v", err)
 	}
-	reaper, err := buildWorktreeReaper(git, noRegistry{}, func() ([]ids.WorkspaceID, error) { return nil, nil }, t.TempDir(), log)
+	reaper, err := buildWorktreeReaper(git, noRegistry{}, func() ([]ids.WorkspaceID, error) { return nil, nil }, t.TempDir(), t.TempDir(), log)
 	return reaper, log, err
 }
 
@@ -180,5 +180,11 @@ func TestTheWorktreeLockIsTheReapLockInTheRunDir(t *testing.T) {
 	// Assert
 	if got != "/run/zettel/worktree-reap.lock" {
 		t.Fatalf("worktreeLockPath = %q, want the reap lock in the run dir", got)
+	}
+}
+
+func TestTheWorktreeSweepsCompletionIsKeptInTheSweepsDirectory(t *testing.T) {
+	if got := worktreeSweepCompletedPath("/state/sweeps"); got != "/state/sweeps/worktree-sweep.json" {
+		t.Fatalf("worktreeSweepCompletedPath = %q", got)
 	}
 }

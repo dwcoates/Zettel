@@ -10,6 +10,7 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/jsonrecord"
 	"zettel/logging/clock"
 )
 
@@ -99,23 +100,23 @@ type WarpPauseStore interface {
 // directory, beside the energy mode's record (EnergyRecordFile).
 const WarpPauseFile = "warp-paused.json"
 
-// WarpPauseFileStore keeps the record as one JSON file (jsonRecord), read by
+// WarpPauseFileStore keeps the record as one JSON file (jsonrecord.File), read by
 // the thaw guard after the service is gone, exactly as the energy mode's
 // record is (EnergyFileStore).
 type WarpPauseFileStore struct{ Path string }
 
-func (s WarpPauseFileStore) file() jsonRecord[WarpPause] {
-	return jsonRecord[WarpPause]{path: s.Path, what: "the WARP pause record"}
+func (s WarpPauseFileStore) file() jsonrecord.File[WarpPause] {
+	return jsonrecord.File[WarpPause]{Path: s.Path, What: "the WARP pause record"}
 }
 
 // Load implements WarpPauseStore.
-func (s WarpPauseFileStore) Load() (WarpPause, bool, error) { return s.file().load() }
+func (s WarpPauseFileStore) Load() (WarpPause, bool, error) { return s.file().Load() }
 
 // Save implements WarpPauseStore.
-func (s WarpPauseFileStore) Save(p WarpPause) error { return s.file().save(p) }
+func (s WarpPauseFileStore) Save(p WarpPause) error { return s.file().Save(p) }
 
 // Clear implements WarpPauseStore.
-func (s WarpPauseFileStore) Clear() error { return s.file().clear() }
+func (s WarpPauseFileStore) Clear() error { return s.file().Clear() }
 
 // Warp drives warp-cli through the runner, each call bounded by
 // warpCallBound.

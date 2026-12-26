@@ -58,10 +58,14 @@
 (defconst zettel-workspace-latency-report-max-held 512
   "The most editor latencies held unsent; the oldest beyond it are dropped.")
 
-(defvar zettel-workspace-latency-report--startup nil
-  "Queued startup milestones, oldest first.
+(defvar zettel-workspace-latency-report--milestones nil
+  "Queued startup milestones, oldest first, all timed from `--startup-process'.
 Each is a plist (:milestone KEYWORD :daemon KEYWORD :seconds NUMBER) for
 `zettel-workspace-wire-encode-reported-editor-startup'.")
+
+(defvar zettel-workspace-latency-report--startup-process nil
+  "The process the startup milestones are timed from: (:pid N :started-at-ms MS).
+This Emacs's own, so one stands for every milestone it queues.")
 
 (defvar zettel-workspace-latency-report--editor nil
   "Queued editor latencies and stalls, oldest first.
@@ -80,10 +84,12 @@ Each is a plist (:kind KEYWORD :seconds NUMBER :ended-at-ms INTEGER) for
 (defvar zettel-workspace-latency-report--dropped 0
   "Editor latencies dropped to the bound since the last acknowledged report.")
 
-(defun zettel-workspace-latency-report-startup (milestones)
-  "Queue the startup MILESTONES, a list of plists, and send them now."
-  (setq zettel-workspace-latency-report--startup
-        (append zettel-workspace-latency-report--startup milestones))
+(defun zettel-workspace-latency-report-startup (process milestones)
+  "Queue the startup MILESTONES, a list of plists, and send them now.
+PROCESS is the process they are timed from: (:pid N :started-at-ms MS)."
+  (setq zettel-workspace-latency-report--startup-process process
+        zettel-workspace-latency-report--milestones
+        (append zettel-workspace-latency-report--milestones milestones))
   (zettel-workspace-latency-report-flush))
 
 (defun zettel-workspace-latency-report-editor (kind seconds)
@@ -163,23 +169,35 @@ The report is daemon-wide, so it goes to the daemon that serves next
 handler of every link edge that answers a new daemon (up, a successor's
 acceptance, a promotion), so what waited is sent there."
   (let ((conn (and (not zettel-workspace-latency-report--in-flight)
-                   (or zettel-workspace-latency-report--startup
+                   (or zettel-workspace-latency-report--milestones
                        zettel-workspace-latency-report--editor)
                    (zettel-workspace-link-newest))))
     (when conn
-      (let ((startup zettel-workspace-latency-report--startup)
+      (let ((startup zettel-workspace-latency-report--milestones)
             (editor zettel-workspace-latency-report--editor))
         (setq zettel-workspace-latency-report--in-flight t)
         (zettel-workspace--log zettel-workspace-latency-report--central
                          "elisp.latency-report.send milestones={milestones} latencies={latencies}"
                          :milestones (length startup) :latencies (length editor))
-        (zettel-workspace-rpc-report-latencies
-         conn
-         (list :editor-startup startup :editor-latencies editor)
-         :on-response (lambda (response)
-                        (zettel-workspace-latency-report--answered startup editor response))
-         :on-failure (lambda (detail)
-                       (zettel-workspace-latency-report--failed startup editor detail)))))))
+        ;; A SEND THAT SIGNALS IS NOT IN FLIGHT: nothing would answer it, and
+        ;; every later report would wait for that answer.
+        (let ((sent nil))
+          (unwind-protect
+              (progn
+                (zettel-workspace-rpc-report-latencies
+                 conn
+                 (append (and startup
+                              (list :editor-startup-timeline
+                                    (append zettel-workspace-latency-report--startup-process
+                                            (list :milestones startup))))
+                         (list :editor-latencies editor))
+                 :on-response (lambda (response)
+                                (zettel-workspace-latency-report--answered startup editor response))
+                 :on-failure (lambda (detail)
+                               (zettel-workspace-latency-report--failed startup editor detail)))
+                (setq sent t))
+            (unless sent
+              (setq zettel-workspace-latency-report--in-flight nil))))))))
 
 (defun zettel-workspace-latency-report--slept (stall)
   "Record that the host slept through part of a reported STALL.
@@ -192,8 +210,8 @@ its `ended-at' is that of the stall's own record."
 
 (defun zettel-workspace-latency-report--forget (startup editor)
   "Take STARTUP and EDITOR, a report's batch, out of the queues."
-  (setq zettel-workspace-latency-report--startup
-        (cl-set-difference zettel-workspace-latency-report--startup startup :test #'eq)
+  (setq zettel-workspace-latency-report--milestones
+        (cl-set-difference zettel-workspace-latency-report--milestones startup :test #'eq)
         zettel-workspace-latency-report--editor
         (cl-set-difference zettel-workspace-latency-report--editor editor :test #'eq)))
 

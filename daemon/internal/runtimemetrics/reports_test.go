@@ -24,6 +24,10 @@ func TestValidateEditorStartupAnswersTheMilestonesObservation(t *testing.T) {
 		{"linked to a running daemon", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_DAEMON_LINKED, running, "daemon_linked", "running"},
 		{"the first tab", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_FIRST_TAB, running, "first_tab", "running"},
 		{"every tab", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ALL_TABS, spawned, "all_tabs", "spawned"},
+		{"Emacs's own clock", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_EMACS_STARTED, spawned, "emacs_started", "spawned"},
+		{"the configuration", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_CONFIGURED, running, "configured", "running"},
+		{"Zettel loaded", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_ZETTEL_LOADED, running, "zettel_loaded", "running"},
+		{"the first page", zettelv1.EditorStartupMilestone_EDITOR_STARTUP_MILESTONE_FIRST_PAGE, spawned, "first_page", "spawned"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

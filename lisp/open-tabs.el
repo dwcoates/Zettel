@@ -75,7 +75,8 @@
 (declare-function zettel-workspace-connect-connection-alive-p "connect" (conn))
 (declare-function zettel-workspace-connect-stream-conn "connect" (stream))
 (declare-function zettel-workspace-startup-idle-arm "startup" ())
-(declare-function zettel-workspace-startup-reach "startup" (milestone))
+(declare-function zettel-workspace-webhost-await-first-page "webhost" (ws))
+(declare-function zettel-workspace-startup-reach "startup" (milestone &optional at))
 (declare-function zettel-workspace-startup-ended "startup" ())
 (declare-function zettel-workspace--pseudo-workspace-name-p "core" (ws))
 (declare-function zettel-workspace--timer-armed-p "core" (key))
@@ -865,6 +866,7 @@ refused, which may have been the one the startup waited for."
                            "elisp.open-tabs.startup-landing-waits source={source}" :source source)
         (zettel-workspace--info ws "elisp.open-tabs.startup-lands ws={ws} source={source}" :ws ws :source source)
         (setq zettel-workspace-open-tabs--startup-selected ws)
+        (zettel-workspace-webhost-await-first-page ws)
         (zettel-workspace-host-request-switch ws 'startup)))))
 
 (defun zettel-workspace-open-tabs--show (id ws)

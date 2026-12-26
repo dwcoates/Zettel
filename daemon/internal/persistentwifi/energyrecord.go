@@ -3,6 +3,8 @@ package persistentwifi
 import (
 	"fmt"
 	"regexp"
+
+	"zettel/daemon/internal/jsonrecord"
 )
 
 // EnergyRecord is the energy mode the machine ran in when the lid-closed
@@ -33,18 +35,18 @@ const EnergyRecordFile = "energy-mode.json"
 // powerModeValue is a well-formed `pmset` powermode value (hostpower.ParseEnergyMode's).
 var powerModeValue = regexp.MustCompile(`^\d+$`)
 
-// EnergyFileStore keeps the record as one JSON file (jsonRecord), which the
+// EnergyFileStore keeps the record as one JSON file (jsonrecord.File), which the
 // thaw guard reads after every daemon is gone (GuardRestoreEnergy), exactly
 // as it reads the frozen set.
 type EnergyFileStore struct{ Path string }
 
-func (s EnergyFileStore) file() jsonRecord[EnergyRecord] {
-	return jsonRecord[EnergyRecord]{path: s.Path, what: "the recorded energy mode"}
+func (s EnergyFileStore) file() jsonrecord.File[EnergyRecord] {
+	return jsonrecord.File[EnergyRecord]{Path: s.Path, What: "the recorded energy mode"}
 }
 
 // Load implements EnergyStore.
 func (s EnergyFileStore) Load() (EnergyRecord, bool, error) {
-	r, ok, err := s.file().load()
+	r, ok, err := s.file().Load()
 	if err != nil || !ok {
 		return EnergyRecord{}, ok, err
 	}
@@ -55,7 +57,7 @@ func (s EnergyFileStore) Load() (EnergyRecord, bool, error) {
 }
 
 // Save implements EnergyStore.
-func (s EnergyFileStore) Save(r EnergyRecord) error { return s.file().save(r) }
+func (s EnergyFileStore) Save(r EnergyRecord) error { return s.file().Save(r) }
 
 // Clear implements EnergyStore.
-func (s EnergyFileStore) Clear() error { return s.file().clear() }
+func (s EnergyFileStore) Clear() error { return s.file().Clear() }

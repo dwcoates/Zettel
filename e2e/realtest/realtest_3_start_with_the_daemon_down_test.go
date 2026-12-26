@@ -35,8 +35,8 @@ import (
 //
 //	THE MODE-LINE SEGMENT lifecycle — `elisp.daemon.lifecycle state=starting`,
 //	then `state=linking`, then `state=ready`. `ready` rather than `adopted`
-//	because this Emacs spawned the daemon itself and its process is still live
-//	(lisp/daemon.el, `zettel-workspace-daemon--spawned-here-p`).
+//	because the daemon was started with this Emacs and is still live
+//	(lisp/daemon.el, `zettel-workspace-daemon-started-for-this-emacs-p`).
 //
 //	THE MINIBUFFER ECHOES — "starting the daemon…", "linking to the daemon…",
 //	"daemon ready", and "loading workspaces (n/m)…" as each workspace finishes
@@ -45,6 +45,12 @@ import (
 // And the adoption records are asserted ABSENT, for the same reason realtest 2
 // asserts the spawn records absent: a test that only checked its own path
 // would pass on a run that took both.
+//
+// THE DAEMON COMES UP BY ONE OF TWO PATHS, and either is this test's: Emacs
+// spawns it, or bin/zettel-emacs started it beside Emacs, which then finds it
+// (`elisp.daemon.early-adopted`). An early one that answers before Emacs asks is
+// never waited for, so `starting` and its echo are not asserted of that path, and
+// the record `elisp.daemon.adopted` is not denied of it.
 //
 // THE PRECONDITION IS THE RUNNER'S TO ESTABLISH, AND THIS TEST WILL NOT
 // ESTABLISH IT. No daemon may be running when this test starts, and if one is,
@@ -192,9 +198,9 @@ func TestRealtestStartWithTheDaemonDown(t *testing.T) {
 		launch.Method, orUnknown(phases.DaemonPath)), measurements)
 
 	assertEveryWorkspaceDrawn(t, run, openWorkspaces, phases)
-	if phases.DaemonPath != "spawned" {
-		t.Errorf("the daemon path this cold start took reads %q, not \"spawned\": no daemon was running on the way "+
-			"in, so the frontend was supposed to start one of its own (docs/REALTEST-PLAN.md, startup item 3)",
+	if phases.DaemonPath != "spawned" && phases.DaemonPath != "early" {
+		t.Errorf("the daemon path this cold start took reads %q, neither \"spawned\" nor \"early\": no daemon was "+
+			"running on the way in, so one was supposed to start with Emacs (docs/REALTEST-PLAN.md, startup item 3)",
 			orUnknown(phases.DaemonPath))
 	}
 	assertDaemonNowServing(ctx, t)
@@ -216,7 +222,7 @@ func TestRealtestStartWithTheDaemonDown(t *testing.T) {
 	// THE FEEDBACK, READ AFTER THE SHOW PHASE, for the reason the shared
 	// marker set states: "loading workspaces (n/m)…" is driven by the painted
 	// count, and no panel paints until Emacs is brought forward.
-	assertSpawnFeedback(t, sources, snapshot, launch.SpawnedAt, len(openWorkspaces), &manifest)
+	assertSpawnFeedback(t, sources, snapshot, launch.SpawnedAt, phases.DaemonPath == "early", len(openWorkspaces), &manifest)
 
 	verdict := "left focus alone"
 	if launch.DisturbedOwner {
@@ -301,7 +307,9 @@ func assertDaemonNowServing(ctx context.Context, t *testing.T) {
 //
 // PRESENT: the frontend's own `elisp.daemon.started`, the mode-line lifecycle
 // through `starting` and `linking` to `ready`, and each matching minibuffer
-// echo. ABSENT: the adoption records. The workspace-progress echo is asserted
+// echo. ABSENT: the adoption records. EARLY is a daemon started beside Emacs,
+// whose own record stands in for the first, and of which neither the wait nor
+// the absence of `elisp.daemon.adopted` is asserted (the header says why). The workspace-progress echo is asserted
 // only when the state database holds a workspace to load, since with an empty
 // roster there is no count to report.
 //
@@ -310,7 +318,7 @@ func assertDaemonNowServing(ctx context.Context, t *testing.T) {
 // tree is fresh, so the staleness check finds nothing to do — but a run that
 // did build measured a different startup and the phase table must say so.
 func assertSpawnFeedback(t *testing.T, sources []Source, snap Snapshot, spawnedAt time.Time,
-	openWorkspaces int, manifest *Manifest) {
+	early bool, openWorkspaces int, manifest *Manifest) {
 	t.Helper()
 	want := []startupFeedbackMarker{
 		feedbackDaemonStarted,
@@ -321,13 +329,27 @@ func assertSpawnFeedback(t *testing.T, sources []Source, snap Snapshot, spawnedA
 		feedbackEchoLinking,
 		feedbackEchoReady,
 	}
-	if openWorkspaces > 0 {
-		want = append(want, feedbackEchoLoadingWorkspaces)
-	}
 	unwanted := []startupFeedbackMarker{
 		feedbackDaemonAdopted,
 		feedbackLifecycleAdopted,
 		feedbackEchoAdopted,
+	}
+	if early {
+		want = []startupFeedbackMarker{
+			feedbackDaemonEarly,
+			feedbackLifecycleLinking,
+			feedbackLifecycleReady,
+			feedbackEchoLinking,
+			feedbackEchoReady,
+		}
+		unwanted = []startupFeedbackMarker{
+			feedbackDaemonStarted,
+			feedbackLifecycleAdopted,
+			feedbackEchoAdopted,
+		}
+	}
+	if openWorkspaces > 0 {
+		want = append(want, feedbackEchoLoadingWorkspaces)
 	}
 	reported := []startupFeedbackMarker{rt3BuildRan, rt3BuildSkipped}
 

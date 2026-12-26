@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // running is one schedule run on its own goroutine.
@@ -78,18 +79,20 @@ func TestEverySweepAfterTheFirstWaitsTheCadence(t *testing.T) {
 	startRun(t, w.reaper())
 	<-w.clock.Asked
 
-	// Act.
+	// Act: the schedule looks again an hour on and a day on.
 	w.clock.Fire <- now
-	second := <-w.clock.Asked
+	<-w.clock.Asked
+	w.clock.Set(now.Add(time.Hour))
 	w.clock.Fire <- now
-	third := <-w.clock.Asked
+	<-w.clock.Asked
+	hourOn := sweepsFinished(w)
+	w.clock.Set(now.Add(DefaultEvery))
+	w.clock.Fire <- now
+	<-w.clock.Asked
 
 	// Assert.
-	if second != DefaultEvery || third != DefaultEvery {
-		t.Fatalf("the later waits = %v, %v, want the daily cadence %v", second, third, DefaultEvery)
-	}
-	if got := sweepsFinished(w); got != 2 {
-		t.Fatalf("sweeps finished = %d, want 2", got)
+	if dayOn := sweepsFinished(w); hourOn != 1 || dayOn != 2 {
+		t.Fatalf("sweeps finished = %d an hour on and %d a day on, want 1 and 2", hourOn, dayOn)
 	}
 }
 
@@ -99,14 +102,57 @@ func TestAFailedSweepDoesNotEndTheSchedule(t *testing.T) {
 	w.registry.reposErr = errScripted
 	startRun(t, w.reaper())
 	<-w.clock.Asked
-
-	// Act.
 	w.clock.Fire <- now
-	next := <-w.clock.Asked
+	<-w.clock.Asked
+
+	// Act: the registry answers again a day on.
+	w.registry.reposErr = nil
+	w.clock.Set(now.Add(DefaultEvery))
+	w.clock.Fire <- now
+	<-w.clock.Asked
 
 	// Assert.
-	if next != DefaultEvery {
-		t.Fatalf("the wait after a failed sweep = %v, want the cadence", next)
+	if got := sweepsFinished(w); got != 1 {
+		t.Fatalf("sweeps finished = %d, want the one after the failure", got)
+	}
+}
+
+// TestWhichSweepsAreTheDaysSweep says which sweeps push the schedule's next one
+// a cadence on: a start two hours after one of them does not sweep again.
+func TestWhichSweepsAreTheDaysSweep(t *testing.T) {
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	tests := []struct {
+		name string
+		ctx  context.Context
+		opts Options
+		want bool
+	}{
+		{"a full sweep", context.Background(), Options{}, true},
+		{"a forced one a person asked for", context.Background(), Options{Force: true}, true},
+		{"a dry run is not", context.Background(), Options{DryRun: true}, false},
+		{"a start's closed-workspace pass is not", context.Background(), Options{ClosedOnly: true}, false},
+		{"one that was stopped is not", stopped, Options{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWorld(t)
+			_, _ = w.reaper().SweepWith(tt.ctx, tt.opts)
+			before := sweepsFinished(w)
+			w.clock.Set(now.Add(2 * time.Hour))
+
+			// Act.
+			startRun(t, w.reaper())
+			<-w.clock.Asked
+			w.clock.Fire <- now
+			<-w.clock.Asked
+
+			// Assert.
+			if swept := sweepsFinished(w) > before; swept == tt.want {
+				t.Fatalf("the start swept again: %v, want %v", swept, !tt.want)
+			}
+		})
 	}
 }
 
