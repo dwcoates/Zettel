@@ -1,6 +1,8 @@
 package topbar
 
 import (
+	"strings"
+
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -157,12 +159,10 @@ type wsState struct {
 	// content.
 	coldGateAtMs   int64
 	coldGateTokens int64
-	// sessionlessPublished is what the LAST published view said about the
-	// session-scoped half of the strip. It is the edge detector behind the two
-	// info records: a strip drawn with dashes where its controls belong, or
-	// the return of the session facts, is only an EDGE by comparison with what
-	// the reader was last shown.
-	sessionlessPublished bool
+	// recorded is how the strip stood when it was last resolved, which is what
+	// the info records are edges of (stripStanding): zero before the first and
+	// after one that failed.
+	recorded stripStanding
 	// hostStream and webStream are the other two hops of connectivity truth
 	// (daemon.md invariant 11): the WatchHostWorkspace and WatchWebWorkspace
 	// streams' liveness, stated by the server on every open and close edge.
@@ -231,6 +231,43 @@ func (s *wsState) nextSeq() int {
 // hover.
 func (s *wsState) sessionless() bool {
 	return s.coldGate || !s.started
+}
+
+// stripStanding is how complete the strip is and why: what it still waits for,
+// or, drawn with no session behind it, what stands in the session's way. A
+// strip short of a fact is recorded at info when its standing CHANGES and at
+// debug for every fact that leaves it as it was: a workspace whose session has
+// not started takes hundreds of facts, and each used to repeat the same record
+// (2026-12-21: 29,571 topbar records in one working day).
+type stripStanding struct {
+	// stated is set on every standing resolved from facts, so the zero value,
+	// a strip not yet resolved or last resolved to an error, equals none of
+	// them and the next one is recorded as a change.
+	stated bool
+	// awaiting names the workspace facts nothing is published without, empty
+	// once the strip is published.
+	awaiting string
+	// sessionless reports a published strip with no session behind it. The
+	// three fields after it say why, and stand at zero on every other strip,
+	// so a whole strip has one standing whatever its session does.
+	sessionless bool
+	// parked is whether a park stands, never its next keep-alive: that instant
+	// moves with every beat of a workspace that stands still.
+	parked   bool
+	coldGate bool
+	started  bool
+}
+
+// standing is how the strip stands now.
+func (s *wsState) standing() stripStanding {
+	switch {
+	case !s.ready():
+		return stripStanding{stated: true, awaiting: strings.Join(s.missing(), ",")}
+	case s.sessionless():
+		return stripStanding{stated: true, sessionless: true, parked: s.parked, coldGate: s.coldGate, started: s.started}
+	default:
+		return stripStanding{stated: true}
+	}
 }
 
 // controlsWithheld reports whether a PICK of the three session controls (model,

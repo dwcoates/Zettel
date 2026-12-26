@@ -11,7 +11,7 @@ lineage_root: user.dodge.skills.zettel-profile
 
 One profiling session covers every runtime, and lands in one directory:
 `$ZETTEL_HOME/profiles/<session>/` (`ZETTEL_PROFILE_ROOT`
-overrides the root). `bin/zettel-profile.sh` opens and closes sessions and
+overrides the root). `bin/profile-zettel.sh` opens and closes sessions and
 reports on them; each runtime profiles itself without a restart.
 
 | Runtime | How it is reached | What it writes |
@@ -43,9 +43,9 @@ which every runtime stops by itself.
 
 | Argument | Behaviour |
 |---|---|
-| `start` | Open a session: `bin/zettel-profile.sh start [--interval S] [--log-level debug\|warn\|error]`. |
-| `stop` | Close it; every runtime writes its profiles: `bin/zettel-profile.sh stop`. |
-| `status` | The open session, armed runtimes, stale markers: `bin/zettel-profile.sh status`. |
+| `start` | Open a session: `bin/profile-zettel.sh start [--interval S] [--log-level debug\|warn\|error]`. |
+| `stop` | Close it; every runtime writes its profiles: `bin/profile-zettel.sh stop`. |
+| `status` | The open session, armed runtimes, stale markers: `bin/profile-zettel.sh status`. |
 | `report [SESSION] [--startup RFC3339] [--level LEVEL]` | Summarize a session (newest by default) into `<session>/summary.md`, from its logs at `--level` up (info by default), kept beside it in `logs.jsonl`. |
 | `startup-assessment` | The startup procedure below. LEAD SESSION ONLY. |
 | `switch-bench` | The switch bench below: a slow switch tour and a fast one, at debug, measured phase by phase in one run. LEAD SESSION ONLY, and only with the owner's agreement to that run. |
@@ -56,16 +56,16 @@ which every runtime stops by itself.
 1. Prepare.
   - a. Hold merge-queue rollouts for the whole session (`/zettel-merge-queue hold-rollouts`, released with `/zettel-merge-queue release-rollouts`; being added on a separate branch). A landing would roll out a new build mid-session and replace the processes being profiled.
   - b. Profile at `info` unless the diagnosis needs the debug records themselves. The latency table reads INFO edges only, so a latency that seems to need debug is a finding: find out why the INFO record is missing and fix the logging. Open the session with `--log-level debug` when the records around the edges are the evidence (the switch bench does), and read its report with `--level debug`.
-  - c. Check `bin/zettel-profile.sh status`. Every runtime you expect should be `armed`. A missing one predates profiling or is not running; a `stale` one is a process that died without removing its marker.
+  - c. Check `bin/profile-zettel.sh status`. Every runtime you expect should be `armed`. A missing one predates profiling or is not running; a `stale` one is a process that died without removing its marker.
 
 2. Profile.
-  - a. `bin/zettel-profile.sh start`. Every line of its output says what each runtime did (`signaled`, `skipped ... and why`, `emacs: started <session> pages=N`).
+  - a. `bin/profile-zettel.sh start`. Every line of its output says what each runtime did (`signaled`, `skipped ... and why`, `emacs: started <session> pages=N`).
   - b. Have the user do the interaction being measured, or reproduce it. Keep a session to the interaction; minutes, not hours.
-  - c. `bin/zettel-profile.sh stop`, then give the runtimes a second to write their profiles.
+  - c. `bin/profile-zettel.sh stop`, then give the runtimes a second to write their profiles.
   - d. NEVER LEAVE A SESSION OPEN. A profile costs CPU on a battery. Every runtime stops by itself after 30 minutes, but that is a backstop for a dead collector, not a way to end a session.
   - e. A shim that exits mid-session writes no profile. Close the session before standing a shim down.
 
-3. Read the results: `bin/zettel-profile.sh report`.
+3. Read the results: `bin/profile-zettel.sh report`.
   - a. **Processes** ranks every process by CPU-seconds with its average and peak RSS, and sums per runtime. This is the battery view. WebKit processes are every app's (`webkit:*`); close Safari for a clean reading.
   - b. **Hottest frames** per runtime: `go tool pprof -top` for the Go runtimes (`go tool pprof -http=: <file>` to explore), self samples and self bytes for the shim (load `.cpuprofile` into Chrome DevTools for a flame chart), Emacs's `sample` leaf frames and its memory reversed call tree, and each page's main-thread stalls.
   - c. **User-visible latency** pairs real INFO log edges per interaction, ranked by how far its p90 is over the budget a user perceives:
@@ -115,12 +115,12 @@ which every runtime stops by itself.
   - a. Hold rollouts (step 1a). Note the instant, then quit and launch the real Emacs.app the user uses, the way they launch it.
   - b. Let every workspace load; do not touch anything.
   - c. Switch through every workspace in turn, once each (each is a first switch), then once more each (repeat switches).
-  - d. `bin/zettel-profile.sh report --startup <the launch instant, RFC3339>`: it adds launch to the daemon's first record, each workspace's session up and page painted, launch to every workspace loaded, and every switch with first/repeat marked. A profiling session open across the launch adds the processes and frames.
+  - d. `bin/profile-zettel.sh report --startup <the launch instant, RFC3339>`: it adds launch to the daemon's first record, each workspace's session up and page painted, launch to every workspace loaded, and every switch with first/repeat marked. A profiling session open across the launch adds the processes and frames.
   - e. All timings come from real log edges. Never time with the harness, a stopwatch or the tool-call clock.
 
 5. Switch bench (`switch-bench`). LEAD SESSION ONLY: a subagent never drives Emacs. It takes over the owner's live editor while it runs, so it runs only when the owner has agreed to that run.
   - a. Hold rollouts (step 1a). The bench does not hold them itself, since a script releasing a hold could release someone else's; it detects a rollout instead (the daemon or Emacs replaced) and fails the run as INVALID.
-  - b. `bin/zettel-profile.sh switch-bench [--slow N:SECONDS] [--fast N:SECONDS]`. Defaults: slow is 8 switches each way 1.5s apart, a pace where each switch settles; fast is 40 each way 0.25s apart, a held key's pace, where switches overlap and pressure shows. The two together must fit the log level window; the bench refuses tours that would outlast it.
+  - b. `bin/profile-zettel.sh switch-bench [--slow N:SECONDS] [--fast N:SECONDS]`. Defaults: slow is 8 switches each way 1.5s apart, a pace where each switch settles; fast is 40 each way 0.25s apart, a held key's pace, where switches overlap and pressure shows. The two together must fit the log level window; the bench refuses tours that would outlast it.
   - c. The bench opens a session at debug, drives each tour through Emacs's own key loop (`(zettel-workspace-profiling-switch-tour N INTERVAL LABEL)`, answered by `(zettel-workspace-profiling-switch-tour-state)`), cancels a tour past twice its planned length plus a margin, closes the session, and writes the report from the session's debug logs. Exit 0 is a complete, valid run; it prints the summary's and the logs' paths.
   - d. Read the report's **Switch tour slow** and **Switch tour fast** sections. Each gives keys queued, editor switches, switch passes run and superseded (a pass a later key replaced before it ran), pages told shown and first shown frames, then the tour's own phase table (step 3d), its main-thread stalls (each document's own process's: `page.stall` from a workspace page, `webhost.stall` from the webhost's documents) and its rail draws (`sidebar.roster-draw`). The fast tour's superseded passes and stalls against the slow tour's show where pressure builds.
   - e. One tour on its own, outside a bench: `(zettel-workspace-profiling-switch-tour N INTERVAL LABEL)` through `/zettel-runtime` in an open session; `(zettel-workspace-profiling-switch-tour-cancel)` stops it early.

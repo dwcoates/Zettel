@@ -1060,6 +1060,73 @@ func TestTheIncompleteTopbarIsRecordedAtInfoWithItsGatesNamed(t *testing.T) {
 	}
 }
 
+func TestTheStripIsRecordedAtInfoOnlyWhenItsStandingChanges(t *testing.T) {
+	const (
+		incomplete  = "the topbar took a fact and is not yet complete"
+		sessionless = "the topbar published the strip with no session facts"
+		returned    = "the topbar's session facts arrived and the strip is whole"
+		whole       = "the topbar published a whole strip, its first or its first since an error"
+		unchanged   = "the topbar took a fact and republished"
+	)
+	name := func(h *harness) { h.r.SetNaming(testWS, Naming{Name: "w", ConfigDir: "/root"}) }
+	account := func(h *harness) { h.r.SetAccount(testWS, testAccount("dev@example.com")) }
+	// failing installs an account with no default model, which render refuses
+	// once a model is known.
+	failing := func(h *harness) {
+		cell := testAccount("dev@example.com")
+		cell.DefaultModel = ""
+		h.r.SetAccount(testWS, cell)
+	}
+	start := func(h *harness) { h.r.OnSessionStarted(testWS, sessionStarted("vend-1", "claude-opus-5")) }
+	gate := func(standing bool) func(h *harness) {
+		return func(h *harness) { h.r.SetColdGate(testWS, ColdGate{Standing: standing, ContextTokens: 101_100}) }
+	}
+	park := func(parked bool) func(h *harness) { return func(h *harness) { h.r.SetParked(testWS, parked) } }
+	// other is a fact no standing turns on.
+	other := func(h *harness) { h.r.SetParticipants(testWS, true, false) }
+	beat := func(h *harness) { h.r.SetNextKeepalive(testWS, instant.Add(time.Hour)) }
+
+	tests := []struct {
+		name        string
+		arrange     []func(h *harness)
+		act         func(h *harness)
+		wantLevel   string
+		wantMessage string
+	}{
+		{"the first fact", nil, name, "info", incomplete},
+		{"a fact an incomplete strip was not waiting for", []func(*harness){name}, other, "debug", incomplete},
+		{"the strip published before its session", []func(*harness){name}, account, "info", sessionless},
+		{"the strip published with its session running", []func(*harness){start, name}, account, "info", whole},
+		{"a fact that leaves a parked strip as it was", []func(*harness){name, account, park(true)}, other, "debug", sessionless},
+		{"a park whose next keep-alive moved", []func(*harness){name, account, park(true), beat}, other, "debug", sessionless},
+		{"a park lifting while there is no session", []func(*harness){name, account, park(true)}, park(false), "info", sessionless},
+		{"a cold gate rising over a park", []func(*harness){name, account, park(true)}, gate(true), "info", sessionless},
+		{"a cold gate rising over a whole strip", []func(*harness){name, account, start}, gate(true), "info", sessionless},
+		{"the session returning", []func(*harness){name, account, start, gate(true)}, gate(false), "info", returned},
+		{"a fact that leaves a whole strip whole", []func(*harness){name, account, start}, other, "debug", unchanged},
+		{"a strip with no session resolving again after an error", []func(*harness){name, account, start, gate(true), failing}, account, "info", sessionless},
+		{"a whole strip resolving again after an error", []func(*harness){name, account, start, failing}, account, "info", whole},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			for _, fact := range tc.arrange {
+				fact(h)
+			}
+
+			// Act
+			tc.act(h)
+
+			// Assert
+			records := h.log.Records()
+			if last := records[len(records)-1]; last.Level != tc.wantLevel || last.Message != tc.wantMessage {
+				t.Fatalf("record = %s %q, want %s %q", last.Level, last.Message, tc.wantLevel, tc.wantMessage)
+			}
+		})
+	}
+}
+
 func TestTheTitleIsTheVendorsSummaryWhenItHasStatedOne(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

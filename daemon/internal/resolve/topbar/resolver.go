@@ -206,18 +206,16 @@ func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlo
 		return
 	}
 	view, err := r.render(ws, s)
-	missing := s.missing()
-	// THE SESSION-LESS EDGE IS READ UNDER THE SAME LOCK that built the view,
-	// so the record cannot disagree with what was published: a view drawn
-	// with no session behind it, its controls the remembered ones or dashes.
-	sessionlessPublished := view != nil && s.sessionless()
-	returnedToFull := view != nil && s.sessionlessPublished && !sessionlessPublished
-	if view != nil {
-		s.sessionlessPublished = sessionlessPublished
+	// THE STANDING IS READ UNDER THE SAME LOCK that built the view, so the
+	// record cannot disagree with what was published.
+	was, standing := s.recorded, s.standing()
+	s.recorded = standing
+	if err != nil {
+		s.recorded = stripStanding{}
 	}
 	log := r.logOf(ws, s)
 	edges := sourceEdges(s, view)
-	park, coldGate, started := r.parkLocked(ws, s), s.coldGate, s.started
+	park := r.parkLocked(ws, s)
 	// PUBLISHED UNDER THE LOCK THAT RENDERED IT, so views reach the topic in
 	// the order the changes were made. Published after the unlock, a change
 	// rendered first could be published second, and a stale view overwrote a
@@ -238,30 +236,41 @@ func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlo
 	case err != nil:
 		ctx["cause"] = err.Error()
 		log.Error(operation, "the topbar could not be resolved and nothing was published", ctx)
-	case view == nil:
-		// AT INFO, WITH THE GATES NAMED. A topbar that never completes is a
+	case standing.awaiting != "":
+		// AT INFO WHEN IT CHANGES, WITH THE GATES NAMED. A topbar that never completes is a
 		// BLANK STRIP the reader stares at, and while this sat at DEBUG the
 		// only diagnosis of one was to raise the level and reproduce it. The
 		// record fires on an ordinary bring-up too, which is what INFO is for
 		// (AGENTS.md: lifecycle a person would ask about); the gates it is
 		// still waiting on are the whole content.
-		ctx["awaiting"] = strings.Join(missing, ",")
-		log.Info(operation, "the topbar took a fact and is not yet complete", ctx)
-	case sessionlessPublished:
-		// AT INFO. A strip whose model selector, permission picker and fast
+		ctx["awaiting"] = standing.awaiting
+		log.Log(standingLevel(was, standing), operation, logsite.Msg("the topbar took a fact and is not yet complete"), ctx)
+	case standing.sessionless:
+		// AT INFO WHEN IT CHANGES. A strip whose model selector, permission picker and fast
 		// mode are all drawn as dashes is the loudest thing a reader can see,
 		// and "why" has to be answerable from the default level rather than
 		// from a reproduction — the same reason the incomplete record above
 		// sits at info.
 		ctx["park"] = park.String()
-		ctx["cold_gate"] = coldGate
-		ctx["started"] = started
-		log.Info(operation, "the topbar published the strip with no session facts", ctx)
-	case returnedToFull:
+		ctx["cold_gate"] = standing.coldGate
+		ctx["started"] = standing.started
+		log.Log(standingLevel(was, standing), operation, logsite.Msg("the topbar published the strip with no session facts"), ctx)
+	case was.sessionless:
 		log.Info(operation, "the topbar's session facts arrived and the strip is whole", ctx)
+	case was != standing:
+		log.Info(operation, "the topbar published a whole strip, its first or its first since an error", ctx)
 	default:
 		log.Debug(operation, "the topbar took a fact and republished", ctx)
 	}
+}
+
+// standingLevel is the level a strip short of a fact is recorded at: info when
+// its standing changed, debug when the fact left it as it was.
+func standingLevel(was, now stripStanding) string {
+	if was == now {
+		return dlog.LevelDebug
+	}
+	return dlog.LevelInfo
 }
 
 // QuietViewName names the strip in the quiet gate's records and counters.

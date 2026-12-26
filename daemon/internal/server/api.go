@@ -938,13 +938,13 @@ func New(deps Deps) (Server, error) {
 	inflight.Standing(func() { s.followComposerEntries(life, composerChanges, ackComposer, labelChanges, ackLabel) })
 
 	mux := http.NewServeMux()
-	path, handler := zettelv1connect.NewZettelHandler(&requestLoggingServer{server: s})
+	path, handler := zettelv1connect.NewZettelHandler(&requestLoggingServer{server: s}, withoutCompression())
 	mountService(mux, path, withWebhostCORS(handler))
 	// THE WATCHER'S HOST SERVICE rides the daemon's own address, which its
 	// socket holder keeps across a handover, so a host call queues for the
 	// daemon that accepts next. Its standing stream (WatchHotspot) ends with
 	// this surface's lifetime, so the Watcher reads its end at every exit.
-	hostPath, hostHandler := watcherv1connect.NewWatcherHostHandler(deps.WatcherHost)
+	hostPath, hostHandler := watcherv1connect.NewWatcherHostHandler(deps.WatcherHost, withoutCompression())
 	mountService(mux, hostPath, endsWithLife(life, hostHandler))
 	// The Connect routes and the image origin sit on their own longer
 	// prefixes, so http.ServeMux gives them precedence over the asset origin
@@ -952,7 +952,7 @@ func New(deps Deps) (Server, error) {
 	mux.Handle(imageorigin.Route, deps.ImageOrigin)
 	// THE RESOURCE MANAGER'S HOST VERB is the one route a service calls: it
 	// answers this daemon's pid and its standing Emacs (resourcesclient.Host).
-	resourcesPath, resourcesHandler := resourcemanagerv1connect.NewResourceManagerHostHandler(deps.ResourcesHost)
+	resourcesPath, resourcesHandler := resourcemanagerv1connect.NewResourceManagerHostHandler(deps.ResourcesHost, withoutCompression())
 	mountService(mux, resourcesPath, endsWithLife(life, resourcesHandler))
 	mux.Handle(chessboardrpc.BundleRoute, deps.ChessWidgetBundle)
 	mux.Handle("/", s.assets())
