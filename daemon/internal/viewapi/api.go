@@ -283,3 +283,132 @@ type ClosedChild struct {
 	// otherwise.
 	Merged bool
 }
+
+// StartFailed is a session bring-up that FAILED, which the footer alone
+// carries: the owner's ruling of 2026-09-12 is that a bring-up failure writes
+// no feed row, so the disconnected arm's `start_failed` step and this line are
+// the whole account of it.
+type StartFailed struct {
+	// Detail is WHY the bring-up failed, composed at the site that opened the
+	// `shim_start_failed` fault out of that fault's own evidence, so the strip
+	// and the fault cannot say different things about one failure.
+	Detail string
+}
+
+// FooterColdGate is the standing cold-context gate, which owns the composer while it
+// stands.
+type FooterColdGate struct {
+	// Standing reports whether a gate is open.
+	Standing bool
+}
+
+// ColdGateAnswer is a standing cold gate's answer BEING SPENT — the whole
+// stretch from the click to the outcome, which before 2026-09-14 was invisible:
+// the owner answered a gate, the shim compacted for a minute, the session came
+// back, and the strip said nothing at any point of it (owner's report,
+// 2026-09-14).
+//
+// IT REUSES THE EXISTING VOCABULARY AND ADDS NONE (owner ruling, 2026-09-14):
+// the status is `thinking`, the step is the one the chosen remediation already
+// has — `compacting` for a compaction, `clearing` for a clear, `submitting` for
+// a paid resume — and the gate's card draws the daemon's own progress sentence
+// for the phase the producer last stated (FooterView.compaction_progress). It
+// OUTRANKS the standing gate it is
+// answering, because the gate is not lifted until the re-open succeeds and the
+// user must see the answer being spent rather than the question again.
+type ColdGateAnswer struct {
+	// Choice is the remediation being spent: "pay", "clear" or "compact".
+	Choice string
+	// EXACTLY ONE OF Request AND Progress IS SET: the answer has something to
+	// say about itself at every instant, and the line it says is worded in
+	// one place.
+	//
+	// WHEN the line began standing is the RESOLVER's stamp, taken from the
+	// resolver's own clock like every other `at` on this strip, so a caller
+	// cannot hand the footer an instant from a different clock than the one
+	// the view is rendered against.
+	//
+	// Request is the answer's own request line (CompactionRequestLine),
+	// standing from the click until the shim relays a phase.
+	Request string
+	// Progress is the compaction phase the shim last relayed. The RESOLVER
+	// words it, exactly as it words the same phase arriving on the session
+	// stream, so the two cannot read differently. A CONCLUDED phase is the
+	// compaction's outcome, which is recorded and never drawn here (the feed's
+	// outcome marker is its whole account), exactly as the vendor's own
+	// compaction's outcome is.
+	Progress *conversationv1.SessionCompactionProgress
+}
+
+// The cold-gate remediations, spelled once. The verb that answers a gate and
+// the footer that draws the answer must not spell them differently.
+const (
+	// ChoicePay is the gate's "pay and resume".
+	ChoicePay = "pay"
+	// ChoiceClear is the gate's "clear context".
+	ChoiceClear = "clear"
+	// ChoiceCompact is the gate's "compact first".
+	ChoiceCompact = "compact"
+)
+
+// SessionAct is what a turn was started to do. A prompt is the ordinary case;
+// the two session acts have their own thinking substatus, and the daemon is
+// the only thing that knows which act it submitted.
+type SessionAct int
+
+// The session acts a turn can carry.
+const (
+	// ActPrompt is an ordinary prompt delivery.
+	ActPrompt SessionAct = iota
+	// ActClear is a /clear being applied.
+	ActClear
+	// ActCompact is a compaction being run.
+	ActCompact
+)
+
+// TurnStarted is the daemon's own fact that StartTurn was ACCEPTED. Nothing on
+// the shim's streams states it — the first frame of a turn is an activity, by
+// which time `submitting` is already over — so the footer is told directly.
+type TurnStarted struct {
+	// ID is the turn's own id, which the shim's statement of whether the
+	// vendor has answered the turn's request names (responseWaitLevel). Every
+	// production turn carries it.
+	ID ids.TurnID
+	// At is when the turn was accepted; the strip's clock ticks from it.
+	At time.Time
+	// Act is what the turn carries.
+	Act SessionAct
+}
+
+// SubmissionStage is where a prompt's delivery stands before the session takes
+// it. The delivery itself is SetTurn's fact.
+type SubmissionStage int
+
+// The stages a submission moves through on its way to the session.
+const (
+	// StageHeld is a prompt held in the queue behind what is ahead of it.
+	StageHeld SubmissionStage = iota + 1
+	// StageClassifying is the classifier judging whether the prompt may
+	// interrupt the item ahead of it.
+	StageClassifying
+	// StageInterjecting is the running turn being interrupted for the prompt.
+	StageInterjecting
+	// StageCoalesced is the prompt folded into the queued prompt ahead of it.
+	StageCoalesced
+	// StageAfterToolCall is the prompt sent to join the running turn after its
+	// current tool call, with nothing interrupted.
+	StageAfterToolCall
+)
+
+// FooterSubmission is one move of a prompt's delivery, as the prompt queue reports
+// it. The footer records each move and draws none of them (owner ruling,
+// 2026-10-06: the `submitting` substatus states the step).
+type FooterSubmission struct {
+	// Stage is where the delivery stands.
+	Stage SubmissionStage
+	// Position is the prompt's 1-based place in the queue, for StageHeld.
+	Position uint32
+	// Queued is how many entries the queue holds, this one included, for
+	// StageHeld.
+	Queued uint32
+}

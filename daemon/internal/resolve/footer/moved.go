@@ -38,3 +38,36 @@ type (
 	Fault         = viewapi.Fault
 	FinishBlocked = viewapi.FinishBlocked
 )
+
+type (
+	ColdGate        = viewapi.FooterColdGate
+	ColdGateAnswer  = viewapi.ColdGateAnswer
+	OpenChild       = viewapi.OpenChild
+	SessionAct      = viewapi.SessionAct
+	StartFailed     = viewapi.StartFailed
+	Submission      = viewapi.FooterSubmission
+	SubmissionStage = viewapi.SubmissionStage
+	TurnStarted     = viewapi.TurnStarted
+)
+
+const (
+	ActClear           = viewapi.ActClear
+	ActCompact         = viewapi.ActCompact
+	ActPrompt          = viewapi.ActPrompt
+	ChoiceClear        = viewapi.ChoiceClear
+	ChoiceCompact      = viewapi.ChoiceCompact
+	ChoicePay          = viewapi.ChoicePay
+	StageAfterToolCall = viewapi.StageAfterToolCall
+	StageClassifying   = viewapi.StageClassifying
+	StageCoalesced     = viewapi.StageCoalesced
+	StageHeld          = viewapi.StageHeld
+	StageInterjecting  = viewapi.StageInterjecting
+)
+
+var (
+	CompactionRequestLine = viewapi.CompactionRequestLine
+	StatusWords           = viewapi.StatusWords
+	statusName            = viewapi.FooterStatusName
+	statusStep            = viewapi.FooterStatusStep
+	substatusName         = viewapi.FooterSubstatusName
+)
