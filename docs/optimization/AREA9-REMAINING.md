@@ -18,7 +18,7 @@ with its own.
 | `gate-pass-awaits-adoption`, queued 2026-12-26: why those two prompts stand at their gates | nothing |
 | `state-database-compaction`, queued 2026-12-26 | nothing |
 | `registry-follow-revision`, begun 2026-12-26 | `followed-link-serving-daemon` |
-| `view-locks-watched`, begun 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
+| `view-locks-watched`, queued 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
 | `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
