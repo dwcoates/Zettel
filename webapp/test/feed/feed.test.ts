@@ -13,6 +13,7 @@ import {
   FeedPageSchema,
   FeedRowOrderSchema,
   FeedRowRevisionSchema,
+  FeedMergeSharedBubbleSchema,
   FeedRowSchema,
   type FeedRow,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
@@ -725,6 +726,25 @@ describe("mountFeed: the bubble kinds", () => {
     const { host } = mount(h);
     await settle();
     expect(host.querySelector(".stub-mergeBody")).not.toBeNull();
+  });
+
+  it("opens a batch's bubble for a merge whose head names one", async () => {
+    // Arrange
+    const row = mergeRow("m1", false);
+    if (row.row.case !== "activity" || row.row.value.unit.case !== "merge" || row.row.value.unit.value.head === undefined) {
+      throw new Error("the fixture is no merge row");
+    }
+    row.row.value.unit.value.head.sharedBubble = create(FeedMergeSharedBubbleSchema, {
+      workspace: { id: "ws-mediator" },
+      feed: { value: "batch" },
+    });
+    const h = rootOnly([row]);
+    // Act
+    mount(h);
+    await settle();
+    // Assert
+    const opened = h.calls.openFeed.map((req) => [req.workspace?.id, req.feed?.value]);
+    expect(opened).toEqual([["ws-1", undefined], ["ws-mediator", "batch"]]);
   });
 
   it("opens a folded merge bubble when a push ships its fold open (the merge failed)", async () => {

@@ -119,7 +119,9 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "target": out.alreadyOn, "tip": out.landed})
 		return finished
 	default:
-		r.head(landedHead{success: r.success(endedMS, out), version: headVersion(out.version)})
+		landed := landedHead{success: r.success(endedMS, out), version: headVersion(out.version)}
+		r.head(landed)
+		r.landBatchHead(ctx, landed)
 		r.concluded(MergeFacts{State: StateMerged})
 		finished := r.stampClosed(ctx, log, op, landedCount(out))
 		r.recordQueueLanding(ctx, out)

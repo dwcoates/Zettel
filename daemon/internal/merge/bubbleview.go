@@ -48,6 +48,23 @@ type publishedBubble struct {
 	hold  bubbleHold
 	order []string
 	tabs  map[string]publishedTab
+	// batch is the batch's bubble its merge draws in, nil for its own
+	// (batchbubble.go).
+	batch *batchBubble
+}
+
+// bubbleLocked answers LEASE's bubble, drawn in WS, made when none is held. The
+// caller holds mu.
+func (b *bubbles) bubbleLocked(ws ids.WorkspaceID, lease ids.LeaseID) *publishedBubble {
+	if b.by == nil {
+		b.by = map[ids.LeaseID]*publishedBubble{}
+	}
+	pb, ok := b.by[lease]
+	if !ok {
+		pb = &publishedBubble{ws: ws, tabs: map[string]publishedTab{}}
+		b.by[lease] = pb
+	}
+	return pb
 }
 
 // publishedTab is one tab row as its step published it.
@@ -67,14 +84,7 @@ type bubbles struct {
 func (b *bubbles) keep(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bubbleHold {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.by == nil {
-		b.by = map[ids.LeaseID]*publishedBubble{}
-	}
-	pb, ok := b.by[lease]
-	if !ok {
-		pb = &publishedBubble{ws: ws, tabs: map[string]publishedTab{}}
-		b.by[lease] = pb
-	}
+	pb := b.bubbleLocked(ws, lease)
 	id := key.id + "/" + key.sub
 	if _, seen := pb.tabs[id]; !seen {
 		pb.order = append(pb.order, id)
@@ -89,14 +99,7 @@ func (b *bubbles) keep(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *f
 func (b *bubbles) moved(ws ids.WorkspaceID, lease ids.LeaseID, hold bubbleHold) (bool, []publishedTab) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.by == nil {
-		b.by = map[ids.LeaseID]*publishedBubble{}
-	}
-	pb, ok := b.by[lease]
-	if !ok {
-		pb = &publishedBubble{ws: ws, tabs: map[string]publishedTab{}}
-		b.by[lease] = pb
-	}
+	pb := b.bubbleLocked(ws, lease)
 	if pb.hold == hold {
 		return false, nil
 	}
@@ -189,7 +192,7 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 			continue
 		}
 		for _, t := range tabs {
-			o.upsertTab(entry.Workspace, lease, t.key, renderTab(t.tab, hold))
+			o.upsertTab(o.bubbleTabs.batchOf(lease), entry.Workspace, lease, t.key, renderTab(t.tab, hold))
 		}
 		// THE FOOTER'S STEP IS DRAWN FROM THE SAME HOLD: its facts are
 		// published again under it (publish).

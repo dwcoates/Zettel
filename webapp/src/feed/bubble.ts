@@ -58,6 +58,7 @@ import {
   type WatchFeedResponse,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FeedWatchToken } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import type { AppContext } from "../rpc/context.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
@@ -139,6 +140,13 @@ export interface BubbleOptions {
    */
   collapsible?: (row: FeedRow) => boolean;
   /**
+   * The feed the bubble opens in place of its own, as ROW names it, undefined
+   * for its own (a merge of a batch opens its batch's bubble,
+   * `FeedMergeHead.shared_bubble`). It may change with a push: an open bubble
+   * then moves to the feed now named.
+   */
+  sharedFeed?: (row: FeedRow) => SharedFeed | undefined;
+  /**
    * A question drawn IN PLACE OF the sub-feed while the row carries one (a
    * merge bubble's merge-queue question). Its first appearance takes focus.
    */
@@ -184,6 +192,12 @@ export interface WireFold {
   readonly folded: boolean;
   /** True when the fold is the reader's recorded one, false for the daemon's default. */
   readonly byReader: boolean;
+}
+
+/** Another workspace's sub-feed, opened as a page of that workspace opens it. */
+export interface SharedFeed {
+  readonly workspace: WorkspaceRef;
+  readonly feed: FeedId;
 }
 
 /** Build the bubble chrome for one bubble row. */
@@ -239,6 +253,9 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   el.append(headLine, overlaySlot, panel);
 
   let row = opts.row;
+  // THE SUB-FEED THE BUBBLE OPENS: its own, or the shared one its row names,
+  // whose every request is addressed to the workspace that holds it.
+  let sub = subFeedOf(row);
   let wireFold = opts.initialFolded;
   // Whether the reader toggled this bubble on this page: from then on the
   // daemon's default fold never overrides the reader's (applyWireFold).
@@ -302,6 +319,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     element: el,
     update(next: FeedRow): void {
       row = next;
+      followSubFeed();
       drawHead();
       applyWireFold();
       holdOpenWhileNotCollapsible();
@@ -316,6 +334,31 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     child: () => child,
     dispose,
   };
+
+  /** The sub-feed CURRENT names, and the context its requests are made in. */
+  function subFeedOf(current: FeedRow): { readonly ctx: AppContext; readonly id: FeedId } {
+    const shared = opts.sharedFeed?.(current);
+    if (shared === undefined) return { ctx: opts.ctx, id };
+    return { ctx: { ...opts.ctx, workspace: shared.workspace }, id: shared.feed };
+  }
+
+  /** Move to the sub-feed the row now names, an open bubble staying open. */
+  function followSubFeed(): void {
+    const next = subFeedOf(row);
+    if (next.id.value === sub.id.value) return;
+    log.info("a bubble's row names another sub-feed; the bubble opens that one", {
+      operation: "feed.bubble-subfeed-moved",
+      context: { row: id.value, from: sub.id.value, to: next.id.value, expanded },
+    });
+    sub = next;
+    // An open in flight finds the move when it is answered (`open`).
+    if (!expanded) return;
+    watch?.cancel();
+    watch = null;
+    applyExpanded(false);
+    discardSubFeed();
+    void expand();
+  }
 
   /** The collapsed head, redrawn whole from the row's latest push. */
   function drawHead(): void {
@@ -551,12 +594,13 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       operation: "feed.bubble-expand",
       context: { row: id.value, kind: row.row.case ?? "unset" },
     });
+    const opened = sub;
     let response: OpenFeedResponse;
     try {
       response = await callUnary(
-        opts.ctx,
+        opened.ctx,
         "OpenFeed",
-        (client) => client.openFeed(buildOpenFeedRequest(opts.ctx.workspace, id)),
+        (client) => client.openFeed(buildOpenFeedRequest(opened.ctx.workspace, opened.id)),
         OpenFeedResponseSchema,
       );
     } catch {
@@ -564,6 +608,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       scheduleOpenRetry();
       return false;
     }
+    if (opened !== sub) return open();
     // THE DAEMON ANSWERED, so whatever the last failed attempt said about
     // reaching it no longer stands.
     clearRefusal();
@@ -608,14 +653,14 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     if (child !== null) return child;
     const composerSlot = mountComposerSlot();
     child = createFeedController({
-      ctx: opts.ctx,
+      ctx: sub.ctx,
       host: panel,
-      feed: id,
+      feed: sub.id,
       renderers: opts.renderers,
       body: opts.body,
       revealRow: opts.revealRow,
       bubble: opts.bubble,
-      bodyContext: opts.rc,
+      bodyContext: { ...opts.rc, ctx: sub.ctx },
       composerSlot,
     });
     return child;
@@ -626,7 +671,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     if (opts.composerFactory === undefined) return undefined;
     const slot = document.createElement("div");
     slot.className = "bubble-composer";
-    composer = opts.composerFactory(slot, id);
+    composer = opts.composerFactory(slot, sub.id);
     return slot;
   }
 
@@ -701,9 +746,9 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     const response = await ensureChild().reopen(async (resume) => {
       if (disposed || signal.aborted) return null;
       const answer: OpenFeedResponse = await callUnary(
-        opts.ctx,
+        sub.ctx,
         "OpenFeed",
-        (client) => client.openFeed(buildOpenFeedRequest(opts.ctx.workspace, id, resume)),
+        (client) => client.openFeed(buildOpenFeedRequest(sub.ctx.workspace, sub.id, resume)),
         OpenFeedResponseSchema,
       );
       return disposed || signal.aborted ? null : answer;

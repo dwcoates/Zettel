@@ -1283,8 +1283,9 @@ func baseName(file sourcescan.File) string {
 
 // THE MERGE'S VIEW IS DRAWN THROUGH ONE PATH (owner ruling, 2026-11-16): a
 // tab row is written only by upsertTab, which only publishTab (each step's
-// tab, drawn under the bubble's hold) and republishBubbles (the redraw when
-// the hold moves) call; a roster stage is built only by rosterStages, from
+// tab, drawn under the bubble's hold), republishBubbles (the redraw when
+// the hold moves) and drawBubbleIn (settling what still ran in the bubble a merge
+// leaves for its batch's, or its batch's for its own) call; a roster stage is built only by rosterStages, from
 // the view; and a step's hold is set only by publish, from the bubble's.
 // A site that drew any of them its own way would be a second source.
 func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
@@ -1294,7 +1295,7 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 		want   []string
 	}{
 		{needle: "tabRow(ws, lease, key, tab)", want: []string{"tabs.go:upsertTab"}},
-		{needle: "o.upsertTab(", want: []string{"bubbleview.go:republishBubbles", "tabs.go:publishTab"}},
+		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "bubbleview.go:republishBubbles", "tabs.go:publishTab"}},
 		{needle: "renderTab(", want: []string{"bubbleview.go:republishBubbles", "tabs.go:publishTab"}},
 		{needle: "RosterRowDetailMergeStage{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "RosterRowDetailMergeStage_Held{", want: []string{"rosterstages.go:rosterStages"}},

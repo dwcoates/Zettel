@@ -126,7 +126,13 @@ func (o *orchestrator) endBubblesOffQueue(ctx context.Context, why string) error
 	}
 	named := o.queuedLedgers(queues)
 	for ledger, feed := range o.heads.live {
-		if named[ledger] {
+		stands, err := o.batchStands(ctx, ledger, feed)
+		if err != nil {
+			o.deps.Log.Global().Error(opLiveBubbles, "could not read whether a batch's bubble still stands; no more live bubbles are ended", dlog.WithCause(
+				dlog.Context{"ledger": string(ledger), "feed_workspace": string(feed), "why": why}, err))
+			return err
+		}
+		if named[ledger] || stands {
 			continue
 		}
 		if err := o.endOffQueue(ctx, ledger, feed, why); err != nil {

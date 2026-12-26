@@ -93,7 +93,10 @@ type run struct {
 	// batch is how far the merge's batch had come when the run last looked, with
 	// this merge the next of it; nil for a merge in no batch (placeInBatch). The
 	// run goroutine's own.
-	batch     *batchWalk
+	batch *batchWalk
+	// addressed is the batch's mediator whose output this run addressed to its
+	// batch's bubble (address), empty for none. Guarded by mu.
+	addressed ids.WorkspaceID
 	tested    *testedDoc
 	fixesUsed int
 	// failedHead is the head the last gate failed on, which the fixing
@@ -541,14 +544,35 @@ func (r *run) address(key tabKey) {
 	if r.exiting() {
 		return
 	}
-	ref := tabRef(r.ws, r.lease.ID, key)
-	r.o.deps.Feed.SetOutputAddress(r.ws, &wsm.OutputAddress{Feed: mergeFeed(r.lease.ID), Parent: &ref})
+	ref := r.o.tabHome(r.ws, r.lease.ID, key)
+	if ref.WS == r.ws {
+		r.o.deps.Feed.SetOutputAddress(r.ws, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
+		return
+	}
+	// IN ITS BATCH'S BUBBLE only a repair's turn draws, the mediator's own: a turn
+	// draws in its own workspace's feeds alone, so a configured prompt's, which runs
+	// in the merge's workspace, draws on that one's main feed.
+	r.o.deps.Feed.SetOutputAddress(r.ws, nil)
+	if key.id != rowConflictResolution && key.id != rowTestsRunFixing {
+		return
+	}
+	r.mu.Lock()
+	r.addressed = ref.WS
+	r.mu.Unlock()
+	r.o.deps.Feed.SetOutputAddress(ref.WS, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
 }
 
 // withdrawOutput withdraws the standing output address: no turn opened from
 // here on is the merge's.
 func (r *run) withdrawOutput() {
 	r.o.deps.Feed.SetOutputAddress(r.ws, nil)
+	r.mu.Lock()
+	mediator := r.addressed
+	r.addressed = ""
+	r.mu.Unlock()
+	if mediator != "" {
+		r.o.deps.Feed.SetOutputAddress(mediator, nil)
+	}
 }
 
 // upsert publishes one top-level tab round's row, labelled for its round.

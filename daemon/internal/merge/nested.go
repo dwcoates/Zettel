@@ -698,11 +698,12 @@ func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRu
 	if painted == nil || r.exiting() {
 		return
 	}
-	row := feedid.Encode(tabRef(r.ws, r.lease.ID, runKey(round.n))).GetValue()
+	home := r.o.tabHome(r.ws, r.lease.ID, runKey(round.n))
+	row := feedid.Encode(home).GetValue()
 	// THE RUN IS OVER, so an abandon of the merge arriving now loses none of
 	// its output: the write takes no context the abandon could cancel.
 	ctx := context.Background()
-	stored, err := r.o.deps.DB.PutMergeTestsRunOutput(ctx, r.ws, row, painted)
+	stored, err := r.o.deps.DB.PutMergeTestsRunOutput(ctx, home.WS, row, painted)
 	if err != nil {
 		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not store the run's painted output apart from its row; the row keeps it", dlog.WithCause(dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "row": row, "suites": len(painted.GetSuites())}, err))
