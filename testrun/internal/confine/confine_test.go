@@ -184,6 +184,38 @@ func TestConfineCommandRoundTripsThroughParseConfine(t *testing.T) {
 	}
 }
 
+func TestKeepingAddsToAConfineLineAlone(t *testing.T) {
+	line := func(env ...string) []string {
+		return ConfineCommand("/bin/testrun", "/w/daemon.sb", env, []string{"x.test", "--keep", "B"})
+	}
+	tests := []struct {
+		name       string
+		argv, want []string
+	}{
+		{name: "beside the unit's own variables", argv: line("Z=1"), want: line("A=1", "B=1", "Z=1")},
+		{name: "where the unit has none", argv: line(), want: line("A=1", "B=1")},
+		{name: "a name already kept is kept once", argv: line("A=1"), want: line("A=1", "B=1")},
+		{name: "a command that is not confined is left alone", argv: []string{"npx", "vitest", "run"}, want: []string{"npx", "vitest", "run"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			given := slices.Clone(tt.argv)
+
+			// Act
+			got := Keeping(tt.argv, "B", "A")
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("Keeping = %q, want %q", got, tt.want)
+			}
+			if !slices.Equal(tt.argv, given) {
+				t.Fatalf("Keeping changed its argument to %q", tt.argv)
+			}
+		})
+	}
+}
+
 func TestParseConfineRefusesAnIncompleteLine(t *testing.T) {
 	tests := []struct {
 		name string
