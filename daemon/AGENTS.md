@@ -4121,7 +4121,8 @@ GiB, down to 56 GiB, least recently used entries first, `over_bound`), so the
 bound measures and trims only what the age rule left.
 A trim is due before its hour once the cache may have reached its bound
 (`growth.go`). Each pass records the volume's free space and the ROOM it left
-under the bound, at least 4 GiB; every minute (`DefaultBuildCacheCheckEvery`) the
+under the bound, at least 4 GiB, and just that when part of the cache could not
+be read; every minute (`DefaultBuildCacheCheckEvery`) the
 free space is read again (one `statfs`), and once the volume has filled by that
 room the cache is trimmed. The record is kept in
 `<state root>/sweeps/build-cache-growth.json`, so a start counts what was written

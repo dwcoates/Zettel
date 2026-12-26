@@ -120,7 +120,7 @@ func businessDaysBefore(at time.Time, days int) time.Time {
 // days, and then, past the size bound, the least recently used entries of what
 // is left are deleted until the cache is down to its target. It answers how much
 // the cache may grow before it must be measured again (roomUnder), which is the
-// least room for one it could not measure.
+// least room for one it could not measure whole.
 //
 // THE MODIFICATION TIME IS THE ENTRY'S LAST USE: the go command moves it
 // forward whenever it reads an entry whose stamp is over an hour old, which
@@ -145,8 +145,9 @@ func businessDaysBefore(at time.Time, days int) time.Time {
 // AN ENTRY THAT IS GONE BY THE TIME IT IS READ OR DELETED IS NOT A FAILURE:
 // the go command trims the same cache on its own schedule. One that cannot be
 // read is a failure and is kept, and is left out of the measured size, which so
-// can only be too small: the bound then deletes too little, never too much. One
-// that cannot be deleted is a failure too, and still counts for what it holds.
+// can only be too small: the bound then deletes too little, never too much, and
+// the cache is given the least room, since what it holds is not known. One that
+// cannot be deleted is a failure too, and still counts for what it holds.
 func (s *Sweeper) trimCache(ctx context.Context, now time.Time, report *Report) int64 {
 	dir := s.deps.BuildCacheDir
 	if dir == "" {
@@ -195,6 +196,9 @@ func (s *Sweeper) trimCache(ctx context.Context, now time.Time, report *Report) 
 	}
 	left, size := trim.holdToBound(ctx)
 	room := roomUnder(s.deps.BuildCacheBound, size)
+	if trim.unmeasured {
+		room = minBuildCacheRoom
+	}
 	// A DRY RUN KEEPS NOTHING: what it would have deleted is still there. A
 	// trim that stopped early leaves the last memory, which stays true.
 	if report.DryRun || ctx.Err() != nil || !trim.changed(left) {
@@ -240,6 +244,9 @@ type cacheTrim struct {
 	agedBytes            int64
 	// stuckBytes is what the entries the age rule could not delete hold.
 	stuckBytes int64
+	// unmeasured reports a subdirectory or an entry that could not be read, so
+	// the measured size leaves out what it holds.
+	unmeasured bool
 }
 
 func (t *cacheTrim) path(e cacheEntry) string {
@@ -273,6 +280,7 @@ func (t *cacheTrim) subdir(name string) {
 		return
 	case err != nil:
 		failed(subdir, err)
+		t.unmeasured = true
 	}
 	known, cutoff := t.memory.of(name), t.cutoff.UnixNano()
 	for _, file := range files {
@@ -289,6 +297,7 @@ func (t *cacheTrim) subdir(name string) {
 			}
 			if err != nil {
 				failed(t.path(e), err)
+				t.unmeasured = true
 				continue
 			}
 		}
@@ -353,10 +362,10 @@ func (h *leastRecentlyUsed) Pop() any {
 
 // holdToBound measures what the age rule left and, past the bound, deletes the
 // least recently used of the entries it kept until the cache is down to its
-// target. It answers what is left, as far as it could be told, and its size. The whole trim is one
-// removal naming the cache and what was freed. It stops, at the entry it has
-// reached, with ctx: the service that runs it stops within a bound far shorter
-// than a pass.
+// target. It answers what is left, as far as it could be told, and its size. The
+// whole trim is one removal naming the cache and what was freed. It stops, at the
+// entry it has reached, with ctx: the service that runs it stops within a bound
+// far shorter than a pass.
 //
 // EVERY ENTRY IS READ AGAIN RIGHT BEFORE ITS DELETION, and one whose time moved
 // since takes its true place in the order instead. Its user moves the time

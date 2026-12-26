@@ -209,6 +209,15 @@ func TestWhatAPassRecordsForTheNextTrim(t *testing.T) {
 		{name: "a cache trimmed to its target may grow to its bound", bound: 64 * gib, target: 56 * gib, arrange: func(w *world) {
 			w.cached("0c", cacheFile{name: "big-a", mod: now.Add(-day - time.Hour), size: 14 * gib}, cacheFile{name: "bigger-d", mod: now, size: 56*gib - 10})
 		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 20 + 14*gib), wantRoom: 8 * gib},
+		{name: "a cache trimmed below its target by the last entry it took", bound: 64 * gib, target: 56 * gib, arrange: func(w *world) {
+			w.cached("0c", cacheFile{name: "big-a", mod: now.Add(-day - time.Hour), size: 20 * gib}, cacheFile{name: "bigger-d", mod: now, size: 50*gib - 10})
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700 + 20 + 20*gib), wantRoom: 14 * gib},
+		{name: "an entry that cannot be read leaves the least room", bound: 64 * gib, arrange: func(w *world) {
+			w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 50 * gib, infoErr: errors.New("input/output error")})
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: minBuildCacheRoom},
+		{name: "a subdirectory that cannot be listed leaves the least room", bound: 64 * gib, arrange: func(w *world) {
+			w.cache.readErrs[w.cached("0c", cacheFile{name: "h1-a", mod: now, size: 50 * gib})] = errors.New("input/output error")
+		}, volume: fakeVolume{free: 700}, pass: trim, wantBaseline: known(700), wantRoom: minBuildCacheRoom},
 		{name: "a volume that cannot be read leaves the room without a baseline", bound: 8 * gib, volume: fakeVolume{err: errors.New("input/output error")}, pass: trim, wantRoom: 8*gib - 30},
 		{name: "the whole sweep records its pass too", bound: 8 * gib, volume: fakeVolume{free: 700},
 			pass: func(ctx context.Context, s *Sweeper) (Report, error) { return s.Sweep(ctx, false) }, wantBaseline: known(700), wantRoom: 8*gib - 30},
