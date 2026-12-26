@@ -622,7 +622,8 @@ func (d *Deployer) Deploy(ctx context.Context, force bool) (result Result, err e
 
 	nonce := nonceOf(d.deps.Clock.Now().UnixNano())
 	staging := filepath.Join(d.deps.StagingRoot, nonce)
-	if err := os.MkdirAll(staging, 0o755); err != nil {
+	release, err := holdStaging(ctx, staging)
+	if err != nil {
 		d.log.Error(opDeploy, "could not create the staging directory; nothing was built", dlog.WithCause(dlog.Merge(fields, dlog.Context{"staging": staging}), err))
 		return Result{}, &BuildFailed{Step: "setup", Detail: err.Error(), Log: staging}
 	}
@@ -630,6 +631,7 @@ func (d *Deployer) Deploy(ctx context.Context, force bool) (result Result, err e
 		if err := os.RemoveAll(staging); err != nil {
 			d.log.Error(opDeploy, "could not remove the staging directory", dlog.WithCause(dlog.Context{"staging": staging}, err))
 		}
+		release()
 	}()
 	fields["staging"] = staging
 

@@ -4226,6 +4226,11 @@ keeping `active`, `armed` and the session `active` names) and
 `$ZETTEL_HOME/test-passes` (`ZETTEL_TEST_PASSES`): an entry whose
 own modification time is over 5 days old is deleted (`aged`).
 
+**Dead deploys' staging** (`<state root>/deploy/staging`), by the same rule. A
+deploy holds a kernel lock on its own staging directory until it has removed
+it, so a directory nobody holds is one its deploy died in: it goes once over 5
+days old. A held one stays, and so does one that cannot be judged, at ERROR.
+
 **Logs of untouched workspaces** (`logs.go`). The writers' retention removes
 a log file 3 days after its LAST WRITE, and the daemon keeps writing a few
 records an hour into the log of a workspace nobody uses, so that rule never

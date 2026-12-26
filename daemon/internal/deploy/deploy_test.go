@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 )
@@ -947,6 +948,74 @@ func TestADeployIsRefused(t *testing.T) {
 			}
 			if !logged(h.log, "info", opDeploy, tc.wantLog) {
 				t.Fatalf("records = %+v, want %q at INFO", h.log.Records(), tc.wantLog)
+			}
+		})
+	}
+}
+
+func TestADeployHoldsItsStagingDirectoryUntilItIsGone(t *testing.T) {
+	// Arrange: what the storage sweep would find while the build runs.
+	h := newHarness(t)
+	var staged []os.DirEntry
+	var free bool
+	h.builder.during = func() {
+		var err error
+		if staged, err = os.ReadDir(h.d.deps.StagingRoot); err != nil || len(staged) != 1 {
+			t.Errorf("staging = %v, %v; want this deploy's directory", staged, err)
+			return
+		}
+		release, err := recordlock.TryHoldDirectory(filepath.Join(h.d.deps.StagingRoot, staged[0].Name()))
+		if err != nil {
+			t.Errorf("TryHoldDirectory: %v", err)
+		}
+		free = release != nil
+	}
+
+	// Act
+	_, err := h.d.Deploy(context.Background(), false)
+
+	// Assert
+	if err != nil || free {
+		t.Fatalf("Deploy = %v with its staging directory free = %v, want it held", err, free)
+	}
+	if left, err := os.ReadDir(h.d.deps.StagingRoot); err != nil || len(left) != 0 {
+		t.Fatalf("staging = %v, %v; want it removed as the deploy ended", left, err)
+	}
+}
+
+func TestAStagingDirectoryIsHeldOrRefused(t *testing.T) {
+	ended, end := context.WithCancel(context.Background())
+	end()
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		taken   bool
+		wantErr error
+	}{
+		{name: "a fresh directory is held", ctx: context.Background()},
+		{name: "one held elsewhere as the deploy ends is refused", ctx: ended, taken: true, wantErr: context.Canceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			staging := filepath.Join(t.TempDir(), "staging", "nonce")
+			if tt.taken {
+				other, err := holdStaging(context.Background(), staging)
+				if err != nil {
+					t.Fatalf("holdStaging: %v", err)
+				}
+				defer other()
+			}
+
+			// Act
+			release, err := holdStaging(tt.ctx, staging)
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) || (release != nil) != (tt.wantErr == nil) {
+				t.Fatalf("holdStaging = %v, %v; want %v", release != nil, err, tt.wantErr)
+			}
+			if release != nil {
+				release()
 			}
 		})
 	}
