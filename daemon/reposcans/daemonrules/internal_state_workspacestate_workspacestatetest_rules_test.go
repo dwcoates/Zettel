@@ -17,7 +17,7 @@ import (
 func TestEveryFakeStoreCompletesItsLeadsThroughTheOneFixture(t *testing.T) {
 	repositoryLead := regexp.MustCompile(`Leads: ` + storeName("SpaceRepository, ChildrenFolded").String())
 	root := sourcescan.DaemonRoot(t)
-	for _, file := range []string{"internal/workspace/fakes_test.go", "internal/server/fakes_test.go", "internal/resolve/sidebar/helpers_test.go", "internal/bringup/visible_test.go"} {
+	for _, file := range []string{"internal/workspace/fakes_test.go", "cmd/zettel/serverdeps_test.go", "internal/resolve/sidebar/helpers_test.go", "internal/bringup/visible_test.go"} {
 		t.Run(filepath.Dir(file), func(t *testing.T) {
 			// Arrange
 			src, err := repofiles.ReadFile(filepath.Join(root, file))
