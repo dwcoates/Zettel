@@ -817,7 +817,7 @@ export const OPEN_COUNT_CLASS = "sb-open-count";
  * requests, 2026-10-13 and 2026-11-19). N is the daemon's sum of the
  * sections' counts, so it is what a person counting the section's entries
  * arrives at, a folded section's entries included, and U the sum of the
- * rows whose tab is not folded (`open-count.ts`). Its header's right edge carries the
+ * rows no fold hides (`open-count.ts`). Its header's right edge carries the
  * new-project "+" (`new-project.ts`), where a repository's header carries its
  * new-subsection "+".
  *
