@@ -2,6 +2,7 @@ package keyedmutex
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 )
@@ -32,6 +33,24 @@ func TestFor(t *testing.T) {
 				t.Fatalf("mutexes for %q and %q are the same: %v, want %v", tc.first, tc.then, first == then, tc.same)
 			}
 		})
+	}
+}
+
+func TestKeysAnswersEveryKeyNamed(t *testing.T) {
+	// Arrange.
+	var set Set[string]
+	none := set.Keys()
+	set.Lock("a")()
+	set.For("b")
+	set.Lock("a")()
+
+	// Act.
+	got := set.Keys()
+
+	// Assert.
+	slices.Sort(got)
+	if len(none) != 0 || !slices.Equal(got, []string{"a", "b"}) {
+		t.Fatalf("keys = %q before any was named and %q after, want none and a, b", none, got)
 	}
 }
 

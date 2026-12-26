@@ -10,6 +10,8 @@ package keyedmutex
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 
 	"zettel/daemon/internal/inflight"
@@ -36,6 +38,15 @@ func (s *Set[K]) For(key K) *sync.Mutex {
 		s.locks[key] = lock
 	}
 	return lock
+}
+
+// Keys answers every key a caller has named so far, in no order. A caller that
+// keeps new work from starting and then takes each one's mutex has waited for all
+// the work that had it.
+func (s *Set[K]) Keys() []K {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Collect(maps.Keys(s.locks))
 }
 
 // Lock takes KEY's mutex and answers its release.
