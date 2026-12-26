@@ -120,13 +120,13 @@ now by CPU, not by who imports the store:
 | --- | --- | --- |
 | Before a | 182 | 87 |
 | a. Merge, deploy and rollout link no view, prompt queue or drain. Done, see below | 158 | 87 |
-| b. Every package names the rows' own packages, not `wsm.X` | 181 | 74 |
+| b. Every package names the rows' own packages, not `wsm.X`. Done, see below | 181 | 74 |
 | c. Tests that open the store leave the packages, and none names `wsm.DB` | 172 | 69 |
 | a, b and c together | 142 | 69 |
 
 The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
-packages that lead). a comes first. b edits 918 files, so it goes component by
-component when a component's own work is made, never at once. After a, what leads
+packages that lead). a came first. b was made at once by a program, on 2026-12-26,
+while the merge queue was almost empty. After a, what leads
 is `internal/wsm`'s own tests (40 CPU-seconds a commit) and `internal/merge`'s,
 rerun for their own edits: those need each package split, which is step 4.
 
@@ -154,6 +154,28 @@ cutting them saves almost nothing:
   protos alone, so no other view comes in through it.
 - `internal/drain`'s own tests import `internal/resolve/sidebar` for the rule that
   folds the tab bar: 0.4 CPU-seconds a commit.
+
+**Step b is done (2026-12-26).** A program repointed the 77 packages that imported
+the store, 949 files. Both layouts replayed over the same 419 commits, one after
+the other (`blast_radius.py --window 1d --costliest 6`):
+
+| | Before | After |
+| --- | --- | --- |
+| Test packages a commit, mean | 48.2 | 42.8 |
+| The same, 90th percentile | 88 | 75 |
+| The same, median | 34 | 34 |
+| Unit CPU-seconds a commit, mean | 134.1 | 134.1 |
+| Packages that import `internal/wsm` | 77 | 32 |
+
+The median and the CPU did not move, and were not expected to: what still imports
+the store names `wsm.DB` or opens it in a test, and the costliest packages are
+among them. That is step c. Three packages are tied by less: `internal/deploy` by
+`LayoutVersion`, which is read off the list of layout steps, `internal/resolve/feed`
+by the reading of a stored feed row, and `internal/wsrecord` by a test's option.
+
+What moved first is in `state-rows-2.tsv`: the plain values that alone still tied a
+package to the store. Those about the database's file are in
+`internal/state/filestate`, a package of its own.
 
 Two steps below were weighed again the same day and do not go ahead as planned:
 
@@ -204,9 +226,10 @@ lands in two kinds of step, which keep it clear of the open branches:
 1. **The move** changes only the package that is split. It keeps an alias, in
    `moved.go`, for every name that left, so all its users still compile as they
    are.
-2. **Repointing** has the packages of one component name the originals, and
-   declares the narrow interface each needs of the state client. Each component
-   lands by itself. The last one deletes `moved.go`, and
+2. **Repointing** has every package name the originals
+   (`TestNoPackageTakesAMovedNameFromTheStore` keeps it so). Then each component
+   declares the narrow interface it needs of the state client, and lands by
+   itself. `moved.go` goes once no open branch was cut before the repoint, and
    `daemon/components.json` then closes the implementation package.
 
 The program builds the tree it is about to leave before it writes any of it, and
@@ -227,9 +250,29 @@ it, commit, and run the whole line again. The last step says that the split is i
 and takes nothing from it, as the program has just made the same one. It holds for
 a branch that has merged a later `master` too.
 
+The repoint is two such commits, the move of `state-rows-2.tsv` and the repoint
+itself, made one after the other. With `S` the repoint's commit (`git log
+--grep='every package names the state database' --format=%h -1 master`), first the
+branch's real conflicts:
+
+```bash
+git merge --no-edit S~2
+```
+
+Then, once those are committed, the program twice, on the branch's own tree. The
+second run takes the packages from the tree, so a package the branch adds is
+repointed too:
+
+```bash
+(cd daemon/reposcans && go run ./movedecls -module .. -spec ../../docs/optimization/decomposition/state-rows-2.tsv -moves ../../docs/optimization/decomposition/moves.tsv) && git add -A && git commit -m "the last plain values leave the store, made on this branch" && (cd daemon/reposcans && go run ./movedecls -module .. -repoint internal/wsm -in "$(cd .. && go list -e -tags integration -f '{{range .Imports}}{{println $.ImportPath .}}{{end}}{{range .TestImports}}{{println $.ImportPath .}}{{end}}{{range .XTestImports}}{{println $.ImportPath .}}{{end}}' ./... | sed -n 's|^zettel/daemon/\(.*\) zettel/daemon/internal/wsm$|\1|p' | grep -vx internal/wsm | sort -u | paste -sd, -)") && git add -A && git commit -m "the repoint, made on this branch" && git merge -s ours -m "on the repoint" S
+```
+
+When the program refuses a move because the branch itself changed what moves, it
+names the declaration: correct its line of the list and run it again.
+
 The moved names are listed in `moves.tsv`, which keeps the replay comparable
-across layouts. The commit after the split adds them, so no branch that makes the
-split has to. The replay improves with the second kind of step, not the first.
+across layouts. The commit after the first split adds them, so no branch that makes
+that split has to; the second list's are added by its own run (`-moves`). The replay improves with the second kind of step, not the first.
 
 Tests link what they open. 20 packages open the real state store in a test, so
 those tests go to a package of their own beside the unit tests, or the unit tests

@@ -264,7 +264,7 @@ mechanics (`integration/shareddaemon_test.go`).
   own**: their sessions and fake shims, feeds, holds, links, per-workspace
   logs, and their repositories' merge queues. An identifier the case mints is
   its slice's too: a turn id is unique across the daemon (the turns table's
-  key, `wsm.ErrTurnOfAnotherWorkspace`), so a fixed literal carries the
+  key, `promptstate.ErrTurnOfAnotherWorkspace`), so a fixed literal carries the
   workspace id (`"turn-vendor-started-" + f.ws.GetId()`), and so does a URL a
   shared stub records (the browser launcher's).
 - **The view retires its slice when the case ends** (`retireSlice`,
@@ -408,10 +408,17 @@ already stand:
   the one exception, for a value's fields in a log record. Components meet through contracts, so whatever one imports, every
   component that names it is rebuilt and retested for. The state database's row
   types are contracts (`internal/state/...`); the statements that read and write
-  them stay in `internal/wsm`. A new row type goes in the package of its group.
+  them stay in `internal/wsm`. A new row type goes in the package of its group,
+  and what the database's file is, whatever its tables hold, in
+  `internal/state/filestate`.
   What a merge tells the views is `internal/mergeapi`, a prompt and what became
   of it `internal/promptapi`, how far a session was served `internal/sessionapi`,
   and a fold of the tab bar `internal/sidebarapi`.
+- **Outside `internal/wsm`, a row is named by its own package**
+  (`workspacestate.Workspace`, `ids.WorkspaceID`), never by the name
+  `internal/wsm/moved.go` keeps for branches cut before the split. A package that
+  takes only rows then links no store.
+  `TestNoPackageTakesAMovedNameFromTheStore` names the package to use.
 - **A package kept apart from others reaches none of them, however far down**
   (`apart`). A test reruns when anything it links changes, so `internal/merge`,
   `internal/deploy` and `internal/rollout` link no view, prompt queue, session
@@ -423,6 +430,16 @@ already stand:
 - **A package that is renamed or removed leaves the map in the same change.** A
   new package joins it when it belongs to the foundation or to a component's
   boundary; until then the rules do not concern it.
+
+A branch that conflicts with a commit a program made (`reposcans/movedecls`, named
+in the commit's message) never resolves it by hand. It merges the commit before
+it, which has only the branch's real conflicts, runs the program on its own tree,
+commits what that wrote, and then takes the program's commit with `git merge -s
+ours`, which records it as merged and changes nothing. The branch's own new code
+is moved with the rest. The commands are in
+`docs/optimization/decomposition/PLAN.md`, section 4. In a rebase that stops at
+such a commit, `git reset --hard HEAD` drops the conflict, and the program's run,
+committed, stands in its place.
 
 A consumer of a large component declares the narrow interface it needs, in its
 own package, rather than taking the component's whole one: an interface shared
@@ -652,7 +669,7 @@ restart.
 An unordered departure with no bounce registered revives the session at once
 (`promptqueue.reviveAfterDeath`, the prompt's own revival): same vendor session,
 a prompt sent meanwhile joins it. The cut turn ends as `agent_process_died`
-(`wsm.CloseAgentDied`). One unattended revival until a turn ends; a second
+(`promptstate.CloseAgentDied`). One unattended revival until a turn ends; a second
 death is WARN and left down.
 
 ### A bring-up resumes the directory's last session
@@ -675,15 +692,15 @@ editor asks with `OpenTabs`, and each workspace is answered `opened` as soon as
 it opens, never in registry order (`ARCHITECTURE.md`, "The editor opens
 workspaces with OpenTabs"). Every bring-up (the boot's, a takeover's, an
 open's) starts only workspaces `bringup.OnlyVisible` keeps: those the persisted
-visibility (`wsm.Workspace.Visibility`) calls visible, widened by a queued
-merge, the merge queue lead and a fold's spared one-shots (`wsm.Workspace.Runs`).
+visibility (`workspacestate.Workspace.Visibility`) calls visible, widened by a queued
+merge, the merge queue lead and a fold's spared one-shots (`workspacestate.Workspace.Runs`).
 What visible means is `frontend.v1.RosterRowVisibility`'s alone: an open
 workspace that gets a number in the sidebar's Open section, its one
 definition in `webapp/src/sidebar/AGENTS.md` ("Visibility"). A fold that makes a workspace not visible
 stands the session down through the idle sweep's own gate and park (`drain/withheld.go`);
 a turn in flight defers it to the free edge that turn's end raises, and a
 workspace expanded again meanwhile is not stood down. A fold never stands down
-a one-shot or a workspace with a merge pending (`wsm.Workspace.FoldSpare`):
+a one-shot or a workspace with a merge pending (`workspacestate.Workspace.FoldSpare`):
 it hides them and changes no status. A BACKLOG interrupts the running turn,
 and its cache gets one last keep-alive beat before it lapses; the rules of
 which workspaces hold a page and a running shim live in
@@ -1672,7 +1689,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 `../docs/protobuf-design/merge-landing.md`, landed change 1).
 
 - **THE REQUESTER RUNS THE MERGE.** `Orchestrator.Enqueue` takes the requesting
-  workspace and a `wsm.MergeSource`: its own branch (`keep_open` or closed on
+  workspace and a `mergestate.MergeSource`: its own branch (`keep_open` or closed on
   landing), another workspace (closed on landing), a branch (in its existing
   worktree, or in a daemon-made one under `<state>/merge-worktrees/<lease>`,
   removed after the merge). An unknown
@@ -1681,7 +1698,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 - **A WORKSPACE'S BRANCH IS THE ONE CHECKED OUT NOW** (owner ruling,
   2026-10-01). For the own-branch and workspace sources the
   request records the branch checked out in that worktree when it is made
-  (`wsm.MergeSource.Branch`), never the branch the workspace was created on;
+  (`mergestate.MergeSource.Branch`), never the branch the workspace was created on;
   a detached HEAD is refused at once with `unknown_branch`. A row an older
   build recorded with no branch reads the checked-out branch at admission.
 - **NO MERGE FACT BEFORE THE REQUESTING TURN ENDS.** The request is recorded
@@ -1820,7 +1837,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   (`MERGE_DISPLACED_TURN_RESUME`, the user's own work) and vendor-started
   turns draw on the root feed as ordinary conversation. The same address is
   handed to the feed (`Resolver.AddressTurn`) as it is recorded, and a replay
-  reads it back (`wsm.Turn.Address`, `Deps.TurnAddresses`) into the same
+  reads it back (`promptstate.Turn.Address`, `Deps.TurnAddresses`) into the same
   table, so live and replay place every row by its own turn's one recorded
   fact. NOTHING COPIES A ROW BETWEEN FEEDS: the old root-feed mirror copied the
   merge tab rows themselves onto the main feed as full-width rows, which is
@@ -1997,7 +2014,7 @@ gate governor are gone.
   asserts it (`requireTestingSlot`): a run that does not hold the slot reaching
   the gate is recorded at ERROR `daemon.merge.slot` and panics.
 - **THE TWO REPAIR SLOTS ARE THE STORE'S.** `merge_queue.aside` names why a
-  remediating entry is out of line (`wsm.MergeAside`: tests, conflicts, or a
+  remediating entry is out of line (`mergestate.MergeAside`: tests, conflicts, or a
   waiting merge's conflict), and the one slot derivation (`mergeSlotsOf`,
   `wsm.SlotsOf` for fakes) gives the earliest remediating entry of each repair
   its slot (`MergeSlotFixingTests`, `MergeSlotResolvingConflicts`) and every
@@ -2383,7 +2400,7 @@ workspace.
   diverged branch changes no file, so it goes out at once, to whichever daemon
   serves the workspace.
 - A merge touches its own workspace and every one its landing closes
-  (`wsm.MergeQueueEntry.Touches`), and `awayOf`
+  (`mergestate.MergeQueueEntry.Touches`), and `awayOf`
   (`internal/merge/servedelsewhere.go`) asks about all of them wherever the
   queue starts a merge: the admission, the resume after a boot and the chain.
   - A merge with one served elsewhere keeps its place and is passed over. The
@@ -2556,7 +2573,7 @@ resume it refuses cold:
   claims its fault rung over it; the topbar reads it `no_session`.
 - **The queue reads the gate before it looks for a shim**: a revival that
   parked at it, a held delivery, a lease ending over it and a prompt that waits
-  it out wait on the session (`wsm.HoldReconnect`), never read as a session
+  it out wait on the session (`promptstate.HoldReconnect`), never read as a session
   that did not come up.
 - **The answer spawns the shim it resumes through** (`ResumeCold`,
   `heldForAnswer`, under the workspace's start gate). A re-open that fails
@@ -2598,13 +2615,13 @@ prompt was sent. Now:
   cache it states when the cache lapses if no keep-alive follows, and, for a
   gated verdict, the facts the gate will carry (`conversation.v1.SessionCacheLapseGated`:
   context tokens, last request, lifetime).
-- **The daemon persists it for every workspace** (`wsm.ProjectedColdGate`) and
+- **The daemon persists it for every workspace** (`sessionstate.ProjectedColdGate`) and
   arms its instant. A restated projection replaces it; an ungated one, or a
   shim build that states no last request, retires it. Boot re-arms the rows.
 - **At the instant the daemon raises the gate itself** (`Fleet.RaiseProjectedGate`),
   with no shim started, over a visible workspace with no gate standing, no turn
   and a recorded conversation; the requested model is the session's. A read
-  the user already paid for (`wsm.ColdReadPayment`) is never raised again: the
+  the user already paid for (`sessionstate.ColdReadPayment`) is never raised again: the
   pay answer sends no request, so its session restates the same lapsed read. The sidebar,
   footer and composer dock draw it as any gate. A backlogged or closed workspace
   keeps its lapse (`Keeper.lapse`); a declined raise waits for the next projection.
@@ -2629,7 +2646,7 @@ with no hold and no verdict, drawn "classifying", with nothing to re-drive it.
   refused, and Cancel drops it.
 - **HELD FOR THE GATE IF AND ONLY IF THE GATE STANDS** (owner ruling,
   2026-12-22). No cold-gate hold is stored: a prompt at a parked session waits
-  on the session (`wsm.HoldReconnect`), and the tray draws it under the
+  on the session (`promptstate.HoldReconnect`), and the tray draws it under the
   `cold_gate` arm, badge "awaiting cold gate", exactly while the gate stands.
   A gate raised or gone republishes the tray
   (`lifecycleSink.OnColdGateChanged`). How the gate went is never asked: the
@@ -2675,7 +2692,7 @@ with no hold and no verdict, drawn "classifying", with nothing to re-drive it.
   after its carried gate is raised again (`settleSessionlessHolds`). So a row
   an older build stranded is delivered or held truthfully on the next edge.
 - **`classifying` MEANS A CLASSIFIER IS RUNNING.** It is drawn only from the
-  stamped `wsm.ArmClassifying`. A record with no verdict and no hold is
+  stamped `promptstate.ArmClassifying`. A record with no verdict and no hold is
   `awaiting_delivery` (badge "queued"), and one a daemon condition holds is
   `daemon_held`.
 
@@ -2820,8 +2837,8 @@ Every case still reads its own copy of the finished file.
 ## Every state layout change is handed over: additive steps at the join, contract and constraint steps once the successor serves alone
 
 Every step in `internal/wsm/migrate.go` declares its `Kind`
-(`wsm.MigrationAdditive`, `wsm.MigrationContract`, `wsm.MigrationConstraint`, or the retired
-`wsm.MigrationBreaking`), and `TestEveryMigrationDeclaresItsKind` fails a step
+(`filestate.MigrationAdditive`, `filestate.MigrationContract`, `filestate.MigrationConstraint`, or the retired
+`filestate.MigrationBreaking`), and `TestEveryMigrationDeclaresItsKind` fails a step
 that does not. ADDITIVE means the build before the step keeps working against
 the migrated file: a new table, a new column with a default or NULL, a backfill
 of a value the old build never reads, a repair of stored rows. CONTRACT means
@@ -2832,7 +2849,7 @@ shape the build reads is additive wherever it stands in the list. On
 2026-11-19 a new table marked a contract was missing when the build first
 read it, and the deploy check that read it held the queue.
 
-CONSTRAINT (`wsm.MigrationConstraint`) means the step only TIGHTENS what may be
+CONSTRAINT (`filestate.MigrationConstraint`) means the step only TIGHTENS what may be
 written: it repairs rows to the shape a rule wants, and adds triggers that
 refuse a write breaking it. It is DEFERRED AS A CONTRACT IS, run only once the
 incumbent has exited, because its refusals would trip writes the incumbent's
@@ -2965,7 +2982,7 @@ a prompt off the turn it was minted as writes a turn succession
 (`wsm.RecordTurnSuccession`), and `wsm.SucceedingTurn` follows the chain.
 
 - The writers are: a re-hold (`promptqueue.heldAgain` sets
-  `wsm.HeldPrompt.ReheldFrom`, written with the hold), a folded prompt
+  `promptstate.HeldPrompt.ReheldFrom`, written with the hold), a folded prompt
   resubmitted after its turn failed (`promptqueue.resubmitFolded`), a
   resumption after a stand-down (`wsm.ClaimResumptions` takes the resumed
   turn), a merge's displaced turn put back (`wsm.ClaimDisplacedTurn` takes the
@@ -3052,7 +3069,7 @@ that waits for the second of two equal info records waits for a record that is
 never written: await something that differs, a debug record, or the count.
 
 THE WORKSPACE ID ON A RECORD AND IN A SINK NAME IS THE DAEMON-MINTED
-`ids.WorkspaceID` (16 hex characters, `wsm.IDLength`) -- the same id the shim,
+`ids.WorkspaceID` (16 hex characters, `ids.IDLength`) -- the same id the shim,
 the webapp and the store state, so a reader grouping by `workspace_id` sees
 ONE group per workspace. `run.go` binds the lookup
 (`Surfaces.BindWorkspaceIDs`, `db.WorkspaceByDir`) the moment the state client
@@ -3559,7 +3576,7 @@ The fact, `wsState.viewedArm`, has these writers and no others:
   interaction instant.
 - `clearViewedForTurn` clears it when a turn starts, and nothing else of the
   row's own does.
-- `restoreViewed` takes it from `wsm.Workspace.ViewedStatus` when the row is
+- `restoreViewed` takes it from `workspacestate.Workspace.ViewedStatus` when the row is
   first drawn, and each time the record moves, until an interaction or a turn
   here decides it. The last turn's result is taken from the record at the same
   times, until a turn here decides it (`restoreResult`). A workspace this daemon
@@ -3661,7 +3678,7 @@ in a fixed order, and the order is the contract:
 1. **The selection, at once.** `selectCurrent` records the selection and
    clears the attention marker in ONE store write (`wsm.Store.Select`), which
    answers the rows it changed, read back in its own transaction
-   (`wsm.Selection`), and hands the roster that answer with the selection and
+   (`viewstate.Selection`), and hands the roster that answer with the selection and
    its stamp in ONE mutation (`Sidebar.SetSelection`), so a switch is ONE
    roster push and reads NO registry: the whole read cost 15-230ms with 86
    tabs before the sidebar could draw a switch the page had already painted
@@ -3792,7 +3809,7 @@ Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
 `join.go`, `classify.go`; design record
 `docs/protobuf-design/footer-activity-tiers.md`, "Held-queue").
 
-- **A SESSION ACT THAT MUST WAIT IS A DURABLE HELD ENTRY** (`wsm.HeldAct`,
+- **A SESSION ACT THAT MUST WAIT IS A DURABLE HELD ENTRY** (`promptstate.HeldAct`,
   layout 14): a model or permission-mode change submitted while anything is
   ahead of it is held in order with the prompts, drawn on the tray as the
   change it makes, never classified, and applied when what is ahead of it
@@ -3839,7 +3856,7 @@ Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
   session watcher stands it BEHIND the running turn (`OnTurnJoining`). The
   vendor decides its fate: FOLDED at the running turn's next tool boundary,
   its prompt row names that turn (`conversation.v1.AgentPrompt.folded_into`)
-  and its own turn closes unrun as `wsm.CloseFolded`, with no ending drawn and
+  and its own turn closes unrun as `promptstate.CloseFolded`, with no ending drawn and
   no banner; NOT FOLDED, it stands in flight the moment the running turn ends,
   so that end pops nothing into it. One prompt is JUDGED to join at a time:
   while it waits, a prompt behind it waits unjudged. A join that cannot go
@@ -3884,7 +3901,7 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   else stands, because a prompt sent then is itself the retry and goes at
   once.
 - **WHILE IT STANDS NOTHING IS CLASSIFIED OR SENT.** `Submit` holds a
-  main-thread prompt on `wsm.HoldReconnect` (the tray's `reconnect` arm,
+  main-thread prompt on `promptstate.HoldReconnect` (the tray's `reconnect` arm,
   badge "after reconnect", verdict `daemon_held`); a turn-end pop
   (`mayPop`) and a lease ending (`OnLeaseChanged`) move what waits onto the
   same hold; a force-through is refused. Bubble-addressed prompts and
@@ -4160,7 +4177,7 @@ own modification time is over 5 days old is deleted (`aged`).
 a log file 3 days after its LAST WRITE, and the daemon keeps writing a few
 records an hour into the log of a workspace nobody uses, so that rule never
 reaches such a file. The sweep reads the workspace's own record instead: a
-CLOSED workspace whose newest stamp (`wsm.Workspace.LastTouched`: created, last
+CLOSED workspace whose newest stamp (`workspacestate.Workspace.LastTouched`: created, last
 activity, last selection, merge, close) is over 5 days old loses every
 daemon-written log file it has under `<state root>/logs`
 (its `daemon`, `shim`, `webapp` and `sidecar` targets in every shape
@@ -4357,7 +4374,7 @@ needs git >= 2.38.
    files' mtimes (`<git dir>/worktrees/<name>/{HEAD,index,logs/HEAD}`, from
    `rev-parse --absolute-git-dir`; HEAD is required, the other two may be
    absent), the HEAD commit's COMMITTER time, and -- for a registered
-   workspace -- the record's stamps (`wsm.Workspace.Stamps`: `created_at`,
+   workspace -- the record's stamps (`workspacestate.Workspace.Stamps`: `created_at`,
    `last_activity_at`, `last_selected_at`, `merged_at` and the close), must
    be older than the threshold (`ZETTEL_WORKTREE_REAP_IDLE`, default
    `24h`). A record touched inside the threshold keeps its tree before git is
@@ -4486,7 +4503,7 @@ one-shot child: never hidden, no request record, no name reservation beyond a
 create's own (`name_reserved`), and its merge is the workspace's own finish in
 the queue, which has one entry kind.
 
-ONE-SHOT LANDING EFFECTS RIDE THE CREATE (`wsm.LandingEffects`, the creation
+ONE-SHOT LANDING EFFECTS RIDE THE CREATE (`mergestate.LandingEffects`, the creation
 job's `landing_close_after`, `landing_cleanup_dir`, `landing_compact_requester`
 and `landing_profile_gate`), and each is honored where it belongs:
 
@@ -4541,7 +4558,7 @@ draws its mark from, and the webapp draws both through its one
 `status-mark.ts`, so they cannot disagree; a child whose row draws no mark
 (not open, or backlogged) has none on its bubble. The footer row takes the
 same color name. The target is the name of the workspace the child lands
-into, the main workspace's (`wsm.MainWorkspaceName`) for the main branch. The
+into, the main workspace's (`workspacestate.MainWorkspaceName`) for the main branch. The
 bubble
 mirrors none of the child's turns, and the fold is the webview's own. A child
 created by the user, with no requesting workspace, has no bubble. The
@@ -4555,8 +4572,8 @@ workspace whose landing a deploy carries how that deploy ended, the two reports
 a merge owes beyond the merge itself. A MERGE THAT LANDED CLOSED ITS WORKSPACE,
 so it hands nothing back to it: a child's landing reaches its parent as the
 child's one update, once the build that carries it runs
-(`wsm.ParentFollowedEvents`, `wsedges.Hub`), when the parent follows the child
-(`wsm.Workspace.ParentFollows`, `internal/wsm/parentfollows.go`); any other
+(`noticestate.ParentFollowedEvents`, `wsedges.Hub`), when the parent follows the child
+(`workspacestate.Workspace.ParentFollows`, `internal/wsm/parentfollows.go`); any other
 child is quiet to its parent.
 
 - **The in-place handback.** `HandBack` reports a merge that did NOT land to
@@ -4818,8 +4835,8 @@ and its commit (or the open item). Test-performance lessons also go into the
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood
 
 `SubscribeWorkspace` (`/zettel-workspaces subscribe`) holds a DURABLE set of
-`wsm.WorkspaceEvents` per (subscriber, followed). A subscription naming no
-events, or the `LIFECYCLE` bundle, holds `wsm.LifecycleWorkspaceEvents()`:
+`noticestate.WorkspaceEvents` per (subscriber, followed). A subscription naming no
+events, or the `LIFECYCLE` bundle, holds `noticestate.LifecycleWorkspaceEvents()`:
 landed, closed, deployed, evicted, cold_gated. Turn events, `needs_input` and
 `pull_request` are NOT in it; each notice wakes the subscriber at the cost of a
 full read of its context, so they are asked for by name. Every edge has ONE
@@ -4834,7 +4851,7 @@ origin (`internal/wsedges`) and reaches `internal/workspacesubs`:
   whose `Cause` is the reason a follower reads.
 - `cold_gated` is a gate a shim judged just now (`workspace.Deps.ColdGateRaised`
   with `judged`), not a recorded gate raised again.
-- `finished` carries the outcome: `wsm.Finish.Outcome` (landed, delivered or
+- `finished` carries the outcome: `workspacestate.Finish.Outcome` (landed, delivered or
   abandoned), stored with the finish record and told with the finish edge.
 
 ## A merge queue subscription tells the agent, under the hood
