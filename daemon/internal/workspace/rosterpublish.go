@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/standdown"
 )
 
 // rosterPublishes runs the whole-registry publishes ONE AT A TIME, and serves
@@ -120,7 +121,7 @@ func (p *rosterPublishes) lead(ctx context.Context, publish *rosterPublish, run 
 		}
 	}()
 	publish.reg, publish.err = run()
-	publish.abandoned = publish.err != nil && ctx.Err() != nil
+	publish.abandoned = standdown.CutShort(ctx, publish.err)
 	return publish.reg, publish.err
 }
 
