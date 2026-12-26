@@ -1837,12 +1837,17 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   again and ends there (`rollout.controller.endFinished`). A workspace already
   finished when its transfer asks for the hold ends there too, without a hold,
   which the store refuses it. A shim still live here is stood down there.
-  No daemon claims a finished workspace's serving row (`wsm.ClaimServing`,
-  `wsm.ClaimUnownedServing`), so none dials its shim during the finish. A
+  No daemon claims a finished workspace's serving row to serve it
+  (`wsm.ClaimServing`, `wsm.ClaimUnownedServing`), so none dials its shim during
+  the finish. A
   workspace the successor has reopened since is its own already: the transfer
   reads the serving row before it takes anything, and ends
   (`rollout.controller.endMoved`) with the shim here detached, never stopped.
   A daemon that is exiting takes no merges back.
+  A TAKE THAT FAILS STAYS OWED, and the merge queue repeats it by itself
+  (`owedtakeback.go`) until it lands or the workspace moves on: no caller of
+  `AdoptWorkspace` fails an adoption or a take-back over its error, which it
+  records.
   The successor's takeover review (`ReviewQueues`) offers every repository,
   whatever another one's failure, and leaves alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
@@ -2182,7 +2187,16 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   same update, so every finish path releases serving. `served` never transfers
   a finished row (one with a live session is stood down), and boot
   (`daemon.boot.release_closed_serving`) heals a finished-but-served row at
-  ERROR.
+  ERROR. THE ONE EXCEPTION is a row claimed for an incumbent of an older build
+  to read: such a daemon learns that a workspace was taken up from the row
+  alone, so a successor whose carry does not say otherwise
+  (`rollout.Carry.ReadsFinished`) claims a finished workspace's row
+  (`wsm.ClaimUnownedServingEvenFinished`), serves nothing by it, and gives it up
+  once no older daemon runs (`rollout.releaseFinishedServing`).
+- **A finished workspace's leftover shim is stopped by the last daemon**
+  (`rollout.standDownFinished`, `workspace.Fleet.StandDownFinished`): one whose
+  finish could not stop it, or whose daemon ended first, would hold its lock
+  with nobody to stop it.
 - **A workspace's directory is acted on by one daemon at a time.** A finish
   frees the row before its worktree is gone, so every step that restores,
   re-opens or removes a workspace's directory takes its directory gate
@@ -2250,7 +2264,8 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   (2026-11-16, `could not release the restart-pending hold`). Only a carry
   from an incumbent predating the field falls to the drain by holder.
 - **An expired adoption window reclaims.** The incumbent takes the workspace
-  back: claim, re-adopt the detached shim (a handed-over client leaves the
+  back (for a workspace that finished meanwhile this is no failure: no fault is
+  opened, and its next offer ends the transfer): claim, re-adopt the detached shim (a handed-over client leaves the
   fleet's session map with its detach, so `Adopt` really dials), release the
   transfer's hold by id, end the bounce registry's kept drain
   (`promptqueue.Queue.EndKeptDrain`), republish the views, open the
