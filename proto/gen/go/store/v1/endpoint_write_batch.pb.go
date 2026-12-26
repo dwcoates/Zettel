@@ -171,8 +171,8 @@ func (x *WriteBatchRequest) GetThenOpen() *OpenAgentSessionRequest {
 // to a watcher. A batch above it is applied, whether or not it is the next one.
 //
 // THE ANSWER KEPT HOLDS NO PAGE. A resent batch that states `then_open` has the
-// page opened for that resend, as its first send would have: the caller whose
-// reply was lost still waits for one.
+// page opened for that resend, as its first send would have. One whose caller no
+// longer waits for the page leaves `then_open` out of the resend.
 //
 // A WRITER RAISES THE NUMBER BY ONE FOR EVERY BATCH IT FORMS, and keeps it on
 // every resend of that batch. It sends a batch only once the one before is
