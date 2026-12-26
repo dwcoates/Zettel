@@ -44,7 +44,8 @@ func (s *sharedDaemon) owner(t *testing.T, what string) *harness.Daemon {
 var theCanonicalDaemon sharedDaemon
 
 // canonicalOwner answers the suite's canonical daemon. A case never uses the
-// owner itself: it takes a view (canonicalView, newCanonical).
+// owner itself: it takes a view (canonicalView, newCanonical,
+// newCanonicalRegistered).
 func canonicalOwner(t *testing.T) *harness.Daemon {
 	t.Helper()
 	return theCanonicalDaemon.owner(t, "the canonical daemon")

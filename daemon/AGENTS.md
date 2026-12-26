@@ -253,9 +253,10 @@ The rule is `AGENTS.md`, "Integration tests share one
 canonical process, each case on its own slice"; these are this suite's
 mechanics (`integration/shareddaemon_test.go`).
 
-- **A case takes its daemon from one of two helpers**, each a
+- **A case takes its daemon from one of three helpers**, each a
   `harness.Daemon.View` of the one daemon its test process starts on the first
-  ask: `newCanonical(t)` (a fresh repository and opened workspace) or `canonicalView(t)`
+  ask: `newCanonical(t)` (a fresh repository and opened workspace),
+  `newCanonicalRegistered(t)` (registered, no session), or `canonicalView(t)`
   for a case that registers its slice itself (`harness.Register` through the
   view claims what it registers).
 - **A case's slice is its own repositories and workspaces and everything they

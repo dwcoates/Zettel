@@ -109,8 +109,9 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
 - one real turn moves a workspace's row through `ready`, `thinking`,
   `permission`, `done` and `idle_async`, then viewed; the roster states the
   deployed version, and the detached shell opens its WatchBash
-- a cold submit walks the row none, init, thinking, never `ready` and never a
-  step back
+- a cold submit's walk (none, init, thinking, never `ready` and never a step
+  back) is the turn path's
+  (`turnpath.TestAColdWorkspacesFirstPromptWalksItsRowStraightToThinking`)
 - everything else of the roster is the unit suites' (`internal/resolve/sidebar`,
   `internal/wsm`, `internal/workspace`, `internal/server`)
 
