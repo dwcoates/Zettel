@@ -135,7 +135,7 @@ Where the 883 goes, and what is being done, largest first:
 
 | Cause | CPU-s a landing | Work |
 | --- | --- | --- |
-| The daemon's integration units depend on the whole daemon | 227 | Split with `test-tier-moves` and `daemon-decomposition` |
+| The daemon's integration units depend on the whole daemon | 227 | `test-tier-moves` moved most of the tests out; a further split is dropped (below) |
 | The e2e suite is one unit | 145 | `test-tier-moves` keeps 6 of its 59 steps, so a split is no longer worth it (below) |
 | Any edit to the runner reruns every suite | 100 | Done: a unit is keyed on its command and the 8 to 14 runner files that act on it |
 | Five harnesses are never reused (not in the 883) | 82 | Done (`reuse-harnesses`) |
@@ -171,6 +171,11 @@ it whole, 40 of them only for a change to `webapp/`, and only one scenario mount
 the webapp. Its own unit would have saved about 30 CPU-s a landing. The tier moves
 leave six steps, of which one mounts the page, so the saving falls below 3.
 
+Splitting the daemon's integration unit further was planned and is dropped
+(2026-12-26). Once the tier moves landed, its tests cost about 56 CPU-seconds a gate
+in one or two units. Each is keyed on the whole daemon it runs, so a split would save
+nothing.
+
 Harnesses keyed on the scripts they reach: the 48 of them would have rerun 291
 times over the last 100 landings, from 681, and hold 678 scripts between them, from
 2,866 (computed 2026-12-24, no gate measured yet).
@@ -197,7 +202,9 @@ nothing: its pass was reused after that file was deleted or added. Since
 tool is known to look for and pass over. This saves no CPU. What it found on its
 first runs: npm, knip, Vite, tsc and Swift's linker each look for files no suite
 declared, and such a file, added later, could have changed an outcome under an
-unchanged key.
+unchanged key. It found two more undeclared lookups at its first merge gate
+(2026-12-26): the overlay-only package `daemon/seamprobe`, and the e2e webapp
+layer's write probe.
 
 What dependency bloat costs, and why most of it is not worth removing, is in
 `DEPENDENCY-BLOAT.md`. The figures for the vocabulary, the scripts and the
@@ -207,6 +214,19 @@ The check on each vitest file's own reads paid for itself on its first whole run
 (2026-12-24). In the shim suite seven files read sources that only another file of
 their batch declared, so a change to those would have reused their pass. Each now
 declares what it reads. The three webapp suites had none.
+
+No file of the `ert` or `shim` suite needs what it does not declare (2026-12-26).
+Every file of the `ert` suite (113 units) and every shim unit, unit and integration
+(248), ran once confined alone, by temporarily setting both suites' batch size to one.
+All passed, so none has a result that rests on an undeclared read, child processes
+included. The eight files of `ert-rules` were not part of it. It cost
+347 CPU-seconds. To repeat it: set `Batch: &Batching{Max: 1, Min: 1}` on the suite,
+add a comment line to `testrun/vitest/file-reads.mjs` or `testrun/ert/driver.el` so
+no pass is reused, run the suite, and restore both.
+
+ERT files that declare data of their own now run alone, because an ERT batch has no
+check on each file's own reads. There are seven. Each costs at most one more Emacs
+start, about 0.3 s, and only when that file reruns.
 
 Vetting `e2e` twice, untagged and with `perf,realtest` together, instead of three
 times would save about 100 CPU-s a day (`test-builds`, 2026-12-24). It is not done:
