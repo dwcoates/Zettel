@@ -386,16 +386,21 @@ func TestTheRebuildLeavesTheLogsCopyItsTime(t *testing.T) {
 }
 
 func TestResetLogFlushesItsCopyToTheDiskItself(t *testing.T) {
-	// Arrange
+	// Arrange: a file just made has an empty log, and nothing to reset.
 	db, err := Open(context.Background(), filepath.Join(t.TempDir(), "wsm.db"))
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	t.Cleanup(func() { db.Close() })
+	s := db.(*store)
+	fillFree(t, s, 50)
+	if spaceOf(t, s).LogBytes == 0 {
+		t.Fatal("the arranged write-ahead log is empty, want one to reset")
+	}
 	full := 0
 
 	// Act
-	reset, err := db.(*store).resetLog(context.Background(), 0, func(q connQuerier) connQuerier {
+	reset, err := s.resetLog(context.Background(), 0, func(q connQuerier) connQuerier {
 		if err := q.QueryRowContext(context.Background(), `PRAGMA checkpoint_fullfsync`).Scan(&full); err != nil {
 			t.Errorf("read checkpoint_fullfsync: %v", err)
 		}
