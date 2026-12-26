@@ -201,7 +201,7 @@ func TestChangeProbeForgetsADirectoryWhoseParentIsAFileNow(t *testing.T) {
 	if len(unread) != 0 || d.IsCandidate(filepath.Join(session, "subagents")) {
 		t.Fatalf("%v is to be looked at again, want the directory forgotten", unread)
 	}
-	if got := opsAt(parseLogLines(t, *logs), "discover-change", "warn"); len(got) != 0 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-change", "warn"); len(got) != 0 {
 		t.Fatalf("a directory that is gone was stated: %+v", got)
 	}
 }
@@ -682,7 +682,7 @@ func TestAHoldFoundAtOnceIsNotStated(t *testing.T) {
 	path := heldSubagent(t, d, base)
 
 	// Assert: it waits for its meta file by name, and nobody is warned.
-	if got := opsAt(parseLogLines(t, *logs), "discover-meta", "warn"); len(got) != 0 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", "warn"); len(got) != 0 {
 		t.Fatalf("a hold found at once was stated: %+v", got)
 	}
 	meta := filepath.Join(filepath.Dir(path), "agent-a1.meta.json")
@@ -727,7 +727,7 @@ func TestAHeldTranscriptIsAnsweredOnceItsMetaFileIsThere(t *testing.T) {
 				t.Fatalf("holds = %v, want none left", d.UnstatedHolds())
 			}
 			for _, level := range []string{"info", "warn", "error"} {
-				if got := opsAt(parseLogLines(t, *logs), "discover-meta", level); len(got) != 0 {
+				if got := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", level); len(got) != 0 {
 					t.Fatalf("discover-meta at %s = %+v, want none", level, got)
 				}
 			}
@@ -752,7 +752,7 @@ func TestAHoldASecondLookFindsStandingIsStatedOnce(t *testing.T) {
 	if len(released) != 0 {
 		t.Fatalf("released = %+v, want the transcript still held", released)
 	}
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-meta", "warn")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-meta", "warn")
 	if got := ctxString(t, rec, "path"); got != path {
 		t.Fatalf("the hold names %q, want %q", got, path)
 	}
@@ -775,7 +775,7 @@ func TestAHeldTranscriptThatWentBeforeItsHoldWasStatedSaysNothing(t *testing.T) 
 	if len(released) != 0 || len(d.UnstatedHolds()) != 0 {
 		t.Fatalf("released = %+v, holds = %v, want the transcript forgotten", released, d.UnstatedHolds())
 	}
-	if got := opsAt(parseLogLines(t, *logs), "discover-meta", "warn"); len(got) != 0 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-meta", "warn"); len(got) != 0 {
 		t.Fatalf("a transcript that is gone was stated as held: %+v", got)
 	}
 }

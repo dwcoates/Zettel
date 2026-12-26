@@ -194,7 +194,7 @@ func TestRewindLeavesTheCursorWhenTheWindowCannotBeRead(t *testing.T) {
 	if rewound || tr.offset != int64(len(content)) {
 		t.Fatalf("offset = %d, want the store's cursor %d", tr.offset, len(content))
 	}
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "boot-rewind", "warn")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "boot-rewind", "warn")
 	if !strings.Contains(rec.Message, "reading the rewind window failed") {
 		t.Fatalf("the record does not say the window could not be read: %q", rec.Message)
 	}

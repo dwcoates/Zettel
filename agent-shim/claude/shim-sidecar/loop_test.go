@@ -117,7 +117,7 @@ func (h *harness) settle(t testing.TB) {
 // forget empties what the store and the log were handed so far.
 func (h *harness) forget() {
 	h.store.writes, h.store.shapes, h.store.writeCalls = nil, nil, 0
-	*h.logs = nil
+	h.logs.Reset()
 }
 
 func TestAReportedFileIsReadOnTheTurnThatTakesTheReport(t *testing.T) {

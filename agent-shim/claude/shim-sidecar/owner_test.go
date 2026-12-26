@@ -928,7 +928,7 @@ func TestANotificationReadAgainOnceItsSpoolIsGoneAddsNoSecondTerminal(t *testing
 
 			// Act.
 			tc.again(t, h)
-			*h.logs = nil
+			h.logs.Reset()
 			h.readAll()
 			h.sc.rescan()
 
@@ -1353,7 +1353,7 @@ func TestANotificationReplacesALostTerminal(t *testing.T) {
 			store := &fakeStore{}
 			h, spool := lostShellRun(t, store, task, run)
 			tc.until(t, h, spool)
-			*h.logs = nil
+			h.logs.Reset()
 
 			// Act.
 			h.sc.ShellConcluded(task, "completed", 1700)
@@ -1654,7 +1654,7 @@ func TestANotificationWhoseSpoolsPastCannotBeReadIsHeld(t *testing.T) {
 	if err := os.Chmod(spool, 0); err != nil {
 		t.Fatalf("closing the spool: %v", err)
 	}
-	*h.logs = nil
+	h.logs.Reset()
 
 	// Act.
 	h.sc.ShellConcluded(task, "completed", 1700)
@@ -1987,7 +1987,7 @@ func TestAStopOfAnUnreadTaskThatIsNoShellIsHeld(t *testing.T) {
 	if _, pending := h.sc.stopped["w1unread"]; !pending {
 		t.Error("the stop was forgotten")
 	}
-	*h.logs = nil
+	h.logs.Reset()
 	h.sc.sweep()
 	h.requireNone(t, "cancel-terminal", "debug")
 }
