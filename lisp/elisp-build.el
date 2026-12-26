@@ -236,9 +236,10 @@ The exact FILE, never a `.elc' beside it (NOSUFFIX), quietly."
 (defun zettel-workspace--elisp-load-files (plan)
   "Load PLAN's files in order, calling nothing of Zettel's by name.
 PLAN is a list of plists (:module MODULE :file FILE :truename TRUENAME
-:sha SHA256 :skip OUTCOME :artifact ARTIFACT :forms FORMS), only :file required.  An
-item whose :skip is non-nil is not loaded and has that outcome, and one with
-:forms has those, its compiled code, evaluated in place of its source
+:sha SHA256 :skip OUTCOME :artifact ARTIFACT :forms FORMS), of which only
+:file is required.  An item whose :skip is non-nil is not loaded and has
+that outcome, and one with :forms has those, its compiled code, evaluated
+in place of its source
 \(`zettel-elisp-cache-apply').  THE ONE LOOP both a deploy's reload and the
 runtime's hot load run.
 
