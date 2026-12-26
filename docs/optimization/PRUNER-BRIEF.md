@@ -62,7 +62,7 @@ kept a table whole, remove none of its rows.
 3. Read the whole diff. Remove what only the gone tests needed and the tool does
    not touch: a comment heading them, a file in `testdata`. Restore anything that
    should not have gone.
-4. `GOFLAGS=-trimpath go vet` the package, then run its remaining tests once with
+4. `go vet` the package, then run its remaining tests once with
    `zettel test run -go PACKAGE`.
 5. Search the repository for the names of the tests that went, and correct any
    comment or document naming one.
