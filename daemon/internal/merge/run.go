@@ -888,7 +888,7 @@ func (r *run) place(ctx context.Context) error {
 	if r.exiting() {
 		return nil
 	}
-	r.head(headMerging)
+	r.head(liveHead{})
 	drawn := r.o.redrawQueue(ctx, r.repo)
 	if _, _, standing := r.o.bubbleTabs.standing(r.lease.ID, roundTabKey(TabQueue, 1)); !standing {
 		if err := awaitDrawn(ctx, drawn); err != nil {

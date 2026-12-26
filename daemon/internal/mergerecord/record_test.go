@@ -80,3 +80,72 @@ func TestAStepOutsideTheTablePanics(t *testing.T) {
 	// Act
 	joined(t).Enter(Step("parked"), "", 1000)
 }
+
+func TestAStepsWordAndSubtabLabel(t *testing.T) {
+	tests := []struct {
+		step        Step
+		word, label string
+	}{
+		{StepWaiting, "waiting", "waiting"},
+		{StepTestRun, "testing", "running"},
+		{StepFixing, "fixing tests", "fixing"},
+		{StepPostDeploy, "deploying", "post-deploy"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.step), func(t *testing.T) {
+			// Act.
+			word, label := WordOf(tt.step), LabelOf(tt.step)
+
+			// Assert.
+			if word != tt.word || label != tt.label {
+				t.Fatalf("WordOf, LabelOf = %q, %q, want %q, %q", word, label, tt.word, tt.label)
+			}
+		})
+	}
+}
+
+func TestProgressAndRepairFollowTheStepARecordStandsIn(t *testing.T) {
+	tests := []struct {
+		name      string
+		steps     []Step
+		progress  int
+		repairing bool
+	}{
+		{name: "no record yet", progress: 2},
+		{name: "testing", steps: []Step{StepRebasing, StepTestRun}, progress: 4},
+		{name: "fixing", steps: []Step{StepTestRun, StepFixing}, progress: 4, repairing: true},
+		{name: "resolving", steps: []Step{StepResolvingConflicts}, progress: 2, repairing: true},
+		{name: "deploying", steps: []Step{StepCommitting, StepDeploying}, progress: 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			record := Project("m", joined(t, tt.steps...))
+
+			// Act.
+			progress, repairing := Progress(record), Repairing(record)
+
+			// Assert.
+			if progress != tt.progress || repairing != tt.repairing {
+				t.Fatalf("Progress, Repairing = %d, %v, want %d, %v", progress, repairing, tt.progress, tt.repairing)
+			}
+		})
+	}
+}
+
+func TestOnlyALiveRecordHasACurrentStepStart(t *testing.T) {
+	// Arrange.
+	h := joined(t, StepRebasing, StepTestRun)
+	e, ok := h.End(ResultMerged, 5000)
+	ended := appended(t, h, e, ok)
+
+	// Act.
+	live, isLive := CurrentStepStartedMS(Project("m", h))
+	_, afterEnd := CurrentStepStartedMS(Project("m", ended))
+	_, none := CurrentStepStartedMS(nil)
+
+	// Assert.
+	if !isLive || live != 2000 || afterEnd || none {
+		t.Fatalf("live %d %v, ended %v, nil %v, want 2000 while live alone", live, isLive, afterEnd, none)
+	}
+}

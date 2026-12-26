@@ -65,7 +65,7 @@ func liveQueueTabRow(ws ids.WorkspaceID, ledger ids.LeaseID) *frontendv1.FeedRow
 // storeLiveBubble records in the store the live bubble an earlier daemon
 // drew for LEDGER in WS's feed: its pinned head and its running queue tab.
 func storeLiveBubble(h *harness, ws ids.WorkspaceID, ledger ids.LeaseID) {
-	h.db.putDurable(ws, headRow(ws, ledger, branchLineOf("feature", "master"), "", 1000, headWaiting), true)
+	h.db.putDurable(ws, headRow(ws, ledger, branchLineOf("feature", "master"), "", 1000, liveHead{}), true)
 	h.db.putDurable(ws, liveQueueTabRow(ws, ledger), false)
 }
 

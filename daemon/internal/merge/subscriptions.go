@@ -485,6 +485,21 @@ func (o *orchestrator) tell(change QueueChange) {
 	o.deps.QueueEvents.QueueChanged(change)
 }
 
+// requireStep panics on a merging state that names no step. A STEP CHANGE NAMES
+// THE STEP IT MOVED TO: a started merge's facts always carry one (setStep is
+// handed its step), so a merge moving to no step is a defect in whatever
+// published it, never a change to record, draw or tell (2026-10-27: a notice
+// said a merge "moved to its  step").
+func (o *orchestrator) requireStep(ws ids.WorkspaceID, repo mergestate.RepoKey, facts MergeFacts) {
+	if facts.State != StateMerging || facts.Step != "" {
+		return
+	}
+	o.events.mu.Lock()
+	prev := o.events.steps[ws]
+	o.events.mu.Unlock()
+	panic(fmt.Sprintf("merge: %s's merge in %s published a merging state with no step, after step %q", ws, repo, prev))
+}
+
 // noteFacts keeps WS's step as its newly published FACTS state it, and
 // reports a STARTED MERGE MOVING TO A NEW STEP. A merge whose facts this
 // daemon publishes for the first time (HADFACTS false) is a merge it took
@@ -505,14 +520,6 @@ func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo mergestate.RepoKey, ha
 	if !hadFacts || (had && prev == facts.Step) {
 		o.events.mu.Unlock()
 		return
-	}
-	// A STEP CHANGE NAMES THE STEP IT MOVED TO: a started merge's facts
-	// always carry one (setStep is handed its step), so a merge moving to no
-	// step is a defect in whatever published it, never a change to tell
-	// (2026-10-27: a notice said a merge "moved to its  step").
-	if facts.Step == "" {
-		o.events.mu.Unlock()
-		panic(fmt.Sprintf("merge: %s's merge in %s published a merging state with no step, after step %q", ws, repo, prev))
 	}
 	fields := dlog.Context{"repo": string(repo), "change": QueueChangeStepped.String(), dlog.KeyWorkspaceID: string(ws), "step": string(facts.Step)}
 	queue, err := o.readQueue(ctx, o.deps.DB, repo)

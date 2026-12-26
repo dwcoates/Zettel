@@ -102,7 +102,6 @@ type batchOutcome struct {
 	results       []resultChange
 	viewed        []viewedChange
 	statusChanges []statusChange
-	queueLabels   []queueLabelChange
 	marks         []markChange
 	visibilities  map[ids.WorkspaceID]onscreenstate.Visibility
 	shimHolds     []ids.WorkspaceID

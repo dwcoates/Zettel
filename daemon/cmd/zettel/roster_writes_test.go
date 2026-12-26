@@ -10,7 +10,6 @@ import (
 
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
-	"zettel/daemon/internal/state/workspacestate"
 	"zettel/shared/ids"
 )
 
@@ -21,7 +20,6 @@ type heldSinks struct {
 	results  []*rowvalues.TurnResult
 	viewed   []string
 	statuses []time.Time
-	labels   []*workspacestate.QueueLabel
 	visible  []onscreenstate.Visibility
 	gate     chan struct{}
 	entered  chan struct{}
@@ -81,19 +79,6 @@ func (h *heldSinks) status(ws ids.WorkspaceID, at time.Time) error {
 	return nil
 }
 
-func (h *heldSinks) queueLabel(ws ids.WorkspaceID, label *workspacestate.QueueLabel) error {
-	if h.hold(ws) {
-		return nil
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.err != nil {
-		return h.err
-	}
-	h.labels = append(h.labels, label)
-	return nil
-}
-
 func (h *heldSinks) visibilities(changes map[ids.WorkspaceID]onscreenstate.Visibility) map[ids.WorkspaceID]error {
 	if _, held := changes["ws-held"]; held && h.hold("ws-held") {
 		return nil
@@ -113,7 +98,7 @@ func (h *heldSinks) visibilities(changes map[ids.WorkspaceID]onscreenstate.Visib
 
 // writes is the roster's writes over SINKS.
 func (h *heldSinks) writes() *rosterWrites {
-	return newRosterWrites(h.result, h.viewedArm, h.status, h.queueLabel, h.visibilities)
+	return newRosterWrites(h.result, h.viewedArm, h.status, h.visibilities)
 }
 
 func TestRosterWritesReturnWhileTheWriteIsHeld(t *testing.T) {
@@ -124,7 +109,6 @@ func TestRosterWritesReturnWhileTheWriteIsHeld(t *testing.T) {
 		{name: "a result", submit: func(w *rosterWrites) { w.ResultSink()("ws-held", &rowvalues.TurnResult{End: "completed"}) }},
 		{name: "a viewed fact", submit: func(w *rosterWrites) { w.ViewedSink()("ws-held", "done") }},
 		{name: "a status change", submit: func(w *rosterWrites) { w.StatusChangeSink()("ws-held", statusChangeInstant) }},
-		{name: "a queue label", submit: func(w *rosterWrites) { w.QueueLabelSink()("ws-held", nil) }},
 		{name: "a visibility", submit: func(w *rosterWrites) {
 			w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-held": onscreenstate.NotVisible})
 		}},
@@ -207,25 +191,6 @@ func TestRosterWritesKeepTheLaterStatusChange(t *testing.T) {
 	}
 }
 
-func TestRosterWritesKeepTheNewerQueueLabel(t *testing.T) {
-	// Arrange: a write is held, so two labels of one workspace wait behind it.
-	sinks := newHeldSinks()
-	w := sinks.writes()
-	w.QueueLabelSink()("ws-held", nil)
-	<-sinks.entered
-
-	// Act: the merge was given a label, then lost it.
-	w.QueueLabelSink()("ws-1", &workspacestate.QueueLabel{Word: "testing", Since: statusChangeInstant})
-	w.QueueLabelSink()("ws-1", nil)
-	close(sinks.gate)
-	w.Close()
-
-	// Assert
-	if !reflect.DeepEqual(sinks.labels, []*workspacestate.QueueLabel{nil}) {
-		t.Fatalf("labels written = %v, want only the newer, cleared one", sinks.labels)
-	}
-}
-
 func TestRosterWritesKeepTheLatestVisibility(t *testing.T) {
 	// Arrange
 	sinks := newHeldSinks()
@@ -253,8 +218,6 @@ func TestRosterWritesCloseWritesWhatIsHeld(t *testing.T) {
 	result := &rowvalues.TurnResult{End: "completed"}
 	w.ResultSink()("ws-1", result)
 	w.StatusChangeSink()("ws-1", statusChangeInstant)
-	label := &workspacestate.QueueLabel{Word: "testing", Since: statusChangeInstant}
-	w.QueueLabelSink()("ws-1", label)
 	w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{"ws-1": onscreenstate.Selected})
 
 	// Act
@@ -262,8 +225,8 @@ func TestRosterWritesCloseWritesWhatIsHeld(t *testing.T) {
 
 	// Assert
 	if !reflect.DeepEqual(sinks.results, []*rowvalues.TurnResult{result}) || !reflect.DeepEqual(sinks.statuses, []time.Time{statusChangeInstant}) ||
-		!reflect.DeepEqual(sinks.labels, []*workspacestate.QueueLabel{label}) || !reflect.DeepEqual(sinks.visible, []onscreenstate.Visibility{onscreenstate.Selected}) {
-		t.Fatalf("written = %v, %v, %v, %v; want every change written by Close", sinks.results, sinks.statuses, sinks.labels, sinks.visible)
+		!reflect.DeepEqual(sinks.visible, []onscreenstate.Visibility{onscreenstate.Selected}) {
+		t.Fatalf("written = %v, %v, %v; want every change written by Close", sinks.results, sinks.statuses, sinks.visible)
 	}
 }
 
@@ -279,7 +242,6 @@ func submitOneOfEach() []struct {
 		{name: "a result", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.ResultSink()(ws, nil) }},
 		{name: "a viewed fact", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.ViewedSink()(ws, "done") }},
 		{name: "a status change", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.StatusChangeSink()(ws, statusChangeInstant) }},
-		{name: "a queue label", submit: func(w *rosterWrites, ws ids.WorkspaceID) { w.QueueLabelSink()(ws, nil) }},
 		{name: "a visibility", submit: func(w *rosterWrites, ws ids.WorkspaceID) {
 			w.VisibilitySink()(map[ids.WorkspaceID]onscreenstate.Visibility{ws: onscreenstate.Selected})
 		}},
@@ -301,9 +263,9 @@ func TestRosterWritesFlushReturnsWithEveryKindWritten(t *testing.T) {
 	// Assert
 	sinks.mu.Lock()
 	defer sinks.mu.Unlock()
-	if err != nil || len(sinks.results) != 1 || len(sinks.viewed) != 1 || len(sinks.statuses) != 1 || len(sinks.labels) != 1 || len(sinks.visible) != 1 {
-		t.Fatalf("Flush = %v with %d results, %d viewed facts, %d status changes, %d queue labels and %d visibilities written, want one of each",
-			err, len(sinks.results), len(sinks.viewed), len(sinks.statuses), len(sinks.labels), len(sinks.visible))
+	if err != nil || len(sinks.results) != 1 || len(sinks.viewed) != 1 || len(sinks.statuses) != 1 || len(sinks.visible) != 1 {
+		t.Fatalf("Flush = %v with %d results, %d viewed facts, %d status changes and %d visibilities written, want one of each",
+			err, len(sinks.results), len(sinks.viewed), len(sinks.statuses), len(sinks.visible))
 	}
 }
 
@@ -400,9 +362,9 @@ func TestAWorkspaceChangingHandsDropsItsFailedWrites(t *testing.T) {
 			if tt.name == "a status change" {
 				wantStatuses = 1
 			}
-			if err != nil || len(sinks.results)+len(sinks.viewed)+len(sinks.labels)+len(sinks.visible) != 0 || len(sinks.statuses) != wantStatuses {
-				t.Fatalf("Flush = %v with %v, %q, %v, %v and %v written, want only %d status changes",
-					err, sinks.results, sinks.viewed, sinks.labels, sinks.visible, sinks.statuses, wantStatuses)
+			if err != nil || len(sinks.results)+len(sinks.viewed)+len(sinks.visible) != 0 || len(sinks.statuses) != wantStatuses {
+				t.Fatalf("Flush = %v with %v, %q, %v and %v written, want only %d status changes",
+					err, sinks.results, sinks.viewed, sinks.visible, sinks.statuses, wantStatuses)
 			}
 			if !reflect.DeepEqual(declared, []ids.WorkspaceID{"ws-1"}) {
 				t.Fatalf("declared = %v, want the workspace once", declared)

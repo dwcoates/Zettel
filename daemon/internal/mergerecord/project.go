@@ -35,10 +35,10 @@ func Project(id string, h History) *frontendv1.MergeRecord {
 	for _, span := range spans {
 		spec := specOf(span.step)
 		step := &frontendv1.MergeStep{
-			Id:   stepID(id, span.seq),
-			Word: &frontendv1.MergeWord{Text: spec.word},
+			Id:    stepID(id, span.seq),
+			Word:  &frontendv1.MergeWord{Text: spec.word},
 			Label: &frontendv1.MergeWord{Text: spec.label},
-			Span: span.draw(),
+			Span:  span.draw(),
 		}
 		setStepKind(step, span.step)
 		if span.owner != "" && len(s.members) > 1 {

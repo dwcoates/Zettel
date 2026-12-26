@@ -2,7 +2,6 @@ package merge
 
 import (
 	"context"
-	"math/rand/v2"
 	"testing"
 
 	"zettel/daemon/internal/mergefacts"
@@ -125,48 +124,6 @@ func TestAQueueThatHoldsItsMergesRedrawsTheirBubblesOnHold(t *testing.T) {
 	rows := tabRowsOf(h, lease)
 	if len(rows) != 2 || stateArm(rows[0]) != "live" || stateArm(rows[1]) != "on_hold" {
 		t.Fatalf("tab rows = %v, want the live tab then its redraw on hold", rows)
-	}
-}
-
-// THE BUBBLE AND THE ROSTER ARE ONE VIEW: for every generated ledger and
-// queue hold, the bubble draws its running tab on hold exactly when the
-// roster's view holds a stage held.
-func TestTheBubbleAndTheRosterAgreeOnEveryGeneratedLedger(t *testing.T) {
-	rng := rand.New(rand.NewPCG(3, 4))
-	lease := ids.LeaseID("lease-g")
-	for i := range 2000 {
-		// Arrange
-		rounds := generatedLedger(rng)
-		queueHeld := rng.IntN(2) == 0
-		heldRounds := map[ids.LeaseID]int64{}
-		live := false
-		for _, r := range rounds {
-			if r.EndedAt == nil {
-				live = true
-				if r.HeldSince != nil {
-					heldRounds[lease] = r.HeldSince.UnixMilli()
-				}
-			}
-		}
-		if !live {
-			continue
-		}
-
-		// Act
-		view, err := viewOf(rounds, queueHeld)
-		if err != nil {
-			t.Fatalf("case %d: viewOf = %v", i, err)
-		}
-		drawn := renderTab(committingTab(tabState{startedMS: 10}, "s"), holdOf(lease, queueHeld, heldRounds))
-
-		// Assert
-		viewHeld := false
-		for _, st := range view.stages {
-			viewHeld = viewHeld || st.state == stageHeld
-		}
-		if (stateArm(drawn) == "on_hold") != viewHeld {
-			t.Fatalf("case %d: the bubble drew %s, the roster's view holds a stage held: %v", i, stateArm(drawn), viewHeld)
-		}
 	}
 }
 

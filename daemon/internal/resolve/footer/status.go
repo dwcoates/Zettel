@@ -33,8 +33,16 @@ import (
 //   - idle: the momentary `interrupted`, then background, then the wakeup
 //     fallback the contract admits ONLY where the footer would otherwise read
 //     idle, then idle itself.
+//
+// THE MERGE'S RECORD RIDES EVERY ARM (frontend.v1.FooterStatus.merge), so the
+// merge stays worded, marked paused and timed while a turn of it, or anything
+// ranked over it, is the status.
 func (r *resolver) status(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
-	return r.statusOver(s, s.merge.State, log)
+	out := r.statusOver(s, s.merge.State, log)
+	if out != nil {
+		out.Merge = s.merge.Record
+	}
+	return out
 }
 
 // sessionStatusOf is the status S's own session stands on beneath its merge:
@@ -553,53 +561,37 @@ func (r *resolver) merging(s *wsState, log dlog.Logger) *frontendv1.FooterStatus
 	}
 	arm := &frontendv1.FooterStatusMerging{Activity: r.mergingActivity(s)}
 	m := s.merge
+	// ONLY WHAT THE STRIP ADDS AFTER THE RECORD'S WORD is drawn here: a count,
+	// or what the merge waits on.
 	switch m.Step {
 	case StepAwaitingFree:
-		arm.Substatus = &frontendv1.FooterStatusMerging_AwaitingFree{AwaitingFree: r.awaitingFree(s)}
-	case StepFinishing:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Finishing{Finishing: &frontendv1.FooterSubStatusMergingFinishing{}}
+		arm.Detail = &frontendv1.FooterStatusMerging_AwaitingFree{AwaitingFree: r.awaitingFree(s)}
 	case StepEnqueued:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Enqueued{Enqueued: &frontendv1.FooterSubStatusMergingEnqueued{
+		arm.Detail = &frontendv1.FooterStatusMerging_Enqueued{Enqueued: &frontendv1.FooterSubStatusMergingEnqueued{
 			Place: uint32(m.QueuePlace), Waiting: uint32(m.QueueWaiting)}}
-	case StepPreDeploy:
-		arm.Substatus = &frontendv1.FooterStatusMerging_PreDeploy{PreDeploy: &frontendv1.FooterSubStatusMergingPreDeploy{}}
 	case StepRebasing:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Rebasing{Rebasing: &frontendv1.FooterSubStatusMergingRebasing{
+		arm.Detail = &frontendv1.FooterStatusMerging_Rebasing{Rebasing: &frontendv1.FooterSubStatusMergingRebasing{
 			Replayed: uint32(m.Replayed), Total: uint32(m.Total)}}
-	case StepConflictResolution:
-		arm.Substatus = &frontendv1.FooterStatusMerging_ConflictResolution{ConflictResolution: &frontendv1.FooterSubStatusMergingConflictResolution{}}
-	case StepTesting:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Testing{Testing: &frontendv1.FooterSubStatusMergingTesting{}}
 	case StepFixing:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Fixing{Fixing: &frontendv1.FooterSubStatusMergingFixing{
+		arm.Detail = &frontendv1.FooterStatusMerging_Fixing{Fixing: &frontendv1.FooterSubStatusMergingFixing{
 			Attempt: uint32(m.Attempt), MaxAttempts: uint32(m.MaxAttempts)}}
-	case StepCommitting:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Committing{Committing: &frontendv1.FooterSubStatusMergingCommitting{}}
-	case StepDeploying:
-		arm.Substatus = &frontendv1.FooterStatusMerging_Deploying{Deploying: &frontendv1.FooterSubStatusMergingDeploying{}}
-	case StepPostDeploy:
-		arm.Substatus = &frontendv1.FooterStatusMerging_PostDeploy{PostDeploy: &frontendv1.FooterSubStatusMergingPostDeploy{}}
 	case StepAwaitingTurn:
-		arm.Substatus = &frontendv1.FooterStatusMerging_AwaitingTurn{AwaitingTurn: &frontendv1.FooterSubStatusMergingAwaitingTurn{
+		arm.Detail = &frontendv1.FooterStatusMerging_AwaitingTurn{AwaitingTurn: &frontendv1.FooterSubStatusMergingAwaitingTurn{
 			Ahead: uint32(m.Ahead)}}
 	case StepGithubMergeQueue:
-		arm.Substatus = &frontendv1.FooterStatusMerging_GithubMergeQueue{GithubMergeQueue: &frontendv1.FooterSubStatusMergingGithubMergeQueue{
+		arm.Detail = &frontendv1.FooterStatusMerging_GithubMergeQueue{GithubMergeQueue: &frontendv1.FooterSubStatusMergingGithubMergeQueue{
 			Place: uint32(m.GithubPlace), Total: uint32(m.GithubTotal)}}
-	case StepTestingFix:
-		arm.Substatus = &frontendv1.FooterStatusMerging_TestingFix{TestingFix: &frontendv1.FooterSubStatusMergingTestingFix{}}
-	case StepDeployingFix:
-		arm.Substatus = &frontendv1.FooterStatusMerging_DeployingFix{DeployingFix: &frontendv1.FooterSubStatusMergingDeployingFix{}}
+	case StepFinishing, StepPreDeploy, StepConflictResolution, StepTesting, StepCommitting,
+		StepDeploying, StepPostDeploy, StepTestingFix, StepDeployingFix:
+		// The record's word says all of these.
 	default:
-		log.Error("daemon.footer.merge_step", "a merge in flight names no step the footer draws; it is drawn with no substatus",
+		log.Error("daemon.footer.merge_step", "a merge in flight names no step the footer knows; it is drawn with no detail",
 			dlog.Context{
 				"state":               m.State,
 				"step":                string(m.Step),
 				"invariant_violation": "every merge in flight stands on a named step",
 				"remediation":         "set MergeFacts.Step with every queued or merging state",
 			})
-	}
-	if m.Held {
-		arm.Held = &frontendv1.FooterMergingHeld{}
 	}
 	log.Debug("daemon.footer.status_decision", "selected a footer status branch: merging", dlog.Context{"function": "status", "branch": "merging", "step": string(m.Step), "held": m.Held})
 	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Merging{Merging: arm}}
@@ -682,8 +674,8 @@ func mergeWaitingOnUser(s *wsState) *frontendv1.FooterStatusMerging {
 		return nil
 	}
 	return &frontendv1.FooterStatusMerging{
-		Substatus: &frontendv1.FooterStatusMerging_WaitingOnUser{WaitingOnUser: &frontendv1.FooterSubStatusMergingWaitingOnUser{}},
-		Activity:  mergingStep(line),
+		Detail:   &frontendv1.FooterStatusMerging_WaitingOnUser{WaitingOnUser: &frontendv1.FooterSubStatusMergingWaitingOnUser{}},
+		Activity: mergingStep(line),
 	}
 }
 

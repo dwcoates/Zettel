@@ -8,7 +8,11 @@
 // change adds to a history, and Project draws a history.
 package mergerecord
 
-import "fmt"
+import (
+	"fmt"
+
+	frontendv1 "zettel/proto/frontend/v1"
+)
 
 // Step is a step a merge stands in: one subtab of the bubble.
 type Step string
@@ -46,20 +50,22 @@ type stepSpec struct {
 	tab   Tab
 	label string
 	word  string
+	// progress is how far along a merge the step stands (Progress).
+	progress int
 }
 
 var steps = map[Step]stepSpec{
-	StepWaiting:            {TabWaiting, "waiting", "waiting"},
-	StepFinishing:          {TabWaiting, "finishing", "finishing"},
-	StepGithubQueue:        {TabWaiting, "GitHub queue", "waiting"},
-	StepPreDeploy:          {TabUpdating, "pre-deploy", "pre-deploy"},
-	StepRebasing:           {TabUpdating, "rebasing", "rebasing"},
-	StepResolvingConflicts: {TabUpdating, "resolving conflicts", "resolving conflicts"},
-	StepTestRun:            {TabTesting, "running", "testing"},
-	StepFixing:             {TabTesting, "fixing", "fixing tests"},
-	StepCommitting:         {TabLanding, "committing", "committing"},
-	StepDeploying:          {TabLanding, "deploying", "deploying"},
-	StepPostDeploy:         {TabLanding, "post-deploy", "deploying"},
+	StepWaiting:            {TabWaiting, "waiting", "waiting", 1},
+	StepFinishing:          {TabWaiting, "finishing", "finishing", 1},
+	StepGithubQueue:        {TabWaiting, "GitHub queue", "waiting", 1},
+	StepPreDeploy:          {TabUpdating, "pre-deploy", "pre-deploy", 3},
+	StepRebasing:           {TabUpdating, "rebasing", "rebasing", 2},
+	StepResolvingConflicts: {TabUpdating, "resolving conflicts", "resolving conflicts", 2},
+	StepTestRun:            {TabTesting, "running", "testing", 4},
+	StepFixing:             {TabTesting, "fixing", "fixing tests", 4},
+	StepCommitting:         {TabLanding, "committing", "committing", 5},
+	StepDeploying:          {TabLanding, "deploying", "deploying", 6},
+	StepPostDeploy:         {TabLanding, "post-deploy", "deploying", 6},
 }
 
 var tabWords = map[Tab]string{
@@ -76,6 +82,78 @@ func specOf(step Step) stepSpec {
 		panic(fmt.Sprintf("mergerecord: no merge step %q", step))
 	}
 	return spec
+}
+
+// WordOf is the word a merge standing on STEP is drawn with, for a reader
+// that holds a step and no record (an agent's notice, a bubble tab's label).
+func WordOf(step Step) string { return specOf(step).word }
+
+// LabelOf is STEP's subtab label.
+func LabelOf(step Step) string { return specOf(step).label }
+
+// Progress is how far along RECORD's merge stands, higher further along: the
+// order of the merges at work in a queue's space. A nil record, a merge not
+// recorded yet, stands where a merge begins its work.
+func Progress(record *frontendv1.MergeRecord) int {
+	tabs := record.GetTabs()
+	if len(tabs) == 0 {
+		return specOf(StepRebasing).progress
+	}
+	steps := tabs[len(tabs)-1].GetSteps()
+	return specOf(stepOf(steps[len(steps)-1])).progress
+}
+
+// Repairing reports whether RECORD's merge stands on a repair of its own, the
+// step a queue does not count as its work: its tests being fixed or its
+// conflicts resolved.
+func Repairing(record *frontendv1.MergeRecord) bool {
+	tabs := record.GetTabs()
+	if len(tabs) == 0 {
+		return false
+	}
+	steps := tabs[len(tabs)-1].GetSteps()
+	step := stepOf(steps[len(steps)-1])
+	return step == StepFixing || step == StepResolvingConflicts
+}
+
+// CurrentStepStartedMS is when the step a LIVE record stands in began, false
+// for a record that is nil or ended.
+func CurrentStepStartedMS(record *frontendv1.MergeRecord) (int64, bool) {
+	if record.GetLive() == nil {
+		return 0, false
+	}
+	tabs := record.GetTabs()
+	steps := tabs[len(tabs)-1].GetSteps()
+	return steps[len(steps)-1].GetSpan().GetStartedAtMs(), true
+}
+
+// stepOf is the step kind STEP draws, setStepKind read back.
+func stepOf(step *frontendv1.MergeStep) Step {
+	switch step.GetKind().(type) {
+	case *frontendv1.MergeStep_Waiting:
+		return StepWaiting
+	case *frontendv1.MergeStep_Finishing:
+		return StepFinishing
+	case *frontendv1.MergeStep_GithubQueue:
+		return StepGithubQueue
+	case *frontendv1.MergeStep_PreDeploy:
+		return StepPreDeploy
+	case *frontendv1.MergeStep_Rebasing:
+		return StepRebasing
+	case *frontendv1.MergeStep_ResolvingConflicts:
+		return StepResolvingConflicts
+	case *frontendv1.MergeStep_TestRun:
+		return StepTestRun
+	case *frontendv1.MergeStep_Fixing:
+		return StepFixing
+	case *frontendv1.MergeStep_Committing:
+		return StepCommitting
+	case *frontendv1.MergeStep_Deploying:
+		return StepDeploying
+	case *frontendv1.MergeStep_PostDeploy:
+		return StepPostDeploy
+	}
+	panic("mergerecord: a step names no kind")
 }
 
 // Result is how a merge ended.
@@ -111,8 +189,8 @@ type Member struct {
 type Event struct {
 	// Seq numbers the events of one record from one, with no gaps: the last is
 	// the record's revision.
-	Seq uint64 `json:"seq"`
-	AtMS int64 `json:"at_ms"`
+	Seq  uint64 `json:"seq"`
+	AtMS int64  `json:"at_ms"`
 
 	// Member joins a merge to the record.
 	Member *Member `json:"member,omitempty"`
@@ -138,14 +216,14 @@ type History []Event
 
 // state is what a history stands at, folded from its events.
 type state struct {
-	members []Member
+	members  []Member
 	mediator *Member
-	current Step
-	owner   string
-	outcome Outcome
-	held    bool
-	ended   Result
-	lastAt  int64
+	current  Step
+	owner    string
+	outcome  Outcome
+	held     bool
+	ended    Result
+	lastAt   int64
 }
 
 func (h History) state() state {

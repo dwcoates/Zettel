@@ -1,7 +1,9 @@
 package mergefacts
 
 import (
+	"fmt"
 	"time"
+	"zettel/daemon/internal/mergerecord"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/shared/ids"
@@ -119,28 +121,37 @@ const (
 	StepDeployingFix MergeStep = "deploying_fix"
 )
 
-// Words is the step in the footer's plain words, as a person reads it: the
-// "enqueued" line names the merge ahead's step this way.
-func (s MergeStep) Words() string {
+// Words is the step's word, the merge record's own (mergerecord.WordOf), for
+// a reader that holds a step and no record.
+func (s MergeStep) Words() string { return mergerecord.WordOf(s.RecordStep()) }
+
+// RecordStep is the merge record's step for the merging step S.
+func (s MergeStep) RecordStep() mergerecord.Step {
 	switch s {
-	case StepConflictResolution:
-		return "conflict resolution"
+	case StepAwaitingFree, StepEnqueued:
+		return mergerecord.StepWaiting
+	case StepFinishing:
+		return mergerecord.StepFinishing
 	case StepPreDeploy:
-		return "pre-deploy"
+		return mergerecord.StepPreDeploy
+	case StepRebasing:
+		return mergerecord.StepRebasing
+	case StepConflictResolution:
+		return mergerecord.StepResolvingConflicts
+	case StepTesting, StepTestingFix:
+		return mergerecord.StepTestRun
+	case StepFixing:
+		return mergerecord.StepFixing
+	case StepCommitting:
+		return mergerecord.StepCommitting
+	case StepAwaitingTurn, StepDeploying, StepDeployingFix:
+		return mergerecord.StepDeploying
 	case StepPostDeploy:
-		return "post-deploy"
-	case StepAwaitingFree:
-		return "waiting for the workspace to be free"
-	case StepAwaitingTurn:
-		return "waiting for the deploys ahead"
+		return mergerecord.StepPostDeploy
 	case StepGithubMergeQueue:
-		return "in the GitHub merge queue"
-	case StepTestingFix:
-		return "testing fix"
-	case StepDeployingFix:
-		return "deploying fix"
+		return mergerecord.StepGithubQueue
 	}
-	return string(s)
+	panic(fmt.Sprintf("mergefacts: the merging step %q has no record step", s))
 }
 
 // MergeFailedArea is where a failed merge failed, spelled as the

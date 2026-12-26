@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
-	"zettel/daemon/internal/state/workspacestate"
 	"zettel/shared/ids"
 )
 
@@ -27,19 +26,17 @@ type rosterWrites struct {
 	results       *latestwrite.Writer[ids.WorkspaceID, *rowvalues.TurnResult]
 	viewed        *latestwrite.Writer[ids.WorkspaceID, string]
 	statusChanges *latestwrite.Writer[ids.WorkspaceID, time.Time]
-	queueLabels   *latestwrite.Writer[ids.WorkspaceID, *workspacestate.QueueLabel]
 	visibilities  *latestwrite.Writer[ids.WorkspaceID, onscreenstate.Visibility]
 }
 
-// newRosterWrites starts the writers behind the roster's five sinks: RESULTS,
-// VIEWED, STATUS CHANGES, QUEUE LABELS and VISIBILITIES make the writes
+// newRosterWrites starts the writers behind the roster's four sinks: RESULTS,
+// VIEWED, STATUS CHANGES, and VISIBILITIES make the writes
 // themselves (rosterResults, rosterViewed, rosterStatusChanges,
-// rosterQueueLabels, rosterVisibilities) and record their own failures.
+// rosterVisibilities) and record their own failures.
 func newRosterWrites(
 	results func(ids.WorkspaceID, *rowvalues.TurnResult) error,
 	viewed func(ids.WorkspaceID, string) error,
 	statusChanges func(ids.WorkspaceID, time.Time) error,
-	queueLabels func(ids.WorkspaceID, *workspacestate.QueueLabel) error,
 	visibilities func(map[ids.WorkspaceID]onscreenstate.Visibility) map[ids.WorkspaceID]error,
 ) *rosterWrites {
 	return &rosterWrites{
@@ -60,8 +57,6 @@ func newRosterWrites(
 				}
 				return held
 			}),
-		// THE NEWER LABEL IS THE ONE THAT STANDS, as a viewed fact is.
-		queueLabels: latestwrite.New(queueLabels, func(_, next *workspacestate.QueueLabel) *workspacestate.QueueLabel { return next }),
 		// THE NEWER VISIBILITY IS THE ONE THAT STANDS, as a result is. THEY ARE
 		// WRITTEN TOGETHER: one page shown or one takeover changes many rows'.
 		visibilities: latestwrite.NewTogether(visibilities, func(_, next onscreenstate.Visibility) onscreenstate.Visibility { return next }),
@@ -78,10 +73,6 @@ func (w *rosterWrites) ViewedSink() sidebar.ViewedSink { return w.viewed.Submit 
 // and returns.
 func (w *rosterWrites) StatusChangeSink() sidebar.StatusChangeSink { return w.statusChanges.Submit }
 
-// QueueLabelSink is the roster's queue label sink: it submits the change and
-// returns.
-func (w *rosterWrites) QueueLabelSink() sidebar.QueueLabelSink { return w.queueLabels.Submit }
-
 // VisibilitySink is the roster's visibility sink: it submits the changes and
 // returns.
 func (w *rosterWrites) VisibilitySink() sidebar.VisibilitySink { return w.visibilities.SubmitAll }
@@ -91,7 +82,7 @@ func (w *rosterWrites) VisibilitySink() sidebar.VisibilitySink { return w.visibi
 // told of it.
 func (w *rosterWrites) Flush(ctx context.Context, ws ids.WorkspaceID) error {
 	return errors.Join(w.results.Flush(ctx, ws), w.viewed.Flush(ctx, ws), w.statusChanges.Flush(ctx, ws),
-		w.queueLabels.Flush(ctx, ws), w.visibilities.Flush(ctx, ws))
+		w.visibilities.Flush(ctx, ws))
 }
 
 // flushRoster is what the rollout waits on before it gives a workspace up: every
@@ -118,7 +109,6 @@ func (w *rosterWrites) forgetting(declare func(ws ids.WorkspaceID)) func(ws ids.
 	return func(ws ids.WorkspaceID) {
 		w.results.Forget(ws)
 		w.viewed.Forget(ws)
-		w.queueLabels.Forget(ws)
 		w.visibilities.Forget(ws)
 		declare(ws)
 	}
@@ -129,6 +119,5 @@ func (w *rosterWrites) Close() {
 	w.results.Close()
 	w.viewed.Close()
 	w.statusChanges.Close()
-	w.queueLabels.Close()
 	w.visibilities.Close()
 }

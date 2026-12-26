@@ -89,7 +89,6 @@
         "internal/linediff",
         "internal/mdinline",
         "internal/memorypopup",
-        "internal/mergestepword",
         "internal/mergetab",
         "internal/paint",
         "internal/prose",
@@ -591,7 +590,6 @@
       "packages": [
         "internal/lifecycleconfig",
         "internal/workspaceapi",
-        "internal/mergestepword",
         "internal/briefprompt",
         "internal/resolve/feed"
       ],

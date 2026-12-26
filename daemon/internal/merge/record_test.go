@@ -209,3 +209,60 @@ func TestACompositionWithNoMergeEndsNoRecord(t *testing.T) {
 		t.Fatalf("drew %v, want the record still live at testing", got)
 	}
 }
+
+func TestABatchsMediatorIsSurfacedWithItsBatchsRecord(t *testing.T) {
+	// Arrange.
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+
+	// Act.
+	b.settle(t)
+
+	// Assert.
+	member, mediator := lastRecord(t, b.h.footer, "ws-beta"), lastRecord(t, b.h.footer, mediatorOne)
+	if mediator.GetMerge().GetId() != member.GetMerge().GetId() || mediator.GetRevision() != member.GetRevision() {
+		t.Fatalf("the mediator draws %v, want its batch's record %v", mediator, member)
+	}
+}
+
+func TestForgettingABatchsLastMergeReleasesItsMediator(t *testing.T) {
+	tests := []struct {
+		name    string
+		members []string
+		want    ids.WorkspaceID
+	}{
+		{name: "the last merge", members: []string{"ws-a"}, want: "ws-med"},
+		{name: "another merge stays", members: []string{"ws-a", "ws-b"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			r := h.o.records
+			var history mergerecord.History
+			add := func(e mergerecord.Event, ok bool) {
+				if ok {
+					history = append(history, e)
+				}
+			}
+			for _, ws := range tt.members {
+				add(history.Join(mergerecord.Member{Workspace: ws, QueuedMS: 1}, 1))
+				r.of[ids.WorkspaceID(ws)] = "batch-ws-med"
+				r.states[ids.WorkspaceID(ws)] = StateQueued
+			}
+			add(history.Mediate(mergerecord.Member{Workspace: "ws-med"}, 1))
+			add(history.Enter(mergerecord.StepRebasing, "", 2))
+			r.of["ws-med"] = "batch-ws-med"
+			r.histories["batch-ws-med"] = history
+			r.loaded = true
+
+			// Act.
+			got := h.o.forgetMerge(context.Background(), "ws-a")
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("forgetMerge = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

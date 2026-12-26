@@ -115,13 +115,6 @@ type core struct {
 	// the lock is released.
 	pendingStatusChanges []statusChange
 
-	// queueLabels is told every change of a workspace's merge queue label, so
-	// the daemon keeps it durable (wsm.SetQueueLabel). nil tells nobody.
-	queueLabels QueueLabelSink
-	// pendingQueueLabels are the label changes a render found, reported after
-	// the lock is released.
-	pendingQueueLabels []queueLabelChange
-
 	// registries is told every whole registry the roster installs, so the
 	// children tracker reads the very registry the rows are drawn from
 	// (internal/children). nil tells nobody.
@@ -511,7 +504,6 @@ func (r *resolver) applyBatch(batch []*mutation, sinks map[sinkKey]sink) batchOu
 		results:       r.pendingResults,
 		viewed:        r.pendingViewed,
 		statusChanges: r.pendingStatusChanges,
-		queueLabels:   r.pendingQueueLabels,
 		marks:         r.pendingMarks,
 		visibilities:  r.pendingVisibilities,
 		shimHolds:     r.pendingShimHolds,
@@ -519,7 +511,6 @@ func (r *resolver) applyBatch(batch []*mutation, sinks map[sinkKey]sink) batchOu
 	r.pendingResults = nil
 	r.pendingViewed = nil
 	r.pendingStatusChanges = nil
-	r.pendingQueueLabels = nil
 	r.pendingMarks = nil
 	r.pendingVisibilities = nil
 	r.pendingShimHolds = nil
@@ -589,9 +580,6 @@ func (r *resolver) report(batch []*mutation, out batchOutcome) {
 	}
 	for _, change := range out.statusChanges {
 		r.statusChanges(change.ws, change.at)
-	}
-	for _, change := range out.queueLabels {
-		r.queueLabels(change.ws, change.label)
 	}
 	if r.markChanges != nil {
 		for _, change := range out.marks {
@@ -734,7 +722,6 @@ func (r *resolver) render(log dlog.Logger, cause string) (*frontendv1.RosterPush
 	// tab is numbered by whether it is visible, which reads every row's arm
 	// and the Open tree's folds (visibility.go).
 	rc.queue = r.queueSpace(log)
-	r.noteQueueLabels(rc.queue)
 	r.keepRowQueues(rc.queue)
 	tree := r.keptTree(rc.queue, log)
 	r.state.oneShotsMembers = tree.oneShotsMembers
@@ -1151,7 +1138,7 @@ func (r *resolver) SetMerge(ws ids.WorkspaceID, facts mergefacts.MergeFacts) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_merge", logsite.Msg("the roster took the merge facts"),
 		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
 			drawn := mergeDrawnOf(facts)
-			if drawn == s.merge && !r.footerMoved(ws) {
+			if drawn.same(s.merge) && !r.footerMoved(ws) {
 				return r.owesRowOf(ws)
 			}
 			s.merge = drawn

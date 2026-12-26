@@ -917,7 +917,7 @@ func liveDetachedAgents(s *wsState) map[string]struct{} {
 // SetMerge installs the merge facts the footer draws.
 //
 // A MERGE NEVER TOUCHES THE EXPANDED FOOTER: its facts move the strip's
-// merging status, substatus and activity line, and the merge bubble carries
+// merging status, detail, record and activity line, and the merge bubble carries
 // the rest, so no merge fact mints a focus.
 func (r *resolver) SetMerge(ws ids.WorkspaceID, facts MergeFacts) {
 	r.mutate(ws, "daemon.footer.set_merge", logsite.Msg("the footer took the merge facts"),

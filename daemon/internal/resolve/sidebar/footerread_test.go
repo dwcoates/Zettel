@@ -45,20 +45,18 @@ func awaitingStatus(name string) *frontendv1.FooterStatus {
 
 func enqueuedStatus(place uint32) *frontendv1.FooterStatus {
 	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Merging{Merging: &frontendv1.FooterStatusMerging{
-		Substatus: &frontendv1.FooterStatusMerging_Enqueued{Enqueued: &frontendv1.FooterSubStatusMergingEnqueued{Place: place, Waiting: 9}},
+		Detail: &frontendv1.FooterStatusMerging_Enqueued{Enqueued: &frontendv1.FooterSubStatusMergingEnqueued{Place: place, Waiting: 9}},
 	}}}
 }
 
 func awaitingFreeStatus() *frontendv1.FooterStatus {
 	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Merging{Merging: &frontendv1.FooterStatusMerging{
-		Substatus: &frontendv1.FooterStatusMerging_AwaitingFree{AwaitingFree: &frontendv1.FooterSubStatusMergingAwaitingFree{}},
+		Detail: &frontendv1.FooterStatusMerging_AwaitingFree{AwaitingFree: &frontendv1.FooterSubStatusMergingAwaitingFree{}},
 	}}}
 }
 
 func testingStatus() *frontendv1.FooterStatus {
-	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Merging{Merging: &frontendv1.FooterStatusMerging{
-		Substatus: &frontendv1.FooterStatusMerging_Testing{Testing: &frontendv1.FooterSubStatusMergingTesting{}},
-	}}}
+	return &frontendv1.FooterStatus{Status: &frontendv1.FooterStatus_Merging{Merging: &frontendv1.FooterStatusMerging{}}}
 }
 
 func idleStatus() *frontendv1.FooterStatus { return idleFooter{}.Status(theWS) }

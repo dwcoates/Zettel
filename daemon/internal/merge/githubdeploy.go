@@ -7,6 +7,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
+	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
 )
@@ -114,11 +115,28 @@ func (o *orchestrator) surfaceFacts(ws ids.WorkspaceID) MergeFacts {
 // footer and the roster read the SAME value, so they can never disagree. One
 // composition of WS is handed over at a time, so the last one handed over is
 // the last one composed.
+//
+// A BATCH'S MEDIATOR HAS NO MERGE FACTS OF ITS OWN and its row alone draws the
+// batch's status, so a change of a batch member's record surfaces it too.
 func (o *orchestrator) surface(ws ids.WorkspaceID) {
+	record := o.surfaceOne(ws)
+	if mediator := ids.WorkspaceID(record.GetMediator().GetRef().GetId()); mediator != "" && mediator != ws {
+		o.surfaceOne(mediator)
+	}
+}
+
+// surfaceOne surfaces WS alone and answers the record it was drawn with.
+func (o *orchestrator) surfaceOne(ws ids.WorkspaceID) *frontendv1.MergeRecord {
 	defer o.surfacing.Lock(ws)()
 	facts := o.surfaceFacts(ws)
 	// RECORDED BEFORE ANY SURFACE IS TOLD (record.go).
 	facts.Record = o.recordFacts(context.Background(), ws, facts)
 	o.footerSetMerge(ws, facts)
 	o.deps.Sidebar.SetMerge(ws, facts)
+	// THE BUBBLE'S HEAD DRAWS THE RECORD TOO, so it is restated with it; a
+	// head drawn exactly as it stands writes nothing.
+	if facts.Record != nil {
+		o.restateHead(ws, headRecord)
+	}
+	return facts.Record
 }

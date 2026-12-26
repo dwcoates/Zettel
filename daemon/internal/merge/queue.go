@@ -376,9 +376,8 @@ func (o *orchestrator) interruptFor(ctx context.Context, op string, ws ids.Works
 }
 
 // redrawPaused redraws every bubble on each of REPOS' queues once its pause
-// changed, so each head's paused badge and each queue tab's banner follow the
-// pause at once (frontend.v1.FeedMergeUpdate.paused,
-// frontend.v1.FeedMergeQueue.paused).
+// changed, so each queue tab's banner follows the pause at once
+// (frontend.v1.FeedMergeQueue.paused).
 func (o *orchestrator) redrawPaused(ctx context.Context, repos []mergestate.RepoKey) {
 	for _, repo := range repos {
 		o.redrawQueue(ctx, repo)
@@ -1217,17 +1216,17 @@ func (o *orchestrator) republishQueue(ctx context.Context, repo mergestate.RepoK
 					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
 				return did, err
 			}
-			head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), queuedMS, headWaiting.onPaused(view.paused))
+			head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), queuedMS, liveHead{})
 			o.drawInLine(ctx, sight, entry.Workspace, &did, func() bool { return o.drawHead(entry.Workspace, head, headQueue, view.reads) })
 		} else if ok {
-			clock, stage, clocked, err := o.headClockMS(entry)
+			clock, clocked, err := o.headClockMS(entry)
 			if err != nil {
 				o.deps.Log.Global().Log(dlog.LevelError, "daemon.merge.queue", noQueuedTime,
 					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
 				return did, err
 			}
 			if clocked {
-				head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), clock, stage.onPaused(view.paused))
+				head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), clock, liveHead{})
 				o.drawInLine(ctx, sight, entry.Workspace, &did, func() bool { return o.drawHead(entry.Workspace, head, headQueue, view.reads) })
 			}
 			state, shown, err := o.queueTabState(entry)
@@ -2442,17 +2441,16 @@ func (o *orchestrator) queueTabState(entry mergestate.MergeQueueEntry) (tabState
 // queue change never restarts it, and WHEN ITS RUN WAS ADMITTED once it has
 // left the queue, so the head shows only the time it has been worked on. A
 // mid-admission entry's head is not redrawn (false); the run draws it the
-// moment it starts. The head's stage switches on the same admission: WAITING
-// while it waits, MERGING once admitted (liveHead).
-func (o *orchestrator) headClockMS(entry mergestate.MergeQueueEntry) (int64, liveHead, bool, error) {
+// moment it starts.
+func (o *orchestrator) headClockMS(entry mergestate.MergeQueueEntry) (int64, bool, error) {
 	span, clocked, err := o.queueSpanOf(entry)
 	if err != nil || !clocked {
-		return 0, liveHead{}, clocked, err
+		return 0, clocked, err
 	}
 	if span.admitted {
-		return span.admittedMS, headMerging, true, nil
+		return span.admittedMS, true, nil
 	}
-	return span.queuedMS, headWaiting, true, nil
+	return span.queuedMS, true, nil
 }
 
 // queueStandings resolves each in-line entry's standing for the queue

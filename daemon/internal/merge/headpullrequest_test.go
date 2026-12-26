@@ -49,7 +49,7 @@ func TestASyncHeadsTargetOpensTheWorkspacesPullRequest(t *testing.T) {
 			h.db.mu.Unlock()
 
 			// Act
-			h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, headMerging, headRun)
+			h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, liveHead{}, headRun)
 
 			// Assert
 			if got := headTargetPR(t, h, theWorkspace); got != tt.want {
@@ -67,7 +67,7 @@ func TestSeveralPullRequestsAreRecordedAtInfo(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, headMerging, headRun)
+	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, liveHead{}, headRun)
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opHeadPullRequest})
@@ -84,7 +84,7 @@ func TestAnUnreadableLinkReadDrawsAPlainTargetAndRecordsError(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, headMerging, headRun)
+	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "/repo"), 1, liveHead{}, headRun)
 
 	// Assert
 	if got := headTargetPR(t, h, theWorkspace); got != "" {
@@ -104,7 +104,7 @@ func TestAnUnreadLineReadsNoLinks(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	h.o.publishHead(theWorkspace, "lease-1", unreadLine(theWorkspace), 1, headMerging, headRun)
+	h.o.publishHead(theWorkspace, "lease-1", unreadLine(theWorkspace), 1, liveHead{}, headRun)
 
 	// Assert
 	if heads := h.feed.headsOn(theWorkspace); len(heads) != 1 || heads[0].GetHead().GetBranchLine().GetTarget() != nil {
@@ -126,7 +126,7 @@ func TestAChangeOfLinksRedrawsTheHeadWithItsPullRequest(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a head drawn before the finish hook stored the pull request.
 			h := newHarness(t)
-			h.o.publishHead(tt.merging, "lease-1", branchLineOf("feature", "/repo"), 1, headMerging, headRun)
+			h.o.publishHead(tt.merging, "lease-1", branchLineOf("feature", "/repo"), 1, liveHead{}, headRun)
 			h.db.mu.Lock()
 			h.db.links[tt.changed] = []linkstate.WorkspaceLink{ownedPR(1, nil)}
 			h.db.mu.Unlock()

@@ -320,10 +320,10 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		// queue's space, so its standing going moves its row alone.
 		{name: "a merge is taken off the queue's evicted ones", act: func(r sidebarResolver, _ queueFixture) { r.SetOffQueue(nil) }, built: false},
 		{name: "a merge at work starts over behind another", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepRebasing})
+			r.SetMerge("w-testing", recordedFacts(mergefacts.StepRebasing))
 		}, built: true},
 		{name: "a merge at work moves on where it stands", act: func(r sidebarResolver, _ queueFixture) {
-			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepCommitting})
+			r.SetMerge("w-testing", recordedFacts(mergefacts.StepCommitting))
 		}, built: false},
 		{name: "a workspace joins a GitHub merge queue", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-plain", Place: 1, Total: 2}})
@@ -338,7 +338,9 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), f.reg)
 			line(func(*sidebar.MergeQueue) {})(r, f)
 			r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
-			r.SetMerge("w-testing", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting})
+			r.SetMerge("w-testing", recordedFacts(mergefacts.StepTesting))
+			// The merge out of line fixes its tests, which its record says.
+			r.SetMerge("w-rebasing", recordedFacts(mergefacts.StepFixing))
 			if tt.arrange != nil {
 				tt.arrange(r, f)
 			}

@@ -286,7 +286,7 @@ func TestRenderTheActiveMergesStepInTheSummarysWords(t *testing.T) {
 		mergefacts.StepCommitting:         "landing",
 		mergefacts.StepDeploying:          "deploy",
 		mergefacts.StepPostDeploy:         "deploy",
-		mergefacts.StepConflictResolution: "conflict resolution",
+		mergefacts.StepConflictResolution: "resolving conflicts",
 		mergefacts.StepFixing:             "fixing tests",
 	}
 	for step, want := range tests {

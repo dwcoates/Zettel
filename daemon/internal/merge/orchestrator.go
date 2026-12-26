@@ -684,6 +684,10 @@ func (o *orchestrator) install(repo mergestate.RepoKey, ws ids.WorkspaceID, chan
 		o.mu.Unlock()
 		return
 	}
+	if facts.State == StateMerging && facts.Step == "" {
+		o.mu.Unlock()
+		o.requireStep(ws, repo, facts)
+	}
 	facts.Held = o.heldLocked(ws, facts)
 	o.facts[ws] = facts
 	if moves && (!hadFacts || standing.State != facts.State || standing.Step != facts.Step) {

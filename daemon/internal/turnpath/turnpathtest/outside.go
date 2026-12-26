@@ -16,7 +16,6 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/rowvalues"
 	"zettel/daemon/internal/state/visibilitystate"
-	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -344,12 +343,6 @@ func (t rosterWrites) ViewedSink() sidebar.ViewedSink {
 
 func (t rosterWrites) StatusChangeSink() sidebar.StatusChangeSink {
 	return func(ws ids.WorkspaceID, at time.Time) { t.note("RosterWrites.StatusChange", ws, at) }
-}
-
-func (t rosterWrites) QueueLabelSink() sidebar.QueueLabelSink {
-	return func(ws ids.WorkspaceID, label *workspacestate.QueueLabel) {
-		t.note("RosterWrites.QueueLabel", ws, label)
-	}
 }
 
 func (t rosterWrites) VisibilitySink() sidebar.VisibilitySink {

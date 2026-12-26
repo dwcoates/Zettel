@@ -48,35 +48,6 @@ func newRecorder() *recorder {
 	}
 }
 
-// recordStepOf is the record's step for the merging step S.
-func recordStepOf(s mergefacts.MergeStep) mergerecord.Step {
-	switch s {
-	case mergefacts.StepAwaitingFree, mergefacts.StepEnqueued:
-		return mergerecord.StepWaiting
-	case mergefacts.StepFinishing:
-		return mergerecord.StepFinishing
-	case mergefacts.StepPreDeploy:
-		return mergerecord.StepPreDeploy
-	case mergefacts.StepRebasing:
-		return mergerecord.StepRebasing
-	case mergefacts.StepConflictResolution:
-		return mergerecord.StepResolvingConflicts
-	case mergefacts.StepTesting, mergefacts.StepTestingFix:
-		return mergerecord.StepTestRun
-	case mergefacts.StepFixing:
-		return mergerecord.StepFixing
-	case mergefacts.StepCommitting:
-		return mergerecord.StepCommitting
-	case mergefacts.StepAwaitingTurn, mergefacts.StepDeploying, mergefacts.StepDeployingFix:
-		return mergerecord.StepDeploying
-	case mergefacts.StepPostDeploy:
-		return mergerecord.StepPostDeploy
-	case mergefacts.StepGithubMergeQueue:
-		return mergerecord.StepGithubQueue
-	}
-	panic(fmt.Sprintf("merge: the merging step %q has no record step", s))
-}
-
 // startsAMerge reports whether a record begun at STEP saw its merge from the
 // start.
 func startsAMerge(step mergefacts.MergeStep) bool {
@@ -86,6 +57,19 @@ func startsAMerge(step mergefacts.MergeStep) bool {
 		return true
 	}
 	return false
+}
+
+// recordOf is the record WS draws as it stands, nil when it has none. It
+// writes nothing: the facts' composition is what records (recordFacts).
+func (o *orchestrator) recordOf(ws ids.WorkspaceID) *frontendv1.MergeRecord {
+	r := o.records
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	id, ok := r.of[ws]
+	if !ok {
+		return nil
+	}
+	return mergerecord.Project(id, r.histories[id])
 }
 
 // recordFacts records what FACTS, WS's composed facts, say of its merge, and
@@ -113,7 +97,7 @@ func (o *orchestrator) recordFacts(ctx context.Context, ws ids.WorkspaceID, fact
 		}
 		// A MERGE OF A BATCH WHOSE RECORD ENDED stands in line only to conclude
 		// (its batch landed and deployed first), and its record stands.
-		if batch != nil && recordStepOf(facts.Step) == mergerecord.StepWaiting && r.histories[id].Ended() && r.histories[id].Has(string(ws)) {
+		if batch != nil && facts.Step.RecordStep() == mergerecord.StepWaiting && r.histories[id].Ended() && r.histories[id].Has(string(ws)) {
 			r.of[ws] = id
 			break
 		}
@@ -183,7 +167,7 @@ func (o *orchestrator) recordLiveLocked(ctx context.Context, id string, ws ids.W
 	// the batch is worked on.
 	moves := facts.State == StateMerging || fresh || batch == nil
 	if moves {
-		step := recordStepOf(facts.Step)
+		step := facts.Step.RecordStep()
 		// ONLY A CONFLICT IS ONE WORKSPACE'S ALONE: every other step of a batch
 		// covers its merges together.
 		owner := ""
@@ -195,8 +179,23 @@ func (o *orchestrator) recordLiveLocked(ctx context.Context, id string, ws ids.W
 			e.Partial = ok && fresh && !startsAMerge(facts.Step)
 			return e, ok
 		})
+	}
+	// A HOLD IS THE RECORD'S WHOEVER SAYS IT, but for a merge of a batch in line
+	// while another of it is worked on, whose hold is that one's.
+	if moves || !o.anotherMergingLocked(id, ws) {
 		o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) { return h.Hold(facts.Held, now) })
 	}
+}
+
+// anotherMergingLocked reports whether a merge of record ID other than WS's is
+// being worked on.
+func (o *orchestrator) anotherMergingLocked(id string, ws ids.WorkspaceID) bool {
+	for _, m := range o.records.histories[id].Members() {
+		if other := ids.WorkspaceID(m.Workspace); other != ws && o.records.states[other] == StateMerging {
+			return true
+		}
+	}
+	return false
 }
 
 // anotherLiveLocked reports whether a merge of record ID other than WS's is in
@@ -245,6 +244,14 @@ func (o *orchestrator) recordTerminalLocked(ctx context.Context, ws ids.Workspac
 // ONLY A MERGE ACTUALLY REMOVED IS SAID GONE, never one a composition finds no
 // facts for: a daemon that has not yet recovered a merge composes none.
 func (o *orchestrator) recordForgotten(ctx context.Context, ws ids.WorkspaceID) {
+	if mediator := o.forgetMerge(ctx, ws); mediator != "" {
+		o.surfaceOne(mediator)
+	}
+}
+
+// forgetMerge is recordForgotten's write. It answers the batch's mediator when
+// the last of its merges left, which then draws the record no more.
+func (o *orchestrator) forgetMerge(ctx context.Context, ws ids.WorkspaceID) ids.WorkspaceID {
 	r := o.records
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -252,7 +259,7 @@ func (o *orchestrator) recordForgotten(ctx context.Context, ws ids.WorkspaceID) 
 	delete(r.states, ws)
 	id, ok := r.of[ws]
 	if !ok || r.deploying[id] {
-		return
+		return ""
 	}
 	if !o.anotherLiveLocked(id, ws) {
 		result := mergerecord.ResultAbandoned
@@ -262,6 +269,21 @@ func (o *orchestrator) recordForgotten(ctx context.Context, ws ids.WorkspaceID) 
 		o.appendLocked(ctx, id, func(h mergerecord.History) (mergerecord.Event, bool) { return h.End(result, o.deps.Now().UnixMilli()) })
 	}
 	delete(r.of, ws)
+	m := r.histories[id].Mediator()
+	if m == nil {
+		return ""
+	}
+	mediator := ids.WorkspaceID(m.Workspace)
+	if mediator == ws || r.of[mediator] != id {
+		return ""
+	}
+	for _, member := range r.histories[id].Members() {
+		if r.of[ids.WorkspaceID(member.Workspace)] == id {
+			return ""
+		}
+	}
+	delete(r.of, mediator)
+	return mediator
 }
 
 // reconcileRecords ends every live record no merge stands behind, at boot, once

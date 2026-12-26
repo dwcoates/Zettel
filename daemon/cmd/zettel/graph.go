@@ -696,7 +696,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	// caller waits on the state database's one writing connection.
 	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Instance, p.Surfaces.Global()), rosterViewed(p.DB, p.Instance, p.Surfaces.Global()),
 		rosterStatusChanges(p.DB, p.Instance, p.Surfaces.Global()),
-		rosterQueueLabels(p.DB, p.Surfaces.Global()),
 		rosterVisibilities(p.DB, p.Instance, p.Surfaces.Global()))
 	// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
 	// reconnect cuts short every wait on the network, the fleet's offline

@@ -4,26 +4,36 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/mergestepword"
+	frontendv1 "zettel/proto/frontend/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	"zettel/shared/ids"
 )
 
+// aRecord is a merge record ID at REVISION, mediated by MEDIATOR when one is
+// named.
+func aRecord(id string, revision uint64, mediator string) *frontendv1.MergeRecord {
+	record := &frontendv1.MergeRecord{Merge: &frontendv1.MergeRef{Id: id}, Revision: revision}
+	if mediator != "" {
+		record.Mediator = &frontendv1.MergeWorkspace{Ref: &workspacev1.WorkspaceRef{Id: mediator}}
+	}
+	return record
+}
+
 func TestMergeDrawnOf(t *testing.T) {
-	word := mergestepword.QueueWordOf
+	record := aRecord("m1", 3, "")
 	tests := []struct {
-		name  string
-		facts mergefacts.MergeFacts
-		want  mergeDrawn
+		name     string
+		facts    mergefacts.MergeFacts
+		standing string
+		record   *frontendv1.MergeRecord
 	}{
-		{name: "no merge stands on the first step", facts: mergefacts.MergeFacts{},
-			want: mergeDrawn{word: word(mergefacts.StepRebasing), untold: true}},
-		{name: "a merge in flight stands on its step", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting},
-			want: mergeDrawn{standing: "merging", word: word(mergefacts.StepTesting)}},
-		{name: "a failed merge is in flight no longer", facts: mergefacts.MergeFacts{State: "failed", Step: mergefacts.StepTesting},
-			want: mergeDrawn{word: word(mergefacts.StepTesting)}},
-		{name: "a waiting merge's place is not drawn", facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 3, QueueWaiting: 9},
-			want: mergeDrawn{standing: "queued", word: word(mergefacts.StepEnqueued)}},
-		{name: "a step no merge in Zettel's queue stands on is named", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepGithubMergeQueue},
-			want: mergeDrawn{standing: "merging", unworded: mergefacts.StepGithubMergeQueue}},
+		{name: "no merge draws nothing", facts: mergefacts.MergeFacts{}},
+		{name: "a merge in flight stands", facts: mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepTesting, Record: record},
+			standing: "merging", record: record},
+		{name: "a failed merge is in flight no longer and keeps its record", facts: mergefacts.MergeFacts{State: "failed", Record: record},
+			record: record},
+		{name: "a waiting merge stands", facts: mergefacts.MergeFacts{State: "queued", Step: mergefacts.StepEnqueued, QueuePlace: 3},
+			standing: "queued"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,42 +41,60 @@ func TestMergeDrawnOf(t *testing.T) {
 			got := mergeDrawnOf(tt.facts)
 
 			// Assert
-			if got != tt.want {
-				t.Fatalf("mergeDrawnOf(%+v) = %+v, want %+v", tt.facts, got, tt.want)
-			}
-			if inFlight := tt.want.standing != ""; got.inFlight() != inFlight {
-				t.Fatalf("inFlight() = %v, want %v", got.inFlight(), inFlight)
+			if got.standing != tt.standing || got.record != tt.record || got.inFlight() != (tt.standing != "") {
+				t.Fatalf("mergeDrawnOf(%+v) = %+v, want standing %q with record %v", tt.facts, got, tt.standing, tt.record)
 			}
 		})
 	}
 }
 
-func TestQueueWordOfAMergeDrawn(t *testing.T) {
+func TestMergeDrawnSame(t *testing.T) {
+	drawn := mergeDrawn{standing: "merging", record: aRecord("m1", 3, "")}
 	tests := []struct {
-		name   string
-		step   mergefacts.MergeStep
-		panics bool
+		name  string
+		other mergeDrawn
+		want  bool
 	}{
-		{name: "a step of Zettel's queue answers its word", step: mergefacts.StepTesting},
-		{name: "a step no merge in Zettel's queue stands on fails hard", step: mergefacts.StepGithubMergeQueue, panics: true},
+		{name: "the same revision of the same record", other: mergeDrawn{standing: "merging", record: aRecord("m1", 3, "")}, want: true},
+		{name: "a later revision", other: mergeDrawn{standing: "merging", record: aRecord("m1", 4, "")}},
+		{name: "another record", other: mergeDrawn{standing: "merging", record: aRecord("m2", 3, "")}},
+		{name: "no record", other: mergeDrawn{standing: "merging"}},
+		{name: "no longer in flight", other: mergeDrawn{record: aRecord("m1", 3, "")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			drawn := mergeDrawnOf(mergefacts.MergeFacts{State: "merging", Step: tt.step})
-			defer func() {
-				// Assert
-				if got := recover() != nil; got != tt.panics {
-					t.Fatalf("queueWord panicked = %v, want %v", got, tt.panics)
-				}
-			}()
-
 			// Act
-			got := drawn.queueWord()
+			got := drawn.same(tt.other)
 
 			// Assert
-			if want := mergestepword.QueueWordOf(tt.step); got != want {
-				t.Fatalf("queueWord() = %v, want %v", got, want)
+			if got != tt.want {
+				t.Fatalf("same(%+v) = %v, want %v", tt.other, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestABatchsStatusStandsOnItsMediatorsRowAlone(t *testing.T) {
+	batch, own := aRecord("batch-w-m", 1, "w-m"), aRecord("m1", 1, "")
+	tests := []struct {
+		name  string
+		drawn mergeDrawn
+		ws    string
+		want  *frontendv1.MergeRecord
+	}{
+		{name: "a merge of its own", drawn: mergeDrawn{record: own}, ws: "w-a", want: own},
+		{name: "a batch's mediator", drawn: mergeDrawn{record: batch}, ws: "w-m", want: batch},
+		{name: "a batch's member", drawn: mergeDrawn{record: batch}, ws: "w-a"},
+		{name: "no record", ws: "w-a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.drawn.rowRecord(ids.WorkspaceID(tt.ws))
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("rowRecord(%s) = %v, want %v", tt.ws, got, tt.want)
 			}
 		})
 	}

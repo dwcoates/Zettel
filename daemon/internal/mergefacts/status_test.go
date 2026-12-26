@@ -9,21 +9,21 @@ func TestMergeStepWordsAreThePlainWordsOfEachStep(t *testing.T) {
 		step MergeStep
 		want string
 	}{
-		{StepAwaitingFree, "waiting for the workspace to be free"},
+		{StepAwaitingFree, "waiting"},
 		{StepFinishing, "finishing"},
-		{StepEnqueued, "enqueued"},
+		{StepEnqueued, "waiting"},
 		{StepPreDeploy, "pre-deploy"},
 		{StepRebasing, "rebasing"},
-		{StepConflictResolution, "conflict resolution"},
+		{StepConflictResolution, "resolving conflicts"},
 		{StepTesting, "testing"},
-		{StepFixing, "fixing"},
+		{StepFixing, "fixing tests"},
 		{StepCommitting, "committing"},
 		{StepDeploying, "deploying"},
-		{StepPostDeploy, "post-deploy"},
-		{StepAwaitingTurn, "waiting for the deploys ahead"},
-		{StepGithubMergeQueue, "in the GitHub merge queue"},
-		{StepTestingFix, "testing fix"},
-		{StepDeployingFix, "deploying fix"},
+		{StepPostDeploy, "deploying"},
+		{StepAwaitingTurn, "deploying"},
+		{StepGithubMergeQueue, "waiting"},
+		{StepTestingFix, "testing"},
+		{StepDeployingFix, "deploying"},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {

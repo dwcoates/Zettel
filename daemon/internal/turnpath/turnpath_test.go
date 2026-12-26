@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/faultstate"
-	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -839,35 +838,6 @@ func TestLookingAtAFinishedTurnIsKept(t *testing.T) {
 	// Assert
 	if d.Told.Count("RosterWrites.Viewed", ws.ID) == 0 {
 		t.Error("the look at the finished turn was not kept")
-	}
-}
-
-// TestAMergesLabelInItsQueueIsKept proves the roster's queue label sink.
-func TestAMergesLabelInItsQueueIsKept(t *testing.T) {
-	// Arrange
-	d := turnpathtest.New(t)
-	ws := d.OpenWorkspace("feature")
-
-	// Act
-	d.Do("have the queue test the merge", func(ctx context.Context) error {
-		record, err := d.DB.Workspace(ctx, ws.ID)
-		if err != nil {
-			return err
-		}
-		d.Path.Sidebar.SetMerge(ws.ID, footer.MergeFacts{State: "queued", QueuedAt: d.Clock.Now(), Step: footer.StepEnqueued, QueuePlace: 1, QueueWaiting: 1})
-		d.Path.Sidebar.SetMergeQueue(mergestate.RepoKey(record.Repo), sidebar.MergeQueue{
-			Repository: record.Repo, Line: []sidebar.QueueEntry{{Workspace: ws.ID, Batch: sidebar.BatchRunning}},
-		})
-		return nil
-	})
-
-	// Assert
-	kept := d.Told.Of("RosterWrites.QueueLabel", ws.ID)
-	if len(kept) != 1 {
-		t.Fatalf("%d labels were kept, want the one the queue gave the merge", len(kept))
-	}
-	if label, _ := kept[0].(*workspacestate.QueueLabel); label == nil || label.Word == "" || !label.Since.Equal(d.Clock.Now()) {
-		t.Fatalf("the label kept is %+v, want the row's word from now", label)
 	}
 }
 

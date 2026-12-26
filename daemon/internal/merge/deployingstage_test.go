@@ -376,10 +376,6 @@ func TestTheRosterDrawsTheMergeStillDeployingWithItsDeployStageLive(t *testing.T
 	if d == nil || d.Workspace != theWorkspace || !d.Admitted {
 		t.Fatalf("deploying = %+v, want the landing drawn admitted", d)
 	}
-	stages := d.Stages
-	if len(stages) != 2 || stages[0].GetSucceeded() == nil || stages[1].GetLive().GetStartedAtMs() != deployingSince.UnixMilli() {
-		t.Fatalf("stages = %v, want the queue settled and the deploy live since it began", stages)
-	}
 }
 
 func TestAnUnreadableDeployingMergeTellsTheRosterNothing(t *testing.T) {
@@ -398,28 +394,6 @@ func TestAnUnreadableDeployingMergeTellsTheRosterNothing(t *testing.T) {
 	}
 	if _, ok := h.recordFor(dlog.LevelError, "daemon.merge.roster_queue"); !ok {
 		t.Fatal("the unreadable deploying merge was not recorded at ERROR")
-	}
-}
-
-func TestDeployingViewKeepsOnlyTheLastDeployStageLive(t *testing.T) {
-	// Arrange
-	view := mergeView{stages: []viewStage{
-		{kind: TabTests, state: stageSucceeded, startedMS: 1, endedMS: 2},
-		{kind: TabDeploy, round: 1, state: stageFailed, startedMS: 3, endedMS: 4},
-		{kind: TabDeploy, round: 2, state: stageSucceeded, startedMS: 5, endedMS: 6},
-		{kind: TabPostDeploy, state: stageSucceeded, startedMS: 7, endedMS: 8},
-	}}
-
-	// Act
-	got := deployingView(view)
-
-	// Assert
-	states := []stageState{got.stages[0].state, got.stages[1].state, got.stages[2].state, got.stages[3].state}
-	if !slices.Equal(states, []stageState{stageSucceeded, stageFailed, stageLive, stageSucceeded}) || got.stages[2].endedMS != 0 {
-		t.Fatalf("stages = %+v, want only the last deploy stage live", got.stages)
-	}
-	if view.stages[2].state != stageSucceeded {
-		t.Fatal("deployingView changed the view it was handed")
 	}
 }
 

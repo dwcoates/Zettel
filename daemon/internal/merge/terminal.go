@@ -114,8 +114,8 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 	case out.alreadyOn != "":
 		// NOTHING WAS MERGED, AND NOTHING FAILED: the branch was on the target
 		// already. It concludes as merged, and says why there is no commit.
-		r.head(r.success(endedMS, out))
 		r.concluded(MergeFacts{State: StateMerged, Detail: fmt.Sprintf("already on %s; nothing to merge", out.alreadyOn)})
+		r.head(r.success(endedMS, out))
 		// Nothing landed, so the count its turns last recorded stands.
 		finished := r.stampClosed(ctx, log, op, nil)
 		r.o.ended(ctx, r.ws, Ending{Kind: EndingLanded, Summary: fmt.Sprintf("the branch was already on %s; nothing needed merging", out.alreadyOn)})
@@ -124,10 +124,12 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 		return finished
 	default:
 		landed := landedHead{success: r.success(endedMS, out), version: headVersion(out.version)}
-		r.head(landed)
-		r.landBatchHead(ctx, landed)
+		// CONCLUDED BEFORE ITS HEAD IS DRAWN, so the terminal head carries the
+		// record as it ended.
 		deploy := r.landingDeploy(ctx, out)
 		r.concluded(MergeFacts{State: StateMerged, DeployPending: deploy == LandingDeployOwed && r.target.cfg.GetDeployChecks() != nil})
+		r.head(landed)
+		r.landBatchHead(ctx, landed)
 		finished := r.stampClosed(ctx, log, op, landedCount(out))
 		r.recordQueueLanding(ctx, out)
 		if deploy == LandingDeployOwed {
@@ -187,13 +189,15 @@ func (r *run) success(endedMS int64, out outcome) *frontendv1.FeedMergeSuccess {
 // the merge leaves the queue at once, and the user's next prompt is an
 // ordinary turn.
 func (r *run) failedTerminal(ctx context.Context, summary string, area mergefacts.MergeFailedArea) {
+	// CONCLUDED BEFORE ITS HEAD IS DRAWN, so the terminal head carries the
+	// record as it ended.
+	r.concluded(MergeFacts{State: StateFailed, FailedArea: area, Detail: summary})
 	if r.lease.ID != "" {
 		r.head(&frontendv1.FeedMergeError{
 			EndedAtMs: r.o.nowMS(),
 			Reason:    &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{Summary: summary}},
 		})
 	}
-	r.concluded(MergeFacts{State: StateFailed, FailedArea: area, Detail: summary})
 	// AN OUTCOME, NOT A FAULT: every failed merge is shown to the user as
 	// "merge failed" with its area. A fault behind a failure is recorded at
 	// its own site (daemon.merge.fault for an abort, the gate's and the

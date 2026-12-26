@@ -1463,7 +1463,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w4", Place: 2, Total: 2}})
 		}, renders: 1},
 		{name: "a merge at work on another step", act: func(r sidebarResolver, _ *scriptedFooter) {
-			r.SetMerge("w1", mergefacts.MergeFacts{State: "merging", Step: mergefacts.StepDeploying})
+			r.SetMerge("w1", recordedFacts(mergefacts.StepDeploying))
 		}, renders: 1},
 		{name: "a merge whose footer moved with it", act: func(r sidebarResolver, foot *scriptedFooter) {
 			foot.state("w2", footerReading{status: awaitingFreeStatus()})
