@@ -73,7 +73,7 @@ other shared fakes. Since 2026-12-24 none does.
    the waits of a loop one by one, and `Asked` all of them so far. `AdvanceTo`
    moves to an instant. `ElapseWhen` lets the clock move itself past the waits a
    test names (`EveryWait`, `WaitsOf`), for code whose schedule is not the
-   subject. `RunStopped` runs a callback its code stopped too late. A context the fake
+   subject, and `ExpireWhen` does the same for the contexts it names. `RunStopped` runs a callback its code stopped too late. A context the fake
    made answers no deadline of its own from `Deadline()`, only its parent's: the
    callers that read it hand it to a socket or a header, where an instant of the
    fake's would act on the real clock.

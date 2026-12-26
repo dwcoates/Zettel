@@ -44,6 +44,9 @@ type Fake struct {
 	// elapses says which channel waits end as they are asked for (ElapseWhen),
 	// nil when none does.
 	elapses func(time.Duration) bool
+	// expires says which contexts end as they are made (ExpireWhen), nil when
+	// none does.
+	expires func(time.Duration) bool
 	// stopped is every callback Stop took off the clock, in order (RunStopped).
 	stopped []func()
 	// armBound is the bound of every call that awaits a wait: armBound but in
@@ -248,12 +251,24 @@ func (f *Fake) moveTo(target time.Time) {
 //
 // ENDS is asked under the clock's lock, so it uses no method of the clock. A
 // callback that falls due on the way runs on the goroutine that asked for the
-// wait. A context, a ticker and a callback are never ended by ENDS. A nil ENDS
-// holds every wait asked for from then on, as a new Fake does.
+// wait. A context, a ticker and a callback are never ended by ENDS: ExpireWhen
+// ends a context. A nil ENDS holds every wait asked for from then on, as a new
+// Fake does.
 func (f *Fake) ElapseWhen(ends func(d time.Duration) bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.elapses = ends
+}
+
+// ExpireWhen is ElapseWhen for contexts: one whose time ENDS answers true for
+// has ended as it is made, with the clock moved on to its deadline. It is for
+// code that makes the context and waits on it in one call, which leaves the test
+// no moment to advance the clock in. A nil ENDS holds every context made from
+// then on.
+func (f *Fake) ExpireWhen(ends func(d time.Duration) bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.expires = ends
 }
 
 // EveryWait is the ElapseWhen of a clock on which no wait ever waits.
@@ -675,11 +690,17 @@ func (f *Fake) bounded(parent context.Context, kind census.Kind, left func(now t
 	if d > 0 {
 		f.arm(c.w, d)
 	}
+	atOnce := f.expires != nil && f.expires(d)
 	f.mu.Unlock()
 	if d <= 0 {
 		expire()
-	} else {
-		c.follow(context.AfterFunc(parent, func() { c.followParent() }))
+		return c, cancel
+	}
+	c.follow(context.AfterFunc(parent, func() { c.followParent() }))
+	if atOnce {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.moveTo(c.w.at)
 	}
 	return c, cancel
 }
