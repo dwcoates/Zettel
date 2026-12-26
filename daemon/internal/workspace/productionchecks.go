@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -23,7 +23,7 @@ const opProductionChecks = "daemon.workspace.production_checks"
 // read once (readProductionStandings) for a pass that names workspaces, so a
 // pass naming every workspace resolves the repositories once rather than once
 // per workspace. A repository absent from it checks no production.
-type productionStandings map[ids.RepoID]merge.ProductionStanding
+type productionStandings map[ids.RepoID]mergeapi.ProductionStanding
 
 // readProductionStandings reads every repository's production standing.
 func (v *verbs) readProductionStandings(ctx context.Context) (productionStandings, error) {
@@ -55,7 +55,7 @@ func (v *verbs) productionChecksOf(ctx context.Context, facts viewFacts, repo id
 // RestateProductionChecks implements Verbs: every open workspace of the
 // repository SCOPE names draws its repository's production-check standing as
 // it now is.
-func (v *verbs) RestateProductionChecks(ctx context.Context, scope merge.RepositoryScope) error {
+func (v *verbs) RestateProductionChecks(ctx context.Context, scope mergeapi.RepositoryScope) error {
 	log := v.deps.Log.Global()
 	fields := dlog.Context{"repository": string(scope.ID), "dir": scope.Dir}
 	repos, err := v.deps.DB.ListRepositories(ctx)

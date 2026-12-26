@@ -12,14 +12,14 @@
 //   - an ask opens where the session watcher routes a live question or
 //     permission;
 //   - a branch lands where the merge queue reports the landing
-//     (merge.QueueChangeLanded), which covers a landing that keeps its
+//     (mergeapi.QueueChangeLanded), which covers a landing that keeps its
 //     workspace open as well as one that closes it;
 //   - a workspace closes in the registry's MarkFinished, which every close path
 //     goes through (Reporter);
 //   - a workspace takes a pull request as its own in the registry's
 //     SetWorkspaceLink, the one write of an owned link (Reporter);
 //   - a merge leaves the queue unlanded where the merge queue reports it
-//     (merge.QueueChangeFailed and merge.QueueChangeDequeued), whatever the
+//     (mergeapi.QueueChangeFailed and mergeapi.QueueChangeDequeued), whatever the
 //     reason;
 //   - a session parks at its cold gate where a shim judges it
 //     (workspace.Fleet's ColdGateRaised), not where a recorded gate is raised
@@ -39,7 +39,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -227,11 +227,11 @@ func (h *Hub) ColdGated(ws ids.WorkspaceID) {
 // QueueChanged implements merge.QueueObserver: a landed change is its
 // subject's landing edge, and a failed or dequeued one is its subject's
 // eviction.
-func (h *Hub) QueueChanged(change merge.QueueChange) {
+func (h *Hub) QueueChanged(change mergeapi.QueueChange) {
 	switch change.Kind {
-	case merge.QueueChangeLanded:
+	case mergeapi.QueueChangeLanded:
 		h.Landed(change.Subject.Workspace)
-	case merge.QueueChangeFailed, merge.QueueChangeDequeued:
+	case mergeapi.QueueChangeFailed, mergeapi.QueueChangeDequeued:
 		h.Evicted(change.Subject.Workspace, evictionReason(change))
 	}
 }
@@ -239,7 +239,7 @@ func (h *Hub) QueueChanged(change merge.QueueChange) {
 // evictionReason states why a merge left its queue unlanded, in the queue's
 // own words: its recorded cause, or, for a failed merge that recorded none,
 // that it failed.
-func evictionReason(change merge.QueueChange) string {
+func evictionReason(change mergeapi.QueueChange) string {
 	if change.Cause == "" {
 		return change.Kind.String()
 	}

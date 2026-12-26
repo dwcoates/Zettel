@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -16,15 +16,15 @@ import (
 func TestProductionChecksOfResolvesTheRepositorysChip(t *testing.T) {
 	cases := []struct {
 		name     string
-		standing merge.ProductionStanding
+		standing mergeapi.ProductionStanding
 		want     topbar.ProductionChecks
 	}{
 		{name: "a repository that checks no production draws no chip"},
 		{name: "running checks with no lead yet name none",
-			standing: merge.ProductionStanding{On: true, Dir: "/repos/one"},
+			standing: mergeapi.ProductionStanding{On: true, Dir: "/repos/one"},
 			want:     topbar.ProductionChecks{On: true, Repository: "repo-1", RepositoryDir: "/repos/one"}},
 		{name: "paused checks name their lead by its name",
-			standing: merge.ProductionStanding{On: true, Paused: true, Lead: "w1", Dir: "/repos/one"},
+			standing: mergeapi.ProductionStanding{On: true, Paused: true, Lead: "w1", Dir: "/repos/one"},
 			want:     topbar.ProductionChecks{On: true, Paused: true, Lead: "sample", Repository: "repo-1", RepositoryDir: "/repos/one"}},
 	}
 	for _, tc := range cases {
@@ -64,7 +64,7 @@ func TestTheOpeningRosterReadsTheProductionStandingsOnce(t *testing.T) {
 	for _, id := range []ids.WorkspaceID{"w1", "w2", "w3"} {
 		f.workspace(id, t.TempDir())
 	}
-	f.merge.productionStanding = merge.ProductionStanding{On: true, Dir: "/repos/one"}
+	f.merge.productionStanding = mergeapi.ProductionStanding{On: true, Dir: "/repos/one"}
 
 	// Act
 	err := f.verbs.PublishRegistry(context.Background())
@@ -87,10 +87,10 @@ func TestRestateProductionChecksReachesEveryOpenWorkspaceOfTheRepository(t *test
 	other := f.workspace("w4", t.TempDir())
 	other.Repo = "repo-2"
 	f.db.with(other)
-	f.merge.productionStanding = merge.ProductionStanding{On: true, Paused: true, Dir: "/repos/one"}
+	f.merge.productionStanding = mergeapi.ProductionStanding{On: true, Paused: true, Dir: "/repos/one"}
 
 	// Act
-	err := f.verbs.RestateProductionChecks(context.Background(), merge.RepositoryScope{ID: "repo-1"})
+	err := f.verbs.RestateProductionChecks(context.Background(), mergeapi.RepositoryScope{ID: "repo-1"})
 
 	// Assert
 	if err != nil {
@@ -129,10 +129,10 @@ func TestRestateProductionChecksOfAnUnknownRepositoryStatesNothing(t *testing.T)
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.merge.productionStanding = merge.ProductionStanding{On: true}
+	f.merge.productionStanding = mergeapi.ProductionStanding{On: true}
 
 	// Act
-	err := f.verbs.RestateProductionChecks(context.Background(), merge.RepositoryScope{ID: "repo-gone"})
+	err := f.verbs.RestateProductionChecks(context.Background(), mergeapi.RepositoryScope{ID: "repo-gone"})
 
 	// Assert
 	if err == nil || len(f.topbarProductionChecks) != 0 {
@@ -150,7 +150,7 @@ func TestRestateProductionChecksThatCannotResolveStatesNothing(t *testing.T) {
 	f.merge.productionStandingErr = errors.New("database is locked")
 
 	// Act
-	err := f.verbs.RestateProductionChecks(context.Background(), merge.RepositoryScope{ID: "repo-1"})
+	err := f.verbs.RestateProductionChecks(context.Background(), mergeapi.RepositoryScope{ID: "repo-1"})
 
 	// Assert
 	if err == nil || len(f.topbarProductionChecks) != 0 {
@@ -168,7 +168,7 @@ func TestRegistrationStatesTheProductionChecksOnTheNaming(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	f.merge.productionStanding, f.merge.standingRepo = merge.ProductionStanding{On: true}, record.Repo
+	f.merge.productionStanding, f.merge.standingRepo = mergeapi.ProductionStanding{On: true}, record.Repo
 
 	// Act: Emacs announces it again.
 	if _, err := f.verbs.Register(context.Background(), f.git.mainWorktree, workspacestate.RegisterFacts{}); err != nil {

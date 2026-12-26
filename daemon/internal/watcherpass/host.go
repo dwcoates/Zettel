@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/watcherrpc"
@@ -49,7 +49,7 @@ type HostDB interface {
 // DeploymentSink is told every owned pull request standing in a GitHub merge
 // queue, whole (merge.Orchestrator.SetGithubDeployments).
 type DeploymentSink interface {
-	SetGithubDeployments(ctx context.Context, deployments []merge.GithubDeployment)
+	SetGithubDeployments(ctx context.Context, deployments []mergeapi.GithubDeployment)
 }
 
 // CommentSink raises a comment's desktop banner (desktopnotify.CommentBanners).
@@ -351,10 +351,10 @@ func (h *Host) ReportLinksChanged(ctx context.Context, req *connect.Request[watc
 // ReportGithubDeployments installs, whole, every owned pull request standing
 // in a GitHub merge queue.
 func (h *Host) ReportGithubDeployments(ctx context.Context, req *connect.Request[watcherv1.ReportGithubDeploymentsRequest]) (*connect.Response[watcherv1.ReportGithubDeploymentsResponse], error) {
-	deployments := make([]merge.GithubDeployment, 0, len(req.Msg.GetDeployments()))
+	deployments := make([]mergeapi.GithubDeployment, 0, len(req.Msg.GetDeployments()))
 	for _, d := range req.Msg.GetDeployments() {
 		pr := d.GetPullRequest()
-		deployments = append(deployments, merge.GithubDeployment{Workspace: ids.WorkspaceID(d.GetOwner().GetId()),
+		deployments = append(deployments, mergeapi.GithubDeployment{Workspace: ids.WorkspaceID(d.GetOwner().GetId()),
 			PullRequest: linkstate.PullRequestKey{Owner: pr.GetOwner(), Repo: pr.GetRepo(), Number: pr.GetNumber()},
 			Place:       int(d.GetPlace()), Total: int(d.GetTotal()), QueuedAt: d.GetQueuedAt().AsTime()})
 	}

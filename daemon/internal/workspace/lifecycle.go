@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 
+	"zettel/daemon/internal/mergelogs"
 	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspacesteps"
 )
 
@@ -105,11 +105,11 @@ func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record 
 			continue
 		}
 		spec.steps.Enter(workspacesteps.CreationScripts)
-		logPath := merge.LifecycleLogPath(v.deps.StateDir, lifecycleconfig.StageCreation, v.now(), i)
+		logPath := mergelogs.LifecycleLogPath(v.deps.StateDir, lifecycleconfig.StageCreation, v.now(), i)
 		fields := dlog.Context{"hook": i, "script": script.GetPath(), "log": logPath, "repo_root": stage.repoRoot,
 			"originator": spec.Originator().String(), "timeout_seconds": script.GetTimeoutSeconds()}
 		log.Info(opCreate, "a creation script hook started", fields)
-		ran := merge.RunKeptScript(ctx, v.deps.HookRunner, stage.repoRoot, script, env, logPath)
+		ran := mergelogs.RunKeptScript(ctx, v.deps.HookRunner, stage.repoRoot, script, env, logPath)
 		failure := ran.Failure(script)
 		if failure == "" && ran.LogErr != nil {
 			failure = fmt.Sprintf("it could not keep its log: %v", ran.LogErr)

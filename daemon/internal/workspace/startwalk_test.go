@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
@@ -360,7 +360,7 @@ func variedRegistry(t *testing.T, f *fixture) {
 	f.db.setBypass("waiting", sessionstate.QueueBypass{HeldBy: "holder", RepoID: "repo-1", ParkedVendorSessionID: "parked"})
 	f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"lead": {On: true}}
 	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"second": {{URL: "https://example.test/doc", Label: "the design", Shown: true, Owned: true}}}
-	f.merge.productionStanding = merge.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
+	f.merge.productionStanding = mergeapi.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
 }
 
 // TestEveryWalkDrawsTheSameViews holds what a start and a landing draw to what

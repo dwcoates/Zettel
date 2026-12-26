@@ -31,6 +31,7 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -39,7 +40,6 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/logging/logsite"
@@ -116,7 +116,7 @@ type Workspaces interface {
 type Deps struct {
 	Workspaces Workspaces
 	// Briefs loads and splices a brief at use time.
-	Briefs merge.BriefLoader
+	Briefs mergeapi.BriefLoader
 	// Notices measures every notice this service submits
 	// (briefprompt.Composer.Meter). REQUIRED.
 	Notices briefprompt.Meter

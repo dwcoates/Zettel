@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/watcherrpc"
@@ -130,9 +130,9 @@ func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec)
 	return workspacestate.Workspace{ID: "intake-1"}, nil
 }
 
-type fakeDeployments struct{ got [][]merge.GithubDeployment }
+type fakeDeployments struct{ got [][]mergeapi.GithubDeployment }
 
-func (d *fakeDeployments) SetGithubDeployments(_ context.Context, deployments []merge.GithubDeployment) {
+func (d *fakeDeployments) SetGithubDeployments(_ context.Context, deployments []mergeapi.GithubDeployment) {
 	d.got = append(d.got, deployments)
 }
 

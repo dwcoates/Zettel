@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -3349,7 +3350,7 @@ type fakeMerge struct {
 
 	// productionStanding and productionStandingErr answer
 	// ProductionStandings, and standingsReads counts its calls.
-	productionStanding    merge.ProductionStanding
+	productionStanding    mergeapi.ProductionStanding
 	productionStandingErr error
 	standingsReads        int
 	// standingRepo is the repository productionStanding is answered for,
@@ -3388,7 +3389,7 @@ type fakeMerge struct {
 	relabelErr error
 	// hardStops records every HardStop's asker; unpaused counts every
 	// Unpause, which answers unpauseErr.
-	hardStops  []merge.Pauser
+	hardStops  []mergeapi.Pauser
 	unpaused   int
 	unpauseErr error
 	// ownResumes records every ResumeOwnPause, which answers ownResumeErr.
@@ -3406,18 +3407,18 @@ func (f *fakeMerge) WorkspaceLinksChanged(ws ids.WorkspaceID) {
 
 // ownResume is one ResumeOwnPause the fake was asked for.
 type ownResume struct {
-	scope merge.RepositoryScope
+	scope mergeapi.RepositoryScope
 	ws    ids.WorkspaceID
 }
 
 // HardStop records the asker.
-func (f *fakeMerge) HardStop(_ context.Context, _ *merge.RepositoryScope, by merge.Pauser) error {
+func (f *fakeMerge) HardStop(_ context.Context, _ *mergeapi.RepositoryScope, by mergeapi.Pauser) error {
 	f.hardStops = append(f.hardStops, by)
 	return nil
 }
 
 // Unpause counts the resume and answers unpauseErr.
-func (f *fakeMerge) Unpause(context.Context, *merge.RepositoryScope) error {
+func (f *fakeMerge) Unpause(context.Context, *mergeapi.RepositoryScope) error {
 	f.unpaused++
 	return f.unpauseErr
 }
@@ -3426,7 +3427,7 @@ func (f *fakeMerge) Unpause(context.Context, *merge.RepositoryScope) error {
 // ProductionStandings answers productionStanding for standingRepo (repo-1,
 // the fixture's repository, when unset), and productionStandingErr; it counts its calls in
 // standingsReads.
-func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]merge.ProductionStanding, error) {
+func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]mergeapi.ProductionStanding, error) {
 	f.standingsReads++
 	if f.productionStandingErr != nil {
 		return nil, f.productionStandingErr
@@ -3435,10 +3436,10 @@ func (f *fakeMerge) ProductionStandings(context.Context) (map[ids.RepoID]merge.P
 	if repo == "" {
 		repo = "repo-1"
 	}
-	return map[ids.RepoID]merge.ProductionStanding{repo: f.productionStanding}, nil
+	return map[ids.RepoID]mergeapi.ProductionStanding{repo: f.productionStanding}, nil
 }
 
-func (f *fakeMerge) ResumeOwnPause(_ context.Context, scope merge.RepositoryScope, ws ids.WorkspaceID) (bool, error) {
+func (f *fakeMerge) ResumeOwnPause(_ context.Context, scope mergeapi.RepositoryScope, ws ids.WorkspaceID) (bool, error) {
 	f.ownResumes = append(f.ownResumes, ownResume{scope: scope, ws: ws})
 	return f.ownResumeErr == nil && !f.ownResumeNone, f.ownResumeErr
 }
@@ -3493,7 +3494,7 @@ func (m *fakeMerge) OnBacklogged(ws ids.WorkspaceID) {
 	m.backlogged = append(m.backlogged, ws)
 }
 
-func (m *fakeMerge) Enqueue(_ context.Context, req merge.Request) error {
+func (m *fakeMerge) Enqueue(_ context.Context, req mergeapi.Request) error {
 	ws := req.Workspace
 	if m.enqueueErr != nil {
 		return m.enqueueErr
@@ -4774,7 +4775,7 @@ func (s *fakeShim) KillSession(_ context.Context, force bool) error {
 	return nil
 }
 
-// fakeHookRunner is a merge.HookScriptRunner: it records every script run and
+// fakeHookRunner is a mergelogs.HookScriptRunner: it records every script run and
 // answers each in turn from runs (an exit of 0 once they run out), or err.
 type fakeHookRunner struct {
 	calls []hookRun

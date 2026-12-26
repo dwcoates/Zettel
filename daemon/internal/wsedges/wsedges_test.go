@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -162,7 +162,7 @@ func TestTheHubTellsEveryObserverEveryEdge(t *testing.T) {
 		{name: "a pull request taken as the workspace's own", edge: func(h *Hub) { h.PullRequestOwned(ws, pr) }, want: "pull_request:ws-1:acme/definitions#7"},
 		{name: "a retarget", edge: func(h *Hub) { h.Retargeted(retarget) }, want: "retargeted:ws-1:parent-a->top"},
 		{name: "a merge queue landing", edge: func(h *Hub) {
-			h.QueueChanged(merge.QueueChange{Kind: merge.QueueChangeLanded, Subject: merge.QueueMember{Workspace: ws}})
+			h.QueueChanged(mergeapi.QueueChange{Kind: mergeapi.QueueChangeLanded, Subject: mergeapi.QueueMember{Workspace: ws}})
 		}, want: "landed:ws-1"},
 	}
 	for _, tt := range tests {
@@ -185,14 +185,14 @@ func TestTheHubTellsEveryObserverEveryEdge(t *testing.T) {
 }
 
 func TestOnlyALandedOrUnlandedLeavingQueueChangeIsAnEdge(t *testing.T) {
-	for _, kind := range []merge.QueueChangeKind{merge.QueueChangeEnqueued, merge.QueueChangeRequeued, merge.QueueChangeStarted, merge.QueueChangeStepped,
-		merge.QueueChangeReordered, merge.QueueChangePaused, merge.QueueChangeResumed} {
+	for _, kind := range []mergeapi.QueueChangeKind{mergeapi.QueueChangeEnqueued, mergeapi.QueueChangeRequeued, mergeapi.QueueChangeStarted, mergeapi.QueueChangeStepped,
+		mergeapi.QueueChangeReordered, mergeapi.QueueChangePaused, mergeapi.QueueChangeResumed} {
 		t.Run(kind.String(), func(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 
 			// Act
-			hubOf(r).QueueChanged(merge.QueueChange{Kind: kind, Subject: merge.QueueMember{Workspace: ws}})
+			hubOf(r).QueueChanged(mergeapi.QueueChange{Kind: kind, Subject: mergeapi.QueueMember{Workspace: ws}})
 
 			// Assert
 			if len(r.got) != 0 {
@@ -205,19 +205,19 @@ func TestOnlyALandedOrUnlandedLeavingQueueChangeIsAnEdge(t *testing.T) {
 func TestAMergeLeavingTheQueueUnlandedIsItsSubjectsEviction(t *testing.T) {
 	tests := []struct {
 		name   string
-		change merge.QueueChange
+		change mergeapi.QueueChange
 		want   string
 	}{
-		{name: "a failed merge that recorded its cause", change: merge.QueueChange{Kind: merge.QueueChangeFailed, Cause: "pick_failed"}, want: "evicted:ws-1:pick failed"},
-		{name: "a failed merge that recorded none", change: merge.QueueChange{Kind: merge.QueueChangeFailed}, want: "evicted:ws-1:failed"},
-		{name: "a merge taken off the queue", change: merge.QueueChange{Kind: merge.QueueChangeDequeued, Cause: "dequeued"}, want: "evicted:ws-1:dequeued"},
-		{name: "a merge abandoned by a restart", change: merge.QueueChange{Kind: merge.QueueChangeDequeued, Cause: "restart_failed"}, want: "evicted:ws-1:restart failed"},
+		{name: "a failed merge that recorded its cause", change: mergeapi.QueueChange{Kind: mergeapi.QueueChangeFailed, Cause: "pick_failed"}, want: "evicted:ws-1:pick failed"},
+		{name: "a failed merge that recorded none", change: mergeapi.QueueChange{Kind: mergeapi.QueueChangeFailed}, want: "evicted:ws-1:failed"},
+		{name: "a merge taken off the queue", change: mergeapi.QueueChange{Kind: mergeapi.QueueChangeDequeued, Cause: "dequeued"}, want: "evicted:ws-1:dequeued"},
+		{name: "a merge abandoned by a restart", change: mergeapi.QueueChange{Kind: mergeapi.QueueChangeDequeued, Cause: "restart_failed"}, want: "evicted:ws-1:restart failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r := &recorder{}
-			tt.change.Subject = merge.QueueMember{Workspace: ws}
+			tt.change.Subject = mergeapi.QueueMember{Workspace: ws}
 
 			// Act
 			hubOf(r).QueueChanged(tt.change)

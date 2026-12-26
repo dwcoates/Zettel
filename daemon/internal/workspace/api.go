@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/mergelogs"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/state/linkstate"
@@ -592,7 +594,7 @@ type Verbs interface {
 	// RestateProductionChecks states the production-check standing of the
 	// repository SCOPE names on the topbar chip of each of its open
 	// workspaces, after a pause or a resume changed it (productionchecks.go).
-	RestateProductionChecks(ctx context.Context, scope merge.RepositoryScope) error
+	RestateProductionChecks(ctx context.Context, scope mergeapi.RepositoryScope) error
 	// SetDefaultModel makes a model the topbar's selector served the default
 	// of the LOGIN the workspace's session spends as: every new session on
 	// that account root starts under it. No running session changes.
@@ -822,9 +824,9 @@ type Deps struct {
 	// (lifecycleconfig.OnDisk).
 	Lifecycle lifecycleconfig.Files
 	// HookRunner runs a creation stage's script hooks. Required.
-	HookRunner merge.HookScriptRunner
+	HookRunner mergelogs.HookScriptRunner
 	// StateDir is the state root, among whose merge queue logs a creation
-	// script hook keeps its output (merge.LifecycleLogPath). Required.
+	// script hook keeps its output (mergelogs.LifecycleLogPath). Required.
 	StateDir string
 	// Headless is the daemon's own one-shot vendor run. A create that supplies
 	// no name asks it for one, and the links a response names are titled by

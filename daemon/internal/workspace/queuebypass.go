@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -15,7 +16,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/topbar"
 )
 
@@ -119,7 +119,7 @@ func (v *verbs) UpdateQueueBypassMode(ctx context.Context, ws ids.WorkspaceID, c
 	// THE SWITCH OUTLIVES THE CALLER, exactly as a bind does: a client that
 	// hangs up mid-way must not leave the hold and the conversation disagreeing.
 	swap := context.WithoutCancel(ctx)
-	scope := &merge.RepositoryScope{ID: standing.RepoID}
+	scope := &mergeapi.RepositoryScope{ID: standing.RepoID}
 	if want {
 		if err := v.deps.DB.TakeQueueBypass(swap, ws, v.now()); err != nil {
 			if errors.Is(err, sessionstate.ErrQueueBypassHeld) {
@@ -388,7 +388,7 @@ func (v *verbs) LetQueueThroughAfterBypassTurn(ctx context.Context, ws ids.Works
 	if !standing.Holds {
 		return nil
 	}
-	if _, err := v.deps.Merge.ResumeOwnPause(ctx, merge.RepositoryScope{ID: standing.RepoID}, ws); err != nil {
+	if _, err := v.deps.Merge.ResumeOwnPause(ctx, mergeapi.RepositoryScope{ID: standing.RepoID}, ws); err != nil {
 		return fmt.Errorf("resume the queue of repository %q: %w", standing.RepoID, err)
 	}
 	return nil
