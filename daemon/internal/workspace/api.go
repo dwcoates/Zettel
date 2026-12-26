@@ -39,7 +39,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
@@ -780,7 +779,7 @@ type Deps struct {
 	// withdraws the accepted turn a stop lands on while the session is still
 	// coming up, and orders a kill behind its turn's start.
 	TurnStops promptqueue.TurnStops
-	Merge     merge.Orchestrator
+	Merge     MergeQueue
 	Rollout   rollout.Controller
 	Drain     drain.Controller
 	Health    health.Reporter

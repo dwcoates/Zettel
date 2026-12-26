@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 )
 
 // fakeVerbs records the retarget and the undo asked of it.
@@ -112,7 +112,7 @@ func newFixture(t *testing.T) *fixture {
 	f.verbs = &fakeVerbs{change: toParent(), calls: &f.calls}
 	f.prompts = &fakePrompts{calls: &f.calls}
 	f.family = &fakeFamily{}
-	f.briefs = merge.BriefsFrom("../../../prompts")
+	f.briefs = prompts.Splicer("../../../prompts")
 	f.svc = New(Deps{
 		Verbs: f.verbs, Prompts: f.prompts, Family: f.family, Log: f.logs,
 		Briefs: func(name string, values map[string]string) (string, error) { return f.briefs(name, values) },

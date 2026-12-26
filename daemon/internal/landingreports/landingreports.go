@@ -22,7 +22,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/standdown"
@@ -54,8 +53,6 @@ type Deps struct {
 type Service struct {
 	deps Deps
 }
-
-var _ merge.HandBacks = (*Service)(nil)
 
 // New builds the service.
 func New(deps Deps) *Service {

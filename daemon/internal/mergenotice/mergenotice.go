@@ -74,7 +74,6 @@ import (
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
@@ -143,8 +142,6 @@ type subscriptionKey struct {
 	subscriber ids.WorkspaceID
 	repo       mergestate.RepoKey
 }
-
-var _ merge.QueueObserver = (*Service)(nil)
 
 // New builds the service.
 func New(deps Deps) *Service {

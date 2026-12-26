@@ -44,7 +44,6 @@ import (
 	"zettel/daemon/internal/hoststall"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
@@ -3341,7 +3340,7 @@ func (m *fakeMerge) Discard(_ context.Context, ws ids.WorkspaceID) error {
 
 // fakeMerge is a merge.Orchestrator.
 type fakeMerge struct {
-	merge.Orchestrator
+	MergeQueue
 
 	// finished records every OnWorkspaceFinished, in order; onFinished runs
 	// as each is told.

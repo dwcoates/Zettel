@@ -27,7 +27,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
@@ -220,7 +219,7 @@ type Deps struct {
 	// Queue restores the held prompts.
 	Queue promptqueue.Queue
 	// Merge recovers in-flight merges.
-	Merge merge.Orchestrator
+	Merge MergeQueue
 	// Rollout reconciles the intent manifest (persisting every disposition as
 	// a fault) and, for a JOINING daemon, runs the join half of the handover.
 	//

@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/rollout"
@@ -181,7 +180,7 @@ func (q *fakeQueue) leaseChanges() []ids.WorkspaceID {
 
 // fakeMerge is the merge orchestrator's recovery half.
 type fakeMerge struct {
-	merge.Orchestrator
+	MergeQueue
 	mu        sync.Mutex
 	recovered int
 	err       error

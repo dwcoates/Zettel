@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"zettel/daemon/internal/promptapi"
+	briefs "zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
@@ -939,10 +939,10 @@ func TestStatusAnswersTheGatherAsItStands(t *testing.T) {
 
 func TestTheNoticeBriefSplicesEveryValue(t *testing.T) {
 	// Arrange
-	briefs := merge.BriefsFrom("../../../prompts")
+	load := briefs.Splicer("../../../prompts")
 
 	// Act
-	text, err := briefs(BriefNotice, map[string]string{"label": "gather `g`: 1 of 1 answered", "gather": "g", "notice": `{"gather":{"id":"g"}}`})
+	text, err := load(BriefNotice, map[string]string{"label": "gather `g`: 1 of 1 answered", "gather": "g", "notice": `{"gather":{"id":"g"}}`})
 
 	// Assert
 	if err != nil || !strings.Contains(text, `{"gather":{"id":"g"}}`) || !strings.Contains(text, "workspace gather-status g") {
