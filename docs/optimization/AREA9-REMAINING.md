@@ -11,7 +11,6 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
-| `perf-shim`, landing since 2026-12-26: a new shim compares only what its backup gained | nothing |
 | `perf-webapp-feed`, landing since 2026-12-26: two records, names with the feed's opening, a 10 s rest for unseen pages, their feeds opened in pieces | nothing |
 
 ## Free to start
@@ -103,7 +102,7 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - Deploy staging: the six dead deploys of 2026-12-23 go in the first daily sweep after about 13:12 on 2026-12-28.
 
 - The two standing views (`perf-webapp-memory`, `STANDING-VIEWS.md`), in an Emacs started after the deploy:
-  `elisp.webview.document-load` says how=replaced, and `daemon.webfootprint` at the same age of view is below 488 MB
+  `elisp.webview.document-load` says how=replaced (seen for both views at 11:32 and 11:38 on 2026-12-26), and `daemon.webfootprint` at the same age of view is below 488 MB
   (sidebar) and 209 MB (chrome view) after 20 hours and 26 reloads. The bench expects 160 to 265 MB less together.
 - `perf-prompt-path`, deployed 2026-12-26 about 10:33: no store write by a shim reaches its 12 s limit, and the
   slowest 5% of prompt echoes and `SubmitPrompt` calls against 0.135 and 0.96 s.
@@ -116,8 +115,9 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   leases of a handover, no slow write of them on record. The registry stamp stays on the writer's connection, because
   on a read connection a daemon's own writes would pass for another's.
 
-- `perf-emacs`: the held piece of a deploy's reload, 117 ms before, about 50 worked out. `elisp.stall.input-wait` says
-  what a long input wait was for. Unchanged modules are still loaded: only 24 of 97 could be left out, for 4 ms.
+- `perf-emacs`, deployed 2026-12-26 at about 11:00: `elisp.stall.input-wait` says what a long input wait was for. The held
+  piece of a deploy's reload did not fall to the 50 ms worked out: 127 and 110 ms in the first two, from 131 and 120.
+  Loading takes 108 and 90 of it. Read it again on a quieter host before anyone works on it.
 
 - `perf-shim`: the shims' disk reads, 14.1 GB in 6 hours at 46 starts an hour before. Against it, a stand-down now waits
   for the vendor process to exit: `shim_restart`, phase stand_down, was 0.05 s at the median and 0.10 s at the 90th
