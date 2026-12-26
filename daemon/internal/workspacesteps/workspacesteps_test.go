@@ -5,32 +5,31 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
-// clock is a clock the test moves by hand.
-type clock struct{ at time.Time }
-
-func newClock() *clock { return &clock{at: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)} }
-
-func (c *clock) now() time.Time          { return c.at }
-func (c *clock) advance(d time.Duration) { c.at = c.at.Add(d) }
+// newClock is a clock the test moves.
+func newClock(t *testing.T) *clocktest.Fake {
+	return clocktest.NewFake(t, time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC))
+}
 
 func TestATimersStepsAddUpToItsTotal(t *testing.T) {
 	// Arrange: time passes before the first named step, in a step entered
 	// twice, and in the last one.
-	c := newClock()
-	timer := Begin(Create, c.now)
+	c := newClock(t)
+	timer := Begin(Create, c.Now)
 
 	// Act.
-	c.advance(time.Second)
+	c.Advance(time.Second)
 	timer.Enter(Checking)
-	c.advance(2 * time.Second)
+	c.Advance(2 * time.Second)
 	timer.Enter(Naming)
-	c.advance(4 * time.Second)
+	c.Advance(4 * time.Second)
 	timer.Enter(Checking)
-	c.advance(8 * time.Second)
+	c.Advance(8 * time.Second)
 	timer.Enter(Republish)
-	c.advance(16 * time.Second)
+	c.Advance(16 * time.Second)
 	got := timer.End(OK)
 
 	// Assert.
@@ -45,8 +44,8 @@ func TestATimersStepsAddUpToItsTotal(t *testing.T) {
 
 func TestATimingAlwaysCarriesItsRemainder(t *testing.T) {
 	// Arrange.
-	c := newClock()
-	timer := Begin(Open, c.now)
+	c := newClock(t)
+	timer := Begin(Open, c.Now)
 	timer.Enter(Waiting)
 
 	// Act.
@@ -85,7 +84,7 @@ func TestATimingsLabels(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			timer := Begin(tt.operation, newClock().now)
+			timer := Begin(tt.operation, newClock(t).Now)
 			tt.act(timer)
 
 			// Act.
@@ -104,7 +103,7 @@ func TestEveryOperationsOwnStepsCanBeEntered(t *testing.T) {
 	for operation, own := range steps {
 		t.Run(string(operation), func(t *testing.T) {
 			// Arrange.
-			timer := Begin(operation, newClock().now)
+			timer := Begin(operation, newClock(t).Now)
 
 			// Act.
 			for _, step := range own {
@@ -122,15 +121,21 @@ func TestEveryOperationsOwnStepsCanBeEntered(t *testing.T) {
 func TestATimerPanicsOnWhatNoTimingCanHold(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(c *clock)
+		act  func(c *clocktest.Fake)
 		want string
 	}{
-		{"an unknown operation", func(c *clock) { Begin("purge", c.now) }, `"purge" is no operation`},
-		{"another operation's step", func(c *clock) { Begin(Open, c.now).Enter(Naming) }, `open has no step "naming"`},
-		{"the total as a step", func(c *clock) { Begin(Create, c.now).Enter(Total) }, `create has no step "total"`},
-		{"a second end", func(c *clock) { timer := Begin(Create, c.now); timer.End(OK); timer.End(OK) }, "the create was already ended"},
-		{"a step after the end", func(c *clock) { timer := Begin(Open, c.now); timer.End(OK); timer.Enter(Checking) }, "the open was already ended"},
-		{"a clock that ran backward", func(c *clock) { timer := Begin(Create, c.now); c.advance(-time.Second); timer.End(OK) }, "create step other took -1s"},
+		{"an unknown operation", func(c *clocktest.Fake) { Begin("purge", c.Now) }, `"purge" is no operation`},
+		{"another operation's step", func(c *clocktest.Fake) { Begin(Open, c.Now).Enter(Naming) }, `open has no step "naming"`},
+		{"the total as a step", func(c *clocktest.Fake) { Begin(Create, c.Now).Enter(Total) }, `create has no step "total"`},
+		{"a second end", func(c *clocktest.Fake) { timer := Begin(Create, c.Now); timer.End(OK); timer.End(OK) }, "the create was already ended"},
+		{"a step after the end", func(c *clocktest.Fake) { timer := Begin(Open, c.Now); timer.End(OK); timer.Enter(Checking) }, "the open was already ended"},
+		{"a clock that ran backward", func(c *clocktest.Fake) {
+			// The shared fake never runs backward, so the second instant is
+			// said by hand.
+			at := []time.Time{c.Now(), c.Now().Add(-time.Second)}
+			timer := Begin(Create, func() (now time.Time) { now, at = at[0], at[1:]; return now })
+			timer.End(OK)
+		}, "create step other took -1s"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -143,7 +148,7 @@ func TestATimerPanicsOnWhatNoTimingCanHold(t *testing.T) {
 			}()
 
 			// Act.
-			tt.act(newClock())
+			tt.act(newClock(t))
 		})
 	}
 }

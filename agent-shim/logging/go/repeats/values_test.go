@@ -83,7 +83,7 @@ func TestOnlyEqualValuesRepeat(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := newSink()
+			s := newSink(t)
 			s.admits(info("said"), map[string]any{"v": tt.first})
 
 			// Act
@@ -119,7 +119,7 @@ func TestACountKeepsWhatTheRecordSaid(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := newSink()
+			s := newSink(t)
 			s.admits(info("said {v}"), map[string]any{"v": tt.value})
 			s.admits(info("said {v}"), map[string]any{"v": tt.value})
 
@@ -146,7 +146,7 @@ func TestACountKeepsWhatTheRecordSaid(t *testing.T) {
 
 func TestACountSpellsAValueNoJSONHolds(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	c := make(chan int)
 	s.admits(info("said"), map[string]any{"v": c})
 	s.admits(info("said"), map[string]any{"v": c})
@@ -172,7 +172,7 @@ func TestAValueWhoseMethodPanicsIsStillCounted(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a call whose template does not name the value.
-			s := newSink()
+			s := newSink(t)
 			s.admits(info("said"), map[string]any{"v": tt.value})
 			s.admits(info("said"), map[string]any{"v": tt.value})
 
@@ -195,7 +195,7 @@ func (l loud) String() string { l.log(); return "loud" }
 
 func TestAValuesOwnMethodMayLog(t *testing.T) {
 	// Arrange: the method writes to the very sink the record is for.
-	s := newSink()
+	s := newSink(t)
 	value := loud{log: func() { s.admits(info("spelled a value"), nil) }}
 
 	// Act
@@ -211,7 +211,7 @@ func TestAValuesOwnMethodMayLog(t *testing.T) {
 
 func TestACountHoldsNothingItsCallerMayChange(t *testing.T) {
 	// Arrange
-	s := newSink()
+	s := newSink(t)
 	list, nested := []string{"a"}, map[string]any{"k": "a"}
 	fields := map[string]any{"list": list, "nested": nested}
 	s.admits(info("said"), fields)
@@ -245,7 +245,7 @@ func TestRangesHoldEveryKindOfNumber(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := newSink()
+			s := newSink(t)
 			s.admits(info("took {n}"), map[string]any{"n": 1000}, "n")
 
 			// Act
@@ -266,7 +266,7 @@ func TestRangesHoldEveryKindOfNumber(t *testing.T) {
 }
 
 func TestAMeasuringFieldTheCallLeftOutMeasuresNothing(t *testing.T) {
-	s := newSink()
+	s := newSink(t)
 	s.admits(info("said"), nil, "took_ms")
 	s.admits(info("said"), nil, "took_ms")
 
@@ -283,7 +283,7 @@ func TestAMeasuringFieldThatIsNoNumberPanics(t *testing.T) {
 			t.Errorf("panic = %q, want one naming the field", said)
 		}
 	}()
-	newSink().admits(info("said"), map[string]any{"remote": "127.0.0.1:1"}, "remote")
+	newSink(t).admits(info("said"), map[string]any{"remote": "127.0.0.1:1"}, "remote")
 }
 
 func TestRequireNumbers(t *testing.T) {

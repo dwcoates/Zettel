@@ -653,19 +653,13 @@ func (d *DB) syncDatabaseFile() error {
 	return d.dbFile.Sync()
 }
 
-// checkpointTimer is the one timer the job arms. It is an interface so a test
-// fires the idle trigger by hand instead of waiting one out.
-type checkpointTimer interface {
-	C() <-chan time.Time
-	Stop() bool
+// idleWaits is the clock the job's idle timer is armed on.
+func (d *DB) idleWaits() clock.Source {
+	if d.idleClock != nil {
+		return d.idleClock
+	}
+	return clock.System{}
 }
-
-type realTimer struct{ t clock.Timer }
-
-func (r realTimer) C() <-chan time.Time { return r.t.C }
-func (r realTimer) Stop() bool          { return r.t.Stop() }
-
-func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.System{}.NewTimer(d)} }
 
 // RunCheckpoints is the resident store's checkpoint job. It runs until ctx
 // ends; main.go stops it BEFORE closing the database.
@@ -699,24 +693,20 @@ func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.Syst
 // it is the first that can find nothing to copy, which is what opens the pin.
 func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	policy = policy.resolve()
-	newTimer := d.newCheckpointTimer
-	if newTimer == nil {
-		newTimer = newRealTimer
-	}
-	var idle checkpointTimer
+	waits := d.idleWaits()
+	// idleC is the idle timer's channel while the timer is armed, nil otherwise.
+	var idle clock.Timer
 	var idleC <-chan time.Time
-	arm := func() {
-		if idle != nil {
-			idle.Stop()
-		}
-		idle = newTimer(policy.Idle)
-		idleC = idle.C()
-	}
 	disarm := func() {
-		if idle != nil {
+		if idleC != nil {
 			idle.Stop()
+			idleC = nil
 		}
-		idle, idleC = nil, nil
+	}
+	arm := func() {
+		disarm()
+		idle = waits.NewTimer(policy.Idle)
+		idleC = idle.C
 	}
 	defer disarm()
 
@@ -800,7 +790,7 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 				arm()
 			}
 		case <-idleC:
-			idle, idleC = nil, nil
+			idleC = nil
 			run(TriggerIdle)
 		}
 	}

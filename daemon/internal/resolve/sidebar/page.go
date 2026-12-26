@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
-	"zettel/logging/clock"
 )
 
 // THE PAGE VERDICT IS THE PAGE HALF OF WORKSPACE RESOURCE ALLOCATION (owner
@@ -311,7 +310,7 @@ func lastLoadedOf(s *wsState, in pageInputs) (time.Time, bool) {
 // holds the most recently loaded pages they let go (recentFloor).
 // The caller holds r.mu.
 func (r *resolver) resolvePages(rc rowContext, arms map[ids.WorkspaceID]string) {
-	now := r.now()
+	now := r.clock.Now()
 	n := len(r.state.reg.Workspaces)
 	ruled := make(map[ids.WorkspaceID]ruledPage, n)
 	var candidates []floorCandidate
@@ -445,7 +444,7 @@ func (r *resolver) pageInputsOf(rec wsm.Workspace, rc rowContext, arm string) pa
 	case !away:
 		s.awaySince = nil
 	case s.awaySince == nil:
-		at := r.now()
+		at := r.clock.Now()
 		s.awaySince = &at
 	}
 	return pageInputs{
@@ -485,16 +484,6 @@ func WithPageRecentFloor(floor int) Option {
 	return func(r *resolver) { r.pageFloor = floor }
 }
 
-// PageClock arms a one-shot timer: FN runs once after D unless the returned
-// stop is called first (WithPageClock). The default is the wall clock's.
-type PageClock func(d time.Duration, fn func()) (stop func() bool)
-
-// WithPageClock installs the timer the page verdicts' clock is armed on, for
-// a test that fires it by hand.
-func WithPageClock(clock PageClock) Option {
-	return func(r *resolver) { r.pageClock = clock }
-}
-
 // armPageClock arms the page clock for NEXT, the earliest instant a verdict
 // flips by a clock, re-arming only when it moved; a zero NEXT stops it. Its
 // firing re-renders, which derives every verdict again at the new instant.
@@ -503,19 +492,15 @@ func (r *resolver) armPageClock(next, now time.Time) {
 	if next.Equal(r.pageWakeAt) {
 		return
 	}
-	if r.pageWakeStop != nil {
-		r.pageWakeStop()
-		r.pageWakeStop = nil
+	if r.pageWake != nil {
+		r.pageWake.Stop()
+		r.pageWake = nil
 	}
 	r.pageWakeAt = next
 	if next.IsZero() {
 		return
 	}
-	arm := r.pageClock
-	if arm == nil {
-		arm = func(d time.Duration, fn func()) func() bool { return clock.System{}.AfterFunc(d, fn).Stop }
-	}
-	r.pageWakeStop = arm(next.Sub(now), r.pageClockFired)
+	r.pageWake = r.clock.AfterFunc(next.Sub(now), r.pageClockFired)
 }
 
 // pageClockFired re-renders once a page verdict's clock ran out, so the
@@ -524,7 +509,7 @@ func (r *resolver) pageClockFired() {
 	r.mutateTouchingOwn("daemon.sidebar.page_clock", logsite.Msg("a page verdict's clock ran out, so the roster derived every page verdict again"),
 		nil, func() bool {
 			r.pageWakeAt = time.Time{}
-			r.pageWakeStop = nil
+			r.pageWake = nil
 			r.restateInteractions()
 			return true
 		})

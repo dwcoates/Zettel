@@ -56,8 +56,9 @@ real time.
 
 LANDED 2026-12-23 (step 1 below). Before it, `daemon/internal/clock` had the
 right idea, but it could not express a stoppable timer, a ticker or a timeout
-context, and no other Go module could import it. At least 20 test files still
-write their own fake clock.
+context, and no other Go module could import it. So 42 test files and 20
+production files wrote a clock of their own, and 23 test files drove one of two
+other shared fakes. Since 2026-12-24 none does.
 
 1. **One package, shared.** It moves to `agent-shim/logging/go/clock`, the module
    every Go system already depends on. `clock.Source` is the whole view of time:
@@ -68,7 +69,11 @@ write their own fake clock.
 2. **One fake.** `clocktest.Fake` implements all of `Source`. It moves only when
    the test calls `Advance`. `AwaitArmed(d)` blocks until the code under test has
    armed a wait of that length, so a test never advances too early. That wait is
-   an event, with a failure bound that names what was armed. A context the fake
+   an event, with a failure bound that names what was armed. `NextAsked` answers
+   the waits of a loop one by one, and `Asked` all of them so far. `AdvanceTo`
+   moves to an instant. `ElapseWhen` lets the clock move itself past the waits a
+   test names (`EveryWait`, `WaitsOf`), for code whose schedule is not the
+   subject. `RunStopped` runs a callback its code stopped too late. A context the fake
    made answers no deadline of its own from `Deadline()`, only its parent's: the
    callers that read it hand it to a socket or a header, where an instant of the
    fake's would act on the real clock.
@@ -82,7 +87,17 @@ write their own fake clock.
    and the census's reach, since the standard library keeps them itself: an
    `http.Client`'s `Timeout`, a `net.Dialer`'s, a connection's deadline and an
    `exec.Cmd`'s `WaitDelay`. Each stands at one or two production sites.
-4. **The timer census.** In a test run `clock.System` writes down each timer that
+4. **No other clock.** A second rule test refuses a clock written by hand in any
+   Go file, tests included: a method or an interface that says what time it is, a
+   function that answers a channel of instants, one that schedules another, and a
+   method named as another of the shared clock's waits (`NewTimer`, `WithTimeout`)
+   (`daemon/reposcans`, `TestNoOtherPackageWritesItsOwnClock`). A `Now` function
+   is allowed, since any clock's goes there. A wait taken as a function that
+   blocks (`appfreeze`'s `sleep`, the sidecar logger's `forwardWait`), or that
+   answers a timer or a bounded context, is out of the rule's reach, since it
+   reads as any other helper that takes a duration. One package is excused:
+   `daemon/integration/grantedclock`, the clock of the CPU a harness was granted.
+5. **The timer census.** In a test run `clock.System` writes down each timer that
    FIRED and each timeout that EXPIRED: what kind, how long, and the function
    that armed it. A wait that ended on its event writes nothing. The runner
    pushes the counts and seconds per unit with the gate's other metrics. That
@@ -133,7 +148,8 @@ decided on the census's evidence.
    moved onto it, the rule, the census. LANDED 2026-12-23.
 2. Together, once it lands:
    - the unit waits in the table above. DONE 2026-12-23
-   - every hand-written fake clock replaced by `clocktest.Fake`
+   - every hand-written fake clock replaced by `clocktest.Fake`, and every
+     production package's own clock by the shared one. DONE 2026-12-24
    - the sidecar's one-second poll, which delayed every answer the user reads: the
      kernel says which files changed (`WAITS-SIDECAR.md`). Median pickup before,
      0.52 s. After: measured on the live sidecar once deployed

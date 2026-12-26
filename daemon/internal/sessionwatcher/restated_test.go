@@ -500,9 +500,9 @@ func TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst(t *testi
 		}},
 		{name: "the store could not serve it", down: func(t *testing.T, h *harness) *watch {
 			h.main.Fail(storeOutageMidRun())
-			h.clock.awaitArmed(t)
+			h.awaitReopen()
 			newestPage(h, cut())
-			h.clock.fireLast()
+			h.clock.Advance(reopenPace)
 			h.client.NextSessionOpen(t)
 			return h.client.NextAgentOpenFor(t, "").Stream
 		}},

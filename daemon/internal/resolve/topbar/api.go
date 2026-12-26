@@ -26,6 +26,8 @@ package topbar
 
 import (
 	"time"
+
+	"zettel/logging/clock"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -350,7 +352,7 @@ type Option func(*options)
 type ContextFillSink func(ws ids.WorkspaceID, tokens int64, fill float64)
 
 type options struct {
-	clock Clock
+	clock clock.Clock
 	// selections keeps the controls for when the shim is down; nil keeps
 	// nothing (WithSelectionStore).
 	selections SelectionStore
@@ -389,7 +391,7 @@ func WithStalls(registry lockwatch.Registry) Option {
 }
 
 // WithClock injects the clock the cold gate's rise is stamped by.
-func WithClock(c Clock) Option { return func(o *options) { o.clock = c } }
+func WithClock(c clock.Clock) Option { return func(o *options) { o.clock = c } }
 
 // Defaults for the injectable knobs.
 const (
@@ -397,19 +399,6 @@ const (
 	// daemon truncates it.
 	DefaultLineWidth = 120
 )
-
-// Clock is the resolver's whole dependency on time: the cold gate's rise is
-// stamped by it, and a test must not depend on wall-clock.
-type Clock interface {
-	// Now is the current instant.
-	Now() time.Time
-}
-
-// SystemClock is the production Clock.
-type SystemClock struct{}
-
-// Now is time.Now.
-func (SystemClock) Now() time.Time { return time.Now() }
 
 // New builds the topbar resolver. colors supplies the connectivity tone table,
 // which the resolver asserts its emitted tones against.

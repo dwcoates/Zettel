@@ -11,7 +11,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/logging/clock/clocktest"
 
 	"connectrpc.com/connect"
 
@@ -2473,7 +2475,7 @@ func TestStartRefusesAnUndecidedOpening(t *testing.T) {
 		Commands:      &commandSink{rec: rec},
 		CacheLapse:    &cacheLapseSink{rec: rec},
 		RemoteControl: &remoteControlSink{rec: rec},
-		Clock:         newManualClock(),
+		Clock:         clocktest.NewFake(t, clockEpoch),
 	}
 
 	// Act.
@@ -4744,7 +4746,7 @@ func TestARefusedShellArmsNothingOnTheClock(t *testing.T) {
 	h.quiet()
 
 	// Assert.
-	h.clock.noneArmed(t)
+	h.noReopen()
 }
 
 // TestAnUnannouncedAgentRefusalIsRecordedAtWarn pins the other report: a
@@ -4775,7 +4777,7 @@ func TestARefusedMainWatchArmsNothingOnTheClock(t *testing.T) {
 	// is where a re-open would have been armed.
 
 	// Assert.
-	h.clock.noneArmed(t)
+	h.noReopen()
 }
 
 // TestAFleetSeveredUnderALiveShimReopensOnItsPace covers a stream a LIVE shim
@@ -4791,10 +4793,10 @@ func TestAFleetSeveredUnderALiveShimReopensOnItsPace(t *testing.T) {
 	awaitLinkChanged(t, h, false)
 
 	// Act
-	if pace := h.clock.awaitArmed(t); pace != reopenPace {
+	if pace := h.awaitReopen(); pace != reopenPace {
 		t.Fatalf("armed %s, want the re-open pace %s", pace, reopenPace)
 	}
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert
 	h.client.NextSessionOpen(t)
@@ -4813,14 +4815,14 @@ func TestAPacedReopenThatDoesNotTakeArmsTheNextAtInfo(t *testing.T) {
 	h.quiet()
 	h.session.Fail(errors.New("store unreachable"))
 	awaitLinkChanged(t, h, false)
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 	h.client.SetAgentErr(errors.New("connect ENOENT store.sock"))
 
 	// Act
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert
-	if pace := h.clock.awaitArmed(t); pace != reopenPace {
+	if pace := h.awaitReopen(); pace != reopenPace {
 		t.Fatalf("armed %s, want the next re-open on the pace", pace)
 	}
 	h.awaitRecord(t, "info", "daemon.sessionwatcher.watch_agent")
@@ -4844,13 +4846,13 @@ func TestAReconnectBeforeThePaceLeavesThePacedReopenNothingToDo(t *testing.T) {
 	h.quiet()
 	h.session.Fail(errors.New("connection reset"))
 	awaitLinkChanged(t, h, false)
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 	h.client.LinkBack()
 	h.client.NextSessionOpen(t)
 	awaitLinkChanged(t, h, true)
 
 	// Act: the paced timer fires late.
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert
 	h.client.NoSessionOpen(t)
@@ -4872,7 +4874,7 @@ func TestAReapedShimArmsNoPacedReopen(t *testing.T) {
 	h.awaitRecord(t, "info", "daemon.sessionwatcher.watch_session")
 
 	// Assert
-	h.clock.noneArmed(t)
+	h.noReopen()
 }
 
 // TestALinkSeveredUnderALiveShimIsRestoredOnceAnAgentWatchOpensAgain covers
@@ -4886,10 +4888,10 @@ func TestALinkSeveredUnderALiveShimIsRestoredOnceAnAgentWatchOpensAgain(t *testi
 	h.quiet()
 	h.session.Fail(errors.New("store unreachable"))
 	awaitLinkChanged(t, h, false)
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 
 	// Act
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert
 	h.rec.until(t, "lifecycle.OnLinkRestored")
@@ -4907,10 +4909,10 @@ func TestAnAgentWatchOpeningRestoresNoLinkThatWasNotSevered(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) {
 				h.session.Fail(errors.New("store unreachable"))
 				awaitLinkChanged(t, h, false)
-				h.clock.awaitArmed(t)
+				h.awaitReopen()
 				h.client.SetAgentErr(errors.New("connect ENOENT store.sock"))
-				h.clock.fireLast()
-				h.clock.awaitArmed(t)
+				h.clock.Advance(reopenPace)
+				h.awaitReopen()
 				h.awaitRecord(t, "info", "daemon.sessionwatcher.watch_agent")
 			}},
 	}
@@ -4998,10 +5000,10 @@ func TestAStoreOutageOnAnOpenReopensTheFleetOnItsPace(t *testing.T) {
 	refuseAgentOnStoreOutage(t, h)
 
 	// Act
-	if pace := h.clock.awaitArmed(t); pace != reopenPace {
+	if pace := h.awaitReopen(); pace != reopenPace {
 		t.Fatalf("armed %s, want the re-open pace %s", pace, reopenPace)
 	}
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert
 	h.client.NextSessionOpen(t)
@@ -5015,13 +5017,13 @@ func TestASecondStoreOutageBeforeThePaceArmsNoSecondReopen(t *testing.T) {
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
 	refuseAgentOnStoreOutage(t, h)
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 
 	// Act
 	refuseAgentOnStoreOutage(t, h)
 
 	// Assert
-	h.clock.noneArmed(t)
+	h.noReopen()
 }
 
 // TestAStoreOutageKeepsTheLinkConnected: the link is whole, so it is never
@@ -5033,7 +5035,7 @@ func TestAStoreOutageKeepsTheLinkConnected(t *testing.T) {
 
 	// Act
 	refuseAgentOnStoreOutage(t, h)
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 
 	// Assert
 	for _, e := range h.rec.drain() {
@@ -5075,7 +5077,7 @@ func TestAnAgentStreamEndingMidRunSeversOnlyWhenTheLinkIsAtFault(t *testing.T) {
 			h.main.Fail(tt.err)
 
 			// Assert: the pace is armed last, so every verdict before it is in.
-			if pace := h.clock.awaitArmed(t); pace != reopenPace {
+			if pace := h.awaitReopen(); pace != reopenPace {
 				t.Fatalf("armed %s, want the re-open pace %s", pace, reopenPace)
 			}
 			h.awaitRecord(t, tt.wantLevel, "daemon.sessionwatcher.watch_agent")
@@ -5098,10 +5100,10 @@ func TestAnAgentStreamCutByAStoreOutageReopensFromItsLastPointer(t *testing.T) {
 	h.quiet()
 	h.main.Send(t, pageFrame(cutEntryAt("ptr-last", compactedCut())))
 	h.main.Fail(storeOutageMidRun())
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 
 	// Act.
-	h.clock.fireLast()
+	h.clock.Advance(reopenPace)
 
 	// Assert.
 	h.client.NextSessionOpen(t)
@@ -5117,13 +5119,13 @@ func TestAStoreOutageThatCutsAStreamAndRefusesAnOpenArmsOnePacedReopen(t *testin
 	h := newHarness(t, Session{Started: sessionStarted("")})
 	h.quiet()
 	h.main.Fail(storeOutageMidRun())
-	h.clock.awaitArmed(t)
+	h.awaitReopen()
 
 	// Act.
 	refuseAgentOnStoreOutage(t, h)
 
 	// Assert.
-	h.clock.noneArmed(t)
+	h.noReopen()
 }
 
 // TestWorkFirstAnnouncedAtItsConclusionSaysWhetherItsShellWasOpened pins the

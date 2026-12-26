@@ -43,6 +43,7 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // op is the operation every record of this package carries.
@@ -102,10 +103,8 @@ type Deps struct {
 	Log dlog.Logger
 	// Probe is the daemon's reachability check.
 	Probe Prober
-	// After is the clock the probe beat waits on.
-	After func(time.Duration) <-chan time.Time
-	// Now is the clock every outage is dated by.
-	Now func() time.Time
+	// Clock is what the probe beat waits on and every outage is dated by.
+	Clock clock.Clock
 }
 
 // Outage is one stretch of the network being down, from the first evidence
@@ -147,8 +146,8 @@ type Monitor struct {
 
 // New answers a Monitor whose probe beat ends with LIFE.
 func New(life context.Context, deps Deps) *Monitor {
-	if deps.Log == nil || deps.Probe == nil || deps.After == nil || deps.Now == nil {
-		panic("netstate: a Monitor needs its log, its probe and its clocks")
+	if deps.Log == nil || deps.Probe == nil || deps.Clock == nil {
+		panic("netstate: a Monitor needs its log, its probe and its clock")
 	}
 	return &Monitor{life: life, deps: deps, faults: map[ids.FaultID]struct{}{}}
 }
@@ -160,7 +159,7 @@ func (m *Monitor) downLocked() bool { return len(m.faults) > 0 || m.observed }
 // holds m.mu and has just added one piece of evidence.
 func (m *Monitor) goDownLocked(wasDown bool) {
 	if !wasDown {
-		m.downSince = m.deps.Now()
+		m.downSince = m.deps.Clock.Now()
 	}
 }
 
@@ -176,7 +175,7 @@ func (m *Monitor) restoreIfUpLocked() (Outage, []func(Outage), bool) {
 	if m.downSince.IsZero() {
 		panic("netstate: the network was restored from an outage that was never dated")
 	}
-	outage := Outage{Since: m.downSince, Restored: m.deps.Now()}
+	outage := Outage{Since: m.downSince, Restored: m.deps.Clock.Now()}
 	m.downSince = time.Time{}
 	m.restored.Notify()
 	return outage, slices.Clone(m.listeners), true
@@ -327,7 +326,7 @@ func (m *Monitor) probeUntilReachable() {
 			m.probing = false
 			m.mu.Unlock()
 			return
-		case <-m.deps.After(ProbeInterval):
+		case <-m.deps.Clock.After(ProbeInterval):
 		}
 		m.mu.Lock()
 		asked := m.observations

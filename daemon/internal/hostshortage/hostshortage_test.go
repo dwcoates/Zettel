@@ -37,7 +37,7 @@ func TestBackoffDoublesFromTheFloorToTheCeiling(t *testing.T) {
 
 func TestWaitRecordsEachRefusalAtErrorAndWaitsItsBackoff(t *testing.T) {
 	// Arrange
-	clk, log := clocktest.New(time.Now()), dlog.NewTestLogger()
+	clk, log := clocktest.NewFake(t, time.Now()), dlog.NewTestLogger()
 	r := NewRetry(clk, log, "daemon.test", "the watch")
 	done := make(chan error, 2)
 
@@ -46,10 +46,10 @@ func TestWaitRecordsEachRefusalAtErrorAndWaitsItsBackoff(t *testing.T) {
 		done <- r.Wait(context.Background(), syscall.ENFILE)
 		done <- r.Wait(context.Background(), syscall.ENFILE)
 	}()
-	first := <-clk.Asked
-	clk.Fire <- time.Time{}
-	second := <-clk.Asked
-	clk.Fire <- time.Time{}
+	first := clk.NextAsked()
+	clk.Advance(first)
+	second := clk.NextAsked()
+	clk.Advance(second)
 	errs := []error{<-done, <-done}
 
 	// Assert
@@ -69,7 +69,7 @@ func TestWaitEndsWithItsContext(t *testing.T) {
 	// Arrange
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := NewRetry(clocktest.New(time.Now()), dlog.NewTestLogger(), "daemon.test", "the watch")
+	r := NewRetry(clocktest.NewFake(t, time.Now()), dlog.NewTestLogger(), "daemon.test", "the watch")
 
 	// Act
 	err := r.Wait(ctx, syscall.ENFILE)
@@ -82,7 +82,7 @@ func TestWaitEndsWithItsContext(t *testing.T) {
 
 func TestRecoveredRecordsTheRecoveryOnce(t *testing.T) {
 	// Arrange
-	clk, log := clocktest.New(time.Now()), dlog.NewTestLogger()
+	clk, log := clocktest.NewFake(t, time.Now()), dlog.NewTestLogger()
 	r := NewRetry(clk, log, "daemon.test", "the watch")
 	r.refused = true
 
@@ -109,20 +109,19 @@ func TestWaitStartsOverOnlyAfterATryThatStood(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: one refusal, its wait, and a try that stood.
 			start := time.Now()
-			clk := clocktest.New(start)
+			clk := clocktest.NewFake(t, start)
 			r := NewRetry(clk, dlog.NewTestLogger(), "daemon.test", "the watch")
 			done := make(chan error, 1)
 			go func() { done <- r.Wait(context.Background(), syscall.ENFILE) }()
-			<-clk.Asked
-			clk.Fire <- time.Time{}
+			clk.EndNext()
 			<-done
 			r.Recovered()
-			clk.Set(start.Add(tt.stood))
+			clk.Advance(tt.stood)
 
 			// Act
 			go func() { done <- r.Wait(context.Background(), syscall.ENFILE) }()
-			got := <-clk.Asked
-			clk.Fire <- time.Time{}
+			got := clk.NextAsked()
+			clk.Advance(got)
 			<-done
 
 			// Assert
@@ -147,7 +146,7 @@ func TestDoTriesAgainOnlyThroughAShortage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			clk := clocktest.New(time.Now())
+			clk := clocktest.NewFake(t, time.Now())
 			tries := 0
 			done := make(chan error, 1)
 
@@ -159,8 +158,7 @@ func TestDoTriesAgainOnlyThroughAShortage(t *testing.T) {
 				})
 			}()
 			for range tt.answers[1:] {
-				<-clk.Asked
-				clk.Fire <- time.Time{}
+				clk.EndNext()
 			}
 			err := <-done
 

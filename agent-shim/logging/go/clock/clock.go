@@ -9,7 +9,9 @@
 //
 // SOURCE is the whole view; CLOCK and SCHEDULER are its two narrow parts. Code
 // takes the narrowest one it needs. System is the one production
-// implementation, and clocktest.Fake the one a test drives.
+// implementation, and clocktest.Fake the one a test drives: no other package
+// writes a clock of its own (daemon/reposcans'
+// TestNoOtherPackageWritesItsOwnClock).
 package clock
 
 import (

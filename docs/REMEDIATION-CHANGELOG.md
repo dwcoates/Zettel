@@ -1991,3 +1991,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-26 deploy-mediator (landed in queue bypass mode): When an old daemon ends during a deploy, the merges it was running are taken over exactly once
 - 2026-12-26 deploy-mediator(daemon/internal/sessionwatcher/fakes_test.go): the session watcher test harness joins the opens its start makes before it hands the watcher over, where it returned once the fake shim had been asked, so a test that reads a watch's own stream can no longer find it not yet installed.
 - 2026-12-26 deploy-mediator (landed in queue bypass mode): A session watcher test that failed now and then on a busy machine no longer does
+- build-cache-in-use(daemon/internal/storagesweep/buildcache.go): the Go build cache's size bound no longer deletes entries a running build may be using (within 1h8m of their time), where a trim during a merge gate failed its daemon build with "no such file or directory".

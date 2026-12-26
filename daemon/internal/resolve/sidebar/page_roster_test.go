@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
-	"zettel/logging/clock/clocktest"
 )
 
 // pageName reads a row's page verdict arm by name.
@@ -29,14 +29,10 @@ func pageName(row *frontendv1.RosterRow) string {
 	}
 }
 
-// pageRig is a roster on a clock the test moves, with the page clock's armed
-// timer held for the test to fire.
+// pageRig is a roster on a clock the test moves.
 type pageRig struct {
 	sidebarResolver
-	mu    sync.Mutex
-	now   time.Time
-	armed func()
-	after time.Duration
+	clock *clocktest.Fake
 }
 
 // newPageRig is a roster of workspaces "a" and "b", both live and idle, on a
@@ -52,16 +48,10 @@ func newPageRig(t *testing.T, mark ...func(*wsm.Workspace)) *pageRig {
 // edits the first workspace's record first.
 func newFloorRig(t *testing.T, floor int, names []string, mark ...func(*wsm.Workspace)) *pageRig {
 	t.Helper()
-	rig := &pageRig{now: epoch}
+	rig := &pageRig{clock: clocktest.NewFake(t, epoch)}
 	r, surfaces := newResolver(t,
 		sidebar.WithPageRecentFloor(floor),
-		sidebar.WithClock(func() time.Time { rig.mu.Lock(); defer rig.mu.Unlock(); return rig.now }),
-		sidebar.WithPageClock(func(d time.Duration, fn func()) func() bool {
-			rig.mu.Lock()
-			defer rig.mu.Unlock()
-			rig.armed, rig.after = fn, d
-			return func() bool { rig.mu.Lock(); defer rig.mu.Unlock(); rig.armed = nil; return true }
-		}))
+		sidebar.WithClock(rig.clock))
 	var wss []wsm.Workspace
 	for _, name := range names {
 		wss = append(wss, workspace(name, name))
@@ -74,18 +64,6 @@ func newFloorRig(t *testing.T, floor int, names []string, mark ...func(*wsm.Work
 	liveRegistry(r, reg)
 	rig.sidebarResolver = sidebarResolver{Resolver: r, surfaces: surfaces}
 	return rig
-}
-
-// advance moves the clock by D and fires the page clock when it is due.
-func (rig *pageRig) advance(t *testing.T, d time.Duration) {
-	t.Helper()
-	rig.mu.Lock()
-	rig.now = rig.now.Add(d)
-	fire := rig.armed
-	rig.mu.Unlock()
-	if fire != nil {
-		fire()
-	}
 }
 
 // pageOf reads workspace ID's page verdict off the last roster.
@@ -115,7 +93,7 @@ func TestAWorkspaceLeftKeepsItsPageForTheLeaveGraceThenLetsItGo(t *testing.T) {
 	// Act
 	rig.SetSelected("b")
 	during := rig.pageOf(t, "a")
-	rig.advance(t, sidebar.PageLeaveGrace)
+	rig.clock.Advance(sidebar.PageLeaveGrace)
 	after := rig.pageOf(t, "a")
 
 	// Assert
@@ -153,13 +131,13 @@ func TestAVisitThatFirstViewedTheWorkspaceKeepsItsPageForTheFirstViewGrace(t *te
 	rig := newPageRig(t)
 	turnFinished(rig.sidebarResolver, "a")
 	rig.SetSelected("a")
-	rig.SetInteracted("a", rig.now)
+	rig.SetInteracted("a", rig.clock.Now())
 
 	// Act
 	rig.SetSelected("b")
-	rig.advance(t, sidebar.PageLeaveGrace)
+	rig.clock.Advance(sidebar.PageLeaveGrace)
 	kept := rig.pageOf(t, "a")
-	rig.advance(t, sidebar.PageFirstViewGrace)
+	rig.clock.Advance(sidebar.PageFirstViewGrace)
 	gone := rig.pageOf(t, "a")
 
 	// Assert
@@ -192,7 +170,7 @@ func TestAOneShotOffScreenKeepsItsPageForTheAwayGraceEvenWhileWorking(t *testing
 	during := rig.pageOf(t, "a")
 
 	// Act
-	rig.advance(t, sidebar.PageAwayGrace)
+	rig.clock.Advance(sidebar.PageAwayGrace)
 
 	// Assert
 	if after := rig.pageOf(t, "a"); during != "loaded" || after != "unloaded" {
@@ -287,7 +265,7 @@ func TestEverySelectionPathStartsTheLeaveGraceForTheWorkspaceLeft(t *testing.T) 
 			// Act
 			path.apply(rig, "b", false)
 			during := rig.pageOf(t, "a")
-			rig.advance(t, sidebar.PageLeaveGrace)
+			rig.clock.Advance(sidebar.PageLeaveGrace)
 			after := rig.pageOf(t, "a")
 
 			// Assert
@@ -305,13 +283,13 @@ func TestEverySelectionPathBeginsAVisitForTheWorkspaceSelected(t *testing.T) {
 			rig := newPageRig(t)
 			turnFinished(rig.sidebarResolver, "a")
 			path.apply(rig, "a", false)
-			rig.SetInteracted("a", rig.now)
+			rig.SetInteracted("a", rig.clock.Now())
 
 			// Act
 			path.apply(rig, "b", false)
-			rig.advance(t, sidebar.PageLeaveGrace)
+			rig.clock.Advance(sidebar.PageLeaveGrace)
 			kept := rig.pageOf(t, "a")
-			rig.advance(t, sidebar.PageFirstViewGrace)
+			rig.clock.Advance(sidebar.PageFirstViewGrace)
 			gone := rig.pageOf(t, "a")
 
 			// Assert
@@ -329,12 +307,12 @@ func TestAReSelectionNotesNoNewVisit(t *testing.T) {
 			rig := newPageRig(t)
 			turnFinished(rig.sidebarResolver, "b")
 			path.apply(rig, "b", false)
-			rig.SetInteracted("b", rig.now)
+			rig.SetInteracted("b", rig.clock.Now())
 
 			// Act: the re-selection must not restart the visit as already viewed.
 			path.apply(rig, "b", true)
 			path.apply(rig, "a", false)
-			rig.advance(t, sidebar.PageLeaveGrace)
+			rig.clock.Advance(sidebar.PageLeaveGrace)
 
 			// Assert
 			if got := rig.pageOf(t, "b"); got != "loaded" {
@@ -428,9 +406,9 @@ func (rig *pageRig) visitInTurn(t *testing.T, names []string) {
 	t.Helper()
 	for _, name := range names {
 		rig.SetSelected(ids.WorkspaceID(name))
-		rig.advance(t, time.Second)
+		rig.clock.Advance(time.Second)
 	}
-	rig.advance(t, sidebar.PageFirstViewGrace)
+	rig.clock.Advance(sidebar.PageFirstViewGrace)
 }
 
 // pagesOf reads the page verdict of every one of NAMES off the last roster.
@@ -499,11 +477,11 @@ func TestTheRecentFloor(t *testing.T) {
 				// its page for the first-view grace, past b's leave grace.
 				turnFinished(rig.sidebarResolver, "a")
 				rig.SetSelected("a")
-				rig.SetInteracted("a", rig.now)
+				rig.SetInteracted("a", rig.clock.Now())
 				rig.SetSelected("b")
-				rig.advance(t, time.Second)
+				rig.clock.Advance(time.Second)
 				rig.SetSelected("c")
-				rig.advance(t, sidebar.PageFirstViewGrace)
+				rig.clock.Advance(sidebar.PageFirstViewGrace)
 			},
 			want: map[string]string{"a": "loaded", "b": "unloaded", "c": "loaded"}},
 		{name: "a gate standing on a page the floor holds lets it go",
@@ -581,7 +559,7 @@ func TestThePageClockStatesAMovedInteractionInstant(t *testing.T) {
 	rig.SetInteracted("a", moved)
 
 	// Act
-	rig.advance(t, sidebar.PageLeaveGrace)
+	rig.clock.Advance(sidebar.PageLeaveGrace)
 
 	// Assert
 	if got := rowOf(t, latestPush(t, rig.Resolver), "a").GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
@@ -593,7 +571,7 @@ func TestLeavingAWorkspaceCountsItsShimHoldFromTheLastInteractionWithIt(t *testi
 	// Arrange: a is selected, so its second interaction moves its instant and
 	// owes no render.
 	reg := registry(workspace("a", "a"), workspace("b", "b"))
-	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), reg)
 	liveRegistry(r, reg)
 	r.SetSelected("a")
 	moved := epoch.Add(2 * time.Minute)
@@ -613,7 +591,7 @@ func TestTheNextFactMovesTheShimHoldOfAnInteractionThatRenderedNothing(t *testin
 	// Arrange: a is viewed and the newest interacted with, so its second
 	// interaction moves the instant its shim's hold counts from and no more.
 	reg := registry(workspace("a", "a"), workspace("b", "b"))
-	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), reg)
 	liveRegistry(r, reg)
 	r.SetInteracted("a", epoch)
 	moved := epoch.Add(time.Minute)

@@ -45,7 +45,7 @@ func discardSpend(string, []vendorcall.Call) {}
 func answering(t *testing.T, guard envc.VendorGuard, out string, runErr error) (*vendorJudge, *string) {
 	t.Helper()
 	var asked string
-	j := newVendorJudge(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewManual(time.Unix(0, 0)))
+	j := newVendorJudge(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "unused", dlog.NewTestLogger(), clocktest.NewFake(t, time.Unix(0, 0)))
 	j.load = func(string, string) (prompts.Prompt, error) { return routingBrief, nil }
 	j.splice = func(_ prompts.Prompt, values map[string]string) (string, error) {
 		return values["token_interrupt"] + "|" + values["token_after_tool_call"] + "|" + values["token_hold"] + "|" +

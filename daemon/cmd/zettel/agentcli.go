@@ -118,9 +118,8 @@ type cliDeps struct {
 	// pause waits D, or answers ctx's error once it ends first: the wait between
 	// two asks of one request, and a follow's before it watches again.
 	pause func(ctx context.Context, d time.Duration) error
-	// after runs F once D has passed, answering a stop (time.AfterFunc): a
-	// follow's bound on a watch no daemon has answered.
-	after func(d time.Duration, f func()) (stop func())
+	// scheduler arms a follow's bound on a watch no daemon has answered.
+	scheduler clock.Scheduler
 	// home answers the user's home directory, which a leading `~/` in a path
 	// flag names.
 	home func() (string, error)
@@ -156,12 +155,9 @@ func productionCLIDeps() cliDeps {
 		mintKey:        prompthandler.MintKey,
 		now:            time.Now,
 		pause:          clock.Pause,
-		after: func(d time.Duration, f func()) func() {
-			t := clock.System{}.AfterFunc(d, f)
-			return func() { t.Stop() }
-		},
-		home:  os.UserHomeDir,
-		stdin: os.Stdin,
+		scheduler:      clock.System{},
+		home:           os.UserHomeDir,
+		stdin:          os.Stdin,
 	}
 }
 

@@ -6,7 +6,7 @@ import "zettel/logging/clock"
 // dwell — the one-shot successor push that retires a momentary status — is a
 // DAEMON-SIDE timer, and a test that waited on the real one would be waiting
 // on wall-clock rather than on a fact. It is the daemon's one scheduling
-// clock (clock.Scheduler), which clocktest.Manual drives in tests.
+// clock (clock.Scheduler), which clocktest.Fake drives in tests.
 type Clock = clock.Scheduler
 
 // Timer is one scheduled dwell.

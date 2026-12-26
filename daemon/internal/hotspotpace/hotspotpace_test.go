@@ -120,7 +120,7 @@ func isClosed(ch <-chan struct{}) bool {
 func TestLoopRunsAtOnceThenEveryInterval(t *testing.T) {
 	// Arrange
 	p := New(dlog.NewTestLogger())
-	clk := clocktest.New(time.Time{})
+	clk := clocktest.NewFake(t, time.Time{})
 	ran := make(chan struct{}, 8)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -128,10 +128,10 @@ func TestLoopRunsAtOnceThenEveryInterval(t *testing.T) {
 	// Act
 	go func() { done <- p.Loop(ctx, clk, cadence, func(context.Context) { ran <- struct{}{} }) }()
 	<-ran
-	first := <-clk.Asked
-	clk.Fire <- time.Time{}
+	first := clk.NextAsked()
+	clk.Advance(first)
 	<-ran
-	second := <-clk.Asked
+	second := clk.NextAsked()
 	cancel()
 
 	// Assert
@@ -146,17 +146,17 @@ func TestLoopRunsAtOnceThenEveryInterval(t *testing.T) {
 func TestAWaitStartsAgainAtTheNewIntervalWhenThePaceChanges(t *testing.T) {
 	// Arrange
 	p := New(dlog.NewTestLogger())
-	clk := clocktest.New(time.Time{})
+	clk := clocktest.NewFake(t, time.Time{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- p.Wait(ctx, clk, cadence) }()
-	first := <-clk.Asked
+	first := clk.NextAsked()
 
 	// Act
 	p.Set(true)
-	second := <-clk.Asked
-	clk.Fire <- time.Time{}
+	second := clk.NextAsked()
+	clk.Advance(second)
 
 	// Assert
 	if first != cadence.Normal || second != cadence.OnHotspot {

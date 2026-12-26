@@ -5,54 +5,50 @@ import (
 	"maps"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
 
-// fakeClock is a clock a test moves by hand.
-type fakeClock struct{ at time.Time }
-
-func (c *fakeClock) now() time.Time          { return c.at }
-func (c *fakeClock) pass(took time.Duration) { c.at = c.at.Add(took) }
-
-func newRecorder() (*Recorder, *fakeClock) {
-	clock := &fakeClock{at: time.Unix(1_000, 0)}
-	return New(clock.at, clock.now), clock
+func newRecorder(t *testing.T) (*Recorder, *clocktest.Fake) {
+	clock := clocktest.NewFake(t, time.Unix(1_000, 0))
+	return New(clock.Now(), clock.Now), clock
 }
 
 func TestRecorderChargesEveryInstantToOneStep(t *testing.T) {
 	tests := []struct {
 		name  string
-		run   func(r *Recorder, clock *fakeClock)
+		run   func(r *Recorder, clock *clocktest.Fake)
 		total time.Duration
 		want  map[string]Step
 	}{
 		{
 			name:  "time in no step is the other step's",
-			run:   func(_ *Recorder, clock *fakeClock) { clock.pass(3 * time.Second) },
+			run:   func(_ *Recorder, clock *clocktest.Fake) { clock.Advance(3 * time.Second) },
 			total: 3 * time.Second,
 			want:  map[string]Step{Other: {Took: 3 * time.Second}},
 		},
 		{
 			name: "a step entered twice adds up and counts both",
-			run: func(r *Recorder, clock *fakeClock) {
+			run: func(r *Recorder, clock *clocktest.Fake) {
 				for range 2 {
 					leave := r.Enter("bind")
-					clock.pass(time.Second)
+					clock.Advance(time.Second)
 					leave()
 				}
-				clock.pass(time.Second)
+				clock.Advance(time.Second)
 			},
 			total: 3 * time.Second,
 			want:  map[string]Step{Other: {Took: time.Second}, "bind": {Took: 2 * time.Second, Entered: 2}},
 		},
 		{
 			name: "a step inside another is named under it and takes its time away from it",
-			run: func(r *Recorder, clock *fakeClock) {
+			run: func(r *Recorder, clock *clocktest.Fake) {
 				leaveWalk := r.Enter("walk")
-				clock.pass(time.Second)
+				clock.Advance(time.Second)
 				leaveRead := r.Enter("links")
-				clock.pass(5 * time.Second)
+				clock.Advance(5 * time.Second)
 				leaveRead()
-				clock.pass(time.Second)
+				clock.Advance(time.Second)
 				leaveWalk()
 			},
 			total: 7 * time.Second,
@@ -64,9 +60,9 @@ func TestRecorderChargesEveryInstantToOneStep(t *testing.T) {
 		},
 		{
 			name: "a step still open at the end is charged up to it",
-			run: func(r *Recorder, clock *fakeClock) {
+			run: func(r *Recorder, clock *clocktest.Fake) {
 				r.Enter("walk")
-				clock.pass(time.Second)
+				clock.Advance(time.Second)
 			},
 			total: time.Second,
 			want:  map[string]Step{Other: {}, "walk": {Took: time.Second, Entered: 1}},
@@ -75,7 +71,7 @@ func TestRecorderChargesEveryInstantToOneStep(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, clock := newRecorder()
+			r, clock := newRecorder(t)
 
 			// Act
 			tt.run(r, clock)
@@ -101,14 +97,14 @@ func TestRecorderChargesEveryInstantToOneStep(t *testing.T) {
 
 func TestAnEndedRecorderTakesNoMore(t *testing.T) {
 	// Arrange
-	r, clock := newRecorder()
+	r, clock := newRecorder(t)
 	leave := r.Enter("walk")
-	clock.pass(time.Second)
+	clock.Advance(time.Second)
 	_, steps := r.End()
 	want := maps.Clone(steps)
 
 	// Act
-	clock.pass(time.Second)
+	clock.Advance(time.Second)
 	leave()
 	r.Enter("late")()
 
@@ -133,7 +129,7 @@ func TestOutsideAStartNothingIsTimed(t *testing.T) {
 
 func TestAStartsRecorderIsCarriedToItsSteps(t *testing.T) {
 	// Arrange
-	r, _ := newRecorder()
+	r, _ := newRecorder(t)
 
 	// Act
 	got := From(With(context.Background(), r))

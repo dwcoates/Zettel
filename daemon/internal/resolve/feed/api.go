@@ -13,6 +13,7 @@ import (
 	"errors"
 	"time"
 
+	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -583,11 +584,11 @@ type Deps struct {
 	// Now is the resolver's clock, injected so tests never sleep. Defaults to
 	// time.Now.
 	Now func() time.Time
-	// AfterFunc schedules the response stall window, injected for the same
+	// Scheduler schedules the response stall window, injected for the same
 	// reason Now is: the window is a DAEMON-SIDE timer, and a test that waited
 	// on the real one would be waiting on wall-clock rather than on a fact.
-	// Defaults to the wall clock's AfterFunc. nil disables the stall window entirely.
-	AfterFunc func(time.Duration, func()) Timer
+	// Defaults to clock.System.
+	Scheduler clock.Scheduler
 	// AnswerStall is how long an open response fold may go with neither a frame
 	// nor a terminal before the turn is called not timely. Defaults to
 	// DefaultAnswerStall.

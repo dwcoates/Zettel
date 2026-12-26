@@ -7,63 +7,6 @@ import (
 
 var epoch = time.Date(2026, 10, 11, 12, 0, 0, 0, time.UTC)
 
-func TestNowIsTheInstantItStandsAt(t *testing.T) {
-	// Arrange.
-	s := New(epoch)
-
-	// Act.
-	got := s.Now()
-
-	// Assert.
-	if !got.Equal(epoch) {
-		t.Fatalf("Now = %v, want %v", got, epoch)
-	}
-}
-
-func TestSetMovesNow(t *testing.T) {
-	// Arrange.
-	s := New(epoch)
-
-	// Act.
-	s.Set(epoch.Add(time.Hour))
-
-	// Assert.
-	if got := s.Now(); !got.Equal(epoch.Add(time.Hour)) {
-		t.Fatalf("Now = %v, want an hour on", got)
-	}
-}
-
-func TestAfterAnnouncesTheWaitAndAnswersOnFire(t *testing.T) {
-	// Arrange.
-	s := New(epoch)
-
-	// Act.
-	fired := s.After(time.Minute)
-	asked := <-s.Asked
-	go func() { s.Fire <- epoch }()
-	at := <-fired
-
-	// Assert.
-	if asked != time.Minute || !at.Equal(epoch) {
-		t.Fatalf("asked %v, fired %v; want a minute announced and the sent instant", asked, at)
-	}
-}
-
-func TestAfterDoesNotFireUntilTold(t *testing.T) {
-	// Arrange.
-	s := New(epoch)
-
-	// Act.
-	fired := s.After(time.Minute)
-
-	// Assert.
-	select {
-	case <-fired:
-		t.Fatal("After fired before the test sent on Fire")
-	default:
-	}
-}
-
 func TestSameInstant(t *testing.T) {
 	early := epoch
 	alsoEarly := epoch.In(time.FixedZone("elsewhere", 3600))

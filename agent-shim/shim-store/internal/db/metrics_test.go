@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/shim-store/internal/metricstest"
 	"zettel/shim-store/internal/testclose"
 )
@@ -45,7 +46,7 @@ func TestAWriteBatchIsTimedInItsClassesSeries(t *testing.T) {
 	for _, class := range []WriteClass{WriteInteractive, WriteBulk} {
 		t.Run(class.String(), func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{}
+			clock := clocktest.NewFake(t, time.Time{})
 			d, _ := newBoundedStore(t, clock, 0, 0, 0)
 
 			// Act
@@ -217,7 +218,7 @@ func TestOnlyCommittedRowsAreCounted(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			d, _ := newBoundedStore(t, &fakeClock{}, 2, 0, 0)
+			d, _ := newBoundedStore(t, clocktest.NewFake(t, time.Time{}), 2, 0, 0)
 			entries := entriesOf(tt.entries)
 			if tt.refused {
 				entries = append(entries, pageEntry("w-bad", "u-ea", "agent-1", frameItem(activityFrame("", "act-bad", prose()))))
@@ -420,11 +421,11 @@ func TestACheckpointIsTimedWithoutItsWaitForTheWriter(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: 40ms queued behind a writer, then 30ms of pass.
-			clock := &fakeClock{}
+			clock := clocktest.NewFake(t, time.Time{})
 			d, s := newClockedFileStore(t, clock)
 			writeOne(t, d, "a")
 			d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
-				clock.advance(30 * time.Millisecond)
+				clock.Advance(30 * time.Millisecond)
 				if tt.answer != nil {
 					return 0, 0, 0, tt.answer
 				}
@@ -432,7 +433,7 @@ func TestACheckpointIsTimedWithoutItsWaitForTheWriter(t *testing.T) {
 			}
 			queued := make(chan struct{})
 			d.queuedForWrite = func(WriteClass) {
-				clock.advance(40 * time.Millisecond)
+				clock.Advance(40 * time.Millisecond)
 				close(queued)
 			}
 			release, err := d.acquireWrite(ctx(), WriteInteractive)

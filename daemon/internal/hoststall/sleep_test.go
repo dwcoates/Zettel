@@ -3,18 +3,21 @@ package hoststall
 import (
 	"testing"
 	"time"
+
+	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 )
 
 // twoClocks is a manual host: its running clock, which the monitor's now
 // reads, and how far the wall clock is ahead of it.
 type twoClocks struct {
-	manualClock
+	*clocktest.Fake
 	ahead time.Duration
 }
 
 // sleepingMonitor makes a monitor over C, whose wall clock C.ahead sets.
 func sleepingMonitor(c *twoClocks) *Monitor {
-	m := New(period, c.now)
+	m := New(period, c.Fake)
 	m.wall = func(t time.Time) time.Time { return t.Add(c.ahead) }
 	return m
 }
@@ -53,10 +56,10 @@ func TestSleptMeasuresTheHostsSleepInASpan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &twoClocks{manualClock: manualClock{at: start}}
+			c := &twoClocks{Fake: clocktest.NewFake(t, start)}
 			m := sleepingMonitor(c)
 			for _, s := range tt.steps {
-				c.at = c.at.Add(ms(s.runMS))
+				c.Advance(ms(s.runMS))
 				c.ahead += ms(s.sleptMS)
 				if !s.noTick {
 					m.observe()
@@ -77,9 +80,10 @@ func TestSleptMeasuresTheHostsSleepInASpan(t *testing.T) {
 func TestSleptAskedTwiceCountsASleepOnce(t *testing.T) {
 	// Arrange: a sleep is asked about before its tick, then after it.
 	start := time.Unix(1000, 0)
-	c := &twoClocks{manualClock: manualClock{at: start}}
+	c := &twoClocks{Fake: clocktest.NewFake(t, start)}
 	m := sleepingMonitor(c)
-	c.at, c.ahead = start.Add(period), time.Minute
+	c.AdvanceTo(start.Add(period))
+	c.ahead = time.Minute
 	end := start.Add(period + time.Minute)
 
 	// Act
@@ -106,11 +110,12 @@ func TestASleepIsForgottenADayAfterItEnded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &twoClocks{manualClock: manualClock{at: start}}
+			c := &twoClocks{Fake: clocktest.NewFake(t, start)}
 			m := sleepingMonitor(c)
-			c.at, c.ahead = start.Add(period), time.Minute
+			c.AdvanceTo(start.Add(period))
+			c.ahead = time.Minute
 			m.observe()
-			c.at = c.at.Add(tt.later)
+			c.Advance(tt.later)
 			m.observe()
 
 			// Act
@@ -127,12 +132,13 @@ func TestASleepIsForgottenADayAfterItEnded(t *testing.T) {
 func TestASleepIsNotCountedAsAStall(t *testing.T) {
 	// Arrange
 	start := time.Unix(1000, 0)
-	c := &twoClocks{manualClock: manualClock{at: start}}
+	c := &twoClocks{Fake: clocktest.NewFake(t, start)}
 	m := sleepingMonitor(c)
 	mark := m.Mark()
 
 	// Act
-	c.at, c.ahead = start.Add(period), time.Hour
+	c.AdvanceTo(start.Add(period))
+	c.ahead = time.Hour
 	m.observe()
 	elapsed, stalled := m.Since(mark)
 
@@ -144,7 +150,7 @@ func TestASleepIsNotCountedAsAStall(t *testing.T) {
 
 func TestANewMonitorReadsTheWallClockOfItsOwnClock(t *testing.T) {
 	// Arrange: time.Now carries both readings, and an awake host's agree.
-	m := New(period, time.Now)
+	m := New(period, clock.System{})
 	from := time.Now()
 
 	// Act

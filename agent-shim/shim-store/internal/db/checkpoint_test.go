@@ -17,32 +17,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/shim-store/internal/logging"
 )
 
 // ---- harness ----
-
-// fakeTimers is the checkpoint job's idle timer, fired by hand. Every timer
-// the job arms is handed to the test in order, so a test knows the job has
-// finished reacting to a write the moment the timer it armed arrives.
-type fakeTimers struct{ made chan *fakeTimer }
-
-type fakeTimer struct {
-	after time.Duration
-	c     chan time.Time
-}
-
-func (t *fakeTimer) C() <-chan time.Time { return t.c }
-func (t *fakeTimer) Stop() bool          { return true }
-func (t *fakeTimer) fire()               { t.c <- time.Time{} }
-
-func newFakeTimers() *fakeTimers { return &fakeTimers{made: make(chan *fakeTimer, 64)} }
-
-func (f *fakeTimers) new(after time.Duration) checkpointTimer {
-	t := &fakeTimer{after: after, c: make(chan time.Time, 1)}
-	f.made <- t
-	return t
-}
 
 // checkpointRun is one checkpoint the job reported.
 type checkpointRun struct {
@@ -50,13 +29,13 @@ type checkpointRun struct {
 	err    error
 }
 
-// startCheckpoints runs the job on d with hand-fired timers, reporting every
-// checkpoint it runs, and stops it at cleanup.
-func startCheckpoints(t *testing.T, d *DB, policy CheckpointPolicy) (*fakeTimers, <-chan checkpointRun) {
+// startCheckpoints runs the job on d with its idle timer on a clock the test
+// drives, reporting every checkpoint it runs, and stops it at cleanup.
+func startCheckpoints(t *testing.T, d *DB, policy CheckpointPolicy) (*clocktest.Fake, <-chan checkpointRun) {
 	t.Helper()
-	timers := newFakeTimers()
+	idle := clocktest.NewFake(t, time.Unix(0, 0))
 	runs := make(chan checkpointRun, 64)
-	d.newCheckpointTimer = timers.new
+	d.idleClock = idle
 	d.checkpointDone = func(result CheckpointResult, err error) { runs <- checkpointRun{result, err} }
 	jobCtx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -68,7 +47,7 @@ func startCheckpoints(t *testing.T, d *DB, policy CheckpointPolicy) (*fakeTimers
 		cancel()
 		<-done
 	})
-	return timers, runs
+	return idle, runs
 }
 
 // writeOne commits one interactive page line.
@@ -526,17 +505,16 @@ func TestTheJobCheckpointsOnceTheWALGrowsPastThePolicy(t *testing.T) {
 func TestTheJobWaitsBelowTheGrowthThresholdAndArmsTheIdleTrigger(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30, Idle: 3 * time.Second})
-	<-timers.made // armed at start
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30, Idle: 3 * time.Second})
+	idle.NextAsked() // armed at start
 
 	// Act
 	writeOne(t, d, "a")
 
 	// Assert: the write re-armed the idle timer at the policy's interval, and
 	// ran nothing.
-	armed := <-timers.made
-	if armed.after != 3*time.Second {
-		t.Fatalf("idle timer armed for %v, want the policy's 3s", armed.after)
+	if after := idle.NextAsked(); after != 3*time.Second {
+		t.Fatalf("idle timer armed for %v, want the policy's 3s", after)
 	}
 	select {
 	case run := <-runs:
@@ -548,13 +526,12 @@ func TestTheJobWaitsBelowTheGrowthThresholdAndArmsTheIdleTrigger(t *testing.T) {
 func TestTheJobCheckpointsWhenTheWriterGoesIdle(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30})
+	idle.NextAsked()
 	writeOne(t, d, "a")
-	idle := <-timers.made
 
 	// Act
-	idle.fire()
+	idle.EndNext()
 
 	// Assert
 	run := <-runs
@@ -588,16 +565,16 @@ func TestTheJobRetriesAFailedIdleCheckpointAtTheNextIdle(t *testing.T) {
 	// Arrange
 	d, s := newFileStore(t)
 	failOnce(d)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30})
+	idle.NextAsked()
 	writeOne(t, d, "a")
-	(<-timers.made).fire()
+	idle.EndNext()
 	if first := <-runs; first.err == nil {
 		t.Fatalf("first run = %+v, want the injected failure", first)
 	}
 
 	// Act: the failure re-armed the idle trigger.
-	(<-timers.made).fire()
+	idle.EndNext()
 
 	// Assert
 	retry := <-runs
@@ -610,8 +587,8 @@ func TestTheJobRetriesAFailedIdleCheckpointAtTheNextIdle(t *testing.T) {
 func TestTheJobArmsTheIdleTriggerWhenTheWALCannotBeRead(t *testing.T) {
 	// Arrange
 	d, s := newFileStore(t)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
+	idle.NextAsked()
 	broken := openBytes(t, walIndexBytes(walIndexVersion, 1, 1, 0))
 	broken.Close() //nolint:errcheck // closed on purpose: every read now fails
 	d.wal.shm = broken
@@ -621,7 +598,7 @@ func TestTheJobArmsTheIdleTriggerWhenTheWALCannotBeRead(t *testing.T) {
 	writeOne(t, d, "a")
 
 	// Assert: growth cannot be told, so the idle trigger is what retries.
-	<-timers.made
+	idle.NextAsked()
 	select {
 	case run := <-runs:
 		t.Fatalf("a checkpoint ran on a reading that failed: %+v", run)
@@ -634,8 +611,8 @@ func TestTheJobRearmsTheIdleTriggerWhenAReaderCutACheckpointShort(t *testing.T) 
 	// Arrange: the pass leaves half the frames behind a reader.
 	d, _ := newFileStore(t)
 	d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 0, 10, 5, nil }
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
+	idle.NextAsked()
 
 	// Act
 	writeOne(t, d, "a")
@@ -644,26 +621,27 @@ func TestTheJobRearmsTheIdleTriggerWhenAReaderCutACheckpointShort(t *testing.T) 
 	if run := <-runs; run.err != nil || run.result.Checkpointed != 5 {
 		t.Fatalf("run = %+v, want the short pass", run)
 	}
-	<-timers.made
+	idle.NextAsked()
 }
 
 func TestTheRealIdleTimerIsATimeTimer(t *testing.T) {
 	// Arrange
-	timer := newRealTimer(time.Hour)
+	d, _ := newFileStore(t)
+	timer := d.idleWaits().NewTimer(time.Hour)
 
 	// Act
 	stopped := timer.Stop()
 
 	// Assert
-	if !stopped || timer.C() == nil {
-		t.Fatalf("Stop = %v C = %v, want a live timer stopped before it fired", stopped, timer.C())
+	if !stopped || timer.C == nil {
+		t.Fatalf("Stop = %v C = %v, want a live timer stopped before it fired", stopped, timer.C)
 	}
 }
 
 func TestTheJobStopsWhenItsContextEnds(t *testing.T) {
 	// Arrange
 	d, _ := newFileStore(t)
-	d.newCheckpointTimer = newFakeTimers().new
+	d.idleClock = clocktest.NewFake(t, time.Unix(0, 0))
 	jobCtx, cancel := context.WithCancel(ctx())
 	done := make(chan struct{})
 	go func() {
@@ -732,7 +710,7 @@ func holdReadSnapshot(t *testing.T, d *DB) func() {
 }
 
 // newClockedFileStore is newFileStore on the caller's monotonic clock.
-func newClockedFileStore(t *testing.T, clock *fakeClock) (*DB, *sink) {
+func newClockedFileStore(t *testing.T, clock *clocktest.Fake) (*DB, *sink) {
 	t.Helper()
 	s, log := newSink(t)
 	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{Now: func() int64 { return testNow }, Clock: clock.Now, unsynced: true})
@@ -745,7 +723,7 @@ func newClockedFileStore(t *testing.T, clock *fakeClock) (*DB, *sink) {
 
 // pinnedStore is a store whose WAL holds frames a reader's snapshot pins: the
 // WAL was folded, a reader took its snapshot, and one more write followed.
-func pinnedStore(t *testing.T, clock *fakeClock) (*DB, *sink, func()) {
+func pinnedStore(t *testing.T, clock *clocktest.Fake) (*DB, *sink, func()) {
 	t.Helper()
 	d, s := newClockedFileStore(t, clock)
 	writeOne(t, d, "a")
@@ -759,7 +737,7 @@ func pinnedStore(t *testing.T, clock *fakeClock) (*DB, *sink, func()) {
 
 func TestACheckpointAReaderPinsCopiesNothingAndReportsTheReadMarks(t *testing.T) {
 	// Arrange
-	d, _, _ := pinnedStore(t, &fakeClock{})
+	d, _, _ := pinnedStore(t, clocktest.NewFake(t, time.Time{}))
 
 	// Act
 	result, err := d.Checkpoint(ctx(), TriggerIdle)
@@ -860,26 +838,26 @@ func walPinRecords(t *testing.T, s *sink) []map[string]any {
 // runPinnedJob starts the job on a pinned store and runs its first idle
 // checkpoint, which opens the pin. The store's pending write kicked the job
 // before it started, so the job arms twice: at start, then for that kick.
-func runPinnedJob(t *testing.T, clock *fakeClock) (*DB, *sink, func(), *fakeTimers, <-chan checkpointRun) {
+func runPinnedJob(t *testing.T, clock *clocktest.Fake) (*DB, *sink, func(), *clocktest.Fake, <-chan checkpointRun) {
 	t.Helper()
 	d, s, end := pinnedStore(t, clock)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30, PinWarnAfter: time.Minute})
-	<-timers.made
-	(<-timers.made).fire()
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1 << 30, PinWarnAfter: time.Minute})
+	idle.NextAsked()
+	idle.EndNext()
 	if run := <-runs; run.err != nil || run.result.Copied != 0 {
 		t.Fatalf("first run = %+v, want a pinned checkpoint", run)
 	}
-	return d, s, end, timers, runs
+	return d, s, end, idle, runs
 }
 
 func TestTheJobWarnsOnceAPinOutlastsThePolicy(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{}
-	_, s, _, timers, runs := runPinnedJob(t, clock)
-	clock.advance(time.Minute)
+	clock := clocktest.NewFake(t, time.Time{})
+	_, s, _, idle, runs := runPinnedJob(t, clock)
+	clock.Advance(time.Minute)
 
 	// Act
-	(<-timers.made).fire()
+	idle.EndNext()
 	<-runs
 
 	// Assert
@@ -892,12 +870,12 @@ func TestTheJobWarnsOnceAPinOutlastsThePolicy(t *testing.T) {
 
 func TestTheJobsPinWarningCarriesTheWALAndReadPoolState(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{}
-	_, s, _, timers, runs := runPinnedJob(t, clock)
-	clock.advance(time.Minute)
+	clock := clocktest.NewFake(t, time.Time{})
+	_, s, _, idle, runs := runPinnedJob(t, clock)
+	clock.Advance(time.Minute)
 
 	// Act
-	(<-timers.made).fire()
+	idle.EndNext()
 	<-runs
 
 	// Assert
@@ -921,16 +899,16 @@ func TestTheJobsPinWarningCarriesTheWALAndReadPoolState(t *testing.T) {
 
 func TestTheJobRecordsTheEndOfAReportedPin(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{}
-	_, s, end, timers, runs := runPinnedJob(t, clock)
-	clock.advance(time.Minute)
-	(<-timers.made).fire()
+	clock := clocktest.NewFake(t, time.Time{})
+	_, s, end, idle, runs := runPinnedJob(t, clock)
+	clock.Advance(time.Minute)
+	idle.EndNext()
 	<-runs
 	end()
-	clock.advance(time.Second)
+	clock.Advance(time.Second)
 
 	// Act
-	(<-timers.made).fire()
+	idle.EndNext()
 	<-runs
 
 	// Assert
@@ -943,13 +921,13 @@ func TestTheJobRecordsTheEndOfAReportedPin(t *testing.T) {
 
 func TestTheJobIsSilentAboutAPinThatEndsInsideThePolicy(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{}
-	_, s, end, timers, runs := runPinnedJob(t, clock)
+	clock := clocktest.NewFake(t, time.Time{})
+	_, s, end, idle, runs := runPinnedJob(t, clock)
 	end()
-	clock.advance(time.Second)
+	clock.Advance(time.Second)
 
 	// Act
-	(<-timers.made).fire()
+	idle.EndNext()
 	<-runs
 
 	// Assert
@@ -1202,7 +1180,7 @@ func TestACheckpointWhoseCallerHungUpDuringThePassIsRecordedAsAbandoned(t *testi
 func TestAWALReadingTakesTheWriterInTheBulkTierAndReportsItsWait(t *testing.T) {
 	// Arrange: an interactive writer holds the writer, and the clock advances
 	// while the reading waits.
-	clock := &fakeClock{}
+	clock := clocktest.NewFake(t, time.Time{})
 	_, log := newSink(t)
 	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{Now: func() int64 { return testNow }, Clock: clock.Now, unsynced: true})
 	if err != nil {
@@ -1229,7 +1207,7 @@ func TestAWALReadingTakesTheWriterInTheBulkTierAndReportsItsWait(t *testing.T) {
 	class := <-queued
 
 	// Act
-	clock.advance(40 * time.Millisecond)
+	clock.Advance(40 * time.Millisecond)
 	release()
 	got := <-done
 
@@ -1468,11 +1446,11 @@ func TestAFailedShortCopyIsNotFollowedByAnother(t *testing.T) {
 	log := newScriptedLog(t, d, logState{100, 0, 1}, scriptedPass{100, 100, logState{120, 100, 1}})
 
 	// Act
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
 	<-runs
 	failed := <-runs
-	<-timers.made // at start
-	<-timers.made // for the failure, which the idle trigger retries
+	idle.NextAsked() // at start
+	idle.NextAsked() // for the failure, which the idle trigger retries
 	log.settle()
 
 	// Assert
@@ -1486,13 +1464,13 @@ func TestAnIdleCheckpointIsNotFollowedByAnother(t *testing.T) {
 	// Arrange: a commit lands during the idle checkpoint.
 	d, _ := newFileStore(t)
 	log := newScriptedLog(t, d, logState{50, 0, 1}, scriptedPass{50, 50, logState{60, 50, 1}})
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	idle.NextAsked()
 
 	// Act
-	(<-timers.made).fire()
+	idle.EndNext()
 	run := <-runs
-	<-timers.made // re-armed for the frames that arrived
+	idle.NextAsked() // re-armed for the frames that arrived
 
 	// Assert
 	if run.err != nil || run.result.Trigger != TriggerIdle || len(log.held) != 1 {
@@ -1515,15 +1493,15 @@ func TestTheGrowthTriggerIsSixteenThousandFramesByDefault(t *testing.T) {
 			newScriptedLog(t, d, logState{test.frames, 0, 1}, scriptedPass{int64(test.frames), int64(test.frames), logState{test.frames, test.frames, 1}})
 
 			// Act: below the trigger the job arms the idle timer instead.
-			timers, runs := startCheckpoints(t, d, CheckpointPolicy{})
-			<-timers.made
-			var run checkpointRun
-			select {
-			case idle := <-timers.made:
-				idle.fire()
-				run = <-runs
-			case run = <-runs:
+			idle, runs := startCheckpoints(t, d, CheckpointPolicy{})
+			idle.NextAsked()
+			if test.want == TriggerIdle {
+				idle.NextAsked() // re-armed by the wake of the frames
+				idle.Advance(time.Minute)
+			} else if awaitJob(d); len(runs) == 0 {
+				t.Fatalf("the job ran no checkpoint at the trigger")
 			}
+			run := <-runs
 
 			// Assert
 			if run.err != nil || run.result.Trigger != test.want {
@@ -1538,11 +1516,11 @@ func TestTheIdleTriggerWaitsAMinuteByDefault(t *testing.T) {
 	d, _ := newFileStore(t)
 
 	// Act
-	timers, _ := startCheckpoints(t, d, CheckpointPolicy{})
+	idle, _ := startCheckpoints(t, d, CheckpointPolicy{})
 
 	// Assert
-	if armed := <-timers.made; armed.after != time.Minute {
-		t.Fatalf("idle timer armed for %v, want a minute", armed.after)
+	if after := idle.NextAsked(); after != time.Minute {
+		t.Fatalf("idle timer armed for %v, want a minute", after)
 	}
 }
 
@@ -1726,14 +1704,14 @@ func TestTheWriterIsNotTakenWhenTheDatabaseFileCannotBeSynced(t *testing.T) {
 	d, s := newFileStore(t)
 	log := logAtItsBound(t, d)
 	d.syncDatabase = func() error { return errors.New("the disk refused") }
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
-	<-timers.made
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	idle.NextAsked()
 
 	// Act: the job tries again at the next trigger, which holds no writer.
 	for range ShortCopies {
 		<-runs
 	}
-	(<-timers.made).fire()
+	idle.EndNext()
 	next := <-runs
 	log.settle()
 
@@ -1888,18 +1866,18 @@ func TestOnlyTheCheckpointJobsStatementCheckpoints(t *testing.T) {
 
 func TestAPinnedLogPastItsBoundIsReportedAndNeverHoldsTheWriter(t *testing.T) {
 	// Arrange: a reader's snapshot pins a log already past its bound.
-	clock := &fakeClock{}
+	clock := clocktest.NewFake(t, time.Time{})
 	d, s, _ := pinnedStore(t, clock)
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1, PinWarnAfter: time.Minute})
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1, PinWarnAfter: time.Minute})
 	first := <-runs
-	<-timers.made // at start
-	<-timers.made // for the frames the reader pins
-	clock.advance(time.Minute)
+	idle.NextAsked() // at start
+	idle.NextAsked() // for the frames the reader pins
+	clock.Advance(time.Minute)
 
 	// Act
 	writeOne(t, d, "c")
 	second := <-runs
-	<-timers.made
+	idle.NextAsked()
 
 	// Assert
 	for _, run := range []checkpointRun{first, second} {
@@ -1921,18 +1899,18 @@ func TestAPinnedLogPastItsBoundIsReportedAndNeverHoldsTheWriter(t *testing.T) {
 // check can report it.
 func TestAPinIsReportedThoughWritesKeepComing(t *testing.T) {
 	// Arrange
-	clock := &fakeClock{}
-	d, s, _, timers, runs := runPinnedJob(t, clock)
-	check := <-timers.made
+	clock := clocktest.NewFake(t, time.Time{})
+	d, s, _, idle, runs := runPinnedJob(t, clock)
+	check := idle.NextAsked()
 	writeOne(t, d, "c")
 	awaitJob(d)
-	clock.advance(time.Minute)
+	clock.Advance(time.Minute)
 
 	// Act
-	if len(timers.made) != 0 {
+	if len(idle.Asked()) != 3 {
 		t.Fatal("a write put the pin's check off")
 	}
-	check.fire()
+	idle.Advance(check)
 	<-runs
 
 	// Assert
@@ -1941,28 +1919,28 @@ func TestAPinIsReportedThoughWritesKeepComing(t *testing.T) {
 
 func TestAReaderThatCutACopyShortIsCheckedAgainThoughWritesKeepComing(t *testing.T) {
 	// Arrange: an idle checkpoint copies up to a reader's snapshot.
-	clock := &fakeClock{}
+	clock := clocktest.NewFake(t, time.Time{})
 	d, s := newClockedFileStore(t, clock)
 	writeOne(t, d, "a")
 	holdReadSnapshot(t, d)
 	writeOne(t, d, "b")
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{})
-	<-timers.made
-	(<-timers.made).fire() // armed for the writes before the job began
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{})
+	idle.NextAsked()
+	idle.EndNext() // armed for the writes before the job began
 	cut := <-runs
-	check := <-timers.made
+	check := idle.NextAsked()
 
 	// Act: a write lands before the check is due, and before the one after it.
 	writeOne(t, d, "c")
 	awaitJob(d)
-	if len(timers.made) != 0 {
+	if len(idle.Asked()) != 3 {
 		t.Fatal("a write put the check of the reader off")
 	}
-	check.fire()
+	idle.Advance(check)
 	pinned := <-runs
-	again := <-timers.made
-	clock.advance(time.Minute)
-	again.fire()
+	again := idle.NextAsked()
+	clock.Advance(time.Minute)
+	idle.Advance(again)
 	<-runs
 
 	// Assert
@@ -2003,19 +1981,19 @@ func TestACheckpointThatMeetsACommitWritingTheHeaderDidNotRun(t *testing.T) {
 
 func TestTheJobTriesACollidedCheckpointAgainAndLeavesTheReportedPinOpen(t *testing.T) {
 	// Arrange: a reported pin.
-	clock := &fakeClock{}
-	d, s, _, timers, runs := runPinnedJob(t, clock)
-	clock.advance(time.Minute)
-	(<-timers.made).fire()
+	clock := clocktest.NewFake(t, time.Time{})
+	d, s, _, idle, runs := runPinnedJob(t, clock)
+	clock.Advance(time.Minute)
+	idle.EndNext()
 	<-runs
 	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
-	next := <-timers.made
+	next := idle.NextAsked()
 	d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 1, -1, -1, nil }
 
 	// Act
-	next.fire()
+	idle.Advance(next)
 	collided := <-runs
-	<-timers.made // re-armed, so the next trigger tries again
+	idle.NextAsked() // re-armed, so the next trigger tries again
 
 	// Assert
 	if collided.err != nil || !collided.result.Collided {
@@ -2031,23 +2009,35 @@ func TestTheJobTriesACollidedCheckpointAgainAndLeavesTheReportedPinOpen(t *testi
 func TestACollidedGrowthCheckpointRunsAgainAtTheNextWrite(t *testing.T) {
 	// Arrange: one frame more is growth only while the mark has not moved.
 	d, _ := newFileStore(t)
-	newScriptedLog(t, d, logState{100, 0, 1},
+	log := newScriptedLog(t, d, logState{100, 0, 1},
 		scriptedPass{-1, -1, logState{101, 0, 1}},
 		scriptedPass{101, 101, logState{101, 101, 1}})
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
-	<-timers.made
+	// How many waits the job had asked for as it made its second pass.
+	var idle *clocktest.Fake
+	asked := 0
+	log.during = func(pass int) {
+		if pass == 1 {
+			asked = len(idle.Asked())
+		}
+	}
+	var runs <-chan checkpointRun
+	idle, runs = startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	idle.NextAsked()
 	collided := <-runs
-	<-timers.made // armed by the collision
+	idle.NextAsked() // armed by the collision
 
 	// Act
 	d.observeWAL()
 
-	// Assert
-	var again checkpointRun
-	select {
-	case again = <-runs:
-	case <-timers.made:
+	// Assert: the write's wake ran the checkpoint, with only the start's
+	// arming and the collision's asked for before it.
+	awaitJob(d)
+	if len(runs) == 0 {
 		t.Fatal("the next write armed the idle trigger, so the collision moved the mark")
+	}
+	again := <-runs
+	if asked != 2 {
+		t.Fatalf("%d waits were asked for before the next write's pass, want the start's and the collision's", asked)
 	}
 	if !collided.result.Collided || again.err != nil || again.result.Trigger != TriggerGrowth || again.result.Copied != 101 {
 		t.Fatalf("runs = %+v then %+v, want one that did not happen and then a growth checkpoint", collided, again)
@@ -2056,21 +2046,21 @@ func TestACollidedGrowthCheckpointRunsAgainAtTheNextWrite(t *testing.T) {
 
 func TestACollisionOpensNoPin(t *testing.T) {
 	// Arrange: no reader, and a checkpoint that could not start.
-	clock := &fakeClock{}
+	clock := clocktest.NewFake(t, time.Time{})
 	d, s := newClockedFileStore(t, clock)
 	writeOne(t, d, "a")
 	d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 1, -1, -1, nil }
-	timers, runs := startCheckpoints(t, d, CheckpointPolicy{PinWarnAfter: time.Minute})
-	<-timers.made
-	(<-timers.made).fire()
+	idle, runs := startCheckpoints(t, d, CheckpointPolicy{PinWarnAfter: time.Minute})
+	idle.NextAsked()
+	idle.EndNext()
 	first := <-runs
-	next := <-timers.made
+	next := idle.NextAsked()
 
 	// Act: a minute on, it still cannot start.
-	clock.advance(time.Minute)
-	next.fire()
+	clock.Advance(time.Minute)
+	idle.Advance(next)
 	second := <-runs
-	<-timers.made
+	idle.NextAsked()
 
 	// Assert
 	if !first.result.Collided || !second.result.Collided {
@@ -2105,10 +2095,10 @@ func TestACopyThatHoldsTheWriterIsRecordedWithItsFramesAndItsHold(t *testing.T) 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{}
+			clock := clocktest.NewFake(t, time.Time{})
 			d, s := newClockedFileStore(t, clock)
 			log := newScriptedLog(t, d, logState{500, 480, 1}, test.pass)
-			log.during = func(int) { clock.advance(40 * time.Millisecond) }
+			log.during = func(int) { clock.Advance(40 * time.Millisecond) }
 
 			// Act
 			_, err := d.checkpoint(ctx(), TriggerGrowth, true)
@@ -2132,10 +2122,10 @@ func TestACopyThatHoldsTheWriterIsRecordedWithItsFramesAndItsHold(t *testing.T) 
 
 func TestACopyThatHoldsTheWriterReportsItsWaitApartFromItsHold(t *testing.T) {
 	// Arrange: an interactive writer holds the writer.
-	clock := &fakeClock{}
+	clock := clocktest.NewFake(t, time.Time{})
 	d, s := newClockedFileStore(t, clock)
 	log := newScriptedLog(t, d, logState{500, 480, 1}, scriptedPass{500, 500, logState{500, 500, 1}})
-	log.during = func(int) { clock.advance(40 * time.Millisecond) }
+	log.during = func(int) { clock.Advance(40 * time.Millisecond) }
 	queued := make(chan WriteClass, 1)
 	d.queuedForWrite = func(class WriteClass) { queued <- class }
 	release, err := d.acquireWrite(ctx(), WriteInteractive)
@@ -2150,7 +2140,7 @@ func TestACopyThatHoldsTheWriterReportsItsWaitApartFromItsHold(t *testing.T) {
 	<-queued
 
 	// Act
-	clock.advance(30 * time.Millisecond)
+	clock.Advance(30 * time.Millisecond)
 	release()
 	err = <-done
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -158,9 +159,9 @@ type harness struct {
 	chat *fakeChatSink
 	// faults is the fake fault record every raise in this resolver lands in.
 	faults *fakeFaults
-	// clock is the fake AfterFunc: stall windows are armed into it and fired
+	// clock is the resolver's Scheduler: stall windows are armed into it and fired
 	// by the test, never waited on.
-	clock *fakeStallClock
+	clock *clocktest.Fake
 	// placed are the entry placements Deps.EntryPlaced was told, in order.
 	placed []placedEntry
 	// boards is the fake chess board state every board row is drawn from.
@@ -240,7 +241,7 @@ func newDurableHarness(t *testing.T, stores durableStores) *harness {
 	}
 	h := &harness{
 		t: t, log: log, painter: painter, nowMs: 1_700_000_000_000,
-		faults: &fakeFaults{}, clock: &fakeStallClock{},
+		faults: &fakeFaults{}, clock: clocktest.NewFake(t, time.UnixMilli(1_700_000_000_000)),
 		boards: newFakeChessBoards(), catalogs: commandcatalog.New(),
 		names: names, peerSource: &fakePeerDeliveries{}, taskSource: &fakeVendorTasks{},
 		chat: &fakeChatSink{},
@@ -298,7 +299,7 @@ func newDurableHarness(t *testing.T, stores durableStores) *harness {
 			return stores.openTurns, stores.openTurnsErr
 		},
 		Now:            func() time.Time { return time.UnixMilli(h.nowMs) },
-		AfterFunc:      h.clock.AfterFunc,
+		Scheduler:      h.clock,
 		Faults:         h.faults,
 		RolledBack:     stores.rolledBack,
 		SignedIn:       stores.signedIn,

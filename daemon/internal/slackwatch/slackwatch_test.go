@@ -572,7 +572,7 @@ func TestAPolledThreadIsPolledAgainAfterThePollInterval(t *testing.T) {
 		defer close(done)
 		r.w.work(ctx, keyOf(sub))
 	}()
-	wait := <-r.clock.Asked
+	wait := r.clock.NextAsked()
 	cancel()
 	<-done
 
@@ -597,7 +597,7 @@ func TestAPolledThreadOnTheHotspotWaitsTheHotspotInterval(t *testing.T) {
 		defer close(done)
 		r.w.work(ctx, keyOf(sub))
 	}()
-	wait := <-r.clock.Asked
+	wait := r.clock.NextAsked()
 	cancel()
 	<-done
 
@@ -629,7 +629,7 @@ func TestTheReactionPollWaitsItsCadenceForThePace(t *testing.T) {
 				defer close(done)
 				r.w.runReactions(ctx)
 			}()
-			wait := <-r.clock.Asked
+			wait := r.clock.NextAsked()
 			cancel()
 			<-done
 
@@ -706,7 +706,7 @@ func (r *rig) pend(t *testing.T, texts ...string) {
 		msgs = append(msgs, incoming{TS: "3." + string(rune('a'+i)), Author: "alice", Text: text})
 	}
 	r.w.ingest(context.Background(), keyOf(r.sub(t)), msgs, 60, "")
-	r.clock.Set(t0.Add(MaxWait))
+	r.clock.AdvanceTo(t0.Add(MaxWait))
 }
 
 func TestFlushDueTellsNothingBeforeItIsDue(t *testing.T) {
@@ -791,7 +791,7 @@ func TestASupersededDigestIsSaidAgainFirst(t *testing.T) {
 	r.w.FlushDue(context.Background())
 	r.host.Retired = true
 	r.w.ingest(context.Background(), keyOf(r.sub(t)), []incoming{{TS: "4.a", Author: "alice", Text: "second"}}, 70, "")
-	r.clock.Set(t0.Add(2 * MaxWait))
+	r.clock.AdvanceTo(t0.Add(2 * MaxWait))
 
 	// Act
 	r.w.FlushDue(context.Background())
@@ -1455,7 +1455,7 @@ func TestRunIntakesAsksAgainAfterTheRetryGapWhileAnyIsOwed(t *testing.T) {
 		defer close(done)
 		r.w.runIntakes(ctx)
 	}()
-	wait := <-r.clock.Asked
+	wait := r.clock.NextAsked()
 	cancel()
 	<-done
 
@@ -1775,7 +1775,7 @@ func TestADigestSubmittedAgainBeforeItsRecordIsToldOnce(t *testing.T) {
 	r.w.FlushDue(context.Background())
 	// The restart's Run reschedules every subscription still pending.
 	r.w.reschedule(context.Background(), keyOf(r.sub(t)))
-	r.clock.Set(t0.Add(2 * MaxWait))
+	r.clock.AdvanceTo(t0.Add(2 * MaxWait))
 
 	// Act
 	r.w.FlushDue(context.Background())

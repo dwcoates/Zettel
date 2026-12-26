@@ -262,19 +262,19 @@ func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
 	tests := []struct {
 		name string
 		// while is what is told while the lid is closed.
-		while       func(r sidebarResolver, clock *clocktest.Manual)
+		while       func(r sidebarResolver, clock *clocktest.Fake)
 		drawn       func(t *testing.T, r sidebarResolver) int64
 		quiet, open int64
 	}{
-		{name: "a queue stated before an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Manual) {
+		{name: "a queue stated before an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Fake) {
 			r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
 			r.SetInteracted(theWS, moved)
 		}, drawn: interacted, quiet: first.UnixMilli(), open: moved.UnixMilli()},
-		{name: "a queue stated after an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Manual) {
+		{name: "a queue stated after an interaction moved its instant alone", while: func(r sidebarResolver, _ *clocktest.Fake) {
 			r.SetInteracted(theWS, moved)
 			r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
 		}, drawn: interacted, quiet: first.UnixMilli(), open: moved.UnixMilli()},
-		{name: "the clock moved something after a fact that moved nothing", while: func(r sidebarResolver, clock *clocktest.Manual) {
+		{name: "the clock moved something after a fact that moved nothing", while: func(r sidebarResolver, clock *clocktest.Fake) {
 			r.FooterStatusChanged(theWS)
 			r.Settle()
 			clock.Advance(25 * time.Hour)
@@ -285,7 +285,7 @@ func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			gate, clock := openLid(), clocktest.NewManual(epoch)
+			gate, clock := openLid(), clocktest.NewFake(t, epoch)
 			r, _ := scriptedRoster(t, clock, registry(workspace(string(theWS), "one"), mergedAt("w-landed", time.Hour)), sidebar.WithQuiet(gate))
 			r.SetInteracted(theWS, first)
 			gate.Set(true)
@@ -311,7 +311,7 @@ func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
 func TestAMergeQueueRestatedWhileQuietDerivesNothing(t *testing.T) {
 	// Arrange
 	gate := openLid()
-	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one")), sidebar.WithQuiet(gate))
+	r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one")), sidebar.WithQuiet(gate))
 	r.SetInteracted(theWS, epoch.Add(time.Minute))
 	r.SetInteracted(theWS, epoch.Add(2*time.Minute))
 	gate.Set(true)
@@ -335,7 +335,7 @@ func TestAMergeQueueRestatedWhileQuietDerivesNothing(t *testing.T) {
 func TestARosterPublishedWhileQuietStatesTheInstantsADeclinedStatementOwed(t *testing.T) {
 	// Arrange
 	gate, moved := openLid(), epoch.Add(2*time.Minute)
-	r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")), sidebar.WithQuiet(gate))
+	r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")), sidebar.WithQuiet(gate))
 	r.SetInteracted(theWS, epoch.Add(time.Minute))
 	gate.Set(true)
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{})

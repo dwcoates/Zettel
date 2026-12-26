@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/lockwatch/lockwatchtest"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
+	"zettel/logging/clock/clocktest"
 )
 
 // newSinksRoster is a roster on counted surfaces whose every resolve of a log
@@ -22,7 +23,7 @@ func newSinksRoster(t *testing.T, opts ...sidebar.Option) (sidebar.Resolver, *co
 	guard := &lockwatchtest.Guard{T: t}
 	guard.Records(surfaces.TestSurfaces)
 	r, err := sidebar.New(testColors(), guard.Surfaces(surfaces), newScriptedFooter(),
-		append([]sidebar.Option{sidebar.WithClock(func() time.Time { return epoch })}, opts...)...)
+		append([]sidebar.Option{sidebar.WithClock(clocktest.NewFake(t, epoch))}, opts...)...)
 	if err != nil {
 		t.Fatalf("sidebar.New: %v", err)
 	}
@@ -257,10 +258,12 @@ func TestAStallOfTheRostersLockIsRecordedWhileItStands(t *testing.T) {
 // TestALongRenderIsRecordedAsAHoldOfTheRostersLock pins the record a slow
 // render leaves: once, naming the combined commit that held the lock.
 func TestALongRenderIsRecordedAsAHoldOfTheRostersLock(t *testing.T) {
-	// Arrange: a lock timed by a clock the render itself moves, reading the
+	// Arrange: a lock timed by a clock the render itself moves, as it reads the
 	// roster's own.
 	at, slow := epoch, time.Duration(0)
-	r, surfaces := newSinksRoster(t, sidebar.WithClock(func() time.Time { at = at.Add(slow); return epoch }))
+	clk := clocktest.NewFake(t, epoch)
+	clk.OnNow(func() { at = at.Add(slow) })
+	r, surfaces := newSinksRoster(t, sidebar.WithClock(clk))
 	sidebar.TimeLockBy(r, func() time.Time { return at })
 	r.SetRegistry(registry(workspace("w1", "one")))
 

@@ -58,7 +58,6 @@ package turnpath
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/children"
 	"zettel/daemon/internal/health"
@@ -197,8 +196,7 @@ func New(deps Deps) (*Path, error) {
 	// roster reaches it late-bound (childrenForwarder).
 	childrenRef := &childrenForwarder{}
 	sidebarResolver, err := sidebar.New(deps.Colors, deps.Log, footerResolver,
-		sidebar.WithClock(deps.Clock.Now),
-		sidebar.WithPageClock(func(d time.Duration, fn func()) func() bool { return deps.Clock.AfterFunc(d, fn).Stop }),
+		sidebar.WithClock(deps.Clock),
 		sidebar.WithRegistrySink(childrenRef.SetRegistry),
 		sidebar.WithMarkSink(childrenRef.SetMark),
 		// THE ROSTER'S LAST TURN RESULT IS DURABLE: a daemon that did not see a
@@ -260,14 +258,12 @@ func New(deps Deps) (*Path, error) {
 	history := &historyForwarder{}
 	state := status.State
 	feedResolver, err := feed.New(feed.Deps{
-		Log:      deps.Log,
-		Instance: deps.Instance,
-		Quiet:    deps.Quiet,
-		Now:      deps.Clock.Now,
-		AfterFunc: func(d time.Duration, fn func()) feed.Timer {
-			return deps.Clock.AfterFunc(d, fn)
-		},
-		Answers: sources.Answers,
+		Log:       deps.Log,
+		Instance:  deps.Instance,
+		Quiet:     deps.Quiet,
+		Now:       deps.Clock.Now,
+		Scheduler: deps.Clock,
+		Answers:   sources.Answers,
 		// HISTORY IS READ ONLY ON A READER'S REQUEST, from the workspace's
 		// shim, through the fleet built below (forward.go).
 		History: history,

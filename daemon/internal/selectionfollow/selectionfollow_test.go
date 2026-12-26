@@ -247,7 +247,7 @@ func TestRunChecksAgainThroughAShortage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			w := newWorld(t)
-			clk := clocktest.New(time.Unix(0, 0))
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
 			w.follower.clock = clk
 			tt.set(w, syscall.ENFILE)
 			ctx, cancel := context.WithCancel(context.Background())
@@ -256,9 +256,9 @@ func TestRunChecksAgainThroughAShortage(t *testing.T) {
 
 			// Act: the shortage passes, and no commit follows it.
 			go func() { done <- w.follower.Run(ctx) }()
-			<-clk.Asked
+			waited := clk.NextAsked()
 			tt.set(w, nil)
-			clk.Fire <- time.Time{}
+			clk.Advance(waited)
 			for range tt.follows {
 				<-w.follow.followed
 			}

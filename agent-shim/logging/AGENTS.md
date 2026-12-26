@@ -18,7 +18,9 @@ to decide for itself does not.
     (`daemon/reposcans`' `TestOnlyTheClockWaitsOnTime`): it takes the clock it
     was handed, or `clock.System{}`. A wait that some other event may end is a
     `NewTimer` that is stopped, never an `After`. A test drives `clock.Source`
-    with `clocktest.Fake`.
+    with `clocktest.Fake`, and no other package writes a clock of its own, in
+    tests or production (`daemon/reposcans`'
+    `TestNoOtherPackageWritesItsOwnClock`).
   - `go/clock/census` writes down which waits ran out in a test run's
     processes; the test runner is its one reader.
 - `ts/` — plain sources compiled by both `agent-shim/claude/shim/` and

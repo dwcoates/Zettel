@@ -56,10 +56,10 @@ var suspendOwed = suspension{headExit: HeadExitPaused, op: "daemon.merge.adopt",
 var errTakeBackOwed = fmt.Errorf("merge: the take-back of the workspace's merges has not finished; the merge is suspended until it has")
 
 // owedTakeBack is one workspace's owed take-back: how many tries failed in a
-// row, and the stop of the timer armed for the next.
+// row, and the timer armed for the next.
 type owedTakeBack struct {
 	failures int
-	stop     func() bool
+	timer    clock.Callback
 }
 
 // oweTakeBack leaves WS's take-back owed after WHY kept it from finishing: the
@@ -93,12 +93,12 @@ func (o *orchestrator) oweTakeBack(ws ids.WorkspaceID, cause AbandonCause, why e
 	// (retryDrain): a replaced timer that fires anyway finds another standing.
 	failures := 1
 	if prev := o.owedTakeBacks[ws]; prev != nil {
-		prev.stop()
+		prev.timer.Stop()
 		failures = prev.failures + 1
 	}
 	owed := &owedTakeBack{failures: failures}
 	wait := backoff.Doubling(OwedTakeBackFirst, OwedTakeBackMost, failures)
-	owed.stop = o.afterFunc(wait, func() { o.takeBackOwed(ws, owed) })
+	owed.timer = o.scheduler.AfterFunc(wait, func() { o.takeBackOwed(ws, owed) })
 	o.owedTakeBacks[ws] = owed
 	left := o.abandonsAtTakeBack[ws]
 	o.mu.Unlock()
@@ -144,7 +144,7 @@ func (o *orchestrator) takeBackOwed(ws ids.WorkspaceID, owed *owedTakeBack) {
 // settleOwedLocked ends the debt of WS's take-back, if any. Callers hold o.mu.
 func (o *orchestrator) settleOwedLocked(ws ids.WorkspaceID) {
 	if owed := o.owedTakeBacks[ws]; owed != nil {
-		owed.stop()
+		owed.timer.Stop()
 		delete(o.owedTakeBacks, ws)
 	}
 }

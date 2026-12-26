@@ -85,9 +85,9 @@ func (r *scriptedPreparer) Prepare(req headless.Request) (headless.Prepared, err
 }
 
 // readyJudge builds a judge over a scripted runner and a clock the test moves.
-func readyJudge(t *testing.T) (*vendorJudge, *scriptedPreparer, *clocktest.Manual, *dlog.TestLogger) {
+func readyJudge(t *testing.T) (*vendorJudge, *scriptedPreparer, *clocktest.Fake, *dlog.TestLogger) {
 	t.Helper()
-	runner, sched, log := &scriptedPreparer{}, clocktest.NewManual(time.Unix(0, 0)), dlog.NewTestLogger()
+	runner, sched, log := &scriptedPreparer{}, clocktest.NewFake(t, time.Unix(0, 0)), dlog.NewTestLogger()
 	return newVendorJudge(permissiveGuard(t), runner, "unused", log, sched), runner, sched, log
 }
 
@@ -95,20 +95,20 @@ func readyJudge(t *testing.T) (*vendorJudge, *scriptedPreparer, *clocktest.Manua
 // stops the process in it.
 func TestTypingKeepsOneProcessReady(t *testing.T) {
 	type step struct {
-		do func(*vendorJudge, *clocktest.Manual)
+		do func(*vendorJudge, *clocktest.Fake)
 		// started and stopped are the totals once it is done.
 		started, stopped int
 	}
-	edit := func(ws ids.WorkspaceID, turn ids.TurnID) func(*vendorJudge, *clocktest.Manual) {
-		return func(j *vendorJudge, _ *clocktest.Manual) { j.Prepare(ws, turn) }
+	edit := func(ws ids.WorkspaceID, turn ids.TurnID) func(*vendorJudge, *clocktest.Fake) {
+		return func(j *vendorJudge, _ *clocktest.Fake) { j.Prepare(ws, turn) }
 	}
-	closes := func(turn ids.TurnID) func(*vendorJudge, *clocktest.Manual) {
-		return func(j *vendorJudge, _ *clocktest.Manual) { j.Unprepare(turn) }
+	closes := func(turn ids.TurnID) func(*vendorJudge, *clocktest.Fake) {
+		return func(j *vendorJudge, _ *clocktest.Fake) { j.Unprepare(turn) }
 	}
-	pass := func(d time.Duration) func(*vendorJudge, *clocktest.Manual) {
-		return func(_ *vendorJudge, c *clocktest.Manual) { c.Advance(d) }
+	pass := func(d time.Duration) func(*vendorJudge, *clocktest.Fake) {
+		return func(_ *vendorJudge, c *clocktest.Fake) { c.Advance(d) }
 	}
-	closing := func(j *vendorJudge, _ *clocktest.Manual) { j.Close() }
+	closing := func(j *vendorJudge, _ *clocktest.Fake) { j.Close() }
 	tests := []struct {
 		name  string
 		steps []step
@@ -190,7 +190,7 @@ func TestAProcessThatCannotBePreparedIsRecordedOnceATurn(t *testing.T) {
 				guard = forbiddingGuard(t)
 			}
 			runner, log := &scriptedPreparer{refuse: tt.refuse}, dlog.NewTestLogger()
-			j := newVendorJudge(guard, runner, "unused", log, clocktest.NewManual(time.Unix(0, 0)))
+			j := newVendorJudge(guard, runner, "unused", log, clocktest.NewFake(t, time.Unix(0, 0)))
 
 			// Act
 			j.Prepare("a", "t1")
@@ -213,12 +213,12 @@ func TestAProcessThatCannotBePreparedIsRecordedOnceATurn(t *testing.T) {
 func TestTheReadyProcessIsRecorded(t *testing.T) {
 	tests := []struct {
 		name string
-		stop func(*vendorJudge, *clocktest.Manual)
+		stop func(*vendorJudge, *clocktest.Fake)
 		want string
 	}{
-		{name: "idle", stop: func(_ *vendorJudge, c *clocktest.Manual) { c.Advance(readyIdleBound) }, want: "nobody typed for 10s"},
-		{name: "the turn closed", stop: func(j *vendorJudge, _ *clocktest.Manual) { j.Unprepare("t1") }, want: "the running turn closed"},
-		{name: "the daemon exits", stop: func(j *vendorJudge, _ *clocktest.Manual) { j.Close() }, want: "the daemon is exiting"},
+		{name: "idle", stop: func(_ *vendorJudge, c *clocktest.Fake) { c.Advance(readyIdleBound) }, want: "nobody typed for 10s"},
+		{name: "the turn closed", stop: func(j *vendorJudge, _ *clocktest.Fake) { j.Unprepare("t1") }, want: "the running turn closed"},
+		{name: "the daemon exits", stop: func(j *vendorJudge, _ *clocktest.Fake) { j.Close() }, want: "the daemon is exiting"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

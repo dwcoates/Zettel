@@ -26,6 +26,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	sched "zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 )
@@ -75,15 +76,15 @@ type output struct {
 // refuses it, so a broken log file still leaves a trace on the service
 // manager's stderr capture.
 func New(runtime string, sink, terminal io.Writer, window *sharedlogging.Window, clock func() time.Time) *Logger {
-	return newLogger(runtime, sink, terminal, window, clock, repeats.SystemAfterFunc)
+	return newLogger(runtime, sink, terminal, window, clock, sched.System{})
 }
 
-func newLogger(runtime string, sink, terminal io.Writer, window *sharedlogging.Window, clock func() time.Time, afterFunc repeats.AfterFunc) *Logger {
+func newLogger(runtime string, sink, terminal io.Writer, window *sharedlogging.Window, clock func() time.Time, scheduler sched.Scheduler) *Logger {
 	if runtime == "" || sink == nil || terminal == nil || window == nil || clock == nil {
 		panic("recordlog: no runtime, or a nil sink, terminal, window or clock")
 	}
 	l := &Logger{runtime: runtime, window: window, clock: clock, pid: os.Getpid(), base: Context{}, out: &output{sink: sink, terminal: terminal}}
-	l.out.folder = repeats.New(repeats.Options{Write: l.writeCount, Now: clock, AfterFunc: afterFunc})
+	l.out.folder = repeats.New(repeats.Options{Write: l.writeCount, Now: clock, Scheduler: func() sched.Scheduler { return scheduler }})
 	sharedlogging.BeforeRelease(sink, func(file io.Writer) error {
 		l.out.folder.Flush(func(c repeats.Count) {
 			line := l.countLine(c)

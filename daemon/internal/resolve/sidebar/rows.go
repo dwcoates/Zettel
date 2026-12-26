@@ -110,7 +110,7 @@ func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKe
 		read = r.footer(rec.ID, rowLog)
 		armName = s.lastArm
 		if !s.lastArmSeen {
-			armName = statusArm(s, rec, session, read.drawn.status, read.statusNames, r.now(), rowLog)
+			armName = statusArm(s, rec, session, read.drawn.status, read.statusNames, r.clock.Now(), rowLog)
 		}
 		markers = r.statusMarkersOf(rec, s, armName, rowLog)
 		wasViewed = s.viewed()
@@ -680,7 +680,7 @@ func (r *resolver) noteViewed(ws ids.WorkspaceID, s *wsState, durable bool, log 
 // change, which the incumbent keeps durable as the workspace's writer, and a
 // joining daemon's handle refuses every write until it adopts.
 func (r *resolver) noteStatusChange(ws ids.WorkspaceID, s *wsState, durable bool) {
-	at := r.now()
+	at := r.clock.Now()
 	s.statusChangedAt = &at
 	if r.statusChanges == nil || !durable {
 		return

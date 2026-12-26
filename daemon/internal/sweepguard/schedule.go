@@ -78,7 +78,7 @@ func (t Timetable) file() jsonrecord.File[completion] {
 // A record that cannot be written is recorded at ERROR. This process still
 // waits the cadence (Run); the next one sweeps again.
 func (t Timetable) Completed(log dlog.Logger) {
-	at := t.now()
+	at := t.wallInstant()
 	if err := t.file().Save(completion{CompletedAt: at}); err != nil {
 		log.Error(t.Op, "a sweep's completion could not be recorded; the next start runs it again", dlog.Context{
 			"sweep": t.Name, "record": t.RecordPath, "cause": err.Error(),
@@ -107,7 +107,7 @@ func (t Timetable) Run(ctx context.Context, log dlog.Logger, sweep func(context.
 		if err := clock.Await(ctx, t.Clock, wait); err != nil {
 			return err
 		}
-		now := t.now()
+		now := t.wallInstant()
 		last := latest(now, record.last(now), attempted)
 		if due := last.Add(t.Every); !last.IsZero() && due.After(now) && (t.Sooner == nil || !t.Sooner(now)) {
 			if !due.Equal(announced) {
@@ -126,7 +126,7 @@ func (t Timetable) Run(ctx context.Context, log dlog.Logger, sweep func(context.
 		if errors.Is(err, ErrRunning) || errors.Is(err, ErrHeldElsewhere) {
 			log.Debug(t.Op, "a scheduled sweep found one already running", dlog.Context{"sweep": t.Name, "cause": err.Error()})
 		} else {
-			attempted = t.now()
+			attempted = t.wallInstant()
 		}
 		wait = min(t.Every, t.look())
 	}
@@ -140,9 +140,9 @@ func (t Timetable) look() time.Duration {
 	return RecheckEvery
 }
 
-// now is the wall clock's instant without its monotonic reading, which stands
+// wallInstant is the wall clock's instant without its monotonic reading, which stands
 // still while the machine sleeps.
-func (t Timetable) now() time.Time { return t.Clock.Now().Round(0) }
+func (t Timetable) wallInstant() time.Time { return t.Clock.Now().Round(0) }
 
 // keptRecord reads the kept completion for one schedule, which reads it again
 // every hour: what is wrong with it is recorded once, not at every look.

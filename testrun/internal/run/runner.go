@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/unitout"
 
@@ -202,9 +203,6 @@ type Executor interface {
 	Start(spec Spec, out *bytes.Buffer) (Process, error)
 }
 
-// Clock is the runner's time source.
-type Clock interface{ Now() time.Time }
-
 // Outcome is how a unit ended.
 type Outcome int
 
@@ -284,10 +282,8 @@ type Runner struct {
 	// them, and gives them back when it exits.
 	Cores Cores
 	Exec  Executor
-	Clock Clock
-	// At answers a channel that receives once deadline has come: what a
-	// unit's time limit waits on (AtDeadline in production).
-	At func(deadline time.Time) <-chan time.Time
+	// Clock times each unit and holds it to its time limit.
+	Clock clock.Clock
 	// GoCache fixes each unit's deadline once the host's Go build cache
 	// cannot fall due for its trim before it (gocache.Guard).
 	GoCache GoCache
@@ -360,11 +356,6 @@ type GoCache interface {
 	Deadline(ctx context.Context, unit string, bound time.Duration) (time.Time, error)
 }
 
-// AtDeadline is the real deadline timer.
-func AtDeadline(deadline time.Time) <-chan time.Time {
-	return clock.System{}.After(time.Until(deadline))
-}
-
 // grant is a unit's answer from the host's core pool and its Go cache.
 type grant struct {
 	id string
@@ -399,7 +390,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 	if r.Cores == nil {
 		return nil, nil, fmt.Errorf("run: no host core pool to hold the units' cores")
 	}
-	if r.At == nil {
+	if r.Clock == nil {
 		return nil, nil, fmt.Errorf("run: no timer to hold the units to their time limits")
 	}
 	if r.GoCache == nil {
@@ -913,11 +904,11 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 	repoll := func() {
 		if watched {
 			next = next.Add(IdlePoll)
-			poll = r.At(next)
+			poll = r.Clock.After(r.until(next))
 		}
 	}
 	repoll()
-	limit := r.At(deadline)
+	limit := r.Clock.After(r.until(deadline))
 	hard := deadline.Add(time.Duration(HardWallFactor-1) * s.Bound)
 	lim := limitWatch{r: r, s: s}
 	for {
@@ -943,9 +934,12 @@ func (r *Runner) await(s Spec, deadline time.Time, p Process, out *bytes.Buffer,
 		if deadline.After(hard) {
 			deadline = hard
 		}
-		limit = r.At(deadline)
+		limit = r.Clock.After(r.until(deadline))
 	}
 }
+
+// until is how long it is until AT on the run's clock.
+func (r *Runner) until(at time.Time) time.Duration { return at.Sub(r.Clock.Now()) }
 
 // killUnit ends unit S for REASON and answers it as timed out, unless WAITED
 // says it has just ended by itself, whose own end stands.

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -63,12 +64,6 @@ const (
 // window; it is injectable only so a test can name its own.
 const DefaultAnswerStall = 90 * time.Second
 
-// Timer is one scheduled stall window. Stop cancels it, reporting whether it
-// had not yet fired.
-type Timer interface {
-	Stop() bool
-}
-
 // FaultRecorder is the daemon's fault record, as this resolver needs it. It is
 // the SAME state client every other raise site shares — the one decorated by
 // health.ObserveFaults — so a fault opened here reaches the footer by the one
@@ -107,7 +102,7 @@ type answerFaultState struct {
 // that has already fired — and is blocked on the resolver's mutex while a
 // frame disarms it — recognise that it is no longer the armed one.
 type stallState struct {
-	timer Timer
+	timer clock.Callback
 	seq   uint64
 }
 
@@ -422,13 +417,10 @@ func (r *resolver) liveTurnStarted(s *wsState, turn ids.TurnID) {
 // thing that happened rather than from the fold opening.
 func (r *resolver) armAnswerStall(s *wsState, unit, turn string) {
 	r.disarmAnswerStall(s, unit)
-	if r.deps.AfterFunc == nil {
-		return
-	}
 	s.stallSeq++
 	seq := s.stallSeq
 	ws := s.id
-	timer := r.deps.AfterFunc(r.deps.AnswerStall, func() {
+	timer := r.deps.Scheduler.AfterFunc(r.deps.AnswerStall, func() {
 		r.answerStallFired(ws, unit, turn, seq)
 	})
 	s.stalls[unit] = &stallState{timer: timer, seq: seq}

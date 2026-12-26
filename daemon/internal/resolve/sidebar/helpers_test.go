@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/logging/clock/clocktest"
 	"zettel/protohelpers/rosterwalk"
 
@@ -86,7 +87,7 @@ const testVendorWaitGrace = 10 * time.Second
 // newResolverHolding builds the fanned pair with the footer on CLOCK and the
 // vendor-wait hold of testVendorWaitGrace, so a test ends the hold by
 // advancing CLOCK.
-func newResolverHolding(t *testing.T, clock *clocktest.Manual, opts ...sidebar.Option) (sidebar.Resolver, *dlog.TestSurfaces) {
+func newResolverHolding(t *testing.T, clock *clocktest.Fake, opts ...sidebar.Option) (sidebar.Resolver, *dlog.TestSurfaces) {
 	t.Helper()
 	surfaces := dlog.NewTestSurfaces()
 	return newResolverFooterOn(t, surfaces, []footer.Option{
@@ -111,7 +112,7 @@ func newResolverFooterOn(t *testing.T, surfaces dlog.Surfaces, footerOpts []foot
 	}
 	// Status changes are stamped at epoch: a test that wants another clock
 	// passes its own WithClock, which overrides this one.
-	clock := sidebar.WithClock(func() time.Time { return epoch })
+	clock := sidebar.WithClock(clocktest.NewFake(t, epoch))
 	r, err = sidebar.New(testColors(), surfaces, f, append([]sidebar.Option{clock}, opts...)...)
 	if err != nil {
 		t.Fatalf("sidebar.New: %v", err)
@@ -789,14 +790,13 @@ func (f *scriptedFooter) TurnClock(ws ids.WorkspaceID) *frontendv1.FooterClock {
 }
 
 // scriptedRoster is a roster alone on a scripted footer and on CLOCK, holding
-// REG, whose page clock never fires: a fact reaches it once, so a test counts
-// exactly the renders it cost.
-func scriptedRoster(t *testing.T, clock *clocktest.Manual, reg sidebar.Registry, opts ...sidebar.Option) (sidebarResolver, *scriptedFooter) {
+// REG. Its page clock fires only when a test advances CLOCK, so a fact
+// reaches it once and a test counts exactly the renders it cost.
+func scriptedRoster(t *testing.T, clock *clocktest.Fake, reg sidebar.Registry, opts ...sidebar.Option) (sidebarResolver, *scriptedFooter) {
 	t.Helper()
 	foot, surfaces := newScriptedFooter(), dlog.NewTestSurfaces()
-	stopped := func(time.Duration, func()) func() bool { return func() bool { return true } }
 	r, err := sidebar.New(testColors(), surfaces, foot, append([]sidebar.Option{
-		sidebar.WithClock(clock.Now), sidebar.WithPageClock(stopped), sidebar.WithPageRecentFloor(0),
+		sidebar.WithClock(clock), sidebar.WithPageRecentFloor(0),
 	}, opts...)...)
 	if err != nil {
 		t.Fatalf("sidebar.New: %v", err)

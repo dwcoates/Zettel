@@ -36,6 +36,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/logging/clock/census"
+	"zettel/logging/clock/clocktest"
 	testrunv1 "zettel/proto/testrun/v1"
 )
 
@@ -505,6 +506,9 @@ type fakeExec struct {
 	argv map[string][]string
 	// env holds each started unit's own environment, by unit ID.
 	env map[string][]string
+	// clock moves on 1s at each start: how long every unit takes when one
+	// runs at a time.
+	clock *clocktest.Fake
 }
 
 type fakeProc struct{ exit int }
@@ -516,6 +520,7 @@ func (e *fakeExec) Start(s run.Spec, out *bytes.Buffer) (run.Process, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.ran = append(e.ran, s.ID)
+	e.clock.Advance(time.Second)
 	if e.argv == nil {
 		e.argv = map[string][]string{}
 	}
@@ -526,18 +531,6 @@ func (e *fakeExec) Start(s run.Spec, out *bytes.Buffer) (run.Process, error) {
 	e.env[s.ID] = s.Env
 	out.WriteString("output of " + s.ID + "\n")
 	return fakeProc{exit: e.exits[s.ID]}, nil
-}
-
-type tick struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *tick) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(time.Second)
-	return c.t
 }
 
 // fakeReuser cuts each suite into one unit per split group and atomic unit
@@ -627,11 +620,12 @@ func (f fakeReuser) Record(_ reuse.Mode, _ []reuse.SuiteVerdict, units []run.Res
 	return nil
 }
 
-// untrimmed is a Go cache whose trim never falls due.
+// untrimmed is a Go cache whose trim never falls due. Its deadlines are the
+// bound from an instant no run's clock reaches, so no unit is held to one.
 type untrimmed struct{}
 
 func (untrimmed) Deadline(_ context.Context, _ string, bound time.Duration) (time.Time, error) {
-	return time.Time{}.Add(bound), nil
+	return time.Unix(1<<32, 0).Add(bound), nil
 }
 
 type harness struct {
@@ -658,13 +652,13 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		t.Fatal(err)
 	}
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-	e := &fakeExec{exits: exits}
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	e := &fakeExec{exits: exits, clock: clk}
 	gitCalls := &[]string{}
 	d := Deps{
 		Log:         &run.Log{Out: out, Err: errOut, Now: time.Now},
 		Exec:        e,
-		Clock:       &tick{},
-		At:          func(time.Time) <-chan time.Time { return nil },
+		Clock:       clk,
 		GoCache:     untrimmed{},
 		Slots:       4,
 		Plan:        sched.SeatPool(4),
@@ -1209,11 +1203,15 @@ func TestRunDecidesNoSuiteUntilEveryOneIsBuilt(t *testing.T) {
 	h := newHarness(t, nil, map[string]error{"webapp": errors.New("vitest list exploded")})
 	var ended, atStart, starts atomic.Int64
 	build := h.deps.Build
+	// The builds take 1s between them, and so does deciding.
+	clk := h.deps.Clock.(*clocktest.Fake)
+	var slow sync.Once
 	h.deps.Build = func(l suites.Layout, s roster.Suite) (suites.Units, error) {
 		defer ended.Add(1)
+		slow.Do(func() { clk.Advance(time.Second) })
 		return build(l, s)
 	}
-	h.reuser.onStart = func() { starts.Add(1); atStart.Store(ended.Load()) }
+	h.reuser.onStart = func() { starts.Add(1); atStart.Store(ended.Load()); clk.Advance(time.Second) }
 
 	// Act
 	h.run(t)

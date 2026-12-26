@@ -169,9 +169,3 @@ func (p *osProcess) signalGroup(pgid int, sig syscall.Signal) {
 		p.log.Errorf("unit %s: send %v to its process group %d: %v", p.id, sig, pgid, err)
 	}
 }
-
-// WallClock is the real clock.
-type WallClock struct{}
-
-// Now implements Clock.
-func (WallClock) Now() time.Time { return time.Now() }

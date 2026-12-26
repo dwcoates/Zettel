@@ -133,17 +133,14 @@ type Options struct {
 	Events func(Event)
 	// Max overrides MaxDuration; zero is MaxDuration.
 	Max time.Duration
-	// After schedules the max-duration stop; nil is the wall clock's AfterFunc.
-	After func(time.Duration, func()) Timer
+	// Clock schedules the max-duration stop; nil is the wall clock.
+	Clock clock.Scheduler
 	// Level is the runtime's live log threshold, which a session's
 	// LogLevelFile raises. Required: every runtime that profiles logs.
 	Level LevelWindow
 	// CPU is the process's CPU profile; nil is the runtime's own.
 	CPU CPUProfile
 }
-
-// Timer is the part of *time.Timer the max-duration stop needs.
-type Timer interface{ Stop() bool }
 
 // Profiler is one runtime's profiling state.
 type Profiler struct {
@@ -154,7 +151,7 @@ type Profiler struct {
 	session string
 	cpu     *os.File
 	cpuPath string
-	timer   Timer
+	timer   clock.Callback
 	// generation counts the profiles started, so a max-duration stop armed
 	// for one profile can never end a later one.
 	generation int
@@ -178,8 +175,8 @@ func New(opts Options) (*Profiler, error) {
 	if opts.Max == 0 {
 		opts.Max = MaxDuration
 	}
-	if opts.After == nil {
-		opts.After = func(d time.Duration, f func()) Timer { return clock.System{}.AfterFunc(d, f) }
+	if opts.Clock == nil {
+		opts.Clock = clock.System{}
 	}
 	if opts.CPU == nil {
 		opts.CPU = runtimeCPU{}
@@ -277,7 +274,7 @@ func (p *Profiler) startLocked(session string) {
 	p.session, p.cpu, p.cpuPath = session, f, path
 	p.generation++
 	armed := p.generation
-	p.timer = p.opts.After(p.opts.Max, func() { p.expire(armed) })
+	p.timer = p.opts.Clock.AfterFunc(p.opts.Max, func() { p.expire(armed) })
 	p.opts.Events(Event{Kind: Started, Session: session, Files: []string{path}})
 	p.openLevelLocked(session, dir)
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -150,15 +151,13 @@ type core struct {
 	// render that changed none sets nothing.
 	reasonCounts map[wsm.VisibilityReason]int
 
-	// now is the clock a status change is stamped by (WithClock).
-	now func() time.Time
+	// clock stamps a status change and arms the page verdicts' wake (WithClock).
+	clock clock.Scheduler
 
-	// pageClock arms the page verdicts' clock (WithPageClock); nil is
-	// the wall clock's AfterFunc. pageWakeAt is the instant it is armed for, zero when
-	// none is, and pageWakeStop stops it (page.go). Caller holds mu.
-	pageClock    PageClock
-	pageWakeAt   time.Time
-	pageWakeStop func() bool
+	// pageWakeAt is the instant pageWake is armed for, zero when none is
+	// (page.go). Caller holds mu.
+	pageWakeAt time.Time
+	pageWake   clock.Callback
 	// pageFloor is how many pages the recent floor holds at least
 	// (WithPageRecentFloor); PageRecentFloor unless a test sets it.
 	pageFloor int
@@ -253,7 +252,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStat
 	}
 	c := &core{
 		colors: colors, log: log, footer: readerOf(footer), state: newRosterState(),
-		now: time.Now, pageFloor: PageRecentFloor,
+		clock: clock.System{}, pageFloor: PageRecentFloor,
 	}
 	// EVERY RECORD OF THE ROSTER GOES THROUGH THE HELD-BACK SURFACES, so none is
 	// written under mu: one may have to open its workspace's log again, which
@@ -1020,7 +1019,7 @@ func (r *resolver) installSelected(ws ids.WorkspaceID, stamp SelectStamp) {
 func (r *resolver) moveSelection(ws ids.WorkspaceID) {
 	if prev := r.state.selected; prev == nil || *prev != ws {
 		if prev != nil {
-			noteDeparture(r.state.workspace(*prev), r.now())
+			noteDeparture(r.state.workspace(*prev), r.clock.Now())
 		}
 		noteArrival(r.state.workspace(ws))
 	}
@@ -1334,7 +1333,7 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 			newest := r.newestInteracted(ws, s)
 			if !s.interacted(at) {
 				if r.countsFromInteraction(ws) {
-					r.noteDue(r.now())
+					r.noteDue(r.clock.Now())
 				}
 				if !s.lastArmSeen {
 					log.Info("daemon.sidebar.interaction_before_arm",
@@ -1576,7 +1575,7 @@ func (r *resolver) SetTurnEnded(ws ids.WorkspaceID, how TurnClose) {
 			s.retrying = ""
 			s.turnEverRan = true
 			s.lastClose = how
-			ended := r.now()
+			ended := r.clock.Now()
 			s.turnEndedAt = &ended
 			s.endAnswered = false
 			s.compacting = false

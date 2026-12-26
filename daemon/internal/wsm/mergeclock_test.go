@@ -274,7 +274,7 @@ func TestADaemonRestartInTheMiddleOfAStretchNeitherResetsNorInflatesTheClock(t *
 			}
 			defer handle.Close()
 			reopened := handle.(*store)
-			reopened.now = q.clock.now
+			reopened.now = q.clock.Now
 			read := (&slotQueue{s: reopened, clock: q.clock, repo: q.repo, a: q.a, b: q.b, c: q.c}).entry(t, q.a).Clock
 			q.s = reopened
 			for name, at := range runClockSteps(t, q, tc.after) {

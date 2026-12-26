@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/rollout"
+	"zettel/logging/clock"
 )
 
 // awaitCreatesAtExit answers the exit's wait for the creates in flight: it
@@ -20,7 +20,7 @@ import (
 // and a branch with no workspace. A handover or restart has closed the gate
 // and waited already, so here it finds nothing in flight. Each step of a
 // create is bounded, so the wait is too.
-func awaitCreatesAtExit(gate *creategate.Gate, after func(time.Duration) <-chan time.Time, log dlog.Logger) func() {
+func awaitCreatesAtExit(gate *creategate.Gate, clk clock.Clock, log dlog.Logger) func() {
 	const op = "daemon.cmd.serve"
 	const every = rollout.DefaultHoldoutWarnEvery
 	return func() {
@@ -34,7 +34,7 @@ func awaitCreatesAtExit(gate *creategate.Gate, after func(time.Duration) <-chan 
 		// The exit has no lifetime left to end this wait; each create's own
 		// steps are bounded, and that bounds it. A context that never ends
 		// cannot end the wait, so an error here is a broken invariant.
-		err := gate.AwaitIdle(context.Background(), every, after, func(warnings, inFlight int) {
+		err := gate.AwaitIdle(context.Background(), every, clk, func(warnings, inFlight int) {
 			log.Warn(op, "the exit is still waiting for creates in flight to finish", dlog.Context{
 				"creates_in_flight": inFlight,
 				"warnings":          warnings,

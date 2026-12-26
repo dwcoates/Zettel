@@ -8,7 +8,13 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
+
+// recheckEvery is the recheck of every admission here, on a clock that stands
+// still unless its test moves it.
+const recheckEvery = 10 * time.Second
 
 // admitAll is an admission that always admits and must never wait.
 func admitAll(t *testing.T, me Holder) Admission {
@@ -16,7 +22,8 @@ func admitAll(t *testing.T, me Holder) Admission {
 		Me:      me,
 		Check:   func([]Holder, *Holder) (Why, error) { return Granted, nil },
 		Waiting: func(w Wait) error { t.Fatalf("an admitting taker waited: %+v", w); return nil },
-		Recheck: func() <-chan time.Time { return nil },
+		Recheck: recheckEvery,
+		Clock:   clocktest.NewFake(t, time.Time{}),
 	}
 }
 
@@ -88,7 +95,9 @@ func TestAdmitRefusesWhatItCannotRun(t *testing.T) {
 		{name: "an empty pool", n: 0, edit: func(*Admission) {}, want: "has 0 seats"},
 		{name: "a negative rank", n: 1, edit: func(a *Admission) { a.Me.Rank = -1 }, want: "a rank is zero or more"},
 		{name: "no check", n: 1, edit: func(a *Admission) { a.Check = nil }, want: "needs its Check, Waiting and Recheck"},
-		{name: "no recheck", n: 1, edit: func(a *Admission) { a.Recheck = nil }, want: "needs its Check, Waiting and Recheck"},
+		{name: "no recheck", n: 1, edit: func(a *Admission) { a.Recheck = 0 }, want: "needs its Check, Waiting and Recheck"},
+		{name: "a negative recheck", n: 1, edit: func(a *Admission) { a.Recheck = -1 }, want: "needs its Check, Waiting and Recheck"},
+		{name: "no clock", n: 1, edit: func(a *Admission) { a.Clock = nil }, want: "and the Clock it rechecks on"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,7 +196,7 @@ func TestAdmitWaitsAndWakes(t *testing.T) {
 			other := admitted(t, p, runA)
 			defer other.Release()
 			waits := make(chan Wait, 4)
-			recheck := make(chan time.Time, 1)
+			clk := clocktest.NewFake(t, time.Time{})
 			asked := 0
 			a := Admission{
 				Me: gate,
@@ -198,7 +207,8 @@ func TestAdmitWaitsAndWakes(t *testing.T) {
 					return Granted, nil
 				},
 				Waiting: func(w Wait) error { waits <- w; return nil },
-				Recheck: func() <-chan time.Time { return recheck },
+				Recheck: recheckEvery,
+				Clock:   clk,
 			}
 
 			// Act
@@ -209,7 +219,8 @@ func TestAdmitWaitsAndWakes(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				recheck <- time.Time{}
+				clk.AwaitArmed(recheckEvery)
+				clk.Advance(recheckEvery)
 			}
 			got := <-done
 
@@ -219,6 +230,9 @@ func TestAdmitWaitsAndWakes(t *testing.T) {
 			}
 			if got.err != nil {
 				t.Fatalf("Admit after the wake = %v", got.err)
+			}
+			if armed := clk.Armed(); len(armed) != 0 {
+				t.Fatalf("rechecks of %v still stand once the seat is taken, want each ended or stopped", armed)
 			}
 			if err := got.s.Release(); err != nil {
 				t.Fatal(err)
@@ -309,7 +323,8 @@ func TestAdmitSeatsNoTakerPastTheHeadOfItsRanksLine(t *testing.T) {
 				return Granted, nil
 			},
 			Waiting: func(w Wait) error { waits <- w; return nil },
-			Recheck: func() <-chan time.Time { return nil },
+			Recheck: recheckEvery,
+			Clock:   clocktest.NewFake(t, time.Time{}),
 		}
 	}
 	largeWaits, smallWaits := make(chan Wait, 4), make(chan Wait, 4)
@@ -597,7 +612,8 @@ func TestACutTakerStopsWaitingAndTakesNoSeat(t *testing.T) {
 				Me:      gate,
 				Check:   func([]Holder, *Holder) (Why, error) { return tc.check, nil },
 				Waiting: func(w Wait) error { waits <- w; return nil },
-				Recheck: func() <-chan time.Time { return nil },
+				Recheck: recheckEvery,
+				Clock:   clocktest.NewFake(t, time.Time{}),
 				Cut:     cut,
 			}
 

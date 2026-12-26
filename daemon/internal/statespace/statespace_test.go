@@ -43,7 +43,7 @@ type fixture struct {
 	compactedHolding                []bool
 	did                             []string
 	onCompact                       func()
-	clock                           *clocktest.Scripted
+	clock                           *clocktest.Fake
 	log                             *dlog.TestLogger
 	keeper                          *Keeper
 }
@@ -54,7 +54,7 @@ func newFixture(t *testing.T) *fixture {
 		space: spaceOf(3<<30, false), promoted: make(chan struct{}), alone: make(chan struct{}), moved: wsm.StoredRowsMoved,
 		free:    map[string]uint64{"/state": roomFactor * live, "/tmp": roomFactor * live},
 		working: func() string { return "" },
-		clock:   clocktest.New(epoch), log: dlog.NewTestLogger(),
+		clock:   clocktest.NewFake(t, epoch), log: dlog.NewTestLogger(),
 	}
 	close(f.promoted)
 	close(f.alone)
@@ -226,7 +226,7 @@ func TestAWaitIsSaidOncePerTenMinutes(t *testing.T) {
 
 	// Act
 	for _, at := range looks {
-		f.clock.Set(epoch.Add(at))
+		f.clock.AdvanceTo(epoch.Add(at))
 		f.keeper.look(context.Background())
 	}
 
@@ -357,7 +357,7 @@ func TestAnOvergrownLogIsEmptiedThoughACompactionWaits(t *testing.T) {
 
 	// Act
 	for _, at := range []time.Duration{0, retryEvery, lookEvery - time.Second, lookEvery} {
-		f.clock.Set(epoch.Add(at))
+		f.clock.AdvanceTo(epoch.Add(at))
 		f.keeper.look(context.Background())
 		resets = append(resets, f.count("reset"))
 	}
@@ -382,20 +382,21 @@ func TestTheLoopGivesWayWhenTheDaemonEnds(t *testing.T) {
 		// stands there.
 		arrange   func(f *fixture) (standing func())
 		wantLooks int
+		// wantAsked is how many waits the loop asked for in all.
+		wantAsked int
 	}{
 		{name: "before it writes", arrange: func(f *fixture) func() {
 			f.promoted = make(chan struct{})
 			return func() {}
 		}},
-		{name: "while it waits for a quiet moment", wantLooks: 1, arrange: func(f *fixture) func() {
+		{name: "while it waits for a quiet moment", wantLooks: 1, wantAsked: 2, arrange: func(f *fixture) func() {
 			f.slotTaken = true
-			return func() { <-f.clock.Asked; f.clock.Fire <- epoch; <-f.clock.Asked }
+			return func() { f.clock.EndNext(); f.clock.NextAsked() }
 		}},
-		{name: "once it could not look at the file", wantLooks: 1, arrange: func(f *fixture) func() {
+		{name: "once it could not look at the file", wantLooks: 1, wantAsked: 1, arrange: func(f *fixture) func() {
 			f.spaceErr = errFake
 			return func() {
-				<-f.clock.Asked
-				f.clock.Fire <- epoch
+				f.clock.EndNext()
 				if _, err := f.log.Await(context.Background(), dlog.RecordQuery{Operation: opKeep}); err != nil {
 					panic(err)
 				}
@@ -419,8 +420,8 @@ func TestTheLoopGivesWayWhenTheDaemonEnds(t *testing.T) {
 			if err := <-ended; !errors.Is(err, context.Canceled) {
 				t.Fatalf("Run = %v, want its context's end", err)
 			}
-			if f.count("compact") != 0 || f.count("hold") != 0 || f.count("look") != tt.wantLooks || len(f.clock.Asked) != 0 {
-				t.Fatalf("did %v with %d waits asked for since, want %d looks and nothing begun", f.did, len(f.clock.Asked), tt.wantLooks)
+			if f.count("compact") != 0 || f.count("hold") != 0 || f.count("look") != tt.wantLooks || len(f.clock.Asked()) != tt.wantAsked {
+				t.Fatalf("did %v with %d waits asked for, want %d looks, %d waits and nothing begun", f.did, len(f.clock.Asked()), tt.wantLooks, tt.wantAsked)
 			}
 		})
 	}
@@ -448,9 +449,9 @@ func TestTheFirstLookWaitsOutTheBoot(t *testing.T) {
 	ended := f.run(ctx)
 
 	// Act
-	first := <-f.clock.Asked
-	f.clock.Fire <- epoch
-	next := <-f.clock.Asked
+	first := f.clock.NextAsked()
+	f.clock.Advance(first)
+	next := f.clock.NextAsked()
 	cancel()
 	<-ended
 

@@ -8,9 +8,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/command/commandtest"
 
 	"zettel/testrun/internal/run"
@@ -19,24 +20,6 @@ import (
 // now is when every guard test reads the clock first.
 var now = time.Date(2026, 11, 10, 10, 51, 0, 0, time.UTC)
 
-// manualClock reads now until a trim moves it on.
-type manualClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *manualClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.t
-}
-
-func (c *manualClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(d)
-}
-
 // trimTook is how long every fake trim takes on the test clock.
 const trimTook = 19 * time.Second
 
@@ -44,7 +27,7 @@ const trimTook = 19 * time.Second
 // cmd/go does: its start time, once the walk completes.
 type fixture struct {
 	g      *Guard
-	clk    *manualClock
+	clk    *clocktest.Fake
 	trims  *int
 	out    *bytes.Buffer
 	errOut *bytes.Buffer
@@ -56,7 +39,7 @@ func newFixture(t *testing.T, record *string) fixture {
 	if record != nil {
 		writeRecord(t, dir, *record)
 	}
-	clk := &manualClock{t: now}
+	clk := clocktest.NewFake(t, now)
 	trims := new(int)
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
 	g := &Guard{
@@ -67,7 +50,7 @@ func newFixture(t *testing.T, record *string) fixture {
 		Trim: func(_ context.Context, d string) error {
 			*trims++
 			began := clk.Now()
-			clk.advance(trimTook)
+			clk.Advance(trimTook)
 			return os.WriteFile(filepath.Join(d, TrimFile), []byte(strconv.FormatInt(began.Unix(), 10)), 0o644)
 		},
 	}
@@ -190,6 +173,7 @@ func TestDeadlineFails(t *testing.T) {
 			arrange: func(_ *testing.T, f fixture) {
 				f.g.Bound = time.Nanosecond
 				f.g.Trim = func(ctx context.Context, _ string) error {
+					f.clk.Advance(time.Nanosecond)
 					<-ctx.Done()
 					return errors.New("signal: killed")
 				}
@@ -346,7 +330,7 @@ func TestDir(t *testing.T) {
 // cmdGoTrim is a fake trim that declines as cmd/go does: it walks the cache
 // and writes a fresh record only when the record is missing, unreadable, a
 // day old or an hour ahead.
-func cmdGoTrim(clk *manualClock, trims *int) func(context.Context, string) error {
+func cmdGoTrim(clk *clocktest.Fake, trims *int) func(context.Context, string) error {
 	return func(_ context.Context, d string) error {
 		path := filepath.Join(d, TrimFile)
 		if data, err := os.ReadFile(path); err == nil {
@@ -359,7 +343,7 @@ func cmdGoTrim(clk *manualClock, trims *int) func(context.Context, string) error
 		}
 		*trims++
 		began := clk.Now()
-		clk.advance(trimTook)
+		clk.Advance(trimTook)
 		return os.WriteFile(path, []byte(strconv.FormatInt(began.Unix(), 10)), 0o644)
 	}
 }

@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/measure"
@@ -80,7 +81,7 @@ type Config struct {
 	Worker    string
 	MaxLoad   float64
 	QuietWait time.Duration
-	Clock     proc.Clock
+	Clock     clock.Clock
 	// Jobs is how many workers run at once, and Procs the GOMAXPROCS of what
 	// they start.
 	Procs, Jobs int

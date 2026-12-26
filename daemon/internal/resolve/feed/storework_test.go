@@ -58,7 +58,7 @@ func TestQueuedStoreWorkRunsInTheOrderTheHoldsReleased(t *testing.T) {
 func TestAHoldsWorkIsNotPassedByTheNextHoldsWork(t *testing.T) {
 	// Arrange: the first hold runs past its budget, and the record of it is
 	// where the second hold comes and goes.
-	m, clock, _ := newHeldMutex()
+	m, clock, _ := newHeldMutex(t)
 	var order []string
 	step := func(name string) storeStep {
 		return func(storeHold) { order = append(order, name) }
@@ -75,11 +75,11 @@ func TestAHoldsWorkIsNotPassedByTheNextHoldsWork(t *testing.T) {
 				m.queue.drain(m.owner)
 			}
 		}
-		return clock.now()
+		return clock.Now()
 	}
 	m.Lock()
 	m.pending = append(m.pending, step("first"))
-	clock.at = clock.at.Add(lockHoldBudget)
+	clock.Advance(lockHoldBudget)
 	released = true
 
 	// Act.
@@ -96,7 +96,7 @@ func TestAHoldsWorkIsNotPassedByTheNextHoldsWork(t *testing.T) {
 
 func TestASettlesWorkWithNoDrainRunningPanics(t *testing.T) {
 	// Arrange.
-	m, _, _ := newHeldMutex()
+	m, _, _ := newHeldMutex(t)
 	m.Lock()
 	m.pending = append(m.pending, func(storeHold) {})
 	defer func() {

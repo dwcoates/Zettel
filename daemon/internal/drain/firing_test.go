@@ -93,7 +93,7 @@ func TestAFireWithdrawnWhileItWaitsNeverExits(t *testing.T) {
 				t.Fatalf("withdraw: %v", err)
 			}
 			close(gate)
-			awaited(t, h.clock.asked, "the loop's next wait")
+			waitForWait(t, h)
 
 			// Assert
 			if exited(h) || len(h.announcer.Shutdowns()) != 0 {
@@ -246,7 +246,7 @@ func TestAScheduleFiresOnceAnAbandonedHandoverStandsBack(t *testing.T) {
 	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
-	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while standing aside") })
+	runLoop(t, h, func() { waitForWait(t, h) })
 	early := exited(h)
 
 	// Act
@@ -315,7 +315,7 @@ func TestAScheduleFiresOnlyOnceNoOlderDaemonRuns(t *testing.T) {
 	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
-	runLoop(t, h, func() { awaited(t, h.clock.asked, "the loop's wait while an elder serves") })
+	runLoop(t, h, func() { waitForWait(t, h) })
 	early := exited(h)
 
 	// Act
@@ -389,8 +389,8 @@ func TestAScheduleAShortageRefusedStillFires(t *testing.T) {
 
 			// Act
 			var wait time.Duration
-			ended := runLoop(t, h, func() { wait = awaited(t, h.clock.asked, "the shortage's wait") })
-			h.clock.Tick()
+			ended := runLoop(t, h, func() { wait = h.clock.NextAsked() })
+			h.clock.Advance(wait)
 
 			// Assert
 			awaited(t, h.exits, "the schedule's exit")

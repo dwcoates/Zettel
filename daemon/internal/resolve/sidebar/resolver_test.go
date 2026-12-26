@@ -1468,7 +1468,7 @@ func TestAStatementOfTheMergeQueuesRendersOnlyWhenItMovesWhatTheRosterDraws(t *t
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, foot := scriptedRoster(t, clocktest.NewManual(epoch), registry(
+			r, foot := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(
 				workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three"), workspace("w4", "four")))
 			r.SetMerge("w1", footer.MergeFacts{State: "merging", Step: footer.StepTesting})
 			r.SetMerge("w2", waiting(2))
@@ -1532,7 +1532,7 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
 			r.SetInteracted(theWS, first)
 			if tt.before != nil {
 				tt.before(r)
@@ -1552,7 +1552,7 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 
 func TestAWorkspaceTheRegistryDroppedIsOwedNothing(t *testing.T) {
 	// Arrange: w2's interaction moved its instant alone, then w2 was nuked.
-	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+	r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
 	r.SetInteracted("w2", epoch.Add(time.Minute))
 	r.SetInteracted("w2", epoch.Add(2*time.Minute))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))

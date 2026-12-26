@@ -9,23 +9,8 @@ import (
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/rollout"
+	"zettel/logging/clock/clocktest"
 )
-
-// controlledAfter is a cadence the test fires: asked reports each arm, and
-// fire delivers the armed tick.
-type controlledAfter struct {
-	asked chan time.Duration
-	tick  chan time.Time
-}
-
-func newControlledAfter() *controlledAfter {
-	return &controlledAfter{asked: make(chan time.Duration, 8), tick: make(chan time.Time, 1)}
-}
-
-func (c *controlledAfter) after(d time.Duration) <-chan time.Time {
-	c.asked <- d
-	return c.tick
-}
 
 func TestTheExitClosesTheCreateGateNamingNoSuccessor(t *testing.T) {
 	// Arrange.
@@ -33,7 +18,7 @@ func TestTheExitClosesTheCreateGateNamingNoSuccessor(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	awaitCreatesAtExit(gate, newControlledAfter().after, log)()
+	awaitCreatesAtExit(gate, clocktest.NewFake(t, time.Unix(0, 0)), log)()
 
 	// Assert.
 	_, _, err := gate.Admit(context.Background())
@@ -50,18 +35,18 @@ func TestTheExitWaitsForTheCreatesInFlight(t *testing.T) {
 	// Arrange: one create in flight.
 	gate := creategate.New()
 	_, release, _ := gate.Admit(context.Background())
-	cadence := newControlledAfter()
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	log := dlog.NewTestLogger()
 	done := make(chan struct{})
 	go func() {
-		awaitCreatesAtExit(gate, cadence.after, log)()
+		awaitCreatesAtExit(gate, clk, log)()
 		close(done)
 	}()
-	first := <-cadence.asked
+	first := clk.NextAsked()
 
 	// Act: the cadence fires once, then the create finishes.
-	cadence.tick <- time.Time{}
-	second := <-cadence.asked
+	clk.Advance(first)
+	second := clk.NextAsked()
 	release()
 	<-done
 

@@ -14,9 +14,9 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
-	"zettel/logging/repeats/repeatstest"
 	"zettel/logging/rolltest"
 )
 
@@ -389,9 +389,9 @@ func TestTheLevelWindowsNotesAreKeyedWhereTheyAreWritten(t *testing.T) {
 }
 
 // repeating is a Logger on a driven clock over SINK.
-func repeating(sink, terminal io.Writer) (*Logger, *repeatstest.Clock) {
-	clock := repeatstest.NewClock(fixedClock())
-	return newLogger("learn", sink, terminal, sharedlogging.FixedWindow(sharedlogging.LevelDebug), clock.Now, clock.AfterFunc), clock
+func repeating(t *testing.T, sink, terminal io.Writer) (*Logger, *clocktest.Fake) {
+	clock := clocktest.NewFake(t, fixedClock())
+	return newLogger("learn", sink, terminal, sharedlogging.FixedWindow(sharedlogging.LevelDebug), clock.Now, clock), clock
 }
 
 func decodeAll(t *testing.T, lines string) []map[string]any {
@@ -406,7 +406,7 @@ func decodeAll(t *testing.T, lines string) []map[string]any {
 func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
 	// Arrange
 	var sink, terminal bytes.Buffer
-	log, clock := repeating(&sink, &terminal)
+	log, clock := repeating(t, &sink, &terminal)
 	say := func(took int) {
 		log.With(Context{"thread": "t1"}).Measuring("took_ms").Info("learn.serve", "served {thread} in {took_ms} ms", Context{"took_ms": took})
 	}
@@ -447,7 +447,7 @@ func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
 func TestMeasuringDoesNotLeakIntoItsParent(t *testing.T) {
 	// Arrange
 	var sink, terminal bytes.Buffer
-	log, _ := repeating(&sink, &terminal)
+	log, _ := repeating(t, &sink, &terminal)
 	_ = log.Measuring("n").Measuring("m")
 
 	// Act
@@ -463,7 +463,7 @@ func TestMeasuringDoesNotLeakIntoItsParent(t *testing.T) {
 func TestOnlyInfoRecordsAreFolded(t *testing.T) {
 	// Arrange
 	var sink, terminal bytes.Buffer
-	log, clock := repeating(&sink, &terminal)
+	log, clock := repeating(t, &sink, &terminal)
 
 	// Act
 	for range 2 {
@@ -473,8 +473,8 @@ func TestOnlyInfoRecordsAreFolded(t *testing.T) {
 	}
 
 	// Assert
-	if got := len(decodeAll(t, sink.String())); got != 6 || clock.Pending() != 0 {
-		t.Errorf("records = %d with %d windows open, want 6 and none", got, clock.Pending())
+	if got := len(decodeAll(t, sink.String())); got != 6 || len(clock.Armed()) != 0 {
+		t.Errorf("records = %d with %d windows open, want 6 and none", got, len(clock.Armed()))
 	}
 }
 
@@ -482,7 +482,7 @@ func TestARefusedCountGoesToTheTerminal(t *testing.T) {
 	// Arrange
 	sink := &closing{}
 	var terminal bytes.Buffer
-	log, clock := repeating(sink, &terminal)
+	log, clock := repeating(t, sink, &terminal)
 	log.Info("learn.test", "said", nil)
 	log.Info("learn.test", "said", nil)
 
@@ -500,7 +500,7 @@ func TestARecordLikeARefusedOneIsWritten(t *testing.T) {
 	// Arrange
 	sink := &closing{closed: true}
 	var terminal bytes.Buffer
-	log, _ := repeating(sink, &terminal)
+	log, _ := repeating(t, sink, &terminal)
 	log.Info("learn.test", "said", nil)
 
 	// Act
@@ -545,7 +545,7 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			}
 			defer file.Close()
 			var terminal bytes.Buffer
-			log, clock := repeating(file, &terminal)
+			log, clock := repeating(t, file, &terminal)
 			log.Info("learn.test", "said", nil)
 			log.Info("learn.test", "said", nil)
 
@@ -563,8 +563,8 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			if len(records) != 2 || records[1]["context"].(map[string]any)["repeats"] != 1.0 {
 				t.Errorf("records = %v, want the record and its count", records)
 			}
-			if clock.Pending() != 0 || terminal.Len() != 0 {
-				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			if len(clock.Armed()) != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", len(clock.Armed()), terminal.String())
 			}
 		})
 	}
@@ -574,7 +574,7 @@ func TestACountRefusedAtTheCloseGoesToTheTerminal(t *testing.T) {
 	// Arrange
 	sink := &heldRefuser{}
 	var terminal bytes.Buffer
-	log, _ := repeating(sink, &terminal)
+	log, _ := repeating(t, sink, &terminal)
 	log.Info("learn.test", "said", nil)
 	log.Info("learn.test", "said", nil)
 
@@ -640,19 +640,19 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 	tests := []struct {
 		name string
 		stop func(t *testing.T, path string)
-		act  func(log *Logger, clock *repeatstest.Clock)
+		act  func(log *Logger, clock *clocktest.Fake)
 		want rolltest.Record
 	}{
 		{"a failure, at a count", func(t *testing.T, path string) { rolltest.Block(t, path) },
-			func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+			func(_ *Logger, clock *clocktest.Fake) { clock.Advance(repeats.Window) },
 			rolltest.Record{Operation: "learn.log.roll_failed", Level: "error"}},
 		{"a roll left to another process, at a record", func(t *testing.T, path string) { rolltest.Occupy(t, path) },
-			func(log *Logger, _ *repeatstest.Clock) {
+			func(log *Logger, _ *clocktest.Fake) {
 				log.With(Context{"graph": "g"}).Info("learn.other", "said", nil)
 			},
 			rolltest.Record{Operation: "learn.log.roll_elsewhere", Level: "info"}},
 		{"a roll another process made, at a count", func(t *testing.T, path string) { rolltest.RolledByAnother(t, path) },
-			func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+			func(_ *Logger, clock *clocktest.Fake) { clock.Advance(repeats.Window) },
 			rolltest.Record{Operation: "learn.log.roll_elsewhere", Level: "info", Joined: true}},
 	}
 	for _, tt := range tests {
@@ -664,7 +664,7 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = file.Close() })
 			var terminal bytes.Buffer
-			log, clock := repeating(file, &terminal)
+			log, clock := repeating(t, file, &terminal)
 			log.Info("learn.test", "said", nil)
 			log.Info("learn.test", "said", nil)
 			rolltest.Fill(t, file, file.Size())
@@ -701,7 +701,7 @@ func TestALogThatFailsRightAfterItsRollLeavesBothOnTheTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var terminal bytes.Buffer
-	log, _ := repeating(file, &terminal)
+	log, _ := repeating(t, file, &terminal)
 	rolltest.Fill(t, file, 0)
 	if err := file.File().Close(); err != nil {
 		t.Fatal(err)

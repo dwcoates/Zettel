@@ -349,15 +349,13 @@ type Manager struct {
 	// LockBound is how long one holder may keep the registry lock while a
 	// run waits for it (LockBound).
 	LockBound time.Duration
-	// LockTick answers a channel that fires once bound has passed: when a
-	// waiter for the registry lock looks again at who holds it.
-	LockTick func(bound time.Duration) <-chan time.Time
 	// Memory reads the host's memory: its total sizes the memory seats'
 	// ceiling, and what is available admits a seat (seats.go).
 	Memory func() (Memory, error)
-	// Recheck answers a channel that fires when a run waiting for a seat
-	// asks again (MemoryRecheck).
-	Recheck func() <-chan time.Time
+	// Clock is what a run waiting for a seat waits on to ask again
+	// (MemoryRecheck), and a waiter for the registry lock waits on to look
+	// again at who holds it (LockBound).
+	Clock clock.Source
 	// Waiting is told of the run's wait for a seat when it begins and each time
 	// what it waits for changes; nil tells nobody.
 	Waiting func(SeatWait)
@@ -408,8 +406,8 @@ func Default(log Logger) Manager {
 		Run: ExecRunner, Registry: DefaultRegistry, MountParent: DefaultMountParent, VolumesParent: DefaultVolumesParent, Pid: os.Getpid(),
 		Reap:  reap.OSReap(log),
 		Probe: RunBounded, Procs: proctable.List, Watch: RunWatched, Alive: ProcessAlive, Mounted: IsMountPoint, Log: log, Now: time.Now,
-		LockBound: LockBound, LockTick: clock.System{}.After, Memory: HostMemory, Used: MountUsed,
-		Recheck: func() <-chan time.Time { return clock.System{}.After(MemoryRecheck) }, Rank: NoRank,
+		LockBound: LockBound, Memory: HostMemory, Used: MountUsed,
+		Clock: clock.System{}, Rank: NoRank,
 		WatchExit: WatchProcessExit,
 	}
 }
@@ -1320,7 +1318,7 @@ func (m Manager) lockRegistry() (func() error, error) {
 			}
 			m.Log.Infof("RAM disk registry lock: taken after %s, its holder seen to change %d times", m.Now().Sub(start), changes)
 			return m.holdRegistry(f)
-		case <-m.LockTick(m.LockBound):
+		case <-m.Clock.After(m.LockBound):
 			now, err := os.ReadFile(path)
 			if err != nil {
 				abandon()

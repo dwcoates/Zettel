@@ -14,21 +14,14 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/logging/clock/clocktest"
 )
 
-// boundClock is a Clock whose bound elapses only when the test fires it.
-type boundClock struct {
-	fired chan time.Time
-}
+// testEpoch is the instant every clock here stands at, and testBound the bound of
+// a wait a test lets pass.
+var testEpoch = time.Date(2026, 9, 13, 23, 0, 0, 0, time.UTC)
 
-func newBoundClock() *boundClock { return &boundClock{fired: make(chan time.Time, 1)} }
-
-func (c *boundClock) Now() time.Time { return time.Date(2026, 9, 13, 23, 0, 0, 0, time.UTC) }
-
-func (c *boundClock) After(time.Duration) <-chan time.Time { return c.fired }
-
-// fire elapses the bound.
-func (c *boundClock) fire() { c.fired <- time.Time{} }
+const testBound = time.Minute
 
 // kernel is the wait's two kernel reports in the test's hands: a change of
 // the socket's directory, and the recorded process's exit.
@@ -53,7 +46,7 @@ func (k *kernel) awaitExit(ctx context.Context, _ int) error {
 }
 
 // waiter is a Waiter over K, CLOCK and PROBE.
-func waiter(alive func(ids.ProcessIdentity) (bool, error), probe *scriptedProbe, clock *boundClock, k *kernel) Waiter {
+func waiter(alive func(ids.ProcessIdentity) (bool, error), probe *scriptedProbe, clock *clocktest.Fake, k *kernel) Waiter {
 	return Waiter{Alive: alive, Probe: probe.probe, Clock: clock, Changes: k.follow, Exit: k.awaitExit}
 }
 
@@ -103,7 +96,7 @@ func TestAwait(t *testing.T) {
 		alive    func(ids.ProcessIdentity) (bool, error)
 		probe    *scriptedProbe
 		// during runs once the wait has begun.
-		during func(clock *boundClock, k *kernel, cancel func())
+		during func(clock *clocktest.Fake, k *kernel, cancel func())
 		// assert
 		want     Outcome
 		wantPath string
@@ -119,27 +112,30 @@ func TestAwait(t *testing.T) {
 			alive: running, probe: &scriptedProbe{liveAfter: 0}, want: OutcomeAnnounced, wantPath: base},
 		{name: "a live process that binds partway through the wait is announced at the change", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: 1}, want: OutcomeAnnounced, wantPath: base,
-			during: func(_ *boundClock, k *kernel, _ func()) { k.changes <- nil }},
+			during: func(_ *clocktest.Fake, k *kernel, _ func()) { k.changes <- nil }},
 		{name: "a live process that never binds leaves the answer undetermined at the bound", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: -1}, want: OutcomeUndetermined, wantPath: base,
-			during: func(clock *boundClock, _ *kernel, _ func()) { clock.fire() }},
+			during: func(clock *clocktest.Fake, _ *kernel, _ func()) {
+				clock.AwaitArmed(testBound)
+				clock.Advance(testBound)
+			}},
 		{name: "a spawn that exits mid-wait is dead at its exit", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: -1}, want: OutcomeSpawnDead, wantPath: base,
-			during: func(_ *boundClock, k *kernel, _ func()) { k.exit <- nil }},
+			during: func(_ *clocktest.Fake, k *kernel, _ func()) { k.exit <- nil }},
 		{name: "a spawn that bound just before it exited is announced", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: 1}, want: OutcomeAnnounced, wantPath: base,
-			during: func(_ *boundClock, k *kernel, _ func()) { k.exit <- nil }},
+			during: func(_ *clocktest.Fake, k *kernel, _ func()) { k.exit <- nil }},
 		{name: "a watch that fails is undetermined, never a dead spawn", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: -1}, want: OutcomeUndetermined, wantPath: base,
-			during: func(_ *boundClock, k *kernel, _ func()) { k.changes <- errors.New("kqueue refused") }},
+			during: func(_ *clocktest.Fake, k *kernel, _ func()) { k.changes <- errors.New("kqueue refused") }},
 		{name: "a cancelled context is undetermined, never a dead spawn", recorded: &alivePID,
 			alive: running, probe: &scriptedProbe{liveAfter: -1}, want: OutcomeUndetermined, wantPath: base,
-			during: func(_ *boundClock, _ *kernel, cancel func()) { cancel() }},
+			during: func(_ *clocktest.Fake, _ *kernel, cancel func()) { cancel() }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			clock, k := newBoundClock(), newKernel()
+			clock, k := clocktest.NewFake(t, testEpoch), newKernel()
 			w := waiter(tt.alive, tt.probe, clock, k)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -151,7 +147,7 @@ func TestAwait(t *testing.T) {
 
 			// Act.
 			go func() {
-				path, outcome := w.Await(ctx, tt.recorded, base, time.Minute)
+				path, outcome := w.Await(ctx, tt.recorded, base, testBound)
 				got <- answer{path, outcome}
 			}()
 			if tt.during != nil {
@@ -187,10 +183,10 @@ func TestAwaitReportsTheGenerationTheStartingShimBound(t *testing.T) {
 	}
 	pid := ids.ProcessIdentity{PID: 4242, StartUnixMicros: 1795284061244774}
 	probe := &scriptedProbe{liveAfter: 0, livePath: generation}
-	w := waiter(running, probe, newBoundClock(), newKernel())
+	w := waiter(running, probe, clocktest.NewFake(t, testEpoch), newKernel())
 
 	// Act.
-	path, outcome := w.Await(context.Background(), &pid, base, time.Minute)
+	path, outcome := w.Await(context.Background(), &pid, base, testBound)
 
 	// Assert.
 	if outcome != OutcomeAnnounced {
@@ -211,14 +207,14 @@ func TestAwaitSeesARealSocketLinkedIntoItsDirectory(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	base := filepath.Join(dir, "ws.sock")
 	pid := ids.ProcessIdentity{PID: os.Getpid()}
-	w := Waiter{Alive: running, Probe: shimsocket.Probe, Clock: newBoundClock(), Log: dlog.NewTestLogger()}
+	w := Waiter{Alive: running, Probe: shimsocket.Probe, Clock: clocktest.NewFake(t, testEpoch), Log: dlog.NewTestLogger()}
 	type answer struct {
 		path    string
 		outcome Outcome
 	}
 	got := make(chan answer, 1)
 	go func() {
-		path, outcome := w.Await(context.Background(), &pid, base, time.Minute)
+		path, outcome := w.Await(context.Background(), &pid, base, testBound)
 		got <- answer{path, outcome}
 	}()
 

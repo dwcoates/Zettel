@@ -115,7 +115,7 @@ func (r *resolver) countResultRead(by ResultReadBy) {
 func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]string) {
 	arms = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
 	judged = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
-	now := r.now()
+	now := r.clock.Now()
 	for i := range r.state.reg.Workspaces {
 		rec := r.state.reg.Workspaces[i]
 		if armReadsClock(rec) && !rec.CacheLapse.Lapsed(now) {

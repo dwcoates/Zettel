@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/gofault"
@@ -89,7 +90,7 @@ type Config struct {
 	Procs, Jobs int
 	// Seats hands each process its core seats; nil holds none.
 	Seats *proc.Seats
-	Clock proc.Clock
+	Clock clock.Clock
 	// GoCache is the build cache of the rewritten module, kept out of the
 	// host's; empty is the host's own.
 	GoCache string

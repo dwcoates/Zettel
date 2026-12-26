@@ -751,8 +751,8 @@ func newResolver(deps Deps) (*resolver, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
-	if deps.AfterFunc == nil {
-		deps.AfterFunc = func(d time.Duration, f func()) Timer { return clock.System{}.AfterFunc(d, f) }
+	if deps.Scheduler == nil {
+		deps.Scheduler = clock.System{}
 	}
 	if deps.AnswerStall <= 0 {
 		deps.AnswerStall = DefaultAnswerStall

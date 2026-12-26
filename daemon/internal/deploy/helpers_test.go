@@ -10,9 +10,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/logging/buildreport"
+	"zettel/logging/clock/clocktest"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/buildid"
@@ -30,68 +32,11 @@ import (
 // instant is the fixed instant every test's arithmetic starts from.
 var instant = time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
 
-// stepClock is a clock whose waits ELAPSE AT ONCE in simulated time: every
-// After advances Now by the duration and fires immediately. A poll loop driven
-// by it runs its whole schedule deterministically, and nothing waits.
-type stepClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func newStepClock() *stepClock { return &stepClock{now: instant} }
-
-func (c *stepClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-// advance moves Now forward by d, as work that took d would.
-func (c *stepClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
-func (c *stepClock) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	c.now = c.now.Add(d)
-	now := c.now
-	c.mu.Unlock()
-	ch := make(chan time.Time, 1)
-	ch <- now
-	return ch
-}
-
-// boundClock is a clock whose failure bounds never elapse unless a test fires
-// them: a wait under it ends on its event, or on a bound the test fired.
-type boundClock struct {
-	mu    sync.Mutex
-	fired map[time.Duration]bool
-}
-
-func newBoundClock() *boundClock { return &boundClock{fired: map[time.Duration]bool{}} }
-
-func (c *boundClock) Now() time.Time { return instant }
-
-// After answers a channel that fires at once for a fired bound, and never
-// for any other.
-func (c *boundClock) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.fired[d] {
-		return nil
-	}
-	ch := make(chan time.Time, 1)
-	ch <- instant.Add(d)
-	return ch
-}
-
-// fire makes every wait on the bound d elapse at once.
-func (c *boundClock) fire(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.fired[d] = true
+// newStepClock is a clock on which no wait waits: a poll loop driven by it runs
+// its whole schedule deterministically.
+func newStepClock(t *testing.T) *clocktest.Fake {
+	t.Helper()
+	return clocktest.NewElapsing(t, instant)
 }
 
 // records filters a test logger's records by operation.
@@ -585,14 +530,12 @@ type fakeWifiAsks struct {
 	stopped bool
 	err     error
 	took    time.Duration
-	clock   *stepClock
+	clock   *clocktest.Fake
 }
 
 func (f *fakeWifiAsks) stop(context.Context) (bool, error) {
 	f.calls++
-	f.clock.mu.Lock()
-	f.clock.now = f.clock.now.Add(f.took)
-	f.clock.mu.Unlock()
+	f.clock.Advance(f.took)
 	return f.stopped, f.err
 }
 
@@ -878,7 +821,7 @@ func newHarness(t *testing.T, opts ...func(*Live)) *harness {
 		progress:      &fakeProgress{},
 		faults:        newFakeFaults(),
 		restarts:      &restarttimingtest.Recorder{},
-		wifiAsks:      &fakeWifiAsks{clock: newStepClock()},
+		wifiAsks:      &fakeWifiAsks{clock: newStepClock(t)},
 		hotReload:     &fakeHotReload{},
 		holders:       theHolders,
 	}

@@ -37,9 +37,9 @@ func (s *retentionStore) PruneResolvedFaults(_ context.Context, kinds []string, 
 // runRetention runs RetainFaults over STORE until the test ends it, answering
 // its clock, its log, and the function that ends it and answers what it
 // returned.
-func runRetention(t *testing.T, store *retentionStore) (*clocktest.Scripted, *dlog.TestLogger, func() error) {
+func runRetention(t *testing.T, store *retentionStore) (*clocktest.Fake, *dlog.TestLogger, func() error) {
 	t.Helper()
-	c, log := clocktest.New(fixedNow), dlog.NewTestLogger()
+	c, log := clocktest.NewFake(t, fixedNow), dlog.NewTestLogger()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- RetainFaults(ctx, store, c, log) }()
@@ -76,17 +76,17 @@ func TestRetainFaultsDropsTheMomentaryKindsPastTheirRetentionOnItsSchedule(t *te
 	c, _, stop := runRetention(t, store)
 
 	// Act: the first pass, then the one after it.
-	first := <-c.Asked
-	c.Fire <- fixedNow
+	first := c.NextAsked()
+	c.Advance(first)
 	call := <-store.calls
-	next := <-c.Asked
+	next := c.NextAsked()
 
 	// Assert
 	if first != retentionStartDelay || next != retentionEvery {
 		t.Fatalf("waits = %v then %v, want %v then %v", first, next, retentionStartDelay, retentionEvery)
 	}
-	if !slices.Equal(call.kinds, MomentaryKinds()) || !call.before.Equal(fixedNow.Add(-MomentaryRetention)) {
-		t.Fatalf("prune = %+v, want the momentary kinds resolved before %v", call, fixedNow.Add(-MomentaryRetention))
+	if !slices.Equal(call.kinds, MomentaryKinds()) || !call.before.Equal(fixedNow.Add(first-MomentaryRetention)) {
+		t.Fatalf("prune = %+v, want the momentary kinds resolved before %v", call, fixedNow.Add(first-MomentaryRetention))
 	}
 	if err := stop(); !errors.Is(err, context.Canceled) {
 		t.Fatalf("RetainFaults = %v, want its context's end", err)
@@ -105,10 +105,8 @@ func TestRetainFaultsStartsItsScheduleOnlyOnceTheHandleWrites(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("RetainFaults = %v, want its context's end", err)
 	}
-	select {
-	case wait := <-c.Asked:
-		t.Fatalf("the schedule asked for %v on a read-only handle, want nothing before the promotion", wait)
-	default:
+	if asked := c.Asked(); len(asked) != 0 {
+		t.Fatalf("the schedule asked for %v on a read-only handle, want nothing before the promotion", asked)
 	}
 }
 
@@ -133,10 +131,9 @@ func TestRetainFaultsRecordsHowAPassEnded(t *testing.T) {
 
 			// Act: the second wait is asked for only once the pass is recorded,
 			// so a pass that failed is also seen to leave the schedule running.
-			<-c.Asked
-			c.Fire <- fixedNow
+			c.EndNext()
 			<-store.calls
-			<-c.Asked
+			c.NextAsked()
 			_ = stop()
 
 			// Assert

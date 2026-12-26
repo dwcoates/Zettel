@@ -1161,9 +1161,9 @@ func TestHeadlessAdoptFailureIsRetriedUntilItAdopts(t *testing.T) {
 	if got := h.fleet.Adoptions(); len(got) != 0 {
 		t.Fatalf("adoptions = %v, want none while the adopt is failing", got)
 	}
-	h.clock.awaitArmed(t, adoptRetryInitial)
+	h.clock.AwaitAsked(adoptRetryInitial)
 	setAdoptErr(h.fleet, ws, nil)
-	h.clock.Fire(adoptRetryInitial)
+	h.clock.Advance(adoptRetryInitial)
 
 	// Assert
 	select {
@@ -1192,11 +1192,11 @@ func TestHeadlessAdoptRetryBacksOffWhileItKeepsFailing(t *testing.T) {
 	if err := h.c.Join(ctx); err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptRetryInitial)
-	h.clock.Fire(adoptRetryInitial)
+	h.clock.AwaitAsked(adoptRetryInitial)
+	h.clock.Advance(adoptRetryInitial)
 
 	// Assert: the second window is twice the first.
-	h.clock.awaitArmed(t, 2*adoptRetryInitial)
+	h.clock.AwaitAsked(2 * adoptRetryInitial)
 }
 
 // TestReclaimArmedRefusesAWorkspaceAnotherAdopterHolds is why the retry can
@@ -1353,7 +1353,14 @@ func TestAnAdoptCallPastTheAdoptionWindowIsStillRefused(t *testing.T) {
 	if err := h.c.Join(context.Background()); err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	bounded := h.clock.armedSignal(adoptionWindow)
+	var once sync.Once
+	bounded := make(chan struct{})
+	h.clock.ElapseWhen(func(d time.Duration) bool {
+		if d == adoptionWindow {
+			once.Do(func() { close(bounded) })
+		}
+		return false
+	})
 
 	// Act
 	done := make(chan error, 1)
@@ -1363,7 +1370,7 @@ func TestAnAdoptCallPastTheAdoptionWindowIsStillRefused(t *testing.T) {
 		t.Fatalf("AdoptHost answered %v before its bound was armed, want the call held", err)
 	case <-bounded:
 	}
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 
 	// Assert
 	if err := <-done; !errors.Is(err, ErrNoTransferAnnounced) {
@@ -1389,7 +1396,7 @@ func TestAnAdoptCallForAWorkspaceAnArrivedManifestDoesNotNameIsRefusedAtOnce(t *
 	if !errors.Is(err, ErrNoTransferAnnounced) {
 		t.Fatalf("AdoptWeb answered %v, want no_transfer_announced", err)
 	}
-	for _, waited := range h.clock.Waits() {
+	for _, waited := range h.clock.Asked() {
 		if waited == adoptionWindow {
 			t.Fatalf("the refusal armed the %s adoption window, want it answered at once", adoptionWindow)
 		}
@@ -1420,7 +1427,7 @@ func TestTheAdvertiseRetryEndsWithTheDaemonsLifetime(t *testing.T) {
 		defer close(done)
 		h.c.retryAdvertise(lifetime, nil)
 	}()
-	h.clock.awaitArmed(t, advertiseRefusedBound)
+	h.clock.AwaitAsked(advertiseRefusedBound)
 
 	// Act
 	end()
@@ -1443,7 +1450,7 @@ func TestTheAdvertiseRetryWritesOnceTheClaimIsReleased(t *testing.T) {
 		defer close(done)
 		h.c.retryAdvertise(context.Background(), nil)
 	}()
-	h.clock.awaitArmed(t, advertiseRefusedBound)
+	h.clock.AwaitAsked(advertiseRefusedBound)
 
 	// Act
 	h.incumbentExits()
@@ -1464,10 +1471,10 @@ func TestAClaimHeldPastItsBoundIsReportedOnceAndStillAwaited(t *testing.T) {
 		defer close(done)
 		h.c.retryAdvertise(context.Background(), nil)
 	}()
-	h.clock.awaitArmed(t, advertiseRefusedBound)
+	h.clock.AwaitAsked(advertiseRefusedBound)
 
 	// Act: the bound passes, then the incumbent exits.
-	h.clock.Fire(advertiseRefusedBound)
+	h.clock.Advance(advertiseRefusedBound)
 	awaitRecord(t, h, opAdopt, "the boot claim is still held long after the outgoing daemon should have exited; still waiting")
 	h.incumbentExits()
 
@@ -1527,7 +1534,7 @@ func TestAdvertiseDoesNotRetryAFailureThatIsNotAHeldClaim(t *testing.T) {
 	h.c.advertise(context.Background(), nil)
 
 	// Assert
-	if waits := h.clock.Waits(); len(waits) != 0 {
+	if waits := h.clock.Asked(); len(waits) != 0 {
 		t.Fatalf("waits armed = %v, want none for a failure that is not a held claim", waits)
 	}
 	if got := len(levelRecords(records(h.log, opAdopt), "error")); got != 1 {
@@ -1610,7 +1617,7 @@ func TestADaemonStandingDownRecordsThatItPublishedNothing(t *testing.T) {
 			if errs := levelRecords(records(h.log, opAdopt), "error"); len(errs) != 0 {
 				t.Fatalf("ERROR records = %+v, want none for an expected refusal", errs)
 			}
-			if waits := h.clock.Waits(); tt.armsNoWait && len(waits) != 0 {
+			if waits := h.clock.Asked(); tt.armsNoWait && len(waits) != 0 {
 				t.Fatalf("waits armed = %v, want no retry", waits)
 			}
 		})
@@ -1859,13 +1866,13 @@ func TestARetryAdoptingAfterTheTakeoversWatchTookTheMergesTakesNothing(t *testin
 	h := newHarness(t)
 	first := midAdoptionAtTheTakeover(t, h, errors.New("views refused"))
 	h.c.stragglerAdoptions.Wait()
-	h.clock.awaitArmed(t, adoptRetryInitial)
+	h.clock.AwaitAsked(adoptRetryInitial)
 	h.mu.Lock()
 	delete(h.publishErr, first)
 	h.mu.Unlock()
 
 	// Act: the retry runs, and adopts.
-	h.clock.Fire(adoptRetryInitial)
+	h.clock.Advance(adoptRetryInitial)
 	awaitRecord(t, h, opJoin, "adopted the workspace on a retry")
 
 	// Assert
@@ -2269,8 +2276,8 @@ func TestARetriedAdoptionStillWaitingWhenTheDaemonExitsIsNoFailure(t *testing.T)
 		defer close(done)
 		h.c.retryAdoption(h.c.lifetime(context.Background()), ws)
 	}()
-	h.clock.awaitArmed(t, adoptRetryInitial)
-	h.clock.Fire(adoptRetryInitial)
+	h.clock.AwaitArmed(adoptRetryInitial)
+	h.clock.Advance(adoptRetryInitial)
 	awaitRecord(t, h, opAdopt, awaitingRelease)
 
 	// Act
@@ -2296,7 +2303,7 @@ func TestAnAdoptionWhoseWatchFailsIsAnErrorAndRetried(t *testing.T) {
 	if !loggedError(h.log, opJoin, "a workspace could not be adopted; retrying") {
 		t.Fatalf("no ERROR names the retried adoption: %+v", records(h.log, opJoin))
 	}
-	h.clock.awaitArmed(t, adoptRetryInitial)
+	h.clock.AwaitArmed(adoptRetryInitial)
 }
 
 // TestAClaimAfterAFailedRunBeginsAFreshCompletion pins that claiming a
@@ -3680,8 +3687,8 @@ func TestALookAHostShortageRefusedIsTakenAgain(t *testing.T) {
 
 	// Act
 	go func() { done <- h.c.lookForElders(nil) }()
-	h.clock.awaitArmed(t, hostshortage.Backoff(1))
-	h.clock.Fire(hostshortage.Backoff(1))
+	h.clock.AwaitArmed(hostshortage.Backoff(1))
+	h.clock.Advance(hostshortage.Backoff(1))
 	found := <-done
 
 	// Assert
@@ -3934,8 +3941,8 @@ func TestTheLeftManifestsReadOutlivesAShortage(t *testing.T) {
 
 	// Act
 	go func() { defer close(done); h.c.joinFromLeftManifest(context.Background()) }()
-	h.clock.awaitArmed(t, hostshortage.Backoff(1))
-	h.clock.Fire(hostshortage.Backoff(1))
+	h.clock.AwaitArmed(hostshortage.Backoff(1))
+	h.clock.Advance(hostshortage.Backoff(1))
 	<-done
 
 	// Assert
@@ -4198,9 +4205,9 @@ func TestAMidWorkRefusalIsRecordedAtInfoNotAsAFailure(t *testing.T) {
 	if err := h.c.Join(ctx); err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptRetryInitial)
-	h.clock.Fire(adoptRetryInitial)
-	h.clock.awaitArmed(t, 2*adoptRetryInitial)
+	h.clock.AwaitAsked(adoptRetryInitial)
+	h.clock.Advance(adoptRetryInitial)
+	h.clock.AwaitAsked(2 * adoptRetryInitial)
 
 	// Assert
 	for _, level := range []string{dlog.LevelError, dlog.LevelWarn} {
@@ -4388,7 +4395,7 @@ func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
 			if err := h.c.Join(ctx); err != nil {
 				t.Fatalf("Join: %v", err)
 			}
-			h.clock.awaitArmed(t, adoptRetryInitial)
+			h.clock.AwaitAsked(adoptRetryInitial)
 			setAdoptErr(h.fleet, ws, nil)
 			h.c.mu.Lock()
 			h.c.rendezvous[ws].expected = Participants{Host: true}
@@ -4401,7 +4408,7 @@ func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
 			go func() { answer <- h.c.AdoptHost(ctx, ws) }()
 			if tt.adopted {
 				awaitRecord(t, h, opAdoptHost, "a participant called; it waits for the daemon's adoption of the workspace")
-				h.clock.Fire(adoptRetryInitial)
+				h.clock.Advance(adoptRetryInitial)
 			}
 			err := <-answer
 
@@ -4454,8 +4461,8 @@ func TestAwaitManifestOutlivesAShortageAtTheManifestsRead(t *testing.T) {
 
 	// Act
 	<-reads
-	h.clock.awaitArmed(t, hostshortage.Backoff(1))
-	h.clock.Fire(hostshortage.Backoff(1))
+	h.clock.AwaitArmed(hostshortage.Backoff(1))
+	h.clock.Advance(hostshortage.Backoff(1))
 	<-reads
 
 	// Assert: the wait still stands after the second read, and ends with its context.
@@ -4500,8 +4507,8 @@ func TestTheTakeoverOutlivesAShortage(t *testing.T) {
 
 			// Act
 			go func() { defer close(done); h.c.awaitIncumbentExit(ctx) }()
-			h.clock.awaitArmed(t, hostshortage.Backoff(1))
-			h.clock.Fire(hostshortage.Backoff(1))
+			h.clock.AwaitArmed(hostshortage.Backoff(1))
+			h.clock.Advance(hostshortage.Backoff(1))
 			<-done
 
 			// Assert
@@ -4523,7 +4530,7 @@ func TestAShutdownDuringTheAddressWritesShortageIsNoSecondError(t *testing.T) {
 
 	// Act
 	go func() { defer close(done); h.c.advertise(context.Background(), nil) }()
-	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.clock.AwaitArmed(hostshortage.Backoff(1))
 	h.endLifetime()
 	<-done
 

@@ -276,7 +276,7 @@ func TestFollowOutlivesAShortageOfOpenFiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			dir := t.TempDir()
-			clk, log := clocktest.New(time.Unix(0, 0)), dlog.NewTestLogger()
+			clk, log := clocktest.NewFake(t, time.Unix(0, 0)), dlog.NewTestLogger()
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
 			changes, stop := follow(ctx, clk, log, scriptedFollower(tc.refused), []string{dir})
@@ -286,10 +286,10 @@ func TestFollowOutlivesAShortageOfOpenFiles(t *testing.T) {
 			if tc.change {
 				writeFile(t, filepath.Join(dir, "f"), "x")
 			}
-			first := <-clk.Asked
-			clk.Fire <- time.Time{}
-			second := <-clk.Asked
-			clk.Fire <- time.Time{}
+			first := clk.NextAsked()
+			clk.Advance(first)
+			second := clk.NextAsked()
+			clk.Advance(second)
 			recovered := <-changes
 			writeFile(t, filepath.Join(dir, "g"), "x")
 			later := <-changes
@@ -324,7 +324,7 @@ func TestFollowEndsOnAFailureThatIsNoShortage(t *testing.T) {
 			log := dlog.NewTestLogger()
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
-			changes, stop := follow(ctx, clocktest.New(time.Unix(0, 0)), log, scriptedFollower(tc.refused), []string{dir})
+			changes, stop := follow(ctx, clocktest.NewFake(t, time.Unix(0, 0)), log, scriptedFollower(tc.refused), []string{dir})
 			defer stop()
 
 			// Act
@@ -346,9 +346,9 @@ func TestFollowEndsOnAFailureThatIsNoShortage(t *testing.T) {
 
 func TestFollowStopsDuringAShortagesWait(t *testing.T) {
 	// Arrange: the first watch is refused, and its retry is never released.
-	clk := clocktest.New(time.Unix(0, 0))
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	changes, stop := follow(context.Background(), clk, dlog.NewTestLogger(), scriptedFollower(map[int]error{1: syscall.ENFILE}), []string{t.TempDir()})
-	<-clk.Asked
+	clk.NextAsked()
 
 	// Act: it returns only once the follow has ended.
 	stop()

@@ -870,13 +870,13 @@ func TestRunTakesASweepAShortageCutAgain(t *testing.T) {
 			// Arrange: an entry on disk before the start.
 			r := newRunWorld(t, t.TempDir())
 			r.writeIn(t, "held_20260928T120001_a.json")
-			clk := clocktest.New(time.Unix(0, 0))
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
 			r.adjust = func(in *ingress) { in.clock = clk; tt.refuse(in) }
 			cancel, done := r.run(t)
 
 			// Act
-			waited := <-clk.Asked
-			clk.Fire <- time.Time{}
+			waited := clk.NextAsked()
+			clk.Advance(waited)
 			<-r.published
 			cancel()
 
@@ -899,7 +899,7 @@ func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *tes
 	w.write("held_20260928T120002_b.json", "/work/one", "k-2", "second")
 	in := w.ingress().(*ingress)
 	start := time.Unix(1000, 0)
-	clk := clocktest.New(start)
+	clk := clocktest.NewFake(t, start)
 	in.clock = clk
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -916,9 +916,10 @@ func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *tes
 		{name: "the wait out", at: time.Minute, wantTries: 2, wantWait: 2 * time.Minute},
 		{name: "a change inside the longer wait", at: 3*time.Minute - 1, wantTries: 2},
 	}
+	seen := 0
 	for _, step := range steps {
 		// Act
-		clk.Set(start.Add(step.at))
+		clk.AdvanceTo(start.Add(step.at))
 		if err := in.Sweep(ctx); err != nil {
 			t.Fatalf("%s: Sweep: %v", step.name, err)
 		}
@@ -928,9 +929,9 @@ func TestAQuestionWhoseHandOffFailedIsHandedOverAgainOnlyOnceItsWaitIsOut(t *tes
 			t.Fatalf("%s: submitted %v, want k-1 %d times and k-2 behind it", step.name, got, step.wantTries)
 		}
 		var waited time.Duration
-		select {
-		case waited = <-clk.Asked:
-		default:
+		if asked := clk.Asked(); len(asked) > seen {
+			waited = asked[seen]
+			seen++
 		}
 		if waited != step.wantWait {
 			t.Fatalf("%s: waits %v, want %v", step.name, waited, step.wantWait)
@@ -959,7 +960,7 @@ func TestAFailedHandOffIsPacedWhateverItsCause(t *testing.T) {
 			w.handler.refuse["k-1"] = &heldsubmit.HandOffFailedError{Cause: tc.cause}
 			w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
 			in := w.ingress().(*ingress)
-			in.clock = clocktest.New(time.Unix(1000, 0))
+			in.clock = clocktest.NewFake(t, time.Unix(1000, 0))
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
@@ -986,12 +987,12 @@ func TestAQuestionsWaitOutWakesASweep(t *testing.T) {
 	w.handler.refuse["k-1"] = &heldsubmit.HandOffFailedError{Cause: errors.New("git broke")}
 	w.write("held_20260928T120001_a.json", "/work/one", "k-1", "why")
 	in := w.ingress().(*ingress)
-	clk := clocktest.New(time.Unix(1000, 0))
+	clk := clocktest.NewFake(t, time.Unix(1000, 0))
 	in.clock = clk
 	w.sweep(in)
 
 	// Act
-	clk.Fire <- time.Time{}
+	clk.EndNext()
 
 	// Assert: the wake arrives, or the test's own bound fails it.
 	<-in.wakes

@@ -9,7 +9,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/logging/clock/clocktest"
 
 	"connectrpc.com/connect"
 
@@ -723,12 +725,34 @@ type harness struct {
 	lifecycle *lifecycleSink
 	// clock is the watcher's clock; a refused open's re-open fires only when
 	// a test fires it.
-	clock *manualClock
+	clock *clocktest.Fake
+	// reopens is how many of the re-opens the clock was asked for a test has
+	// awaited.
+	reopens int
 
 	// sentinels counts the sentinels sent, so each one is a row of its own:
 	// a cut is routed once per pointer, and a second sentinel at the first
 	// one's pointer would be dropped as a replay.
 	sentinels int
+}
+
+// clockEpoch is where every watcher's clock stands: nothing in the watcher reads
+// it for a decision.
+var clockEpoch = time.Unix(0, 0)
+
+// awaitReopen waits for the next re-open the watcher arms and answers its pace.
+func (h *harness) awaitReopen() time.Duration {
+	h.t.Helper()
+	h.reopens++
+	return h.clock.NextAsked()
+}
+
+// noReopen asserts no re-open was armed since the last awaitReopen.
+func (h *harness) noReopen() {
+	h.t.Helper()
+	if asked := h.clock.Asked(); len(asked) != h.reopens {
+		h.t.Fatalf("re-opens armed %v, want only the %d awaited", asked, h.reopens)
+	}
 }
 
 // newHarness starts a watcher on the given opening session and drains
@@ -820,7 +844,7 @@ func startHarnessSinks(t *testing.T, session Session, prep func(*watchtest.Clien
 // standing asks the watcher reads at its start; nil is an empty feed.
 func startHarnessFeed(t *testing.T, session Session, prep func(*watchtest.Client), stalls lockwatch.Registry, merge *mergeSink, feed *feedSink) *harness {
 	t.Helper()
-	h := &harness{t: t, client: watchtest.NewClient(), rec: newRecorder(), log: dlog.NewTestLogger(), clock: newManualClock(), measurements: &measurementsSink{folded: make(chan foldedMeasurements, 8)}}
+	h := &harness{t: t, client: watchtest.NewClient(), rec: newRecorder(), log: dlog.NewTestLogger(), clock: clocktest.NewFake(t, clockEpoch), measurements: &measurementsSink{folded: make(chan foldedMeasurements, 8)}}
 	h.lifecycle = &lifecycleSink{rec: h.rec}
 	if prep != nil {
 		prep(h.client)

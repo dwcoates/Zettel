@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"zettel/logging/clock"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/backoff"
@@ -54,11 +55,11 @@ const (
 )
 
 // drainRetry is one repository's re-offer of its failed drain: how many of
-// its drains failed in a row, and the stop of the timer armed for the next,
-// nil once it fired.
+// its drains failed in a row, and the timer armed for the next.
 type drainRetry struct {
 	failures int
-	stop     func() bool
+	// timer is the armed re-offer, nil once it fired.
+	timer clock.Callback
 }
 
 // settleDrained runs REPO's queue_drained scripts, in order, when its queue
@@ -190,8 +191,8 @@ func (o *orchestrator) clearDrainOwed(ctx context.Context, repo wsm.RepoKey) err
 	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if retry := o.drainRetries[repo]; retry != nil && retry.stop != nil {
-		retry.stop()
+	if retry := o.drainRetries[repo]; retry != nil && retry.timer != nil {
+		retry.timer.Stop()
 	}
 	delete(o.drainRetries, repo)
 	return nil
@@ -212,14 +213,14 @@ func (o *orchestrator) retryDrain(repo wsm.RepoKey, fields dlog.Context) {
 	// finds a record other than its own standing, and kicks nothing.
 	failures := 1
 	if prev := o.drainRetries[repo]; prev != nil {
-		if prev.stop != nil {
-			prev.stop()
+		if prev.timer != nil {
+			prev.timer.Stop()
 		}
 		failures = prev.failures + 1
 	}
 	retry := &drainRetry{failures: failures}
 	wait := drainRetryWait(failures)
-	retry.stop = o.afterFunc(wait, func() { o.drainRetryFired(repo, retry) })
+	retry.timer = o.scheduler.AfterFunc(wait, func() { o.drainRetryFired(repo, retry) })
 	o.drainRetries[repo] = retry
 	o.mu.Unlock()
 	o.deps.Log.Global().Info(opQueueDrained, "the failed drain's queue is offered to its pump again once its wait ends",
@@ -239,7 +240,7 @@ func (o *orchestrator) drainRetryFired(repo wsm.RepoKey, retry *drainRetry) {
 	o.mu.Lock()
 	current := o.drainRetries[repo] == retry && !o.draining
 	if current {
-		retry.stop = nil
+		retry.timer = nil
 	}
 	failures := retry.failures
 	o.mu.Unlock()
@@ -255,8 +256,8 @@ func (o *orchestrator) drainRetryFired(repo wsm.RepoKey, retry *drainRetry) {
 // the daemon's exit. The caller holds mu.
 func (o *orchestrator) stopDrainRetriesLocked() {
 	for repo, retry := range o.drainRetries {
-		if retry.stop != nil {
-			retry.stop()
+		if retry.timer != nil {
+			retry.timer.Stop()
 		}
 		delete(o.drainRetries, repo)
 	}

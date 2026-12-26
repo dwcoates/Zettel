@@ -363,18 +363,17 @@ func TestRunRecordsEachCauseAtItsBeginAndItsClearing(t *testing.T) {
 	tab.Tick()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	clk := clocktest.New(time.Unix(0, 0))
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	done := make(chan error, 1)
 	go func() { done <- tab.Run(ctx, clk) }()
 
-	// Act: each Fire runs one tick, and the next Asked is the loop back at its
-	// wait with that tick done.
-	<-clk.Asked
-	clk.Fire <- time.Unix(60, 0)
-	<-clk.Asked
+	// Act: each wait's end runs one tick, and the next wait asked for is the
+	// loop back at its wait with that tick done.
+	clk.EndNext()
+	next := clk.NextAsked()
 	tab.ViewGone("page-a")
-	clk.Fire <- time.Unix(120, 0)
-	<-clk.Asked
+	clk.Advance(next)
+	clk.NextAsked()
 	cancel()
 	<-done
 
@@ -790,13 +789,13 @@ func runReadings(t *testing.T, log *dlog.TestLogger, readings []daemonsRead) {
 	view(tab, "a")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	clk := clocktest.New(time.Unix(0, 0))
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	done := make(chan error, 1)
 	go func() { done <- tab.Run(ctx, clk) }()
-	<-clk.Asked
-	for i := range readings[1:] {
-		clk.Fire <- time.Unix(int64(60*(i+1)), 0)
-		<-clk.Asked
+	wait := clk.NextAsked()
+	for range readings[1:] {
+		clk.Advance(wait)
+		wait = clk.NextAsked()
 	}
 	cancel()
 	<-done

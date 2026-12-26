@@ -468,7 +468,7 @@ type harness struct {
 	gate       *conversationv1.SessionCold
 	standDowns *fakeStandDowns
 	publishes  int
-	clock      *clocktest.Scripted
+	clock      *clocktest.Fake
 	log        *dlog.TestSurfaces
 	telemetry  *fakeTelemetry
 	// spent is each workspace's keep-alive spend the metrics surface answers.
@@ -573,7 +573,7 @@ func newHarness(t *testing.T, rec wsm.Workspace) *harness {
 		shim:       &fakeShim{},
 		serving:    true,
 		standDowns: &fakeStandDowns{stood: make(chan ids.WorkspaceID, 4)},
-		clock:      clocktest.New(now),
+		clock:      clocktest.NewFake(t, now),
 		log:        dlog.NewTestSurfaces(),
 		telemetry:  &fakeTelemetry{},
 		faults:     &fakeFaults{},
@@ -717,7 +717,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			ContextTokens:   func(ids.WorkspaceID) int64 { return 0 },
 			Restore:         func(ids.WorkspaceID, func(error)) {},
 			HandedOver:      func(error) bool { return false },
-			Clock:           clocktest.New(now),
+			Clock:           clocktest.NewFake(t, now),
 			Log:             dlog.NewTestSurfaces(),
 			Telemetry:       &fakeTelemetry{},
 			NextKeepalive:   func(ids.WorkspaceID, time.Time) {},
@@ -1074,7 +1074,7 @@ func TestLapseDueStandsDownALapsedWorkspace(t *testing.T) {
 			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
 			h := newHarness(t, rec)
 			h.keeper.deadlines[theWorkspace] = lapseAt
-			h.clock.Set(lapseAt)
+			h.clock.AdvanceTo(lapseAt)
 
 			// Act
 			h.keeper.lapseDue(context.Background())
@@ -1112,7 +1112,7 @@ func TestLapseDueLeavesAWorkspaceItShouldNotStandDown(t *testing.T) {
 			// Arrange
 			h := newHarness(t, tt.rec())
 			h.keeper.deadlines[theWorkspace] = lapseAt
-			h.clock.Set(lapseAt)
+			h.clock.AdvanceTo(lapseAt)
 
 			// Act
 			h.keeper.lapseDue(context.Background())
@@ -1144,7 +1144,7 @@ func TestLapseDueLogsARecordThatCannotBeRead(t *testing.T) {
 	// Arrange
 	h := newHarness(t, backlogged())
 	h.keeper.deadlines[theWorkspace] = lapseAt
-	h.clock.Set(lapseAt)
+	h.clock.AdvanceTo(lapseAt)
 	h.db.readErr = errors.New("database is locked")
 
 	// Act
@@ -1170,11 +1170,10 @@ func TestRunTakesARecordedLapseWhenItComes(t *testing.T) {
 	go func() { done <- h.keeper.Run(ctx) }()
 
 	// Act
-	if waited := <-h.clock.Asked; waited != 30*time.Minute {
+	if waited := h.clock.NextAsked(); waited != 30*time.Minute {
 		t.Fatalf("the keeper waited %v, want the 30 minutes to the recorded lapse", waited)
 	}
-	h.clock.Set(lapseAt)
-	h.clock.Fire <- lapseAt
+	h.clock.AdvanceTo(lapseAt)
 
 	// Assert
 	if got := <-h.standDowns.stood; got != theWorkspace {
@@ -1215,19 +1214,19 @@ func TestRunOutlivesAShortageAtItsBootPass(t *testing.T) {
 			go func() { done <- h.keeper.Run(ctx) }()
 
 			// Act: the shortage passes before the retry.
-			retried := <-h.clock.Asked
+			retried := h.clock.NextAsked()
 			h.db.mu.Lock()
 			tt.refuse(h.db, nil)
 			h.db.mu.Unlock()
-			h.clock.Fire <- now
-			armed := <-h.clock.Asked
+			h.clock.Advance(retried)
+			armed := h.clock.NextAsked()
 			cancel()
 
 			// Assert
 			if err := <-done; err != nil {
 				t.Fatalf("Run = %v, want it to outlive the shortage", err)
 			}
-			if retried != hostshortage.Backoff(1) || armed != lapseAt.Sub(now) {
+			if retried != hostshortage.Backoff(1) || armed != lapseAt.Sub(now.Add(retried)) {
 				t.Fatalf("waited %v then %v, want the shortage's backoff and then the recorded lapse", retried, armed)
 			}
 			if got := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(got) != 1 {
@@ -1342,7 +1341,7 @@ func TestAnOperationTheDaemonsExitCancelsIsRecordedAsLeaving(t *testing.T) {
 		{name: "reading a lapsed workspace", act: func(ctx context.Context, h *harness) {
 			h.db.readErr = context.Canceled
 			h.keeper.deadlines[theWorkspace] = lapseAt
-			h.clock.Set(lapseAt)
+			h.clock.AdvanceTo(lapseAt)
 			h.keeper.lapseDue(ctx)
 		}},
 	}
@@ -1639,7 +1638,7 @@ func TestLapseDueKeepsAWorkspaceWithAMergeQueued(t *testing.T) {
 		h := newHarness(t, rec)
 		h.db.queued = []ids.WorkspaceID{theWorkspace}
 		h.keeper.deadlines[theWorkspace] = lapseAt
-		h.clock.Set(lapseAt)
+		h.clock.AdvanceTo(lapseAt)
 
 		// Act
 		h.keeper.lapseDue(context.Background())
@@ -1661,7 +1660,7 @@ func TestLapseDueLeavesASessionRunningWhenTheQueuesCannotBeRead(t *testing.T) {
 	h := newHarness(t, rec)
 	h.db.queuesErr = errors.New("database is locked")
 	h.keeper.deadlines[theWorkspace] = lapseAt
-	h.clock.Set(lapseAt)
+	h.clock.AdvanceTo(lapseAt)
 
 	// Act
 	h.keeper.lapseDue(context.Background())
@@ -1729,7 +1728,7 @@ func TestEveryWithheldStandDownTheKeeperAsksNamesItsTrigger(t *testing.T) {
 			return rec
 		}, ask: func(h *harness) {
 			h.keeper.deadlines[theWorkspace] = lapseAt
-			h.clock.Set(lapseAt)
+			h.clock.AdvanceTo(lapseAt)
 			h.keeper.lapseDue(context.Background())
 		}, want: drain.WithheldCacheLapse},
 	}

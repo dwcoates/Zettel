@@ -47,7 +47,7 @@ import (
 // it closes, so a wait that ran on would hold the daemon's exit for up to
 // hostshortage.BackoffCeiling.
 func RetryAccept(inner net.Listener, log dlog.Logger) net.Listener {
-	return &retryAccept{Listener: inner, log: log, after: clock.System{}.After, closed: make(chan struct{})}
+	return &retryAccept{Listener: inner, log: log, clock: clock.System{}, closed: make(chan struct{})}
 }
 
 // retryAccept is RetryAccept's listener.
@@ -58,8 +58,8 @@ type retryAccept struct {
 	// grew from; an accepted connection resets both.
 	backoff  time.Duration
 	failures int
-	// after is time.After, replaced by a test that holds the wait.
-	after func(time.Duration) <-chan time.Time
+	// clock is what the retry waits on.
+	clock clock.Clock
 	// closed is closed by Close, and ends the wait under way.
 	closed    chan struct{}
 	closeOnce sync.Once
@@ -114,7 +114,7 @@ func (l *retryAccept) Accept() (net.Conn, error) {
 			"error":      err.Error(),
 		})
 		select {
-		case <-l.after(l.backoff):
+		case <-l.clock.After(l.backoff):
 		case <-l.closed:
 			l.ended(attempt)
 			return nil, net.ErrClosed

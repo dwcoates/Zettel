@@ -161,7 +161,7 @@ func TestABringUpWaitsForAShimAPredecessorSpawned(t *testing.T) {
 			// directory, which the wait probes again on.
 			if tt.bindsAfter >= 0 {
 				// The adoption bound is held, so the wait ends on the bind.
-				f.clock.held = map[time.Duration]bool{200 * time.Millisecond: true}
+				f.clock.ElapseWhen(func(d time.Duration) bool { return d != 200*time.Millisecond })
 				f.socketChanges = make(chan error, tt.bindsAfter+1)
 				for range tt.bindsAfter + 1 {
 					f.socketChanges <- nil

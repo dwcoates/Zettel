@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/testsclient"
+	"zettel/logging/clock/clocktest"
 )
 
 // testsLoaded makes the harness's test service loaded from its definition, so
@@ -131,7 +132,7 @@ func TestATestServiceThatDoesNotAnswerFailsItsRestartAtItsBound(t *testing.T) {
 	h := newRestarter(t)
 	testsLoaded(t, h)
 	h.answerErr = fmt.Errorf("WatchRun: %w", testsclient.ErrUnavailable)
-	h.clock.fire(testsAnswerBound)
+	h.clock.ElapseWhen(clocktest.WaitsOf(testsAnswerBound))
 
 	// Act
 	err := h.r.RestartStandalone(context.Background(), Tests)

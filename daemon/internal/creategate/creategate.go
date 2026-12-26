@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // ClosedError refuses a create the gate did not admit: the daemon is standing
@@ -159,13 +161,13 @@ func (g *Gate) Idle() <-chan struct{} {
 }
 
 // AwaitIdle waits until no create is in flight. Each time EVERY passes first,
-// as AFTER measures it, HOLDOUT is told how many waits have run out and how
+// as CLK measures it, HOLDOUT is told how many waits have run out and how
 // many creates are still in flight, so a long wait is named while it lasts.
 // It answers ctx's error when ctx ends first.
 //
 // A CADENCE THAT IS NOT POSITIVE IS A CALLER'S BUG, refused here: every tick of
 // it is due at once, so the wait would spin, telling HOLDOUT without end.
-func (g *Gate) AwaitIdle(ctx context.Context, every time.Duration, after func(time.Duration) <-chan time.Time, holdout func(warnings, inFlight int)) error {
+func (g *Gate) AwaitIdle(ctx context.Context, every time.Duration, clk clock.Clock, holdout func(warnings, inFlight int)) error {
 	if every <= 0 {
 		panic(fmt.Sprintf("creategate: a wait for the creates in flight was given the cadence %s, which is not positive", every))
 	}
@@ -176,7 +178,7 @@ func (g *Gate) AwaitIdle(ctx context.Context, every time.Duration, after func(ti
 			return nil
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-after(every):
+		case <-clk.After(every):
 			holdout(warnings, g.InFlight())
 		}
 	}

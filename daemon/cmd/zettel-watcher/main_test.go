@@ -49,7 +49,7 @@ func TestTheServiceIsTheWatchersOwn(t *testing.T) {
 type hotspotRig struct {
 	pace     *hotspotpace.Pace
 	log      *dlog.TestLogger
-	clk      *clocktest.Scripted
+	clk      *clocktest.Fake
 	opened   chan func(on bool)
 	end      chan error
 	awaiting chan struct{}
@@ -62,7 +62,7 @@ type hotspotRig struct {
 
 func newHotspotRig(t *testing.T, marks ...error) *hotspotRig {
 	t.Helper()
-	r := &hotspotRig{log: dlog.NewTestLogger(), clk: clocktest.New(time.Unix(0, 0)), opened: make(chan func(bool)), end: make(chan error),
+	r := &hotspotRig{log: dlog.NewTestLogger(), clk: clocktest.NewFake(t, time.Unix(0, 0)), opened: make(chan func(bool)), end: make(chan error),
 		awaiting: make(chan struct{}), next: make(chan error), marks: make(chan error, len(marks)), done: make(chan error, 1)}
 	for _, err := range marks {
 		r.marks <- err
@@ -134,8 +134,8 @@ func TestFollowHotspotAWatchThatServedEndsAtInfoAndIsReopenedAtTheNormalPace(t *
 
 	// Act
 	r.end <- errors.New("the daemon restarted")
-	redial := <-r.clk.Asked
-	r.clk.Fire <- time.Time{}
+	redial := r.clk.NextAsked()
+	r.clk.Advance(redial)
 	<-r.opened
 
 	// Assert
@@ -166,7 +166,7 @@ func TestFollowHotspotRecordsAnAbsentDaemonOnceAndItsReturnOnce(t *testing.T) {
 	take(true)
 	take(false)
 
-	// Assert: no attempt waited on the clock, whose Asked nobody received.
+	// Assert
 	infos := r.hotspotRecords(dlog.LevelInfo)
 	if len(infos) != 2 ||
 		infos[0].Message != "no daemon is up; the polls keep their normal pace on the phone hotspot until one serves the hotspot reading" ||
@@ -187,10 +187,11 @@ func TestFollowHotspotAFaultIsRecordedAtErrorOncePerCause(t *testing.T) {
 	for _, cause := range []string{"refused", "refused", "garbled"} {
 		<-r.opened
 		r.end <- errors.New(cause)
-		if redial := <-r.clk.Asked; redial != hotspotRedial {
+		redial := r.clk.NextAsked()
+		if redial != hotspotRedial {
 			t.Fatalf("redial wait = %v, want %v", redial, hotspotRedial)
 		}
-		r.clk.Fire <- time.Time{}
+		r.clk.Advance(redial)
 	}
 	<-r.opened
 
@@ -217,8 +218,7 @@ func TestFollowHotspotAnAbsenceAndAFaultThatAlternateAreRecordedOnceEach(t *test
 		r.end <- absentErr
 		<-r.awaiting
 		r.next <- errors.New("unfollowable")
-		<-r.clk.Asked
-		r.clk.Fire <- time.Time{}
+		r.clk.EndNext()
 	}
 	<-r.opened
 
@@ -255,8 +255,7 @@ func TestFollowHotspotAResetIsAFaultOnceItRepeats(t *testing.T) {
 					r.next <- nil
 					continue
 				}
-				<-r.clk.Asked
-				r.clk.Fire <- time.Time{}
+				r.clk.EndNext()
 			}
 			<-r.opened
 
@@ -280,16 +279,14 @@ func TestFollowHotspotAFaultIsRecordedAgainOnceTheReadingWasServed(t *testing.T)
 	// Act: the fault, a served watch that ends, the fault again.
 	<-r.opened
 	r.end <- fault
-	<-r.clk.Asked
-	r.clk.Fire <- time.Time{}
+	r.clk.EndNext()
 	take := <-r.opened
 	take(false)
 	r.end <- errors.New("the daemon restarted")
-	<-r.clk.Asked
-	r.clk.Fire <- time.Time{}
+	r.clk.EndNext()
 	<-r.opened
 	r.end <- fault
-	<-r.clk.Asked
+	r.clk.NextAsked()
 
 	// Assert
 	if errs := r.hotspotRecords(dlog.LevelError); len(errs) != 2 {
@@ -319,8 +316,8 @@ func TestFollowHotspotRecordsWhatKeptItFromWaitingForADaemon(t *testing.T) {
 
 			// Act
 			tt.act(r)
-			redial := <-r.clk.Asked
-			r.clk.Fire <- time.Time{}
+			redial := r.clk.NextAsked()
+			r.clk.Advance(redial)
 			<-r.opened
 
 			// Assert
@@ -359,7 +356,7 @@ func TestFollowHotspotEndsWhileItWaits(t *testing.T) {
 		// arrive ends the first watch and brings the follow to its wait.
 		arrive func(r *hotspotRig)
 	}{
-		{name: "to reopen", arrive: func(r *hotspotRig) { r.end <- errors.New("refused"); <-r.clk.Asked }},
+		{name: "to reopen", arrive: func(r *hotspotRig) { r.end <- errors.New("refused"); r.clk.NextAsked() }},
 		{name: "for the next daemon", arrive: func(r *hotspotRig) { r.end <- absentErr; <-r.awaiting }},
 	}
 	for _, tt := range tests {

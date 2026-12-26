@@ -454,7 +454,7 @@ func TestTheColdParkWaitsOutTheGraceAfterTheLastWork(t *testing.T) {
 	if got := h.keeper.idleDue[theWorkspace]; !got.Equal(due) {
 		t.Fatalf("cold park armed at %v, want %v", got, due)
 	}
-	h.clock.Set(due)
+	h.clock.AdvanceTo(due)
 
 	// Act
 	h.keeper.idleParksDue(context.Background())
@@ -477,7 +477,7 @@ func TestATurnDuringTheGraceHandsTheParkToTheIdlePark(t *testing.T) {
 	rec.LastTurnEndedAt = &ended
 	rec.LastWorkAt = &ended
 	h.db.records[theWorkspace] = rec
-	h.clock.Set(now.Add(2 * time.Minute))
+	h.clock.AdvanceTo(now.Add(2 * time.Minute))
 
 	// Act
 	h.reconcile("a turn's close was recorded")
@@ -558,7 +558,7 @@ func TestAnIdleParkWaitsOutTheGraceAfterTheTurn(t *testing.T) {
 	if len(h.idleDowns) != 0 {
 		t.Fatalf("idle parks = %+v, want none inside the grace", h.idleDowns)
 	}
-	h.clock.Set(due)
+	h.clock.AdvanceTo(due)
 
 	// Act
 	h.keeper.idleParksDue(context.Background())

@@ -16,11 +16,11 @@ import (
 var windowEpoch = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 
 // newWindowsHarness is the collector harness with windows measuring through
-// it, on a scripted clock, their series registered beside the collector's.
-func newWindowsHarness(t *testing.T) (*harness, *Windows, *clocktest.Scripted) {
+// it, on a fake clock, their series registered beside the collector's.
+func newWindowsHarness(t *testing.T) (*harness, *Windows, *clocktest.Fake) {
 	t.Helper()
 	h := newHarness(t, newWorld())
-	clk := clocktest.New(windowEpoch)
+	clk := clocktest.NewFake(t, windowEpoch)
 	ws := NewWindows(h.collector, clk, powerlabelstest.AC())
 	for _, c := range ws.Collectors() {
 		h.reg.MustRegister(c)
@@ -68,10 +68,10 @@ func TestAClosedWindowRecordsTheMeanAndPeakOfItsGroup(t *testing.T) {
 	h, ws, clk := newWindowsHarness(t)
 	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(time.Second))
+	clk.AdvanceTo(windowEpoch.Add(time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 11, ResidentBytes: 300})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(2 * time.Second))
+	clk.AdvanceTo(windowEpoch.Add(2 * time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 14, ResidentBytes: 200})
 
 	// Act
@@ -97,7 +97,7 @@ func TestAWindowOnOneWorkspacesShimLeavesAnotherWorkspacesShimOut(t *testing.T) 
 	h.reader.mu.Unlock()
 	closeWindow := ws.OpenWindow(restarttiming.SessionStart, "total", time.Minute, restarttiming.Watched{Process: ProcessShim, Workspace: "ws1"})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(time.Second))
+	clk.AdvanceTo(windowEpoch.Add(time.Second))
 
 	// Act
 	closeWindow()
@@ -112,7 +112,7 @@ func TestAWindowPastItsBoundIsDroppedUnrecorded(t *testing.T) {
 	h, ws, clk := newWindowsHarness(t)
 	ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Second, restarttiming.Watched{Process: ProcessDaemon})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(2 * time.Second))
+	clk.AdvanceTo(windowEpoch.Add(2 * time.Second))
 
 	// Act
 	open := ws.Sample(context.Background())
@@ -152,11 +152,11 @@ func TestAWindowAfterAnIdleSpellStartsFromABaseline(t *testing.T) {
 	first()
 	ws.Sample(context.Background())
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(time.Hour))
+	clk.AdvanceTo(windowEpoch.Add(time.Hour))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 3610, ResidentBytes: 100})
 	second := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(time.Hour + time.Second))
+	clk.AdvanceTo(windowEpoch.Add(time.Hour + time.Second))
 	h.reader.setUsage(testSelf, Usage{CPUSeconds: 3610.5, ResidentBytes: 100})
 
 	// Act
@@ -198,7 +198,7 @@ func TestRunReadsAtOnceWhenAWindowOpensAndAgainEveryHalfSecond(t *testing.T) {
 	ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
 
 	// Assert
-	if got := <-clk.Asked; got != WindowSampleEvery {
+	if got := clk.NextAsked(); got != WindowSampleEvery {
 		t.Fatalf("the next read waits %v, want %v", got, WindowSampleEvery)
 	}
 	cancel()
@@ -215,7 +215,7 @@ func TestAClosedWindowIsLabelledByThePowerWhenItCloses(t *testing.T) {
 	ws.power = power
 	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
 	ws.Sample(context.Background())
-	clk.Set(windowEpoch.Add(time.Second))
+	clk.AdvanceTo(windowEpoch.Add(time.Second))
 	power.Labels = powerlabels.Labels{Source: "battery", Mode: powerlabels.ModeLow}
 
 	// Act
@@ -238,7 +238,7 @@ func TestAWindowDoesNotReadAProcessTheLastSampleLeftUnmeasured(t *testing.T) {
 	closeWindow := ws.OpenWindow(restarttiming.DaemonBoot, "sessions_up", time.Minute, restarttiming.Watched{Process: ProcessDaemon})
 	h.scrape(t)
 	h.host.processes.Daemon = 0
-	clk.Set(windowEpoch.Add(time.Second))
+	clk.AdvanceTo(windowEpoch.Add(time.Second))
 
 	// Act
 	closeWindow()

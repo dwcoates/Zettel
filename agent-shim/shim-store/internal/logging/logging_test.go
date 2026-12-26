@@ -15,9 +15,9 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
-	"zettel/logging/repeats/repeatstest"
 	"zettel/logging/rolltest"
 )
 
@@ -694,19 +694,13 @@ func TestWithKeepsABoundWALStateWhenARecordAddsNone(t *testing.T) {
 	}
 }
 
-// windowClock is a settable clock: a level window's end is reached by moving
-// it, never by sleeping.
-type windowClock struct{ at time.Time }
-
-func (c *windowClock) now() time.Time { return c.at }
-
-func debugWindowLogger(t *testing.T, clock *windowClock, file *bytes.Buffer) *Logger {
+func debugWindowLogger(t *testing.T, clock *clocktest.Fake, file *bytes.Buffer) *Logger {
 	t.Helper()
-	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.at)
+	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewDurableOnlyWindow(file, io.Discard, sharedlogging.NewWindow(sel, clock.now))
+	return NewDurableOnlyWindow(file, io.Discard, sharedlogging.NewWindow(sel, clock.Now))
 }
 
 func decodeRecords(t *testing.T, body string) []record {
@@ -727,7 +721,7 @@ func decodeRecords(t *testing.T, body string) []record {
 
 func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
 
@@ -743,10 +737,10 @@ func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 
 func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 
 	// Act.
 	log.LogVerbose(Fields{Operation: "tail"}, "after", nil)
@@ -764,11 +758,11 @@ func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 
 func TestLevelWindowEndIsSharedByEveryLoggerCopy(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
 	child := log.With(Fields{Component: "db"})
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 	log.Log(Fields{Operation: "serve"}, "ends the window", nil)
 	file.Reset()
 
@@ -1024,10 +1018,10 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 }
 
 // repeating is a production logger on a driven clock, over FILE.
-func repeating(file, terminal io.Writer) (*Logger, *repeatstest.Clock) {
-	clock := repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
+func repeating(t *testing.T, file, terminal io.Writer) (*Logger, *clocktest.Fake) {
+	clock := clocktest.NewFake(t, time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
 	l := NewDurableOnlyAtLevel(file, terminal, sharedlogging.LevelDebug)
-	l.clock, l.afterFunc = clock.Now, clock.AfterFunc
+	l.clock, l.scheduler = clock.Now, clock
 	return l, clock
 }
 
@@ -1047,7 +1041,7 @@ func decodeAll(t *testing.T, lines string) []record {
 func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
 	// Arrange
 	var file, terminal bytes.Buffer
-	log, clock := repeating(&file, &terminal)
+	log, clock := repeating(t, &file, &terminal)
 	log = log.Measuring("frames").With(Fields{Component: "db", RequestID: "r1", ZettelSessionID: "z1"})
 	say := func(frames int) {
 		log.Log(Fields{Operation: "store.db.test"}, "copied {frames} frames", Values{"frames": frames})
@@ -1087,7 +1081,7 @@ func TestRepeatsAreOneCountRecordWhenTheirWindowEnds(t *testing.T) {
 func TestRecordsOfAnotherRequestOrLoudnessAreNotRepeats(t *testing.T) {
 	// Arrange
 	var file, terminal bytes.Buffer
-	log, _ := repeating(&file, &terminal)
+	log, _ := repeating(t, &file, &terminal)
 	_ = log.Measuring("n")
 
 	// Act
@@ -1110,7 +1104,7 @@ func TestRecordsOfAnotherRequestOrLoudnessAreNotRepeats(t *testing.T) {
 func TestAMirroringLoggerMirrorsTheCountAlone(t *testing.T) {
 	// Arrange
 	var file, terminal bytes.Buffer
-	log, clock := repeating(&file, &terminal)
+	log, clock := repeating(t, &file, &terminal)
 	log.terminalEmergencyOnly = false
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
@@ -1143,7 +1137,7 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			}
 			defer file.Close()
 			var terminal bytes.Buffer
-			log, clock := repeating(file, &terminal)
+			log, clock := repeating(t, file, &terminal)
 			log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 			log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 
@@ -1161,8 +1155,8 @@ func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
 			if len(records) != 2 || records[1].Context["repeats"] != 1.0 {
 				t.Errorf("records = %v, want the record and its count", records)
 			}
-			if clock.Pending() != 0 || terminal.Len() != 0 {
-				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			if len(clock.Armed()) != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", len(clock.Armed()), terminal.String())
 			}
 		})
 	}
@@ -1199,7 +1193,7 @@ func (f *refusing) WriteHeld(record func() []byte) (int, error) {
 func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
 	// Arrange
 	file, terminal := &refusing{}, &bytes.Buffer{}
-	log, clock := repeating(file, terminal)
+	log, clock := repeating(t, file, terminal)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	file.full = true
@@ -1225,7 +1219,7 @@ func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
 func TestACountMeetingAPoisonedSinkPanics(t *testing.T) {
 	// Arrange
 	file, terminal := &refusing{}, &bytes.Buffer{}
-	log, clock := repeating(file, terminal)
+	log, clock := repeating(t, file, terminal)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.state.poisoned = errors.New("disk full")
@@ -1254,21 +1248,21 @@ func openCounts(log *Logger, operations ...string) {
 func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(log *Logger, clock *repeatstest.Clock)
+		act  func(log *Logger, clock *clocktest.Fake)
 		// want are the operations of the counts on the terminal, in order.
 		want   []string
 		target string
 	}{
-		{"a refused count", func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+		{"a refused count", func(_ *Logger, clock *clocktest.Fake) { clock.Advance(repeats.Window) },
 			[]string{"store.one", "store.two", "store.three"}, "store.one"},
-		{"a refused record", func(log *Logger, _ *repeatstest.Clock) { log.Log(Fields{Operation: "store.new"}, "said", nil) },
+		{"a refused record", func(log *Logger, _ *clocktest.Fake) { log.Log(Fields{Operation: "store.new"}, "said", nil) },
 			[]string{"store.one", "store.two", "store.three"}, "store.new"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			file, terminal := &refusing{}, &bytes.Buffer{}
-			log, clock := repeating(file, terminal)
+			log, clock := repeating(t, file, terminal)
 			openCounts(log, "store.one", "store.two", "store.three")
 			file.full = true
 
@@ -1291,8 +1285,8 @@ func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 			if last := said[len(tt.want)]; last.Operation != "store.logging.sink-failure" || last.Context["target_operation"] != tt.target {
 				t.Errorf("terminal ends with %+v, want the sink's failure naming %s", last, tt.target)
 			}
-			if clock.Pending() != 0 {
-				t.Errorf("%d timers are set for counts already said", clock.Pending())
+			if len(clock.Armed()) != 0 {
+				t.Errorf("%d timers are set for counts already said", len(clock.Armed()))
 			}
 			for _, operation := range []string{"store.one", tt.target} {
 				if got := capturePanic(t, func() { log.Log(Fields{Operation: operation}, "said", nil) }); !strings.Contains(fmt.Sprint(got), "poisoned") {
@@ -1306,7 +1300,7 @@ func TestAPoisonedSinkLeavesNoCountUnsaid(t *testing.T) {
 func TestCountsNeitherSinkTakesAreInThePanic(t *testing.T) {
 	// Arrange
 	file := &refusing{}
-	log, _ := repeating(file, failingWriter{errors.New("terminal gone")})
+	log, _ := repeating(t, file, failingWriter{errors.New("terminal gone")})
 	openCounts(log, "store.one", "store.two")
 	file.full = true
 
@@ -1335,7 +1329,7 @@ func TestAFailedTerminalLeavesTheCountsInTheFile(t *testing.T) {
 			// Arrange: a mirroring logger whose terminal fails after the counts
 			// are open.
 			file, terminal := &refusing{}, &refusing{}
-			log, _ := repeating(file, terminal)
+			log, _ := repeating(t, file, terminal)
 			log.terminalEmergencyOnly = false
 			openCounts(log, "store.one", "store.two")
 			held := len(decodeAll(t, file.String()))
@@ -1380,7 +1374,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
 	// Arrange
 	file := &refusing{}
-	log, clock := repeating(file, failingWriter{errors.New("terminal gone")})
+	log, clock := repeating(t, file, failingWriter{errors.New("terminal gone")})
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	file.full = true
@@ -1397,7 +1391,7 @@ func TestACountRefusedOnTheTerminalTooIsInThePanic(t *testing.T) {
 func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
 	// Arrange
 	file, terminal := &refusing{}, &bytes.Buffer{}
-	log, clock := repeating(file, terminal)
+	log, clock := repeating(t, file, terminal)
 	for _, operation := range []string{"store.db.one", "store.db.two", "store.db.one", "store.db.two"} {
 		log.Log(Fields{Operation: operation}, "said", nil)
 	}
@@ -1413,21 +1407,21 @@ func TestCountsRefusedAsTheFileIsLetGoOfAreOnTheTerminal(t *testing.T) {
 	if len(said) != 2 || said[0].Operation != "store.db.one" || said[1].Operation != "store.db.two" || said[1].Context["repeats"] != 1.0 {
 		t.Errorf("terminal = %v, want both counts", said)
 	}
-	if clock.Pending() != 0 {
-		t.Errorf("%d timers are set for counts already said", clock.Pending())
+	if len(clock.Armed()) != 0 {
+		t.Errorf("%d timers are set for counts already said", len(clock.Armed()))
 	}
 }
 
 // fullLog is a rotating log at its cap under a logger whose window on "said" is
 // open.
-func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *repeatstest.Clock) {
+func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *clocktest.Fake) {
 	t.Helper()
 	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "shim-store.log"), rolltest.Cap, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = file.Close() })
-	log, clock := repeating(file, terminal)
+	log, clock := repeating(t, file, terminal)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	log.Log(Fields{Operation: "store.db.test"}, "said", nil)
 	rolltest.Fill(t, file, file.Size())
@@ -1449,15 +1443,15 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 	}
 	writes := []struct {
 		name string
-		act  func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, clock *repeatstest.Clock)
+		act  func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, clock *clocktest.Fake)
 	}{
-		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, log *Logger, _ *repeatstest.Clock) {
+		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, log *Logger, _ *clocktest.Fake) {
 			log.With(Fields{ZettelSessionID: "z", Table: "event"}).Log(Fields{Operation: "store.db.other"}, "said", nil)
 		}},
-		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *repeatstest.Clock) {
+		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *clocktest.Fake) {
 			clock.Advance(repeats.Window)
 		}},
-		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, _ *repeatstest.Clock) {
+		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, log *Logger, _ *clocktest.Fake) {
 			// The file held ages, which another process may have renamed.
 			held, err := file.File().Stat()
 			if err != nil {

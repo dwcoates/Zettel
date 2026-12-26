@@ -109,7 +109,7 @@ type fixture struct {
 	r      *Renewer
 	run    *fakeRunner
 	open   *fakeOpener
-	clock  *clocktest.Scripted
+	clock  *clocktest.Fake
 	log    *dlog.TestLogger
 	email  string
 	emailE error
@@ -148,7 +148,7 @@ func newFixtureWithLife(t *testing.T, handler func(string) (string, int, error),
 	f := &fixture{
 		run:   &fakeRunner{handler: handler},
 		open:  &fakeOpener{},
-		clock: clocktest.New(time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)),
+		clock: clocktest.NewFake(t, time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)),
 		log:   dlog.NewTestLogger(),
 		email: workEmail,
 	}
@@ -238,7 +238,7 @@ func TestNewRefusesMissingDeps(t *testing.T) {
 	full := Deps{
 		Run: &fakeRunner{}, Open: &fakeOpener{},
 		WorkEmail: func(context.Context) (string, error) { return "", nil },
-		Clock:     clocktest.New(time.Now()), Life: context.Background(), Log: dlog.NewTestLogger(), Env: "production",
+		Clock:     clocktest.NewFake(t, time.Now()), Life: context.Background(), Log: dlog.NewTestLogger(), Env: "production",
 	}
 	cases := []struct {
 		name  string
@@ -412,7 +412,7 @@ func TestAPollIsBoundedByWhatIsLeftOfTheSignIn(t *testing.T) {
 			return startOut, 0, nil
 		}
 		polls++
-		f.clock.Set(f.clock.Now().Add(SignInBound - time.Minute))
+		f.clock.AdvanceTo(f.clock.Now().Add(SignInBound - time.Minute))
 		return "authorization_pending", 1, nil
 	})
 
@@ -582,14 +582,14 @@ func TestAFailedRenewalHoldsOffTheNextUntilItsCooldownEnds(t *testing.T) {
 	f.awaitOutcome(t, 1)
 
 	// Act and Assert: inside the cooldown a refusal starts nothing.
-	f.clock.Set(f.clock.Now().Add(Cooldown - time.Second))
+	f.clock.AdvanceTo(f.clock.Now().Add(Cooldown - time.Second))
 	f.r.Observe(rejection)
 	if got := f.run.count("gns auth login --env production --device"); got != 1 {
 		t.Fatalf("sign-ins started inside the cooldown = %d, want 1", got)
 	}
 
 	// Act and Assert: past the cooldown one starts.
-	f.clock.Set(f.clock.Now().Add(2 * time.Second))
+	f.clock.AdvanceTo(f.clock.Now().Add(2 * time.Second))
 	f.r.Observe(rejection)
 	f.awaitOutcome(t, 2)
 	if got := f.run.count("gns auth login --env production --device"); got != 2 {
@@ -696,11 +696,10 @@ func TestWatchProbesAtOnceThenOnEveryBeat(t *testing.T) {
 	go func() { done <- f.r.Watch(ctx) }()
 
 	// Act: the first wait is none at all, the next is the probe's beat.
-	if got := <-f.clock.Asked; got != 0 {
+	if got := f.clock.NextAsked(); got != 0 {
 		t.Fatalf("first wait = %v, want none", got)
 	}
-	f.clock.Fire <- time.Time{}
-	if got := <-f.clock.Asked; got != ProbeEvery {
+	if got := f.clock.NextAsked(); got != ProbeEvery {
 		t.Fatalf("second wait = %v, want %v", got, ProbeEvery)
 	}
 	cancel()

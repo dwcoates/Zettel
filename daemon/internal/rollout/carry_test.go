@@ -764,7 +764,7 @@ func handOverUntilWindow(t *testing.T, h *harness) {
 	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 }
 
 func TestASealRecordsWhetherTheWorkspaceWasMidWork(t *testing.T) {
@@ -998,7 +998,7 @@ func TestASealThatCannotBeCarriedGivesBackWhatItTook(t *testing.T) {
 				t.Fatalf("HandOver: %v", err)
 			}
 			call := h.registry.awaitRequest(t, func(c registryCall) bool { return c.Req.Reason == string(ReasonRestartVerb) })
-			h.clock.awaitArmed(t, adoptionWindow)
+			h.clock.AwaitArmed(adoptionWindow)
 
 			// Assert
 			if call.WS != ws || !call.Req.Force {
@@ -1077,7 +1077,7 @@ func TestAMoveTakenBackAsksForItsCarriedReplacementAgainHere(t *testing.T) {
 	handOverUntilWindow(t, h)
 
 	// Act: the window expires with no adoption.
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	call := h.registry.awaitRequest(t, func(c registryCall) bool { return c.Req.Reason == string(ReasonRestartVerb) })
 
 	// Assert
@@ -1094,7 +1094,7 @@ func TestAMoveTakenBackPutsTheSealedQueueMemoryBack(t *testing.T) {
 	handOverUntilWindow(t, h)
 
 	// Act: the window expires with no adoption.
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	select {
 	case <-h.registry.unsealedCh:
 	case <-time.After(10 * time.Second):
@@ -1237,10 +1237,10 @@ func TestARefusalForLateFactsIsOfferedAgainMidWork(t *testing.T) {
 		t.Fatalf("writeRefusal: %v", err)
 	}
 	// The re-offer's pacing delay is one adoption window.
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Act
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	forWS := func(c registryCall) bool { return c.WS == ws && isDispatchQuietTransfer(c) }
 	h.registry.awaitRequest(t, forWS) // the handover's first transfer
 	call := h.registry.awaitRequest(t, forWS)
@@ -1341,7 +1341,7 @@ func TestAForcedHandoverFallsBackToAnUnforcedTransferAtFreeness(t *testing.T) {
 	if _, err := h.c.HandOver(context.Background(), forcedAsk); err != nil {
 		t.Fatalf("HandOver: %v", err)
 	}
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 
 	// Act
 	refusedBySuccessor(t, h, ws)
@@ -1355,20 +1355,21 @@ func TestAForcedHandoverFallsBackToAnUnforcedTransferAtFreeness(t *testing.T) {
 
 // awaitOnlyTheFreenessHoldoutArmed brings a refused workspace's wait for
 // freeness to the point where its holdout cadence is the ONE live window of
-// that duration, so a Fire of it reaches exactly that wait.
+// that duration, so an advance past it ends that wait and none of the follower's
+// (it ends every shorter wait still standing too).
 //
 // TWO LOOPS ARM THE HOLDOUT CADENCE. The handover's follower arms it on every
 // pass of its select, and takes the refused workspace's first transfer
 // outcome on its only pass, so it leaves exactly one dead arm standing; the
 // fallback's wait at freeness arms the live one. Both arms land in any order,
-// so a single awaitArmed could return on the follower's dead one, the Fire
+// so a single awaitArmed could return on the follower's dead one, the advance
 // would precede the live arm, and the wait was never released: a full run
 // logged no holdout warning. Awaiting the follower's record of the outcome
 // (its loop is over) and then BOTH arms standing leaves nothing to race.
 func awaitOnlyTheFreenessHoldoutArmed(t *testing.T, h *harness) {
 	t.Helper()
 	awaitRecord(t, h, opTransfer, transferFinishedMessage)
-	h.clock.awaitArmedCount(t, holdoutCadence, 2)
+	h.clock.AwaitArmedCount(holdoutCadence, 2)
 }
 
 func TestARefusedWorkspaceIsNamedOnTheHoldoutCadenceWhileItWaitsForFreeness(t *testing.T) {
@@ -1382,10 +1383,10 @@ func TestARefusedWorkspaceIsNamedOnTheHoldoutCadenceWhileItWaitsForFreeness(t *t
 
 	// Act
 	awaitOnlyTheFreenessHoldoutArmed(t, h)
-	h.clock.Fire(holdoutCadence)
-	// The Fire cleared every standing arm, so one standing again is the
+	h.clock.Advance(holdoutCadence)
+	// The advance ended every standing arm, so one standing again is the
 	// wait's re-arm, which follows its warning.
-	h.clock.awaitArmedCount(t, holdoutCadence, 1)
+	h.clock.AwaitArmed(holdoutCadence)
 
 	// Assert
 	warns := levelRecords(records(h.log, opHandover), "warn")
@@ -1409,10 +1410,10 @@ func TestARefusedWorkspaceIsNeverInterruptedWhileItWaitsForFreeness(t *testing.T
 
 	// Act
 	awaitOnlyTheFreenessHoldoutArmed(t, h)
-	h.clock.Fire(holdoutCadence)
-	// The Fire cleared every standing arm, so one standing again is the
+	h.clock.Advance(holdoutCadence)
+	// The advance ended every standing arm, so one standing again is the
 	// wait's re-arm, which follows its warning.
-	h.clock.awaitArmedCount(t, holdoutCadence, 1)
+	h.clock.AwaitArmed(holdoutCadence)
 
 	// Assert
 	h.fleet.mu.Lock()
@@ -1439,7 +1440,7 @@ func TestARefusedWorkspaceMovesOnceItFallsFree(t *testing.T) {
 
 	// Act: it falls free; the successor adopts the second transfer headlessly.
 	h.registry.free(ws)
-	h.clock.awaitArmed(t, adoptionWindow)
+	h.clock.AwaitAsked(adoptionWindow)
 	lease, held, err := h.db.Lease(context.Background(), ws)
 	if err != nil || !held {
 		t.Fatalf("Lease = (%v, %v), want the second transfer's hold", held, err)
@@ -2279,7 +2280,7 @@ func TestARefusalIsTakenBackOnlyOnceTheTransfersBounceFinished(t *testing.T) {
 	<-finishing
 
 	// Act
-	drainsBefore, windowsBefore := h.registry.EndedDrains(), slices.Contains(h.clock.Waits(), adoptionWindow)
+	drainsBefore, windowsBefore := h.registry.EndedDrains(), slices.Contains(h.clock.Asked(), adoptionWindow)
 	close(finish)
 	h.registry.awaitRequest(t, isFreenessTransfer)
 

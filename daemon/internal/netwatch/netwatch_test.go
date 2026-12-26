@@ -374,7 +374,7 @@ func TestRunReopensASourceTheHostsShortageCost(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			clk := clocktest.New(time.Unix(0, 0))
+			clk := clocktest.NewFake(t, time.Unix(0, 0))
 			w.clock = clk
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -386,8 +386,7 @@ func TestRunReopensASourceTheHostsShortageCost(t *testing.T) {
 			if tt.readErr != nil {
 				first.next <- fakeEvent{err: tt.readErr}
 			}
-			<-clk.Asked
-			clk.Fire <- time.Time{}
+			clk.EndNext()
 			<-changed
 			later := w.Changed()
 			second.next <- fakeEvent{change: Change{Kind: "address_added"}}

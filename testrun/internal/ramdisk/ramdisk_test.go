@@ -218,9 +218,8 @@ func newManager(t *testing.T, h *fakeHost) Manager {
 		Log:       &fakeLog{},
 		Now:       tickingClock(),
 		LockBound: 10 * time.Second,
-		LockTick:  time.After,
 		Memory:    func() (Memory, error) { return Memory{TotalBytes: 64 << 30, AvailableBytes: 64 << 30}, nil },
-		Recheck:   func() <-chan time.Time { return nil },
+		Clock:     clock.System{},
 		Rank:      19,
 	}
 }
@@ -1377,12 +1376,8 @@ func TestLockRegistryWaitsOnWhileTheLockChangesHands(t *testing.T) {
 	m := newManager(t, &fakeHost{})
 	release := holdRegistryLock(t, m)
 	recordHolder(t, m, 1, "T1")
-	armed := make(chan chan time.Time)
-	m.LockTick = func(time.Duration) <-chan time.Time {
-		tick := make(chan time.Time)
-		armed <- tick
-		return tick
-	}
+	clk := clocktest.NewFake(t, time.Time{})
+	m.Clock = clk
 	answered := make(chan error, 1)
 	go func() {
 		unlock, err := m.lockRegistry()
@@ -1394,11 +1389,11 @@ func TestLockRegistryWaitsOnWhileTheLockChangesHands(t *testing.T) {
 
 	// Act: three looks, each finding another holder, then the lock is let go.
 	for pid := 2; pid <= 4; pid++ {
-		tick := <-armed
+		clk.AwaitArmed(m.LockBound)
 		recordHolder(t, m, pid, "T1")
-		tick <- time.Time{}
+		clk.Advance(m.LockBound)
 	}
-	<-armed
+	clk.AwaitArmed(m.LockBound)
 	release()
 
 	// Assert

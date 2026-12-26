@@ -63,7 +63,7 @@ One increment: the roster's wait arms and the child mark's arm comment.
     an unknown field to the Emacs decoder and is refused.
   - The sidebar test harness's footer now holds no wait by default (a zero
     grace), so existing tests see the wait's own arm at once; tests of the hold
-    drive the footer's clock by hand (`clocktest.Manual`).
+    drive the footer's clock by hand (`clocktest.Fake`).
 
 ## Obviated-declaration sweep
 

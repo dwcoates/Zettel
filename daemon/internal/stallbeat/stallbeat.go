@@ -149,8 +149,8 @@ type stall struct {
 	blocked int64
 }
 
-// clock is one web view's window of stalls and when its error was last raised.
-type clock struct {
+// window is one web view's stalls inside Window and when its error was last raised.
+type window struct {
 	stalls []stall
 	raised time.Time
 }
@@ -163,8 +163,8 @@ type Detector struct {
 	footprint Footprint
 	processes Processes
 
-	mu     sync.Mutex
-	clocks map[Document]*clock
+	mu      sync.Mutex
+	windows map[Document]*window
 	// censuses is every document's latest census.
 	censuses map[Document]stated
 }
@@ -174,7 +174,7 @@ func New(deps Deps) (*Detector, error) {
 	if deps.Log == nil || deps.Footprint == nil || deps.Processes == nil {
 		return nil, errors.New("stallbeat: a logger, the web footprints and the page processes are required")
 	}
-	return &Detector{log: deps.Log, footprint: deps.Footprint, processes: deps.Processes, clocks: map[Document]*clock{}, censuses: map[Document]stated{}}, nil
+	return &Detector{log: deps.Log, footprint: deps.Footprint, processes: deps.Processes, windows: map[Document]*window{}, censuses: map[Document]stated{}}, nil
 }
 
 // Observe takes one stall: the DOCUMENT that recorded it, the moment it did
@@ -184,10 +184,10 @@ func New(deps Deps) (*Detector, error) {
 func (d *Detector) Observe(document Document, at time.Time, blockedMS int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	c, ok := d.clocks[document]
+	c, ok := d.windows[document]
 	if !ok {
-		c = &clock{}
-		d.clocks[document] = c
+		c = &window{}
+		d.windows[document] = c
 	}
 	c.stalls = append(within(c.stalls, at), stall{at: at, blocked: blockedMS})
 	if !c.raised.IsZero() && at.Sub(c.raised) < Window {
@@ -330,7 +330,7 @@ func (d *Detector) Recent(now time.Time) (int, int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	count, blocked := 0, int64(0)
-	for _, c := range d.clocks {
+	for _, c := range d.windows {
 		for _, s := range c.stalls {
 			if now.Sub(s.at) < Window {
 				count++

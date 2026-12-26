@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"testing"
-	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -197,6 +196,18 @@ func TestFleetReadHistoryWithAWatcherNamesNothingItself(t *testing.T) {
 	}
 }
 
+// startReadingAtTheWait starts WS's session, runs read while the run stands at its
+// wait to retry, and answers the start's error once the wait is over.
+func (f *fleetFixture) startReadingAtTheWait(ws ids.WorkspaceID, read func()) error {
+	f.clock.ElapseWhen(nil)
+	started := make(chan error, 1)
+	go func() { started <- f.fleet.Start(context.Background(), ws) }()
+	wait := f.clock.NextAsked()
+	read()
+	f.clock.Advance(wait)
+	return <-started
+}
+
 func TestFleetReadHistoryReadsAStartBeingRetried(t *testing.T) {
 	// Arrange: the first StartSession is refused retryable; the read is made
 	// while the run waits to retry.
@@ -206,15 +217,11 @@ func TestFleetReadHistoryReadsAStartBeingRetried(t *testing.T) {
 	f.store.page = storePromptPage("book-1")
 	f.client.responses = []*shimv1.StartSessionResponse{vendorRefusal(retryableVendorStart(), "overloaded")}
 	var readErr error
-	f.retryAfter = func(time.Duration) <-chan time.Time {
-		_, readErr = f.fleet.ReadHistory(context.Background(), ws, nil, nil)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
 
 	// Act.
-	if err := f.fleet.Start(context.Background(), ws); err != nil {
+	if err := f.startReadingAtTheWait(ws, func() {
+		_, readErr = f.fleet.ReadHistory(context.Background(), ws, nil, nil)
+	}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 
@@ -336,15 +343,11 @@ func TestAFreshStartsNewestPageIsEmptyWhileItRuns(t *testing.T) {
 		page    *conversationv1.HistoryPage
 		readErr error
 	)
-	f.retryAfter = func(time.Duration) <-chan time.Time {
-		page, readErr = f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
 
 	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+	if err := f.startReadingAtTheWait(ws.ID, func() {
+		page, readErr = f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
+	}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 
@@ -571,15 +574,11 @@ func TestFleetReadHistoryOfARecordedBookIsNotReadDuringAFreshStart(t *testing.T)
 		page    *conversationv1.HistoryPage
 		readErr error
 	)
-	f.retryAfter = func(time.Duration) <-chan time.Time {
-		page, readErr = f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
-		fired := make(chan time.Time, 1)
-		fired <- f.now
-		return fired
-	}
 
 	// Act.
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+	if err := f.startReadingAtTheWait(ws.ID, func() {
+		page, readErr = f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
+	}); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 

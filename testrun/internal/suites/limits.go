@@ -14,9 +14,11 @@ var (
 	// ensureLimit bounds one ensure script (bin/ensure-deps.sh). Deps already
 	// satisfied answer in 1.1s. The healthy worst case is one 17s `npm ci`
 	// under gate load (bin/lib-node-store.sh, 2026-11-10) waited behind
-	// another of the same package. The bound stays above the script's own 50s
-	// install bound, which names a hung install better.
-	ensureLimit = command.Limit{Expected: 34 * time.Second, Bound: 85 * time.Second}
+	// another of the same package, and then the removal of the vitest cache
+	// made on the old deps: 10.3-12.3s for its 7,200 files (2026-12-26). The
+	// bound stays above the script's own 50s install bound, which names a hung
+	// install better.
+	ensureLimit = command.Limit{Expected: 46 * time.Second, Bound: 115 * time.Second}
 	// vitestNamesLimit bounds `vitest list`, which imports and runs the
 	// collection of every file it is given: at one worker, every unit test
 	// file of the webapp took 11.6s and of the shim 43.5s.

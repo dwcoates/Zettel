@@ -185,7 +185,7 @@ func briefs(name string, values map[string]string) (string, error) {
 }
 
 // rig is one watcher over a real store, a scripted gns, a fake host service
-// and a scripted clock.
+// and a fake clock.
 type rig struct {
 	// pace is the hotspot pace the watcher follows.
 	pace *hotspotpace.Pace
@@ -198,7 +198,7 @@ type rig struct {
 	host    *watcherhosttest.Host
 	intakes *fakeIntakes
 	links   *fakeLinks
-	clock   *clocktest.Scripted
+	clock   *clocktest.Fake
 	log     *dlog.TestLogger
 	ws      Workspace
 	repo    string
@@ -211,7 +211,7 @@ func newRig(t *testing.T) *rig {
 	db, daemon, _ := watcherstoretest.Open(t, log, watcherstore.Open)
 	record := watcherstoretest.Workspace(t, daemon, "follower")
 	r := &rig{db: db, daemon: daemon, gns: &fakeGNS{username: "ada", head: 40}, host: &watcherhosttest.Host{}, intakes: &fakeIntakes{}, links: &fakeLinks{},
-		clock: clocktest.New(t0), log: log, ws: Workspace{ID: record.ID, Name: "follower"}, repo: string(record.Repo), pace: hotspotpace.New(log)}
+		clock: clocktest.NewFake(t, t0), log: log, ws: Workspace{ID: record.ID, Name: "follower"}, repo: string(record.Repo), pace: hotspotpace.New(log)}
 	var err error
 	r.w, err = New(Deps{Store: db, GNS: r.gns, Host: r.host, Briefs: briefs,
 		NewNonce: func() (string, error) { r.nonces++; return fmt.Sprintf("n%07d", r.nonces), nil },

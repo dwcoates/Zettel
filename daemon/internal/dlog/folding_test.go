@@ -13,17 +13,17 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/repeats"
-	"zettel/logging/repeats/repeatstest"
 )
 
 // foldingSurfaces are real surfaces whose records and windows keep the test's
 // clock.
-func foldingSurfaces(t *testing.T) (*surfaces, string, *repeatstest.Clock) {
+func foldingSurfaces(t *testing.T) (*surfaces, string, *clocktest.Fake) {
 	t.Helper()
 	s, runLog := testSurfaces(t)
-	clock := repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.Local))
-	s.now, s.afterFunc = clock.Now, clock.AfterFunc
+	clock := clocktest.NewFake(t, time.Date(2026, 12, 24, 10, 0, 0, 0, time.Local))
+	s.now, s.scheduler = clock.Now, clock
 	return s, runLog, clock
 }
 
@@ -549,8 +549,8 @@ func TestNoCountGoesWithTheDaemonOrTheWorkspace(t *testing.T) {
 			if len(stderr) != 0 {
 				t.Errorf("stderr = %v, want nothing refused", stderr)
 			}
-			if tt.central && clock.Pending() != 0 {
-				t.Errorf("%d windows still open", clock.Pending())
+			if tt.central && len(clock.Armed()) != 0 {
+				t.Errorf("%d windows still open", len(clock.Armed()))
 			}
 		})
 	}
@@ -626,12 +626,12 @@ func TestACountItsSinkRefusesIsSaidOnStderr(t *testing.T) {
 	poison := func(sk *sink) { sk.mu.Lock(); sk.poisonLocked(errors.New("disk full")); sk.mu.Unlock() }
 	tests := []struct {
 		name  string
-		act   func(sk *sink, clock *repeatstest.Clock)
+		act   func(sk *sink, clock *clocktest.Fake)
 		cause string
 	}{
-		{"when its window ends", func(sk *sink, clock *repeatstest.Clock) { poison(sk); clock.Advance(repeats.Window) }, "disk full"},
-		{"when the sink closes", func(sk *sink, _ *repeatstest.Clock) { poison(sk); sk.close() }, "disk full"},
-		{"when the file itself refuses it", func(sk *sink, clock *repeatstest.Clock) {
+		{"when its window ends", func(sk *sink, clock *clocktest.Fake) { poison(sk); clock.Advance(repeats.Window) }, "disk full"},
+		{"when the sink closes", func(sk *sink, _ *clocktest.Fake) { poison(sk); sk.close() }, "disk full"},
+		{"when the file itself refuses it", func(sk *sink, clock *clocktest.Fake) {
 			sk.file.File().Close()
 			clock.Advance(repeats.Window)
 		}, "file already closed"},

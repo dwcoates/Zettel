@@ -67,7 +67,7 @@ func (m *Monitor) noteSleepLocked(at, wall time.Time) {
 func (m *Monitor) Slept(from, to time.Time) time.Duration {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	at := m.now()
+	at := m.clock.Now()
 	sleeps := m.sleeps
 	if s, ok := sleepBetween(m.last, at, m.lastWall, m.wall(at)); ok {
 		sleeps = append(sleeps[:len(sleeps):len(sleeps)], s)

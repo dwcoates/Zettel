@@ -8,10 +8,12 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/clock/clocktest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -30,63 +32,6 @@ import (
 // instant is the fixed instant every test's arithmetic starts from: no test in
 // this package reads the wall clock.
 var instant = time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
-
-// fakeClock is a Clock the test drives: Now is whatever the test set, and After
-// hands out ONE channel the test ticks, so a loop iteration advances exactly
-// when the test says so and never on a sleep.
-type fakeClock struct {
-	mu   sync.Mutex
-	now  time.Time
-	tick chan time.Time
-	// waits records every duration After was asked for, so a test can assert
-	// the wait was sized to the deadline rather than to the sweep cadence.
-	waits []time.Duration
-	// asked announces every After call, so a test synchronizes on the loop
-	// having reached its wait instead of polling for it.
-	asked chan time.Duration
-}
-
-func newFakeClock(now time.Time) *fakeClock {
-	return &fakeClock{now: now, tick: make(chan time.Time, 1), asked: make(chan time.Duration, 16)}
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *fakeClock) Set(now time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = now
-}
-
-func (c *fakeClock) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	c.waits = append(c.waits, d)
-	ch := c.tick
-	c.mu.Unlock()
-	c.asked <- d
-	return ch
-}
-
-// Waits returns every duration After was asked for.
-func (c *fakeClock) Waits() []time.Duration {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]time.Duration, len(c.waits))
-	copy(out, c.waits)
-	return out
-}
-
-// Tick releases the one outstanding wait.
-func (c *fakeClock) Tick() {
-	c.mu.Lock()
-	ch := c.tick
-	c.mu.Unlock()
-	ch <- c.Now()
-}
 
 // fakeAnnouncer captures the WatchDaemon pushes.
 type fakeAnnouncer struct {
@@ -638,7 +583,7 @@ type harness struct {
 	elders    chan struct{}
 	c         *controller
 	db        wsm.DB
-	clock     *fakeClock
+	clock     *clocktest.Fake
 	announcer *fakeAnnouncer
 	freeness  *fakeFreeness
 	reviving  *fakeReviving
@@ -686,7 +631,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 
 	h := &harness{
 		db:        db,
-		clock:     newFakeClock(instant),
+		clock:     clocktest.NewFake(t, instant),
 		announcer: &fakeAnnouncer{},
 		freeness:  newFakeFreeness(),
 		reviving:  newFakeReviving(),
@@ -1005,13 +950,7 @@ func warnRecords(in []dlog.Record) []dlog.Record {
 // how a test knows one iteration finished without polling or sleeping.
 func waitForWait(t *testing.T, h *harness) time.Duration {
 	t.Helper()
-	select {
-	case d := <-h.clock.asked:
-		return d
-	case <-time.After(5 * time.Second):
-		t.Fatalf("the drain loop never reached a wait")
-		return 0
-	}
+	return h.clock.NextAsked()
 }
 
 // waitForHibernation blocks until one workspace has been stood down.

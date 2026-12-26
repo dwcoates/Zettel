@@ -297,7 +297,7 @@ func TestAThreadsMovedInteractionInstantIsPublishedWithTheNextFact(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), withThreads(thread("t-1", "why", nil)))
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), withThreads(thread("t-1", "why", nil)))
 			r.SetInteracted("t-1", first)
 			r.SetInteracted("t-1", moved)
 

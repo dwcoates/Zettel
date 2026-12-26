@@ -67,7 +67,7 @@ func TestAWorkspaceIsReleasedOnlyOnceNothingCanTakeItBack(t *testing.T) {
 			transfer: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
 				setAdoptErr(h.fleet, ws, errors.New("the shim would not answer the re-attach"))
 				handOverUntilWindow(t, h)
-				h.clock.Fire(adoptionWindow)
+				h.clock.Advance(adoptionWindow)
 				h.registry.wait()
 				h.c.handoverDone.Wait()
 			},
@@ -90,7 +90,7 @@ func TestAWorkspaceIsReleasedOnlyOnceNothingCanTakeItBack(t *testing.T) {
 					t.Fatalf("writeRefusal: %v", err)
 				}
 				// The re-offer's pacing delay is one adoption window.
-				h.clock.awaitArmed(t, adoptionWindow)
+				h.clock.AwaitArmed(adoptionWindow)
 			},
 		},
 		{
@@ -102,7 +102,7 @@ func TestAWorkspaceIsReleasedOnlyOnceNothingCanTakeItBack(t *testing.T) {
 				}
 				h.registry.wait()
 				// The take-back is done once its re-offer waits out its delay.
-				h.clock.awaitArmed(t, adoptionWindow)
+				h.clock.AwaitArmed(adoptionWindow)
 			},
 		},
 	}
@@ -193,7 +193,7 @@ func landAdoption(t *testing.T, h *harness, ws ids.WorkspaceID) {
 	if err := h.db.ClaimServing(context.Background(), ws, wsm.InstanceID("daemon-successor")); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
-	h.clock.Fire(adoptionWindow)
+	h.clock.Advance(adoptionWindow)
 	awaitExit(t, h)
 }
 

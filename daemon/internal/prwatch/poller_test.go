@@ -242,7 +242,7 @@ func TestASpentRateLimitIsWaitedOut(t *testing.T) {
 	reads := len(r.gh.calls)
 
 	// Act
-	r.clock.Set(t0.Add(time.Minute))
+	r.clock.AdvanceTo(t0.Add(time.Minute))
 	r.tick()
 
 	// Assert
@@ -829,10 +829,10 @@ func TestASpentRateLimitOnAStateReadIsWaitedOut(t *testing.T) {
 	reads := len(r.gh.calls)
 
 	// Act: before the reset, and after it.
-	r.clock.Set(t0.Add(time.Minute))
+	r.clock.AdvanceTo(t0.Add(time.Minute))
 	r.tick()
 	waited := len(r.gh.calls) - reads
-	r.clock.Set(t0.Add(2 * time.Hour))
+	r.clock.AdvanceTo(t0.Add(2 * time.Hour))
 	r.tick()
 
 	// Assert
@@ -1140,7 +1140,7 @@ func TestRunPacesBothTiersByTheHotspot(t *testing.T) {
 	done := make(chan struct{})
 	go func() { defer close(done); w.Run(ctx) }()
 	asked := func() map[time.Duration]bool {
-		return map[time.Duration]bool{<-r.clock.Asked: true, <-r.clock.Asked: true}
+		return map[time.Duration]bool{r.clock.NextAsked(): true, r.clock.NextAsked(): true}
 	}
 
 	// Act

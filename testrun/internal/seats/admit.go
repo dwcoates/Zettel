@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // ADMITTED SEATS: a pool whose seats are granted only while a check of the
@@ -110,9 +112,10 @@ type Admission struct {
 	// Waiting is told each time the taker begins to wait, why, and who holds
 	// the seats; an error it answers ends the wait, and Admit answers it.
 	Waiting func(Wait) error
-	// Recheck answers a channel that fires when a taker waiting for room or
-	// for the host should check again with no seat let go.
-	Recheck func() <-chan time.Time
+	// Recheck is how long a taker waiting for room or for the host waits on
+	// Clock before it checks again with no seat let go.
+	Recheck time.Duration
+	Clock   clock.Source
 	// Wake, when set, makes a taker waiting for room or for the host check
 	// again each time it receives: what it asks for has changed.
 	Wake <-chan struct{}
@@ -237,8 +240,8 @@ func (p Pool) usable(a Admission) error {
 	if p.N < 1 {
 		return fmt.Errorf("the %s seat pool %s has %d seats; it needs at least one", p.What, p.Dir, p.N)
 	}
-	if a.Check == nil || a.Waiting == nil || a.Recheck == nil {
-		return fmt.Errorf("take a %s seat: an admission needs its Check, Waiting and Recheck", p.What)
+	if a.Check == nil || a.Waiting == nil || a.Recheck <= 0 || a.Clock == nil {
+		return fmt.Errorf("take a %s seat: an admission needs its Check, Waiting and Recheck, and the Clock it rechecks on", p.What)
 	}
 	if a.Me.Rank < 0 {
 		return fmt.Errorf("take a %s seat at rank %d: a rank is zero or more", p.What, a.Me.Rank)
@@ -358,7 +361,10 @@ func (p Pool) admitNext(a Admission) (*Seat, error) {
 			// A FULL TAKER RECHECKS TOO. A seat let go may be retaken by a
 			// smaller holder before this taker's hold of its watch is
 			// granted: there is room then, and the watch still blocks.
-			err = p.untilLetGo(a, wait.at, a.Recheck())
+			// Stopped once the wait ends.
+			recheck := a.Clock.NewTimer(a.Recheck)
+			err = p.untilLetGo(a, wait.at, recheck.C)
+			recheck.Stop()
 		}
 		if err != nil {
 			return nil, err

@@ -210,7 +210,7 @@ func (r *resolver) noteDue(at time.Time) {
 // while the lid is closed and quiet leaves the roster stale, so the lid's
 // opening publishes what the clock moved meanwhile. Caller holds mu.
 func (r *resolver) clockOwes() bool {
-	now := r.now()
+	now := r.clock.Now()
 	if !r.state.dueAt.IsZero() && !now.Before(r.state.dueAt) {
 		return true
 	}

@@ -363,7 +363,12 @@ to every harness, fake and fixture a test uses, in every language.
   deferred), so the test never polls a recorder.
 - Time itself is the subject only through a fake clock: Go's
   `clocktest.Fake` (`zettel/logging/clock/clocktest`: `Advance` moves it,
-  `AwaitArmed` waits until the code under test has armed the wait), vitest fake timers, ERT's stubbed `current-time`. A
+  `AwaitArmed` waits until the code under test has armed the wait, `NextAsked`
+  answers a loop's waits one by one, `ElapseWhen` runs a whole schedule in no
+  time), vitest fake timers, ERT's stubbed `current-time`. No Go file writes a
+  clock of its own, in tests or production
+  (`TestNoOtherPackageWritesItsOwnClock`), and a test that only needs an
+  instant passes a fixed one. A
   `setTimeout(r, 0)` flush is a sleep too when the work it waits for is not
   one macrotask; await that work's own promise.
 - A negative assertion ("X never happens") is not a window of time: order it

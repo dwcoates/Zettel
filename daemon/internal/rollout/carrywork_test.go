@@ -333,8 +333,8 @@ func TestALetGoShimThatStaysUpIsKilledAndTheSessionStillMoves(t *testing.T) {
 
 	// Act
 	c.ask(t, ReasonBuildStale)
-	c.clock.awaitArmed(t, standDownWindow)
-	c.clock.Fire(standDownWindow)
+	c.clock.AwaitAsked(standDownWindow)
+	c.clock.Advance(standDownWindow)
 	waitForForceKill(t, c.old)
 	c.old.Reap()
 
@@ -358,8 +358,8 @@ func TestALetGoShimThatCannotBeKilledEndsTheBounceWithNothingInItsPlace(t *testi
 
 	// Act
 	c.ask(t, ReasonBuildStale)
-	c.clock.awaitArmed(t, standDownWindow)
-	c.clock.Fire(standDownWindow)
+	c.clock.AwaitAsked(standDownWindow)
+	c.clock.Advance(standDownWindow)
 	err := awaitBounce(t, c.harness, c.done)
 
 	// Assert

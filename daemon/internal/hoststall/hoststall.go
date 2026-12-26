@@ -50,7 +50,7 @@ type Mark struct {
 // Monitor measures the host's stalls (Run) and answers them per window.
 type Monitor struct {
 	period time.Duration
-	now    func() time.Time
+	clock  clock.Source
 	// wall reads a time now answered on the wall clock alone.
 	wall func(time.Time) time.Time
 
@@ -65,19 +65,19 @@ type Monitor struct {
 	total time.Duration
 }
 
-// New makes a monitor that ticks every period, reading the time from now
-// (time.Now in production).
-func New(period time.Duration, now func() time.Time) *Monitor {
-	if period <= 0 || now == nil {
+// New makes a monitor that ticks every period on clk (clock.System in
+// production).
+func New(period time.Duration, clk clock.Source) *Monitor {
+	if period <= 0 || clk == nil {
 		panic("hoststall: a positive period and a clock are required")
 	}
-	at := now()
-	return &Monitor{period: period, now: now, wall: wallOf, last: at, lastWall: wallOf(at)}
+	at := clk.Now()
+	return &Monitor{period: period, clock: clk, wall: wallOf, last: at, lastWall: wallOf(at)}
 }
 
 // Run receives ticks every period until ctx ends.
 func (m *Monitor) Run(ctx context.Context) {
-	ticker := clock.System{}.NewTicker(m.period)
+	ticker := m.clock.NewTicker(m.period)
 	defer ticker.Stop()
 	m.Follow(ctx, ticker.C)
 }
@@ -99,7 +99,7 @@ func (m *Monitor) Follow(ctx context.Context, ticks <-chan time.Time) {
 func (m *Monitor) observe() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	at := m.now()
+	at := m.clock.Now()
 	wall := m.wall(at)
 	m.total = m.stalledAtLocked(at)
 	m.noteSleepLocked(at, wall)
@@ -121,7 +121,7 @@ func (m *Monitor) stalledAtLocked(at time.Time) time.Duration {
 func (m *Monitor) Mark() Mark {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	at := m.now()
+	at := m.clock.Now()
 	return Mark{at: at, stalled: m.stalledAtLocked(at)}
 }
 
@@ -130,6 +130,6 @@ func (m *Monitor) Mark() Mark {
 func (m *Monitor) Since(from Mark) (elapsed, stalled time.Duration) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	at := m.now()
+	at := m.clock.Now()
 	return at.Sub(from.at), m.stalledAtLocked(at) - from.stalled
 }

@@ -7,6 +7,7 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestAnUnobservedLinkIsNoSession(t *testing.T) {
@@ -165,7 +166,7 @@ func TestAMissingConnectivityRowIsRefused(t *testing.T) {
 	// Arrange
 	colors := testColors()
 	delete(colors.TopbarConnectivity, linkConnected)
-	r, err := newResolver(colors, testSurfaces(t), WithClock(fixedClock{now: instant}))
+	r, err := newResolver(colors, testSurfaces(t), WithClock(clocktest.NewFake(t, instant)))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}
@@ -183,7 +184,7 @@ func TestAToneOutsideTheClosedSetIsRefused(t *testing.T) {
 	// Arrange
 	colors := testColors()
 	colors.TopbarConnectivity[linkConnected] = "teal"
-	r, err := newResolver(colors, testSurfaces(t), WithClock(fixedClock{now: instant}))
+	r, err := newResolver(colors, testSurfaces(t), WithClock(clocktest.NewFake(t, instant)))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}
@@ -204,7 +205,7 @@ func TestAnUnpaintedStateIsRecordedAndNothingIsPublished(t *testing.T) {
 		TopbarTones:        []string{"none"},
 	}
 	log := testSurfaces(t)
-	r, err := newResolver(colors, log, WithClock(fixedClock{now: instant}))
+	r, err := newResolver(colors, log, WithClock(clocktest.NewFake(t, instant)))
 	if err != nil {
 		t.Fatalf("newResolver: %v", err)
 	}

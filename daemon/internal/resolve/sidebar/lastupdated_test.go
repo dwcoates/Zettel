@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -78,13 +79,13 @@ type statusChangeReport struct {
 // record holds DURABLE as its status change, read at a clock the test moves,
 // recording every status change it reports. The bring-up's own arm moves are
 // reported before it returns, and are dropped.
-func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *time.Time, func() []statusChangeReport) {
+func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *clocktest.Fake, func() []statusChangeReport) {
 	t.Helper()
 	var mu sync.Mutex
 	var reports []statusChangeReport
-	now := epoch
+	clk := clocktest.NewFake(t, epoch)
 	r, _ := newResolver(t,
-		sidebar.WithClock(func() time.Time { return now }),
+		sidebar.WithClock(clk),
 		sidebar.WithStatusChangeSink(func(ws ids.WorkspaceID, at time.Time) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -98,7 +99,7 @@ func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *
 	mu.Lock()
 	reports = nil
 	mu.Unlock()
-	return r, &now, func() []statusChangeReport {
+	return r, clk, func() []statusChangeReport {
 		mu.Lock()
 		defer mu.Unlock()
 		return append([]statusChangeReport(nil), reports...)
@@ -107,8 +108,8 @@ func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *
 
 func TestAStatusChangeIsStampedAndReportedOnce(t *testing.T) {
 	// Arrange.
-	r, now, reports := statusChangeResolver(t, nil)
-	*now = epoch.Add(time.Hour)
+	r, clk, reports := statusChangeResolver(t, nil)
+	clk.Advance(time.Hour)
 
 	// Act: the arm moves from ready to submitting.
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
@@ -118,19 +119,19 @@ func TestAStatusChangeIsStampedAndReportedOnce(t *testing.T) {
 	if got := statusName(row); got != "submitting" {
 		t.Fatalf("status = %q, want submitting", got)
 	}
-	if got := row.GetLastUpdated().GetAtMs(); got != now.UnixMilli() {
-		t.Fatalf("last_updated = %d, want the status change at %d", got, now.UnixMilli())
+	if got := row.GetLastUpdated().GetAtMs(); got != clk.Now().UnixMilli() {
+		t.Fatalf("last_updated = %d, want the status change at %d", got, clk.Now().UnixMilli())
 	}
 	got := reports()
-	if len(got) != 1 || got[0].ws != theWS || !got[0].at.Equal(*now) {
-		t.Fatalf("reports = %+v, want one status change for %s at %v", got, theWS, *now)
+	if len(got) != 1 || got[0].ws != theWS || !got[0].at.Equal(clk.Now()) {
+		t.Fatalf("reports = %+v, want one status change for %s at %v", got, theWS, clk.Now())
 	}
 }
 
 func TestARenderThatMovesNoArmReportsNoStatusChange(t *testing.T) {
 	// Arrange.
-	r, now, reports := statusChangeResolver(t, nil)
-	*now = epoch.Add(time.Hour)
+	r, clk, reports := statusChangeResolver(t, nil)
+	clk.Advance(time.Hour)
 
 	// Act: a registry snapshot that moves no arm.
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
@@ -139,16 +140,16 @@ func TestARenderThatMovesNoArmReportsNoStatusChange(t *testing.T) {
 	if got := reports(); len(got) != 0 {
 		t.Fatalf("reports = %+v, want none", got)
 	}
-	if got := onlyRow(t, r).GetLastUpdated().GetAtMs(); got >= now.UnixMilli() {
-		t.Fatalf("last_updated = %d, want an instant before the unmoved render at %d", got, now.UnixMilli())
+	if got := onlyRow(t, r).GetLastUpdated().GetAtMs(); got >= clk.Now().UnixMilli() {
+		t.Fatalf("last_updated = %d, want an instant before the unmoved render at %d", got, clk.Now().UnixMilli())
 	}
 }
 
 func TestADurableStatusChangeLaterThanTheLiveOneWins(t *testing.T) {
 	// Arrange: the record holds a status change later than any this daemon saw.
 	durable := epoch.Add(2 * time.Hour)
-	r, now, _ := statusChangeResolver(t, &durable)
-	*now = epoch.Add(time.Hour)
+	r, clk, _ := statusChangeResolver(t, &durable)
+	clk.Advance(time.Hour)
 
 	// Act.
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})

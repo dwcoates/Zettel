@@ -109,83 +109,6 @@ func (f *fakeFaults) standing() []wsm.Fault {
 	return out
 }
 
-// fakeStallTimer is one armed window, with the virtual instant it is due.
-type fakeStallTimer struct {
-	d       time.Duration
-	due     time.Duration
-	f       func()
-	stopped bool
-}
-
-func (t *fakeStallTimer) Stop() bool {
-	was := t.stopped
-	t.stopped = true
-	return !was
-}
-
-// fakeStallClock is a VIRTUAL clock: windows are armed against it and a test
-// ADVANCES it rather than waiting. A window fires only once the advance has
-// carried the clock to its due instant — which is what lets a test say the
-// stall fires at ninety seconds and not at eighty-nine. Firing happens on the
-// test's own goroutine, from outside any resolver call, exactly as the real
-// clock's goroutine reaches the resolver.
-type fakeStallClock struct {
-	mu    sync.Mutex
-	now   time.Duration
-	armed []*fakeStallTimer
-}
-
-func (c *fakeStallClock) AfterFunc(d time.Duration, f func()) Timer {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	timer := &fakeStallTimer{d: d, due: c.now + d, f: f}
-	c.armed = append(c.armed, timer)
-	return timer
-}
-
-// live is the one window still armed, or nil.
-func (c *fakeStallClock) live() *fakeStallTimer {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for i := len(c.armed) - 1; i >= 0; i-- {
-		if !c.armed[i].stopped {
-			return c.armed[i]
-		}
-	}
-	return nil
-}
-
-// advance carries the virtual clock forward and fires every window that came
-// due, oldest first.
-func (c *fakeStallClock) advance(d time.Duration) {
-	c.mu.Lock()
-	c.now += d
-	now := c.now
-	var due []*fakeStallTimer
-	for _, timer := range c.armed {
-		if !timer.stopped && timer.due <= now {
-			timer.stopped = true
-			due = append(due, timer)
-		}
-	}
-	c.mu.Unlock()
-	for _, timer := range due {
-		timer.f()
-	}
-}
-
-// elapse carries the clock exactly to the live window's due instant.
-func (c *fakeStallClock) elapse() {
-	timer := c.live()
-	if timer == nil {
-		return
-	}
-	c.mu.Lock()
-	remaining := timer.due - c.now
-	c.mu.Unlock()
-	c.advance(remaining)
-}
-
 // ---- harness helpers ----
 
 // standingAnswerFault is the one standing final-answer fault, or nil.
@@ -666,16 +589,16 @@ func TestAnOpenResponseStallsAtTheWindowNotBefore(t *testing.T) {
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
 
 	// Assert: armed for the owner's window.
-	armed := h.clock.live()
-	if armed == nil {
+	armed := h.clock.Armed()
+	if len(armed) == 0 {
 		t.Fatal("an open response fold armed no stall window")
 	}
-	if armed.d != DefaultAnswerStall {
-		t.Fatalf("stall window = %v, want %v", armed.d, DefaultAnswerStall)
+	if armed[0] != DefaultAnswerStall {
+		t.Fatalf("stall window = %v, want %v", armed[0], DefaultAnswerStall)
 	}
 
 	// Act: the clock reaches one second short of the window.
-	h.clock.advance(DefaultAnswerStall - time.Second)
+	h.clock.Advance(DefaultAnswerStall - time.Second)
 
 	// Assert: nothing stands at eighty-nine seconds.
 	if fault := h.standingAnswerFault(); fault != nil {
@@ -683,7 +606,7 @@ func TestAnOpenResponseStallsAtTheWindowNotBefore(t *testing.T) {
 	}
 
 	// Act: the last second of the window passes.
-	h.clock.advance(time.Second)
+	h.clock.Advance(time.Second)
 
 	// Assert: the stall stands.
 	fault := h.standingAnswerFault()
@@ -728,7 +651,7 @@ func TestAStallIsClearedByWhateverFinallyArrives(t *testing.T) {
 			h.deliverPrompt("turn-1", "do the thing")
 			h.resolver.OnActivity(testWorkspace, mainAgent(),
 				responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
-			h.clock.elapse()
+			h.clock.Advance(DefaultAnswerStall)
 			if h.standingAnswerFault() == nil {
 				t.Fatal("arrange: the stall did not stand")
 			}
@@ -758,7 +681,7 @@ func TestASettledResponseArmsNoStallWindow(t *testing.T) {
 		}, nil), nil, nil)
 
 	// Assert.
-	if armed := h.clock.live(); armed != nil {
+	if armed := h.clock.Armed(); len(armed) != 0 {
 		t.Fatal("a settled response fold left a stall window armed")
 	}
 }
@@ -767,17 +690,16 @@ func TestASettledResponseArmsNoStallWindow(t *testing.T) {
 // own goroutine: a window that fired while a frame disarmed it must not report
 // a fold that is moving as silent.
 func TestAStallWindowThatLostItsRaceRaisesNothing(t *testing.T) {
-	// Arrange: a window armed, then captured before a frame disarms it.
+	// Arrange: a window armed, then disarmed by a frame.
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "do the thing")
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
-	stale := h.clock.live()
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "wer"}, nil), nil, nil)
 
 	// Act: the superseded window fires anyway.
-	stale.f()
+	h.clock.RunStopped()
 
 	// Assert.
 	if fault := h.standingAnswerFault(); fault != nil {
@@ -822,7 +744,7 @@ func TestASiblingFoldMovingDoesNotAnswerAnotherFoldsStall(t *testing.T) {
 	h.deliverPrompt("turn-1", "do the thing")
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
-	h.clock.elapse()
+	h.clock.Advance(DefaultAnswerStall)
 	if h.standingAnswerFault() == nil {
 		t.Fatal("arrange: the stall did not stand")
 	}
@@ -1082,12 +1004,12 @@ func TestAStallThatRecursOnTheSameFoldIsRaisedAgain(t *testing.T) {
 	h.deliverPrompt("turn-1", "do the thing")
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil), nil, nil)
-	h.clock.elapse()
+	h.clock.Advance(DefaultAnswerStall)
 	h.resolver.OnActivity(testWorkspace, mainAgent(),
 		responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "wer, and then"}, nil), nil, nil)
 
 	// Act.
-	h.clock.elapse()
+	h.clock.Advance(DefaultAnswerStall)
 
 	// Assert.
 	fault := h.standingAnswerFault()

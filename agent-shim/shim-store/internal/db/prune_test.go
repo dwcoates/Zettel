@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	storev1 "zettel/proto/store/v1"
 )
 
@@ -318,12 +319,12 @@ func TestANonPositiveRetentionWindowSweepsNothing(t *testing.T) {
 // a fact about the rows and the cursors, never about how loaded the host was.
 func newPruningStore(t *testing.T, window int64) (*DB, *sink) {
 	t.Helper()
-	return newClockedPruningStore(t, window, &fakeClock{now: time.Unix(0, 0)})
+	return newClockedPruningStore(t, window, clocktest.NewFake(t, time.Unix(0, 0)))
 }
 
 // newClockedPruningStore is newPruningStore on the caller's clock, for the
 // cases that move it across a sweep batch's time bound.
-func newClockedPruningStore(t *testing.T, window int64, clock *fakeClock) (*DB, *sink) {
+func newClockedPruningStore(t *testing.T, window int64, clock *clocktest.Fake) (*DB, *sink) {
 	t.Helper()
 	s, log := newSink(t)
 	return memoryStore(t, log, Options{
@@ -430,14 +431,14 @@ func TestASweepBatchEndsOnceItsTimeBoundPasses(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, _ := newClockedPruningStore(t, 1000, clock)
 			seedCursorFiles(t, d, 10)
 			var files int
 			var perBatch []int
 			d.ledgerFileSwept = func() {
 				files++
-				clock.advance(test.tick)
+				clock.Advance(test.tick)
 			}
 			d.afterPruneBatch = func() {
 				perBatch = append(perBatch, files)
@@ -508,14 +509,14 @@ func TestASweepBatchRecordsWhatEndedIt(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newClockedPruningStore(t, 1000, clock)
 			for i := 0; i < test.files; i++ {
 				fileID := fmt.Sprintf("file-%04d", i)
 				seedLedgerRowsAs(t, d, fileID, fileID, 5_000, test.rows)
 				advanceCursor(t, d, fileID, 5_000_000)
 			}
-			d.ledgerFileSwept = func() { clock.advance(test.tick) }
+			d.ledgerFileSwept = func() { clock.Advance(test.tick) }
 
 			// Act
 			if _, err := d.PruneWriteLedger(ctx()); err != nil {
@@ -693,7 +694,7 @@ func TestASweepBatchIsTimedAsABulkWrite(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			s, log := newSink(t)
 			d := memoryStore(t, log, Options{
 				Now:                  func() int64 { return testNow },
@@ -704,7 +705,7 @@ func TestASweepBatchIsTimedAsABulkWrite(t *testing.T) {
 			seedCursorFiles(t, d, 1)
 			queued := make(chan struct{})
 			d.queuedForWrite = func(WriteClass) {
-				clock.advance(40 * time.Millisecond)
+				clock.Advance(40 * time.Millisecond)
 				close(queued)
 			}
 			release, err := d.acquireWrite(ctx(), WriteInteractive)

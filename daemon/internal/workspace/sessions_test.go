@@ -13,7 +13,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
 	"zettel/logging/clock"
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
 
@@ -882,8 +884,9 @@ type fleetFixture struct {
 	// probeState; probes counts every probe.
 	probeSequence []sessionlock.State
 	probes        int
-	// clock is the fleet's clock.
-	clock *fleetStepClock
+	// clock is the fleet's clock. Every wait asked of it is over at once unless a
+	// test says otherwise, so the retry window is crossed without any real wait.
+	clock *clocktest.Fake
 	// socketChanges is what a starting-shim wait reads as its socket
 	// directory's changes; nil reports none.
 	socketChanges chan error
@@ -903,14 +906,6 @@ type fleetFixture struct {
 	// docked is the last gate the fleet stated to the webhost's dock, by
 	// workspace: its card, or nil once none is shown.
 	docked map[ids.WorkspaceID]*frontendv1.FeedColdGate
-	// now is the fleet's clock. It moves only when the vendor-start run waits
-	// (retryAfter), so the retry window is crossed without any real wait.
-	now time.Time
-	// retryWaits is every wait the vendor-start run asked for, in order.
-	retryWaits []time.Duration
-	// retryAfter, when set, answers the run's wait instead of the default,
-	// which advances `now` by the wait and fires at once.
-	retryAfter func(d time.Duration) <-chan time.Time
 	// networkChanged, when set, is the channel the fleet's network-change
 	// signal answers; unset, it answers a fresh channel that never fires.
 	networkChanged chan struct{}
@@ -997,34 +992,13 @@ type fleetFixture struct {
 	watchErr error
 }
 
-// fleetStepClock is a Clock that never sleeps: After fires at once and ADVANCES
-// the clock, so a bounded poll pays its real passes in no wall time.
-type fleetStepClock struct {
-	mu  sync.Mutex
-	now time.Time
-	// held are the bounds that never elapse: a wait on one ends on its event
-	// alone.
-	held map[time.Duration]bool
-}
-
-func (c *fleetStepClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *fleetStepClock) After(d time.Duration) <-chan time.Time {
-	c.mu.Lock()
-	if c.held[d] {
-		c.mu.Unlock()
-		return nil
-	}
-	c.now = c.now.Add(d)
-	fired := c.now
-	c.mu.Unlock()
-	ch := make(chan time.Time, 1)
-	ch <- fired
-	return ch
+// atEachWait runs look as the fleet asks for each of its waits, which then is
+// over at once. look runs under the clock's lock, so it asks the fleet nothing.
+func (f *fleetFixture) atEachWait(look func()) {
+	f.clock.ElapseWhen(func(time.Duration) bool {
+		look()
+		return true
+	})
 }
 
 // recordingLinkSink answers the three view sinks' OnLink and nothing else: the
@@ -1078,7 +1052,6 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		owed:         &fakeOwedWorktrees{},
 		paid:         make(chan paidGate, 8),
 		topbarWindow: 1_000_000,
-		now:          fixedNow,
 		standDown:    order,
 		db:           newFakeDB(),
 		store:        &fakeStoreHistory{},
@@ -1090,7 +1063,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 		watcher:      &fakeWatcher{standDown: order},
 		links:        &recordingLinkSink{},
 		probeState:   sessionlock.StateFree,
-		clock:        &fleetStepClock{now: fixedNow},
+		clock:        clocktest.NewElapsing(t, fixedNow),
 		adoptBound:   adoptBound,
 
 		socketState: shimsocket.StateAbsent,
@@ -1200,23 +1173,13 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			}
 			return f.watcher, nil
 		},
-		Now:        func() time.Time { return f.now },
+		Now:        f.clock.Now,
 		Restarts:   &f.restarts,
 		Windows:    &f.windows,
 		ShimLife:   &f.shimLife,
 		HostStalls: &f.hostStalls,
 		AdoptBound: f.adoptBound,
 		Clock:      f.clock,
-		RetryAfter: func(d time.Duration) <-chan time.Time {
-			f.retryWaits = append(f.retryWaits, d)
-			if f.retryAfter != nil {
-				return f.retryAfter(d)
-			}
-			f.now = f.now.Add(d)
-			fired := make(chan time.Time, 1)
-			fired <- f.now
-			return fired
-		},
 		ShimAlive: func(recorded ids.ProcessIdentity) (bool, error) {
 			if f.shimAliveErr != nil {
 				return false, f.shimAliveErr
@@ -5332,10 +5295,10 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := owing(f, wsm.OwedStartWork{SummaryOf: "queue-1"})
-			f.client.onSummarize = func() { f.now = f.now.Add(20 * time.Second) }
-			f.client.onStart = func() { f.now = f.now.Add(2 * time.Second) }
-			f.db.onOwedWork = func() { f.now = f.now.Add(time.Second) }
-			f.db.onBook = func() { f.now = f.now.Add(3 * time.Second) }
+			f.client.onSummarize = func() { f.clock.Advance(20 * time.Second) }
+			f.client.onStart = func() { f.clock.Advance(2 * time.Second) }
+			f.db.onOwedWork = func() { f.clock.Advance(time.Second) }
+			f.db.onBook = func() { f.clock.Advance(3 * time.Second) }
 			tt.arrange(f, ws)
 			for _, response := range append(f.client.responses, f.client.response) {
 				response.Book = &conversationv1.AgentId{Value: "book-1"}
@@ -5555,11 +5518,11 @@ func TestStartSessionRequest(t *testing.T) {
 				t.Fatalf("startSessionRequest: %v", err)
 			}
 			got.Profile = nil
-			if got.GetEffortReadAtMs() != f.now.UnixMilli() {
-				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.now.UnixMilli())
+			if got.GetEffortReadAtMs() != f.clock.Now().UnixMilli() {
+				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.clock.Now().UnixMilli())
 			}
-			if got.GetRemoteControlReadAtMs() != f.now.UnixMilli() {
-				t.Errorf("remote_control_read_at_ms = %d, want the fleet's clock %d", got.GetRemoteControlReadAtMs(), f.now.UnixMilli())
+			if got.GetRemoteControlReadAtMs() != f.clock.Now().UnixMilli() {
+				t.Errorf("remote_control_read_at_ms = %d, want the fleet's clock %d", got.GetRemoteControlReadAtMs(), f.clock.Now().UnixMilli())
 			}
 			got.EffortReadAtMs, got.RemoteControlReadAtMs = 0, 0
 			if !proto.Equal(got, tt.want) {

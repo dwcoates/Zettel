@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/testrun/internal/cores"
@@ -42,9 +43,8 @@ type Deps struct {
 	// (--events-fd); nil reports nowhere.
 	Events *events.Emitter
 	Exec   run.Executor
-	Clock  run.Clock
-	// At is what each unit's time limit waits on (run.Runner.At).
-	At func(deadline time.Time) <-chan time.Time
+	// Clock times the run and its units (run.Runner.Clock).
+	Clock clock.Clock
 	// GoCache keeps the Go build cache's trim out of every unit's time limit
 	// (run.Runner.GoCache).
 	GoCache run.GoCache
@@ -629,7 +629,7 @@ func (j job) profile(p *plan.Planned) (string, error) {
 // settling them reads.
 func (j job) runUnits(ctx context.Context, p planned, ended func(run.Result, []byte)) (settleInputs, error) {
 	d := j.d
-	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: d.Log, Ended: ended, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, GoCache: d.GoCache, Log: d.Log, Ended: ended, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
 	start := d.Clock.Now()
 	results, suiteResults, err := runner.Run(ctx, p.plan.Specs)
 	end := d.Clock.Now()

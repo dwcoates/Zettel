@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
+
 	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/seats"
 	"zettel/testrun/reap"
@@ -396,13 +398,8 @@ func TestSetupWaitsOnAStuckRegistryLockOnce(t *testing.T) {
 	// Arrange: a dead run's record makes the reclaim wait on the lock first.
 	h := &fakeHost{info: attachedInfo}
 	m := newManager(t, h)
-	waits := 0
-	m.LockTick = func(time.Duration) <-chan time.Time {
-		waits++
-		passed := make(chan time.Time, 1)
-		passed <- time.Time{}
-		return passed
-	}
+	clk := clocktest.NewElapsing(t, time.Time{})
+	m.Clock = clk
 	deadRecord(t, m, "7", "/dev/disk7", filepath.Join(t.TempDir(), "artr-7"))
 	holdRegistryLock(t, m)
 
@@ -410,8 +407,8 @@ func TestSetupWaitsOnAStuckRegistryLockOnce(t *testing.T) {
 	m.Setup(16) //nolint:errcheck // the waits and the calls are the subject
 
 	// Assert
-	if waits != 1 || attachCalled(h.calls) {
-		t.Fatalf("waits = %d, calls = %q, want one timed-out wait and no attach", waits, h.calls)
+	if waits := clk.Asked(); len(waits) != 1 || waits[0] != m.LockBound || attachCalled(h.calls) {
+		t.Fatalf("waits = %v, calls = %q, want one timed-out wait and no attach", waits, h.calls)
 	}
 }
 

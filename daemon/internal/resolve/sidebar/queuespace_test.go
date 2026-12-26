@@ -1125,7 +1125,7 @@ func TestAQueuesChangeBuildsOnlyTheRowsItMoved(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), newQueueFixture().reg)
+			r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), newQueueFixture().reg)
 			standing(func(*sidebar.MergeQueue) {})(r)
 			r.Settle()
 			mark := len(r.surfaces.Records())
