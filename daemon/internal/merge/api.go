@@ -38,11 +38,8 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/testsclient"
 	"zettel/daemon/internal/wsm"
@@ -778,12 +775,12 @@ type Deps struct {
 	// Git is the merge itself.
 	Git gitclient.Git
 	// Queue delivers the briefs and the resubmitted displaced turn.
-	Queue promptqueue.Queue
+	Queue PromptQueue
 	// TurnInFlight answers the workspace's turn in flight, false when none is.
 	// An agent's merge request is put in line once THAT turn has ended.
 	TurnInFlight func(ws ids.WorkspaceID) (ids.TurnID, bool)
 	// Feed carries the merge bubble's tabs.
-	Feed feed.Resolver
+	Feed Feed
 	// Landings draws a merge queue lead's landing, a tab per gate attempt.
 	Landings Landings
 	// HandBacks hands a merge's outcome back to the workspace whose merge it
@@ -800,8 +797,8 @@ type Deps struct {
 	// Names resolves a merge's name as an agent may spell it.
 	Names Names
 	// Footer and Sidebar receive the merge facts.
-	Footer  footer.Resolver
-	Sidebar sidebar.Resolver
+	Footer  Footer
+	Sidebar Sidebar
 	// Banners raises the merge queue's only two desktop banners: one as a
 	// merge is put in line, one as it leaves the queue for good.
 	Banners Banners

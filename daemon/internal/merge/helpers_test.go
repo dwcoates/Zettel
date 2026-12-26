@@ -26,7 +26,6 @@ import (
 	"google.golang.org/protobuf/encoding/protodelim"
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
@@ -43,7 +42,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/testcases"
 	"zettel/daemon/internal/wsm"
@@ -4047,9 +4045,6 @@ type fakeQueue struct {
 	supersedeErr     error
 }
 
-// ComposerEdited is never called by a merge.
-func (q *fakeQueue) ComposerEdited(ids.WorkspaceID) {}
-
 // FlushHeld records the flush and answers flushErr.
 func (q *fakeQueue) FlushHeld(_ context.Context, ws ids.WorkspaceID) error {
 	q.mu.Lock()
@@ -4072,21 +4067,6 @@ func (q *fakeQueue) flushes() []ids.WorkspaceID {
 	defer q.mu.Unlock()
 	return slices.Clone(q.flushed)
 }
-
-// ReleaseReconnectHolds is a no-op: no merge scenario brings a session up.
-func (q *fakeQueue) ReleaseReconnectHolds(ids.WorkspaceID) {}
-
-// ColdGateAnswered is a no-op: no merge scenario answers a cold gate.
-func (q *fakeQueue) ColdGateAnswered(context.Context, ids.WorkspaceID, promptqueue.GateFate) error {
-	return nil
-}
-
-// OnVendorServes is a no-op: no merge scenario stands a vendor block.
-func (q *fakeQueue) OnVendorServes(ids.WorkspaceID) {}
-
-// TurnInFlight answers no turn running: no merge scenario reads a click's
-// selection.
-func (q *fakeQueue) TurnInFlight(ids.WorkspaceID) (ids.TurnID, bool) { return "", false }
 
 func (q *fakeQueue) Submit(ctx context.Context, sub promptqueue.Submission) (promptqueue.Disposition, error) {
 	q.mu.Lock()
@@ -4145,36 +4125,6 @@ func (q *fakeQueue) ranBy(text string) []ids.WorkspaceID {
 	return out
 }
 
-func (q *fakeQueue) Release(context.Context, ids.WorkspaceID, ids.TurnID) error { return nil }
-func (q *fakeQueue) Drop(context.Context, ids.WorkspaceID, ids.TurnID) error    { return nil }
-func (q *fakeQueue) Accept(context.Context, ids.WorkspaceID, ids.TurnID) error  { return nil }
-func (q *fakeQueue) BeginEdit(context.Context, ids.WorkspaceID, ids.TurnID, promptqueue.EditorProbe) error {
-	return nil
-}
-func (q *fakeQueue) CommitEdit(context.Context, ids.WorkspaceID, ids.TurnID, *conversationv1.UserSaid) error {
-	return nil
-}
-func (q *fakeQueue) CancelEdit(context.Context, ids.WorkspaceID, ids.TurnID) error { return nil }
-func (q *fakeQueue) EditorGone(ids.WorkspaceID)                                    {}
-func (q *fakeQueue) Editing(ids.WorkspaceID) (promptqueue.Edit, bool) {
-	return promptqueue.Edit{}, false
-}
-func (q *fakeQueue) Fold(context.Context, ids.WorkspaceID, ids.TurnID, ids.TurnID) error {
-	return nil
-}
-func (q *fakeQueue) DriveWaiting(context.Context, ids.WorkspaceID) error      { return nil }
-func (q *fakeQueue) ReviveForSettings(context.Context, ids.WorkspaceID) error { return nil }
-
-func (q *fakeQueue) SubmitSessionAct(context.Context, ids.WorkspaceID, promptqueue.Act) error {
-	return nil
-}
-func (q *fakeQueue) OnTurnEnded(ids.WorkspaceID, ids.TurnID, wsm.TurnClose)         {}
-func (q *fakeQueue) OnTurnFolded(_ ids.WorkspaceID, _, _ ids.TurnID)                {}
-func (q *fakeQueue) OnTurnAdopted(ids.WorkspaceID, sessionwatcher.AdoptedTurn)      {}
-func (q *fakeQueue) OnTurnHeldAtAttach(ids.WorkspaceID, sessionwatcher.AdoptedTurn) {}
-func (q *fakeQueue) OnTurnsEndedUnobserved(ids.WorkspaceID, []ids.TurnID)           {}
-func (q *fakeQueue) OnJoiningRestored(ids.WorkspaceID, ids.TurnID, ids.TurnID)      {}
-func (q *fakeQueue) Reviving(ids.WorkspaceID) bool                                  { return false }
 func (q *fakeQueue) OnLeaseChanged(ws ids.WorkspaceID) {
 	q.db.mu.Lock()
 	lease, held := q.db.leases[ws]
@@ -4183,29 +4133,6 @@ func (q *fakeQueue) OnLeaseChanged(ws ids.WorkspaceID) {
 	q.leaseEvents = append(q.leaseEvents, held && lease.Holder == wsm.HolderMerge)
 	q.mu.Unlock()
 }
-func (q *fakeQueue) RestoreHolds(context.Context) error { return nil }
-
-// DriveArrivalWaits is the boot's, which the merge orchestrator never reaches.
-func (q *fakeQueue) DriveArrivalWaits(context.Context) error { return nil }
-
-// DropArrivalWaits is a finish's, which the merge orchestrator never reaches.
-func (q *fakeQueue) DropArrivalWaits(context.Context, ids.WorkspaceID) (int, error) { return 0, nil }
-
-// HeldSince is never reached by the merge orchestrator; answering it loudly
-// keeps a new caller from passing silently.
-func (q *fakeQueue) HeldSince(context.Context, ids.WorkspaceID, time.Time) ([]ids.TurnID, error) {
-	return nil, errors.New("fakeQueue: the merge orchestrator never asks for holds since a time")
-}
-
-// RollBack is never reached by the merge orchestrator; answering it loudly
-// keeps a new caller from passing silently.
-func (q *fakeQueue) RollBack(context.Context, ids.WorkspaceID, time.Time, []ids.TurnID, func(context.Context) error) error {
-	return errors.New("fakeQueue: the merge orchestrator never rolls back")
-}
-
-func (q *fakeQueue) Exclusively(context.Context, ids.WorkspaceID, string, func(context.Context) error) error {
-	return errors.New("fakeQueue: the merge orchestrator never forks")
-}
 
 // ClaimDisplacedTurn is the queue's door claim, taken on the harness's store
 // exactly as the real queue takes it on the durable one.
@@ -4213,46 +4140,6 @@ func (q *fakeQueue) ClaimDisplacedTurn(ctx context.Context, _ ids.WorkspaceID, t
 	claim, err := q.db.ClaimDisplacedTurn(ctx, turn, resubmittedAs, time.Time{})
 	return claim.Claimed, err
 }
-
-// CloseOrphans is never reached by the merge orchestrator; answering it
-// loudly keeps a new caller from passing silently.
-func (q *fakeQueue) CloseOrphans(context.Context, ids.WorkspaceID, time.Time, wsm.OrphanCut) (wsm.OrphanReport, error) {
-	return wsm.OrphanReport{}, errors.New("fakeQueue: the merge orchestrator never closes orphans")
-}
-
-// RequestBounce is never reached by the merge orchestrator; answering it
-// loudly keeps a new caller from passing silently.
-func (q *fakeQueue) RequestBounce(context.Context, ids.WorkspaceID, bounce.Request) (bounce.Decision, error) {
-	return bounce.Decision{}, errors.New("fakeQueue: the merge orchestrator never asks for a bounce")
-}
-
-// EndKeptDrain is never asked by the merge orchestrator; a handover's reclaim
-// is the rollout's.
-func (q *fakeQueue) EndKeptDrain(ids.WorkspaceID) {}
-
-// The handover's queue half is never reached by the merge orchestrator;
-// answering it loudly keeps a new caller from passing silently.
-func (q *fakeQueue) SealMove(context.Context, ids.WorkspaceID) (bounce.Handoff, []bounce.Request, error) {
-	return bounce.Handoff{}, nil, errors.New("fakeQueue: the merge orchestrator never seals a move")
-}
-func (q *fakeQueue) MovedAway(ids.WorkspaceID) (bool, <-chan struct{}) { return false, nil }
-func (q *fakeQueue) UnsealMove(context.Context, ids.WorkspaceID, bounce.Handoff) error {
-	return errors.New("fakeQueue: the merge orchestrator never unseals a move")
-}
-func (q *fakeQueue) AdoptHandoff(context.Context, ids.WorkspaceID, bounce.Handoff) error {
-	return errors.New("fakeQueue: the merge orchestrator never adopts a handoff")
-}
-func (q *fakeQueue) RejudgeHeld(context.Context, ids.WorkspaceID) error {
-	return errors.New("fakeQueue: the merge orchestrator never re-judges holds")
-}
-
-func (q *fakeQueue) OnFree(ids.WorkspaceID) {}
-func (q *fakeQueue) OnDeparted(ids.WorkspaceID, promptqueue.Watcher, sessionwatcher.Departure) {
-}
-
-// Drain: this fake runs nothing in the background, so its work is always
-// already done.
-func (q *fakeQueue) Drain(time.Duration) bool { return true }
 
 // origins reports the origins the merge submitted under, in order. The origin
 // is the merge's whole attribution, so it is what the phase tests assert.
@@ -4278,12 +4165,8 @@ func (q *fakeQueue) countOrigin(origin conversationv1.PromptOrigin) int {
 	return n
 }
 
-// fakeFeed records the synthesized rows and the output addresses. Like every
-// resolver fake here it embeds its interface, so it declares only what the
-// orchestrator calls and any other call panics loudly rather than answering a
-// zero value.
+// fakeFeed records the synthesized rows and the output addresses.
 type fakeFeed struct {
-	feed.Resolver
 	// seq stamps every push with the harness's shared sequence.
 	seq func() int
 	mu  sync.Mutex
@@ -4334,9 +4217,7 @@ func (f *fakeFeed) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 }
 
 // UpsertDurable is the ONE way the orchestrator publishes a row: every merge
-// row is drawn again by a new daemon. The fake declares no UpsertSynthesized,
-// so a merge row published any other way panics on the embedded nil
-// interface rather than passing unrecorded.
+// row is drawn again by a new daemon, and Feed offers it no other.
 func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
 	return f.record(ws, feed, row, false)
 }
@@ -4580,7 +4461,6 @@ func stageTabKind(words string) string {
 
 // fakeFooter and fakeSidebar record the facts each surface was told.
 type fakeFooter struct {
-	footer.Resolver
 	mu    sync.Mutex
 	facts []footer.MergeFacts
 	// told is the workspace each fact was set on, in step with facts.
@@ -4617,7 +4497,6 @@ func (f *fakeFooter) last() footer.MergeFacts {
 }
 
 type fakeSidebar struct {
-	sidebar.Resolver
 	mu    sync.Mutex
 	facts []footer.MergeFacts
 	// queues is each repository's last queue (SetMergeQueue), and told every
