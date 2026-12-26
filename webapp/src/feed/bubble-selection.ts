@@ -37,7 +37,7 @@
  * lands as (a final response, a rollback prompt, any other bubble) is the
  * daemon's to decide.
  */
-import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedResponse, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { CLICK_THROUGH_SELECTOR } from "../expand.js";
 import { isInterimResponse } from "./cards/response.js";
 import { createLogger } from "../log.js";
@@ -75,9 +75,14 @@ export const OUT_OF_VIEW_COLLAPSE_ATTRIBUTE = "data-collapses-out-of-view";
  * its fill are drawn by).
  */
 export function expandsOnOwnClick(row: FeedRow): boolean {
-  if (row.row.case !== "activity" || row.row.value.unit.case !== "response") return false;
-  const response = row.row.value.unit.value;
-  return response.thinking || isInterimResponse(response);
+  const response = responseOf(row);
+  return response !== undefined && (response.thinking || isInterimResponse(response));
+}
+
+/** ROW's response, or undefined when it draws none. */
+export function responseOf(row: FeedRow): FeedResponse | undefined {
+  if (row.row.case !== "activity" || row.row.value.unit.case !== "response") return undefined;
+  return row.row.value.unit.value;
 }
 
 /**
@@ -112,8 +117,8 @@ export function stampSelection(el: HTMLElement, row: FeedRow, root: boolean): vo
   const governed = root && isSelectionGoverned(row);
   el.toggleAttribute(SELECTION_GOVERNED_ATTRIBUTE, governed);
   el.toggleAttribute(SELECTABLE_ATTRIBUTE, governed && row.selectable !== undefined);
-  const interim = row.row.case === "activity" && row.row.value.unit.case === "response" && isInterimResponse(row.row.value.unit.value);
-  el.toggleAttribute(OUT_OF_VIEW_COLLAPSE_ATTRIBUTE, root && interim);
+  const response = responseOf(row);
+  el.toggleAttribute(OUT_OF_VIEW_COLLAPSE_ATTRIBUTE, root && response !== undefined && isInterimResponse(response));
 }
 
 /**
