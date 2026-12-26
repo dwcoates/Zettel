@@ -193,9 +193,9 @@ func (a *allowedReads) allow(kind, p string) (bool, error) {
 	case "read":
 		return a.set.Contains(p), nil
 	case "list":
-		return a.set.Contains(p) || a.listed[p], nil
+		return a.set.Holds(p) || a.listed[p], nil
 	case "stat":
-		return a.set.Contains(p) || a.listed[p] || a.above[p], nil
+		return a.set.Holds(p) || a.listed[p] || a.above[p], nil
 	}
 	return false, fmt.Errorf("reuse: a read of the unknown kind %q", kind)
 }

@@ -58,12 +58,12 @@ func BuildRegions(d Deps, all []roster.Suite, alwaysRun, readByNone []string, se
 func (r Regions) Unplaced(files []string) []string {
 	var out []string
 	for _, f := range files {
-		if r.always.Contains(f) || r.nobody.Contains(f) {
+		if r.always.Holds(f) || r.nobody.Holds(f) {
 			continue
 		}
 		placed := false
 		for _, set := range r.keyed {
-			if set.Contains(f) {
+			if set.Holds(f) {
 				placed = true
 				break
 			}

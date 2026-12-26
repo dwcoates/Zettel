@@ -50,15 +50,27 @@ type InputSet struct {
 	// is refused whether or not it exists. A key holds that nothing is there,
 	// so what appears moves it.
 	absent map[string]bool
-	// unread are file name suffixes whose files the suite's subtrees hold and
-	// no unit reads. Their names and executable bits are keyed; their contents
-	// are not, and are refused.
-	unread map[string]bool
+	// markdown are subtrees whose documents (IsDocument) the suite reads as
+	// data wherever a subtree or a flat directory of the set holds them. They
+	// place nothing.
+	markdown map[string]bool
 }
+
+// documentSuffix ends the name of a document.
+const documentSuffix = ".md"
+
+// IsDocument reports whether p is named as a Markdown document.
+//
+// A DOCUMENT IS PROSE UNTIL SOMETHING SAYS IT IS READ. A directory placed whole
+// (AddTree) or flat (AddFlatDir) holds its documents by name and executable bit
+// alone: their contents are neither keyed nor readable. Those of one placed by
+// its own path (AddFile, AddText), beneath an AddMarkdown directory, or in a
+// generated subtree are.
+func IsDocument(p string) bool { return strings.HasSuffix(p, documentSuffix) }
 
 // NewInputSet is an empty set.
 func NewInputSet() *InputSet {
-	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}, absent: map[string]bool{}, unread: map[string]bool{}}
+	return &InputSet{files: map[string]bool{}, texts: map[string]bool{}, dirs: map[string]bool{}, flats: map[string]bool{}, trees: map[string]bool{}, generated: map[string]bool{}, refused: map[string]bool{}, absent: map[string]bool{}, markdown: map[string]bool{}}
 }
 
 // Clean checks one repository-relative path and normalizes it. A path that
@@ -95,23 +107,51 @@ func (s *InputSet) AddAbsent(p string) error { return s.add(s.absent, p) }
 // Absent lists the paths looked for and not there, sorted.
 func (s *InputSet) Absent() []string { return sorted(s.absent) }
 
-// AddUnread leaves the contents of every regular file whose name ends in
-// suffix (".md") out of the subtrees placed: neither keyed nor readable.
-func (s *InputSet) AddUnread(suffix string) error {
-	if len(suffix) < 2 || suffix[0] != '.' || strings.ContainsAny(suffix, `/"`) {
-		return fmt.Errorf("confine: %q is no file name suffix, as \".md\" is", suffix)
+// AddMarkdown says that the documents beneath p are data to the suite, wherever
+// one of its subtrees or flat directories holds them.
+func (s *InputSet) AddMarkdown(p string) error { return s.add(s.markdown, p) }
+
+// Markdown lists the subtrees whose documents are data, sorted, with any that
+// another holds left out.
+func (s *InputSet) Markdown() []string { return outermost(s.markdown, nil) }
+
+// LeavesUnread reports whether the directories placed hold p by its name alone:
+// it is a document, and no AddMarkdown directory holds it. One placed by its own
+// path, or in a generated subtree, is read all the same (Contains).
+func (s *InputSet) LeavesUnread(p string) bool { return IsDocument(p) && !coveredBy(p, s.markdown) }
+
+// MarkdownRead is where the documents the set's directories let be read lie:
+// subtrees, and directories whose own files alone are placed.
+func (s *InputSet) MarkdownRead() (trees, flats []string) {
+	read := map[string]bool{}
+	for m := range s.markdown {
+		for t := range s.trees {
+			switch {
+			case Under(m, t):
+				read[m] = true
+			case Under(t, m):
+				read[t] = true
+			}
+		}
 	}
-	s.unread[suffix] = true
-	return nil
+	for _, f := range s.FlatDirs() {
+		if coveredBy(f, s.markdown) {
+			flats = append(flats, f)
+		}
+	}
+	return outermost(read, nil), flats
 }
 
-// Unread lists the suffixes left out of the subtrees, sorted.
-func (s *InputSet) Unread() []string { return sorted(s.unread) }
-
-// isUnread reports whether p's name ends in a suffix left out.
-func (s *InputSet) isUnread(p string) bool {
-	for suffix := range s.unread {
-		if strings.HasSuffix(p, suffix) {
+// ReadsMarkdownOf reports whether a directory of the set holds what lies beneath
+// dir, or a part of it, so that AddMarkdown(dir) lets something be read.
+func (s *InputSet) ReadsMarkdownOf(dir string) bool {
+	for t := range s.trees {
+		if Under(dir, t) || Under(t, dir) {
+			return true
+		}
+	}
+	for f := range s.flats {
+		if Under(f, dir) {
 			return true
 		}
 	}
@@ -190,10 +230,17 @@ func coveredBy(p string, m map[string]bool) bool {
 }
 
 // Contains reports whether the suite may read the file at p: it is placed
-// itself, or it sits in a placed subtree.
+// itself, or a placed directory holds it and does not leave it unread.
 func (s *InputSet) Contains(p string) bool {
-	return s.files[p] || s.texts[p] || s.flats[path.Dir(p)] || coveredBy(p, s.trees) && !s.isUnread(p) || coveredBy(p, s.generated)
+	return s.files[p] || s.texts[p] || coveredBy(p, s.generated) || s.inDirs(p) && !s.LeavesUnread(p)
 }
+
+// Holds reports whether the set places p at all: the suite may read it, or sees
+// its name in a directory placed and may look at what it is.
+func (s *InputSet) Holds(p string) bool { return s.inDirs(p) || s.Contains(p) }
+
+// inDirs reports whether a hashed directory of the set holds p.
+func (s *InputSet) inDirs(p string) bool { return s.flats[path.Dir(p)] || coveredBy(p, s.trees) }
 
 // KnownAbsent reports whether the suite may see that nothing is at p.
 func (s *InputSet) KnownAbsent(p string) bool {
@@ -211,11 +258,12 @@ func (s *InputSet) Size() int {
 }
 
 // Files, Dirs, FlatDirs, Trees and Generated list each kind of placement,
-// sorted, with anything a broader placement already covers left out.
+// sorted, with anything a broader placement already covers left out. A document
+// that the directory holding it leaves unread is covered by none.
 func (s *InputSet) Files() []string {
 	var out []string
-	for _, f := range s.sortedOutsideTrees(s.files) {
-		if !s.flats[path.Dir(f)] {
+	for _, f := range sorted(s.files) {
+		if !coveredBy(f, s.generated) && (!s.inDirs(f) || s.LeavesUnread(f)) {
 			out = append(out, f)
 		}
 	}
@@ -296,7 +344,7 @@ func (s *InputSet) Overlap() error {
 
 // AddAll places every placement of o in s.
 func (s *InputSet) AddAll(o *InputSet) {
-	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}, {s.absent, o.absent}, {s.unread, o.unread}} {
+	for _, pair := range [][2]map[string]bool{{s.files, o.files}, {s.texts, o.texts}, {s.dirs, o.dirs}, {s.flats, o.flats}, {s.trees, o.trees}, {s.generated, o.generated}, {s.refused, o.refused}, {s.absent, o.absent}, {s.markdown, o.markdown}} {
 		for p := range pair[1] {
 			pair[0][p] = true
 		}

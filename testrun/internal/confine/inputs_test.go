@@ -203,39 +203,148 @@ func removeAll(t *testing.T, root, rel string) {
 	}
 }
 
-func TestUnreadSuffixesTravelWithTheSetAndLeaveItsSubtrees(t *testing.T) {
-	// Arrange
-	from, set := confine.NewInputSet(), confine.NewInputSet()
-	for _, err := range []error{from.AddTree("a"), from.AddGenerated("a/made"), from.AddFile("b.md"), from.AddUnread(".md")} {
+// documentSet places a/ as a tree with a/made/ generated in it, flat/ flat and
+// named/x.md by its path.
+func documentSet(t *testing.T) *confine.InputSet {
+	t.Helper()
+	s := confine.NewInputSet()
+	for _, err := range []error{s.AddTree("a"), s.AddGenerated("a/made"), s.AddFlatDir("flat"), s.AddFile("named/x.md"), s.AddDir("listed")} {
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	return s
+}
 
-	// Act
-	set.AddAll(from)
-
-	// Assert
-	if got := set.Unread(); !slices.Equal(got, []string{".md"}) {
-		t.Fatalf("unread = %q, want .md", got)
+func TestADocumentIsReadOnlyWhereSomethingSaysSo(t *testing.T) {
+	nothing := func(*confine.InputSet) error { return nil }
+	markdown := func(dir string) func(*confine.InputSet) error {
+		return func(s *confine.InputSet) error { return s.AddMarkdown(dir) }
 	}
-	for p, want := range map[string]bool{"a/x.sh": true, "a/x.md": false, "a/deep/x.md": false, "a/made/x.md": true, "b.md": true} {
-		if got := set.Contains(p); got != want {
-			t.Errorf("Contains(%s) = %v, want %v", p, got, want)
-		}
+	tests := []struct {
+		name  string
+		place func(*confine.InputSet) error
+		path  string
+		// reads is whether the set may read path, holds whether it places it.
+		reads, holds bool
+	}{
+		{"a subtree's document", nothing, "a/x.md", false, true},
+		{"a document deeper in a subtree", nothing, "a/deep/x.md", false, true},
+		{"a flat directory's document", nothing, "flat/x.md", false, true},
+		{"another file of a subtree", nothing, "a/x.sh", true, true},
+		{"another file of a flat directory", nothing, "flat/x.go", true, true},
+		{"a generated subtree's document", nothing, "a/made/x.md", true, true},
+		{"a document placed by its path", nothing, "named/x.md", true, true},
+		{"a document beside one placed by its path", nothing, "named/y.md", false, false},
+		{"a listed directory's document", nothing, "listed/x.md", false, false},
+		{"a subtree's document placed by its path", func(s *confine.InputSet) error { return s.AddFile("a/x.md") }, "a/x.md", true, true},
+		{"a flat directory's document placed as text", func(s *confine.InputSet) error { return s.AddText("flat/x.md") }, "flat/x.md", true, true},
+		{"a document of a subtree whose Markdown is data", markdown("a"), "a/deep/x.md", true, true},
+		{"a document of the part whose Markdown is data", markdown("a/deep"), "a/deep/x.md", true, true},
+		{"a document outside the part whose Markdown is data", markdown("a/deep"), "a/x.md", false, true},
+		{"a flat directory's document, the Markdown over it being data", markdown("."), "flat/x.md", true, true},
+		{"a document no directory holds, the Markdown over it being data", markdown("."), "other/x.md", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			set := documentSet(t)
+			if err := tt.place(set); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			reads, holds := set.Contains(tt.path), set.Holds(tt.path)
+
+			// Assert
+			if reads != tt.reads || holds != tt.holds {
+				t.Fatalf("Contains, Holds(%s) = %v, %v; want %v, %v", tt.path, reads, holds, tt.reads, tt.holds)
+			}
+		})
 	}
 }
 
-func TestAnUnreadSuffixIsAFileNameSuffix(t *testing.T) {
-	for _, suffix := range []string{"", ".", "md", ".m/d", `.m"d`} {
-		t.Run(suffix, func(t *testing.T) {
+func TestADocumentPlacedByItsPathIsListedThoughADirectoryHoldsIt(t *testing.T) {
+	tests := []struct {
+		name, markdown, file string
+		want                 []string
+	}{
+		{"a document its subtree leaves unread", "", "a/x.md", []string{"a/x.md", "named/x.md"}},
+		{"a document its flat directory leaves unread", "", "flat/x.md", []string{"flat/x.md", "named/x.md"}},
+		{"a document its subtree reads", "a", "a/x.md", []string{"named/x.md"}},
+		{"another file of the subtree", "", "a/x.sh", []string{"named/x.md"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			set := documentSet(t)
+			if err := set.AddFile(tt.file); err != nil {
+				t.Fatal(err)
+			}
+			if tt.markdown != "" {
+				if err := set.AddMarkdown(tt.markdown); err != nil {
+					t.Fatal(err)
+				}
+			}
+
 			// Act
-			err := confine.NewInputSet().AddUnread(suffix)
+			got := set.Files()
 
 			// Assert
-			if err == nil || !strings.Contains(err.Error(), "no file name suffix") {
-				t.Fatalf("err = %v, want %q refused", err, suffix)
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("Files = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMarkdownTravelsWithTheSetAndReadsNoMoreThanItsDirectoriesHold(t *testing.T) {
+	tests := []struct {
+		dir          string
+		trees, flats []string
+		// reads is whether the directory lets anything be read.
+		reads bool
+	}{
+		{dir: ".", trees: []string{"a"}, flats: []string{"flat"}, reads: true},
+		{dir: "a", trees: []string{"a"}, reads: true},
+		{dir: "a/deep", trees: []string{"a/deep"}, reads: true},
+		{dir: "flat", flats: []string{"flat"}, reads: true},
+		{dir: "flat/sub"},
+		{dir: "listed"},
+		{dir: "other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.dir, func(t *testing.T) {
+			// Arrange
+			from, set := documentSet(t), confine.NewInputSet()
+			if err := from.AddMarkdown(tt.dir); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			set.AddAll(from)
+			trees, flats := set.MarkdownRead()
+
+			// Assert
+			if !slices.Equal(set.Markdown(), []string{tt.dir}) {
+				t.Errorf("Markdown = %q, want %q", set.Markdown(), tt.dir)
+			}
+			if !slices.Equal(trees, tt.trees) || !slices.Equal(flats, tt.flats) {
+				t.Errorf("MarkdownRead = %q, %q; want %q, %q", trees, flats, tt.trees, tt.flats)
+			}
+			if got := set.ReadsMarkdownOf(tt.dir); got != tt.reads {
+				t.Errorf("ReadsMarkdownOf = %v, want %v", got, tt.reads)
+			}
+		})
+	}
+}
+
+func TestMarkdownOutsideTheCheckoutIsRefused(t *testing.T) {
+	// Act
+	err := confine.NewInputSet().AddMarkdown("../x")
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "not a path inside the checkout") {
+		t.Fatalf("err = %v, want the path refused", err)
 	}
 }

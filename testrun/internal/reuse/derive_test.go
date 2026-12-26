@@ -308,7 +308,8 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 	}
 	s := roster.Suite{Name: "lock", Kind: roster.GoModule, Path: "lock", IntegrationTags: "integration", IntegrationPackages: "./integration",
 		Programs: map[string][]string{"integration": {"learn"}},
-		Reuse:    &roster.Reuse{Units: map[string][]string{"integration[integration]": {"prompts/"}}}}
+		Reuse: &roster.Reuse{Units: map[string][]string{"integration[integration]": {"prompts/"}},
+			Markdown: map[string][]string{"integration[integration]": {"prompts/"}}}}
 	u := suites.Units{Splits: []suites.Split{{Group: "lock:integration[integration]", Suite: "lock", Package: "integration", Tags: "integration",
 		Chunk: specChunk}}}
 	return s, u
@@ -415,6 +416,15 @@ func TestDeriveGoFailures(t *testing.T) {
 		{"a declared unit the suite does not have", func(_ *fixture, s *roster.Suite, _ *suites.Units) {
 			s.Reuse = &roster.Reuse{Units: map[string][]string{"gone": {"prompts/"}}}
 		}, "names gone, which is no unit of the suite"},
+		{"Markdown of a unit the suite does not have", func(_ *fixture, s *roster.Suite, _ *suites.Units) {
+			s.Reuse = &roster.Reuse{Markdown: map[string][]string{"gone": {"prompts/"}}}
+		}, "names gone, which is no unit of the suite"},
+		{"Markdown of a directory its unit does not hold", func(_ *fixture, s *roster.Suite, _ *suites.Units) {
+			s.Reuse = &roster.Reuse{Units: map[string][]string{"vet": {"prompts/"}}, Markdown: map[string][]string{".": {"prompts/"}}}
+		}, "lock declares that its unit . reads the Markdown of prompts/, which none of its directories holds"},
+		{"Markdown of a directory no unit holds", func(_ *fixture, s *roster.Suite, _ *suites.Units) {
+			s.Reuse = &roster.Reuse{Markdown: map[string][]string{"": {"prompts/"}}}
+		}, "lock declares that every unit of it reads the Markdown of prompts/, which none of its directories holds"},
 		{"a listing that fails", func(f *fixture, _ *roster.Suite, _ *suites.Units) {
 			f.d.GoList = func(string, string, bool, ...string) ([]GoPackage, error) { return nil, errors.New("go list broke") }
 		}, "go list broke"},

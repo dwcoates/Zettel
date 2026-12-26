@@ -329,6 +329,43 @@ func TestAScheduleFiresOnlyOnceNoOlderDaemonRuns(t *testing.T) {
 	awaited(t, h.exits, "the schedule's exit")
 }
 
+// THE LAST OLDER DAEMON MAY LEAVE BETWEEN THE LOOP'S TWO LOOKS AT IT: refused the
+// fire and seen gone as the wait is taken, it once cost the schedule a whole
+// cadence (2026-12-26).
+func TestAScheduleFiresWhoseLastElderLeavesAsTheLoopTakesItsWait(t *testing.T) {
+	// Arrange: a due schedule that left a workspace unheld, so the loop looks for
+	// elders once more between the claim and the wait, and an elder that leaves at
+	// that look.
+	var h *harness
+	var claiming, refused, gone bool
+	h = newHarness(t, func(d *Deps) {
+		d.EldersGone = func() <-chan struct{} {
+			switch {
+			case refused && !gone:
+				gone = true
+				close(h.elders)
+			case claiming:
+				refused = true
+			}
+			return h.elders
+		}
+	})
+	h.elders = make(chan struct{})
+	h.serves = func(ids.WorkspaceID) bool { return gone }
+	h.workspace(t, instant)
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+		t.Fatalf("Schedule: %v", err)
+	}
+	unwoken(h)
+	h.clock.OnNow(func() { claiming = true }) // claimDue reads the clock, then looks
+
+	// Act
+	runLoop(t, h, func() {})
+
+	// Assert
+	awaited(t, h.exits, "the schedule's exit")
+}
+
 func TestNewRefusesWithoutAnEldersGoneAnswer(t *testing.T) {
 	// Arrange
 	var deps Deps

@@ -93,6 +93,26 @@ func TestAScriptGraphFollowsTheShellScriptsTheSuiteDeclares(t *testing.T) {
 	}
 }
 
+// Until 2026-12-26 a harness whose text said "AGENTS.md" was keyed on each document
+// of that name in its script directories.
+func TestAScriptGraphPlacesNoDocumentAScriptNames(t *testing.T) {
+	// Arrange
+	f := graphFixture(t)
+	write(t, f.d.Repo, "bin/NOTES.md", "prose")
+	write(t, f.d.Repo, "bin/lib-a.sh", `cat "$BIN/NOTES.md"; "$BIN/helper.sh"`)
+
+	// Act
+	set, err := SuiteInputs(f.d, graphSuite)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if set.Holds("bin/NOTES.md") || !set.Contains("bin/helper.sh") {
+		t.Fatalf("placed %v, want the script the library names and not the document", set.Files())
+	}
+}
+
 // The placement check derives every suite, so an input one of them lacks fails
 // that suite where it is keyed, never the whole run where it is derived.
 func TestAScriptSuitesMissingInputFailsItsKeyAndNotItsDerivation(t *testing.T) {

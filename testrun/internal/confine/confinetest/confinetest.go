@@ -30,12 +30,12 @@ func WriteTree(t testing.TB, files map[string]string) string {
 	return root
 }
 
-// BaseSet places pkg flat, prompts/ as a tree, and pkg/gen/ and
-// prompts/cache/ as generated.
+// BaseSet places pkg flat, prompts/ as a tree whose Markdown is data, and
+// pkg/gen/ and prompts/cache/ as generated.
 func BaseSet(t testing.TB) *confine.InputSet {
 	t.Helper()
 	s := confine.NewInputSet()
-	for _, err := range []error{s.AddFlatDir("pkg"), s.AddTree("prompts"), s.AddGenerated("pkg/gen"), s.AddGenerated("prompts/cache"), s.AddFile("go.mod")} {
+	for _, err := range []error{s.AddFlatDir("pkg"), s.AddTree("prompts"), s.AddMarkdown("prompts"), s.AddGenerated("pkg/gen"), s.AddGenerated("prompts/cache"), s.AddFile("go.mod")} {
 		if err != nil {
 			t.Fatal(err)
 		}

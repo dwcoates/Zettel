@@ -37,10 +37,10 @@ const seen = "file-read* file-test-existence"
 // a test that holds a file to be gone must declare where it would be.
 //
 // TWO EXCEPTIONS, both within a placement: a path refused there
-// (InputSet.Refuse, what git ignores) and a file left unread there
-// (InputSet.AddUnread) show that they are there, and their metadata. The
-// placement's listing names each anyway, and a walk looks at each entry before
-// it can pass one over.
+// (InputSet.Refuse, what git ignores) and a document left unread there
+// (IsDocument) show that they are there, and their metadata. The placement's
+// listing names each anyway, and a walk looks at each entry before it can pass
+// one over.
 func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range append([]string{repo}, denyRoots...) {
 		if !filepath.IsAbs(p) {
@@ -56,6 +56,10 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	sort.Strings(roots)
 	for _, r := range roots {
 		fmt.Fprintf(&b, "(deny %s (subpath %s))\n", seen, quote(r))
+		// CLONING A DIRECTORY READS NO FILE OF IT, as the kernel judges it, and
+		// hands over a copy of every one, readable where it lies (2026-12-26).
+		// A copy made file by file is judged as the reads it is.
+		fmt.Fprintf(&b, "(deny file-clone (require-all (subpath %s) (vnode-type DIRECTORY)))\n", quote(r))
 	}
 	abs := func(p string) string { return filepath.Join(repo, filepath.FromSlash(p)) }
 	// A path known to be absent answers so, and that alone: were it to appear
@@ -114,15 +118,31 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range set.Trees() {
 		subtree(p)
 	}
-	// What the subtrees leave unread is named by their listings and refused
-	// its contents, since no key holds them. A generated subtree is placed
-	// after, so it stays whole.
-	for _, p := range set.Trees() {
-		for _, suffix := range set.Unread() {
-			if strings.ContainsRune(abs(p), '"') {
-				return "", fmt.Errorf("confine: %q has a double quote, which a profile pattern cannot spell", abs(p))
+	// A DOCUMENT is named by the directory that holds it and refused its
+	// contents, since no key holds them, but where the set reads the directory's
+	// Markdown as data or places the document itself. A generated subtree is
+	// placed after, so it stays whole.
+	unread, err := documentPattern(repo, "/.*")
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintf(&b, "(deny file-read-data (require-all (regex %s) (vnode-type REGULAR-FILE)))\n", unread)
+	trees, flats := set.MarkdownRead()
+	for _, read := range []struct {
+		dirs    []string
+		beneath string
+	}{{trees, "/.*"}, {flats, "/[^/]+"}} {
+		for _, p := range read.dirs {
+			documents, err := documentPattern(abs(p), read.beneath)
+			if err != nil {
+				return "", err
 			}
-			fmt.Fprintf(&b, "(deny file-read-data (require-all (regex #\"^%s/.*%s$\") (vnode-type REGULAR-FILE)))\n", regexp.QuoteMeta(abs(p)), regexp.QuoteMeta(suffix))
+			fmt.Fprintf(&b, "(allow file-read-data (regex %s))\n", documents)
+		}
+	}
+	for _, p := range append(set.Files(), set.Texts()...) {
+		if IsDocument(p) {
+			fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
 		}
 	}
 	for _, p := range set.Generated() {
@@ -194,6 +214,15 @@ func entryPattern(dir string) (string, error) {
 		return "", fmt.Errorf("confine: %q has a double quote, which a profile pattern cannot spell", dir)
 	}
 	return `#"^` + regexp.QuoteMeta(dir) + `/[^/]+$"`, nil
+}
+
+// documentPattern is the profile regex matching every document that beneath, a
+// pattern of the path below dir, reaches.
+func documentPattern(dir, beneath string) (string, error) {
+	if strings.ContainsRune(dir, '"') {
+		return "", fmt.Errorf("confine: %q has a double quote, which a profile pattern cannot spell", dir)
+	}
+	return `#"^` + regexp.QuoteMeta(dir) + beneath + regexp.QuoteMeta(documentSuffix) + `$"`, nil
 }
 
 // quote spells s as a profile string literal.

@@ -127,16 +127,15 @@ const (
 )
 
 // partKey names one keyPart: the placement, its path, and the set's generated
-// subtrees that bear on the path (generatedAt) and the suffixes its subtrees
-// leave unread, all that a set decides of what is hashed beyond the placement.
-// byBytes is set when the unit's
+// subtrees and those of Markdown read as data that bear on the path (bearing),
+// all that a set decides of what is hashed beyond the placement. byBytes is set when the unit's
 // generated code is keyed by its bytes though the phase has bindings
 // (Facts.BindingBytes).
 type partKey struct {
 	placement placement
 	path      string
 	generated string
-	unread    string
+	markdown  string
 	byBytes   bool
 }
 
@@ -155,7 +154,7 @@ func (h hasher) place(pl placement, p string, hash func(h hasher, p string) erro
 	if h.cache == nil {
 		return hash(h, p)
 	}
-	part, err := h.cache.parts.get(partKey{placement: pl, path: p, generated: h.generatedAt(p), unread: strings.Join(h.unread, "/"), byBytes: h.bindings == nil}, func() (keyPart, error) {
+	part, err := h.cache.parts.get(partKey{placement: pl, path: p, generated: bearing(h.generated, p), markdown: bearing(h.markdown, p), byBytes: h.bindings == nil}, func() (keyPart, error) {
 		own := h
 		own.m, own.use = Manifest{}, newBindingUse()
 		if err := hash(own, p); err != nil {
@@ -180,13 +179,13 @@ func (h hasher) place(pl placement, p string, hash func(h hasher, p string) erro
 // newBindingUse is a use of no generated code.
 func newBindingUse() *bindingUse { return &bindingUse{named: map[int]bool{}} }
 
-// generatedAt spells the set's generated subtrees that lie in p or hold it:
-// the ones a listing or a walk of p can meet.
-func (h hasher) generatedAt(p string) string {
+// bearing spells the subtrees of roots that lie in p or hold it: the ones a
+// listing or a walk of p can meet.
+func bearing(roots []string, p string) string {
 	var at []string
-	for _, g := range h.generated {
-		if confine.Under(g, p) || confine.Under(p, g) {
-			at = append(at, g)
+	for _, r := range roots {
+		if confine.Under(r, p) || confine.Under(p, r) {
+			at = append(at, r)
 		}
 	}
 	return strings.Join(at, "\x00")

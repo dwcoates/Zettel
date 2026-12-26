@@ -14,7 +14,9 @@ import (
 
 // readsBatch is a batch of two files of pkg/: a.test.ts, which declares
 // nothing of its own, and b.test.ts, which declares data/b.json, the trees
-// data/deep and pkg/__snapshots__ and the listing of data/names. Both read pkg/shared.ts.
+// data/deep and pkg/__snapshots__ and the listing of data/names. Both read
+// pkg/shared.ts and the tree src, of whose documents b.test.ts alone declares
+// src/AGENTS.md and the Markdown of src/briefs.
 func readsBatch(t *testing.T) UnitVerdict {
 	t.Helper()
 	a, b, all := confine.NewInputSet(), confine.NewInputSet(), confine.NewInputSet()
@@ -24,6 +26,7 @@ func readsBatch(t *testing.T) UnitVerdict {
 		a.AddAbsent("pkg/tsconfig.json"), b.AddAbsent("data/tsconfig.json"),
 		a.AddAbsent("pkg/node_modules"), b.AddAbsent("data/node_modules"),
 		b.AddFile("data/b.json"), b.AddTree("data/deep"), b.AddDir("data/names"), b.AddTree("pkg/__snapshots__"),
+		a.AddTree("src"), b.AddTree("src"), b.AddFile("src/AGENTS.md"), b.AddMarkdown("src/briefs"),
 	} {
 		if err != nil {
 			t.Fatal(err)
@@ -70,6 +73,11 @@ func TestABatchFileIsHeldToItsOwnInputs(t *testing.T) {
 		{name: "a file looks for what only its batch-mate's inputs say is absent", record: readLine("a.test.ts", "stat", "data/tsconfig.json"), want: "a.test.ts reads data/tsconfig.json (stat)"},
 		{name: "a file looks for a package where its own inputs say none is installed", record: readLine("a.test.ts", "stat", "pkg/node_modules/x/package.json")},
 		{name: "a file looks for a package where only its batch-mate's inputs say none is installed", record: readLine("a.test.ts", "stat", "data/node_modules/x/package.json"), want: "a.test.ts reads data/node_modules/x/package.json (stat)"},
+		{name: "a file reads the document it declares", record: readLine("b.test.ts", "read", "src/AGENTS.md") + readLine("b.test.ts", "read", "src/briefs/x.md")},
+		{name: "a file reads a document of its own subtree that only its batch-mate declares", record: readLine("a.test.ts", "read", "src/AGENTS.md"), want: "a.test.ts reads src/AGENTS.md (read)"},
+		{name: "a file reads Markdown of its own subtree that is data to its batch-mate alone", record: readLine("a.test.ts", "read", "src/briefs/x.md"), want: "a.test.ts reads src/briefs/x.md (read)"},
+		{name: "a file reads a document no file declares, which the profile refused", record: readLine("a.test.ts", "read", "src/README.md")},
+		{name: "a file looks at what a document of its own subtree is", record: readLine("a.test.ts", "stat", "src/AGENTS.md")},
 		{name: "a file of no batch", record: readLine("c.test.ts", "read", "data/b.json"), want: "/repo/pkg/c.test.ts, which is none of its files"},
 		{name: "a kind no recorder writes", record: readLine("a.test.ts", "write", "data/b.json"), want: `the unknown kind "write"`},
 		{name: "a path outside the checkout", record: `{"file":"/repo/pkg/a.test.ts","kind":"read","path":"/elsewhere/x"}`, want: "is not a path inside the checkout"},

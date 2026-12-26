@@ -1,6 +1,7 @@
 package reuse
 
 import (
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testdir"
@@ -136,6 +138,9 @@ func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
 		{suite: "webapp", file: "test/count-noun.test.ts",
 			holds: []string{web + "test/count-noun.test.ts", web + "src/count-noun.ts", web + "test/setup.ts", web + "vitest.config.ts", web + "package.json"},
 			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", web + "src/format.ts", web + "src/main.ts", web + "test/format.test.ts"}},
+		{suite: "webapp-rules", file: "rules/import-cycles.test.ts",
+			holds: []string{web + "rules/import-cycles.test.ts", web + "src/main.ts", web + "test/setup.ts", web + "vitest.rules.config.ts"},
+			lacks: []string{web + "AGENTS.md", web + "test/AGENTS.md", "daemon/AGENTS.md"}},
 		{suite: "webapp-webkit", file: "test/webkit/browser-server.webkit.test.ts",
 			holds: []string{web + "test/webkit/browser-server.webkit.test.ts", web + "test/webkit/browser-server.ts", web + "vitest.webkit.config.ts"},
 			lacks: []string{web + "AGENTS.md", web + "src/styles.css", web + "src/main.ts", web + "test/setup.ts"}},
@@ -191,6 +196,70 @@ func TestASmallVitestFilesKeyHoldsNoFileItDoesNotRead(t *testing.T) {
 				if _, ok := key.Manifest[p]; ok {
 					t.Errorf("the key holds %s, which the file does not read", p)
 				}
+			}
+		})
+	}
+}
+
+// TestADocumentIsReadByTheUnitsThatNameItAlone holds every declaration of the
+// roster to the checkout itself: whatever directory a suite declares, these
+// documents are in the contents of no unit's key but those listed.
+func TestADocumentIsReadByTheUnitsThatNameItAlone(t *testing.T) {
+	tests := []struct {
+		doc string
+		// readers are the units that name it, "<suite> <unit>".
+		readers []string
+		// inDirectory is whether another unit declares a directory holding it.
+		inDirectory bool
+	}{
+		{"webapp/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, false},
+		{"daemon/AGENTS.md", []string{"repo-scans .", "repo-scans agreements", "repo-scans checkoutscans"}, true},
+		{"agent-shim/claude/shim-sidecar/AGENTS.md", []string{"repo-scans .", "repo-scans checkoutscans"}, true},
+	}
+	repo := testdir.RepoRoot(t)
+	d := Deps{Repo: repo}
+	sets := map[string]*confine.InputSet{}
+	for _, s := range roster.Suites {
+		if s.Reuse == nil {
+			continue
+		}
+		names := keysOf(s.Reuse.Units)
+		maps.Copy(names, keysOf(s.Reuse.Markdown))
+		names[""] = true
+		for name := range names {
+			set, err := declaredSet(d, s, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sets[strings.TrimSpace(s.Name+" "+name)] = set
+		}
+	}
+	for _, tt := range tests {
+		t.Run(tt.doc, func(t *testing.T) {
+			// Arrange
+			if info, err := os.Stat(filepath.Join(repo, tt.doc)); err != nil || !info.Mode().IsRegular() {
+				t.Fatalf("%s is no file of the checkout (%v), so its absence from a key would say nothing", tt.doc, err)
+			}
+
+			// Act
+			var readers []string
+			held := 0
+			for name, set := range sets {
+				if set.Holds(tt.doc) {
+					held++
+				}
+				if set.Contains(tt.doc) {
+					readers = append(readers, name)
+				}
+			}
+			slices.Sort(readers)
+
+			// Assert
+			if !slices.Equal(readers, tt.readers) {
+				t.Errorf("%s is in the contents of the keys of %q, want %q", tt.doc, readers, tt.readers)
+			}
+			if inDirectory := held > len(readers); inDirectory != tt.inDirectory {
+				t.Errorf("another unit's declared directory holds %s = %v, want %v", tt.doc, inDirectory, tt.inDirectory)
 			}
 		})
 	}
