@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clone, create } from "@bufbuild/protobuf";
 import { OpenFeedResponseSchema, type OpenFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_open_feed_pb";
 import { FeedIdSchema, FeedRowOrderPinnedSchema, FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { clearClientFailures, onClientVerdict } from "../../src/rpc/link.js";
-import { mountBubble, type BubbleOverlay, type OverlayControls, type WireFold } from "../../src/feed/bubble.js";
+import { mountBubble, type BubbleOverlay, type OverlayControls, type SharedFeed, type WireFold } from "../../src/feed/bubble.js";
 import { foldTitle } from "../../src/feed/title-fold.js";
 import { HAS_MORE_CLASS } from "../../src/feed/bubble-more.js";
 import { drawFeedSubagent } from "../../src/feed/rows/subagent.js";
@@ -482,6 +483,83 @@ describe("mountBubble: collapse, the jump's and the tail's handle on the fold", 
     capture.logger.flush();
     await Promise.resolve();
     expect(capture.sent.filter((r) => r.operation === "feed.bubble-collapse")).toEqual([]);
+  });
+});
+
+describe("mountBubble: a shared sub-feed", () => {
+  const shared = (feed: string): SharedFeed => ({
+    workspace: create(WorkspaceRefSchema, { id: "ws-mediator" }),
+    feed: create(FeedIdSchema, { value: feed }),
+  });
+
+  it("opens the feed its row names, as a page of that feed's workspace", async () => {
+    // Arrange
+    const { bubble, h } = mount(mergeRow("m1"), harness(), { sharedFeed: () => shared("batch") });
+    // Act
+    await bubble.expand();
+    await settle();
+    // Assert
+    const sent = h.calls.openFeed.map((req) => [req.workspace?.id, req.feed?.value]);
+    expect([sent, h.calls.watchFeed[0]?.watch?.value]).toEqual([[["ws-mediator", "batch"]], "tok:batch"]);
+  });
+
+  it("moves an open bubble to the feed a push names, and stays open", async () => {
+    // Arrange
+    let named: SharedFeed | undefined = undefined;
+    const h = harness({ openFeed: (req) => openSuccess(page([responseRow(`in-${req.feed?.value}`)]), tokenFor(req)) });
+    const { bubble } = mount(mergeRow("m1"), h, { sharedFeed: () => named });
+    await bubble.expand();
+    await settle();
+    // Act
+    named = shared("batch");
+    bubble.update(mergeRow("m1"));
+    await settle();
+    // Assert
+    const rows = [...bubble.element.querySelectorAll("[data-feed-row]")].map((row) => row.getAttribute("data-feed-row"));
+    expect([rows, bubble.isExpanded()]).toEqual([["in-batch"], true]);
+  });
+
+  it("goes back to its own feed once its row names no other", async () => {
+    // Arrange
+    let named: SharedFeed | undefined = shared("batch");
+    const { bubble, h } = mount(mergeRow("m1"), harness(), { sharedFeed: () => named });
+    await bubble.expand();
+    await settle();
+    // Act
+    named = undefined;
+    bubble.update(mergeRow("m1"));
+    await settle();
+    // Assert
+    const last = h.calls.openFeed.at(-1);
+    expect([last?.workspace?.id, last?.feed?.value]).toEqual(["ws-1", "m1"]);
+  });
+
+  it("drops the answer of an open whose row moved meanwhile", async () => {
+    // Arrange
+    let named: SharedFeed | undefined = undefined;
+    const h = harness({ openFeed: (req) => openSuccess(page([responseRow(`in-${req.feed?.value}`)]), tokenFor(req)) });
+    const { bubble } = mount(mergeRow("m1"), h, { sharedFeed: () => named });
+    // Act
+    const opening = bubble.expand();
+    named = shared("batch");
+    bubble.update(mergeRow("m1"));
+    await opening;
+    await settle();
+    // Assert
+    const rows = [...bubble.element.querySelectorAll("[data-feed-row]")].map((row) => row.getAttribute("data-feed-row"));
+    expect([rows, h.calls.watchFeed.map((req) => req.watch?.value)]).toEqual([["in-batch"], ["tok:batch"]]);
+  });
+
+  it("leaves a closed bubble closed when its row names another feed", async () => {
+    // Arrange
+    let named: SharedFeed | undefined = undefined;
+    const { bubble, h } = mount(mergeRow("m1"), harness(), { sharedFeed: () => named });
+    // Act
+    named = shared("batch");
+    bubble.update(mergeRow("m1"));
+    await settle();
+    // Assert
+    expect([h.calls.openFeed, bubble.isExpanded()]).toEqual([[], false]);
   });
 });
 

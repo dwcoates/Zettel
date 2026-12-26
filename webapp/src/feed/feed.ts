@@ -98,7 +98,7 @@ import {
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
-import { mountBubble, type WireFold } from "./bubble.js";
+import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
 import {
   createFeedController,
@@ -722,6 +722,9 @@ export function mountFeed(
    * row's life. Everything below is the one shared plumbing path.
    */
   function bubbleFor(row: FeedRow, rc: RowContext): BubbleLike {
+    // THE ROW'S OWN CONTEXT, which a bubble inside a batch's shared bubble has
+    // from the workspace that holds that one (`BubbleOptions.sharedFeed`).
+    const { ctx } = rc;
     const shared = {
       ctx,
       row,
@@ -747,6 +750,7 @@ export function mountFeed(
         // flight it stands at the feed's bottom as the one thing happening
         // there. Once it settles where it stands, it folds like any bubble.
         collapsible: (current) => current.order?.pinned === undefined,
+        sharedFeed: sharedBubbleOf,
         // The merge-queue question an interrupt raised stands over the tabs.
         overlay: mergeQueueOfferOverlay(ctx, mergeOf),
         // THE READER'S FOLD OUTLIVES THE PAGE AND WINS (owner ruling,
@@ -793,6 +797,16 @@ export function mountFeed(
         return unreachableArm("FeedMergeFold.decided_by", other.case);
       }
     }
+  }
+
+  /** The batch's bubble a merge row opens in place of its own, if it names one. */
+  function sharedBubbleOf(row: FeedRow): SharedFeed | undefined {
+    const shared = mergeOf(row).head?.sharedBubble;
+    if (shared === undefined) return undefined;
+    return {
+      workspace: requireMessage(shared.workspace, "FeedMergeSharedBubble.workspace"),
+      feed: requireMessage(shared.feed, "FeedMergeSharedBubble.feed"),
+    };
   }
 
   // ---- reveal -----------------------------------------------------------

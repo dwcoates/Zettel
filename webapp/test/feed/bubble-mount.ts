@@ -5,7 +5,7 @@
  * (rules/feed/bubble.rules.test.ts).
  */
 import type { FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { mountBubble, type BubbleOverlay, type WireFold } from "../../src/feed/bubble.js";
+import { mountBubble, type BubbleOverlay, type SharedFeed, type WireFold } from "../../src/feed/bubble.js";
 import { defaultBubbleBody, type Handle } from "../../src/feed/renderers.js";
 import type { RowContext } from "../../src/feed/cards/context.js";
 import type { TailFollow } from "../../src/scroll.js";
@@ -31,6 +31,8 @@ export function mount(
     readerFold?: (folded: boolean) => void;
     /** Whether the reader may fold the bubble as its row stands. */
     collapsible?: (row: FeedRow) => boolean;
+    /** The feed the bubble opens in place of its own. */
+    sharedFeed?: (row: FeedRow) => SharedFeed | undefined;
     /** The question drawn in place of the sub-feed. */
     overlay?: BubbleOverlay;
     /** Leave the bubble off the page, as the feed does before it places a row. */
@@ -68,6 +70,7 @@ export function mount(
     merge: opts.merge,
     readerFold: opts.readerFold,
     collapsible: opts.collapsible,
+    sharedFeed: opts.sharedFeed,
     overlay: opts.overlay,
     scroll: opts.scroll,
   });
