@@ -11,7 +11,6 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-prompt-path`, prompted 2026-12-26: the faults its document leaves open, on the user's request | nothing |
-| The nine other team leads, 2026-12-26: what their changes gained and whether their goals are met, on the user's request. They change nothing; the answers go into `SCOREBOARD.md` | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
@@ -40,14 +39,33 @@ makes the same split on the branch. Say so in the prompt of each such branch.
 The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed on master, by
 "a signalled sidecar starts no tick's work and no store call".
 
+## Next, from the assessments of 2026-12-26
+
+The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". Each goes to the lead that
+owns it, two workspaces at a time, in this order:
+
+1. `perf-logs-and-disk`: the records written most. `shell-run-claim` alone is about 9,200 an hour. Say
+   each thing once in a record (about 22% of the volume), and prune the deploy staging directories.
+2. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
+   the oldest undecided production check. Then a handover's leases in one transaction, and the registry's
+   two checks off the writer's connection.
+3. `perf-emacs`: the stall timer writes false records of hours when a reload meets a display that is off.
+   Then a reload that loads only the modules that changed, and what is pending when input waits.
+4. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
+5. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
+   `page.stream-cost`.
+6. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
+
+Waiting for the owner: `ready-made-worktrees`, abandoned on 2026-12-24 at 12:32 in a bulk close after it
+left the queue without landing. It is purged on 2026-12-27 at 12:32; its branch stays. And whether
+`state/logs` gets a total size cap, which shortens the history kept for diagnosis.
+
 ## Planned, not begun
 
 - Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
   tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
-- `SCOREBOARD.md` on master holds rows of this area several times over, because merges kept both
-  sides. The newest of each stays, with this branch's next landing.
 
 ## Energy while idle
 
@@ -73,7 +91,9 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 - Compressed frames (`perf-store`): the median of `zettel_store_rpc_seconds` for `OpenAgentSession` and
   `ReadHistoryPage` must not rise, else `compressFramesFrom` goes up. In the 6 h before its deploy on 2026-12-26 they were
-  0.56 and 2.68 ms at the median, 5.0 and 18.3 ms at the 95th percentile (936 and 590 calls). The rows from before are compressed
+  0.56 and 2.68 ms at the median, 5.0 and 18.3 ms at the 95th percentile (936 and 590 calls).
+  From 09:35 to 10:06 they were 0.6 and 4.1 ms, 6.6 and 19.4 ms (241 and 174 calls): `ReadHistoryPage` reads higher, on too
+  few calls to act on, and it was 3.66 ms by day on 2026-12-25. The rows from before are compressed
   by the next file rewrite, which can run once `events.db.before-rewrite` is gone, about 2026-12-29.
 - The spare page (`perf-switching`, deployed 2026-12-26 09:28), after a day of the owner's own switches:
   `switch_first_spare` beside `switch_first`. Its last bench ran with the screen locked and has no
