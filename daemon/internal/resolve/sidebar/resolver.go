@@ -3,6 +3,7 @@ package sidebar
 import (
 	"maps"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -33,6 +34,7 @@ import (
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 )
@@ -86,6 +88,9 @@ type core struct {
 	// under the token answers the numbers that push stated, so a change of
 	// it moves the token as a change of the set does.
 	mergedNumbered bool
+	// mergedMentions is what MergedMentions answers, set with every registry
+	// install (keepMergedMentions) and read under no lock.
+	mergedMentions atomic.Pointer[sidebarapi.MergedMentions]
 
 	// results is told every change of a workspace's last turn result, so the
 	// daemon keeps it durable (wsm.SetResult). nil tells nobody.

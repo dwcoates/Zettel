@@ -661,3 +661,93 @@ func BenchmarkMergedPage(b *testing.B) {
 		}
 	}
 }
+
+func TestMergedMentionsBeforeAnyRegistryAnswersNothing(t *testing.T) {
+	// Arrange.
+	r, _ := newResolver(t)
+
+	// Act / Assert.
+	if got := r.MergedMentions(); got != nil {
+		t.Fatalf("merged mentions = %v, want none before any registry", got)
+	}
+}
+
+// TestMergedMentionsStateWhatTheMergedRowsState holds the roster's kept
+// mentions to the rows they stand in for: the same workspaces in the same
+// order, by the same name, repository and close, less a row with no close
+// record.
+func TestMergedMentionsStateWhatTheMergedRowsState(t *testing.T) {
+	// Arrange.
+	r, _ := newResolver(t)
+	unrecorded := mergedAt("unrecorded", 3*time.Hour)
+	unrecorded.Finish = nil
+	first, second := finishedMerge("b", time.Hour), finishedMerge("a", 2*time.Hour)
+	r.SetRegistry(registry(first, unrecorded, workspace("o", "open"), second))
+	rows, _, ok := r.MergedRows()
+	if !ok || len(rows) != 3 {
+		t.Fatalf("merged rows = %v (%v), want three", rowNames(rows), ok)
+	}
+	var want []sidebarapi.MergedMention
+	for _, row := range rows {
+		if row.Finish == nil {
+			continue
+		}
+		ref := row.GetWorkspace().GetWorkspace()
+		want = append(want, sidebarapi.MergedMention{ID: ids.WorkspaceID(ref.GetId()), Dir: ref.GetDir(),
+			Name: row.GetName().GetText(), Repository: row.GetRepository().GetName(), ClosedAtMs: row.GetFinish().GetAtMs()})
+	}
+
+	// Act.
+	got := r.MergedMentions().Mentions
+
+	// Assert.
+	if len(want) != 2 || want[0].Repository == "" || !slices.Equal(got, want) {
+		t.Fatalf("merged mentions = %+v, want the two recorded rows' %+v", got, want)
+	}
+}
+
+// TestMergedMentionsAreOneSetUntilTheirFactsMove pins the pointer a holder
+// compares: an install that moves no merged workspace's facts answers the very
+// same set, and each fact that moves answers a new one.
+func TestMergedMentionsAreOneSetUntilTheirFactsMove(t *testing.T) {
+	merged := finishedMerge("m", time.Hour)
+	renamed := merged
+	renamed.Name = "renamed"
+	closedLater := finishedMerge("m", time.Minute)
+	reopened := workspace("m", merged.Name)
+	cases := []struct {
+		name     string
+		next     []workspacestate.Workspace
+		wantKept bool
+	}{
+		{name: "the same registry", next: []workspacestate.Workspace{merged}, wantKept: true},
+		{name: "an open workspace joins", next: []workspacestate.Workspace{merged, workspace("o", "open")}, wantKept: true},
+		{name: "another lands", next: []workspacestate.Workspace{merged, finishedMerge("n", time.Minute)}},
+		{name: "one is renamed", next: []workspacestate.Workspace{renamed}},
+		{name: "one closes again later", next: []workspacestate.Workspace{closedLater}},
+		{name: "one is reopened", next: []workspacestate.Workspace{reopened}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			r, _ := newResolver(t)
+			r.SetRegistry(registry(merged))
+			before := r.MergedMentions()
+
+			// Act.
+			r.SetRegistry(registry(tc.next...))
+
+			// Assert.
+			if kept := r.MergedMentions() == before; kept != tc.wantKept {
+				t.Fatalf("kept the set = %v, want %v (now %+v)", kept, tc.wantKept, r.MergedMentions())
+			}
+		})
+	}
+}
+
+// finishedMerge is mergedAt closed by its merge AGO.
+func finishedMerge(id string, ago time.Duration) workspacestate.Workspace {
+	ws := mergedAt(id, ago)
+	ws.Finish = &workspacestate.Finish{At: *ws.MergedAt, By: workspacestate.FinishByMerge, Outcome: workspacestate.OutcomeLanded}
+	return ws
+}

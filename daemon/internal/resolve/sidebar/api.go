@@ -33,6 +33,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
 )
@@ -208,6 +209,12 @@ type Resolver interface {
 	// in registry order, with the last push, both under one lock, so no
 	// workspace is in both. False before any push.
 	MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterPush, bool)
+	// MergedMentions answers what a workspace mention needs of every merged
+	// workspace, nil before any registry. It takes no lock and resolves no
+	// row: the roster keeps the one set, and every reader shares it. A push is
+	// published only after the set of its registry is in place, so a reader of
+	// a push finds a set at least as new.
+	MergedMentions() *sidebarapi.MergedMentions
 	// SetInteracted records that the user interacted with the workspace AT
 	// (zettel.v1.ReportUserInteraction, or a link followed in its page), which
 	// this daemon serves:

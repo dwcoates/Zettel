@@ -201,6 +201,7 @@ func (r *resolver) setRegistry(reg Registry) bool {
 	before, beforeIndex, seen := r.state.reg, r.state.index, r.state.regSeen
 	r.state.reg = reg
 	r.state.index = indexRegistry(reg)
+	r.keepMergedMentions()
 	if !seen {
 		r.state.installs++
 		r.state.touchAll()
