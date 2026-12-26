@@ -19,10 +19,10 @@ import (
 // A MERGE OF A BATCH IS AN ORDINARY MERGE (process.go) that differs in four
 // things only, all of them here: it lands on the merge before it rather than on
 // the target's tip (landsOn); only the last one tests, and moves the target, for
-// all of them (bringIn, batchLanded); a repair is the merge queue lead's (fixer);
+// all of them (bringIn, batchLanded); a repair is the batch's mediator's (fixer);
 // and the others, landed with it, only conclude (concludeLanded).
 
-// BriefBatchRepair opens a repair's brief to the merge queue lead.
+// BriefBatchRepair opens a repair's brief to the workspace that repairs the batch.
 const BriefBatchRepair = "merge-batch-repair"
 
 // errNotItsTurn ends a pass of a merge that is not the one its queue's batch runs
@@ -449,15 +449,20 @@ func (r *run) concludeLanded(ctx context.Context, m wsm.BatchMember, targetBranc
 	return outcome{landed: m.MergeCommit, target: targetBranch, commits: commits, version: version, inBatch: true}, nil
 }
 
-// fixer answers the workspace whose session repairs R's merge: the merge queue lead
-// for a merge of a batch, and its own otherwise.
+// fixer answers the workspace whose session repairs R's merge: its batch's
+// mediator, the merge queue lead for a batch that has none, and its own when it is in
+// no batch.
 func (r *run) fixer(ctx context.Context) (ids.WorkspaceID, error) {
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
 		return "", err
 	}
-	if mode.BatchOf(r.ws) == nil {
+	batch := mode.BatchOf(r.ws)
+	if batch == nil {
 		return r.ws, nil
+	}
+	if batch.Mediator != "" {
+		return r.o.mediatorOf(ctx, *batch, dlog.Context{"repo": string(r.repo), dlog.KeyWorkspaceID: string(r.ws)})
 	}
 	q, checked, err := r.o.checkedQueueOf(ctx, r.repo)
 	if err != nil {
@@ -470,21 +475,24 @@ func (r *run) fixer(ctx context.Context) (ids.WorkspaceID, error) {
 	return lead.ws, err
 }
 
-// repairsBatch reports whether WS is a merge queue lead repairing a batch's merge
-// rather than a finish of its own.
+// repairsBatch reports whether WS repairs a batch's merge rather than a merge or a
+// finish of its own: a batch's mediator, or a merge queue lead with no finish.
 func (o *orchestrator) repairsBatch(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	_, leads, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
-	if err != nil || !leads {
+	if err != nil {
 		return false, err
+	}
+	if !leads {
+		_, mediates, err := o.mediates(ctx, ws)
+		return mediates, err
 	}
 	finish, err := o.deps.DB.RemediationFinishOf(ctx, ws)
 	return finish == nil, err
 }
 
 // batchAside moves the batch WS's merge is of out of the head of REPO's queue, for
-// the lead to fix its tests, recording the request ASK its brief carries. A merge of
-// no batch moves none.
-func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, ask *batchAsk) error {
+// its tests to be fixed. A merge of no batch moves none.
+func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) error {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil || !mode.Batch.Has(ws) {
 		return err
@@ -495,10 +503,6 @@ func (o *orchestrator) batchAside(ctx context.Context, repo wsm.RepoKey, ws ids.
 		}
 		m.Batch.Repaired = true
 		m.Repairing, m.Batch = append(m.Repairing, *m.Batch), nil
-		if ask != nil {
-			m.Request = &wsm.BatchRequest{Turn: ask.turn, AskedAt: o.deps.Now(), Repairing: true}
-			m.Told = ask.told
-		}
 		return nil
 	})
 	return err
@@ -579,17 +583,14 @@ func (o *orchestrator) batchBack(ctx context.Context, repo wsm.RepoKey, ws ids.W
 		}
 		batch := m.Repairing[at]
 		m.Repairing, m.Batch = slices.Delete(m.Repairing, at, at+1), &batch
-		if m.Request != nil && m.Request.Repairing {
-			m.Request = nil
-		}
 		return nil
 	})
 	return err
 }
 
 // mergeRepairedBy answers the merge whose repair is the turn WS runs now, one of
-// ORIGINS: WS's own, or, for the merge queue lead, the batch's merge it was
-// handed. It answers false when WS runs no such turn, and how many it has open.
+// ORIGINS: WS's own, or, for a workspace that repairs a batch, the merge of it that
+// it was handed. It answers false when WS runs no such turn, and how many it has open.
 func (o *orchestrator) mergeRepairedBy(ctx context.Context, ws ids.WorkspaceID, origins []string) (ids.WorkspaceID, bool, int, error) {
 	open, err := o.deps.DB.OpenTurns(ctx, ws)
 	if err != nil {
@@ -623,10 +624,9 @@ func (o *orchestrator) mergeRepairedBy(ctx context.Context, ws ids.WorkspaceID, 
 	return ws, true, len(open), nil
 }
 
-// forLead is a repair's brief TEXT as the merge queue lead is given it when FIXER
-// is one: whose merge it is, what the lead may do about the batch, and, first, the
-// request for the next batch CHOOSE carries, empty for none.
-func (r *run) forLead(ctx context.Context, fixer ids.WorkspaceID, text, choose string) (string, error) {
+// forBatch is a repair's brief TEXT as FIXER is given it when it repairs R's batch:
+// whose merge it is, and what it may do about the batch.
+func (r *run) forBatch(ctx context.Context, fixer ids.WorkspaceID, text string) (string, error) {
 	if fixer == r.ws {
 		return text, nil
 	}
@@ -643,14 +643,14 @@ func (r *run) forLead(ctx context.Context, fixer ids.WorkspaceID, text, choose s
 		return "", err
 	}
 	return r.o.deps.Briefs(BriefBatchRepair, map[string]string{
-		"merge": name, "worktree_dir": r.subject.dir, "merges": strings.Join(batchNames(*batch), ", "), "choose": choose, "repair": text})
+		"merge": name, "worktree_dir": r.subject.dir, "merges": strings.Join(batchNames(*batch), ", "), "repair": text})
 }
 
 // reattachRepair is reattachTurn for the repairing turn RES records, for WHY, in
 // the session it was handed to.
 func (r *run) reattachRepair(ctx context.Context, res *progressDoc, text string, why AsideReason) (wsm.TurnClose, error) {
 	fixer := res.fixerFor(r.ws)
-	text, err := r.forLead(ctx, fixer, text, "")
+	text, err := r.forBatch(ctx, fixer, text)
 	if err != nil {
 		return wsm.CloseFailed, err
 	}

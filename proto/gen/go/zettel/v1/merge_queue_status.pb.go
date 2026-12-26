@@ -292,7 +292,7 @@ type MergeQueueStatusBatchingOn struct {
 	//	*MergeQueueStatusBatchingOn_Batch
 	Stage isMergeQueueStatusBatchingOn_Stage `protobuf_oneof:"stage"`
 	// The batches that wait behind the one at the head, whatever the stage: each
-	// failed its tests, which the lead fixes or has fixed, or gave way to a fixed
+	// failed its tests, which its mediator fixes or has fixed, or gave way to a fixed
 	// one before its own tests began. Each goes to the head ahead of any new one.
 	// (Added 2026-12-25.)
 	Repairing     []*MergeQueueStatusBatch `protobuf:"bytes,4,rep,name=repairing,proto3" json:"repairing,omitempty"`
@@ -506,7 +506,12 @@ type MergeQueueStatusBatch struct {
 	//	*MergeQueueStatusBatch_FixingTests
 	//	*MergeQueueStatusBatch_Landed
 	//	*MergeQueueStatusBatch_Waiting
-	Stage         isMergeQueueStatusBatch_Stage `protobuf_oneof:"stage"`
+	Stage isMergeQueueStatusBatch_Stage `protobuf_oneof:"stage"`
+	// The name of the batch's mediator, the workspace that resolves its conflicts
+	// and fixes its tests; empty for a batch that has none (one made of what ran
+	// when batching was turned on), which the merge queue lead repairs.
+	// (Added 2026-12-25.)
+	Mediator      string `protobuf:"bytes,8,opt,name=mediator,proto3" json:"mediator,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -607,6 +612,13 @@ func (x *MergeQueueStatusBatch) GetWaiting() *MergeQueueStatusBatchWaiting {
 	return nil
 }
 
+func (x *MergeQueueStatusBatch) GetMediator() string {
+	if x != nil {
+		return x.Mediator
+	}
+	return ""
+}
+
 type isMergeQueueStatusBatch_Stage interface {
 	isMergeQueueStatusBatch_Stage()
 }
@@ -617,12 +629,12 @@ type MergeQueueStatusBatch_Testing struct {
 }
 
 type MergeQueueStatusBatch_ResolvingConflicts struct {
-	// The lead resolves a merge's conflict with the ones before it.
+	// Its mediator resolves a merge's conflict with the ones before it.
 	ResolvingConflicts *MergeQueueStatusBatchResolvingConflicts `protobuf:"bytes,4,opt,name=resolving_conflicts,json=resolvingConflicts,proto3,oneof"`
 }
 
 type MergeQueueStatusBatch_FixingTests struct {
-	// The lead fixes the batch's failing tests.
+	// Its mediator fixes the batch's failing tests.
 	FixingTests *MergeQueueStatusBatchFixingTests `protobuf:"bytes,5,opt,name=fixing_tests,json=fixingTests,proto3,oneof"`
 }
 
@@ -2860,7 +2872,7 @@ const file_zettel_v1_merge_queue_status_proto_rawDesc = "" +
 	"\vasked_at_ms\x18\x01 \x01(\x03R\taskedAtMs\x12\x1e\n" +
 	"\n" +
 	"unanswered\x18\x02 \x01(\bR\n" +
-	"unanswered\"\xcf\x03\n" +
+	"unanswered\"\xeb\x03\n" +
 	"\x15MergeQueueStatusBatch\x12\x16\n" +
 	"\x06merges\x18\x01 \x03(\tR\x06merges\x12\x10\n" +
 	"\x03why\x18\x02 \x01(\tR\x03why\x12C\n" +
@@ -2868,7 +2880,8 @@ const file_zettel_v1_merge_queue_status_proto_rawDesc = "" +
 	"\x13resolving_conflicts\x18\x04 \x01(\v22.zettel.v1.MergeQueueStatusBatchResolvingConflictsH\x00R\x12resolvingConflicts\x12P\n" +
 	"\ffixing_tests\x18\x05 \x01(\v2+.zettel.v1.MergeQueueStatusBatchFixingTestsH\x00R\vfixingTests\x12@\n" +
 	"\x06landed\x18\x06 \x01(\v2&.zettel.v1.MergeQueueStatusBatchLandedH\x00R\x06landed\x12C\n" +
-	"\awaiting\x18\a \x01(\v2'.zettel.v1.MergeQueueStatusBatchWaitingH\x00R\awaitingB\a\n" +
+	"\awaiting\x18\a \x01(\v2'.zettel.v1.MergeQueueStatusBatchWaitingH\x00R\awaiting\x12\x1a\n" +
+	"\bmediator\x18\b \x01(\tR\bmediatorB\a\n" +
 	"\x05stage\"\x1e\n" +
 	"\x1cMergeQueueStatusBatchTesting\"?\n" +
 	"'MergeQueueStatusBatchResolvingConflicts\x12\x14\n" +

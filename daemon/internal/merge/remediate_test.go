@@ -387,7 +387,7 @@ func TestAStepAsideLeavesARunAnotherEndTookFirstToThatEnd(t *testing.T) {
 			h.o.mu.Unlock()
 
 			// Act
-			h.o.stepAside(context.Background(), r, AsideForTests, nil)
+			h.o.stepAside(context.Background(), r, AsideForTests)
 
 			// Assert
 			if err := cause(); err != nil {
@@ -436,7 +436,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 		readOnce.Do(func() {
 			h.o.onLineWait = func(wsm.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
 			go func() {
-				aside, cause := h.o.stepAside(context.Background(), r, AsideForTests, nil)
+				aside, cause := h.o.stepAside(context.Background(), r, AsideForTests)
 				done <- stepped{aside, cause}
 			}()
 			<-waiting
@@ -473,7 +473,7 @@ func TestAStepAsideThatCannotLeaveTheLineFixesAtTheHead(t *testing.T) {
 	r, cause := stepAsideRun(t, h, wsm.MergeQueued)
 
 	// Act
-	h.o.stepAside(context.Background(), r, AsideForTests, nil)
+	h.o.stepAside(context.Background(), r, AsideForTests)
 
 	// Assert
 	if err := cause(); err != nil {
@@ -714,7 +714,7 @@ func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
 	}
 
 	// Act
-	h.o.stepAside(context.Background(), r, AsideForTests, nil)
+	h.o.stepAside(context.Background(), r, AsideForTests)
 
 	// Assert
 	if cutAtWrite || !markedAtWrite {
@@ -778,7 +778,7 @@ func conflictAsideScenarioWith(t *testing.T, arrange func(*chain)) *chain {
 			c.h.o.mu.Lock()
 			r := c.h.o.running[c.h.repoKey()]
 			c.h.o.mu.Unlock()
-			c.h.o.stepAside(context.Background(), r, AsideForConflicts, nil)
+			c.h.o.stepAside(context.Background(), r, AsideForConflicts)
 		})
 	}
 	c.h.queue.mu.Unlock()

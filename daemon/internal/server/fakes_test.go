@@ -2213,8 +2213,8 @@ func (f *fakeMerge) SetBatching(_ context.Context, scope merge.RepositoryScope, 
 	return f.batchErr
 }
 
-func (f *fakeMerge) ChooseBatch(_ context.Context, ws ids.WorkspaceID, names []string, why string) error {
-	f.batchCalls = append(f.batchCalls, fmt.Sprintf("choose %s %v %s", ws, names, why))
+func (f *fakeMerge) ChooseBatch(_ context.Context, ws ids.WorkspaceID, names []string, name, why string) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("choose %s %v %s %s", ws, names, name, why))
 	return f.batchErr
 }
 

@@ -1614,7 +1614,7 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 		if err != nil {
 			return false, err
 		}
-		if text, err = r.forLead(ctx, fixer, text, ""); err != nil {
+		if text, err = r.forBatch(ctx, fixer, text); err != nil {
 			return false, err
 		}
 		turn := wsm.NewTurnID()
@@ -1674,7 +1674,7 @@ func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch stri
 // session where it is: the merge repairs again, or resumes, on the repair's
 // model.
 func (r *run) settledOnTheQueuesModel(ctx context.Context, out *outcome, err error) (*outcome, error) {
-	// THE MERGE QUEUE LEAD, which repairs a batch, keeps its own model.
+	// WHO REPAIRS A BATCH keeps its own model.
 	r.mu.Lock()
 	own := r.prog.fixerFor(r.ws) == r.ws
 	r.mu.Unlock()

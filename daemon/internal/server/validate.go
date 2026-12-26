@@ -2369,11 +2369,11 @@ func validateRowLabel(field string, row *frontendv1.FeedId, label, why string) *
 	return nil
 }
 
-// validateMergeQueueBatch checks the merge queue lead's word on a batch: a
-// workspace says it, and it is whole.
+// validateMergeQueueBatch checks the word on a batch: a workspace says it, and it is
+// whole.
 func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zettelv1.UpdateMergeQueueBatch) *connect.Error {
 	if requesterID(req.GetRequester()) == nil {
-		return invalid("requester", "only a repository's merge queue lead speaks for a batch")
+		return invalid("requester", "only a merge queue lead, or a batch's mediator, speaks for a batch")
 	}
 	switch word := batch.GetWord().(type) {
 	case *zettelv1.UpdateMergeQueueBatch_Choose:
@@ -2387,6 +2387,9 @@ func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zette
 		}
 		if strings.TrimSpace(word.Choose.GetWhy()) == "" {
 			return invalid("batch.choose.why", "a batch says why its merges land together")
+		}
+		if strings.TrimSpace(word.Choose.GetName()) == "" {
+			return invalid("batch.choose.name", "a batch names its mediator")
 		}
 	case *zettelv1.UpdateMergeQueueBatch_Drop:
 		if strings.TrimSpace(word.Drop.GetMerge()) == "" {

@@ -105,6 +105,11 @@ type orchestrator struct {
 	// mu.
 	batchRounds map[wsm.RepoKey]*batchRound
 	batchDrops  map[ids.WorkspaceID]string
+	// mediatorLocks serialize each queue's makings of a batch's mediator
+	// (makeMediator). closingMediators are the mediators being closed
+	// (closeMediators), guarded by mu.
+	mediatorLocks    keyedmutex.Set[wsm.RepoKey]
+	closingMediators map[ids.WorkspaceID]bool
 	// batchChoiceBound is batchChoiceBound; a test gives the lead no time.
 	batchChoiceBound time.Duration
 	// remediationRuns are the remediation finishes running here, by
@@ -425,6 +430,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
 		batchRounds:        map[wsm.RepoKey]*batchRound{},
 		batchDrops:         map[ids.WorkspaceID]string{},
+		closingMediators:   map[ids.WorkspaceID]bool{},
 		batchChoiceBound:   batchChoiceBound,
 		finishMoves:        map[ids.WorkspaceID]finishMove{},
 		kicked:             map[wsm.RepoKey]bool{},
@@ -528,6 +534,7 @@ func (d Deps) validate() error {
 	check(d.ReadLogs != nil, "ReadLogs")
 	check(d.LogSites != nil, "LogSites")
 	check(d.ProductionChildren != nil, "ProductionChildren")
+	check(d.BatchMediators != nil, "BatchMediators")
 	check(d.QueueEvents != nil, "QueueEvents")
 	check(d.Judgments != nil, "Judgments")
 	check(d.Log != nil, "Log")

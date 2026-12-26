@@ -154,14 +154,18 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 
 // batchWords says which merges batch B lands together and what it is at.
 func batchWords(b merge.BatchStatus) string {
+	mediator, batch := cmp.Or(b.Mediator, "the merge queue lead"), ""
+	if b.Mediator != "" {
+		batch = "batch " + b.Mediator + ", "
+	}
 	step := map[merge.BatchStage]string{
 		merge.BatchTesting:            "testing",
-		merge.BatchResolvingConflicts: "the merge queue lead resolves a conflict of " + b.Resolving,
-		merge.BatchFixingTests:        "the merge queue lead fixes its tests",
+		merge.BatchResolvingConflicts: mediator + " resolves a conflict of " + b.Resolving,
+		merge.BatchFixingTests:        mediator + " fixes its tests",
 		merge.BatchLanded:             "landed, its deploy is checked",
 		merge.BatchWaiting:            "waiting for the head of the queue",
 	}[b.Stage]
-	return fmt.Sprintf("%d %s together (%s), %s", len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
+	return fmt.Sprintf("%s%d %s together (%s), %s", batch, len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }
 
 // pauser says who paused a queue, and why when the host did.

@@ -564,10 +564,11 @@ func (*UpdateMergeQueueBatchingOff) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{3}
 }
 
-// The merge queue lead's word on a batch.
+// The word on a batch of the merge queue lead, or, for `drop` alone, of the
+// batch's own mediator.
 type UpdateMergeQueueBatch struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. THE ARM IS WHAT THE LEAD SAYS.
+	// REQUIRED. THE ARM IS WHAT IS SAID.
 	//
 	// Types that are valid to be assigned to Word:
 	//
@@ -638,7 +639,10 @@ type isUpdateMergeQueueBatch_Word interface {
 }
 
 type UpdateMergeQueueBatch_Choose struct {
-	// The next batch, answering the daemon's request for one.
+	// The next batch, answering the daemon's request for one. The daemon makes
+	// the batch's MEDIATOR with it: a workspace of its own, the lead's child,
+	// whose session resolves the batch's conflicts and fixes its tests, and which
+	// closes once the batch's deploy is approved.
 	Choose *UpdateMergeQueueBatchChoose `protobuf:"bytes,1,opt,name=choose,proto3,oneof"`
 }
 
@@ -659,7 +663,11 @@ type UpdateMergeQueueBatchChoose struct {
 	// queue lists it under. One that cannot be taken refuses the whole choice.
 	Merges []string `protobuf:"bytes,1,rep,name=merges,proto3" json:"merges,omitempty"`
 	// REQUIRED, never blank. Why these land together, in a sentence.
-	Why           string `protobuf:"bytes,2,opt,name=why,proto3" json:"why,omitempty"`
+	Why string `protobuf:"bytes,2,opt,name=why,proto3" json:"why,omitempty"`
+	// REQUIRED, never blank. The name of the batch's mediator, by the rules of any
+	// workspace's name (CreateWorkspace). One that cannot be taken refuses the
+	// whole choice (UpdateMergeQueueBatchRefused.name). (Added 2026-12-25.)
+	Name          string `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -704,6 +712,13 @@ func (x *UpdateMergeQueueBatchChoose) GetMerges() []string {
 func (x *UpdateMergeQueueBatchChoose) GetWhy() string {
 	if x != nil {
 		return x.Why
+	}
+	return ""
+}
+
+func (x *UpdateMergeQueueBatchChoose) GetName() string {
+	if x != nil {
+		return x.Name
 	}
 	return ""
 }
@@ -4052,6 +4067,7 @@ type UpdateMergeQueueBatchRefused struct {
 	//
 	//	*UpdateMergeQueueBatchRefused_NotAsked
 	//	*UpdateMergeQueueBatchRefused_Merges
+	//	*UpdateMergeQueueBatchRefused_Name
 	Cause         isUpdateMergeQueueBatchRefused_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4112,6 +4128,15 @@ func (x *UpdateMergeQueueBatchRefused) GetMerges() *UpdateMergeQueueBatchRefused
 	return nil
 }
 
+func (x *UpdateMergeQueueBatchRefused) GetName() *UpdateMergeQueueBatchRefusedName {
+	if x != nil {
+		if x, ok := x.Cause.(*UpdateMergeQueueBatchRefused_Name); ok {
+			return x.Name
+		}
+	}
+	return nil
+}
+
 type isUpdateMergeQueueBatchRefused_Cause interface {
 	isUpdateMergeQueueBatchRefused_Cause()
 }
@@ -4129,9 +4154,17 @@ type UpdateMergeQueueBatchRefused_Merges struct {
 	Merges *UpdateMergeQueueBatchRefusedMerges `protobuf:"bytes,2,opt,name=merges,proto3,oneof"`
 }
 
+type UpdateMergeQueueBatchRefused_Name struct {
+	// A choice whose mediator cannot be named as asked: the name is no
+	// workspace's name, or another workspace or branch has it.
+	Name *UpdateMergeQueueBatchRefusedName `protobuf:"bytes,5,opt,name=name,proto3,oneof"`
+}
+
 func (*UpdateMergeQueueBatchRefused_NotAsked) isUpdateMergeQueueBatchRefused_Cause() {}
 
 func (*UpdateMergeQueueBatchRefused_Merges) isUpdateMergeQueueBatchRefused_Cause() {}
+
+func (*UpdateMergeQueueBatchRefused_Name) isUpdateMergeQueueBatchRefused_Cause() {}
 
 // No choice is asked. No fields.
 type UpdateMergeQueueBatchRefusedNotAsked struct {
@@ -4170,6 +4203,52 @@ func (*UpdateMergeQueueBatchRefusedNotAsked) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{61}
 }
 
+// The mediator's name cannot be taken.
+type UpdateMergeQueueBatchRefusedName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What is wrong with it, in a sentence.
+	Why           string `protobuf:"bytes,1,opt,name=why,proto3" json:"why,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateMergeQueueBatchRefusedName) Reset() {
+	*x = UpdateMergeQueueBatchRefusedName{}
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[62]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateMergeQueueBatchRefusedName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateMergeQueueBatchRefusedName) ProtoMessage() {}
+
+func (x *UpdateMergeQueueBatchRefusedName) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[62]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateMergeQueueBatchRefusedName.ProtoReflect.Descriptor instead.
+func (*UpdateMergeQueueBatchRefusedName) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{62}
+}
+
+func (x *UpdateMergeQueueBatchRefusedName) GetWhy() string {
+	if x != nil {
+		return x.Why
+	}
+	return ""
+}
+
 // The merges the lead's word got wrong, never empty.
 type UpdateMergeQueueBatchRefusedMerges struct {
 	state         protoimpl.MessageState               `protogen:"open.v1"`
@@ -4180,7 +4259,7 @@ type UpdateMergeQueueBatchRefusedMerges struct {
 
 func (x *UpdateMergeQueueBatchRefusedMerges) Reset() {
 	*x = UpdateMergeQueueBatchRefusedMerges{}
-	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[62]
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4192,7 +4271,7 @@ func (x *UpdateMergeQueueBatchRefusedMerges) String() string {
 func (*UpdateMergeQueueBatchRefusedMerges) ProtoMessage() {}
 
 func (x *UpdateMergeQueueBatchRefusedMerges) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[62]
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4205,7 +4284,7 @@ func (x *UpdateMergeQueueBatchRefusedMerges) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use UpdateMergeQueueBatchRefusedMerges.ProtoReflect.Descriptor instead.
 func (*UpdateMergeQueueBatchRefusedMerges) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{62}
+	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *UpdateMergeQueueBatchRefusedMerges) GetRefused() []*UpdateMergeQueueBatchRefusedMerge {
@@ -4231,7 +4310,7 @@ type UpdateMergeQueueBatchRefusedMerge struct {
 
 func (x *UpdateMergeQueueBatchRefusedMerge) Reset() {
 	*x = UpdateMergeQueueBatchRefusedMerge{}
-	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[63]
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4243,7 +4322,7 @@ func (x *UpdateMergeQueueBatchRefusedMerge) String() string {
 func (*UpdateMergeQueueBatchRefusedMerge) ProtoMessage() {}
 
 func (x *UpdateMergeQueueBatchRefusedMerge) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[63]
+	mi := &file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4256,7 +4335,7 @@ func (x *UpdateMergeQueueBatchRefusedMerge) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateMergeQueueBatchRefusedMerge.ProtoReflect.Descriptor instead.
 func (*UpdateMergeQueueBatchRefusedMerge) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{63}
+	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *UpdateMergeQueueBatchRefusedMerge) GetName() string {
@@ -4318,10 +4397,11 @@ const file_zettel_v1_endpoint_update_merge_queue_proto_rawDesc = "" +
 	"\x15UpdateMergeQueueBatch\x12@\n" +
 	"\x06choose\x18\x01 \x01(\v2&.zettel.v1.UpdateMergeQueueBatchChooseH\x00R\x06choose\x12:\n" +
 	"\x04drop\x18\x03 \x01(\v2$.zettel.v1.UpdateMergeQueueBatchDropH\x00R\x04dropB\x06\n" +
-	"\x04wordJ\x04\b\x02\x10\x03R\brepaired\"G\n" +
+	"\x04wordJ\x04\b\x02\x10\x03R\brepaired\"[\n" +
 	"\x1bUpdateMergeQueueBatchChoose\x12\x16\n" +
 	"\x06merges\x18\x01 \x03(\tR\x06merges\x12\x10\n" +
-	"\x03why\x18\x02 \x01(\tR\x03why\"C\n" +
+	"\x03why\x18\x02 \x01(\tR\x03why\x12\x12\n" +
+	"\x04name\x18\x03 \x01(\tR\x04name\"C\n" +
 	"\x19UpdateMergeQueueBatchDrop\x12\x14\n" +
 	"\x05merge\x18\x01 \x01(\tR\x05merge\x12\x10\n" +
 	"\x03why\x18\x02 \x01(\tR\x03why\"\xb7\x01\n" +
@@ -4489,13 +4569,16 @@ const file_zettel_v1_endpoint_update_merge_queue_proto_rawDesc = "" +
 	"\x06groups\x18\x01 \x03(\tR\x06groups\"o\n" +
 	"'UpdateMergeQueueRemediationBoundReached\x12D\n" +
 	"\x1eremediations_before_escalation\x18\x01 \x01(\rR\x1cremediationsBeforeEscalation\"\"\n" +
-	" UpdateMergeQueueNoMergeQueueLead\"\xe7\x01\n" +
+	" UpdateMergeQueueNoMergeQueueLead\"\xaa\x02\n" +
 	"\x1cUpdateMergeQueueBatchRefused\x12N\n" +
 	"\tnot_asked\x18\x01 \x01(\v2/.zettel.v1.UpdateMergeQueueBatchRefusedNotAskedH\x00R\bnotAsked\x12G\n" +
-	"\x06merges\x18\x02 \x01(\v2-.zettel.v1.UpdateMergeQueueBatchRefusedMergesH\x00R\x06mergesB\a\n" +
+	"\x06merges\x18\x02 \x01(\v2-.zettel.v1.UpdateMergeQueueBatchRefusedMergesH\x00R\x06merges\x12A\n" +
+	"\x04name\x18\x05 \x01(\v2+.zettel.v1.UpdateMergeQueueBatchRefusedNameH\x00R\x04nameB\a\n" +
 	"\x05causeJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\rnot_repairingR\n" +
 	"unfinished\"&\n" +
-	"$UpdateMergeQueueBatchRefusedNotAsked\"l\n" +
+	"$UpdateMergeQueueBatchRefusedNotAsked\"4\n" +
+	" UpdateMergeQueueBatchRefusedName\x12\x10\n" +
+	"\x03why\x18\x01 \x01(\tR\x03why\"l\n" +
 	"\"UpdateMergeQueueBatchRefusedMerges\x12F\n" +
 	"\arefused\x18\x01 \x03(\v2,.zettel.v1.UpdateMergeQueueBatchRefusedMergeR\arefused\"c\n" +
 	"!UpdateMergeQueueBatchRefusedMerge\x12\x12\n" +
@@ -4515,7 +4598,7 @@ func file_zettel_v1_endpoint_update_merge_queue_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_update_merge_queue_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes = make([]protoimpl.MessageInfo, 64)
+var file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes = make([]protoimpl.MessageInfo, 65)
 var file_zettel_v1_endpoint_update_merge_queue_proto_goTypes = []any{
 	(*UpdateMergeQueueRequest)(nil),                 // 0: zettel.v1.UpdateMergeQueueRequest
 	(*UpdateMergeQueueBatching)(nil),                // 1: zettel.v1.UpdateMergeQueueBatching
@@ -4579,12 +4662,13 @@ var file_zettel_v1_endpoint_update_merge_queue_proto_goTypes = []any{
 	(*UpdateMergeQueueNoMergeQueueLead)(nil),        // 59: zettel.v1.UpdateMergeQueueNoMergeQueueLead
 	(*UpdateMergeQueueBatchRefused)(nil),            // 60: zettel.v1.UpdateMergeQueueBatchRefused
 	(*UpdateMergeQueueBatchRefusedNotAsked)(nil),    // 61: zettel.v1.UpdateMergeQueueBatchRefusedNotAsked
-	(*UpdateMergeQueueBatchRefusedMerges)(nil),      // 62: zettel.v1.UpdateMergeQueueBatchRefusedMerges
-	(*UpdateMergeQueueBatchRefusedMerge)(nil),       // 63: zettel.v1.UpdateMergeQueueBatchRefusedMerge
-	(*WorkspaceRequester)(nil),                      // 64: zettel.v1.WorkspaceRequester
-	(*v1.RepositoryRef)(nil),                        // 65: workspace.v1.RepositoryRef
-	(*v1.WorkspaceRef)(nil),                         // 66: workspace.v1.WorkspaceRef
-	(*MergeQueuePlacementBehindNotInLine)(nil),      // 67: zettel.v1.MergeQueuePlacementBehindNotInLine
+	(*UpdateMergeQueueBatchRefusedName)(nil),        // 62: zettel.v1.UpdateMergeQueueBatchRefusedName
+	(*UpdateMergeQueueBatchRefusedMerges)(nil),      // 63: zettel.v1.UpdateMergeQueueBatchRefusedMerges
+	(*UpdateMergeQueueBatchRefusedMerge)(nil),       // 64: zettel.v1.UpdateMergeQueueBatchRefusedMerge
+	(*WorkspaceRequester)(nil),                      // 65: zettel.v1.WorkspaceRequester
+	(*v1.RepositoryRef)(nil),                        // 66: workspace.v1.RepositoryRef
+	(*v1.WorkspaceRef)(nil),                         // 67: workspace.v1.WorkspaceRef
+	(*MergeQueuePlacementBehindNotInLine)(nil),      // 68: zettel.v1.MergeQueuePlacementBehindNotInLine
 }
 var file_zettel_v1_endpoint_update_merge_queue_proto_depIdxs = []int32{
 	11, // 0: zettel.v1.UpdateMergeQueueRequest.pause:type_name -> zettel.v1.UpdateMergeQueuePause
@@ -4602,8 +4686,8 @@ var file_zettel_v1_endpoint_update_merge_queue_proto_depIdxs = []int32{
 	12, // 12: zettel.v1.UpdateMergeQueueRequest.context_optimization:type_name -> zettel.v1.UpdateMergeQueueContextOptimization
 	1,  // 13: zettel.v1.UpdateMergeQueueRequest.batching:type_name -> zettel.v1.UpdateMergeQueueBatching
 	4,  // 14: zettel.v1.UpdateMergeQueueRequest.batch:type_name -> zettel.v1.UpdateMergeQueueBatch
-	64, // 15: zettel.v1.UpdateMergeQueueRequest.requester:type_name -> zettel.v1.WorkspaceRequester
-	65, // 16: zettel.v1.UpdateMergeQueueBatching.repository:type_name -> workspace.v1.RepositoryRef
+	65, // 15: zettel.v1.UpdateMergeQueueRequest.requester:type_name -> zettel.v1.WorkspaceRequester
+	66, // 16: zettel.v1.UpdateMergeQueueBatching.repository:type_name -> workspace.v1.RepositoryRef
 	2,  // 17: zettel.v1.UpdateMergeQueueBatching.on:type_name -> zettel.v1.UpdateMergeQueueBatchingOn
 	3,  // 18: zettel.v1.UpdateMergeQueueBatching.off:type_name -> zettel.v1.UpdateMergeQueueBatchingOff
 	5,  // 19: zettel.v1.UpdateMergeQueueBatch.choose:type_name -> zettel.v1.UpdateMergeQueueBatchChoose
@@ -4612,19 +4696,19 @@ var file_zettel_v1_endpoint_update_merge_queue_proto_depIdxs = []int32{
 	9,  // 22: zettel.v1.UpdateMergeQueueIgnoredRecords.remove:type_name -> zettel.v1.UpdateMergeQueueIgnoredRecordsRemove
 	10, // 23: zettel.v1.UpdateMergeQueueIgnoredRecordsAdd.kind:type_name -> zettel.v1.IgnoredRecordKind
 	10, // 24: zettel.v1.UpdateMergeQueueIgnoredRecordsRemove.kind:type_name -> zettel.v1.IgnoredRecordKind
-	65, // 25: zettel.v1.UpdateMergeQueuePause.repository:type_name -> workspace.v1.RepositoryRef
-	65, // 26: zettel.v1.UpdateMergeQueueContextOptimization.repository:type_name -> workspace.v1.RepositoryRef
-	65, // 27: zettel.v1.UpdateMergeQueueReleaseEscalation.repository:type_name -> workspace.v1.RepositoryRef
-	66, // 28: zettel.v1.UpdateMergeQueueGiveUp.workspace:type_name -> workspace.v1.WorkspaceRef
-	66, // 29: zettel.v1.UpdateMergeQueueAlreadyLanded.workspace:type_name -> workspace.v1.WorkspaceRef
-	65, // 30: zettel.v1.UpdateMergeQueueResume.repository:type_name -> workspace.v1.RepositoryRef
-	66, // 31: zettel.v1.UpdateMergeQueueEvict.workspace:type_name -> workspace.v1.WorkspaceRef
-	66, // 32: zettel.v1.UpdateMergeQueueMoveUp.workspace:type_name -> workspace.v1.WorkspaceRef
-	66, // 33: zettel.v1.UpdateMergeQueueMoveDown.workspace:type_name -> workspace.v1.WorkspaceRef
-	66, // 34: zettel.v1.UpdateMergeQueueMoveTo.workspace:type_name -> workspace.v1.WorkspaceRef
-	66, // 35: zettel.v1.UpdateMergeQueueMoveTo.ahead_of:type_name -> workspace.v1.WorkspaceRef
-	66, // 36: zettel.v1.UpdateMergeQueueMoveTo.behind:type_name -> workspace.v1.WorkspaceRef
-	66, // 37: zettel.v1.UpdateMergeQueueMove.workspace:type_name -> workspace.v1.WorkspaceRef
+	66, // 25: zettel.v1.UpdateMergeQueuePause.repository:type_name -> workspace.v1.RepositoryRef
+	66, // 26: zettel.v1.UpdateMergeQueueContextOptimization.repository:type_name -> workspace.v1.RepositoryRef
+	66, // 27: zettel.v1.UpdateMergeQueueReleaseEscalation.repository:type_name -> workspace.v1.RepositoryRef
+	67, // 28: zettel.v1.UpdateMergeQueueGiveUp.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 29: zettel.v1.UpdateMergeQueueAlreadyLanded.workspace:type_name -> workspace.v1.WorkspaceRef
+	66, // 30: zettel.v1.UpdateMergeQueueResume.repository:type_name -> workspace.v1.RepositoryRef
+	67, // 31: zettel.v1.UpdateMergeQueueEvict.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 32: zettel.v1.UpdateMergeQueueMoveUp.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 33: zettel.v1.UpdateMergeQueueMoveDown.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 34: zettel.v1.UpdateMergeQueueMoveTo.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 35: zettel.v1.UpdateMergeQueueMoveTo.ahead_of:type_name -> workspace.v1.WorkspaceRef
+	67, // 36: zettel.v1.UpdateMergeQueueMoveTo.behind:type_name -> workspace.v1.WorkspaceRef
+	67, // 37: zettel.v1.UpdateMergeQueueMove.workspace:type_name -> workspace.v1.WorkspaceRef
 	24, // 38: zettel.v1.UpdateMergeQueueMove.front:type_name -> zettel.v1.UpdateMergeQueueMoveFront
 	25, // 39: zettel.v1.UpdateMergeQueueMove.back:type_name -> zettel.v1.UpdateMergeQueueMoveBack
 	26, // 40: zettel.v1.UpdateMergeQueueMove.behind:type_name -> zettel.v1.UpdateMergeQueueMoveBehind
@@ -4653,7 +4737,7 @@ var file_zettel_v1_endpoint_update_merge_queue_proto_depIdxs = []int32{
 	57, // 63: zettel.v1.UpdateMergeQueueError.problems_recurring:type_name -> zettel.v1.UpdateMergeQueueProblemsRecurring
 	48, // 64: zettel.v1.UpdateMergeQueueError.no_escalation_held:type_name -> zettel.v1.UpdateMergeQueueNoEscalationHeld
 	49, // 65: zettel.v1.UpdateMergeQueueError.no_repair_turn:type_name -> zettel.v1.UpdateMergeQueueNoRepairTurn
-	67, // 66: zettel.v1.UpdateMergeQueueError.placement_behind_not_in_line:type_name -> zettel.v1.MergeQueuePlacementBehindNotInLine
+	68, // 66: zettel.v1.UpdateMergeQueueError.placement_behind_not_in_line:type_name -> zettel.v1.MergeQueuePlacementBehindNotInLine
 	44, // 67: zettel.v1.UpdateMergeQueueError.index_out_of_range:type_name -> zettel.v1.UpdateMergeQueueIndexOutOfRange
 	51, // 68: zettel.v1.UpdateMergeQueueError.move_blocked:type_name -> zettel.v1.UpdateMergeQueueMoveBlocked
 	50, // 69: zettel.v1.UpdateMergeQueueError.unknown_race_finding:type_name -> zettel.v1.UpdateMergeQueueUnknownRaceFinding
@@ -4664,15 +4748,16 @@ var file_zettel_v1_endpoint_update_merge_queue_proto_depIdxs = []int32{
 	53, // 74: zettel.v1.UpdateMergeQueueMoveBlocked.at_edge:type_name -> zettel.v1.UpdateMergeQueueMoveBlockedAtEdge
 	54, // 75: zettel.v1.UpdateMergeQueueMoveBlocked.admitted:type_name -> zettel.v1.UpdateMergeQueueMoveBlockedByAdmitted
 	55, // 76: zettel.v1.UpdateMergeQueueMoveBlockedByAdmitted.blocker:type_name -> zettel.v1.UpdateMergeQueueMoveBlocker
-	66, // 77: zettel.v1.UpdateMergeQueueMoveBlocker.workspace:type_name -> workspace.v1.WorkspaceRef
+	67, // 77: zettel.v1.UpdateMergeQueueMoveBlocker.workspace:type_name -> workspace.v1.WorkspaceRef
 	61, // 78: zettel.v1.UpdateMergeQueueBatchRefused.not_asked:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedNotAsked
-	62, // 79: zettel.v1.UpdateMergeQueueBatchRefused.merges:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedMerges
-	63, // 80: zettel.v1.UpdateMergeQueueBatchRefusedMerges.refused:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedMerge
-	81, // [81:81] is the sub-list for method output_type
-	81, // [81:81] is the sub-list for method input_type
-	81, // [81:81] is the sub-list for extension type_name
-	81, // [81:81] is the sub-list for extension extendee
-	0,  // [0:81] is the sub-list for field type_name
+	63, // 79: zettel.v1.UpdateMergeQueueBatchRefused.merges:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedMerges
+	62, // 80: zettel.v1.UpdateMergeQueueBatchRefused.name:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedName
+	64, // 81: zettel.v1.UpdateMergeQueueBatchRefusedMerges.refused:type_name -> zettel.v1.UpdateMergeQueueBatchRefusedMerge
+	82, // [82:82] is the sub-list for method output_type
+	82, // [82:82] is the sub-list for method input_type
+	82, // [82:82] is the sub-list for extension type_name
+	82, // [82:82] is the sub-list for extension extendee
+	0,  // [0:82] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_update_merge_queue_proto_init() }
@@ -4765,6 +4850,7 @@ func file_zettel_v1_endpoint_update_merge_queue_proto_init() {
 	file_zettel_v1_endpoint_update_merge_queue_proto_msgTypes[60].OneofWrappers = []any{
 		(*UpdateMergeQueueBatchRefused_NotAsked)(nil),
 		(*UpdateMergeQueueBatchRefused_Merges)(nil),
+		(*UpdateMergeQueueBatchRefused_Name)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -4772,7 +4858,7 @@ func file_zettel_v1_endpoint_update_merge_queue_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_update_merge_queue_proto_rawDesc), len(file_zettel_v1_endpoint_update_merge_queue_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   64,
+			NumMessages:   65,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

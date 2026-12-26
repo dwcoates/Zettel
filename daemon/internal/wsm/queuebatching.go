@@ -56,13 +56,23 @@ type QueueBatching struct {
 	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
 	// Repairing are the batches that stepped aside, in the order they did: one
-	// whose tests failed, while the lead fixes them, and one that gave way to such
+	// whose tests failed, while they are fixed, and one that gave way to such
 	// a batch, fixed, before its own tests began. Each goes back to the head,
 	// ahead of any new batch, once its last merge is back in line.
 	Repairing []QueueBatch `json:"repairing,omitempty"`
 	// Landed are the batches that landed, the newest last: the newest always,
 	// and an older one while a merge of it still stands in line to conclude.
 	Landed []QueueBatch `json:"landed,omitempty"`
+	// Mediators are the batches' mediators that are still to be closed, and Making
+	// the one being made, recorded before it is; nil while none is.
+	Mediators []WorkspaceID   `json:"mediators,omitempty"`
+	Making    *MediatorMaking `json:"making,omitempty"`
+}
+
+// MediatorMaking is a batch's mediator as it is about to be made.
+type MediatorMaking struct {
+	Name string    `json:"name"`
+	At   time.Time `json:"at"`
 }
 
 // LandedBatchOf answers the landed batch holding WS, nil when none does.
@@ -140,9 +150,6 @@ type BatchRequest struct {
 	// stands until the lead answers it.
 	Reminded   bool `json:"reminded,omitempty"`
 	Unanswered bool `json:"unanswered,omitempty"`
-	// Repairing is whether the request was given at the start of the turn that
-	// repairs a batch, which runs on once it is answered.
-	Repairing bool `json:"repairing,omitempty"`
 }
 
 // QueueBatch is the merges landed together, in landing order.
@@ -151,10 +158,14 @@ type QueueBatch struct {
 	Members []BatchMember `json:"members"`
 	// Why is the reason the lead gave.
 	Why string `json:"why"`
+	// Mediator is the workspace that repairs the batch, and Name its name, as the
+	// lead chose it. Empty for a batch the merge queue lead repairs itself.
+	Mediator WorkspaceID `json:"mediator,omitempty"`
+	Name     string      `json:"name,omitempty"`
 	// ChosenAt is when it was chosen.
 	ChosenAt time.Time `json:"chosen_at"`
-	// Repaired is whether its tests failed and it stepped aside for the lead to
-	// fix them. Once fixed it takes the head from a batch that is not Repaired
+	// Repaired is whether its tests failed and it stepped aside for them to be
+	// fixed. Once fixed it takes the head from a batch that is not Repaired
 	// itself and has not begun its tests.
 	Repaired bool `json:"repaired,omitempty"`
 	// Target is the checkout the batch lands in, empty for the repository's main

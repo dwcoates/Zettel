@@ -9,22 +9,26 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// DropFromBatch implements Orchestrator: the lead takes a merge that cannot land
-// off the queue, from which it can be requeued. The batch goes on without it: the
+// DropFromBatch implements Orchestrator: the lead, or the batch's mediator for a
+// merge of its own batch, takes a merge that cannot land off the queue, from which it can be requeued. The batch goes on without it: the
 // merges after it are brought in again (batchWalk).
 func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merge": merge, "why": why}
-	return o.asBatchLead(ws, fields, func(ctx context.Context, q checkedQueue) error {
+	return o.asBatchLead(ws, true, fields, func(ctx context.Context, q checkedQueue) error {
 		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
 		if err != nil {
 			return err
 		}
-		var held []wsm.BatchMember
+		batches := slices.Clone(mode.Repairing)
 		if mode.Batch != nil {
-			held = append(held, mode.Batch.Members...)
+			batches = append(batches, *mode.Batch)
 		}
-		for _, b := range mode.Repairing {
-			held = append(held, b.Members...)
+		own := slices.Contains(mode.Mediators, ws)
+		var held []wsm.BatchMember
+		for _, b := range batches {
+			if !own || b.Mediator == ws {
+				held = append(held, b.Members...)
+			}
 		}
 		at := slices.IndexFunc(held, func(m wsm.BatchMember) bool { return m.Name == merge })
 		if at < 0 {
@@ -33,7 +37,7 @@ func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, me
 		if err := o.leaveBatch(ctx, held[at], why); err != nil {
 			return err
 		}
-		o.deps.Log.Global().Info(opBatching, "the merge queue lead took a merge out of its batch; the rest goes on without it", withField(fields, "repo", string(q.key)))
+		o.deps.Log.Global().Info(opBatching, "a merge was taken out of its batch; the rest goes on without it", withField(fields, "repo", string(q.key)))
 		return nil
 	})
 }

@@ -100,6 +100,9 @@ var queueRefusals = func() []describedRefusal {
 					err: armed(update, "batch_refused", &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Merges{Merges: &zettelv1.UpdateMergeQueueBatchRefusedMerges{
 						Refused: []*zettelv1.UpdateMergeQueueBatchRefusedMerge{{Name: "fo", Why: "none waits", Closest: []string{"foo", "foe"}}, {Name: "bar", Why: "it is named twice"}}}}}),
 					want: "nothing was changed; correct these merges and send the whole command again:\n- fo: none waits; the closest names are foo, foe\n- bar: it is named twice"},
+				refusalCase{name: "batch_refused for its name",
+					err:  armed(update, "batch_refused", &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Name{Name: &zettelv1.UpdateMergeQueueBatchRefusedName{Why: "a branch has it"}}}),
+					want: "nothing was changed; the batch cannot have that -name: a branch has it"},
 				refusalCase{name: "batch_refused not asked",
 					err:  armed(update, "batch_refused", &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_NotAsked{NotAsked: &zettelv1.UpdateMergeQueueBatchRefusedNotAsked{}}}),
 					want: "the queue waits for no batch now: it was chosen already, or none is asked for"},

@@ -16,15 +16,19 @@ import (
 )
 
 // batched is a chain whose repository's queue lands its merges in batches: the
-// lead is "ws-fixer", and each merge waiting is of workspace "ws-NAME" on branch
+// lead is "ws-fixer", each batch's mediator is "mediator-batch-N", N counting the
+// batches chosen, and each merge waiting is of workspace "ws-NAME" on branch
 // NAME, which carries patch "NAME1".
 type batched struct {
 	*chain
-	// repairs is the branch the lead's repairs of failing tests are committed on.
+	// repairs is the branch the repairs of failing tests are committed on.
 	repairs string
-	// acts is what the lead does in the turns it is given, by their brief's name,
+	// acts is what the lead and the mediators do in the turns they are given, by their
+	// brief's name,
 	// each once and then the last again.
 	acts map[string][]func()
+	// leadRepairs is whether a batch stands that the lead repairs itself.
+	leadRepairs bool
 }
 
 // batching is a batched queue with the merges NAMES waiting, front first.
@@ -39,7 +43,7 @@ func batching(t *testing.T, names ...string) *batched {
 	checksDeploys(h)
 	h.briefs[BriefBatchChoose] = []string{"new", "left", "waiting", "must", "ended"}
 	h.briefs[BriefBatchChooseAgain] = []string{"waiting"}
-	h.briefs[BriefBatchRepair] = []string{"merge", "worktree_dir", "merges", "choose", "repair"}
+	h.briefs[BriefBatchRepair] = []string{"merge", "worktree_dir", "merges", "repair"}
 	withLead(t, h)
 	h.registerOther("ws-fixer", wsm.MergeQueueLeadName, "merge-queue")
 	b.git.branch("merge-queue")
@@ -58,17 +62,17 @@ func batching(t *testing.T, names ...string) *batched {
 		b.waits(t, name)
 	}
 	h.queue.fixing = func(sub promptqueue.Submission) {
-		if sub.WS != "ws-fixer" {
-			t.Errorf("%s was handed failing tests, want the merge queue lead alone", sub.WS)
+		if !b.repairer(sub.WS) {
+			t.Errorf("%s was handed failing tests, want the batch's mediator alone", sub.WS)
 		}
 		b.git.commitOn(b.repairs, "fix")
 	}
 	h.queue.onSubmit = func(sub promptqueue.Submission) {
-		if sub.WS != "ws-fixer" {
+		if sub.WS != "ws-fixer" && !b.repairer(sub.WS) {
 			return
 		}
 		h.db.mu.Lock()
-		h.db.turns["ws-fixer"] = []wsm.Turn{{ID: sub.Turn, Workspace: "ws-fixer", Origin: sub.Origin.String()}}
+		h.db.turns[sub.WS] = []wsm.Turn{{ID: sub.Turn, Workspace: sub.WS, Origin: sub.Origin.String()}}
 		h.db.mu.Unlock()
 		brief := strings.Fields(submittedText(sub))[0]
 		if queue := b.acts[brief]; len(queue) > 0 {
@@ -78,11 +82,17 @@ func batching(t *testing.T, names ...string) *batched {
 			queue[0]()
 		}
 		h.db.mu.Lock()
-		delete(h.db.turns, "ws-fixer")
+		delete(h.db.turns, sub.WS)
 		h.db.mu.Unlock()
 	}
 	b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = true })
 	return b
+}
+
+// repairer reports whether WS repairs batches: their mediator, or, for a batch that has
+// none, the lead (leadRepairs).
+func (b *batched) repairer(ws ids.WorkspaceID) bool {
+	return strings.HasPrefix(string(ws), "mediator-") || b.leadRepairs && ws == "ws-fixer"
 }
 
 // waits puts the merge of a new workspace "ws-NAME" at the back of the line.
@@ -141,7 +151,7 @@ func (b *batched) chooses(t *testing.T, batches ...string) {
 
 func (b *batched) choose(t *testing.T, names string) func() {
 	return func() {
-		if err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", strings.Fields(names), "they belong together"); err != nil {
+		if err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", strings.Fields(names), fmt.Sprintf("batch-%d", len(b.h.mediators.made)+1), "they belong together"); err != nil {
 			t.Errorf("ChooseBatch %s: %v", names, err)
 		}
 	}
@@ -180,7 +190,7 @@ func (b *batched) state(t *testing.T) string {
 	return string(said)
 }
 
-// fixed runs the turn the lead repairs merge NAME in, and returns its merge to the
+// fixed runs the turn merge NAME is repaired in, and returns its merge to the
 // line, as the repair's own wait does.
 func (b *batched) fixed(t *testing.T, name string) {
 	t.Helper()
@@ -194,11 +204,13 @@ func (b *batched) fixed(t *testing.T, name string) {
 	b.h.o.waitThenReturn(context.Background(), ws, scopedKey(b.h), rem.doc)
 }
 
-// briefs names the briefs the lead was given, in order.
+// briefs names the briefs the lead and the mediators were given, in order.
 func (b *batched) briefs() []string {
 	var out []string
-	for _, sub := range submissionsTo(b.h, "ws-fixer", "") {
-		out = append(out, strings.Fields(submittedText(sub))[0])
+	for _, sub := range b.h.queue.submissions {
+		if sub.WS == "ws-fixer" || b.repairer(sub.WS) {
+			out = append(out, strings.Fields(submittedText(sub))[0])
+		}
 	}
 	return out
 }
@@ -298,7 +310,7 @@ func TestAMergeTheLeadDropsLeavesTheQueueAndTheRestLands(t *testing.T) {
 			b.h.awaitGate, b.h.awaitStarted = gate, started
 			b.h.mu.Unlock()
 			done := admitAsync(b.h, context.Background())
-			receiveWithin(t, started, "the lead's turn resolving beta's conflict")
+			receiveWithin(t, started, "the mediator's turn resolving beta's conflict")
 
 			// Act: the lead drops it from inside that turn, which still runs.
 			err := b.h.o.DropFromBatch(context.Background(), "ws-fixer", tt.drop, "it undoes the other")

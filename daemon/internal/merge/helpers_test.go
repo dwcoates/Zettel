@@ -4551,6 +4551,7 @@ type harness struct {
 	// children makes the repository lead's children; sites answers the
 	// production checks' log site windows.
 	children   *fakeChildren
+	mediators  *fakeMediators
 	sites      *fakeTally
 	logRecords func(since, until time.Time) ([]LogRecord, error)
 	// logsExpected is how many records each ReadLogs was told to expect.
@@ -5040,6 +5041,7 @@ func newHarness(t *testing.T) *harness {
 	h.rollout = &fakeRollout{db: h.db, handBacks: h.handBacks}
 	h.checks = &fakeDeployChecks{db: h.db, repo: theRepository, rollout: h.rollout, key: func() wsm.RepoKey { return scopedKey(h) }}
 	h.children = &fakeChildren{db: h.db}
+	h.mediators = &fakeMediators{db: h.db}
 	h.sites = &fakeTally{answers: map[time.Time]logsites.Answer{}, errs: map[time.Time]error{}}
 	h.standing = newFakeStanding()
 	h.targetD = t.TempDir()
@@ -5290,6 +5292,7 @@ func (h *harness) deps() Deps {
 		StandingRefusal:    harnessStandingRefusal,
 		DeployChecks:       h.checks,
 		ProductionChildren: h.children,
+		BatchMediators:     h.mediators,
 		LogSites:           h.sites,
 		ReadLogs: func(_ context.Context, _ string, since, until time.Time, expected int64) ([]LogRecord, error) {
 			// A WINDOW HOLDS A WARNING UNLESS A TEST SAYS OTHERWISE, so a
@@ -6037,6 +6040,53 @@ func (f *fakeChildren) Close(_ context.Context, ws ids.WorkspaceID) error {
 	defer f.mu.Unlock()
 	f.closed = append(f.closed, ws)
 	return f.closeErr
+}
+
+// fakeMediators is a BatchMediators recording every mediator made, undone and
+// closed. onCreate runs once one is made.
+type fakeMediators struct {
+	mu        sync.Mutex
+	db        *fakeDB
+	made      []string
+	undone    []ids.WorkspaceID
+	closed    []ids.WorkspaceID
+	createErr error
+	closeErr  error
+	onCreate  func()
+}
+
+func (f *fakeMediators) Create(_ context.Context, _ string, lead ids.WorkspaceID, name string, _ *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.createErr != nil {
+		return wsm.Workspace{}, f.createErr
+	}
+	f.made = append(f.made, name)
+	ws := wsm.Workspace{ID: ids.WorkspaceID("mediator-" + name), Name: name, Branch: name, Dir: "/w/" + name, Repo: theRepository, Parent: &lead}
+	f.db.mu.Lock()
+	f.db.workspaces[ws.ID] = ws
+	f.db.mu.Unlock()
+	if f.onCreate != nil {
+		f.onCreate()
+	}
+	return ws, nil
+}
+
+func (f *fakeMediators) Undo(_ context.Context, ws ids.WorkspaceID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.undone = append(f.undone, ws)
+	return nil
+}
+
+func (f *fakeMediators) Close(_ context.Context, ws ids.WorkspaceID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closeErr != nil {
+		return f.closeErr
+	}
+	f.closed = append(f.closed, ws)
+	return nil
 }
 
 func (f *fakeMeter) ObserveMergeStep(repository, step string, took time.Duration) {

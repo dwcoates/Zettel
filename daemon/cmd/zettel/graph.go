@@ -1914,6 +1914,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StandingRefusal:    mergeStandingRefusal,
 		DeployChecks:       deployChecks{f: verbsRef},
 		ProductionChildren: productionChildren{f: verbsRef},
+		BatchMediators:     batchMediators{f: verbsRef},
 		LogSites:           logSites,
 		ReadLogs:           logsReader(scripts, filepath.Dir(paths.PromptsDir), p.Surfaces.Global()),
 		Log:                p.Surfaces,

@@ -32,8 +32,7 @@ import (
 // told to the user, and the queue waits for its choice.
 //
 // A BATCH STEPPED ASIDE TO FIX ITS TESTS goes first once it is fixed, and the lead
-// chooses the one that runs meanwhile at the start of the turn that fixes it
-// (chooseWhileRepairing).
+// chooses the one that runs meanwhile, while the batch's mediator fixes them.
 //
 // A CUT ROUND IS TAKEN UP WHERE IT STOOD: the request and the batch are recorded
 // before anything acts on them (wsm.QueueBatching).
@@ -123,7 +122,10 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 	}
 	if !ok {
 		log.Warn(opBatching, "the repository checks its deploys no more, so no merge queue lead chooses its batches; batching is turned off and its merges land one at a time", fields)
-		_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error { *m = wsm.QueueBatching{}; return nil })
+		_, err := o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error {
+			*m = wsm.QueueBatching{Mediators: m.Mediators, Making: m.Making}
+			return nil
+		})
 		o.kick(repo)
 		return err
 	}
@@ -143,7 +145,7 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 	if mode, err = o.updateBatching(ctx, repo, func(m *wsm.QueueBatching) error { settleBatches(m, line); return nil }); err != nil {
 		return err
 	}
-	switch repairing := len(mode.Repairing) > 0; {
+	switch {
 	case mode.Batch != nil:
 		if !sameBatch(stood.Batch, mode.Batch) {
 			log.Info(opBatching, "a batch whose tests were being fixed goes on, ahead of any new one", withField(fields, "merges", strings.Join(batchNames(*mode.Batch), ",")))
@@ -156,9 +158,6 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 		return nil
 	case len(line.merges) == 0:
 		log.Debug(opBatching, "no merge waits that a batch could take", fields)
-		return nil
-	case repairing && mode.Request != nil && mode.Request.Repairing:
-		log.Debug(opBatching, "the merge queue lead was asked for the next batch in the turn that fixes the last one", fields)
 		return nil
 	case mode.Request != nil && mode.Request.Unanswered && slices.Equal(mode.Told, line.told()):
 		log.Debug(opBatching, "the merge queue lead has chosen no batch of the merges waiting; the queue waits for its choice", fields)
@@ -189,7 +188,7 @@ func settleBatches(m *wsm.QueueBatching, line waitingLine) {
 			m.Batch = &batch
 		}
 	}
-	if m.Request != nil && (m.Batch != nil || (m.Request.Repairing && len(m.Repairing) == 0)) {
+	if m.Batch != nil {
 		m.Request = nil
 	}
 }
@@ -214,7 +213,7 @@ func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids
 		// drives, a check's or a repair's is no delay of the answer's. What waits
 		// may be another line by its end, a fixed batch among it, so it is read
 		// again.
-		waited, err := o.awaitLeadFree(ctx, lead)
+		waited, err := o.awaitTurns(ctx, lead)
 		if err != nil {
 			return err
 		}
@@ -264,37 +263,6 @@ func (o *orchestrator) askForBatch(ctx context.Context, q checkedQueue, lead ids
 	return nil
 }
 
-// batchAsk is a request for the next batch carried by another brief: its text, the
-// turn it goes with, and the merges it tells of.
-type batchAsk struct {
-	brief string
-	turn  ids.TurnID
-	told  []wsm.BatchTold
-}
-
-// chooseWhileRepairing answers the request for the next batch that TURN, which
-// fixes a batch of REPO, opens with; nil when no merge waits, or another batch is
-// being fixed already, which goes first.
-func (o *orchestrator) chooseWhileRepairing(ctx context.Context, repo wsm.RepoKey, turn ids.TurnID) (*batchAsk, error) {
-	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
-	if err != nil || len(mode.Repairing) > 0 {
-		return nil, err
-	}
-	q, checked, err := o.checkedQueueOf(ctx, repo)
-	if err != nil || !checked {
-		return nil, err
-	}
-	line, err := o.waitingLine(ctx, q, mode)
-	if err != nil || len(line.merges) == 0 {
-		return nil, err
-	}
-	brief, err := o.batchBrief(ctx, q, line, mode)
-	if err != nil {
-		return nil, err
-	}
-	return &batchAsk{brief: "FIRST, before the repair below, choose the batch that runs while you make it.\n\n" + brief + "\n\nThen make this repair.\n\n", turn: turn, told: line.told()}, nil
-}
-
 // awaitBatchChoice waits for the turn the standing request was given as, asking
 // first when none stands, and answers how it ended and whether it did so within
 // batchChoiceBound.
@@ -313,7 +281,7 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	}
 	asked := o.deps.Now()
 	turn := ids.TurnID("")
-	if mode.Request != nil && !mode.Request.Unanswered && !mode.Request.Repairing {
+	if mode.Request != nil && !mode.Request.Unanswered {
 		turn, asked = mode.Request.Turn, mode.Request.AskedAt
 	}
 	bounded, cancel := clock.System{}.WithTimeout(ctx, o.batchChoiceBound)
@@ -345,9 +313,9 @@ func (o *orchestrator) awaitBatchChoice(ctx context.Context, q checkedQueue, lin
 	return closed, true, nil
 }
 
-// awaitLeadFree waits for every turn WS runs now to end, and answers whether it
-// ran any.
-func (o *orchestrator) awaitLeadFree(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+// awaitTurns waits for every turn WS runs now to end, and answers whether it ran
+// any.
+func (o *orchestrator) awaitTurns(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	open, err := o.deps.DB.OpenTurns(ctx, ws)
 	if err != nil {
 		return false, err
@@ -795,9 +763,13 @@ func sharedWith(m waitingMerge, line []waitingMerge) string {
 }
 
 // ChooseBatch implements Orchestrator.
-func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, why string) error {
-	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merges": strings.Join(names, ","), "why": why}
-	return o.asBatchLead(ws, fields, func(ctx context.Context, q checkedQueue) error {
+//
+// THE BATCH'S MEDIATOR IS MADE BEFORE THE BATCH IS RECORDED (makeMediator), so no
+// batch stands without one, and is taken back when the batch is not taken after all.
+func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, name, why string) error {
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merges": strings.Join(names, ","), "name": name, "why": why}
+	return o.asBatchLead(ws, false, fields, func(ctx context.Context, q checkedQueue) error {
+		defer o.mediatorLocks.Lock(q.key)()
 		mode, err := o.deps.DB.QueueBatchingOf(ctx, q.key)
 		if err != nil {
 			return err
@@ -817,13 +789,18 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 		for _, m := range chosen {
 			members = append(members, m.member())
 		}
+		mediator, err := o.makeMediator(ctx, q, ws, name, fields)
+		if err != nil {
+			return err
+		}
 		_, err = o.updateBatching(ctx, q.key, func(m *wsm.QueueBatching) error {
-			// ANOTHER ANSWER MAY HAVE COME since the read above.
+			// THE QUEUE MAY WANT NONE ANY MORE since the read above.
 			if !m.Enabled || m.Request == nil || m.Batch != nil {
 				return refuseBatch(ws, BatchRefusal{NotAsked: true})
 			}
-			m.Request, m.Ended = nil, nil
-			m.Batch = &wsm.QueueBatch{Members: members, Why: why, ChosenAt: o.deps.Now(), Target: chosen[0].target}
+			m.Request, m.Ended, m.Making = nil, nil, nil
+			m.Mediators = append(m.Mediators, mediator)
+			m.Batch = &wsm.QueueBatch{Members: members, Why: why, Mediator: mediator, Name: name, ChosenAt: o.deps.Now(), Target: chosen[0].target}
 			if first, found := line.firstAlone(); found && !m.Batch.Has(first.entry.Workspace) {
 				if m.PassedOver == nil {
 					m.PassedOver = map[ids.WorkspaceID]int{}
@@ -833,9 +810,9 @@ func (o *orchestrator) ChooseBatch(ctx context.Context, ws ids.WorkspaceID, name
 			return nil
 		})
 		if err != nil {
-			return err
+			return errors.Join(err, o.undoMediator(ctx, q.key, mediator, fields))
 		}
-		o.deps.Log.Global().Info(opBatching, "the merge queue lead chose the next batch", withField(fields, "repo", string(q.key)))
+		o.deps.Log.Global().Info(opBatching, "the merge queue lead chose the next batch", withField(withField(fields, "repo", string(q.key)), "mediator", string(mediator)))
 		o.kick(q.key)
 		return nil
 	})
@@ -890,9 +867,9 @@ func chooseFrom(line waitingLine, mode wsm.QueueBatching, names []string) (chose
 
 // asBatchLead runs ACT for lead WS on its queue, in the deploy checks' lifetime:
 // the request comes from the lead's own session, whose end would cut it. Any
-// workspace but a repository's merge queue lead is refused, and a refusal or a
-// failure is recorded with FIELDS.
-func (o *orchestrator) asBatchLead(ws ids.WorkspaceID, fields dlog.Context, act func(ctx context.Context, q checkedQueue) error) error {
+// workspace but a repository's merge queue lead is refused, or, with MEDIATORS, but
+// one and the mediator of a batch; a refusal or a failure is recorded with FIELDS.
+func (o *orchestrator) asBatchLead(ws ids.WorkspaceID, mediators bool, fields dlog.Context, act func(ctx context.Context, q checkedQueue) error) error {
 	log := o.deps.Log.Global()
 	life, leave, entered := o.enterDeployCheck()
 	if !entered {
@@ -901,6 +878,9 @@ func (o *orchestrator) asBatchLead(ws ids.WorkspaceID, fields dlog.Context, act 
 	}
 	defer leave()
 	repo, isLead, err := o.queueOfLead(life, wsm.SpaceMergeQueue, ws)
+	if err == nil && !isLead && mediators {
+		repo, isLead, err = o.mediates(life, ws)
+	}
 	var q checkedQueue
 	if err == nil && isLead {
 		q, isLead, err = o.checkedQueueOf(life, repo)

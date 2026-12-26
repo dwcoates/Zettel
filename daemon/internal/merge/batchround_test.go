@@ -336,7 +336,7 @@ func TestABatchIsRefusedFromAnyoneNotAskedForIt(t *testing.T) {
 			b := batching(t, "alpha", "beta")
 
 			// Act
-			err := b.h.o.ChooseBatch(context.Background(), tt.by, []string{"alpha"}, "why")
+			err := b.h.o.ChooseBatch(context.Background(), tt.by, []string{"alpha"}, "a-batch", "why")
 
 			// Assert
 			tt.want(t, err)
@@ -348,7 +348,7 @@ func TestAMisspelledChoiceChangesNothingAndCanBeCorrected(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
 	b.acts[BriefBatchChoose] = []func(){func() {
-		err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha", "betta"}, "why")
+		err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha", "betta"}, "a-batch", "why")
 		if refused, ok := Refused(err); !ok || !strings.Contains(refused.Reason, "closest: beta") {
 			t.Errorf("ChooseBatch = %v, want it refused naming the closest", err)
 		}

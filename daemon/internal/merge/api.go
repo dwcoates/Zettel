@@ -172,10 +172,12 @@ type Orchestrator interface {
 	// refused (ArmNoMergeQueueLead).
 	SetBatching(ctx context.Context, scope RepositoryScope, on bool) error
 	// ChooseBatch is merge queue lead WS's choice of the next batch it was asked
-	// for: the merges NAMES, in landing order, because WHY (batchround.go).
-	// DropFromBatch takes one merge of a batch that is not landed off the queue,
-	// because WHY (batchrun.go). Each is refused ArmNotMergeQueueLead or ArmBatchRefused.
-	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, why string) error
+	// for: the merges NAMES, in landing order, because WHY, repaired by a mediator
+	// made for them as NAME (batchround.go). DropFromBatch takes one merge of a
+	// batch that is not landed off the queue, because WHY, for the lead or for the
+	// batch's mediator (batchrun.go). Each is refused ArmNotMergeQueueLead or
+	// ArmBatchRefused.
+	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, name, why string) error
 	DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names,
 	// durably: its deploys keep running their pre- and
@@ -957,6 +959,9 @@ type Deps struct {
 	// ProductionChildren makes, undoes and closes the repository lead's
 	// children (workspace.Verbs). REQUIRED.
 	ProductionChildren ProductionChildren
+	// BatchMediators makes, takes back and closes the batches' mediators
+	// (workspace.Verbs). REQUIRED.
+	BatchMediators BatchMediators
 	// ReadLogs reads the warnings and errors every system logged in a span,
 	// for the intake's facts (intakefacts.go). REQUIRED.
 	ReadLogs LogReader

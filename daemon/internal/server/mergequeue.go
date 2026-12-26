@@ -227,7 +227,7 @@ func batchingStatusOf(b merge.BatchingStatus) *zettelv1.MergeQueueStatusBatching
 
 // batchStatusOf renders one batch.
 func batchStatusOf(b merge.BatchStatus) *zettelv1.MergeQueueStatusBatch {
-	out := &zettelv1.MergeQueueStatusBatch{Merges: b.Merges, Why: b.Why}
+	out := &zettelv1.MergeQueueStatusBatch{Merges: b.Merges, Why: b.Why, Mediator: b.Mediator}
 	switch b.Stage {
 	case merge.BatchTesting:
 		out.Stage = &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}

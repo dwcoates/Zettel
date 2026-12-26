@@ -330,8 +330,8 @@ func (o *orchestrator) stopRecordedTurn(ctx context.Context, op string, ws ids.W
 		o.deps.Log.Global().Info(op, "the merge's turn belongs to a step that reads an interrupt as the user's; it is left to finish", fields)
 		return nil
 	}
-	// THE TURN RUNS IN THE SESSION IT WAS HANDED TO: the merge queue lead's, for a
-	// merge of a batch.
+	// THE TURN RUNS IN THE SESSION IT WAS HANDED TO: the mediator's, for a merge
+	// of a batch.
 	turn, fixer := ids.TurnID(doc.Turn), doc.fixerFor(ws)
 	fields["fixer"] = string(fixer)
 	closes, err := o.deps.DB.TurnCloses(ctx, fixer, []ids.TurnID{turn})
@@ -530,7 +530,7 @@ const (
 	// (causeFailed, whose off-queue arm and queue change it shares) for the
 	// user to answer the gate and requeue it.
 	CauseColdGateAnswerFailed AbandonCause = causeFailed
-	// CauseBatchDropped is a merge the merge queue lead took out of its batch
+	// CauseBatchDropped is a merge its batch's mediator, or the lead, took out of its batch
 	// (batchrun.go).
 	CauseBatchDropped AbandonCause = "dropped_from_batch"
 	// CauseInBatch is a merge brought into its batch, which lands with the batch's
@@ -592,7 +592,7 @@ var abandonSummaries = map[AbandonCause]string{
 	CauseDisabled:             "the workspace is disabled; the merge waits at its place in line until it is enabled",
 	CauseColdGate:             "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was waiting in the queue",
-	CauseBatchDropped:         "the merge queue lead took this merge out of its batch",
+	CauseBatchDropped:         "this merge was taken out of its batch",
 	CauseInBatch:              "this merge is in its batch; it waits at its place in line for the batch to land",
 	CauseBatchMoved:           "this merge's batch changed; it waits at its place in line",
 	CauseBatchEnded:           "this merge's batch could not be landed; it waits at its place in line for the next one",
@@ -614,7 +614,7 @@ var runningSummaries = map[AbandonCause]string{
 	CauseDisabled:             "the workspace was disabled while this merge was running; it waits at its place in line until the workspace is enabled, and runs again from its start",
 	CauseColdGate:             "the workspace's session parked at its cold gate while this merge was running; it waits at its place in line until the gate is passed, and runs again from its start",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was running",
-	CauseBatchDropped:         "the merge queue lead took this merge out of its batch while it was running",
+	CauseBatchDropped:         "this merge was taken out of its batch while it was running",
 	CauseInBatch:              "this merge was brought into its batch; it waits at its place in line for the batch's tests, and lands with them",
 	CauseBatchMoved:           "this merge's batch changed while it was running; it waits at its place in line",
 	CauseBatchEnded:           "the tests of this merge's batch could not be repaired; it waits at its place in line for the merge queue lead to choose again",
@@ -1884,7 +1884,11 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	// THE NEXT BATCH'S ROUND STARTS WITH THE LINE LET GO: it suspends what runs
 	// in the queue and may admit through it.
 	batchDue := false
+	var mediators []ids.WorkspaceID
 	defer func() {
+		if len(mediators) > 0 {
+			o.closeMediators(repo, mediators)
+		}
 		if batchDue {
 			o.startBatchRound(repo)
 		}
@@ -1975,6 +1979,9 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil {
 		return "", nil, false, err
+	}
+	if !stopped {
+		mediators = mediatorsDone(mode, entries)
 	}
 	if mode.Enabled && !stopped {
 		waiting := len(entries) > 0
