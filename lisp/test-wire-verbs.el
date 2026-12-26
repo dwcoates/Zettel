@@ -5338,6 +5338,23 @@ SubmitPrompt's."
                        #'string<)
                  '("whole"))))
 
+(ert-deftest zettel-workspace-test-wire-verbs-roll-back-request-carries-the-confirmation ()
+  "A yes hands the question's confirmation back verbatim beside the token."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (json-serialize
+                    (zettel-workspace-wire-encode-roll-back-request
+                     (list :workspace zettel-workspace-test-wire-verbs--ref
+                           :token '(:value "tok-1") :confirmation '(:value "yes-1"))))
+                   "{\"workspace\":{\"id\":\"ws-1\",\"dir\":\"/w/one\"},\"token\":{\"value\":\"tok-1\"},\"confirmation\":{\"value\":\"yes-1\"}}"))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-roll-back-confirm-required-without-confirmation-refused ()
+  "A question that carries nothing to answer it with is a contract breach."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should-error (zettel-workspace-wire-decode-roll-back-response
+                   (zettel-workspace-test-wire-verbs--parse
+                    "{\"error\":{\"confirmRequired\":{\"liveWorkCount\":2}}}"))
+                  :type 'zettel-workspace-wire-error)))
+
 (ert-deftest zettel-workspace-test-wire-verbs-roll-back-missing-token-refused ()
   "The token is REQUIRED."
   (zettel-workspace-test-wire-verbs--with-common
@@ -5396,7 +5413,10 @@ SubmitPrompt's."
                     ("{\"promptNotRecorded\":{}}" (:arm :prompt-not-recorded :value nil))
                     ("{\"unseenPrompt\":{}}" (:arm :unseen-prompt :value nil))
                     ("{\"filesNotRestorable\":{\"vendorMessage\":\"gone\"}}"
-                     (:arm :files-not-restorable :value (:vendor-message "gone")))))
+                     (:arm :files-not-restorable :value (:vendor-message "gone")))
+                    ("{\"confirmRequired\":{\"liveWorkCount\":3,\"confirmation\":{\"value\":\"yes-1\"}}}"
+                     (:arm :confirm-required
+                      :value (:live-work-count 3 :confirmation (:value "yes-1"))))))
       (should (equal (zettel-workspace-wire-decode-roll-back-response
                       (zettel-workspace-test-wire-verbs--parse
                        (concat "{\"error\":" (car case) "}")))
@@ -5424,7 +5444,7 @@ is a contract breach, since the first prompt rolls back like any other."
                        #'string<)
                  (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway"
                              "notYetAdopted" "planStale" "noSession" "promptNotRecorded"
-                             "unseenPrompt" "filesNotRestorable")
+                             "unseenPrompt" "filesNotRestorable" "confirmRequired")
                        #'string<))))
 
 ;;;; ---- EditHeldPrompt ------------------------------------------------------

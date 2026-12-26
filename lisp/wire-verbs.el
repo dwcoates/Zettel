@@ -5513,6 +5513,19 @@ The value is REQUIRED: a plan without a token cannot be confirmed."
   (list (cons 'value (zettel-workspace-wire-verbs--require-string
                       "RollbackToken" "value" (plist-get token :value)))))
 
+(defun zettel-workspace-wire-decode-rollback-confirmation (json)
+  "Decode RollbackConfirmation from JSON into (:value STRING).
+As opaque as the token: the daemon's question states it, and a yes hands it
+back unchanged.  The value is REQUIRED."
+  (let ((message "RollbackConfirmation"))
+    (zettel-workspace-wire-verbs--check-keys message json '(value))
+    (list :value (zettel-workspace-wire-verbs--decode-required-string message 'value json))))
+
+(defun zettel-workspace-wire-encode-rollback-confirmation (confirmation)
+  "Encode RollbackConfirmation from CONFIRMATION, as it was decoded."
+  (list (cons 'value (zettel-workspace-wire-verbs--require-string
+                      "RollbackConfirmation" "value" (plist-get confirmation :value)))))
+
 ;;;; ---- PlanRollback ---------------------------------------------------
 ;;
 ;; Say what a rollback would do, for the user to confirm.  THE ARM IS THE
@@ -5794,7 +5807,9 @@ EDIT is (:arm :whole :value (:said SAID)), the whole new prompt."
   "Encode RollBackRequest from plist REQUEST (:workspace REF :token TOKEN).
 Both are required.  TOKEN is the plan's decoded token, echoed verbatim.
 The OPTIONAL :resend is the prompt sent in the rolled-back one's place
-\(`zettel-workspace-wire-encode-roll-back-resend'); absent is a plain rollback."
+\(`zettel-workspace-wire-encode-roll-back-resend'); absent is a plain rollback.
+The OPTIONAL :confirmation is a `:confirm-required' refusal's, echoed
+verbatim: the user agreed to end the work it asked about."
   (let ((message "RollBackRequest"))
     (append
      (list (cons 'workspace
@@ -5806,7 +5821,9 @@ The OPTIONAL :resend is the prompt sent in the rolled-back one's place
                   (zettel-workspace-wire-verbs--require message "token"
                                                    (plist-get request :token)))))
      (when-let* ((resend (plist-get request :resend)))
-       (list (cons 'resend (zettel-workspace-wire-encode-roll-back-resend resend)))))))
+       (list (cons 'resend (zettel-workspace-wire-encode-roll-back-resend resend))))
+     (when-let* ((confirmation (plist-get request :confirmation)))
+       (list (cons 'confirmation (zettel-workspace-wire-encode-rollback-confirmation confirmation)))))))
 
 (defun zettel-workspace-wire-decode-roll-back-files-restored (json)
   "Decode RollBackFilesRestored from JSON into (:files N)."
@@ -5838,16 +5855,31 @@ request carried a resend."
     (unseenPrompt :unseen-prompt "RollBackUnseenPrompt"))
   "RollBackError's own EMPTY cause arms: wire key, keyword, message name.")
 
+(defun zettel-workspace-wire-decode-roll-back-confirm-required (json)
+  "Decode RollBackConfirmRequired from JSON into a plist.
+\(:live-work-count N :confirmation C).  N is how many background shells,
+agents and monitors the rollback would stop, at least one; C is what a yes
+sends back."
+  (let ((message "RollBackConfirmRequired"))
+    (zettel-workspace-wire-verbs--check-keys message json '(liveWorkCount confirmation))
+    (list :live-work-count (zettel-workspace-wire--decode-uint32 message 'liveWorkCount json)
+          :confirmation (zettel-workspace-wire-verbs--decode-required-message
+                         message 'confirmation json
+                         #'zettel-workspace-wire-decode-rollback-confirmation))))
+
 (defun zettel-workspace-wire-decode-roll-back-error (json)
   "Decode RollBackError from JSON into (:cause (:arm ARM :value V)).
 THE ARM IS WHY.  `files_not_restorable' carries the vendor's message as
-\(:vendor-message STRING).  A cut the vendor refuses is no refusal here: it
-is judged after the answer, and the daemon draws the prompts back."
+\(:vendor-message STRING).  `confirm_required' is a question for the user
+rather than a dead end
+\(`zettel-workspace-wire-decode-roll-back-confirm-required').
+A cut the vendor refuses is no refusal here: it is judged after the answer,
+and the daemon draws the prompts back."
   (let ((message "RollBackError"))
     (zettel-workspace-wire-verbs--check-keys
      message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted
                     planStale noSession promptNotRecorded unseenPrompt
-                    filesNotRestorable))
+                    filesNotRestorable confirmRequired))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -5859,7 +5891,9 @@ is judged after the answer, and the daemon draws the prompts back."
                     zettel-workspace-wire-roll-back-error-own-arms)
             (list (list 'filesNotRestorable :files-not-restorable
                         (lambda (v) (zettel-workspace-wire-verbs--decode-vendor-message
-                                     "RollBackFilesNotRestorable" v)))))))))
+                                     "RollBackFilesNotRestorable" v)))
+                  (list 'confirmRequired :confirm-required
+                        #'zettel-workspace-wire-decode-roll-back-confirm-required)))))))
 
 (defun zettel-workspace-wire-decode-roll-back-response (json)
   "Decode RollBackResponse from JSON into (:arm ARM :value V)."

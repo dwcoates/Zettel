@@ -172,6 +172,7 @@ export function rollBackSessionRequestFor(
   toBefore: string,
   dropped: readonly string[],
   files: "keep" | "restore" = "keep",
+  mayEndWork: readonly string[] = [],
 ): shimv1.RollBackSessionRequest {
   return create(shimv1.RollBackSessionRequestSchema, {
     toBefore: create(conversationv1.TurnIdSchema, { value: toBefore }),
@@ -180,6 +181,7 @@ export function rollBackSessionRequestFor(
       files === "keep"
         ? { case: "keepFiles", value: create(shimv1.RollBackSessionKeepFilesSchema, {}) }
         : { case: "restoreFiles", value: create(shimv1.RollBackSessionRestoreFilesSchema, {}) },
+    mayEndWork: mayEndWork.map((value) => create(conversationv1.DetachedWorkIdSchema, { value })),
   });
 }
 

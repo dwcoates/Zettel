@@ -4677,10 +4677,11 @@ type fakeShim struct {
 type rolledBackSession struct {
 	Turns        []ids.TurnID
 	RestoreFiles bool
+	MayEnd       []string
 }
 
-func (s *fakeShim) RollBackSession(_ context.Context, turns []ids.TurnID, restoreFiles bool) ([]string, error) {
-	s.rollBacks = append(s.rollBacks, rolledBackSession{Turns: turns, RestoreFiles: restoreFiles})
+func (s *fakeShim) RollBackSession(_ context.Context, turns []ids.TurnID, restoreFiles bool, mayEnd []string) ([]string, error) {
+	s.rollBacks = append(s.rollBacks, rolledBackSession{Turns: turns, RestoreFiles: restoreFiles, MayEnd: mayEnd})
 	if s.onRollBack != nil {
 		s.onRollBack()
 	}

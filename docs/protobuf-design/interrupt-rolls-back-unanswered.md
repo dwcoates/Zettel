@@ -40,11 +40,12 @@ was offered the immediate rollback (`interrupt-rollback-picker.md`).
   - the latest reachable prompt (`RollbackPrompts`) plans (`planRollback`),
   - a turn is open (`plan.running`),
   - nothing answers the prompt (`!plan.followed`),
-  - no detached agent or shell is live. The shim's rollback restarts the
-    vendor's process, and detached work runs inside it and would end with it. A
-    stop with live agents goes through the ordinary challenge and stops only;
-    one with only a live shell stops the turn and leaves the shell running
-    (owner ruling, 2026-12-26).
+  - no background work of any kind is live. The shim's rollback restarts the
+    vendor's process, and background work runs inside it and would end with it.
+    A stop with live agents goes through the ordinary challenge and stops only;
+    one with only live shells or monitors stops the turn and leaves them running
+    (owner rulings, 2026-12-26). A rollback the reader chooses asks first
+    instead: `rollback-asks-before-ending-work.md`.
 - Files are always kept. Held prompts queued after the prompt are dropped, as
   the existing second-press immediate rollback already drops them.
 

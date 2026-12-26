@@ -187,10 +187,11 @@ type InterruptTurn struct {
 	// client with no composer leaves it UNSET, because a rolled-back prompt's
 	// words would have nowhere to go. UNSET: the turn is only stopped. The
 	// rollback is skipped, and the turn only stopped, when output already
-	// follows the prompt, when no prompt can be rolled back, when detached
-	// agents are live (the confirm_required challenge governs that stop), or
-	// when a detached shell is live: a rollback restarts the vendor's process,
-	// which would end the shell.
+	// follows the prompt, when no prompt can be rolled back, or when any
+	// background work is live, a shell, an agent or a monitor alike: a rollback
+	// restarts the vendor's process, which would end that work, and this stop
+	// asks no question about it. (Live agents still raise the confirm_required
+	// challenge the ordinary stop raises.)
 	//
 	// A HELD PROMPT IS TAKEN BACK FIRST. When the newest prompt the user sent
 	// stands held behind the running turn, and nothing the agent produced has
@@ -1090,8 +1091,9 @@ func (*InterruptNothingRunningRollback_Choose) isInterruptNothingRunningRollback
 // THE LATEST PROMPT HAS NOTHING AFTER IT: no response bubble, tool card,
 // subagent or shell bubble, permission or question card has landed in the root
 // feed since it was sent. Rolling it back drops nothing a reader has seen
-// besides the prompt itself, so the frontend rolls back at once, with no
-// confirmation, by handing `token` to RollBack. The daemon refuses that
+// besides the prompt itself, so the frontend rolls back at once, by
+// handing `token` to RollBack, which asks a question only when background work
+// is live (RollBackError.confirm_required). The daemon refuses that
 // RollBack as `plan_stale` if agent output has landed after the prompt since,
 // so a token minted here never drops a bubble the reader did not have in front
 // of them when they pressed the key.
@@ -1144,7 +1146,7 @@ func (x *InterruptNothingRunningRollbackImmediate) GetToken() *RollbackToken {
 // AGENT OUTPUT FOLLOWS THE LATEST PROMPT, so rolling back is a choice with a
 // cost. The frontend lists the reachable prompts (ListRollbackPrompts), lets
 // the reader pick one, and plans that rollback by naming it
-// (PlanRollbackRequest.prompt), confirming as for any other rollback.
+// (PlanRollbackRequest.prompt), as for any other rollback.
 type InterruptNothingRunningRollbackChoose struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields

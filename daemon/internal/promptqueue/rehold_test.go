@@ -290,3 +290,53 @@ func TestACutTheShimsStandDownCutLeavesTheTriedTurnAndIsRecordedAtInfo(t *testin
 		}
 	}
 }
+
+func TestATriedPromptIsNeverCutWhenThatWouldEndLiveWork(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+		message string
+		wantCut bool
+	}{
+		{
+			name:    "work live before the cut",
+			arrange: func(h *harness) { h.watcher.detached(monitors(1)) },
+			message: "the vendor blocked the tried prompt, but cutting it out would end live background work; it stays the failed turn it was",
+		},
+		{
+			name: "work the shim found as it was asked",
+			arrange: func(h *harness) {
+				h.sender.rollBackErr = fmt.Errorf("%w: one item", ErrWouldEndWork)
+			},
+			message: "the vendor blocked the tried prompt, and background work started before the cut could be made; it stays the failed turn it was",
+			wantCut: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newVendorBlockHarness(t)
+			triedUnderBlock(t, h)
+			tc.arrange(h)
+
+			// Act.
+			endTried(h, promptstate.CloseFailed)
+
+			// Assert.
+			if asked := len(h.sender.rolledBack()) > 0; asked != tc.wantCut {
+				t.Fatalf("cut asked for = %v, want %v", asked, tc.wantCut)
+			}
+			for _, held := range standingInOrder(t, h) {
+				if saidText(held.Said) == "prompt t1" {
+					t.Fatalf("t1's prompt was re-held as %+v, want it left as the turn it was", held)
+				}
+			}
+			if len(h.feed.rolledBackTurns()) != 0 {
+				t.Fatalf("feed rolled back = %v, want the failed turn still drawn", h.feed.rolledBackTurns())
+			}
+			if !logged(h.log.Records(), "info", opTurnEnded, tc.message) {
+				t.Fatalf("records = %+v, want why nothing was cut at info", h.log.Records())
+			}
+		})
+	}
+}

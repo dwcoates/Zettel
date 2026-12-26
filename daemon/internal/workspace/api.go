@@ -1018,7 +1018,9 @@ type Shim interface {
 	// RollBackSession rewinds the vendor conversation to just before the first
 	// of TURNS, answering the paths a files restore changed back; a refusal is
 	// a *ShimRefusal naming its arm, the vendor's words as its detail.
-	RollBackSession(ctx context.Context, turns []ids.TurnID, restoreFiles bool) ([]string, error)
+	// MAYEND is the handles of the background work it may end; live work
+	// outside it answers a *RollbackEndsWork and nothing is rewound.
+	RollBackSession(ctx context.Context, turns []ids.TurnID, restoreFiles bool, mayEnd []string) ([]string, error)
 	// StopAgent sends UpdateAgent.stop to one detached subagent.
 	StopAgent(ctx context.Context, agent *conversationv1.AgentId) error
 	// StopBash stops one detached shell.

@@ -4083,7 +4083,8 @@ Owner ruling, 2026-10-06 (`internal/promptqueue/vendorblock.go`,
   transcript, and the next prompt chains after both), so a redelivery would
   say it twice. The feed shows no failed exchange; the prompt is in the tray.
   A cut that cannot be made (unseen prompt, vendor refusal, no session) leaves the attempt as the failed turn it was and re-holds nothing
-  (WARN); a prompt the vendor never recorded is re-held with nothing cut. The
+  (WARN), and so does one that would end live background work (INFO): the cut
+  restarts the vendor's process, and nobody is there to be asked; a prompt the vendor never recorded is re-held with nothing cut. The
   try is remembered in memory only: a daemon restart while the tried turn runs
   leaves it an ordinary turn.
 - **NO TIMER** releases a usage limit at its reset: an account block lifted

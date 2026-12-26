@@ -906,8 +906,8 @@ func TestSenderRollBackTurnCutsTheOneTurnFilesKept(t *testing.T) {
 
 	// Assert
 	req := client.rollBackReq
-	if err != nil || req.GetToBefore().GetValue() != "turn-1" || len(req.GetDroppedTurns()) != 1 || req.GetKeepFiles() == nil {
-		t.Fatalf("RollBackTurn = %v, request = %v, want turn-1 alone cut with files kept", err, req)
+	if err != nil || req.GetToBefore().GetValue() != "turn-1" || len(req.GetDroppedTurns()) != 1 || req.GetKeepFiles() == nil || len(req.GetMayEndWork()) != 0 {
+		t.Fatalf("RollBackTurn = %v, request = %v, want turn-1 alone cut with files kept and no work ended", err, req)
 	}
 }
 
@@ -924,6 +924,23 @@ func TestSenderRollBackTurnAnswersAPromptNeverRecorded(t *testing.T) {
 	// Assert
 	if !errors.Is(err, promptqueue.ErrPromptNotRecorded) {
 		t.Fatalf("RollBackTurn = %v, want ErrPromptNotRecorded", err)
+	}
+}
+
+func TestSenderRollBackTurnAnswersACutThatWouldEndLiveWork(t *testing.T) {
+	// Arrange
+	client := &fakeSenderClient{rollBack: &shimv1.RollBackSessionResponse{
+		Result: &shimv1.RollBackSessionResponse_Failure{Failure: &shimv1.RollBackSessionFailure{
+			Cause: &shimv1.RollBackSessionFailure_LiveWork{LiveWork: &shimv1.RollBackSessionLiveWork{
+				Work: []*conversationv1.DetachedWorkId{{Value: "w1"}}}}}}}}
+	s := newTestSender(client)
+
+	// Act
+	err := s.RollBackTurn(context.Background(), "turn-1")
+
+	// Assert
+	if !errors.Is(err, promptqueue.ErrWouldEndWork) {
+		t.Fatalf("RollBackTurn = %v, want ErrWouldEndWork", err)
 	}
 }
 

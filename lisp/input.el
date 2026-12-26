@@ -101,6 +101,7 @@
                   (workspace request-id function))
 (declare-function zettel-workspace--register-timer "zettel-workspace-core" (key timer))
 (declare-function zettel-workspace--cancel-timer-key "zettel-workspace-core" (key))
+(declare-function zettel-workspace--defer-to-main-thread "zettel-workspace-core" (thunk))
 (defvar zettel-workspace--log-context-request-id)
 (defvar zettel-workspace--log-context-workspace)
 (defvar zettel-workspace--global-log-scope)
@@ -1269,10 +1270,12 @@ to the oldest."
 ;;
 ;; ROLLING THE CONVERSATION BACK to just before a prompt: the selected one,
 ;; or the latest (which cancels it).  The DAEMON plans it (PlanRollback):
-;; Emacs hands the plan's opaque token straight back (RollBack) with no
-;; question asked.  On success the composer's contents go to its history
-;; and the composer holds the rolled-back prompt again.  Files are always
-;; kept: a rollback only rolls the conversation back.
+;; Emacs hands the plan's opaque token straight back (RollBack).  Only when
+;; that would stop background shells, agents or monitors does the daemon
+;; refuse until the user agrees (`confirm_required'), and one question is
+;; asked (`zettel-workspace--input-rollback-ask').  On success the composer's
+;; contents go to its history and the composer holds the rolled-back prompt
+;; again.  Files are always kept: a rollback only rolls the conversation back.
 
 (defconst zettel-workspace--input-rollback-refusals
   '((:unknown-workspace warn "the daemon does not know this workspace")
@@ -1390,27 +1393,68 @@ logged at WARN and flashed, never silently lost."
                       :ws ws :images (length (zettel-workspace--input-parts-images parts)) :dropped dropped)
     (message "rollback: done")))
 
-(defun zettel-workspace--input-rollback-perform (ws conn ref token &optional resend)
+(defun zettel-workspace--input-rollback-ask (ws count)
+  "Ask whether WS's rollback may stop COUNT background processes.
+Return non-nil on `y'.  `n' and a quit both decline.  ONE keystroke
+answers, and any key that is neither is refused in place."
+  (eq ?y (condition-case nil
+             (read-char-choice
+              (format "This will stop %s. Continue? (y/n) "
+                      (zettel-workspace-count-noun count "background process" "background processes"))
+              '(?y ?n))
+           (quit
+            (zettel-workspace--info ws "elisp.input.rollback-ask-quit ws={ws}" :ws ws)
+            nil))))
+
+(defun zettel-workspace--input-rollback-confirm (ws conn ref token resend question)
+  "Put the daemon's QUESTION about WS's rollback to the user, and act on it.
+QUESTION is a `:confirm-required' refusal's value.  Agreeing performs the
+same rollback again, CONN, REF, TOKEN and RESEND as they were, carrying
+QUESTION's confirmation, which covers only the work asked about: the daemon
+asks again when more has started since.  Declining does nothing at all: the
+daemon changed nothing by asking."
+  (let ((count (plist-get question :live-work-count)))
+    (if (zettel-workspace--input-rollback-ask ws count)
+        (progn
+          (zettel-workspace--info ws "elisp.input.rollback-confirmed ws={ws} count={count}" :ws ws :count count)
+          (zettel-workspace--input-rollback-perform
+           ws conn ref token resend (plist-get question :confirmation)))
+      (zettel-workspace--info ws "elisp.input.rollback-declined ws={ws} count={count}" :ws ws :count count))))
+
+(defun zettel-workspace--input-rollback-perform (ws conn ref token &optional resend confirmation)
   "Send RollBack for WS on CONN with the plan TOKEN, echoed verbatim.
+THE ONE SENDER of RollBack, whatever key began it, so each of them asks the
+daemon's question (`zettel-workspace--input-rollback-confirm') alike.
+CONFIRMATION is the answer to that question; nil until it was asked.
 RESEND rides the request when given.  Its words left the composer: the
 composer is cleared as every send clears it
 \(`zettel-workspace--input-optimistic-clear'), and restored when the rollback
-is refused or fails, since nothing was sent."
+is refused or fails, since nothing was sent, and while the question
+stands."
   (let ((snapshot (when resend (zettel-workspace--input-optimistic-clear ws (plist-get resend :raw)))))
     (zettel-workspace-rpc-roll-back
      conn (append (list :workspace ref :token token)
                   (when resend
                     (list :resend (list :idempotency-key (plist-get resend :key)
                                         :origin (plist-get resend :origin)
-                                        :edit (plist-get resend :edit)))))
+                                        :edit (plist-get resend :edit))))
+                  (when confirmation (list :confirmation confirmation)))
      :on-response
      (lambda (response)
        (pcase (plist-get response :arm)
          (:success (zettel-workspace--input-rollback-done ws (plist-get response :value) resend snapshot))
          (:error
           (zettel-workspace--input-restore ws snapshot)
-          (zettel-workspace--input-rollback-refused
-           ws "roll-back" (plist-get (plist-get response :value) :cause)))
+          (let ((cause (plist-get (plist-get response :value) :cause)))
+            (if (eq (plist-get cause :arm) :confirm-required)
+                ;; READ IN THE COMMAND LOOP, never in this response callback:
+                ;; a quit read inside a process sentinel is reported as the
+                ;; sentinel's error.
+                (zettel-workspace--defer-to-main-thread
+                 (lambda ()
+                   (zettel-workspace--input-rollback-confirm
+                    ws conn ref token resend (plist-get cause :value))))
+              (zettel-workspace--input-rollback-refused ws "roll-back" cause))))
          (other (zettel-workspace--error ws "elisp.input.rollback-unknown-arm ws={ws} verb=roll-back arm={arm}"
                                    :ws ws :arm (prin1-to-string other)))))
      :on-failure
@@ -1433,7 +1477,8 @@ ListRollbackPrompts served it, names the prompt to roll back to; nil
 plans the selected prompt, else the latest.  RESEND, as
 `zettel-workspace--input-resend' builds it, is sent in the rolled-back prompt's
 place in the same call; nil only rolls back.  The plan is asked for
-synchronously and its token handed straight back: nothing is asked."
+synchronously and its token handed straight back: nothing is asked unless
+background work would stop (`zettel-workspace--input-rollback-perform')."
   (when-let* ((endpoints (zettel-workspace--input-rollback-endpoints
                           ws (list :files files :prompt prompt))))
     (let ((ref (car endpoints))
@@ -1474,16 +1519,17 @@ synchronously and its token handed straight back: nothing is asked."
 ;; A turn stop that finds nothing running is the stop key pressed AGAIN: the
 ;; daemon's `nothing_running' answer carries what rolling the latest prompt
 ;; back offers.  With nothing after the prompt in the feed, the prompt is
-;; rolled back AT ONCE, with no confirmation: nothing a reader has seen is
-;; dropped, and the daemon minted the plan's token itself, refusing it as
-;; stale if a bubble lands first.  With a response bubble or a card after
+;; rolled back AT ONCE: nothing a reader has seen is dropped, so nothing is
+;; asked unless background work would stop, and the daemon minted the plan's
+;; token itself, refusing it as stale if a bubble lands first.  With a response bubble or a card after
 ;; it, the reader picks which prompt to roll back to from a completion list,
-;; newest first, and the pick is rolled back to at once.
+;; newest first, and the pick is rolled back to at once, with that same one
+;; exception.
 
 (defun zettel-workspace--input-rollback-offer (ws offer)
   "Act on the stop key's rollback OFFER for WS, `(:arm ARM :value V)'.
 ARM `:immediate' rolls the latest prompt back with V's token, at once;
-`:choose' opens the picker.  A quit in the picker or its confirmation is
+`:choose' opens the picker.  A quit in the picker is
 the reader cancelling the rollback: it is recorded and said, never raised."
   (condition-case nil
       (zettel-workspace--input-rollback-offer-arm ws offer)
@@ -1619,7 +1665,7 @@ the list (`zettel-workspace--input-rollback-ivy-format')."
   "List the prompts a rollback of WS can reach, read one, and roll back to it.
 The list is asked for synchronously, so the pick is read in the command
 loop of the key that asked for it; the rollback is then planned by naming
-the pick and performed at once."
+the pick and performed."
   (when-let* ((endpoints (zettel-workspace--input-rollback-endpoints ws (list :offer :choose))))
     (let ((response
            (condition-case err
@@ -1645,7 +1691,8 @@ the pick and performed at once."
 
 (defun zettel-workspace-rollback-keep-files ()
   "Roll the conversation back to before the selected prompt, keeping files.
-With no prompt selected, cancel the latest prompt.  Asks nothing."
+With no prompt selected, cancel the latest prompt.  Asks only when
+background shells, agents or monitors are running, which it would stop."
   (interactive)
   (zettel-workspace--input-rollback (zettel-workspace--ws-current-name) :keep-files))
 

@@ -1198,7 +1198,13 @@ The contract is `endpoint_start_turn.proto` (`StartTurnRequest.turn`) and
   user record past the fork point the guard would refuse, task
   notifications included and keep-alives excepted, before the dry run and
   before anything changes.
-- **THE ORDER**: plan; `restore_files` dry run (`files_not_restorable`
+- **THE RESTART ENDS ALL BACKGROUND WORK, SO IT ENDS ONLY WHAT THE REQUEST
+  NAMES** (`endsUnaskedWork`): live work missing from `may_end_work` refuses
+  the rollback (`live_work`, carrying every live item), asked before anything
+  is done and again after the stop, in the step that goes on to the restart.
+  The daemon's own look at the live work is never enough, because work can
+  start behind it.
+- **THE ORDER**: refuse unnamed live work; plan; `restore_files` dry run (`files_not_restorable`
   changes nothing); interrupt through KillTurn's own unforced path
   (`TurnEngine.interruptForRollback`) and wait for the stopped turn's
   terminal on the OLD query, through the one bounded wait every stop takes

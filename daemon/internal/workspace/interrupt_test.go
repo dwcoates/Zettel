@@ -1223,6 +1223,76 @@ func TestInterruptRollingBackWithALiveShellStopsTheTurnAlone(t *testing.T) {
 	}
 }
 
+// TestInterruptRollingBackBesideALiveMonitorStopsTheTurnAlone covers a monitor,
+// which ends with the vendor's process as a shell does: the turn is only
+// stopped, and the monitor runs on.
+func TestInterruptRollingBackBesideALiveMonitorStopsTheTurnAlone(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	runningTurn(f, 0)
+	f.running.LiveWork.Monitors = []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}
+
+	// Act.
+	outcome, err := f.verbs.Interrupt(context.Background(), "w1", rollingBackTarget(), false)
+
+	// Assert.
+	if err != nil || outcome != (InterruptOutcome{Turn: true}) {
+		t.Fatalf("Interrupt = %+v, %v, want only the interrupted-turn answer", outcome, err)
+	}
+	if len(f.shim.rollBacks) != 0 {
+		t.Fatalf("shim rollbacks = %+v, want none while a monitor is live", f.shim.rollBacks)
+	}
+	if len(f.shim.killedTurns) != 1 || f.shim.killedTurns[0].Force {
+		t.Fatalf("killed turns = %+v, want one unforced kill, which leaves the monitor running", f.shim.killedTurns)
+	}
+	if len(f.shim.stoppedShells) != 0 {
+		t.Fatalf("stopped work = %v, want the monitor left running", f.shim.stoppedShells)
+	}
+}
+
+// TestInterruptRollingBackOverWorkThatStartedMeanwhileStopsTheTurnAlone covers
+// work the stop did not see and the rollback did: nothing is rolled back, the
+// turn is stopped, and no refusal is told.
+func TestInterruptRollingBackOverWorkThatStartedMeanwhileStopsTheTurnAlone(t *testing.T) {
+	tests := []struct {
+		name    string
+		killErr error
+		// killed is how many turns the ordinary stop ends itself.
+		killed int
+	}{
+		{name: "the turn is still open", killed: 1},
+		{name: "the rollback had already interrupted it", killErr: &ShimRefusal{Verb: "KillTurn", Arm: ArmShimNoTurnOpen}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			runningTurn(f, 0)
+			f.shim.rollBackErr = &RollbackEndsWork{Work: []string{"shell-1"}}
+			f.shim.killTurnErr = tt.killErr
+
+			// Act.
+			outcome, err := f.verbs.Interrupt(context.Background(), "w1", rollingBackTarget(), false)
+
+			// Assert.
+			if err != nil || outcome != (InterruptOutcome{Turn: true}) {
+				t.Fatalf("Interrupt = %+v, %v, want only the interrupted-turn answer", outcome, err)
+			}
+			if len(f.shim.killedTurns) != tt.killed {
+				t.Fatalf("killed turns = %+v, want %d", f.shim.killedTurns, tt.killed)
+			}
+			if tt.killed > 0 && f.shim.killedTurns[0].Force {
+				t.Fatalf("killed turns = %+v, want an unforced kill, which leaves the work running", f.shim.killedTurns)
+			}
+			if !hasRecord(f, "info", opInterrupt) {
+				t.Fatalf("records = %+v, want why no rollback happened recorded", f.log.logger.Records())
+			}
+		})
+	}
+}
+
 func TestInterruptRollingBackWithNothingRunningRollsNothingBack(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

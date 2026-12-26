@@ -3827,7 +3827,8 @@ dropped."
   "What the stubbed PlanRollback answers: (:response R), (:failure DETAIL).")
 
 (defvar zettel-workspace-test-input--roll-back-answer nil
-  "What the stubbed RollBack answers: (:response R) or (:failure DETAIL).")
+  "What the stubbed RollBack answers: (:response R) or (:failure DETAIL).
+A list of such answers is taken one per call, the last one standing.")
 
 (defvar zettel-workspace-test-input--rollback-calls nil
   "Every rollback rpc the stubs received, newest first: (VERB REQUEST).")
@@ -3837,7 +3838,7 @@ dropped."
 DETAIL).")
 
 (defvar zettel-workspace-test-input--asked nil
-  "The y/n question the stubbed `y-or-n-p' was asked.")
+  "Every question put to the user, newest first.")
 
 (defvar zettel-workspace-test-input--warned nil
   "Messages the stubbed `zettel-workspace--warn' received, newest first.")
@@ -3847,7 +3848,9 @@ DETAIL).")
 
 (defmacro zettel-workspace-test-input--with-rollback (plan confirm roll-back &rest body)
   "Run BODY in a composer whose PlanRollback answers PLAN.
-CONFIRM is what the y/n question answers; ROLL-BACK is RollBack's answer."
+CONFIRM is what every question is answered: nil for `n', `quit' for a quit,
+anything else for `y'.  ROLL-BACK is RollBack's answer, or a list of its
+answers in order.  What is deferred to the main thread runs at once."
   (declare (indent 3))
   `(zettel-workspace-test-input--with
      (let ((zettel-workspace-test-input--plan-answer ,plan)
@@ -3874,18 +3877,31 @@ CONFIRM is what the y/n question answers; ROLL-BACK is RollBack's answer."
                  ((symbol-function 'zettel-workspace-rpc-roll-back)
                   (lambda (_conn request &rest keys)
                     (push (list :roll-back request) zettel-workspace-test-input--rollback-calls)
-                    (pcase (car zettel-workspace-test-input--roll-back-answer)
-                      (:response (funcall (plist-get keys :on-response)
-                                          (cadr zettel-workspace-test-input--roll-back-answer)))
-                      (:failure (funcall (plist-get keys :on-failure)
-                                         (cadr zettel-workspace-test-input--roll-back-answer))))))
-                 ((symbol-function 'y-or-n-p)
-                  (lambda (prompt) (setq zettel-workspace-test-input--asked prompt) confirm))
+                    (pcase (zettel-workspace-test-input--next-roll-back-answer)
+                      (`(:response ,response) (funcall (plist-get keys :on-response) response))
+                      (`(:failure ,detail) (funcall (plist-get keys :on-failure) detail)))))
+                 ((symbol-function 'zettel-workspace--defer-to-main-thread) #'funcall)
+                 ((symbol-function 'read-char-choice)
+                  (lambda (prompt _chars &rest _)
+                    (push prompt zettel-workspace-test-input--asked)
+                    (pcase confirm
+                      ('nil ?n)
+                      ('quit (signal 'quit nil))
+                      (_ ?y))))
                  ((symbol-function 'zettel-workspace--emit-warn)
                   (zettel-workspace-test--record-into zettel-workspace-test-input--warned))
                  ((symbol-function 'zettel-workspace--emit-info)
                   (zettel-workspace-test--record-into zettel-workspace-test-input--infoed)))
          ,@body))))
+
+(defun zettel-workspace-test-input--next-roll-back-answer ()
+  "The next answer of `zettel-workspace-test-input--roll-back-answer'."
+  (let ((answers zettel-workspace-test-input--roll-back-answer))
+    (if (not (consp (car answers)))
+        answers
+      (when (cdr answers)
+        (setq zettel-workspace-test-input--roll-back-answer (cdr answers)))
+      (car answers))))
 
 (defun zettel-workspace-test-input--plan (&rest overrides)
   "A decoded plan, with OVERRIDES (a plist) replacing its fields."
@@ -3912,8 +3928,20 @@ CONFIRM is what the y/n question answers; ROLL-BACK is RollBack's answer."
   "A refusal answer of ARM carrying VALUE."
   (list :response (list :arm :error :value (list :cause (list :arm arm :value value)))))
 
+(defun zettel-workspace-test-input--would-stop (count &optional confirmation)
+  "A refusal asking about COUNT background processes, answered by CONFIRMATION."
+  (zettel-workspace-test-input--refusal
+   :confirm-required (list :live-work-count count
+                           :confirmation (list :value (or confirmation "yes-1")))))
+
+(defun zettel-workspace-test-input--confirmations-sent ()
+  "The confirmation of every RollBack sent, oldest first, nil for none."
+  (nreverse (cl-loop for (verb request) in zettel-workspace-test-input--rollback-calls
+                     when (eq verb :roll-back)
+                     collect (plist-get (plist-get request :confirmation) :value))))
+
 (defun zettel-workspace-test-input--roll-back-sent ()
-  "The RollBack request sent, or nil."
+  "The RollBack request sent last, or nil."
   (cadr (assq :roll-back zettel-workspace-test-input--rollback-calls)))
 
 (defun zettel-workspace-test-input--face-of (text sub)
@@ -3957,7 +3985,7 @@ CONFIRM is what the y/n question answers; ROLL-BACK is RollBack's answer."
                    '("rollback: no prompt to roll back to" nil)))))
 
 (ert-deftest zettel-workspace-test-input-rollback-asks-nothing ()
-  "A rollback asks no y/n question."
+  "A rollback asks no question while no background work is running."
   (zettel-workspace-test-input--with-rollback
       (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) nil
       (zettel-workspace-test-input--done (zettel-workspace-test-input--said))
@@ -3975,6 +4003,94 @@ CONFIRM is what the y/n question answers; ROLL-BACK is RollBack's answer."
     (zettel-workspace-rollback-keep-files)
     ;; Assert
     (should (zettel-workspace-test-input--roll-back-sent))))
+
+(ert-deftest zettel-workspace-test-input-rollback-asks-about-one-background-process ()
+  "One process is asked about in the singular."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) nil
+      (zettel-workspace-test-input--would-stop 1)
+    ;; Act
+    (zettel-workspace-rollback-keep-files)
+    ;; Assert
+    (should (equal zettel-workspace-test-input--asked
+                   '("This will stop 1 background process. Continue? (y/n) ")))))
+
+(ert-deftest zettel-workspace-test-input-rollback-asks-about-several-background-processes ()
+  "Several are asked about by their number."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) nil
+      (zettel-workspace-test-input--would-stop 3)
+    ;; Act
+    (zettel-workspace-rollback-keep-files)
+    ;; Assert
+    (should (equal zettel-workspace-test-input--asked
+                   '("This will stop 3 background processes. Continue? (y/n) ")))))
+
+(ert-deftest zettel-workspace-test-input-rollback-y-rolls-back-with-the-confirmation ()
+  "`y' performs the same plan again, carrying the question's confirmation."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) t
+      (list (zettel-workspace-test-input--would-stop 2)
+            (zettel-workspace-test-input--done
+             (zettel-workspace-test-input--said (zettel-workspace-test-input--text-block "old prompt"))))
+    ;; Act
+    (zettel-workspace-rollback-keep-files)
+    ;; Assert
+    (should (equal (zettel-workspace-test-input--roll-back-sent)
+                   (list :workspace zettel-workspace-test-input--ref :token '(:value "tok-1")
+                         :confirmation '(:value "yes-1"))))
+    (should (equal (zettel-workspace-test-input--composer-text) "old prompt"))))
+
+(defun zettel-workspace-test-input--declining-changes-nothing (confirm)
+  "Assert that answering the question CONFIRM leaves everything as it was."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) confirm
+      (zettel-workspace-test-input--would-stop 2)
+    ;; Arrange
+    (zettel-workspace-test-input--type "my draft")
+    ;; Act
+    (zettel-workspace-rollback-keep-files)
+    ;; Assert
+    (should (equal (zettel-workspace-test-input--confirmations-sent) '(nil)))
+    (should (equal (zettel-workspace-test-input--composer-text) "my draft"))
+    (should-not (zettel-workspace-test-input--notice))
+    (should-not zettel-workspace-test-input--warned)))
+
+(ert-deftest zettel-workspace-test-input-rollback-n-does-nothing ()
+  "`n' rolls nothing back, leaves the composer alone and says no error."
+  (zettel-workspace-test-input--declining-changes-nothing nil))
+
+(ert-deftest zettel-workspace-test-input-rollback-a-quit-does-nothing ()
+  "`C-g' at the question is a no, never raised."
+  (zettel-workspace-test-input--declining-changes-nothing 'quit))
+
+(ert-deftest zettel-workspace-test-input-rollback-asks-again-about-more-work ()
+  "Work that started before the answer is asked about in its turn."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) t
+      (list (zettel-workspace-test-input--would-stop 1 "yes-1")
+            (zettel-workspace-test-input--would-stop 2 "yes-2")
+            (zettel-workspace-test-input--done (zettel-workspace-test-input--said)))
+    ;; Act
+    (zettel-workspace-rollback-keep-files)
+    ;; Assert
+    (should (equal zettel-workspace-test-input--asked
+                   '("This will stop 2 background processes. Continue? (y/n) "
+                     "This will stop 1 background process. Continue? (y/n) ")))
+    (should (equal (zettel-workspace-test-input--confirmations-sent) '(nil "yes-1" "yes-2")))))
+
+(ert-deftest zettel-workspace-test-input-rollback-question-is-read-in-the-command-loop ()
+  "The question is deferred, never read inside the response callback."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) t
+      (zettel-workspace-test-input--would-stop 1)
+    (let ((deferred nil))
+      (cl-letf (((symbol-function 'zettel-workspace--defer-to-main-thread)
+                 (lambda (thunk) (push thunk deferred))))
+        ;; Act
+        (zettel-workspace-rollback-keep-files))
+      ;; Assert
+      (should (equal (list (length deferred) zettel-workspace-test-input--asked) '(1 nil))))))
 
 (ert-deftest zettel-workspace-test-input-rollback-echoes-the-token ()
   "RollBack carries the plan's token, verbatim."
@@ -4310,6 +4426,33 @@ The candidates offered are kept in `zettel-workspace-test-input--offered'."
                    (list :workspace zettel-workspace-test-input--ref :token '(:value "tok-9"))))
     (should-not zettel-workspace-test-input--asked)
     (should-not (assq :plan zettel-workspace-test-input--rollback-calls))))
+
+(ert-deftest zettel-workspace-test-input-rollback-offer-immediate-asks-when-work-would-stop ()
+  "The stop key's second press asks too, and `n' leaves everything running."
+  (zettel-workspace-test-input--with-rollback nil nil
+      (zettel-workspace-test-input--would-stop 1)
+    ;; Act
+    (zettel-workspace--input-rollback-offer "ws-one" '(:arm :immediate :value (:token (:value "tok-9"))))
+    ;; Assert
+    (should (equal zettel-workspace-test-input--asked
+                   '("This will stop 1 background process. Continue? (y/n) ")))
+    (should (equal (zettel-workspace-test-input--confirmations-sent) '(nil)))))
+
+(ert-deftest zettel-workspace-test-input-rollback-offer-choose-asks-after-the-pick ()
+  "A picked prompt asks once it is picked, and `y' rolls back to it."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) t
+      (list (zettel-workspace-test-input--would-stop 2)
+            (zettel-workspace-test-input--done (zettel-workspace-test-input--said)))
+    (let ((zettel-workspace-test-input--list-answer
+           (zettel-workspace-test-input--listed (zettel-workspace-test-input--entry "p1" "older"))))
+      (zettel-workspace-test-input--picking " 1"
+        ;; Act
+        (zettel-workspace--input-rollback-offer "ws-one" '(:arm :choose :value nil))))
+    ;; Assert
+    (should (equal zettel-workspace-test-input--asked
+                   '("This will stop 2 background processes. Continue? (y/n) ")))
+    (should (equal (zettel-workspace-test-input--confirmations-sent) '(nil "yes-1")))))
 
 (ert-deftest zettel-workspace-test-input-rollback-offer-immediate-refills-the-composer ()
   "The immediately rolled-back prompt lands in the composer."
@@ -6338,6 +6481,35 @@ them."
     (zettel-workspace--input-rollback "ws-one" :keep-files nil (zettel-workspace-test-input--resend-of "new words"))
     ;; Assert
     (should (equal (zettel-workspace-test-input--composer-text) "new words"))))
+
+(ert-deftest zettel-workspace-test-input-rollback-declined-leaves-the-edited-prompt-in-the-composer ()
+  "`n' to a resend's question sends nothing, and the edited words stay put."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) nil
+      (zettel-workspace-test-input--would-stop 1)
+    ;; Arrange
+    (zettel-workspace-test-input--type "new words")
+    ;; Act
+    (zettel-workspace--input-rollback "ws-one" :keep-files nil (zettel-workspace-test-input--resend-of "new words"))
+    ;; Assert
+    (should (equal (zettel-workspace-test-input--composer-text) "new words"))
+    (should (equal (zettel-workspace-test-input--confirmations-sent) '(nil)))))
+
+(ert-deftest zettel-workspace-test-input-rollback-confirmed-resends-the-edited-prompt ()
+  "`y' to a resend's question sends the same edited prompt with the confirmation."
+  (zettel-workspace-test-input--with-rollback
+      (zettel-workspace-test-input--plan-answer (zettel-workspace-test-input--plan)) t
+      (list (zettel-workspace-test-input--would-stop 1)
+            (zettel-workspace-test-input--resent '(:arm :success :value (:arm :turn :value (:turn (:value "t2"))))))
+    ;; Arrange
+    (zettel-workspace-test-input--type "new words")
+    ;; Act
+    (zettel-workspace--input-rollback "ws-one" :keep-files nil (zettel-workspace-test-input--resend-of "new words"))
+    ;; Assert
+    (let ((sent (zettel-workspace-test-input--roll-back-sent)))
+      (should (equal (plist-get (plist-get sent :resend) :idempotency-key) "k-resend"))
+      (should (equal (plist-get sent :confirmation) '(:value "yes-1"))))
+    (should (equal (zettel-workspace-test-input--composer-text) ""))))
 
 (ert-deftest zettel-workspace-test-input-rollback-failure-restores-the-resend-to-the-composer ()
   "A rollback the daemon never answered sent nothing, so the composer gets its

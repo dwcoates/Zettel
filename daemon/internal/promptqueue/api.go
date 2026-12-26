@@ -84,6 +84,10 @@ var (
 	// never recorded (shim.v1 RollBackSessionPromptNotRecorded): there is
 	// nothing in the vendor conversation to cut.
 	ErrPromptNotRecorded = errors.New("promptqueue: the vendor never recorded the prompt")
+	// ErrWouldEndWork is a rewind not made because it would end live
+	// background work, which nobody is there to agree to (shim.v1
+	// RollBackSessionLiveWork): the vendor conversation is whole.
+	ErrWouldEndWork = errors.New("promptqueue: the rewind would end live background work")
 )
 
 // noSession is the refusal of a workspace with no session, for CAUSE.
@@ -771,7 +775,8 @@ type Sender interface {
 	SetPermissionMode(ctx context.Context, mode string) error
 	// RollBackTurn cuts one turn's prompt, and everything after it, out of the
 	// vendor conversation, files kept (shim.v1 RollBackSession). A prompt the
-	// vendor never recorded answers ErrPromptNotRecorded.
+	// vendor never recorded answers ErrPromptNotRecorded, and a cut that would
+	// end live background work ErrWouldEndWork.
 	RollBackTurn(ctx context.Context, turn ids.TurnID) error
 }
 

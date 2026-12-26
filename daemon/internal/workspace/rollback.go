@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	"errors"
+	"slices"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -13,6 +14,17 @@ import (
 )
 
 const opRollBack = "daemon.workspace.roll_back"
+
+// asRollbackEndsWork reads a RollbackEndsWork out of ERR's chain.
+func asRollbackEndsWork(err error) (*RollbackEndsWork, bool) {
+	var ends *RollbackEndsWork
+	return ends, errors.As(err, &ends)
+}
+
+// beyond reports whether LIVE holds a handle ALLOWED does not.
+func beyond(live, allowed []string) bool {
+	return slices.ContainsFunc(live, func(handle string) bool { return !slices.Contains(allowed, handle) })
+}
 
 // RollBack performs a confirmed rollback as ONE operation owned by the prompt
 // queue (promptqueue.RollBack): no prompt is delivered while it runs. The
@@ -25,7 +37,11 @@ const opRollBack = "daemon.workspace.roll_back"
 //
 // A shim refusal comes back as a *ShimRefusal naming its arm, and a queue
 // that changed since the plan as promptqueue.ErrHoldsChanged; either leaves
-// the conversation, the queue and the feed as they were.
+// the conversation, the queue and the feed as they were. So does a
+// *RollbackEndsWork, the answer while background work is live that
+// req.MayEnd does not name: both this daemon's own live-work level and the
+// shim's are held to it, the shim's again once it has stopped the turn, so
+// work that starts after the person was asked is never ended unasked.
 func (v *verbs) RollBack(ctx context.Context, ws ids.WorkspaceID, req RollbackRequest) (RollbackResult, error) {
 	_, log, err := v.owned(ctx, "RollBack", ws)
 	if err != nil {
@@ -49,12 +65,27 @@ func (v *verbs) RollBack(ctx context.Context, ws ids.WorkspaceID, req RollbackRe
 	v.deps.Feed.HoldTurns(ws, req.Turns)
 	var restored []string
 	err = v.deps.Queue.RollBack(ctx, ws, req.Since, req.DropHeld, func(ctx context.Context) error {
-		paths, err := shim.RollBackSession(ctx, req.Turns, req.RestoreFiles)
+		if live := v.liveHandles(ws); beyond(live, req.MayEnd) {
+			return &RollbackEndsWork{Work: live}
+		}
+		paths, err := shim.RollBackSession(ctx, req.Turns, req.RestoreFiles, req.MayEnd)
+		if ends, ok := asRollbackEndsWork(err); ok {
+			// THE PERSON IS ASKED ABOUT WHAT EITHER SIDE HOLDS LIVE, so an
+			// answer covers both checks the next attempt goes through.
+			work := slices.Concat(ends.Work, v.liveHandles(ws))
+			slices.Sort(work)
+			return &RollbackEndsWork{Work: slices.Compact(work)}
+		}
 		restored = paths
 		return err
 	})
 	if err != nil {
 		v.deps.Feed.ReleaseTurns(ws, req.Turns)
+		if ends, ok := asRollbackEndsWork(err); ok {
+			log.Info(opRollBack, "background work is live that nobody agreed to end; nothing was rolled back",
+				dlog.Context{"live_work": ends.Work, "may_end": req.MayEnd})
+			return RollbackResult{}, err
+		}
 		if refusal, ok := AsShimRefusal(err); ok {
 			log.Info(opRollBack, "the shim refused the rollback; nothing was rolled back",
 				dlog.Context{"arm": refusal.Arm, "detail": refusal.Detail})
@@ -76,6 +107,13 @@ func (v *verbs) RollBack(ctx context.Context, ws ids.WorkspaceID, req RollbackRe
 	return RollbackResult{FilesRestored: len(restored)}, nil
 }
 
+// liveHandles is the handles of WS's live background work, as its watcher
+// holds them.
+func (v *verbs) liveHandles(ws ids.WorkspaceID) []string {
+	running, _ := v.deps.Freeness(ws)
+	return running.LiveWork.Handles()
+}
+
 func firstTurnOf(turns []ids.TurnID) string {
 	if len(turns) == 0 {
 		return ""
@@ -85,8 +123,8 @@ func firstTurnOf(turns []ids.TurnID) string {
 
 // RollBackSession asks the shim to rewind the vendor conversation to just
 // before the first of TURNS, answering the paths a restore changed back.
-func (a *shimAdapter) RollBackSession(ctx context.Context, turns []ids.TurnID, restoreFiles bool) ([]string, error) {
-	return rollBackSession(ctx, a.client, turns, restoreFiles)
+func (a *shimAdapter) RollBackSession(ctx context.Context, turns []ids.TurnID, restoreFiles bool, mayEnd []string) ([]string, error) {
+	return rollBackSession(ctx, a.client, turns, restoreFiles, mayEnd)
 }
 
 // sessionRollBacker is the one shim call rollBackSession needs, satisfied by
@@ -98,11 +136,16 @@ type sessionRollBacker interface {
 
 // rollBackSession is THE ONE BUILDER of a RollBackSession request and the one
 // reading of its answer, shared by the verbs' rollback and the queue's rewind
-// of a failed try (sender.RollBackTurn), as killTurn is for KillTurn.
-func rollBackSession(ctx context.Context, client sessionRollBacker, turns []ids.TurnID, restoreFiles bool) ([]string, error) {
+// of a failed try (sender.RollBackTurn), as killTurn is for KillTurn. A shim
+// that refuses to end live work outside MAYEND answers a *RollbackEndsWork
+// naming all of it.
+func rollBackSession(ctx context.Context, client sessionRollBacker, turns []ids.TurnID, restoreFiles bool, mayEnd []string) ([]string, error) {
 	req := &shimv1.RollBackSessionRequest{ToBefore: &conversationv1.TurnId{Value: string(turns[0])}}
 	for _, turn := range turns {
 		req.DroppedTurns = append(req.DroppedTurns, &conversationv1.TurnId{Value: string(turn)})
+	}
+	for _, handle := range mayEnd {
+		req.MayEndWork = append(req.MayEndWork, &conversationv1.DetachedWorkId{Value: handle})
 	}
 	if restoreFiles {
 		req.Files = &shimv1.RollBackSessionRequest_RestoreFiles{RestoreFiles: &shimv1.RollBackSessionRestoreFiles{}}
@@ -114,6 +157,13 @@ func rollBackSession(ctx context.Context, client sessionRollBacker, turns []ids.
 		return nil, err
 	}
 	if failure := response.GetFailure(); failure != nil {
+		if live := failure.GetLiveWork(); live != nil {
+			ends := &RollbackEndsWork{}
+			for _, work := range live.GetWork() {
+				ends.Work = append(ends.Work, work.GetValue())
+			}
+			return nil, ends
+		}
 		arm, vendor := rollBackSessionArm(failure)
 		detail := failure.GetDetail()
 		if vendor != "" {

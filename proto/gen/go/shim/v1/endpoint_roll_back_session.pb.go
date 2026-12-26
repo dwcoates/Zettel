@@ -18,6 +18,14 @@
 //      newly minted id, announced as conversation.v1.SessionIdentityRotated
 //      once it booted (the AgentId does not move).
 //
+// THE RESTART ENDS EVERY ITEM OF LIVE BACKGROUND WORK, files kept or restored:
+// a detached shell, subagent, monitor or workflow runs inside the vendor's
+// process and ends with it. So the caller names the work the rollback may end
+// (`may_end_work`), and a rollback that would end any other is refused
+// (`live_work`) with nothing ended. The shim judges it because it alone sees
+// work start: work that starts after the caller last looked is never ended
+// unasked.
+//
 // THE PROMPT'S VENDOR IDENTITY IS DERIVED FROM ITS TURN ID. The shim sends each
 // prompt under a vendor message uuid computed from the turn id the daemon
 // minted (a turn id that is itself a uuid — a prompt the vendor recorded
@@ -71,7 +79,11 @@ type RollBackSessionRequest struct {
 	//
 	//	*RollBackSessionRequest_KeepFiles
 	//	*RollBackSessionRequest_RestoreFiles
-	Files         isRollBackSessionRequest_Files `protobuf_oneof:"files"`
+	Files isRollBackSessionRequest_Files `protobuf_oneof:"files"`
+	// THE LIVE BACKGROUND WORK THIS ROLLBACK MAY END, of every kind, by the
+	// handle SessionLiveWork names it with. EMPTY means none may be ended. An
+	// item named here that has already ended is no refusal.
+	MayEndWork    []*v1.DetachedWorkId `protobuf:"bytes,5,rep,name=may_end_work,json=mayEndWork,proto3" json:"may_end_work,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,12 +157,19 @@ func (x *RollBackSessionRequest) GetRestoreFiles() *RollBackSessionRestoreFiles 
 	return nil
 }
 
+func (x *RollBackSessionRequest) GetMayEndWork() []*v1.DetachedWorkId {
+	if x != nil {
+		return x.MayEndWork
+	}
+	return nil
+}
+
 type isRollBackSessionRequest_Files interface {
 	isRollBackSessionRequest_Files()
 }
 
 type RollBackSessionRequest_KeepFiles struct {
-	// Leave every file as it is, and leave detached work running.
+	// Leave every file as it is.
 	KeepFiles *RollBackSessionKeepFiles `protobuf:"bytes,3,opt,name=keep_files,json=keepFiles,proto3,oneof"`
 }
 
@@ -163,7 +182,7 @@ func (*RollBackSessionRequest_KeepFiles) isRollBackSessionRequest_Files() {}
 
 func (*RollBackSessionRequest_RestoreFiles) isRollBackSessionRequest_Files() {}
 
-// Leave files and detached work alone.
+// Leave files alone.
 type RollBackSessionKeepFiles struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -427,6 +446,7 @@ type RollBackSessionFailure struct {
 	//	*RollBackSessionFailure_PromptNotRecorded
 	//	*RollBackSessionFailure_UnseenPrompt
 	//	*RollBackSessionFailure_FilesNotRestorable
+	//	*RollBackSessionFailure_LiveWork
 	Cause isRollBackSessionFailure_Cause `protobuf_oneof:"cause"`
 	// The shim's account, for a human and for logs; never switched on.
 	Detail        string `protobuf:"bytes,7,opt,name=detail,proto3" json:"detail,omitempty"`
@@ -507,6 +527,15 @@ func (x *RollBackSessionFailure) GetFilesNotRestorable() *RollBackSessionFilesNo
 	return nil
 }
 
+func (x *RollBackSessionFailure) GetLiveWork() *RollBackSessionLiveWork {
+	if x != nil {
+		if x, ok := x.Cause.(*RollBackSessionFailure_LiveWork); ok {
+			return x.LiveWork
+		}
+	}
+	return nil
+}
+
 func (x *RollBackSessionFailure) GetDetail() string {
 	if x != nil {
 		return x.Detail
@@ -548,6 +577,13 @@ type RollBackSessionFailure_FilesNotRestorable struct {
 	FilesNotRestorable *RollBackSessionFilesNotRestorable `protobuf:"bytes,6,opt,name=files_not_restorable,json=filesNotRestorable,proto3,oneof"`
 }
 
+type RollBackSessionFailure_LiveWork struct {
+	// Background work the request does not name in `may_end_work` is live, and
+	// the restart would end it. None of it was ended. Asked before anything is
+	// done, and again once the open turn is stopped.
+	LiveWork *RollBackSessionLiveWork `protobuf:"bytes,8,opt,name=live_work,json=liveWork,proto3,oneof"`
+}
+
 func (*RollBackSessionFailure_NoSession) isRollBackSessionFailure_Cause() {}
 
 func (*RollBackSessionFailure_PromptNotRecorded) isRollBackSessionFailure_Cause() {}
@@ -555,6 +591,8 @@ func (*RollBackSessionFailure_PromptNotRecorded) isRollBackSessionFailure_Cause(
 func (*RollBackSessionFailure_UnseenPrompt) isRollBackSessionFailure_Cause() {}
 
 func (*RollBackSessionFailure_FilesNotRestorable) isRollBackSessionFailure_Cause() {}
+
+func (*RollBackSessionFailure_LiveWork) isRollBackSessionFailure_Cause() {}
 
 // No session is open.
 type RollBackSessionNoSession struct {
@@ -676,7 +714,6 @@ func (x *RollBackSessionUnseenPrompt) GetVendorPromptUuid() string {
 	return ""
 }
 
-// The vendor refused the cut.
 // The files cannot be restored to the prompt.
 type RollBackSessionFilesNotRestorable struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -723,17 +760,66 @@ func (x *RollBackSessionFilesNotRestorable) GetVendorMessage() string {
 	return ""
 }
 
+// Live background work the caller did not name stands in the way.
+type RollBackSessionLiveWork struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// EVERY live item the restart would end, the ones the request named
+	// included, so the caller can ask about all of it at once.
+	Work          []*v1.DetachedWorkId `protobuf:"bytes,1,rep,name=work,proto3" json:"work,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RollBackSessionLiveWork) Reset() {
+	*x = RollBackSessionLiveWork{}
+	mi := &file_shim_v1_endpoint_roll_back_session_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RollBackSessionLiveWork) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RollBackSessionLiveWork) ProtoMessage() {}
+
+func (x *RollBackSessionLiveWork) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_roll_back_session_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RollBackSessionLiveWork.ProtoReflect.Descriptor instead.
+func (*RollBackSessionLiveWork) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_roll_back_session_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RollBackSessionLiveWork) GetWork() []*v1.DetachedWorkId {
+	if x != nil {
+		return x.Work
+	}
+	return nil
+}
+
 var File_shim_v1_endpoint_roll_back_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_roll_back_session_proto_rawDesc = "" +
 	"\n" +
-	"(shim/v1/endpoint_roll_back_session.proto\x12\ashim.v1\x1a\x1aconversation/v1/turn.proto\"\xa6\x02\n" +
+	"(shim/v1/endpoint_roll_back_session.proto\x12\ashim.v1\x1a#conversation/v1/detached_work.proto\x1a\x1aconversation/v1/turn.proto\"\xe9\x02\n" +
 	"\x16RollBackSessionRequest\x124\n" +
 	"\tto_before\x18\x01 \x01(\v2\x17.conversation.v1.TurnIdR\btoBefore\x12<\n" +
 	"\rdropped_turns\x18\x02 \x03(\v2\x17.conversation.v1.TurnIdR\fdroppedTurns\x12B\n" +
 	"\n" +
 	"keep_files\x18\x03 \x01(\v2!.shim.v1.RollBackSessionKeepFilesH\x00R\tkeepFiles\x12K\n" +
-	"\rrestore_files\x18\x04 \x01(\v2$.shim.v1.RollBackSessionRestoreFilesH\x00R\frestoreFilesB\a\n" +
+	"\rrestore_files\x18\x04 \x01(\v2$.shim.v1.RollBackSessionRestoreFilesH\x00R\frestoreFiles\x12A\n" +
+	"\fmay_end_work\x18\x05 \x03(\v2\x1f.conversation.v1.DetachedWorkIdR\n" +
+	"mayEndWorkB\a\n" +
 	"\x05files\"\x1a\n" +
 	"\x18RollBackSessionKeepFiles\"\x1d\n" +
 	"\x1bRollBackSessionRestoreFiles\"\x9d\x01\n" +
@@ -745,13 +831,14 @@ const file_shim_v1_endpoint_roll_back_session_proto_rawDesc = "" +
 	"\x0efiles_restored\x18\x01 \x01(\v2%.shim.v1.RollBackSessionFilesRestoredH\x00R\rfilesRestored\x88\x01\x01B\x11\n" +
 	"\x0f_files_restored\"4\n" +
 	"\x1cRollBackSessionFilesRestored\x12\x14\n" +
-	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xb1\x03\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\xf2\x03\n" +
 	"\x16RollBackSessionFailure\x12B\n" +
 	"\n" +
 	"no_session\x18\x01 \x01(\v2!.shim.v1.RollBackSessionNoSessionH\x00R\tnoSession\x12[\n" +
 	"\x13prompt_not_recorded\x18\x02 \x01(\v2).shim.v1.RollBackSessionPromptNotRecordedH\x00R\x11promptNotRecorded\x12K\n" +
 	"\runseen_prompt\x18\x04 \x01(\v2$.shim.v1.RollBackSessionUnseenPromptH\x00R\funseenPrompt\x12^\n" +
-	"\x14files_not_restorable\x18\x06 \x01(\v2*.shim.v1.RollBackSessionFilesNotRestorableH\x00R\x12filesNotRestorable\x12\x16\n" +
+	"\x14files_not_restorable\x18\x06 \x01(\v2*.shim.v1.RollBackSessionFilesNotRestorableH\x00R\x12filesNotRestorable\x12?\n" +
+	"\tlive_work\x18\b \x01(\v2 .shim.v1.RollBackSessionLiveWorkH\x00R\bliveWork\x12\x16\n" +
 	"\x06detail\x18\a \x01(\tR\x06detailB\a\n" +
 	"\x05causeJ\x04\b\x03\x10\x04J\x04\b\x05\x10\x06R\ffirst_promptR\x0evendor_refused\"\x1a\n" +
 	"\x18RollBackSessionNoSession\"\"\n" +
@@ -759,7 +846,9 @@ const file_shim_v1_endpoint_roll_back_session_proto_rawDesc = "" +
 	"\x1bRollBackSessionUnseenPrompt\x12,\n" +
 	"\x12vendor_prompt_uuid\x18\x01 \x01(\tR\x10vendorPromptUuid\"J\n" +
 	"!RollBackSessionFilesNotRestorable\x12%\n" +
-	"\x0evendor_message\x18\x01 \x01(\tR\rvendorMessageB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
+	"\x0evendor_message\x18\x01 \x01(\tR\rvendorMessage\"N\n" +
+	"\x17RollBackSessionLiveWork\x123\n" +
+	"\x04work\x18\x01 \x03(\v2\x1f.conversation.v1.DetachedWorkIdR\x04workB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_roll_back_session_proto_rawDescOnce sync.Once
@@ -773,7 +862,7 @@ func file_shim_v1_endpoint_roll_back_session_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_roll_back_session_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_roll_back_session_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_shim_v1_endpoint_roll_back_session_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_shim_v1_endpoint_roll_back_session_proto_goTypes = []any{
 	(*RollBackSessionRequest)(nil),            // 0: shim.v1.RollBackSessionRequest
 	(*RollBackSessionKeepFiles)(nil),          // 1: shim.v1.RollBackSessionKeepFiles
@@ -786,25 +875,30 @@ var file_shim_v1_endpoint_roll_back_session_proto_goTypes = []any{
 	(*RollBackSessionPromptNotRecorded)(nil),  // 8: shim.v1.RollBackSessionPromptNotRecorded
 	(*RollBackSessionUnseenPrompt)(nil),       // 9: shim.v1.RollBackSessionUnseenPrompt
 	(*RollBackSessionFilesNotRestorable)(nil), // 10: shim.v1.RollBackSessionFilesNotRestorable
-	(*v1.TurnId)(nil),                         // 11: conversation.v1.TurnId
+	(*RollBackSessionLiveWork)(nil),           // 11: shim.v1.RollBackSessionLiveWork
+	(*v1.TurnId)(nil),                         // 12: conversation.v1.TurnId
+	(*v1.DetachedWorkId)(nil),                 // 13: conversation.v1.DetachedWorkId
 }
 var file_shim_v1_endpoint_roll_back_session_proto_depIdxs = []int32{
-	11, // 0: shim.v1.RollBackSessionRequest.to_before:type_name -> conversation.v1.TurnId
-	11, // 1: shim.v1.RollBackSessionRequest.dropped_turns:type_name -> conversation.v1.TurnId
+	12, // 0: shim.v1.RollBackSessionRequest.to_before:type_name -> conversation.v1.TurnId
+	12, // 1: shim.v1.RollBackSessionRequest.dropped_turns:type_name -> conversation.v1.TurnId
 	1,  // 2: shim.v1.RollBackSessionRequest.keep_files:type_name -> shim.v1.RollBackSessionKeepFiles
 	2,  // 3: shim.v1.RollBackSessionRequest.restore_files:type_name -> shim.v1.RollBackSessionRestoreFiles
-	4,  // 4: shim.v1.RollBackSessionResponse.success:type_name -> shim.v1.RollBackSessionSuccess
-	6,  // 5: shim.v1.RollBackSessionResponse.failure:type_name -> shim.v1.RollBackSessionFailure
-	5,  // 6: shim.v1.RollBackSessionSuccess.files_restored:type_name -> shim.v1.RollBackSessionFilesRestored
-	7,  // 7: shim.v1.RollBackSessionFailure.no_session:type_name -> shim.v1.RollBackSessionNoSession
-	8,  // 8: shim.v1.RollBackSessionFailure.prompt_not_recorded:type_name -> shim.v1.RollBackSessionPromptNotRecorded
-	9,  // 9: shim.v1.RollBackSessionFailure.unseen_prompt:type_name -> shim.v1.RollBackSessionUnseenPrompt
-	10, // 10: shim.v1.RollBackSessionFailure.files_not_restorable:type_name -> shim.v1.RollBackSessionFilesNotRestorable
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	13, // 4: shim.v1.RollBackSessionRequest.may_end_work:type_name -> conversation.v1.DetachedWorkId
+	4,  // 5: shim.v1.RollBackSessionResponse.success:type_name -> shim.v1.RollBackSessionSuccess
+	6,  // 6: shim.v1.RollBackSessionResponse.failure:type_name -> shim.v1.RollBackSessionFailure
+	5,  // 7: shim.v1.RollBackSessionSuccess.files_restored:type_name -> shim.v1.RollBackSessionFilesRestored
+	7,  // 8: shim.v1.RollBackSessionFailure.no_session:type_name -> shim.v1.RollBackSessionNoSession
+	8,  // 9: shim.v1.RollBackSessionFailure.prompt_not_recorded:type_name -> shim.v1.RollBackSessionPromptNotRecorded
+	9,  // 10: shim.v1.RollBackSessionFailure.unseen_prompt:type_name -> shim.v1.RollBackSessionUnseenPrompt
+	10, // 11: shim.v1.RollBackSessionFailure.files_not_restorable:type_name -> shim.v1.RollBackSessionFilesNotRestorable
+	11, // 12: shim.v1.RollBackSessionFailure.live_work:type_name -> shim.v1.RollBackSessionLiveWork
+	13, // 13: shim.v1.RollBackSessionLiveWork.work:type_name -> conversation.v1.DetachedWorkId
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_roll_back_session_proto_init() }
@@ -826,6 +920,7 @@ func file_shim_v1_endpoint_roll_back_session_proto_init() {
 		(*RollBackSessionFailure_PromptNotRecorded)(nil),
 		(*RollBackSessionFailure_UnseenPrompt)(nil),
 		(*RollBackSessionFailure_FilesNotRestorable)(nil),
+		(*RollBackSessionFailure_LiveWork)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -833,7 +928,7 @@ func file_shim_v1_endpoint_roll_back_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_roll_back_session_proto_rawDesc), len(file_shim_v1_endpoint_roll_back_session_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

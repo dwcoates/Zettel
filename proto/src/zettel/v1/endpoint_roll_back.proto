@@ -3,12 +3,20 @@
 //
 // The daemon performs the whole rollback as one operation, under its prompt
 // queue's ownership of the turn sequence so no prompt is delivered part way:
-// drop the held prompts the plan named, have the shim interrupt the running
-// turn, (restoring files) stop the dropped turns' detached work and restore
-// the files, and resume the vendor conversation just before the prompt; then
+// have the shim interrupt the running turn, (restoring files) stop the dropped
+// turns' detached work and restore the files, drop the held prompts the plan
+// named, and resume the vendor conversation just before the prompt; then
 // remove the dropped turns from the feed, durably, so neither a reload nor a
 // restart draws them again. On success Emacs saves the composer's contents to
 // its history and fills it with the prompt that was rolled back.
+//
+// A ROLLBACK THAT WOULD END BACKGROUND WORK IS CONFIRMED FIRST. Resuming the
+// conversation restarts the vendor's process, and every background shell,
+// subagent and monitor ends with it. While any is live, an unconfirmed
+// RollBack does nothing and answers RollBackError.confirm_required with how
+// many are; the user's yes resends the same request with the confirmation it
+// carried. Work that starts between the question and the answer is asked about
+// again. With no background work live nothing is asked.
 syntax = "proto3";
 package zettel.v1;
 import "workspace/v1/workspace.proto";
@@ -21,7 +29,7 @@ option go_package = "zettel/proto/zettel/v1;zettelv1";
 message RollBackRequest {
   // The workspace whose conversation to roll back.
   workspace.v1.WorkspaceRef workspace = 1;
-  // The plan the user confirmed, exactly as PlanRollback served it.
+  // The plan to perform, exactly as PlanRollback served it.
   RollbackToken token = 2;
   // A PROMPT TO SEND IN THE ROLLBACK'S PLACE, in the same call: the prompt
   // rolled back, edited. It is submitted once the conversation is cut, as
@@ -29,6 +37,10 @@ message RollBackRequest {
   // RollBackSuccess.resend. UNSET = only roll back: the composer holds the
   // rolled-back prompt again.
   optional RollBackResend resend = 3;
+  // THE USER SAID YES to ending the background work a confirm_required answer
+  // to this same token counted: that answer's confirmation, unchanged. UNSET =
+  // nobody was asked, so no background work may be ended.
+  optional RollbackConfirmation confirmation = 4;
 }
 
 // The prompt a rollback sends in its place.

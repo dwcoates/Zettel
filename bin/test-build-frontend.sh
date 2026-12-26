@@ -2513,10 +2513,16 @@ t_ensure_deps_fails_when_the_vitest_cache_cannot_be_cleared() {
 print_vitest_cache() { echo "$NODE_STORE_VITEST_CACHE"; }
 
 t_the_cleared_vitest_cache_is_the_one_every_package_uses() {
-    local cache pkg bad=""
+    local cache pkg dir named bad=""
     cache="$(in_node_store print_vitest_cache)"
+    # The value each module exports, never its source text: how a package
+    # spells the path is its own.
     for pkg in webapp agent-shim/claude/shim; do
-        grep -qF "vitestModuleCacheDir = fileURLToPath(new URL(\"$cache\"" "$THIS_DIR/../$pkg/vite-cache.ts" || bad="$bad $pkg"
+        dir="$(cd "$THIS_DIR/../$pkg" && pwd -P)"
+        named="$(node --disable-warning=ExperimentalWarning --input-type=module -e '
+            const { vitestModuleCacheDir } = await import(process.argv[1]);
+            console.log(vitestModuleCacheDir);' "$dir/vite-cache.ts" 2>&1)"
+        [ -n "$cache" ] && [ "$named" = "$dir/$cache" ] || bad="$bad $pkg:$named"
     done
     if [ -z "$bad" ]; then
         pass "ensure-deps: the vitest cache it clears is the one each package's vite-cache.ts names"

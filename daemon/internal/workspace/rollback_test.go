@@ -4,13 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -310,7 +313,7 @@ func TestShimAdapterRollBackSessionRequestShape(t *testing.T) {
 			turns := []ids.TurnID{"t1", "t2"}
 
 			// Act.
-			if _, err := adapter.RollBackSession(context.Background(), turns, tt.restoreFiles); err != nil {
+			if _, err := adapter.RollBackSession(context.Background(), turns, tt.restoreFiles, []string{"w1", "w2"}); err != nil {
 				t.Fatalf("RollBackSession: %v", err)
 			}
 
@@ -321,6 +324,10 @@ func TestShimAdapterRollBackSessionRequestShape(t *testing.T) {
 			dropped := transport.req.GetDroppedTurns()
 			if len(dropped) != 2 || dropped[0].GetValue() != "t1" || dropped[1].GetValue() != "t2" {
 				t.Fatalf("dropped_turns = %+v, want [t1 t2] in order", dropped)
+			}
+			mayEnd := transport.req.GetMayEndWork()
+			if len(mayEnd) != 2 || mayEnd[0].GetValue() != "w1" || mayEnd[1].GetValue() != "w2" {
+				t.Fatalf("may_end_work = %+v, want [w1 w2]", mayEnd)
 			}
 			if tt.restoreFiles {
 				if transport.req.GetRestoreFiles() == nil {
@@ -381,7 +388,7 @@ func TestShimAdapterRollBackSessionFailureArms(t *testing.T) {
 			adapter := &shimAdapter{client: transport}
 
 			// Act.
-			_, err := adapter.RollBackSession(context.Background(), []ids.TurnID{"t1"}, false)
+			_, err := adapter.RollBackSession(context.Background(), []ids.TurnID{"t1"}, false, nil)
 
 			// Assert.
 			refusal, ok := AsShimRefusal(err)
@@ -407,6 +414,7 @@ func TestIsRollbackRefusal(t *testing.T) {
 		{name: "a shim refusal", err: &ShimRefusal{Arm: ArmShimUnseenPrompt}, want: true},
 		{name: "changed holds, wrapped", err: fmt.Errorf("queue: %w", promptqueue.ErrHoldsChanged), want: true},
 		{name: "a transport failure", err: errors.New("shim gone"), want: false},
+		{name: "work nobody agreed to end is a question", err: &RollbackEndsWork{Work: []string{"w1"}}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -418,5 +426,108 @@ func TestIsRollbackRefusal(t *testing.T) {
 				t.Fatalf("IsRollbackRefusal(%v) = %v, want %v", tt.err, got, tt.want)
 			}
 		})
+	}
+}
+
+// mixedLiveWork is one live item of every kind.
+func mixedLiveWork() sessionwatcher.LiveWorkSet {
+	return sessionwatcher.LiveWorkSet{
+		Agents:   []*conversationv1.AgentId{{Value: "agent-1"}},
+		Shells:   []*conversationv1.DetachedWorkId{{Value: "shell-1"}},
+		Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}},
+		Pending:  []*conversationv1.DetachedWorkId{{Value: "pending-1"}},
+	}
+}
+
+func TestRollBackOverLiveWorkIsRefusedUntilAllOfItMayEnd(t *testing.T) {
+	oneMonitor := sessionwatcher.LiveWorkSet{Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}}
+	all := []string{"agent-1", "monitor-1", "pending-1", "shell-1"}
+	tests := []struct {
+		name   string
+		live   sessionwatcher.LiveWorkSet
+		mayEnd []string
+		// want is the work the refusal names; nil rolls back.
+		want []string
+	}{
+		{name: "no work asks nothing", live: sessionwatcher.LiveWorkSet{}},
+		{name: "one monitor", live: oneMonitor, want: []string{"monitor-1"}},
+		{name: "one of every kind", live: mixedLiveWork(), want: all},
+		{name: "all of it agreed to", live: mixedLiveWork(), mayEnd: all},
+		{name: "agreed work that ended since", live: oneMonitor, mayEnd: all},
+		{name: "more started since the answer", live: mixedLiveWork(), mayEnd: []string{"monitor-1"}, want: all},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			f.running.LiveWork = tt.live
+
+			// Act.
+			_, err := f.verbs.RollBack(context.Background(), "w1", RollbackRequest{Turns: []ids.TurnID{"t1"}, MayEnd: tt.mayEnd})
+
+			// Assert.
+			if tt.want == nil {
+				if err != nil || len(f.shim.rollBacks) != 1 || !slices.Equal(f.shim.rollBacks[0].MayEnd, tt.mayEnd) {
+					t.Fatalf("RollBack = %v, shim rollbacks = %+v, want one that may end %v", err, f.shim.rollBacks, tt.mayEnd)
+				}
+				return
+			}
+			ends, ok := asRollbackEndsWork(err)
+			if !ok || !slices.Equal(ends.Work, tt.want) {
+				t.Fatalf("RollBack error = %v, want a refusal naming %v", err, tt.want)
+			}
+			if len(f.shim.rollBacks) != 0 || len(f.feed.withheldDrawn) != 0 || len(f.feed.rolledBackTurns) != 0 {
+				t.Fatalf("shim rollbacks = %+v, feed withheld %v, want nothing touched", f.shim.rollBacks, f.feed.withheldDrawn)
+			}
+			if !hasRecord(f, "info", opRollBack) || hasRecord(f, "error", opRollBack) {
+				t.Fatalf("records = %+v, want the refusal at info alone", f.log.logger.Records())
+			}
+		})
+	}
+}
+
+// TestRollBackTheShimRefusesOverLiveWorkNamesWhatEitherSideHolds covers work
+// that starts too late for this daemon's own check: the shim refuses, and the
+// refusal names what both hold, so one answer covers both.
+func TestRollBackTheShimRefusesOverLiveWorkNamesWhatEitherSideHolds(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	f.running.LiveWork = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "shell-1"}, {Value: "shell-2"}}}
+	f.shim.rollBackErr = &RollbackEndsWork{Work: []string{"shell-2", "agent-1"}}
+
+	// Act.
+	_, err := f.verbs.RollBack(context.Background(), "w1", RollbackRequest{
+		Turns: []ids.TurnID{"t1"}, MayEnd: []string{"shell-1", "shell-2"},
+	})
+
+	// Assert.
+	ends, ok := asRollbackEndsWork(err)
+	if !ok || !slices.Equal(ends.Work, []string{"agent-1", "shell-1", "shell-2"}) {
+		t.Fatalf("RollBack error = %v, want the three items named once each", err)
+	}
+	if len(f.feed.withheldDrawn) != 0 {
+		t.Fatalf("withheld drawn turns = %+v, want none", f.feed.withheldDrawn)
+	}
+}
+
+func TestShimAdapterRollBackSessionAnswersTheLiveWorkItWouldEnd(t *testing.T) {
+	// Arrange.
+	adapter := &shimAdapter{client: &fakeRollBackTransport{resp: &shimv1.RollBackSessionResponse{
+		Result: &shimv1.RollBackSessionResponse_Failure{Failure: &shimv1.RollBackSessionFailure{
+			Cause: &shimv1.RollBackSessionFailure_LiveWork{LiveWork: &shimv1.RollBackSessionLiveWork{
+				Work: []*conversationv1.DetachedWorkId{{Value: "w1"}, {Value: "w2"}},
+			}},
+		}},
+	}}}
+
+	// Act.
+	_, err := adapter.RollBackSession(context.Background(), []ids.TurnID{"t1"}, false, nil)
+
+	// Assert.
+	ends, ok := asRollbackEndsWork(err)
+	if !ok || !slices.Equal(ends.Work, []string{"w1", "w2"}) {
+		t.Fatalf("RollBackSession error = %v, want the live work named", err)
 	}
 }

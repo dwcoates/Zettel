@@ -607,7 +607,7 @@ func TestEveryShimVerbAnswersARefusalFromAShimStandingDownAsTheStandDown(t *test
 		{name: "RollBackSession", verb: "RollBackSession", call: func(*testing.T) error {
 			_, err := rollBackSession(ctx, &fakeRollBackTransport{standingDown: true, resp: &shimv1.RollBackSessionResponse{
 				Result: &shimv1.RollBackSessionResponse_Failure{Failure: &shimv1.RollBackSessionFailure{Detail: stoodDownFailureDetail}},
-			}}, []ids.TurnID{"turn-1"}, false)
+			}}, []ids.TurnID{"turn-1"}, false, nil)
 			return err
 		}},
 		{name: "KillTurn", verb: "KillTurn", call: func(*testing.T) error {

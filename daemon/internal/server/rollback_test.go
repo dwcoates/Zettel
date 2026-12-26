@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1574,5 +1575,192 @@ func TestPlanRollbackNamesThePromptWithoutInjectedSpans(t *testing.T) {
 	}
 	if got := resp.Msg.GetSuccess().GetPlan().GetTarget().GetExcerpt(); got != "my words" {
 		t.Fatalf("excerpt = %q, want %q", got, "my words")
+	}
+}
+
+// askedToConfirm performs REQ, a rollback the verb refuses over WORK, and
+// answers the question it is refused with.
+func askedToConfirm(t *testing.T, h *harness, req *zettelv1.RollBackRequest, work ...string) *zettelv1.RollBackConfirmRequired {
+	t.Helper()
+	h.Verbs.rollBackErr = &workspaceapi.RollbackEndsWork{Work: work}
+	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+	h.Verbs.rollBackErr = nil
+	if err != nil {
+		t.Fatalf("RollBack: %v", err)
+	}
+	asked := resp.Msg.GetError().GetConfirmRequired()
+	if asked == nil {
+		t.Fatalf("result = %v, want confirm_required", resp.Msg.GetResult())
+	}
+	return asked
+}
+
+// TestRollBackThatWouldEndWorkAsksFromEveryWayIn pins, for every way a
+// rollback begins, that one which would end live work is refused with how much
+// there is, that nothing is changed by asking, and that the same token with
+// the answer performs it over exactly the work asked about.
+func TestRollBackThatWouldEndWorkAsksFromEveryWayIn(t *testing.T) {
+	tests := []struct {
+		name string
+		work []string
+		// token begins the rollback and answers its plan's token.
+		token func(t *testing.T, h *harness) string
+	}{
+		{name: "the latest prompt, one item", work: []string{"w1"}, token: func(t *testing.T, h *harness) string {
+			return planToken(t, h, keepFilesPlan())
+		}},
+		{name: "a picked prompt, several items", work: []string{"w1", "w2", "w3"}, token: func(t *testing.T, h *harness) string {
+			return planToken(t, h, namedPlan("p1"))
+		}},
+		{name: "the stop key's second press", work: []string{"w1", "w2"}, token: func(t *testing.T, h *harness) string {
+			return turnStopNothingRunning(t, h).GetImmediate().GetToken().GetValue()
+		}},
+		{name: "files restored", work: []string{"w1", "w2"}, token: func(t *testing.T, h *harness) string {
+			return planToken(t, h, restoreFilesPlan())
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			seedPlannable(h)
+			req := rollBackRequest(tc.token(t, h))
+
+			// Act.
+			asked := askedToConfirm(t, h, req, tc.work...)
+			req.Confirmation = asked.GetConfirmation()
+			resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("RollBack (confirmed): %v", err)
+			}
+			if asked.GetLiveWorkCount() != uint32(len(tc.work)) {
+				t.Fatalf("live_work_count = %d, want %d", asked.GetLiveWorkCount(), len(tc.work))
+			}
+			if resp.Msg.GetSuccess() == nil || len(h.Verbs.rollBackReq) != 2 {
+				t.Fatalf("result = %v (verb calls %d), want the confirmed rollback performed", resp.Msg.GetResult(), len(h.Verbs.rollBackReq))
+			}
+			if first := h.Verbs.rollBackReq[0].MayEnd; len(first) != 0 {
+				t.Fatalf("the unconfirmed rollback may end %v, want nothing", first)
+			}
+			if got := h.Verbs.rollBackReq[1].MayEnd; !slices.Equal(got, tc.work) {
+				t.Fatalf("the confirmed rollback may end %v, want %v", got, tc.work)
+			}
+		})
+	}
+}
+
+func TestRollBackResendIsSentOnlyOnceTheUserConfirms(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	req := resendRollback(t, h, said("the old words"), wholeResend("the new words"))
+
+	// Act.
+	asked := askedToConfirm(t, h, req, "w1")
+	submitsWhileAsked := h.Prompts.submits
+	req.Confirmation = asked.GetConfirmation()
+	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("RollBack (confirmed): %v", err)
+	}
+	if submitsWhileAsked != 0 || h.Prompts.submits != 1 || resp.Msg.GetSuccess().GetResend().GetSuccess() == nil {
+		t.Fatalf("submissions = %d while asked, %d after, result %v; want none, then one", submitsWhileAsked, h.Prompts.submits, resp.Msg.GetResult())
+	}
+}
+
+func TestRollBackAsksAgainWhenMoreWorkStartedThanWasConfirmed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	seedPlannable(h)
+	req := rollBackRequest(planToken(t, h, keepFilesPlan()))
+	first := askedToConfirm(t, h, req, "w1")
+	req.Confirmation = first.GetConfirmation()
+
+	// Act.
+	second := askedToConfirm(t, h, req, "w1", "w2")
+
+	// Assert.
+	if second.GetLiveWorkCount() != 2 {
+		t.Fatalf("live_work_count = %d, want both items counted", second.GetLiveWorkCount())
+	}
+	if second.GetConfirmation().GetValue() == first.GetConfirmation().GetValue() {
+		t.Fatalf("the second question carries the first's confirmation %q, want its own", first.GetConfirmation().GetValue())
+	}
+}
+
+func TestRollBackWithAConfirmationOfNoStandingQuestionIsStale(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange may have the plan of REQ asked about first.
+		arrange func(t *testing.T, h *harness, req *zettelv1.RollBackRequest)
+	}{
+		{name: "never asked", arrange: func(*testing.T, *harness, *zettelv1.RollBackRequest) {}},
+		{name: "asked another question", arrange: func(t *testing.T, h *harness, req *zettelv1.RollBackRequest) {
+			askedToConfirm(t, h, req, "w1")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			seedPlannable(h)
+			req := rollBackRequest(planToken(t, h, keepFilesPlan()))
+			tc.arrange(t, h, req)
+			calls := len(h.Verbs.rollBackReq)
+			req.Confirmation = &zettelv1.RollbackConfirmation{Value: "another"}
+
+			// Act.
+			resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("RollBack: %v", err)
+			}
+			if resp.Msg.GetError().GetPlanStale() == nil || len(h.Verbs.rollBackReq) != calls {
+				t.Fatalf("result = %v (verb calls %d, were %d), want plan_stale and no call", resp.Msg.GetResult(), len(h.Verbs.rollBackReq), calls)
+			}
+		})
+	}
+}
+
+func TestRollBackRefusesAnEmptyConfirmation(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	seedPlannable(h)
+	req := rollBackRequest(planToken(t, h, keepFilesPlan()))
+	req.Confirmation = &zettelv1.RollbackConfirmation{}
+
+	// Act.
+	_, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+
+	// Assert.
+	if connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("RollBack error = %v, want invalid_argument", err)
+	}
+}
+
+// TestRollBackOfARunningTurnStandsOnceTheTurnEnds pins that a turn ending on
+// its own while the person answers leaves the plan good.
+func TestRollBackOfARunningTurnStandsOnceTheTurnEnds(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	seedPlannable(h)
+	h.DB.openTurns = []promptstate.Turn{{ID: "t1"}}
+	req := rollBackRequest(planToken(t, h, keepFilesPlan()))
+	req.Confirmation = askedToConfirm(t, h, req, "w1").GetConfirmation()
+	h.DB.openTurns = nil
+
+	// Act.
+	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(req))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("RollBack: %v", err)
+	}
+	if resp.Msg.GetSuccess() == nil {
+		t.Fatalf("result = %v, want success", resp.Msg.GetResult())
 	}
 }

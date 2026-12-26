@@ -5934,6 +5934,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * ROLL THE CONVERSATION BACK to just before `to_before`'s prompt
    * (endpoint_roll_back_session.proto). The steps, in the contract's order:
    *
+   *   0. refuse when background work the request does not name in
+   *      `may_end_work` is live, since the restart ends the process it runs in
+   *      ({@link endsUnaskedWork}); asked again once the open turn is stopped;
    *   1. plan the cut on the vendor transcript's chain (engine/rollback.ts);
    *   2. `restore_files`: ask the vendor, as a dry run, whether the files can
    *      go back — a no changes NOTHING, so it is asked before anything else;
@@ -6027,6 +6030,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     context: { to_before: string; dropped_turns: string[]; files: string },
     restartBegins: () => void,
   ): Promise<shimv1.RollBackSessionResponse> {
+    const unasked = endsUnaskedWork(request, context);
+    if (unasked !== undefined) return unasked;
     const restore = request.files.case === "restoreFiles";
     const prompt = promptUuid(context.to_before);
     let { plan, planned } = planRollBack(current, prompt, context, restore);
@@ -6095,6 +6100,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     LOGGER.info(cut, "ROLLING BACK the vendor conversation to just before the prompt");
     await interruptForRollback();
+    // ASKED AGAIN IN THE STEP THAT GOES ON TO THE RESTART: work may have
+    // started while the stop was awaited. Keeping files, nothing below awaits
+    // before the restart closes the vendor's process, so no work can start
+    // unseen. Restoring them awaits the vendor's restore alone.
+    const startedMeanwhile = endsUnaskedWork(request, cut);
+    if (startedMeanwhile !== undefined) return startedMeanwhile;
     let restored: readonly string[] | undefined;
     if (restore) await turns.stopWorkSpawnedBy(context.dropped_turns);
     if (restore && !rewinds) {
@@ -6138,6 +6149,32 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         : "CUT MADE: the rollback is answered; the vendor restarts at the fork point behind the answer",
     );
     return rollBackSessionSucceeded(restored);
+  }
+
+  /**
+   * THE REFUSAL OF A ROLLBACK THAT WOULD END BACKGROUND WORK NOBODY AGREED TO
+   * END, undefined when it may go on. Every announceable live item runs inside
+   * the vendor process the rollback restarts, so each must be named in the
+   * request's `may_end_work`. An item the vendor started with no originating
+   * call has no handle a request could name ({@link LiveWorkTable.workIds}), so
+   * it is not judged.
+   */
+  function endsUnaskedWork(
+    request: shimv1.RollBackSessionRequest,
+    context: Record<string, unknown>,
+  ): shimv1.RollBackSessionResponse | undefined {
+    const work = live.workIds(live.announceable());
+    const mayEnd = new Set(request.mayEndWork.map((id) => id.value));
+    const unasked = work.filter((id) => !mayEnd.has(id.value)).map((id) => id.value);
+    if (unasked.length === 0) return undefined;
+    LOGGER.info(
+      { ...context, outcome: "live_work", live_work: work.map((id) => id.value), unasked },
+      "refused RollBackSession: it would end background work the request does not name; none was ended",
+    );
+    return rollBackSessionRefused(
+      { kind: "liveWork", work },
+      `background work the rollback was not allowed to end is live: ${unasked.join(", ")}`,
+    );
   }
 
   /**

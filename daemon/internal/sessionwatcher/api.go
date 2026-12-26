@@ -11,6 +11,7 @@ package sessionwatcher
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 	"zettel/logging/clock"
@@ -134,6 +135,24 @@ func (s LiveWorkSet) Names() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// Handles answers the handle of every live item of every kind, sorted, each
+// once: its length is how many background processes a person is told are
+// running, and the handles are what a rollback may be allowed to end. A handle
+// names one item whatever its kind, as the shim names it.
+func (s LiveWorkSet) Handles() []string {
+	handles := make([]string, 0, len(s.Agents)+len(s.Shells)+len(s.Monitors)+len(s.Pending))
+	for _, agent := range s.Agents {
+		handles = append(handles, agent.GetValue())
+	}
+	for _, kind := range [][]*conversationv1.DetachedWorkId{s.Shells, s.Monitors, s.Pending} {
+		for _, work := range kind {
+			handles = append(handles, work.GetValue())
+		}
+	}
+	slices.Sort(handles)
+	return slices.Compact(handles)
 }
 
 // NotificationKind names what a host notification is about. A typed spelling

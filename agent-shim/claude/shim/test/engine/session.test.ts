@@ -20025,13 +20025,79 @@ describe("RollBackSession", () => {
     if (before === undefined) throw new Error("no query");
 
     // Act
-    await settleRollBack(h, rollBack("turn-1", ["turn-1", "turn-2"], "restore"));
+    await settleRollBack(h, rollBack("turn-1", ["turn-1", "turn-2"], "restore", ["toolu_t0", "toolu_t1", "toolu_t2"]));
 
     // Assert
     expect(before.stoppedTasks).toEqual(["t1", "t2"]);
   });
 
-  it("leaves detached work running when the files are kept", async () => {
+  /** A session of three turns, two of which left a background shell running. */
+  const withLiveWork = (): Promise<Harness> =>
+    withTurnsRun(async (h) => {
+      await turnSpawning(h, "turn-1", "t1");
+      await turnSpawning(h, "turn-2", "t2");
+    });
+
+  /** The background work a refused rollback said it would end, sorted. */
+  const refusedOver = (response: shimv1.RollBackSessionResponse): string[] =>
+    response.result.case === "failure" && response.result.value.cause.case === "liveWork"
+      ? response.result.value.cause.value.work.map((id) => id.value).sort()
+      : [];
+
+  it("refuses a rollback over live background work it does not name, naming all of it", async () => {
+    // Arrange
+    const h = await withLiveWork();
+
+    // Act
+    const response = await settleRollBack(h, rollBack("turn-2", ["turn-2"], "keep", ["toolu_t1"]));
+
+    // Assert
+    expect(refusedOver(response)).toEqual(["toolu_t1", "toolu_t2"]);
+  });
+
+  it("replaces no query for a rollback refused over live background work", async () => {
+    // Arrange
+    const h = await withLiveWork();
+
+    // Act
+    await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+    // Assert
+    expect(h.queries.length).toBe(1);
+  });
+
+  it("rolls back over live background work the request names, and over work it names that has ended", async () => {
+    // Arrange
+    const h = await withLiveWork();
+
+    // Act
+    const response = await settleRollBack(h, rollBack("turn-2", ["turn-2"], "keep", ["toolu_t1", "toolu_t2", "toolu_gone"]));
+
+    // Assert
+    expect(outcome(response)).toBe("success");
+  });
+
+  it("refuses a rollback once background work starts while its turn is being stopped", async () => {
+    // Arrange: a running turn, whose stop is held until its result arrives.
+    const h = harness();
+    await started(h);
+    await realPrompt(h, "turn-2");
+    await recordTranscript(h, threeTurns());
+    const before = h.queries[0]?.query;
+    if (before === undefined) throw new Error("no query");
+    const pending = h.engine.rollBackSession(rollBack("turn-2", ["turn-2"]));
+    await settledUntil(() => before.calls.includes("interrupt"));
+
+    // Act
+    await h.engine.onSdkMessage(shellStarted(h, "t9"));
+    await h.engine.onSdkMessage(answering(h, errorResultMessage({ errors: ["Interrupted by user"] })));
+    const response = await pending;
+
+    // Assert
+    expect({ over: refusedOver(response), queries: h.queries.length }).toEqual({ over: ["toolu_t9"], queries: 1 });
+  });
+
+  it("stops no task itself when the files are kept", async () => {
     // Arrange
     const h = harness();
     await started(h);
@@ -20041,7 +20107,7 @@ describe("RollBackSession", () => {
     if (before === undefined) throw new Error("no query");
 
     // Act
-    await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+    await settleRollBack(h, rollBack("turn-2", ["turn-2"], "keep", ["toolu_t2"]));
 
     // Assert
     expect(before.stoppedTasks).toEqual([]);

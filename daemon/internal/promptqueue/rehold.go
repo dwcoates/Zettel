@@ -39,6 +39,11 @@ import (
 // turn stays drawn as the failed turn it was, and nothing is re-held. A
 // prompt the vendor never recorded (prompt_not_recorded) has nothing to cut
 // and is re-held.
+//
+// NOR IS IT MADE WHILE BACKGROUND WORK IS LIVE. The cut restarts the vendor's
+// process, and every background agent, shell and monitor ends with it. A
+// person rolling back is asked first; nobody is there to ask here, and a tidier
+// tray is not worth the work, so the failed turn stays.
 
 // heldAgain is HELD, a prompt that left the tray, standing in it again IN ITS
 // PLACE (its QueuedAt) under a NEW turn id, held under HOLD and judged by
@@ -108,6 +113,13 @@ func (q *queue) reholdFailedTry(ctx context.Context, d *delivery, turn ids.TurnI
 			dlog.Merge(fields, dlog.Context{"call": call.what}))
 		return
 	}
+	if watcher, watching := q.deps.Watcher(d.ws); watching {
+		if live := watcher.LiveWork(); !live.Empty() {
+			log.Info(opTurnEnded, "the vendor blocked the tried prompt, but cutting it out would end live background work; it stays the failed turn it was",
+				dlog.Merge(fields, dlog.Context{"live_work": live.Names()}))
+			return
+		}
+	}
 	var err error
 	d.outside(shimCall{what: "rollback", turn: turn}, log, func() {
 		err = sender.RollBackTurn(ctx, turn)
@@ -119,6 +131,10 @@ func (q *queue) reholdFailedTry(ctx context.Context, d *delivery, turn ids.TurnI
 		log.Info(opTurnEnded, "the vendor blocked the tried prompt before recording it; there is nothing to cut", fields)
 	case errors.Is(err, ErrShimStoodDown):
 		log.Info(opTurnEnded, "the vendor blocked the tried prompt and this daemon stood its shim down under the cut; it stays the failed turn it was, so it is never said twice",
+			dlog.Merge(fields, dlog.Context{"cause": err.Error()}))
+		return
+	case errors.Is(err, ErrWouldEndWork):
+		log.Info(opTurnEnded, "the vendor blocked the tried prompt, and background work started before the cut could be made; it stays the failed turn it was",
 			dlog.Merge(fields, dlog.Context{"cause": err.Error()}))
 		return
 	default:
