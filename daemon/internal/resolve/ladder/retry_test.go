@@ -7,6 +7,7 @@ import (
 )
 
 func TestRetryAnswered(t *testing.T) {
+	soFar := "the text so far"
 	cases := []struct {
 		name string
 		act  *conversationv1.AgentActivity
@@ -14,6 +15,9 @@ func TestRetryAnswered(t *testing.T) {
 	}{
 		{name: "reasoning answers the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Thinking{Thinking: &conversationv1.AgentThinking{}}}, want: true},
 		{name: "prose answers the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{}}}, want: true},
+		{name: "a reasoning start that carries text does not answer the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Thinking{Thinking: &conversationv1.AgentThinking{Result: &conversationv1.AgentThinking_Start{Start: &conversationv1.AgentThinkingStart{TextSoFar: &soFar}}}}}, want: false},
+		{name: "a prose start that carries text does not answer the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{MarkdownSoFar: &soFar}}}}}, want: false},
+		{name: "an empty start answers the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{}}}}}, want: true},
 		{name: "a tool frame carrying usage answers the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Read{}, Usage: &conversationv1.TokenUsage{}}, want: true},
 		{name: "a tool frame without usage does not answer the retry", act: &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Read{}}, want: false},
 		{name: "a nil frame does not answer the retry", act: nil, want: false},

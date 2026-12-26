@@ -1327,3 +1327,97 @@ func TestTheWalkThatFinishesATurnWithoutItsHeldAnswerRaisesTheFault(t *testing.T
 		t.Fatalf("unresolved ERROR records = %+v, want one naming ans-lost", records)
 	}
 }
+
+// TestAStartServedAgainIsNoSignOfLife covers the stall window over a block
+// whose start the store served again: a book opened again is not the vendor
+// speaking.
+func TestAStartServedAgainIsNoSignOfLife(t *testing.T) {
+	tests := []struct {
+		name  string
+		soFar *string
+	}{
+		{name: "with the text held", soFar: soFar("half an ans")},
+		{name: "with a shorter text", soFar: soFar("half")},
+		{name: "empty"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.deliverPrompt("turn-1", "do the thing")
+			h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil))
+			armed := len(h.clock.Asked())
+
+			// Act.
+			h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseStart{MarkdownSoFar: tt.soFar}, nil))
+
+			// Assert.
+			if standing := h.clock.Armed(); len(standing) != 1 || len(h.clock.Asked()) != armed {
+				t.Fatalf("windows = %v, of %d armed before and %d now; want the one from the text left standing", standing, armed, len(h.clock.Asked()))
+			}
+		})
+	}
+}
+
+// TestAStartServedAgainLeavesAStallStanding covers the same start after the
+// window elapsed.
+func TestAStartServedAgainLeavesAStallStanding(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+	h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil))
+	h.clock.Advance(DefaultAnswerStall)
+
+	// Act.
+	h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar("half an ans")}, nil))
+
+	// Assert.
+	if fault := h.standingAnswerFault(); fault == nil || fault.Evidence["why"] != whyStalled {
+		t.Fatalf("standing fault = %v, want the stall still standing", fault)
+	}
+}
+
+// TestAFirstStartWithTextArmsTheStallWindow covers a daemon that opened the
+// book in the middle of a block: the block is watched from there.
+func TestAFirstStartWithTextArmsTheStallWindow(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+
+	// Act.
+	h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar("half an ans")}, nil))
+
+	// Assert.
+	if len(h.clock.Armed()) != 1 {
+		t.Fatal("no stall window stands over an open block")
+	}
+}
+
+// TestAFragmentThatAddsNothingKeepsTheBlockWatched covers the frames that draw
+// nothing while the block is open: the window is measured from them.
+func TestAFragmentThatAddsNothingKeepsTheBlockWatched(t *testing.T) {
+	tests := []struct {
+		name string
+		at   uint64
+	}{
+		{name: "one already covered", at: 0},
+		{name: "one past the text held", at: 40},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.deliverPrompt("turn-1", "do the thing")
+			h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half an ans"}, nil))
+			before := len(h.clock.Asked())
+
+			// Act.
+			h.deliver(responseFrame("unit-1", &conversationv1.AgentResponseUpdate{NewMarkdown: "half", BeginsAtByte: at(tt.at)}, nil))
+
+			// Assert.
+			if standing := h.clock.Armed(); len(standing) != 1 || len(h.clock.Asked()) == before {
+				t.Fatalf("windows = %v, of %d armed before and %d now; want a new one from this frame", standing, before, len(h.clock.Asked()))
+			}
+		})
+	}
+}

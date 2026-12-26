@@ -57,8 +57,8 @@ func (r *resolver) takeActivity(ws ids.WorkspaceID, s *wsState, agent *conversat
 	frame := r.classify(ws, s, act)
 	// ANY AGENT'S FRAME IS THE VENDOR ANSWERING: a step that read `waiting`
 	// reads its own again, and the silence counts afresh from what this frame
-	// said.
-	if s.turn != nil {
+	// said. A block's start the store said again is not the vendor's word.
+	if s.turn != nil && !ladder.SaidAgain(act) {
 		subagent := s.mainAgent != "" && agent.GetValue() != s.mainAgent
 		r.heardFromVendor(ws, s, heardOf(frame, subagent))
 	}
@@ -160,7 +160,13 @@ func (r *resolver) applyResponse(s *wsState, unit string, resp *conversationv1.A
 	now := r.opts.clock.Now()
 	switch resp.GetResult().(type) {
 	case *conversationv1.AgentResponse_Start:
-		s.tok.responseStart[unit] = now
+		// THE WAIT FOR THE FIRST TOKEN BEGINS AT THE BLOCK'S FIRST, EMPTY START.
+		// The store serves an open block's start again to every book that
+		// opens, with the text so far once there is any: neither a repeat nor a
+		// start whose text already came is the beginning of a wait.
+		if _, begun := s.tok.responseStart[unit]; !begun && resp.GetStart().GetMarkdownSoFar() == "" {
+			s.tok.responseStart[unit] = now
+		}
 	case *conversationv1.AgentResponse_Update:
 		if start, ok := s.tok.responseStart[unit]; ok && s.tok.firstToken == nil {
 			latency := now.Sub(start)

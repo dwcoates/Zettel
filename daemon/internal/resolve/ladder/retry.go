@@ -17,13 +17,25 @@ import (
 // carries an API response's usage. It is the ONE answer both resolvers end a
 // retry on, so the footer and the roster cannot disagree about when the
 // workspace stops being blocked.
+//
+// A START SAID AGAIN ANSWERS NOTHING (SaidAgain). So an answer that began while
+// no watch stood ends the retry with its next fragment, or its closing frame,
+// and not with the start.
 func RetryAnswered(act *conversationv1.AgentActivity) bool {
 	switch act.GetItem().(type) {
 	case *conversationv1.AgentActivity_Thinking, *conversationv1.AgentActivity_Response:
-		return true
+		return !SaidAgain(act)
 	default:
 		return act.GetUsage() != nil
 	}
+}
+
+// SaidAgain answers whether ACT is a block's start that carries text. THE STORE
+// SAID IT, NOT THE VENDOR, whose own start is empty: the store says the start of
+// an open block again to a book opened in the middle of it
+// (docs/optimization/STORE.md, "In the daemon"). So it is no word from the vendor.
+func SaidAgain(act *conversationv1.AgentActivity) bool {
+	return act.GetResponse().GetStart().GetMarkdownSoFar() != "" || act.GetThinking().GetStart().GetTextSoFar() != ""
 }
 
 // RetryAnsweredBy reports whether ACT, a frame of AGENT's, ends the retry of

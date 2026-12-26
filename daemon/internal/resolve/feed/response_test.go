@@ -959,3 +959,59 @@ func TestARetiredDivergentAnswerIsSelectableAsTheWholeNotTheFragment(t *testing.
 		t.Fatalf("selectable markdown = %q, want the settled whole", md)
 	}
 }
+
+// A START WITH THE WHOLE TEXT, under an id divergent from the one the block
+// settled under, is the settled block again and draws nothing.
+func TestADivergentStartHoldingTheSettledWholeDrawsNoRow(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+	h.settleProse("unit-file", "hello world")
+
+	// Act.
+	h.deliver(responseFrame("unit-stream", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar("hello world")}, nil))
+
+	// Assert.
+	if rows, settled := len(h.responseRows()), len(h.settledResponseRows()); rows != 1 || settled != 1 {
+		t.Fatalf("response rows = %d, settled = %d; want the settled whole alone", rows, settled)
+	}
+}
+
+// A READER THAT HOLDS THE BLOCK'S BEGINNING under a divergent id keeps its
+// bubble until its text is complete: no rule matches a beginning, because the
+// first words of one block can be another's.
+func TestADivergentBlockHeldFromItsBeginningIsRetiredOnceComplete(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+	h.settleProse("unit-file", "hello world")
+	h.deliver(responseFrame("unit-stream", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar("hello")}, nil))
+	if got := len(h.responseRows()); got != 2 {
+		t.Fatalf("response rows = %d, want the incomplete block still standing", got)
+	}
+
+	// Act.
+	h.deliver(responseFrame("unit-stream", &conversationv1.AgentResponseUpdate{NewMarkdown: " world", BeginsAtByte: at(5)}, nil))
+
+	// Assert.
+	if rows, settled := len(h.responseRows()), len(h.settledResponseRows()); rows != 1 || settled != 1 {
+		t.Fatalf("response rows = %d, settled = %d; want the settled whole alone", rows, settled)
+	}
+}
+
+// A RETIRED BLOCK STAYS RETIRED when its start is served again.
+func TestAStartOfARetiredBlockDrawsNoRow(t *testing.T) {
+	// Arrange: the partial is retired by the whole under the divergent id.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+	h.deliver(responseFrame("unit-stream", &conversationv1.AgentResponseUpdate{NewMarkdown: "world"}, nil))
+	h.settleProse("unit-file", "hello world")
+
+	// Act.
+	h.deliver(responseFrame("unit-stream", &conversationv1.AgentResponseStart{MarkdownSoFar: soFar("hello wor")}, nil))
+
+	// Assert.
+	if rows, settled := len(h.responseRows()), len(h.settledResponseRows()); rows != 1 || settled != 1 {
+		t.Fatalf("response rows = %d, settled = %d; want the settled whole alone", rows, settled)
+	}
+}

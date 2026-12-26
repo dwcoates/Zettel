@@ -175,8 +175,15 @@ func (s *wsState) unit(id string) *unitState {
 // accumulates so the client accumulates nothing and a missed push
 // self-corrects on the next one.
 type proseState struct {
-	// markdown is the prose so far.
+	// markdown is the prose so far, kept by a start and by the fragments placed
+	// after it (blocktext.go).
 	markdown string
+	// begun records that a start or a fragment of the block arrived, so an
+	// empty start served again is told from the block's first.
+	begun bool
+	// gapRecorded says the fragments past a hole in the text are already
+	// recorded; a start that brings more text clears it.
+	gapRecorded bool
 	// usage is the formatted cost corner, kept across pushes because usage is
 	// stated when the response opens and restated as it grows.
 	usage string
@@ -228,8 +235,9 @@ type proseState struct {
 	// live, zero before it: a measured block's arrival speed is taken over
 	// the time since (revealpace.go).
 	firstFragmentAt time.Time
-	// firstFragmentChars is how many characters that first fragment brought,
-	// which arrived at firstFragmentAt and so are left out of the speed.
+	// firstFragmentChars is how many characters the block held once that first
+	// fragment was in: its own, and any a start carried before it. None of them
+	// arrived in the time since, so they are left out of the speed.
 	firstFragmentChars int
 }
 

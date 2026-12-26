@@ -531,3 +531,40 @@ func TestAShownThinkingBlockLogsItsEmit(t *testing.T) {
 		t.Fatalf("records = %+v, want a daemon.feed.thinking_emitted debug record", h.records())
 	}
 }
+
+// A BLOCK MET IN THE MIDDLE is drawn from its start's text, before any fragment.
+func TestAThinkingStartWithTextDrawsTheBubble(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+
+	// Act.
+	h.deliver(thinkingResultFrame("unit-1", &conversationv1.AgentThinkingStart{TextSoFar: soFar("weighing it")}))
+
+	// Assert.
+	rows := h.thinkingRows()
+	if len(rows) != 1 || rows[0].GetUpdate().GetProse().GetProse().GetSource().GetMarkdown() != "weighing it" {
+		t.Fatalf("thinking bubbles = %+v, want one with the start's text", rows)
+	}
+}
+
+// A WITHHELD BLOCK'S START SERVED AGAIN carries no text, so it never flashes a
+// card either.
+func TestAWithheldThinkingBlockWhoseStartIsServedAgainDrawsNothing(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.deliverPrompt("turn-1", "do the thing")
+	h.deliver(
+		thinkingResultFrame("unit-1", &conversationv1.AgentThinkingStart{}),
+		thinkingResultFrame("unit-1", &conversationv1.AgentThinkingUpdate{
+			Reasoning: &conversationv1.AgentThinkingUpdate_Withheld{Withheld: &conversationv1.AgentThinkingWithheld{}},
+		}))
+
+	// Act.
+	h.deliver(thinkingResultFrame("unit-1", &conversationv1.AgentThinkingStart{}))
+
+	// Assert.
+	if rows := h.thinkingRows(); len(rows) != 0 {
+		t.Fatalf("thinking bubbles = %+v, want none for a withheld block", rows)
+	}
+}
