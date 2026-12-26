@@ -10,7 +10,7 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-store`, enabled and prompted 2026-12-26: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
+| `perf-store`, landing asked for 2026-12-26 09:27: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
