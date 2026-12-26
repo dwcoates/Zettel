@@ -752,6 +752,41 @@ func TestArmingTheManifestKeepsAJoiningQueueHeldWithoutAFlip(t *testing.T) {
 	}
 }
 
+// TestAReadOfAStandingWakesNoWait: only a critical section that may have changed
+// a standing wakes the waits on one.
+func TestAReadOfAStandingWakesNoWait(t *testing.T) {
+	cases := []struct {
+		name     string
+		act      func(c *controller)
+		wantWoke bool
+	}{
+		{name: "a standing read", act: func(c *controller) { c.Standing("ws-1") }},
+		{name: "a critical section that changed nothing", act: func(c *controller) { c.mu.Lock(); c.unlockUnchanged() }},
+		{name: "one that may have changed something", act: func(c *controller) { c.mu.Lock(); c.unlock() }, wantWoke: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			changed := h.c.standings.Changed()
+
+			// Act
+			tc.act(h.c)
+
+			// Assert
+			woke := false
+			select {
+			case <-changed:
+				woke = true
+			default:
+			}
+			if woke != tc.wantWoke {
+				t.Fatalf("woke a wait = %v, want %v", woke, tc.wantWoke)
+			}
+		})
+	}
+}
+
 // TestAwaitAdopted covers the wait a request sent on mid-adoption takes: it
 // answers the standing the workspace reaches, and fails loudly at its bound.
 func TestAwaitAdopted(t *testing.T) {
@@ -793,7 +828,9 @@ func TestAwaitAdopted(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			waiting := make(chan struct{}, 1)
+			waits := 0
 			h.c.onAdoptionWait = func() {
+				waits++
 				select {
 				case waiting <- struct{}{}:
 				default:
@@ -819,6 +856,13 @@ func TestAwaitAdopted(t *testing.T) {
 			// Assert
 			if got.standing != tc.wantStanding || (got.err != nil) != tc.wantErr {
 				t.Fatalf("AwaitAdopted = (%v, %v), want (%v, error %v)", got.standing, got.err, tc.wantStanding, tc.wantErr)
+			}
+			wantWaits := 0
+			if tc.joining {
+				wantWaits = 1
+			}
+			if waits != wantWaits {
+				t.Fatalf("waited %d times, want %d: the wait's own look at the standing must not wake it", waits, wantWaits)
 			}
 			if recorded := loggedError(h.log, opAdopt, "was not adopted before the bound"); recorded != tc.wantRecord {
 				t.Fatalf("ERROR recorded = %v, want %v", recorded, tc.wantRecord)

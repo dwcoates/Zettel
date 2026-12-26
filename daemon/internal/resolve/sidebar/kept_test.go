@@ -3,6 +3,7 @@ package sidebar_test
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -210,7 +211,6 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 		// check reads the push the install published.
 		check func(t *testing.T, push *frontendv1.RosterPush)
 	}{
-		{name: "an unchanged registry derives nothing", change: func(*sidebar.Registry) {}, wantArms: 0},
 		{name: "a renamed workspace derives its own arm alone", change: func(reg *sidebar.Registry) {
 			reg.Workspaces[2].Name = "renamed"
 		}, wantArms: 1, check: func(t *testing.T, push *frontendv1.RosterPush) {
@@ -253,6 +253,78 @@ func TestARegistryInstallRendersWhatItChanged(t *testing.T) {
 			}
 			if tc.check != nil {
 				tc.check(t, latestPush(t, r))
+			}
+		})
+	}
+}
+
+// TestARegistryInstallThatMovesNothingDrawnRendersNothing: the follower installs
+// the registry on every commit of another daemon's, and one that wrote only what
+// no roster holds renders nothing. What a render is owed for though no record
+// moved still renders.
+func TestARegistryInstallThatMovesNothingDrawnRendersNothing(t *testing.T) {
+	kid := workspace("w2", "two")
+	kid.Parent = ptr(theWS)
+	base := func() []wsm.Workspace {
+		return []wsm.Workspace{workspace(string(theWS), "one"), kid, workspace("w3", "three")}
+	}
+	unchanged := func(*sidebar.Registry) {}
+	tests := []struct {
+		name string
+		// before is what the roster was told ahead of the install, nil for
+		// nothing; change edits a copy of the registry it holds.
+		before  func(r sidebarResolver, clock *clocktest.Fake)
+		change  func(reg *sidebar.Registry)
+		renders int
+	}{
+		{name: "the same registry again", change: unchanged, renders: 0},
+		{name: "another revision alone", change: func(reg *sidebar.Registry) { reg.Revision++ }, renders: 0},
+		{name: "a record that moved", change: func(reg *sidebar.Registry) { reg.Workspaces[2].Name = "renamed" }, renders: 1},
+		{name: "a workspace with no parent that left", change: func(reg *sidebar.Registry) {
+			reg.Workspaces = slices.Delete(reg.Workspaces, 2, 3)
+		}, renders: 1},
+		{name: "a record whose place moved", change: func(reg *sidebar.Registry) {
+			reg.Workspaces[1], reg.Workspaces[2] = reg.Workspaces[2], reg.Workspaces[1]
+		}, renders: 1},
+		{name: "a selection that moved", change: func(reg *sidebar.Registry) { reg.Current = ptr(ids.WorkspaceID("w3")) }, renders: 1},
+		{name: "a selection made here that the registry's older one moves back", before: func(r sidebarResolver, _ *clocktest.Fake) {
+			reg := registry(base()...)
+			reg.Current = ptr(theWS)
+			r.SetRegistry(reg)
+			r.SetSelected("w3")
+		}, change: func(reg *sidebar.Registry) { reg.Current = ptr(theWS) }, renders: 1},
+		{name: "a row given up since the last install", before: func(r sidebarResolver, _ *clocktest.Fake) {
+			r.ReleaseFacts(theWS)
+		}, change: unchanged, renders: 1},
+		{name: "a render the clock owes", before: func(r sidebarResolver, clock *clocktest.Fake) {
+			// An idle shim's hold runs out, which no timer publishes.
+			liveRegistry(r, registry(base()...))
+			r.SetInteracted("w3", epoch)
+			clock.Advance(wsm.ShimIdleHold)
+		}, change: unchanged, renders: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			clock := clocktest.NewFake(t, epoch)
+			r, _ := scriptedRoster(t, clock, sidebar.Registry{
+				Workspaces: base(), Repositories: []wsm.Repository{repo}, View: wsm.DefaultSidebarView,
+			})
+			if tt.before != nil {
+				tt.before(r, clock)
+			}
+			r.Settle()
+			next := registry(base()...)
+			tt.change(&next)
+			mark := len(r.surfaces.Records())
+
+			// Act
+			r.SetRegistry(next)
+			r.Settle()
+
+			// Assert
+			if got := costSince(t, r.surfaces.Records(), mark).renders; got != tt.renders {
+				t.Fatalf("the install rendered %d rosters, want %d", got, tt.renders)
 			}
 		})
 	}

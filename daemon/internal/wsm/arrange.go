@@ -703,6 +703,20 @@ func (s *store) ListSubsections(ctx context.Context) ([]Subsection, error) {
 	return out, nil
 }
 
+// InOneRead implements DB. Each read FN makes is nested in this one, so it runs
+// in this one's transaction (read). FN'S FAILURE IS NOT RECORDED AGAIN HERE: the
+// read that failed inside it recorded its own.
+func (s *store) InOneRead(ctx context.Context, fn func(context.Context) error) error {
+	var failed error
+	if err := s.read(ctx, "daemon.wsm.in_one_read", dlog.Context{}, func(ctx context.Context) error {
+		failed = fn(ctx)
+		return nil
+	}); err != nil {
+		return err
+	}
+	return failed
+}
+
 // ReadArrangement reads the workspaces, the repositories and the subsections
 // in one read, so they are one state of the store.
 func (s *store) ReadArrangement(ctx context.Context) (Arrangement, error) {
@@ -711,6 +725,9 @@ func (s *store) ReadArrangement(ctx context.Context) (Arrangement, error) {
 		q := s.q(ctx)
 		var read Arrangement
 		var err error
+		if read.Revision, err = registryRevision(ctx, q); err != nil {
+			return err
+		}
 		if read.Workspaces, err = listRosterMembers(ctx, q); err != nil {
 			return err
 		}

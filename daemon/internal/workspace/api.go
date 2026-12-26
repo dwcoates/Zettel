@@ -713,20 +713,27 @@ type Verbs interface {
 	// selection instant or, as a step of a recency walk, leaves it, and when
 	// the user's switch began.
 	Select(ctx context.Context, ws ids.WorkspaceID, sw Switch) error
-	// FollowStoredSelection brings the roster's selection in line with the one
-	// WSM stores, when ANOTHER daemon sharing the state file stamped it (a
-	// handover's predecessor and successor each serve a roster, and a select
-	// lands on whichever owns the workspace). It pushes one roster when the
-	// two disagree and nothing when they agree, under the same lock Select
-	// takes, so it can never interleave with a select's stamp and push.
-	FollowStoredSelection(ctx context.Context) error
+	// FollowStoredRegistry publishes the registry WSM stores at revision
+	// STORED, when ANOTHER daemon sharing the state file wrote it (a
+	// handover's predecessor and successor each serve a roster, and a verb
+	// lands on whichever owns the workspace), and answers the revision the
+	// roster then holds. A roster that already holds STORED is left alone,
+	// with nothing read. Its install is every whole registry's, so it never
+	// puts back a selection a select left, nor a registry older than the
+	// roster's.
+	FollowStoredRegistry(ctx context.Context, stored int64) (int64, error)
 	// RecordInteraction records that the user interacted with this workspace
 	// (KIND names how): its interaction instant is stamped durably and the
-	// roster draws its row viewed until its next status change, on any status
+	// roster draws its row viewed until its next turn starts, on any status
 	// (sidebar.Resolver.SetInteracted). A left_with_draft kind lowers it instead
 	// (sidebar.Resolver.SetUnviewed). Idempotent, and it revives nothing:
-	// interacting with a workspace's page is not prompting it.
+	// interacting with a workspace's page is not prompting it. A workspace this
+	// daemon does not serve is refused as transferring_away or not_yet_adopted.
 	RecordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction) error
+	// RecordLinkFollowed is RecordInteraction for a link the reader followed in
+	// the workspace's page AT, which is told after the click is answered. A turn
+	// started since is not viewed by it.
+	RecordLinkFollowed(ctx context.Context, ws ids.WorkspaceID, at time.Time) error
 	// SetPriority sets or clears the roster priority badge.
 	SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Priority) error
 	// SetLink stores a link under its label and ownership, or relabels a
@@ -1088,8 +1095,12 @@ type Deps struct {
 	// as far as the durable record is concerned, and transfers nothing.
 	Instance ids.InstanceID
 	DB       wsm.DB
-	Git      gitclient.Git
-	Accounts account.Resolver
+	// FlushRoster returns once every fact the roster derived of a workspace
+	// before it is written, or with why one could not be, as the rollout's does
+	// (rollout.Deps.FlushRoster).
+	FlushRoster func(ctx context.Context, ws ids.WorkspaceID) error
+	Git         gitclient.Git
+	Accounts    account.Resolver
 	// PullOwners is the GitHub owner of each account root: a workspace's
 	// `#<number>` references link into its repository under the owner of the
 	// account its directory is routed to (bindPullTarget).
@@ -1639,6 +1650,8 @@ func New(deps Deps) (Verbs, error) {
 		return nil, missing("this daemon's instance id")
 	case deps.DB == nil:
 		return nil, missing("a state client")
+	case deps.FlushRoster == nil:
+		return nil, missing("the roster's flush")
 	case deps.ColdGateAnswers == nil:
 		return nil, missing("the cold gate answers' telemetry")
 	case deps.Steps == nil:

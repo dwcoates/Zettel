@@ -14,6 +14,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/deployedversion"
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
@@ -165,6 +166,14 @@ func withSpaceLeads(reg sidebar.Registry) sidebar.Registry {
 	}
 	reg.Workspaces = append(workspaces, wsmtest.SpaceLeads(workspaces, reg.Repositories, reg.Subsections)...)
 	return reg
+}
+
+// renderAgain renders R's roster once more with nothing it draws moved, on a
+// roster that was told no deployed version: that fact renders whole each time.
+func renderAgain(r interface {
+	DeployedVersion(*deployedversion.Version)
+}) {
+	r.DeployedVersion(nil)
 }
 
 // repositoryLeadID is the id of REPO's fixture lead (wsmtest.SpaceLeads).

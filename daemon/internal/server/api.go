@@ -204,7 +204,8 @@ type Deps struct {
 	// ServingElsewhere answers the private address of the OTHER live daemon
 	// whose serving row holds the workspace, with ok true, or ok false when
 	// no other daemon holds it: this one does, or its row stands released for
-	// the adoption under way here (forwardTarget). Required.
+	// an adoption under way, here or at the daemon it was handed to
+	// (servingTarget). Required.
 	ServingElsewhere func(ctx context.Context, ws ids.WorkspaceID) (address string, ok bool, err error)
 	// ColdGateOf answers the cold facts of WS's standing cold gate, false when
 	// none stands (workspace.Fleet.StandingColdGate): a create whose new
@@ -441,7 +442,14 @@ type Server interface {
 	// (held_prompt.go).
 	heldsubmit.Submitter
 
-	// Close ends every open stream.
+	// AwaitLinksTold waits, within BOUND, until every followed link a click
+	// began to tell of is recorded or its failure is (tellLinkFollowed), and
+	// answers whether all were. A telling outlives its click's answer, so the
+	// exit waits for it by this alone.
+	AwaitLinksTold(bound time.Duration) bool
+
+	// Close ends every open stream, and every telling of a followed link still
+	// under way.
 	Close() error
 }
 
@@ -455,6 +463,9 @@ type server struct {
 	deps            Deps
 	log             dlog.Logger
 
+	// linksTelling counts each telling of a followed link under way
+	// (AwaitLinksTold).
+	linksTelling inflight.Tracker
 	// selects holds the select requests not answered yet (hostmentions.go).
 	selects unansweredSelects
 
@@ -1205,23 +1216,6 @@ func (s *server) pushSelectRequested(ref *workspacev1.WorkspaceRef, narrow *zett
 	}, everyEditor, nil)
 }
 
-// recordLinkFollowed records that the reader followed a link in WS's page
-// (OpenExternal, OpenInEditor, or SelectInEditor's followed_from) as the
-// user's interaction with WS (workspace.Verbs.RecordInteraction): following a
-// link is the user acting on the page, so WS is viewed and most recent. It is
-// recorded BEFORE the click's own action, so a switch the click makes lands
-// after it. A recording that fails was recorded by the verb that failed; the
-// click's own action goes ahead regardless, and this notes it. RPC names the
-// click's rpc for the record.
-func (s *server) recordLinkFollowed(ctx context.Context, log dlog.Logger, rpc string, ws ids.WorkspaceID) {
-	if err := s.deps.Verbs.RecordInteraction(ctx, ws, workspace.InteractionLinkFollowed); err != nil {
-		log.Info(rpc, "the followed link was not recorded as the user's interaction; the click goes ahead",
-			dlog.Context{"cause": err.Error()})
-		return
-	}
-	log.Info(rpc, "recorded the followed link as the user's interaction with the workspace", nil)
-}
-
 // pushLoadPageRequested pushes load_page_requested onto the workspace's host
 // stream: the user clicked the load button the webhost draws for its
 // held-back page, and Emacs loads the page (LoadPageInEditor). It answers how
@@ -1574,32 +1568,24 @@ func transportClosed(log dlog.Logger, rpc, cause, reason string, notFound bool, 
 	}
 	err := connect.NewError(code, fmt.Errorf("%s", message))
 	if address != "" {
-		err.Meta().Set(RefusalAddressKey, address)
+		nameInMetadata(err, RefusalAddressKey, address)
 	}
 	// A HANDED-AWAY STREAM NAMES ITS SUCCESSOR AS A REFUSED VERB DOES
 	// (SuccessorHeader), so a client follows the handover the same way for
 	// every rpc; read as a transport failure, every page filed the daemon
 	// unreachable at ERROR on every deploy (2026-11-18).
 	if address != "" && cause == workspace.ArmTransferringAway {
-		err.Meta().Set(SuccessorHeader, address)
+		nameInMetadata(err, SuccessorHeader, address)
 	}
 	// A STREAM WITHHELD FROM A WORKSPACE THAT IS NOT VISIBLE SAYS SO BY TYPE
 	// (WithheldHeader), so a page reads the planned refusal apart from an
 	// outage; read as a transport failure, it filed the daemon unreachable
 	// at ERROR on the 2026-11-25 12:32 deploy.
 	if cause == armNotVisible {
-		err.Meta().Set(WithheldHeader, "1")
+		nameInMetadata(err, WithheldHeader, "1")
 	}
 	return err
 }
-
-// RefusalAddressKey is the Connect error metadata a refused STREAM names the
-// daemon its refusal points at under: the successor of a transferring_away,
-// the daemon serving the workspace meanwhile of a not_yet_adopted. A unary
-// rpc carries that address in its arm's `address` field; a stream has no
-// error message, so the address rides here, and connect-go writes it into
-// the end-stream frame's `metadata` object, where a client reads it.
-const RefusalAddressKey = "Zettel-Refusal-Address"
 
 // opTransportClosed is the operation every refused stream open is recorded
 // under. ERROR-ARMS.md's transport-closed section reconciles against it.

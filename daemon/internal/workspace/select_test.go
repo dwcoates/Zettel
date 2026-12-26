@@ -375,10 +375,9 @@ func TestSelectLogsItsPublishAtInfo(t *testing.T) {
 }
 
 // TestARegistryReadHoldsTheSelectionLockOnlyForASelect pins which whole
-// registry reads hold the selection lock. A select's own read (a followed
-// selection, or a select whose change the roster refused) is part of the
-// select and holds it. A republish's and the opening roster's read hold it
-// NOT, so a select is never left waiting behind a whole-registry read
+// registry reads hold the selection lock. A select's own read (its change
+// refused by the roster) is part of the select and holds it. A republish's,
+// the opening roster's and a followed registry's read hold it NOT, so a select is never left waiting behind a whole-registry read
 // (2026-11-09: 15-230ms with 86 tabs); installRegistry keeps a read a select
 // overtook from being installed instead.
 func TestARegistryReadHoldsTheSelectionLockOnlyForASelect(t *testing.T) {
@@ -399,13 +398,15 @@ func TestARegistryReadHoldsTheSelectionLockOnlyForASelect(t *testing.T) {
 			install: func(ctx context.Context, v *verbs) error { return v.PublishRegistry(ctx) },
 		},
 		{
-			name: "a followed selection",
+			name: "a followed registry",
 			arrange: func(f *fixture) {
 				f.sidebar.selected = []ids.WorkspaceID{"w1"}
 				f.db.current = &stored
 			},
-			install:  func(ctx context.Context, v *verbs) error { return v.FollowStoredSelection(ctx) },
-			wantHeld: true,
+			install: func(ctx context.Context, v *verbs) error {
+				_, err := v.FollowStoredRegistry(ctx, 1)
+				return err
+			},
 		},
 		{
 			name:    "a select whose change the roster refused",
@@ -537,10 +538,10 @@ func TestSelectLogsTheReselectionReceiptAtInfo(t *testing.T) {
 	}
 }
 
-// ---- FollowStoredSelection -------------------------------------------------
+// ---- FollowStoredRegistry --------------------------------------------------
 
 // followFixture arranges a roster naming w1 while WSM stores STORED, the state
-// a peer daemon's select leaves this daemon in.
+// a peer daemon's write leaves this daemon in.
 func followFixture(t *testing.T, stored *ids.WorkspaceID) *fixture {
 	t.Helper()
 	f := newFixture(t)
@@ -548,116 +549,123 @@ func followFixture(t *testing.T, stored *ids.WorkspaceID) *fixture {
 	f.workspace("w2", t.TempDir())
 	f.sidebar.selected = []ids.WorkspaceID{"w1"}
 	f.db.current = stored
+	f.db.registryRevision = 9
 	return f
 }
 
 func storedSelection(ws ids.WorkspaceID) *ids.WorkspaceID { return &ws }
 
-func TestFollowStoredSelectionPushesTheStoredSelection(t *testing.T) {
-	// Arrange: the peer daemon stamped w2.
-	f := followFixture(t, storedSelection("w2"))
+// TestFollowStoredRegistryPublishesItOnce covers the selections the stored
+// registry may carry: each follow is ONE push, and only a selection that moved
+// is pushed with it and returns its feed to the tail.
+func TestFollowStoredRegistryPublishesItOnce(t *testing.T) {
+	tests := []struct {
+		name        string
+		stored      *ids.WorkspaceID
+		wantCalls   []string
+		wantShown   ids.WorkspaceID
+		wantTails   []ids.WorkspaceID
+		quiet       bool
+		wantMessage string
+		wantLevel   string
+	}{
+		{
+			name: "a selection that moved", stored: storedSelection("w2"),
+			wantCalls: []string{"registry+selected"}, wantShown: "w2", wantTails: []ids.WorkspaceID{"w2"},
+			wantMessage: "the roster took the registry and the selection another daemon stored", wantLevel: "info",
+		},
+		{
+			name: "the selection the roster names", stored: storedSelection("w1"),
+			wantCalls: []string{"registry"}, wantShown: "w1",
+			wantMessage: "the roster took the registry another daemon wrote", wantLevel: "info",
+		},
+		{
+			name:      "no selection",
+			wantCalls: []string{"registry"}, wantShown: "w1",
+			wantMessage: "the roster took the registry another daemon wrote", wantLevel: "info",
+		},
+		{
+			name: "a write that publishes nothing new", stored: storedSelection("w1"), quiet: true,
+			wantCalls: []string{"registry"}, wantShown: "w1",
+			wantMessage: "the registry another daemon wrote published nothing new", wantLevel: "debug",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := followFixture(t, tt.stored)
+			f.sidebar.drawsNothing = tt.quiet
 
-	// Act.
-	if err := f.verbs.FollowStoredSelection(context.Background()); err != nil {
-		t.Fatalf("FollowStoredSelection: %v", err)
-	}
+			// Act.
+			revision, err := f.verbs.FollowStoredRegistry(context.Background(), 9)
 
-	// Assert: one push, carrying the registry and the stored selection.
-	if want := []string{"registry+selected"}; !slices.Equal(f.sidebar.calls, want) {
-		t.Fatalf("roster calls = %v, want %v", f.sidebar.calls, want)
-	}
-	if got, _ := f.sidebar.Selected(); got != "w2" {
-		t.Fatalf("roster selection = %q, want w2", got)
-	}
-	// Assert: the feed's selection is this daemon's, whichever took the select.
-	if want := []ids.WorkspaceID{"w2"}; !slices.Equal(f.host.tailReturns, want) {
-		t.Fatalf("feeds returned to their tail = %v, want %v", f.host.tailReturns, want)
+			// Assert.
+			if err != nil || revision != 9 {
+				t.Fatalf("FollowStoredRegistry = (%d, %v), want the revision read, 9", revision, err)
+			}
+			if !slices.Equal(f.sidebar.calls, tt.wantCalls) {
+				t.Fatalf("roster calls = %v, want %v", f.sidebar.calls, tt.wantCalls)
+			}
+			if got, _ := f.sidebar.Selected(); got != tt.wantShown {
+				t.Fatalf("roster selection = %q, want %q", got, tt.wantShown)
+			}
+			if !slices.Equal(f.host.tailReturns, tt.wantTails) {
+				t.Fatalf("feeds returned to their tail = %v, want %v", f.host.tailReturns, tt.wantTails)
+			}
+			if got := recordLevel(f, tt.wantMessage); got != tt.wantLevel {
+				t.Fatalf("the follow's record is %q, want %s", got, tt.wantLevel)
+			}
+		})
 	}
 }
 
-func TestFollowStoredSelectionPushesNothingWhenTheRosterAgrees(t *testing.T) {
-	// Arrange: the roster already names what WSM stores.
+// TestFollowStoredRegistryReadsNothingForARevisionTheRosterHolds is a lone
+// daemon's boot: its opening roster is the stored registry, which no other
+// daemon wrote.
+func TestFollowStoredRegistryReadsNothingForARevisionTheRosterHolds(t *testing.T) {
+	// Arrange.
 	f := followFixture(t, storedSelection("w1"))
+	if err := f.verbs.RepublishRoster(context.Background(), "the opening roster"); err != nil {
+		t.Fatalf("RepublishRoster: %v", err)
+	}
+	reads, pushes := f.db.arrangementReads, len(f.sidebar.calls)
 
 	// Act.
-	if err := f.verbs.FollowStoredSelection(context.Background()); err != nil {
-		t.Fatalf("FollowStoredSelection: %v", err)
-	}
+	revision, err := f.verbs.FollowStoredRegistry(context.Background(), 9)
 
 	// Assert.
-	if len(f.sidebar.calls) != 0 {
-		t.Fatalf("roster calls = %v, want none", f.sidebar.calls)
+	if err != nil || revision != 9 {
+		t.Fatalf("FollowStoredRegistry = (%d, %v), want the revision held, 9", revision, err)
+	}
+	if f.db.arrangementReads != reads || len(f.sidebar.calls) != pushes {
+		t.Fatalf("registry reads %d, roster calls %v; want none more", f.db.arrangementReads-reads, f.sidebar.calls[pushes:])
 	}
 }
 
-func TestFollowStoredSelectionPushesNothingWhenWSMStoresNone(t *testing.T) {
-	// Arrange.
-	f := followFixture(t, nil)
-
-	// Act.
-	if err := f.verbs.FollowStoredSelection(context.Background()); err != nil {
-		t.Fatalf("FollowStoredSelection: %v", err)
-	}
-
-	// Assert.
-	if len(f.sidebar.calls) != 0 {
-		t.Fatalf("roster calls = %v, want none", f.sidebar.calls)
-	}
-}
-
-func TestFollowStoredSelectionFailsWhenTheStoredSelectionCannotBeRead(t *testing.T) {
-	// Arrange.
-	f := followFixture(t, storedSelection("w2"))
-	f.db.currentErr = errFake
-
-	// Act.
-	err := f.verbs.FollowStoredSelection(context.Background())
-
-	// Assert.
-	if !errors.Is(err, errFake) {
-		t.Fatalf("FollowStoredSelection error = %v, want it to wrap %v", err, errFake)
-	}
-	if got := recordLevel(f, "could not read the stored selection"); got != "error" {
-		t.Fatalf("the failed read was recorded at %q, want error", got)
-	}
-}
-
-func TestFollowStoredSelectionFailsWithoutAPushWhenTheRegistryCannotBeRead(t *testing.T) {
+func TestFollowStoredRegistryFailsWithoutAPushWhenItCannotBeRead(t *testing.T) {
 	// Arrange.
 	f := followFixture(t, storedSelection("w2"))
 	f.db.listWorkspacesErr = errFake
 
 	// Act.
-	err := f.verbs.FollowStoredSelection(context.Background())
+	_, err := f.verbs.FollowStoredRegistry(context.Background(), 9)
 
 	// Assert: the failure is answered and nothing half-built reaches the roster.
-	if err == nil {
-		t.Fatal("FollowStoredSelection answered nil for an unreadable registry")
+	if !errors.Is(err, errFake) {
+		t.Fatalf("FollowStoredRegistry error = %v, want it to wrap %v", err, errFake)
 	}
 	if len(f.sidebar.calls) != 0 {
 		t.Fatalf("roster calls = %v, want none", f.sidebar.calls)
 	}
-}
-
-func TestFollowStoredSelectionLogsTheFollowAtInfo(t *testing.T) {
-	// Arrange.
-	f := followFixture(t, storedSelection("w2"))
-
-	// Act.
-	if err := f.verbs.FollowStoredSelection(context.Background()); err != nil {
-		t.Fatalf("FollowStoredSelection: %v", err)
-	}
-
-	// Assert: a roster that moved on another daemon's word leaves a trace.
-	if got := recordLevel(f, "the roster took the selection another daemon stored"); got != "info" {
-		t.Fatalf("the follow receipt is %q, want info", got)
+	if got := recordLevel(f, "could not read the workspaces, repositories and subsections for the roster"); got != "error" {
+		t.Fatalf("the failed read was recorded at %q, want error", got)
 	}
 }
 
 // ---- RecordInteraction -----------------------------------------------------
 
 func TestRecordInteractionStampsTheInstantThenTellsTheRoster(t *testing.T) {
-	kinds := []Interaction{InteractionFeedScrolled, InteractionComposerTyped, InteractionFeedNavigated, InteractionLinkFollowed}
+	kinds := []Interaction{InteractionFeedScrolled, InteractionComposerTyped, InteractionFeedNavigated}
 	for _, kind := range kinds {
 		t.Run(string(kind), func(t *testing.T) {
 			// Arrange.
@@ -694,7 +702,7 @@ func TestRecordInteractionLeftWithDraftLowersTheViewedFactAndStampsNothing(t *te
 
 	// Assert: the roster lowers the fact, and no interaction instant is
 	// stamped or told, so the recency walk is untouched.
-	if want := []ids.WorkspaceID{"w1"}; !slices.Equal(f.sidebar.unviewed, want) {
+	if want := []interaction{{ws: "w1", at: fixedNow}}; !slices.Equal(f.sidebar.unviewed, want) {
 		t.Fatalf("roster unviewed = %v, want %v", f.sidebar.unviewed, want)
 	}
 	if len(f.db.interactedAt) != 0 || len(f.sidebar.interacted) != 0 {
@@ -758,20 +766,123 @@ func TestRecordInteractionSelectsNothing(t *testing.T) {
 	}
 }
 
-// TestRecordInteractionTakesAWorkspaceAnotherDaemonServes pins a link followed
-// in the page of a workspace an older daemon still serves.
-func TestRecordInteractionTakesAWorkspaceAnotherDaemonServes(t *testing.T) {
+// TestRecordLinkFollowedRecordsTheInstantOfTheClick: the click is told after it
+// is answered, so its instant is the click's own and not the telling's.
+func TestRecordLinkFollowedRecordsTheInstantOfTheClick(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.owner.standing = StandingNotYetAdopted
+	clicked := fixedNow.Add(-time.Second)
 
 	// Act.
-	err := f.verbs.RecordInteraction(context.Background(), "w1", InteractionLinkFollowed)
+	err := f.verbs.RecordLinkFollowed(context.Background(), "w1", clicked)
 
 	// Assert.
-	if err != nil || len(f.db.interactedAt) != 1 {
-		t.Fatalf("RecordInteraction = %v having recorded %v, want the one interaction", err, f.db.interactedAt)
+	want := []interaction{{ws: "w1", at: clicked}}
+	if err != nil || !slices.Equal(f.db.interactedAt, want) || !slices.Equal(f.sidebar.interacted, want) {
+		t.Fatalf("RecordLinkFollowed = %v, durable %v, roster %v; want both told %v", err, f.db.interactedAt, f.sidebar.interacted, want)
+	}
+	rec, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opInteraction})
+	if !ok || rec.Context["interaction"] != string(InteractionLinkFollowed) {
+		t.Fatalf("info %s record = %v, %v, want one naming %s", opInteraction, rec, ok, InteractionLinkFollowed)
+	}
+}
+
+// TestAFollowedLinkAnswersSuccessOnlyForAViewThatStands: a workspace claimed by
+// another daemon while its view is written keeps none of it.
+func TestAFollowedLinkAnswersSuccessOnlyForAViewThatStands(t *testing.T) {
+	boom := errors.New("disk full")
+	claimedBy := func(instance ids.InstanceID) func(f *fixture) {
+		return func(f *fixture) {
+			f.flushRoster = func(ws ids.WorkspaceID) error {
+				return f.db.ClaimServing(context.Background(), ws, instance)
+			}
+		}
+	}
+	tests := []struct {
+		name    string
+		arrange func(f *fixture)
+		wantArm string
+		wantErr error
+	}{
+		{name: "still served here", arrange: claimedBy(fixtureInstance)},
+		{name: "released and claimed by none, so the next daemon reads it", arrange: func(*fixture) {}},
+		{name: "claimed by another daemon meanwhile", arrange: claimedBy("daemon-other"), wantArm: ArmTransferringAway},
+		{name: "its view could not be written", wantErr: boom, arrange: func(f *fixture) {
+			f.flushRoster = func(ids.WorkspaceID) error { return boom }
+		}},
+		{name: "who serves it could not be read", wantErr: boom, arrange: func(f *fixture) { f.db.servingErr = boom }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			tt.arrange(f)
+
+			// Act.
+			err := f.verbs.RecordLinkFollowed(context.Background(), "w1", fixedNow)
+
+			// Assert.
+			var refused *Refusal
+			switch {
+			case tt.wantArm != "":
+				if !errors.As(err, &refused) || refused.Arm != tt.wantArm {
+					t.Fatalf("RecordLinkFollowed = %v, want the %s refusal", err, tt.wantArm)
+				}
+			case !errors.Is(err, tt.wantErr):
+				t.Fatalf("RecordLinkFollowed = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestOnlyTheServingDaemonRecordsAnInteraction: a view recorded by another could
+// stand over a turn the user never saw.
+func TestOnlyTheServingDaemonRecordsAnInteraction(t *testing.T) {
+	acts := []struct {
+		name string
+		act  func(f *fixture) error
+	}{
+		{name: "an interaction", act: func(f *fixture) error {
+			return f.verbs.RecordInteraction(context.Background(), "w1", InteractionFeedScrolled)
+		}},
+		{name: "a draft left", act: func(f *fixture) error {
+			return f.verbs.RecordInteraction(context.Background(), "w1", InteractionLeftWithDraft)
+		}},
+		{name: "a followed link", act: func(f *fixture) error {
+			return f.verbs.RecordLinkFollowed(context.Background(), "w1", fixedNow)
+		}},
+	}
+	standings := []struct {
+		name     string
+		standing Standing
+		wantArm  string
+	}{
+		{name: "handed on", standing: StandingTransferringAway, wantArm: ArmTransferringAway},
+		{name: "not adopted yet", standing: StandingNotYetAdopted, wantArm: ArmNotYetAdopted},
+	}
+	for _, act := range acts {
+		for _, st := range standings {
+			t.Run(act.name+" with a workspace "+st.name, func(t *testing.T) {
+				// Arrange.
+				f := newFixture(t)
+				f.workspace("w1", t.TempDir())
+				f.owner.standing = st.standing
+
+				// Act.
+				err := act.act(f)
+
+				// Assert.
+				var refused *Refusal
+				if !errors.As(err, &refused) || refused.Arm != st.wantArm {
+					t.Fatalf("error = %v, want the %s refusal", err, st.wantArm)
+				}
+				if len(f.db.interactedAt)+len(f.sidebar.interacted)+len(f.sidebar.unviewed) != 0 {
+					t.Fatalf("durable %v, roster %v and %v, want nothing recorded", f.db.interactedAt, f.sidebar.interacted, f.sidebar.unviewed)
+				}
+			})
+		}
 	}
 }
 

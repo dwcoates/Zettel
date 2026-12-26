@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptroute"
 )
 
 // submitDaemonPrompt is SubmitPrompt's body for a prompt ANOTHER DAEMON
@@ -23,6 +24,11 @@ import (
 // leave the prompt with no daemon that takes it. An adoption that does not land
 // within its bound is recorded there, and the prompt is then refused as any
 // other is.
+//
+// SO IS A MOVE UNDER WAY that has this daemon's queue refuse the prompt: until
+// it lands the serving row still names this daemon, so the daemon that asked
+// would read no other to ask. Undone, the prompt is taken here; landed, the
+// refusal sends it on, with the row saying so by then.
 func (s *server) submitDaemonPrompt(ctx context.Context, msg *zettelv1.SubmitPromptRequest, resp *zettelv1.SubmitPromptResponse) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	ws := ids.WorkspaceID(msg.GetWorkspace().GetId())
@@ -38,7 +44,11 @@ func (s *server) submitDaemonPrompt(ctx context.Context, msg *zettelv1.SubmitPro
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, subject.Record.ID, msg.GetSaid(), msg.GetIdempotencyKey(), msg.GetOrigin(), nil, delivery, nil)
+	var outcome prompthandler.Outcome
+	err = promptroute.AskHere(ctx, s.deps.Rollout, ws, func() (err error) {
+		outcome, err = s.deps.Prompts.Submit(ctx, subject.Record.ID, msg.GetSaid(), msg.GetIdempotencyKey(), msg.GetOrigin(), nil, delivery, nil)
+		return err
+	})
 	if err != nil {
 		if refused, ok := s.asRefusal(err); ok {
 			return answer(resp, s.refuse(subject.Log, rpc, resp, submitRefusal(modelActRefused(err, bubbleRefused(askRefused(refused))))))

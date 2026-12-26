@@ -208,14 +208,19 @@ type fakeDB struct {
 	subsections  []wsm.Subsection
 	arrangements []string
 	arrangeErr   error
-	// readArrangementErr fails ReadArrangement.
+	// readArrangementErr fails ReadArrangement, and inOneReadErr InOneRead,
+	// before anything is read.
 	readArrangementErr error
+	inOneReadErr       error
 	// arrangementReads counts ReadArrangement calls, and onReadArrangement,
 	// when set, runs at the start of each, afterReadArrangement once it has
 	// read everything and before it answers.
 	arrangementReads     int
 	onReadArrangement    func()
 	afterReadArrangement func()
+	// registryRevision is the revision ReadArrangement answers, read as it
+	// begins.
+	registryRevision int64
 
 	// rolledBack is each workspace's rolled-back turns; rolledBackErr fails
 	// the read.
@@ -536,6 +541,8 @@ type fakeDB struct {
 	// write, which the fake's own slice cannot.
 	claims   []servingClaim
 	claimErr error
+	// servingErr fails every Serving read.
+	servingErr error
 	// reopenClaims records the serving instance every Reopen claimed for, in
 	// order.
 	reopenClaims []servingClaim
@@ -611,6 +618,9 @@ func (d *fakeDB) ClaimServing(_ context.Context, id ids.WorkspaceID, instance id
 // Serving answers the instance the latest ClaimServing of ID named, nil when
 // none was made.
 func (d *fakeDB) Serving(_ context.Context, id ids.WorkspaceID) (*ids.InstanceID, error) {
+	if d.servingErr != nil {
+		return nil, d.servingErr
+	}
 	for i := len(d.claims) - 1; i >= 0; i-- {
 		if d.claims[i].ws == id {
 			instance := d.claims[i].instance
@@ -1022,7 +1032,9 @@ func (d *fakeDB) AllMergeQueues(context.Context) (map[wsm.RepoKey][]wsm.MergeQue
 	return d.mergeQueues, d.mergeQueuesErr
 }
 
-func (d *fakeDB) Tasks(context.Context) ([]wsm.Task, error) { return d.tasks, d.tasksErr }
+func (d *fakeDB) Tasks(context.Context) ([]wsm.Task, error) {
+	return d.tasks, d.tasksErr
+}
 
 func (d *fakeDB) Current(context.Context) (*ids.WorkspaceID, error) {
 	if d.currentErr != nil {
@@ -1043,8 +1055,17 @@ func (d *fakeDB) ReadRegistry(ctx context.Context) (wsm.Registry, error) {
 	return wsm.Registry{Workspaces: workspaces, Repositories: repositories}, nil
 }
 
+// InOneRead runs FN: the fake's reads are all of its one state.
+func (d *fakeDB) InOneRead(ctx context.Context, fn func(context.Context) error) error {
+	if d.inOneReadErr != nil {
+		return d.inOneReadErr
+	}
+	return fn(ctx)
+}
+
 func (d *fakeDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
 	d.arrangementReads++
+	revision := d.registryRevision
 	if d.onReadArrangement != nil {
 		d.onReadArrangement()
 	}
@@ -1064,7 +1085,7 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
 	}
 	held := d.heldSpaceLeads()
 	leads := append(held, wsmtest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
-	arrangement := wsm.Arrangement{Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
+	arrangement := wsm.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()
 	}
@@ -3912,7 +3933,7 @@ type fakeSidebar struct {
 	interacted []interaction
 	// unviewed records every workspace the roster was told to lower the
 	// viewed fact of (SetUnviewed), in order.
-	unviewed []ids.WorkspaceID
+	unviewed []interaction
 	// reviving records every REVIVING edge, in order.
 	reviving []revivingEdge
 	// calls records the ORDER the resolver was told things in, which is what
@@ -3924,6 +3945,10 @@ type fakeSidebar struct {
 	stamps     []sidebar.SelectStamp
 	// refuseSelection makes SetSelection refuse every change.
 	refuseSelection bool
+	// drawn is the last push's revision, which each registry moves unless
+	// drawsNothing says that registries hold nothing new to draw.
+	drawn        uint64
+	drawsNothing bool
 	// openOwned records every SetOpenOwnedPullRequest call, in order.
 	openOwned []openOwnedTold
 	// panicOnce, when set, is what the next SetRegistry panics with, as a
@@ -3979,11 +4004,20 @@ func (s *fakeSidebar) SetRegistry(reg sidebar.Registry) {
 	if raise == nil {
 		s.registries = append(s.registries, reg)
 		s.calls = append(s.calls, "registry")
+		if !s.drawsNothing {
+			s.drawn++
+		}
 	}
 	s.mu.Unlock()
 	if raise != nil {
 		panic(raise)
 	}
+}
+
+func (s *fakeSidebar) Revision() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.drawn
 }
 
 func (s *fakeSidebar) SetRegistrySelected(reg sidebar.Registry, ws ids.WorkspaceID, stamp sidebar.SelectStamp) {
@@ -4043,10 +4077,10 @@ func (s *fakeSidebar) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 	s.calls = append(s.calls, "interacted")
 }
 
-func (s *fakeSidebar) SetUnviewed(ws ids.WorkspaceID) {
+func (s *fakeSidebar) SetUnviewed(ws ids.WorkspaceID, at time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.unviewed = append(s.unviewed, ws)
+	s.unviewed = append(s.unviewed, interaction{ws: ws, at: at})
 	s.calls = append(s.calls, "unviewed")
 }
 
@@ -5048,6 +5082,9 @@ func (h *fakeHealth) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.
 // fixture is one arranged verb surface plus every fake behind it, so a test
 // arranges by mutating fields and asserts by reading them.
 type fixture struct {
+	// flushRoster runs at each flush of the roster's writes and is its answer;
+	// nil answers nil.
+	flushRoster func(ws ids.WorkspaceID) error
 	// owedWorktrees is woken after every roster publish.
 	owedWorktrees *fakeOwedWorktrees
 	// remoteEdges are the remote-control edges handed to the cache keeper.
@@ -5263,8 +5300,14 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(endLife)
 	f.life = life
 	verbs, err := New(Deps{
-		OwedWorktrees:    f.owedWorktrees,
-		Instance:         fixtureInstance,
+		OwedWorktrees: f.owedWorktrees,
+		Instance:      fixtureInstance,
+		FlushRoster: func(_ context.Context, ws ids.WorkspaceID) error {
+			if f.flushRoster == nil {
+				return nil
+			}
+			return f.flushRoster(ws)
+		},
 		Network:          f.network,
 		TurnEnds:         f.turnEnds,
 		StandingFinishes: f.standingFinishes,

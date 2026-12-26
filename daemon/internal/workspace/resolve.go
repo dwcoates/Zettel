@@ -76,6 +76,7 @@ func sidebarRegistry(log dlog.Logger, arrangement wsm.Arrangement, tasks []wsm.T
 		Sessions:         sessions,
 		Current:          current,
 		View:             view,
+		Revision:         arrangement.Revision,
 	}
 }
 

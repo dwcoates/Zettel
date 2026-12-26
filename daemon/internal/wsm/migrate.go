@@ -603,6 +603,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: a defaulted column on each of two tables the previous
 	// build never names (gatepass.go).
 	{To: 275, Name: "gate_pass_spent", Kind: MigrationAdditive, DDL: gatePassSpentDDL},
+	// IT IS ADDITIVE: a table and triggers the previous build never names,
+	// which its own writes fire (registryrevision.go).
+	{To: 276, Name: "registry_revision", Kind: MigrationAdditive, DDL: registryRevisionDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -136,6 +137,118 @@ func TestACallWhoseStandingCannotBeReadIsAFailureNotAForward(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "the rollout is gone") {
 		t.Fatalf("GetWorkspaceStatus = %v, want the standing's failure", err)
+	}
+}
+
+// TestAWorkspaceHandedOnIsServedByTheDaemonItsRowNames pins a workspace that
+// went past this daemon's successor, to a third daemon the row names.
+func TestAWorkspaceHandedOnIsServedByTheDaemonItsRowNames(t *testing.T) {
+	cases := []struct {
+		name      string
+		row       string
+		successor string
+		closed    bool
+		want      string
+		wantRead  bool
+	}{
+		{name: "a row naming a third daemon", row: "third", successor: "successor", want: "third", wantRead: true},
+		{name: "a released row, for a workspace its successor is adopting", successor: "successor", want: "successor", wantRead: true},
+		{name: "a released row, with no successor", wantRead: true},
+		{name: "a closed surface, which reads no row", row: "third", successor: "successor", closed: true, want: "successor"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			read := false
+			h := newHarness(t, func(d *Deps) {
+				d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+				d.SuccessorAddress = func() string { return tc.successor }
+				d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
+					read = true
+					return tc.row, tc.row != "", nil
+				}
+			})
+			h.Server.(*server).registryClosed = tc.closed
+
+			// Act
+			target, ok, err := h.Server.(*server).servingTarget(context.Background(), "GetWorkspaceStatus", testWorkspaceID)
+
+			// Assert
+			if err != nil || target != tc.want || ok != (tc.want != "") {
+				t.Fatalf("servingTarget = (%q, %v, %v), want %q", target, ok, err, tc.want)
+			}
+			if read != tc.wantRead {
+				t.Fatalf("the serving row was read: %v, want %v", read, tc.wantRead)
+			}
+		})
+	}
+}
+
+// TestAWorkspaceNotYetAdoptedIsServedHereOnceTheSurfaceHasClosed pins that its
+// serving row is not read then: the state client may be closed beneath it.
+func TestAWorkspaceNotYetAdoptedIsServedHereOnceTheSurfaceHasClosed(t *testing.T) {
+	// Arrange
+	read := false
+	h := newHarness(t, func(d *Deps) {
+		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
+			read = true
+			return "elder", true, nil
+		}
+	})
+	h.Server.(*server).registryClosed = true
+
+	// Act
+	target, ok, err := h.Server.(*server).servingTarget(context.Background(), "GetWorkspaceStatus", testWorkspaceID)
+
+	// Assert
+	if err != nil || ok || target != "" || read {
+		t.Fatalf("servingTarget = (%q, %v, %v), row read %v; want the call served here and no read", target, ok, err, read)
+	}
+}
+
+// TestAServingReadTheCallersEndCutIsNoError pins the level of a serving read
+// that fails, for each standing that makes one: a caller that left is no error
+// of the daemon's. No daemon is named, the successor included.
+func TestAServingReadTheCallersEndCutIsNoError(t *testing.T) {
+	broken := errors.New("the registry is gone")
+	cases := []struct {
+		name     string
+		serving  workspace.Standing
+		standing error
+		row      error
+		level    string
+		message  string
+	}{
+		{name: "the standing, cut by the caller", standing: context.Canceled, level: "info", message: "the call's serving standing was not resolved; the call's context ended"},
+		{name: "the standing, broken", standing: broken, level: "error", message: "could not resolve the call's serving standing to forward it"},
+		{name: "the row of a workspace not yet adopted, cut by the caller", serving: workspace.StandingNotYetAdopted, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
+		{name: "the row of a workspace not yet adopted, broken", serving: workspace.StandingNotYetAdopted, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
+		{name: "the row of a workspace handed on, cut by the caller", serving: workspace.StandingTransferringAway, row: context.Canceled, level: "info", message: "the workspace's serving row was not read to forward the call; the call's context ended"},
+		{name: "the row of a workspace handed on, broken", serving: workspace.StandingTransferringAway, row: broken, level: "error", message: "could not read the workspace's serving row to forward the call"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			h := newHarness(t, func(d *Deps) {
+				d.Log = &fakeSurfaces{global: log}
+				d.Ownership = &fakeOwnership{standing: tc.serving, err: tc.standing}
+				d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, tc.row }
+			})
+
+			// Act
+			target, ok, err := h.Server.(*server).servingTarget(context.Background(), "GetWorkspaceStatus", testWorkspaceID)
+
+			// Assert
+			if want := errors.Join(tc.standing, tc.row); err == nil || !errors.Is(want, err) || target != "" || ok {
+				t.Fatalf("servingTarget = (%q, %v, %v), want %v and no daemon", target, ok, err, want)
+			}
+			records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: "daemon.server.forward"})
+			if len(records) != 1 || records[0].Level != tc.level || records[0].Message != tc.message {
+				t.Fatalf("records = %+v, want %q alone, at %s", records, tc.message, tc.level)
+			}
+		})
 	}
 }
 
@@ -520,7 +633,8 @@ func TestAnAdoptCallGoesWhereItsWorkspacesRendezvousIs(t *testing.T) {
 		want  string
 	}{
 		{name: "a workspace this daemon serves adopts on its successor", standing: workspace.StandingOwned, want: "successor"},
-		{name: "a workspace this daemon handed on adopts on its successor", standing: workspace.StandingTransferringAway, want: "successor"},
+		{name: "a workspace this daemon handed on adopts on its successor while its row stands released", standing: workspace.StandingTransferringAway, want: "successor"},
+		{name: "a workspace that went past this daemon's successor adopts on the daemon its row names", standing: workspace.StandingTransferringAway, elsewhere: "third", want: "third"},
 		{name: "a workspace an older daemon still serves adopts there, never on this daemon's successor", standing: workspace.StandingNotYetAdopted, elsewhere: "elder", want: "elder"},
 		{name: "a workspace this daemon is adopting adopts here", standing: workspace.StandingNotYetAdopted},
 		{name: "a workspace whose rendezvous this daemon armed adopts here, though an older daemon still holds its serving row", standing: workspace.StandingNotYetAdopted, elsewhere: "elder", armed: true},
@@ -722,6 +836,105 @@ func TestPipeStreamAnswersATargetThatNoLongerAcceptsAsGone(t *testing.T) {
 type discardSink[Resp any] struct{}
 
 func (discardSink[Resp]) Send(*Resp) error { return nil }
+
+// TestAForwardedRefusalKeepsTheMetadataAClientReads sends each error the far
+// daemon can answer through both forwarding paths, over the wire to a client.
+func TestAForwardedRefusalKeepsTheMetadataAClientReads(t *testing.T) {
+	type entry struct{ key, value string }
+	tests := []struct {
+		name string
+		set  []entry
+		want []entry
+	}{
+		{name: "the successor", set: []entry{{SuccessorHeader, "127.0.0.1:7"}}, want: []entry{{SuccessorHeader, "127.0.0.1:7"}}},
+		{name: "the refusal's address", set: []entry{{RefusalAddressKey, "127.0.0.1:8"}}, want: []entry{{RefusalAddressKey, "127.0.0.1:8"}}},
+		{name: "a withheld stream", set: []entry{{WithheldHeader, "1"}}, want: []entry{{WithheldHeader, "1"}}},
+		{name: "none"},
+		{
+			name: "a plain response header beside one that is read",
+			set:  []entry{{"X-Plain", "not a client's"}, {SuccessorHeader, "127.0.0.1:7"}},
+			want: []entry{{SuccessorHeader, "127.0.0.1:7"}},
+		},
+	}
+	paths := []struct {
+		name string
+		call func(t *testing.T, refusal error) error
+	}{
+		{name: "unary", call: func(t *testing.T, refusal error) error {
+			_, forwarded := unaryPair(t, func(context.Context, *statusRequest) (*statusResponse, error) { return nil, refusal })
+			_, err := forwarded.CallUnary(context.Background(), connect.NewRequest(&zettelv1.GetWorkspaceStatusRequest{Workspace: ref()}))
+			return err
+		}},
+		{name: "stream", call: func(t *testing.T, refusal error) error {
+			_, forwarded := streamPair(t, forwardingServer(), func(context.Context, *watchRequest, *watchStream) error { return refusal })
+			stream, err := forwarded.CallServerStream(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
+			if err != nil {
+				return err
+			}
+			defer stream.Close()
+			for stream.Receive() {
+			}
+			return stream.Err()
+		}},
+	}
+	for _, path := range paths {
+		for _, tt := range tests {
+			t.Run(path.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange.
+				refusal := failure(t)
+				for _, e := range tt.set {
+					refusal.Meta().Set(e.key, e.value)
+				}
+
+				// Act.
+				err := path.call(t, refusal)
+
+				// Assert: what an error carries besides, and the metadata.
+				if got, want := spokenError(t, err), spokenError(t, refusal); got != want {
+					t.Fatalf("the client read %s, want %s", got, want)
+				}
+				var read *connect.Error
+				if !errors.As(err, &read) {
+					t.Fatalf("the client read %v, want an rpc error", err)
+				}
+				var got []entry
+				for _, key := range append([]string{"X-Plain"}, refusalMetadata...) {
+					for _, value := range read.Meta().Values(key) {
+						got = append(got, entry{key, value})
+					}
+				}
+				if !slices.Equal(got, tt.want) {
+					t.Fatalf("the client read the metadata %v, want %v", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+// TestRelayedErrorLeavesAnErrorMadeHereAsItIs: only an error off the wire is
+// made anew.
+func TestRelayedErrorLeavesAnErrorMadeHereAsItIs(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+	}{
+		{name: "none"},
+		{name: "an rpc error", err: failure(t)},
+		{name: "a wrapped rpc error", err: fmt.Errorf("relay: %w", failure(t))},
+		{name: "a plain error", err: errors.New("the dial ended")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := relayedError(tt.err)
+
+			// Assert.
+			if got != tt.err {
+				t.Fatalf("relayedError = %v, want the very error it was given, %v", got, tt.err)
+			}
+		})
+	}
+}
 
 // TestAForwardedModelChangeIsHandedBackAtThePromotion pins that a model change
 // this daemon forwarded is not held to its answer once the successor accepts:

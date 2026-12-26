@@ -1709,15 +1709,18 @@ func TestReportUserInteractionHandsEachKindToTheVerb(t *testing.T) {
 	}
 }
 
-// TestReportUserInteractionRefusesAnUnsetKind pins that a request naming no
-// interaction is InvalidArgument and reaches no verb.
-func TestReportUserInteractionRefusesAnUnsetKind(t *testing.T) {
+// TestReportUserInteractionRefusesAMalformedInteraction pins that a request
+// naming no interaction, or a followed link with no instant, is InvalidArgument
+// and reaches no verb.
+func TestReportUserInteractionRefusesAMalformedInteraction(t *testing.T) {
 	cases := []struct {
 		name        string
 		interaction *zettelv1.UserInteraction
 	}{
 		{name: "no interaction", interaction: nil},
 		{name: "an interaction with no kind", interaction: &zettelv1.UserInteraction{}},
+		{name: "a followed link with no instant", interaction: linkFollowedAt(0)},
+		{name: "a followed link before the epoch", interaction: linkFollowedAt(-1)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1732,8 +1735,8 @@ func TestReportUserInteractionRefusesAnUnsetKind(t *testing.T) {
 			if connect.CodeOf(err) != connect.CodeInvalidArgument {
 				t.Fatalf("error = %v, want InvalidArgument", err)
 			}
-			if len(h.Verbs.interactions) != 0 {
-				t.Fatalf("interactions = %v, want none for a malformed request", h.Verbs.interactions)
+			if len(h.Verbs.interactions) != 0 || len(h.Verbs.followed) != 0 {
+				t.Fatalf("interactions = %v with %d followed links, want none for a malformed request", h.Verbs.interactions, len(h.Verbs.followed))
 			}
 		})
 	}

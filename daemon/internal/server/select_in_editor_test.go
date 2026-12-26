@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -349,7 +348,7 @@ func TestSelectInEditorRecordsTheRelaysRevealAtInfo(t *testing.T) {
 	t.Fatalf("records = %+v, want the relay at info naming the reveal", log.Records())
 }
 
-func TestSelectInEditorFollowedFromAFeedRecordsTheSourceAndRelaysTheSwitch(t *testing.T) {
+func TestSelectInEditorFollowedFromAFeedTellsOfTheSourceAndRelaysTheSwitch(t *testing.T) {
 	// Arrange: the page's own workspace is the source and the target alike.
 	h := newHarness(t)
 	w := holdEditor(h)
@@ -364,9 +363,8 @@ func TestSelectInEditorFollowedFromAFeedRecordsTheSourceAndRelaysTheSwitch(t *te
 	if err != nil {
 		t.Fatalf("SelectInEditor: %v", err)
 	}
-	want := []interactionCall{{ws: testWorkspaceID, kind: workspace.InteractionLinkFollowed}}
-	if !slices.Equal(h.Verbs.interactions, want) || relayed.push.GetSelectRequested() == nil {
-		t.Fatalf("interactions = %v, push = %v, want the source's followed link recorded and select_requested to the editor", h.Verbs.interactions, relayed.push)
+	if told := <-h.Verbs.followed; told.ws != testWorkspaceID || relayed.push.GetSelectRequested() == nil {
+		t.Fatalf("told of a link followed in %q, push = %v, want the source's and select_requested to the editor", told.ws, relayed.push)
 	}
 }
 

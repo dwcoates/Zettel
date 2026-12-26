@@ -1220,8 +1220,9 @@ func (s *store) SetAttention(ctx context.Context, id WorkspaceID, on bool) error
 
 // SetResult records, or clears with nil, the roster's last turn result. An
 // undeclared turn-end arm is refused rather than stored for a later read to
-// trip over.
-func (s *store) SetResult(ctx context.Context, id WorkspaceID, result *TurnResult) error {
+// trip over, and a write by DAEMON while another serves the workspace is
+// refused too (writeServed).
+func (s *store) SetResult(ctx context.Context, id WorkspaceID, daemon InstanceID, result *TurnResult) error {
 	const op = "daemon.wsm.set_result"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var end any
@@ -1234,7 +1235,9 @@ func (s *store) SetResult(ctx context.Context, id WorkspaceID, result *TurnResul
 		end = string(result.End)
 		fields["end"] = string(result.End)
 	}
-	return s.setWorkspaceColumns(ctx, op, id, fields, workspaceColumn{name: "result_end", value: end})
+	return s.setServedFact(ctx, op, fields, daemon, id, func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
+		return updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: "result_end", value: end})
+	})
 }
 
 // SetMergedAt records that the workspace's merge landed, and, when COMMITS is

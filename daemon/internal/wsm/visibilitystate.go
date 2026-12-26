@@ -3,9 +3,13 @@ package wsm
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // parseVisibility reads a stored visibility; any other text is a corrupt
@@ -93,15 +97,24 @@ func seedVisibility(ctx context.Context, tx *sql.Tx, log dlog.Logger) error {
 
 // SetVisibilities persists each workspace's visibility in CHANGES, in one
 // write. An unknown workspace is refused rather than silently affecting no
-// rows.
+// rows. One that another daemon than DAEMON serves is left as it stands and
+// refused (writeServed), the others written.
+//
+// A VISIBILITY THE ROW ALREADY HOLDS CHANGES NOTHING, not the registry's
+// revision either: a roster hands one over again whenever it cannot know what
+// the row holds (sidebar's SettleFacts).
 //
 // A READ-ONLY HANDLE HOLDS THEM, as it holds a status change instant: a
 // joining successor's roster derives visibilities while the incumbent is still
 // the writer, and the latest per workspace is written at the promotion
-// (writeHeldVisibilitiesLocked), so none is lost and none is refused.
-func (s *store) SetVisibilities(ctx context.Context, changes map[WorkspaceID]Visibility) error {
+// (writeHeldVisibilitiesLocked), so none is lost; one of a workspace another
+// daemon serves then is that daemon's to keep.
+func (s *store) SetVisibilities(ctx context.Context, daemon InstanceID, changes map[WorkspaceID]Visibility) error {
 	const op = "daemon.wsm.set_visibilities"
 	fields := dlog.Context{"workspaces": len(changes)}
+	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused visibilities with no instance")); err != nil {
+		return err
+	}
 	if len(changes) == 0 {
 		return nil
 	}
@@ -113,20 +126,15 @@ func (s *store) SetVisibilities(ctx context.Context, changes map[WorkspaceID]Vis
 		return nil
 	}
 	s.mu.RUnlock()
-	return s.writeVisibilities(ctx, op, fields, changes)
+	return s.writeVisibilities(ctx, op, fields, daemon, changes)
 }
 
-// writeVisibilities is the visibilities' one write.
-func (s *store) writeVisibilities(ctx context.Context, op string, fields dlog.Context, changes map[WorkspaceID]Visibility) error {
-	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		for id, v := range changes {
-			res, err := tx.ExecContext(ctx, `UPDATE workspaces SET visibility = ? WHERE id = ?`, v.String(), string(id))
-			if err != nil {
-				return fmt.Errorf("wsm: set the visibility of %s: %w", id, err)
-			}
-			if err := requireOneRow(res, fmt.Sprintf("wsm: workspace %s", id)); err != nil {
-				return err
-			}
+// writeVisibilities is the visibilities' one write, in the workspaces' order.
+func (s *store) writeVisibilities(ctx context.Context, op string, fields dlog.Context, daemon InstanceID, changes map[WorkspaceID]Visibility) error {
+	return s.writeServed(ctx, op, fields, daemon, slices.Sorted(maps.Keys(changes)), func(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
+		v := changes[id].String()
+		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET visibility = ? WHERE id = ? AND visibility IS NOT ?`, v, string(id), v); err != nil {
+			return fmt.Errorf("wsm: set the visibility of %s: %w", id, err)
 		}
 		return nil
 	})
@@ -148,7 +156,8 @@ func (s *store) holdVisibilitiesLocked(changes map[WorkspaceID]Visibility) {
 // writeHeldVisibilitiesLocked writes every held visibility and forgets them.
 // The caller holds mu EXCLUSIVELY and the handle already writes. A failed
 // write is recorded at ERROR by the write itself and is not held again: the
-// roster's next render writes afresh.
+// roster's next render writes afresh. The handle has claimed no workspace yet,
+// so each is written only where no daemon serves.
 func (s *store) writeHeldVisibilitiesLocked(ctx context.Context) {
 	const op = "daemon.wsm.set_visibilities"
 	s.heldMu.Lock()
@@ -159,7 +168,11 @@ func (s *store) writeHeldVisibilitiesLocked(ctx context.Context) {
 		return
 	}
 	fields := dlog.Context{"workspaces": len(held), "held": true}
-	if err := s.writeVisibilities(ctx, op, fields, held); err == nil {
+	err := s.writeVisibilities(ctx, op, fields, "", held)
+	var elsewhere *ServingError
+	if refused := errors.As(err, &elsewhere); err == nil || refused {
+		// THE OTHERS WERE WRITTEN beside a refused one, whose own record says so.
+		fields["refused"] = refused
 		s.log.Debug(op, "wrote the visibilities held while this handle was read-only", fields)
 	}
 }

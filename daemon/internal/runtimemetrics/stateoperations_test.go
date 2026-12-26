@@ -28,13 +28,13 @@ func TestTheStateOperationsServeWhatEachCost(t *testing.T) {
 	s.ObserveStateWait("daemon.wsm.workspace", aWrite, 0)
 	s.ObserveStateHold("daemon.wsm.workspace", aWrite, 2*time.Millisecond)
 	s.ObserveStateWait("daemon.wsm.forget", aWrite, 1500*time.Millisecond)
-	s.ObserveStateHold("daemon.wsm.data_version", writerRead, time.Millisecond)
+	s.ObserveStateHold("daemon.wsm.registry_stamp", writerRead, time.Millisecond)
 	body := scrape(t, s)
 
 	// Assert
 	mustContain(t, body,
 		`zettel_state_operations_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 2`,
-		`zettel_state_operations_total{connection="writer",kind="read",operation="daemon.wsm.data_version"} 1`,
+		`zettel_state_operations_total{connection="writer",kind="read",operation="daemon.wsm.registry_stamp"} 1`,
 		`zettel_state_hold_seconds_count{connection="writer",kind="read"} 1`,
 		`zettel_state_operation_held_seconds_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 0.3`,
 		`zettel_state_operation_waited_seconds_total{connection="reader",kind="read",operation="daemon.wsm.workspace"} 0.75`,

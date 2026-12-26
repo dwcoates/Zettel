@@ -136,6 +136,7 @@ func (q *queue) UnsealMove(ctx context.Context, ws ids.WorkspaceID, handoff boun
 	q.mu.Lock()
 	if pending := state.bounce; pending != nil {
 		pending.sealed = false
+		q.returned.Notify()
 	}
 	q.mu.Unlock()
 	q.installLocked(ws, state, handoff)

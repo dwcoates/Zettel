@@ -1032,13 +1032,17 @@ func validateSetWorkspacePriorityRequest(req *zettelv1.SetWorkspacePriorityReque
 }
 
 // validateReportUserInteractionRequest is ReportUserInteractionRequest's base
-// function: a workspace and the interaction's kind are both required.
+// function: a workspace and the interaction's kind are both required, and a
+// followed link's instant.
 func validateReportUserInteractionRequest(req *zettelv1.ReportUserInteractionRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
 	if req.GetInteraction().GetKind() == nil {
 		return invalid("interaction.kind", "the interaction's kind is required")
+	}
+	if followed := req.GetInteraction().GetLinkFollowed(); followed != nil && followed.GetFollowedAtMs() <= 0 {
+		return invalid("interaction.link_followed.followed_at_ms", "a followed link's instant is required")
 	}
 	return nil
 }

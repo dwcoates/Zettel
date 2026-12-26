@@ -87,9 +87,12 @@ func (c *controller) admitClaims(waitingFor logsite.Message, fields dlog.Context
 			return nil
 		}
 		changed := c.standings.Changed()
-		c.unlock()
+		c.unlockUnchanged()
 		if !waiting {
 			c.log.Log(dlog.LevelInfo, opAdopt, waitingFor, fields)
+		}
+		if c.onAdoptionWait != nil {
+			c.onAdoptionWait()
 		}
 		select {
 		case <-changed:

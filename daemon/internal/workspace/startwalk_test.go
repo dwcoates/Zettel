@@ -124,7 +124,7 @@ func walkEachAlone(t *testing.T, v *verbs) {
 			t.Fatalf("bring up %q: %v", ws.ID, err)
 		}
 	}
-	if err := v.installRegistry(ctx, log, opRegister, func(sidebar.Registry) {}); err != nil {
+	if _, err := v.installRegistry(ctx, log, opRegister, func(sidebar.Registry) {}); err != nil {
 		t.Fatalf("install the registry: %v", err)
 	}
 }

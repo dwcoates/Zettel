@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
-	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
@@ -63,10 +63,10 @@ func (v *verbs) Select(ctx context.Context, ws ids.WorkspaceID, sw Switch) error
 // is this one verb. A re-selection of the workspace already current changes
 // no view (Emacs re-asserts after a sidebar click, after a reconnect, after a
 // relink), so it ends no selection either. It holds the selection lock
-// throughout, so concurrent selects land WHOLE in the order they took it, and
-// so does every whole registry read and its install (installRegistry): a
-// registry read before this select's write can never be installed after its
-// roster push, which would put the selection it left back on the roster.
+// throughout, so concurrent selects land WHOLE in the order they took it. A
+// whole registry is installed under it too (installRegistry), and one read
+// before this select's write is never installed after its roster push, which
+// would put the selection it left back on the roster.
 //
 // THE ROSTER TAKES THE STORE'S OWN ANSWER, NOT A REGISTRY READ. The store's
 // write answers the rows it changed, read back in its own transaction
@@ -180,80 +180,91 @@ func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel wsm.S
 	}
 	if reg, err := v.readRegistry(ctx, log, opSelect); err == nil {
 		v.deps.Sidebar.SetRegistrySelected(reg, sel.Current, stamp)
+		v.installedRevision = reg.Revision
 		logRepublished(log, opSelect, reg)
 		return
 	}
 	v.deps.Sidebar.SetSelected(sel.Current)
 }
 
-// FollowStoredSelection is the roster's half of a selection ANOTHER daemon
-// made.
+// FollowStoredRegistry is the roster's half of a registry write ANOTHER daemon
+// made, up to revision STORED, and answers the revision the roster then holds.
 //
-// TWO DAEMONS SERVE ROSTERS ACROSS A HANDOVER, and a select lands on the one
-// that owns the workspace: the successor for every workspace already handed
-// over, the predecessor for one it took back mid-turn. Each stamps the
-// selection into the state file both share, but only the stamping daemon's
-// roster heard of it, so a client still watching the other daemon's roster
+// A ROSTER THAT ALREADY HOLDS IT READS NOTHING: the opening roster of a daemon
+// that boots alone, and any publish of this daemon's that read the other's
+// write before the follower woke.
+//
+// TWO DAEMONS SERVE ROSTERS ACROSS A HANDOVER, and a select, a rename or any
+// other change of a workspace lands on the one that owns it: the successor for
+// every workspace already handed over, the predecessor for one it took back
+// mid-turn. Each writes the state file both share, but only the writing
+// daemon's roster heard of it, so a client watching the other daemon's roster
 // kept the old selection and never moved (2026-10-11: Emacs's roster stayed on
 // the predecessor through a long handover, and every switch was deferred
-// against a selection that no longer stood). WSM is the one place both
-// daemons write, so it is the selection's one source: this reads it and, when
-// the roster names anything else, pushes the registry WSM holds, which carries
-// that selection.
+// against a selection that no longer stood). WSM is the one place both daemons
+// write, so this publishes the registry WSM holds, whole; the roster draws
+// again only what differs from the one it had (sidebar's diffRegistry).
 //
-// IT RETURNS THE WORKSPACE'S FEED TO ITS TAIL, as a select does. A feed's
-// selection lives in the daemon serving the workspace, and the daemon that took
-// the select may be another: a hide or a fold lands the user on a tab whichever
-// daemon serves it.
-func (v *verbs) FollowStoredSelection(ctx context.Context) error {
+// A SELECTION THAT MOVED RETURNS ITS WORKSPACE'S FEED TO ITS TAIL, as a select
+// does. A feed's selection lives in the daemon serving the workspace, and the
+// daemon that took the select may be another: a hide or a fold lands the user
+// on a tab whichever daemon serves it.
+func (v *verbs) FollowStoredRegistry(ctx context.Context, stored int64) (int64, error) {
+	log := v.deps.Log.Global()
+	if held := v.rosterRevision(); held >= stored {
+		log.Debug(opFollowRegistry, "the roster already holds the stored registry", dlog.Context{"stored_revision": stored, "installed_revision": held})
+		return held, nil
+	}
+	revision, err := v.installRegistry(ctx, log, opFollowRegistry, func(reg sidebar.Registry) {
+		shown, ok := v.deps.Sidebar.Selected()
+		// A REGISTRY THAT STORES NO SELECTION LEAVES THE ROSTER'S STANDING.
+		if reg.Current == nil || (ok && shown == *reg.Current) {
+			drawn := v.deps.Sidebar.Revision()
+			v.deps.Sidebar.SetRegistry(reg)
+			// MOST OF ANOTHER DAEMON'S WRITES PUBLISH NOTHING NEW HERE (a turn's
+			// own rows, a queue's), and a handover makes many. Nor does any while
+			// the lid is closed and quiet, which its own record says.
+			if v.deps.Sidebar.Revision() == drawn {
+				log.Debug(opFollowRegistry, "the registry another daemon wrote published nothing new", dlog.Context{"revision": reg.Revision})
+				return
+			}
+			log.Info(opFollowRegistry, "the roster took the registry another daemon wrote", dlog.Context{"revision": reg.Revision})
+			return
+		}
+		v.deps.Sidebar.SetRegistrySelected(reg, *reg.Current, sidebar.SelectStamp{})
+		v.selected()
+		v.deps.Host.ReturnFeedToTail(*reg.Current)
+		previous := ""
+		if ok {
+			previous = string(shown)
+		}
+		log.Info(opFollowRegistry, "the roster took the registry and the selection another daemon stored", dlog.Context{
+			dlog.KeyWorkspaceID: string(*reg.Current), "previous": previous, "revision": reg.Revision,
+		})
+	})
+	if err != nil {
+		// Why was recorded where it failed (readRegistry); the roster keeps
+		// what it had until the next commit tries again.
+		return 0, fmt.Errorf("follow the stored registry: %w", err)
+	}
+	return revision, nil
+}
+
+// rosterRevision is the revision of the registry the roster holds.
+func (v *verbs) rosterRevision() int64 {
 	v.selection.Lock()
 	defer v.selection.Unlock()
-
-	log := v.deps.Log.Global()
-	stored, err := v.deps.DB.Current(ctx)
-	if err != nil {
-		if ctxend.Is(err) {
-			log.Info(opFollowSelected, "the stored selection's read ended when its context was cancelled", dlog.Context{"cause": err.Error()})
-			return err
-		}
-		log.Error(opFollowSelected, "could not read the stored selection", dlog.Context{"cause": err.Error()})
-		return fmt.Errorf("follow the stored selection: %w", err)
-	}
-	if stored == nil {
-		log.Debug(opFollowSelected, "WSM stores no selection; the roster's stands", nil)
-		return nil
-	}
-	shown, ok := v.deps.Sidebar.Selected()
-	if ok && shown == *stored {
-		log.Debug(opFollowSelected, "the roster already names the stored selection", dlog.Context{dlog.KeyWorkspaceID: string(shown)})
-		return nil
-	}
-	reg, err := v.readRegistry(ctx, log, opFollowSelected)
-	if err != nil {
-		// readRegistry recorded why; the roster keeps the selection it had
-		// until the next commit tries again.
-		return fmt.Errorf("follow the stored selection %q: %w", *stored, err)
-	}
-	v.deps.Sidebar.SetRegistrySelected(reg, *stored, sidebar.SelectStamp{})
-	v.selected()
-	v.deps.Host.ReturnFeedToTail(*stored)
-	previous := ""
-	if ok {
-		previous = string(shown)
-	}
-	log.Info(opFollowSelected, "the roster took the selection another daemon stored", dlog.Context{
-		dlog.KeyWorkspaceID: string(*stored), "previous": previous,
-	})
-	return nil
+	return v.installedRevision
 }
 
 // Interaction is how the user interacted with a workspace, for the record:
 // every kind has the same effect (RecordInteraction).
 type Interaction string
 
-// The interactions a workspace's interaction is recorded for: the three an
-// editor or a page reports (zettel.v1.UserInteraction), and the link a
-// reader followed in its page, which the daemon receives itself.
+// The interactions a workspace's interaction is recorded for
+// (zettel.v1.UserInteraction): those an editor or a page reports, and the link a
+// reader followed in its page, which the daemon that takes the click tells the
+// one that serves the workspace.
 const (
 	InteractionFeedScrolled  Interaction = "feed_scrolled"
 	InteractionComposerTyped Interaction = "composer_typed"
@@ -264,31 +275,68 @@ const (
 	InteractionLeftWithDraft Interaction = "left_with_draft"
 )
 
-// RecordInteraction records the user's interaction with the workspace, in
+// RecordInteraction records the user's interaction with the workspace, made now
+// (recordInteraction).
+func (v *verbs) RecordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction) error {
+	return v.recordInteraction(ctx, ws, kind, v.now())
+}
+
+// RecordLinkFollowed records that the reader followed a link in the workspace's
+// page AT, which is told after the click it was made by is answered
+// (recordInteraction).
+//
+// IT ANSWERS SUCCESS ONLY FOR A VIEW THAT STANDS, because nothing tells it
+// again. A handover may give the workspace up while the view is recorded, and the
+// store refuses a view written once another daemon has claimed the row. So the
+// roster's writes of the workspace are waited out and the serving row is read
+// after them, which names the daemon whose claim refused the view, unless that
+// one gave the workspace back between the two. A view of a row still drawn from
+// the older daemon's roster is written as this one settles it (SettleFacts). A
+// row that names another daemon answers the refusal a workspace handed on does,
+// and the caller tells that one, whose recording it again changes nothing.
+func (v *verbs) RecordLinkFollowed(ctx context.Context, ws ids.WorkspaceID, at time.Time) error {
+	if err := v.recordInteraction(ctx, ws, InteractionLinkFollowed, at); err != nil {
+		return err
+	}
+	if err := v.deps.FlushRoster(ctx, ws); err != nil {
+		return fmt.Errorf("record a link followed in %q: write its view: %w", ws, err)
+	}
+	owner, err := v.deps.DB.Serving(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("record a link followed in %q: read who serves it: %w", ws, err)
+	}
+	if owner != nil && *owner != v.deps.Instance {
+		return refuse(v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), "RecordLinkFollowed", ArmTransferringAway,
+			fmt.Sprintf("workspace %q was handed to %q while the followed link was recorded", ws, *owner), false)
+	}
+	return nil
+}
+
+// recordInteraction records the user's interaction with the workspace AT, in
 // this order: the interaction instant is written durably first
 // (wsm.SetInteractedAt), so the recency the roster then states is one a
 // restart keeps, and the roster is told (Sidebar.SetInteracted), which draws
-// the row viewed until its next turn starts or ends.
+// the row viewed until its next turn starts.
 //
 // It does not revive a parked session, because interacting with a page is not
 // prompting it, and it is idempotent: interacting again with a viewed
 // workspace only moves its instant.
 //
-// THE WORKSPACE NEED ONLY BE REGISTERED: a link followed in the page of a
-// workspace another daemon serves is recorded by the daemon that takes the
-// click, in the registry both share.
-func (v *verbs) RecordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction) error {
-	_, log, err := v.record(ctx, "ReportUserInteraction", ws)
+// ONLY THE DAEMON THAT SERVES THE WORKSPACE RECORDS IT, as its turns alone say
+// whether the user has seen the latest: recorded by another, a view could stand
+// over a turn the user never saw. Any other refuses it, and the caller tells the
+// one that does.
+func (v *verbs) recordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction, at time.Time) error {
+	_, log, err := v.owned(ctx, "ReportUserInteraction", ws)
 	if err != nil {
 		return err
 	}
-	at := v.now()
 	fields := dlog.Context{"interaction": string(kind), "at": at.UTC()}
 	if kind == InteractionLeftWithDraft {
 		// A DRAFT LEFT BEHIND IS NO INTERACTION'S RECENCY: the viewed marker
 		// is lowered and the interaction instant stays as it stands.
 		log.Info(opInteraction, "the user left the workspace with a draft in its composer; its row is no longer viewed", fields)
-		v.deps.Sidebar.SetUnviewed(ws)
+		v.deps.Sidebar.SetUnviewed(ws, at)
 		return nil
 	}
 	if err := v.deps.DB.SetInteractedAt(ctx, ws, at); err != nil {
@@ -441,7 +489,7 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 		return nil
 	}
 	// THE LANDING MAY BE ANOTHER DAEMON'S: the selection is the registry's, and
-	// that daemon follows the stored one (FollowStoredSelection). The caller
+	// that daemon follows the stored one (FollowStoredRegistry). The caller
 	// never named this workspace, and the hide is already written.
 	_, targetLog, err := v.record(ctx, "SelectWorkspace", target.ID)
 	if err != nil {

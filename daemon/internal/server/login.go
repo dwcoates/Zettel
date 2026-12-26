@@ -185,13 +185,14 @@ func (s *server) CloseLogin(
 }
 
 // OpenExternal opens a clicked link in the pinned external browser profile.
-// The click is a link the reader followed in the workspace's page, which is recorded first
-// as the user's interaction with it (recordLinkFollowed).
+// The click is a link the reader followed in the workspace's page
+// (tellLinkFollowed).
 func (s *server) OpenExternal(
 	ctx context.Context,
 	req *connect.Request[zettelv1.OpenExternalRequest],
 ) (*connect.Response[zettelv1.OpenExternalResponse], error) {
 	const rpc = "OpenExternal"
+	clicked := s.now()
 	if err := validateOpenExternalRequest(req.Msg); err != nil {
 		return nil, err
 	}
@@ -200,7 +201,7 @@ func (s *server) OpenExternal(
 	if done {
 		return answer(resp, cerr)
 	}
-	s.recordLinkFollowed(ctx, subject.Log, rpc, subject.Record.ID)
+	defer s.tellLinkFollowed(rpc, subject, clicked)
 	if err := s.deps.Verbs.OpenExternal(ctx, subject.Record.ID, req.Msg.GetUrl()); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
@@ -212,13 +213,14 @@ func (s *server) OpenExternal(
 
 // OpenInEditor RELAYS a web link click onto the workspace's host stream. The
 // daemon validates the workspace and opens nothing itself: no ack, no command
-// loop. Every target is a link the reader followed in the workspace's page,
-// which is recorded first as the user's interaction with it (recordLinkFollowed).
+// loop. Every target is a link the reader followed in the workspace's page
+// (tellLinkFollowed).
 func (s *server) OpenInEditor(
 	ctx context.Context,
 	req *connect.Request[zettelv1.OpenInEditorRequest],
 ) (*connect.Response[zettelv1.OpenInEditorResponse], error) {
 	const rpc = "OpenInEditor"
+	clicked := s.now()
 	if err := validateOpenInEditorRequest(req.Msg); err != nil {
 		return nil, err
 	}
@@ -227,7 +229,7 @@ func (s *server) OpenInEditor(
 	if done {
 		return answer(resp, cerr)
 	}
-	s.recordLinkFollowed(ctx, subject.Log, rpc, subject.Record.ID)
+	defer s.tellLinkFollowed(rpc, subject, clicked)
 	switch target := req.Msg.GetTarget().(type) {
 	case *zettelv1.OpenInEditorRequest_WorkspaceFile:
 		var line *uint32

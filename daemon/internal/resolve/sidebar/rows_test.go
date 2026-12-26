@@ -743,7 +743,7 @@ func TestAKilledSessionsRowIsNotFinished(t *testing.T) {
 // ---- The VIEWED marker: the row's display mode ----------------------------
 //
 // PRESENT is PARTIAL and ABSENT is FULL. Only the user's interaction raises
-// the marker, on any arm, and every status change lowers it. These lock both
+// the marker, on any arm, and only a turn's start or a draft left behind lowers it. These lock both
 // halves, because a marker that never clears, a marker that clears on every
 // push and a marker the row raises by itself are the three ways this feature
 // fails.

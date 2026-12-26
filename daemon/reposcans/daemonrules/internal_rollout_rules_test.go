@@ -14,7 +14,8 @@ const internalRolloutDir = "internal/rollout"
 
 // TestControllerLockIsReleasedOnlyThroughUnlock pins that no production file
 // releases the controller's lock around unlock, which is the one place a
-// change of ServesIntake's answer is signaled.
+// change of ServesIntake's answer is signaled, or around unlockUnchanged, which
+// a critical section that changed nothing releases it through.
 func TestControllerLockIsReleasedOnlyThroughUnlock(t *testing.T) {
 	sourcescan.InPackage(t, internalRolloutDir)
 	// Arrange
@@ -25,13 +26,13 @@ func TestControllerLockIsReleasedOnlyThroughUnlock(t *testing.T) {
 			// Act
 			got := strings.Count(string(f.Source), "c.mu.Unlock()")
 
-			// Assert: unlock itself holds the one direct release.
+			// Assert: unlock and unlockUnchanged each hold one direct release.
 			want := 0
 			if f.Name == "standing.go" {
-				want = 1
+				want = 2
 			}
 			if got != want {
-				t.Fatalf("%s releases c.mu directly %d times, want %d; release it through c.unlock()", f.Name, got, want)
+				t.Fatalf("%s releases c.mu directly %d times, want %d; release it through c.unlock(), or c.unlockUnchanged() when nothing changed", f.Name, got, want)
 			}
 		})
 	}

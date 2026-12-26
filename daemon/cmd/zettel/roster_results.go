@@ -4,14 +4,14 @@ import (
 	"context"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
 // resultWriter is the one write the roster's result sink makes.
 type resultWriter interface {
-	SetResult(ctx context.Context, id wsm.WorkspaceID, result *wsm.TurnResult) error
+	SetResult(ctx context.Context, id wsm.WorkspaceID, daemon wsm.InstanceID, result *wsm.TurnResult) error
 }
 
 // rosterResults is the roster's result sink: it keeps each workspace's last
@@ -19,9 +19,11 @@ type resultWriter interface {
 // after a handover, a restart -- draws the row as it stood. A write that fails
 // is recorded at ERROR; the roster already draws the result it reported, and
 // only the next daemon's restore misses it.
-func rosterResults(db resultWriter, log dlog.Logger) sidebar.ResultSink {
+func rosterResults(db resultWriter, daemon ids.InstanceID, log dlog.Logger) func(ws ids.WorkspaceID, result *wsm.TurnResult) error {
 	return rosterWrite(log, "daemon.cmd.roster_results", logsite.Msg("could not keep the workspace's last turn result durable"),
-		db.SetResult,
+		func(ctx context.Context, ws ids.WorkspaceID, result *wsm.TurnResult) error {
+			return db.SetResult(ctx, ws, daemon, result)
+		},
 		func(result *wsm.TurnResult) dlog.Context {
 			ctx := dlog.Context{"cleared": result == nil}
 			if result != nil {

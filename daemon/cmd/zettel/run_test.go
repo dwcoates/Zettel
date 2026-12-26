@@ -116,12 +116,13 @@ func newTestHooks() *testHooks {
 }
 
 // surfaceStub is a Connect surface that answers every request 200, ends no
-// stream and has no editor evaluation waiting.
+// stream, has no editor evaluation waiting and is telling of no followed link.
 type surfaceStub struct{ server.Server }
 
 func (surfaceStub) ServeHTTP(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }
 func (surfaceStub) Close() error                                     { return nil }
 func (surfaceStub) EndEvaluations()                                  {}
+func (surfaceStub) AwaitLinksTold(time.Duration) bool                { return true }
 
 // noneDisabled is a graph's StandDownDisabled over a boot that adopted no
 // disabled workspace's session.
@@ -1319,7 +1320,7 @@ func TestOpenSurfaceBindsThePushesBeforeItPublishesTheOpeningViews(t *testing.T)
 	}
 
 	// Act.
-	err := openSurface(context.Background(), dlog.NewTestLogger(), nil, built)
+	err := openSurface(context.Background(), dlog.NewTestLogger(), nil, built, boot.Report{})
 
 	// Assert: a push before its binding is dropped.
 	if want := []string{"bind", "prime"}; err != nil || !slices.Equal(order, want) {
@@ -1354,6 +1355,68 @@ func TestPrimeOpeningViewsThatFailFailTheBootAtError(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.cmd.serve", Message: "the opening views could not be published"}); !ok {
 		t.Fatalf("records = %+v, want the failure recorded at ERROR", log.Records())
+	}
+}
+
+func TestSettleReleasedRowsSettlesEachRowTheBootReleased(t *testing.T) {
+	tests := []struct {
+		name   string
+		report boot.Report
+		want   []ids.WorkspaceID
+	}{
+		{name: "none released"},
+		{name: "a closed workspace's", report: boot.Report{ClosedServingReleased: []ids.WorkspaceID{"ws-closed"}}, want: []ids.WorkspaceID{"ws-closed"}},
+		{name: "gone daemons'", report: boot.Report{GoneServingReleased: []wsm.ServingRelease{{Workspace: "ws-1"}, {Workspace: "ws-2"}}}, want: []ids.WorkspaceID{"ws-1", "ws-2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var settled []ids.WorkspaceID
+
+			// Act
+			settleReleasedRows(tt.report, func(ws ids.WorkspaceID) { settled = append(settled, ws) })
+
+			// Assert
+			if !slices.Equal(settled, tt.want) {
+				t.Fatalf("settled = %v, want %v", settled, tt.want)
+			}
+		})
+	}
+}
+
+func TestOpenSurfaceSettlesTheReleasedRowsOnceTheViewsArePublished(t *testing.T) {
+	refused := errors.New("the registry could not be published")
+	tests := []struct {
+		name    string
+		primed  error
+		want    []string
+		wantErr error
+	}{
+		{name: "published", want: []string{"primed", "settled ws-closed", "settled ws-gone"}},
+		{name: "not published, so nothing is settled", primed: refused, want: []string{"primed"}, wantErr: refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the boot released a closed workspace's row and a gone
+			// daemon's.
+			var steps []string
+			built := &graph{
+				Prime:        func(context.Context) error { steps = append(steps, "primed"); return tt.primed },
+				FactsSettled: func(ws ids.WorkspaceID) { steps = append(steps, "settled "+string(ws)) },
+			}
+			report := boot.Report{
+				ClosedServingReleased: []ids.WorkspaceID{"ws-closed"},
+				GoneServingReleased:   []wsm.ServingRelease{{Workspace: "ws-gone"}},
+			}
+
+			// Act
+			err := openSurface(context.Background(), dlog.NewTestLogger(), nil, built, report)
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) || !slices.Equal(steps, tt.want) {
+				t.Fatalf("openSurface = %v after %v, want %v after %v", err, steps, tt.wantErr, tt.want)
+			}
+		})
 	}
 }
 
@@ -2991,6 +3054,88 @@ func TestABootRefusalNamesTheProcessHoldingTheLock(t *testing.T) {
 				t.Fatalf("record = %v, want %v", record, tt.want)
 			}
 		})
+	}
+}
+
+func TestJoinLinkTellingsReportsOneThatOutlivesTheBound(t *testing.T) {
+	tests := []struct {
+		name        string
+		left        bool
+		wantLevel   string
+		wantMessage string
+	}{
+		{name: "every telling left", left: true, wantLevel: "debug", wantMessage: "every followed link's telling left before the teardown"},
+		{name: "one is still running", wantLevel: "error", wantMessage: "a followed link's telling outlived its serving context; tearing down under it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			log := dlog.NewTestLogger()
+			var steps []string
+
+			// Act.
+			joinLinkTellings(func() { steps = append(steps, "ended") },
+				func(time.Duration) bool { steps = append(steps, "awaited"); return tt.left }, loopJoinBound, log)
+
+			// Assert: ended first, reported, and never waited on forever.
+			if want := []string{"ended", "awaited"}; !slices.Equal(steps, want) {
+				t.Fatalf("steps = %v, want %v", steps, want)
+			}
+			rec := findRecord(t, log.Records(), tt.wantMessage)
+			if rec.Level != tt.wantLevel || (rec.Context["goroutine_dump"] == nil) != tt.left {
+				t.Fatalf("record = %+v, want it at %s, with a goroutine dump unless every one left", rec, tt.wantLevel)
+			}
+		})
+	}
+}
+
+// TestServeWaitsForTheLinksToldBeforeTheStreamsEnd: the streams' end ends a
+// telling still under way, which may take the whole grace, so the pushes owed
+// have had their wait first.
+func TestServeWaitsForTheLinksToldBeforeTheStreamsEnd(t *testing.T) {
+	for _, told := range []bool{true, false} {
+		t.Run(fmt.Sprintf("told in time %t", told), func(t *testing.T) { serveAwaitsLinksTold(t, told) })
+	}
+}
+
+func serveAwaitsLinksTold(t *testing.T, told bool) {
+	t.Helper()
+	// Arrange.
+	log := dlog.NewTestLogger()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen: %v", err)
+	}
+	gate := &recordingGate{Handler: http.NotFoundHandler()}
+	bounds := make(chan time.Duration, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	err = serve(ctx, listener, gate, serveExit{
+		AwaitLinksTold: func(bound time.Duration) bool {
+			bounds <- bound
+			gate.mu.Lock()
+			defer gate.mu.Unlock()
+			gate.calls = append(gate.calls, "await_links_told")
+			return told
+		},
+		Log: log,
+	})
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("serve() = %v, want an orderly shutdown", err)
+	}
+	got, want := gate.recorded(), []string{"AwaitQuiet", "AwaitPushesSent", "await_links_told", "EndStreams"}
+	if !slices.Equal(got[:min(len(got), len(want))], want) {
+		t.Fatalf("the exit's steps = %v, want %v first", got, want)
+	}
+	if bound := <-bounds; bound > shutdownGrace {
+		t.Fatalf("waited within %s, want the exit's own grace at most", bound)
+	}
+	if warned := holdsRecord(log.Records(), "warn", "the exit's grace expired with a followed link still being told; ending it"); warned == told {
+		t.Fatalf("the expired grace at WARN = %v with every link told = %v: %+v", warned, told, log.Records())
 	}
 }
 

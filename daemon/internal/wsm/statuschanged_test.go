@@ -34,7 +34,7 @@ func TestSetStatusChangedAtRecordsTheLatestInstant(t *testing.T) {
 
 			// Act
 			for _, at := range tt.writes {
-				if err := s.SetStatusChangedAt(ctx, ws.ID, at); err != nil {
+				if err := s.SetStatusChangedAt(ctx, ws.ID, thisDaemon, at); err != nil {
 					t.Fatalf("SetStatusChangedAt(%v): %v", at, err)
 				}
 			}
@@ -73,7 +73,7 @@ func TestSetStatusChangedAtRefusesAnUnknownWorkspace(t *testing.T) {
 	s, log := testStore(t)
 
 	// Act
-	err := s.SetStatusChangedAt(context.Background(), WorkspaceID("absent"), laterStatusChange)
+	err := s.SetStatusChangedAt(context.Background(), WorkspaceID("absent"), thisDaemon, laterStatusChange)
 
 	// Assert
 	if !errors.Is(err, ErrNotFound) {
@@ -116,7 +116,7 @@ func TestAStatusChangeOnAReadOnlyHandleIsHeldNotRefused(t *testing.T) {
 	ro, id, log := readOnlyWithWorkspace(t)
 
 	// Act
-	err := ro.SetStatusChangedAt(context.Background(), id, laterStatusChange)
+	err := ro.SetStatusChangedAt(context.Background(), id, thisDaemon, laterStatusChange)
 
 	// Assert
 	if err != nil {
@@ -134,7 +134,7 @@ func TestStatusChangesHeldOnAReadOnlyHandleWriteTheLatestAtThePromotion(t *testi
 	ctx := context.Background()
 	ro, id, _ := readOnlyWithWorkspace(t)
 	for _, at := range []time.Time{laterStatusChange, earlierStatusChange} {
-		if err := ro.SetStatusChangedAt(ctx, id, at); err != nil {
+		if err := ro.SetStatusChangedAt(ctx, id, thisDaemon, at); err != nil {
 			t.Fatalf("SetStatusChangedAt: %v", err)
 		}
 	}

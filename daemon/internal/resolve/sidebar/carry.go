@@ -106,25 +106,39 @@ func (r *resolver) releaseCarry(ws ids.WorkspaceID, s *wsState) {
 func (r *resolver) SettleFacts(ws ids.WorkspaceID) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.settle_facts",
 		logsite.Msg("the row's facts are established"), nil, func(s *wsState, _ dlog.Logger) bool {
-			if s.settleAsked && !s.adoptionOwes {
-				return false
-			}
+			// A ROW SETTLED BEFORE SETTLES AGAIN, as one this daemon took
+			// back does: the store refused what was derived of it meanwhile.
+			s.recordOwed = true
 			s.settleAsked = true
+			s.givenUp = false
 			s.adoptionOwes = false
 			r.releaseCarry(ws, s)
 			return true
 		})
 }
 
-// OweFacts implements Resolver.
+// ReleaseFacts implements Resolver. It draws nothing: the row stands as this
+// daemon last wrote it until a registry read after that write says otherwise.
+func (r *resolver) ReleaseFacts(ws ids.WorkspaceID) {
+	r.mutateWorkspaceIf(ws, "daemon.sidebar.release_facts",
+		logsite.Msg("the row's result and viewed fact are the next daemon's to decide"), nil, func(s *wsState, _ dlog.Logger) bool {
+			s.resultSettled, s.viewedSettled = false, false
+			s.recordStale, s.givenUp = true, true
+			return false
+		})
+}
+
+// OweFacts implements Resolver. It draws nothing: only a start that ends reads
+// the mark (startEnded).
 func (r *resolver) OweFacts(ws ids.WorkspaceID, owed bool) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.owe_facts",
 		logsite.Msg("the roster took whether an adoption owes the row's facts"), dlog.Context{"owed": owed},
-		func(s *wsState, _ dlog.Logger) bool {
-			if s.adoptionOwes == owed {
-				return false
+		func(s *wsState, log dlog.Logger) bool {
+			if s.adoptionOwes != owed {
+				s.adoptionOwes = owed
+				log.Debug("daemon.sidebar.owe_facts", "an adoption owes the row's facts or no longer does",
+					dlog.Context{"owed": owed})
 			}
-			s.adoptionOwes = owed
-			return true
+			return false
 		})
 }

@@ -16,7 +16,6 @@ import (
 	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/logging/clock"
 )
 
 // Emacs answers the pid of the Emacs whose WatchDaemon stream stands
@@ -94,11 +93,8 @@ func (h Host) HostProcesses(ctx context.Context, req *connect.Request[rmv1.HostP
 
 // peerPages asks the daemon at ADDRESS for the page processes it holds.
 func (h Host) peerPages(caller context.Context, address string) []*rmv1.HostPageProcess {
-	ctx, cancel := clock.System{}.WithTimeout(caller, daemonpeers.CallBound)
-	defer cancel()
-	req := connect.NewRequest(&rmv1.HostProcessesRequest{})
-	req.Header().Set(daemonpeers.ForwardedHeader, "1")
-	resp, err := resourcemanagerv1connect.NewResourceManagerHostClient(h.Dial, "http://"+address).HostProcesses(ctx, req)
+	resp, err := daemonpeers.Ask[rmv1.HostProcessesRequest, rmv1.HostProcessesResponse](
+		caller, h.Dial, address, resourcemanagerv1connect.ResourceManagerHostHostProcessesProcedure, daemonpeers.CallBound, &rmv1.HostProcessesRequest{})
 	if err != nil {
 		fields := dlog.WithCause(dlog.Context{"target": address, "bound": daemonpeers.CallBound.String()}, err)
 		switch {
@@ -111,5 +107,5 @@ func (h Host) peerPages(caller context.Context, address string) []*rmv1.HostPage
 		}
 		return nil
 	}
-	return resp.Msg.GetPageProcesses()
+	return resp.GetPageProcesses()
 }

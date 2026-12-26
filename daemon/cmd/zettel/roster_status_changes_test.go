@@ -12,11 +12,13 @@ import (
 
 // fakeStatusChangeWriter records SetStatusChangedAt calls and answers err.
 type fakeStatusChangeWriter struct {
-	calls []time.Time
-	err   error
+	daemon wsm.InstanceID
+	calls  []time.Time
+	err    error
 }
 
-func (f *fakeStatusChangeWriter) SetStatusChangedAt(_ context.Context, _ wsm.WorkspaceID, at time.Time) error {
+func (f *fakeStatusChangeWriter) SetStatusChangedAt(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, at time.Time) error {
+	f.daemon = daemon
 	f.calls = append(f.calls, at)
 	return f.err
 }
@@ -29,9 +31,15 @@ func TestRosterStatusChangesWritesEachReportedChange(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	rosterStatusChanges(db, log)("ws-1", statusChangeInstant)
+	err := rosterStatusChanges(db, "daemon-this", log)("ws-1", statusChangeInstant)
 
 	// Assert.
+	if err != nil {
+		t.Fatalf("the write = %v, want nil", err)
+	}
+	if db.daemon != "daemon-this" {
+		t.Fatalf("written as daemon %q, want this one", db.daemon)
+	}
 	if len(db.calls) != 1 || !db.calls[0].Equal(statusChangeInstant) {
 		t.Fatalf("SetStatusChangedAt calls = %v, want exactly the reported instant", db.calls)
 	}
@@ -48,9 +56,12 @@ func TestRosterStatusChangesRecordsAFailedWriteAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	rosterStatusChanges(db, log)("ws-1", statusChangeInstant)
+	err := rosterStatusChanges(db, "daemon-this", log)("ws-1", statusChangeInstant)
 
 	// Assert.
+	if !errors.Is(err, db.err) {
+		t.Fatalf("the write = %v, want its failure answered", err)
+	}
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.cmd.roster_status_changes"})
 	if !ok {
 		t.Fatalf("records = %+v, want the failed write at ERROR", log.Records())

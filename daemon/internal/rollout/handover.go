@@ -160,6 +160,9 @@ type handoverSlot struct {
 	// one (sealAdoptions): whatever is still unadopted moves to the newest
 	// daemon, never through this one.
 	sealed bool
+	// restart is set for a layout restart's (beginRestart), whose workspaces
+	// move to no daemon that runs yet.
+	restart bool
 }
 
 // claimHandover claims the successor slot, or refuses naming what the
@@ -1103,7 +1106,11 @@ func (c *controller) servedElsewhere(ctx context.Context, ws ids.WorkspaceID) (i
 //
 // A SHIM STILL LIVE HERE IS DETACHED, NEVER STOPPED: the successor may be using
 // it.
+//
+// THE WORKSPACE'S FACTS ARE THE SUCCESSOR'S, said first (Deps.FactsReleased): no
+// release here says so, and a take-back below that wins the row settles them.
 func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, move *sealedMove, fields dlog.Context) error {
+	c.deps.FactsReleased(ws.ID)
 	if move == nil {
 		handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
 		if err != nil {
@@ -1288,6 +1295,8 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 		if row.released() {
 			c.releaseKeptHold(ctx, ws, lease, fields)
 		} else {
+			// NO RELEASE HERE SAID SO: the successor claimed the row itself.
+			c.deps.FactsReleased(ws)
 			c.endUnreadCarry(ctx, ws, lease, move, fields)
 		}
 		handedAcross(move)
@@ -1300,6 +1309,12 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if lease != "" {
 		c.deps.DB.TakeBackLease(lease)
 	}
+	// THE ROW'S FACTS ARE THIS DAEMON'S AGAIN, so its roster hands the store
+	// again what it refused while another daemon held the row
+	// (sidebar.Resolver.SettleFacts). BEFORE ANY CALL IS ANSWERED HERE AGAIN
+	// (untransfer): a view the user made while the shim was being re-attached
+	// was taken for one of another daemon's row, and lost.
+	c.deps.FactsSettled(ws)
 	// THE NOTICE THAT IT MOVED IS WITHDRAWN with the move, when one went
 	// out. Left standing, it was replayed to the page reloaded back onto this
 	// daemon, which went quiet, and it swallowed the next transfer's
@@ -1455,7 +1470,8 @@ func (c *controller) releaseHold(ctx context.Context, ws ids.WorkspaceID, lease 
 // this release before beginning adoption, so the normal path owns and clears
 // the row here. The already-released and already-moved arms preserve a durable
 // completed edge if an incumbent resumes after losing an operation's answer;
-// moved reports the second, where another instance already serves it.
+// moved reports the second, where another instance already serves it. Either way
+// the workspace's facts are no longer this daemon's (Deps.FactsReleased).
 func (c *controller) releaseServing(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (moved bool, err error) {
 	owner, err := c.deps.DB.Serving(ctx, ws)
 	if err != nil {
@@ -1464,20 +1480,52 @@ func (c *controller) releaseServing(ctx context.Context, ws ids.WorkspaceID, fie
 	}
 	if owner == nil {
 		c.log.Debug(opTransfer, "serving ownership was already released", fields)
+		// WRITTEN WHILE NO DAEMON HAS CLAIMED THE ROW, as giveUpServing's is.
+		if err := c.deps.FlushRoster(ctx, ws); err != nil {
+			c.log.Error(opTransfer, "could not write what the roster derived of a workspace already released", dlog.WithCause(fields, err))
+			return false, fmt.Errorf("rollout: write what the roster derived of %q: %w", ws, err)
+		}
+		c.deps.FactsReleased(ws)
 		return false, nil
 	}
 	if *owner != c.deps.Instance {
 		c.log.Info(opTransfer, "the successor already owns the workspace", dlog.Merge(fields, dlog.Context{
 			"owner": string(*owner),
 		}))
+		c.deps.FactsReleased(ws)
 		return true, nil
 	}
-	if err := c.deps.DB.ReleaseServing(ctx, ws, c.deps.Instance); err != nil {
+	if err := c.giveUpServing(ctx, ws); err != nil {
 		c.log.Error(opTransfer, "could not release serving ownership", dlog.WithCause(fields, err))
 		return false, err
 	}
 	c.log.Debug(opTransfer, "released serving ownership", fields)
 	return false, nil
+}
+
+// giveUpServing releases this daemon's serving row of WS, once everything its
+// roster derived of WS is written (Deps.FlushRoster). A flush that fails keeps
+// the row: released then, the next daemon would draw the workspace without what
+// this one had seen of it.
+//
+// WHAT THE ROSTER DERIVES BETWEEN THE TWO is written while no daemon has claimed
+// the row yet, and refused after. The workspace is quiesced and its shim let go
+// by then, so that is an interaction in the last instant, never a turn's end.
+func (c *controller) giveUpServing(ctx context.Context, ws ids.WorkspaceID) error {
+	if err := c.deps.FlushRoster(ctx, ws); err != nil {
+		return fmt.Errorf("rollout: write what the roster derived of %q: %w", ws, err)
+	}
+	return c.releaseRow(ctx, ws)
+}
+
+// releaseRow is the one release of a serving row: the workspace's facts are the
+// next daemon's from there.
+func (c *controller) releaseRow(ctx context.Context, ws ids.WorkspaceID) error {
+	if err := c.deps.DB.ReleaseServing(ctx, ws, c.deps.Instance); err != nil {
+		return err
+	}
+	c.deps.FactsReleased(ws)
+	return nil
 }
 
 // timeAdoption gives the successor its window, and TAKES THE WORKSPACE BACK

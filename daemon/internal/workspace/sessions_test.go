@@ -42,6 +42,7 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -2213,7 +2214,7 @@ func TestStartSurfacesAnUnknownWorkspace(t *testing.T) {
 // the standing rule: no test ever calls the vendor.
 func TestMain(m *testing.M) {
 	os.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
-	os.Exit(m.Run())
+	os.Exit(tempdirstest.Main(m))
 }
 
 // TestStartFreshNamesTheAccountsDefaultModel is the default-model rulings

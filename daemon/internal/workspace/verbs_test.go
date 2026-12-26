@@ -27,6 +27,7 @@ func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
 	}{
 		{name: "no instance id", strip: func(d *Deps) { d.Instance = "" }},
 		{name: "no state client", strip: func(d *Deps) { d.DB = nil }},
+		{name: "no roster flush", strip: func(d *Deps) { d.FlushRoster = nil }},
 		{name: "no git client", strip: func(d *Deps) { d.Git = nil }},
 		{name: "no create gate", strip: func(d *Deps) { d.Creates = nil }},
 		{name: "no network state", strip: func(d *Deps) { d.Network = nil }},
@@ -164,43 +165,72 @@ func TestPromptSubmissionCarriesTheCreationOrigin(t *testing.T) {
 }
 
 // TestARepublishLevelsACancelledRosterReadAtInfo pins the level of a roster
-// read abandoned by the daemon's own exit. The serving context is cancelled
-// under whatever is in flight, and a roster nobody is left to receive is no
-// loss -- while every other refusal of the state client keeps its ERROR.
+// read abandoned by the daemon's own exit, at each of the reads a registry is
+// made of. The serving context is cancelled under whatever is in flight, and a
+// roster nobody is left to receive is no loss -- while every other refusal of
+// the state client keeps its ERROR.
 func TestARepublishLevelsACancelledRosterReadAtInfo(t *testing.T) {
-	tests := []struct {
-		name      string
-		listErr   error
-		wantLevel string
+	reads := []struct {
+		name             string
+		fail             func(db *fakeDB, err error)
+		cancelled, broke string
 	}{
-		{name: "the read was cancelled", listErr: context.Canceled, wantLevel: "info"},
-		{name: "the state client refused", listErr: errors.New("the database is gone"), wantLevel: "error"},
+		{
+			name: "the arrangement", fail: func(db *fakeDB, err error) { db.listWorkspacesErr = err },
+			cancelled: "the roster read ended when its context was cancelled",
+			broke:     "could not read the workspaces, repositories and subsections for the roster",
+		},
+		{
+			name: "the tasks", fail: func(db *fakeDB, err error) { db.tasksErr = err },
+			cancelled: "the roster's tasks read ended when its context was cancelled",
+			broke:     "could not list the tasks for the roster",
+		},
+		{
+			name: "the selection", fail: func(db *fakeDB, err error) { db.currentErr = err },
+			cancelled: "the roster's selection read ended when its context was cancelled",
+			broke:     "could not read the current workspace for the roster",
+		},
+		{
+			name: "the view state", fail: func(db *fakeDB, err error) { db.viewErr = err },
+			cancelled: "the roster's view state read ended when its context was cancelled",
+			broke:     "could not read the sidebar's view state for the roster",
+		},
+		{
+			name: "the session records", fail: func(db *fakeDB, err error) { db.sessionErr = err },
+			cancelled: "the roster's session records read ended when its context was cancelled",
+			broke:     "could not read the session records for the roster",
+		},
 	}
+	for _, read := range reads {
+		for _, tt := range []struct {
+			name           string
+			err            error
+			message, level string
+		}{
+			{name: "cancelled", err: context.Canceled, message: read.cancelled, level: "info"},
+			{name: "refused", err: errFake, message: read.broke, level: "error"},
+		} {
+			t.Run(read.name+" "+tt.name, func(t *testing.T) {
+				// Arrange.
+				f := newFixture(t)
+				f.workspace("w1", t.TempDir())
+				read.fail(f.db, tt.err)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			f := newFixture(t)
-			f.workspace("w1", t.TempDir())
-			f.db.listWorkspacesErr = tt.listErr
+				// Act.
+				err := f.verbs.RepublishRoster(context.Background(), "test")
 
-			// Act: a priority change republishes the whole registry.
-			if err := f.verbs.SetPriority(context.Background(), "w1", nil); err != nil {
-				t.Fatalf("SetPriority: %v", err)
-			}
-
-			// Assert.
-			var level string
-			for _, r := range f.log.logger.Records() {
-				if strings.Contains(r.Message, "subsections for the roster") ||
-					strings.Contains(r.Message, "roster read ended") {
-					level = r.Level
+				// Assert.
+				if !errors.Is(err, tt.err) {
+					t.Fatalf("RepublishRoster = %v, want it to wrap %v", err, tt.err)
 				}
-			}
-			if level != tt.wantLevel {
-				t.Fatalf("the roster-read record is %q, want %q", level, tt.wantLevel)
-			}
-		})
+				if got := recordLevel(f, tt.message); got != tt.level {
+					t.Fatalf("the read's record is %q, want %q", got, tt.level)
+				}
+				if len(f.sidebar.registries) != 0 {
+					t.Fatalf("roster republications = %d, want none", len(f.sidebar.registries))
+				}
+			})
+		}
 	}
 }
 
@@ -400,7 +430,7 @@ func TestARegistryInstallReturnsAFailedRead(t *testing.T) {
 	installed := false
 
 	// Act.
-	err := v.installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebar.Registry) { installed = true })
+	_, err := v.installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebar.Registry) { installed = true })
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "the database is gone") {
@@ -411,6 +441,27 @@ func TestARegistryInstallReturnsAFailedRead(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.workspace.test", Message: "could not read the workspaces, repositories and subsections for the roster"}); !ok {
 		t.Fatalf("records = %v, want the failed read at error", f.log.logger.Records())
+	}
+}
+
+// TestARegistryReadThatCannotStartIsReturned: the store records why it could
+// not (wsm.DB.InOneRead), so nothing is recorded a second time here.
+func TestARegistryReadThatCannotStartIsReturned(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	f.db.inOneReadErr = errFake
+	installed := false
+
+	// Act.
+	_, err := f.verbs.(*verbs).installRegistry(context.Background(), f.log.logger, "daemon.workspace.test", func(sidebar.Registry) { installed = true })
+
+	// Assert.
+	if !errors.Is(err, errFake) || installed {
+		t.Fatalf("installRegistry = %v (installed: %v), want the read's failure and nothing installed", err, installed)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.workspace.test"}); ok {
+		t.Fatalf("records = %v, want none from here", f.log.logger.Records())
 	}
 }
 
@@ -471,7 +522,6 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 	// added and republished.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	v := f.verbs.(*verbs)
 	reads := 0
 	f.db.afterReadArrangement = func() {
 		reads++
@@ -479,13 +529,14 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 			return
 		}
 		f.workspace("w2", t.TempDir())
-		if err := v.RepublishRoster(context.Background(), "w2 was added"); err != nil {
+		f.db.registryRevision++
+		if err := f.verbs.RepublishRoster(context.Background(), "w2 was added"); err != nil {
 			t.Errorf("the later republish: %v", err)
 		}
 	}
 
 	// Act
-	err := v.RepublishRoster(context.Background(), "w1 changed")
+	err := f.verbs.RepublishRoster(context.Background(), "w1 changed")
 
 	// Assert
 	if err != nil {
@@ -497,39 +548,32 @@ func TestARepublishNeverPutsTheRosterBackBehindALaterOne(t *testing.T) {
 	if !slices.ContainsFunc(f.sidebar.registries[0].Workspaces, func(ws wsm.Workspace) bool { return ws.ID == "w2" }) {
 		t.Fatalf("the roster holds %+v, want w2", f.sidebar.registries[0].Workspaces)
 	}
-	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "debug", Operation: opRepublishRoster, Message: "a registry read begun after this one is installed already, so the roster is ahead of this read, which is dropped"}); !ok {
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "debug", Operation: opRepublishRoster, Message: "the roster already holds a newer registry than the one read, so it keeps it"}); !ok {
 		t.Fatalf("records = %v, want the dropped read recorded", f.log.logger.Records())
 	}
 }
 
 func TestInstallUnlessOvertaken(t *testing.T) {
-	// The roster holds the 3rd read, and one selection has been made.
 	tests := []struct {
-		name string
-		read registryRead
-		want registryOutcome
+		name          string
+		epoch         uint64
+		wantInstalled bool
 	}{
-		{name: "a later read no select overtook is installed", read: registryRead{begun: 4, selects: 1}, want: registryInstalled},
-		{name: "a later read a select overtook is taken again", read: registryRead{begun: 4, selects: 0}, want: registryOvertaken},
-		{name: "an earlier read is dropped", read: registryRead{begun: 2, selects: 1}, want: registrySuperseded},
-		{name: "an earlier read a select overtook is dropped too", read: registryRead{begun: 2, selects: 0}, want: registrySuperseded},
+		{name: "a read no select overtook is installed", epoch: 0, wantInstalled: true},
+		{name: "a read a select overtook is not", epoch: 7, wantInstalled: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			v := newFixture(t).mutable(t)
-			v.rosterRead, v.selectEpoch = 3, 1
+			f := newFixture(t)
 			installed := false
 
 			// Act
-			got := v.installUnlessOvertaken(tt.read, sidebar.Registry{}, func(sidebar.Registry) { installed = true })
+			got, _ := f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", tt.epoch, sidebar.Registry{}, func(sidebar.Registry) { installed = true })
 
 			// Assert
-			if got != tt.want || installed != (tt.want == registryInstalled) {
-				t.Fatalf("installUnlessOvertaken = %v (install ran %v), want %v", got, installed, tt.want)
-			}
-			if installed != (v.rosterRead == tt.read.begun) {
-				t.Fatalf("the roster is recorded as holding read %d", v.rosterRead)
+			if got != tt.wantInstalled || installed != tt.wantInstalled {
+				t.Fatalf("installUnlessOvertaken = %v (install ran %v), want %v", got, installed, tt.wantInstalled)
 			}
 		})
 	}
@@ -540,7 +584,7 @@ func TestAnInstallThatPanicsLeavesTheSelectionLockFree(t *testing.T) {
 	f := newFixture(t)
 	raised := func() (r any) {
 		defer func() { r = recover() }()
-		f.mutable(t).installUnlessOvertaken(registryRead{}, sidebar.Registry{}, func(sidebar.Registry) { panic("a roster invariant") })
+		f.mutable(t).installUnlessOvertaken(f.log.logger, "daemon.workspace.test", 0, sidebar.Registry{}, func(sidebar.Registry) { panic("a roster invariant") })
 		return nil
 	}()
 

@@ -694,7 +694,13 @@ func (c *controller) refuseAdopted(ctx context.Context, ws ids.WorkspaceID, why 
 		c.log.Error(opAdopt, "could not let go of the shim of a refused mid-work adoption", dlog.WithCause(fields, err))
 		failures = append(failures, fmt.Errorf("rollout: adopt %q: let go of the shim: %w", ws, err))
 	}
-	if err := c.deps.DB.ReleaseServing(ctx, ws, c.deps.Instance); err != nil {
+	// THE ROW GOES BACK EVEN IF WHAT THE ROSTER DERIVED CANNOT BE WRITTEN: kept
+	// here, with its shim let go, the incumbent would read the adoption as landed.
+	if err := c.deps.FlushRoster(ctx, ws); err != nil {
+		c.log.Error(opAdopt, "could not write what the roster derived of a refused mid-work adoption; its serving row is given back all the same", dlog.WithCause(fields, err))
+		failures = append(failures, fmt.Errorf("rollout: adopt %q: write what the roster derived: %w", ws, err))
+	}
+	if err := c.releaseRow(ctx, ws); err != nil {
 		c.log.Error(opAdopt, "could not give back the serving row of a refused mid-work adoption", dlog.WithCause(fields, err))
 		failures = append(failures, fmt.Errorf("rollout: adopt %q: give back serving: %w", ws, err))
 	}

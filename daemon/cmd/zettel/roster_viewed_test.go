@@ -12,11 +12,13 @@ import (
 
 // fakeViewedWriter records SetViewedStatus calls and answers err.
 type fakeViewedWriter struct {
-	calls []string
-	err   error
+	daemon wsm.InstanceID
+	calls  []string
+	err    error
 }
 
-func (f *fakeViewedWriter) SetViewedStatus(_ context.Context, _ wsm.WorkspaceID, arm string) error {
+func (f *fakeViewedWriter) SetViewedStatus(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, arm string) error {
+	f.daemon = daemon
 	f.calls = append(f.calls, arm)
 	return f.err
 }
@@ -36,9 +38,15 @@ func TestRosterViewedWritesEachReportedFact(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act.
-			rosterViewed(db, log)("ws-1", tt.arm)
+			err := rosterViewed(db, "daemon-this", log)("ws-1", tt.arm)
 
 			// Assert.
+			if err != nil {
+				t.Fatalf("the write = %v, want nil", err)
+			}
+			if db.daemon != "daemon-this" {
+				t.Fatalf("written as daemon %q, want this one", db.daemon)
+			}
 			if !slices.Equal(db.calls, []string{tt.arm}) {
 				t.Fatalf("SetViewedStatus calls = %q, want exactly the reported fact", db.calls)
 			}
@@ -57,9 +65,12 @@ func TestRosterViewedRecordsAFailedWriteAtError(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act.
-	rosterViewed(db, log)("ws-1", "done")
+	err := rosterViewed(db, "daemon-this", log)("ws-1", "done")
 
 	// Assert.
+	if !errors.Is(err, db.err) {
+		t.Fatalf("the write = %v, want its failure answered", err)
+	}
 	for _, r := range log.Records() {
 		if r.Level == dlog.LevelError && r.Operation == "daemon.cmd.roster_viewed" {
 			if r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["cause"] != "disk full" || r.Context["viewed_status"] != "done" {

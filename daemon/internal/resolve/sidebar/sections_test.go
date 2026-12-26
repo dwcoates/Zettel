@@ -1214,7 +1214,7 @@ func TestABrokenHoldIsRecordedOncePerHold(t *testing.T) {
 			for _, q := range tt.queues {
 				r.SetMergeQueue(theRepo, q)
 				r.SetRegistry(view)
-				r.SetRegistry(view)
+				renderAgain(r)
 			}
 
 			// Assert

@@ -1705,7 +1705,7 @@ func TestSetResultStoresTheLastTurnResult(t *testing.T) {
 			ws := testWorkspace(t, s)
 
 			// Act
-			if err := s.SetResult(context.Background(), ws.ID, &tt.want); err != nil {
+			if err := s.SetResult(context.Background(), ws.ID, thisDaemon, &tt.want); err != nil {
 				t.Fatalf("SetResult: %v", err)
 			}
 
@@ -1725,12 +1725,12 @@ func TestSetResultClearsIt(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	ws := testWorkspace(t, s)
-	if err := s.SetResult(context.Background(), ws.ID, &TurnResult{End: TurnResultDone}); err != nil {
+	if err := s.SetResult(context.Background(), ws.ID, thisDaemon, &TurnResult{End: TurnResultDone}); err != nil {
 		t.Fatalf("SetResult: %v", err)
 	}
 
 	// Act
-	if err := s.SetResult(context.Background(), ws.ID, nil); err != nil {
+	if err := s.SetResult(context.Background(), ws.ID, thisDaemon, nil); err != nil {
 		t.Fatalf("SetResult(nil): %v", err)
 	}
 
@@ -1765,7 +1765,7 @@ func TestSetResultRefusesAnUndeclaredArm(t *testing.T) {
 	ws := testWorkspace(t, s)
 
 	// Act
-	err := s.SetResult(context.Background(), ws.ID, &TurnResult{End: "sideways"})
+	err := s.SetResult(context.Background(), ws.ID, thisDaemon, &TurnResult{End: "sideways"})
 
 	// Assert
 	if err == nil {
@@ -1788,7 +1788,7 @@ func TestSetResultOfAnUnknownWorkspaceIsNotFound(t *testing.T) {
 	s, _ := testStore(t)
 
 	// Act
-	err := s.SetResult(context.Background(), "no-such", &TurnResult{End: TurnResultDone})
+	err := s.SetResult(context.Background(), "no-such", thisDaemon, &TurnResult{End: TurnResultDone})
 
 	// Assert
 	if !errors.Is(err, ErrNotFound) {

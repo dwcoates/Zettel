@@ -166,6 +166,81 @@ func TestUnsealMoveLetsTheRunningMoveCarryRequestsAgain(t *testing.T) {
 	transfer.finish(h, errors.New("the transfer failed"))
 }
 
+// TestAnUndoneMoveTellsWhoeverItRefused: the channel MovedAway answers beside
+// its refusal closes once the queue takes the workspace's requests again.
+func TestAnUndoneMoveTellsWhoeverItRefused(t *testing.T) {
+	tests := []struct {
+		name string
+		kept bool
+		undo func(t *testing.T, h *harness)
+	}{
+		{name: "a sealed move put back", undo: func(t *testing.T, h *harness) {
+			if err := h.q.UnsealMove(context.Background(), theWorkspace, bounce.Handoff{}); err != nil {
+				t.Fatalf("UnsealMove: %v", err)
+			}
+		}},
+		{name: "a finished move's drain ended", kept: true, undo: func(t *testing.T, h *harness) {
+			// The seal is put back first, as the rollout's take-back does.
+			if err := h.q.UnsealMove(context.Background(), theWorkspace, bounce.Handoff{}); err != nil {
+				t.Fatalf("UnsealMove: %v", err)
+			}
+			if away, _ := h.q.MovedAway(theWorkspace); !away {
+				t.Fatal("MovedAway = false while the finished move's drain stands, want true")
+			}
+			h.q.EndKeptDrain(theWorkspace)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			moveOff(t, h, tt.kept)
+			away, returned := h.q.MovedAway(theWorkspace)
+			if !away {
+				t.Fatal("MovedAway = false once the move is sealed, want true")
+			}
+
+			// Act
+			tt.undo(t, h)
+
+			// Assert
+			select {
+			case <-returned:
+			default:
+				t.Fatal("the channel stands open, want it closed by the undone move")
+			}
+			if away, _ := h.q.MovedAway(theWorkspace); away {
+				t.Fatal("MovedAway = true after the move was undone, want false")
+			}
+		})
+	}
+}
+
+// TestAFailedMoveNeverPutBackTellsWhoeverItRefused: a take-back that cannot
+// claim the workspace leaves the seal, and the move's own end drops it.
+func TestAFailedMoveNeverPutBackTellsWhoeverItRefused(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	transfer := sealedBusyMove(t, h)
+	if _, _, err := h.q.SealMove(context.Background(), theWorkspace); err != nil {
+		t.Fatalf("SealMove: %v", err)
+	}
+	_, returned := h.q.MovedAway(theWorkspace)
+
+	// Act
+	transfer.finish(h, errors.New("the transfer failed"))
+
+	// Assert
+	select {
+	case <-returned:
+	default:
+		t.Fatal("the channel stands open, want it closed by the failed move's end")
+	}
+	if away, _ := h.q.MovedAway(theWorkspace); away {
+		t.Fatal("MovedAway = true after the move failed, want false")
+	}
+}
+
 func TestAdoptHandoffHoldsAnOlderDaemonsCarriedActsForTheTurnsEnd(t *testing.T) {
 	// Arrange: the adopted shim still runs the turn the act waited behind, and
 	// the handover came from a daemon that queued acts in memory.

@@ -668,12 +668,13 @@ build)` / `CheckStaleness(ws, force)` (a shim's reported content hash against
 the installed bundle's; a stale shim goes to the registry), and the
 `ReloadWebapp(ws)` push. The DEPLOY (`internal/deploy`) builds, judges and
 installs, and acts through this controller; see daemon/AGENTS.md "Deploy".
-THE SELECTION CROSSES A HANDOVER THROUGH WSM: both daemons serve a roster
-while the handover is open, and a select lands on whichever owns the
-workspace, so `internal/selectionfollow` reads the state file's
-`PRAGMA data_version` (it moves only when ANOTHER process commits) and, on a
-move, `workspace.Verbs.FollowStoredSelection` pushes the stored selection
-when the roster names anything else. Asset origin:
+A REGISTRY WRITE CROSSES A HANDOVER THROUGH WSM: both daemons serve a roster
+while the handover is open, and a select, a rename or any other change lands on
+whichever owns the workspace. Triggers move the registry's revision in the
+transaction of every write to a table the roster is read from
+(`internal/wsm/registryrevision.go`), so `internal/registryfollow` reads it on
+every commit and, when it moved by another daemon's commit,
+`workspace.Verbs.FollowStoredRegistry` publishes the stored registry. Asset origin:
 `server` serves `webapp/dist` with the entry point re-stat'd per request
 and `Cache-Control: no-store` on it only. Image origin (`internal/imageorigin`,
 mounted at `/feed-images/`): a prompt's `ImageBlock{path}` names a file on

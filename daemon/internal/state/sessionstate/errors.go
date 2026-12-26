@@ -47,15 +47,15 @@ func (e *LeaseHeldError) Error() string {
 	return fmt.Sprintf("wsm: workspace %s lease already held by %s (lease %s, policy %s)", e.Workspace, e.Holder, e.Lease, e.Policy)
 }
 
-// ServingError refuses a serving-ownership release by an instance that does
-// not hold it — the handover's per-workspace transfer never lets a bystander
-// give away another daemon's workspace.
+// ServingError refuses an instance what only the workspace's serving daemon may
+// do: giving up the serving ownership, so a bystander never gives away another
+// daemon's workspace, and writing what a roster derived about it (writeServed).
 type ServingError struct {
 	// Workspace is the workspace whose ownership was contested.
 	Workspace ids.WorkspaceID
 	// Holder is the instance that actually serves it, empty when none does.
 	Holder ids.InstanceID
-	// Claimant is the instance that tried to release it.
+	// Claimant is the instance that was refused.
 	Claimant ids.InstanceID
 }
 

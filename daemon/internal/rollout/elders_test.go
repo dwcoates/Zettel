@@ -426,7 +426,16 @@ func TestAnAdoptionWaitingOutAHandoverEndsWithTheDaemon(t *testing.T) {
 	lifetime, end := context.WithCancel(context.Background())
 	h := newHarness(t, func(d *Deps) { d.Lifetime = lifetime })
 	sealedFor(t, h)
-	end()
+	changed, waits, woke := h.c.standings.Changed(), 0, false
+	h.c.onAdoptionWait = func() {
+		waits++
+		select {
+		case <-changed:
+			woke = true
+		default:
+		}
+		end()
+	}
 
 	// Act
 	err := h.c.admitAdoption("ws-1", nil)
@@ -434,6 +443,9 @@ func TestAnAdoptionWaitingOutAHandoverEndsWithTheDaemon(t *testing.T) {
 	// Assert
 	if !errors.Is(err, errAdoptionCutShort) || !errors.Is(err, context.Canceled) {
 		t.Fatalf("admitAdoption = %v, want the adoption cut short by the ended lifetime", err)
+	}
+	if waits != 1 || woke {
+		t.Fatalf("waited %d times, woken by its own look = %v; want once, woken by the daemon's end alone", waits, woke)
 	}
 	h.c.mu.Lock()
 	defer h.c.mu.Unlock()

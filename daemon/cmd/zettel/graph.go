@@ -86,6 +86,7 @@ import (
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/popuprelay"
 	"zettel/daemon/internal/procmetrics"
+	"zettel/daemon/internal/registryfollow"
 	"zettel/daemon/internal/watcherpass"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/wifirpc"
@@ -109,7 +110,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/selectionfollow"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
@@ -220,6 +220,9 @@ type graph struct {
 	// failure is a BOOT FATAL: a surface that cannot state its opening truth
 	// is not serving.
 	Prime func(ctx context.Context) error
+	// FactsSettled declares a workspace's facts this daemon's:
+	// the boot spine tells it each row the boot released (settleReleasedRows).
+	FactsSettled func(ws ids.WorkspaceID)
 	// Background are the long-running loops the daemon owns. They start after
 	// the bindings, because each of them can push.
 	Background []backgroundLoop
@@ -660,10 +663,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		}))
 	// THE ROSTER'S WRITES ARE MADE OFF ITS CALLERS (rosterWrites): no roster
 	// caller waits on the state database's one writing connection.
-	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Surfaces.Global()), rosterViewed(p.DB, p.Surfaces.Global()),
-		rosterStatusChanges(p.DB, p.Surfaces.Global()),
+	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Instance, p.Surfaces.Global()), rosterViewed(p.DB, p.Instance, p.Surfaces.Global()),
+		rosterStatusChanges(p.DB, p.Instance, p.Surfaces.Global()),
 		rosterQueueLabels(p.DB, p.Surfaces.Global()),
-		rosterVisibility(p.DB, p.Surfaces.Global()))
+		rosterVisibilities(p.DB, p.Instance, p.Surfaces.Global()))
 	// THE ONE WATCHER OF THE OPERATING SYSTEM'S NETWORK EVENTS (netwatch): a
 	// reconnect cuts short every wait on the network, the fleet's offline
 	// vendor-start backoff, every shim's probe beat and the daemon's own. Under
@@ -1436,6 +1439,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	factsSettled := rosterDurable.forgetting(sidebarResolver.SettleFacts)
+	flushRosterOf := flushRoster(sidebarResolver.Settle, rosterDurable)
 	// THE TAKEOVER PROVES WHICH DAEMONS HAVE ENDED, and a death it or a wait
 	// for another daemon's exit reaps is
 	// recorded and checked as a boot's is (deathsReaped): a daemon that died
@@ -1486,8 +1491,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		TakeFeedRows:            feedResolver.TakeDurableRows,
 		ReleaseWorkspace: releaseInOrder(fleet.ReleaseWorkspace, pushes.ReleaseWorkspace,
 			footerResolver.ReleaseWorkspace, topbarResolver.ReleaseWorkspace, chatService.ReleaseWorkspace, feedResolver.ReleaseWorkspace),
-		FactsSettled: sidebarResolver.SettleFacts,
-		OweFacts:     sidebarResolver.OweFacts,
+		FactsSettled:  factsSettled,
+		FactsReleased: rosterDurable.forgetting(sidebarResolver.ReleaseFacts),
+		FlushRoster:   flushRosterOf,
+		OweFacts:      sidebarResolver.OweFacts,
 		// THE FOLDS' STAND-DOWNS ARE DERIVED AGAIN once this daemon owns what
 		// it serves: their waits lived in the previous daemon's memory alone.
 		// The drain controller is built after this one, so it is read at the
@@ -1840,6 +1847,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		OwedWorktrees: owedWorktrees,
 		Lifecycle:     deployConfig,
 		Instance:      p.Instance,
+		FlushRoster:   flushRosterOf,
 		// A PURGED THREAD'S GRAPH is deleted through the chat service, which
 		// also forgets what it held of the thread.
 		Threads: chatService,
@@ -2054,19 +2062,19 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the repository divergence measurer: %w", err)
 	}
 
-	// THE SELECTION FOLLOWER keeps this daemon's roster on the selection WSM
-	// stores when another daemon sharing the state file stamped it: across a
-	// handover both daemons serve a roster, and a select lands on whichever
-	// owns the workspace. Background work; the follow itself takes Select's
-	// lock, so it never interleaves with a select here.
-	selectionFollower, err := selectionfollow.New(selectionfollow.Deps{
-		Versions: p.DB,
-		Follow:   verbs.FollowStoredSelection,
-		Changes:  p.DB.Changes,
-		Log:      log,
+	// THE REGISTRY FOLLOWER keeps this daemon's roster on the registry WSM
+	// stores when another daemon sharing the state file wrote it: across a
+	// handover both daemons serve a roster, and a verb lands on whichever owns
+	// the workspace. Background work; its install is every whole registry's, so
+	// it never puts back what a select here left.
+	registryFollower, err := registryfollow.New(registryfollow.Deps{
+		Stamps:  p.DB,
+		Follow:  verbs.FollowStoredRegistry,
+		Changes: p.DB.Changes,
+		Log:     log,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("zettel: build the selection follower: %w", err)
+		return nil, fmt.Errorf("zettel: build the registry follower: %w", err)
 	}
 
 	// THE NEWS DIGEST IS ITS OWN SERVICE (cmd/zettel-newsdigest): the daily
@@ -2133,7 +2141,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return runShimLogRolls(ctx, p.Surfaces.ShimRollRequests(), p.DB, rolloutController)
 		}},
 		{Name: "repo_divergence", Run: divergence.Run},
-		{Name: "selection_follow", Run: selectionFollower.Run},
+		{Name: "registry_follow", Run: registryFollower.Run},
 		{Name: "lock_watchdog", Run: stalls.Run},
 		// THE STANDING WATCH DIALS ONLY ONCE THE BOOT'S STANDALONE STEP HAS
 		// RETURNED: that step ensures the socket holder the service's socket is
@@ -2346,6 +2354,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			BringingUp:             path.BringingUp,
 			Log:                    p.Surfaces,
 		},
+		FactsSettled: factsSettled,
 		Prime: func(ctx context.Context) error {
 			if err := prime(ctx, primeSteps{
 				Joining:              p.Elders.joins(),

@@ -136,8 +136,8 @@ func (r *resolver) openTree(reg Registry, queue queueFiling, log dlog.Logger) ([
 
 // openTreeKey is everything the Open tree is built from.
 type openTreeKey struct {
-	// installs counts the registry installs (setRegistry), so it names the
-	// registry held.
+	// installs counts the registry installs that moved anything (setRegistry),
+	// so it names what the registry held says.
 	installs uint64
 	// selected is the selection, empty for none, which the tree's rows and
 	// its registry carry as current.

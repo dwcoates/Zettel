@@ -43,9 +43,11 @@ const AcceptedHeader = "Zettel-Accepted"
 // 2026-11-18-stable-sockets-design.md, D3). Every client reaches the one
 // shared address, which only the daemon holding the boot claim accepts on; a
 // call for a workspace another live daemon serves is re-issued there, on its
-// private address, and its answer relayed. The target is the one the typed
-// redirects named: the successor a transferred workspace went to, or the
-// incumbent that still serves one this daemon has not adopted.
+// private address, and its answer relayed. The target is the daemon the
+// workspace's serving row names: the one that took a workspace this daemon
+// handed on, which may be newer than its successor, or the incumbent that still
+// serves one this daemon has not adopted. While the row stands released, a
+// workspace handed on is its successor's (servingTarget).
 
 // errTargetGone is what a forward or a relay answers when the daemon it
 // dialed no longer accepts connections (promptroute.TargetGone). The caller then answers
@@ -230,9 +232,21 @@ func (s *server) instanceTarget(rpc, instance string) (string, bool, error) {
 // servingTarget answers the private address of the daemon that serves WS,
 // when that is not this one.
 //
-// AN ADOPT CALL GOES WHERE ITS WORKSPACE'S RENDEZVOUS IS. For a workspace
-// this daemon serves or has handed on, that is its successor while a handover
-// has one (adoptTarget). For a workspace this daemon has NOT adopted but whose
+// A WORKSPACE HANDED ON IS WHERE ITS SERVING ROW SAYS. It may have gone past
+// this daemon's successor, straight to the newest daemon or on from the
+// successor, and the successor answers a call sent to it there only with a
+// refusal. The successor is named while the row names no other live daemon, as
+// it does from this daemon's transfer until the adoption claims it.
+//
+// AN ADOPT CALL GOES WHERE ITS WORKSPACE'S RENDEZVOUS IS. For a workspace this
+// daemon serves, that is its successor while a handover has one (adoptTarget).
+// For one it has handed on, the serving row decides it like any other call. A
+// client makes the call on the shared address, which a newer daemon accepts on
+// by the time a workspace goes past the successor, yet it can still arrive
+// here: a connection dialed before this daemon stopped accepting, and written
+// on only later, stays this daemon's until it exits (handback.go).
+//
+// For a workspace this daemon has NOT adopted but whose
 // rendezvous it has armed as the joining daemon (rollout RendezvousArmed), it
 // is this daemon, whatever the serving row says: the rendezvous decides who
 // may join and awaits the incumbent's release itself. On 2026-11-23 such a
@@ -242,20 +256,33 @@ func (s *server) instanceTarget(rpc, instance string) (string, bool, error) {
 // is decided by the serving row like any other call: an older daemon that
 // still holds the workspace takes it, never this daemon's own successor,
 // which serves nothing of a workspace two generations back.
+//
+// A CALL THE DAEMON MAKES ON ITS OWN BEHALF IS PLACED BY promptroute.Route
+// INSTEAD, by the same rule for a workspace handed on: the serving row, then
+// the successor. The rest differs on purpose. This is a client's call, asked
+// where it goes once, so an adoption under way here is never waited out: the
+// call is served here, and its handler refuses it as not yet adopted, or it is
+// the adopt call that very adoption waits for. With no successor to name it is
+// served here too, for the handler to refuse, where Route answers an error.
 func (s *server) servingTarget(ctx context.Context, rpc string, ws ids.WorkspaceID) (string, bool, error) {
 	id := string(ws)
 	standing, err := s.deps.Ownership.Standing(ctx, ws)
 	if err != nil {
-		s.log.Error("daemon.server.forward", "could not resolve the call's serving standing to forward it", dlog.Context{"rpc": rpc, "workspace_id": id, "cause": err.Error()})
+		ctxend.Log(err, s.log, dlog.LevelInfo, "daemon.server.forward",
+			logsite.Msg("the call's serving standing was not resolved; the call's context ended"),
+			logsite.Msg("could not resolve the call's serving standing to forward it"),
+			dlog.Context{"rpc": rpc, "workspace_id": id, "cause": err.Error()})
 		return "", false, err
 	}
-	if standing != workspace.StandingNotYetAdopted {
+	switch standing {
+	case workspace.StandingOwned:
 		if target, ok := adoptTarget(rpc, s.deps.SuccessorAddress()); ok {
 			return target, true, nil
 		}
-	}
-	switch standing {
 	case workspace.StandingTransferringAway:
+		if target, ok, err := s.rowTarget(ctx, rpc, ws); err != nil || ok {
+			return target, ok, err
+		}
 		if target := s.deps.SuccessorAddress(); target != "" {
 			return target, true, nil
 		}
@@ -270,16 +297,29 @@ func (s *server) servingTarget(ctx context.Context, rpc string, ws ids.Workspace
 		// it gets the call; a row released for the adoption under way here
 		// means this daemon is the one adopting it, so the call -- an adopt
 		// call above all, which IS the adoption -- is served here.
-		target, ok, err := s.deps.ServingElsewhere(ctx, ids.WorkspaceID(id))
-		if err != nil {
-			s.log.Error("daemon.server.forward", "could not read the workspace's serving row to forward the call", dlog.Context{"rpc": rpc, "workspace_id": id, "cause": err.Error()})
-			return "", false, err
-		}
-		if ok {
-			return target, true, nil
-		}
+		return s.rowTarget(ctx, rpc, ws)
 	}
 	return "", false, nil
+}
+
+// rowTarget answers the private address of the other live daemon WS's serving
+// row names, ok false when it names none. A read that fails is answered, and
+// recorded here once. Once the surface has closed the row is not read, since
+// the state client may be closed beneath it, and none is named (readRegistry).
+func (s *server) rowTarget(ctx context.Context, rpc string, ws ids.WorkspaceID) (target string, ok bool, err error) {
+	_, err = s.readRegistry(func() error {
+		var readErr error
+		target, ok, readErr = s.deps.ServingElsewhere(ctx, ws)
+		return readErr
+	})
+	if err != nil {
+		ctxend.Log(err, s.log, dlog.LevelInfo, "daemon.server.forward",
+			logsite.Msg("the workspace's serving row was not read to forward the call; the call's context ended"),
+			logsite.Msg("could not read the workspace's serving row to forward the call"),
+			dlog.Context{"rpc": rpc, "workspace_id": string(ws), "cause": err.Error()})
+		return "", false, err
+	}
+	return target, ok, nil
 }
 
 // adoptRPCs are the calls that ARE an adoption: a client joining the
@@ -325,7 +365,7 @@ func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, pr
 	}
 	if err != nil {
 		s.log.Info("daemon.server.forward", "the daemon a call was forwarded to answered it with an error", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
-		return nil, err
+		return nil, relayedError(err)
 	}
 	return resp, nil
 }
@@ -456,7 +496,7 @@ func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string,
 	}
 	if err != nil {
 		s.log.Info("daemon.server.forward", "the daemon a stream was forwarded to refused it", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
-		return err
+		return relayedError(err)
 	}
 	defer in.Close()
 	stated := in.ResponseHeader().Get(AcceptedHeader) != ""
@@ -477,5 +517,38 @@ func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string,
 	if err := in.Err(); !stated && promptroute.TargetGone(err) {
 		return gone(err)
 	}
-	return in.Err()
+	return relayedError(in.Err())
+}
+
+// relayedError is ERR, how another daemon ended a call it was sent, as this
+// daemon answers it: an error off the wire is made anew with its code, its
+// message, its details and the metadata a refusal is read by
+// (refusalMetadata). Any other error is answered as it is.
+//
+// CONNECT WRITES THE METADATA ONLY OF AN ERROR MADE IN THIS PROCESS: off the
+// wire, an error's metadata also holds the response's plain headers
+// (Content-Type, Date), which its handlers must not send on, so they send on
+// none of it. A workspace handed away while a call for it was being forwarded
+// then reached the client with no successor, and the page filed a transport
+// failure in place of a move.
+//
+// AN ADDRESS THE OTHER DAEMON NAMES IS CARRIED UNCHANGED. It names the one
+// clients dial (daemonaddr.ClientAddress): the address the daemons share, or,
+// where they share none, the address its successor serves clients on itself.
+// Neither depends on which daemon the client had reached.
+func relayedError(err error) error {
+	var off *connect.Error
+	if !connect.IsWireError(err) || !errors.As(err, &off) {
+		return err
+	}
+	made := connect.NewError(off.Code(), errors.New(off.Message()))
+	for _, detail := range off.Details() {
+		made.AddDetail(detail)
+	}
+	for _, key := range refusalMetadata {
+		for _, value := range off.Meta().Values(key) {
+			made.Meta().Add(key, value)
+		}
+	}
+	return made
 }

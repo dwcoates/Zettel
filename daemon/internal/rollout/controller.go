@@ -56,17 +56,19 @@ type controller struct {
 	// order admits a handover's adoptions by rank (adoptorder.go).
 	order *adoptionOrder
 
-	// mu guards every field below it. It is released ONLY through unlock,
-	// which is where a change of ServesIntake's or ServesQueue's answer is
-	// signaled, so no mutation can change either without its waiters being
-	// told.
+	// mu guards every field below it. It is released through unlock, which is
+	// where a change of ServesIntake's or ServesQueue's answer is signaled, so
+	// no mutation can change either without its waiters being told; only a
+	// critical section that changed nothing releases it through
+	// unlockUnchanged.
 	mu sync.Mutex
 	// intake and queue are ServesIntake's and ServesQueue's answers as of
 	// the last unlock, each with the channel its next change closes.
 	intake answerLatch
 	queue  answerLatch
-	// standings is told at every unlock, since any critical section may
-	// change a workspace's standing: what AwaitAdopted waits on.
+	// standings is told at every unlock, since any critical section that
+	// changes something may change a workspace's standing: what AwaitAdopted
+	// and admitAdoption wait on.
 	standings changesignal.Signal
 	// serves is what WhoServes' answers were decided on as of the last
 	// unlock, and servesChanged is told when that differs: unlike standings,
@@ -75,8 +77,10 @@ type controller struct {
 	serves        servesBasis
 	servesChanged changesignal.Signal
 	// onAdoptionWait is the test seam, nil in production: called each time
-	// AwaitAdopted begins waiting on a standing change.
+	// AwaitAdopted or admitAdoption begins waiting on a standing change.
 	onAdoptionWait func()
+	// onMoveWait is its like for AwaitMoveSettled.
+	onMoveWait func()
 	// rendezvous is the per-workspace adopt ledger, armed either by this
 	// daemon's own announcement (the outgoing side, so ExpectedParticipants can
 	// answer) or by the intent manifest read at Join (the incoming side).

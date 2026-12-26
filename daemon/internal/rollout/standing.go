@@ -72,7 +72,7 @@ func (s Standing) String() string {
 // ordinary rpc.
 func (c *controller) Standing(ws ids.WorkspaceID) Standing {
 	c.mu.Lock()
-	defer c.unlock()
+	defer c.unlockUnchanged()
 	return c.standingLocked(ws)
 }
 
@@ -108,7 +108,7 @@ func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stan
 		c.mu.Lock()
 		standing := c.standingLocked(ws)
 		changed := c.standings.Changed()
-		c.unlock()
+		c.unlockUnchanged()
 		if standing != StandingNotYetAdopted {
 			return standing, nil
 		}
@@ -448,3 +448,12 @@ func (c *controller) unlock() {
 	c.queue.set(c.servesQueueLocked())
 	c.mu.Unlock()
 }
+
+// unlockUnchanged releases mu after a critical section that only read, telling
+// nobody.
+//
+// A WAIT ON A STANDING READS IT THIS WAY, and so does Standing. A wait that
+// looked and released through unlock closed the channel it had just taken,
+// so it woke itself, and every other wait, again and again, a core's work for
+// as long as the wait stood.
+func (c *controller) unlockUnchanged() { c.mu.Unlock() }

@@ -351,9 +351,15 @@ var readWorkspaceRows = []readStep{
 		_, err := db.Current(ctx)
 		return err
 	}},
-	{"DataVersion", func(ctx context.Context, db DB, _ *probeScope) error {
-		_, err := db.DataVersion(ctx)
+	{"RegistryStamp", func(ctx context.Context, db DB, _ *probeScope) error {
+		_, err := db.RegistryStamp(ctx)
 		return err
+	}},
+	{"InOneRead", func(ctx context.Context, db DB, _ *probeScope) error {
+		return db.InOneRead(ctx, func(ctx context.Context) error {
+			_, err := db.ReadArrangement(ctx)
+			return err
+		})
 	}},
 	{"OpenChildren", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
 		_, err := db.OpenChildren(ctx, ws.ID)

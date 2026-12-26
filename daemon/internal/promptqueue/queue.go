@@ -12,6 +12,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
@@ -243,6 +244,9 @@ type queue struct {
 
 	mu     lockwatch.Mutex
 	states map[ids.WorkspaceID]*wsState
+	// returned is told, under mu, wherever a workspace's requests are taken
+	// again after a move had them refused (MovedAway).
+	returned changesignal.Signal
 
 	// classifying tracks the in-flight classification goroutines. It is a
 	// WaitGroup rather than a sleep so a test can join them.

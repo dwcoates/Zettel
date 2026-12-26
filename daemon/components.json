@@ -22,7 +22,7 @@
         "internal/popuprelay",
         "internal/prompthandler",
         "internal/refusalarm",
-        "internal/selectionfollow",
+        "internal/registryfollow",
         "internal/server",
         "internal/server/servertest",
         "internal/stallbeat",

@@ -1310,6 +1310,37 @@ func TestWholeRowReadsTheWorkspacesWholeRow(t *testing.T) {
 	}
 }
 
+func TestNameInMetadataSetsAListedKey(t *testing.T) {
+	for _, key := range refusalMetadata {
+		t.Run(key, func(t *testing.T) {
+			// Arrange.
+			err := connect.NewError(connect.CodeFailedPrecondition, errors.New("refused"))
+
+			// Act.
+			nameInMetadata(err, key, "value")
+
+			// Assert.
+			if got := err.Meta().Get(key); got != "value" {
+				t.Fatalf("%s = %q, want the value set", key, got)
+			}
+		})
+	}
+}
+
+func TestNameInMetadataPanicsOnAnUnlistedKey(t *testing.T) {
+	// Arrange.
+	err := connect.NewError(connect.CodeFailedPrecondition, errors.New("refused"))
+	defer func() {
+		// Assert.
+		if recover() == nil || err.Meta().Get("Zettel-Unlisted") != "" {
+			t.Fatalf("an unlisted key was set, or did not panic: %v", err.Meta())
+		}
+	}()
+
+	// Act.
+	nameInMetadata(err, "Zettel-Unlisted", "value")
+}
+
 func TestSuccessorForClientsNamesWhatAClientMayReach(t *testing.T) {
 	tests := []struct{ name, shared, successor, want string }{
 		{name: "no successor serves", shared: "127.0.0.1:1", want: ""},

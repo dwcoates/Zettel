@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/shimclient"
+	"zettel/logging/clock/clocktest"
 )
 
 // carriedChanges counts the status and visibility changes R recorded after
@@ -164,6 +165,33 @@ func TestACarriedArmWaitsForTheFactsAndTheBringUp(t *testing.T) {
 				t.Fatalf("status = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOwingARowsFactsRendersNothing(t *testing.T) {
+	// Arrange
+	r, _ := scriptedRoster(t, clocktest.NewFake(t, epoch), registry(workspace(string(theWS), "one")))
+	mark := len(r.surfaces.Records())
+
+	// Act
+	r.OweFacts(theWS, true)
+	r.OweFacts(theWS, true)
+	r.OweFacts(theWS, false)
+	r.Settle()
+
+	// Assert
+	records := r.surfaces.Records()
+	if got := costSince(t, records, mark).renders; got != 0 {
+		t.Fatalf("the debt rendered %d rosters, want none: it draws nothing", got)
+	}
+	recorded := 0
+	for _, rec := range records[mark:] {
+		if rec.Operation == "daemon.sidebar.owe_facts" {
+			recorded++
+		}
+	}
+	if recorded != 2 {
+		t.Fatalf("the debt was recorded %d times, want once raised and once lowered", recorded)
 	}
 }
 

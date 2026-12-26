@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -466,15 +465,14 @@ func TestALinkClickRecordsTheUsersInteraction(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", tt.name, err)
 			}
-			want := []interactionCall{{ws: testWorkspaceID, kind: workspace.InteractionLinkFollowed}}
-			if !slices.Equal(h.Verbs.interactions, want) {
-				t.Fatalf("interactions = %v, want %v", h.Verbs.interactions, want)
+			if told := <-h.Verbs.followed; told.ws != testWorkspaceID {
+				t.Fatalf("told of a link followed in %q, want %q", told.ws, testWorkspaceID)
 			}
 		})
 	}
 }
 
-func TestOpenExternalStillOpensTheLinkAfterRecordingTheInteraction(t *testing.T) {
+func TestOpenExternalOpensTheLinkItTellsOf(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	holdHostStream(t, h)
@@ -545,11 +543,7 @@ func TestALinkFollowedIsRecordedAtInfo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenExternal: %v", err)
 	}
-	for _, rec := range log.Records() {
-		if rec.Operation == "OpenExternal" && rec.Level == "info" &&
-			rec.Message == "recorded the followed link as the user's interaction with the workspace" {
-			return
-		}
+	if _, err := log.Await(context.Background(), dlog.RecordQuery{Level: "info", Operation: "OpenExternal", Message: linkRecorded}); err != nil {
+		t.Fatalf("the link followed was never recorded: %v", err)
 	}
-	t.Fatalf("records = %+v, want the link followed at info", log.Records())
 }
