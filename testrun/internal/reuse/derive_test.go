@@ -1129,6 +1129,48 @@ func TestDeriveVitestRefusesAComputedImport(t *testing.T) {
 	}
 }
 
+func TestDeriveVitestRefusesADirectoryEveryFileWouldBeKeyedOn(t *testing.T) {
+	const walk = `new URL(".", import.meta.url)`
+	tests := []struct {
+		name, file, src string
+		// want is what the error holds, empty when the directory is allowed.
+		want string
+	}{
+		{name: "in the config", file: "web/vitest.config.ts", src: "export default { root: " + walk + " }",
+			want: "reuse: web: web/vitest.config.ts names the directory web (" + walk + ")"},
+		{name: "in a module the config imports", file: "web/alias.ts", src: "export const a = " + walk,
+			want: "web/alias.ts names the directory web (" + walk + ")"},
+		{name: "in a setup file", file: "web/test/setup.ts", src: walk, want: "web/test/setup.ts names the directory web/test (" + walk + ")"},
+		{name: "in a module a setup file imports", file: "web/src/dom.ts", src: walk, want: "web/src/dom.ts names the directory web/src (" + walk + ")"},
+		{name: "in a global setup file", file: "web/test/global.ts", src: walk, want: "web/test/global.ts names the directory web/test (" + walk + ")"},
+		{name: "in what the integration build compiles", file: "web/src/engine.ts", src: walk, want: "web/src/engine.ts names the directory web/src (" + walk + ")"},
+		{name: "in a test file, whose own scan it is", file: "web/test/a.test.ts", src: walk},
+		{name: "in a module a test file alone imports", file: "web/src/a.ts", src: walk},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			s := webFixture(t, f)
+			write(t, f.d.Repo, tt.file, tt.src)
+
+			// Act
+			_, err := derive(f.d, s, webUnits(), true)
+
+			// Assert
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to hold %q", err, tt.want)
+			}
+		})
+	}
+}
+
 // The compiler, knip and eslint find an import by listing its directory, and
 // take one they may not list for an empty one.
 func TestACheckListsTheDirectoriesOutsideThePackageItsFilesImportFrom(t *testing.T) {

@@ -797,24 +797,100 @@ func TestMetapromptFilesAreEveryMetapromptOnDisk(t *testing.T) {
 	}
 }
 
-// TestEveryMetapromptIsAShimInputAndAnAlwaysRunRegion pins that both sites
-// take the one list, so neither can drift from it.
-func TestEveryMetapromptIsAShimInputAndAnAlwaysRunRegion(t *testing.T) {
-	// Arrange
-	var shim []string
-	for _, s := range Suites {
-		if s.Name == "shim" {
-			shim = s.Reuse.Inputs
+func TestEveryMetapromptIsAnAlwaysRunRegion(t *testing.T) {
+	// Act and Assert
+	for _, f := range metapromptFiles {
+		if !slices.Contains(AlwaysRunRegions, f) {
+			t.Errorf("%s is not an always-run region", f)
 		}
+	}
+}
+
+// What the shim's suite reads beside its import graphs is declared under the
+// files that read it: declared for the suite, each path reruns every file on any
+// change to it, as the metaprompts, the shared testdata and the helpers' sources
+// did until 2026-12-26.
+func TestTheShimDeclaresEachPathUnderTheFilesThatReadIt(t *testing.T) {
+	// Arrange
+	s, ok := Lookup("shim")
+	if !ok || s.Reuse == nil {
+		t.Fatal("the shim suite declares no Reuse")
+	}
+	const holder, lock, logging = "agent-shim/vendor-holder/", "agent-shim/shim-lock/", "agent-shim/logging/go/"
+	startsAShim := []string{"test/integration/detached.test.ts", "test/integration/gate.test.ts", "test/integration/hosted-shim.test.ts",
+		"test/integration/process.test.ts", "test/integration/record.test.ts", "test/integration/scenario-frames.test.ts",
+		"test/integration/session.test.ts", "test/integration/task-board.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts"}
+	tests := []struct {
+		name    string
+		paths   []string
+		readers []string
+	}{
+		{name: "the metaprompts", paths: metapromptFiles, readers: append([]string{"test/metaprompt.test.ts"}, startsAShim...)},
+		{name: "the lock helper", paths: []string{lock}, readers: []string{"test/integration/process.test.ts"}},
+		{name: "the vendor holder", paths: []string{holder}, readers: []string{"test/integration/held-child.test.ts"}},
+		{name: "the helpers' logging module", paths: []string{logging}, readers: []string{"test/integration/held-child.test.ts", "test/integration/process.test.ts"}},
 	}
 
 	// Act and Assert
-	for _, f := range metapromptFiles {
-		if !slices.Contains(shim, f) {
-			t.Errorf("%s is not an input of the shim's suite", f)
+	if len(s.Reuse.Inputs) != 0 {
+		t.Errorf("the shim declares %v for every file of its suite; declare each under the files that read it (shimUnitInputs)", s.Reuse.Inputs)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, p := range tt.paths {
+				// Act
+				var readers []string
+				for unit, declared := range s.Reuse.Units {
+					if slices.Contains(declared, p) {
+						readers = append(readers, unit)
+					}
+				}
+
+				// Assert
+				slices.Sort(readers)
+				if want := slices.Sorted(slices.Values(tt.readers)); !slices.Equal(readers, want) {
+					t.Errorf("%s is declared by %v, want %v", p, readers, want)
+				}
+			}
+		})
+	}
+}
+
+// Declared for the suite, a path is an input of every test file of it.
+func TestTheWebappDeclaresNothingForEveryFile(t *testing.T) {
+	// Act
+	s, ok := Lookup("webapp")
+
+	// Assert
+	if !ok || s.Reuse == nil {
+		t.Fatal("the webapp suite declares no Reuse")
+	}
+	if len(s.Reuse.Inputs) != 0 {
+		t.Errorf("the webapp declares %v for every file; name what a test reads as new URL(\"./...\", import.meta.url) in the test, or declare it under the file", s.Reuse.Inputs)
+	}
+}
+
+// The logging contract is prose: no suite reads it but the scans of every file,
+// so an edit to it reruns no other. Two suites declared it until 2026-12-26.
+func TestTheLoggingContractIsReadByNoSuite(t *testing.T) {
+	// Arrange
+	const contract = "logging-contract.md"
+
+	// Act and Assert
+	if !slices.Contains(ReadByNoSuite, contract) || slices.Contains(AlwaysRunRegions, contract) {
+		t.Errorf("%s is not placed as read by no suite", contract)
+	}
+	for _, s := range Suites {
+		if s.Reuse == nil {
+			continue
 		}
-		if !slices.Contains(AlwaysRunRegions, f) {
-			t.Errorf("%s is not an always-run region", f)
+		if slices.Contains(s.Reuse.Inputs, contract) {
+			t.Errorf("%s declares %s", s.Name, contract)
+		}
+		for unit, declared := range s.Reuse.Units {
+			if slices.Contains(declared, contract) {
+				t.Errorf("%s's %s declares %s", s.Name, unit, contract)
+			}
 		}
 	}
 }

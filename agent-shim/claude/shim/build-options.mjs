@@ -76,7 +76,7 @@ export function bundleOptions(entry, outfile) {
     // second copy, of another version than the tests ran on (2.14.1 beside
     // 2.13.0, 2026-12-23).
     alias: Object.fromEntries(
-      protobufRuntimeAliases(new URL(".", import.meta.url)).map(({ find, replacement }) => [find, replacement]),
+      protobufRuntimeAliases(import.meta.url).map(({ find, replacement }) => [find, replacement]),
     ),
     // protobuf-es re-walks every booted dependency's closure for each file it
     // boots; the guard cuts ~55ms from every start (proto/ts/registry-guard.mjs).

@@ -14,7 +14,7 @@ import type { SpawnOptions } from "@anthropic-ai/claude-agent-sdk";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { barrierToken, HeldChild, heldChildRecord, HOLDER_BIN_ENV, holderPlace, signal, type HeldChildCut, type HeldChildRef } from "../../src/sdk/held-child.js";
 import { configureLog } from "../../src/log.js";
-import { VENDOR_HOLDER_BINARY } from "../integration-support/harness.js";
+import { VENDOR_HOLDER_BINARY } from "../integration-support/vendor-holder-binary.js";
 import { testTempDir } from "../temp-dir.js";
 
 /** Answers each line it is told, and does what `do` asks. Ends with code 3 once its stdin ends. */

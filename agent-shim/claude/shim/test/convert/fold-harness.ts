@@ -1,44 +1,11 @@
 /**
- * test/convert/fold-harness.ts — the corpus, and a context to fold against.
- *
- * The goldens drive the REAL fold with the REAL corpus fixtures: every stream
- * record in `testdata/corpus/stream` is an anonymized capture from the actual
- * agent binary, so a converter that only agrees with our own idea of the shapes
- * fails here rather than in production.
+ * test/convert/fold-harness.ts — a context to fold against. The corpus the
+ * goldens fold is corpus.ts's.
  */
 import { create } from "@bufbuild/protobuf";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { conversationv1 } from "../../src/proto.js";
 import type { FoldContext, LastChange, LiveTask, PendingAsk } from "../../src/convert/fold-context.js";
-import type { SdkMessage } from "../../src/sdk/types.js";
 import type { PersistEntry } from "../../src/store/persistence.js";
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-
-/** The golden corpus root: real, anonymized captures, never transcribed copies. */
-export const CORPUS = join(HERE, "..", "..", "..", "..", "..", "testdata", "corpus");
-
-/** One corpus file's records, in file order. */
-export function corpusLines(relativePath: string): Record<string, unknown>[] {
-  return readFileSync(join(CORPUS, relativePath), "utf8")
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => JSON.parse(line) as Record<string, unknown>);
-}
-
-/** One corpus file's single record. */
-export function corpusLine(relativePath: string): Record<string, unknown> {
-  const [first] = corpusLines(relativePath);
-  if (first === undefined) throw new Error(`corpus fixture ${relativePath} is empty`);
-  return first;
-}
-
-/** One corpus stream record, as the SDK would hand it to the fold. */
-export function streamMessage(name: string): SdkMessage {
-  return corpusLine(join("stream", `${name}.jsonl`)) as unknown as SdkMessage;
-}
 
 /** The main agent every golden folds against. */
 export const MAIN_AGENT = create(conversationv1.AgentIdSchema, { value: "main-agent" });

@@ -27,7 +27,6 @@ import { canonicalSession, groupShim, releaseShared } from "../integration-suppo
 import {
   cleanupShims,
   ITEST_BUILD_SHA,
-  SHIM_LOCK_BINARY,
   makeDirectories,
   runShim,
   runShimProcess,
@@ -36,6 +35,7 @@ import {
 } from "../integration-support/harness.js";
 import { parseRecords } from "../integration-support/log.js";
 import { currentTestName, PROFILE_DIR_ENV, profileName } from "../integration-support/profile.js";
+import { SHIM_LOCK_BINARY } from "../integration-support/shim-lock-binary.js";
 import {
   connectCode,
   freshSession,

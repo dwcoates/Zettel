@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 /**
  * WHERE VITE AND VITEST KEEP THEIR WRITABLE CACHE, imported by both of this
@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
  * the shared store, whose trees are read-only: webapp/vite-cache.ts has the
  * whole account. test/vite-cache.test.ts holds both configs to it.
  */
-export const viteCacheDir = fileURLToPath(new URL(".vite-cache", import.meta.url));
+export const viteCacheDir = path.join(import.meta.dirname, ".vite-cache");
 
 /** WHERE VITEST KEEPS ITS TRANSFORMED MODULES (`test.fsModuleCachePath`). */
-export const vitestModuleCacheDir = fileURLToPath(new URL(".vite-cache/vitest-modules", import.meta.url));
+export const vitestModuleCacheDir = path.join(viteCacheDir, "vitest-modules");

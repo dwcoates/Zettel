@@ -69,6 +69,8 @@ shims 1.7 GB, shim tools 2.3 GB, web content 1.4 GB, daemon 0.66 GB, Emacs
 | 3 Shared setup | Daemon integration units, CPU-seconds a gate run, from the day before 2026-12-23: boots 72 to under 15; the test binary 165 to under 50; all five units 398 to under 150. `internal/wsm` 43 to under 20. Since 2026-12-26, all the integration units together under 20. | 2026-12-25: a fresh state database is created from its generated final statements (`daemon/internal/wsm/freshschema.sql`), not by replaying 216 layout steps. The same day: the migration tests carry each distinct old file forward once, every case on its own copy (`carryforward_test.go`); every other package opens its state through `wsmtest`, which closes it with the test; the CPU sampler no longer loses a test binary's use as it exits. 2026-12-26, the harness (`cheap-test-harness`): it pays for what changed. Followed files keep their registrations (production's follows too), one follow a wait, one reading of a daemon's warnings and of each log, one tick for every open bound, one linked copy of the prompts; a profiled run keeps a killed daemon's profile. The same day, the serving daemon (`cheap-serving-daemon`): a service's start, a boot's look at its services and a deploy read an unchanged installed binary's hash from the cache beside it, and a boot asks the service manager about each service once, not twice. Sixteen integration tests keep a daemon of their own, each listed with its reason by a rule that refuses a new one; the three that move what a host holds once share one. | CPU per fresh database, 20 creations each in one targeted run on the shared machine, unsynced writes, measured twice: 298 and 300 ms replayed, 8.4 and 9.0 ms from the statements. The whole `Open` of a new file is 8.7 and 9.1 ms, of an existing one 1.5 and 1.7 ms. A ready-made file image would save about 7 ms more, and was refused: it cannot be merged and would freeze a creation instant. Before the carried files, 2026-12-24: over 20 gate runs in 24 hours on the loaded shared machine, all of `internal/wsm`'s tests took 82.8 CPU-seconds a run, and 103 of the 107 tests changed 37.7. After, merge gates of 2026-12-25, CPU-seconds a run: `internal/wsm` 108 to 34, before and after the landing at 17:50; fresh daemon boots in the daemon integration units about 72 to about 40 (half-hourly readings, 65 to 126 before, 29 to 56 after, one of 97 beside it). All the integration units together show no clear change yet: 490 to 780 before, 427 to 784 after and one hour at 1,733. The planner also moved from five units to one or two that evening. The harness before, 2026-12-23, `-profile`, High Power, governor off: 25 canonical cases 23.7 CPU-s in 5 units, the test binary 7.8 of them; 7 boot-heavy tests 20.8 in 4 units, the test binary 6.1. Merge gates of 2026-12-26, all the integration units together, CPU-seconds a run: about 390 before the moved tests landed, 53 to 88 after, and 39 in the first reading after `cheap-test-harness`. Most of that fall belongs to `test-tier-moves`. Asking the state database before every operation whether the Watcher's file is attached was 12% of the CPU of the 8 daemons in one profiled run that day; `state-reads-own-connections` ended it. The gates after the serving daemon's second landing are not yet read. |
 | 1. Admission (`test-admission`) | See "Admission" below | The planner's estimates and the seats it plans on | Real gates of 2026-12-26 under the core budget: the main run of a gate of about 1,000 units took 226 to 231s, from 355 to 373s, partly because its tests used about half the CPU. At 6 cores the goal for core use is nearly met; at 12 cores it is not met over a whole gate ("The core budget" below) |
 | 7 Reuse precision (`test-reuse`) | See "Reuse precision" below | The shim's root read (2026-12-23) | 19 shim units, about 75 CPU-s in all, reran on 284 of 286 landings |
+| 1. Admission (`test-admission`) | See "Admission" below | The planner's estimates and the seats it plans on | Simulated: a gate that reruns the daemon side, 199s to 121s of unit time at 8 seats. No gate with the governor off had run when this was written |
+| 7 Reuse precision (`test-reuse`) | See "Reuse precision" below | The shim's root read (2026-12-23). The webapp's and the shim's test files are keyed on what they read, and no longer on their whole package (2026-12-26) | 19 shim units, about 75 CPU-s in all, reran on 284 of 286 landings. The 785 webapp, WebKit and shim test files: 23.0% of them rerun by an average landing to 11.7% |
 | 9 Production performance | Repeated switch p95 0.40 to 0.10 s; first switch 1.49 to 0.30 s; open 7.2 to 1 s; prompt echo 0.22 to 0.05 s; a tenth of the editor and page stalls; memory per open session halved; the full list is in `PRODUCTION-PERFORMANCE.md` | Nothing yet | Baseline read 2026-12-23. The daemon group's 0.66 cores above is mostly short-lived test tools: the daemon's own process used about 0.08 in a 45 s sample |
 | Tier moves (`test-tier-moves`) | Daemon integration tests: from 274 to 31, each naming what only it proves (`tier-moves/STAY.tsv`). Their CPU per gate: from about 400 CPU-s to under 100. The e2e steps from 59 to 6, the store from 188 to 10, the sidecar from 138 to 4. No test goes before a fault injected in the code it guards fails a named unit test. | Every group, by 2026-12-26: the rows below. Each count reached its goal; the daemon's stands at 33 with two tests master gained since (`tier-moves/README.md`). | CPU-seconds of a gate that runs every test: the sum of each top-level test's mean over the passing merge gates (`zettel_test_cpu_seconds`). Before is the two days to 2026-12-24 00:00, after seven hours on the morning of 2026-12-26. `daemon/integration`: 386 to 45. The after figure still counts 12 tests that left during those hours; the 33 that stand took 29 of it, read once more at 08:16, and the 30 of them that stood before took 38 then. e2e without its perf phase: 68 to 8. The daemon's unit tests: 146 to 117, so they did not get dearer as tests moved into them. `cheap-test-harness` (area 3) landed on 2026-12-26 too and lowers the after figures, so its savings and these must not be added. The store's, the sidecar's and learn's after figures: not measured yet. |
 | Tier moves, feed and streams (`feed-tests-to-units`) | Its 60 daemon integration tests: from 60 to 12, three of the 12 left with later changes. | 48 integration tests removed; 11 unit tests added and 6 turned into tables over what they proved. | Before, 2026-12-23, mean over the gates of 3 days (`zettel_test_cpu_seconds`, passing merge gates): 38.5 CPU-s a gate in the 47 removed tests macOS runs. After: the area's row. |
@@ -152,6 +154,32 @@ Where the 883 goes, and what is being done, largest first:
 | Every webapp and shim test file was keyed on the whole vocabulary, and every WebKit one too on the scripts that prepare `node_modules` | 11.9 | Done: each file's import graph holds the vocabulary it reads, and no unit runs those scripts |
 | shellcheck was keyed on 82 documents | 3.1 | Done: they are left unread, and refused |
 
+The rows above on the WebKit files, and on the webapp's and the shim's test files,
+were counted as done and were not. From 2026-12-14 to 2026-12-26 every test file of
+`webapp`, `webapp-webkit` and `shim` was keyed on its whole package, so an edit
+anywhere in `webapp/` or `agent-shim/claude/shim/`, to a document or to another test
+included, reran the whole suite. Each vitest config imports its package's
+`protobuf-runtime-aliases.ts`, which named the package's directory to join a path
+onto it, and the runner takes a directory a file names by `new URL(...)` for one the
+file walks. What was cut from the keys in those twelve days was cut from the
+declarations alone. Now the config names no directory, and a config, a setup file or
+an integration build that names one is refused as the run is planned. The shim's
+declarations for every file, the metaprompts, the shared `testdata/` and the sources
+of its helpers, moved to the files that read them.
+
+| Suite (test files) | Repository files in a key, median | Files an average landing reruns | Landings that rerun every file |
+| --- | --- | --- | --- |
+| `webapp` (486) | 1,369 to 66 | 22.6% to 12.7% | 55 to 17 |
+| `webapp-webkit` (53) | 1,358 to 47 | 21.7% to 10.4% | 55 to 10 |
+| `shim` (246) | 1,813 to 120 | 24.3% to 10.2% | 65 to 12 |
+
+Computed 2026-12-26, no gate measured yet: the keys of the tree before and after the
+change, replayed over the 268 landings on master from 2026-12-24, 114 of which touch
+an input of the three suites. A key's files leave out the names it only looks up. A
+landing that reruns every file now changed the runner, a package's lockfile or
+config, or a module or message every file of the suite reads. Every file of the three
+suites passed run alone, confined to what its own key holds.
+
 Edits to comments alone are 8% of the Go files landings change. Ignoring them
 would save about 3 CPU-s a landing, so it is not worth doing yet.
 
@@ -225,7 +253,11 @@ Every file of the `ert` suite (113 units) and every shim unit, unit and integrat
 (248), ran once confined alone, by temporarily setting both suites' batch size to one.
 All passed, so none has a result that rests on an undeclared read, child processes
 included. The eight files of `ert-rules` were not part of it. It cost
-347 CPU-seconds. To repeat it: set `Batch: &Batching{Max: 1, Min: 1}` on the suite,
+347 CPU-seconds. For the shim it proved less than it said, since each file could then
+read its whole package. It was repeated the same day once the keys were cut, with
+the webapp's and the WebKit suite's files too (487 and 53): all passed but
+`test/vite-config.test.ts`, which builds the webapp and now declares the pictures the
+build reads. To repeat it: set `Batch: &Batching{Max: 1, Min: 1}` on the suite,
 add a comment line to `testrun/vitest/file-reads.mjs` or `testrun/ert/driver.el` so
 no pass is reused, run the suite, and restore both.
 

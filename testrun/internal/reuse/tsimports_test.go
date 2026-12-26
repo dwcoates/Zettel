@@ -22,6 +22,9 @@ func TestSpecifiers(t *testing.T) {
 		{"a require", `const x = require("./cjs")`, []string{"./cjs"}},
 		{"a mocked module", `vi.mock("./dep", () => ({}))`, []string{"./dep"}},
 		{"a file URL", `new URL("./fixture.json", import.meta.url)`, []string{"./fixture.json"}},
+		{"a file URL that does not begin with ./", `new URL("fixtures/a.json", import.meta.url)`, []string{"./fixtures/a.json"}},
+		{"a hidden file's URL", `new URL(".npmrc", import.meta.url)`, []string{"./.npmrc"}},
+		{"a URL that leads elsewhere by itself", `new URL("https://host/a", import.meta.url); new URL("/a", import.meta.url)`, []string{"https://host/a", "/a"}},
 		{"a bare package", `import { it } from "vitest";`, []string{"vitest"}},
 		{"each once, in order", `import "./b"; import "./a"; import "./b";`, []string{"./b", "./a"}},
 		{"a computed path names nothing", "import(`./${name}`)", nil},
@@ -364,6 +367,46 @@ func TestReadTreesPlacesEveryDirectoryAFileNamesThroughImportMetaURL(t *testing.
 			}
 			if !slices.Equal(got, tt.want) {
 				t.Fatalf("ReadTrees = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestADirectoryEveryTestFileWouldReadIsRefused(t *testing.T) {
+	tests := []struct {
+		name, src string
+		// want is what the error holds, empty when the directory is allowed.
+		want string
+	}{
+		{name: "a directory URL", src: `aliasesFor(new URL("../lib/", import.meta.url));`,
+			want: `p/vitest.config.ts names the directory lib (new URL("../lib/", import.meta.url)), and every test file of the suite reads this file`},
+		{name: "one without its trailing slash", src: `new URL("../lib", import.meta.url)`, want: `(new URL("../lib", import.meta.url))`},
+		{name: "the module's own directory", src: `new URL(".", import.meta.url)`, want: `names the directory p (new URL(".", import.meta.url))`},
+		{name: "one that does not begin with ./", src: `new URL("inner/", import.meta.url)`, want: `names the directory p/inner (new URL("inner/", import.meta.url))`},
+		{name: "a glob", src: `import.meta.glob("../lib/*.ts")`, want: `names the directory lib (import.meta.glob("../lib/*.ts"))`},
+		{name: "a file URL", src: `new URL("../lib/a.ts", import.meta.url)`},
+		{name: "a missing directory", src: `new URL("./gone/", import.meta.url)`},
+		{name: "the checkout's root", src: `new URL("..", import.meta.url)`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			g := NewImportGraph(confinetest.WriteTree(t, map[string]string{
+				"p/vitest.config.ts": tt.src, "p/inner/x": "", "lib/a.ts": "",
+			}))
+
+			// Act
+			err := g.refuseTrees([]string{"p/vitest.config.ts"})
+
+			// Assert
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want it to hold %q", err, tt.want)
 			}
 		})
 	}

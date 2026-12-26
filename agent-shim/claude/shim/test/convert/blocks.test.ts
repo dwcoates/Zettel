@@ -16,7 +16,7 @@ import {
   userContentBlock,
   userSaid,
 } from "../../src/convert/blocks.js";
-import { corpusLine } from "./fold-harness.js";
+import { corpusLine } from "./corpus.js";
 
 describe("text", () => {
   it("is carried verbatim as a tool result block", () => {

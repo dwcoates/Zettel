@@ -90,7 +90,7 @@ updated for a while.
 
 - Raised by: test reuse, `test-reuse`, 2026-12-24.
 - What is wrong: the gate picks suites from a table of paths kept by hand
-  (`daemon/internal/merge/suiteselect.go`), and each suite separately declares
+  (`testrun/gatesuites/gatesuites.go`), and each suite separately declares
   every file it reads. The two disagree: a merge that changes such a file lands
   without the suite, and the next merge that does select the suite fails on
   someone else's change. Found by comparing the two over every file in git:
@@ -101,7 +101,6 @@ updated for a while.
   - the `bin/` scripts a system's tests run (`bin/lib-home.sh`,
     `bin/ensure-deps.sh`, `bin/fake-git.sh` and nine more): `daemon`, `shim`,
     the webapp's suites and `e2e`;
-  - `logging-contract.md`: `ert-rules` and `sidecar`;
   - `.githooks/reference-transaction`: `daemon` and `e2e`;
   - `e2e/realtest/`: `realtest-harness`; four files of `lisp/`:
     `zettel-emacs-harness`, `runtime-harness`, `orchestrator-harness` and

@@ -4,25 +4,15 @@
  * that says a truncated file was read whole. Each arm is asserted separately,
  * and the range case is driven by the real corpus result.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { conversationv1 } from "../../../src/proto.js";
 import { readConverter } from "../../../src/convert/tools/read.js";
 import { toolProgress } from "../../../src/convert/entries.js";
 import type { PendingCall, ToolOutcome } from "../../../src/convert/tool-calls.js";
+import { toolUseResult } from "./corpus.js";
 
 const AGENT = create(conversationv1.AgentIdSchema, { value: "session-1" });
-
-/** The `toolUseResult` of the first line of a tool-results corpus file. */
-function corpusResult(name: string): unknown {
-  const path = fileURLToPath(
-    new URL(`../../../../../../testdata/corpus/tool-results/${name}.jsonl`, import.meta.url),
-  );
-  const line = readFileSync(path, "utf8").split("\n").find((entry) => entry.trim() !== "");
-  return (JSON.parse(line as string) as { toolUseResult: unknown }).toolUseResult;
-}
 
 function call(input: Record<string, unknown>): PendingCall {
   return {
@@ -105,7 +95,7 @@ describe("readConverter.settle", () => {
     });
 
     // Act.
-    const item = readConverter.settle(pending, outcome(corpusResult("read")));
+    const item = readConverter.settle(pending, outcome(toolUseResult("read")));
 
     // Assert.
     const success = (item?.value as conversationv1.AgentRead).result
@@ -168,7 +158,7 @@ describe("readConverter.settle", () => {
     const pending = call({ file_path: "/tmp/shot.png" });
 
     // Act.
-    const item = readConverter.settle(pending, outcome(corpusResult("read-image")));
+    const item = readConverter.settle(pending, outcome(toolUseResult("read-image")));
 
     // Assert.
     const read = item?.value as conversationv1.AgentRead;
@@ -181,7 +171,7 @@ describe("readConverter.settle", () => {
     const pending = call({ file_path: "/tmp/shot.png" });
 
     // Act.
-    const item = readConverter.settle(pending, outcome(corpusResult("read-image")));
+    const item = readConverter.settle(pending, outcome(toolUseResult("read-image")));
 
     // Assert.
     const success = (item?.value as conversationv1.AgentRead).result
@@ -194,7 +184,7 @@ describe("readConverter.settle", () => {
     const pending = call({ file_path: "/tmp/shot.png" });
 
     // Act.
-    const item = readConverter.settle(pending, outcome(corpusResult("read-image")));
+    const item = readConverter.settle(pending, outcome(toolUseResult("read-image")));
 
     // Assert.
     const success = (item?.value as conversationv1.AgentRead).result

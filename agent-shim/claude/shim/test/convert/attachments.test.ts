@@ -17,7 +17,8 @@ import {
   diagnosticSeverity,
   type AttachmentRecord,
 } from "../../src/convert/attachments.js";
-import { activityOf, corpusLine, corpusLines, foldContext, residueOf } from "./fold-harness.js";
+import { corpusLine, corpusLines } from "./corpus.js";
+import { activityOf, foldContext, residueOf } from "./fold-harness.js";
 import { join } from "node:path";
 import { HOME_TOKEN } from "../../scripts/capture/anonymize.mjs";
 

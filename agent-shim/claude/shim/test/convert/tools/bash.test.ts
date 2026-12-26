@@ -4,24 +4,15 @@
  * one it launched, and settling on the latter would say work ended when it
  * moved. Both corpus results drive that pair directly.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
 import { conversationv1 } from "../../../src/proto.js";
 import { bashConverter, shellCommandOf } from "../../../src/convert/tools/bash.js";
 import { toolProgress } from "../../../src/convert/entries.js";
 import type { PendingCall, ToolOutcome } from "../../../src/convert/tool-calls.js";
+import { toolUseResult } from "./corpus.js";
 
 const AGENT = create(conversationv1.AgentIdSchema, { value: "session-1" });
-
-function corpusResult(name: string): Record<string, unknown> {
-  const path = fileURLToPath(
-    new URL(`../../../../../../testdata/corpus/tool-results/${name}.jsonl`, import.meta.url),
-  );
-  const line = readFileSync(path, "utf8").split("\n").find((entry) => entry.trim() !== "");
-  return (JSON.parse(line as string) as { toolUseResult: Record<string, unknown> }).toolUseResult;
-}
 
 function call(input: Record<string, unknown>): PendingCall {
   return {
@@ -184,7 +175,7 @@ describe("bashConverter.start", () => {
 describe("bashConverter.settle", () => {
   it("settles the corpus foreground command as COMPLETED, with its stdout whole", () => {
     // Arrange.
-    const result = corpusResult("bash");
+    const result = toolUseResult("bash");
     const pending = call({ command: "rg scroll" });
 
     // Act.
@@ -214,7 +205,7 @@ describe("bashConverter.settle", () => {
     const pending = call({ command: "npm test", run_in_background: true });
 
     // Act.
-    const item = bashConverter.settle(pending, outcome(corpusResult("bash-background")));
+    const item = bashConverter.settle(pending, outcome(toolUseResult("bash-background")));
 
     // Assert.
     expect(item).toBeUndefined();

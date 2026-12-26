@@ -41,7 +41,7 @@ import { HARNESS_NOW_MS } from "./harness.js";
 import { filesUnder } from "../files-under.js";
 
 /** Where the goldens live, under the module's shared testdata. */
-export const GOLDENS_DIR = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../../../testdata/scenario-goldens");
+export const GOLDENS_DIR = fileURLToPath(new URL("../../../../../testdata/scenario-goldens", import.meta.url));
 
 /** The environment switch that rewrites every golden from a fresh drive. */
 export const GOLDENS_WRITE_ENV = "ZETTEL_SCENARIO_GOLDENS_WRITE";

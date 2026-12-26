@@ -607,6 +607,21 @@ func addVitestGraph(graph *ImportGraph, set *confine.InputSet, roots []string, s
 	return set, nil
 }
 
+// addSharedVitestGraph is addVitestGraph for roots every file of the suite reads:
+// its vitest config, the config's setup files, and what its integration build
+// compiles. None of their graph may walk a directory (ImportGraph.refuseTrees).
+func addSharedVitestGraph(graph *ImportGraph, set *confine.InputSet, roots []string, suite, batch string, members []string) error {
+	files, err := graph.Closure(roots)
+	if err == nil {
+		err = graph.refuseTrees(files)
+	}
+	if err != nil {
+		return fmt.Errorf("reuse: %s: %w", suite, err)
+	}
+	_, err = addVitestGraph(graph, set, roots, suite, batch, members)
+	return err
+}
+
 // addImportGraph adds to set the import closure of roots, and every tree a file
 // of the closure walks (ImportGraph.ReadTrees). It answers the closure.
 //
@@ -711,7 +726,8 @@ func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 // files and lists nothing to find them (testrun/vitest/named-files.mjs), so its
 // profile refuses the listing of any directory no member declares. While each
 // key held them all, a file added or removed anywhere in the package reran
-// every test file of it, in 14 of 43 landings on the webapp (2026-12-26).
+// every test file of it, in 14 of 43 landings on the webapp (2026-12-26). So what
+// every file reads may walk no directory either (addSharedVitestGraph).
 // The typecheck, knip and lint are each one unit over the package's tree and every
 // file's graph; the integration bundle's build is infra.
 
@@ -793,7 +809,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		}
 		// What every member reads beside its own graph: the set so far, and
 		// the config's and its setup files' graphs.
-		if _, err := addVitestGraph(graph, set, append([]string{configRel}, setup...), s.Name, name, unit.Members); err != nil {
+		if err := addSharedVitestGraph(graph, set, append([]string{configRel}, setup...), s.Name, name, unit.Members); err != nil {
 			return nil, nil, err
 		}
 		// An integration file runs the bundle the integration build compiles,
@@ -807,7 +823,7 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 				} else if !ok {
 					return nil, nil, fmt.Errorf("reuse: %s declares the integration entry %s, which is not a file: %w", s.Name, e, &MissingInputError{Path: entry, Err: fs.ErrNotExist})
 				}
-				if _, err := addVitestGraph(graph, set, []string{entry}, s.Name, name, unit.Members); err != nil {
+				if err := addSharedVitestGraph(graph, set, []string{entry}, s.Name, name, unit.Members); err != nil {
 					return nil, nil, err
 				}
 			}

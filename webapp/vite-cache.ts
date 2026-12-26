@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 
 /**
  * WHERE VITE AND VITEST KEEP THEIR WRITABLE CACHE — one definition, imported
@@ -45,7 +45,7 @@ import { fileURLToPath } from "node:url";
  * to the default would put the cache back inside `node_modules` and break the
  * sandbox again, silently, so the property is asserted rather than trusted.
  */
-export const viteCacheDir = fileURLToPath(new URL(".vite-cache", import.meta.url));
+export const viteCacheDir = path.join(import.meta.dirname, ".vite-cache");
 
 /**
  * WHERE VITEST KEEPS ITS TRANSFORMED MODULES (`test.fsModuleCachePath`), for
@@ -59,4 +59,4 @@ export const viteCacheDir = fileURLToPath(new URL(".vite-cache", import.meta.url
  * second process and every warm run cost 11-20 CPU-seconds against 25-34 on
  * vitest 2, which re-transformed every module in every process.
  */
-export const vitestModuleCacheDir = fileURLToPath(new URL(".vite-cache/vitest-modules", import.meta.url));
+export const vitestModuleCacheDir = path.join(viteCacheDir, "vitest-modules");

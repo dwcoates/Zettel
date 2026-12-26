@@ -54,10 +54,14 @@ type fileScan struct {
 	// trees are the directories it names through `new URL(...,
 	// import.meta.url)`, and the ones its import.meta.glob calls walk
 	// (ReadTrees).
-	trees []string
+	trees []namedTree
 	// computed are its calls that load what the scan cannot name, as written.
 	computed []string
 }
+
+// namedTree is a directory of the checkout a file walks, and the code that names
+// it, as written.
+type namedTree struct{ dir, as string }
 
 // pathStat is what a path of the checkout is: whether it exists, and its mode
 // when it does.
@@ -82,6 +86,19 @@ var staticImportPattern = regexp.MustCompile(`\b(?:from|import)\s*["']([^"'\n]+)
 // a file the module reads itself, or a directory it walks (ReadTrees).
 var urlSpecifierPattern = regexp.MustCompile(`\bnew\s+URL\s*\(\s*["']([^"'\n]+)["']\s*,\s*import\.meta\.url`)
 
+// urlScheme is the start of a URL that says where it leads by itself.
+var urlScheme = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+
+// urlPath is the specifier SPEC of a `new URL(..., import.meta.url)` spelled as
+// an import spells it: a URL leads from the module's own directory whether or
+// not it begins with "./", where an import that does not is a package's name.
+func urlPath(spec string) string {
+	if isRelative(spec) || strings.HasPrefix(spec, "/") || urlScheme.MatchString(spec) {
+		return spec
+	}
+	return "./" + spec
+}
+
 // scannedExts are the files whose own specifiers the graph follows.
 var scannedExts = map[string]bool{".ts": true, ".tsx": true, ".mts": true, ".cts": true, ".js": true, ".jsx": true, ".mjs": true, ".cjs": true}
 
@@ -95,7 +112,11 @@ func Specifiers(src []byte) []string {
 	var hits []hit
 	for _, re := range specifierPatterns {
 		for _, m := range re.FindAllSubmatchIndex(src, -1) {
-			hits = append(hits, hit{m[2], string(src[m[2]:m[3]])})
+			spec := string(src[m[2]:m[3]])
+			if re == urlSpecifierPattern {
+				spec = urlPath(spec)
+			}
+			hits = append(hits, hit{m[2], spec})
 		}
 	}
 	for _, c := range moduleCalls(src) {
@@ -186,19 +207,42 @@ func (g *ImportGraph) ReadTrees(files []string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, d := range scan.trees {
-			seen[d] = true
+		for _, tree := range scan.trees {
+			seen[tree.dir] = true
 		}
 	}
 	return sortedKeys(seen), nil
 }
 
+// refuseTrees refuses a directory any of files walks (ReadTrees). FILES are what
+// every test file of a vitest suite reads, through its config above all, so one
+// directory there is an input of every test file. From 2026-12-14 to 2026-12-26 each
+// config imported a module that named its own directory only to join a path onto
+// it, and every file of the webapp's and the shim's suites was keyed on its whole
+// package.
+func (g *ImportGraph) refuseTrees(files []string) error {
+	for _, f := range files {
+		if !scannedExts[path.Ext(f)] {
+			continue
+		}
+		scan, err := g.scan(f)
+		if err != nil {
+			return err
+		}
+		if len(scan.trees) > 0 {
+			tree := scan.trees[0]
+			return fmt.Errorf("%s names the directory %s (%s), and every test file of the suite reads this file, through its vitest config, a setup file or the integration build, so any change below %s would rerun them all: resolve the paths it joins onto the directory from import.meta.url itself, or name the directory in the test that walks it", f, tree.dir, tree.as, tree.dir)
+		}
+	}
+	return nil
+}
+
 // urlTrees is every directory src (the file f) names through `new URL(...,
 // import.meta.url)`.
-func (g *ImportGraph) urlTrees(f string, src []byte) ([]string, error) {
-	var out []string
+func (g *ImportGraph) urlTrees(f string, src []byte) ([]namedTree, error) {
+	var out []namedTree
 	for _, m := range urlSpecifierPattern.FindAllSubmatch(src, -1) {
-		spec := string(m[1])
+		spec := urlPath(string(m[1]))
 		if !isRelative(spec) {
 			continue
 		}
@@ -217,7 +261,7 @@ func (g *ImportGraph) urlTrees(f string, src []byte) ([]string, error) {
 			return nil, err
 		}
 		if ok {
-			out = append(out, dir)
+			out = append(out, namedTree{dir: dir, as: string(m[0]) + ")"})
 		}
 	}
 	return out, nil
@@ -334,7 +378,7 @@ func (g *ImportGraph) importsOf(f string, src []byte) ([]string, error) {
 // every directory they walk: vite expands each into an import of every match. A
 // negated pattern ("!") is skipped, which only places more, and so is one that is
 // not relative (computedImports).
-func (g *ImportGraph) globs(f string, src []byte) (matched, walked []string, err error) {
+func (g *ImportGraph) globs(f string, src []byte) (matched []string, walked []namedTree, err error) {
 	for _, call := range moduleCalls(src) {
 		for _, pattern := range call.names {
 			if !call.glob || !isRelative(pattern) {
@@ -352,7 +396,7 @@ func (g *ImportGraph) globs(f string, src []byte) (matched, walked []string, err
 				return nil, nil, err
 			}
 			if there {
-				walked = append(walked, base)
+				walked = append(walked, namedTree{dir: base, as: call.text})
 			}
 		}
 	}
