@@ -2920,7 +2920,11 @@ describe("mountFeed: a card toggle re-measures the titles it owns", () => {
 describe("mountFeed: the reader's click never moves the feed", () => {
   /** The reader wheeled away from the tail, so no follow stands. */
   function readerAwayFromTail(scroll: HTMLElement): void {
-    scroll.dispatchEvent(new WheelEvent("wheel", { deltaY: -40 }));
+    // The box was scripted after the mount: the standing follow parks it at its
+    // tail on the first scroll, so the reader then leaves it going up.
+    scroll.dispatchEvent(new Event("scroll"));
+    wheelToward(scroll, 100);
+    scroll.scrollTop = 100;
     scroll.dispatchEvent(new Event("scroll"));
   }
 
