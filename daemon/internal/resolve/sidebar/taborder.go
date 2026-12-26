@@ -496,15 +496,6 @@ func familyFold(node openNode, fold *Fold) *Fold {
 	}
 }
 
-// Tab is one tab of the editor's tab bar: an open workspace, and whether a
-// fold keeps it from being drawn.
-type Tab struct {
-	Workspace workspacestate.Workspace
-	Withheld  visibilitystate.Withholding
-	// Fold names the collapse that withholds the tab, nil for a drawn one.
-	Fold *Fold
-}
-
 // Tabs answers the editor's tab bar: every open workspace that takes a tab,
 // in the Open section's walk (openTree), a folded one's withheld as
 // collapsed. It is the same walk the roster numbers its open rows by, so

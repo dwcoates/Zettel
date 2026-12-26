@@ -1,4 +1,4 @@
-package sidebar
+package sidebarapi
 
 import (
 	"testing"
