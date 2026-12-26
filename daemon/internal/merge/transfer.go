@@ -346,6 +346,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 		return errAlreadyHandedOn
 	}
 	o.takenAway[ws] = why
+	o.moves.take(ws)
 	o.handFinishOnLocked(ws, why)
 	wait := o.requested[ws]
 	delete(o.requested, ws)
@@ -616,6 +617,11 @@ func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
 // holds.
 func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error {
 	const op = "daemon.merge.adopt"
+	// ITS SESSION IS HERE WHETHER OR NOT ITS MERGES CAN BE TAKEN, so a wait on
+	// a repair it makes for another's merge goes on (followFixer).
+	o.mu.Lock()
+	o.moves.back(ws)
+	o.mu.Unlock()
 	if err := o.seedLiveBubbles(ctx, []ids.WorkspaceID{ws}); err != nil {
 		return fmt.Errorf("merge: adopt the live bubbles of %q: %w", ws, err)
 	}

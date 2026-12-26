@@ -1774,6 +1774,13 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   and nothing of a workspace it handed away. Holding the handover until the
   merge ended was rejected: a handover never waits on work, and a merge's
   tests and repairs are unbounded.
+- **A REPAIR MADE IN ANOTHER WORKSPACE IS FOLLOWED THROUGH THAT WORKSPACE'S OWN
+  MOVES** (`repairwait.go`). The merge queue lead repairs a batch's merges in its
+  own session, which a handover or a restart takes apart from the merge's
+  workspace. Its leaving ends no repair, so every wait on one goes through
+  `followFixer`: it is made only while this daemon drives the lead, and again
+  once the lead is back. Taken for a failure, the lead's leaving put the merge
+  back in line with its repair still running (2026-12-25).
 - **A LEAD'S DIRECT FINISH RUNS IN ONE DAEMON** (`finishrun.go`). The transfer
   of the merge queue lead's workspace cuts the finish's run and waits for it to
   be over before the workspace's serving is released, and the daemon that serves

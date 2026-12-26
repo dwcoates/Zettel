@@ -611,6 +611,19 @@ describe("starting a child", () => {
     expect(JSON.stringify(failed)).toContain("cannot bind");
   });
 
+  it("logs a dead holder's words even when they arrive after its exit is told", async () => {
+    // The holder's stderr is written, and closed, only once the holder is
+    // gone and reaped, which is what tells its exit.
+    installHolder("(while kill -0 $$ 2>/dev/null; do :; done; echo 'cannot bind' >&2) &\nexit 4");
+    const kills = vi.spyOn(process, "kill").mockReturnValue(true);
+    const mark = logSinkMark();
+    const { child } = spawned();
+    expect(await once(child, "exit")).toEqual([null, "SIGKILL"]);
+    expect(kills).toHaveBeenCalledOnce();
+    const [failed] = await untilLogged(mark, (records) => records.some((record) => record.level === "error"));
+    expect(JSON.stringify(failed)).toContain("cannot bind");
+  });
+
   it("tells the caller which child it holds", async () => {
     installHolder("exit 0");
     vi.spyOn(process, "kill").mockReturnValue(true);

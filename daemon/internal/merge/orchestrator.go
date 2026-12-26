@@ -247,6 +247,9 @@ type orchestrator struct {
 	// them until their take-back (AdoptWorkspace) clears the mark. This
 	// daemon admits nothing of them meanwhile (transfer.go).
 	takenAway map[ids.WorkspaceID]suspension
+	// moves tells the waits on a repair made in another workspace when that
+	// workspace left or came back (repairwait.go). Guarded by mu.
+	moves moves
 	// passedOverOf is, per queue, the merges its last admission passed over
 	// and why (notePassedOver), so each is recorded once per change of why.
 	// Guarded by mu.

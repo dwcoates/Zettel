@@ -181,9 +181,11 @@ func (o *orchestrator) checkAdopted(ctx context.Context, ws ids.WorkspaceID) {
 // ServingWidened implements Orchestrator: this daemon came to serve
 // workspaces no adoption of its own told it of (rollout.MergeMover), so the
 // deploy check pass runs again for every round it passed over while their
-// leads were not served here (Check's gate).
+// leads were not served here (Check's gate), and a merge's wait on a repair one
+// of them makes goes on (followFixer).
 func (o *orchestrator) ServingWidened(ctx context.Context) {
 	o.deps.Log.Global().Info(opDeployCheck, "this daemon serves workspaces it did not adopt one by one; the deploy check pass runs what it passed over while their leads were not served here", nil)
+	o.servingChanged()
 	o.checkAgain(context.WithoutCancel(ctx))
 }
 

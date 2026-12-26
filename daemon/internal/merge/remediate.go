@@ -268,10 +268,16 @@ func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.Turn
 	}); err != nil {
 		return wsm.CloseFailed, err
 	}
-	if err := r.o.ensureSession(ctx, fixer); err != nil {
-		return wsm.CloseFailed, fmt.Errorf("merge: starting a session for the %s repair: %w", why, err)
-	}
-	return r.o.submit(ctx, fixer, turn, text, why.origin())
+	fields := dlog.Context{"lease": string(r.lease.ID)}
+	return r.o.followFixer(ctx, r.ws, fixer, fields, func(again bool) (wsm.TurnClose, error) {
+		if again {
+			return r.o.reattachTurn(ctx, fixer, fields, turn, text, why.origin())
+		}
+		if err := r.o.ensureSession(ctx, fixer); err != nil {
+			return wsm.CloseFailed, fmt.Errorf("merge: starting a session for the %s repair: %w", why, err)
+		}
+		return r.o.submit(ctx, fixer, turn, text, why.origin())
+	})
 }
 
 // stepsAside reports whether R steps aside for WHY: its tests failed, it heads
@@ -546,7 +552,9 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 		log.Info(opRemediate, "the merge remediates out of line; it returns to the line once its repairing turn ends", fields)
 		fixer := doc.fixerFor(ws)
 		fields["fixer"] = string(fixer)
-		closed, err := o.reattachTurn(ctx, fixer, fields, ids.TurnID(doc.Turn), doc.Brief, why.origin())
+		closed, err := o.followFixer(ctx, ws, fixer, fields, func(bool) (wsm.TurnClose, error) {
+			return o.reattachTurn(ctx, fixer, fields, ids.TurnID(doc.Turn), doc.Brief, why.origin())
+		})
 		switch {
 		case standdown.CutShort(ctx, err):
 			log.Info(opRemediate, "the wait on the repairing turn was withdrawn", fields)
