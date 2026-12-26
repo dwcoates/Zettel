@@ -120,16 +120,17 @@ compressed: compressing it again saves nothing.
 - **Who reads it.** Only a person who opens the tests of a merge in a workspace's feed
   (`ReadMergeTestsRunOutput`). No such read was found on record in the day before.
   No agent, check or repair reads it: a failed gate's repair is given its failures from
-  `merge_gate_failures`.
+  `queue_gate_failures`.
 - **Recommendation: no limit of its own.** The purge bounds it, and a merge whose
   workspace can still be opened would show its tests with nothing in them. The goal of
-  100 MB is what has to give: with three days of output the file settles near 150 MB
-  once the tally has shrunk.
+  100 MB is what has to give: with three days of output the file should settle near
+  150 MB once the tally has shrunk, which is an estimate.
 
 ## How the numbers below were taken
 
-Every number was read on 2026-12-23: from the daemon's `daemon.wsm.conn_hold` records of the
-48 hours before 20:32, from the live file opened read-only, or from a private
+From here on this is the record as it was written, before any item had landed: "is"
+means then. Every number was read on 2026-12-23: from the daemon's
+`daemon.wsm.conn_hold` records of the 48 hours before 20:32, from the live file opened read-only, or from a private
 copy of it that was deleted afterward. The copy was timed at 20:36, while the
 machine was overloaded, so those times are discarded and are to be taken again.
 Its sizes and row counts stand.
@@ -141,7 +142,7 @@ Its sizes and row counts stand.
   cost is not known yet.
 - 89 of the 120 were `promote_races`: 934 ms on average, 2,801 ms at most.
 - 20 were `open_faults`, up to 534 ms. It scans all 81,565 faults to find the open
-  ones, and one is open. It ran on every turn start and when a workspace's page
+  ones, and one is open. It runs on every turn start and when a workspace's page
   is opened. `perf-prompt-path` found the same scan in its slowest handoffs.
 - The file is 3,355 MB, of which 2,957 MB is free pages. It grew by about 1.2 GB
   from 2026-11-24 to 2026-12-15 and has not grown since.
@@ -170,7 +171,7 @@ kernel's counters for the serving daemon, and one 102 s CPU profile that
   and each of those reads the open faults, scanning 29 MB. The queue grew to about 70
   that evening. That the machine's tests also push the file out of the system's cache is
   likely and not proven: the scan costs the disk nothing while it is cached.
-- Item 1 removed the scan.
+- Item 1 removes the scan.
 - **Writes: 15.5 GB in the day.** In 100 s the serving daemon wrote 46 MB. The database's
   log took 11.7 MB of it, in at least 910 commits. Copying that log into the file writes
   at most as much again. The daemon's own log files grew by 1.6 MB. So the database is
