@@ -51,7 +51,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
@@ -3669,7 +3668,7 @@ type fakeFeedName struct {
 
 // fakeFeed is a feed.Resolver that records the rows it was given.
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 
 	// names is every SetWorkspaceName, in order.
 	names []fakeFeedName

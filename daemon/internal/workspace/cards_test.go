@@ -9,13 +9,12 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/topbar"
 )
 
 // fakeServedFeed is a feed.Resolver that answers only the served-ask reads.
 type fakeServedFeed struct {
-	feed.Resolver
+	Feed
 	agent    *conversationv1.AgentId
 	standing *conversationv1.AgentPermissionStanding
 	batch    *conversationv1.AgentQuestionBatch

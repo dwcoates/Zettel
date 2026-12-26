@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // This file holds the prompt handler's fakes. Nothing here reaches a database,
@@ -355,7 +354,7 @@ func (q *fakeQueue) sessionActs() []promptqueue.Act {
 
 // fakeFeed records the non-durable command rows the handler mirrors.
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 
 	mu       sync.Mutex
 	panels   []*frontendv1.FeedCommandPanel

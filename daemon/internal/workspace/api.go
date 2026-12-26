@@ -46,7 +46,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
@@ -786,7 +785,7 @@ type Deps struct {
 	Health    health.Reporter
 	// Derived tells a created, landed or closed workspace's sources about it.
 	Derived DerivedReporter
-	Feed    feed.Resolver
+	Feed    Feed
 	Footer  footer.Resolver
 	// StandingFinishes is told each workspace whose standing finish request was
 	// just registered, so it judges the request again on its own loop

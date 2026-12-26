@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sessionwatcher"
@@ -1297,7 +1296,7 @@ func (b *fakeTurnBanners) raised() []bannerEnd {
 }
 
 type fakeFeed struct {
-	feed.Resolver
+	Feed
 	mu sync.Mutex
 	// rolledBack is every turn RollBackTurns removed, in order.
 	rolledBack []ids.TurnID

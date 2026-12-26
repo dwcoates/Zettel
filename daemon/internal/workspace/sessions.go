@@ -41,7 +41,6 @@ import (
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/topbar"
@@ -206,7 +205,7 @@ type FleetDeps struct {
 	// start_failed.
 	VendorStarts func(ws ids.WorkspaceID, state sidebarapi.VendorStart)
 	// Feed carries the cold gate's row.
-	Feed feed.Resolver
+	Feed Feed
 	// Footer carries the parked-session status a standing cold gate produces.
 	Footer footer.Resolver
 	// Topbar carries the cold-gate state of the STRIP. A cold-gated workspace

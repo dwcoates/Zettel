@@ -416,6 +416,11 @@
     "internal/merge": [
       "cmd/zettel"
     ],
+    "internal/resolve/feed": [
+      "cmd/zettel",
+      "internal/turnpath",
+      "internal/turnpath/turnpathtest"
+    ],
     "internal/resolve/sidebar": [
       "cmd/zettel",
       "internal/turnpath",
@@ -443,6 +448,10 @@
     ]
   },
   "closedButForTests": {
+    "internal/resolve/feed": [
+      "internal/promptqueue",
+      "internal/scenariogolden"
+    ],
     "internal/turnpath/turnpathtest": [
       "internal/turnpath"
     ],
@@ -541,6 +550,7 @@
     "internal/networkapi",
     "internal/promptapi",
     "internal/refusalarm",
+    "internal/resolve/ladder",
     "internal/restarttiming",
     "internal/restarttiming/restarttimingtest",
     "internal/sessionapi",

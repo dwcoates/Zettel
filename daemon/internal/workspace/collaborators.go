@@ -4,11 +4,18 @@ import (
 	"context"
 	"time"
 
+	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
+
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // This file is what the package calls of the other components, each as an interface
@@ -153,4 +160,110 @@ type Sidebar interface {
 	// workspace verbs, at registration, on every ChangeWorkspaceLinks, and on
 	// every end of a followed pull request.
 	SetOpenOwnedPullRequest(ws ids.WorkspaceID, open bool)
+}
+
+// Feed is what the verbs call of the feed (feed.Resolver).
+type Feed interface {
+	// OnMainAgent names the session's MAIN agent: the one whose work is drawn
+	// on the root feed. It is stated before any frame that agent's watch
+	// carries is routed, and again whenever the naming changes. Nothing else
+	// puts an agent on the root: an agent the feed has not been told is the
+	// main one and never saw created is unplaceable, never defaulted.
+	OnMainAgent(ws ids.WorkspaceID, agent *conversationv1.AgentId)
+	// SetAccount installs the account the workspace's session spends as: the
+	// logged-in email, "" for a logged-out root. A failed turn's outcome
+	// marker names it (feed.proto FeedOutcomeAccount). The daemon calls it
+	// beside the topbar's account cell, from the one place that resolves it.
+	SetAccount(ws ids.WorkspaceID, email string)
+	// SourceUp says a history source for the workspace came up (a shim
+	// client the fleet can read history through, whatever the vendor session
+	// is doing): every feed a reader opened while none was up has its newest
+	// page loaded and pushed to that reader (book.go).
+	SourceUp(ws ids.WorkspaceID)
+	// NoteFreshBook says the workspace's session is coming up FRESH: its main
+	// agent's book is new and holds nothing, so the root feed's newest page is
+	// known empty and at its start, and no reader's open asks the store for a
+	// book that does not exist yet. The first live entry makes the next open
+	// read the newest page as usual (book.go).
+	NoteFreshBook(ws ids.WorkspaceID)
+	// NoteLineage tells the resolver where a fork's inherited past is read
+	// from, nearest generation first; nil for a workspace that is no fork.
+	// The fleet states it at every bring-up (lineage.go).
+	NoteLineage(ws ids.WorkspaceID, segments []viewapi.LineageSegment)
+	// SetPullTarget installs the GitHub repository a workspace's
+	// `#<number>` references link into, nil for none: every prose and prompt
+	// the feed draws afterwards links them (pullrefs.go). The workspace
+	// verbs install it as they bind the workspace's views, before anything
+	// is drawn for it.
+	SetPullTarget(ws ids.WorkspaceID, target *pullrefs.Target)
+	// SetPullTargetUnowned records that WS's `#<number>` references link
+	// nowhere because the account CONFIG_DIR its work is routed to has no
+	// GitHub owner (ZETTEL_GITHUB_OWNERS), though its repository is on
+	// GitHub: a configuration gap, which the first such reference its text
+	// holds reports to the Configuration Monitor.
+	SetPullTargetUnowned(ws ids.WorkspaceID, configDir string)
+	// SetWorkspaceName records WS's new display NAME, which every later row
+	// naming WS draws (names.go): a rename's push, so the feed never reads a
+	// name under its lock.
+	SetWorkspaceName(ws ids.WorkspaceID, name string)
+	// HandTurn hands over what a turn's record says of its drawing: the address
+	// it draws at and the workspace whose agent sent it. It is the ONE way a
+	// turn's record reaches the feed from outside, so a caller cannot hand one
+	// fact and forget the other.
+	HandTurn(t promptstate.Turn)
+	// ResetWorkspace empties one workspace's feed whole: every row of every
+	// feed is retired on the wire and every accumulation is dropped, so the
+	// workspace is as it would be if its feed had never been opened. It
+	// belongs to a BIND — the one verb that changes which vendor conversation
+	// a workspace runs — and to nothing else; a restart resumes the same
+	// conversation and keeps its rows. `because` is the sentence the record
+	// carries. reset.go states exactly what is dropped and what is kept.
+	ResetWorkspace(ws ids.WorkspaceID, because string)
+	// UpsertSynthesized upserts a daemon-synthesized row: a merge tab, the
+	// cold gate, a session separation, or the mirror of an accepted user
+	// prompt. The mirror is a user_prompt row stamped with the minted TurnId
+	// and drawn with the metaprompt sentinel spans STRIPPED — the full text
+	// stays on the durable record.
+	UpsertSynthesized(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow)
+	// RetireRow removes a row from the feed — a synthesized row whose reason
+	// to exist ended.
+	RetireRow(ws ids.WorkspaceID, feed feedid.Feed, id *frontendv1.FeedId)
+	// ServedPermission answers what the daemon SERVED for one permission ask:
+	// the agent blocked on it and the standing token the vendor offered, nil
+	// when none was. False means this workspace drew no such ask.
+	//
+	// A client sends back only the ask's identity, so the agent an answer must
+	// be delivered to lives nowhere else.
+	ServedPermission(ws ids.WorkspaceID, ask string) (*conversationv1.AgentId, *conversationv1.AgentPermissionStanding, bool)
+	// ServedQuestion answers what the daemon SERVED for one question ask: the
+	// agent blocked on it and the batch as served, so an answer naming a
+	// question the batch never carried is refused rather than forwarded.
+	ServedQuestion(ws ids.WorkspaceID, ask string) (*conversationv1.AgentId, *conversationv1.AgentQuestionBatch, bool)
+	// EditQuestionDraft applies one edit to a STANDING question batch's draft
+	// — the record the open card is drawn from — and re-publishes the card
+	// (questiondraft.go). When the edit answered the batch's last question
+	// the outcome carries the answers to deliver and the batch is CLAIMED:
+	// no further edit applies, and a typed answer no longer routes to it,
+	// until the delivery settles the ask or ReleaseQuestionDelivery frees it.
+	// Refuses ErrQuestionNotStanding and *UnservedQuestionValueError.
+	EditQuestionDraft(ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error)
+	// ReleaseQuestionDelivery frees a claimed batch whose delivery failed, so
+	// the next edit that leaves it answered delivers it again.
+	ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string)
+	// StandingAsk answers the OLDEST ask standing on the feed a submission
+	// addresses (the root when target is nil, else the sub-feed headed by
+	// target) — the ask a user's typed send answers.
+	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool)
+	// HoldTurns withholds every row of turns a rollback is cutting away while
+	// it runs (rollback.go), so a running turn's interrupted ending is never
+	// drawn only to vanish. Every hold ends in RollBackTurns or ReleaseTurns.
+	HoldTurns(ws ids.WorkspaceID, turns []ids.TurnID)
+	// ReleaseTurns ends a hold for a rollback that did not happen, drawing the
+	// rows withheld meanwhile in arrival order.
+	ReleaseTurns(ws ids.WorkspaceID, turns []ids.TurnID)
+	// WithholdDrawnTurns takes the rows already drawn for held TURNS off the
+	// feed once the shim has made the cut, until the rollback's restart
+	// settles (conversation.v1.SessionRollbackSettled, routed through
+	// OnSessionUpdate), which removes them for good or draws them again.
+	WithholdDrawnTurns(ws ids.WorkspaceID, turns []ids.TurnID)
 }

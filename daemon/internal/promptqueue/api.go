@@ -24,7 +24,6 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/sessionwatcher"
@@ -441,7 +440,7 @@ type Deps struct {
 	// rather than as a defect (netstate.Monitor). REQUIRED.
 	Network Network
 	// Feed draws an accepted prompt's row.
-	Feed feed.Resolver
+	Feed Feed
 	// Footer carries the waiting-interrupting status, which fires the MOMENT
 	// an interrupt registers rather than when the turn actually ends.
 	Footer footer.Resolver
