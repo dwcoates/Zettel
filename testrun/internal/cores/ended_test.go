@@ -294,6 +294,33 @@ func TestEndsReaderAnswersNoUnitTwiceAcrossAFailure(t *testing.T) {
 	}
 }
 
+// The ends of a run that started after the first look hold only new units, so a
+// look that could not read them loses none.
+func TestEndsReaderAnswersAllOfANewRunsEndsAfterItCouldNotReadThem(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	r := listedEnds(t, dir)
+	path := writeEnds(t, dir, "7.1", `{"tag":"7/new","cpu":2}`+"\n")
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	failed, err := r.next()
+	if chmodErr := os.Chmod(path, 0o644); chmodErr != nil {
+		t.Fatal(chmodErr)
+	}
+	mended, mendedErr := r.next()
+
+	// Assert
+	if len(failed) != 0 || err == nil {
+		t.Fatalf("the failed look = %+v, %v; want an error", failed, err)
+	}
+	if want := []EndedUnit{{"7/new", 2}}; !slices.Equal(mended, want) || mendedErr != nil {
+		t.Fatalf("the look after it = %+v, %v; want %+v", mended, mendedErr, want)
+	}
+}
+
 func TestEndsReader(t *testing.T) {
 	const one, two = `{"tag":"7/a","cpu":1}` + "\n", `{"tag":"8/b","cpu":2}` + "\n"
 	cases := []struct {

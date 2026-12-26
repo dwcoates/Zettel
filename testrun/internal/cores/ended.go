@@ -86,8 +86,9 @@ func (h Host) Ended(id string, cpu float64) error {
 //
 // NO UNIT IS ANSWERED TWICE, WHATEVER FAILS. What the governor counted of a unit
 // is forgotten as its end is answered (TestsCPU.Unseen), so an end answered again
-// would count all of the unit. A listing that fails keeps every place, and ends
-// that cannot be read from their beginning are later read from where they stand.
+// would count all of the unit. A listing that fails, and ends that do not read,
+// keep every place. Ends the first look lists and cannot read are later read from
+// where they stand; those of a run started since are all new, and lose none.
 type endsReader struct {
 	dir string
 	// listed is whether dir was ever listed: what it held then ended before the
@@ -97,8 +98,8 @@ type endsReader struct {
 	read map[string]int64
 }
 
-// toItsEnd is the place in a run's ends whose units so far are not known to be
-// new, so the next read of them answers none.
+// toItsEnd is the place in the ends the first look lists: their units so far
+// ended before the governor's first read, so the next read of them answers none.
 const toItsEnd = -1
 
 // next answers every unit stated since the last call; the first call that lists
@@ -130,9 +131,6 @@ func (r *endsReader) next() ([]EndedUnit, error) {
 			continue
 		}
 		if err != nil {
-			if !known {
-				from = toItsEnd
-			}
 			read[name] = from
 			errs = append(errs, fmt.Errorf("read a run's ended units %s: %w", path, err))
 			continue
