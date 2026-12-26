@@ -208,6 +208,9 @@ Every key holds the text `timeout --version` prints, which spells its author wit
 without an accent by the locale. Four gates between 2026-12-23 14:18 and 2026-12-24
 00:40 reran 401, 438, 278 and 350 units for that letter alone, and it was part of
 the cause in four more. The fix landed on 2026-12-25.
+Since then a merge gate and a run an agent starts key a unit the same: every
+one of the 36 tools and variables had one value over 3,298 stored passes and
+outcomes of 2026-12-25, both kinds of run among them.
 Of the gates that reran the whole roster in those hours, the other causes were
 edits to the runner (`land-reuse-runner-key`) and to the wire contract.
 
