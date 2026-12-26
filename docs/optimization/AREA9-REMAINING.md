@@ -12,7 +12,7 @@ with its own.
 | --- | --- |
 | `perf-prompt-path`, landing since 2026-12-26 10:22: four faults fixed | nothing |
 | `perf-webapp-memory`, opened again 2026-12-26: the two views that never end | nothing |
-| `perf-logs-and-disk`, prompted 2026-12-26: the records written most, and the deploy staging directories | the sidecar's records |
+| `perf-logs-and-disk`, landing since 2026-12-26: five cuts to the records, and the staging of dead deploys | the sidecar's records |
 | `ready-made-worktrees`, opened again 2026-12-26 on the user's word: ports its twelve commits onto master and lands | nothing |
 
 ## Free to start
@@ -100,6 +100,12 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   `switch_first_spare` beside `switch_first`. Its last bench ran with the screen locked and has no
   painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost
   in whole lines".
+
+- The records cut by `perf-logs-and-disk`, over a like working stretch: 182 MB were written from 08:00 to 10:00 on
+  2026-12-26, and the five cuts bear on at most 52 MB of it. Sidecar records were 18,178 from 09:00 to 10:00,
+  against a goal of 27,000 a day. `bin/logs.sh --central --runtime sidecar --since 2h --match 'shell-run-claim' --tally`
+  should show a few a restart, from about 1,350. The largest part left is what each daemon start restates.
+- Deploy staging: the six dead deploys of 2026-12-23 go in the first daily sweep after about 13:12 on 2026-12-28.
 
 ## Checked after its deploy
 
