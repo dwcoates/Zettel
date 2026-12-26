@@ -1,10 +1,13 @@
 # The prompt path: what sending a prompt costs, and the ranked list
 
-Team `perf-prompt-path`, area 9. Read on 2026-12-23 from the metrics store
-(14 days unless stated), the logs that remain, and the state database, without a
-profile session.
+Team `perf-prompt-path`, area 9. Closed on 2026-12-26: "Goals" says where each one
+stands and "The list" says how each item ended. Nothing here waits for work. Two
+questions wait for the owner, both in `OWNER-TODO.md`.
 
-## What was found
+## What was found, before any change
+
+Read on 2026-12-23 from the metrics store (14 days unless stated), the logs that
+remained, and the state database, without a profile session.
 
 - **The echo is already fast for most workspaces, and slow for repository
   leads.** Over 14 days 255 of 414 echoes took 50 ms or less, and 132 took more
@@ -24,7 +27,7 @@ profile session.
   `OpenFaults` scans 81,565 rows to find one open fault. It does not delay its own
   prompt's echo, but any prompt sent in that window waits behind it. The daemon's
   step after the shim takes a turn is 16 ms at p50, 131 ms at p90 and 335 ms at
-  worst over 159 turns. `perf-daemon-state` has this.
+  worst over 159 turns.
 - **A prompt sent while a turn runs waits for a model's verdict on where it goes.**
   The classifier starts a vendor process for each one. Timed once by hand: 2.81 s
   to the answer from a cold start and 3.19 s to the process's exit, which is what
@@ -56,8 +59,11 @@ profile session.
   changed skills or a merge. That is the time a session takes to start.
 - **The queue's own work after a turn's end has a slow tail:** 32 ms at p50, 259 ms
   at p90 and 2.1 s at worst over 1,260 turns. It holds back only what waits behind
-  the turn; the "done" state is drawn before it. The likely cause is the open
-  faults scan (item 3), so it is to be read again once that has landed.
+  the turn; the "done" state is drawn before it. The likely cause was the open
+  faults scan (item 3). Read again another way, from the shim closing the turn to the
+  queue finding nothing to deliver, the median went from 107 ms (548 turns on
+  2026-12-23) to 56 ms (513 turns from 2026-12-25 21:50 on). The slowest tenth cannot
+  be compared this way: it is sessions that were being replaced.
 - **The sidecar**, as above.
 
 ## Answers from the wrong daemon during a handover
@@ -65,30 +71,32 @@ profile session.
 While two daemons run, the newer one takes every call, and the older one keeps
 serving a busy workspace, sometimes for hours. Nine reads on the newer daemon answered
 for such a workspace from its own memory, which holds nothing about it, so they said
-"idle". They were found by reading the code on 2026-12-24. None was reproduced.
+"idle". They were found by reading the code on 2026-12-24. All are settled.
 
-1. **Changes files under a running turn** (`served-workspace-files`, whose main sync half
-   lands first as `land-main-sync-waits`): the main sync
+1. **Changes files under a running turn** (landed in `served-workspace-files`): the main sync
    fast-forwards a main checkout, and a merge that closes another workspace when it
    lands (`-close-after`) removes that workspace's worktree. The rule: outside a landing,
    a daemon never changes the files of a workspace it does not serve. It puts the act
    off until it does. A landing moves its target's checkout whoever serves it, as it
    does with one daemon. The list first named a merge that lands another workspace's
    branch. That cannot happen: no request can carry that source since 2026-10-13.
-2. **Wrong answers** (a second change, after the first): a gather accepts a target that
+2. **Wrong answers** (landed in the same change): a gather accepts a target that
    stands at a question or says it is working when it needs input, a followed
    workspace is reported idle during a turn, hiding a family leaves a child's turn
-   running, and a hidden workspace's keep-alives stop. "Running" and "free" get a third
-   answer, "served elsewhere", which every caller has to handle. One more is fixed in
+   running, and a hidden workspace's keep-alives stop. "Running" and "free" have a third
+   answer, "served elsewhere", which every caller handles. One more landed in
    `registry-follow-revision`: a followed link is recorded on the daemon that takes the
    click, not on the one serving the workspace. That change makes the store refuse what
-   the wrong daemon writes, so the two land together.
-3. **Left until somebody sees them happen**, since the code alone does not settle
-   whether they do:
-   - The sidebar's memory popup may say that nothing runs in such a workspace
-     (`daemon/internal/memorypopup`). It is display only.
-   - A finish that waits for a child may miss that the child finished on the other
-     daemon (`daemon/internal/workspace/standingfinishes.go`).
+   the wrong daemon writes.
+3. **The two left open, settled on 2026-12-26:**
+   - **A finish that waits for a child did miss that the child finished on the other
+     daemon**, and waited until something else happened to its workspace. Shown by a unit
+     test that failed, and fixed: a daemon that takes in what the other one wrote to the
+     registry looks again at every finish that waits.
+   - **The sidebar's memory popup cannot say that nothing runs in such a workspace.**
+     The daemon refuses the call for a workspace it does not serve, and the page then
+     asks the one that does. `TestGetWorkspaceMemoryNeverAnswersForAnotherDaemonsWorkspace`
+     holds it to that.
 
 ## What the shim's turn start costs, before and after
 
@@ -104,98 +112,108 @@ conversations and a private store, at a load of 86 to 126. In ms:
 | write the row and read the page, p50 | 42.2 | 17.3 |
 | the same, p90 | 173 | 102 |
 
-The goal of 20 ms at p90 is not shown to be met: at this load the store call alone
-takes longer. It is to be read from live turns, whose records now time each step.
+**Live**, from the shim's own records of 802 turns, 2026-12-25 21:49 to 2026-12-26
+10:05, in ms:
 
-Two things are left to read there:
+| | turns | p50 | p90 | p95 | worst |
+|---|---|---|---|---|---|
+| a turn's start in the shim | 802 | 10 | 61 | 87 | 1,103 |
+| a shim's first turn | 402 | 16 | 81 | 113 | |
+| its later ones | 400 | 6 | 14 | 21 | |
+| looking the prompt up | 802 | 1 | 8 | | 101 |
+| the write to the store, page read included | 802 | 5 | 14 | 22 | 1,049 |
+| handing the prompt to the vendor | 802 | 1 | 9 | 48 | 1,094 |
 
-- **The vendor submit** waits for a keep-alive's rollback, which can replace the vendor's
-  query. That may be the worst case seen (742 ms); `submit_ms` will show it.
-- **The shim's write to the store has no time limit**, and never had one. It now also
-  reads the page, so a stuck read would hold back the session's later rows. The limit is
-  two to three times the slowest healthy write in the new records.
+- **A keep-alive's rollback is not the worst case of the vendor submit.** Of the 40
+  submits that took 50 ms or more, none had a rollback or a replaced query. Those looked
+  at one by one are prompts an agent sent, just after the session started. The shim waits
+  until the vendor has queued such a prompt, and the vendor queued it 3 to 10 ms after it
+  answered the account's usage, which the shim asks for as a session starts. It costs up
+  to half a second before an agent's first prompt. It is left alone: nobody watches that
+  prompt being sent, and asking later would draw the usage later. Whether it also delays
+  a user's first prompt inside the vendor is not known, since no record would show it.
+- **The shim's write to the store has a time limit since 2026-12-26: 12 seconds**, 2.6
+  times the slowest healthy write on record (4,566 ms for 64 rows, 2026-12-24 03:27). In
+  the metrics store, 3 of 179,769 writes took over 2.5 s and none over 5 s. In the hour
+  from 01:20 on 2026-12-24 the disk stalled and seven writes took 19 to 59 s. The limit
+  is for that: the shim says that the store does not answer, and sends the batch again.
+  - The store dropped a write when its caller left, so under a limit a write slower than
+    12 s would have started over each time and never landed. A write that has the
+    store's writer now runs to its end, and the resend is answered by its number.
 
-## The list, ranked
+## The list, and how each item ended
 
-1. A lead's prompt starts no process and writes nothing when already paused.
-2. The classifier answers from a process started while the person types, and its
-   answer is used when it arrives, not when the process exits.
-3. Open faults are found without reading closed ones (`perf-daemon-state`).
-4. Timing for every stage of a prompt, held prompts included, and for the first
-   output's way from the shim to the page.
-5. The shim's start of a turn: time its steps, and look a prompt up without parsing
-   the whole conversation (`shim-turn-start`, in the merge queue). Then a time limit on
-   the shim's write to the store, from the times it records.
+1. A lead's prompt starts no process and writes nothing when already paused. **Landed**
+   (`fork-across-handover`, 2026-12-25).
+2. The classifier answers from a process started while the person types, and its answer is
+   used when it arrives. **Landed** (`land-spend-output-tokens`, 2026-12-25).
+3. Open faults are found without reading closed ones. **Landed** (`perf-daemon-state`).
+4. Timing for every stage of a prompt, held prompts included, and for the first output's
+   way from the shim to the page. **Landed** (`land-spend-output-tokens`;
+   `first-output-joined-prompts`, 2026-12-23).
+5. The shim's start of a turn: its steps timed, a prompt looked up without parsing the
+   whole conversation (`shim-turn-start`, 2026-12-25), and a time limit on its write to
+   the store (2026-12-26). **Landed.**
 6. An edit that changes no entry costs the page and the daemon next to nothing.
-7. A one-shot's mark is taken back after the prompt is drawn (27 ms, one sample).
-   Happens once per workspace: only if the stage timing shows it matters.
-8. A prompt to a parked session: agree the boundary with `perf-workspace-open`.
-9. A send that takes longer than the 10 s Emacs waits is tried again and must mean the
-   same (`held-prompt-references`). Today a question about a card, or a prompt sent with
-   highlighted words, can reach the asker as an ordinary prompt as well as, or instead
-   of, where it was meant to go. A prompt that quoted a bubble arrives without the quote.
-   The held entry will carry what the prompt referred to when it was sent. Read from the
-   code on 2026-12-24, not reproduced: 17 of 2,294 sends in 7 days took over 10 s, most
-   sends come from agents, which are not affected, and no prompt was held in 12 hours.
-10. A prompt the vendor refuses must not cost the failed turn its promised retry
-    (`refused-prompt-keeps-retry`). The shim ends the retry when the prompt is submitted,
-    not when it is taken, so after a refusal the failed work is lost without a word. The
-    daemon goes on waiting for the retry, and a merge or a check that waits for that turn
-    stands still until some later turn ends. Read from the code on 2026-12-24. The same
-    change ends the retries when a rollback removes the failed turn. Whether an interrupt
-    between two tries should end them too is asked in `OWNER-TODO.md`.
-    Added on 2026-12-24, also read from the code: a prompt sent while a retry replaces the
-    vendor's query is refused and fails, after its row was drawn; it must wait for the
-    replacement.
-11. A landing that leaves a workspace open must also leave it its session and worktree
-    (`served-workspace-files`). Today it removes both by force when the workspace's own
-    pull requests are not merged yet, or when the landing could not be stamped, with one
-    daemon too. Read from the code on 2026-12-24.
-12. Handover edges, one change, started 2026-12-24: a finished workspace can be claimed by
-    another daemon; a takeover stops offering queues at the first error; a failed
-    take-back leaves the workspace marked as taken; a surrender skips the suspension of
-    merges; a merge can wait for the old daemon's exit; a held prompt waits for the next
-    roster change; and a workspace whose older daemon died is answered as served here
-    before its shim is adopted.
-    Three more, from `served-workspace-files`: a finish frees the serving row before the
-    session stops and the worktree goes, so a successor can dial the shim in the middle of
-    the teardown; a take-back that loses the row to the successor never releases the
-    transfer's hold, which then lasts until the process exits; and two landings waited out
-    one after the other could take 44 s, more than the 42 s the wait for an adoption has.
-    Seen live on 2026-12-24: four workspaces taken back by a daemon started before
-    `f78d92b374` stayed drained there, so it refused their prompts and their merges never
-    started. That cause is fixed on master.
-    At work in `handover-edges`. An Opus review added three: replacements lost when the
-    carry fails after the seal, a session left without a watcher when its close fails, and
-    perhaps merges taken back while the daemon exits.
-13. Retries, the edges left, read from the code by `refused-prompt-keeps-retry` on 2026-12-24.
-    Five are fixed on 2026-12-26, each shown first by a unit test that failed: a rollback
-    past a turn whose retry was already made was refused; a keep-alive's rollback could
-    overlap the user's; a retry owed but not stated was lost with its shim (the contract's
-    new `owed` arm, `docs/protobuf-design/2026-12-26-owed-retry-statement.md`); a retry
-    could go out into a network fault that opened again; and a reaped session's cleanup
-    could delete a cold gate an answer had taken.
-    The sixth, a prompt queued before the failure runs and the retry is still made after
-    it, may be meant: it waits for the owner (`OWNER-TODO.md`). Three more were
-    `stale-retry-status`'s.
-14. Known and accepted in `registry-follow-revision`: across the one deploy that brings it,
-    a followed link's view asked of an older daemon is lost and recorded; and a link
+   **Landed** on 2026-12-24, with typing reported at most once a second.
+7. A one-shot's mark is taken back after the prompt is drawn. The stage timing showed that
+   it matters: the prompt waited 52 and 98 ms while the whole sidebar was read and drawn, in
+   2 of 36 prompts. **Fixed on 2026-12-26**: the mark is cleared before the prompt goes, and
+   the sidebar is drawn after it.
+8. A prompt to a parked session. **Not this list's:** its time is the time a session
+   takes to start, which is `perf-workspace-open`'s.
+9. A send that takes longer than the 10 s Emacs waits is tried again and means the same.
+   **Landed** (`held-prompt-references`, 2026-12-26).
+10. A prompt the vendor refuses does not cost the failed turn its promised retry.
+    **Landed** (`refused-prompt-keeps-retry`, 2026-12-26).
+11. A landing that leaves a workspace open leaves it its session and worktree.
+    **Landed** (`served-workspace-files`, 2026-12-25).
+12. The edges of a handover. **Landed** (`handover-edges`, 2026-12-26).
+13. The edges of a retry. **Landed** (`refused-prompt-keeps-retry` and
+    `stale-retry-status`, 2026-12-26). The last one was fixed the same day: a daemon that
+    died while it held a prompt no session had taken left the prompt's turn open, so the
+    next daemon closed it as cut and owed the workspace a "continue" as well as the
+    prompt. The record is now taken back as the prompt is held.
+14. Known and accepted in `registry-follow-revision`: across the one deploy that brought
+    it, a followed link's view asked of an older daemon is lost and recorded; and a link
     followed just as its workspace moves can draw the row as viewed over a draft.
 
 ## Goals
 
-| What | From | Goal |
-| --- | --- | --- |
-| Prompt echo, p95, from the send command, leads included | 0.22 s | 0.03 s |
-| Held prompt drawn in the tray, p95 | not measured; 9 to 34 ms in 4 of 5, 215 ms in one | 0.03 s |
-| Classifier verdict, p50 | 1.7 s in 25 records | 0.8 s |
-| Row drawn to the shim holding the turn, p90 | 56 ms | 20 ms |
-| `SubmitPrompt`, p95 | 0.41 s (7 days) | 0.05 s |
-| First output, shim to drawn, p95 | not measured | 0.05 s |
+Read on 2026-12-26 at 10:10. "After" starts at 2026-12-25 15:45, once the changes to the
+lead's prompt and the classifier were deployed, or at 21:50 for turn starts. The fixes to
+items 5, 7 and 13 of 2026-12-26 were not deployed yet. All of it is live use, none of it a
+bench run.
 
-## Retries, the edges left
+| What | Before | After | Goal | Standing |
+| --- | --- | --- | --- | --- |
+| Prompt echo, p95, from the send command, leads included | 0.22 s (414 echoes, 14 days to 12-23) | 0.135 s, p50 0.032 s (26 echoes) | 0.03 s | not met |
+| Held prompt drawn in the tray, p95 | 9 to 34 ms in 4 of 5, 215 ms in one | 0.091 s, p50 0.042 s (7) | 0.03 s | not met, few samples |
+| Classifier verdict, p50 | 1.7 s (25) | the user's prompts: 0.96, 1.09 and 1.34 s. All 12: 2.5 s | 0.8 s | too early |
+| Row drawn to the shim holding the turn, p90 | 241 ms, p50 40 ms (2,572 turns from 12-23 10:47) | 80 ms, p50 21 ms (721). The user's own: 89 ms (34) to 36 ms (16) | 20 ms | not met |
+| `SubmitPrompt`, p95 | 1.78 s, p90 0.80 s, p50 0.071 s (3,414 calls from 12-23 10:00) | 0.96 s, p90 0.19 s, p50 0.028 s (265) | 0.05 s | not met |
+| First output, shim to drawn, p95 | not measured | 0.088 s, p50 0.038 s (89) | 0.05 s | not met |
 
-- **A daemon that dies while a refused prompt is held.** The prompt's turn row is
-  open until the prompt runs, so the next daemon's boot closes the row as cut and
-  owes the workspace a "continue" as well as the held prompt
-  (`wsm` `CloseOrphans`). A turn whose prompt stands held was not cut.
+The first readings, 56 ms at p90 for a turn's start (192 turns) and 0.41 s for
+`SubmitPrompt` (7 days), were taken over quieter windows than the "before" above, which
+is measured the same way as the "after".
+
+What holds the rest:
+
+- **The echo.** Emacs takes 2 to 24 ms from the command to the send, and the daemon
+  about 10 to 30 ms from there to the row, so 30 ms at p95 leaves no room. Of the four
+  prompts that took 65 ms or more to their row, two waited for item 7's sidebar draw,
+  fixed since. One waited 62 ms for the first read of its workspace's row after a long
+  idle. The fourth left no record of its wait. What is left is not worth more work: a
+  typical echo is two frames.
+- **A held prompt** takes the same way, so it gains from the same fix. 7 samples do not
+  carry a p95.
+- **The classifier.** All nine cold verdicts were for the daemon's own notices about merge
+  conflicts, which nobody types, so no process can be started ahead of them. All three of
+  the user's prompts found one ready. The rest is the time the model takes to answer.
+- **A turn's start and `SubmitPrompt`.** The slowest tenth is mostly the wait for the
+  vendor to queue a prompt an agent sent, described above. Such prompts are most of the calls:
+  only 36 of the 265 were the user's.
+- **The first output** goes through the store before the page draws it. No record times
+  the parts of that way, so what holds it is not known. At 38 ms for a typical one, below
+  what anyone sees, no work on it is worth proposing.
