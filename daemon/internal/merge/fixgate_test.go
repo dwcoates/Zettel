@@ -510,7 +510,7 @@ func TestABootAndAnAdoptionSettleALandingLeftLive(t *testing.T) {
 		name string
 		act  func(h *harness) error
 	}{
-		{"a boot", func(h *harness) error { return h.o.Recover(context.Background()) }},
+		{"a boot", func(h *harness) error { return h.o.Recover(context.Background(), provenLast(t)) }},
 		{"an adoption", func(h *harness) error { return h.o.AdoptWorkspace(context.Background(), "ws-fixer") }},
 	}
 	for _, tt := range tests {

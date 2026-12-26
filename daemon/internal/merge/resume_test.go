@@ -84,16 +84,22 @@ func interruptedAt(t *testing.T, h *harness, mutate func(*progressDoc)) {
 	if mutate != nil {
 		mutate(&doc)
 	}
+	putDeadProgress(t, h, doc)
+	h.restart(t)
+}
+
+// putDeadProgress records DOC as theWorkspace's progress under the dead lease.
+func putDeadProgress(t *testing.T, h *harness, doc progressDoc) {
+	t.Helper()
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatalf("encoding the record: %v", err)
 	}
-	if err := h.db.PutMergeProgress(ctx, wsm.MergeProgress{
+	if err := h.db.PutMergeProgress(context.Background(), wsm.MergeProgress{
 		Workspace: theWorkspace, Lease: deadLease, UpdatedAt: h.clock(), Document: encoded,
 	}); err != nil {
 		t.Fatalf("recording the progress: %v", err)
 	}
-	h.restart(t)
 }
 
 // atStep stands a record at one step of the attempt, its tab round live.
@@ -112,7 +118,7 @@ func atStep(step string, round int) func(*progressDoc) {
 // the boot and its admission pump do.
 func resume(t *testing.T, h *harness) {
 	t.Helper()
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 	// THE PUMP IS BOUNDED, so a resumed merge that waits forever fails here,
@@ -183,7 +189,7 @@ func TestRecoverDrawsTheResumedMergesBubbleAtOnce(t *testing.T) {
 	interruptedAt(t, h, atStep(TabTests, 1))
 
 	// Act: the recovery alone, before the pump runs anything.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -206,7 +212,7 @@ func TestRecoverDrawsTheResumedMergesHeadClockFromItsAdmission(t *testing.T) {
 	queued := queuedAtMS(t, h, theWorkspace)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -223,7 +229,7 @@ func TestRecoverCountsTheResumedMergeFromWhenItWasQueued(t *testing.T) {
 	queued := queuedAtMS(t, h, theWorkspace)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -239,7 +245,7 @@ func TestRecoverAdoptsTheResumedMergesLease(t *testing.T) {
 	interruptedAt(t, h, nil)
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -258,7 +264,7 @@ func TestRecoverRefusesTheBootOnAProgressRecordThatWillNotDecode(t *testing.T) {
 	interruptedAt(t, h, func(d *progressDoc) { d.Version = progressVersion + 1 })
 
 	// Act.
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert.
 	var decodeErr *wsm.DecodeError
@@ -282,7 +288,7 @@ func TestRecoverLeavesAResumedMergesDisplacedTurnToIt(t *testing.T) {
 	interruptedAt(t, h, func(d *progressDoc) { d.Displaced = &displacedDoc{Turn: "turn-user", Text: "hi"} })
 
 	// Act.
-	if err := h.o.Recover(context.Background()); err != nil {
+	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 

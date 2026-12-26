@@ -147,8 +147,11 @@ func (c *controller) withdraw(why string, also func()) bool {
 	return true
 }
 
-// StandAside is Controller.StandAside.
+// StandAside is Controller.StandAside. It is ordered with every hold a schedule
+// takes (scheduleMu), so none of an earlier schedule is under way once it has answered.
 func (c *controller) StandAside() error {
+	c.scheduleMu.Lock()
+	defer c.scheduleMu.Unlock()
 	if !c.withdraw("a handover began", func() { c.aside = true }) {
 		c.log.Warn(opAside, "refused a handover: the daemon is already exiting for a scheduled shutdown", nil)
 		return ErrShuttingDown

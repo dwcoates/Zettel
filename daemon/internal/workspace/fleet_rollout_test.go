@@ -2470,6 +2470,45 @@ func TestHoldStartsTakesTheGateEveryStartTakes(t *testing.T) {
 	}
 }
 
+func TestTryHoldStartsAnswersWithoutWaiting(t *testing.T) {
+	tests := []struct {
+		name     string
+		taken    bool
+		wantHeld bool
+	}{
+		{name: "a free gate is held until the release", wantHeld: true},
+		{name: "a gate a start holds is left to it", taken: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			gate := f.fleet.startGate("ws-1")
+			if tt.taken {
+				defer f.fleet.HoldStarts("ws-1")()
+			}
+
+			// Act
+			release, held := f.fleet.TryHoldStarts("ws-1")
+
+			// Assert
+			if held != tt.wantHeld || (release != nil) != tt.wantHeld {
+				t.Fatalf("TryHoldStarts = (release %v, %v), want held %v", release != nil, held, tt.wantHeld)
+			}
+			if gate.TryLock() {
+				t.Fatal("the start gate was free, want it held")
+			}
+			if !held {
+				return
+			}
+			release()
+			if !gate.TryLock() {
+				t.Fatal("the start gate stayed held after the release")
+			}
+		})
+	}
+}
+
 // TestAStartAskedDuringAHoldWaitsForTheRelease pins the waiter's side: a start
 // asked while starts are held does not return before the release.
 func TestAStartAskedDuringAHoldWaitsForTheRelease(t *testing.T) {

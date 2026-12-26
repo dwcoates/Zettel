@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/rollout"
@@ -125,6 +126,10 @@ func (m *recordingMover) ReviewQueues(_ context.Context, handedLater func(ids.Wo
 	m.calls = append(m.calls, "review")
 	m.reviewHanded = handedLater
 	return nil
+}
+
+func (m *recordingMover) RecoverDisplaced(_ context.Context, last lastdaemon.Last) {
+	m.calls = append(m.calls, fmt.Sprintf("displaced proven=%v", last.Proven()))
 }
 
 func (m *recordingMover) ServingWidened(context.Context) {
@@ -270,6 +275,83 @@ func TestABoundMergeForwarderCarriesTheDrain(t *testing.T) {
 	// Assert.
 	if len(target.calls) != 1 || target.calls[0] != "drain" {
 		t.Fatalf("calls = %v, want the drain carried", target.calls)
+	}
+}
+
+func TestTheMergeForwarderCarriesTheDisplacedTurnsRecovery(t *testing.T) {
+	cases := []struct {
+		name      string
+		bound     bool
+		want      []string
+		wantPanic error
+	}{
+		{name: "bound, to the orchestrator, with its proof", bound: true, want: []string{"displaced proven=true"}},
+		{name: "unbound, a wiring defect that panics", wantPanic: errMergeMoverUnbound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &mergeForwarder{}
+			target := &recordingMover{}
+			if tc.bound {
+				f.Bind(target)
+			}
+
+			// Act.
+			var panicked error
+			func() {
+				defer func() { panicked, _ = recover().(error) }()
+				f.RecoverDisplaced(context.Background(), provenLast(t))
+			}()
+
+			// Assert.
+			if !errors.Is(panicked, tc.wantPanic) || !reflect.DeepEqual(target.calls, tc.want) {
+				t.Fatalf("panicked %v, calls = %v; want %v, %v", panicked, target.calls, tc.wantPanic, tc.want)
+			}
+		})
+	}
+}
+
+// leftSettler is a rollout.MoveApplier whose only live method is the settle of
+// the directories left alone.
+type leftSettler struct {
+	rollout.MoveApplier
+	settled int
+}
+
+func (s *leftSettler) SettleLeftDirectories(context.Context) { s.settled++ }
+
+func TestTheMoveForwarderCarriesTheLeftDirectoriesSettle(t *testing.T) {
+	cases := []struct {
+		name        string
+		bound       bool
+		wantSettled int
+		wantPanic   error
+	}{
+		{name: "bound, to the verbs", bound: true, wantSettled: 1},
+		{name: "unbound, a wiring defect that panics", wantPanic: errMoveApplierUnbound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &moveForwarder{}
+			target := &leftSettler{}
+			if tc.bound {
+				f.Bind(target)
+			}
+
+			// Act.
+			var panicked error
+			func() {
+				defer func() { panicked, _ = recover().(error) }()
+				f.SettleLeftDirectories(context.Background())
+			}()
+
+			// Assert.
+			if !errors.Is(panicked, tc.wantPanic) || target.settled != tc.wantSettled {
+				t.Fatalf("panicked %v, settled %d; want %v, %d", panicked, target.settled, tc.wantPanic, tc.wantSettled)
+			}
+		})
 	}
 }
 
@@ -753,26 +835,21 @@ func TestFreshBootSettle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			settle, alone := freshBootSettle(tt.joining, settlingController{}), freshBootAlone(tt.joining, settlingController{})
+			settle := freshBootSettle(tt.joining, settlingController{})
 
 			// Assert
 			if (settle != nil) != tt.want {
 				t.Fatalf("freshBootSettle(joining=%v) present = %v, want %v", tt.joining, settle != nil, tt.want)
 			}
-			if (alone != nil) != tt.want {
-				t.Fatalf("freshBootAlone(joining=%v) present = %v, want %v", tt.joining, alone != nil, tt.want)
-			}
 		})
 	}
 }
 
-// settlingController is a rollout controller whose only methods in use are
-// SettleBoot and StateAlone.
+// settlingController is a rollout controller whose only method in use is
+// SettleBoot.
 type settlingController struct{ rollout.Controller }
 
 func (settlingController) SettleBoot(context.Context) {}
-
-func (settlingController) StateAlone(context.Context) {}
 
 // supersedingQueue is a prompt queue whose only verb is Supersede, answering
 // retired and recording what it was asked.

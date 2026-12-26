@@ -4,12 +4,16 @@ import (
 	"fmt"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
+	"zettel/daemon/internal/daemonaddr"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
 
@@ -20,13 +24,41 @@ const lockProbeEnv = "WSM_TEST_SHARED_LOCK_PROBE"
 // TestMain runs this package's tests under ONE exempt temporary root
 // (tempdirstest.Main), and makes a handle opened without WithTemporaryGuard
 // exempt that root: this package opens handles at dozens of sites, and the
-// default guard is the production one.
+// default guard is the production one. It likewise makes a handle opened without
+// WithLastDaemon prove its daemon the last, over the life locks of a state root
+// where none runs; a test of the look passes the option.
 func TestMain(m *testing.M) {
 	if path := os.Getenv(lockProbeEnv); path != "" {
 		os.Exit(probeSharedLock(path))
 	}
 	productionTemporaryGuard = tempdirstest.RunGuard
-	os.Exit(tempdirstest.Main(m))
+	os.Exit(runAlone(m))
+}
+
+// runAlone runs the tests with openWithoutLook over the life locks of a state
+// root where only this process's stands.
+func runAlone(m *testing.M) int {
+	fail := func(err error) int {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	root, err := os.MkdirTemp("", "wsm-alone")
+	if err != nil {
+		return fail(err)
+	}
+	defer os.RemoveAll(root)
+	addrPath := filepath.Join(root, "daemon.addr")
+	life, err := daemonaddr.HoldLife(addrPath, "self", time.Time{})
+	if err != nil {
+		return fail(err)
+	}
+	defer life.Release()
+	prover, err := lastdaemon.New(addrPath, "self", func(daemonaddr.Death) {})
+	if err != nil {
+		return fail(err)
+	}
+	openWithoutLook = prover.Look
+	return tempdirstest.Main(m)
 }
 
 // SQLite's shared byte range on a database file (os_unix.c SHARED_FIRST,

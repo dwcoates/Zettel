@@ -508,6 +508,14 @@ func (p *process) apply(line []byte) Reply {
 		p.srv.setLiveWork(started.GetLiveWork())
 		return Reply{OK: true}
 
+	case OpHoldTurns:
+		p.srv.holdTurns()
+		return Reply{OK: true}
+
+	case OpReleaseTurns:
+		p.srv.releaseTurns()
+		return Reply{OK: true}
+
 	case OpExit:
 		// Answer before dying so the harness never races the socket close.
 		go func() { p.die(cmd.Code, cmd.Stderr) }()

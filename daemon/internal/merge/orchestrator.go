@@ -240,6 +240,11 @@ type orchestrator struct {
 	// an eviction beside it) never both act on one entry: the second reads
 	// the entry the first already took off (leftFirst).
 	dropLocks keyedmutex.Set[ids.WorkspaceID]
+	// displacements serialize, per workspace, a run's capture of the turn it
+	// displaces (run.captureDisplaced) with the recovery's judgment of whose a
+	// displaced turn is (mergePutsBack): the durable mark goes down before the
+	// run can hold the turn, and in between only the lock says it will.
+	displacements keyedmutex.Set[ids.WorkspaceID]
 	// productionLocks serialize each repository's span briefs with its
 	// production pause (productionpause.go), so no brief is told after a
 	// pause.

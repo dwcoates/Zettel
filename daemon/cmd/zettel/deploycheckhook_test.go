@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
@@ -176,6 +177,81 @@ func TestAFreshBootJudgesEveryStandingCloseRequestOnceItSettled(t *testing.T) {
 	<-o.checked
 	if !settledFirst || closes.owed != 1 {
 		t.Fatalf("settled before the judgment = %v, judgments owed = %d; want the settle first and one judgment", settledFirst, closes.owed)
+	}
+}
+
+func TestATakeoverThatSettledRunsWhatItsBootLeftOwed(t *testing.T) {
+	tests := []struct {
+		name     string
+		standing func(t *testing.T) elders
+		reaped   bool
+		// wantRounds and wantCloses are whether the deploy checks' rounds run
+		// and the standing close requests are judged.
+		wantRounds, wantCloses bool
+	}{
+		{name: "a proven last daemon leaves both to its settle", standing: func(t *testing.T) elders { return elders{Last: provenLast(t)} }, reaped: true},
+		{name: "a successor that reaped no death runs none", standing: func(*testing.T) elders { return elders{Incumbent: "127.0.0.1:1"} }},
+		{name: "a successor that reaped a death runs its check", standing: func(*testing.T) elders { return elders{Incumbent: "127.0.0.1:1"} }, reaped: true, wantRounds: true},
+		{name: "a boot beside older daemons takes up what an ended one was cut short on", standing: func(*testing.T) elders { return elders{Beside: true} }, wantRounds: true, wantCloses: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			o := &deployCheckOrchestrator{checked: make(chan struct{})}
+			h := &deployCheckHook{ctx: context.Background(), now: time.Now, log: dlog.NewTestLogger()}
+			h.bind(o)
+			if tt.reaped {
+				h.deathReaped()
+			}
+			closes := &closesOwed{}
+
+			// Act
+			takeoverSettled(tt.standing(t), h, closes)
+
+			// Assert
+			if err := inflight.Default.AwaitIdle(t.Context()); err != nil {
+				t.Fatalf("await the rounds: %v", err)
+			}
+			o.mu.Lock()
+			defer o.mu.Unlock()
+			if ran := slices.Contains(o.calls, "check"); ran != tt.wantRounds {
+				t.Fatalf("calls = %v, want the rounds run %v", o.calls, tt.wantRounds)
+			}
+			if (closes.owed == 1) != tt.wantCloses {
+				t.Fatalf("standing close judgments owed = %d, want judged %v", closes.owed, tt.wantCloses)
+			}
+		})
+	}
+}
+
+// shutdownHolds counts the standing shutdown's holds taken.
+type shutdownHolds struct{ taken int }
+
+func (s *shutdownHolds) HoldStanding(context.Context) { s.taken++ }
+
+func TestOnlyABootBesideOlderDaemonsHoldsForAStandingShutdown(t *testing.T) {
+	tests := []struct {
+		name     string
+		standing func(t *testing.T) elders
+		want     int
+	}{
+		{name: "a boot beside older daemons held nothing yet", standing: func(*testing.T) elders { return elders{Beside: true} }, want: 1},
+		{name: "a proven last daemon's boot held everything", standing: func(t *testing.T) elders { return elders{Last: provenLast(t)} }},
+		{name: "a successor holds as its own boot does", standing: func(*testing.T) elders { return elders{Incumbent: "127.0.0.1:1"} }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			holds := &shutdownHolds{}
+
+			// Act
+			holdStandingShutdown(t.Context(), tt.standing(t), holds)
+
+			// Assert
+			if holds.taken != tt.want {
+				t.Fatalf("the standing shutdown's hold was taken %d times, want %d", holds.taken, tt.want)
+			}
+		})
 	}
 }
 

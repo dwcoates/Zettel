@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/logging/logsite"
 )
@@ -71,8 +72,8 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 	}
 	// THE LEASE IS THIS HANDLE'S BEFORE ITS ROW IS WRITTEN. Recorded only
 	// afterwards, the row stood for an instant as a lease of no known owner, and
-	// a release of the holds another daemon left (ReleaseStrandedHold) could
-	// take a relaunch's own.
+	// a release of what another daemon left (ReleaseStrandedHold,
+	// ReleaseForeignLease) could take one of this daemon's own.
 	reserved := s.reserve(Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy})
 	var out Lease
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
@@ -120,9 +121,9 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 }
 
 // ReleaseStrandedHold releases HOLD, a restart hold another daemon left on a
-// workspace DAEMON serves, answering whether it released it. UNSERVED also
-// releases one on a workspace no daemon serves, which only a caller that knows
-// no running daemon is handing it over may ask for.
+// workspace DAEMON serves, answering whether it released it. GONE, when it is
+// given, also releases one on a workspace no daemon serves: it is the proof that
+// the daemons which could be handing that workspace over have ended.
 //
 // THE HOLD FOLLOWS THE SERVING ROW. Only the daemon serving a workspace takes
 // a restart hold on it, so one this handle did not take, on a workspace DAEMON
@@ -135,9 +136,14 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 //
 // A HOLD THAT IS NOT SUCH A ONE IS AN ANSWER, NOT A FAILURE: it is recorded at
 // DEBUG with why it stands, and answered false.
-func (s *store) ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, unserved bool) (bool, error) {
+func (s *store) ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, gone lastdaemon.Departed) (bool, error) {
 	const op = "daemon.wsm.release_stranded_hold"
-	fields := dlog.Context{"lease": string(hold), "instance": string(daemon), "unserved": unserved}
+	fields := dlog.Context{"lease": string(hold), "instance": string(daemon), "unserved": gone != nil}
+	if gone != nil {
+		if err := s.requireProof(op, gone); err != nil {
+			return false, err
+		}
+	}
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a release of a stranded hold with no instance")); err != nil {
 		return false, err
 	}
@@ -161,7 +167,7 @@ func (s *store) ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon In
 			stands = "it is not a restart hold"
 		case s.owns(hold):
 			stands = "this daemon took it"
-		case owner.String == string(daemon), owner.String == "" && unserved:
+		case owner.String == string(daemon), owner.String == "" && gone != nil:
 			_, err := tx.ExecContext(ctx, `DELETE FROM leases WHERE id = ?`, hold)
 			return err
 		default:
@@ -194,6 +200,49 @@ func (s *store) ReleaseLease(ctx context.Context, leaseID LeaseID) error {
 	}
 	s.disown(leaseID)
 	return nil
+}
+
+// ReleaseForeignLease releases LEASE, one this handle did not acquire
+// (ForeignLeases), whose taker PROOF covers: the process that took it has ended.
+// It answers whether it released it. ReleaseLease is for a lease its caller
+// holds, or was handed by the daemon that did.
+//
+// WHOSE THE LEASE IS IS DECIDED IN THE TRANSACTION THAT DELETES IT. A daemon that
+// already serves takes and releases leases of its own while it reads these, so
+// one it read as foreign may be its own, or gone; neither is a failure, and each
+// is recorded at DEBUG with why nothing was released. A lease is this handle's
+// for as long as its row stands (AcquireLeaseAs, ReleaseLease), so its own is
+// never deleted here.
+func (s *store) ReleaseForeignLease(ctx context.Context, lease Lease, proof lastdaemon.Departed) (bool, error) {
+	const op = "daemon.wsm.release_foreign_lease"
+	if err := s.requireProof(op, proof); err != nil {
+		return false, err
+	}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(lease.Workspace), "lease": string(lease.ID), "holder": lease.Holder.String()}
+	var stands string
+	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		stands = ""
+		if s.owns(lease.ID) {
+			stands = "this daemon took it"
+			return nil
+		}
+		res, err := tx.ExecContext(ctx, `DELETE FROM leases WHERE id = ?`, lease.ID)
+		if err != nil {
+			return err
+		}
+		released, err := sqlrows.TouchedRow(res)
+		if err == nil && !released {
+			stands = "it was already released"
+		}
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	if stands != "" {
+		s.log.Debug(op, "the lease is not one another daemon left standing; nothing was released", dlog.Merge(fields, dlog.Context{"because": stands}))
+	}
+	return stands == "", nil
 }
 
 // own records a lease this handle acquired.

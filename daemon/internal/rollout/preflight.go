@@ -29,7 +29,8 @@ const opSpawnPreflight = "daemon.rollout.spawn_preflight"
 // keeps serving -- the channel every successor that does not come up already
 // takes.
 //
-// A DAEMON THAT OWNS ITS STATE (a fresh boot, a restart's replacement) serves
+// A DAEMON NO INCUMBENT SPAWNED (a fresh boot, one started beside an older
+// daemon that hands nothing over to it, a restart's replacement) serves
 // anyway, with the `successor_spawn_failed` fault opened on it: the deploy it
 // cannot hand over from is one capability, and refusing the boot would take
 // every workspace down with it, with no predecessor left to keep serving. The
@@ -39,7 +40,7 @@ const opSpawnPreflight = "daemon.rollout.spawn_preflight"
 // (deploy.Deployer.CloseEarlierFailures), which would otherwise close the
 // fault it opens.
 func (c *controller) PreflightSpawn(ctx context.Context) error {
-	joining := c.deps.IncumbentAddress != ""
+	joining := c.deps.IncumbentAddress != "" && !c.deps.Beside
 	fields := dlog.Context{"self_address": c.deps.SelfAddress, "self_exe": c.deps.SelfExe, "joining": joining}
 	err := c.deps.Spawner.Preflight(c.deps.SelfAddress)
 	if err == nil {

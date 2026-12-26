@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/logging/logsite"
@@ -75,6 +76,30 @@ func WithUnsyncedWrites() Option {
 		s.unsynced = true
 	}
 }
+
+// WithLastDaemon has a writing open ask LOOK whether this daemon is the last of
+// its state root, after the file's additive steps are stamped. Only a proof
+// that it is lets the open run a contract or constraint step, and reconcile the
+// rows other daemons may still use. Without the option, or without a proof,
+// those steps stay owed (ApplyContracts).
+//
+// A FILE THAT NEEDS A BREAKING STEP IS LOOKED AT TWICE: before the step, which
+// only a proof lets run (migrateForward; without one the open is refused), and
+// after the stamp as every open is.
+//
+// The caller keeps what the LAST look of an open that succeeded found: it is
+// the answer its boot acts on.
+func WithLastDaemon(look func(context.Context, lastdaemon.File) lastdaemon.Found) Option {
+	return func(s *store) {
+		s.lookLast = look
+	}
+}
+
+// openWithoutLook answers the look of a handle opened without WithLastDaemon:
+// one that proves nothing. It is a variable only so this package's OWN tests,
+// which open handles at dozens of sites, can prove their daemon the last in
+// TestMain; nothing outside the package can reach it.
+var openWithoutLook = func(context.Context, lastdaemon.File) lastdaemon.Found { return lastdaemon.Found{} }
 
 // productionTemporaryGuard builds the guard a handle opened without
 // WithTemporaryGuard runs: this process's temporary directory, no exemption.
@@ -136,6 +161,8 @@ type store struct {
 	// unsynced is WithUnsyncedWrites: every writing connection this handle
 	// opens, the promotion's included, carries synchronous=OFF.
 	unsynced bool
+	// lookLast is WithLastDaemon's look.
+	lookLast func(context.Context, lastdaemon.File) lastdaemon.Found
 	// watcherPath is the Watcher service's state file, which every
 	// connection attaches read-only (WithWatcherFile); empty reads no
 	// Watcher rows.
@@ -221,8 +248,9 @@ func (h *handleState) close() error {
 
 // Open opens the workspace-state-manager database at path, creating the file
 // and its schema when it does not exist. A file stamped with an OLDER layout
-// is migrated forward in place; one this build cannot interpret refuses to
-// open with a *LayoutError, and a migration that fails with a
+// is migrated forward in place, by its additive steps alone unless this daemon
+// is proven the last one (WithLastDaemon); one this build cannot interpret
+// refuses to open with a *LayoutError, and a migration that fails with a
 // *MigrationError.
 func Open(ctx context.Context, path string, opts ...Option) (DB, error) {
 	if err := usablePath(path); err != nil {
@@ -279,7 +307,8 @@ func resolveOptions(opts []Option) *store {
 }
 
 // finishWritingOpen is the tail every writing open shares once its handle is
-// up: the schema stamped or carried forward, then the two boot-time checks.
+// up: the schema stamped or carried forward, the look for other daemons and
+// the steps only the last one runs, then the two boot-time checks.
 // load, when set, fills the handle's database before the layout is read; only
 // an in-memory test open (OpenInMemory) passes one. Any failure closes the
 // handle.
@@ -289,8 +318,17 @@ func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context
 			return nil, s.abandonOpen(err)
 		}
 	}
-	if err := s.ensureLayout(ctx); err != nil {
+	copied, err := s.ensureLayout(ctx)
+	if err != nil {
 		return nil, s.abandonOpen(err)
+	}
+	// THE LOOK COMES AFTER THE STAMP (package lastdaemon), and what it proves
+	// decides everything below that another daemon could feel.
+	last := s.lookLast(ctx, s).Last()
+	if last.Proven() {
+		if err := s.applyOwed(ctx, copied); err != nil {
+			return nil, s.abandonOpen(err)
+		}
 	}
 	if err := s.openReaders(ctx); err != nil {
 		return nil, s.abandonOpen(err)
@@ -303,8 +341,14 @@ func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context
 	if err := s.checkRepositoryInvariant(ctx); err != nil {
 		return nil, s.abandonOpen(err)
 	}
+	if !last.Proven() {
+		s.log.Info("daemon.wsm.open", "this daemon is not proven the last one on the state database; the steps and the reconciliation only the last one may run are left", dlog.Context{"path": s.path})
+		return s, nil
+	}
 	// THE BOOT-TIME DIRECTORY RECONCILIATION: every row keyed by its
 	// directory's on-disk spelling, or said loudly why not. See dirspelling.go.
+	// It rewrites and removes rows an older daemon may hold in memory, so it is
+	// the last daemon's alone; a boot that finds another leaves it to the next.
 	if err := s.reconcileDirSpellings(ctx); err != nil {
 		return nil, s.abandonOpen(err)
 	}
@@ -429,10 +473,15 @@ func migrateAdditiveWhileJoining(ctx context.Context, path string, opts []Option
 			"path": s.path, "file_layout": stamp.Version, "additive_through": stamp.AdditiveThrough, "additive": len(join), "contracts": len(owed),
 		})
 	}
-	if len(join) == 0 {
-		return nil
+	if len(join) > 0 {
+		if err := s.migrateSteps(ctx, stamp, join, ""); err != nil {
+			return err
+		}
 	}
-	return s.migrateSteps(ctx, stamp, join)
+	// THE JOIN STAMPS THE FILE AGAINST OLDER BUILDS HERE, on the one handle it
+	// has that writes: the look its takeover takes runs on a handle that may
+	// still be read-only.
+	return s.ConfirmOlderRefused(ctx)
 }
 
 // usablePath refuses the paths this store cannot be: it must be reopen-durable,
@@ -464,6 +513,7 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 	if !readOnly {
 		close(s.promoted)
 	}
+	s.lookLast = openWithoutLook
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -479,23 +529,24 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 }
 
 // ensureLayout stamps a fresh file with this build's schema, and carries an
-// existing file forward to it.
-func (s *store) ensureLayout(ctx context.Context) error {
+// existing file forward to it (migrateForward), answering where the copy it
+// took first went, empty when it took none.
+func (s *store) ensureLayout(ctx context.Context) (copied string, err error) {
 	var count int
-	err := s.q(ctx).QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'layout'`).Scan(&count)
+	err = s.q(ctx).QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'layout'`).Scan(&count)
 	if err != nil {
-		return fmt.Errorf("wsm: probe layout table in %q: %w", s.path, err)
+		return "", fmt.Errorf("wsm: probe layout table in %q: %w", s.path, err)
 	}
 	if count == 0 {
 		if err := s.createSchema(ctx); err != nil {
-			return err
+			return "", err
 		}
 		s.log.Info("daemon.wsm.open", "created a fresh state database", dlog.Context{"path": s.path, "layout": LayoutVersion})
-		return nil
+		return "", nil
 	}
 	stamp, err := s.layoutStamp(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// THIS HANDLE IS THE FILE'S SOLE WRITER, so a file from before the
 	// stamp's second number is given it here: a migrated file and a created
@@ -503,16 +554,16 @@ func (s *store) ensureLayout(ctx context.Context) error {
 	// A REFUSED FILE IS LEFT EXACTLY AS FOUND, so the downgrade is refused
 	// before the column is added.
 	if stamp.Version > LayoutVersion || stamp.AdditiveThrough > LayoutVersion {
-		return s.refuseLayout(stamp.Version, "a downgrade is not a migration")
+		return "", s.refuseLayout(stamp.Version, "a downgrade is not a migration")
 	}
 	if err := s.ensureLayoutStampColumn(ctx); err != nil {
-		return err
+		return "", err
 	}
 	// NOTHING PENDING IS NOTHING TO MIGRATE, whatever version says: a build
 	// from before the stamp's second number, applying contracts beside a
 	// join of this one, can leave version behind steps that all ran.
 	if len(stamp.pending()) == 0 {
-		return nil
+		return "", nil
 	}
 	return s.migrateForward(ctx, stamp)
 }
@@ -631,17 +682,73 @@ func (s *store) Promoted() <-chan struct{} {
 	return s.promoted
 }
 
+// ConfirmOlderRefused implements lastdaemon.File: it answers nil once the
+// stamp refuses every build older than this one.
+//
+// THE STAMP SAYS SO ONLY WHEN additive_through REACHES THIS BUILD'S LAYOUT. A
+// file whose last steps are contracts still owed stands one short, and the build
+// from before them could open it between the look and those steps. Every step
+// that is no contract has run, so the number is moved up here, which claims no
+// step that did not run.
+func (s *store) ConfirmOlderRefused(ctx context.Context) error {
+	stamp, err := s.layoutStamp(ctx)
+	if err != nil {
+		return err
+	}
+	switch {
+	case stamp.Version > LayoutVersion || stamp.AdditiveThrough > LayoutVersion:
+		return s.refuseLayout(stamp.Version, "a downgrade is not a migration")
+	case stamp.AdditiveThrough == LayoutVersion:
+		return nil
+	case !onlyContracts(stamp.pending()):
+		return fmt.Errorf("wsm: %q stands at %s, so builds older than layout %d can still open it", s.path, stamp, LayoutVersion)
+	}
+	fields := dlog.Context{"path": s.path, "file_layout": stamp.Version, "additive_through": stamp.AdditiveThrough, "binary_layout": LayoutVersion}
+	if err := s.ensureLayoutStampColumn(ctx); err != nil {
+		return err
+	}
+	return s.write(ctx, "daemon.wsm.refuse_older", fields, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE layout SET additive_through = ? WHERE id = 1 AND version = ? AND COALESCE(additive_through, version) = ?`,
+			LayoutVersion, stamp.Version, stamp.AdditiveThrough)
+		if err != nil {
+			return err
+		}
+		return requireOneRow(res, "wsm: the layout stamp "+stamp.String())
+	})
+}
+
 // ApplyContracts applies the contract steps a joining open left owed
-// (joinable), in their order, once this daemon serves alone: its incumbent
-// has exited, so no running build reads what they remove. A file that owes
+// (joinable), in their order, once LAST proves that this daemon is the only
+// one, so no running build reads what they remove. A file that owes
 // none is left as it is. It writes, so the handle must already be a writing
 // one.
-func (s *store) ApplyContracts(ctx context.Context) error {
+func (s *store) ApplyContracts(ctx context.Context, last lastdaemon.Last) error {
 	const op = "daemon.wsm.contracts"
+	if err := s.requireProof(op, last); err != nil {
+		return err
+	}
 	if s.ReadOnly() {
 		s.log.Error(op, "contract steps were asked of a read-only handle; nothing is applied", dlog.Context{"path": s.path})
 		return fmt.Errorf("wsm: apply contracts to %q: the handle is read-only", s.path)
 	}
+	return s.applyOwed(ctx, "")
+}
+
+// requireProof refuses, under operation OP, an act PROOF does not cover: a zero
+// value, which proves nothing. Handed one, a caller skipped its look.
+func (s *store) requireProof(op string, proof lastdaemon.Departed) error {
+	if proof.Proven() {
+		return nil
+	}
+	s.log.Error(op, "refused what only a proof that other daemons have ended allows; nothing is changed", dlog.Context{"path": s.path, "error": lastdaemon.ErrUnproven.Error()})
+	return fmt.Errorf("wsm: %s: %w", op, lastdaemon.ErrUnproven)
+}
+
+// applyOwed applies the contract steps the file owes, once the caller holds the
+// proof that this daemon is the last. COPIED is the copy this open already took
+// of the file, empty to take one.
+func (s *store) applyOwed(ctx context.Context, copied string) error {
+	const op = "daemon.wsm.contracts"
 	stamp, err := s.layoutStamp(ctx)
 	if err != nil {
 		return err
@@ -657,7 +764,7 @@ func (s *store) ApplyContracts(ctx context.Context) error {
 	if !onlyContracts(owed) {
 		return s.refuseLayout(stamp.Version, "the steps left to apply are not contract steps alone")
 	}
-	return s.migrateSteps(ctx, stamp, owed)
+	return s.migrateSteps(ctx, stamp, owed, copied)
 }
 
 // Promote turns a READ-ONLY handle into a writing one, IN PLACE.

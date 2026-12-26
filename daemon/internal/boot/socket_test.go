@@ -290,7 +290,7 @@ func TestTheBootSweepsTheStaleSocketsDeadShimsLeft(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps, _ *harness) {
 				if tt.joining {
-					d.JoiningAddress = "127.0.0.1:41111"
+					joins(d)
 				}
 			})
 			path := tt.arrange(t, h)

@@ -765,7 +765,7 @@ func TestATakenBackMarkedMergeWhoseGateHasNoRecordResumes(t *testing.T) {
 	}
 
 	// Act
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -788,7 +788,7 @@ func TestATakenBackMarkedMergeWhoseGateStandsStaysMarked(t *testing.T) {
 	}
 
 	// Act
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 
@@ -811,7 +811,7 @@ func TestATakenBackMarkedMergeWhoseGateCannotBeReadStaysMarkedAndIsAnError(t *te
 	}
 
 	// Act
-	if err := fresh.Recover(context.Background()); err != nil {
+	if err := fresh.Recover(context.Background(), provenLast(t)); err != nil {
 		t.Fatalf("Recover: %v", err)
 	}
 

@@ -26,6 +26,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/restarttiming"
@@ -93,6 +94,10 @@ type Report struct {
 	// whose worktree this boot RECREATED from their surviving branch instead
 	// of closing them (owner ruling, 2026-10-06).
 	MissingDirRestored []ids.WorkspaceID
+	// MissingDirLeft are the workspaces whose directory is gone and whose row
+	// this boot left open: one whose interrupted move could not be finished, and
+	// a repository's lead.
+	MissingDirLeft []ids.WorkspaceID
 	// RetiredRepositories are the repositories this boot RETIRED because
 	// their directory no longer exists and every workspace under them was
 	// closed; their workspace records went with them.
@@ -195,9 +200,9 @@ type Sequence interface {
 	// its per-workspace records and its one summary, and every failure is
 	// still per workspace and still raises that workspace's own fault.
 	BringUp(ctx context.Context, pending []wsm.Workspace) BringUpReport
-	// Joining reports whether this daemon was started with -joining, in which
-	// case it takes ownership workspace by workspace from the incumbent and
-	// publishes daemon.addr only once it owns every one.
+	// Joining reports whether an older daemon runs beside this one, or may: it
+	// was started as a successor, or without the proof that it is the last
+	// (Deps.Last). It then takes ownership workspace by workspace.
 	Joining() bool
 }
 
@@ -207,8 +212,7 @@ type Deps struct {
 	Layout stateroot.Layout
 	// DB is the durable state being reconciled.
 	DB wsm.DB
-	// Instance is this daemon's instance: the one whose serving rows a boot
-	// that joins no handover keeps.
+	// Instance is this daemon's instance.
 	Instance ids.InstanceID
 	// Supervisor adopts the surviving shims.
 	Supervisor shimclient.Supervisor
@@ -268,8 +272,14 @@ type Deps struct {
 	SettleMissingDirectory func(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error)
 	// RunDir is the kernel-lock directory the workspace locks are probed in.
 	RunDir string
-	// JoiningAddress is the incumbent's address when this daemon is a joining
-	// successor, empty otherwise.
+	// Last proves this daemon is the last of its state root. Only then does
+	// the boot reconcile: it adopts surviving shims, closes orphaned turns,
+	// recovers merges, and releases the leases and serving rows others left.
+	// The zero value, a successor's and that of a daemon started beside an
+	// older one, reconciles nothing and joins.
+	Last lastdaemon.Last
+	// JoiningAddress is the address of the older daemon a joining boot takes
+	// its workspaces from, for its records, empty when none was found.
 	JoiningAddress string
 	// Probe derives and probes one workspace's shim-held kernel lock. It is
 	// injected so a test drives the adopt-versus-orphan decision without a
@@ -414,6 +424,8 @@ func New(deps Deps) (Sequence, error) {
 		return nil, missing("a state client")
 	case deps.Instance == "":
 		return nil, missing("this daemon's instance")
+	case deps.Last.Proven() && deps.Last.Instance() != string(deps.Instance):
+		return nil, fmt.Errorf("boot: the proof names daemon %q the last, and this one is %q", deps.Last.Instance(), deps.Instance)
 	case deps.Supervisor == nil:
 		return nil, missing("a shim supervisor")
 	case deps.Queue == nil:

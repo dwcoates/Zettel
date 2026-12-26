@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/feedorder"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 // runOutput is a run's painted output: SUITES, each with one span of its text.
@@ -446,7 +447,7 @@ func TestNoStoredRowIsMarkedUntilTheLastOlderDaemonEnds(t *testing.T) {
 	requireMarked("beside the older daemon", map[string]bool{"before": false, "held": false, "beside": false})
 
 	// The last older daemon ends.
-	if err := db.RecordAlone(ctx); err != nil {
+	if err := db.RecordAlone(ctx, lastdaemontest.Last(t, "self")); err != nil {
 		t.Fatalf("RecordAlone: %v", err)
 	}
 	if err := db.MoveMergeTestsRunOutputs(ctx); err != nil {

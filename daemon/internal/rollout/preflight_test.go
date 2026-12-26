@@ -15,7 +15,9 @@ func TestPreflightSpawn(t *testing.T) {
 		name string
 		// incumbent is the address this daemon joined, empty for a daemon
 		// that owns its state.
-		incumbent    string
+		incumbent string
+		// beside says no daemon spawned this one.
+		beside       bool
 		preflightErr error
 		wantErr      bool
 		wantLevel    string
@@ -24,12 +26,13 @@ func TestPreflightSpawn(t *testing.T) {
 		{name: "a fresh daemon that can spawn records it and opens no fault", wantLevel: dlog.LevelInfo},
 		{name: "a joining successor that can spawn records it and opens no fault", incumbent: "127.0.0.1:7000", wantLevel: dlog.LevelInfo},
 		{name: "a joining successor that cannot spawn refuses before it serves and opens no fault of its own", incumbent: "127.0.0.1:7000", preflightErr: errFake, wantErr: true, wantLevel: dlog.LevelError},
+		{name: "a daemon started beside an older one that cannot spawn serves with the successor fault open", incumbent: "127.0.0.1:7000", beside: true, preflightErr: errFake, wantLevel: dlog.LevelError, wantFaults: 1},
 		{name: "a fresh daemon that cannot spawn serves with the successor fault open", preflightErr: errFake, wantLevel: dlog.LevelError, wantFaults: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t, func(d *Deps) { d.IncumbentAddress = tt.incumbent })
+			h := newHarness(t, func(d *Deps) { d.IncumbentAddress, d.Beside = tt.incumbent, tt.beside })
 			h.spawner.preflightErr = tt.preflightErr
 
 			// Act
@@ -43,7 +46,7 @@ func TestPreflightSpawn(t *testing.T) {
 				t.Fatalf("Preflight was told %v, want once this daemon's own address %q", h.spawner.preflighted, h.c.deps.SelfAddress)
 			}
 			rec, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: opSpawnPreflight})
-			if !found || rec.Context["self_address"] != h.c.deps.SelfAddress || rec.Context["joining"] != (tt.incumbent != "") {
+			if !found || rec.Context["self_address"] != h.c.deps.SelfAddress || rec.Context["joining"] != (tt.incumbent != "" && !tt.beside) {
 				t.Fatalf("records = %+v, want a %s %s record naming this daemon", h.log.Records(), tt.wantLevel, opSpawnPreflight)
 			}
 			if tt.preflightErr != nil && rec.Context["cause"] != tt.preflightErr.Error() {

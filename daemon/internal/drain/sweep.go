@@ -652,6 +652,7 @@ func (c *controller) Run(ctx context.Context) error {
 			continue
 		}
 		retry.Recovered()
+		c.holdOwedLeft(ctx)
 		now := c.deps.Clock.Now()
 		wait := c.deps.SweepEvery
 		if schedule != nil {

@@ -259,6 +259,51 @@ func TestAScheduleFiresOnceAnAbandonedHandoverStandsBack(t *testing.T) {
 	awaited(t, h.exits, "the schedule's exit")
 }
 
+// NO HOLD OF AN EARLIER SCHEDULE IS UNDER WAY WHILE A HANDOVER BEGINS: both run
+// under the schedule's lock, so the handover meets only leases it can see.
+func TestAHandoverBeginsWithNoHoldUnderWay(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(t *testing.T, h *harness, during func())
+	}{
+		{name: "the standing schedule's hold", act: func(t *testing.T, h *harness, during func()) {
+			h.workspace(t, instant)
+			putSchedule(t, h)
+			h.serves = func(ids.WorkspaceID) bool { during(); return true }
+			h.c.HoldStanding(context.Background())
+		}},
+		{name: "the handover's start", act: func(t *testing.T, h *harness, during func()) {
+			done := make(chan struct{})
+			close(done)
+			h.c.firing = &firing{cancel: during, done: done}
+			if err := h.c.StandAside(); err != nil {
+				t.Fatalf("StandAside: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ran, free := false, false
+
+			// Act
+			tt.act(t, h, func() {
+				ran = true
+				if h.c.scheduleMu.TryLock() {
+					free = true
+					h.c.scheduleMu.Unlock()
+				}
+			})
+
+			// Assert
+			if !ran || free {
+				t.Fatalf("ran %v with the schedule's lock free %v, want it held", ran, free)
+			}
+		})
+	}
+}
+
 // THE NEWEST DAEMON NEVER EXITS FOR A SCHEDULE WHILE AN ELDER SERVES
 // (2026-12-23 13:08:47: it did, and the elder had no successor for four
 // minutes).

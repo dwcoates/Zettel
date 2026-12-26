@@ -32,6 +32,10 @@ const (
 	// OpSetLiveWork states the live membership later re-announcements carry;
 	// its payload is a SessionStarted whose live_work is taken.
 	OpSetLiveWork = "set_live_work"
+	// OpHoldTurns leaves every later StartTurn unanswered until OpReleaseTurns:
+	// a prompt whose delivery is under way for as long as a test needs it.
+	OpHoldTurns    = "hold_turns"
+	OpReleaseTurns = "release_turns"
 	// OpAwaitAgentWatch answers once at least one WatchAgent stream is
 	// subscribed to receive pushed frames. The daemon watches its agents
 	// TAIL-ONLY, so a frame pushed before its watch subscribes is never
@@ -181,7 +185,7 @@ func ParseCommand(line []byte) (Command, error) {
 		if c.Code < 0 || c.Code > 125 {
 			return Command{}, fmt.Errorf("%s: exit code %d out of range", c.Op, c.Code)
 		}
-	case OpInfo, OpAwaitAgentWatch:
+	case OpInfo, OpHoldTurns, OpReleaseTurns, OpAwaitAgentWatch:
 		// no arguments
 	case "":
 		return Command{}, errors.New("fakeshim: control line has no op")

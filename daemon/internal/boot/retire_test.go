@@ -235,7 +235,7 @@ func TestARetirementTheStoreCannotWriteFailsTheBoot(t *testing.T) {
 
 func TestAJoiningDaemonRetiresNothing(t *testing.T) {
 	// Arrange.
-	h := newHarness(t, func(d *Deps, _ *harness) { d.JoiningAddress = "127.0.0.1:41111" })
+	h := newHarness(t, func(d *Deps, _ *harness) { joins(d) })
 	repoDir := t.TempDir()
 	repo := h.registerMain(t, repoDir)
 	mustRemove(t, repoDir)

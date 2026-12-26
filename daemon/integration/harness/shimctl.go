@@ -728,6 +728,19 @@ func (s *ShimControl) SetLiveWork(live ...*conversationv1.AgentDetachedWork) {
 	s.send(controlCommand{Op: "set_live_work", Payload: encode(s.t, &conversationv1.SessionStarted{LiveWork: live})})
 }
 
+// HoldTurns leaves every later StartTurn unanswered until ReleaseTurns, so a
+// prompt's delivery stays under way.
+func (s *ShimControl) HoldTurns() {
+	s.t.Helper()
+	s.send(controlCommand{Op: "hold_turns"})
+}
+
+// ReleaseTurns lets the held turns, and every later one, start.
+func (s *ShimControl) ReleaseTurns() {
+	s.t.Helper()
+	s.send(controlCommand{Op: "release_turns"})
+}
+
 // AwaitAgentWatch returns once the daemon holds a WatchAgent stream on the
 // fake. The daemon watches its agents TAIL-ONLY, so a frame pushed before its
 // watch subscribes reaches no one: a test that pushes the moment a workspace

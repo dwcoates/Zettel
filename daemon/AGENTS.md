@@ -514,7 +514,10 @@ environment. Every flag is optional.
    as gone, and a gone repository that still has an OPEN workspace, or whose
    closed workspaces still hold a held prompt, lease or merge-queue entry, is
    KEPT at WARN), and — for a successor
-   — `rollout.Controller.Join`. A JOINING SUCCESSOR RECONCILES NOTHING, so the
+   — `rollout.Controller.Join`. ALL OF THIS TAKES THE PROOF THAT NO OTHER
+   DAEMON RUNS: a boot that finds an older daemon running joins it instead ("Only
+   a proof lets a daemon act as the last one"). A JOINING SUCCESSOR RECONCILES
+   NOTHING, so the
    missing-directory close is also done by `verbs.PublishOpeningViews`, the walk
    that publishes the opening roster. THE START'S TWO WALKS OVER EVERY WORKSPACE
    (`BindViews` and `PublishOpeningViews`, `internal/workspace/startwalk.go`) READ
@@ -2197,8 +2200,8 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   workspace go, and a relaunch refused by one. `wsm.ReleaseStrandedHold`
   decides in one transaction: only a restart hold this handle did not take, on
   a workspace whose row names this daemon. One on a workspace nobody serves is
-  released only by the last daemon or the one taking over from the named ended
-  daemon. One a running adoption, or the carry of one still to run, will drain
+  released only on a proof (`lastdaemon.Departed`): the last daemon's, or that of
+  the named ended daemon being taken over from. One a running adoption, or the carry of one still to run, will drain
   is left to it. A new path that claims serving makes the same look. Why
   (2026-12-24): two workspaces' rows reached the newest daemon without their
   holds, and while a third daemon ran every prompt was held for a restart
@@ -2574,6 +2577,68 @@ replaced by the restart verb that joined it, the restart ran on the outgoing
 daemon, the transfer's requester was told it had finished, and the daemon
 exited without ever pushing that workspace's transfer notice.
 
+## Only a proof lets a daemon act as the last one
+
+Several daemons can serve one state root: an outgoing one gives up the boot claim
+at its handover and serves what is busy on it for as long as that takes. When its
+successor then ends alone (a crash, a stalled boot), the next daemon wins the
+free claim and was told to join nothing, yet it is not alone. So whether another
+daemon runs is read, never concluded from the claim or from `--joining`.
+
+- **An act on another daemon's state takes a proof as its argument**, made only
+  by `internal/lastdaemon` from the life locks. A zero value proves nothing and
+  is refused (`lastdaemon.ErrUnproven`).
+  - `lastdaemon.Last` (no other daemon runs): contract and constraint steps,
+    `wsm.RecordAlone`, `wsm.ReleaseOthersServing`, merge recovery, and the cold
+    boot's reconciliation.
+  - `lastdaemon.Ended` (one named daemon has ended, whatever others run):
+    `wsm.ReleaseEndedServing`, and the takeover of what it held.
+  - Either one: `wsm.ReleaseForeignLease`, and `wsm.ReleaseStrandedHold` on a
+    workspace nobody serves.
+  - A new act of that kind takes one too. Never pass a boolean for it.
+  - A kernel lock its owner holds for the length of the work is proof enough of
+    that work alone (`merge`'s handover check directories, `sweepHandoverWork`).
+- **The look comes after the stamp.** A daemon takes its life lock before it
+  opens the state database, and the prover first confirms the file refuses older
+  builds. So one that opened the file before the stamp is found by the look, and
+  one that comes after is refused by the stamp.
+- **A contract or constraint step may be added like any other.** They were held
+  back (2026-12-24) while an ordinary boot could apply one under an older daemon.
+  That hold has ended: `wsm.Open` and `DB.ApplyContracts` apply one only on
+  `lastdaemon.Last`.
+- **A look that fails is no proof.** It is recorded at ERROR and the work waits
+  for a later daemon. It is never read as "none".
+- **An ordinary boot that finds another daemon running, or cannot tell, boots
+  beside it** (`elders` in `cmd/zettel/elders.go`): it opens the file as a join
+  does, serves what is free, and does the last daemon's work once every daemon it
+  found has ended (`rollout`'s `lastDaemonsDuties`). It holds a writing handle
+  and the claim from its start, which a successor does not. A test
+  run's in-memory state (`wsm.EnvTestStateInMemory`) is refused there, since it
+  holds none of the older daemon's rows.
+- **What a dead daemon left is put right by whoever proves it gone**
+  (`internal/rollout/leftbehind.go`): its leases, the turns its merges displaced,
+  the moves it began. A new thing a cold boot recovers is recovered there too, or
+  named in that file's list of what waits for the next cold boot; otherwise it
+  stands for as long as an older daemon outlives the one that died.
+- **A scheduled shutdown holds only the workspaces its daemon serves**
+  (`drain.Deps.Serves`). The drain loop holds what it left once no older daemon
+  runs.
+- **A daemon that puts right what another left already serves**, so what it reads
+  as a dead daemon's may by then be its own. Each such act decides that where it
+  acts: a foreign lease in the transaction that deletes it, a move with the
+  workspace's starts held, a displaced turn under the lock its merge captures it
+  under.
+- **A takeover waits for no session start, and what one held off is tied to that
+  start.** A move left part way whose workspace is being started is finished the
+  moment that start lets go (`finishOnceLetGo`), not once the takeover's other
+  work has ended, which has no bound.
+- **A boot that finds none does everything at once**, as a crash boot must.
+
+Why (2026-12-23): such a boot applied the contract steps under the older daemon,
+cleared its serving rows, released its leases, recovered the merges it was
+running and took over its shims. `TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds`
+holds the whole path with real daemons.
+
 ## Adding a layout step
 
 A step that changes what a FRESH file holds, its tables, columns, indexes,
@@ -2664,8 +2729,8 @@ is an additive step that adds the new shape beside the old (the code writes
 both and reads the new) and a contract step that drops the old. The joining
 successor applies the additive steps beside the incumbent and leaves the
 contract steps; its takeover applies them once the incumbent has exited
-(`wsm.DB.ApplyContracts`, `rollout` takeover), and a fresh boot applies them
-with the rest. AN ADDITIVE STEP MAY FOLLOW A CONTRACT STEP: the join applies
+(`wsm.DB.ApplyContracts`, `rollout` takeover), and a boot that finds no other
+daemon applies them with the rest. AN ADDITIVE STEP MAY FOLLOW A CONTRACT STEP: the join applies
 every step that is no contract past the contracts it owes, so a joined file
 holds every shape the build reads (`TestAJoinedFileHoldsEveryShapeOfAFreshOne`).
 The file's stamp is two numbers for that (`internal/wsm/layoutstamp.go`):
@@ -2681,12 +2746,8 @@ A NEW FORM OF STORED DATA THAT THE PREVIOUS BUILD REFUSES IS WRITTEN ONLY ONCE
 decode. The layout step runs beside the older daemon, and so does its
 successor's every write until the last older daemon ends, so a step's rewrite
 and a plain write are both too early. `alone_through` is the newest layout at
-which a daemon has been alone on the file, stated by the last daemon of a
-handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot once every
-daemon it finds running has ended (`rollout.StateAlone`). THE LOOK FOR OTHER
-DAEMONS COMES AFTER THE FILE IS OPENED, never before: a daemon takes its life
-lock before it opens the file, so one that opened it before this build's stamp is
-found, and one that comes after is refused by the stamp. So:
+which a daemon has been alone on the file, stated with the proof that it is
+("Only a proof lets a daemon act as the last one"). So:
 
 - The layout step only adds the shapes the new form needs.
 - Every writer asks `readsOnlyFrom(LAYOUT)` INSIDE its own transaction and writes

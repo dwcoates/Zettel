@@ -39,6 +39,7 @@ import (
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
@@ -115,6 +116,10 @@ type MoveApplier interface {
 	ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error
 	// MoveOwed reports whether a rename owes WS a move not yet under way.
 	MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// SettleLeftDirectories judges again every workspace whose gone directory
+	// was left alone while another daemon might hold it. Each failure is
+	// recorded by the verbs.
+	SettleLeftDirectories(ctx context.Context)
 }
 
 // Ask is what a deploy asks of a handover or a layout restart.
@@ -194,13 +199,6 @@ type Controller interface {
 	// then every owed landing report is paid, since what this daemon runs
 	// carries every landing before it started.
 	SettleBoot(ctx context.Context)
-	// StateAlone waits until no other daemon runs on the state root of a FRESH
-	// boot, and then states in the state database that this one is alone on it
-	// (wsm.RecordAlone). It is asked once the state file has been opened, so an
-	// older daemon that opened it first holds a life lock this finds. When it
-	// cannot tell, it states nothing, and the next daemon does. A successor's
-	// takeover states it instead.
-	StateAlone(ctx context.Context)
 	// PreflightSpawn proves this daemon can spawn its own successor: every
 	// step of that spawn short of the exec (SuccessorSpawner.Preflight). A
 	// joining successor answers a failure, and its boot ends before it
@@ -251,6 +249,11 @@ type Controller interface {
 	// bringing WS's merges here. It is false for a workspace an older daemon
 	// keeps past this daemon's takeover, however long its work there runs.
 	MergesComing(ws ids.WorkspaceID) bool
+	// KnownServed reports whether THIS daemon is known to serve WS now
+	// (StandingOwned), for an act that would harm an older daemon serving it. It
+	// answers false where Standing answers owned for want of a reading: a
+	// takeover that could not read which workspaces older daemons serve.
+	KnownServed(ws ids.WorkspaceID) bool
 	// Join is the JOINING daemon's half: read the intent manifest, reconcile it
 	// against the kernel locks, arm the rendezvous, and adopt every headless
 	// workspace at once. A daemon that is not joining finds no manifest and
@@ -399,7 +402,8 @@ type Deps struct {
 	// successor as --joining and never inferred by it.
 	SelfAddress string
 	// IncumbentAddress is the `127.0.0.1:<port>` of the daemon this one joins
-	// (its --joining value), empty for a daemon that boots as the incumbent.
+	// (its --joining value, or the newest older daemon a daemon that joined
+	// nothing found running), empty for a daemon that boots as the incumbent.
 	// It is what a not_yet_adopted refusal names while the incumbent still
 	// serves the workspace (Controller.IncumbentAddress).
 	IncumbentAddress string
@@ -542,15 +546,16 @@ type Deps struct {
 	// serving what is still busy here (daemonaddr.Claim.Yield). Nil in tests
 	// that observe no yield.
 	YieldBootClaim func() error
-	// LiveElders answers the daemons older than this one still running on
-	// its state root (daemonaddr.LiveOthers), and AwaitElders returns once
-	// each of them has ended (daemonaddr.AwaitGone). What only the last
-	// daemon may do waits on them: contract steps, the statement that this
-	// daemon is alone on the state database, recovering shims no daemon owns,
-	// the creates an outgoing daemon held for the network. Nil in tests
-	// with no elders.
-	LiveElders  func() ([]string, error)
-	AwaitElders func(ctx context.Context, elders []string) error
+	// LastDaemon proves which daemons of the state root have ended (package
+	// lastdaemon). What only the last daemon may do takes its proof: contract
+	// steps, the statement that this daemon is alone on the state database,
+	// recovering shims no daemon owns, the creates an outgoing daemon held for
+	// the network. So does taking over what one ended daemon left. Required.
+	LastDaemon *lastdaemon.Prover
+	// Beside says no daemon spawned this one, though an older one runs or may:
+	// it joins that daemon, which hands it nothing at its boot and waits for no
+	// answer from it.
+	Beside bool
 	// NewestDaemon answers the address daemon.addr advertises now: the newest
 	// daemon of the state root (daemonaddr.ReadAdvertisement). AnnounceHanded
 	// tells the daemon at an address that OUTGOING, this daemon, is about to
@@ -655,6 +660,12 @@ type MergeMover interface {
 	// AdoptWorkspace takes every merge of a workspace this daemon now serves
 	// from its durable rows, resuming an admitted one at its recorded step.
 	AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error
+	// RecoverDisplaced puts back every turn a merge displaced and never put
+	// back, once this daemon is proven the last: the run that displaced it
+	// died with its daemon, and a merge that runs again displaces nothing the
+	// first run already ended. Merges may run here by then, and each keeps the
+	// turn it displaced itself. Every failure is recorded there.
+	RecoverDisplaced(ctx context.Context, last lastdaemon.Last)
 	// ReviewQueues reads every repository's merge queue again from its
 	// durable rows and offers each to this daemon's pump. The takeover asks
 	// it once the outgoing daemon is gone: a queue change that daemon made
@@ -916,6 +927,10 @@ type ShimFleet interface {
 	// holder brought up. The relaunch holds it from the stand-down through
 	// the resume.
 	HoldStarts(ws ids.WorkspaceID) (release func())
+	// TryHoldStarts is HoldStarts for work that must not wait on a start, which
+	// can take without bound: it answers false, holding nothing, while a start
+	// or another holder has the workspace.
+	TryHoldStarts(ws ids.WorkspaceID) (release func(), held bool)
 	// CarryHeldBack answers why the workspace's running session may not move
 	// to a shim prelaunched now, empty when it may.
 	CarryHeldBack(ctx context.Context, ws ids.WorkspaceID) (string, error)
@@ -1120,6 +1135,12 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.Restarts == nil {
 		return nil, errors.New("rollout: a restart recorder is required; every shim replacement and transfer is timed")
+	}
+	if deps.LastDaemon == nil {
+		return nil, errors.New("rollout: the last-daemon prover is required; what an older daemon may still hold is touched only with its proof")
+	}
+	if self := deps.LastDaemon.Self(); self != string(deps.Instance) {
+		return nil, fmt.Errorf("rollout: the last-daemon prover speaks for daemon %q, and this controller is %q's", self, deps.Instance)
 	}
 	if deps.IncumbentAddress != "" && (deps.DialIncumbentRoster == nil || deps.IncumbentArms == nil || deps.NextRosterPublication == nil) {
 		return nil, errors.New("rollout: a joining daemon needs the incumbent's roster dial, the arms sink and the next roster publication's notice; a row it has not adopted would draw its frozen footer instead of the incumbent's status")

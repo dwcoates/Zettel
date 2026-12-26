@@ -181,7 +181,8 @@ type run struct {
 	requeuedDrop    sync.Once
 	requeuedDropErr error
 	// displaced is the user turn this merge displaced, captured at admission
-	// with the text it carried.
+	// with the text it carried. Once the run is registered it is written under
+	// mu, by the run's own goroutine, and read there or under mu.
 	displaced *Displaced
 	// suspending reports that a SUSPENSION took this run away before its
 	// terminal -- the daemon's exit, its workspace's transfer or restart, or
@@ -709,6 +710,20 @@ func (o *orchestrator) start(ctx context.Context, repo wsm.RepoKey, ws ids.Works
 	return r, r.admit(runCtx)
 }
 
+// captureDisplaced ends the turn in flight for this merge and takes it as the
+// run's own to put back, nothing being in flight being no failure.
+func (r *run) captureDisplaced(ctx context.Context) error {
+	defer r.o.displacements.Lock(r.ws)()
+	displaced, captured, err := r.o.deps.CaptureDisplaced(ctx, r.ws)
+	if err != nil || !captured {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.displaced = &displaced
+	return nil
+}
+
 // newRun builds one run of a workspace's merge, with nothing about it read
 // yet but QUEUEDMS, when it was queued: the shape a fresh admission, a resume
 // and a speculative start share. The queue instant is the constructor's to
@@ -788,11 +803,9 @@ func (r *run) admit(ctx context.Context) error {
 	// ask was put in line only once its turn ended, and nothing is marked for
 	// resubmission.
 	if r.displaces {
-		if displaced, captured, err := o.deps.CaptureDisplaced(ctx, ws); err != nil {
+		if err := r.captureDisplaced(ctx); err != nil {
 			r.end(ctx, fmt.Errorf("could not capture the displaced turn: %w", err))
 			return err
-		} else if captured {
-			r.displaced = &displaced
 		}
 	} else {
 		log.Debug(op, "the merge was not asked for by the user; the turn in flight is waited for, never displaced",

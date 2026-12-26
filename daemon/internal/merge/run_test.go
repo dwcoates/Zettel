@@ -75,9 +75,9 @@ func TestTheAdmissionPauseRunsAfterTheDisplacedCapture(t *testing.T) {
 	h := newHarness(t)
 	captured := false
 	h.pauseAfterCapture = func(_ context.Context, ws ids.WorkspaceID) {
-		// THE RUN IS NOT REGISTERED YET at this point, by design: the seam
-		// sits between the capture and everything after it. What it can see is
-		// the capture's own durable effect, which is the mark on the turn.
+		// The seam sits between the capture and everything after it. What it
+		// can see is the capture's own durable effect, which is the mark on the
+		// turn.
 		turns, err := h.db.AllDisplacedTurns(context.Background())
 		if err != nil {
 			t.Errorf("AllDisplacedTurns inside the pause: %v", err)

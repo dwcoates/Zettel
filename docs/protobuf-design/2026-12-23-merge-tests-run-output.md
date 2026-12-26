@@ -94,9 +94,11 @@ layout step cannot say when that is over.
   it after. It never goes down.
   - A successor states it once its older daemons have ended (`rollout`'s
     `lastDaemonsDuties`), apart from the contract steps.
-  - An ordinary boot states it once every daemon it finds running has ended. It
-    looks for them after it has opened the file (`rollout.StateAlone`): looked for
-    before, one could open the file in between.
+  - An ordinary boot that finds no other daemon states it. One that boots beside
+    an older daemon states it once every daemon it found has ended.
+  - Both state it with the proof `internal/lastdaemon` makes from the life locks
+    after the file is stamped: looked for before, one could open the file in
+    between.
   - A file this build creates holds no older form and is created with it.
   - It never says more than the file's own stamp refuses. A file whose last steps
     are contracts that failed can still be opened by the builds between.

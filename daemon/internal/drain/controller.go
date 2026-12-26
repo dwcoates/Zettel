@@ -107,6 +107,10 @@ type controller struct {
 	// scheduled are the drain holds taken when the schedule was put in force,
 	// by workspace.
 	scheduled map[ids.WorkspaceID]ids.LeaseID
+	// holdOwed is true while the schedule in force has workspaces this daemon
+	// did not hold because an older daemon may serve them, or because a handover
+	// was deciding its exit. Run takes what is left (holdOwedLeft).
+	holdOwed bool
 	// retries is the idle sweep's backoff for workspaces whose park
 	// FAILED, by workspace. See parkRetryDelay.
 	retries map[ids.WorkspaceID]parkRetry
@@ -161,20 +165,61 @@ func (c *controller) Schedule(ctx context.Context, s wsm.DrainSchedule) error {
 	// daemon is about to stand down; held instead, it survives the restart and
 	// the tray tells the user WHICH shutdown it is waiting on — which is why
 	// the contract's shutdown hold carries a schedule id at all.
-	c.holdForSchedule(ctx, fields)
+	c.setHoldOwed(!c.holdForSchedule(ctx, fields))
 
 	c.wake()
 	c.log.Info(opSchedule, "a drain is scheduled and announced", fields)
 	return nil
 }
 
-// holdForSchedule takes the drain hold on every workspace, so intake is held
-// from the moment the shutdown is announced.
-func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) {
+// HoldStanding is Controller.HoldStanding.
+func (c *controller) HoldStanding(ctx context.Context) {
+	c.scheduleMu.Lock()
+	defer c.scheduleMu.Unlock()
+	current, err := c.deps.DB.DrainSchedule(ctx)
+	if err != nil {
+		c.log.Error(opSchedule, "could not read the standing schedule to hold the workspaces served since; their prompts are delivered until the drain loop reads it", dlog.WithCause(nil, err))
+		c.setHoldOwed(true)
+		return
+	}
+	c.mu.Lock()
+	aside := c.aside
+	c.mu.Unlock()
+	if current == nil || aside {
+		c.setHoldOwed(current != nil)
+		c.log.Debug(opSchedule, "no schedule holds the workspaces served since", dlog.Context{"scheduled": current != nil, "standing_aside": aside})
+		return
+	}
+	c.setHoldOwed(!c.holdForSchedule(ctx, dlog.Context{"schedule": ScheduleID(*current), "deadline": current.Deadline}))
+}
+
+// setHoldOwed records whether the schedule in force left workspaces to hold.
+func (c *controller) setHoldOwed(owed bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.holdOwed = owed
+}
+
+// holdOwedLeft holds what the schedule in force left unheld, once no older
+// daemon runs, so this one serves every workspace, and no handover decides its
+// exit.
+func (c *controller) holdOwedLeft(ctx context.Context) {
+	c.mu.Lock()
+	due := c.holdOwed && !c.aside && c.eldersGone() == nil
+	c.mu.Unlock()
+	if due {
+		c.HoldStanding(ctx)
+	}
+}
+
+// holdForSchedule takes the drain hold on every workspace this daemon serves
+// (Deps.Serves), so intake is held from the moment the shutdown is announced. It
+// answers whether that was every workspace.
+func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) (all bool) {
 	workspaces, err := c.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		c.log.Error(opSchedule, "could not list the workspaces to hold", dlog.WithCause(fields, err))
-		return
+		return false
 	}
 	// THE HOLDS A REPLACED SCHEDULE TOOK ARE THIS ONE'S. Dropped from the
 	// set, they were released by no cancel and held their workspaces' intake
@@ -185,8 +230,13 @@ func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) {
 		taken[ws] = lease
 	}
 	c.mu.Unlock()
+	left := 0
 	for _, ws := range workspaces {
 		if _, own := taken[ws.ID]; own {
+			continue
+		}
+		if !c.deps.Serves(ws.ID) {
+			left++
 			continue
 		}
 		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, wsm.HolderDrain, wsm.PolicyHold)
@@ -206,7 +256,8 @@ func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) {
 		c.leaseChanged(ws)
 	}
 	c.log.Debug(opSchedule, "held the intake on every workspace for the standing schedule",
-		dlog.Merge(fields, dlog.Context{"workspaces": len(taken)}))
+		dlog.Merge(fields, dlog.Context{"workspaces": len(taken), "left_to_others": left}))
+	return left == 0
 }
 
 // releaseScheduleHolds drops the holds the standing schedule took.
@@ -274,6 +325,7 @@ func (c *controller) Cancel(ctx context.Context) error {
 		return fmt.Errorf("drain: cancel: %w", err)
 	}
 
+	c.setHoldOwed(false)
 	c.releaseScheduleHolds(ctx, opCancel, fields)
 	c.deps.Announcer.DrainCancelled(&zettelv1.DaemonDrainCancelled{})
 	c.wake()
@@ -695,6 +747,9 @@ func (c *controller) Republish(ctx context.Context) error {
 		AtMs:   milliseconds(current.Deadline),
 		Reason: reason,
 	})
+	// WHAT THIS LEAVES IS NOT OWED: a successor announces the schedule while it
+	// joins and has held nothing for one it did not take itself, and a boot
+	// beside an older daemon asks once it serves (HoldStanding).
 	c.holdForSchedule(ctx, fields)
 	c.wake()
 	c.log.Info(opRepublish, "a drain schedule survived the restart and was announced again", fields)

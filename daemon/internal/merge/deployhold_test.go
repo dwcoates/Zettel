@@ -233,7 +233,7 @@ func TestTheBootRecordsEachRegisteredRepositorysInheritedHold(t *testing.T) {
 	h.heldWith(2)
 
 	// Act
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.recover", Message: "a repository's deploy stage is held: its deploys land, and skip their deploy hook until it is released"})

@@ -374,6 +374,20 @@ func namedDaemon(name string) string {
 	return name
 }
 
+// KnownServed implements Controller.
+func (c *controller) KnownServed(ws ids.WorkspaceID) bool {
+	c.mu.Lock()
+	defer c.unlock()
+	return c.standingLocked(ws) == StandingOwned && !c.ownerUnknownLocked(ws)
+}
+
+// ownerUnknownLocked reports that WS may be an older daemon's, because which
+// workspaces those serve could not be read (servedUnknown) and nothing else says
+// it is this daemon's. The caller holds c.mu.
+func (c *controller) ownerUnknownLocked(ws ids.WorkspaceID) bool {
+	return c.servedUnknown && !c.owned[ws] && !c.created[ws]
+}
+
 // answerLatch is one standing answer as of the last unlock, and the
 // broadcast its changes are announced on. Its zero value is ready; the
 // caller sets the answer before any waiter reads it.

@@ -604,6 +604,17 @@ func (f *Fleet) HoldStarts(ws ids.WorkspaceID) (release func()) {
 	return gate.Unlock
 }
 
+// TryHoldStarts is HoldStarts for a caller that must not wait: it answers false,
+// holding nothing, while a start or another holder has the gate. A start can
+// hold it without bound, waiting on its shim's attach (FenceStarts).
+func (f *Fleet) TryHoldStarts(ws ids.WorkspaceID) (release func(), held bool) {
+	gate := f.startGate(ws)
+	if !gate.TryLock() {
+		return nil, false
+	}
+	return gate.Unlock, true
+}
+
 // ErrInstallDeadShim is Install's refusal of a client whose process is gone.
 var ErrInstallDeadShim = errors.New("the shim to install has already exited")
 

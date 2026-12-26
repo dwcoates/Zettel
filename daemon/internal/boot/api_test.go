@@ -3,9 +3,12 @@ package boot
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
 )
@@ -156,5 +159,36 @@ func TestNewDefaultsTheClock(t *testing.T) {
 	}
 	if now().IsZero() {
 		t.Fatal("now() = the zero time, want the wall clock")
+	}
+}
+
+// A PROOF IS ABOUT THE DAEMON THAT LOOKED: another's says nothing of this one.
+func TestNewRefusesAnotherDaemonsProof(t *testing.T) {
+	tests := []struct {
+		name    string
+		last    func(t *testing.T) lastdaemon.Last
+		wantErr bool
+	}{
+		{name: "this daemon's own proof", last: func(t *testing.T) lastdaemon.Last { return lastdaemontest.Last(t, string(testInstance)) }},
+		{name: "no proof, a boot that joins", last: func(*testing.T) lastdaemon.Last { return lastdaemon.Last{} }},
+		{name: "another daemon's proof", last: func(t *testing.T) lastdaemon.Last { return lastdaemontest.Last(t, "another-daemon") }, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			deps := minimalDeps(t)
+			deps.Last = tt.last(t)
+
+			// Act.
+			_, err := New(deps)
+
+			// Assert.
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("New = %v, want an error %v", err, tt.wantErr)
+			}
+			if tt.wantErr && !strings.Contains(err.Error(), "another-daemon") {
+				t.Fatalf("New = %v, want the daemon the proof is about named", err)
+			}
+		})
 	}
 }

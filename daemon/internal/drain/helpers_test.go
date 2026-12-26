@@ -653,6 +653,8 @@ type harness struct {
 	keepaliveErr   error
 	keepaliveHolds int
 	stand          *fakeStand
+	// serves answers Deps.Serves: nil answers true.
+	serves func(ws ids.WorkspaceID) bool
 	// remote is the remote-control gate Deps.HoldRemoteControl takes.
 	remote *fakeRemoteGate
 	spawns *fakeSpawns
@@ -740,6 +742,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 		PublishHost:       func(ids.WorkspaceID) {},
 		PublishRegistry:   func(context.Context) error { return nil },
 		SetParked:         func(ids.WorkspaceID, bool) {},
+		Serves:            func(ws ids.WorkspaceID) bool { return h.serves == nil || h.serves(ws) },
 		// A WITHHELD STAND-DOWN RUNS IN LINE in tests, so its outcome is
 		// settled when the call returns; a test that needs it parked
 		// overrides this.

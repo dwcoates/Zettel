@@ -153,8 +153,8 @@ func TestAnyCrashIsADeathNotWithTheHost(t *testing.T) {
 	}
 }
 
-// TestDeathsReapedOwesACheckOnlyForACrash pins the elders' reaps
-// (graph.LiveElders, graph.AwaitElders): a death with the host is recorded
+// TestDeathsReapedOwesACheckOnlyForACrash pins the takeover's reaps (the
+// graph's lastdaemon.Prover): a death with the host is recorded
 // and owes the lead nothing, a kill owes the check.
 func TestDeathsReapedOwesACheckOnlyForACrash(t *testing.T) {
 	earlier, later := time.UnixMilli(1796700000000), time.UnixMilli(1796740277038)

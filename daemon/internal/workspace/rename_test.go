@@ -793,6 +793,48 @@ func TestFinishMovingMovesFinishesOnlyTheMovesUnderWay(t *testing.T) {
 	}
 }
 
+// A bounce's run of a move and the finish of an interrupted one can meet once
+// the daemon that began it has ended: the steps run once.
+func TestApplyOwedMoveRunsOneMoveOnceForTwoCallers(t *testing.T) {
+	// Arrange: both callers wait on the workspace's directory gate, which the
+	// move itself must run under for the second to find it done.
+	f := renameFixture(t)
+	free := false
+	f.git.moving = func() {
+		if gate := f.verbs.(*verbs).dirGates.For("w1"); gate.TryLock() {
+			free = true
+			gate.Unlock()
+		}
+	}
+	if _, err := f.verbs.SetName(context.Background(), "w1", "moved"); err != nil {
+		t.Fatalf("SetName: %v", err)
+	}
+	release := f.verbs.(*verbs).dirGates.Lock("w1")
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- f.verbs.ApplyOwedMove(context.Background(), "w1") }()
+	}
+
+	// Act
+	release()
+
+	// Assert
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("ApplyOwedMove: %v", err)
+		}
+	}
+	moves := 0
+	for _, record := range f.log.logger.Records() {
+		if record.Operation == opRenameMove && record.Message == "moved the workspace's branch and directory" {
+			moves++
+		}
+	}
+	if moves != 1 || free {
+		t.Fatalf("moves recorded = %d with the directory gate free %v, want 1 under the gate", moves, free)
+	}
+}
+
 func TestMoveOwedIsTrueOnlyForAMoveNotUnderWay(t *testing.T) {
 	tests := []struct {
 		name  string

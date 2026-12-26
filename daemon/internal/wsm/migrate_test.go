@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 func TestOpenMigratesALayoutThreeDatabaseForward(t *testing.T) {
@@ -1488,7 +1489,7 @@ func TestAJoinLeavesTheContractStepsAndTheTakeoverAppliesThem(t *testing.T) {
 	if err := joined.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
 	}
-	applyErr := joined.ApplyContracts(context.Background())
+	applyErr := joined.ApplyContracts(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if before != LayoutVersion-1 {
@@ -1529,7 +1530,7 @@ func TestAJoinAppliesAnAdditiveStepPastAnOwedContract(t *testing.T) {
 	if err := joined.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
 	}
-	applyErr := joined.ApplyContracts(context.Background())
+	applyErr := joined.ApplyContracts(context.Background(), lastdaemontest.Last(t, "self"))
 	afterTakeover := rawStamp(t, path)
 
 	// Assert
@@ -1566,7 +1567,7 @@ func TestApplyContractsOnAReadOnlyHandleIsRefused(t *testing.T) {
 	t.Cleanup(func() { ro.Close() })
 
 	// Act
-	err = ro.ApplyContracts(context.Background())
+	err = ro.ApplyContracts(context.Background(), lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "read-only") {

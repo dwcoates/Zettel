@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/heldsubmit"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
@@ -747,6 +748,15 @@ func (f *mergeForwarder) AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID)
 	return m.AdoptWorkspace(ctx, ws)
 }
 
+// RecoverDisplaced is a takeover's edge, as ServingWidened is.
+func (f *mergeForwarder) RecoverDisplaced(ctx context.Context, last lastdaemon.Last) {
+	m, err := f.mover()
+	if err != nil {
+		panic(err)
+	}
+	m.RecoverDisplaced(ctx, last)
+}
+
 func (f *mergeForwarder) ReviewQueues(ctx context.Context, handedLater func(ids.WorkspaceID) bool) error {
 	m, err := f.mover()
 	if err != nil {
@@ -989,6 +999,17 @@ func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool,
 		return false, errMoveApplierUnbound
 	}
 	return m.MoveOwed(ctx, ws)
+}
+
+// SettleLeftDirectories is a takeover's edge, and nothing takes over before the
+// graph is whole: an unbound forwarder is a wiring defect, which the edge has no
+// error to answer with, so it panics.
+func (f *moveForwarder) SettleLeftDirectories(ctx context.Context) {
+	m, ok := f.Load()
+	if !ok {
+		panic(errMoveApplierUnbound)
+	}
+	m.SettleLeftDirectories(ctx)
 }
 
 // followingsDB is the server's state client, which tells the children tracker

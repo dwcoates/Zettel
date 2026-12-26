@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 )
 
 func TestAcquireLeaseRoundTripsThePolicyMetadata(t *testing.T) {
@@ -577,8 +579,13 @@ func TestReleaseStrandedHold(t *testing.T) {
 				t.Fatalf("AcquireLease: %v", err)
 			}
 
+			var gone lastdaemon.Departed
+			if tt.unserved {
+				gone = lastdaemontest.Last(t, string(self))
+			}
+
 			// Act
-			released, err := current.ReleaseStrandedHold(ctx, lease.ID, self, tt.unserved)
+			released, err := current.ReleaseStrandedHold(ctx, lease.ID, self, gone)
 
 			// Assert
 			if err != nil || released != tt.released {
@@ -604,7 +611,7 @@ func TestReleaseStrandedHoldAnswersFalseForOneAlreadyReleased(t *testing.T) {
 	s, _ := testStore(t)
 
 	// Act
-	released, err := s.ReleaseStrandedHold(context.Background(), "gone", "self", true)
+	released, err := s.ReleaseStrandedHold(context.Background(), "gone", "self", lastdaemontest.Last(t, "self"))
 
 	// Assert
 	if released || err != nil {
@@ -616,8 +623,11 @@ func TestReleaseStrandedHoldFailures(t *testing.T) {
 	tests := []struct {
 		name     string
 		instance InstanceID
+		// unproven asks with a proof that proves nothing.
+		unproven bool
 		arrange  func(t *testing.T, s *store, lease LeaseID)
 	}{
+		{name: "a proof that proves nothing is refused", instance: "self", unproven: true, arrange: func(*testing.T, *store, LeaseID) {}},
 		{name: "no instance is refused", arrange: func(*testing.T, *store, LeaseID) {}},
 		{name: "an undeclared stored holder", instance: "self", arrange: func(t *testing.T, s *store, lease LeaseID) {
 			corrupt(t, s, `UPDATE leases SET holder = 99 WHERE id = ?`, lease)
@@ -633,8 +643,13 @@ func TestReleaseStrandedHoldFailures(t *testing.T) {
 			}
 			tt.arrange(t, current, lease.ID)
 
+			gone := lastdaemontest.Last(t, "self")
+			if tt.unproven {
+				gone = lastdaemon.Last{}
+			}
+
 			// Act
-			released, err := current.ReleaseStrandedHold(context.Background(), lease.ID, tt.instance, true)
+			released, err := current.ReleaseStrandedHold(context.Background(), lease.ID, tt.instance, gone)
 
 			// Assert
 			if err == nil || released {

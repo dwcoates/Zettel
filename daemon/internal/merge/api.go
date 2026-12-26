@@ -35,6 +35,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/promptqueue"
@@ -473,8 +474,10 @@ type Orchestrator interface {
 	// runs again from the queue an admitted merge that never took a step,
 	// re-arms every request still waiting for its turn to end, and re-enqueues
 	// every merge that was queued but not started, in the order it was
-	// waiting in. It never silently abandons one.
-	Recover(ctx context.Context) error
+	// waiting in. It never silently abandons one. It touches every merge the
+	// store holds, so it takes the proof that no other daemon runs one, and
+	// refuses the zero proof.
+	Recover(ctx context.Context, last lastdaemon.Last) error
 	// PublishRosterQueues states every repository's merge queue to the
 	// roster, as the store holds it, and the merges off their queues,
 	// recovering and admitting nothing. A JOINING daemon calls it before it
@@ -501,6 +504,12 @@ type Orchestrator interface {
 	// this daemon for its work to end, and its merge must not hold the
 	// queue the successor serves meanwhile.
 	ReturnPausedMerges(ctx context.Context, ws ids.WorkspaceID) error
+	// RecoverDisplaced puts back every turn a merge displaced and never put
+	// back, as Recover does at a boot, for a daemon LAST proves the last one
+	// while it already serves: a turn displaced by a merge that runs here, or
+	// that resumes, is left to that merge. Every failure is recorded, and the
+	// next daemon puts back what is left.
+	RecoverDisplaced(ctx context.Context, last lastdaemon.Last)
 	// ReviewQueues offers every repository with a merge queue to this
 	// daemon's pump, judged from its durable rows (rollout.MergeMover). It
 	// takes up every merge this daemon does not hold save one whose

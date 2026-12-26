@@ -184,7 +184,7 @@ func TestRecoverEndsABubbleAnEarlierDaemonLeftLive(t *testing.T) {
 	storeLiveBubble(h, theWorkspace, staleLedger)
 
 	// Act
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert
 	if err != nil {
@@ -317,7 +317,7 @@ func TestRecoverFailsLoudlyWhenTheLiveHeadsCannotBeRead(t *testing.T) {
 	h.db.matchErr = errors.New("disk gone")
 
 	// Act
-	err := h.o.Recover(context.Background())
+	err := h.o.Recover(context.Background(), provenLast(t))
 
 	// Assert
 	if err == nil {

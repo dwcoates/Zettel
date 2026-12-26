@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/logging/logsite"
 )
 
@@ -384,7 +386,7 @@ func TestReleaseOthersServing(t *testing.T) {
 	}
 
 	// Act
-	released, err := s.ReleaseOthersServing(ctx, self)
+	released, err := s.ReleaseOthersServing(ctx, lastdaemontest.Last(t, string(self)))
 	if err != nil {
 		t.Fatalf("ReleaseOthersServing: %v", err)
 	}
@@ -420,14 +422,14 @@ func TestReleaseOthersServing(t *testing.T) {
 		}
 	})
 	t.Run("a second release finds nothing left", func(t *testing.T) {
-		again, err := s.ReleaseOthersServing(ctx, self)
+		again, err := s.ReleaseOthersServing(ctx, lastdaemontest.Last(t, string(self)))
 		if err != nil || len(again) != 0 {
 			t.Fatalf("ReleaseOthersServing again = (%+v, %v), want nothing", again, err)
 		}
 	})
 }
 
-func TestReleaseOthersServingRefusesNoInstance(t *testing.T) {
+func TestReleaseOthersServingRefusesNoProof(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	s, log := testStore(t)
@@ -438,11 +440,11 @@ func TestReleaseOthersServingRefusesNoInstance(t *testing.T) {
 	}
 
 	// Act
-	_, err := s.ReleaseOthersServing(ctx, "")
+	_, err := s.ReleaseOthersServing(ctx, lastdaemon.Last{})
 
 	// Assert
-	if !errors.Is(err, errEmptyInstance) {
-		t.Fatalf("ReleaseOthersServing = %v, want errEmptyInstance", err)
+	if !errors.Is(err, lastdaemon.ErrUnproven) {
+		t.Fatalf("ReleaseOthersServing = %v, want ErrUnproven", err)
 	}
 	if !loggedOperation(log, "daemon.wsm.release_others_serving", "error") {
 		t.Fatalf("the refusal was not logged at error: %v", log.Records())
@@ -516,7 +518,7 @@ func TestReleaseEndedServing(t *testing.T) {
 	}
 
 	// Act
-	released, err := s.ReleaseEndedServing(ctx, ended)
+	released, err := s.ReleaseEndedServing(ctx, lastdaemontest.Ended(t, string(ended)))
 	if err != nil {
 		t.Fatalf("ReleaseEndedServing: %v", err)
 	}
@@ -537,15 +539,15 @@ func TestReleaseEndedServing(t *testing.T) {
 	}
 }
 
-func TestReleaseEndedServingRefusesNoInstance(t *testing.T) {
+func TestReleaseEndedServingRefusesNoProof(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
 
 	// Act
-	_, err := s.ReleaseEndedServing(context.Background(), "")
+	_, err := s.ReleaseEndedServing(context.Background(), lastdaemon.Ended{})
 
 	// Assert
-	if !errors.Is(err, errEmptyInstance) || !loggedOperation(log, "daemon.wsm.release_ended_serving", "error") {
-		t.Fatalf("ReleaseEndedServing = %v, records %v; want errEmptyInstance, recorded at error", err, log.Records())
+	if !errors.Is(err, lastdaemon.ErrUnproven) || !loggedOperation(log, "daemon.wsm.release_ended_serving", "error") {
+		t.Fatalf("ReleaseEndedServing = %v, records %v; want ErrUnproven, recorded at error", err, log.Records())
 	}
 }

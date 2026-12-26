@@ -270,8 +270,11 @@ type fakeDB struct {
 	// setSectionHeightsErr fails the band section heights write.
 	setSectionHeightsErr error
 	viewErr              error
-	// workspaceErr fails the one-workspace read, which the map cannot.
-	workspaceErr error
+	// workspaceErr fails the one-workspace read, which the map cannot, and
+	// owedMoveErr the read of its owed move.
+	workspaceErr, owedMoveErr error
+	// onOwedMoveRead, when set, runs once that read has its answer.
+	onOwedMoveRead func()
 	// setShownErr fails SetShownSection.
 	setShownErr error
 	// narrowings records the keys' narrowing each Select wrote, in order.
@@ -1381,7 +1384,13 @@ func (d *fakeDB) Rename(ctx context.Context, id ids.WorkspaceID, name string, to
 
 // OwedMoveOf answers the fake's owed move.
 func (d *fakeDB) OwedMoveOf(_ context.Context, id ids.WorkspaceID) (wsm.OwedMove, bool, error) {
+	if d.owedMoveErr != nil {
+		return wsm.OwedMove{}, false, d.owedMoveErr
+	}
 	m, owed := d.owedMoves[id]
+	if d.onOwedMoveRead != nil {
+		d.onOwedMoveRead()
+	}
 	return m, owed, nil
 }
 
@@ -2535,9 +2544,11 @@ type fakeGit struct {
 	// upstreams answers Upstream per branch; a branch it does not name tracks
 	// nothing. moves and renamedBranches record MoveWorktree and
 	// RenameBranch, which moveErr and renameBranchErr fail.
-	upstreams       map[string]gitclient.Upstream
-	moves           [][2]string
-	moveErr         error
+	upstreams map[string]gitclient.Upstream
+	moves     [][2]string
+	moveErr   error
+	// moving, when set, runs inside each MoveWorktree.
+	moving          func()
 	renamedBranches [][2]string
 	renameBranchErr error
 	// existingBranches are the branches this repository already holds, which
@@ -2726,6 +2737,9 @@ func (g *fakeGit) Upstream(_ context.Context, _, branch string) (gitclient.Upstr
 
 // MoveWorktree moves the directory on disk, as git does, and records it.
 func (g *fakeGit) MoveWorktree(_ context.Context, _, from, to string) error {
+	if g.moving != nil {
+		g.moving()
+	}
 	if g.moveErr != nil {
 		return g.moveErr
 	}

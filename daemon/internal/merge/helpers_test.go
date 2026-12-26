@@ -31,6 +31,8 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lastdaemon"
+	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/logsites"
@@ -5427,6 +5429,13 @@ func forUsers(entry *repoconfigv1.HookEntry) *repoconfigv1.LifecycleDeployStage 
 // usersList is a stage whose user_or_workspace list is ENTRIES.
 func usersList(entries ...*repoconfigv1.HookEntry) *repoconfigv1.LifecycleStageHooks {
 	return &repoconfigv1.LifecycleStageHooks{UserOrWorkspace: &repoconfigv1.LifecycleHookList{Hooks: entries}}
+}
+
+// provenLast proves that the daemon under test is the last, as every recovery
+// takes.
+func provenLast(t *testing.T) lastdaemon.Last {
+	t.Helper()
+	return lastdaemontest.Last(t, "daemon-under-test")
 }
 
 // newHarness builds an orchestrator whose admission is driven a step at a time,
