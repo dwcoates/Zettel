@@ -1978,6 +1978,9 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	}
 	if mode.Enabled && !stopped {
 		waiting := len(entries) > 0
+		if mode, err = o.giveHeadToFixed(ctx, repo, mode, entries); err != nil {
+			return "", nil, false, err
+		}
 		if entries, err = o.batchEntries(ctx, repo, mode, entries); err != nil {
 			return "", nil, false, err
 		}

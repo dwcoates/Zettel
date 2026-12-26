@@ -55,8 +55,9 @@ type QueueBatching struct {
 	Request *BatchRequest `json:"request,omitempty"`
 	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
-	// Repairing are the batches whose tests failed and that stepped aside while
-	// the lead fixes them, in the order they did. Each goes back to the head,
+	// Repairing are the batches that stepped aside, in the order they did: one
+	// whose tests failed, while the lead fixes them, and one that gave way to such
+	// a batch, fixed, before its own tests began. Each goes back to the head,
 	// ahead of any new batch, once its last merge is back in line.
 	Repairing []QueueBatch `json:"repairing,omitempty"`
 	// Landed are the batches that landed, the newest last: the newest always,
@@ -152,6 +153,10 @@ type QueueBatch struct {
 	Why string `json:"why"`
 	// ChosenAt is when it was chosen.
 	ChosenAt time.Time `json:"chosen_at"`
+	// Repaired is whether its tests failed and it stepped aside for the lead to
+	// fix them. Once fixed it takes the head from a batch that is not Repaired
+	// itself and has not begun its tests.
+	Repaired bool `json:"repaired,omitempty"`
 	// Target is the checkout the batch lands in, empty for the repository's main
 	// one.
 	Target string `json:"target,omitempty"`

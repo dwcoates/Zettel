@@ -129,11 +129,16 @@ func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
 		t.Fatalf("mode %+v, want the failed batch aside and the next one asked for with its repair", mode)
 	}
 
-	// Act: the lead chooses at the start of the turn that fixes them.
-	b.acts[BriefBatchRepair] = []func(){b.choose(t, "gamma")}
+	// Act: the lead chooses at the start of the turn that fixes them, and what it
+	// chose begins its tests, and lands, before that turn ends.
+	var between wsm.QueueBatching
+	b.acts[BriefBatchRepair] = []func(){func() {
+		b.choose(t, "gamma")()
+		between = b.mode(t)
+		b.settle(t)
+	}}
 	b.fixed(t, "beta")
 	values := b.lastBrief(t, BriefBatchRepair)
-	between := b.mode(t)
 	b.settle(t)
 
 	// Assert
@@ -141,7 +146,7 @@ func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
 		t.Fatalf("brief values %v, want the next batch asked for and then beta's worktree repaired", values)
 	}
 	if between.Batch == nil || !slices.Equal(batchNames(*between.Batch), []string{"gamma"}) {
-		t.Fatalf("mode %+v, want gamma at the head as the repair ends", between)
+		t.Fatalf("mode %+v, want gamma at the head while the repair goes on", between)
 	}
 	if len(b.git.landings) != 2 || b.git.tree(b.git.landings[0]) != "base+gamma1" {
 		t.Fatalf("landings %v, the first holding %s; want the batch that ran meanwhile first, and the fixed one", b.git.landings, b.git.tree(b.git.landings[0]))
@@ -153,6 +158,90 @@ func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
 		t.Fatalf("briefs %v, want no batch asked for apart from the repair until the fixed one landed", got)
 	}
 	b.promptedOwn(t)
+}
+
+func TestAFixedBatchTakesTheHeadFromOneThatHasNotBegunItsTests(t *testing.T) {
+	tests := []struct {
+		name string
+		// fixedAt returns the fixed batch to the line once gamma and delta, the
+		// batch chosen meanwhile, stand where the case says.
+		fixedAt func(t *testing.T, b *batched)
+	}{
+		{name: "before its first merge is brought in", fixedAt: func(t *testing.T, b *batched) {
+			b.acts[BriefBatchRepair] = []func(){b.choose(t, "gamma delta")}
+			b.fixed(t, "beta")
+		}},
+		{name: "as its last merge is about to be tested", fixedAt: func(t *testing.T, b *batched) {
+			// beta's repair ends while the lead resolves delta's conflict with gamma.
+			b.git.conflict("delta1", "gamma1", "x.go")
+			b.acts[BriefBatchRepair] = []func(){func() { b.fixed(t, "beta") }, func() {}}
+			b.choose(t, "gamma delta")()
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			b := batching(t, "alpha", "beta", "gamma", "delta")
+			b.repairs = "beta"
+			b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+			b.chooses(t, "alpha beta")
+			b.settle(t)
+
+			// Act
+			tt.fixedAt(t, b)
+			b.settle(t)
+
+			// Assert
+			if len(b.git.landings) != 2 || b.git.tree(b.git.landings[0]) != "alpha1+base+beta1+fix" {
+				t.Fatalf("landings %v, the first holding %s; want the fixed batch first", b.git.landings, b.git.tree(b.git.landings[0]))
+			}
+			if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta", "delta", "gamma"}) {
+				t.Fatalf("landed %v, want the batch that gave way next", got)
+			}
+			if b.gates() != 3 {
+				t.Fatalf("%d test runs, want the failed one, the fixed batch's and one of the batch that gave way", b.gates())
+			}
+			if got := b.briefs(); got[len(got)-1] == BriefBatchChoose {
+				t.Fatalf("briefs %v, want no batch chosen anew", got)
+			}
+			b.promptedOwn(t)
+		})
+	}
+}
+
+func TestTakesOver(t *testing.T) {
+	batch := func(name string, repaired bool) wsm.QueueBatch {
+		return wsm.QueueBatch{Repaired: repaired, Members: []wsm.BatchMember{{Workspace: ids.WorkspaceID("ws-" + name), Name: name}}}
+	}
+	fresh, repaired := batch("head", false), batch("head", true)
+	line := func(state wsm.MergeQueueState) []wsm.MergeQueueEntry {
+		return []wsm.MergeQueueEntry{{Workspace: "ws-head"}, {Workspace: "ws-a", State: state}}
+	}
+	tests := []struct {
+		name    string
+		mode    wsm.QueueBatching
+		entries []wsm.MergeQueueEntry
+		want    int
+	}{
+		{name: "a fixed one takes it", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: 0},
+		{name: "behind one that gave way", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("b", false), batch("a", true)}}, entries: line(wsm.MergeQueued), want: 1},
+		{name: "one still repaired does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeRemediating), want: -1},
+		{name: "one that gave way does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", false)}}, entries: line(wsm.MergeQueued), want: -1},
+		{name: "one whose merges all left does not", mode: wsm.QueueBatching{Batch: &fresh, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: nil, want: -1},
+		{name: "a repaired head never gives way", mode: wsm.QueueBatching{Batch: &repaired, Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
+		{name: "no batch at the head", mode: wsm.QueueBatching{Repairing: []wsm.QueueBatch{batch("a", true)}}, entries: line(wsm.MergeQueued), want: -1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := takesOver(tt.mode, tt.entries)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("takesOver = %d, want %d", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestABatchThatCannotBeRepairedLeavesItsMergesInLineAndIsToldToTheLead(t *testing.T) {
