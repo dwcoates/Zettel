@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
-# Source-fixture and repository-source tests for report-logging-density.sh.
+# Tests for report-logging-density.sh, in two parts, each a suite of its own.
+#
+#   bin/test-report-logging-density.sh              the report's cases, on source
+#                                                   fixtures (logging-density-harness)
+#   bin/test-report-logging-density.sh repository   the report over the repository's
+#                                                   own sources: no system that must
+#                                                   log makes no call (logging-density)
+#
+# THE CASES READ NO SOURCE OF THE REPOSITORY, so a change to one runs the
+# report alone. With both in one suite every landing that touched a source ran
+# every case again: 226 of 254 landings in the week to 2026-12-26, where 14
+# touched what the cases read.
 
 # Tests run only at background priority: re-exec once through bin/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
@@ -316,25 +327,33 @@ test_an_unreadable_source_fails_the_report() {
 }
 
 test_repository_sources_have_no_unexpected_zero_calls() {
-    local report violations
-
-    # Arrange
-    [ -x "$SCRIPT_SRC" ] || {
-        fail "repository sources have no unexpected zero-call systems"
-        return
-    }
+    local report rc=0 violations
 
     # Act
-    report="$("$SCRIPT_SRC")"
+    report="$("$SCRIPT_SRC" 2>&1)" || rc=$?
     violations="$(unexpected_zero_components "$report")"
 
     # Assert
-    if [ -z "$violations" ]; then
+    if [ "$rc" -ne 0 ]; then
+        fail "repository sources have no unexpected zero-call systems: the report failed" "rc=$rc" "$report"
+    elif [ -z "$violations" ]; then
         pass "repository sources have no unexpected zero-call systems"
     else
         fail "repository sources have no unexpected zero-call systems: $violations"
     fi
 }
+
+case "${1:-}" in
+    "") ;;
+    repository)
+        test_repository_sources_have_no_unexpected_zero_calls
+        harness_finish
+        ;;
+    *)
+        printf 'usage: %s [repository]\n' "$0" >&2
+        exit 2
+        ;;
+esac
 
 test_default_report_counts_every_canonical_api
 test_report_prints_each_canonical_pattern
@@ -345,6 +364,5 @@ test_zero_call_guard_allows_the_shared_package
 test_binary_marked_source_is_counted_as_authored_text
 test_source_lines_are_summed_over_every_file
 test_an_unreadable_source_fails_the_report
-test_repository_sources_have_no_unexpected_zero_calls
 
 harness_finish

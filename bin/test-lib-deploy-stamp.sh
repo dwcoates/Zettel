@@ -752,7 +752,7 @@ test_deploy_stamp_hash_is_the_first_40_hex_of_the_sha256() {
 test_deploy_stamp_hash_is_the_one_stamp_digest() {
     # Every digest a stamp or a report is compared by comes from lib-home.sh's
     # load_sha256: no line of these scripts starts a sha256 program, and only
-    # load_stamp_hash cuts a digest short.
+    # load_stamp_hash cuts a digest short. The node store's keys do too.
     local hits
     hits="$(awk '
         FNR == 1 { inside = 0 }
@@ -760,7 +760,7 @@ test_deploy_stamp_hash_is_the_one_stamp_digest() {
         /^\}/ { inside = 0 }
         /^[ \t]*#/ { next }
         !inside && /shasum|sha256sum|cut -c1-40|:0:40\}/ { print FILENAME ":" FNR ": " $0 }
-    ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" "$THIS_DIR/readiness-report.sh")"
+    ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" "$THIS_DIR/readiness-report.sh" "$THIS_DIR/lib-node-store.sh")"
     if [ -z "$hits" ]; then
         pass "hash: the stamp ids of the build and the readiness report are all hashed by the one digest"
     else

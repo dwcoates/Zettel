@@ -101,25 +101,36 @@ NODE_STORE_WRITABLE_DIRS=(.cache .vite .vite-temp .vitest-cache)
 # on it.
 NODE_STORE_RETIRED_MINS=1440
 
-# node_store_root — the store's root directory.
-node_store_root() {
-    local home
-    if [ -n "${ZETTEL_NODE_STORE:-}" ]; then
-        printf '%s\n' "$ZETTEL_NODE_STORE"
-        return
-    fi
-    home="$(zettel_home)" || return
-    printf '%s/node-store\n' "$home"
+# THE load_ FUNCTIONS ANSWER IN A VARIABLE, so a caller asks without a process:
+# a sweep asks for the entry of every package of every worktree. Each leaves its
+# variable empty and fails when it has no answer.
+
+# load_node_store_root — leave the store's root directory in NODE_STORE_ROOT.
+NODE_STORE_ROOT=""
+load_node_store_root() {
+    NODE_STORE_ROOT="${ZETTEL_NODE_STORE:-}"
+    [ -z "$NODE_STORE_ROOT" ] || return 0
+    load_home || return
+    NODE_STORE_ROOT="$ZETTEL_FACT_HOME/node-store"
 }
 
-# node_store_key DIR — a short content hash of DIR's dependency manifest, so a
-# lockfile (or, absent one, package.json) change keys a different entry. Fails
-# when DIR has neither.
-node_store_key() {
+# node_store_root — echo the store's root directory.
+node_store_root() {
+    load_node_store_root || return
+    printf '%s\n' "$NODE_STORE_ROOT"
+}
+
+# load_node_store_key DIR — leave in NODE_STORE_KEY a short content hash of DIR's
+# dependency manifest, so a lockfile (or, absent one, package.json) change keys a
+# different entry. Fails when DIR has neither.
+NODE_STORE_KEY=""
+load_node_store_key() {
     local manifest="$1/package-lock.json"
+    NODE_STORE_KEY=""
     [ -f "$manifest" ] || manifest="$1/package.json"
     [ -f "$manifest" ] || return 1
-    { shasum -a 256 "$manifest" 2>/dev/null || sha256sum "$manifest"; } | cut -c1-16
+    load_sha256 < "$manifest" || return
+    NODE_STORE_KEY="${ZETTEL_SHA256:0:16}"
 }
 
 # node_store_say MESSAGE... — one loud repair line on stderr.
@@ -133,11 +144,20 @@ node_store_name() {
     basename "$1"
 }
 
+# load_node_store_entry DIR — leave in NODE_STORE_ENTRY the store entry DIR's
+# current manifests key. DIR ends in the package's own name, never in a slash.
+NODE_STORE_ENTRY=""
+load_node_store_entry() {
+    NODE_STORE_ENTRY=""
+    load_node_store_key "$1" || return 1
+    load_node_store_root || return 1
+    NODE_STORE_ENTRY="$NODE_STORE_ROOT/${1##*/}-$NODE_STORE_KEY"
+}
+
 # node_store_entry_for DIR — echo the store entry DIR's current manifests key.
 node_store_entry_for() {
-    local key
-    key="$(node_store_key "$1")" || return 1
-    printf '%s/%s-%s\n' "$(node_store_root)" "$(node_store_name "$1")" "$key"
+    load_node_store_entry "$1" || return 1
+    printf '%s\n' "$NODE_STORE_ENTRY"
 }
 
 # node_store_bounded LABEL COMMAND... — run COMMAND, killing it and every
@@ -177,11 +197,12 @@ node_store_link() {
     if [ -d "$dir/node_modules" ] && ! linked="$(node_store_entry_of_link "$dir/node_modules")"; then
         return 0
     fi
-    if ! entry="$(node_store_entry_for "$dir")"; then
+    if ! load_node_store_entry "$dir"; then
         node_store_say "$dir has no package.json to key a store entry by"
         return 1
     fi
-    if [ -n "$linked" ] && [ "$(basename "$linked")" = "$(basename "$entry")" ]; then
+    entry="$NODE_STORE_ENTRY"
+    if [ -n "$linked" ] && [ "${linked##*/}" = "${entry##*/}" ]; then
         if ! node_store_repair "$linked" "$dir"; then
             node_store_say "the store entry $linked that $dir links could not be repaired or made read-only"
             return 1
@@ -323,8 +344,9 @@ node_store_entry_of_link() {
     target="$(readlink "$link")" || return 1
     [ "$(basename "$target")" = node_modules ] || return 1
     entry="$(dirname "$target")"
+    load_node_store_root || return 1
     parent="$(cd -P "$(dirname "$entry")" 2>/dev/null && pwd)" || return 1
-    root="$(cd -P "$(node_store_root)" 2>/dev/null && pwd)" || return 1
+    root="$(cd -P "$NODE_STORE_ROOT" 2>/dev/null && pwd)" || return 1
     [ "$parent" = "$root" ] || return 1
     printf '%s\n' "$entry"
 }
@@ -338,7 +360,7 @@ node_store_entry_of_link() {
 node_store_manifest_source() {
     local entry="$1" candidate="$2" key
     key="${entry##*-}"
-    if [ -n "$candidate" ] && [ "$(node_store_key "$candidate" 2>/dev/null)" = "$key" ]; then
+    if [ -n "$candidate" ] && load_node_store_key "$candidate" 2>/dev/null && [ "$NODE_STORE_KEY" = "$key" ]; then
         printf '%s\n' "$candidate"
         return 0
     fi

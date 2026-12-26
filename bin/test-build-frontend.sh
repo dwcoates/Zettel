@@ -742,23 +742,27 @@ t_gc_collects_stranded_keeps_referenced() {
 # rebuilt is still POINTING at the old entry. Hashing the current lockfile alone
 # would delete the deps out from under it.
 t_gc_protects_symlink_target() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    local root spelling bad=""; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     local store="$root/store"
     make_fresh_tree "$root"
     # The entry the worktree is actually USING.
     seed_entry "$store" "webapp-0000000000000000" 64
     rm -rf "$root/webapp/node_modules"
-    ln -sfn "$store/webapp-0000000000000000/node_modules" "$root/webapp/node_modules"
     # Its lockfile has since moved on to a different (not-yet-built) key.
     echo '{"lockfileVersion":3,"packages":{"moved-on":{}}}' > "$root/webapp/package-lock.json"
     age_entries "$store"
 
-    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
-
-    if [ -d "$store/webapp-0000000000000000" ] && [ -d "$root/webapp/node_modules" ]; then
+    # However the link spells the entry's path. A sweep changes nothing it keeps,
+    # so the spellings share the store.
+    for spelling in /node_modules /node_modules/ //node_modules; do
+        ln -sfn "$store/webapp-0000000000000000$spelling" "$root/webapp/node_modules"
+        WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+        [ -d "$store/webapp-0000000000000000" ] && [ -d "$root/webapp/node_modules" ] || { bad="$spelling"; break; }
+    done
+    if [ -z "$bad" ]; then
         pass "gc: entry referenced only by a node_modules symlink is protected"
     else
-        fail "gc: symlink target protected" "$(cat "$root/gc.log")"
+        fail "gc: symlink target protected" "link ending in $bad" "$(cat "$root/gc.log")"
     fi
     scrap "$root"
 }
@@ -2846,6 +2850,49 @@ t_heal_record_rule_agrees_with_the_test_runners() {
     scrap "$root"
 }
 
+# A caller that asks for one package after another gets each one's own entry,
+# or none: never the entry of the package before.
+t_store_answers_are_each_packages_own() {
+    local root bad target entry got; root="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")" && pwd -P)"
+    mkdir -p "$root/locked" "$root/unlocked" "$root/empty"
+    echo '{"lockfileVersion":3}' > "$root/locked/package-lock.json"; echo '{}' > "$root/locked/package.json"
+    echo '{"name":"u"}' > "$root/unlocked/package.json"
+    (
+        export ZETTEL_NODE_STORE="$root/store"; . "$THIS_DIR/lib-node-store.sh"
+        load_node_store_entry "$root/locked" && [ "$NODE_STORE_ENTRY" = "$root/store/locked-$(store_key_of "$root/locked/package-lock.json")" ] || echo locked
+        load_node_store_entry "$root/unlocked" && [ "$NODE_STORE_ENTRY" = "$root/store/unlocked-$(store_key_of "$root/unlocked/package.json")" ] || echo unlocked
+        ! load_node_store_entry "$root/empty" && [ -z "$NODE_STORE_ENTRY" ] || echo empty
+        unset ZETTEL_NODE_STORE; ZETTEL_HOME="$root/home"
+        load_node_store_root && [ "$NODE_STORE_ROOT" = "$root/home/node-store" ] || echo home
+        # shellcheck disable=SC2030,SC2031 # each case's setting is its own
+        ZETTEL_HOME=relative
+        ! load_node_store_root 2>/dev/null && [ -z "$NODE_STORE_ROOT" ] || echo no-home
+    ) > "$root/bad"
+    # What links into the store: an entry directly under it, however the link is
+    # spelled, and nothing else.
+    mkdir -p "$root/store/e-1/node_modules" "$root/store/deep/e-2/node_modules" "$root/other/node_modules"
+    while IFS='|' read -r target entry; do
+        ln -sfn "$root/$target" "$root/link"
+        got="$(export ZETTEL_NODE_STORE="$root/store"; . "$THIS_DIR/lib-node-store.sh"; node_store_entry_of_link "$root/link")" || true
+        [ "$got" = "${entry:+$root/$entry}" ] || echo "link:$target=$got" >> "$root/bad"
+    done <<'LINKS'
+store/e-1/node_modules|store/e-1
+store/e-1/node_modules/|store/e-1
+store/e-1//node_modules|store/e-1
+store/gone/node_modules|store/gone
+store/e-1|
+store/deep/e-2/node_modules|
+other/node_modules|
+LINKS
+    bad="$(paste -sd' ' - < "$root/bad")"
+    if [ -z "$bad" ]; then
+        pass "store: each package gets its own entry or none, and only a link to an entry names one"
+    else
+        fail "store: each package gets its own entry or none, and only a link to an entry names one" "wrong: $bad"
+    fi
+    rm -rf "$root"
+}
+
 t_heal_a_changed_lockfile_relinks() {
     local root old new; root="$(heal_fixture)"; old="$(heal_lockfile_entry "$root")"
     touch -t 202001010000 "$old"
@@ -3556,6 +3603,7 @@ build_group_healing() {
     t_heal_an_incomplete_fresh_install_is_not_swapped_in
     t_ensure_deps_keeps_the_link_whenever_another_repair_lands
     t_heal_record_rule_agrees_with_the_test_runners
+    t_store_answers_are_each_packages_own
     t_heal_a_changed_lockfile_relinks
     t_heal_a_changed_lockfile_links_an_entry_already_there
     t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link

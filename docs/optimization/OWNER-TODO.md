@@ -113,7 +113,7 @@ updated for a while.
   - `lisp/`: `protohelpers`, whose codec guard reads the elisp decoders;
   - `daemon/` and `e2e/`: `testrun`, whose scans read their sources;
   - `daemon/`, `lisp/`, `webapp/src/`, the shim's, the store's and the
-    sidecar's sources: `logging-density` and `logging-density-harness`;
+    sidecar's sources: `logging-density`;
   - the `bin/` scripts a system's tests run (`bin/lib-home.sh`,
     `bin/ensure-deps.sh`, `bin/fake-git.sh` and nine more): `daemon`, `shim`,
     the webapp's suites and `e2e`;

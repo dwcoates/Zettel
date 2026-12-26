@@ -406,7 +406,7 @@ const swiftLinkerLookup = "launcher/loader_path"
 // order.
 var Suites = []Suite{
 	{Name: "orchestrator-harness", Kind: Script, Path: "bin/test-test-all.sh", Harness: true, Reuse: scripts(fakeGitScripts, "lisp/test-zettel.el", "test_time.csv", "testrun/")},
-	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
+	{Name: "logging-density-harness", Kind: Script, Path: "bin/test-report-logging-density.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-frontend-harness", Kind: SplitScript, Path: "bin/test-build-frontend.sh", Harness: true, MinUnits: 4,
 		Reuse: scripts(moduleScripts, "daemon/internal/checkout/checkout.go", "testrun/internal/reuse/testdata/npm-records.json")},
 	// The cases of bin/background.sh itself. That every test entry point runs
@@ -806,8 +806,10 @@ var Suites = []Suite{
 	{Name: "shellcheck", Kind: Script, Path: "bin/shellcheck.sh", Harness: true, Rules: true,
 		// Documentation is no script (bin/shellcheck.sh, is_script).
 		Reuse: &Reuse{Inputs: ShellcheckRoots, Unread: []string{".md"}}},
-	// The density report scans every system's logging calls.
-	{Name: "logging-density", Kind: Script, Path: "bin/report-logging-density.sh", Reuse: harness(append([]string{"bin/"}, loggingDensityInputs...)...)},
+	// The density report over every system's logging calls, which fails when a
+	// system that must log makes no call. Its cases, on fixtures, are
+	// logging-density-harness, which reads none of these sources.
+	{Name: "logging-density", Kind: Script, Path: "bin/test-report-logging-density.sh", Args: []string{"repository"}, Reuse: scripts(moduleScripts, loggingDensityInputs...)},
 	// THE E2E HARNESS and its tests: the world every scenario builds
 	// (stack), its scenario runner, its pure helpers, and the scans of the
 	// e2e package's sources. Its own module, which the e2e module replaces,
