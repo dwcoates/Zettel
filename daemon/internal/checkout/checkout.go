@@ -142,12 +142,6 @@ func PromptsDir(root string) string {
 	return filepath.Join(root, "prompts")
 }
 
-// LifecycleSnapshot is the copy of the repository's deploy config the daemon's
-// build took beside its binary (bin/build-frontend.sh snapshot_lifecycle_config).
-func LifecycleSnapshot(root string) string {
-	return filepath.Join(root, "daemon", "bin", "lifecycle.yaml")
-}
-
 // RequirementsManifest is the installer's requirements manifest beneath root:
 // what every per-user setting a spawned daemon refreshes from the env file is
 // declared in (userenv.SettingNames).

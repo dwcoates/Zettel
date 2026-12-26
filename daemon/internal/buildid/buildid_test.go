@@ -11,6 +11,29 @@ import (
 // vectorFile is the cross-language vector Emacs's ERT suite asserts too.
 const vectorFile = "../../../proto/vocab/elisp-build.json"
 
+// stagedBuildFile states the entry reference a built webapp's index.html
+// carries; bin/test-build-frontend.sh holds the build script to it too.
+const stagedBuildFile = "../../../proto/vocab/staged-build.json"
+
+// webappEntryNaming is the vocabulary's entry reference to the bundle HASH.
+func webappEntryNaming(t *testing.T, hash string) string {
+	t.Helper()
+	raw, err := os.ReadFile(stagedBuildFile)
+	if err != nil {
+		t.Fatalf("read %s: %v", stagedBuildFile, err)
+	}
+	var v struct {
+		WebappEntry string `json:"webapp_entry"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatalf("parse %s: %v", stagedBuildFile, err)
+	}
+	if !strings.Contains(v.WebappEntry, "{hash}") {
+		t.Fatalf("%s states the webapp entry %q, which names no {hash}", stagedBuildFile, v.WebappEntry)
+	}
+	return strings.ReplaceAll(v.WebappEntry, "{hash}", hash)
+}
+
 type vector struct {
 	Cases []struct {
 		Name    string `json:"name"`
@@ -174,7 +197,7 @@ func TestWebapp(t *testing.T) {
 	}{
 		{
 			name:  "the entry bundle's hash",
-			index: ptr(`<script type="module" crossorigin src="/assets/index-AbC_12-x.js"></script>`),
+			index: ptr(`<script type="module" crossorigin ` + webappEntryNaming(t, "AbC_12-x") + `></script>`),
 			want:  "AbC_12-x",
 		},
 		{

@@ -13,6 +13,8 @@
 # `npm` and `go` on PATH so no real toolchain runs: each stub just `touch`es the
 # artifact it would have produced and records that it fired. Tests then assert
 # WHICH artifacts the script decided to (re)build under each staleness scenario.
+# The `carried-config` group alone builds with the real `go`, over a module of
+# two small packages: what a binary embeds is the go command's to answer.
 #
 # The fixture is a scratch repository, because staleness IS a git question
 # now: the script compares the source revision an artifact was built from
@@ -164,6 +166,40 @@ make_fresh_tree() {
     fake_go_link "$(cat "$PRISTINE/fresh.inputs")" go1.0 "$(daemon_ldflags "$1")" > "$1/daemon/bin/zettel"
 }
 
+# --- the staged build's vocabulary ------------------------------------------
+# proto/vocab/staged-build.json states every target, staged path, stamp and
+# line the daemon's deploy reads from the script. The daemon's own tests hold
+# the daemon to it (daemon/internal/deploy). The staging cases below hold the
+# script to it: they read each target's path, stamps and outcome line from it.
+VOCAB="$THIS_DIR/../proto/vocab/staged-build.json"
+VOCAB_ARTIFACTS="$(jq -r '.artifacts[] | [.target, .name, .path, .stamp] | @tsv' "$VOCAB")"
+VOCAB_STAMP_KINDS="$(jq -r '.stamp_kinds[]' "$VOCAB")"
+VOCAB_OUTCOME_LINE="$(jq -er '.outcome_line' "$VOCAB")"
+# Exported for the npm stubs, which write a built webapp's index.html.
+VOCAB_WEBAPP_ENTRY="$(jq -er '.webapp_entry' "$VOCAB")"
+export VOCAB_WEBAPP_ENTRY
+
+# staged_fact TARGET FIELD — TARGET's name, path or stamp.
+staged_fact() {
+    awk -F '\t' -v target="$1" -v field="$2" '
+        BEGIN { column["name"] = 2; column["path"] = 3; column["stamp"] = 4 }
+        $1 == target { print $(column[field]); found = 1 }
+        END { exit !found }' <<<"$VOCAB_ARTIFACTS"
+}
+
+# cache_bin_services — the targets that are one binary in the cache bin, which
+# one case stages alike: every target but the launcher's bundle.
+cache_bin_services() { awk -F '\t' '$3 ~ /^cache-bin\// && $1 != "launcher" { print $1 }' <<<"$VOCAB_ARTIFACTS"; }
+
+# outcome_line NAME SOURCE_TREE OUTCOME — the line the daemon reads a target's
+# outcome from.
+outcome_line() {
+    local line="$VOCAB_OUTCOME_LINE"
+    line="${line//\{name\}/$1}"
+    line="${line//\{source_tree\}/$2}"
+    printf '%s\n' "${line//\{outcome\}/$3}"
+}
+
 # --- build a fake project tree in a temp dir -------------------------------
 # Layout mirrors what build-frontend.sh expects relative to its parent dir.
 #
@@ -178,6 +214,7 @@ make_tree() {
              "$root/agent-shim/shim-store" \
              "$root/agent-shim/shim-lock" \
              "$root/agent-shim/vendor-holder" \
+             "$root/agent-shim/sockethold" \
              "$root/learn" \
              "$root/testservice" \
              "$root/testrun" \
@@ -207,6 +244,7 @@ make_tree() {
     echo "package main" > "$root/agent-shim/claude/shim-sidecar/main.go"
     echo "package main" > "$root/agent-shim/shim-lock/main.go"
     echo "package main" > "$root/agent-shim/vendor-holder/main.go"
+    echo "package main" > "$root/agent-shim/sockethold/main.go"
     echo "package main" > "$root/learn/main.go"
     echo "package main" > "$root/testservice/main.go"
     echo "package main" > "$root/testrun/main.go"
@@ -226,6 +264,7 @@ make_tree() {
     printf 'module sidecar\nreplace zettel/proto => ../../../proto/gen/go\nreplace zettel/logging => ../../logging/go\n' > "$root/agent-shim/claude/shim-sidecar/go.mod"
     printf 'module lock\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/shim-lock/go.mod"
     printf 'module vendorholder\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/vendor-holder/go.mod"
+    printf 'module sockethold\nreplace zettel/logging => ../logging/go\n' > "$root/agent-shim/sockethold/go.mod"
     printf 'module learn\nreplace zettel/logging => ../agent-shim/logging/go\n' > "$root/learn/go.mod"
     printf 'module testservice\nreplace zettel/logging => ../agent-shim/logging/go\nreplace zettel/proto => ../proto/gen/go\n' > "$root/testservice/go.mod"
     echo "module logging" > "$root/agent-shim/logging/go/go.mod"
@@ -310,7 +349,7 @@ stamp_fresh_source_trees() {
 #
 # THE SHAPE IS LOAD-BEARING, not decoration. build-frontend.sh takes the webapp
 # BUILD ID from the content hash Vite fingerprints the entry bundle with, by
-# reading the `src="/assets/index-<hash>.js"` reference straight out of this
+# reading the vocabulary's `webapp_entry` reference straight out of this
 # file, and it FAILS THE BUILD when the reference is absent. A fixture that
 # wrote a bare marker here therefore did not model a built webapp at all: it
 # modelled a corrupt one, and every fixture that reached the webapp path died on
@@ -318,8 +357,8 @@ stamp_fresh_source_trees() {
 # shape can never drift in one of them again.
 write_webapp_index() {
     local path="$1" hash="${2:-BuiltHash0}"
-    printf '<!doctype html><html><head><script type="module" crossorigin src="/assets/index-%s.js"></script></head><body><div id="root"></div></body></html>\n' \
-           "$hash" > "$path"
+    printf '<!doctype html><html><head><script type="module" crossorigin %s></script></head><body><div id="root"></div></body></html>\n' \
+           "${VOCAB_WEBAPP_ENTRY//\{hash\}/$hash}" > "$path"
 }
 
 # Fresh artifacts: built outputs PLUS the source-tree stamps saying they came
@@ -423,8 +462,8 @@ case "$PWD" in
         ;;
     *webapp*)
         mkdir -p "$outdir"
-        printf '<!doctype html><script type="module" crossorigin src="/assets/index-%s.js"></script>\n' \
-               "${WEBAPP_ENTRY_HASH:-BuiltHash0}" > "$outdir/index.html"
+        printf '<!doctype html><script type="module" crossorigin %s></script>\n' \
+               "${VOCAB_WEBAPP_ENTRY//\{hash\}/${WEBAPP_ENTRY_HASH:-BuiltHash0}}" > "$outdir/index.html"
         ;;
 esac
 exit 0
@@ -1203,8 +1242,8 @@ case "$PWD" in
     *shim*)   mkdir -p dist; printf '%s' "${SHIM_BUILD_SHA:-unset}" > dist/main.js ;;
     *webapp*)
         mkdir -p dist
-        printf '<!doctype html><script type="module" crossorigin src="/assets/index-%s.js"></script>\n' \
-               "${WEBAPP_ENTRY_HASH:-BuiltHash0}" > dist/index.html
+        printf '<!doctype html><script type="module" crossorigin %s></script>\n' \
+               "${VOCAB_WEBAPP_ENTRY//\{hash\}/${WEBAPP_ENTRY_HASH:-BuiltHash0}}" > dist/index.html
         ;;
 esac
 exit 0
@@ -1474,8 +1513,8 @@ t_change_outside_the_pathspec_leaves_the_system_fresh() {
     rm -rf "$root"
 }
 
-# A daemon acts on the deploy config its own build carries (snapshot beside
-# the binary), so a config change stales the daemon and the build copies it.
+# A daemon acts on the deploy config its own binary carries, so a config change
+# stales the daemon.
 t_committed_lifecycle_config_change_stales_the_daemon() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_fresh_tree "$root"
@@ -1492,31 +1531,131 @@ t_committed_lifecycle_config_change_stales_the_daemon() {
     rm -rf "$root"
 }
 
-t_daemon_build_snapshots_the_lifecycle_config() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_stubbed_tree "$root"
-    mkdir -p "$root/.zettel"
-    printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
-    run_script "$root" daemon >/dev/null
-    if cmp -s "$root/.zettel/lifecycle.yaml" "$root/daemon/bin/lifecycle.yaml"; then
-        pass "snapshot: the daemon build copies the deploy config beside the binary"
+# --- the deploy config the daemon carries -------------------------------------
+#
+# These cases run the REAL go command: whether an overlay embeds a file, and
+# whether the build ID follows its bytes, is go's to answer, not a stub's.
+
+# config_tree ROOT [CONFIG] — a committed fixture whose daemon module holds the
+# repository's real builtconfig package and a ./cmd/zettel that prints what the
+# binary carries (`none` when it carries nothing), with the real go command on
+# the script's PATH. CONFIG, when given, is its .zettel/lifecycle.yaml.
+config_tree() {
+    local root="$1"
+    make_tree "$root" nogit; make_stubs "$root/stubs"
+    : > "$root/stub.log"
+    # The script runs under a fixture HOME, where go would start an empty
+    # build cache and compile the standard library again.
+    printf '#!/usr/bin/env bash\nexport GOCACHE=%q GOWORK=off GOFLAGS=\nexec %q "$@"\n' \
+        "$(go env GOCACHE)" "$(command -v go)" > "$root/stubs/go"
+    mkdir -p "$root/daemon/internal/builtconfig"
+    cp "$THIS_DIR/../daemon/internal/builtconfig/"*.go "$root/daemon/internal/builtconfig/"
+    printf 'module zettel/daemon\n\ngo 1.23.0\n' > "$root/daemon/go.mod"
+    cat > "$root/daemon/cmd/zettel/main.go" <<'EOF'
+package main
+
+import (
+	"os"
+
+	"zettel/daemon/internal/builtconfig"
+)
+
+func main() {
+	config, carried := builtconfig.Lifecycle()
+	if !carried {
+		config = []byte("none")
+	}
+	os.Stdout.Write(config)
+}
+EOF
+    if [ $# -gt 1 ]; then
+        mkdir -p "$root/.zettel"
+        printf '%s\n' "$2" > "$root/.zettel/lifecycle.yaml"
+    fi
+    commit_tree "$root"
+}
+
+# The path holds a space and a quote, which the overlay's JSON must escape.
+t_the_built_daemon_carries_the_lifecycle_config() {
+    local base root log carried dirt; base="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; root="$base/a \"b"
+    mkdir "$root"; config_tree "$root" 'deploy_checks: {}'
+    log="$(run_script "$root" daemon 2>&1)" || true
+    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    dirt="$(git -C "$root" status --porcelain)"
+    if [ "$carried" = 'deploy_checks: {}' ] && [ -z "$dirt" ]; then
+        pass "config: the built daemon carries the deploy config, and the source tree gains no file"
     else
-        fail "snapshot: the daemon build copies the deploy config beside the binary" \
-             "snapshot: $(cat "$root/daemon/bin/lifecycle.yaml" 2>&1)"
+        fail "config: the built daemon carries the deploy config, and the source tree gains no file" \
+             "carried: $carried" "dirt: $dirt" "log: $log"
+    fi
+    rm -rf "$base"
+}
+
+t_a_daemon_of_a_repository_with_no_config_carries_none() {
+    local root log carried; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    config_tree "$root"
+    # Under the bash every Mac ships (3.2), which refuses an empty array's
+    # expansion: there is no flag to add.
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" daemon 2>&1)" || true
+    carried="$("$root/daemon/bin/zettel" 2>&1)" || true
+    if [ "$carried" = none ] && grep -q 'daemon: carries no deploy config' <<<"$log"; then
+        pass "config: a repository with no deploy config builds a daemon that says it carries none"
+    else
+        fail "config: a repository with no deploy config builds a daemon that says it carries none" "carried: $carried" "log: $log"
     fi
     rm -rf "$root"
 }
 
-t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config() {
-    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
-    make_stubbed_tree "$root"
-    printf 'stale\n' > "$root/daemon/bin/lifecycle.yaml"
+# The build ID alone must decline the installed daemon, so its source-tree stamp
+# is made to say it is current.
+t_out_reuse_declines_a_daemon_carrying_another_config() {
+    local root out same changed; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"; STAGING_ROOT="$root"
+    out="$root/staging"
+    config_tree "$root" 'deploy_checks: {}'
     run_script "$root" daemon >/dev/null
-    if [ ! -e "$root/daemon/bin/lifecycle.yaml" ]; then
-        pass "snapshot: a build with no deploy config leaves no stale snapshot"
+    same="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/same" daemon 2>&1)" || true
+    commit_change "$root" .zettel/lifecycle.yaml 'queue_drained: []' "lifecycle: drained"
+    write_source_tree "$root/daemon/bin/.source-tree" "$(fake_source_tree daemon)"
+    changed="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/changed" daemon 2>&1)" || true
+    if [ "$(outcome_of "$same" daemon)" = reused ] && [ "$(outcome_of "$changed" daemon)" = built ] &&
+           grep -q 'the installed artifact is not what a build here would make' <<<"$changed" &&
+           [ "$("$out/same/daemon/bin/zettel")" = 'deploy_checks: {}' ] &&
+           [ "$("$out/changed/daemon/bin/zettel")" = "$(cat "$root/.zettel/lifecycle.yaml")" ] &&
+           [ "$("$root/daemon/bin/zettel")" = 'deploy_checks: {}' ]; then
+        pass "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed"
     else
-        fail "snapshot: a build with no deploy config leaves no stale snapshot" \
-             "snapshot: $(cat "$root/daemon/bin/lifecycle.yaml")"
+        fail "config: an installed daemon is reused while the config stands, and its build ID declines it once the config changed" \
+             "unchanged: $same" "changed: $changed"
+    fi
+    rm -rf "$root"
+}
+
+t_a_build_that_claims_a_config_it_lacks_does_not_compile() {
+    local root log rc=0; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    config_tree "$root" 'deploy_checks: {}'
+    log="$(cd "$root/daemon" && "$root/stubs/go" build -tags zettel_built_config -o "$root/out" ./cmd/zettel 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ] && grep -q 'lifecycle.yaml: no matching files found' <<<"$log"; then
+        pass "config: a tagged build with no overlay is refused by the compiler"
+    else
+        fail "config: a tagged build with no overlay is refused by the compiler" "exit $rc" "$log"
+    fi
+    rm -rf "$root"
+}
+
+# A daemon built before the config moved into the binary reads
+# daemon/bin/lifecycle.yaml at every use, for as long as it hands over, and so
+# does one a rollback brings back: no build may touch that file.
+t_no_build_touches_the_snapshot_an_older_daemon_reads() {
+    local root snapshot; root="$(new_staging_root)"; snapshot="$root/daemon/bin/lifecycle.yaml"
+    printf 'older\n' > "$snapshot"
+    run_script "$root" daemon >/dev/null
+    run_script "$root" --out "$root/staging" daemon >/dev/null
+    mkdir -p "$root/.zettel"; printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
+    run_script "$root" --force daemon >/dev/null
+    if [ "$(cat "$snapshot" 2>&1)" = older ] && [ ! -e "$root/staging/daemon/bin/lifecycle.yaml" ]; then
+        pass "config: no build writes, replaces or removes the snapshot an older daemon still reads"
+    else
+        fail "config: no build writes, replaces or removes the snapshot an older daemon still reads" "snapshot: $(cat "$snapshot" 2>&1)"
     fi
     rm -rf "$root"
 }
@@ -1726,65 +1865,79 @@ live_files() {
     return 0
 }
 
-t_out_stages_the_shim() {
-    local root out dist; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; dist="$out/agent-shim/claude/shim/dist"
-    run_script "$root" --out "$out" shim >/dev/null
-    if [ "$(cat "$dist/main.js" 2>/dev/null)" = built ] &&
-           [ "$(cat "$dist/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$dist/.source-tree" 2>/dev/null)" = "$(fake_source_tree shim)" ]; then
-        pass "staging: shim -> DIR/agent-shim/claude/shim/dist/main.js with its stamps"
+# built_as_the_vocabulary_says TARGET LOG — in STAGING_ROOT's staging dir,
+# TARGET stands at its listed path with every listed stamp, each holding what
+# that kind records, and LOG, the run's output, holds its exact outcome line.
+built_as_the_vocabulary_says() {
+    local target="$1" log="$2" out="$STAGING_ROOT/staging" name stamp kind want
+    name="$(staged_fact "$target" name)" && stamp="$(staged_fact "$target" stamp)" || return 1
+    [ -e "$out/$(staged_fact "$target" path)" ] || return 1
+    for kind in $VOCAB_STAMP_KINDS; do
+        case "$kind" in
+            built-sha)   want="$(staging_head "$STAGING_ROOT")" ;;
+            source-tree) want="$(fake_source_tree "$name")" ;;
+            *)           return 1 ;;
+        esac
+        [ -n "$want" ] && [ "$(cat "$out/$stamp$kind" 2>/dev/null)" = "$want" ] || return 1
+    done
+    grep -qxF -- "$(outcome_line "$name" "$(fake_source_tree "$name")" built)" <<<"$log"
+}
+
+# The script takes the vocabulary's targets and no others, but for the two no
+# deploy asks for (deps and gc).
+t_the_script_takes_the_vocabularys_targets() {
+    local takes lists
+    takes="$(sed -n 's/^ *\([a-z|-]*\)) TARGETS+=("$1") ;;$/\1/p' "$SCRIPT_UNDER_TEST" | tr '|' '\n' | sort)"
+    lists="$({ cut -f 1 <<<"$VOCAB_ARTIFACTS"; jq -r '.unstaged_targets[]' "$VOCAB"; printf '%s\n' deps gc; } | sort)"
+    if [ -n "$takes" ] && [ "$takes" = "$lists" ]; then
+        pass "staging: the script's targets are the vocabulary's"
     else
-        fail "staging: shim -> DIR/agent-shim/claude/shim/dist/main.js with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
+        fail "staging: the script's targets are the vocabulary's" \
+             "$(diff <(printf '%s\n' "$takes") <(printf '%s\n' "$lists"))"
+    fi
+}
+
+t_out_stages_the_shim() {
+    local root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"
+    log="$(run_script "$root" --out "$out" shim)"
+    if [ "$(cat "$out/$(staged_fact shim path)" 2>/dev/null)" = built ] &&
+           built_as_the_vocabulary_says shim "$log"; then
+        pass "staging: shim is staged as the vocabulary says, with its stamps"
+    else
+        fail "staging: shim is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) log: $log"
     fi
     rm -rf "$root"
 }
 
 t_out_stages_the_webapp() {
-    local root out dist; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; dist="$out/webapp/dist"
-    WEBAPP_ENTRY_HASH=StagedHash1 run_script "$root" --out "$out" webapp >/dev/null
+    local root out dist log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"; dist="$out/$(staged_fact webapp path)"
+    log="$(WEBAPP_ENTRY_HASH=StagedHash1 run_script "$root" --out "$out" webapp)"
     if [ -f "$dist/index.html" ] &&
-           [ "$(cat "$dist/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$dist/.source-tree" 2>/dev/null)" = "$(fake_source_tree webapp)" ] &&
+           built_as_the_vocabulary_says webapp "$log" &&
            [ "$(cat "$dist/.build-id" 2>/dev/null)" = StagedHash1 ] &&
            grep -qxF "npm run build -- --outDir $dist --emptyOutDir" "$root/stub.log"; then
-        pass "staging: webapp -> the whole dist in DIR/webapp/dist with its stamps"
+        pass "staging: webapp's whole dist is staged as the vocabulary says, with its stamps"
     else
-        fail "staging: webapp -> the whole dist in DIR/webapp/dist with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null) stub.log: $(cat "$root/stub.log")"
+        fail "staging: webapp's whole dist is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) stub.log: $(cat "$root/stub.log") log: $log"
     fi
     rm -rf "$root"
 }
 
-t_out_stages_the_daemon() {
-    local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; bin="$out/daemon/bin"
-    run_script "$root" --out "$out" daemon >/dev/null
-    if [ -f "$bin/zettel" ] &&
-           [ "$(cat "$bin/.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.source-tree" 2>/dev/null)" = "$(fake_source_tree daemon)" ]; then
-        pass "staging: daemon -> DIR/daemon/bin/zettel with its stamps"
+# t_out_stages_a_go_binary TARGET — one staged Go binary: the daemon, or a
+# service in the cache bin.
+t_out_stages_a_go_binary() {
+    local target="$1" root out log; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    out="$root/staging"
+    log="$(run_script "$root" --out "$out" "$target")"
+    if [ -f "$out/$(staged_fact "$target" path)" ] && built_as_the_vocabulary_says "$target" "$log"; then
+        pass "staging: $target is staged as the vocabulary says, with its stamps"
     else
-        fail "staging: daemon -> DIR/daemon/bin/zettel with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
-    fi
-    rm -rf "$root"
-}
-
-# t_out_stages_a_cache_bin_service TARGET NAME — one staged cache-bin binary.
-t_out_stages_a_cache_bin_service() {
-    local target="$1" name="$2" root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
-    out="$root/staging"; bin="$out/cache-bin"
-    run_script "$root" --out "$out" "$target" >/dev/null
-    if [ -f "$bin/$name" ] &&
-           [ "$(cat "$bin/.$name.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.$name.source-tree" 2>/dev/null)" = "$(fake_source_tree "$name")" ]; then
-        pass "staging: $target -> DIR/cache-bin/$name with its stamps"
-    else
-        fail "staging: $target -> DIR/cache-bin/$name with its stamps" \
-             "staged: $(find "$out" -type f 2>/dev/null)"
+        fail "staging: $target is staged as the vocabulary says, with its stamps" \
+             "staged: $(find "$out" -type f 2>/dev/null) log: $log"
     fi
     rm -rf "$root"
 }
@@ -1808,21 +1961,19 @@ t_launcher_stages_without_installing_and_installs_in_place() {
         pass "launcher: skipped off macOS, where the target refuses"
         return
     fi
-    local root out bin; root="$(new_staging_root)"; STAGING_ROOT="$root"
+    local root out bundle log; root="$(new_staging_root)"; STAGING_ROOT="$root"
     launcher_case "$root"
-    out="$root/staging"; bin="$out/cache-bin"
+    out="$root/staging"; bundle="$out/$(staged_fact launcher path)"
     # Under the bash every Mac ships (3.2), which refuses an empty array's
     # expansion: in place there is no argument to add, and a clean Mac built
     # no launcher (2026-12-23).
-    SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" launcher >/dev/null
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" launcher)"
     local staged; staged="$(cat "$root/stub.log")"
     : > "$root/stub.log"
     SCRIPT_BASH=/bin/bash run_script "$root" --force launcher >/dev/null
     local inplace; inplace="$(cat "$root/stub.log")"
-    if [ -f "$bin/Zettel.app/Contents/MacOS/Zettel" ] &&
-           [ "$(cat "$bin/.Zettel.app.built-sha" 2>/dev/null)" = "$(staging_head "$root")" ] &&
-           [ "$(cat "$bin/.Zettel.app.source-tree" 2>/dev/null)" = "$(fake_source_tree launcher)" ] &&
-           [ "$staged" = "build-launcher --out $bin/Zettel.app --no-install" ] &&
+    if built_as_the_vocabulary_says launcher "$log" && [ -f "$bundle/Contents/MacOS/Zettel" ] &&
+           [ "$staged" = "build-launcher --out $bundle --no-install" ] &&
            [ "$inplace" = "build-launcher --out $root/home/Zettel Home/bin/Zettel.app.staged" ]; then
         pass "launcher: staged without installing, with its stamps; in place it installs"
     else
@@ -1874,7 +2025,8 @@ outcome_of() {
 t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
     local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     out="$root/staging"
-    log="$(run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
+    # Under macOS's own bash 3.2: a service's reuse check passes no extra flag.
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
            [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/agent-shim/claude/shim/dist/main.js")" ] &&
            cmp -s "$root/daemon/bin/zettel" "$out/daemon/bin/zettel" &&
@@ -1919,22 +2071,6 @@ t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist() {
         pass "reuse: the webapp's build id is read from the copied dist"
     else
         fail "reuse: the webapp's build id is read from the copied dist" "stub.log: $(cat "$root/stub.log")"
-    fi
-    rm -rf "$root"
-}
-
-# The daemon's lifecycle snapshot is not part of the copied binary.
-t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon() {
-    local root out; root="$(new_staging_root)"
-    mkdir -p "$root/.zettel"; printf 'deploy_checks: {}\n' > "$root/.zettel/lifecycle.yaml"
-    git -C "$root" add -A && git -C "$root" commit -qm lifecycle
-    STAGING_ROOT="$root"; make_fresh_artifacts "$root"
-    out="$root/staging"
-    run_script "$root" --out "$out" daemon >/dev/null
-    if ! grep -q '^go build' "$root/stub.log" && cmp -s "$root/.zettel/lifecycle.yaml" "$out/daemon/bin/lifecycle.yaml"; then
-        pass "reuse: a reused daemon gets the lifecycle config snapshot beside it"
-    else
-        fail "reuse: a reused daemon gets the lifecycle config snapshot beside it" "stub.log: $(cat "$root/stub.log")"
     fi
     rm -rf "$root"
 }
@@ -3579,8 +3715,6 @@ build_group_revision_staleness() {
     t_change_outside_the_pathspec_leaves_the_system_fresh
     t_build_records_the_source_tree_stamp
     t_committed_lifecycle_config_change_stales_the_daemon
-    t_daemon_build_snapshots_the_lifecycle_config
-    t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config
     t_in_place_go_builds_pass_buildvcs_false
     t_in_place_go_builds_pass_trimpath
     t_in_place_go_builds_run_without_the_module_index
@@ -3589,6 +3723,14 @@ build_group_revision_staleness() {
     t_every_go_build_passes_one_ldflags
     t_the_checkout_stamp_survives_a_space_in_the_path
     t_a_symlinked_checkout_builds_under_its_real_path
+}
+
+build_group_carried_config() {
+    t_the_built_daemon_carries_the_lifecycle_config
+    t_a_daemon_of_a_repository_with_no_config_carries_none
+    t_out_reuse_declines_a_daemon_carrying_another_config
+    t_a_build_that_claims_a_config_it_lacks_does_not_compile
+    t_no_build_touches_the_snapshot_an_older_daemon_reads
 }
 
 build_group_healing() {
@@ -3665,21 +3807,14 @@ build_group_dependencies() {
 }
 
 build_group_staging() {
+    t_the_script_takes_the_vocabularys_targets
     t_out_stages_the_shim
     t_out_stages_the_webapp
-    t_out_stages_the_daemon
-    t_out_stages_a_cache_bin_service store shim-store
-    t_out_stages_a_cache_bin_service sidecar shim-claude-sidecar
-    t_out_stages_a_cache_bin_service lock shim-lock
-    t_out_stages_a_cache_bin_service vendor-holder vendor-holder
-    t_out_stages_a_cache_bin_service learn learn
-    t_out_stages_a_cache_bin_service tests zettel-tests
-    t_out_stages_a_cache_bin_service persistent-wifi zettel-wifi
-    t_out_stages_a_cache_bin_service watcher zettel-watcher
-    t_out_stages_a_cache_bin_service login zettel-login
-    t_out_stages_a_cache_bin_service chessboard zettel-chessboard
-    t_out_stages_a_cache_bin_service news-digest zettel-newsdigest
-    t_out_stages_a_cache_bin_service resources zettel-resources
+    t_out_stages_a_go_binary daemon
+    local service
+    for service in $(cache_bin_services); do
+        t_out_stages_a_go_binary "$service"
+    done
     t_launcher_stages_without_installing_and_installs_in_place
     t_out_writes_nothing_live
     t_in_place_fresh_fixture_builds_nothing
@@ -3696,7 +3831,6 @@ build_group_staging_reuse() {
     t_out_reuses_every_installed_artifact_of_an_unchanged_tree
     t_out_reuse_stamps_the_staged_artifact_like_a_fresh_build
     t_out_reuse_takes_the_webapp_build_id_from_the_copied_dist
-    t_out_reuse_snapshots_the_lifecycle_config_beside_the_daemon
     t_out_reuse_declines_a_dirty_tree
     t_out_reuse_declines_a_missing_stamp
     t_out_reuse_declines_a_mismatched_stamp
@@ -4004,6 +4138,7 @@ test_split_run store-gc build_group_store_gc
 test_split_run stamps build_group_stamps
 test_split_run components build_group_components
 test_split_run revision-staleness build_group_revision_staleness
+test_split_run carried-config build_group_carried_config
 test_split_run healing build_group_healing
 test_split_run read-only build_group_read_only
 test_split_run dependencies build_group_dependencies

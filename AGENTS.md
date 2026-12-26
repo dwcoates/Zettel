@@ -2437,8 +2437,8 @@ docs call it the "state layout"). Owner ruling, 2026-10-01:
 How the daemon puts each component into service:
 
 1. It BUILDS every component into a staging directory
-   (`bin/build-frontend.sh --out <staging> <target>` per target, after
-   `make -C proto all`). A failure installs nothing and restarts nothing.
+   (`bin/build-frontend.sh --out <staging> <target>` per target, after its
+   `proto` target). A failure installs nothing and restarts nothing.
 2. It judges STALENESS BY CONTENT HASH: each running process's reported build
    against the fresh one. Every process reports its build when it connects, as
    a REQUIRED field — Emacs on `WatchDaemon` (`elisp_build`), a webview on

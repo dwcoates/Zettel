@@ -31,7 +31,8 @@
 #   1. shim    — TypeScript, built with `npm run build` ->
 #               agent-shim/claude/shim/dist/main.js
 #   2. webapp  — TypeScript + Vite, built with `npm run build` -> webapp/dist/index.html
-#   3. daemon  — Go, built with `go build` -> daemon/bin/zettel
+#   3. daemon  — Go, built with `go build` -> daemon/bin/zettel, with the
+#               repository's own deploy config embedded (daemon_config_flags)
 #   4. store   — Go, built with `go build` -> $ZETTEL_HOME/bin/shim-store
 #   5. sidecar — Go, built with `go build` ->
 #               $ZETTEL_HOME/bin/shim-claude-sidecar
@@ -98,7 +99,9 @@
 # there), never by these stamps.
 #
 # STAGING MODE (`--out DIR`). THIS LAYOUT IS A CONTRACT the daemon's deploy
-# (daemon/internal/deploy) depends on; change it only together with that code.
+# (daemon/internal/deploy) depends on. proto/vocab/staged-build.json states it
+# (every target, staged path, stamp and outcome line), and both sides' tests
+# are held to that file, so a new target is added there too.
 # The staging dir is fresh, so each selected target is either REUSED or BUILT:
 # reused when the INSTALLED artifact (its live location, the one the deploy
 # installs into) carries a source-tree stamp equal to the id standing here now
@@ -123,6 +126,7 @@
 #   watcher -> DIR/cache-bin/zettel-watcher
 #   login -> DIR/cache-bin/zettel-login
 #   chessboard -> DIR/cache-bin/zettel-chessboard
+#   news-digest -> DIR/cache-bin/zettel-newsdigest
 #   resources -> DIR/cache-bin/zettel-resources
 #              (each + .<name>.built-sha, .<name>.source-tree in DIR/cache-bin/)
 #   launcher -> DIR/cache-bin/Zettel.app (macOS only; + .Zettel.app.built-sha,
@@ -135,8 +139,10 @@
 # THE STAGED LAYOUT IS A CONTRACT WITH THE PREVIOUS REVISION. A deploy is run
 # by the running daemon, built from the previous revision: it stages this
 # revision's script, then hashes and installs what the script staged at the
-# paths compiled into it. So a staged path never changes; the deploy of
-# 2026-11-26T09:02:38Z failed when the launcher's did.
+# paths compiled into it. So a target may be added but never removed, and a
+# staged path never changes; the deploy of 2026-11-26T09:02:38Z failed when the
+# launcher's did. A target the daemon stops asking for is marked retired in
+# staged-build.json and still staged here.
 #   proto   -> NOT STAGED: the bindings are sources the other targets compile
 #              from, so they are generated into the checkout's proto/gen in
 #              both modes, and proto/.source-tree and proto/.generators are
@@ -146,7 +152,9 @@
 # reused only when the go command, building into the staged copy, leaves it
 # untouched: its build ID names the toolchain, every package and the link
 # flags, the daemon's `builtFrom` stamp of this checkout (the one per-checkout
-# identity any artifact embeds) among them (go_build_unchanged). The shim bundle and the
+# identity any artifact embeds) among them (go_build_unchanged). The deploy
+# config embedded in the daemon is part of a compiled package, so a changed
+# config is a changed build ID. The shim bundle and the
 # webapp's dist embed none: the shim reads its build identity from its spawn
 # env, and the webapp's `.build-id` is taken from the copied artifact's own
 # entry-bundle hash. A reused artifact's `.built-sha` is rewritten to the
@@ -204,7 +212,7 @@
 #
 # Usage:
 #   build-frontend.sh [--force] [--dry-run] [-v] [--out DIR]
-#                     [shim|webapp|daemon|store|sidecar|lock|vendor-holder|sockethold|learn|tests|persistent-wifi|watcher|login|chessboard|news-digest|resources|proto|deps|gc ...]
+#                     [shim|webapp|daemon|store|sidecar|lock|vendor-holder|sockethold|learn|tests|persistent-wifi|watcher|login|chessboard|news-digest|resources|launcher|proto|deps|gc ...]
 #     --force            rebuild the selected artifacts unconditionally
 #     --out DIR          staging mode: build every selected target into the
 #                        layout above under the ABSOLUTE DIR, never in place
@@ -497,12 +505,13 @@ go_link_flags() {
     printf '%s\n' "$GO_LINK_FLAGS${1:+ $1}"
 }
 
-# go_build DIR ARTIFACT PACKAGE [LDFLAGS] — the one `go build` here: PACKAGE,
-# built from DIR into ARTIFACT with GO_BUILD_FLAGS and go_link_flags LDFLAGS as
-# its one -ldflags argument.
+# go_build DIR ARTIFACT PACKAGE [LDFLAGS [FLAG...]] — the one `go build` here:
+# PACKAGE, built from DIR into ARTIFACT with GO_BUILD_FLAGS, go_link_flags
+# LDFLAGS as its one -ldflags argument, and every FLAG.
 go_build() {
     local dir="$1" artifact="$2" package="$3" ldflags="${4:-}"
-    local args=("${GO_BUILD_FLAGS[@]}" -ldflags "$(go_link_flags "$ldflags")")
+    shift "$(( $# < 4 ? $# : 4 ))"
+    local args=("${GO_BUILD_FLAGS[@]}" -ldflags "$(go_link_flags "$ldflags")" "$@")
     ( cd "$dir" && deploy_go build "${args[@]}" -o "$artifact" "$package" )
 }
 
@@ -527,14 +536,18 @@ require_bin() {
     fi
 }
 
+# RUN_SCRATCH — this run's own temporary directory, removed when it ends.
+RUN_SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/build-frontend.XXXXXX")"
+trap 'rm -rf "$RUN_SCRATCH"' EXIT
+
 # SOURCE_ID_CACHE — one file per target, holding the source-tree id computed
 # for it in THIS run. Computing an id runs the target's build tool over its
 # inputs (`go list`, an esbuild graph, SwiftPM), so a run computes each once
 # and every later question about the target (the stale check, the stamp, the
 # outcome line) reads the same answer. A file, not a variable, because the
 # stamp and the outcome line ask from command substitutions.
-SOURCE_ID_CACHE="$(mktemp -d "${TMPDIR:-/tmp}/build-frontend-ids.XXXXXX")"
-trap 'rm -rf "$SOURCE_ID_CACHE"' EXIT
+SOURCE_ID_CACHE="$RUN_SCRATCH/source-ids"
+mkdir "$SOURCE_ID_CACHE"
 
 # system_source_id NAME — echo the source-tree id of the files NAME's build
 # reads, or return 1 when it cannot be determined (no git, no checkout, a
@@ -606,13 +619,13 @@ go_build_id() {
     printf '%s\n' "$id"
 }
 
-# go_build_unchanged DIR PACKAGE LDFLAGS ARTIFACT — return 0 when ARTIFACT, a
-# copy of an installed Go binary, is exactly what go_build DIR ARTIFACT PACKAGE
-# LDFLAGS makes, and 1 when it is not.
+# go_build_unchanged DIR PACKAGE LDFLAGS [FLAG...] ARTIFACT — return 0 when
+# ARTIFACT, a copy of an installed Go binary, is exactly what go_build DIR
+# ARTIFACT PACKAGE LDFLAGS FLAG... makes, and 1 when it is not.
 #
 # THE GO TOOLCHAIN ANSWERS, BY BUILD ID. A Go binary's build ID names the link
-# action that made it: the toolchain, every compiled package, and the link
-# flags, -X bindings included. `go build -o ARTIFACT` leaves a target whose
+# action that made it: the toolchain, every compiled package (the files each
+# embeds included), and the link flags, -X bindings included. `go build -o ARTIFACT` leaves a target whose
 # build ID is the one it would link untouched, and relinks any other. So the
 # build is run INTO the copy, and the copy was current exactly when its build ID
 # is unchanged. Build info cannot answer this: under -trimpath the go command
@@ -620,10 +633,11 @@ go_build_id() {
 # Measured 2026-11-23 on the daemon, every package cached: an unchanged target
 # took 0.36s, a relink 3.5s.
 go_build_unchanged() {
-    local dir="$1" package="$2" ldflags="$3" artifact="$4" before after
+    local dir="$1" package="$2" ldflags="$3" artifact="${!#}" before after
+    local flags=("${@:4:$#-4}")
     command -v go >/dev/null 2>&1 || return 1
     before="$(go_build_id "$artifact")" || return 1
-    go_build "$dir" "$artifact" "$package" "$ldflags" || return 1
+    go_build "$dir" "$artifact" "$package" "$ldflags" ${flags[@]+"${flags[@]}"} || return 1
     after="$(go_build_id "$artifact")" || return 1
     [ "$before" = "$after" ]
 }
@@ -972,14 +986,51 @@ build_webapp() {
     report_outcome webapp built
 }
 
+# json_string TEXT — TEXT as a JSON string, for a path: a quote and a
+# backslash are escaped.
+json_string() {
+    printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"]/\\&/g')"
+}
+
+# DAEMON_CONFIG_FLAGS — the flags that embed the repository's own deploy config
+# in the daemon, which daemon_config_flags sets.
+DAEMON_CONFIG_FLAGS=()
+
+# daemon_config_flags — set DAEMON_CONFIG_FLAGS, to nothing when the repository
+# has no deploy config.
+#
+# THE DAEMON CARRIES THE CONFIG IT ACTS ON, so the two are installed, handed
+# over and rolled back as one file, and a landing that changes the config's
+# schema cannot break the daemon still serving (2026-11-15: 49 workspaces lost
+# their sessions). go:embed reads only files of its own package, so an overlay
+# answers the package's lifecycle.yaml with the checkout's config: nothing is
+# generated into the source tree, and go keys the package on the config's
+# bytes, never on the overlay's path. The tag is what embeds it, and a tagged
+# build whose overlay named the wrong file does not compile. See
+# daemon/internal/builtconfig.
+#
+# NOT A LINKER FLAG: an argument's length is bounded (128 KiB on Linux), and a
+# config's is not.
+daemon_config_flags() {
+    local config="$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" overlay="$RUN_SCRATCH/daemon-overlay.json"
+    DAEMON_CONFIG_FLAGS=()
+    if [ ! -f "$config" ]; then
+        echo "[build-frontend] daemon: carries no deploy config, as this checkout has no $DEPLOY_STAMP_LIFECYCLE_CONFIG"
+        return 0
+    fi
+    printf '{"Replace": {%s: %s}}\n' \
+        "$(json_string "$DAEMON_DIR/internal/builtconfig/lifecycle.yaml")" "$(json_string "$config")" > "$overlay"
+    DAEMON_CONFIG_FLAGS=(-tags zettel_built_config -overlay "$overlay")
+}
+
 build_daemon() {
     require_go_source_dirs "$DAEMON_DIR"
+    daemon_config_flags
     # The daemon embeds this checkout's root, its one per-checkout identity:
     # an installed binary linked for another root is not what a build here
     # makes, and its build ID says so (go_build_unchanged).
     if reuse_installed daemon "$LIVE_DAEMON_BIN/zettel" "$LIVE_DAEMON_BIN/.source-tree" "$DAEMON_ARTIFACT" \
-           go_build_unchanged "$DAEMON_DIR" ./cmd/zettel "$DAEMON_LDFLAGS"; then
-        snapshot_lifecycle_config
+           go_build_unchanged "$DAEMON_DIR" ./cmd/zettel "$DAEMON_LDFLAGS" ${DAEMON_CONFIG_FLAGS[@]+"${DAEMON_CONFIG_FLAGS[@]}"}; then
         write_built_sha "$DAEMON_SHA_STAMP" "$ROOT"
         stamp_source_tree daemon "$DAEMON_TREE_STAMP"
         return 0
@@ -992,26 +1043,11 @@ build_daemon() {
     require_bin go "install the Go toolchain"
     echo "[build-frontend] daemon: building..."
     mkdir -p "$DAEMON_BIN"
-    go_build "$DAEMON_DIR" "$DAEMON_ARTIFACT" ./cmd/zettel "$DAEMON_LDFLAGS"
-    snapshot_lifecycle_config
+    go_build "$DAEMON_DIR" "$DAEMON_ARTIFACT" ./cmd/zettel "$DAEMON_LDFLAGS" ${DAEMON_CONFIG_FLAGS[@]+"${DAEMON_CONFIG_FLAGS[@]}"}
     write_built_sha "$DAEMON_SHA_STAMP" "$ROOT"
     stamp_source_tree daemon "$DAEMON_TREE_STAMP"
     echo "[build-frontend] daemon: done"
     report_outcome daemon built
-}
-
-# snapshot_lifecycle_config — copy the repository's deploy config beside the
-# daemon binary, or remove a stale copy when the repository has none. The
-# daemon reads its own repository's config from this copy, never from the
-# live checkout, so a landing that changes the config's schema cannot break
-# the daemon still serving: only the daemon built with it acts on it.
-snapshot_lifecycle_config() {
-    local config="$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG"
-    if [ -f "$config" ]; then
-        cp "$config" "$DAEMON_BIN/lifecycle.yaml"
-    else
-        rm -f "$DAEMON_BIN/lifecycle.yaml"
-    fi
 }
 
 # require_go_source_dirs MODULE_DIR — abort unless every directory a Go artifact

@@ -11,6 +11,9 @@
     `lifecycle_config_invalid` for a create, before anything is built.
   - The file is read at every use, so an edit applies to the next create or
     deploy.
+    - Zettel's own repository is the exception: its daemon acts on the config
+      its binary was built with, so an edit applies once it has landed and the
+      daemon built from it serves.
 - A workspace meets FIVE STAGES in order. The deploy stages run in the
   deploying workspace's own feed bubble, one tab per hook, one deploy at a
   time in queue order unless `concurrent:` names them:

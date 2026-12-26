@@ -45,6 +45,11 @@ func (e *BuildFailed) Error() string {
 // claim and vendor-holder for every vendor child — so each is built and
 // installed, but no running process of either is compared with its build: a
 // vendor-holder lives as long as its vendor child, on the build that started it.
+//
+// proto/vocab/staged-build.json lists the same targets with what each stages,
+// and holds this package and the script to one answer. A target dropped here
+// stays listed there, marked retired: the daemon serving when that lands still
+// asks the script for it.
 var Targets = []string{"shim", "webapp", "daemon", "store", "sidecar", "learn", "tests", "persistent-wifi", "watcher", "login", "chessboard", "news-digest", "resources", "lock", VendorHolderBinary, "sockethold"}
 
 // BuildObserver is told each build step as it begins and ends: the hot
@@ -256,7 +261,7 @@ func (b *ScriptBuilder) archive(path, output string) {
 }
 
 // Staged names the artifacts inside one staging directory, in the layout
-// build-frontend.sh's staging mode writes.
+// build-frontend.sh's staging mode writes (proto/vocab/staged-build.json).
 type Staged struct{ Dir string }
 
 // ShimMain is the staged shim bundle.

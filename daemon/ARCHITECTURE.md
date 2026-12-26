@@ -524,7 +524,8 @@ type Orchestrator interface {
 }
 ```
 What a deploy runs is its repository's `.zettel/lifecycle.yaml`
-(`repoconfig.v1.LifecycleConfig`, read by `internal/lifecycleconfig` at every use):
+(`repoconfig.v1.LifecycleConfig`, read by `internal/lifecycleconfig` at every use;
+Zettel's own is the one its daemon's binary carries, `internal/builtconfig`):
 pre-deploy hooks → the LOCAL MERGE, when the config has one → the deploy hook
 (skipped while the repository is held) → post-deploy hooks. Each hook is a
 script (`internal/scriptrunner`, from the main checkout root) or a prompt to

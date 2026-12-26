@@ -603,34 +603,34 @@ func TestCheckHookRefusesABuiltinInARequest(t *testing.T) {
 	}
 }
 
+// unreadable is a config no build here can parse.
+const unreadable = "a_field_this_build_cannot_read: true\n"
+
 // pinnedWorld lays out the daemon's own repository (main worktree and one
 // linked worktree, as git writes them), whose live config is unparseable, a
-// snapshot of a usable config, and another repository with its own config.
+// Pinned that carries a usable one, and another repository with its own config.
 type pinnedWorld struct {
-	pinned          Pinned
-	own, linked     string
-	other, snapshot string
+	pinned             Pinned
+	own, linked, other string
 }
 
 func newPinnedWorld(t *testing.T) pinnedWorld {
 	t.Helper()
 	root := t.TempDir()
 	w := pinnedWorld{
-		own:      filepath.Join(root, "own"),
-		linked:   filepath.Join(root, "own-worktree"),
-		other:    filepath.Join(root, "other"),
-		snapshot: filepath.Join(root, "bin", "lifecycle.yaml"),
+		own:    filepath.Join(root, "own"),
+		linked: filepath.Join(root, "own-worktree"),
+		other:  filepath.Join(root, "other"),
 	}
 	admin := filepath.Join(w.own, ".git", "worktrees", "own-worktree")
-	for _, dir := range []string{admin, w.linked, filepath.Dir(w.snapshot), filepath.Join(w.own, ".zettel"), filepath.Join(w.other, ".zettel")} {
+	for _, dir := range []string{admin, w.linked, filepath.Join(w.own, ".zettel"), filepath.Join(w.other, ".zettel")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
 	files := map[string]string{
 		filepath.Join(w.linked, ".git"): "gitdir: " + admin + "\n",
-		Path(w.own):                     "a_field_this_build_cannot_read: true\n",
-		w.snapshot:                      zettel,
+		Path(w.own):                     unreadable,
 		Path(w.other):                   zettel,
 	}
 	for path, text := range files {
@@ -638,11 +638,11 @@ func newPinnedWorld(t *testing.T) pinnedWorld {
 			t.Fatal(err)
 		}
 	}
-	w.pinned = Pinned{Repository: w.own, Snapshot: w.snapshot, Disk: OnDisk{}}
+	w.pinned = Pinned{Repository: w.own, Config: []byte(zettel), Disk: OnDisk{}}
 	return w
 }
 
-func TestPinnedReadsTheOwnRepositorysConfigFromTheBuildsSnapshot(t *testing.T) {
+func TestPinnedAnswersTheOwnRepositorysConfigFromTheBinary(t *testing.T) {
 	tests := []struct {
 		name string
 		dir  func(w pinnedWorld) string
@@ -660,7 +660,7 @@ func TestPinnedReadsTheOwnRepositorysConfigFromTheBuildsSnapshot(t *testing.T) {
 
 			// Assert
 			if err != nil || cfg.GetPreDeploy().GetLocalMerge() == nil {
-				t.Fatalf("Load = %v, %v; want the snapshot's config", cfg, err)
+				t.Fatalf("Load = %v, %v; want the config the binary carries", cfg, err)
 			}
 		})
 	}
@@ -669,7 +669,7 @@ func TestPinnedReadsTheOwnRepositorysConfigFromTheBuildsSnapshot(t *testing.T) {
 func TestPinnedReadsAnotherRepositorysOwnFile(t *testing.T) {
 	// Arrange
 	w := newPinnedWorld(t)
-	if err := os.WriteFile(Path(w.other), []byte("a_field_this_build_cannot_read: true\n"), 0o644); err != nil {
+	if err := os.WriteFile(Path(w.other), []byte(unreadable), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -678,41 +678,34 @@ func TestPinnedReadsAnotherRepositorysOwnFile(t *testing.T) {
 
 	// Assert
 	var invalid *InvalidError
-	if !errors.As(err, &invalid) || invalid.Path != Path(w.other) {
+	if !errors.As(err, &invalid) || invalid.Path != Path(w.other) || strings.Contains(invalid.Detail, builtCopy) {
 		t.Fatalf("Load = %v, want the other repository's own file refused", err)
 	}
 }
 
-func TestPinnedReportsAMissingSnapshotAsAMissingConfig(t *testing.T) {
-	// Arrange
-	w := newPinnedWorld(t)
-	if err := os.Remove(w.snapshot); err != nil {
-		t.Fatal(err)
+func TestPinnedRefusesAnUnusableConfigAsTheBinarysOwnCopy(t *testing.T) {
+	tests := []struct{ name, config, detail string }{
+		{name: "one this build cannot parse", config: unreadable, detail: "a_field_this_build_cannot_read"},
+		{name: "an empty one", config: "", detail: "the file is empty"},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the live file reads well, so only the copy is at fault.
+			w := newPinnedWorld(t)
+			if err := os.WriteFile(Path(w.own), []byte(zettel), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			w.pinned.Config = []byte(tt.config)
 
-	// Act
-	_, err := w.pinned.Load(w.own)
+			// Act
+			_, err := w.pinned.Load(w.own)
 
-	// Assert
-	var missing *MissingError
-	if !errors.As(err, &missing) || missing.Path != w.snapshot {
-		t.Fatalf("Load = %v, want the snapshot reported missing", err)
-	}
-}
-
-func TestPinnedRefusesAnUnparseableSnapshot(t *testing.T) {
-	// Arrange
-	w := newPinnedWorld(t)
-	if err := os.WriteFile(w.snapshot, []byte("a_field_this_build_cannot_read: true\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	_, err := w.pinned.Load(w.own)
-
-	// Assert
-	var invalid *InvalidError
-	if !errors.As(err, &invalid) || invalid.Path != w.snapshot {
-		t.Fatalf("Load = %v, want the snapshot refused by its own path", err)
+			// Assert
+			var invalid *InvalidError
+			if !errors.As(err, &invalid) || invalid.Path != Path(w.own) ||
+				!strings.HasPrefix(invalid.Detail, builtCopy) || !strings.Contains(invalid.Detail, tt.detail) {
+				t.Fatalf("Load = %v, want the binary's copy of %s refused for %q", err, Path(w.own), tt.detail)
+			}
+		})
 	}
 }

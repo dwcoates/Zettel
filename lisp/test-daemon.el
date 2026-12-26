@@ -2615,6 +2615,16 @@ and a later departure is heard as one this editor did not ask for."
     ;; Act / Assert
     (should (equal (zettel-workspace-daemon--stale-targets nil) '("webapp")))))
 
+(ert-deftest zettel-workspace-test-daemon-newer-deploy-config-stales-the-daemon ()
+  "The daemon carries the deploy config, so a newer one makes it stale alone."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (zettel-workspace-test-daemon--mark-fresh)
+    (push (cons (expand-file-name ".zettel/lifecycle.yaml" zettel-workspace--frontend-root) 200.0)
+          zettel-workspace-test-daemon--mtimes)
+    ;; Act / Assert
+    (should (equal (zettel-workspace-daemon--stale-targets nil) '("daemon")))))
+
 (ert-deftest zettel-workspace-test-daemon-default-build-covers-the-vendor-holder ()
   "A vendor holder that was never built is stale in a default build."
   (zettel-workspace-test-daemon--with-harness

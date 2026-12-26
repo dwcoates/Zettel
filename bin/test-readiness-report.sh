@@ -331,6 +331,47 @@ t_an_error_naming_a_quoted_path_is_valid_json() {
     rm -rf "$root"
 }
 
+# --- 1a. every artifact is read where a build stamps it --------------------
+# proto/vocab/staged-build.json states each artifact's name and stamps, which
+# the build script and the daemon's deploy are held to as well. The socket
+# holder is not reported: it is one process per held socket, and no one
+# process or build answers for it.
+t_every_artifact_is_read_from_its_listed_stamps() {
+    local root want="" name stamp n=0 at; root="$(new_root)"
+    # The report compares a system's source tree only when it can list the
+    # system's sources, and the shared fixture holds none for the test service.
+    mkdir -p "$root/testservice"; echo rev0 > "$root/testservice/main.go"
+    git_c "$root" add -A
+    git_c "$root" commit -qm "seed testservice"
+    while IFS=$'\t' read -r name stamp; do
+        [ "$name" != sockethold ] || continue
+        # The launcher is reported on macOS alone.
+        [ "$name" != launcher ] || [ "$(uname)" = Darwin ] || continue
+        n=$((n + 1))
+        case "$stamp" in
+            cache-bin/*) at="$root/home/Zettel Home/bin/${stamp#cache-bin/}" ;;
+            *)           at="$root/$stamp" ;;
+        esac
+        stamp "${at}built-sha" "$(printf '%040d' "$n")"
+        stamp "${at}source-tree" "tree-of-$name"
+        want+="$name $(printf '%040d' "$n") tree-of-$name"$'\n'
+    done < <(python3 -c '
+import json, sys
+for a in json.load(open(sys.argv[1]))["artifacts"]:
+    print(a["name"], a["stamp"], sep="\t")
+' "$THIS_DIR/../proto/vocab/staged-build.json")
+    run_report "$root"
+    want="$(LC_ALL=C sort <<<"${want%$'\n'}")"
+    if [ "$RC" -eq 0 ] && [ "$n" -gt 0 ] \
+       && report_says '"\n".join(sorted(" ".join(str(s[k]) for k in ("name", "deployed_sha", "built_tree")) for s in d["systems"]))' "$want"; then
+        pass "every staged artifact is reported from the stamps the vocabulary lists"
+    else
+        fail "every staged artifact is reported from the stamps the vocabulary lists" \
+             "rc=$RC want: $want out: $(cat "$OUT") err: $(cat "$root/err.txt")"
+    fi
+    rm -rf "$root"
+}
+
 # --- 2. a stamp at the system's newest commit is ready ----------------------
 t_current_stamp_is_ready() {
     local root; root="$(new_root)"
@@ -1019,6 +1060,7 @@ t_bounce_unparseable_report_is_stale_and_warns() {
 readiness_group_build_distance() {
     t_missing_stamp_is_unknown
     t_an_error_naming_a_quoted_path_is_valid_json
+    t_every_artifact_is_read_from_its_listed_stamps
     t_current_stamp_is_ready
     t_commits_behind_counts_only_own_system
     t_minutes_behind_is_timestamp_delta
