@@ -13,22 +13,24 @@ with its own.
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints` | `store-ledger-numbers`, and these documents |
-| `unanswered-keep-alives` | nothing |
+| `perf-switching`: finishes and tests its branch, which `feed-page-tail-first` then lands | nothing |
 
 ## Free to start, in this order
 
-1. `last-daemon-proof`. Expect conflicts in about ten files.
-2. `refused-prompt-keeps-retry`: second read and tests owed.
-3. `held-prompt-references`: tests owed.
-4. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
-5. `perf-switching`: lazy descriptors, kept layers and one measuring pass a frame. Tests
-   of the newest bench case owed.
+An agent may prompt three workspaces an hour that are not its own children.
+
+1. `unanswered-keep-alives`: its unfinished work is saved as a commit. Every keep-alive
+   lost this way costs a cold read of a whole conversation. Its prompt is written.
+2. `last-daemon-proof`. Expect conflicts in about ten files.
+3. `refused-prompt-keeps-retry`: second read and tests owed.
+4. `held-prompt-references`: tests owed.
+5. `handover-edges`: 17 uncommitted files in its worktree, two reviews, no test run.
 
 ## Waiting for a merge
 
 | Work | Waits for |
 | --- | --- |
-| `feed-page-tail-first`, with `perf-webapp-memory` | `feed-draw-newest-only`, `land-removed-children` |
+| `feed-page-tail-first`, with `perf-webapp-memory` and `perf-switching` | `feed-draw-newest-only`, `land-removed-children` |
 | `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `release-handed-over-views`, `roster-renders-on-change` |
 | `registry-follow-revision`, with `followed-link-serving-daemon` | `state-reads-own-connections`, `roster-renders-on-change`. Layout step 269 is taken on master |
 | `state-database-compaction` | `state-reads-own-connections` |
