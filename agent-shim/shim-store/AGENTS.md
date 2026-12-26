@@ -1137,8 +1137,10 @@ and not something this change touches.
   row's `terminal` (`recordedEnding`); one that cannot be read is answered with
   neither, at ERROR, and refuses nothing. An activity's settle closes its run's
   row and replaces an ending that is LOST, never another one
-  (`closeDetachedByOrigin`). A Bash call a stop cut before any result came back
-  speaks of the call alone and ends no row (`settlesOnlyTheCall`).
+  (`closeDetachedByOrigin`). Two settles speak of the call alone and end no row
+  (`settlesOnlyTheCall`): a Bash call a stop cut before any result came back, and
+  a `SendMessage`, whose resumed subagent runs on under the send's id until its own
+  `subagent` terminal.
   Empty `run_ids` or an empty id is refused (`run_id_empty`). Design record:
   `../../docs/protobuf-design/run-settlements.md`.
 - **`GetDetachedWork` IS ONE UNIT'S KIND AND END, BY UNIT AND UNSCOPED**

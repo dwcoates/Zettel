@@ -1,7 +1,6 @@
 # The run of a subagent resumed by a send ends when the run does
 
-Design only. Nothing here is built. `perf-store` reads it first, then `perf-shim`,
-which owns the second change.
+Built on 2026-12-25, the shim's change first and then the store's.
 
 ## The defect
 
@@ -34,7 +33,7 @@ The shim's task notification does, and no message has to change.
 The file plane adds nothing: the sidecar reads the same notification and leaves it,
 since it names a call that launched no agent.
 
-## The two changes, which land together
+## The two changes, the shim's first
 
 1. The store: `settlesOnlyTheCall()` answers true for a settled `send_message` too. It
    already does for a Bash call cut before its result, for the same reason. The run's
@@ -67,7 +66,10 @@ since it names a call that launched no agent.
 ## What an old and a new build do together
 
 - A new store with an old shim has the second change's fault, so the shim's change must
-  not land after the store's. One landing holds both.
+  not land after the store's. A landing that holds both restarts the store first, so
+  for the length of that rollout a shim of the old build can meet the new store. It
+  then writes the lost subagent over the card of a send only when it starts a session
+  whose resumed run was announced to the new store and cut off, all within the rollout.
 - Rows already ended by their send stay ended: that ending rests on evidence, and a
   later one does not replace it. Nothing is repaired; they are all over.
 

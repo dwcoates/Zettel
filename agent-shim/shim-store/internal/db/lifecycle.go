@@ -106,20 +106,28 @@ func (d *DB) applyUpdateLifecycle(ctx context.Context, tx *sql.Tx, agentID strin
 }
 
 // settlesOnlyTheCall reports whether an activity's settle speaks of its CALL and
-// not of the run the call may have launched: a Bash call that a stop cut before
-// any result came back. It carries no output, which every settle made from a
-// result does.
+// not of the run the call may have launched. Two do:
+//   - a Bash call that a stop cut before any result came back. It carries no
+//     output, which every settle made from a result does.
+//   - a SendMessage, whichever way it settled. It says what became of the message,
+//     and the subagent it resumed has only then begun: all 301 such runs in a live
+//     store went on past it, for 2 minutes at the median (2026-12-24). The run's own
+//     frames share the send's activity id and are a subagent arm, never this one.
 //
 // SUCH A SETTLE ENDS NO `detached_work` ROW, live or LOST. The run may go on after
-// the turn is stopped, and its own frames say how it ends: the spool's terminator,
-// the notification, a stop, or LOST. Ending it here took a running shell out of
-// GetLiveWork, and an ending on evidence made the sidecar drop the notification
-// that said how the run really ended.
+// the call is over, and its own frames say how it ends: for a shell the spool's
+// terminator, the notification, a stop, or LOST, and for a subagent its task
+// notification, or LOST once the process that ran it is replaced. Ending it here
+// took a running shell or subagent out of GetLiveWork, and an ending on evidence made
+// the sidecar drop the notification that said how the shell really ended.
 //
-// A RESULT THAT CAME BACK ENDS THE RUN. The vendor announces a call as moved at its
-// time limit, and may still answer it with an ordinary result when the command ends
-// in the same instant. That result is then the only word on how the run ended.
+// A BASH RESULT THAT CAME BACK ENDS THE RUN. The vendor announces a call as moved at
+// its time limit, and may still answer it with an ordinary result when the command
+// ends in the same instant. That result is then the only word on how the run ended.
 func settlesOnlyTheCall(activity *conversationv1.AgentActivity) bool {
+	if activity.GetSendMessage() != nil {
+		return true
+	}
 	interrupted := activity.GetBash().GetSuccess().GetInterrupted()
 	return interrupted != nil && interrupted.GetOutput() == nil && interrupted.GetLost() == nil
 }
