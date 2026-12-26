@@ -420,9 +420,13 @@ already stand:
   them stay in `internal/wsm`. A new row type goes in the package of its group,
   and what the database's file is, whatever its tables hold, in
   `internal/state/filestate`.
-  What a merge tells the views is `internal/mergeapi`, a prompt and what became
-  of it `internal/promptapi`, how far a session was served `internal/sessionapi`,
-  and a fold of the tab bar `internal/sidebarapi`.
+  A component has one contract for the values its callers name, and its `doc.go`
+  says what it holds: merges `internal/mergeapi`, prompts `internal/promptapi`,
+  sessions `internal/sessionapi`, the workspace verbs `internal/workspaceapi`, the
+  views `internal/viewapi` and the tab bar `internal/sidebarapi`, deploys
+  `internal/deployapi`, the clients' reports `internal/metricsapi`, the Mac
+  `internal/hostapi`, its network `internal/networkapi`, the persistent Wi-Fi
+  service `internal/wifiapi`, and the Watcher's messages `internal/watcherapi`.
 - **Outside `internal/wsm`, a row is named by its own package**
   (`workspacestate.Workspace`, `ids.WorkspaceID`), never by the name
   `internal/wsm/moved.go` keeps for branches cut before the split. A package that
@@ -431,7 +435,8 @@ already stand:
 - **A package kept apart from others reaches none of them, however far down**
   (`apart`). A test reruns when anything it links changes, so `internal/merge`,
   `internal/deploy` and `internal/rollout` link no view, prompt queue, session
-  watcher or drain, and their tests' own imports count. Take a value from its
+  watcher or drain, and `internal/server` none of the packages it answers for.
+  Their tests' own imports count. Take a value from its
   contract, declare what you call as an interface of your own, and put a test
   that needs the real other package beside that package or in the integration
   suite. An exception is a tie that costs too little to cut, and it leaves the

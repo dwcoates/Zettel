@@ -123,6 +123,7 @@ now by CPU, not by who imports the store:
 | b. Every package names the rows' own packages, not `wsm.X`. Done, see below | 181 | 74 |
 | c. Tests that open the store leave the packages, and none names `wsm.DB`. Its production half is done, see below | 172 | 69 |
 | a, b and c together | 142 | 69 |
+| d. The server links none of the packages it answers for. Done, see below | 122, from 134 over the later commits of c | not simulated |
 
 The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
 packages that lead). a came first. b was made at once by a program, on 2026-12-26,
@@ -236,6 +237,45 @@ the store. So no other package's tests join them, and none of theirs brings the
 store back into production. `moved.go` stays: branches
 cut before the repoint are still open, and the store's own code uses its names.
 
+**Step d is done (2026-12-26).** `internal/server` and its tests link none of the
+packages they only answer for: the merge queue, the workspace verbs, the views, the
+prompt queue and handler, the session watcher, deploy, rollout, drain, the shim
+client, the recorded metrics, the desktop notifier and the bring-up. Both layouts,
+step c's and this one, replayed over the same 421 commits (`blast_radius.py --window
+1d --costliest 6 --until a3cd4c0ca7`):
+
+| | Before | After |
+| --- | --- | --- |
+| Test packages a commit, mean | 41.0 | 37.8 |
+| The same, median | 32 | 25 |
+| The same, 90th percentile | 77 | 79 |
+| Unit CPU-seconds a commit, mean | 131.8 | 119.5 |
+| The same, median | 109 | 94 |
+| Commits that rerun `internal/server` | 90% | 50% |
+
+It is edited itself on 30% of them. The 90th percentile rose because the contracts
+have tests of their own, which the widest commits rerun.
+
+- Values, sentinel errors and pure functions are in the contracts
+  (`server-contracts.tsv` and `server-contracts-2.tsv` to `-5.tsv`), new for the
+  workspace verbs, the views, deploys, the metrics, the Mac, its network and the
+  Wi-Fi service.
+- What the server calls it declares in `collaborators.go`, each interface with the
+  methods it calls and no others. `cmd/zettel` passes the packages in.
+- `internal/forkpeer` and the server's other light helpers name the contracts too,
+  since what they link, the server links.
+- `apart` in `daemon/components.json` keeps it so.
+
+The ties left, each with what cutting it alone would save (`--cut`):
+
+| `internal/server` through | CPU-seconds a commit |
+| --- | --- |
+| `internal/pageheld` | 0.2 |
+| `internal/procmetrics` | 0.2 |
+| `internal/loginrpc`, which starts the login service through `internal/servicemain` | 0.2 |
+| `internal/lifecycleconfig` | 0.1 |
+| `internal/chat`, which reads `internal/resolve/viewbind` | under 0.1 |
+
 Two steps below were weighed again the same day and do not go ahead as planned:
 
 - **Component suites (step 3) are dropped.** `test-tier-moves` left about 45
@@ -250,10 +290,8 @@ Two steps below were weighed again the same day and do not go ahead as planned:
   go. `test-shared-setup` and `test-pruning` are making the same tests cheaper.
   Weigh it again with their result.
 
-What follows a is `internal/merge` split into packages of its own (it is edited
-itself on 131 of 390 commits), and `internal/server` (24 CPU-seconds, rerun on 93%
-of commits and edited on 30%) taking values from contracts and calls through
-interfaces it declares. Both start from the contracts a makes. The build of the
+What follows is `internal/merge` split into packages of its own (it is edited
+itself on 131 of 390 commits), from the contracts a and d made. The build of the
 test binaries is now the dearest unit of a gate, at 110 CPU-seconds, and the same
 cuts lower what it compiles.
 
