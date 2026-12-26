@@ -898,13 +898,19 @@ On 2026-12-23 each such dial held the editor for 7.5s, ten minutes in all."
        :on-failure (lambda (detail) (push detail failures)))
       (let ((before failures))
         (zettel-workspace-itest--wait-until (lambda () failures) nil "the refusal")
+        ;; The refused socket is deleted on the turn AFTER the one that hands
+        ;; over its failure (`zettel-workspace-connect--dial-delete'), so its
+        ;; going is an event of its own to wait for.
+        (zettel-workspace-itest--wait-until
+         (lambda ()
+           (not (seq-find (lambda (p) (string-prefix-p "zettel-workspace-connect-DaemonHealth"
+                                                       (process-name p)))
+                          (process-list))))
+         nil "the refused socket's delete")
         ;; Assert.
         (should-not before)
         (should (= 1 (length failures)))
-        (should (zettel-workspace-connect-failure-unreached-p (car failures)))
-        (should-not (seq-find (lambda (p) (string-prefix-p "zettel-workspace-connect-DaemonHealth"
-                                                           (process-name p)))
-                              (process-list)))))))
+        (should (zettel-workspace-connect-failure-unreached-p (car failures)))))))
 
 (ert-deftest zettel-workspace-itest-connect-a-dial-from-a-push-handler-loses-no-push ()
   "A dial made inside a stream's filter runs no other push there and drops none.
