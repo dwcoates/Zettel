@@ -127,8 +127,7 @@ shims 1.7 GB, shim tools 2.3 GB, web content 1.4 GB, daemon 0.66 GB, Emacs
 Read on 2026-12-26 between 09:55 and 10:10, after each team's last deploy. Each team judged its own
 goals, and the area lead judged `perf-switching`, `perf-store` and `perf-sidecar`. Where a row above
 says nothing was read live, this holds it. Most windows are hours long, and other teams' landings
-share them, so a gain is not all one team's. `perf-prompt-path` and `perf-webapp-memory` are still
-building and are not judged.
+share them, so a gain is not all one team's. `perf-prompt-path` is still building and is not judged.
 
 | Team | Goal | Verdict | Live, before to after |
 | --- | --- | --- | --- |
@@ -156,6 +155,8 @@ building and are not judged.
 | | Unshown drawing at a twentieth | Not met | 7.75 to 2.06 ms a push, a quarter |
 | | One push of a long response under 4 ms | Too early | the live record holds neither a row's length nor its kind |
 | | Stalls of 0.1 s name their cause | Met | 0 of 1,569, to 865 of 881 |
+| `perf-webapp-memory` | All pages together under 0.7 GB | Not met | 1.58 GB (12-17 to 12-23) and 2.32 GB (the day before its landing) to 3.01 GB in the 2 h after, with 5 page reloads in them |
+| | A page not shown under 125 MB | Not met | 169 to 214 MB when hidden over 10 minutes; none of 371 readings under 125. The 61 MB saved shows only in a bench |
 | `perf-workspace-open` | Worktree step p50 0.1 s, p95 0.7 s | Not met | p50 3.2 to 2.1 s, not by our work: `ready-made-worktrees` never landed |
 | | Open p95 0.5 s | Not met | p50 2.6 s, p95 27 s |
 | | Create with a given name p95 1 s | Not met | p50 2.9 s, p95 61 s |

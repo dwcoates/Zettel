@@ -46,15 +46,19 @@ The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". Each
 owns it, two workspaces at a time, in this order:
 
 1. `perf-logs-and-disk`: under way, see above.
-2. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
+2. `perf-webapp-memory`, opened again (it closes with its documents' landing on 2026-12-26 and is purged three
+   days later): the two views that never end, taken to be the sidebar and the view behind the pages. They held
+   488 and 209 MB after 20 hours on 2026-12-26 and keep it through webapp reloads. First which views they are
+   and what fills them, then an end to it.
+3. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
    the oldest undecided production check. Then a handover's leases in one transaction, and the registry's
    two checks off the writer's connection.
-3. `perf-emacs`: the stall timer writes false records of hours when a reload meets a display that is off.
+4. `perf-emacs`: the stall timer writes false records of hours when a reload meets a display that is off.
    Then a reload that loads only the modules that changed, and what is pending when input waits.
-4. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
-5. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
+5. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
+6. `perf-webapp-feed`: a longer rest between draws of a page nobody sees, and a row's length and kind in
    `page.stream-cost`.
-6. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
+7. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
 
 Waiting for the owner: `ready-made-worktrees`, abandoned on 2026-12-24 at 12:32 in a bulk close after it
 left the queue without landing. It is purged on 2026-12-27 at 12:32; its branch stays. And whether
