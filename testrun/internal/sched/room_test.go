@@ -3,6 +3,7 @@ package sched
 import (
 	"bufio"
 	"math"
+	"math/rand/v2"
 	"os"
 	"reflect"
 	"strconv"
@@ -133,6 +134,107 @@ func TestQueuePickTakesTheUnitItAnswers(t *testing.T) {
 	q.Done("small", true)
 	if head, ok := q.Head(); !ok || head.ID != "wide" {
 		t.Fatalf("the head is %q, want the unit it went ahead of", head.ID)
+	}
+}
+
+// referencePick answers what Pick must, by its rule read plainly: every ready
+// unit is looked up and weighed as it runs on the room's budget, and nothing is
+// taken.
+func referencePick(q *Queue, room Room, now float64) (u Unit, ahead, ok bool) {
+	if len(q.ready) == 0 {
+		return Unit{}, false, false
+	}
+	left := room.Left()
+	head := q.units[q.index[q.ready[0].id]].unit.On(room.Budget)
+	if room.fits(head.Cost(), left) {
+		return head, false, true
+	}
+	if left+coresSlack < MinCores {
+		return Unit{}, false, false
+	}
+	at, spare := room.reserve(head.Cost(), left, now)
+	for _, r := range q.ready[1:] {
+		u := q.units[q.index[r.id]].unit.On(room.Budget)
+		if room.fits(u.Cost(), left) && (now+u.Est <= at || u.Cost() <= spare+coresSlack) {
+			return u, true, true
+		}
+	}
+	return Unit{}, false, false
+}
+
+func TestQueuePickAnswersAsItsRuleReadPlainly(t *testing.T) {
+	const units = 300
+	steady := func(budget float64) func(int) float64 { return func(int) float64 { return budget } }
+	tests := []struct {
+		name string
+		// budget is the one in force at pick n.
+		budget func(n int) float64
+	}{
+		{"12 cores", steady(12)},
+		{"8 cores", steady(8)},
+		{"6 cores", steady(6)},
+		{"a budget less than some units use", steady(2)},
+		{"a budget that changes at every pick", func(n int) float64 { return []float64{12, 6, 8, 2}[n%4] }},
+		{"a budget that shrinks under what runs, and grows back", func(n int) float64 { return []float64{12, 6, 12}[n/100%3] }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a build with half the units behind it, a tenth of them
+			// wider on a larger budget, some costed alike and some ended late.
+			random := rand.New(rand.NewPCG(1, 2))
+			planned := []Unit{{ID: "build", Est: 20, Cores: 2}}
+			for i := range units {
+				u := Unit{ID: "u" + strconv.Itoa(i), Est: random.ExpFloat64() * 5, Cores: float64(random.IntN(20)) / 4}
+				if i%10 == 0 {
+					u = abreastUnit(u.ID)
+				}
+				if i%2 == 0 {
+					u.Deps = []string{"build"}
+				}
+				planned = append(planned, u)
+			}
+			q, err := NewQueue(planned, CoreBudget(12))
+			if err != nil {
+				t.Fatal(err)
+			}
+			type runs struct {
+				id   string
+				held Holding
+			}
+			var running []runs
+			now, started, wentAhead, waited := 0.0, 0, 0, 0
+			for n := 0; started < len(planned) || len(running) > 0; n++ {
+				room := Room{Budget: tt.budget(n)}
+				for _, r := range running {
+					room.Held = append(room.Held, r.held)
+				}
+				want, wantAhead, wantOK := referencePick(q, room, now)
+
+				// Act
+				got, ahead, ok := q.Pick(room, now)
+
+				// Assert
+				if !reflect.DeepEqual(got, want) || ahead != wantAhead || ok != wantOK {
+					t.Fatalf("pick %d in %+v at %v = %+v, ahead %v, %v; want %+v, ahead %v, %v", n, room, now, got, ahead, ok, want, wantAhead, wantOK)
+				}
+				if ok {
+					started++
+					if ahead {
+						wentAhead++
+					}
+					running = append(running, runs{got.ID, Holding{Cores: got.Cost(), Ends: now + got.Est}})
+					continue
+				}
+				waited++
+				ended := random.IntN(len(running))
+				now = max(now, running[ended].held.Ends)
+				q.Done(running[ended].id, true)
+				running = append(running[:ended], running[ended+1:]...)
+			}
+			if wentAhead == 0 || waited == 0 {
+				t.Fatalf("%d units went ahead and %d picks found none, want some of each", wentAhead, waited)
+			}
+		})
 	}
 }
 

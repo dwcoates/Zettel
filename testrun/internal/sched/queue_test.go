@@ -227,6 +227,34 @@ func TestQueueDoneOnAUnitThatIsNotRunningPanics(t *testing.T) {
 	q.Done("a", true)
 }
 
+func TestQueuePanicsOnAUnitItDoesNotHold(t *testing.T) {
+	tests := []struct {
+		name string
+		ask  func(q *Queue)
+	}{
+		{"Done", func(q *Queue) { q.Done("stranger", true) }},
+		{"Priority", func(q *Queue) { q.Priority("stranger") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			q, err := NewQueue([]Unit{{ID: "a"}}, SeatPool(1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				// Assert
+				if said := fmt.Sprint(recover()); !strings.Contains(said, `holds no unit "stranger"`) {
+					t.Fatalf("it said %q, want a panic naming the unit", said)
+				}
+			}()
+
+			// Act
+			tt.ask(q)
+		})
+	}
+}
+
 func TestSimulate(t *testing.T) {
 	tests := []struct {
 		name  string

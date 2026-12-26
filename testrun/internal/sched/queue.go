@@ -132,15 +132,23 @@ func CheckWidths(units []Unit, n int) error {
 // runner's loop records completions while its ask for cores picks a unit on
 // another goroutine, so every method holds mu.
 type Queue struct {
-	mu        sync.Mutex
-	units     map[string]Unit
-	priority  map[string]float64
-	waiting   map[string]int      // unfinished dependency count
-	dependent map[string][]string // dep -> units that wait on it
-	ready     readyList
-	started   map[string]bool
-	finished  map[string]bool
-	cancelled map[string]bool
+	mu    sync.Mutex
+	units []queued
+	index map[string]int // unit ID -> its place in units
+	ready readyList
+	// budget is the one the ready units are weighed on (weigh).
+	budget float64
+}
+
+// queued is one unit of the queue and how far it has come.
+type queued struct {
+	unit      Unit
+	priority  float64
+	waiting   int   // unfinished dependency count
+	dependent []int // the units that wait on this one
+	started   bool
+	finished  bool
+	cancelled bool
 }
 
 // NewQueue validates the DAG and computes every unit's priority on a run
@@ -150,20 +158,12 @@ func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
 	if capacity.Size <= 0 {
 		return nil, fmt.Errorf("sched: a queue orders its units for some capacity, got %v", capacity.Size)
 	}
-	q := &Queue{
-		units:     map[string]Unit{},
-		priority:  map[string]float64{},
-		waiting:   map[string]int{},
-		dependent: map[string][]string{},
-		started:   map[string]bool{},
-		finished:  map[string]bool{},
-		cancelled: map[string]bool{},
-	}
-	for _, u := range units {
+	q := &Queue{units: make([]queued, len(units)), index: make(map[string]int, len(units))}
+	for i, u := range units {
 		if u.ID == "" {
 			return nil, fmt.Errorf("sched: a unit of suite %q has no ID", u.Suite)
 		}
-		if _, dup := q.units[u.ID]; dup {
+		if _, dup := q.index[u.ID]; dup {
 			return nil, fmt.Errorf("sched: duplicate unit ID %q", u.ID)
 		}
 		if u.Est < 0 {
@@ -175,23 +175,25 @@ func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
 		if err := u.checkWider(); err != nil {
 			return nil, err
 		}
-		q.units[u.ID] = u
+		q.units[i].unit = u
+		q.index[u.ID] = i
 	}
-	for _, u := range units {
+	for i, u := range units {
 		for _, d := range u.Deps {
-			if _, ok := q.units[d]; !ok {
+			on, ok := q.index[d]
+			if !ok {
 				return nil, fmt.Errorf("sched: unit %q depends on unknown unit %q", u.ID, d)
 			}
-			q.dependent[d] = append(q.dependent[d], u.ID)
+			q.units[on].dependent = append(q.units[on].dependent, i)
 		}
-		q.waiting[u.ID] = len(u.Deps)
+		q.units[i].waiting = len(u.Deps)
 	}
-	if err := q.computePriorities(units, capacity); err != nil {
+	if err := q.computePriorities(capacity); err != nil {
 		return nil, err
 	}
-	for _, u := range units {
-		if q.waiting[u.ID] == 0 {
-			q.makeReady(u.ID)
+	for i := range q.units {
+		if q.units[i].waiting == 0 {
+			q.makeReady(i)
 		}
 	}
 	return q, nil
@@ -200,20 +202,10 @@ func NewQueue(units []Unit, capacity Capacity) (*Queue, error) {
 // computePriorities sets each unit's priority (the package comment), counting
 // the work behind it over capacity, and detects cycles. Each unit counts as it
 // runs on that capacity (Capacity.Unit).
-func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
-	units := make([]Unit, len(planned))
-	for i, u := range planned {
-		units[i] = capacity.Unit(u)
-	}
-	index := make(map[string]int, len(units))
-	for i, u := range units {
-		index[u.ID] = i
-	}
-	dependents := make([][]int, len(units))
-	for i, u := range units {
-		for _, d := range q.dependent[u.ID] {
-			dependents[i] = append(dependents[i], index[d])
-		}
+func (q *Queue) computePriorities(capacity Capacity) error {
+	units := make([]Unit, len(q.units))
+	for i := range q.units {
+		units[i] = capacity.Unit(q.units[i].unit)
 	}
 	const (
 		unvisited = iota
@@ -231,7 +223,7 @@ func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
 	var behind func(of, i int) float64
 	behind = func(of, i int) float64 {
 		work := 0.0
-		for _, d := range dependents[i] {
+		for _, d := range q.units[i].dependent {
 			if seen[d] == of {
 				continue
 			}
@@ -250,7 +242,7 @@ func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
 		}
 		state[i] = visiting
 		longest := 0.0
-		for _, d := range dependents[i] {
+		for _, d := range q.units[i].dependent {
 			if err := visit(d); err != nil {
 				return err
 			}
@@ -258,7 +250,7 @@ func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
 		}
 		// A leaf has nothing behind it, and a unit with one dependent has
 		// that dependent's whole tail in its priority already.
-		if len(dependents[i]) > 1 {
+		if len(q.units[i].dependent) > 1 {
 			longest = max(longest, behind(i, i)/capacity.Size)
 		}
 		priority[i] = units[i].Est + longest
@@ -270,16 +262,25 @@ func (q *Queue) computePriorities(planned []Unit, capacity Capacity) error {
 			return err
 		}
 	}
-	for i, u := range units {
-		q.priority[u.ID] = priority[i]
+	for i := range q.units {
+		q.units[i].priority = priority[i]
 	}
 	return nil
 }
 
-// readyUnit is a ready unit as the ready list orders it.
+// readyUnit is a ready unit as the ready list orders it and Pick weighs it.
+//
+// PICK READS THE WHOLE LIST whenever its head does not fit, and hundreds of
+// units are ready once a module's build ends, so an entry holds all that Pick
+// asks of a unit, and only the one it takes is looked up. Looked up and copied
+// for each ready unit weighed, they were 80% of the CPU of planning a gate
+// (2026-12-26).
 type readyUnit struct {
+	at       int // its place in Queue.units
 	id       string
 	priority float64
+	// cost and est are the unit's as it runs on Queue.budget (weigh).
+	cost, est float64
 }
 
 // readyList holds the ready units in the order they start in: highest priority
@@ -304,23 +305,52 @@ func startsBefore(a, b readyUnit) int {
 	return 0
 }
 
-// makeReady puts id among the ready units.
-func (q *Queue) makeReady(id string) {
-	u := readyUnit{id: id, priority: q.priority[id]}
-	at, _ := slices.BinarySearchFunc(q.ready, u, startsBefore)
-	q.ready = slices.Insert(q.ready, at, u)
+// weigh sets what the ready unit costs and takes on a budget (Unit.On).
+func (q *Queue) weigh(r *readyUnit, budget float64) {
+	u := q.units[r.at].unit.On(budget)
+	r.cost, r.est = u.Cost(), u.Est
+}
+
+// weighOn has every ready unit weighed on budget, which can change from one
+// Pick to the next: the runner picks on the budget in force.
+func (q *Queue) weighOn(budget float64) {
+	if q.budget == budget {
+		return
+	}
+	q.budget = budget
+	for i := range q.ready {
+		q.weigh(&q.ready[i], budget)
+	}
+}
+
+// makeReady puts unit i among the ready units.
+func (q *Queue) makeReady(i int) {
+	r := readyUnit{at: i, id: q.units[i].unit.ID, priority: q.units[i].priority}
+	q.weigh(&r, q.budget)
+	at, _ := slices.BinarySearchFunc(q.ready, r, startsBefore)
+	q.ready = slices.Insert(q.ready, at, r)
 }
 
 // take starts the ready unit at index i.
 func (q *Queue) take(i int) Unit {
-	u := q.units[q.ready[i].id]
+	u := &q.units[q.ready[i].at]
 	q.ready = slices.Delete(q.ready, i, i+1)
-	q.started[u.ID] = true
-	return u
+	u.started = true
+	return u.unit
 }
 
 // Priority is a unit's priority (the package comment).
-func (q *Queue) Priority(id string) float64 { return q.priority[id] }
+func (q *Queue) Priority(id string) float64 { return q.units[q.mustIndex(id)].priority }
+
+// mustIndex is unit id's place in units; asking for a unit the queue does not
+// hold is a bug of the caller's.
+func (q *Queue) mustIndex(id string) int {
+	i, ok := q.index[id]
+	if !ok {
+		panic(fmt.Sprintf("sched: the queue holds no unit %q", id))
+	}
+	return i
+}
 
 // Head is the highest-priority ready unit, which it does not start.
 func (q *Queue) Head() (Unit, bool) {
@@ -329,7 +359,7 @@ func (q *Queue) Head() (Unit, bool) {
 	if len(q.ready) == 0 {
 		return Unit{}, false
 	}
-	return q.units[q.ready[0].id], true
+	return q.units[q.ready[0].at].unit, true
 }
 
 // Next takes the highest-priority ready unit if it fits in free slots, at its
@@ -339,7 +369,7 @@ func (q *Queue) Head() (Unit, bool) {
 func (q *Queue) Next(free int) (Unit, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if len(q.ready) == 0 || q.units[q.ready[0].id].Width() > free {
+	if len(q.ready) == 0 || q.units[q.ready[0].at].unit.Width() > free {
 		return Unit{}, false
 	}
 	return q.take(0), true
@@ -351,32 +381,33 @@ func (q *Queue) Next(free int) (Unit, bool) {
 func (q *Queue) Done(id string, ok bool) []Unit {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.started[id] || q.finished[id] {
+	i := q.mustIndex(id)
+	if !q.units[i].started || q.units[i].finished {
 		panic(fmt.Sprintf("sched: Done(%q) for a unit that is not running", id))
 	}
-	q.finished[id] = true
+	q.units[i].finished = true
 	if ok {
-		for _, d := range q.dependent[id] {
-			q.waiting[d]--
-			if q.waiting[d] == 0 && !q.cancelled[d] {
+		for _, d := range q.units[i].dependent {
+			q.units[d].waiting--
+			if q.units[d].waiting == 0 && !q.units[d].cancelled {
 				q.makeReady(d)
 			}
 		}
 		return nil
 	}
 	var cancelled []Unit
-	var cancel func(id string)
-	cancel = func(id string) {
-		for _, d := range q.dependent[id] {
-			if q.cancelled[d] {
+	var cancel func(i int)
+	cancel = func(i int) {
+		for _, d := range q.units[i].dependent {
+			if q.units[d].cancelled {
 				continue
 			}
-			q.cancelled[d] = true
-			cancelled = append(cancelled, q.units[d])
+			q.units[d].cancelled = true
+			cancelled = append(cancelled, q.units[d].unit)
 			cancel(d)
 		}
 	}
-	cancel(id)
+	cancel(i)
 	sort.Slice(cancelled, func(i, j int) bool { return cancelled[i].ID < cancelled[j].ID })
 	return cancelled
 }
@@ -386,8 +417,8 @@ func (q *Queue) Pending() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	n := 0
-	for id := range q.units {
-		if !q.finished[id] && !q.cancelled[id] {
+	for i := range q.units {
+		if !q.units[i].finished && !q.units[i].cancelled {
 			n++
 		}
 	}

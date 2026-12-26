@@ -98,19 +98,29 @@ func (q *Queue) Pick(room Room, now float64) (u Unit, ahead, ok bool) {
 	if len(q.ready) == 0 {
 		return Unit{}, false, false
 	}
+	q.weighOn(room.Budget)
 	left := room.Left()
-	head := q.units[q.ready[0].id].On(room.Budget)
-	if room.fits(head.Cost(), left) {
+	head := q.ready[0]
+	if room.fits(head.cost, left) {
 		return q.take(0).On(room.Budget), false, true
 	}
 	if left+coresSlack < MinCores {
 		return Unit{}, false, false
 	}
-	at, spare := room.reserve(head.Cost(), left, now)
-	for i, r := range q.ready[1:] {
-		u := q.units[r.id].On(room.Budget)
-		if room.fits(u.Cost(), left) && (now+u.Est <= at || u.Cost() <= spare+coresSlack) {
-			return q.take(i + 1).On(room.Budget), true, true
+	// When the head's cores are given back is worked out once a unit fits what is
+	// left, since a pick that none fits has no use for it.
+	reserved, at, spare := false, 0.0, 0.0
+	for i := 1; i < len(q.ready); i++ {
+		r := &q.ready[i]
+		if !room.fits(r.cost, left) {
+			continue
+		}
+		if !reserved {
+			at, spare = room.reserve(head.cost, left, now)
+			reserved = true
+		}
+		if now+r.est <= at || r.cost <= spare+coresSlack {
+			return q.take(i).On(room.Budget), true, true
 		}
 	}
 	return Unit{}, false, false

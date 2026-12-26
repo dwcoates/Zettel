@@ -24,13 +24,16 @@ func Simulate(units []Unit, capacity Capacity) (float64, error) {
 	running := &endHeap{}
 	now := 0.0
 	seated := 0
+	// Every pick reads what runs now, from the one slice: a run asks for one a
+	// unit started and one a unit ended.
+	var held []Holding
 	next := func() (Unit, bool) {
 		if capacity.Seats {
 			return q.Next(int(capacity.Size) - seated)
 		}
-		held := make([]Holding, len(*running))
-		for i, e := range *running {
-			held[i] = Holding{Cores: e.cores, Ends: e.at}
+		held = held[:0]
+		for _, e := range *running {
+			held = append(held, Holding{Cores: e.cores, Ends: e.at})
 		}
 		u, _, ok := q.Pick(Room{Budget: capacity.Size, Held: held}, now)
 		return u, ok
