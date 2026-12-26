@@ -13499,7 +13499,8 @@ func (x *FeedSubagentTokens) GetText() string {
 type FeedSubagentRuntime struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the run began, epoch ms — the ORIGINAL instant; detaching does not
-	// reset it. The client ticks.
+	// reset it. The client ticks. UNSET (zero) on a run that stopped with no
+	// start known to precede its end: the client then draws no span.
 	StartedAtMs   int64 `protobuf:"varint,1,opt,name=started_at_ms,json=startedAtMs,proto3" json:"started_at_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -14420,7 +14421,9 @@ func (x *FeedShellCommand) GetText() string {
 type FeedShellRuntime struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When the command began, epoch ms — the ORIGINAL instant; detaching from
-	// the turn does not reset it. The client ticks.
+	// the turn does not reset it. The client ticks. UNSET (zero) on a command
+	// that stopped with no start known to precede its end: the client then draws
+	// no span.
 	StartedAtMs   int64 `protobuf:"varint,1,opt,name=started_at_ms,json=startedAtMs,proto3" json:"started_at_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

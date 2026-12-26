@@ -5546,6 +5546,17 @@ describe("createFeedController: every row's hover stamp", () => {
     expect(hoverStampOf(rowEl(host, "r"))?.label).toBe("Merge");
   });
 
+  it("takes the stamp of a settled subagent whose start is not known, and reports nothing", () => {
+    // Arrange: the daemon states the end alone, on the head and on the stamp.
+    const { controller, host, h } = fixture();
+    const settled = subagentRow("r", { startedAtMs: 0n, settled: { endedAtMs: 5_000n, outcome: "succeeded" } });
+    // Act
+    controller.applyPage(page([hovering(settled, "Subagent Explore")]), "replace");
+    // Assert
+    expect(hoverStampOf(rowEl(host, "r"))).toMatchObject({ atMs: 5_000, startedAtMs: null });
+    expect(h.sink.reported).toEqual([]);
+  });
+
   it("restates the stamp when the row is re-pushed with another", () => {
     // Arrange
     const { controller, host } = fixture();

@@ -196,7 +196,7 @@ describe("drawFeedShellHead clocks", () => {
     ["live", {}],
     ["settled", { settled: { endedAtMs: 3_000n, outcome: "completed" } }],
   ] as const)("marks the %s clock as the head's clock", (_name, opts) => {
-    const el = drawFeedShellHead(shell({ startedAtMs: 0n, ...opts }), ctxFor().rc);
+    const el = drawFeedShellHead(shell({ startedAtMs: 1_000n, ...opts }), ctxFor().rc);
     expect(el.querySelector(".shell-clock")?.classList.contains(HEAD_CLOCK_CLASS)).toBe(true);
   });
 
@@ -224,10 +224,20 @@ describe("drawFeedShellHead clocks", () => {
   it("stops the clock at the settled instant", () => {
     vi.setSystemTime(999_999);
     const el = drawFeedShellHead(
-      shell({ startedAtMs: 0n, settled: { endedAtMs: 12_000n, outcome: "completed" } }),
+      shell({ startedAtMs: 1_000n, settled: { endedAtMs: 13_000n, outcome: "completed" } }),
       ctxFor().rc,
     );
     expect(el.querySelector(".shell-clock")?.textContent).toBe("12s");
+  });
+
+  it("draws a settled head with an end and no start, and no clock", () => {
+    // Arrange / Act: the daemon knew when the run ended and not when it began.
+    const el = drawFeedShellHead(
+      shell({ startedAtMs: 0n, settled: { endedAtMs: 12_000n, outcome: "completed" } }),
+      ctxFor().rc,
+    );
+    // Assert
+    expect([el.querySelector(".shell-outcome") === null, el.querySelector(".shell-clock")]).toEqual([false, null]);
   });
 
   it("holds no live subscription once the command has settled", () => {
@@ -906,7 +916,7 @@ describe("drawFeedShellHead: the badges before the clock", () => {
   it.each([".shell-exit", ".shell-outcome"])("draws %s before the settled clock", (badge) => {
     // Arrange / Act
     const el = drawFeedShellHead(
-      shell({ startedAtMs: 0n, settled: { endedAtMs: 12_000n, outcome: "completed", exit: 0 } }),
+      shell({ startedAtMs: 1_000n, settled: { endedAtMs: 12_000n, outcome: "completed", exit: 0 } }),
       ctxFor().rc,
     );
     // Assert

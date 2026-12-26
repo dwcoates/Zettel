@@ -48,6 +48,24 @@ export function asHeadClock(clock: HTMLElement): HTMLElement {
   return clock;
 }
 
+/** One instant off the wire, and the field it was read from. */
+export interface StatedInstant {
+  readonly ms: bigint;
+  readonly path: string;
+}
+
+/**
+ * The clock of a BUBBLE head whose run stopped, wearing CLASSNAME: the span
+ * from STARTED to ENDED, or null when the daemon stated no start (zero), so
+ * the head draws no clock rather than a span nobody measured. The one way a
+ * subagent's and a shell's stopped head gets its clock.
+ */
+export function drawStoppedRunClock(className: string, started: StatedInstant, ended: StatedInstant): HTMLElement | null {
+  if (started.ms === 0n) return null;
+  const spanMs = msOf(ended.ms, ended.path) - msOf(started.ms, started.path);
+  return asHeadClock(reservedSettledElapsedClock(className, spanMs));
+}
+
 /** The attribute every head built by `drawToolCardHead` carries. */
 export const TOOL_CARD_HEAD_ATTRIBUTE = "data-tool-card-head";
 

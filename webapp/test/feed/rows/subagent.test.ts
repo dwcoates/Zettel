@@ -536,6 +536,20 @@ describe("drawFeedSubagent: a settled head's clocks", () => {
     expect(ticker.live()).toBe(0);
   });
 
+  it.each([
+    ["settled", { case: "settled", value: create(FeedSubagentSettledSchema, { endedAtMs: 8000n, outcome: { case: "succeeded", value: {} } }) }, "done"],
+    ["settling", { case: "settling", value: create(FeedSubagentSettlingSchema, { stoppedAtMs: 8000n }) }, "settling"],
+  ] as const)("draws a %s head with an end and no start, and no clock", (_name, state, word) => {
+    // Arrange: the daemon knew when the run ended and not when it began.
+    const row = subagentRow("s", { startedAtMs: 0n });
+    if (row.row.case !== "activity" || row.row.value.unit.case !== "subagent") throw new Error("fixture is not a subagent");
+    row.row.value.unit.value.state = state;
+    // Act
+    const { el } = drawRow(row);
+    // Assert
+    expect([el.querySelector(".subagent-outcome")?.textContent, el.querySelector(".subagent-clock")]).toEqual([word, null]);
+  });
+
   it("freezes the settled figure at the message's own span, not the wall clock", () => {
     const { el } = drawRow(
       subagentRow("s", { startedAtMs: 1000n, settled: { endedAtMs: 8000n, outcome: "succeeded" } }),
@@ -699,14 +713,14 @@ describe("drawFeedSubagent: the detached-work id", () => {
 describe("drawFeedSubagent: the badge before the clock", () => {
   it("draws a settled head's outcome before its clock", () => {
     // Arrange / Act
-    const { el } = drawRow(subagentRow("s", { settled: { endedAtMs: 8000n, outcome: "succeeded" } }));
+    const { el } = drawRow(subagentRow("s", { startedAtMs: 1000n, settled: { endedAtMs: 8000n, outcome: "succeeded" } }));
     // Assert
     expect(drawnBefore(el.querySelector(".subagent-outcome"), el.querySelector(".subagent-clock"))).toBe(true);
   });
 
   it("draws a settling head's badge before its clock", () => {
     // Arrange
-    const row = subagentRow("s");
+    const row = subagentRow("s", { startedAtMs: 1000n });
     if (row.row.case !== "activity" || row.row.value.unit.case !== "subagent") throw new Error("fixture is not a subagent");
     row.row.value.unit.value.state = { case: "settling", value: create(FeedSubagentSettlingSchema, { stoppedAtMs: 5000n }) };
     // Act
@@ -717,7 +731,7 @@ describe("drawFeedSubagent: the badge before the clock", () => {
 
   it("marks a settling head's clock as the head's clock", () => {
     // Arrange
-    const row = subagentRow("s");
+    const row = subagentRow("s", { startedAtMs: 1000n });
     if (row.row.case !== "activity" || row.row.value.unit.case !== "subagent") throw new Error("fixture is not a subagent");
     row.row.value.unit.value.state = { case: "settling", value: create(FeedSubagentSettlingSchema, { stoppedAtMs: 5000n }) };
     // Act
