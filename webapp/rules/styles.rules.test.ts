@@ -6650,9 +6650,9 @@ describe("the repository's subsections and the drag", () => {
   // from it; test/webkit/subsection-gaps.webkit.test.ts measures the gaps.
   const BARE_SUBSECTIONS = [".sb-subsection.folded", `.sb-subsection[${EMPTY_SUBSECTION_ATTRIBUTE}]`];
 
-  it("names a subsection header's padding above and below through its tokens", () => {
+  it("names a subsection header's padding on every side through its tokens", () => {
     expect(declarationsOf("#ws-sidebar .sb-subsection-head")).toMatch(
-      /--subsection-head-pad-top:\s*0\.3rem;[\s\S]*--subsection-head-pad-bottom:\s*0\.15rem;[\s\S]*padding:\s*var\(--subsection-head-pad-top\) 0\.7rem var\(--subsection-head-pad-bottom\) 1\.55rem/,
+      /--subsection-head-pad-top:\s*0\.3rem;[\s\S]*--subsection-head-pad-bottom:\s*0\.15rem;[\s\S]*--subsection-head-pad-left:\s*1\.55rem;[\s\S]*--subsection-head-pad-right:\s*0\.7rem;[\s\S]*padding:\s*var\(--subsection-head-pad-top\) var\(--subsection-head-pad-right\) var\(--subsection-head-pad-bottom\) var\(--subsection-head-pad-left\);/,
     );
   });
 
