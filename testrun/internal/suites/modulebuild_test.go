@@ -479,7 +479,7 @@ func TestAModulesBuildAndVetWorkOnHalfTheBudgetsPackages(t *testing.T) {
 
 func TestOnlyAModulesBuildAndVetRunWider(t *testing.T) {
 	specs := map[string]run.Spec{
-		"a program build":       pinnedBuild(spec("program:p", "m", "/m", []string{"go", "build"})),
+		"a program build":       pinnedBuild(spec("program:p", "m", "/m", []string{"go", "build", "-buildvcs=false"})),
 		"a whole module's vet":  goVet("m", "/m"),
 		"a package's vet check": (&GoVet{ID: "m:vet", Suite: "m"}).check("m:a", "a"),
 	}
