@@ -536,18 +536,22 @@ func (s *storeProcess) awaitExit() error {
 }
 
 // awaitRefusedBoot blocks until a store whose boot must fail has exited, and
-// returns its exit error. The wait holds a whole boot, so it is bounded as
-// every boot is: by the store's own CPU, never by the wall clock.
+// returns its exit error. One that puts up its socket was let in, and fails the
+// test at once. The wait holds a whole boot, so it is bounded as every boot is:
+// by the store's own CPU, never by the wall clock.
 func (s *storeProcess) awaitRefusedBoot() error {
 	s.t.Helper()
 	pid := s.cmd.Process.Pid
 	outcome, err := storeprocess.Await(storeprocess.Wait{
-		Cond:   func() bool { return false },
+		Cond:   s.socketExists,
 		CPU:    func() (time.Duration, error) { return storeprocess.CPU(pid) },
 		Exited: s.done,
 		Budget: storeCPUBudget,
 		Guard:  storeHangGuard,
 	})
+	if err == nil && outcome.Stalled == "" {
+		s.t.Fatalf("the store whose boot must fail is serving at %q\nstderr:\n%s", s.socket, s.stderrText())
+	}
 	if err == nil {
 		s.t.Fatalf("the store whose boot must fail did not exit: %s\nstderr:\n%s", outcome.Stalled, s.stderrText())
 	}
