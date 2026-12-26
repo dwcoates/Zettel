@@ -8,6 +8,8 @@
  * another puts it on the NEXT frame.
  */
 
+import { settle } from "./settled.js";
+
 /** The hand-run queue: the seam to hand a module, and the test's controls. */
 export interface FrameQueue {
   /** The seam: schedule CALLBACK for the next frame. */
@@ -48,7 +50,7 @@ export function frameQueue(): FrameQueue {
     runApart: async () => {
       for (const callback of take()) {
         callback();
-        for (let i = 0; i < 20; i += 1) await Promise.resolve();
+        await settle();
       }
     },
     drain: () => {

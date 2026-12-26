@@ -153,27 +153,27 @@ window.tailFirst = {
       read ??= reading();
       return { rows: drawn.length, readingTop: topIn(read), oldestTop: topIn(drawn[0]) };
     };
-    let frames: PaintedOpening[] = [];
+    let openings: PaintedOpening[] = [];
     let after = 0;
     for (let i = 0; after < FRAMES_AFTER; i += 1) {
       if (i > FRAMES_AT_MOST) throw new Error(`only ${rowElements().length} of ${rows.length} rows stand after ${i} frames`);
       const frame = await painted(sample);
       if (frame === null) continue;
-      frames.push(frame);
+      openings.push(frame);
       if (frame.rows === rows.length) after += 1;
-      if (frames.length === 1 && scrollUp > 0) {
+      if (openings.length === 1 && scrollUp > 0) {
         box.dispatchEvent(new WheelEvent("wheel", { deltaY: -scrollUp, bubbles: true }));
         box.scrollTop -= scrollUp;
         // What the reader reads is chosen again where they scrolled to, and the
         // scroll itself is no move of the view's own.
         read = null;
-        frames = [frame, ...(await painted(() => [sample()])).filter((each) => each !== null)];
+        openings = [frame, ...(await painted(() => [sample()])).filter((each) => each !== null)];
       }
     }
     const feedTop = host.getBoundingClientRect().top;
     return {
       page: rows.length,
-      frames,
+      frames: openings,
       drawn: rowElements().map((el) => {
         const rect = el.getBoundingClientRect();
         return {
