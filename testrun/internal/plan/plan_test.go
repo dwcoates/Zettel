@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"path/filepath"
 	"reflect"
@@ -1161,9 +1162,9 @@ func TestBuildPlansEachWidthByItsOwnHistory(t *testing.T) {
 			[2]width{{136, 1.5, false, secs(170)}, {68, 3, false, secs(170)}}},
 		{"one measured takes its own, its limit too", ran, false,
 			[2]width{{136, 1.5, false, secs(170)}, {50, 3.4, true, secs(UnknownUnit)}}},
-		{"one measured at another size takes that width's over every size",
+		{"one measured at another size alone is still never measured at this one",
 			estimates{HistoryKey(atWidth(270, 0)): 170, SizedCoresKey(atWidth(270, 0)): 1.2, unitKey(atWidth(0, 6)): 44, coresKey(atWidth(0, 6)): 2.6}, false,
-			[2]width{{136, 1.5, false, secs(170)}, {44, 2.6, true, secs(170)}}},
+			[2]width{{136, 1.5, false, secs(170)}, {68, 3, false, secs(170)}}},
 		{"a build never measured at all is as long as any unmeasured unit", estimates{}, false,
 			[2]width{{UnknownUnit, 1.5, false, secs(UnknownUnit)}, {UnknownUnit, 3, false, secs(UnknownUnit)}}},
 		{"a narrow build of little CPU is no longer than itself when wide",
@@ -1219,5 +1220,92 @@ func TestBuildPredictsTheRunAtTheWidthOfWhatIsInForce(t *testing.T) {
 				t.Fatalf("makespan = %v, %v; want %v", p.Makespan, err, tt.want)
 			}
 		})
+	}
+}
+
+// ofSmallBuilds is the history that builds of two packages leave: seconds long at
+// every width, on fewer cores than a large one uses.
+func ofSmallBuilds() estimates {
+	return fromSamples(Measurements([]run.Result{
+		ranAt(atWidth(2, 0), run.Passed, 2, 1.1),
+		ranAt(atWidth(2, 3), run.Passed, 1.7, 1.2),
+		ranAt(atWidth(2, 6), run.Passed, 1.5, 1.4),
+	})).estimates
+}
+
+// with is e with MORE's estimates over it.
+func (e estimates) with(more estimates) estimates {
+	out := maps.Clone(e)
+	maps.Copy(out, more)
+	return out
+}
+
+func TestBuildEstimatesAWidthByItsOwnSizeBeforeAnyOther(t *testing.T) {
+	pinned := estimates{HistoryKey(atWidth(270, 0)): 100, SizedCoresKey(atWidth(270, 0)): 1.2}
+	wide := estimates{HistoryKey(atWidth(270, 6)): 40, SizedCoresKey(atWidth(270, 6)): 2.8}
+	tests := []struct {
+		name string
+		est  estimates
+		// remeasure is Build's.
+		remeasure    bool
+		want, cores  float64
+		wantMeasured bool
+	}{
+		{"a size measured at neither width takes the wider one's over every size", ofSmallBuilds(), false, 1.5, 1.4, true},
+		{"one measured at the pinned width alone takes its CPU over half the width", ofSmallBuilds().with(pinned), false, 40, 3, false},
+		{"one measured at the wider width alone takes that", ofSmallBuilds().with(wide), false, 40, 2.8, true},
+		{"one measured at both takes the wider one's", ofSmallBuilds().with(pinned).with(wide), false, 40, 2.8, true},
+		{"cores over every size stand where they are more than half the width",
+			ofSmallBuilds().with(pinned).with(estimates{coresKey(atWidth(0, 6)): 4}), false, 30, 4, true},
+		{"cores of its own size stand however few they are",
+			ofSmallBuilds().with(pinned).with(estimates{SizedCoresKey(atWidth(270, 6)): 2}), false, 60, 2, true},
+		{"one timed at the wider width without cores of its own takes the cores over every size",
+			ofSmallBuilds().with(pinned).with(estimates{HistoryKey(atWidth(270, 6)): 0.9}), false, 0.9, 1.4, true},
+		{"a remeasured one is as long as it is at the pinned width", ofSmallBuilds().with(pinned), true, 100, 3, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{wideBuild(270)}}}, sched.CoreBudget(12), tt.remeasure)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := specByID(p)["m:build"].Widths[1]
+			if w.Abreast != 6 || math.Abs(w.Est-tt.want) > 1e-9 || math.Abs(w.Cores-tt.cores) > 1e-9 || w.CoresMeasured != tt.wantMeasured {
+				t.Fatalf("6 at a time = %+v, want %vs on %v cores, measured %v", w, tt.want, tt.cores, tt.wantMeasured)
+			}
+		})
+	}
+}
+
+// A large build first run at a width that only small ones ran at must not hide
+// the chain behind it: the gate of 2026-12-26 cut each package that waited for
+// the build into one chunk, and waited 42s for it.
+func TestBuildCutsWhatWaitsForABuildAsIfItsWidthWereMeasured(t *testing.T) {
+	waiting := split("p", items(10)...)
+	waiting.Deps = []string{"m:build"}
+	all := []suites.Units{{Atomic: []run.Spec{wideBuild(270), atomic("other", "o")}, Splits: []suites.Split{waiting}}}
+	unmeasured := ofSmallBuilds().with(estimates{
+		HistoryKey(atWidth(270, 0)): 99, SizedCoresKey(atWidth(270, 0)): 1.4,
+		UnitKey("other"): 60, CoresKey("other"): 1,
+		OverheadKey("p"): 0.5, CoresKey("p"): 1,
+	})
+	for _, it := range items(10) {
+		unmeasured[ItemKey("p", it)] = 4.2
+	}
+	measured := unmeasured.with(estimates{HistoryKey(atWidth(270, 3)): 58, SizedCoresKey(atWidth(270, 3)): 2.1})
+
+	// Act
+	got, err := Build(unmeasured, all, sched.CoreBudget(6), false)
+	want, wantErr := Build(measured, all, sched.CoreBudget(6), false)
+
+	// Assert
+	if err != nil || wantErr != nil {
+		t.Fatal(err, wantErr)
+	}
+	if want.Chunks["p"] < 2 || got.Chunks["p"] != want.Chunks["p"] {
+		t.Fatalf("the package behind the build is cut into %d chunks, and into %d once the build's width is measured; want as many, and more than one", got.Chunks["p"], want.Chunks["p"])
 	}
 }

@@ -24,9 +24,10 @@
 // slot.
 //
 // A UNIT THAT RUNS WIDER ON THE CORE BUDGET (run.Spec.Widths) IS ESTIMATED,
-// COSTED AND BOUNDED AT EACH WIDTH, from that width's own history: what is in
-// force can change after the plan, and which width the unit runs at is settled
-// only as it gets its cores.
+// COSTED AND BOUNDED AT EACH WIDTH: what is in force can change after the plan,
+// and which width the unit runs at is settled only as it gets its cores. A width
+// never run at the unit's size is estimated from that size at the pinned width
+// before any other size at its own (widthEst).
 package plan
 
 import (
@@ -55,7 +56,8 @@ const unitKeyPrefix = "unit:"
 func UnitKey(id string) string { return unitKeyPrefix + id }
 
 // CoresPerPackageAbreast is the cores a module's build or vet is taken to use
-// for each package it works on at a time, at a width never measured. MEASURED
+// for each package it works on at a time, at a width never measured at its size
+// (expectedCores). MEASURED
 // 2026-12-26, the daemon's test binaries with every compile cached: 1.0 cores at
 // 2 packages at a time, 1.9 at 4 and 2.8 at 6, since a link waits half its time.
 // Vetting 93 of its packages used 1.0 at 1, 1.8 at 4 and 1.4 to 2.5 at 6.
@@ -64,7 +66,7 @@ const CoresPerPackageAbreast = 0.5
 // abreast is KEY at the width s runs at, KEY itself for one that runs as its own
 // environment pins it.
 //
-// A TIME TAKEN AT ONE WIDTH SAYS NOTHING TRUE OF ANOTHER, and neither do cores:
+// A TIME TAKEN AT ONE WIDTH IS NOT ANOTHER'S, and neither are cores:
 // the daemon's build linked in 28s at 2 packages at a time and in 11 at 6
 // (2026-12-26). So each width has histories of its own, its sizes and its
 // overall ones alike.
@@ -103,14 +105,57 @@ func sizedKey(key, what string, n int) string {
 	return fmt.Sprintf("%s %s<%d", key, what, 1<<bits.Len(uint(n)))
 }
 
-// atomicEst is what the history says atomic unit s takes, and whether it says
-// anything: its own size's time (HistoryKey), else, for a size never
-// measured, its time over whatever sizes it last ran at, at the same width.
+// atomicEst is what the history of atomic unit s's own width says it takes, and
+// whether it says anything: its own size's time (HistoryKey), else, for a size
+// never measured, its time over whatever sizes it last ran at. A wider way to run
+// is estimated by widthEst, which asks the pinned width in between.
 func atomicEst(est Estimates, s run.Spec) (float64, bool) {
 	if v, ok := est.Get(HistoryKey(s)); ok {
 		return v, true
 	}
 	return est.Get(unitKey(s))
+}
+
+// knownOnlyAsPinned is whether AT, a wider way to run a unit, was never timed at
+// its own size, and that size was timed at the width the unit's environment pins.
+func knownOnlyAsPinned(est Estimates, at run.Spec) bool {
+	if _, ok := est.Get(HistoryKey(at)); ok {
+		return false
+	}
+	at.Abreast = 0
+	_, ok := est.Get(HistoryKey(at))
+	return ok
+}
+
+// widthEst is how long atomic spec s is taken to last as AT, one of its wider
+// ways to run, whose cores are already set. MEASURED is widths'. It is the first
+// of these the history has:
+//
+//   - the time of its own size at that width;
+//   - the time of its own size as s's environment pins it, spread (below);
+//   - the time over every size at that width;
+//   - s's own estimate, spread.
+//
+// THE SAME SIZE AT ANOTHER WIDTH COMES BEFORE ANOTHER SIZE AT THE SAME WIDTH. A
+// width is first run by the small builds of targeted runs, and by those the
+// daemon's build of a merge gate was planned at 1.7s and took 58, so the two
+// packages that wait for it were each cut into one chunk, and ran 42 and 35s
+// after it (2026-12-26). What a size takes differs by some fifty times between
+// sizes, and by two or three between widths.
+//
+// SPREAD IS THE CPU s DOES OVER THE CORES AT IS TAKEN TO USE, and never longer
+// than s: the daemon's build used 31 to 36 CPU-seconds at every width from 2 to 8
+// (2026-12-26). An s whose time or cores are no measurement is not spread.
+func widthEst(est Estimates, s, at run.Spec, measured bool) float64 {
+	if !knownOnlyAsPinned(est, at) {
+		if v, ok := atomicEst(est, at); ok {
+			return v
+		}
+	}
+	if !measured {
+		return s.Est
+	}
+	return min(s.Est, s.Est*s.Cores/at.Cores)
 }
 
 // atomicPeak is atomic unit s's measured peak and whether it has one: the
@@ -173,13 +218,25 @@ const MinCoresWall = 1.0
 // at. With neither it is a default: CoresPerPackageAbreast for one that runs
 // wider than its own environment pins it, else cores.DefaultCoresPerSlot. With
 // REMEASURE the one there is does not stand.
+//
+// OTHER SIZES' CORES NEVER COST A WIDER WAY BELOW ITS DEFAULT while its own size
+// was timed at the pinned width alone, as widthEst does not take their time: by
+// small ones the daemon's vet was costed 1.3 cores at 3 packages at a time and
+// used 2.4 (2026-12-26). They stand where they are more, so this costs no unit
+// less than they say, and its CPU limit (run.Spec.ExpectedCPU) is never the
+// tighter for it. A size timed at its width without cores of its own runs for
+// less than MinCoresWall, as a small one does, and takes theirs.
 func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
 	v, ok := est.Get(SizedCoresKey(s))
-	if !ok {
+	sized := ok
+	if !sized {
 		v, ok = est.Get(coresKey(s))
 	}
-	if s.Abreast > 0 && (!ok || v <= 0) {
-		return CoresPerPackageAbreast * float64(s.Abreast), false
+	if s.Abreast > 0 {
+		byWidth := CoresPerPackageAbreast * float64(s.Abreast)
+		if !ok || v <= 0 || !sized && v < byWidth && knownOnlyAsPinned(est, s) {
+			return byWidth, false
+		}
 	}
 	return cores.ExpectedCores(s.Width(), v, ok), ok && !remeasure
 }
@@ -336,10 +393,6 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 // bounded at its own width, and what the scheduler reads of them. MEASURED is
 // whether both s's estimate and its cores, at the width its environment pins, are
 // its history's.
-//
-// A WIDTH NEVER MEASURED TAKES THE CPU s DOES, spread over the cores it is taken
-// to use, and never longer than s: the daemon's build used 31 to 36 CPU-seconds
-// at every width from 2 to 8 (2026-12-26).
 func widths(est Estimates, s run.Spec, measured, remeasure bool) ([]sched.Wider, []run.Width) {
 	if len(s.Widths) == 0 {
 		return nil, nil
@@ -348,12 +401,7 @@ func widths(est Estimates, s run.Spec, measured, remeasure bool) ([]sched.Wider,
 	for i, w := range s.Widths {
 		at := s.At(w)
 		at.Cores, at.CoresMeasured = expectedCores(est, at, remeasure)
-		at.Est = s.Est
-		if v, ok := atomicEst(est, at); ok {
-			at.Est = v
-		} else if measured {
-			at.Est = min(s.Est, s.Est*s.Cores/at.Cores)
-		}
+		at.Est = widthEst(est, s, at, measured)
 		boundAtomic(est, &at, remeasure)
 		w.Est, w.Cores = at.Est, at.Cores
 		w.Bound, w.Expected, w.ExpectedCPU, w.CoresMeasured = at.Bound, at.Expected, at.ExpectedCPU, at.CoresMeasured

@@ -1010,7 +1010,7 @@ func printMiscosted(log *run.Log, results []run.Result) {
 	for _, r := range run.SortedBy(wrong, off)[:min(miscostedShown, len(wrong))] {
 		from := "its history"
 		if !r.Spec.CoresMeasured {
-			from = "the default, having no history"
+			from = "the default, having no history of its own"
 		}
 		log.Infof("  unit %s [%s] used %.1f cores on average (%.1fs cpu in %.1fs) and was given %.1f from %s",
 			r.Spec.ID, r.Spec.Suite, r.Usage.CPU/r.Wall(), r.Usage.CPU, r.Wall(), r.Spec.Cost(), from)
