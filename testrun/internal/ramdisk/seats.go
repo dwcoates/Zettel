@@ -251,12 +251,15 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 		Cut:     m.Cut,
 	})
 	if errors.Is(err, seats.ErrCut) {
-		m.Log.Infof("RAM disk seat: the run was cut after waiting %s; it takes no seat and attaches no disk", m.Now().Sub(start).Round(time.Millisecond))
-		// A cut is no failure, but a line it could not leave is one, and
-		// nobody reads the error of a cut for it.
-		var left *seats.LeaveError
-		if errors.As(err, &left) {
-			m.Log.Errorf("RAM disk seat: the cut run could not give up its place cleanly: %v", left)
+		when := "before it waited"
+		if last != nil {
+			when = "after waiting " + m.Now().Sub(start).Round(time.Millisecond).String()
+		}
+		m.Log.Infof("RAM disk seat: the run was cut %s; it takes no seat and attaches no disk", when)
+		// A cut is no failure, but what failed beside it is one, and nobody
+		// reads the error of a cut for it.
+		if beside := seats.BesideCut(err); beside != nil {
+			m.Log.Errorf("RAM disk seat: the cut run's wait also failed: %v", beside)
 		}
 		return nil, err
 	}

@@ -519,8 +519,8 @@ func TestASeatWaitTheRunCutAttachesNothing(t *testing.T) {
 	if len(h.calls) != 0 {
 		t.Fatalf("the host was asked %v, want nothing attached", h.calls)
 	}
-	if !log.has("INFO RAM disk seat: the run was cut after waiting") {
-		t.Fatalf("log = %q, want the cut wait said", log.lines)
+	if !log.has("INFO RAM disk seat: the run was cut before it waited; it takes no seat and attaches no disk") {
+		t.Fatalf("log = %q, want the cut said", log.lines)
 	}
 }
 
@@ -554,8 +554,11 @@ func TestACutWaitThatCannotLeaveItsLineLogsAnError(t *testing.T) {
 	if !errors.Is(err, seats.ErrCut) {
 		t.Fatalf("Acquire = %v; want the cut", err)
 	}
-	if !log.has("ERROR RAM disk seat: the cut run could not give up its place cleanly: leave the line: ") {
+	if !log.has("ERROR RAM disk seat: the cut run's wait also failed: leave the line: ") {
 		t.Fatalf("log = %q, want the failed leave as an error", log.lines)
+	}
+	if !log.has("INFO RAM disk seat: the run was cut after waiting ") {
+		t.Fatalf("log = %q, want how long the cut run had waited", log.lines)
 	}
 }
 

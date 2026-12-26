@@ -615,6 +615,40 @@ func TestACutTakerStopsWaitingAndTakesNoSeat(t *testing.T) {
 	}
 }
 
+func TestAdmitTakesNoFreeSeatForACutRun(t *testing.T) {
+	// Arrange
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
+	cut := make(chan struct{})
+	close(cut)
+	a := admitAll(t, gate)
+	a.Cut = cut
+
+	// Act
+	s, err := p.Admit(a)
+
+	// Assert
+	if !errors.Is(err, ErrCut) || s != nil {
+		t.Fatalf("Admit = %v, %v; want the cut and no seat", s, err)
+	}
+	if !free(t, p, 0) || len(ticketFiles(t, p)) > 0 {
+		t.Fatal("the cut run kept a seat or its place in line")
+	}
+}
+
+func TestACutTakersFailedWatchIsToldBesideTheCut(t *testing.T) {
+	// Arrange: a watch failed as the run was cut.
+	w := newWatcher(Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"})
+	w.woke <- woken{i: 0, err: errors.New("no lock")}
+
+	// Act
+	err := w.cutShort()
+
+	// Assert
+	if beside := BesideCut(err); !errors.Is(err, ErrCut) || beside == nil || beside.Error() != "watch the test seat 0: no lock" {
+		t.Fatalf("cutShort = %v; want the cut and the failed watch beside it", err)
+	}
+}
+
 // surveyHeld is every held seat's holder as a taker's admission check reads it.
 func surveyHeld(t *testing.T, p Pool) []Holder {
 	t.Helper()

@@ -611,7 +611,7 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     turnstile and withholds free seats, and lets the turnstile and the
     admitted unit's width go. A governor that is on and cannot read the host,
     the tests or the ledger admits nothing. One run governs at a time
-    (`seats.Pool.Exclusive`, the pool's governor role) and the next takes over
+    (`seats.Pool.AwaitExclusive`, the pool's governor role) and the next takes over
     when it exits. A held-back unit says so in the run log (`core seats: unit
     ... is waiting for CPU`) and on the run's events (`waiting_for_cpu`,
     `cpu_wait_ended`).
@@ -924,6 +924,13 @@ unreachable from a live process.
     runner reads EOF, cancels the run, reaps its session (never itself, its
     warden or the sentinel), releases its disk and exits non-zero. Its last
     lines go to `ZETTEL_TEST_RUN_LOG` once the relay is gone.
+  - A CUT RUN PLANS NOTHING MORE. The lost lifeline, a lost RAM disk and a
+    SIGINT or SIGTERM all end one context, taken before the run asks for its
+    RAM disk: from then on every seat wait ends (`seats.ErrCut`), no free seat
+    is taken and no suite's planning begins a step, so the disk goes back once
+    the listing under way, if any, has ended. A run cut as it began to plan once
+    held its RAM disk about three more minutes, waiting up to 30s for a seat
+    before each listing (2026-12-24).
   - The runner starts a WARDEN first, in a session of its own, and holds the
     write end of the warden's lifeline. A runner killed outright never says
     `done`; the warden reaps the runner's session, then reclaims its RAM
@@ -1138,6 +1145,17 @@ is a failure, surfaced, never silently extended. What this module adds:
   (`testrun/internal/plan` `bound`). A unit that legitimately got slower is
   re-measured with `zettel test run -remeasure`; it is never given a
   hand-picked limit.
+- **A hung unit is killed after three minutes without CPU**, whatever its
+  limit: one that averages under `run.IdleCPUPerSecond` (0.002 cores) over
+  `run.IdleWindow`, three times the longest wait a test states a bound for. A
+  test that must wait longer than a minute raises that window with it. A unit
+  whose expected CPU averages under `run.HungCPUPerSecond` waits by design and
+  is judged only at its limit, as is one whose CPU cannot be read; one whose
+  cores were never measured is given twice the window
+  (`run.UnmeasuredIdleWindow`). A unit that passes its limit before any read of
+  the CPU has found it runs on for `run.UnseenReads` more reads. A run that
+  is stopped names every unit still running, how long each had run, its CPU
+  and its output so far.
 - **A unit's limit counts only the unit's own work.** Its deadline is fixed
   once it holds its cores, and only after `testrun/internal/gocache` has made
   sure cmd/go's daily trim of the shared Go build cache cannot fall due before

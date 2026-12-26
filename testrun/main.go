@@ -228,8 +228,8 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 		defer stream.Close()
 		emitter = events.New(stream, log)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx, cancel, stop := cutContext()
+	defer stop()
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
 	// Every unit inherits it: no test can fill the host's file table from one
 	// process (fdcap).
@@ -268,10 +268,8 @@ func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	// owner's live store shares; a RAM disk that cannot be made falls back to
 	// the disk, saying so.
 	parent, prefix, release := runParent(ctx, cancel, log, module, runner, &cli.DiskWait{Events: emitter, Now: time.Now}, rank, size)
-	if ctx.Err() != nil {
-		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
-		// gone; Finish reaps, releases and says the run was cut.
-		return runner.Finish(1, gone, release)
+	if code, cut := cutBeforePlanning(ctx, log, emitter, args); cut {
+		return runner.Finish(code, gone, release)
 	}
 	histPath, err := history.DefaultPath(cli.RunConditions(prefix))
 	if err != nil {
@@ -294,6 +292,30 @@ func startRunner(log *run.Log, self string, cancel func()) (*life.Runner, <-chan
 	}
 	runner.CancelOnLifeline(gone, cancel)
 	return runner, gone, nil
+}
+
+// cutContext is the run's context, ended by cancel, and by SIGINT and SIGTERM
+// until stop is called, which ends it too.
+//
+// A SIGNAL CUTS THE RUN from its start, its wait for a RAM disk included, and
+// until its disk is released: the runner ends what it started and gives up its
+// disk itself (runRooted, life.Finish), where the signal's own action would
+// leave both to the warden.
+func cutContext() (ctx context.Context, cancel, stop context.CancelFunc) {
+	ctx, cancel = context.WithCancel(context.Background())
+	ctx, unlisten := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
+	return ctx, cancel, func() { unlisten(); cancel() }
+}
+
+// cutBeforePlanning answers the exit status of a run that was CUT BEFORE IT
+// RAN, and whether it was: nothing is planned or run for a caller that is gone,
+// and the run states so (cli.Abort). The runner then reaps, releases and says
+// why it was cut (life.Finish).
+func cutBeforePlanning(ctx context.Context, log *run.Log, emitter *events.Emitter, args cli.Args) (int, bool) {
+	if ctx.Err() == nil {
+		return 0, false
+	}
+	return cli.Abort(ctx, log, emitter, args, "nothing of it is planned"), true
 }
 
 // wardenCmd watches the runner's lifeline and, if the runner dies without
@@ -455,6 +477,14 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	}
 }
 
+// runHost is the run's share of the host's slots core seats in dir, which
+// refuses every seat once ctx, the run's own, ends.
+func runHost(ctx context.Context, dir string, slots, rank int, log cores.Logger) cores.Host {
+	host := cores.NewHost(dir, slots, rank, os.Getpid(), log)
+	host.Cut = ctx.Done()
+	return host
+}
+
 func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, files *hostfiles.Watch, rank int) (code int) {
 	// aborted ends the run before it plans, saying why on its events.
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
@@ -521,8 +551,9 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		return aborted("%v", err)
 	}
 	// THE HOST'S CORE SEATS, taken before planning: the planning's `go list`
-	// holds one as a unit does (reuse.HeldGoList).
-	host := cores.NewHost(plan.Dir, slots, rank, os.Getpid(), log)
+	// holds one as a unit does (reuse.HeldGoList), so a cut run, whose seats
+	// are refused (cores.Host.Cut), stops planning at its next listing.
+	host := runHost(ctx, plan.Dir, slots, rank, log)
 	reuseDeps, err := reuse.HostDeps(args.Module, self, work, &host, log)
 	if err != nil {
 		return aborted("%v", err)
@@ -530,8 +561,6 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	// What git ignores, for the suites whose tests read sources alone, written
 	// once the suites are built (reuse.Runner.StartDeciding).
 	ignoredList := filepath.Join(work, ignoredFile)
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	host.WaitingForCPU = func(id string, state cores.CPUState) {
 		emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)
 	}
@@ -564,7 +593,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	}
 	meterTicks := clock.System{}.NewTicker(cores.Tick)
 	defer meterTicks.Stop()
-	meter := &cputime.Meter{Read: (&cores.TestsCPU{Scan: meterMarked.Scan}).ReadGrowthByMark, Ticks: meterTicks.C, Log: log, Pid: os.Getpid()}
+	meter := &cputime.Meter{Read: (&cores.TestsCPU{Scan: meterMarked.Scan}).ReadGrowthByMark, Now: time.Now, Ticks: meterTicks.C, Log: log, Pid: os.Getpid()}
 	background.Go("the units' CPU meter", meter.Run)
 	if metricsTarget.Enabled() {
 		tagged, err := proctable.NewMarked(cores.UnitEnv)

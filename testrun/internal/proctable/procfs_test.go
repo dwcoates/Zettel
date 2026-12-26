@@ -128,7 +128,7 @@ func TestProcfsMarkedScanReadsThisUsersMarkAndCPU(t *testing.T) {
 		procFixture{pid: 11, stat: fixtureStat(11, 1, 11, "S", "sh"), uid: 501, cmdline: "sh\x00", environ: "OTHER=1\x00"},
 		procFixture{pid: 12, stat: fixtureStat(12, 1, 12, "S", "rootd"), uid: 0, cmdline: "rootd\x00", noEnviron: true},
 	)
-	m := &Marked{Name: "MARK", UID: 501, k: procfsMarkedKernel(tree)}
+	m := &Marked{Name: "MARK", UID: 501, Now: time.Now, k: procfsMarkedKernel(tree)}
 
 	// Act
 	got, err := m.Scan()

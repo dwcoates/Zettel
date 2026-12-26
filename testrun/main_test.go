@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,6 +23,7 @@ import (
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/events"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/reap"
 )
 
@@ -398,5 +400,53 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 	t.Logf("the run's log:\n%s", logged)
 	if !strings.Contains(string(logged), "the sentinel is gone (the run was cut)") {
 		t.Fatalf("the run's log = %s, want the cut recorded", logged)
+	}
+}
+
+func TestTheRunsCoreSeatsAreRefusedOnceItsContextEnds(t *testing.T) {
+	// Arrange
+	log, _, _ := logBuffers()
+	ctx, cancel := context.WithCancel(context.Background())
+	host := runHost(ctx, t.TempDir(), 1, 19, log)
+	cancel()
+
+	// Act
+	release, err := host.Hold("u", 1, 1)
+
+	// Assert
+	if !errors.Is(err, seats.ErrCut) || release != nil {
+		t.Fatalf("Hold = %v; want ErrCut and no seat", err)
+	}
+}
+
+func TestASignalCutsTheRunBeforeItIsPlanned(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			// Arrange
+			log, _, errs := logBuffers()
+			ctx, _, stop := cutContext()
+			defer stop()
+			var stream bytes.Buffer
+			ev := events.New(&stream, log)
+			if _, cut := cutBeforePlanning(ctx, log, ev, cli.Args{}); cut {
+				t.Fatal("a run nothing interrupted was cut")
+			}
+
+			// Act
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Fatal(err)
+			}
+			<-ctx.Done()
+			code, cut := cutBeforePlanning(ctx, log, ev, cli.Args{})
+
+			// Assert
+			want := "the run was interrupted before it was planned: "
+			if code != 130 || !cut || !strings.Contains(errs.String(), "ERROR: "+want) {
+				t.Fatalf("answered %d, %v, logged %q; want 130, cut, %q", code, cut, errs, want)
+			}
+			if got, err := events.Read(bufio.NewReader(&stream)); err != nil || !strings.HasPrefix(got.GetAborted().GetDetail(), want) {
+				t.Fatalf("stated %v, %v; want an aborted saying %q", got, err, want)
+			}
+		})
 	}
 }

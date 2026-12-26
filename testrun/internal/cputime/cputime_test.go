@@ -183,11 +183,11 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 	// Arrange: the first read is the baseline; another run's unit (8/x) is
 	// on the host too.
 	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{
-		{"7/a": {CPU: 5}},
-		{"7/a": {CPU: 1}, "7/b": {CPU: 0.5}},
-		{"7/a": {CPU: 2.25}, "8/x": {CPU: 3}},
+		{"7/a": {CPU: 5, Alive: 1}},
+		{"7/a": {CPU: 1, Alive: 1}, "7/b": {CPU: 0.5, Alive: 1}},
+		{"7/a": {CPU: 2.25, Alive: 1}, "8/x": {CPU: 3, Alive: 1}},
 	}}
-	m := &Meter{Read: r.read, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
 
 	// Act
 	for range r.growth {
@@ -195,10 +195,68 @@ func TestMeterAnswersTheCPUAUnitUsedInAll(t *testing.T) {
 	}
 
 	// Assert
-	for id, want := range map[string]float64{"a": 8.25, "b": 0.5, "never-started": 0} {
+	for id, want := range map[string]run.UnitUse{"a": {CPU: 8.25, Moved: 8.25, Seen: 2 * time.Second, Reads: 3}, "b": {CPU: 0.5, Moved: 0.5, Reads: 3}} {
 		if got, err := m.Used(id); err != nil || got != want {
-			t.Fatalf("Used(%s) = %v, %v; want %v", id, got, err, want)
+			t.Fatalf("Used(%s) = %+v, %v; want %+v", id, got, err, want)
 		}
+	}
+	if got, err := m.Used("never-found"); !errors.Is(err, run.ErrUnitUnseen) || got.Reads != 3 || !strings.Contains(err.Error(), "unit never-found") {
+		t.Fatalf("Used of a unit no read found = %+v, %v; want ErrUnitUnseen after 3 reads, never no CPU", got, err)
+	}
+}
+
+func TestMeterCountsAFallOfAUnitsCPUAsWork(t *testing.T) {
+	// Arrange: a child of the unit exits with 4s of CPU, and is reaped a read
+	// later.
+	r := &reads{now: time.Unix(1_800_000_000, 0), growth: []map[string]cores.MarkGrowth{
+		{"7/a": {CPU: 6, Alive: 1}}, {"7/a": {CPU: -4, Alive: 1}}, {"7/a": {CPU: 4, Alive: 1}},
+	}}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+
+	// Act
+	for range r.growth {
+		m.read()
+	}
+	got, err := m.Used("a")
+
+	// Assert
+	if want := (run.UnitUse{CPU: 6, Moved: 14, Seen: 2 * time.Second, Reads: 3}); err != nil || got != want {
+		t.Fatalf("Used = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestMeterCountsOnlyTheTimeAUnitWasSeen(t *testing.T) {
+	alive := map[string]cores.MarkGrowth{"7/a": {Alive: 1}}
+	tests := []struct {
+		name   string
+		growth []map[string]cores.MarkGrowth
+		errs   []error
+		want   time.Duration
+	}{
+		{name: "found once", growth: []map[string]cores.MarkGrowth{{}, alive}},
+		{name: "found by every read", growth: []map[string]cores.MarkGrowth{alive, alive, alive}, want: 2 * time.Second},
+		{name: "not in a read between", growth: []map[string]cores.MarkGrowth{alive, alive, {}, alive, alive}, want: 2 * time.Second},
+		{name: "only its last CPU taken off", growth: []map[string]cores.MarkGrowth{alive, alive, {"7/a": {CPU: -1}}, alive}, want: time.Second},
+		{name: "across a failed read", growth: []map[string]cores.MarkGrowth{alive, nil, alive}, errs: []error{nil, errors.New("EIO"), nil}, want: 2 * time.Second},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a read a second.
+			r := &reads{now: time.Unix(1_800_000_000, 0), growth: tc.growth, errs: tc.errs}
+			m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &bytes.Buffer{}}, Pid: 7}
+
+			// Act: an hour then passes with no read.
+			for range tc.growth {
+				m.read()
+			}
+			r.now = r.now.Add(time.Hour)
+			got, err := m.Used("a")
+
+			// Assert
+			if err != nil || got.Seen != tc.want {
+				t.Fatalf("Used = %+v, %v; want it seen for %s", got, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -209,7 +267,7 @@ func TestMeterRefusesToAnswerAfterAFailedReadAndLogsIt(t *testing.T) {
 		errs:   []error{nil, errors.New("proc_info answered EIO")},
 	}
 	var errOut bytes.Buffer
-	m := &Meter{Read: r.read, Log: &run.Log{Out: &bytes.Buffer{}, Err: &errOut}, Pid: 7}
+	m := &Meter{Read: r.read, Now: func() time.Time { return r.now }, Log: &run.Log{Out: &bytes.Buffer{}, Err: &errOut}, Pid: 7}
 
 	// Act
 	m.read()

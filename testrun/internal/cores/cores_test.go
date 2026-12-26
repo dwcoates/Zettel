@@ -528,3 +528,36 @@ func TestAdmissionFailsOnAnUnreadableJournal(t *testing.T) {
 		t.Fatalf("Admission = %v; want the journal's failure", err)
 	}
 }
+
+func TestHoldEndsWhenTheRunIsCut(t *testing.T) {
+	// Arrange: a unit waits for the one seat another run holds.
+	log := &recLog{waits: make(chan struct{}, 1)}
+	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	other, err := h.Hold("other", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := make(chan struct{})
+	h.Cut = cut
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.Hold("u1", 1, 1)
+		done <- err
+	}()
+	<-log.waits
+
+	// Act
+	close(cut)
+	err = <-done
+
+	// Assert: the cut unit is off the ledger, which states only the other's.
+	if !errors.Is(err, seats.ErrCut) || !strings.Contains(err.Error(), "hold 1 core seat(s) for unit u1") {
+		t.Fatalf("Hold = %v; want ErrCut naming the unit", err)
+	}
+	if recs, err := readLedger(h.Pool.Dir); err != nil || len(recs) != 1 || recs[0].Unit != "other" {
+		t.Fatalf("ledger = %+v, %v; want only the unit that holds its seat", recs, err)
+	}
+	if err := other(); err != nil {
+		t.Fatal(err)
+	}
+}

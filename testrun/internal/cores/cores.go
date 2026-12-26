@@ -153,6 +153,9 @@ type Host struct {
 	Pid int
 	Log Logger
 	Now func() time.Time
+	// Cut closes once the run is cut: a wait for seats ends then, no seat is
+	// taken after it, and Hold answers seats.ErrCut. A nil Cut never closes.
+	Cut <-chan struct{}
 	// WaitingForCPU, when set, is told a unit begins to wait while the CPU
 	// governor holds units back, and CPUWaitEnded when it has its seats.
 	WaitingForCPU func(id string, state CPUState)
@@ -191,7 +194,7 @@ func (h Host) Hold(id string, width int, cores float64) (func() error, error) {
 	var start time.Time
 	waited, forCPU := false, false
 	var stateErr error
-	held, err := h.Pool.TakeN(width, h.Rank, func() {
+	held, err := h.Pool.TakeN(h.Cut, width, h.Rank, func() {
 		waited, start = true, h.Now()
 		state, err := ReadState(h.Pool.Dir)
 		if err != nil {

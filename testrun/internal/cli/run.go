@@ -149,15 +149,23 @@ func asked(a Args, req *testrunv1.TestRunRequest, selected []roster.Suite) strin
 	return "the suites its arguments select"
 }
 
-// Abort ends a run that stops before Run reads what it was asked, as aborted
-// does. A run already cut (ctx) states nothing: what stopped it is the cut,
-// which the log says, and this failure is only what the cut broke.
+// Abort ends a run that stops before Run reads what it was asked, as stopped
+// does.
 func Abort(ctx context.Context, log *run.Log, ev *events.Emitter, a Args, format string, args ...any) int {
-	if ctx.Err() != nil {
-		log.Errorf(format, args...)
-		return 1
+	return stopped(ctx, log, ev, asked(a, nil, nil), format, args...)
+}
+
+// stopped ends a run that stops before its plan is stated, as aborted does. A
+// CUT RUN (ctx) STOPS WITH THE CUT AS ITS CAUSE, wherever it had got to: its
+// core seats are refused from then on (cores.Host.Cut), so what else fails is
+// the cut's doing and is told beside it, and it exits 130 as a run cut later
+// does.
+func stopped(ctx context.Context, log *run.Log, ev *events.Emitter, selection, format string, args ...any) int {
+	if err := ctx.Err(); err != nil {
+		aborted(log, ev, selection, "the run was interrupted before it was planned: %v: %s", err, fmt.Sprintf(format, args...))
+		return 130
 	}
-	return aborted(log, ev, asked(a, nil, nil), format, args...)
+	return aborted(log, ev, selection, format, args...)
 }
 
 // aborted ends a run that stops before it plans: the failure is logged and
@@ -184,7 +192,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	var req *testrunv1.TestRunRequest
 	var selected []roster.Suite
 	abort := func(format string, args ...any) int {
-		return aborted(log, ev, asked(a, req, selected), format, args...)
+		return stopped(ctx, log, ev, asked(a, req, selected), format, args...)
 	}
 	// EVERY SUITE DECLARES ITS INPUTS, or why it never can: a roster that
 	// does not is refused before anything runs (roster.Check).
@@ -211,7 +219,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 		if err == nil && req.GetDropMissing() {
 			var code int
-			if req, code = prune(d, ev, req, moduleRoot); req == nil {
+			if req, code = prune(ctx, d, ev, req, moduleRoot, abort); req == nil {
 				return code
 			}
 		}
@@ -284,8 +292,24 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	narrowErrs := make([]error, len(selected))
 	decided := make([]reuse.SuiteVerdict, len(selected))
 	decideErrs := make([]error, len(selected))
+	// A CUT RUN BEGINS NO STEP OF A SUITE'S PLANNING: not every step waits for
+	// a core seat, which is what else would refuse it. Asked before any suite's
+	// own error, which the cut may have caused: those are told beside the cut,
+	// never as what ended the run.
+	cut := func() (int, bool) {
+		if ctx.Err() == nil {
+			return 0, false
+		}
+		if err := errors.Join(slices.Concat(buildErrs, narrowErrs, decideErrs)...); err != nil {
+			log.Infof("what the suites' planning answered when the run was stopped: %v", err)
+		}
+		return abort("its suites are not planned further"), true
+	}
 	buildStart := d.Clock.Now()
 	reuse.SideBySide(len(selected), len(selected), func(i int) {
+		if ctx.Err() != nil {
+			return
+		}
 		built[i], buildErrs[i] = d.Build(layout, selected[i])
 		// NARROWED BEFORE IT IS CONFINED: confinement wraps each chunk's
 		// command, and a chunk narrowed after it would escape the wrap.
@@ -293,6 +317,9 @@ func Run(ctx context.Context, d Deps, a Args) int {
 			built[i], narrowErrs[i] = resolved.Narrow(selected[i], built[i])
 		}
 	})
+	if code, ended := cut(); ended {
+		return code
+	}
 	log.Infof("built the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(buildStart).Seconds())
 	if err := errors.Join(narrowErrs...); err != nil {
 		log.Errorf("the selection cannot be run: %v", err)
@@ -304,7 +331,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		return abort("starting to decide which units an earlier run's pass covers failed: %v", err)
 	}
 	reuse.SideBySide(len(selected), len(selected), func(i int) {
-		if buildErrs[i] != nil {
+		if buildErrs[i] != nil || ctx.Err() != nil {
 			return
 		}
 		// Reuse after the narrowing (a targeted run reuses nothing) and
@@ -319,6 +346,9 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 		built[i] = d.Reuse.Confine(decided[i], reuse.SkipReused(decided[i], built[i]))
 	})
+	if code, ended := cut(); ended {
+		return code
+	}
 	log.Infof("decided the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(decideStart).Seconds())
 	if err := errors.Join(decideErrs...); err != nil {
 		return abort("deciding which units an earlier run's pass covers failed: %v", err)
@@ -423,6 +453,10 @@ func Run(ctx context.Context, d Deps, a Args) int {
 			return abort("the run cannot profile: %v", err)
 		}
 		log.Infof("profile: every unit's profiles land in %s, one directory per unit", profileDir)
+	}
+	// The last step a cut can stop before a plan-only run answers its plan.
+	if code, ended := cut(); ended {
+		return code
 	}
 	ev.Planned(p.Specs, d.RunLog)
 	if a.PlanOnly {
@@ -950,16 +984,18 @@ func programUnits(layout suites.Layout, selected []roster.Suite, built []suites.
 // It answers the request left to run, or nil and the exit status of a run
 // that ends here: refused when a selection names no one case or every case
 // was dropped, aborted when a listing failed.
-func prune(d Deps, ev *events.Emitter, req *testrunv1.TestRunRequest, moduleRoot string) (*testrunv1.TestRunRequest, int) {
+func prune(ctx context.Context, d Deps, ev *events.Emitter, req *testrunv1.TestRunRequest, moduleRoot string, abort func(string, ...any) int) (*testrunv1.TestRunRequest, int) {
 	layout := suites.Layout{Repo: moduleRoot, Work: d.Work, Self: d.Self}
 	kept, dropped, err := selection.Prune(req, layout, d.Lister)
 	switch {
+	case err == nil && ctx.Err() != nil:
+		return nil, abort("the rerun's cases were listed, and none is planned")
 	case errors.Is(err, selection.ErrNotOneCase):
 		d.Log.Errorf("the rerun cannot be run: %v", err)
 		ev.Refused(err.Error())
 		return nil, 1
 	case err != nil:
-		return nil, aborted(d.Log, ev, selection.Describe(req), "the rerun could not list the cases the tree holds: %v", err)
+		return nil, abort("the rerun could not list the cases the tree holds: %v", err)
 	}
 	if len(dropped) > 0 {
 		cases := make([]*testrunv1.TestRunDroppedCase, len(dropped))

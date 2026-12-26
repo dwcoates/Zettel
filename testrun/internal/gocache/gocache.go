@@ -66,8 +66,9 @@ type Guard struct {
 
 // Deadline answers when a unit bounded by bound must be killed, once the
 // cache's trim is not due before then. When it would be, the cache is
-// trimmed first, and the deadline counts from the trim's end.
-func (g *Guard) Deadline(unit string, bound time.Duration) (time.Time, error) {
+// trimmed first, and the deadline counts from the trim's end. The trim ends
+// with ctx, the run's own.
+func (g *Guard) Deadline(ctx context.Context, unit string, bound time.Duration) (time.Time, error) {
 	if g.Bound <= 0 {
 		panic(fmt.Sprintf("gocache: the guard of %s has no trim bound (%v); every wait is bounded", g.Dir, g.Bound))
 	}
@@ -83,11 +84,15 @@ func (g *Guard) Deadline(unit string, bound time.Duration) (time.Time, error) {
 	if err := g.makeDue(last, now); err != nil {
 		return time.Time{}, err
 	}
-	ctx, cancel := clock.System{}.WithTimeout(context.Background(), g.Bound)
+	trimCtx, cancel := clock.System{}.WithTimeout(ctx, g.Bound)
 	defer cancel()
 	began := g.Clock.Now()
-	if err := g.Trim(ctx, g.Dir); err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if err := g.Trim(trimCtx, g.Dir); err != nil {
+		if ctx.Err() != nil {
+			// The killed command answers only that it was killed.
+			return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s was ended, as %w: %w", g.Dir, unit, run.ErrStopped, err)
+		}
+		if errors.Is(trimCtx.Err(), context.DeadlineExceeded) {
 			return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s did not finish within its bound of %s: %w", g.Dir, unit, g.Bound, err)
 		}
 		return time.Time{}, fmt.Errorf("gocache: trimming %s before unit %s failed: %w", g.Dir, unit, err)

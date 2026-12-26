@@ -273,9 +273,9 @@ func TestATakerLeavesTheLineOnlyWhileNobodyReadsIt(t *testing.T) {
 	// Arrange: the turnstile is held, as a reader holds it.
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
 	line := inLine(t, p, runA)
-	turnstile, err := p.Turnstile()
-	if err != nil {
-		t.Fatal(err)
+	turnstile, err := p.TryTurnstile()
+	if err != nil || turnstile == nil {
+		t.Fatalf("the turnstile is %v (%v); want it held", turnstile, err)
 	}
 
 	// Act
@@ -331,8 +331,7 @@ func TestLeavingALineWhoseTicketIsGoneSaysSo(t *testing.T) {
 	err := line.leave()
 
 	// Assert
-	var left *LeaveError
-	if !errors.As(err, &left) || !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("leave = %v; want a LeaveError naming the missing ticket", err)
+	if !errors.Is(err, os.ErrNotExist) || !strings.HasPrefix(err.Error(), "leave the line: ") {
+		t.Fatalf("leave = %v; want the line it could not leave and the missing ticket", err)
 	}
 }

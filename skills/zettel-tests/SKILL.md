@@ -90,7 +90,7 @@ Options:
 -runs N                  repeat the run N times, each its own run with its own log (every frame names its run); for a flaky test, repeat just that test
 -stop-at-first-failure   stop repeating at the first failing run
 -profile                 CPU-profile every unit that runs and the production processes its tests start (see "Profiling a run"); refused with -coverage and -record
--remeasure               bound every selected unit as one never measured, so a unit that legitimately got slower passes and records its new peak; the runner otherwise kills each unit at five times its expected time (`run.BoundFactor`)
+-remeasure               bound every selected unit as one never measured, so a unit that legitimately got slower passes and records its new peak; the runner otherwise kills each unit at five times its expected time (`run.BoundFactor`), and one that hangs after three minutes without CPU (`run.IdleWindow`)
 -debug-info              compile and link every Go test binary and program with its DWARF debug information, for a debugger; a TEMPORARY debugging measure only, never a standing setting: runs otherwise build without it (-gcflags=all=-dwarf=false -ldflags=-w), which costs less CPU and cache and keeps every stack trace and file:line
 -no-reuse -as-user       run every selected unit, reusing no earlier pass; ONLY when the user explicitly asks to measure or debug the tests themselves (owner ruling 2026-11-13); never part of ordinary work, and the daemon refuses it from a workspace
 -ungoverned -as-user     run with no CPU governor, on every core; ONLY when the user asks for it (owner ruling 2026-11-13: every run is governed by default, a queue bypass holder's included); the daemon refuses it from a workspace
@@ -214,7 +214,7 @@ cores fit the ceiling. A unit costs its own history (`plan.CoresKey`), else 2
 cores per slot. It admits, never pauses. Tests keep normal CPU and disk
 priority (a lower one made their time depend on the owner's work and tripped
 limits). The mechanics are in `AGENTS.md`,
-"THE HOST'S TOTAL CPU IS CAPPED" and "A UNIT'S WIDTH MUST BE THE CORES IT
+"THE TESTS HAVE A TARGET AND THE HOST A CEILING" and "A UNIT'S WIDTH MUST BE THE CORES IT
 USES"; read those for how it works, not restated here.
 
 The user may turn the governor off for every run on the host (owner ruling,

@@ -24,7 +24,7 @@ type fakeMarked struct {
 
 func (f *fakeMarked) scanner() *Marked {
 	f.argsRead = map[int]int{}
-	return &Marked{Name: "MARK", UID: 501, k: markedKernel{
+	return &Marked{Name: "MARK", UID: 501, Now: time.Now, k: markedKernel{
 		listPids: func() ([]int, error) { return f.pids, f.listErr },
 		record: func(pid int) (procRecord, error) {
 			if err := f.recErr[pid]; err != nil {
@@ -298,6 +298,47 @@ func TestMarkedScanFailures(t *testing.T) {
 			// Assert
 			if err == nil || got != nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Scan() = %v, %v; want error %q and nothing scanned", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestMarkedScanKeepsAnUnmarkedAnswerOnlyOnceAProcessHasSettled(t *testing.T) {
+	// Arrange: a process first seen between its fork and its exec shows its
+	// parent's environment, then its own.
+	start := time.Unix(100, 0)
+	tests := []struct {
+		name string
+		// age is how old the process is at the first scan.
+		age       time.Duration
+		wantFound int
+		wantReads int
+	}{
+		{name: "a young process is read again and found", age: time.Millisecond, wantFound: 1, wantReads: 2},
+		{name: "one just short of settled is too", age: markSettle - time.Nanosecond, wantFound: 1, wantReads: 2},
+		{name: "a settled process's answer stands", age: markSettle, wantFound: 0, wantReads: 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeMarked{
+				pids:    []int{10},
+				records: map[int]procRecord{10: {UID: 501, Start: start}},
+				args:    map[int][]byte{10: procArgsBuf(1, "/bin/testrun", "testrun", "OTHER=1")},
+				cpu:     map[int][2]float64{10: {1, 0}},
+			}
+			m := f.scanner()
+			m.Now = func() time.Time { return start.Add(tc.age) }
+			if got, err := m.Scan(); err != nil || len(got) != 0 {
+				t.Fatalf("first Scan() = %v, %v; want nothing marked yet", got, err)
+			}
+			f.args[10] = procArgsBuf(1, "/bin/sh", "sh", "MARK=1")
+
+			// Act
+			got, err := m.Scan()
+
+			// Assert
+			if err != nil || len(got) != tc.wantFound || f.argsRead[10] != tc.wantReads {
+				t.Fatalf("Scan() = %v, %v after %d reads; want %d found after %d", got, err, f.argsRead[10], tc.wantFound, tc.wantReads)
 			}
 		})
 	}

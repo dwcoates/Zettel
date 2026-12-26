@@ -7,7 +7,8 @@
 // `waiting_for_ram_disk` when the wait begins and again when it looks and finds
 // that what it waits for has changed, then `ram_disk_wait_ended` once, all
 // before anything else: it reads no selection and plans nothing until the wait
-// is over. A run stopped while it waits states nothing more. From there, a run that can plan states `planned`
+// is over. A run stopped while it waits, or before it states its plan, states
+// `aborted` and nothing more. From there, a run that can plan states `planned`
 // first, then one `unit_ended` per planned unit, then `ended` last. A selection
 // the runner cannot resolve states `refused` alone, and a run the runner
 // resolved but could not plan (an input it could not read, a plan it could not
@@ -45,9 +46,9 @@ message TestRunEvent {
     // A unit that waited for the host's CPU has its cores and starts.
     TestRunCpuWaitEnded cpu_wait_ended = 6;
     // The run stopped before it planned, on the runner's own failure or on a
-    // fault of the tested tree's: the run's last event. Only a runner that was
-    // stopped, or that could not read its arguments or write its events, exits
-    // before planning without it.
+    // fault of the tested tree's, or because it was told to: the run's last
+    // event. Only a runner that was killed, or that could not read its
+    // arguments or write its events, exits before planning without it.
     TestRunAborted aborted = 7;
     // The cases a rerun dropped because the tree no longer holds them.
     TestRunDropped dropped = 8;
