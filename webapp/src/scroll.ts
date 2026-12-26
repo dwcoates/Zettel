@@ -2346,7 +2346,7 @@ export function installIntentScroll(
  * implicit move: a bubble's scroll box has no other writer but the node
  * reveal below (`bubbleNodeRevealed`).
  */
-export function collapseClicked(section: { scrollTop: number }): void {
+export function collapseClicked(section: { scrollTop?: number }): void {
   section.scrollTop = 0;
 }
 

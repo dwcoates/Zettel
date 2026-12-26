@@ -32,7 +32,7 @@
  * that builds a bubble, a scroll box or a body of its own.
  */
 import { placeChildren } from "../dom.js";
-import { BUBBLE_EXPAND_ONLY_CLASS, BUBBLE_STRIP_CLASS, EXPANDED_CLASS, OPEN_BY_DEFAULT_ATTRIBUTE } from "../expand.js";
+import { BUBBLE_EXPAND_ONLY_CLASS, BUBBLE_STRIP_CLASS, expandSection, OPEN_BY_DEFAULT_ATTRIBUTE } from "../expand.js";
 import { BUBBLE_MORE_ATTRIBUTE, BUBBLE_MORE_ELLIPSIS, BUBBLE_MORE_FADE } from "../feed/bubble-more.js";
 import { BUBBLE_BOX_CLASS, bubbleBox, isCappedBox } from "../feed/bubble-scroll.js";
 import { stopTicking } from "../feed/ticking.js";
@@ -286,7 +286,7 @@ export function drawBubble(spec: BubbleSpec, previous?: HTMLElement): DrawnBubbl
   const openByDefault = spec.openByDefault === true;
   scroll.toggleAttribute(OPEN_BY_DEFAULT_ATTRIBUTE, openByDefault);
   // THE FIRST DRAW ALONE OPENS IT: a reused box keeps the reader's own fold.
-  if (openByDefault && reused === null) scroll.classList.add(EXPANDED_CLASS);
+  if (openByDefault && reused === null) expandSection(scroll);
 
   const hooks = [BUBBLE_CLASS, "md", ...(spec.hooks ?? [])];
   for (const old of drawnHooks.get(bubble) ?? []) {

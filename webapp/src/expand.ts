@@ -135,6 +135,8 @@ export interface Classes extends ClassTest {
 /** A section as the toggle sees it: nothing but its classes. */
 export interface Section {
   classList: Classes;
+  /** The scroll box's position, which a collapse returns to the top. */
+  scrollTop?: number;
   /** An element's own; a section that states none is closed by default. */
   hasAttribute?(name: string): boolean;
 }
@@ -303,7 +305,7 @@ export function applyExpanded(sections: ArrayLike<Section>, keys: readonly strin
   const open = new Set(keys);
   eachSectionKey(sections, (section, key) => {
     if (open.has(key)) section.classList.add(EXPANDED_CLASS);
-    else if (open.has(`${FOLDED_KEY_PREFIX}${key}`)) section.classList.remove(EXPANDED_CLASS);
+    else if (open.has(`${FOLDED_KEY_PREFIX}${key}`)) collapseSection(section);
   });
 }
 
@@ -336,7 +338,10 @@ export type AfterToggle = (section: HTMLElement, expanded: boolean) => void;
  * The reader's own gesture is what moves the box, so the write lives in
  * scroll.ts with every other scroll write (`collapseClicked`).
  */
-export function collapseSection(section: HTMLElement, afterToggle?: AfterToggle): void {
+export function collapseSection<T extends Section>(
+  section: T,
+  afterToggle?: (section: T, expanded: boolean) => void,
+): void {
   section.classList.remove(EXPANDED_CLASS);
   collapseClicked(section);
   afterToggle?.(section, false);
