@@ -1197,8 +1197,8 @@ export function notFound(detail: string): ConnectError {
 }
 
 /**
- * A stream the STORE could not serve: its socket stayed down through the read
- * half's whole retry schedule. Not a refusal (the handle may exist), so never
+ * A stream the STORE could not serve, at its open or mid-run: its socket stayed
+ * down through the read half's whole retry schedule. Not a refusal (the handle may exist), so never
  * `not_found`: the caller re-opens once the store is back.
  */
 export function storeUnavailable(detail: string): ConnectError {

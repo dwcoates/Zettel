@@ -95,7 +95,7 @@ func (d *DB) BashRun(ctx context.Context, runID string) (BashRunReplay, error) {
 	}
 
 	var pinSeq uint64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(write_seq), 0) FROM entry`).Scan(&pinSeq); err != nil {
+	if err := tx.QueryRowContext(ctx, newestWriteSQL).Scan(&pinSeq); err != nil {
 		return BashRunReplay{}, d.refuse(base, storagef(err, "reading the watch pin"))
 	}
 	if outmoded > 0 {

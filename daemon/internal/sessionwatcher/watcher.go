@@ -171,7 +171,7 @@ type watcher struct {
 	// standing has nothing to re-open.
 	degraded bool
 	// storeDown reports that the fleet is degraded because the shim ANSWERED
-	// an open that the store is unreachable (openEndedByStoreOutageLocked),
+	// that the store is unreachable (endedByStoreOutageLocked),
 	// on a link that stays connected; the paced re-open is its probe.
 	storeDown bool
 	// severingRaised reports that this watcher raised a severing at the
@@ -1787,11 +1787,14 @@ func (w *watcher) armPacedReopenLocked() {
 		return
 	}
 	gen := w.gen
+	// THE PACE IS ARMED HERE, not on the goroutine that waits for it: whoever
+	// ruled on the end that led here can then say whether a re-open was armed.
+	due := w.clock.After(reopenPace)
 	inflight.ForWorkspace(string(w.ws)).Go(func() {
 		select {
 		case <-w.ctx.Done():
 			return
-		case <-w.clock.After(reopenPace):
+		case <-due:
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -2014,7 +2017,7 @@ func (w *watcher) openSession(t *openTicket) {
 	if err != nil {
 		if !w.openEndedByTeardownLocked("session", "", err) &&
 			!w.openEndedByDeathLocked("watch_session", "WatchSession could not be opened because the shim died", err) &&
-			!w.openEndedByStoreOutageLocked("watch_session", "WatchSession could not be opened because the store is unreachable", err) {
+			!w.endedByStoreOutageLocked("watch_session", "WatchSession could not be opened because the store is unreachable", err) {
 			w.severedLocked("watch_session", "WatchSession could not be opened", err)
 		}
 		w.mu.Unlock()
@@ -2135,7 +2138,7 @@ func (w *watcher) openAgent(t *openTicket, a *agentWatch, req *shimv1.WatchAgent
 		switch {
 		case w.openEndedByTeardownLocked("agent", watchKey(a.id), err):
 		case w.openEndedByDeathLocked("watch_agent", "WatchAgent could not be opened because the shim died", err):
-		case w.openEndedByStoreOutageLocked("watch_agent", "WatchAgent could not be opened because the store is unreachable", err):
+		case w.endedByStoreOutageLocked("watch_agent", "WatchAgent could not be opened because the store is unreachable", err):
 		case refusedOpen(err):
 			w.openRefusedLocked("watch_agent", watchKey(a.id), w.refusalStandingLocked(a), &a.refusals, err)
 		default:
@@ -2201,7 +2204,7 @@ func (w *watcher) openShell(t *openTicket, s *shellWatch) {
 		switch {
 		case w.openEndedByTeardownLocked("shell", key, err):
 		case w.openEndedByDeathLocked("watch_bash", "WatchBash could not be opened because the shim died", err):
-		case w.openEndedByStoreOutageLocked("watch_bash", "WatchBash could not be opened because the store is unreachable", err):
+		case w.endedByStoreOutageLocked("watch_bash", "WatchBash could not be opened because the store is unreachable", err):
 		case refusedOpen(err):
 			w.openRefusedLocked("watch_bash", key, refusalBroken, &s.refusals, err)
 		default:
@@ -3081,6 +3084,11 @@ func (w *watcher) streamEnded(gen uint64, kind, operation, key string, reaped fu
 		})
 		return
 	}
+	if w.endedByStoreOutageLocked(operation, kind+" stream ended because the store is unreachable", err, dlog.Context{
+		"stream": kind, "key": key,
+	}) {
+		return
+	}
 	w.severedLocked(operation, kind+" stream ended while the session was live", err, dlog.Context{
 		"stream": kind, "key": key,
 	})
@@ -3138,22 +3146,27 @@ func (w *watcher) endedByDeathLocked(operation, detail string, err error, info s
 	w.degraded = true
 }
 
-// openEndedByStoreOutageLocked records a watch open the shim answered with
-// the store being unreachable (shimclient.ErrStoreUnreachable), and answers
-// whether it was one.
+// endedByStoreOutageLocked records a watch open, or a standing stream's end,
+// that the shim answered with the store being unreachable
+// (shimclient.ErrStoreUnreachable), and answers whether it was one.
 //
 // A STORE OUTAGE IS NOT A SEVERED LINK. The shim answered over a link that is
-// whole, and it records the outage once, as its own store_unreachable session
+// whole, and it reports the outage once, as its own store_unreachable session
 // fault. Severing raised a second fault, link_severed, and an ERROR for the
 // same outage (deploy 2026-11-17T00:10:46Z, a store restart). The fleet is
 // still re-opened at the store's pace, as a severing under a live shim is
 // (armPacedReopenLocked): the paced re-open is the probe that meets the store
 // back, and the link stays drawn connected.
-func (w *watcher) openEndedByStoreOutageLocked(operation, detail string, err error) bool {
+func (w *watcher) endedByStoreOutageLocked(operation, detail string, err error, extra ...dlog.Context) bool {
 	if !errors.Is(err, shimclient.ErrStoreUnreachable) {
 		return false
 	}
 	ctx := dlog.Context{"detail": detail, "shim_pid": w.shim().PID(), "error": err.Error()}
+	for _, more := range extra {
+		for k, v := range more {
+			ctx[k] = v
+		}
+	}
 	if w.paced > 0 {
 		ctx["paced_reopen"] = w.paced
 	}

@@ -273,6 +273,9 @@ type PersistenceFailureKind =
   | "store_unavailable"
   | "unknown_agent"
   | "stale_pointer"
+  // The store cannot resume a cut watch from the write mark it had come to.
+  // The reader answers it itself, by opening from the last served pointer.
+  | "stale_write_mark"
   | "unknown_work"
   // A request THIS PROCESS malformed, refused before it could be answered — a
   // shim defect, never waited out and never read as an empty answer. Today
@@ -296,6 +299,27 @@ export class PersistenceError extends Error {
     super(message);
     this.name = "PersistenceError";
   }
+}
+
+/**
+ * The store ANSWERED, with something this shim cannot relay: a frame with no
+ * arm, a line with no pointer, a page naming no boundary.
+ *
+ * A READ THAT MEETS IT TREATS THE STORE AS UNAVAILABLE, since it holds nothing
+ * it may use, and asks again on its schedule. IT IS NO OUTAGE, THOUGH
+ * ({@link isStoreOutage}): the store is up, and asking for as long as it takes
+ * brings the same answer.
+ */
+export class UnreadableAnswerError extends PersistenceError {
+  constructor(message: string) {
+    super("store_unavailable", message);
+    this.name = "UnreadableAnswerError";
+  }
+}
+
+/** Whether an error says the store could not answer, which its return ends. */
+export function isStoreOutage(error: PersistenceError): boolean {
+  return error.kind === "store_unavailable" && !(error instanceof UnreadableAnswerError);
 }
 
 // ---------------------------------------------------------------------------

@@ -66,7 +66,7 @@ func TestAMethodsOutcomesAreTheRefusalsItCanAnswer(t *testing.T) {
 	}{
 		{face: "store.v1", method: "GetWorkflow", want: append(slices.Clone(always), "not_implemented", "invalid_request", "unknown_run")},
 		{face: "storeread.v1", method: "ReadHistoryPage", want: append(slices.Clone(always), "invalid_request", "storage_failure", "unknown_agent", "stale_pointer")},
-		{face: "store.v1", method: "WatchBashRun", want: append(slices.Clone(always), "invalid_request", "stale_pointer", "storage_failure", "not_implemented", "unknown_agent", "not_found")},
+		{face: "store.v1", method: "WatchBashRun", want: append(slices.Clone(always), "invalid_request", "stale_pointer", "stale_write_mark", "storage_failure", "not_implemented", "unknown_agent", "not_found")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.method, func(t *testing.T) {

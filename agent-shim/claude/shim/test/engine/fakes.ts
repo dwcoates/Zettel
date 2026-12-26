@@ -486,6 +486,10 @@ export class RecordingPersistence implements Persistence {
   openHangs = false;
   /** The opened page's tail stands rather than ending, the way a real tail does. */
   standingTail = false;
+  /** What a tail raises once it has served `tail`, the way a failed store read does. */
+  tailRaises: unknown;
+  /** The open answered without asking the store, the way a freshly minted book's does. */
+  openDeferred = false;
   readError: PersistenceError | undefined;
   liveWorkError: PersistenceError | undefined;
   closedPages = 0;
@@ -615,12 +619,15 @@ export class RecordingPersistence implements Persistence {
     if (this.openError !== undefined) return Promise.reject(this.openError);
     const entries = this.tail;
     const standing = this.standingTail;
+    const raises = this.tailRaises;
+    const deferred = this.openDeferred;
     return Promise.resolve({
       page: this.page,
       foundNothing: this.foundNothing ?? this.page.entries.length === 0,
       tail: {
         async *[Symbol.asyncIterator](): AsyncIterator<AgentTailFrame> {
           for (const entry of entries) yield entry;
+          if (raises !== undefined) throw raises;
           if (standing) await new Promise<void>(() => undefined);
         },
       },
@@ -634,7 +641,7 @@ export class RecordingPersistence implements Persistence {
           opening: asked.case,
           mark: asked.case === "knownThrough" ? asked.value.value : undefined,
           newest: this.newestAtOpen,
-          deferred: false,
+          deferred,
         };
       },
       close: () => {

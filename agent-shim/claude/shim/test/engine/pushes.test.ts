@@ -399,6 +399,90 @@ describe("faults", () => {
     ).toEqual(["info"]);
   });
 
+  describe("one store outage met from two sides", () => {
+    const outage = (component: string): conversationv1.SessionFault =>
+      create(conversationv1.SessionFaultSchema, {
+        component,
+        detail: `${component} met the outage`,
+        kind: { case: "storeUnreachable", value: create(conversationv1.SessionFaultStoreUnreachableSchema, {}) },
+      });
+
+    /** The components of the faults the session states. */
+    const stated = (pushes: SessionPushes): string[] => {
+      const { update } = pushes.diagnostics();
+      if (update.case !== "diagnostics" || update.value.health.case !== "unhealthy") return [];
+      return update.value.health.value.faults.map((standing) => standing.component);
+    };
+
+    it.each([
+      { first: "store-writer", second: "store-agent-watch" },
+      { first: "store-agent-watch", second: "store-writer" },
+    ])("states one fault when $first meets it before $second", ({ first, second }) => {
+      const pushes = new SessionPushes(() => 1, "test-build-sha");
+
+      pushes.fault(outage(first));
+      pushes.fault(outage(second));
+
+      expect(stated(pushes)).toEqual([first]);
+    });
+
+    it.each([
+      { back: "store-writer", still: "store-agent-watch" },
+      { back: "store-agent-watch", still: "store-writer" },
+    ])("still states the outage $still meets once $back sees the store again", ({ back, still }) => {
+      const pushes = new SessionPushes(() => 1, "test-build-sha");
+      pushes.fault(outage("store-writer"));
+      pushes.fault(outage("store-agent-watch"));
+
+      pushes.resolveComponent(back, 0);
+
+      expect(stated(pushes)).toEqual([still]);
+    });
+
+    it("states no fault once both sides see the store again", () => {
+      const pushes = new SessionPushes(() => 1, "test-build-sha");
+      pushes.fault(outage("store-writer"));
+      pushes.fault(outage("store-agent-watch"));
+
+      pushes.resolveComponent("store-writer", 0);
+      pushes.resolveComponent("store-agent-watch", 0);
+
+      expect(stated(pushes)).toEqual([]);
+    });
+
+    it("records one error for it, and the second side at info", () => {
+      const pushes = new SessionPushes(() => 1, "test-build-sha");
+      const before = logSinkMark();
+
+      pushes.fault(outage("store-writer"));
+      pushes.fault(outage("store-agent-watch"));
+
+      expect(
+        logRecordsSince(before)
+          .filter((record) => record.context.kind === "storeUnreachable")
+          .map((record) => [record.level, record.context.component]),
+      ).toEqual([
+        ["error", "store-writer"],
+        ["info", "store-agent-watch"],
+      ]);
+    });
+
+    it("keeps stating a fault of another kind beside it", () => {
+      const pushes = new SessionPushes(() => 1, "test-build-sha");
+      pushes.fault(outage("store-writer"));
+
+      pushes.fault(
+        create(conversationv1.SessionFaultSchema, {
+          component: "converter",
+          detail: "a row was refused",
+          kind: { case: "converterDefect", value: create(conversationv1.SessionFaultConverterDefectSchema, {}) },
+        }),
+      );
+
+      expect(stated(pushes)).toEqual(["store-writer", "converter"]);
+    });
+  });
+
   it("logs a repeat at debug, carrying the repeat count", () => {
     const pushes = new SessionPushes(() => 1, "test-build-sha");
     pushes.fault(fault("one"));
@@ -411,6 +495,27 @@ describe("faults", () => {
         .filter((record) => record.message === "recorded a session fault")
         .map((record) => ({ level: record.level, repeats: record.context.repeats })),
     ).toEqual([{ level: "debug", repeats: 2 }]);
+  });
+
+  it("counts a fault's repeats from one again after its component recovered", () => {
+    // Arrange. Two recurrences, then a recovery and a new fault.
+    const pushes = new SessionPushes(() => 1, "test-build-sha");
+    const first = fault("one");
+    pushes.fault(first);
+    pushes.fault(fault("two"));
+    pushes.resolveComponent(first.component, 0);
+    pushes.fault(fault("three"));
+    const before = logSinkMark();
+
+    // Act.
+    pushes.fault(fault("four"));
+
+    // Assert.
+    expect(
+      logRecordsSince(before)
+        .filter((record) => record.message === "recorded a session fault")
+        .map((record) => record.context.repeats),
+    ).toEqual([2]);
   });
 });
 

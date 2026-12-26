@@ -6,8 +6,16 @@
  * attempt milliseconds later would have answered.
  */
 import { describe, expect, it } from "vitest";
-import { PersistenceError } from "../../src/store/persistence.js";
-import { isRetryableRead, READ_RETRY_POLICY, readWithRetry } from "../../src/store/retry.js";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PersistenceError, UnreadableAnswerError } from "../../src/store/persistence.js";
+import {
+  backoffAfter,
+  isRetryableRead,
+  READ_RETRY_POLICY,
+  readWithRetry,
+  retryScheduleMs,
+} from "../../src/store/retry.js";
 
 /** The schedule, shortened so the assertions are about behavior, not time. */
 const POLICY = { backoffMs: [1, 2], maxAttempts: 3 } as const;
@@ -34,6 +42,11 @@ describe("which read failures are worth another attempt", () => {
   it("retries a store that could not be reached or failed the read", () => {
     // Arrange, Act, Assert.
     expect(isRetryableRead(busy())).toBe(true);
+  });
+
+  it("retries an answer it could not read, as a store that failed the read", () => {
+    // Arrange, Act, Assert.
+    expect(isRetryableRead(new UnreadableAnswerError("a page with no boundary"))).toBe(true);
   });
 
   it("does not retry a book the store says it holds no rows for", () => {
@@ -221,7 +234,54 @@ describe("a read on the retry schedule", () => {
   });
 });
 
+describe("the backoff after a failed attempt", () => {
+  it.each([
+    { name: "the first attempt takes the first step", backoffMs: [5, 7], attempt: 1, want: 5 },
+    { name: "the last step's own attempt takes it", backoffMs: [5, 7], attempt: 2, want: 7 },
+    { name: "an attempt past the steps repeats the last", backoffMs: [5, 7], attempt: 9, want: 7 },
+    { name: "a schedule with no steps waits nothing", backoffMs: [], attempt: 1, want: 0 },
+  ])("$name", ({ backoffMs, attempt, want }) => {
+    // Arrange, Act, Assert.
+    expect(backoffAfter({ backoffMs }, attempt)).toBe(want);
+  });
+
+  it("is computed nowhere else in the store plane", () => {
+    // Arrange. A step picked by hand could drift from the schedule's own.
+    const directory = fileURLToPath(new URL("../../src/store/", import.meta.url));
+
+    // Act.
+    const byHand = readdirSync(directory).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        file !== "retry.ts" &&
+        /backoffMs\[/.test(readFileSync(directory + file, "utf8")),
+    );
+
+    // Assert.
+    expect(byHand).toEqual([]);
+  });
+});
+
 describe("the read half's default schedule", () => {
+  it.each([
+    { name: "every step it takes", policy: { backoffMs: [1, 2], maxAttempts: 4 }, want: 5 },
+    { name: "nothing for a single attempt", policy: { backoffMs: [1, 2], maxAttempts: 1 }, want: 0 },
+  ])("lasts $name", ({ policy, want }) => {
+    // Arrange, Act, Assert.
+    expect(retryScheduleMs(policy)).toBe(want);
+  });
+
+  it("lasts exactly what a read that never succeeds backs off", async () => {
+    // Arrange.
+    const { slept, sleep } = recorder();
+
+    // Act.
+    await readWithRetry("a book", () => Promise.reject(busy()), { sleep }).catch(() => undefined);
+
+    // Assert.
+    expect(retryScheduleMs()).toBe(slept.reduce((a, b) => a + b, 0));
+  });
+
   it("backs off at least 2.5 times launchd's 10s relaunch throttle before giving up", async () => {
     // Arrange: a store that never answers.
     const { slept, sleep } = recorder();

@@ -46,6 +46,24 @@ export const READ_RETRY_POLICY: Pick<PersistenceRetryPolicy, "backoffMs" | "maxA
   maxAttempts: 12,
 };
 
+/** How long a schedule backs off in all before it gives up, in milliseconds. */
+export function retryScheduleMs(
+  policy: Pick<PersistenceRetryPolicy, "backoffMs" | "maxAttempts"> = READ_RETRY_POLICY,
+): number {
+  let total = 0;
+  for (let attempt = 1; attempt < policy.maxAttempts; attempt += 1)
+    total += backoffAfter(policy, attempt);
+  return total;
+}
+
+/** The backoff after a schedule's ATTEMPT-th attempt failed: its step, the last one repeating. */
+export function backoffAfter(
+  policy: Pick<PersistenceRetryPolicy, "backoffMs">,
+  attempt: number,
+): number {
+  return policy.backoffMs[Math.min(attempt - 1, policy.backoffMs.length - 1)] ?? 0;
+}
+
 /** The backoff, taken without holding the process open for it. */
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
@@ -103,7 +121,7 @@ export async function readWithRetry<T>(
       return answer;
     } catch (error) {
       if (!isRetryableRead(error) || attempt >= policy.maxAttempts) throw error;
-      const backoff = policy.backoffMs[Math.min(attempt - 1, policy.backoffMs.length - 1)] ?? 0;
+      const backoff = backoffAfter(policy, attempt);
       LOGGER.debug(
         {
           read: what,

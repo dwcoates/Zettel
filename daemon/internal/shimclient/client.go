@@ -1116,8 +1116,8 @@ func (c *client) killWithin(ctx context.Context, bound time.Duration, attr KillA
 // `daemon.shimclient.exit`.
 var ErrShimDied = errors.New("the shim died")
 
-// ErrStoreUnreachable marks a shim stream open the shim ANSWERED with
-// unavailable: its one meaning in the shim's contract is that the shim's own
+// ErrStoreUnreachable marks a shim stream the shim ANSWERED with unavailable,
+// at its open or mid-run: its one meaning in the shim's contract is that the shim's own
 // read of the store gave up (service/failures.ts storeUnavailable). The shim
 // is serving and its link is whole; the outage is the store's, and the shim
 // records it once as its own store_unreachable session fault.

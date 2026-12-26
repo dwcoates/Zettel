@@ -490,8 +490,8 @@ func TestWriteBatchFailureAnswersStorageFailureForADatabaseError(t *testing.T) {
 }
 
 func TestOpenAgentSessionFailureAnswersEachClassItsOwnArm(t *testing.T) {
-	// Arrange. Three classes, three arms: the caller's recovery differs for
-	// each — fix the request, repaint, or retry.
+	// Arrange. Four classes, four arms: the caller's recovery differs for each
+	// — fix the request, repaint, retry, or open by the last pointer.
 	tests := []struct {
 		name string
 		ref  *refusal
@@ -500,6 +500,7 @@ func TestOpenAgentSessionFailureAnswersEachClassItsOwnArm(t *testing.T) {
 		{name: "invalid request", ref: refuse(SiteAgentIDEmpty, "agent", "empty"), want: "invalid_request"},
 		{name: "stale pointer", ref: refuseClass(classStalePointer, SiteStalePointer, "known_through", "gone"), want: "stale_pointer"},
 		{name: "storage failure", ref: refuseClass(classStorage, SiteDatabaseFailure, "", "disk"), want: "storage_failure"},
+		{name: "stale write mark", ref: refuseClass(classStaleWriteMark, SiteStaleWriteMark, "written_through", "gone"), want: "stale_write_mark"},
 	}
 
 	for _, tc := range tests {
@@ -516,6 +517,8 @@ func TestOpenAgentSessionFailureAnswersEachClassItsOwnArm(t *testing.T) {
 				arm = "stale_pointer"
 			case got.GetStorageFailure() != nil:
 				arm = "storage_failure"
+			case got.GetStaleWriteMark() != nil:
+				arm = "stale_write_mark"
 			}
 			if arm != tc.want {
 				t.Fatalf("arm = %q, want %q", arm, tc.want)
@@ -615,6 +618,55 @@ func TestStoreRefusalClassifiesAStalePointer(t *testing.T) {
 	}
 }
 
+func TestStoreRefusalClassifiesAStaleWriteMark(t *testing.T) {
+	// Arrange.
+	err := db.ErrStaleWriteMark
+
+	// Act.
+	got := storeRefusal(err)
+
+	// Assert.
+	if got.class != classStaleWriteMark || got.site != SiteStaleWriteMark {
+		t.Fatalf("class = %v site = %q, want classStaleWriteMark at %q", got.class, got.site, SiteStaleWriteMark)
+	}
+}
+
+func TestValidateOpenAgentSessionRequestJudgesAResume(t *testing.T) {
+	tests := []struct {
+		name      string
+		mark      *storev1.StoreWriteMark
+		pageOnly  bool
+		wantSite  string
+		wantField string
+	}{
+		{name: "a mark with a watch to follow", mark: &storev1.StoreWriteMark{Value: "m"}},
+		{name: "no mark", wantSite: SiteWriteMarkEmpty, wantField: "written_through"},
+		{name: "an empty mark", mark: &storev1.StoreWriteMark{}, wantSite: SiteWriteMarkEmpty, wantField: "written_through"},
+		{name: "no watch to follow", mark: &storev1.StoreWriteMark{Value: "m"}, pageOnly: true, wantSite: SiteResumeWithoutWatch, wantField: "page_only"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			req := &storev1.OpenAgentSessionRequest{Agent: agentID("a1"), PageOnly: test.pageOnly,
+				Opening: &storev1.OpenAgentSessionRequest_WrittenThrough{WrittenThrough: test.mark}}
+
+			// Act.
+			ref := validateOpenAgentSessionRequest(req)
+
+			// Assert.
+			if test.wantSite == "" {
+				if ref != nil {
+					t.Fatalf("refusal = %v, want none", ref)
+				}
+				return
+			}
+			if ref == nil || ref.site != test.wantSite || ref.field != test.wantField || ref.class != classInvalid {
+				t.Fatalf("refusal = %+v, want invalid at %q naming %q", ref, test.wantSite, test.wantField)
+			}
+		})
+	}
+}
+
 func TestStoreRefusalClassifiesAnythingElseAsStorage(t *testing.T) {
 	// Arrange. A failure the storage layer did not classify is never softened
 	// into a success and never guessed at.
@@ -646,6 +698,7 @@ func TestRefusalClassLogLevel(t *testing.T) {
 		{name: "a verb this wave cannot answer is a warning", class: classNotImplemented, want: "warn"},
 		{name: "an agent id naming no book is the ordinary answer", class: classUnknownAgent, want: "info"},
 		{name: "a run id naming no row yet is the ordinary answer", class: classUnknownRun, want: "info"},
+		{name: "a mark of a database since replaced is nobody's fault", class: classStaleWriteMark, want: "info"},
 	}
 
 	for _, test := range tests {
@@ -666,7 +719,7 @@ func TestRefusalClassLogLevel(t *testing.T) {
 // is a programming error the process reports rather than absorbs.
 func TestRefusalClassLogLevelPanicsForAClassItDoesNotKnow(t *testing.T) {
 	// Arrange.
-	unmapped := refusalClass(len([]string{"invalid", "stale", "storage", "not_implemented", "unknown_agent", "unknown_run"}) + 1)
+	unmapped := refusalClass(len([]string{"invalid", "stale", "storage", "not_implemented", "unknown_agent", "unknown_run", "stale_write_mark"}) + 1)
 
 	// Act & Assert.
 	defer func() {

@@ -526,6 +526,19 @@ message StoreItemPointer {
   string value = 1;
 }
 
+// HOW FAR THROUGH ONE BOOK'S WRITES A WATCH HAS COME: an opaque, store-minted
+// mark, echoed verbatim, never parsed, constructed or compared by a caller.
+//
+// IT IS NOT A StoreItemPointer, and neither can stand for the other. A pointer
+// names an ITEM and keeps naming it when the item is updated, so the pointer
+// last served walks backward whenever an older item is written again, and says
+// nothing about which updates the caller has seen. A mark names a WRITE: every
+// insert, update and retirement moves the book past it, and it never walks
+// back.
+message StoreWriteMark {
+  string value = 1;
+}
+
 // One line, its pointer, its turn and its place, so the caller always holds a
 // resumption pointer for the newest thing it has seen and can order what it
 // holds by conversation place.

@@ -1093,6 +1093,27 @@ and not something this change touches.
   AT OR BELOW THE REPLAY'S NEWEST `write_seq`, not only the ordinals the replay
   served: a line written three times is one replayed line, and its two earlier
   writes, still in the channel, are stale.
+- **A CUT WATCH IS RESUMED BY A WRITE MARK, NEVER BY A POINTER ALONE**
+  (`StoreWriteMark`, `internal/db/writemark.go`,
+  `../../docs/protobuf-design/feed-watch-write-mark.md`). A `known_through`
+  catch-up serves lines FIRST WRITTEN after its pointer, so an update or a
+  retirement of a line at or below it, made while no watch stood, is on no page
+  and before every pin. The open's `written_through` states the mark its tail
+  begins at, and an open BY `written_through` serves an empty page and pins the
+  tail at that mark, so the watch's own replay carries every line written,
+  updated or retired since, each once. A hook's line is the exception, being
+  delivered live and never kept (`kindHookDropped`).
+  - A live frame states the mark of its own write. The replay is in
+    first-insert order, so ONLY ITS LAST FRAME states one, the replay's newest;
+    every earlier frame leaves `written_through` unset. A frame that is no write
+    never states one.
+  - A mark is a `write_seq` with this process's life id and a witness (a digest
+    of the book and the database's first row). It is `stale_write_mark`, at
+    `info`, when the witness differs (another book, or a replaced database) or
+    when an EARLIER life's mark is past the newest write this life opened with
+    (a database put back to an earlier state). Ordinal zero resumes anywhere.
+  - NO TABLE HOLDS A DATABASE'S IDENTITY FOR IT: a build that does not know a
+    table removes the file, so a rollback would lose the record.
 - **A BATCH'S COMMIT AND ITS PUBLISH HOLD ONE LOCK** (`Server.commitOrder`), so
   live watchers are handed lines in commit order. Released between the two, a
   second producer's later batch could publish ahead of the first's.
@@ -1119,7 +1140,7 @@ and not something this change touches.
   Publishing is a non-blocking send under the fan-out lock, so one slow reader
   can never stall a writer's acknowledgement. On overflow the store logs a
   WARNING and **ENDS that stream with `CodeResourceExhausted`**; recovery is a
-  re-open with `known_through`. Never silently thin a subscriber.
+  re-open by the last mark it was sent. Never silently thin a subscriber.
 - **`AgentFrame.detached_work` IS A PAGE LINE FOR EVERY `DetachableWork` KIND,
   WORKFLOW INCLUDED.** "Work left this stream" is the handoff the announcing
   agent's book has to show, and it is the one durable copy of what was announced;
@@ -1193,6 +1214,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
 `producer_empty`, `batch_missing`, `batch_empty`, `entry_plane_unset`,
 `entry_write_id_empty`, `entry_upsert_key_empty`, `entry_arm_unset`,
 `cursor_file_id_empty`, `cursor_keepalive_invalid`, `agent_id_empty`, `pointer_empty`,
+`write_mark_empty`, `resume_without_watch`, `stale_write_mark`,
 `token_empty`, `unknown_watch_token`, `watch_token_previous_life`, `file_id_empty`, `run_empty`,
 `unknown_bash_run`, `store_refused_request`, `upsert_changes_identity`,
 `keepalive_retired`, `bash_tail_over_cap`,
@@ -1216,7 +1238,7 @@ arms are derived from, and each one is logged once with `refusal_site`.
   the request around it — and every path is walkable from the message the
   producer sent, so a caller never has to guess the top of it. The forms are:
   request-level (`producer`, `batch`, `agent`, `book`, `session`,
-  `known_through`, `after`, `position`, `through.at_ms`, `watch`, `run`, `file_id`, `work`); batch-level
+  `known_through`, `written_through`, `page_only`, `after`, `position`, `through.at_ms`, `watch`, `run`, `file_id`, `work`); batch-level
   (`cursor_advance.file_id`); and entry-level, always rooted at
   `entries[i]` — `entries[i].write_id`, `entries[i].upsert_key`,
   `entries[i].plane`, `entries[i].entry`, `entries[i].agent_update…`,

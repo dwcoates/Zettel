@@ -19,12 +19,13 @@
  * A watch token can be unknown: consumed, or minted by a store that has since
  * restarted. A stream has no failure message to carry that (its response type is
  * the frame), so the refusal arrives as a Connect `NotFound` and the answer is
- * to RE-OPEN with `known_through` set to the last pointer actually served. That
- * is why the tail tracks its high-water mark: it is the only thing that makes
- * the re-open lossless.
+ * to RE-OPEN by the store's write mark the tail had come through, which is what
+ * makes the re-open lossless; the last pointer served is what is left when no
+ * mark can be used. Every other end nobody on this side asked for takes the
+ * same recovery ({@link TailEnd}).
  */
 import { createHash } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { isBashTerminal } from "../convert/detached.js";
 import { bindLog } from "../log.js";
@@ -33,6 +34,7 @@ import type { StoreClient } from "./client.js";
 import {
   PersistenceError,
   REPAINT,
+  UnreadableAnswerError,
   type AgentOpening,
   type AgentPageSession,
   type AgentTailFrame,
@@ -40,9 +42,11 @@ import {
   type OpenBashRunOptions,
 } from "./persistence.js";
 import {
+  backoffAfter,
   isRetryableRead,
   READ_RETRY_POLICY,
   readWithRetry,
+  retryScheduleMs,
   type ReadRetryOptions,
 } from "./retry.js";
 
@@ -88,10 +92,18 @@ export function toStorePointer(
   return create(storev1.StoreItemPointerSchema, { value: pointer.value });
 }
 
-/** One stored line as the history entry it renders. */
+/**
+ * What this reader asks the store to open a book on: a caller's own opening, or
+ * the write mark one of its cut watches is RESUMED by. The mark is no caller's
+ * to state: it never leaves this reader, whose tail is what it was sent to.
+ */
+type StoreOpening =
+  | AgentOpening
+  | { readonly case: "writtenThrough"; readonly value: storev1.StoreWriteMark };
+
 /** An opening, as the store's `OpenAgentSessionRequest.opening` arm. UNSET is the repaint. */
 function toStoreOpening(
-  opening: AgentOpening,
+  opening: StoreOpening,
 ): storev1.OpenAgentSessionRequest["opening"] {
   switch (opening.case) {
     case "knownThrough":
@@ -101,11 +113,14 @@ function toStoreOpening(
         case: "tailOnly",
         value: create(storev1.AgentSessionTailOnlySchema, {}),
       };
+    case "writtenThrough":
+      return { case: "writtenThrough", value: opening.value };
     case "repaint":
       return { case: undefined };
   }
 }
 
+/** One stored line as the history entry it renders. */
 export function toHistoryEntry(
   line: storev1.StorePageLine,
 ): conversationv1.HistoryEntry {
@@ -127,8 +142,7 @@ export function toHistoryEntry(
       // AN UNSET ONEOF IS ILLEGAL AT THE CONSUMER, loudly: a line that is
       // neither a prompt nor a frame cannot be drawn, and forwarding it as an
       // empty entry would put a blank row in someone's feed.
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a page line whose item arm is unset",
       );
   }
@@ -177,8 +191,7 @@ export function toHistoryEntryAt(
   line: storev1.StoreLineAt,
 ): conversationv1.HistoryEntryAt {
   if (line.at === undefined || line.line === undefined) {
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store served a line with no pointer or no content",
     );
   }
@@ -207,16 +220,33 @@ const CONTENT_UNKNOWN = "";
 const RETIRED_CONTENT = "retired";
 
 /**
- * The identity of one line's CONTENT. A pointer names a position and an upsert
- * keeps it, so "have I served this line as it now stands" is the pointer AND
- * this: the same pointer with a new fingerprint is new information.
+ * The identity of one line AS IT WAS SERVED: its content, its turn and its
+ * place, which is everything a consumer is handed of it. A pointer names a
+ * position and an upsert keeps it, so "have I served this line as it now
+ * stands" is the pointer AND this: the same pointer with a new fingerprint is
+ * new information, a line that only gained its turn or its recorded place
+ * included.
+ *
+ * KEYS ARE SORTED, because a line can hold a free-form object (a tool call's
+ * arguments, a protobuf `Struct`) and the store writes a map's entries in
+ * whatever order it meets them: the wire bytes of one unchanged line differ
+ * from one send to the next.
  */
 function lineFingerprint(line: storev1.StoreLineAt): string {
-  const content =
-    line.line === undefined
-      ? new Uint8Array()
-      : toBinary(storev1.StorePageLineSchema, line.line);
-  return createHash("sha256").update(content).digest("base64");
+  return createHash("sha256")
+    .update(JSON.stringify(line, canonicalValue))
+    .digest("base64");
+}
+
+/** A `JSON.stringify` replacer: what JSON cannot say, and every object's keys in order. */
+function canonicalValue(_key: string, value: unknown): unknown {
+  if (typeof value === "bigint") return `${String(value)}n`;
+  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return value;
+  return Object.fromEntries(
+    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 }
 
 /** The page's completeness arm, in the history vocabulary. */
@@ -228,8 +258,7 @@ function toHistoryBoundary(
   switch (boundary.case) {
     case "more":
       if (boundary.value.lastItem === undefined) {
-        throw new PersistenceError(
-          "store_unavailable",
+        throw new UnreadableAnswerError(
           "the store said older lines remain but named no pointer to walk from",
         );
       }
@@ -245,8 +274,7 @@ function toHistoryBoundary(
         value: create(conversationv1.HistoryFloorSchema, {}),
       };
     default:
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a page with no boundary arm set",
       );
   }
@@ -286,8 +314,7 @@ function toHistoryTurnHead(
   head: storev1.StoreTurnHead,
 ): conversationv1.HistoryTurnHead {
   if (head.line === undefined) {
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store served a turn head with no prompt line",
     );
   }
@@ -310,8 +337,7 @@ function toHistoryTurnHead(
         },
       });
     default:
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a turn head with no between arm set",
       );
   }
@@ -335,14 +361,39 @@ function toHistoryTurnHead(
  *
  * So an unasked end is now the same class of event as the refused token beside
  * it: the store forgot the watch, the book still exists, and the recovery is to
- * re-open from the last pointer actually served. The budget bounds the one case
- * that recovery cannot fix — a store that accepts a token and immediately ends
- * the stream again — so a shim cannot spin re-opening against it. Three,
+ * open the book again. The budget bounds the one case that recovery cannot fix
+ * — a store that mints a token and immediately refuses it, or ends its stream
+ * again — so a shim cannot spin re-opening against it. EVERY {@link TailEnd}
+ * SPENDS IT BUT ONE: a refusal straight after any other end, which is the other
+ * half of the same restart (the book was re-opened on the process going away,
+ * and the new one never minted that token). A refusal after a refusal spends it.
+ * IT IS GIVEN BACK by anything the store delivers, and by a watch
+ * that stood longer than the read half's whole retry schedule: that one outlived
+ * the restart the count was of, and an idle session meets many restarts in its
+ * life with nothing written between them. Three,
  * because a store restarting under a live shim ends each watch ONCE; a second
  * and third are the retry schedule's own attempts landing mid-restart, and a
  * fourth is no longer a restart.
  */
 const UNASKED_END_BUDGET = 3;
+
+/**
+ * How one attempt at a standing watch ended with nothing on this side asking
+ * it to. EVERY ONE TAKES THE SAME RECOVERY, the book opened again, on the same
+ * budget; what differs is the record.
+ *
+ *   - `unasked`: a clean end of stream, the store shutting down.
+ *   - `refused`: the store does not know the token.
+ *   - `overflowed`: this tail fell behind the store's buffer, and the store
+ *     asks for exactly this re-open in the refusal it ends the watch with.
+ *   - `broken`: anything else the stream raised, in practice the connection
+ *     of a store that died without closing it. A crash is a restart without
+ *     the clean end, so it is absorbed as one. The status code is recorded and
+ *     never switched on: a cut connection surfaces under several (aborted,
+ *     internal, a missing end of stream), and none of them says the book can
+ *     no longer be read. The re-open is what finds that out.
+ */
+type TailEnd = "unasked" | "refused" | "overflowed" | "broken";
 
 // ---------------------------------------------------------------------------
 // Failure translation
@@ -365,6 +416,7 @@ type TypedReadFailure = {
     | { readonly case: "invalidRequest" }
     | { readonly case: "unknownAgent" }
     | { readonly case: "stalePointer" }
+    | { readonly case: "staleWriteMark" }
     | { readonly case: "storageFailure" }
     | { readonly case: undefined };
 };
@@ -378,6 +430,9 @@ type TypedReadFailure = {
  *   - `unknown_agent` → `unknown_agent`. The store's own refusal of a
  *     well-formed agent id that names no book (landing 7): the record plane,
  *     not the shim, is what knows whether a book exists.
+ *   - `stale_write_mark` → `stale_write_mark`. The database cannot resume a
+ *     watch from the mark. It never leaves this reader, whose tail opens again
+ *     by the last pointer it served.
  *   - `invalid_request` → `unknown_agent`. The store validates the book before
  *     anything else, so on a read the only request the shim can malform is the
  *     agent id — the pointer is minted by this process. Reported
@@ -390,6 +445,8 @@ export function readFailure(failure: TypedReadFailure): PersistenceError {
   switch (failure.kind.case) {
     case "stalePointer":
       return new PersistenceError("stale_pointer", failure.detail);
+    case "staleWriteMark":
+      return new PersistenceError("stale_write_mark", failure.detail);
     case "unknownAgent":
     case "invalidRequest":
       return new PersistenceError("unknown_agent", failure.detail);
@@ -425,6 +482,18 @@ export function transportFailure(error: unknown): PersistenceError {
 /** Whether a thrown error is the store's "I do not know this token" refusal. */
 function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
+}
+
+/**
+ * How a raised error ended a standing watch, or absence when no re-open could
+ * help: a {@link PersistenceError} is this reader's own verdict on a frame it
+ * cannot relay, and the re-opened book would hold the same line.
+ */
+function tailEndOf(error: unknown): TailEnd | undefined {
+  if (error instanceof PersistenceError) return undefined;
+  if (isNotFound(error)) return "refused";
+  if (error instanceof ConnectError && error.code === Code.ResourceExhausted) return "overflowed";
+  return "broken";
 }
 
 // ---------------------------------------------------------------------------
@@ -522,6 +591,8 @@ interface Reader {
 /** What a reader needs to exist. */
 interface ReaderOptions extends ReadRetryOptions {
   readonly client: StoreClient;
+  /** A clock that never steps back, in milliseconds, injected so a suite owns time. */
+  readonly monotonicMs?: () => number;
 }
 
 /** One "wait for the first row" rendezvous, keyed by whatever names the thing. */
@@ -588,8 +659,20 @@ function holdsNewest(
     served.set(newest.value, CONTENT_UNKNOWN);
 }
 
+/** One opened book, as this reader holds it. */
+interface BookSession extends AgentPageSession {
+  /**
+   * Whether a resumed watch is part of the way through what was written while
+   * none stood, so the tail must not end with the rest still to come.
+   */
+  owesMore(): boolean;
+}
+
 export function createReader(options: ReaderOptions): Reader {
   const client = options.client;
+  const monotonicMs = options.monotonicMs ?? (() => performance.now());
+  /** How long a watch stands before its end is no part of the recovery before it. */
+  const outlivesARestartMs = retryScheduleMs(options.retry);
 
   /**
    * Who is waiting for a MINTED agent's first stored row, by agent value.
@@ -640,7 +723,7 @@ export function createReader(options: ReaderOptions): Reader {
    */
   const openSession = async (
     agent: conversationv1.AgentId,
-    opening: AgentOpening,
+    opening: StoreOpening,
     pageOnly: boolean,
     vouched: boolean,
   ): Promise<storev1.OpenAgentSessionSuccess> => {
@@ -678,8 +761,7 @@ export function createReader(options: ReaderOptions): Reader {
       );
       throw readFailure(result.value);
     }
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store answered OpenAgentSession with no result arm set",
     );
   };
@@ -704,7 +786,12 @@ export function createReader(options: ReaderOptions): Reader {
     try {
       return await readWithRetry(what, read, options);
     } catch (error) {
-      if (isRetryableRead(error)) {
+      if (error instanceof UnreadableAnswerError) {
+        LOGGER.error(
+          { agent: agent.value, read: what, detail: String(error) },
+          "gave up reading an agent's book: the store's answer stayed unreadable for the whole read retry schedule",
+        );
+      } else if (isRetryableRead(error)) {
         LOGGER.error(
           { agent: agent.value, read: what, detail: String(error) },
           "gave up reading an agent's book: the store stayed unreachable for the whole read retry schedule",
@@ -715,6 +802,89 @@ export function createReader(options: ReaderOptions): Reader {
   };
 
   /**
+   * A cut tail's book, opened again: by the write mark its watch had come to
+   * when it holds one, otherwise from the last pointer it served.
+   *
+   * THE MARK IS THE LOSSLESS ONE. A catch-up from a pointer carries what was
+   * FIRST WRITTEN after it, so a line at or below it that was updated or
+   * retired while no watch stood is on no page, and before every pin: a
+   * finished tool call would stand drawn as running for good. Opened by the
+   * mark, the page is empty and the watch itself begins with every line
+   * written, updated or retired since, each once.
+   *
+   * THE POINTER IS WHAT IS LEFT WHEN THE MARK CANNOT BE USED, and saying so is
+   * the record of what may be missed:
+   *
+   *   - NO MARK HELD: the store that served this tail states none (it is older
+   *     than marks), so there is nothing to resume by. The caller records it,
+   *     once for the cut and not once for each attempt at the open.
+   *   - A STORE THAT ANSWERS WITH NO MARK OF ITS OWN did not know the arm, read
+   *     it as unset, and opened a repaint: a deploy put an older one back.
+   *   - A REFUSED MARK: the database is not the one that minted it, or was put
+   *     back to an earlier state. A database that was REPLACED refuses the
+   *     pointer too, and that refusal leaves this tail as it stands. A store
+   *     that could not answer at all is neither, and is thrown to the caller's
+   *     retry schedule.
+   */
+  const reopenCutTail = async (
+    agent: conversationv1.AgentId,
+    writtenThrough: storev1.StoreWriteMark | undefined,
+    servedThrough: conversationv1.HistoryPointer | undefined,
+    vouched: boolean,
+  ): Promise<{
+    readonly opened: storev1.OpenAgentSessionSuccess;
+    readonly byMark: boolean;
+  }> => {
+    const missable = {
+      agent: agent.value,
+      served_through: servedThrough?.value,
+    };
+    if (writtenThrough !== undefined) {
+      try {
+        const opened = await openSession(
+          agent,
+          { case: "writtenThrough", value: writtenThrough },
+          false,
+          vouched,
+        );
+        if (opened.writtenThrough !== undefined)
+          return { opened, byMark: true };
+        // info: a deploy that put an older store back, which every live tail
+        // meets once.
+        LOGGER.info(
+          missable,
+          "the store does not know write marks, so a cut tail is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+        );
+      } catch (error) {
+        // ONLY AN ANSWER LEADS TO THE POINTER, whichever refusal it is: the
+        // pointer's own open meets it too when it was not about the mark. A
+        // store that could not answer is asked again.
+        if (!(error instanceof PersistenceError) || isRetryableRead(error))
+          throw error;
+        // info: the store judged the mark against a database that changed
+        // under this tail, and recorded why itself.
+        LOGGER.info(
+          { ...missable, detail: String(error) },
+          "the store cannot resume a cut tail by its write mark, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+        );
+      }
+    }
+    // WITH NO POINTER THE RE-OPEN IS A REPAINT, and that is right only because
+    // a pointer is missing solely when the book held nothing at the open: a
+    // tail-only open marks the store's `newest` as of the open, so everything a
+    // pointerless book holds now was written since.
+    const opened = await openSession(
+      agent,
+      servedThrough === undefined
+        ? REPAINT
+        : { case: "knownThrough", value: servedThrough },
+      false,
+      vouched,
+    );
+    return { opened, byMark: false };
+  };
+
+  /**
    * One book, opened from the store as it stands. An absent book is refused
    * unless VOUCHED, when it is served empty with its tail on the first row.
    */
@@ -722,11 +892,10 @@ export function createReader(options: ReaderOptions): Reader {
     agent: conversationv1.AgentId,
     opening: AgentOpening,
     vouched: boolean,
-  ): Promise<AgentPageSession> => {
+  ): Promise<BookSession> => {
     const opened = await openSession(agent, opening, false, vouched);
     if (opened.page === undefined || opened.watch === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store opened a reading session with no page or no watch token",
       );
     }
@@ -805,6 +974,15 @@ export function createReader(options: ReaderOptions): Reader {
         served.set(line.at.value, lineFingerprint(line));
     }
     let token: storev1.AgentSessionToken = opened.watch;
+    /**
+     * The store's write mark this tail has come through: every write of the
+     * book at or before it has reached the consumer. It is what a cut watch is
+     * resumed by ({@link reopenCutTail}), and `servedThrough` cannot stand for
+     * it, because a pointer names a line and says nothing of which updates of
+     * older lines went out. Absent from a store older than marks.
+     */
+    let writtenThrough: storev1.StoreWriteMark | undefined =
+      opened.writtenThrough;
     let stopped = false;
     /**
      * The pointer the tail concludes on, once the teardown set one.
@@ -815,9 +993,38 @@ export function createReader(options: ReaderOptions): Reader {
      */
     let concludeAt: conversationv1.HistoryPointer | undefined;
     let concluding = false;
+    /**
+     * The resumed watch's first word on what was written while no watch stood,
+     * until it has said all of it; absent otherwise.
+     *
+     * THE STORE SENDS A LINE AT MOST ONCE HERE, and one of them may be a line
+     * the consumer holds word for word: a watch cut part of the way through
+     * this is resumed from before all of it, and a line may have been
+     * rewritten as it stood. Such a line is not served again. ONLY THE FIRST
+     * FRAME AT A POINTER is judged so: whatever follows it there is the
+     * store's news.
+     *
+     * IT IS OVER AT THE FIRST FRAME STATING A MARK, which the store puts on the
+     * last of them. ONCE BEGUN, THE REST IS OWED: it comes in place order, so
+     * the line a conclusion names can arrive ahead of others, and the tail does
+     * not end on it with those still to come. That outlives another cut, since
+     * the next watch is resumed by the same mark and owes the same lines.
+     * UNTIL IT HAS BEGUN nothing says whether anything is owed at all, so a
+     * conclusion through a line already served ends the tail there.
+     */
+    let resuming:
+      | {
+          begun: boolean;
+          readonly seen: Set<string>;
+          readonly newest: conversationv1.HistoryPointer | undefined;
+          withheld: number;
+        }
+      | undefined;
     /** Whether the consumer has been handed everything the conclusion named. */
     const settled = (): boolean =>
-      concluding && (concludeAt === undefined || served.has(concludeAt.value));
+      concluding &&
+      resuming?.begun !== true &&
+      (concludeAt === undefined || served.has(concludeAt.value));
     /**
      * End the tail when the conclusion is settled, answering whether it did:
      * the ONE place a settled conclusion stops the tail, whichever path served
@@ -829,6 +1036,16 @@ export function createReader(options: ReaderOptions): Reader {
       abort.abort();
       return true;
     };
+    /** Record the lines a re-open brought that the consumer already held. */
+    const sayWithheld = (replayed: number): void => {
+      // info: part of the store-restart recovery the re-open records; the
+      // lines are withheld by design, and saying so keeps the withholding
+      // visible.
+      LOGGER.info(
+        { agent: agent.value, replayed },
+        "the re-opened book carried lines already served unchanged; they were not served again",
+      );
+    };
     // CANCELLING THE CALL IS HOW A STANDING TAIL ENDS. Connect's stream close
     // drains the body, which on a standing stream never completes — so
     // `close()` aborts the call rather than merely leaving the loop.
@@ -837,16 +1054,24 @@ export function createReader(options: ReaderOptions): Reader {
     const tail: AsyncIterable<AgentTailFrame> = {
       async *[Symbol.asyncIterator]() {
         /**
-         * Consecutive UNASKED ends of the store's stream that delivered
-         * nothing. Any entry served resets it, because a tail that is still
-         * carrying rows is not the wedged case {@link UNASKED_END_BUDGET}
-         * bounds.
+         * Consecutive ends of the store's stream that delivered nothing. Any
+         * entry served resets it, a mark that moved on does, and so does a
+         * watch that stood ({@link UNASKED_END_BUDGET}): none of them is the
+         * wedged case the budget bounds.
          */
         let barrenEnds = 0;
+        /**
+         * Whether the watch before this one ended by anything but a refusal,
+         * so a refusal now is the rest of that same end.
+         */
+        let recovering = false;
         for (;;) {
           if (stopped) return;
-          /** Whether this attempt ended in the store's refused-token refusal. */
-          let refused = false;
+          const dialedAt = monotonicMs();
+          /** How this attempt ended; a clean end of stream unless it raised. */
+          let end: TailEnd = "unasked";
+          /** What the attempt raised, for the records; absent for a clean end. */
+          let raised: string | undefined;
           try {
             for await (const push of client.watchAgentSession(
               create(storev1.WatchAgentSessionRequestSchema, { watch: token }),
@@ -854,16 +1079,15 @@ export function createReader(options: ReaderOptions): Reader {
             )) {
               if (stopped) return;
               let frame: AgentTailFrame;
+              /** What the consumer holds at the frame's pointer once it has it. */
+              let holds: string;
               switch (push.frame.case) {
                 case "line": {
-                  const entry = toHistoryEntryAt(push.frame.value);
-                  if (entry.at !== undefined) {
-                    served.set(
-                      entry.at.value,
-                      lineFingerprint(push.frame.value),
-                    );
-                  }
-                  frame = { case: "entry", value: entry };
+                  frame = {
+                    case: "entry",
+                    value: toHistoryEntryAt(push.frame.value),
+                  };
+                  holds = lineFingerprint(push.frame.value);
                   break;
                 }
                 case "retired": {
@@ -878,8 +1102,7 @@ export function createReader(options: ReaderOptions): Reader {
                   // write that takes the row back at the same position is
                   // never withheld by the re-open's already-served check,
                   // whatever its content: the consumer removed it.
-                  if (entry.at !== undefined)
-                    served.set(entry.at.value, RETIRED_CONTENT);
+                  holds = RETIRED_CONTENT;
                   LOGGER.logVerbose(
                     { agent: agent.value, pointer: entry.at?.value },
                     "the store retired a line of an agent's book; relaying the retirement to the consumer",
@@ -891,35 +1114,87 @@ export function createReader(options: ReaderOptions): Reader {
                   // AN UNSET ARM IS ILLEGAL AT THE CONSUMER, loudly: a frame
                   // that is neither a line nor a retirement says nothing this
                   // tail can relay, and skipping it would hide a broken store.
-                  throw new PersistenceError(
-                    "store_unavailable",
+                  throw new UnreadableAnswerError(
                     "the store pushed a watch frame with no arm set",
                   );
               }
               // The retired pointer is as valid a high-water mark as a served
               // one: the store keeps the position in the book, so a re-open
               // from it is bounded exactly as from any other line.
-              servedThrough = frame.value.at;
-              yield frame;
-              barrenEnds = 0;
+              const at = frame.value.at?.value;
+              if (resuming !== undefined) resuming.begun = true;
+              const held =
+                resuming !== undefined &&
+                at !== undefined &&
+                !resuming.seen.has(at) &&
+                served.get(at) === holds;
+              if (at !== undefined) {
+                resuming?.seen.add(at);
+                served.set(at, holds);
+              }
+              if (held) {
+                if (resuming !== undefined) resuming.withheld += 1;
+              } else {
+                servedThrough = frame.value.at;
+                yield frame;
+                barrenEnds = 0;
+              }
+              if (push.writtenThrough !== undefined) {
+                // A mark restated is no progress; one that moved on is.
+                if (push.writtenThrough.value !== writtenThrough?.value)
+                  barrenEnds = 0;
+                writtenThrough = push.writtenThrough;
+                if (resuming !== undefined) {
+                  // THE BOOK'S NEWEST LINE IS THE CONSUMER'S NOW, as on every
+                  // re-open (below), and no sooner: until here it may have been
+                  // one of the lines still owed.
+                  holdsNewest(served, resuming.newest);
+                  if (resuming.withheld > 0) sayWithheld(resuming.withheld);
+                  resuming = undefined;
+                }
+              }
               if (endIfSettled()) return;
             }
             if (stopped) return;
           } catch (error) {
             if (stopped) return;
-            if (!isNotFound(error)) throw transportFailure(error);
-            refused = true;
+            const ended = tailEndOf(error);
+            if (ended === undefined) throw error;
+            end = ended;
+            raised = transportFailure(error).message;
           }
-          if (refused) {
+          if (monotonicMs() - dialedAt > outlivesARestartMs) barrenEnds = 0;
+          const sameRestart = end === "refused" && recovering;
+          recovering = end !== "refused";
+          if (!sameRestart) barrenEnds += 1;
+          if (barrenEnds > UNASKED_END_BUDGET) {
+            LOGGER.error(
+              {
+                agent: agent.value,
+                served_through: servedThrough?.value,
+                attempts: barrenEnds,
+                budget: UNASKED_END_BUDGET,
+                last_end: end,
+                last_raised: raised,
+                detail:
+                  "the store ended each re-opened watch without delivering a line",
+              },
+              "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
+            );
+            throw new PersistenceError(
+              "store_unavailable",
+              `the store ended the standing watch on ${agent.value} ${String(barrenEnds)} times in a row ` +
+                "without delivering a line; the tail cannot be kept standing" +
+                (raised === undefined ? "" : ` (the last end: ${raised})`),
+            );
+          }
+          if (end === "refused") {
             // THE REFUSED-OPEN CONVENTION: an unknown token means the store
-            // forgot the session (a restart, a consumed token). Re-open from
-            // the last pointer actually served — the only thing that makes
-            // the recovery lossless — and carry on. A refusal does not spend
-            // the unasked-end budget: the re-open below is bounded by the
-            // read half's own retry schedule.
-            if (barrenEnds > 0) {
-              // info: this tail is already inside the recovery from an
-              // unasked end, the store's restart. The book was re-opened on
+            // forgot the session (a restart, a consumed token). Open the book
+            // again and carry on.
+            if (sameRestart) {
+              // info: this tail is already inside the recovery from the end
+              // before it, the store's restart. The book was re-opened on
               // the store's old process in the instant before it exited, and
               // the new process, which never minted that token, refused it:
               // the same restart, ending between the re-open and its watch.
@@ -930,97 +1205,102 @@ export function createReader(options: ReaderOptions): Reader {
                   attempt: barrenEnds,
                   budget: UNASKED_END_BUDGET,
                 },
-                "the store refused the token of a book re-opened across its restart; re-opening the book again from the last served pointer",
+                "the store refused the token of a book re-opened across its restart; re-opening the book again",
               );
             } else {
-              // No unasked end came before this refusal, so no restart of the
-              // store explains it.
+              // No other end came straight before this refusal, so no restart
+              // of the store explains it.
               // warn: a defect because the store refused a fresh token it minted for this tail's own open and forced a re-open.
               LOGGER.warn(
                 { agent: agent.value, served_through: servedThrough?.value },
-                "the store refused the watch token; re-opening the book from the last served pointer",
+                "the store refused the watch token; re-opening the book",
               );
             }
           } else {
             // AN END NOBODY ASKED FOR TAKES THE SAME RECOVERY, AND SAYS SO.
             // Nothing on this side stopped the tail — `stopped` is false — so
-            // the store ended a standing watch of its own accord. See
-            // {@link UNASKED_END_BUDGET} for what that silence used to cost.
-            barrenEnds += 1;
-            if (barrenEnds > UNASKED_END_BUDGET) {
-              LOGGER.error(
-                {
-                  agent: agent.value,
-                  served_through: servedThrough?.value,
-                  attempts: barrenEnds,
-                  budget: UNASKED_END_BUDGET,
-                  detail:
-                    "the store ended each re-opened watch without delivering a line",
-                },
-                "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
-              );
-              throw new PersistenceError(
-                "store_unavailable",
-                `the store ended the standing watch on ${agent.value} ${String(barrenEnds)} times in a row ` +
-                  "without delivering a line; the tail cannot be kept standing",
-              );
+            // the store ended a standing watch of its own accord, or died
+            // under it. See {@link UNASKED_END_BUDGET} for what that silence
+            // used to cost.
+            const recovery = {
+              agent: agent.value,
+              served_through: servedThrough?.value,
+              attempt: barrenEnds,
+              budget: UNASKED_END_BUDGET,
+            };
+            // info: each is the lifecycle of a recovery this side makes on its
+            // own budget -- the watch went away, the book is being re-opened,
+            // attempt N of M -- and it is a
+            // fault only once the budget above or the re-open's own schedule
+            // is spent, which an ERROR says there.
+            switch (end) {
+              case "unasked":
+                // An ordered store restart ends every standing watch once.
+                LOGGER.info(
+                  recovery,
+                  "the store ended a standing watch that nothing asked it to end; re-opening the book",
+                );
+                break;
+              case "overflowed":
+                // The store records the overflow itself, at WARN.
+                LOGGER.info(
+                  { ...recovery, detail: raised },
+                  "the store ended a standing watch that fell behind its buffer; re-opening the book",
+                );
+                break;
+              case "broken":
+                LOGGER.info(
+                  { ...recovery, detail: raised },
+                  "a standing watch broke under this tail; re-opening the book",
+                );
+                break;
             }
-            // info: an ordered store restart ends every standing watch once,
-            // and this side recovers from it on its own budget. The record is
-            // the lifecycle of that recovery -- the store went away, the book
-            // is being re-opened from the last served pointer, attempt N of M
-            // -- and it is a fault only once the budget above is spent, which
-            // the ERROR there says.
-            LOGGER.info(
-              {
-                agent: agent.value,
-                served_through: servedThrough?.value,
-                attempt: barrenEnds,
-                budget: UNASKED_END_BUDGET,
-              },
-              "the store ended a standing watch that nothing asked it to end; re-opening the book from the last served pointer",
-            );
           }
           // ON THE READ HALF'S OWN SCHEDULE. A store that ended every watch
           // because it is RESTARTING will refuse this open for as long as it is
           // down, and a single attempt would turn a restart the schedule is
           // there to absorb into a severed WatchAgent on every live session.
           //
-          // WITH NO MARK THE RE-OPEN IS A REPAINT, and that is right only
-          // because a mark is missing solely when the book held nothing at
-          // the open: a tail-only open marks the store's `newest` as of the
-          // open, so everything a markless book holds now was written since.
-          //
           // THE RE-OPEN CARRIES THE OPEN'S VOUCHING: a book still empty when
           // the store ended the watch is as absent as it was at the open.
-          const mark = servedThrough;
-          const reopened = await onReadRetrySchedule(
+          const from = servedThrough;
+          const resumeBy = writtenThrough;
+          if (resumeBy === undefined) {
+            // info: a store older than marks is met across a deploy, and each
+            // of its cuts may miss something.
+            LOGGER.info(
+              { agent: agent.value, served_through: from?.value },
+              "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+            );
+          }
+          const { opened: reopened, byMark } = await onReadRetrySchedule(
             "reopenAgentTail",
             agent,
-            () =>
-              openSession(
-                agent,
-                mark === undefined
-                  ? REPAINT
-                  : { case: "knownThrough", value: mark },
-                false,
-                vouched,
-              ),
+            () => reopenCutTail(agent, resumeBy, from, vouched),
+          );
+          LOGGER.debug(
+            {
+              agent: agent.value,
+              by_mark: byMark,
+              served_through: from?.value,
+            },
+            "re-opened the book of a cut tail",
           );
           if (reopened.watch === undefined) {
-            throw new PersistenceError(
-              "store_unavailable",
+            throw new UnreadableAnswerError(
               "the store re-opened a reading session with no watch token",
             );
           }
-          // The re-open's page is bounded by `known_through` and by the
-          // store's own page size. A gap wider than one page is WALKED, page by
-          // page, down to the mark — the store's own recovery contract — so
-          // nothing written while the watch was down is skipped.
+          // OPENED BY THE MARK, THE PAGE IS EMPTY and all that is owed comes on
+          // the watch. Opened from the pointer, it is bounded by
+          // `known_through` and by the store's own page size. A gap wider than
+          // one page is WALKED, page by page, down to the pointer — the store's
+          // own recovery contract — so nothing FIRST WRITTEN while the watch
+          // was down is skipped.
           const caughtUp =
             reopened.page === undefined
               ? []
-              : await walkToMark(agent, reopened.page, mark);
+              : await walkToMark(agent, reopened.page, from);
           // A LINE ALREADY SERVED UNCHANGED IS NOT SERVED AGAIN. The re-open's
           // lower bound is the LAST pointer served, which walks backward on an
           // upsert of an old row, so the catch-up page can carry rows the
@@ -1046,15 +1326,7 @@ export function createReader(options: ReaderOptions): Reader {
             }
             fresh.push({ entry, fingerprint });
           }
-          if (replayed > 0) {
-            // info: part of the store-restart recovery the re-open records
-            // above; the lines are withheld by design, and saying so keeps the
-            // withholding visible.
-            LOGGER.info(
-              { agent: agent.value, replayed },
-              "the re-opened book carried lines already served unchanged; they were not served again",
-            );
-          }
+          if (replayed > 0) sayWithheld(replayed);
           for (const { entry, fingerprint } of fresh) {
             servedThrough = entry.at;
             if (entry.at !== undefined) served.set(entry.at.value, fingerprint);
@@ -1066,13 +1338,26 @@ export function createReader(options: ReaderOptions): Reader {
           // was -- counted only AFTER the fresh lines went out, because a
           // newest line BY PLACE can be written before other fresh lines, and
           // a conclusion through it must not end the tail with those owed.
-          holdsNewest(
-            served,
+          // Opened by the mark, the lines owed are still to come on the watch,
+          // so it waits for the last of them.
+          const newestNow =
             reopened.newest === undefined
               ? undefined
-              : toHistoryPointer(reopened.newest),
-          );
+              : toHistoryPointer(reopened.newest);
+          if (byMark) {
+            resuming = {
+              begun: resuming?.begun ?? false,
+              seen: new Set(),
+              newest: newestNow,
+              withheld: 0,
+            };
+          } else {
+            resuming = undefined;
+            holdsNewest(served, newestNow);
+          }
           if (endIfSettled()) return;
+          // THE NEW MARK COUNTS ONLY NOW, with everything it covers served.
+          writtenThrough = reopened.writtenThrough;
           token = reopened.watch;
           // A fresh controller per attempt: the aborted one stays aborted.
           abort = new AbortController();
@@ -1086,6 +1371,7 @@ export function createReader(options: ReaderOptions): Reader {
       tail,
       servedThrough: () => servedThrough?.value,
       openedOn: () => openedOn,
+      owesMore: () => resuming?.begun === true,
       concludeThrough: (through) => {
         if (stopped) return;
         concluding = true;
@@ -1134,7 +1420,7 @@ export function createReader(options: ReaderOptions): Reader {
     let closed = false;
     let concluded = false;
     let concludeAt: conversationv1.HistoryPointer | undefined;
-    let inner: AgentPageSession | undefined;
+    let inner: BookSession | undefined;
     /**
      * EVERY pointer THIS WRAPPER has handed the consumer.
      *
@@ -1167,11 +1453,24 @@ export function createReader(options: ReaderOptions): Reader {
      * An unnamed pointer settles at once, exactly as the real session's own
      * `concludeThrough` reads it: there is nothing left to wait for.
      */
-    const settled = (): boolean =>
+    const servedTheNamed = (): boolean =>
       concluded && (concludeAt === undefined || served.has(concludeAt.value));
+    /**
+     * End the real session once this wrapper has served what the conclusion
+     * named, answering whether the tail is over.
+     *
+     * IT IS CONCLUDED WITH NOTHING NAMED, because it may never have seen the
+     * named row go out. It ends there unless a resumed watch still owes other
+     * lines ({@link BookSession}), and then it ends itself after the last.
+     */
+    const endIfServed = (session: BookSession): boolean => {
+      if (!servedTheNamed()) return false;
+      session.concludeThrough(undefined);
+      return !session.owesMore();
+    };
 
     /** The real session, once the book exists. `undefined` if it never will. */
-    const openWhenWritten = async (): Promise<AgentPageSession | undefined> => {
+    const openWhenWritten = async (): Promise<BookSession | undefined> => {
       for (;;) {
         if (closed) return undefined;
         // A CONCLUDED TAIL WAITS FOR NOTHING. The teardown writes the terminal
@@ -1233,7 +1532,25 @@ export function createReader(options: ReaderOptions): Reader {
           // it, and a tail still unopened when entries are already flowing
           // would leave that subscription to be opened after the cancel.
           const rows = session.tail[Symbol.asyncIterator]();
-          let pending = rows.next();
+          /**
+           * The inner tail's next frame, asked for AHEAD of its turn. The tail
+           * can fail while the consumer still holds the frame before, and a
+           * rejection nobody awaits yet ends the whole process, so it is marked
+           * as handled here, and recorded for the consumer that never comes back
+           * to meet it. `next` itself is what the loop below awaits, and raises
+           * there.
+           */
+          const askAhead = (): ReturnType<typeof rows.next> => {
+            const next = rows.next();
+            next.catch((error: unknown) => {
+              LOGGER.debug(
+                { agent: agent.value, detail: String(error) },
+                "a deferred book's inner tail failed ahead of its consumer, which meets the failure if it takes another frame",
+              );
+            });
+            return next;
+          };
+          let pending = askAhead();
           // THE ROWS THAT LANDED WHILE WE WAITED ARE OWED AS TAIL ENTRIES: the
           // opening page this consumer already has was empty, so the real
           // session's page is entirely news — and so is every older store page
@@ -1256,15 +1573,9 @@ export function createReader(options: ReaderOptions): Reader {
             // THE CONCLUSION IS HONORED BY WHOEVER SERVED THE ROW. These
             // entries never pass through the inner session's tail, so only
             // this loop can know the named pointer has been handed over.
-            if (settled()) {
-              session.close();
-              return;
-            }
+            if (endIfServed(session)) return;
           }
-          if (settled()) {
-            session.close();
-            return;
-          }
+          if (endIfServed(session)) return;
           for (;;) {
             const next = await pending;
             if (next.done === true) {
@@ -1286,7 +1597,7 @@ export function createReader(options: ReaderOptions): Reader {
               }
               return;
             }
-            pending = rows.next();
+            pending = askAhead();
             // A retirement counts as served here exactly as in the inner
             // session (see its `retired` arm): the consumer has the last word
             // on that pointer, and the store will never serve it again.
@@ -1296,10 +1607,7 @@ export function createReader(options: ReaderOptions): Reader {
               lastServed = at.value;
             }
             yield next.value;
-            if (settled()) {
-              session.close();
-              return;
-            }
+            if (endIfServed(session)) return;
           }
         },
       },
@@ -1311,12 +1619,9 @@ export function createReader(options: ReaderOptions): Reader {
         // ALREADY SERVED IS ALREADY DONE, and the inner session cannot tell:
         // a conclusion naming a pointer this wrapper handed out of the opening
         // page leaves the inner tail parked on a row that will never come, so
-        // it is ENDED here rather than concluded.
-        if (settled()) {
-          inner?.close();
-          return;
-        }
-        inner?.concludeThrough(through);
+        // it is concluded with NOTHING NAMED, which ends it as soon as it owes
+        // nothing else.
+        inner?.concludeThrough(servedTheNamed() ? undefined : through);
       },
       close() {
         closed = true;
@@ -1411,8 +1716,7 @@ export function createReader(options: ReaderOptions): Reader {
     opened: storev1.OpenAgentSessionSuccess,
   ): conversationv1.HistoryPage => {
     if (opened.page === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store answered a page-only open with no page",
       );
     }
@@ -1512,8 +1816,7 @@ export function createReader(options: ReaderOptions): Reader {
       throw readFailure(result.value);
     }
     if (result.case !== "success") {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store answered ReadAgentPage with no result arm set",
       );
     }
@@ -1543,8 +1846,7 @@ export function createReader(options: ReaderOptions): Reader {
     lastItem: storev1.StoreItemPointer | undefined,
   ): conversationv1.HistoryPointer => {
     if (lastItem === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store said older lines remain but named no pointer to walk from",
       );
     }
@@ -1581,8 +1883,7 @@ export function createReader(options: ReaderOptions): Reader {
         // A `more` THAT LEADS TO NOTHING is a store contradicting itself, and
         // walking on from it would spin; it is surfaced, never treated as the
         // floor it did not say.
-        throw new PersistenceError(
-          "store_unavailable",
+        throw new UnreadableAnswerError(
           "the store said older lines remain and then served an empty page below them",
         );
       }
@@ -1634,8 +1935,7 @@ export function createReader(options: ReaderOptions): Reader {
     if (opened.boundary.case !== "more") return [...opened.entries];
     const after = opened.boundary.value.lastEntry;
     if (after === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store said older lines remain but named no pointer to walk from",
       );
     }
@@ -1714,7 +2014,7 @@ export function createReader(options: ReaderOptions): Reader {
               // cancel coming back, and nobody is left to serve or to tell.
               if (signal?.aborted === true) return;
               if (opened || !isRetryableRead(error) || attempt >= policy.maxAttempts) throw error;
-              const backoff = policy.backoffMs[Math.min(attempt - 1, policy.backoffMs.length - 1)] ?? 0;
+              const backoff = backoffAfter(policy, attempt);
               LOGGER.info(
                 { run: runValue, attempt, backoff_ms: backoff, detail: String(error) },
                 "the store could not be reached to follow a shell run; replaying the open on the read retry schedule",
@@ -1778,8 +2078,7 @@ export function createReader(options: ReaderOptions): Reader {
               opened = true;
               const frame = push.row?.frame;
               if (frame === undefined) {
-                throw new PersistenceError(
-                  "store_unavailable",
+                throw new UnreadableAnswerError(
                   "the store pushed a bash row with no frame",
                 );
               }

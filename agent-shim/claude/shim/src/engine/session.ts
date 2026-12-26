@@ -847,6 +847,8 @@ const MODEL_CATALOG_COMPONENT = "vendor-model-catalog";
 const COMMAND_CATALOG_COMPONENT = "vendor-command-catalog";
 /** Reading the record's open obligations: transient, recovered by any later read. */
 const LIVE_WORK_COMPONENT = "store-live-work";
+/** Serving the agent watches from the store: transient, recovered by any watch it serves. */
+const AGENT_WATCH_COMPONENT = "store-agent-watch";
 /** The shim's own keep-alive prompt: transient, recovered by the next beat. */
 const KEEPALIVE_COMPONENT = "shim-engine-keepalive";
 /**
@@ -8911,6 +8913,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         watchers.delete(entry);
         settle();
       };
+    },
+    agentWatchUnserved: (detail) => {
+      pushes.fault(sessionFault({ kind: "storeUnreachable" }, AGENT_WATCH_COMPONENT, detail));
+    },
+    agentWatchServed: () => {
+      pushes.resolveComponent(AGENT_WATCH_COMPONENT, 0);
     },
     knowsAgent: (agent) => knowsAgent(agent),
     concludeStoppedRuns: (entries) => {

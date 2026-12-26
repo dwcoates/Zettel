@@ -7,12 +7,13 @@ import (
 	"fmt"
 )
 
-// The store's three refusal classes. Each is errors.Is-able and each wraps a
+// The store's refusal classes. Each is errors.Is-able and each wraps a
 // human detail the server turns into a typed failure arm's `detail` string.
 //
-// THREE AND NOT MORE, deliberately. A caller does not act on a finer taxonomy
-// than this: it either sent something illegal (ErrInvalid), named a position
-// that is not in the book it asked about (ErrStalePointer), or hit the
+// NO FINER THAN A CALLER ACTS ON, deliberately. It either sent something
+// illegal (ErrInvalid), named a position that is not in the book it asked about
+// (ErrStalePointer), named writes this database does not hold
+// (ErrStaleWriteMark), named no book at all (ErrUnknownAgent), or hit the
 // database itself (ErrStorage). The `detail` is what a human reads; nothing
 // switches on it.
 var (
@@ -24,6 +25,10 @@ var (
 	// ErrStalePointer is a well-formed, store-minted pointer that names no row
 	// of the book it was presented against.
 	ErrStalePointer = errors.New("stale pointer")
+
+	// ErrStaleWriteMark is a well-formed, store-minted write mark this database
+	// cannot resume a book from (writemark.go).
+	ErrStaleWriteMark = errors.New("stale write mark")
 
 	// ErrStorage is the database itself failing. It always wraps the driver's
 	// own error so the cause survives to the log.
@@ -53,6 +58,9 @@ const (
 	SiteStoreRefusedRequest = "store_refused_request"
 	// SiteStalePointer is a well-formed pointer naming no row of its book.
 	SiteStalePointer = "stale_pointer"
+	// SiteStaleWriteMark is a well-formed write mark of another book, of a
+	// database since replaced, or past every write this one can account for.
+	SiteStaleWriteMark = "stale_write_mark"
 	// SiteUpsertChangesIdentity is a write that would move an existing row to
 	// another book or another kind. Identity per thing.
 	SiteUpsertChangesIdentity = "upsert_changes_identity"
@@ -176,6 +184,11 @@ func unknownAgentf(field, format string, args ...any) error {
 // stalePointerf builds an ErrStalePointer with the detail a human reads.
 func stalePointerf(field, format string, args ...any) error {
 	return &refusal{site: SiteStalePointer, field: field, detail: fmt.Sprintf(format, args...), class: ErrStalePointer}
+}
+
+// staleWriteMarkf builds an ErrStaleWriteMark with the detail a human reads.
+func staleWriteMarkf(field, format string, args ...any) error {
+	return &refusal{site: SiteStaleWriteMark, field: field, detail: fmt.Sprintf(format, args...), class: ErrStaleWriteMark}
 }
 
 // storagef builds an ErrStorage that keeps `cause` reachable through

@@ -36,11 +36,13 @@ type OpenedPage struct {
 const PageSize = 50
 
 // Opening is what an open's first page carries — the request's `opening` arm.
-// Its zero value is the repaint. It is built only through Repaint, CatchUp and
-// TailOnly, so "a catch-up and a tail-only at once" cannot be stated.
+// Its zero value is the repaint. It is built only through Repaint, CatchUp,
+// TailOnly and Resume, so "a catch-up and a tail-only at once" cannot be stated.
 type Opening struct {
 	kind         openingKind
 	knownThrough *storev1.StoreItemPointer
+	// writtenThrough is the mark a resumed watch goes on from.
+	writtenThrough *storev1.StoreWriteMark
 	// vouched serves an absent book as the empty one it is rather than
 	// refusing it (store.v1.OpenAgentSessionRequest.vouched).
 	vouched bool
@@ -52,6 +54,7 @@ const (
 	openingRepaint openingKind = iota
 	openingCatchUp
 	openingTailOnly
+	openingResume
 )
 
 // Repaint opens on the newest page.
@@ -66,12 +69,25 @@ func CatchUp(knownThrough *storev1.StoreItemPointer) Opening {
 // of the open, and history is read only when a reader asks for it.
 func TailOnly() Opening { return Opening{kind: openingTailOnly} }
 
+// Resume opens on no lines and pins the tail at a write mark instead of at the
+// open: the watch's own replay then serves every line written, updated or
+// retired since the mark, each once.
+func Resume(writtenThrough *storev1.StoreWriteMark) Opening {
+	return Opening{kind: openingResume, writtenThrough: writtenThrough}
+}
+
 // Vouched is O, opened by the producer that announced the agent: a book the
 // store has never heard of is served empty, and its tail stands on the first
 // row any producer writes, rather than being refused ErrUnknownAgent.
 func (o Opening) Vouched() Opening {
 	o.vouched = true
 	return o
+}
+
+// servesLines is whether the opening's page carries any: a repaint's and a
+// catch-up's do, a tail-only's and a resume's are empty by request.
+func (o Opening) servesLines() bool {
+	return o.kind == openingRepaint || o.kind == openingCatchUp
 }
 
 // String names the opening for logs, with "+vouched" when it is.
@@ -82,6 +98,8 @@ func (o Opening) String() string {
 		name = "known_through"
 	case openingTailOnly:
 		name = "tail_only"
+	case openingResume:
+		name = "written_through"
 	}
 	if o.vouched {
 		name += "+vouched"
@@ -163,6 +181,13 @@ func (d *DB) beginRead(ctx context.Context) (*sql.Tx, error) {
 // page) — and walks older with ReadAgentPage from that page's `more`. The watch
 // pin is still read in the same transaction, so the tail begins exactly after
 // the newest line as of the open.
+//
+// A RESUME SERVES NO LINES EITHER, for the same reason and with the same floor,
+// and its pin is the MARK's write rather than the newest one. It is the one
+// opening that loses nothing the book keeps (a hook's line is delivered live and
+// never kept): a catch-up serves lines FIRST WRITTEN after its
+// pointer, so an update or a retirement of a line at or below that pointer,
+// made while no watch stood, is on no page and before every pin.
 func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (OpenedPage, error) {
 	base := logging.Fields{Operation: "store.db.open-page", Table: "entry", BookAgentID: agentID}
 	if err := validateBook(agentID); err != nil {
@@ -200,7 +225,7 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 	// skipped, and the page is still ordered by descending place.
 	var lines []*storev1.StoreLineAt
 	more := false
-	if opening.kind != openingTailOnly {
+	if opening.servesLines() {
 		statement, args := pageNewestSQL, []any{agentID, kindPageLine}
 		if opening.kind == openingCatchUp {
 			knownThrough := opening.knownThrough
@@ -230,8 +255,14 @@ func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (Ope
 	}
 
 	var pinSeq uint64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(write_seq), 0) FROM entry`).Scan(&pinSeq); err != nil {
+	if err := tx.QueryRowContext(ctx, newestWriteSQL).Scan(&pinSeq); err != nil {
 		return OpenedPage{}, d.refuse(base, storagef(err, "reading the watch pin"))
+	}
+	if opening.kind == openingResume {
+		pinSeq, err = d.resolveWriteMark(ctx, tx, agentID, opening.writtenThrough, pinSeq)
+		if err != nil {
+			return OpenedPage{}, d.refuse(base, err)
+		}
 	}
 	newest, err := newestLine(ctx, tx, agentID)
 	if err != nil {

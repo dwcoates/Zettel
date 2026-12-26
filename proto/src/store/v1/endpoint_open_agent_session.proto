@@ -37,6 +37,23 @@ message OpenAgentSessionRequest {
     // via a repaint read, older pages via ReadAgentPage). An item the caller
     // later reads and also receives on the tail is absorbed by its identity.
     AgentSessionTailOnly tail_only = 5;
+    // The write mark the caller's last watch of this book reached: RESUME THAT
+    // WATCH. The opening page carries no items, and the tail begins with every
+    // item written, updated or retired after the mark, each once and as it now
+    // stands, then goes on live. It is what a watch that was cut re-opens by,
+    // because `known_through` cannot do it: an update or a retirement of an
+    // item at or below that pointer, made while no watch stood, is on no
+    // catch-up page.
+    //
+    // Refused `stale_write_mark` when the mark cannot be resumed from. Refused
+    // `invalid_request` with `page_only`, which would leave the tail that
+    // carries the answer unopened.
+    //
+    // A STORE OLDER THAN THIS ARM READS IT AS UNSET, WHICH IS A REPAINT, so a
+    // caller states it only to a store whose own answers carry marks. A caller
+    // that finds no `written_through` on the success was answered by a store
+    // that does not know the arm: it opens again by `known_through`.
+    StoreWriteMark written_through = 7;
   }
   // Whether the caller will FOLLOW this open with a watch. UNSET/false = a
   // watch is coming: the store mints a token and pins the tail (the ordinary
@@ -93,6 +110,12 @@ message OpenAgentSessionSuccess {
   // empty, so the page cannot say that itself). A reader that later wants
   // history still starts with a repaint and walks older from that page.
   optional StoreItemPointer newest = 3;
+  // THE MARK THE TAIL BEGINS AT: the watch opened from this answer carries
+  // every write after it and none before. It is the caller's to resume by
+  // until a frame of the watch states a later one. On an open BY a mark it
+  // names the same instant as the mark stated. UNSET when the request said
+  // `page_only` (no tail follows), and from a store older than this field.
+  optional StoreWriteMark written_through = 4;
 }
 
 // The open could not be served. THE ARM IS WHY.
@@ -100,8 +123,8 @@ message OpenAgentSessionFailure {
   // The store's account, for a human and for logs; never switched on.
   string detail = 1;
   oneof kind {
-    // Empty agent id, or a known_through that is empty or
-    // not store-minted.
+    // Empty agent id, a known_through or written_through that is empty or
+    // not store-minted, or a written_through with `page_only`.
     OpenAgentSessionInvalidRequest invalid_request = 2;
     // A well-formed known_through naming no line of THIS book.
     OpenAgentSessionStalePointer stale_pointer = 3;
@@ -111,6 +134,8 @@ message OpenAgentSessionFailure {
     // from a real agent that has said nothing yet. The shim maps it to
     // NotFound. (Landing 7, 2026-09-02; cross-plane, store lead agreed.)
     OpenAgentSessionUnknownAgent unknown_agent = 5;
+    // A well-formed written_through this store cannot resume from.
+    OpenAgentSessionStaleWriteMark stale_write_mark = 6;
   }
 }
 message OpenAgentSessionUnknownAgent {}
@@ -124,6 +149,13 @@ message OpenAgentSessionInvalidRequest {
 message OpenAgentSessionStorageFailure {}
 // The pointer names no line of the addressed book.
 message OpenAgentSessionStalePointer {}
+// The mark names writes this store does not hold, so what was written after it
+// cannot be told: it was minted for another book, on a database since replaced,
+// or beyond the last write this database holds (one restored to an earlier
+// state). Never a refusal of a mark this database's own writes reached. The
+// caller opens again by `known_through`, and knows it may have missed an update
+// or a retirement of an older item.
+message OpenAgentSessionStaleWriteMark {}
 
 // Open the tail only: no opening items. DELIBERATELY EMPTY: the arm's presence
 // is the whole instruction.

@@ -2061,6 +2061,59 @@ func (x *StoreItemPointer) GetValue() string {
 	return ""
 }
 
+// HOW FAR THROUGH ONE BOOK'S WRITES A WATCH HAS COME: an opaque, store-minted
+// mark, echoed verbatim, never parsed, constructed or compared by a caller.
+//
+// IT IS NOT A StoreItemPointer, and neither can stand for the other. A pointer
+// names an ITEM and keeps naming it when the item is updated, so the pointer
+// last served walks backward whenever an older item is written again, and says
+// nothing about which updates the caller has seen. A mark names a WRITE: every
+// insert, update and retirement moves the book past it, and it never walks
+// back.
+type StoreWriteMark struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         string                 `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StoreWriteMark) Reset() {
+	*x = StoreWriteMark{}
+	mi := &file_store_v1_store_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StoreWriteMark) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StoreWriteMark) ProtoMessage() {}
+
+func (x *StoreWriteMark) ProtoReflect() protoreflect.Message {
+	mi := &file_store_v1_store_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StoreWriteMark.ProtoReflect.Descriptor instead.
+func (*StoreWriteMark) Descriptor() ([]byte, []int) {
+	return file_store_v1_store_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *StoreWriteMark) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
 // One line, its pointer, its turn and its place, so the caller always holds a
 // resumption pointer for the newest thing it has seen and can order what it
 // holds by conversation place.
@@ -2088,7 +2141,7 @@ type StoreLineAt struct {
 
 func (x *StoreLineAt) Reset() {
 	*x = StoreLineAt{}
-	mi := &file_store_v1_store_proto_msgTypes[26]
+	mi := &file_store_v1_store_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2100,7 +2153,7 @@ func (x *StoreLineAt) String() string {
 func (*StoreLineAt) ProtoMessage() {}
 
 func (x *StoreLineAt) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[26]
+	mi := &file_store_v1_store_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2113,7 +2166,7 @@ func (x *StoreLineAt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreLineAt.ProtoReflect.Descriptor instead.
 func (*StoreLineAt) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{26}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *StoreLineAt) GetAt() *StoreItemPointer {
@@ -2192,7 +2245,7 @@ type ReadAgentPageMore struct {
 
 func (x *ReadAgentPageMore) Reset() {
 	*x = ReadAgentPageMore{}
-	mi := &file_store_v1_store_proto_msgTypes[27]
+	mi := &file_store_v1_store_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2204,7 +2257,7 @@ func (x *ReadAgentPageMore) String() string {
 func (*ReadAgentPageMore) ProtoMessage() {}
 
 func (x *ReadAgentPageMore) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[27]
+	mi := &file_store_v1_store_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2217,7 +2270,7 @@ func (x *ReadAgentPageMore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAgentPageMore.ProtoReflect.Descriptor instead.
 func (*ReadAgentPageMore) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{27}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ReadAgentPageMore) GetLastItem() *StoreItemPointer {
@@ -2236,7 +2289,7 @@ type ReadAgentPageFloor struct {
 
 func (x *ReadAgentPageFloor) Reset() {
 	*x = ReadAgentPageFloor{}
-	mi := &file_store_v1_store_proto_msgTypes[28]
+	mi := &file_store_v1_store_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2248,7 +2301,7 @@ func (x *ReadAgentPageFloor) String() string {
 func (*ReadAgentPageFloor) ProtoMessage() {}
 
 func (x *ReadAgentPageFloor) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[28]
+	mi := &file_store_v1_store_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2261,7 +2314,7 @@ func (x *ReadAgentPageFloor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadAgentPageFloor.ProtoReflect.Descriptor instead.
 func (*ReadAgentPageFloor) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{28}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{29}
 }
 
 // The address of one opened reading session: an opaque, store-minted token —
@@ -2276,7 +2329,7 @@ type AgentSessionToken struct {
 
 func (x *AgentSessionToken) Reset() {
 	*x = AgentSessionToken{}
-	mi := &file_store_v1_store_proto_msgTypes[29]
+	mi := &file_store_v1_store_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2288,7 +2341,7 @@ func (x *AgentSessionToken) String() string {
 func (*AgentSessionToken) ProtoMessage() {}
 
 func (x *AgentSessionToken) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[29]
+	mi := &file_store_v1_store_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2301,7 +2354,7 @@ func (x *AgentSessionToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSessionToken.ProtoReflect.Descriptor instead.
 func (*AgentSessionToken) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{29}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AgentSessionToken) GetValue() string {
@@ -2340,7 +2393,7 @@ type AgentSessionPage struct {
 
 func (x *AgentSessionPage) Reset() {
 	*x = AgentSessionPage{}
-	mi := &file_store_v1_store_proto_msgTypes[30]
+	mi := &file_store_v1_store_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2352,7 +2405,7 @@ func (x *AgentSessionPage) String() string {
 func (*AgentSessionPage) ProtoMessage() {}
 
 func (x *AgentSessionPage) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[30]
+	mi := &file_store_v1_store_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2365,7 +2418,7 @@ func (x *AgentSessionPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentSessionPage.ProtoReflect.Descriptor instead.
 func (*AgentSessionPage) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{30}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AgentSessionPage) GetLines() []*StoreLineAt {
@@ -2444,7 +2497,7 @@ type StoreTurnHead struct {
 
 func (x *StoreTurnHead) Reset() {
 	*x = StoreTurnHead{}
-	mi := &file_store_v1_store_proto_msgTypes[31]
+	mi := &file_store_v1_store_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2456,7 +2509,7 @@ func (x *StoreTurnHead) String() string {
 func (*StoreTurnHead) ProtoMessage() {}
 
 func (x *StoreTurnHead) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[31]
+	mi := &file_store_v1_store_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2469,7 +2522,7 @@ func (x *StoreTurnHead) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreTurnHead.ProtoReflect.Descriptor instead.
 func (*StoreTurnHead) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{31}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *StoreTurnHead) GetLine() *StoreLineAt {
@@ -2533,7 +2586,7 @@ type StoreTurnHeadAdjacent struct {
 
 func (x *StoreTurnHeadAdjacent) Reset() {
 	*x = StoreTurnHeadAdjacent{}
-	mi := &file_store_v1_store_proto_msgTypes[32]
+	mi := &file_store_v1_store_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2545,7 +2598,7 @@ func (x *StoreTurnHeadAdjacent) String() string {
 func (*StoreTurnHeadAdjacent) ProtoMessage() {}
 
 func (x *StoreTurnHeadAdjacent) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[32]
+	mi := &file_store_v1_store_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2558,7 +2611,7 @@ func (x *StoreTurnHeadAdjacent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreTurnHeadAdjacent.ProtoReflect.Descriptor instead.
 func (*StoreTurnHeadAdjacent) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{32}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{33}
 }
 
 // Steps of the turn sit between its prompt and the page. DELIBERATELY EMPTY.
@@ -2570,7 +2623,7 @@ type StoreTurnHeadStepsBetween struct {
 
 func (x *StoreTurnHeadStepsBetween) Reset() {
 	*x = StoreTurnHeadStepsBetween{}
-	mi := &file_store_v1_store_proto_msgTypes[33]
+	mi := &file_store_v1_store_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2582,7 +2635,7 @@ func (x *StoreTurnHeadStepsBetween) String() string {
 func (*StoreTurnHeadStepsBetween) ProtoMessage() {}
 
 func (x *StoreTurnHeadStepsBetween) ProtoReflect() protoreflect.Message {
-	mi := &file_store_v1_store_proto_msgTypes[33]
+	mi := &file_store_v1_store_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2595,7 +2648,7 @@ func (x *StoreTurnHeadStepsBetween) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StoreTurnHeadStepsBetween.ProtoReflect.Descriptor instead.
 func (*StoreTurnHeadStepsBetween) Descriptor() ([]byte, []int) {
-	return file_store_v1_store_proto_rawDescGZIP(), []int{33}
+	return file_store_v1_store_proto_rawDescGZIP(), []int{34}
 }
 
 var File_store_v1_store_proto protoreflect.FileDescriptor
@@ -2717,6 +2770,8 @@ const file_store_v1_store_proto_rawDesc = "" +
 	"\x17CursorConversionHealing\x12\x18\n" +
 	"\athrough\x18\x01 \x01(\x03R\athrough\"(\n" +
 	"\x10StoreItemPointer\x12\x14\n" +
+	"\x05value\x18\x01 \x01(\tR\x05value\"&\n" +
+	"\x0eStoreWriteMark\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"\xc4\x02\n" +
 	"\vStoreLineAt\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.store.v1.StoreItemPointerR\x02at\x12+\n" +
@@ -2759,7 +2814,7 @@ func file_store_v1_store_proto_rawDescGZIP() []byte {
 	return file_store_v1_store_proto_rawDescData
 }
 
-var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
+var file_store_v1_store_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_store_v1_store_proto_goTypes = []any{
 	(*StoreEntry)(nil),                // 0: store.v1.StoreEntry
 	(*StoreAgentUpdate)(nil),          // 1: store.v1.StoreAgentUpdate
@@ -2787,61 +2842,62 @@ var file_store_v1_store_proto_goTypes = []any{
 	(*CursorConversionCurrent)(nil),   // 23: store.v1.CursorConversionCurrent
 	(*CursorConversionHealing)(nil),   // 24: store.v1.CursorConversionHealing
 	(*StoreItemPointer)(nil),          // 25: store.v1.StoreItemPointer
-	(*StoreLineAt)(nil),               // 26: store.v1.StoreLineAt
-	(*ReadAgentPageMore)(nil),         // 27: store.v1.ReadAgentPageMore
-	(*ReadAgentPageFloor)(nil),        // 28: store.v1.ReadAgentPageFloor
-	(*AgentSessionToken)(nil),         // 29: store.v1.AgentSessionToken
-	(*AgentSessionPage)(nil),          // 30: store.v1.AgentSessionPage
-	(*StoreTurnHead)(nil),             // 31: store.v1.StoreTurnHead
-	(*StoreTurnHeadAdjacent)(nil),     // 32: store.v1.StoreTurnHeadAdjacent
-	(*StoreTurnHeadStepsBetween)(nil), // 33: store.v1.StoreTurnHeadStepsBetween
-	(*v1.SessionUpdate)(nil),          // 34: conversation.v1.SessionUpdate
-	(*v1.TurnId)(nil),                 // 35: conversation.v1.TurnId
-	(*v1.ConversationPlace)(nil),      // 36: conversation.v1.ConversationPlace
-	(*v1.AgentId)(nil),                // 37: conversation.v1.AgentId
-	(*v1.AgentPrompt)(nil),            // 38: conversation.v1.AgentPrompt
-	(*v1.AgentFrame)(nil),             // 39: conversation.v1.AgentFrame
-	(*v1.PeerMessage)(nil),            // 40: conversation.v1.PeerMessage
-	(*v1.AgentActivityId)(nil),        // 41: conversation.v1.AgentActivityId
-	(*v1.AgentBash)(nil),              // 42: conversation.v1.AgentBash
-	(*v1.AgentWorkflow)(nil),          // 43: conversation.v1.AgentWorkflow
-	(*structpb.Struct)(nil),           // 44: google.protobuf.Struct
+	(*StoreWriteMark)(nil),            // 26: store.v1.StoreWriteMark
+	(*StoreLineAt)(nil),               // 27: store.v1.StoreLineAt
+	(*ReadAgentPageMore)(nil),         // 28: store.v1.ReadAgentPageMore
+	(*ReadAgentPageFloor)(nil),        // 29: store.v1.ReadAgentPageFloor
+	(*AgentSessionToken)(nil),         // 30: store.v1.AgentSessionToken
+	(*AgentSessionPage)(nil),          // 31: store.v1.AgentSessionPage
+	(*StoreTurnHead)(nil),             // 32: store.v1.StoreTurnHead
+	(*StoreTurnHeadAdjacent)(nil),     // 33: store.v1.StoreTurnHeadAdjacent
+	(*StoreTurnHeadStepsBetween)(nil), // 34: store.v1.StoreTurnHeadStepsBetween
+	(*v1.SessionUpdate)(nil),          // 35: conversation.v1.SessionUpdate
+	(*v1.TurnId)(nil),                 // 36: conversation.v1.TurnId
+	(*v1.ConversationPlace)(nil),      // 37: conversation.v1.ConversationPlace
+	(*v1.AgentId)(nil),                // 38: conversation.v1.AgentId
+	(*v1.AgentPrompt)(nil),            // 39: conversation.v1.AgentPrompt
+	(*v1.AgentFrame)(nil),             // 40: conversation.v1.AgentFrame
+	(*v1.PeerMessage)(nil),            // 41: conversation.v1.PeerMessage
+	(*v1.AgentActivityId)(nil),        // 42: conversation.v1.AgentActivityId
+	(*v1.AgentBash)(nil),              // 43: conversation.v1.AgentBash
+	(*v1.AgentWorkflow)(nil),          // 44: conversation.v1.AgentWorkflow
+	(*structpb.Struct)(nil),           // 45: google.protobuf.Struct
 }
 var file_store_v1_store_proto_depIdxs = []int32{
 	7,  // 0: store.v1.StoreEntry.plane:type_name -> store.v1.Plane
 	1,  // 1: store.v1.StoreEntry.agent_update:type_name -> store.v1.StoreAgentUpdate
-	34, // 2: store.v1.StoreEntry.session_update:type_name -> conversation.v1.SessionUpdate
-	35, // 3: store.v1.StoreEntry.turn:type_name -> conversation.v1.TurnId
-	36, // 4: store.v1.StoreEntry.place:type_name -> conversation.v1.ConversationPlace
-	37, // 5: store.v1.StoreAgentUpdate.top_level:type_name -> conversation.v1.AgentId
+	35, // 2: store.v1.StoreEntry.session_update:type_name -> conversation.v1.SessionUpdate
+	36, // 3: store.v1.StoreEntry.turn:type_name -> conversation.v1.TurnId
+	37, // 4: store.v1.StoreEntry.place:type_name -> conversation.v1.ConversationPlace
+	38, // 5: store.v1.StoreAgentUpdate.top_level:type_name -> conversation.v1.AgentId
 	2,  // 6: store.v1.StoreAgentUpdate.serveable_frame:type_name -> store.v1.StorePageLine
 	10, // 7: store.v1.StoreAgentUpdate.unserved_item:type_name -> store.v1.StoreUnservedItem
 	5,  // 8: store.v1.StoreAgentUpdate.bash:type_name -> store.v1.StoreAgentBash
 	6,  // 9: store.v1.StoreAgentUpdate.workflow:type_name -> store.v1.StoreAgentWorkflow
-	37, // 10: store.v1.StorePageLine.page_agent_id:type_name -> conversation.v1.AgentId
+	38, // 10: store.v1.StorePageLine.page_agent_id:type_name -> conversation.v1.AgentId
 	3,  // 11: store.v1.StorePageLine.owner_unknown:type_name -> store.v1.StorePageLineOwnerUnknown
 	4,  // 12: store.v1.StorePageLine.agent_item:type_name -> store.v1.StoreAgentItem
-	38, // 13: store.v1.StoreAgentItem.agent_prompt:type_name -> conversation.v1.AgentPrompt
-	39, // 14: store.v1.StoreAgentItem.agent_frame:type_name -> conversation.v1.AgentFrame
-	40, // 15: store.v1.StoreAgentItem.peer_message:type_name -> conversation.v1.PeerMessage
-	41, // 16: store.v1.StoreAgentBash.run:type_name -> conversation.v1.AgentActivityId
-	42, // 17: store.v1.StoreAgentBash.frame:type_name -> conversation.v1.AgentBash
-	37, // 18: store.v1.StoreAgentWorkflow.run:type_name -> conversation.v1.AgentId
-	43, // 19: store.v1.StoreAgentWorkflow.frame:type_name -> conversation.v1.AgentWorkflow
+	39, // 13: store.v1.StoreAgentItem.agent_prompt:type_name -> conversation.v1.AgentPrompt
+	40, // 14: store.v1.StoreAgentItem.agent_frame:type_name -> conversation.v1.AgentFrame
+	41, // 15: store.v1.StoreAgentItem.peer_message:type_name -> conversation.v1.PeerMessage
+	42, // 16: store.v1.StoreAgentBash.run:type_name -> conversation.v1.AgentActivityId
+	43, // 17: store.v1.StoreAgentBash.frame:type_name -> conversation.v1.AgentBash
+	38, // 18: store.v1.StoreAgentWorkflow.run:type_name -> conversation.v1.AgentId
+	44, // 19: store.v1.StoreAgentWorkflow.frame:type_name -> conversation.v1.AgentWorkflow
 	8,  // 20: store.v1.Plane.stream:type_name -> store.v1.PlaneStream
 	9,  // 21: store.v1.Plane.file:type_name -> store.v1.PlaneFile
 	11, // 22: store.v1.StoreUnservedItem.vendor_specific:type_name -> store.v1.StoreVendorSpecific
 	12, // 23: store.v1.StoreUnservedItem.unknown:type_name -> store.v1.StoreUnknown
 	13, // 24: store.v1.StoreUnservedItem.unparsed:type_name -> store.v1.StoreUnparsed
-	44, // 25: store.v1.StoreVendorSpecific.raw:type_name -> google.protobuf.Struct
-	44, // 26: store.v1.StoreUnknown.raw:type_name -> google.protobuf.Struct
+	45, // 25: store.v1.StoreVendorSpecific.raw:type_name -> google.protobuf.Struct
+	45, // 26: store.v1.StoreUnknown.raw:type_name -> google.protobuf.Struct
 	0,  // 27: store.v1.EntryBatch.entries:type_name -> store.v1.StoreEntry
 	18, // 28: store.v1.EntryBatch.cursor_advance:type_name -> store.v1.CursorState
 	16, // 29: store.v1.EntryBatch.agent_locators:type_name -> store.v1.AgentLocator
 	17, // 30: store.v1.EntryBatch.retirements:type_name -> store.v1.StoreRetirement
 	15, // 31: store.v1.EntryBatch.shell_run_claims:type_name -> store.v1.ShellRunClaim
-	41, // 32: store.v1.ShellRunClaim.run:type_name -> conversation.v1.AgentActivityId
-	37, // 33: store.v1.AgentLocator.agent:type_name -> conversation.v1.AgentId
+	42, // 32: store.v1.ShellRunClaim.run:type_name -> conversation.v1.AgentActivityId
+	38, // 33: store.v1.AgentLocator.agent:type_name -> conversation.v1.AgentId
 	22, // 34: store.v1.CursorState.conversion:type_name -> store.v1.CursorConversion
 	19, // 35: store.v1.CursorState.keepalive:type_name -> store.v1.CursorKeepalive
 	20, // 36: store.v1.CursorKeepalive.lines:type_name -> store.v1.CursorKeepaliveLines
@@ -2850,17 +2906,17 @@ var file_store_v1_store_proto_depIdxs = []int32{
 	24, // 39: store.v1.CursorConversion.healing:type_name -> store.v1.CursorConversionHealing
 	25, // 40: store.v1.StoreLineAt.at:type_name -> store.v1.StoreItemPointer
 	2,  // 41: store.v1.StoreLineAt.line:type_name -> store.v1.StorePageLine
-	35, // 42: store.v1.StoreLineAt.turn:type_name -> conversation.v1.TurnId
-	36, // 43: store.v1.StoreLineAt.recorded_place:type_name -> conversation.v1.ConversationPlace
-	36, // 44: store.v1.StoreLineAt.received_place:type_name -> conversation.v1.ConversationPlace
+	36, // 42: store.v1.StoreLineAt.turn:type_name -> conversation.v1.TurnId
+	37, // 43: store.v1.StoreLineAt.recorded_place:type_name -> conversation.v1.ConversationPlace
+	37, // 44: store.v1.StoreLineAt.received_place:type_name -> conversation.v1.ConversationPlace
 	25, // 45: store.v1.ReadAgentPageMore.last_item:type_name -> store.v1.StoreItemPointer
-	26, // 46: store.v1.AgentSessionPage.lines:type_name -> store.v1.StoreLineAt
-	27, // 47: store.v1.AgentSessionPage.more:type_name -> store.v1.ReadAgentPageMore
-	28, // 48: store.v1.AgentSessionPage.floor:type_name -> store.v1.ReadAgentPageFloor
-	31, // 49: store.v1.AgentSessionPage.heads:type_name -> store.v1.StoreTurnHead
-	26, // 50: store.v1.StoreTurnHead.line:type_name -> store.v1.StoreLineAt
-	32, // 51: store.v1.StoreTurnHead.adjacent:type_name -> store.v1.StoreTurnHeadAdjacent
-	33, // 52: store.v1.StoreTurnHead.steps_between:type_name -> store.v1.StoreTurnHeadStepsBetween
+	27, // 46: store.v1.AgentSessionPage.lines:type_name -> store.v1.StoreLineAt
+	28, // 47: store.v1.AgentSessionPage.more:type_name -> store.v1.ReadAgentPageMore
+	29, // 48: store.v1.AgentSessionPage.floor:type_name -> store.v1.ReadAgentPageFloor
+	32, // 49: store.v1.AgentSessionPage.heads:type_name -> store.v1.StoreTurnHead
+	27, // 50: store.v1.StoreTurnHead.line:type_name -> store.v1.StoreLineAt
+	33, // 51: store.v1.StoreTurnHead.adjacent:type_name -> store.v1.StoreTurnHeadAdjacent
+	34, // 52: store.v1.StoreTurnHead.steps_between:type_name -> store.v1.StoreTurnHeadStepsBetween
 	53, // [53:53] is the sub-list for method output_type
 	53, // [53:53] is the sub-list for method input_type
 	53, // [53:53] is the sub-list for extension type_name
@@ -2911,15 +2967,15 @@ func file_store_v1_store_proto_init() {
 		(*CursorConversion_Current)(nil),
 		(*CursorConversion_Healing)(nil),
 	}
-	file_store_v1_store_proto_msgTypes[26].OneofWrappers = []any{
+	file_store_v1_store_proto_msgTypes[27].OneofWrappers = []any{
 		(*StoreLineAt_RecordedPlace)(nil),
 		(*StoreLineAt_ReceivedPlace)(nil),
 	}
-	file_store_v1_store_proto_msgTypes[30].OneofWrappers = []any{
+	file_store_v1_store_proto_msgTypes[31].OneofWrappers = []any{
 		(*AgentSessionPage_More)(nil),
 		(*AgentSessionPage_Floor)(nil),
 	}
-	file_store_v1_store_proto_msgTypes[31].OneofWrappers = []any{
+	file_store_v1_store_proto_msgTypes[32].OneofWrappers = []any{
 		(*StoreTurnHead_Adjacent)(nil),
 		(*StoreTurnHead_StepsBetween)(nil),
 	}
@@ -2929,7 +2985,7 @@ func file_store_v1_store_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_store_v1_store_proto_rawDesc), len(file_store_v1_store_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   34,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

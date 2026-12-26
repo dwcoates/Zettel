@@ -194,6 +194,11 @@ func storeRefusal(err error) *refusal {
 			site = SiteStalePointer
 		}
 		return refuseClass(classStalePointer, site, field, err.Error())
+	case errors.Is(err, ErrStaleWriteMark):
+		if site == "" {
+			site = SiteStaleWriteMark
+		}
+		return refuseClass(classStaleWriteMark, site, field, err.Error())
 	case errors.Is(err, ErrInvalid):
 		if site == "" {
 			site = SiteStoreRefusedRequest
@@ -227,7 +232,8 @@ func storeFailure(ctx context.Context, log *logging.Logger, operation string, er
 		timerOf(ctx).abandoned = true
 	}
 	ref := storeRefusal(err)
-	if ref.class == classInvalid || ref.class == classStalePointer || ref.class == classUnknownAgent {
+	switch ref.class {
+	case classInvalid, classStalePointer, classStaleWriteMark, classUnknownAgent:
 		logRefusal(log, operation, ref, fields)
 		return ref
 	}
@@ -495,6 +501,14 @@ func (s *Server) openAgentSession(ctx context.Context, procedure string, header 
 		})
 	}
 
+	// THE MARK IS WHERE THE TAIL BEGINS, so a watch cut before its first frame
+	// is resumed exactly where it stood. It is minted BEFORE the token: an open
+	// refused here must not leave a token nobody was given.
+	mark, err := s.store.WriteMark(correlated(ctx, header), agentID, opened.PinSeq)
+	if err != nil {
+		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
+		return openFailure(ref)
+	}
 	token, err := s.tokens.mint(agentID, opened.PinSeq)
 	if err != nil {
 		ref := refuseClass(classStorage, SiteDatabaseFailure, "", err.Error())
@@ -505,9 +519,10 @@ func (s *Server) openAgentSession(ctx context.Context, procedure string, header 
 		"reading session opened lines={lines}", logging.Values{"lines": len(opened.Page.GetLines())})
 	return connect.NewResponse(&storev1.OpenAgentSessionResponse{
 		Result: &storev1.OpenAgentSessionResponse_Success{Success: &storev1.OpenAgentSessionSuccess{
-			Page:   opened.Page,
-			Watch:  &storev1.AgentSessionToken{Value: token},
-			Newest: opened.Newest,
+			Page:           opened.Page,
+			Watch:          &storev1.AgentSessionToken{Value: token},
+			Newest:         opened.Newest,
+			WrittenThrough: mark,
 		}},
 	})
 }
@@ -521,6 +536,8 @@ func openingOf(msg *storev1.OpenAgentSessionRequest) Opening {
 		opening = db.CatchUp(arm.KnownThrough)
 	case *storev1.OpenAgentSessionRequest_TailOnly:
 		opening = db.TailOnly()
+	case *storev1.OpenAgentSessionRequest_WrittenThrough:
+		opening = db.Resume(arm.WrittenThrough)
 	default:
 		opening = db.Repaint()
 	}
@@ -537,6 +554,8 @@ func openFailure(ref *refusal) *connect.Response[storev1.OpenAgentSessionRespons
 		failure.Kind = &storev1.OpenAgentSessionFailure_UnknownAgent{UnknownAgent: &storev1.OpenAgentSessionUnknownAgent{}}
 	case classStalePointer:
 		failure.Kind = &storev1.OpenAgentSessionFailure_StalePointer{StalePointer: &storev1.OpenAgentSessionStalePointer{}}
+	case classStaleWriteMark:
+		failure.Kind = &storev1.OpenAgentSessionFailure_StaleWriteMark{StaleWriteMark: &storev1.OpenAgentSessionStaleWriteMark{}}
 	case classStorage:
 		failure.Kind = &storev1.OpenAgentSessionFailure_StorageFailure{StorageFailure: &storev1.OpenAgentSessionStorageFailure{}}
 	default:
@@ -604,10 +623,22 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 	}
 	through := entry.pinSeq
 	for _, line := range replay {
-		if err := s.send(ctx, log, stream.Send, line); err != nil {
+		through = max(through, line.WriteSeq)
+	}
+	for i, line := range replay {
+		// ONLY THE REPLAY'S LAST LINE STATES A MARK, and it states the replay's
+		// newest write. The replay runs in first-insert order, so an earlier
+		// line's own write says nothing of the lines still behind it, and a
+		// watcher cut between them would resume past the ones it never got.
+		var mark *storev1.StoreWriteMark
+		if i == len(replay)-1 {
+			if mark, err = s.watchMark(ctx, log, req.Header(), entry.agentID, through); err != nil {
+				return err
+			}
+		}
+		if err := s.send(ctx, log, stream.Send, line, mark); err != nil {
 			return err
 		}
-		through = max(through, line.WriteSeq)
 	}
 	// THE HEADERS GO OUT BEFORE THE TAIL BLOCKS. Until they do, the caller's
 	// WatchAgentSession call has not returned, so the producer that would write
@@ -647,19 +678,39 @@ func (s *Server) WatchAgentSession(ctx context.Context, req *connect.Request[sto
 				log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: line.WriteSeq}, "dropping a write the replay already delivered or superseded", nil)
 				continue
 			}
-			if err := s.send(ctx, log, stream.Send, line); err != nil {
+			// A LIVE LINE STATES ITS OWN WRITE: lines reach the watchers of a
+			// book in the order they were committed, so this one brings the
+			// caller through every write of the book up to it.
+			mark, err := s.watchMark(ctx, log, req.Header(), entry.agentID, line.WriteSeq)
+			if err != nil {
+				return err
+			}
+			if err := s.send(ctx, log, stream.Send, line, mark); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-// send delivers one line to a watcher through deliver (the stream's Send).
+// watchMark mints the mark one frame of a watch states. A mark that cannot be
+// minted ends the watch as a replay that cannot be read does: the database
+// failed, and the caller re-opens.
+func (s *Server) watchMark(ctx context.Context, log *logging.Logger, header http.Header, agentID string, seq uint64) (*storev1.StoreWriteMark, error) {
+	mark, err := s.store.WriteMark(correlated(ctx, header), agentID, seq)
+	if err != nil {
+		ref := storeFailure(ctx, log, "store.rpc.watch-agent-session", err, logging.Fields{WriteSeq: seq})
+		return nil, connect.NewError(connect.CodeInternal, ref)
+	}
+	return mark, nil
+}
+
+// send delivers one line to a watcher through deliver (the stream's Send), with
+// the mark it brings the watcher to, nil for a line that moves none.
 // A delivery that fails because the watcher's own context ended is the
 // caller going away, the same end as the watch loop's ctx.Done arm, and is
 // no failure: a watcher that hangs up while a line is in flight (a stopping
 // daemon's) races the loop to notice.
-func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*storev1.WatchAgentSessionResponse) error, line LineWritten) error {
+func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*storev1.WatchAgentSessionResponse) error, line LineWritten, mark *storev1.StoreWriteMark) error {
 	// THE ARM IS WHAT HAPPENED TO THE LINE: a retired row goes out on
 	// `retired`, carrying the line as it was last served, so the watcher
 	// withdraws what it drew rather than drawing it again.
@@ -669,6 +720,7 @@ func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*st
 		response = &storev1.WatchAgentSessionResponse{Frame: &storev1.WatchAgentSessionResponse_Retired{Retired: line.Line}}
 		what = "retirement"
 	}
+	response.WrittenThrough = mark
 	if err := deliver(response); err != nil {
 		if ctx.Err() != nil {
 			log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-agent-session", WriteSeq: line.WriteSeq},
@@ -685,9 +737,9 @@ func (s *Server) send(ctx context.Context, log *logging.Logger, deliver func(*st
 
 func (s *Server) endOverflowed(log *logging.Logger, sub *sink[LineWritten]) error {
 	log.Log(logging.Fields{Operation: "store.rpc.watch-agent-session", Level: "warn"},
-		"watch ended: this subscriber overflowed its buffer and must re-open with known_through dropped={dropped}", logging.Values{"dropped": sub.dropped})
+		"watch ended: this subscriber overflowed its buffer and must re-open dropped={dropped}", logging.Values{"dropped": sub.dropped})
 	return connect.NewError(connect.CodeResourceExhausted, refuse(SiteWatchBufferOverflow, "watch",
-		"watch: the subscriber fell too far behind its buffer; re-open with known_through"))
+		"watch: the subscriber fell too far behind its buffer; re-open by the last mark it was sent"))
 }
 
 // ---- ReadAgentPage ----

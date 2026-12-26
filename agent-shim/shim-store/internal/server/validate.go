@@ -31,8 +31,12 @@ const (
 	SiteCursorKeepaliveInvalid = storewrite.SiteCursorKeepaliveInvalid
 	SiteAgentIDEmpty           = "agent_id_empty"
 	SitePointerEmpty           = "pointer_empty"
-	SiteTokenEmpty             = "token_empty"
-	SiteUnknownWatchToken      = "unknown_watch_token"
+	SiteWriteMarkEmpty         = "write_mark_empty"
+	// SiteResumeWithoutWatch is an open by a write mark that says no watch
+	// follows, which would leave its whole answer unsent.
+	SiteResumeWithoutWatch = "resume_without_watch"
+	SiteTokenEmpty         = "token_empty"
+	SiteUnknownWatchToken  = "unknown_watch_token"
 	// SiteWatchTokenPreviousLife is a watch token minted by a previous life of
 	// the store, which has since restarted: a designed case, recorded at INFO.
 	SiteWatchTokenPreviousLife = "watch_token_previous_life"
@@ -71,6 +75,7 @@ const (
 const (
 	SiteStoreRefusedRequest   = db.SiteStoreRefusedRequest
 	SiteStalePointer          = db.SiteStalePointer
+	SiteStaleWriteMark        = db.SiteStaleWriteMark
 	SiteUpsertChangesIdentity = db.SiteUpsertChangesIdentity
 	SitePageBookMismatch      = db.SitePageBookMismatch
 	SiteResidueRawUnset       = db.SiteResidueRawUnset
@@ -107,6 +112,9 @@ const (
 	// classStalePointer is a well-formed pointer naming no row of its book —
 	// an ordinary race the caller recovers from by re-opening.
 	classStalePointer
+	// classStaleWriteMark is a well-formed write mark this database cannot
+	// resume a watch from. The caller opens again by its last pointer.
+	classStaleWriteMark
 	// classStorage is the database failing; a retry may succeed.
 	classStorage
 	// classNotImplemented is a verb this wave does not answer.
@@ -136,6 +144,8 @@ func (c refusalClass) armName() string {
 		return "invalid_request"
 	case classStalePointer:
 		return "stale_pointer"
+	case classStaleWriteMark:
+		return "stale_write_mark"
 	case classStorage:
 		return "storage_failure"
 	case classNotImplemented:
@@ -160,8 +170,8 @@ func (c refusalClass) armName() string {
 // severities depending on which check happened to fire, and switching on the
 // detail string would make the log level depend on prose.
 //
-// EVERY CLASS IS LOUD EXCEPT classUnknownAgent, and that one is not an
-// exemption granted to make a log quiet — it is the one class whose refusal is
+// EVERY CLASS IS LOUD EXCEPT THREE, and none is an exemption granted to make a
+// log quiet. Two, classUnknownAgent and classUnknownRun, are refusals that are
 // the verb's ORDINARY ANSWER rather than a report of a fault:
 //
 //   - classInvalid is a caller that sent something illegal, classStalePointer a
@@ -187,6 +197,11 @@ func (c refusalClass) armName() string {
 // land, so every detached shell made a WARN of every ask -- eighteen in one
 // e2e test -- for a race the caller already waits out by design.
 //
+// classStaleWriteMark is `info` too. Every mark a caller holds was minted by
+// this store, so a refused one says the DATABASE changed under the watch: a
+// schema bump recreated it, or an operator put an earlier one back. The store
+// recorded the first when it did it, and neither is the caller's fault.
+//
 // It is `info` and not verbose: the record is still written at the default
 // threshold, carrying `refusal_site` and `refusal_kind` like every other, so an
 // operator counting refusals loses nothing. Only the severity claim changes.
@@ -196,7 +211,7 @@ func (c refusalClass) armName() string {
 // unreachable rather than an empty string quietly filled in.
 func (c refusalClass) logLevel() string {
 	switch c {
-	case classUnknownAgent, classUnknownRun:
+	case classUnknownAgent, classUnknownRun, classStaleWriteMark:
 		return "info"
 	case classInvalid, classStalePointer, classStorage, classNotImplemented:
 		return "warn"
@@ -340,8 +355,25 @@ func validateOpenAgentSessionRequest(req *storev1.OpenAgentSessionRequest) *refu
 	// THE OPENING IS OPTIONAL: unset means repaint, and tail_only carries
 	// nothing to check. A known_through that is present but empty is a sentinel
 	// pretending to be absence, which is the one thing it may not be.
-	if through, ok := req.GetOpening().(*storev1.OpenAgentSessionRequest_KnownThrough); ok {
-		return validateStoreItemPointer(through.KnownThrough, "known_through")
+	switch opening := req.GetOpening().(type) {
+	case *storev1.OpenAgentSessionRequest_KnownThrough:
+		return validateStoreItemPointer(opening.KnownThrough, "known_through")
+	case *storev1.OpenAgentSessionRequest_WrittenThrough:
+		return validateResume(opening.WrittenThrough, req.GetPageOnly())
+	}
+	return nil
+}
+
+// validateResume is the use site for the open that resumes a watch: the mark is
+// present and non-empty, and a watch follows. A PAGE-ONLY RESUME WOULD ANSWER
+// NOTHING: what was written since the mark is on the tail alone, so its empty
+// page would tell the caller that nothing was.
+func validateResume(mark *storev1.StoreWriteMark, pageOnly bool) *refusal {
+	if mark.GetValue() == "" {
+		return refuse(SiteWriteMarkEmpty, "written_through", "written_through: a StoreWriteMark with no value names no write")
+	}
+	if pageOnly {
+		return refuse(SiteResumeWithoutWatch, "page_only", "page_only: an open by written_through answers on its watch, which a page-only open never has")
 	}
 	return nil
 }

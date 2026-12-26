@@ -138,6 +138,11 @@ export function transientFault(fault: conversationv1.SessionFault): boolean {
   return kind === undefined ? false : FAULT_KIND_IS_TRANSIENT[kind];
 }
 
+/** What a fault's recurrences are counted under: its component and its kind. */
+function repeatKey(fault: conversationv1.SessionFault): string {
+  return `${fault.component}\u0000${fault.kind.case ?? ""}`;
+}
+
 export class SessionPushes {
   private readonly subscribers = new Set<Subscriber>();
   private faults: conversationv1.SessionFault[] = [];
@@ -326,8 +331,25 @@ export class SessionPushes {
 
   // -- diagnostics ----------------------------------------------------------
 
+  /**
+   * The faults the session STATES: every standing one, except that one store
+   * outage is stated once.
+   *
+   * THE STORE IS ONE THING, MET FROM SEVERAL SIDES. The writer, the live-work
+   * read and the agent watches each hold a `store_unreachable` fault of their
+   * own, and each ends only its own, because one side seeing the store back
+   * says nothing about another's. So all of them are KEPT and the oldest is
+   * STATED: the outage reads as one fault from the first side to meet it until
+   * the last one recovers.
+   */
+  private statedFaults(): conversationv1.SessionFault[] {
+    const outage = this.faults.find((fault) => fault.kind.case === "storeUnreachable");
+    return this.faults.filter((fault) => fault.kind.case !== "storeUnreachable" || fault === outage);
+  }
+
   /** The current verdict, with every fault and degraded window kept since start. */
   diagnostics(): conversationv1.SessionUpdate {
+    const faults = this.statedFaults();
     return create(conversationv1.SessionUpdateSchema, {
       update: {
         case: "diagnostics",
@@ -335,11 +357,11 @@ export class SessionPushes {
           degradedWindows: [...this.degradedWindows],
           shimBuild: this.shimBuildSha,
           health:
-            this.faults.length === 0
+            faults.length === 0
               ? { case: "healthy", value: create(conversationv1.SessionHealthySchema, {}) }
               : {
                   case: "unhealthy",
-                  value: create(conversationv1.SessionUnhealthySchema, { faults: [...this.faults] }),
+                  value: create(conversationv1.SessionUnhealthySchema, { faults }),
                 },
         }),
       },
@@ -360,15 +382,22 @@ export class SessionPushes {
    */
   fault(fault: conversationv1.SessionFault): void {
     const kind = fault.kind.case ?? "";
-    const key = `${fault.component}\u0000${kind}`;
+    const key = repeatKey(fault);
     const index = this.faults.findIndex(
       (standing) => standing.component === fault.component && (standing.kind.case ?? "") === kind,
     );
     const repeats = (this.faultRepeats.get(key) ?? 0) + 1;
     this.faultRepeats.set(key, repeats);
     if (index === -1) {
+      const outageStands = kind === "storeUnreachable" && this.faults.some((standing) => standing.kind.case === kind);
       this.faults.push(fault);
-      if (kind === "networkUnreachable") {
+      if (outageStands) {
+        // ONE OUTAGE IS ONE ERROR, the first side's to meet it (statedFaults).
+        LOGGER.info(
+          { component: fault.component, kind, detail: fault.detail },
+          "another part of the session met the store outage already standing as a fault",
+        );
+      } else if (kind === "networkUnreachable") {
         // THE NETWORK IS THIS MACHINE'S ENVIRONMENT, not a defect in the
         // shim: the daemon draws it as the network fault, and nobody reading
         // the log has anything to fix, so it is INFO.
@@ -418,7 +447,7 @@ export class SessionPushes {
       const standing = this.faults[index];
       if (standing?.component !== component) continue;
       this.faults.splice(index, 1);
-      this.faultRepeats.delete(`${standing.component} ${standing.kind.case ?? ""}`);
+      this.faultRepeats.delete(repeatKey(standing));
       changed = true;
     }
     for (const window of this.degradedWindows) {

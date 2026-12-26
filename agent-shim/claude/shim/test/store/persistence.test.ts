@@ -10,7 +10,13 @@
 import { describe, expect, it } from "vitest";
 import { containing } from "../expect-shapes.js";
 
-import { PersistenceError, REPAINT, unavailablePersistence } from "../../src/store/persistence.js";
+import {
+  isStoreOutage,
+  PersistenceError,
+  REPAINT,
+  unavailablePersistence,
+  UnreadableAnswerError,
+} from "../../src/store/persistence.js";
 
 describe("unavailablePersistence", () => {
   const persistence = unavailablePersistence();
@@ -85,5 +91,28 @@ describe("unavailablePersistence", () => {
     const unsubscribeWindow = persistence.onDegradedWindow(() => undefined);
     expect(unsubscribeFault()).toBeUndefined();
     expect(unsubscribeWindow()).toBeUndefined();
+  });
+});
+
+describe("which failures are an outage of the store", () => {
+  it.each([
+    {
+      name: "a store that could not answer",
+      error: new PersistenceError("store_unavailable", "connect ENOENT store.sock"),
+      want: true,
+    },
+    {
+      name: "an answer nothing can be read from",
+      error: new UnreadableAnswerError("a watch frame with no arm set"),
+      want: false,
+    },
+    {
+      name: "a refusal the store answered with",
+      error: new PersistenceError("stale_pointer", "the pointer names no line"),
+      want: false,
+    },
+  ])("says $want of $name", ({ error, want }) => {
+    // Arrange, Act, Assert.
+    expect(isStoreOutage(error)).toBe(want);
   });
 });

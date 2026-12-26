@@ -145,6 +145,7 @@ func TestAStructuredRefusalIsStillItsSentinel(t *testing.T) {
 	}{
 		{name: "invalid", err: invalidFieldf("producer", "empty"), want: ErrInvalid},
 		{name: "stale pointer", err: stalePointerf("after", "gone"), want: ErrStalePointer},
+		{name: "stale write mark", err: staleWriteMarkf("written_through", "gone"), want: ErrStaleWriteMark},
 	}
 
 	for _, tc := range tests {

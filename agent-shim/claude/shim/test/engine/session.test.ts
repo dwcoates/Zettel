@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { logRecordsDuring, logRecordsSince, logSinkMark, untilLogged } from "../log-records.js";
 import { holds, untilPushed } from "../until-pushed.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { conversationv1, shimv1, storev1 } from "../../src/proto.js";
 import { recordAgentBinaryVersion, resetAgentBinaryVersionForTest } from "../../src/build-identity.js";
 import { CACHE_TTL_1H_MS, CACHE_TTL_5M_MS } from "../../src/engine/cold.js";
@@ -9705,6 +9705,24 @@ describe("the keep-alive cadence's anchor: the conversation's last request, not 
  * refusal each verb answers before a session exists.
  */
 describe("the per-turn verbs, through the engine's own dispatch surface", () => {
+  /** Run one main-agent watch until it ends, however it ends. */
+  const watchToItsEnd = async (h: Harness): Promise<void> => {
+    try {
+      for await (const _ of h.engine.watchAgent(create(shimv1.WatchAgentRequestSchema, {}))) {
+        // every frame, to the end of the tail
+      }
+    } catch (error) {
+      if (!(error instanceof ConnectError)) throw error;
+    }
+  };
+
+  /** Every fault the session stands on, as its component and kind. */
+  const standingFaults = (h: Harness): [string, string | undefined][] => {
+    const { update } = h.engine.pushes.diagnostics();
+    if (update.case !== "diagnostics" || update.value.health.case !== "unhealthy") return [];
+    return update.value.health.value.faults.map((fault) => [fault.component, fault.kind.case]);
+  };
+
   it("watchAgent refuses (at iteration) with no session started", async () => {
     const h = harness();
 
@@ -9717,6 +9735,37 @@ describe("the per-turn verbs, through the engine's own dispatch surface", () => 
         }
       })(),
     ).rejects.toThrow();
+  });
+
+  it("stands on one store_unreachable fault while the store cannot serve a watch, however many it refuses", async () => {
+    // Arrange.
+    const h = harness();
+    await started(h);
+    const before = h.engine.pushes.faultCount;
+    h.persistence.openError = new PersistenceError("store_unavailable", "connect ENOENT store.sock");
+
+    // Act.
+    await watchToItsEnd(h);
+    await watchToItsEnd(h);
+
+    // Assert.
+    expect(h.engine.pushes.faultCount).toBe(before + 1);
+    expect(standingFaults(h)).toContainEqual(["store-agent-watch", "storeUnreachable"]);
+  });
+
+  it("clears that fault once the store serves a watch again", async () => {
+    // Arrange.
+    const h = harness();
+    await started(h);
+    h.persistence.openError = new PersistenceError("store_unavailable", "connect ENOENT store.sock");
+    await watchToItsEnd(h);
+    h.persistence.openError = undefined;
+
+    // Act.
+    await watchToItsEnd(h);
+
+    // Assert.
+    expect(standingFaults(h)).not.toContainEqual(["store-agent-watch", "storeUnreachable"]);
   });
 
   it("updateAgent refuses noSession with no session started", async () => {

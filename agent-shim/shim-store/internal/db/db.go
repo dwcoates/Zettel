@@ -139,6 +139,9 @@ type DB struct {
 	// slow copy can never hold the one writer, and so never delays a write.
 	ckpt *sql.DB
 	log  *logging.Logger
+	// marks is what this open of the database mints and judges write marks by
+	// (writemark.go).
+	marks markLife
 	// slowQuery is the duration past which a completed statement is reported
 	// at warn. Non-positive disables the reporting entirely, which only an
 	// explicit Options caller can ask for.
@@ -655,6 +658,10 @@ func openAt(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock
 		path:            path,
 	}
 	if err := d.ensureSchema(context.Background(), path); err != nil {
+		sqldb.Close() //nolint:errcheck // the open already failed
+		return nil, err
+	}
+	if err := d.beginMarkLife(context.Background()); err != nil {
 		sqldb.Close() //nolint:errcheck // the open already failed
 		return nil, err
 	}

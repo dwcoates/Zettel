@@ -53,6 +53,8 @@ import { conversationv1, shimv1 } from "../proto.js";
 import { promptUpsertKey } from "../store/keys.js";
 import {
   PersistenceError,
+  UnreadableAnswerError,
+  isStoreOutage,
   openingOf,
   type AgentOpening,
   type AgentPageSession,
@@ -286,6 +288,17 @@ export interface SessionContext {
    * retires the registration, however the stream ended.
    */
   bashWatcherOpened(work: conversationv1.DetachedWorkId, watch: BashWatch): () => void;
+  /**
+   * Report that the store could not serve a `WatchAgent`: the session stands on
+   * a `store_unreachable` fault until {@link agentWatchServed}.
+   *
+   * NOTHING ELSE REPORTS THIS ONE. The record plane raises that fault for its
+   * WRITES, and an idle session writes nothing, while the consumer is answered
+   * Unavailable and rightly takes its link for whole.
+   */
+  agentWatchUnserved(detail: string): void;
+  /** Report that the store served a `WatchAgent`, which ends that fault. */
+  agentWatchServed(): void;
   /**
    * The START row this process wrote for a detached shell run, if it still
    * remembers one ({@link ShellRunStarts}): what `WatchBash` makes durable
@@ -1658,7 +1671,10 @@ export class TurnEngine {
    * One agent's page then its tail, served FROM THE STORE.
    *
    * An unknown target closes the stream at the transport: a stream's response
-   * type is the frame it carries, so it has no arm to say "refused".
+   * type is the frame it carries, so it has no arm to say "refused". A STORE
+   * THAT COULD NOT ANSWER IS NO REFUSAL: it closes as Unavailable, at the open
+   * and mid-run alike, so the consumer opens again rather than concluding the
+   * agent does not exist ({@link agentWatchCut}).
    *
    * A FRESH AGENT IS NOT AN UNKNOWN ONE. The endpoint contract has the daemon
    * open the main agent's watch before any turn, and the store's row for that
@@ -1696,10 +1712,19 @@ export class TurnEngine {
         () => request.expected || this.session.knowsAgent(target),
       );
     } catch (err) {
-      throw err instanceof PersistenceError
-        ? notFound(`WatchAgent(${target.value}): ${err.message}`)
-        : err;
+      if (!(err instanceof PersistenceError)) throw err;
+      if (isStoreOutage(err)) throw this.agentWatchCut(target, err, signal?.aborted === true);
+      throw notFound(`WatchAgent(${target.value}): ${err.message}`);
     }
+    // THE STORE ANSWERING IS THE RECOVERY, once per stream. A deferred book was
+    // opened without asking the store, so there its first row is the answer.
+    let storeAnswered = false;
+    const answered = (): void => {
+      if (storeAnswered) return;
+      storeAnswered = true;
+      this.session.agentWatchServed();
+    };
+    if (!opened.openedOn().deferred) answered();
     // A STORE THAT REFUSES NOTHING still leaves the empty book ambiguous: it is
     // either an agent nothing has been written for yet or an id nobody ever
     // minted, and only the producer can tell those apart. An id this shim never
@@ -1773,13 +1798,14 @@ export class TurnEngine {
      * generator abandoned at a `yield` runs its `finally` and nothing else, so
      * the case that writes no verdict of its own IS the consumer's departure.
      */
-    let ending: "consumer" | "concluded" | "unasked" | "failed" = "consumer";
+    let ending: "consumer" | "concluded" | "unasked" | "failed" | "store_unavailable" = "consumer";
     try {
       if (departed) return;
       yield create(shimv1.WatchAgentResponseSchema, {
         frame: { case: "page", value: opened.page },
       });
       for await (const frame of opened.tail) {
+        answered();
         // A frame the tail handed over after the consumer left is owed to
         // nobody: writing it is exactly the write onto a destroyed stream.
         if (departed) break;
@@ -1797,6 +1823,10 @@ export class TurnEngine {
       }
       ending = departed ? "consumer" : concluded ? "concluded" : "unasked";
     } catch (error) {
+      if (error instanceof PersistenceError && isStoreOutage(error)) {
+        ending = departed ? "consumer" : "store_unavailable";
+        throw this.agentWatchCut(target, error, departed);
+      }
       // The route's own boundary records this one, with its detail and stack;
       // a second error record here would be the same defect counted twice.
       // After a departure the error is the adapter's write onto the dead
@@ -1819,6 +1849,11 @@ export class TurnEngine {
             ? "the WatchAgent stream ended: it raised, and the route recorded why"
             : "the WatchAgent stream ended: its consumer stopped consuming it",
         );
+      } else if (ending === "store_unavailable") {
+        LOGGER.debug(
+          { agent_id: target.value, ending },
+          "the WatchAgent stream ended: the store could not go on serving it, and the session's fault says so",
+        );
       } else if (ending === "concluded") {
         LOGGER.info(
           { agent_id: target.value, ending },
@@ -1834,6 +1869,21 @@ export class TurnEngine {
         );
       }
     }
+  }
+
+  /**
+   * The answer to a `WatchAgent` the store could not serve, with the outage
+   * reported. A consumer that already left is told nothing and is owed nothing,
+   * so its watch raises no fault: nobody will open it again to end one.
+   */
+  private agentWatchCut(target: conversationv1.AgentId, err: PersistenceError, departed: boolean): Error {
+    const detail = `WatchAgent(${target.value}): ${err.message}`;
+    LOGGER.info(
+      { agent_id: target.value, detail: err.message, departed },
+      "WatchAgent could not be served: the store could not answer its reads",
+    );
+    if (!departed) this.session.agentWatchUnserved(detail);
+    return storeUnavailable(detail);
   }
 
   // -- WatchBash / StopBash -------------------------------------------------
@@ -1925,7 +1975,10 @@ export class TurnEngine {
         throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the store held how the run ended`);
       }
     } catch (err) {
-      if (err instanceof PersistenceError && err.kind === "store_unavailable") {
+      // An answer this shim cannot read is neither an outage nor a refusal of
+      // the run: it goes out as itself, and the route records it.
+      if (err instanceof UnreadableAnswerError) throw err;
+      if (err instanceof PersistenceError && isStoreOutage(err)) {
         LOGGER.info(
           { work_id: work.value, detail: err.message },
           "WatchBash could not be served: the store stayed unreachable through the read retry schedule",

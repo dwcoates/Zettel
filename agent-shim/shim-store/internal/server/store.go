@@ -22,8 +22,9 @@ import (
 // The storage layer's result types, aliased so `*db.DB` satisfies Store with
 // no conversion anywhere.
 //
-// LineWritten.WriteSeq NEVER REACHES THE WIRE: it is the watch pin, and the
-// live fan-out dedupes against the replay by it. WriteResult.Absorbed is not a
+// LineWritten.WriteSeq NEVER REACHES THE WIRE AS A NUMBER: it is the watch pin,
+// the live fan-out dedupes against the replay by it, and a watcher sees it only
+// inside the opaque mark WriteMark mints. WriteResult.Absorbed is not a
 // lesser success — a replayed batch whose write_ids all landed before is the
 // same durable answer. OpenedPage.PinSeq is the ordinal the opening page was
 // read at, taken inside the page's own read transaction so the tail that
@@ -66,7 +67,11 @@ type Store interface {
 	// ReadPageThrough reads the newest lines placed at or before an instant,
 	// refusing a book the store holds no agent row for.
 	ReadPageThrough(ctx context.Context, agentID string, throughAtMs int64) (*storev1.ReadAgentPageSuccess, error)
+	// LinesSince is the watch replay: a book's lines written after an ordinal.
 	LinesSince(ctx context.Context, agentID string, afterSeq uint64) ([]LineWritten, error)
+	// WriteMark mints the mark of one book at a write ordinal: what a cut watch
+	// is resumed by (db.Resume).
+	WriteMark(ctx context.Context, agentID string, seq uint64) (*storev1.StoreWriteMark, error)
 	BashRun(ctx context.Context, runID string) (BashRunReplay, error)
 	LiveWork(ctx context.Context, session string) (*storev1.GetLiveWorkSuccess, error)
 	// AgentByVendorTask answers which agent of `session`'s lineage a vendor
@@ -106,6 +111,8 @@ var (
 	ErrInvalid = db.ErrInvalid
 	// ErrStalePointer is a pointer that names no position in the named book.
 	ErrStalePointer = db.ErrStalePointer
+	// ErrStaleWriteMark is a write mark this database cannot resume from.
+	ErrStaleWriteMark = db.ErrStaleWriteMark
 	// ErrStorage is a database failure: the transaction committed nothing.
 	ErrStorage = db.ErrStorage
 	// ErrUnknownAgent is a well-formed agent id naming no book of this store.

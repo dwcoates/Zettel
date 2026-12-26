@@ -9,7 +9,7 @@ import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { AgentId } from "../../conversation/v1/agent_activity_pb";
 import { file_conversation_v1_agent_activity } from "../../conversation/v1/agent_activity_pb";
-import type { AgentSessionPage, AgentSessionToken, StoreItemPointer } from "./store_pb";
+import type { AgentSessionPage, AgentSessionToken, StoreItemPointer, StoreWriteMark } from "./store_pb";
 import { file_store_v1_store } from "./store_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_open_agent_session.proto.
  */
 export const file_store_v1_endpoint_open_agent_session: GenFile = /*@__PURE__*/
-  fileDesc("CipzdG9yZS92MS9lbmRwb2ludF9vcGVuX2FnZW50X3Nlc3Npb24ucHJvdG8SCHN0b3JlLnYxIuwBChdPcGVuQWdlbnRTZXNzaW9uUmVxdWVzdBInCgVhZ2VudBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEjMKDWtub3duX3Rocm91Z2gYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySAASMwoJdGFpbF9vbmx5GAUgASgLMh4uc3RvcmUudjEuQWdlbnRTZXNzaW9uVGFpbE9ubHlIABIRCglwYWdlX29ubHkYBCABKAgSDwoHdm91Y2hlZBgGIAEoCEIJCgdvcGVuaW5nSgQIAhADUglwYWdlX3NpemUikAEKGE9wZW5BZ2VudFNlc3Npb25SZXNwb25zZRI0CgdzdWNjZXNzGAEgASgLMiEuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvblN1Y2Nlc3NIABI0CgdmYWlsdXJlGAIgASgLMiEuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvbkZhaWx1cmVIAEIICgZyZXN1bHQiqwEKF09wZW5BZ2VudFNlc3Npb25TdWNjZXNzEigKBHBhZ2UYASABKAsyGi5zdG9yZS52MS5BZ2VudFNlc3Npb25QYWdlEioKBXdhdGNoGAIgASgLMhsuc3RvcmUudjEuQWdlbnRTZXNzaW9uVG9rZW4SLwoGbmV3ZXN0GAMgASgLMhouc3RvcmUudjEuU3RvcmVJdGVtUG9pbnRlckgAiAEBQgkKB19uZXdlc3QivQIKF09wZW5BZ2VudFNlc3Npb25GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRJDCg9pbnZhbGlkX3JlcXVlc3QYAiABKAsyKC5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3RIABI/Cg1zdGFsZV9wb2ludGVyGAMgASgLMiYuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvblN0YWxlUG9pbnRlckgAEkMKD3N0b3JhZ2VfZmFpbHVyZRgEIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdG9yYWdlRmFpbHVyZUgAEj8KDXVua25vd25fYWdlbnQYBSABKAsyJi5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uVW5rbm93bkFnZW50SABCBgoEa2luZCIeChxPcGVuQWdlbnRTZXNzaW9uVW5rbm93bkFnZW50Ii8KHk9wZW5BZ2VudFNlc3Npb25JbnZhbGlkUmVxdWVzdBINCgVmaWVsZBgBIAEoCSIgCh5PcGVuQWdlbnRTZXNzaW9uU3RvcmFnZUZhaWx1cmUiHgocT3BlbkFnZW50U2Vzc2lvblN0YWxlUG9pbnRlciIWChRBZ2VudFNlc3Npb25UYWlsT25seUIfWh16ZXR0ZWwvcHJvdG8vc3RvcmUvdjE7c3RvcmV2MWIGcHJvdG8z", [file_conversation_v1_agent_activity, file_store_v1_store]);
+  fileDesc("CipzdG9yZS92MS9lbmRwb2ludF9vcGVuX2FnZW50X3Nlc3Npb24ucHJvdG8SCHN0b3JlLnYxIqECChdPcGVuQWdlbnRTZXNzaW9uUmVxdWVzdBInCgVhZ2VudBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEjMKDWtub3duX3Rocm91Z2gYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySAASMwoJdGFpbF9vbmx5GAUgASgLMh4uc3RvcmUudjEuQWdlbnRTZXNzaW9uVGFpbE9ubHlIABIzCg93cml0dGVuX3Rocm91Z2gYByABKAsyGC5zdG9yZS52MS5TdG9yZVdyaXRlTWFya0gAEhEKCXBhZ2Vfb25seRgEIAEoCBIPCgd2b3VjaGVkGAYgASgIQgkKB29wZW5pbmdKBAgCEANSCXBhZ2Vfc2l6ZSKQAQoYT3BlbkFnZW50U2Vzc2lvblJlc3BvbnNlEjQKB3N1Y2Nlc3MYASABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uU3VjY2Vzc0gAEjQKB2ZhaWx1cmUYAiABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uRmFpbHVyZUgAQggKBnJlc3VsdCL3AQoXT3BlbkFnZW50U2Vzc2lvblN1Y2Nlc3MSKAoEcGFnZRgBIAEoCzIaLnN0b3JlLnYxLkFnZW50U2Vzc2lvblBhZ2USKgoFd2F0Y2gYAiABKAsyGy5zdG9yZS52MS5BZ2VudFNlc3Npb25Ub2tlbhIvCgZuZXdlc3QYAyABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVySACIAQESNgoPd3JpdHRlbl90aHJvdWdoGAQgASgLMhguc3RvcmUudjEuU3RvcmVXcml0ZU1hcmtIAYgBAUIJCgdfbmV3ZXN0QhIKEF93cml0dGVuX3Rocm91Z2gigwMKF09wZW5BZ2VudFNlc3Npb25GYWlsdXJlEg4KBmRldGFpbBgBIAEoCRJDCg9pbnZhbGlkX3JlcXVlc3QYAiABKAsyKC5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3RIABI/Cg1zdGFsZV9wb2ludGVyGAMgASgLMiYuc3RvcmUudjEuT3BlbkFnZW50U2Vzc2lvblN0YWxlUG9pbnRlckgAEkMKD3N0b3JhZ2VfZmFpbHVyZRgEIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdG9yYWdlRmFpbHVyZUgAEj8KDXVua25vd25fYWdlbnQYBSABKAsyJi5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uVW5rbm93bkFnZW50SAASRAoQc3RhbGVfd3JpdGVfbWFyaxgGIAEoCzIoLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25TdGFsZVdyaXRlTWFya0gAQgYKBGtpbmQiHgocT3BlbkFnZW50U2Vzc2lvblVua25vd25BZ2VudCIvCh5PcGVuQWdlbnRTZXNzaW9uSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiIAoeT3BlbkFnZW50U2Vzc2lvblN0b3JhZ2VGYWlsdXJlIh4KHE9wZW5BZ2VudFNlc3Npb25TdGFsZVBvaW50ZXIiIAoeT3BlbkFnZW50U2Vzc2lvblN0YWxlV3JpdGVNYXJrIhYKFEFnZW50U2Vzc2lvblRhaWxPbmx5Qh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_conversation_v1_agent_activity, file_store_v1_store]);
 
 /**
  * Open one agent's reading session: the first page, and the address of the
@@ -65,6 +65,29 @@ export type OpenAgentSessionRequest = Message<"store.v1.OpenAgentSessionRequest"
      */
     value: AgentSessionTailOnly;
     case: "tailOnly";
+  } | {
+    /**
+     * The write mark the caller's last watch of this book reached: RESUME THAT
+     * WATCH. The opening page carries no items, and the tail begins with every
+     * item written, updated or retired after the mark, each once and as it now
+     * stands, then goes on live. It is what a watch that was cut re-opens by,
+     * because `known_through` cannot do it: an update or a retirement of an
+     * item at or below that pointer, made while no watch stood, is on no
+     * catch-up page.
+     *
+     * Refused `stale_write_mark` when the mark cannot be resumed from. Refused
+     * `invalid_request` with `page_only`, which would leave the tail that
+     * carries the answer unopened.
+     *
+     * A STORE OLDER THAN THIS ARM READS IT AS UNSET, WHICH IS A REPAINT, so a
+     * caller states it only to a store whose own answers carry marks. A caller
+     * that finds no `written_through` on the success was answered by a store
+     * that does not know the arm: it opens again by `known_through`.
+     *
+     * @generated from field: store.v1.StoreWriteMark written_through = 7;
+     */
+    value: StoreWriteMark;
+    case: "writtenThrough";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -179,6 +202,17 @@ export type OpenAgentSessionSuccess = Message<"store.v1.OpenAgentSessionSuccess"
    * @generated from field: optional store.v1.StoreItemPointer newest = 3;
    */
   newest?: StoreItemPointer | undefined;
+
+  /**
+   * THE MARK THE TAIL BEGINS AT: the watch opened from this answer carries
+   * every write after it and none before. It is the caller's to resume by
+   * until a frame of the watch states a later one. On an open BY a mark it
+   * names the same instant as the mark stated. UNSET when the request said
+   * `page_only` (no tail follows), and from a store older than this field.
+   *
+   * @generated from field: optional store.v1.StoreWriteMark written_through = 4;
+   */
+  writtenThrough?: StoreWriteMark | undefined;
 };
 
 /**
@@ -206,8 +240,8 @@ export type OpenAgentSessionFailure = Message<"store.v1.OpenAgentSessionFailure"
    */
   kind: {
     /**
-     * Empty agent id, or a known_through that is empty or
-     * not store-minted.
+     * Empty agent id, a known_through or written_through that is empty or
+     * not store-minted, or a written_through with `page_only`.
      *
      * @generated from field: store.v1.OpenAgentSessionInvalidRequest invalid_request = 2;
      */
@@ -238,6 +272,14 @@ export type OpenAgentSessionFailure = Message<"store.v1.OpenAgentSessionFailure"
      */
     value: OpenAgentSessionUnknownAgent;
     case: "unknownAgent";
+  } | {
+    /**
+     * A well-formed written_through this store cannot resume from.
+     *
+     * @generated from field: store.v1.OpenAgentSessionStaleWriteMark stale_write_mark = 6;
+     */
+    value: OpenAgentSessionStaleWriteMark;
+    case: "staleWriteMark";
   } | { case: undefined; value?: undefined };
 };
 
@@ -314,6 +356,26 @@ export const OpenAgentSessionStalePointerSchema: GenMessage<OpenAgentSessionStal
   messageDesc(file_store_v1_endpoint_open_agent_session, 7);
 
 /**
+ * The mark names writes this store does not hold, so what was written after it
+ * cannot be told: it was minted for another book, on a database since replaced,
+ * or beyond the last write this database holds (one restored to an earlier
+ * state). Never a refusal of a mark this database's own writes reached. The
+ * caller opens again by `known_through`, and knows it may have missed an update
+ * or a retirement of an older item.
+ *
+ * @generated from message store.v1.OpenAgentSessionStaleWriteMark
+ */
+export type OpenAgentSessionStaleWriteMark = Message<"store.v1.OpenAgentSessionStaleWriteMark"> & {
+};
+
+/**
+ * Describes the message store.v1.OpenAgentSessionStaleWriteMark.
+ * Use `create(OpenAgentSessionStaleWriteMarkSchema)` to create a new message.
+ */
+export const OpenAgentSessionStaleWriteMarkSchema: GenMessage<OpenAgentSessionStaleWriteMark> = /*@__PURE__*/
+  messageDesc(file_store_v1_endpoint_open_agent_session, 8);
+
+/**
  * Open the tail only: no opening items. DELIBERATELY EMPTY: the arm's presence
  * is the whole instruction.
  *
@@ -327,5 +389,5 @@ export type AgentSessionTailOnly = Message<"store.v1.AgentSessionTailOnly"> & {
  * Use `create(AgentSessionTailOnlySchema)` to create a new message.
  */
 export const AgentSessionTailOnlySchema: GenMessage<AgentSessionTailOnly> = /*@__PURE__*/
-  messageDesc(file_store_v1_endpoint_open_agent_session, 8);
+  messageDesc(file_store_v1_endpoint_open_agent_session, 9);
 
