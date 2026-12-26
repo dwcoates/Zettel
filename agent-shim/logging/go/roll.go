@@ -22,7 +22,9 @@ package logging
 //
 // ANOTHER PROCESS MAY ROLL THE SAME LOG: a daemon and its successor both hold
 // the daemon's logs during a handover. Whoever rolls holds a lock on the
-// replacement from before the first rename until the last. A writer that finds
+// replacement from before the first rename until the last, and whoever ages the
+// generations of a log it holds takes the same lock first (retention.go), so no
+// generation moves between being judged and being removed. A writer that finds
 // it locked goes on with its file and tries again later, and one that finds the
 // path already naming another file joins that file. Neither is a failure. A path
 // that names nothing is one: somebody removed the log, and its writer goes on in
@@ -85,11 +87,15 @@ const (
 	StepDropOldest = "drop_oldest"
 	// StepCloseRetired closes the retired file, after the roll.
 	StepCloseRetired = "close_retired"
+	// StepAge is no step of a roll: it locks the replacement to remove the
+	// generations past the retention.
+	StepAge = "age_generations"
 )
 
 // RollReport is what the owner of a log records of a roll that did not go as a
-// roll does. The writer is in service either way: on the file it held, or, when
-// Rolled, on the one that now has the path.
+// roll does, or of an ageing left to another process (StepAge). The writer is in
+// service either way: on the file it held, or, when Rolled, on the one that now
+// has the path.
 type RollReport struct {
 	// Path is the log's.
 	Path string
@@ -101,7 +107,8 @@ type RollReport struct {
 	// Rolled says the writer is on another file than before.
 	Rolled bool
 	// Elsewhere says the roll was left to another process, which has rolled this
-	// log or is rolling it now. That is no failure.
+	// log, or is rolling it or ageing its generations now, or that a generation is
+	// left because it is still open. That is no failure.
 	Elsewhere bool
 	Cause     error
 }
@@ -122,8 +129,8 @@ func AsRollReport(err error) (RollReport, bool) {
 	return *report, true
 }
 
-// errElsewhere is the cause of a report of another process's roll.
-var errElsewhere = errors.New("another process is rolling this log")
+// errElsewhere is the cause of a report of a replacement another process holds.
+var errElsewhere = errors.New("another process is rolling this log or ageing its generations")
 
 // errJoined is the cause of a report of a writer that joined the file another
 // process put at the path.

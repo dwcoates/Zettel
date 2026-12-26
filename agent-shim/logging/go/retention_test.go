@@ -2,6 +2,8 @@ package logging
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -176,6 +178,234 @@ func TestExpireGenerationsRemovesOnlyTheGenerationsPastTheRetention(t *testing.T
 	}
 	if got := readFile(t, path+".1"); got != "one\n" {
 		t.Errorf("generation .1 holds %q, want it kept", got)
+	}
+	if _, err := os.Lstat(ReplacementPath(path)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat of the replacement = %v, want none left behind", err)
+	}
+}
+
+// TestAnotherProcessesRollNeverCostsAYoungerGeneration has a second writer of the
+// log roll it while the first ages its generations: slot 1 is young and slot 2
+// expired, so a roll puts the young one in slot 2.
+func TestAnotherProcessesRollNeverCostsAYoungerGeneration(t *testing.T) {
+	tests := []struct {
+		name string
+		// placed answers the faults that run roll at the case's moment.
+		placed      func(path string, roll func()) *faults
+		wantRolled  RollOutcome
+		wantRemoved string
+	}{
+		{"between the look and the lock", func(path string, roll func()) *faults {
+			return &faults{open: func(at string) error {
+				if at == ReplacementPath(path) {
+					roll()
+				}
+				return nil
+			}}
+		}, RollMade, ".3"},
+		{"between the look and the removal", func(path string, roll func()) *faults {
+			return &faults{remove: func(at string) error {
+				if at == path+".2" {
+					roll()
+				}
+				return nil
+			}}
+		}, RollStayed, ".2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "svc.log")
+			first, second := openForTest(t, path, 1<<20, 5), openForTest(t, path, 1<<20, 5)
+			mustWrite(t, second, "current\n")
+			writeAged(t, path+".1", "young\n", fresh)
+			writeAged(t, path+".2", "old\n", expired)
+			rolls := 0
+			var rolled RollOutcome
+			first.disk = tt.placed(path, func() {
+				rolls++
+				var err error
+				if rolled, err = second.TryRoll(); err != nil {
+					t.Error(err)
+				}
+			}).disk()
+
+			// Act
+			removed, err := first.ExpireGenerations(retentionNow)
+
+			// Assert
+			if rolls != 1 || rolled != tt.wantRolled {
+				t.Fatalf("the second writer rolled %d times with outcome %v, want once and %v", rolls, rolled, tt.wantRolled)
+			}
+			if err != nil || !reflect.DeepEqual(removed, []string{path + tt.wantRemoved}) {
+				t.Errorf("ExpireGenerations = (%v, %v), want %s removed", removed, err, tt.wantRemoved)
+			}
+			files := family(t, path)
+			if holds(files, "young") != 1 || holds(files, "current") != 1 || holds(files, "old") != 0 {
+				t.Errorf("the family is %v, want the old generation alone gone", files)
+			}
+			if tt.wantRolled == RollStayed {
+				if got := onlyReport(t, second); got.Step != StepOpen || !got.Elsewhere {
+					t.Errorf("the second writer reported %+v, want its roll left to the first", got)
+				}
+			}
+		})
+	}
+}
+
+func TestAgeingUnderALockHeldElsewhere(t *testing.T) {
+	tests := []struct {
+		name       string
+		generation time.Time
+		wantReport bool
+	}{
+		{"with a generation to remove", expired, true},
+		{"with none to remove", fresh, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "svc.log")
+			w := openForTest(t, path, 1<<20, 5)
+			writeAged(t, path+".1", "one\n", tt.generation)
+			holdExclusive(t, ReplacementPath(path))
+
+			// Act
+			removed, err := w.ExpireGenerations(retentionNow)
+
+			// Assert
+			if err != nil || len(removed) != 0 || readFile(t, path+".1") != "one\n" {
+				t.Errorf("ExpireGenerations = (%v, %v), want nothing removed and no failure", removed, err)
+			}
+			if !tt.wantReport {
+				if reports := w.TakeRollReports(); len(reports) != 0 {
+					t.Errorf("reports = %v, want none", reports)
+				}
+				return
+			}
+			if got := onlyReport(t, w); got.Step != StepAge || !got.Elsewhere || got.Rolled || got.Path != path {
+				t.Errorf("reported %+v, want the ageing left to the other process", got)
+			}
+			if w.RollsBefore(1 << 20) {
+				t.Error("the ageing left elsewhere changed when the log rolls")
+			}
+		})
+	}
+}
+
+func TestAgeingLeavesAnExpiredGenerationSomebodyStillWrites(t *testing.T) {
+	tests := []struct {
+		name string
+		// ager answers which writer ages: the one that rolled, or the one that
+		// still writes what is slot 1 now.
+		ager func(rolled, behind *RotatingFile) *RotatingFile
+	}{
+		{"another process that has yet to join", func(rolled, _ *RotatingFile) *RotatingFile { return rolled }},
+		{"the ageing process itself", func(_, behind *RotatingFile) *RotatingFile { return behind }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: both held the log until one of them rolled it, long after its
+			// last write. Slot 3 is past the retention and nobody's.
+			path := filepath.Join(t.TempDir(), "svc.log")
+			rolled, behind := openForTest(t, path, 1<<20, 5), openForTest(t, path, 1<<20, 5)
+			mustWrite(t, behind, "quiet\n")
+			if err := rolled.Roll(); err != nil {
+				t.Fatal(err)
+			}
+			writeAged(t, path+".1", "quiet\n", expired)
+			writeAged(t, path+".3", "old\n", expired)
+			ager := tt.ager(rolled, behind)
+
+			// Act
+			removed, err := ager.ExpireGenerations(retentionNow)
+			report := onlyReport(t, ager)
+			mustWrite(t, behind, "late\n")
+
+			// Assert
+			if err != nil || !reflect.DeepEqual(removed, []string{path + ".3"}) {
+				t.Errorf("ExpireGenerations = (%v, %v), want .3 alone removed", removed, err)
+			}
+			if report.Step != StepAge || !report.Elsewhere {
+				t.Errorf("reported %+v, want the held generation left", report)
+			}
+			if got := readFile(t, path+".1"); got != "quiet\nlate\n" {
+				t.Errorf("generation .1 holds %q, want the record written after the ageing in it", got)
+			}
+		})
+	}
+}
+
+func TestAgeingRemovesAGenerationOnceItsWriterLetsGo(t *testing.T) {
+	// Arrange
+	path := filepath.Join(t.TempDir(), "svc.log")
+	w, behind := openForTest(t, path, 1<<20, 5), openForTest(t, path, 1<<20, 5)
+	mustWrite(t, behind, "quiet\n")
+	if err := w.Roll(); err != nil {
+		t.Fatal(err)
+	}
+	writeAged(t, path+".1", "quiet\n", expired)
+	if err := behind.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	removed, err := w.ExpireGenerations(retentionNow)
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(removed, []string{path + ".1"}) {
+		t.Fatalf("ExpireGenerations = (%v, %v), want .1 removed", removed, err)
+	}
+	if reports := w.TakeRollReports(); len(reports) != 0 {
+		t.Errorf("reports = %v, want none", reports)
+	}
+}
+
+func TestAgeingThatCannotFinish(t *testing.T) {
+	tests := []struct {
+		name        string
+		faults      func() *faults
+		wantErr     error
+		wantRemoved []string
+	}{
+		{"the replacement cannot be opened", func() *faults { return failingAt(StepOpen, errShort) }, errShort, nil},
+		{"a generation cannot be removed", func() *faults {
+			return &faults{remove: failsFor(errShort, "svc.log.1")}
+		}, errShort, []string{".2"}},
+		{"a generation is gone by then", func() *faults {
+			return &faults{remove: failsFor(fs.ErrNotExist, "svc.log.1")}
+		}, nil, []string{".1", ".2"}},
+		{"the replacement cannot be removed", func() *faults {
+			return &faults{remove: failsFor(errShort, "svc.log.next")}
+		}, errShort, []string{".1", ".2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "svc.log")
+			w := openForTest(t, path, 1<<20, 5)
+			writeAged(t, path+".1", "one\n", expired)
+			writeAged(t, path+".2", "two\n", expired)
+			w.disk = tt.faults().disk()
+
+			// Act
+			removed, err := w.ExpireGenerations(retentionNow)
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("err = %v, want %v", err, tt.wantErr)
+			}
+			var want []string
+			for _, slot := range tt.wantRemoved {
+				want = append(want, path+slot)
+			}
+			if !reflect.DeepEqual(removed, want) {
+				t.Errorf("removed %v, want %v", removed, want)
+			}
+			if reports := w.TakeRollReports(); len(reports) != 0 {
+				t.Errorf("reports = %v, want the failure answered and not kept", reports)
+			}
+		})
 	}
 }
 

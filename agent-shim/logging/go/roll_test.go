@@ -87,6 +87,19 @@ func failsFor(cause error, bases ...string) func(path string) error {
 	}
 }
 
+// failsOnceFor is failsFor for the first call alone that names one of them.
+func failsOnceFor(cause error, bases ...string) func(path string) error {
+	fails, failed := failsFor(cause, bases...), false
+	return func(path string) error {
+		if failed {
+			return nil
+		}
+		err := fails(path)
+		failed = err != nil
+		return err
+	}
+}
+
 // from has FAIL judge a rename by what it moves.
 func from(fail func(path string) error) func(from, to string) error {
 	return func(from, _ string) error { return fail(from) }
@@ -1035,10 +1048,13 @@ func TestAnExpiryWhoseRollFails(t *testing.T) {
 		faults      faults
 		wantStep    string
 		wantRemoved int
+		wantErr     error
 	}{
-		{"before any rename", *failingAt(StepOpen, errShort), StepOpen, 3},
+		// The replacement, which no roll can open, is what the generations are aged
+		// under too.
+		{"before any rename", *failingAt(StepOpen, errShort), StepOpen, 0, errShort},
 		// Slot 1 is then only a second name of the file being written.
-		{secondNameStays.name, secondNameStays.faults, StepInstall, 4},
+		{secondNameStays.name, faults{rename: secondNameStays.faults.rename, remove: failsOnceFor(errShort, "svc.log.1")}, StepInstall, 4, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1057,18 +1073,25 @@ func TestAnExpiryWhoseRollFails(t *testing.T) {
 			*f = faults{}
 			again, retried := w.Expire(retentionNow)
 
-			// Assert: the generations went, the file being written did not.
-			if err != nil || result.RolledCurrent || len(result.Removed) != tt.wantRemoved {
-				t.Errorf("Expire = %+v, %v; want %d generations removed and nothing rolled", result, err, tt.wantRemoved)
+			// Assert: the file being written stayed.
+			if !errors.Is(err, tt.wantErr) || result.RolledCurrent || len(result.Removed) != tt.wantRemoved {
+				t.Errorf("Expire = %+v, %v; want %d generations removed, nothing rolled and the error %v", result, err, tt.wantRemoved, tt.wantErr)
 			}
 			if report.Step != tt.wantStep || report.Rolled {
 				t.Errorf("reported %+v, want the roll stopped at %s", report, tt.wantStep)
 			}
-			if want := map[string]string{"svc.log": "current\n"}; !reflect.DeepEqual(left, want) {
+			want := map[string]string{"svc.log": "current\n"}
+			if tt.wantRemoved == 0 {
+				want["svc.log.1"], want["svc.log.2"], want["svc.log.3"] = "gen1\n", "gen2\n", "gen3\n"
+			}
+			if !reflect.DeepEqual(left, want) {
 				t.Errorf("the family is %v, want %v", left, want)
 			}
 			if retried != nil || !again.RolledCurrent {
 				t.Errorf("the next Expire = %+v, %v; want it rolled", again, retried)
+			}
+			if after := family(t, path); !reflect.DeepEqual(after, map[string]string{"svc.log": ""}) {
+				t.Errorf("the family is %v after the next Expire, want a fresh log alone", after)
 			}
 		})
 	}

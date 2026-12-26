@@ -717,3 +717,21 @@ func TestALogThatFailsRightAfterItsRollLeavesBothOnTheTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestAFailedCloseOfAnOpenedLogIsSaidOnTheTerminal(t *testing.T) {
+	// Arrange: a failed roll that nobody has recorded.
+	log, closeLog, err := Open("learn", filepath.Join(t.TempDir(), "learn.log"), io.Discard, func(string) string { return "" }, fixedClock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log.out.sink.(*sharedlogging.RotatingPair).Log.KeepOwnStep(sharedlogging.StepDropOldest, errors.New("no room"))
+	var terminal bytes.Buffer
+
+	// Act: as every program that opens one closes it.
+	sharedlogging.CloseReporting(&terminal, "learn", closeLog)
+
+	// Assert
+	if got := terminal.String(); !strings.HasPrefix(got, "learn: closing the log failed: ") || !strings.Contains(got, "no room") {
+		t.Errorf("terminal = %q, want the failed roll", got)
+	}
+}

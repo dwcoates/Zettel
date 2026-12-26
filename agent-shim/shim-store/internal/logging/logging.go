@@ -549,7 +549,7 @@ func (l *Logger) RecordRolls() {
 	for _, r := range sharedlogging.TakeRollReports(l.file) {
 		if r.Elsewhere {
 			own.Log(Fields{Operation: "store.log.roll_elsewhere"},
-				"a roll of the store's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
+				"rolling or ageing the store's log {log} was left to another process at {step} (rolled: {rolled}, {size_bytes} bytes, cap {cap_bytes}): {cause}",
 				Values{
 					"log": r.Path, "step": r.Step, "rolled": r.Rolled, "size_bytes": r.Size, "cap_bytes": r.Cap, "cause": r.Cause.Error(),
 				})

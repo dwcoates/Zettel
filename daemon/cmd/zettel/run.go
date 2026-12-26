@@ -38,6 +38,7 @@ import (
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging"
 	"zettel/logging/clock"
 	"zettel/logging/hostboot"
 	"zettel/logging/hostpower"
@@ -249,7 +250,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if err != nil {
 		return fmt.Errorf("zettel: open the run log: %w", err)
 	}
-	defer surfaces.Close()
+	defer logging.CloseReporting(os.Stderr, "zettel", surfaces.Close)
 	log := surfaces.Global()
 	joining := opts.joining != ""
 	log.Info("daemon.cmd.boot", "the daemon boot started", dlog.Context{

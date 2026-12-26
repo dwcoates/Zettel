@@ -30,6 +30,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
@@ -99,7 +100,7 @@ func run(o options) (err error) {
 		fmt.Fprintf(os.Stderr, "zettel-wifi: open the log: %v\n", err)
 		return err
 	}
-	defer func() { _ = surfaces.Close() }()
+	defer logging.CloseReporting(os.Stderr, "zettel-wifi", surfaces.Close)
 	log := surfaces.Global()
 	const op = "daemon.persistentwifi.service"
 	defer func() {
