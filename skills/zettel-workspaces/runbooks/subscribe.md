@@ -22,9 +22,15 @@
   when it subscribes with `-events turn_ended,needs_input`, is the metaprompt's
   "A parent subscribes to its child continually only when it drives the
   child's work"); `workspace unsubscribe WS`
-  ends it. A subscription ends with this workspace's finish (re-opening does not
-  restore it) and when WS is purged; WS finishing is an event it tells, and
-  it goes on following WS if WS is opened again. A notice that waited
+  ends it. A subscription ends with this workspace's finish. It also ends by
+  itself, whatever events it asked for, once WS has finished and nothing more
+  of it is left to tell: at the finish, or, when WS landed on a repository
+  whose deploy the daemon checks, once that deploy's end is told. WS then
+  leaves this workspace's footer, and the last notice says the subscription
+  ended, so there is nothing to unsubscribe. Reopening either workspace does
+  not restore it: subscribe again. Subscribing to a WS that already finished
+  with nothing left to tell is refused, and the refusal says how its work
+  ended. A notice that waited
   behind your turns lists every change since the last one you were told,
   oldest first, and its status is WS as it stands when the notice is made.
 
