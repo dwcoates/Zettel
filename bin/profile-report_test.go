@@ -286,6 +286,87 @@ func TestUnloadedPhaseDurationsLeavesOutABootTimingWithoutItsOrigin(t *testing.T
 	}
 }
 
+// spareSwitch is unloadedSwitch's records when the switch took the spare page:
+// its document loaded a minute before the key, and it was given the workspace
+// ASSIGNED milliseconds after it.
+func spareSwitch(base time.Time, ws string, assignedMs float64) []record {
+	const loadedBefore = 60_000
+	return unloadedSwitch(base, ws, -loadedBefore, map[string]float64{
+		"fetch_start_ms": 5, "response_end_ms": 40, "last_resource_end_ms": 200, "assigned_ms": loadedBefore + assignedMs,
+	})
+}
+
+func TestSparePhaseDurationsBeginWhereThePageWasGivenItsWorkspace(t *testing.T) {
+	// Arrange
+	records := spareSwitch(time.Unix(2000, 0), "A", 15)
+
+	// Act
+	took, incomplete := sparePhaseDurations(records)
+
+	// Assert
+	want := []time.Duration{15, 285, 10, 20, 70, 20}
+	if incomplete != 0 || len(took) != len(want) {
+		t.Fatalf("incomplete=%d phases=%d, want 0 and %d", incomplete, len(took), len(want))
+	}
+	for k, w := range want {
+		if len(took[k]) != 1 || took[k][0] != w*time.Millisecond {
+			t.Errorf("phase %d (%s) = %v, want %v", k, sparePhases[k].name, took[k], w*time.Millisecond)
+		}
+	}
+}
+
+func TestAFirstSwitchIsInOnePhaseTableByWhetherItTookTheSpare(t *testing.T) {
+	cases := map[string]struct {
+		records         []record
+		unloaded, spare int
+	}{
+		"the page was loaded for it": {unloadedSwitch(time.Unix(2000, 0), "A", 30, healthyBootOffsets), 1, 0},
+		"it took the spare":          {spareSwitch(time.Unix(2000, 0), "A", 15), 0, 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			unloaded, unloadedLeftOut := unloadedPhaseDurations(tc.records)
+			spare, spareLeftOut := sparePhaseDurations(tc.records)
+
+			// Assert
+			if len(unloaded[0]) != tc.unloaded || len(spare[0]) != tc.spare || unloadedLeftOut != 0 || spareLeftOut != 0 {
+				t.Fatalf("unloaded=%d (left out %d) spare=%d (left out %d), want %d and %d, none left out",
+					len(unloaded[0]), unloadedLeftOut, len(spare[0]), spareLeftOut, tc.unloaded, tc.spare)
+			}
+		})
+	}
+}
+
+func TestPairLatenciesTimesASwitchThatTookTheSpareAsBothKinds(t *testing.T) {
+	cases := map[string]struct {
+		records []record
+		want    []string
+	}{
+		"the page was loaded for it": {unloadedSwitch(time.Unix(2000, 0), "A", 30, healthyBootOffsets), []string{"switch_first"}},
+		"it took the spare":          {spareSwitch(time.Unix(2000, 0), "A", 15), []string{"switch_first", "switch_first_spare"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			// Act
+			var kinds []string
+			for _, l := range pairLatencies(tc.records) {
+				if strings.HasPrefix(l.kind, "switch_") {
+					kinds = append(kinds, l.kind)
+					if l.took != 420*time.Millisecond {
+						t.Errorf("%s took %v, want 420ms", l.kind, l.took)
+					}
+				}
+			}
+
+			// Assert
+			if !slices.Equal(kinds, tc.want) {
+				t.Fatalf("kinds = %v, want %v", kinds, tc.want)
+			}
+		})
+	}
+}
+
 func TestShownSwitchPhasesIgnoreAnUnloadedSwitch(t *testing.T) {
 	// Arrange
 	records := unloadedSwitch(time.Unix(2000, 0), "A", 30, healthyBootOffsets)
