@@ -15,12 +15,13 @@
 // workspace for any length of time is not an interaction either: there is no
 // dwell.
 //
-// TWO SENDERS. The page that draws the workspace's feed reports the reader's
+// THREE SENDERS. The page that draws the workspace's feed reports the reader's
 // own scrolling of it; the editor reports typing in the workspace's composer
 // and moving through its feed with the editor's keys. A link the reader
-// follows in the page needs no report: the daemon receives the click itself
-// (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`) and records
-// it as an interaction there.
+// follows in the page is reported by no client: a daemon receives the click
+// itself (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`),
+// answers it, and records it, here when it serves the workspace the link was
+// followed in and otherwise by sending `link_followed` to the daemon that does.
 //
 // IDEMPOTENT, and cheap to repeat: an interaction with a workspace that is
 // already viewed and already the most recent re-stamps its instant and
@@ -119,6 +120,7 @@ type UserInteraction struct {
 	//	*UserInteraction_ComposerTyped
 	//	*UserInteraction_FeedNavigated
 	//	*UserInteraction_LeftWithDraft
+	//	*UserInteraction_LinkFollowed
 	Kind          isUserInteraction_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -197,6 +199,15 @@ func (x *UserInteraction) GetLeftWithDraft() *UserInteractionLeftWithDraft {
 	return nil
 }
 
+func (x *UserInteraction) GetLinkFollowed() *UserInteractionLinkFollowed {
+	if x != nil {
+		if x, ok := x.Kind.(*UserInteraction_LinkFollowed); ok {
+			return x.LinkFollowed
+		}
+	}
+	return nil
+}
+
 type isUserInteraction_Kind interface {
 	isUserInteraction_Kind()
 }
@@ -228,6 +239,14 @@ type UserInteraction_LeftWithDraft struct {
 	LeftWithDraft *UserInteractionLeftWithDraft `protobuf:"bytes,4,opt,name=left_with_draft,json=leftWithDraft,proto3,oneof"`
 }
 
+type UserInteraction_LinkFollowed struct {
+	// The reader followed a link in the workspace's page, and another daemon
+	// took the click. ONE DAEMON SENDS IT TO ANOTHER, never a client. The
+	// daemon asked waits out its own adoption of the workspace under way
+	// rather than refusing the report, which nothing would send again.
+	LinkFollowed *UserInteractionLinkFollowed `protobuf:"bytes,5,opt,name=link_followed,json=linkFollowed,proto3,oneof"`
+}
+
 func (*UserInteraction_FeedScrolled) isUserInteraction_Kind() {}
 
 func (*UserInteraction_ComposerTyped) isUserInteraction_Kind() {}
@@ -235,6 +254,8 @@ func (*UserInteraction_ComposerTyped) isUserInteraction_Kind() {}
 func (*UserInteraction_FeedNavigated) isUserInteraction_Kind() {}
 
 func (*UserInteraction_LeftWithDraft) isUserInteraction_Kind() {}
+
+func (*UserInteraction_LinkFollowed) isUserInteraction_Kind() {}
 
 // The reader scrolled the feed. Empty: the arm is the act.
 type UserInteractionFeedScrolled struct {
@@ -386,6 +407,56 @@ func (*UserInteractionLeftWithDraft) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{5}
 }
 
+// The reader followed a link in the page.
+type UserInteractionLinkFollowed struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the click was made, in milliseconds since the Unix epoch, on the
+	// clock every daemon of the machine shares. Required and positive. The
+	// report reaches the serving daemon after the click was answered, so this
+	// is what orders it against what happened since: a click made before the
+	// workspace's latest turn began views nothing.
+	FollowedAtMs  int64 `protobuf:"varint,1,opt,name=followed_at_ms,json=followedAtMs,proto3" json:"followed_at_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserInteractionLinkFollowed) Reset() {
+	*x = UserInteractionLinkFollowed{}
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserInteractionLinkFollowed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserInteractionLinkFollowed) ProtoMessage() {}
+
+func (x *UserInteractionLinkFollowed) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserInteractionLinkFollowed.ProtoReflect.Descriptor instead.
+func (*UserInteractionLinkFollowed) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *UserInteractionLinkFollowed) GetFollowedAtMs() int64 {
+	if x != nil {
+		return x.FollowedAtMs
+	}
+	return 0
+}
+
 // THE ARM IS THE OUTCOME.
 type ReportUserInteractionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -400,7 +471,7 @@ type ReportUserInteractionResponse struct {
 
 func (x *ReportUserInteractionResponse) Reset() {
 	*x = ReportUserInteractionResponse{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -412,7 +483,7 @@ func (x *ReportUserInteractionResponse) String() string {
 func (*ReportUserInteractionResponse) ProtoMessage() {}
 
 func (x *ReportUserInteractionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[6]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -425,7 +496,7 @@ func (x *ReportUserInteractionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportUserInteractionResponse.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{6}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ReportUserInteractionResponse) GetResult() isReportUserInteractionResponse_Result {
@@ -479,7 +550,7 @@ type ReportUserInteractionSuccess struct {
 
 func (x *ReportUserInteractionSuccess) Reset() {
 	*x = ReportUserInteractionSuccess{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +562,7 @@ func (x *ReportUserInteractionSuccess) String() string {
 func (*ReportUserInteractionSuccess) ProtoMessage() {}
 
 func (x *ReportUserInteractionSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[7]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +575,7 @@ func (x *ReportUserInteractionSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportUserInteractionSuccess.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionSuccess) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{7}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{8}
 }
 
 // Arms derived from the daemon's refusal sites, exactly SelectWorkspace's:
@@ -526,7 +597,7 @@ type ReportUserInteractionError struct {
 
 func (x *ReportUserInteractionError) Reset() {
 	*x = ReportUserInteractionError{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -538,7 +609,7 @@ func (x *ReportUserInteractionError) String() string {
 func (*ReportUserInteractionError) ProtoMessage() {}
 
 func (x *ReportUserInteractionError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -551,7 +622,7 @@ func (x *ReportUserInteractionError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportUserInteractionError.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReportUserInteractionError) GetCause() isReportUserInteractionError_Cause {
@@ -639,7 +710,7 @@ type ReportUserInteractionUnknownWorkspace struct {
 
 func (x *ReportUserInteractionUnknownWorkspace) Reset() {
 	*x = ReportUserInteractionUnknownWorkspace{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -651,7 +722,7 @@ func (x *ReportUserInteractionUnknownWorkspace) String() string {
 func (*ReportUserInteractionUnknownWorkspace) ProtoMessage() {}
 
 func (x *ReportUserInteractionUnknownWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -664,7 +735,7 @@ func (x *ReportUserInteractionUnknownWorkspace) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ReportUserInteractionUnknownWorkspace.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionUnknownWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{10}
 }
 
 // The echoed dir disagrees with the registry's.
@@ -678,7 +749,7 @@ type ReportUserInteractionWorkspaceRefMismatch struct {
 
 func (x *ReportUserInteractionWorkspaceRefMismatch) Reset() {
 	*x = ReportUserInteractionWorkspaceRefMismatch{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +761,7 @@ func (x *ReportUserInteractionWorkspaceRefMismatch) String() string {
 func (*ReportUserInteractionWorkspaceRefMismatch) ProtoMessage() {}
 
 func (x *ReportUserInteractionWorkspaceRefMismatch) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +774,7 @@ func (x *ReportUserInteractionWorkspaceRefMismatch) ProtoReflect() protoreflect.
 
 // Deprecated: Use ReportUserInteractionWorkspaceRefMismatch.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionWorkspaceRefMismatch) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ReportUserInteractionWorkspaceRefMismatch) GetRegistryDir() string {
@@ -724,7 +795,7 @@ type ReportUserInteractionTransferringAway struct {
 
 func (x *ReportUserInteractionTransferringAway) Reset() {
 	*x = ReportUserInteractionTransferringAway{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +807,7 @@ func (x *ReportUserInteractionTransferringAway) String() string {
 func (*ReportUserInteractionTransferringAway) ProtoMessage() {}
 
 func (x *ReportUserInteractionTransferringAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +820,7 @@ func (x *ReportUserInteractionTransferringAway) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ReportUserInteractionTransferringAway.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionTransferringAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{11}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ReportUserInteractionTransferringAway) GetAddress() string {
@@ -774,7 +845,7 @@ type ReportUserInteractionNotYetAdopted struct {
 
 func (x *ReportUserInteractionNotYetAdopted) Reset() {
 	*x = ReportUserInteractionNotYetAdopted{}
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +857,7 @@ func (x *ReportUserInteractionNotYetAdopted) String() string {
 func (*ReportUserInteractionNotYetAdopted) ProtoMessage() {}
 
 func (x *ReportUserInteractionNotYetAdopted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +870,7 @@ func (x *ReportUserInteractionNotYetAdopted) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ReportUserInteractionNotYetAdopted.ProtoReflect.Descriptor instead.
 func (*ReportUserInteractionNotYetAdopted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ReportUserInteractionNotYetAdopted) GetAddress() string {
@@ -816,17 +887,20 @@ const file_zettel_v1_endpoint_report_user_interaction_proto_rawDesc = "" +
 	"0zettel/v1/endpoint_report_user_interaction.proto\x12\tzettel.v1\x1a\x1cworkspace/v1/workspace.proto\"\x96\x01\n" +
 	"\x1cReportUserInteractionRequest\x128\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12<\n" +
-	"\vinteraction\x18\x02 \x01(\v2\x1a.zettel.v1.UserInteractionR\vinteraction\"\xdf\x02\n" +
+	"\vinteraction\x18\x02 \x01(\v2\x1a.zettel.v1.UserInteractionR\vinteraction\"\xae\x03\n" +
 	"\x0fUserInteraction\x12M\n" +
 	"\rfeed_scrolled\x18\x01 \x01(\v2&.zettel.v1.UserInteractionFeedScrolledH\x00R\ffeedScrolled\x12P\n" +
 	"\x0ecomposer_typed\x18\x02 \x01(\v2'.zettel.v1.UserInteractionComposerTypedH\x00R\rcomposerTyped\x12P\n" +
 	"\x0efeed_navigated\x18\x03 \x01(\v2'.zettel.v1.UserInteractionFeedNavigatedH\x00R\rfeedNavigated\x12Q\n" +
-	"\x0fleft_with_draft\x18\x04 \x01(\v2'.zettel.v1.UserInteractionLeftWithDraftH\x00R\rleftWithDraftB\x06\n" +
+	"\x0fleft_with_draft\x18\x04 \x01(\v2'.zettel.v1.UserInteractionLeftWithDraftH\x00R\rleftWithDraft\x12M\n" +
+	"\rlink_followed\x18\x05 \x01(\v2&.zettel.v1.UserInteractionLinkFollowedH\x00R\flinkFollowedB\x06\n" +
 	"\x04kind\"\x1d\n" +
 	"\x1bUserInteractionFeedScrolled\"\x1e\n" +
 	"\x1cUserInteractionComposerTyped\"\x1e\n" +
 	"\x1cUserInteractionFeedNavigated\"\x1e\n" +
-	"\x1cUserInteractionLeftWithDraft\"\xad\x01\n" +
+	"\x1cUserInteractionLeftWithDraft\"C\n" +
+	"\x1bUserInteractionLinkFollowed\x12$\n" +
+	"\x0efollowed_at_ms\x18\x01 \x01(\x03R\ffollowedAtMs\"\xad\x01\n" +
 	"\x1dReportUserInteractionResponse\x12C\n" +
 	"\asuccess\x18\x01 \x01(\v2'.zettel.v1.ReportUserInteractionSuccessH\x00R\asuccess\x12=\n" +
 	"\x05error\x18\x02 \x01(\v2%.zettel.v1.ReportUserInteractionErrorH\x00R\x05errorB\b\n" +
@@ -860,7 +934,7 @@ func file_zettel_v1_endpoint_report_user_interaction_proto_rawDescGZIP() []byte 
 	return file_zettel_v1_endpoint_report_user_interaction_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_zettel_v1_endpoint_report_user_interaction_proto_goTypes = []any{
 	(*ReportUserInteractionRequest)(nil),              // 0: zettel.v1.ReportUserInteractionRequest
 	(*UserInteraction)(nil),                           // 1: zettel.v1.UserInteraction
@@ -868,33 +942,35 @@ var file_zettel_v1_endpoint_report_user_interaction_proto_goTypes = []any{
 	(*UserInteractionComposerTyped)(nil),              // 3: zettel.v1.UserInteractionComposerTyped
 	(*UserInteractionFeedNavigated)(nil),              // 4: zettel.v1.UserInteractionFeedNavigated
 	(*UserInteractionLeftWithDraft)(nil),              // 5: zettel.v1.UserInteractionLeftWithDraft
-	(*ReportUserInteractionResponse)(nil),             // 6: zettel.v1.ReportUserInteractionResponse
-	(*ReportUserInteractionSuccess)(nil),              // 7: zettel.v1.ReportUserInteractionSuccess
-	(*ReportUserInteractionError)(nil),                // 8: zettel.v1.ReportUserInteractionError
-	(*ReportUserInteractionUnknownWorkspace)(nil),     // 9: zettel.v1.ReportUserInteractionUnknownWorkspace
-	(*ReportUserInteractionWorkspaceRefMismatch)(nil), // 10: zettel.v1.ReportUserInteractionWorkspaceRefMismatch
-	(*ReportUserInteractionTransferringAway)(nil),     // 11: zettel.v1.ReportUserInteractionTransferringAway
-	(*ReportUserInteractionNotYetAdopted)(nil),        // 12: zettel.v1.ReportUserInteractionNotYetAdopted
-	(*v1.WorkspaceRef)(nil),                           // 13: workspace.v1.WorkspaceRef
+	(*UserInteractionLinkFollowed)(nil),               // 6: zettel.v1.UserInteractionLinkFollowed
+	(*ReportUserInteractionResponse)(nil),             // 7: zettel.v1.ReportUserInteractionResponse
+	(*ReportUserInteractionSuccess)(nil),              // 8: zettel.v1.ReportUserInteractionSuccess
+	(*ReportUserInteractionError)(nil),                // 9: zettel.v1.ReportUserInteractionError
+	(*ReportUserInteractionUnknownWorkspace)(nil),     // 10: zettel.v1.ReportUserInteractionUnknownWorkspace
+	(*ReportUserInteractionWorkspaceRefMismatch)(nil), // 11: zettel.v1.ReportUserInteractionWorkspaceRefMismatch
+	(*ReportUserInteractionTransferringAway)(nil),     // 12: zettel.v1.ReportUserInteractionTransferringAway
+	(*ReportUserInteractionNotYetAdopted)(nil),        // 13: zettel.v1.ReportUserInteractionNotYetAdopted
+	(*v1.WorkspaceRef)(nil),                           // 14: workspace.v1.WorkspaceRef
 }
 var file_zettel_v1_endpoint_report_user_interaction_proto_depIdxs = []int32{
-	13, // 0: zettel.v1.ReportUserInteractionRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	14, // 0: zettel.v1.ReportUserInteractionRequest.workspace:type_name -> workspace.v1.WorkspaceRef
 	1,  // 1: zettel.v1.ReportUserInteractionRequest.interaction:type_name -> zettel.v1.UserInteraction
 	2,  // 2: zettel.v1.UserInteraction.feed_scrolled:type_name -> zettel.v1.UserInteractionFeedScrolled
 	3,  // 3: zettel.v1.UserInteraction.composer_typed:type_name -> zettel.v1.UserInteractionComposerTyped
 	4,  // 4: zettel.v1.UserInteraction.feed_navigated:type_name -> zettel.v1.UserInteractionFeedNavigated
 	5,  // 5: zettel.v1.UserInteraction.left_with_draft:type_name -> zettel.v1.UserInteractionLeftWithDraft
-	7,  // 6: zettel.v1.ReportUserInteractionResponse.success:type_name -> zettel.v1.ReportUserInteractionSuccess
-	8,  // 7: zettel.v1.ReportUserInteractionResponse.error:type_name -> zettel.v1.ReportUserInteractionError
-	9,  // 8: zettel.v1.ReportUserInteractionError.unknown_workspace:type_name -> zettel.v1.ReportUserInteractionUnknownWorkspace
-	10, // 9: zettel.v1.ReportUserInteractionError.workspace_ref_mismatch:type_name -> zettel.v1.ReportUserInteractionWorkspaceRefMismatch
-	11, // 10: zettel.v1.ReportUserInteractionError.transferring_away:type_name -> zettel.v1.ReportUserInteractionTransferringAway
-	12, // 11: zettel.v1.ReportUserInteractionError.not_yet_adopted:type_name -> zettel.v1.ReportUserInteractionNotYetAdopted
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	6,  // 6: zettel.v1.UserInteraction.link_followed:type_name -> zettel.v1.UserInteractionLinkFollowed
+	8,  // 7: zettel.v1.ReportUserInteractionResponse.success:type_name -> zettel.v1.ReportUserInteractionSuccess
+	9,  // 8: zettel.v1.ReportUserInteractionResponse.error:type_name -> zettel.v1.ReportUserInteractionError
+	10, // 9: zettel.v1.ReportUserInteractionError.unknown_workspace:type_name -> zettel.v1.ReportUserInteractionUnknownWorkspace
+	11, // 10: zettel.v1.ReportUserInteractionError.workspace_ref_mismatch:type_name -> zettel.v1.ReportUserInteractionWorkspaceRefMismatch
+	12, // 11: zettel.v1.ReportUserInteractionError.transferring_away:type_name -> zettel.v1.ReportUserInteractionTransferringAway
+	13, // 12: zettel.v1.ReportUserInteractionError.not_yet_adopted:type_name -> zettel.v1.ReportUserInteractionNotYetAdopted
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_report_user_interaction_proto_init() }
@@ -907,25 +983,26 @@ func file_zettel_v1_endpoint_report_user_interaction_proto_init() {
 		(*UserInteraction_ComposerTyped)(nil),
 		(*UserInteraction_FeedNavigated)(nil),
 		(*UserInteraction_LeftWithDraft)(nil),
+		(*UserInteraction_LinkFollowed)(nil),
 	}
-	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[6].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[7].OneofWrappers = []any{
 		(*ReportUserInteractionResponse_Success)(nil),
 		(*ReportUserInteractionResponse_Error)(nil),
 	}
-	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[8].OneofWrappers = []any{
+	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[9].OneofWrappers = []any{
 		(*ReportUserInteractionError_UnknownWorkspace)(nil),
 		(*ReportUserInteractionError_WorkspaceRefMismatch)(nil),
 		(*ReportUserInteractionError_TransferringAway)(nil),
 		(*ReportUserInteractionError_NotYetAdopted)(nil),
 	}
-	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[12].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_report_user_interaction_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_report_user_interaction_proto_rawDesc), len(file_zettel_v1_endpoint_report_user_interaction_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

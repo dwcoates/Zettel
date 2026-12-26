@@ -63,12 +63,14 @@ type SelectInEditorRequest struct {
 	Reveal *v11.FeedId `protobuf:"bytes,2,opt,name=reveal,proto3,oneof" json:"reveal,omitempty"`
 	// THE WORKSPACE WHOSE FEED LINK MADE THE CLICK: a feed's jump to another
 	// workspace (a mention, a child bubble's name, a merge step's target)
-	// names the page it was clicked in. The daemon records the click as the
-	// user's interaction with that workspace (the effect of
-	// ReportUserInteraction) before either route switches, so it is viewed and
-	// most recent. Unset for a rail row or a thread, which are no
-	// workspace's page. Resolved as `workspace` is, and refused with the same
-	// arms.
+	// names the page it was clicked in. The click is the user's interaction
+	// with that workspace (UserInteraction.link_followed), so it is viewed. The
+	// daemon that serves it is told once this call's outcome is decided, as of
+	// the click's own instant: the switch waits for no other daemon, and a
+	// telling that fails changes nothing this call answers. Unset for a rail row
+	// or a thread, which are no workspace's page. Any daemon resolves it,
+	// whichever serves it: refused with `workspace`'s unknown_workspace and
+	// workspace_ref_mismatch arms, never for where it is served.
 	FollowedFrom *v1.WorkspaceRef `protobuf:"bytes,3,opt,name=followed_from,json=followedFrom,proto3,oneof" json:"followed_from,omitempty"`
 	// THE CLICK WAS A SHIFT-CLICK on a rail row: the select narrows the number
 	// keys to the clicked workspace's space (NarrowKeysToSelection). Carried on

@@ -15,12 +15,13 @@
 // workspace for any length of time is not an interaction either: there is no
 // dwell.
 //
-// TWO SENDERS. The page that draws the workspace's feed reports the reader's
+// THREE SENDERS. The page that draws the workspace's feed reports the reader's
 // own scrolling of it; the editor reports typing in the workspace's composer
 // and moving through its feed with the editor's keys. A link the reader
-// follows in the page needs no report: the daemon receives the click itself
-// (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`) and records
-// it as an interaction there.
+// follows in the page is reported by no client: a daemon receives the click
+// itself (OpenExternal, OpenInEditor, SelectInEditor's `followed_from`),
+// answers it, and records it, here when it serves the workspace the link was
+// followed in and otherwise by sending `link_followed` to the daemon that does.
 //
 // IDEMPOTENT, and cheap to repeat: an interaction with a workspace that is
 // already viewed and already the most recent re-stamps its instant and
@@ -41,7 +42,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_report_user_interaction.proto.
  */
 export const file_zettel_v1_endpoint_report_user_interaction: GenFile = /*@__PURE__*/
-  fileDesc("CjB6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVwb3J0X3VzZXJfaW50ZXJhY3Rpb24ucHJvdG8SCXpldHRlbC52MSJ+ChxSZXBvcnRVc2VySW50ZXJhY3Rpb25SZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSLwoLaW50ZXJhY3Rpb24YAiABKAsyGi56ZXR0ZWwudjEuVXNlckludGVyYWN0aW9uIqQCCg9Vc2VySW50ZXJhY3Rpb24SPwoNZmVlZF9zY3JvbGxlZBgBIAEoCzImLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25GZWVkU2Nyb2xsZWRIABJBCg5jb21wb3Nlcl90eXBlZBgCIAEoCzInLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25Db21wb3NlclR5cGVkSAASQQoOZmVlZF9uYXZpZ2F0ZWQYAyABKAsyJy56ZXR0ZWwudjEuVXNlckludGVyYWN0aW9uRmVlZE5hdmlnYXRlZEgAEkIKD2xlZnRfd2l0aF9kcmFmdBgEIAEoCzInLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25MZWZ0V2l0aERyYWZ0SABCBgoEa2luZCIdChtVc2VySW50ZXJhY3Rpb25GZWVkU2Nyb2xsZWQiHgocVXNlckludGVyYWN0aW9uQ29tcG9zZXJUeXBlZCIeChxVc2VySW50ZXJhY3Rpb25GZWVkTmF2aWdhdGVkIh4KHFVzZXJJbnRlcmFjdGlvbkxlZnRXaXRoRHJhZnQinQEKHVJlcG9ydFVzZXJJbnRlcmFjdGlvblJlc3BvbnNlEjoKB3N1Y2Nlc3MYASABKAsyJy56ZXR0ZWwudjEuUmVwb3J0VXNlckludGVyYWN0aW9uU3VjY2Vzc0gAEjYKBWVycm9yGAIgASgLMiUuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvbkVycm9ySABCCAoGcmVzdWx0Ih4KHFJlcG9ydFVzZXJJbnRlcmFjdGlvblN1Y2Nlc3Mi5QIKGlJlcG9ydFVzZXJJbnRlcmFjdGlvbkVycm9yEk0KEXVua25vd25fd29ya3NwYWNlGAEgASgLMjAuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvblVua25vd25Xb3Jrc3BhY2VIABJWChZ3b3Jrc3BhY2VfcmVmX21pc21hdGNoGAIgASgLMjQuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvbldvcmtzcGFjZVJlZk1pc21hdGNoSAASTQoRdHJhbnNmZXJyaW5nX2F3YXkYAyABKAsyMC56ZXR0ZWwudjEuUmVwb3J0VXNlckludGVyYWN0aW9uVHJhbnNmZXJyaW5nQXdheUgAEkgKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzItLnpldHRlbC52MS5SZXBvcnRVc2VySW50ZXJhY3Rpb25Ob3RZZXRBZG9wdGVkSABCBwoFY2F1c2UiJwolUmVwb3J0VXNlckludGVyYWN0aW9uVW5rbm93bldvcmtzcGFjZSJBCilSZXBvcnRVc2VySW50ZXJhY3Rpb25Xb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgxyZWdpc3RyeV9kaXIYASABKAkiOAolUmVwb3J0VXNlckludGVyYWN0aW9uVHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIkYKIlJlcG9ydFVzZXJJbnRlcmFjdGlvbk5vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace]);
+  fileDesc("CjB6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVwb3J0X3VzZXJfaW50ZXJhY3Rpb24ucHJvdG8SCXpldHRlbC52MSJ+ChxSZXBvcnRVc2VySW50ZXJhY3Rpb25SZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSLwoLaW50ZXJhY3Rpb24YAiABKAsyGi56ZXR0ZWwudjEuVXNlckludGVyYWN0aW9uIuUCCg9Vc2VySW50ZXJhY3Rpb24SPwoNZmVlZF9zY3JvbGxlZBgBIAEoCzImLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25GZWVkU2Nyb2xsZWRIABJBCg5jb21wb3Nlcl90eXBlZBgCIAEoCzInLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25Db21wb3NlclR5cGVkSAASQQoOZmVlZF9uYXZpZ2F0ZWQYAyABKAsyJy56ZXR0ZWwudjEuVXNlckludGVyYWN0aW9uRmVlZE5hdmlnYXRlZEgAEkIKD2xlZnRfd2l0aF9kcmFmdBgEIAEoCzInLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25MZWZ0V2l0aERyYWZ0SAASPwoNbGlua19mb2xsb3dlZBgFIAEoCzImLnpldHRlbC52MS5Vc2VySW50ZXJhY3Rpb25MaW5rRm9sbG93ZWRIAEIGCgRraW5kIh0KG1VzZXJJbnRlcmFjdGlvbkZlZWRTY3JvbGxlZCIeChxVc2VySW50ZXJhY3Rpb25Db21wb3NlclR5cGVkIh4KHFVzZXJJbnRlcmFjdGlvbkZlZWROYXZpZ2F0ZWQiHgocVXNlckludGVyYWN0aW9uTGVmdFdpdGhEcmFmdCI1ChtVc2VySW50ZXJhY3Rpb25MaW5rRm9sbG93ZWQSFgoOZm9sbG93ZWRfYXRfbXMYASABKAMinQEKHVJlcG9ydFVzZXJJbnRlcmFjdGlvblJlc3BvbnNlEjoKB3N1Y2Nlc3MYASABKAsyJy56ZXR0ZWwudjEuUmVwb3J0VXNlckludGVyYWN0aW9uU3VjY2Vzc0gAEjYKBWVycm9yGAIgASgLMiUuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvbkVycm9ySABCCAoGcmVzdWx0Ih4KHFJlcG9ydFVzZXJJbnRlcmFjdGlvblN1Y2Nlc3Mi5QIKGlJlcG9ydFVzZXJJbnRlcmFjdGlvbkVycm9yEk0KEXVua25vd25fd29ya3NwYWNlGAEgASgLMjAuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvblVua25vd25Xb3Jrc3BhY2VIABJWChZ3b3Jrc3BhY2VfcmVmX21pc21hdGNoGAIgASgLMjQuemV0dGVsLnYxLlJlcG9ydFVzZXJJbnRlcmFjdGlvbldvcmtzcGFjZVJlZk1pc21hdGNoSAASTQoRdHJhbnNmZXJyaW5nX2F3YXkYAyABKAsyMC56ZXR0ZWwudjEuUmVwb3J0VXNlckludGVyYWN0aW9uVHJhbnNmZXJyaW5nQXdheUgAEkgKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzItLnpldHRlbC52MS5SZXBvcnRVc2VySW50ZXJhY3Rpb25Ob3RZZXRBZG9wdGVkSABCBwoFY2F1c2UiJwolUmVwb3J0VXNlckludGVyYWN0aW9uVW5rbm93bldvcmtzcGFjZSJBCilSZXBvcnRVc2VySW50ZXJhY3Rpb25Xb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgxyZWdpc3RyeV9kaXIYASABKAkiOAolUmVwb3J0VXNlckludGVyYWN0aW9uVHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIkYKIlJlcG9ydFVzZXJJbnRlcmFjdGlvbk5vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.ReportUserInteractionRequest
@@ -122,6 +123,17 @@ export type UserInteraction = Message<"zettel.v1.UserInteraction"> & {
      */
     value: UserInteractionLeftWithDraft;
     case: "leftWithDraft";
+  } | {
+    /**
+     * The reader followed a link in the workspace's page, and another daemon
+     * took the click. ONE DAEMON SENDS IT TO ANOTHER, never a client. The
+     * daemon asked waits out its own adoption of the workspace under way
+     * rather than refusing the report, which nothing would send again.
+     *
+     * @generated from field: zettel.v1.UserInteractionLinkFollowed link_followed = 5;
+     */
+    value: UserInteractionLinkFollowed;
+    case: "linkFollowed";
   } | { case: undefined; value?: undefined };
 };
 
@@ -195,6 +207,31 @@ export const UserInteractionLeftWithDraftSchema: GenMessage<UserInteractionLeftW
   messageDesc(file_zettel_v1_endpoint_report_user_interaction, 5);
 
 /**
+ * The reader followed a link in the page.
+ *
+ * @generated from message zettel.v1.UserInteractionLinkFollowed
+ */
+export type UserInteractionLinkFollowed = Message<"zettel.v1.UserInteractionLinkFollowed"> & {
+  /**
+   * When the click was made, in milliseconds since the Unix epoch, on the
+   * clock every daemon of the machine shares. Required and positive. The
+   * report reaches the serving daemon after the click was answered, so this
+   * is what orders it against what happened since: a click made before the
+   * workspace's latest turn began views nothing.
+   *
+   * @generated from field: int64 followed_at_ms = 1;
+   */
+  followedAtMs: bigint;
+};
+
+/**
+ * Describes the message zettel.v1.UserInteractionLinkFollowed.
+ * Use `create(UserInteractionLinkFollowedSchema)` to create a new message.
+ */
+export const UserInteractionLinkFollowedSchema: GenMessage<UserInteractionLinkFollowed> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 6);
+
+/**
  * THE ARM IS THE OUTCOME.
  *
  * @generated from message zettel.v1.ReportUserInteractionResponse
@@ -223,7 +260,7 @@ export type ReportUserInteractionResponse = Message<"zettel.v1.ReportUserInterac
  * Use `create(ReportUserInteractionResponseSchema)` to create a new message.
  */
 export const ReportUserInteractionResponseSchema: GenMessage<ReportUserInteractionResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 6);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 7);
 
 /**
  * Recorded; the roster stream carries the row's viewed marker and its
@@ -239,7 +276,7 @@ export type ReportUserInteractionSuccess = Message<"zettel.v1.ReportUserInteract
  * Use `create(ReportUserInteractionSuccessSchema)` to create a new message.
  */
 export const ReportUserInteractionSuccessSchema: GenMessage<ReportUserInteractionSuccess> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 7);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 8);
 
 /**
  * Arms derived from the daemon's refusal sites, exactly SelectWorkspace's:
@@ -293,7 +330,7 @@ export type ReportUserInteractionError = Message<"zettel.v1.ReportUserInteractio
  * Use `create(ReportUserInteractionErrorSchema)` to create a new message.
  */
 export const ReportUserInteractionErrorSchema: GenMessage<ReportUserInteractionError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 8);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 9);
 
 /**
  * The workspace id is not in the daemon's registry. Empty: the arm is the
@@ -309,7 +346,7 @@ export type ReportUserInteractionUnknownWorkspace = Message<"zettel.v1.ReportUse
  * Use `create(ReportUserInteractionUnknownWorkspaceSchema)` to create a new message.
  */
 export const ReportUserInteractionUnknownWorkspaceSchema: GenMessage<ReportUserInteractionUnknownWorkspace> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 9);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 10);
 
 /**
  * The echoed dir disagrees with the registry's.
@@ -330,7 +367,7 @@ export type ReportUserInteractionWorkspaceRefMismatch = Message<"zettel.v1.Repor
  * Use `create(ReportUserInteractionWorkspaceRefMismatchSchema)` to create a new message.
  */
 export const ReportUserInteractionWorkspaceRefMismatchSchema: GenMessage<ReportUserInteractionWorkspaceRefMismatch> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 10);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 11);
 
 /**
  * This daemon released the workspace to a successor.
@@ -351,7 +388,7 @@ export type ReportUserInteractionTransferringAway = Message<"zettel.v1.ReportUse
  * Use `create(ReportUserInteractionTransferringAwaySchema)` to create a new message.
  */
 export const ReportUserInteractionTransferringAwaySchema: GenMessage<ReportUserInteractionTransferringAway> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 11);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 12);
 
 /**
  * A joining daemon has not finished adopting this workspace yet.
@@ -376,5 +413,5 @@ export type ReportUserInteractionNotYetAdopted = Message<"zettel.v1.ReportUserIn
  * Use `create(ReportUserInteractionNotYetAdoptedSchema)` to create a new message.
  */
 export const ReportUserInteractionNotYetAdoptedSchema: GenMessage<ReportUserInteractionNotYetAdopted> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 12);
+  messageDesc(file_zettel_v1_endpoint_report_user_interaction, 13);
 

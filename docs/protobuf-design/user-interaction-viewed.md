@@ -110,3 +110,25 @@ roster row's markers.
   on, cleared on every status change, so a restart draws the row as it
   stood. `workspaces.last_interacted_at` holds the recency instant.
   `workspaces.result_read` is retired by a contract step.
+
+### `zettel.v1.UserInteraction` gains `link_followed` (2026-12-24)
+
+- WHAT: arm 5, carrying the click's instant (`followed_at_ms`). One daemon
+  sends it to another; no client does.
+- WHY: during a handover the daemon that takes a click may not serve the
+  workspace the link was followed in, and only the serving daemon knows whether
+  the user has seen its latest turn. The store refuses a view written by any
+  other (`daemon/internal/wsm/servedwrite.go`), so the click is told to the one
+  that serves the workspace (`server.tellLinkFollowed`).
+- WHY AN INSTANT, when every other arm is stamped as it arrives: the click is
+  answered before the other daemon is told, so the telling can arrive after the
+  switch the click made, or after a turn that began since. The instant places
+  it, and a click older than the latest turn views nothing.
+- WHY AN ARM OF THIS REPORT, not an rpc of its own: it is one more act of the
+  user's, with the same effect and the same refusals.
+- CONSEQUENCES:
+  - The daemon asked waits out its own adoption of the workspace, because
+    nothing sends the report again.
+  - A daemon of a build without the arm answers InvalidArgument (an unset
+    kind). The view is lost and recorded at INFO, since it is expected. That can happen only across
+    the one deploy that introduces the arm.
