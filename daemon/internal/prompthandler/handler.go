@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
@@ -273,7 +274,7 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		said, restores = opened, append(restores, restore)
 	}
 	stages.Lap(promptstage.Prepare)
-	disposition, err := h.deps.Queue.Submit(ctx, promptqueue.Submission{
+	disposition, err := h.deps.Queue.Submit(ctx, promptapi.Submission{
 		WS: ws, Turn: turn, Said: said, Origin: origin, SentBy: sentBy, Target: target, Delivery: delivery, Ask: ask,
 		Stages: stages,
 	})

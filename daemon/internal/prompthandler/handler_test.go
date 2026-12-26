@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -152,7 +153,7 @@ func TestSubmitCarriesTheOriginIntoTheQueue(t *testing.T) {
 func TestSubmitAnswersWithTheQueuesDisposition(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.queue.disposition = promptqueue.Disposition{Delivered: true}
+	h.queue.disposition = promptapi.Disposition{Delivered: true}
 	// Act
 	got, err := h.submit("hello")
 	// Assert

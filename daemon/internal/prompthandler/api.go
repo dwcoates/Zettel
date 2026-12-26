@@ -12,6 +12,7 @@ import (
 	"errors"
 	"time"
 
+	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -165,7 +166,7 @@ type Outcome struct {
 	// Act is the session act a RecognizedAct submitted, for the record.
 	Act promptqueue.Act
 	// Disposition is the queue's answer for a forwarded prompt.
-	Disposition promptqueue.Disposition
+	Disposition promptapi.Disposition
 }
 
 // Submitter is the ONE submission path into a workspace's session, as every
