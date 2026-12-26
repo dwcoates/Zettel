@@ -108,7 +108,7 @@ func TestATerminalAndTheTailDoNotCollide(t *testing.T) {
 
 	// Act.
 	tailEntry := c.BashTail(at, "toolu_run", "EXIT=0\n", 0, 0)
-	terminal := c.BashExited(at, "toolu_run", "EXIT=0\n", 0, 0)
+	terminal := c.BashExited(at, "toolu_run", "EXIT=0\n", 0, 0, true)
 
 	// Assert.
 	if tailEntry.GetUpsertKey() == terminal.GetUpsertKey() {
@@ -153,7 +153,7 @@ func TestAnEndingOnEvidenceIsNeverTheWriteItsLostTerminalWas(t *testing.T) {
 			return c.BashCancelled(at, "toolu_run", "out", 0, 1700, true)
 		}},
 		{name: "its terminator", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
-			return c.BashExited(at, "toolu_run", "out", 0, 0)
+			return c.BashExited(at, "toolu_run", "out", 0, 0, true)
 		}},
 		{name: "its notification, with no spool read", scope: func(at Attribution) Attribution {
 			at.FileID, at.WriteScope = "", RunScope("toolu_run")
@@ -195,7 +195,7 @@ func TestBashOutputIsAlwaysSetEvenWhenSilent(t *testing.T) {
 	at.TaskID = "b1"
 
 	// Act.
-	entry := c.BashExited(at, "toolu_run", "", 0, 0)
+	entry := c.BashExited(at, "toolu_run", "", 0, 0, true)
 
 	// Assert.
 	completed := entry.GetAgentUpdate().GetBash().GetFrame().GetSuccess().GetCompleted()
@@ -256,7 +256,7 @@ func TestATerminalOverTheOutputBoundStatesPartialRatherThanWhole(t *testing.T) {
 	at := testAttribution(0)
 
 	// Act.
-	entry := c.BashExited(at, "toolu_run", "the first megabyte", 4096, 0)
+	entry := c.BashExited(at, "toolu_run", "the first megabyte", 4096, 0, true)
 
 	// Assert.
 	text := entry.GetAgentUpdate().GetBash().GetFrame().GetSuccess().GetCompleted().GetOutput().GetText()
@@ -275,7 +275,7 @@ func TestATerminalThatDroppedNothingStatesWhole(t *testing.T) {
 	at := testAttribution(0)
 
 	// Act.
-	entry := c.BashExited(at, "toolu_run", "all of it", 0, 0)
+	entry := c.BashExited(at, "toolu_run", "all of it", 0, 0, true)
 
 	// Assert.
 	text := entry.GetAgentUpdate().GetBash().GetFrame().GetSuccess().GetCompleted().GetOutput().GetText()
@@ -526,7 +526,7 @@ func TestASpoolTerminalLeavesTheCommandUnsetRatherThanRestatingTheTaskID(t *test
 		{
 			name: "exited",
 			terminal: func(c *Converter, at Attribution) *storev1.StoreEntry {
-				return c.BashExited(at, "toolu_run", "out", 0, 0)
+				return c.BashExited(at, "toolu_run", "out", 0, 0, true)
 			},
 		},
 		{
@@ -819,10 +819,10 @@ func TestATerminatorIsNeverTheWriteItsNotificationWas(t *testing.T) {
 		ended func(c *Converter, at Attribution) *storev1.StoreEntry
 	}{
 		{name: "an exit", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
-			return c.BashExited(at, "toolu_run", "out", 0, 3)
+			return c.BashExited(at, "toolu_run", "out", 0, 3, true)
 		}},
 		{name: "a kill", ended: func(c *Converter, at Attribution) *storev1.StoreEntry {
-			return c.BashKilled(at, "toolu_run", "out", 0)
+			return c.BashKilled(at, "toolu_run", "out", 0, true)
 		}},
 	}
 	for _, test := range tests {

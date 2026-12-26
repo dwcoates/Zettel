@@ -572,6 +572,30 @@ func TestResumeOutputHoldsWhatTheFileSaidBefore(t *testing.T) {
 	}
 }
 
+func TestResumeOutputReadsTheFileAgainAfterABatchThatCouldNot(t *testing.T) {
+	// Arrange: a batch read well, and one re-read once the file could not be.
+	const file = "before the restart\nafter\n"
+	r := NewRunOutput(testLogger(t))
+	r.readPrefix = prefixOf(file)
+	ctx := runOutputCtx("/tmp/b1.output", "1:2", int64(len(file)))
+	if err := r.Absorb(ctx, 19, []byte("after\n")); err != nil {
+		t.Fatalf("absorb: %v", err)
+	}
+	r.readPrefix = func(string, int64, func([]byte)) error { return errors.New("disk said no") }
+	if err := r.Absorb(ctx, 19, []byte("after\n")); err == nil {
+		t.Fatal("precondition: the batch was absorbed though the file could not be read")
+	}
+	r.readPrefix = prefixOf(file)
+
+	// Act.
+	err := r.ResumeOutput(ctx, int64(len(file)))
+
+	// Assert.
+	if seen, _ := r.Seen(); err != nil || seen != file {
+		t.Fatalf("ResumeOutput = %v with %q held, want the whole file", err, seen)
+	}
+}
+
 func TestABatchAfterAResumedOutputContinuesIt(t *testing.T) {
 	// Arrange.
 	const file = "before the restart\nafter\n"

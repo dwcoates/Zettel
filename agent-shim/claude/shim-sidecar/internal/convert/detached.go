@@ -81,13 +81,13 @@ func (c *Converter) BashTail(at Attribution, run, text string, bytesOmitted, lin
 // non-zero exit is still the COMPLETED arm. Ending the run on this evidence is
 // also what keeps a task that plainly finished from sitting open until a
 // staleness sweep eventually — and wrongly — calls it LOST.
-func (c *Converter) BashExited(at Attribution, run, output string, omitted uint64, code int) *storev1.StoreEntry {
+func (c *Converter) BashExited(at Attribution, run, output string, omitted uint64, code int, observed bool) *storev1.StoreEntry {
 	c.log.With(at.ctxFor("bash-exit")).With(logging.Context{ActivityID: run, UpsertKey: BashTerminalKey(run)}).
 		Log("EXIT={code} observed on disk; the run ends on evidence rather than on a silence timeout", logging.Values{"code": code})
 	return BashRun(at, "bash_terminal", BashTerminalKey(run), run, &conversationv1.AgentBash{
 		Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
 			Outcome: &conversationv1.AgentBashSuccess_Completed{Completed: &conversationv1.AgentBashCompleted{
-				Output: spoolOutput(output, omitted),
+				Output: terminalOutput(output, omitted, observed),
 				Termination: &conversationv1.AgentBashTermination{
 					How: &conversationv1.AgentBashTermination_Exited{Exited: &conversationv1.AgentBashExited{Code: int32(code)}},
 				},
@@ -104,13 +104,13 @@ func (c *Converter) BashExited(at Attribution, run, output string, omitted uint6
 // it, we read how it stopped. It is not `by_user` either: the wrapper's line
 // names no actor, and a run the harness killed for its own reasons is not a
 // person's decision.
-func (c *Converter) BashKilled(at Attribution, run, output string, omitted uint64) *storev1.StoreEntry {
+func (c *Converter) BashKilled(at Attribution, run, output string, omitted uint64, observed bool) *storev1.StoreEntry {
 	c.log.With(at.ctxFor("bash-killed")).With(logging.Context{ActivityID: run, UpsertKey: BashTerminalKey(run)}).
 		Log("[killed] observed on disk; the run ends on evidence rather than on a silence timeout, with no status the shell reported", nil)
 	return BashRun(at, "bash_terminal", BashTerminalKey(run), run, &conversationv1.AgentBash{
 		Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
 			Outcome: &conversationv1.AgentBashSuccess_Completed{Completed: &conversationv1.AgentBashCompleted{
-				Output: spoolOutput(output, omitted),
+				Output: terminalOutput(output, omitted, observed),
 				Termination: &conversationv1.AgentBashTermination{
 					How: &conversationv1.AgentBashTermination_Killed{Killed: &conversationv1.AgentBashKilled{}},
 				},

@@ -137,11 +137,13 @@ func (h *ShellOutputHandler) Handle(frames []tail.Frame, ctx *Context) []*storev
 	// the same identity and the same bytes.
 	var entries []*storev1.StoreEntry
 	through := frames[0].Offset + int64(output.Len())
+	observed := true
 	if err := h.Absorb(ctx, frames[0].Offset, output.Bytes()); err != nil {
 		// THE TAIL IS WITHHELD, NOT GUESSED. A window missing the file's prefix
 		// would state omitted counts that are wrong for the rest of the run, so
 		// this batch writes no tail and the next one reseeds from the file. The
 		// batch's bytes are not lost: they are in the prefix that reseed reads.
+		observed = false
 		h.log.With(handleErr("shell-tail", ctx)).With(logging.Context{ActivityID: run, Offset: logging.Off(frames[0].Offset)}).
 			Log("the run's tail could not be rebuilt from its spool; no tail row is written for this batch and the next batch reseeds: {cause}", logging.Values{"cause": err.Error()})
 	} else {
@@ -162,12 +164,14 @@ func (h *ShellOutputHandler) Handle(frames []tail.Frame, ctx *Context) []*storev
 	}
 	// The terminal states the RUN's output, not this batch's: a spool whose
 	// marker arrives on a later poll than its output would otherwise settle
-	// carrying only the last chunk while claiming to carry the whole.
+	// carrying only the last chunk while claiming to carry the whole. A run whose
+	// output could not be read ends all the same, and says it was not observed: the
+	// record then keeps what it already holds of it.
 	seen, omitted := h.Seen()
 	if end.killed {
-		entries = append(entries, h.Conv().BashKilled(at, run, seen, omitted))
+		entries = append(entries, h.Conv().BashKilled(at, run, seen, omitted, observed))
 	} else {
-		entries = append(entries, h.Conv().BashExited(at, run, seen, omitted, end.code))
+		entries = append(entries, h.Conv().BashExited(at, run, seen, omitted, end.code, observed))
 	}
 	if h.onTerminal != nil {
 		// A RUN THAT ENDED ON ITS OWN MARKER CAN NEVER BE LOST. Telling the

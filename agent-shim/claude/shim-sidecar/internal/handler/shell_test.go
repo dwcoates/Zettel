@@ -492,6 +492,30 @@ func TestAMarkerOpeningTheFirstBatchAfterARestartIsReadByWhatPrecedesIt(t *testi
 	}
 }
 
+// TestATerminatorWhoseRunsOutputCannotBeReadSaysNotObserved: an empty output called
+// whole would replace what the record already holds of the run.
+func TestATerminatorWhoseRunsOutputCannotBeReadSaysNotObserved(t *testing.T) {
+	for _, terminator := range []string{"EXIT=0\n", "[killed]\n"} {
+		t.Run(terminator, func(t *testing.T) {
+			// Arrange
+			h := NewShellOutputHandler(testLogger(t))
+			h.readPrefix = func(string, int64, func([]byte)) error { return errors.New("spool unreadable") }
+
+			// Act
+			entries := h.Handle(spoolFrames("more\n"+terminator, 9), spoolContext("/t/b1.output", "bbkq1", "toolu_run1"))
+
+			// Assert
+			if len(entries) != 1 {
+				t.Fatalf("keys = %v, want the terminal alone", allKeys(entries))
+			}
+			ended := entries[0].GetAgentUpdate().GetBash().GetFrame().GetSuccess().GetCompleted()
+			if ended.GetTermination() == nil || ended.GetOutput().GetNotObserved() == nil {
+				t.Fatalf("terminal = %v, want how the run ended and its output not observed", ended)
+			}
+		})
+	}
+}
+
 func TestAMarkerAfterAResumedOutputIsReadByWhatPrecedesIt(t *testing.T) {
 	// Arrange: a terminal asked for the output before this process read a batch.
 	h := NewShellOutputHandler(testLogger(t))

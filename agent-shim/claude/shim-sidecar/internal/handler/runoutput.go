@@ -216,12 +216,13 @@ func (r *RunOutput) noteLineEnd(through int64, raw []byte) {
 // ResumeOutput makes a handler that has read nothing of the run's file, because
 // this process joined it at offset `through`, hold what the file says before
 // that offset, and stand at the coordinates a handler that read it would. A
-// handler that has read a batch already holds it, and is left alone.
+// handler that has read a batch already holds it, and is left alone, unless the
+// file could not be read for its last one (Absorb), which left it holding nothing.
 //
 // It answers an error only when the file could not be read, and then the handler
 // is as unread as it was.
 func (r *RunOutput) ResumeOutput(ctx *Context, through int64) error {
-	if r.read || through == 0 {
+	if (r.read && r.through >= 0) || through == 0 {
 		return nil
 	}
 	if err := r.reseed(ctx, through); err != nil {

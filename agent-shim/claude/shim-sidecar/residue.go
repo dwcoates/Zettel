@@ -59,8 +59,16 @@ func (h *declaredResidueHandler) Handle(frames []tail.Frame, ctx *tail.Context) 
 	for _, frame := range frames {
 		// Accumulated verbatim and bounded, so a stop arriving later settles the
 		// run carrying what it actually said rather than claiming not_observed
-		// for a spool this process read in full.
-		h.Remember(ctx, frame.Raw)
+		// for a spool this process read in full. By offset, so a process that joined
+		// the spool past its start holds what came before too.
+		if err := h.Absorb(ctx, frame.Offset, frame.Raw); err != nil {
+			// THE BYTES STILL LAND as declared residue. The window is rebuilt from
+			// the file at the next batch, or before the terminal is spelled.
+			h.log.With(logging.Context{
+				Operation: "declared-residue", Path: ctx.Path, TaskID: ctx.TaskID,
+				FileID: ctx.FileID, Offset: logging.Off(frame.Offset), Level: "error",
+			}).Log("what the run said before this batch could not be read from its spool; the next batch reads it again: {cause}", logging.Values{"cause": err.Error()})
+		}
 		at := convert.Attribution{
 			Path:   ctx.Path,
 			FileID: ctx.FileID,

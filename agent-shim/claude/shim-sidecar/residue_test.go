@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"zettel/shim-claude-sidecar/internal/logging"
@@ -87,5 +91,48 @@ func TestAWorkflowSpoolIsNeverAPageLine(t *testing.T) {
 	// Assert.
 	if got[0].GetAgentUpdate().GetServeableFrame() != nil {
 		t.Fatal("a workflow spool reached a page; workflow is kicked and its bytes are residue")
+	}
+}
+
+func TestAWorkflowsTerminalCarriesWhatItsSpoolSaidBeforeThisProcess(t *testing.T) {
+	// Arrange: a process that joined the spool past its first line, and read one batch.
+	const before, after = "before the restart\n", "after\n"
+	spool := filepath.Join(t.TempDir(), "w1.output")
+	if err := os.WriteFile(spool, []byte(before+after), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	h := declaredResidueHandlerFor(t)
+	ctx := &tail.Context{Path: spool, FileID: "16777232:41", TaskID: "w1", BytesObserved: int64(len(before + after))}
+	h.Handle([]tail.Frame{{Raw: []byte(after), Offset: int64(len(before))}}, ctx)
+
+	// Act.
+	got := h.CancelTerminal("w1", "toolu_w1", "sess-1", 1700)
+
+	// Assert.
+	output := got[0].GetAgentUpdate().GetBash().GetFrame().GetSuccess().GetInterrupted().GetOutput().GetText()
+	if output.GetStdout() != before+after || output.GetWhole() == nil {
+		t.Fatalf("output = %v, want the whole spool", output)
+	}
+}
+
+func TestAWorkflowBatchWhoseSpoolsPastCannotBeReadStillLands(t *testing.T) {
+	// Arrange: the batch lies past the start of a spool that is gone.
+	var written bytes.Buffer
+	log := logging.New(&written, io.Discard).With(logging.Context{Component: "declared-residue-test"})
+	h := newDeclaredResidueHandler(workflowSpoolKind, log)
+	ctx := &tail.Context{Path: filepath.Join(t.TempDir(), "w1.output"), FileID: "16777232:41", TaskID: "w1", BytesObserved: 128}
+
+	// Act.
+	got := h.Handle([]tail.Frame{{Raw: []byte("more"), Offset: 124}}, ctx)
+
+	// Assert.
+	if len(got) != 1 {
+		t.Fatalf("entries = %d, want the batch's bytes stored all the same", len(got))
+	}
+	if h.Read() {
+		t.Error("the handler holds an output that lacks what came before the batch")
+	}
+	if !strings.Contains(written.String(), `"level":"error"`) || !strings.Contains(written.String(), "w1.output") {
+		t.Errorf("log = %q, want the failed read stated at error with its spool", written.String())
 	}
 }
