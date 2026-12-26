@@ -8,7 +8,7 @@ import (
 // twoClocks is a manual host: its running clock, which the monitor's now
 // reads, and how far the wall clock is ahead of it.
 type twoClocks struct {
-	clock
+	manualClock
 	ahead time.Duration
 }
 
@@ -53,7 +53,7 @@ func TestSleptMeasuresTheHostsSleepInASpan(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &twoClocks{clock: clock{at: start}}
+			c := &twoClocks{manualClock: manualClock{at: start}}
 			m := sleepingMonitor(c)
 			for _, s := range tt.steps {
 				c.at = c.at.Add(ms(s.runMS))
@@ -77,7 +77,7 @@ func TestSleptMeasuresTheHostsSleepInASpan(t *testing.T) {
 func TestSleptAskedTwiceCountsASleepOnce(t *testing.T) {
 	// Arrange: a sleep is asked about before its tick, then after it.
 	start := time.Unix(1000, 0)
-	c := &twoClocks{clock: clock{at: start}}
+	c := &twoClocks{manualClock: manualClock{at: start}}
 	m := sleepingMonitor(c)
 	c.at, c.ahead = start.Add(period), time.Minute
 	end := start.Add(period + time.Minute)
@@ -106,7 +106,7 @@ func TestASleepIsForgottenADayAfterItEnded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
-			c := &twoClocks{clock: clock{at: start}}
+			c := &twoClocks{manualClock: manualClock{at: start}}
 			m := sleepingMonitor(c)
 			c.at, c.ahead = start.Add(period), time.Minute
 			m.observe()
@@ -127,7 +127,7 @@ func TestASleepIsForgottenADayAfterItEnded(t *testing.T) {
 func TestASleepIsNotCountedAsAStall(t *testing.T) {
 	// Arrange
 	start := time.Unix(1000, 0)
-	c := &twoClocks{clock: clock{at: start}}
+	c := &twoClocks{manualClock: manualClock{at: start}}
 	m := sleepingMonitor(c)
 	mark := m.Mark()
 
