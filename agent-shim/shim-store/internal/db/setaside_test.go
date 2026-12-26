@@ -91,10 +91,7 @@ func TestAStartSetsADatabaseItCannotServeAsideWithItsLog(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Stat: %v", err)
 			}
-			said := recordsAtLevel(t, s, "error")
-			if len(said) != 1 || !strings.Contains(said[0], aside) || !strings.Contains(said[0], tt.says) || !strings.Contains(said[0], " bytes)") {
-				t.Errorf("error records = %q, want one naming %s, its size and %q", said, aside, tt.says)
-			}
+			s.assertOnlyError(t, aside, " bytes)", tt.says)
 			if info.Size() == 0 {
 				t.Error("the database set aside is empty")
 			}
@@ -269,9 +266,7 @@ func TestADatabaseThatCannotBeSetAsideStaysWhereItIs(t *testing.T) {
 			if got := filesBeside(t, path); !maps.Equal(got, want) {
 				t.Errorf("the files are %q, want %q", got, want)
 			}
-			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], refused.Error()) || !strings.Contains(said[0], cause.Error()) {
-				t.Errorf("error records = %q, want one with both causes", said)
-			}
+			s.assertOnlyError(t, refused.Error(), cause.Error())
 		})
 	}
 }

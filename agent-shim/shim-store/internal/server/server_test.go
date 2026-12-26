@@ -857,6 +857,7 @@ func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionReque
 func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 	tests := []struct {
 		name    string
+		written WriteResult
 		then    *storev1.OpenAgentSessionRequest
 		openErr error
 		// wantOpens is every opening the store was asked for.
@@ -869,6 +870,15 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 		},
 		{
 			name:      "a page-only open answers its page and mints no token",
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a batch sent again after it landed answers the open too",
+			written:   WriteResult{Absorbed: 1},
 			then:      catchUpPage(),
 			wantOpens: []string{"known_through"},
 			want: func(opened *storev1.OpenAgentSessionResponse) bool {
@@ -909,6 +919,7 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 				Boundary: &storev1.AgentSessionPage_Floor{Floor: &storev1.ReadAgentPageFloor{}},
 			}, PinSeq: 7}
 			store.openErr = test.openErr
+			store.writeResult = test.written
 			h := newHarness(t, store, 0)
 
 			// Act.

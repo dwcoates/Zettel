@@ -131,6 +131,23 @@ func (s *sink) assertLoggedAt(t *testing.T, operation, level, substring string) 
 	}
 }
 
+// assertOnlyError fails unless the log holds exactly one error record and it
+// mentions every part.
+func (s *sink) assertOnlyError(t *testing.T, parts ...string) {
+	t.Helper()
+	said := recordsAtLevel(t, s, "error")
+	if len(said) != 1 {
+		t.Errorf("error records = %q, want exactly one", said)
+		return
+	}
+	s.expectError(said[0])
+	for _, part := range parts {
+		if !strings.Contains(said[0], part) {
+			t.Errorf("the error record = %q, want it to mention %q", said[0], part)
+		}
+	}
+}
+
 // recordsAtLevel returns every message logged at `level`, for an assertion
 // about what was NOT said.
 func recordsAtLevel(t *testing.T, s *sink, level string) []string {
@@ -1475,7 +1492,7 @@ func TestSettingAnUnreadableDatabaseAsideIsOneErrorRecordNamingTheCauseAndTheFil
 		t.Fatalf("OpenWithOptions = %v, want the file removed and recreated", err)
 	}
 	defer d.Close() //nolint:errcheck // test teardown
-	s.expectError("cannot be read by this binary")
+	s.assertOnlyError(t, "it is set aside as ")
 	var errored []map[string]any
 	for _, record := range s.records(t) {
 		if record["operation"] == "store.db.schema" && record["level"] == "error" {
@@ -1702,9 +1719,7 @@ func TestAStartThatFailsForAnotherReasonThanTheFileChangesNothing(t *testing.T) 
 			if after := filesBeside(t, path); !maps.Equal(after, before) {
 				t.Error("the files are no longer what they were, byte for byte")
 			}
-			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "left as they are") || !strings.Contains(said[0], failure.Error()) {
-				t.Errorf("error records = %q, want one that names the cause", said)
-			}
+			s.assertOnlyError(t, "left as they are", failure.Error())
 		})
 	}
 }
@@ -1775,9 +1790,7 @@ func TestDamageIsBelievedOnlyWhenReadAndSaidAgain(t *testing.T) {
 			if len(after) != len(before) {
 				t.Errorf("%d files, want the %d there were: nothing is set aside", len(after), len(before))
 			}
-			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], tt.says) {
-				t.Errorf("error records = %q, want one saying %q", said, tt.says)
-			}
+			s.assertOnlyError(t, tt.says)
 			// What the first try said stays on record, whatever the second one does.
 			s.assertLogged(t, "info", damaged.Error())
 		})
@@ -1809,9 +1822,7 @@ func TestOpenRefusesASymbolicLinkToAFileItCannotRead(t *testing.T) {
 	if after := filesBeside(t, path); !maps.Equal(after, before) {
 		t.Error("the files are no longer what they were, byte for byte")
 	}
-	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "is not a regular file") {
-		t.Errorf("error records = %q, want one", said)
-	}
+	s.assertOnlyError(t, "is not a regular file")
 }
 
 // versionThatCannotBeRead replaces the version by a value longer than SQLite
@@ -1844,9 +1855,7 @@ func TestAStartThatCannotReadTheVersionChangesNothing(t *testing.T) {
 	if after := filesBeside(t, path); !maps.Equal(after, before) {
 		t.Error("the files are no longer what they were, byte for byte")
 	}
-	if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], "reading the schema's version") {
-		t.Errorf("error records = %q, want one that names the read", said)
-	}
+	s.assertOnlyError(t, "reading the schema's version")
 }
 
 func TestInspectSchemaTellsAStrangeVersionFromOneItCannotRead(t *testing.T) {
@@ -1906,7 +1915,7 @@ func TestOpenRefusesADirectoryAtTheDatabasePathAndLeavesItIntact(t *testing.T) {
 	if _, statErr := os.Stat(witness); statErr != nil {
 		t.Fatalf("the directory's contents were removed: %v", statErr)
 	}
-	s.assertLogged(t, "error", "is not a regular file, so it will not be replaced")
+	s.assertOnlyError(t, "left as they are, because nothing says")
 }
 
 func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
@@ -1936,7 +1945,7 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 	if data, readErr := os.ReadFile(path + "-shm"); readErr == nil && string(data) == "garbage" {
 		t.Fatal("the stale -shm survived the recreate")
 	}
-	s.assertLogged(t, "error", "cannot be read by this binary")
+	s.assertOnlyError(t, "it is set aside as ")
 }
 
 // TestRemoveDatabaseFilesTakesTheWalSiblingsToo is about the removal alone:
@@ -1991,8 +2000,7 @@ func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 		d.Close() //nolint:errcheck // test teardown
 		t.Fatal("OpenWithOptions succeeded on a read-only directory holding a garbage file")
 	}
-	s.assertLogged(t, "error", "cannot be read by this binary")
-	s.assertLogged(t, "error", "removing the superseded database failed")
+	s.assertOnlyError(t, "so the store does not start")
 }
 
 func TestOpenStatesTheFailureToRecreateAfterTheSupersededFileIsGone(t *testing.T) {

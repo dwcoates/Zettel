@@ -383,7 +383,9 @@ func TestASignalAsTheSocketsAreBoundIsAnswered(t *testing.T) {
 	ended := make(chan error, 1)
 
 	// Act.
-	go func() { ended <- runWithLogger(socket, readSocket, "", database, "", "", 0, clocktest.NewFake(t, time.Unix(0, 0)), log) }()
+	go func() {
+		ended <- runWithLogger(socket, readSocket, "", database, "", "", 0, clocktest.NewFake(t, time.Unix(0, 0)), log)
+	}()
 
 	// Assert. A store that missed the signal serves on, so one that serves is
 	// sent SIGINT: what ended it is then read from its own record.
