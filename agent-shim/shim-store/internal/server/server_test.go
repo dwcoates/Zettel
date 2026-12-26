@@ -498,6 +498,9 @@ func line(agent, pointer string, seq uint64) LineWritten {
 			Line: &storev1.StorePageLine{Book: &storev1.StorePageLine_PageAgentId{PageAgentId: agentID(agent)}},
 		},
 		WriteSeq: seq,
+		// A row's place counts from one, so a line at none would read as one
+		// every open already held.
+		Position: int64(seq),
 	}
 }
 
