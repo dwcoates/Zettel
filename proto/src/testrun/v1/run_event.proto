@@ -18,7 +18,21 @@
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
 // `cpu_wait_ended` once it has its cores, in that order, before its own
-// `unit_ended`.
+// `unit_ended`. A unit that runs tests states `test_ended` for each as the test
+// ends, all of them before its `unit_ended`.
+//
+// EVERY KIND OF SUITE THAT RUNS TESTS REPORTS EACH AS IT ENDS, because every
+// one of them writes a line when a test ends, which the runner reads off the
+// unit's output as it grows, woken by the kernel when the file is written: Go
+// (`go test -v`), vitest (the runner's own reporter), ERT, XCTest (the
+// launcher), the shell harnesses (each case; each group of a split one) and the
+// source checks (each source). Nothing is polled and no unit does more work for
+// it. A unit that runs no test (a build, a vet, a typecheck, a lint, a script
+// with no cases) states none. `unit_ended` still lists every test of its unit,
+// and is what the run's verdicts are read from: a `test_ended` only says early
+// what the `unit_ended` will say, except that a Go test that panicked may be
+// stated before the panic reached the output, and the `unit_ended` then holds
+// its whole text.
 //
 // A RUN OF TWO PHASES (the test script's --first, which a merge gate starts
 // and RunTests never does) holds its later suites back until its first ones
@@ -65,7 +79,19 @@ message TestRunEvent {
     TestRunWaitingForRamDisk waiting_for_ram_disk = 9;
     // The wait for a RAM disk is over, and the run goes on to its selection.
     TestRunRamDiskWaitEnded ram_disk_wait_ended = 10;
+    // One test has ended, stated while its unit still runs.
+    TestRunTestEnded test_ended = 11;
   }
+}
+
+// One test that ended, stated before its unit's unit_ended.
+message TestRunTestEnded {
+  // REQUIRED. The unit running the test, as planned.
+  string unit_id = 1;
+  // REQUIRED. The roster suite the unit belongs to.
+  string suite = 2;
+  // REQUIRED. The test's result, as its unit's unit_ended will list it.
+  TestRunTestResult test = 3;
 }
 
 // The cases a rerun (TestRunRequest.drop_missing) dropped because the tree no
@@ -133,8 +159,11 @@ message TestRunUnitEnded {
   reserved 6;
   reserved "declined";
   // The tests the unit ran, each with its own outcome, where the unit's output
-  // states them (Go, vitest and ERT do; a harness states its groups). Empty for
-  // a unit that ran no test (a build) or never started.
+  // states them: a Go test or subtest, a vitest or XCTest case, an ERT test, a
+  // shell harness's case (a split harness states its groups instead), or a
+  // source check's source. A test a unit was still running when it ended is
+  // listed as failed and cut off. Empty for a unit that ran no test (a build)
+  // or never started.
   repeated TestRunTestResult tests = 8;
   // The digest of the unit's declared inputs, the reuse key the run confined
   // the unit to: every file and environment value its tests may read. A
@@ -169,7 +198,8 @@ message TestRunUnitCancelled {
 message TestRunTestResult {
   // The test's name as its framework reports it: a Go test with its subtest
   // path (TestFoo/a_case), a vitest test's full name, an ERT test's symbol, or
-  // a harness group.
+  // a harness's case or group, an XCTest case ("Target.Class test"), or a
+  // source check's source.
   string name = 1;
   // How long the test ran, in milliseconds, where its framework says.
   int64 wall_ms = 2;
@@ -197,8 +227,82 @@ message TestRunTestResult {
 // The test passed.
 message TestRunTestPassed {}
 
-// The test failed.
-message TestRunTestFailed {}
+// The test failed: what its failure said, and whether the test got to report it.
+message TestRunTestFailed {
+  // THE TEST'S OWN FAILURE, NEVER ANOTHER TEST'S. Exactly one arm is set by a
+  // current runner. Unset in events written by a runner older than these arms.
+  oneof failure {
+    // What the test's own failure said.
+    TestRunTestFailureText text = 1;
+    // No text of the unit's output could be given to this test.
+    TestRunTestFailureUnattributed unattributed = 2;
+  }
+  // How the test came to be failed. Unset in events written by an older runner.
+  oneof ending {
+    // The test ran to its end and reported its failure.
+    TestRunTestFailureReported reported = 3;
+    // The test was still running when its unit ended (it was killed for
+    // hanging, it timed out, or the process crashed), so it has no verdict of
+    // its own and may have failed for another test's doing.
+    TestRunTestFailureCutOff cut_off = 4;
+  }
+}
+
+// A failed test's own failure text: its assertion, the diff and the location,
+// as its framework prints them, and for a test cut off the line saying why its
+// unit ended.
+message TestRunTestFailureText {
+  // REQUIRED, never empty, at most a few thousand bytes. A cut text says where
+  // it was cut and how many bytes were left out, in a line of its own.
+  string text = 1;
+  // Whether `text` holds all the test's failure said.
+  oneof extent {
+    // It is whole.
+    TestRunTestFailureTextWhole whole = 2;
+    // It was cut to its bound, from its middle.
+    TestRunTestFailureTextCut cut = 3;
+  }
+}
+
+// The text is the failure whole.
+message TestRunTestFailureTextWhole {}
+
+// The text was cut to its bound.
+message TestRunTestFailureTextCut {
+  // REQUIRED. How many bytes of the failure were left out.
+  uint64 omitted_bytes = 1;
+}
+
+// Why a failed test carries no text. The unit's output tail and the run's log
+// may still say more.
+message TestRunTestFailureUnattributed {
+  // Exactly one arm is set.
+  oneof reason {
+    // The unit's output holds nothing the framework gives to this test.
+    TestRunTestFailureNothingSaid nothing_said = 1;
+    // A Go test that failed only because subtests of it did: each of those
+    // carries its own text.
+    TestRunTestFailureOnSubtests on_subtests = 2;
+    // The unit's failed tests together already carry as much text as one unit
+    // may, so this one's was left out.
+    TestRunTestFailureOverUnitBudget over_unit_budget = 3;
+  }
+}
+
+// The framework printed nothing of the test's own.
+message TestRunTestFailureNothingSaid {}
+
+// Only the test's subtests said why it failed.
+message TestRunTestFailureOnSubtests {}
+
+// The unit's budget for failure text was spent.
+message TestRunTestFailureOverUnitBudget {}
+
+// The test reported its own failure.
+message TestRunTestFailureReported {}
+
+// The test was running when its unit ended.
+message TestRunTestFailureCutOff {}
 
 // The test was skipped.
 message TestRunTestSkipped {}

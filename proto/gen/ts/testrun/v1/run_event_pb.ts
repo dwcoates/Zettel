@@ -18,7 +18,21 @@
 // `refused` of a rerun that dropped every case). Between `planned` and `ended`, a unit
 // the host's CPU holds back states `waiting_for_cpu` when its wait begins and
 // `cpu_wait_ended` once it has its cores, in that order, before its own
-// `unit_ended`.
+// `unit_ended`. A unit that runs tests states `test_ended` for each as the test
+// ends, all of them before its `unit_ended`.
+//
+// EVERY KIND OF SUITE THAT RUNS TESTS REPORTS EACH AS IT ENDS, because every
+// one of them writes a line when a test ends, which the runner reads off the
+// unit's output as it grows, woken by the kernel when the file is written: Go
+// (`go test -v`), vitest (the runner's own reporter), ERT, XCTest (the
+// launcher), the shell harnesses (each case; each group of a split one) and the
+// source checks (each source). Nothing is polled and no unit does more work for
+// it. A unit that runs no test (a build, a vet, a typecheck, a lint, a script
+// with no cases) states none. `unit_ended` still lists every test of its unit,
+// and is what the run's verdicts are read from: a `test_ended` only says early
+// what the `unit_ended` will say, except that a Go test that panicked may be
+// stated before the panic reached the output, and the `unit_ended` then holds
+// its whole text.
 //
 // A RUN OF TWO PHASES (the test script's --first, which a merge gate starts
 // and RunTests never does) holds its later suites back until its first ones
@@ -40,7 +54,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testrun/v1/run_event.proto.
  */
 export const file_testrun_v1_run_event: GenFile = /*@__PURE__*/
-  fileDesc("Chp0ZXN0cnVuL3YxL3J1bl9ldmVudC5wcm90bxIKdGVzdHJ1bi52MSK0BAoMVGVzdFJ1bkV2ZW50Ei0KB3BsYW5uZWQYASABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5QbGFubmVkSAASMgoKdW5pdF9lbmRlZBgCIAEoCzIcLnRlc3RydW4udjEuVGVzdFJ1blVuaXRFbmRlZEgAEikKBWVuZGVkGAMgASgLMhgudGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRIABItCgdyZWZ1c2VkGAQgASgLMhoudGVzdHJ1bi52MS5UZXN0UnVuUmVmdXNlZEgAEjsKD3dhaXRpbmdfZm9yX2NwdRgFIAEoCzIgLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JDcHVIABI5Cg5jcHVfd2FpdF9lbmRlZBgGIAEoCzIfLnRlc3RydW4udjEuVGVzdFJ1bkNwdVdhaXRFbmRlZEgAEi0KB2Fib3J0ZWQYByABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5BYm9ydGVkSAASLQoHZHJvcHBlZBgIIAEoCzIaLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRIABJEChR3YWl0aW5nX2Zvcl9yYW1fZGlzaxgJIAEoCzIkLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrSAASQgoTcmFtX2Rpc2tfd2FpdF9lbmRlZBgKIAEoCzIjLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRIAEIHCgVldmVudCI/Cg5UZXN0UnVuRHJvcHBlZBItCgVjYXNlcxgBIAMoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRDYXNlIlIKElRlc3RSdW5Ecm9wcGVkQ2FzZRIsCglzZWxlY3Rpb24YASABKAsyGS50ZXN0cnVuLnYxLlRlc3RTZWxlY3Rpb24SDgoGZGV0YWlsGAIgASgJImQKDlRlc3RSdW5QbGFubmVkEi0KBXVuaXRzGAEgAygLMh4udGVzdHJ1bi52MS5UZXN0UnVuUGxhbm5lZFVuaXQSIwoDbG9nGAIgASgLMhYudGVzdHJ1bi52MS5UZXN0UnVuTG9nIjQKElRlc3RSdW5QbGFubmVkVW5pdBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJIhoKClRlc3RSdW5Mb2cSDAoEcGF0aBgBIAEoCSLTAgoQVGVzdFJ1blVuaXRFbmRlZBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJEg8KB3dhbGxfbXMYAyABKAMSLwoGcGFzc2VkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVW5pdFBhc3NlZEgAEi8KBmZhaWxlZBgFIAEoCzIdLnRlc3RydW4udjEuVGVzdFJ1blVuaXRGYWlsZWRIABI1CgljYW5jZWxsZWQYByABKAsyIC50ZXN0cnVuLnYxLlRlc3RSdW5Vbml0Q2FuY2VsbGVkSAASLAoFdGVzdHMYCCADKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UmVzdWx0EhoKDWlucHV0c19kaWdlc3QYCSABKAlIAYgBAUIJCgd2ZXJkaWN0QhAKDl9pbnB1dHNfZGlnZXN0SgQIBhAHUghkZWNsaW5lZCITChFUZXN0UnVuVW5pdFBhc3NlZCI7ChFUZXN0UnVuVW5pdEZhaWxlZBIRCglleGl0X2NvZGUYASABKAUSEwoLb3V0cHV0X3RhaWwYAiABKAkiNAoUVGVzdFJ1blVuaXRDYW5jZWxsZWQSHAoUY2FuY2VsbGVkX2J5X3VuaXRfaWQYASABKAkigAIKEVRlc3RSdW5UZXN0UmVzdWx0EgwKBG5hbWUYASABKAkSDwoHd2FsbF9tcxgCIAEoAxIvCgZwYXNzZWQYAyABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UGFzc2VkSAASLwoGZmFpbGVkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWxlZEgAEjEKB3NraXBwZWQYBSABKAsyHi50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0U2tpcHBlZEgAEhoKDWlucHV0c19kaWdlc3QYBiABKAlIAYgBAUIJCgdvdXRjb21lQhAKDl9pbnB1dHNfZGlnZXN0IhMKEVRlc3RSdW5UZXN0UGFzc2VkIhMKEVRlc3RSdW5UZXN0RmFpbGVkIhQKElRlc3RSdW5UZXN0U2tpcHBlZCLGAQoMVGVzdFJ1bkVuZGVkEjAKBnBhc3NlZBgBIAEoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkVuZGVkUGFzc2VkSAASMAoGZmFpbGVkGAIgASgLMh4udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRGYWlsZWRIABIyCgdwbGFubmVkGAMgASgLMh8udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRQbGFubmVkSAASEwoLcHJvZmlsZV9kaXIYBCABKAlCCQoHb3V0Y29tZSIsChNUZXN0UnVuRW5kZWRQbGFubmVkEhUKDXBsYW5uZWRfdW5pdHMYASABKAUiQAoSVGVzdFJ1bkVuZGVkUGFzc2VkEhQKDHBhc3NlZF91bml0cxgBIAEoBUoECAIQA1IOZGVjbGluZWRfdW5pdHMibwoSVGVzdFJ1bkVuZGVkRmFpbGVkEhQKDGZhaWxlZF91bml0cxgBIAEoBRIXCg9jYW5jZWxsZWRfdW5pdHMYAiABKAUSFAoMcGFzc2VkX3VuaXRzGAMgASgFEhQKDHJ1bl9mYWlsdXJlcxgEIAMoCSKAAQoOVGVzdFJ1bkFib3J0ZWQSEQoJc2VsZWN0aW9uGAEgASgJEg4KBmRldGFpbBgCIAEoCRI8Cgp0cmVlX2ZhdWx0GAMgASgLMiMudGVzdHJ1bi52MS5UZXN0UnVuQWJvcnRlZFRyZWVGYXVsdEgAiAEBQg0KC190cmVlX2ZhdWx0IhkKF1Rlc3RSdW5BYm9ydGVkVHJlZUZhdWx0Il0KDlRlc3RSdW5SZWZ1c2VkEg4KBmRldGFpbBgBIAEoCRI7Cgxub3RoaW5nX2xlZnQYAiABKAsyJS50ZXN0cnVuLnYxLlRlc3RSdW5SZWZ1c2VkTm90aGluZ0xlZnQiGwoZVGVzdFJ1blJlZnVzZWROb3RoaW5nTGVmdCJSChRUZXN0UnVuV2FpdGluZ0ZvckNwdRIPCgd1bml0X2lkGAEgASgJEhQKDGJ1c3lfcGVyY2VudBgCIAEoARITCgtjYXBfcGVyY2VudBgDIAEoDSI5ChNUZXN0UnVuQ3B1V2FpdEVuZGVkEg8KB3VuaXRfaWQYASABKAkSEQoJd2FpdGVkX21zGAIgASgDIt4CChhUZXN0UnVuV2FpdGluZ0ZvclJhbURpc2sSQgoJb3V0cmFua2VkGAEgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tPdXRyYW5rZWRIABI9Cgdpbl9saW5lGAIgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tJbkxpbmVIABI9Cgdub19yb29tGAMgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tOb1Jvb21IABJDCgpsb3dfbWVtb3J5GAQgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tMb3dNZW1vcnlIABIxCgdob2xkZXJzGAUgAygLMiAudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlckIICgZyZWFzb24iIwohVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrT3V0cmFua2VkIjQKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0luTGluZRISCgpydW5zX2FoZWFkGAEgASgNIkkKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza05vUm9vbRISCgpuZWVkZWRfbWliGAEgASgEEhMKC2NlaWxpbmdfbWliGAIgASgEIk0KIVRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0xvd01lbW9yeRIVCg1hdmFpbGFibGVfbWliGAEgASgEEhEKCWZsb29yX21pYhgCIAEoBCKYAQoUVGVzdFJ1blJhbURpc2tIb2xkZXISPgoJd29ya3NwYWNlGAEgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlcldvcmtzcGFjZUgAEjkKB2J5X2hhbmQYAiABKAsyJi50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrSG9sZGVyQnlIYW5kSABCBQoDcnVuIi0KHVRlc3RSdW5SYW1EaXNrSG9sZGVyV29ya3NwYWNlEgwKBG5hbWUYASABKAkiKQoaVGVzdFJ1blJhbURpc2tIb2xkZXJCeUhhbmQSCwoDcGlkGAEgASgNIrMBChdUZXN0UnVuUmFtRGlza1dhaXRFbmRlZBIRCgl3YWl0ZWRfbXMYASABKAMSPQoHZ3JhbnRlZBgCIAEoCzIqLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkSAASOwoGZmFpbGVkGAMgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza1dhaXRFbmRlZEZhaWxlZEgAQgkKB291dGNvbWUiIAoeVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkIi8KHVRlc3RSdW5SYW1EaXNrV2FpdEVuZGVkRmFpbGVkEg4KBmRldGFpbBgBIAEoCUIjWiF6ZXR0ZWwvcHJvdG8vdGVzdHJ1bi92MTt0ZXN0cnVudjFiBnByb3RvMw", [file_testrun_v1_selection]);
+  fileDesc("Chp0ZXN0cnVuL3YxL3J1bl9ldmVudC5wcm90bxIKdGVzdHJ1bi52MSLoBAoMVGVzdFJ1bkV2ZW50Ei0KB3BsYW5uZWQYASABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5QbGFubmVkSAASMgoKdW5pdF9lbmRlZBgCIAEoCzIcLnRlc3RydW4udjEuVGVzdFJ1blVuaXRFbmRlZEgAEikKBWVuZGVkGAMgASgLMhgudGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRIABItCgdyZWZ1c2VkGAQgASgLMhoudGVzdHJ1bi52MS5UZXN0UnVuUmVmdXNlZEgAEjsKD3dhaXRpbmdfZm9yX2NwdRgFIAEoCzIgLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JDcHVIABI5Cg5jcHVfd2FpdF9lbmRlZBgGIAEoCzIfLnRlc3RydW4udjEuVGVzdFJ1bkNwdVdhaXRFbmRlZEgAEi0KB2Fib3J0ZWQYByABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5BYm9ydGVkSAASLQoHZHJvcHBlZBgIIAEoCzIaLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRIABJEChR3YWl0aW5nX2Zvcl9yYW1fZGlzaxgJIAEoCzIkLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrSAASQgoTcmFtX2Rpc2tfd2FpdF9lbmRlZBgKIAEoCzIjLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRIABIyCgp0ZXN0X2VuZGVkGAsgASgLMhwudGVzdHJ1bi52MS5UZXN0UnVuVGVzdEVuZGVkSABCBwoFZXZlbnQiXwoQVGVzdFJ1blRlc3RFbmRlZBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJEisKBHRlc3QYAyABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UmVzdWx0Ij8KDlRlc3RSdW5Ecm9wcGVkEi0KBWNhc2VzGAEgAygLMh4udGVzdHJ1bi52MS5UZXN0UnVuRHJvcHBlZENhc2UiUgoSVGVzdFJ1bkRyb3BwZWRDYXNlEiwKCXNlbGVjdGlvbhgBIAEoCzIZLnRlc3RydW4udjEuVGVzdFNlbGVjdGlvbhIOCgZkZXRhaWwYAiABKAkiZAoOVGVzdFJ1blBsYW5uZWQSLQoFdW5pdHMYASADKAsyHi50ZXN0cnVuLnYxLlRlc3RSdW5QbGFubmVkVW5pdBIjCgNsb2cYAiABKAsyFi50ZXN0cnVuLnYxLlRlc3RSdW5Mb2ciNAoSVGVzdFJ1blBsYW5uZWRVbml0Eg8KB3VuaXRfaWQYASABKAkSDQoFc3VpdGUYAiABKAkiGgoKVGVzdFJ1bkxvZxIMCgRwYXRoGAEgASgJItMCChBUZXN0UnVuVW5pdEVuZGVkEg8KB3VuaXRfaWQYASABKAkSDQoFc3VpdGUYAiABKAkSDwoHd2FsbF9tcxgDIAEoAxIvCgZwYXNzZWQYBCABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5Vbml0UGFzc2VkSAASLwoGZmFpbGVkGAUgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVW5pdEZhaWxlZEgAEjUKCWNhbmNlbGxlZBgHIAEoCzIgLnRlc3RydW4udjEuVGVzdFJ1blVuaXRDYW5jZWxsZWRIABIsCgV0ZXN0cxgIIAMoCzIdLnRlc3RydW4udjEuVGVzdFJ1blRlc3RSZXN1bHQSGgoNaW5wdXRzX2RpZ2VzdBgJIAEoCUgBiAEBQgkKB3ZlcmRpY3RCEAoOX2lucHV0c19kaWdlc3RKBAgGEAdSCGRlY2xpbmVkIhMKEVRlc3RSdW5Vbml0UGFzc2VkIjsKEVRlc3RSdW5Vbml0RmFpbGVkEhEKCWV4aXRfY29kZRgBIAEoBRITCgtvdXRwdXRfdGFpbBgCIAEoCSI0ChRUZXN0UnVuVW5pdENhbmNlbGxlZBIcChRjYW5jZWxsZWRfYnlfdW5pdF9pZBgBIAEoCSKAAgoRVGVzdFJ1blRlc3RSZXN1bHQSDAoEbmFtZRgBIAEoCRIPCgd3YWxsX21zGAIgASgDEi8KBnBhc3NlZBgDIAEoCzIdLnRlc3RydW4udjEuVGVzdFJ1blRlc3RQYXNzZWRIABIvCgZmYWlsZWQYBCABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0RmFpbGVkSAASMQoHc2tpcHBlZBgFIAEoCzIeLnRlc3RydW4udjEuVGVzdFJ1blRlc3RTa2lwcGVkSAASGgoNaW5wdXRzX2RpZ2VzdBgGIAEoCUgBiAEBQgkKB291dGNvbWVCEAoOX2lucHV0c19kaWdlc3QiEwoRVGVzdFJ1blRlc3RQYXNzZWQilQIKEVRlc3RSdW5UZXN0RmFpbGVkEjIKBHRleHQYASABKAsyIi50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0RmFpbHVyZVRleHRIABJCCgx1bmF0dHJpYnV0ZWQYAiABKAsyKi50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0RmFpbHVyZVVuYXR0cmlidXRlZEgAEjoKCHJlcG9ydGVkGAMgASgLMiYudGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWx1cmVSZXBvcnRlZEgBEjcKB2N1dF9vZmYYBCABKAsyJC50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0RmFpbHVyZUN1dE9mZkgBQgkKB2ZhaWx1cmVCCAoGZW5kaW5nIqABChZUZXN0UnVuVGVzdEZhaWx1cmVUZXh0EgwKBHRleHQYASABKAkSOAoFd2hvbGUYAiABKAsyJy50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0RmFpbHVyZVRleHRXaG9sZUgAEjQKA2N1dBgDIAEoCzIlLnRlc3RydW4udjEuVGVzdFJ1blRlc3RGYWlsdXJlVGV4dEN1dEgAQggKBmV4dGVudCIdChtUZXN0UnVuVGVzdEZhaWx1cmVUZXh0V2hvbGUiMgoZVGVzdFJ1blRlc3RGYWlsdXJlVGV4dEN1dBIVCg1vbWl0dGVkX2J5dGVzGAEgASgEIvgBCh5UZXN0UnVuVGVzdEZhaWx1cmVVbmF0dHJpYnV0ZWQSQQoMbm90aGluZ19zYWlkGAEgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWx1cmVOb3RoaW5nU2FpZEgAEj8KC29uX3N1YnRlc3RzGAIgASgLMigudGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWx1cmVPblN1YnRlc3RzSAASSAoQb3Zlcl91bml0X2J1ZGdldBgDIAEoCzIsLnRlc3RydW4udjEuVGVzdFJ1blRlc3RGYWlsdXJlT3ZlclVuaXRCdWRnZXRIAEIICgZyZWFzb24iHwodVGVzdFJ1blRlc3RGYWlsdXJlTm90aGluZ1NhaWQiHgocVGVzdFJ1blRlc3RGYWlsdXJlT25TdWJ0ZXN0cyIiCiBUZXN0UnVuVGVzdEZhaWx1cmVPdmVyVW5pdEJ1ZGdldCIcChpUZXN0UnVuVGVzdEZhaWx1cmVSZXBvcnRlZCIaChhUZXN0UnVuVGVzdEZhaWx1cmVDdXRPZmYiFAoSVGVzdFJ1blRlc3RTa2lwcGVkIsYBCgxUZXN0UnVuRW5kZWQSMAoGcGFzc2VkGAEgASgLMh4udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRQYXNzZWRIABIwCgZmYWlsZWQYAiABKAsyHi50ZXN0cnVuLnYxLlRlc3RSdW5FbmRlZEZhaWxlZEgAEjIKB3BsYW5uZWQYAyABKAsyHy50ZXN0cnVuLnYxLlRlc3RSdW5FbmRlZFBsYW5uZWRIABITCgtwcm9maWxlX2RpchgEIAEoCUIJCgdvdXRjb21lIiwKE1Rlc3RSdW5FbmRlZFBsYW5uZWQSFQoNcGxhbm5lZF91bml0cxgBIAEoBSJAChJUZXN0UnVuRW5kZWRQYXNzZWQSFAoMcGFzc2VkX3VuaXRzGAEgASgFSgQIAhADUg5kZWNsaW5lZF91bml0cyJvChJUZXN0UnVuRW5kZWRGYWlsZWQSFAoMZmFpbGVkX3VuaXRzGAEgASgFEhcKD2NhbmNlbGxlZF91bml0cxgCIAEoBRIUCgxwYXNzZWRfdW5pdHMYAyABKAUSFAoMcnVuX2ZhaWx1cmVzGAQgAygJIoABCg5UZXN0UnVuQWJvcnRlZBIRCglzZWxlY3Rpb24YASABKAkSDgoGZGV0YWlsGAIgASgJEjwKCnRyZWVfZmF1bHQYAyABKAsyIy50ZXN0cnVuLnYxLlRlc3RSdW5BYm9ydGVkVHJlZUZhdWx0SACIAQFCDQoLX3RyZWVfZmF1bHQiGQoXVGVzdFJ1bkFib3J0ZWRUcmVlRmF1bHQiXQoOVGVzdFJ1blJlZnVzZWQSDgoGZGV0YWlsGAEgASgJEjsKDG5vdGhpbmdfbGVmdBgCIAEoCzIlLnRlc3RydW4udjEuVGVzdFJ1blJlZnVzZWROb3RoaW5nTGVmdCIbChlUZXN0UnVuUmVmdXNlZE5vdGhpbmdMZWZ0IlIKFFRlc3RSdW5XYWl0aW5nRm9yQ3B1Eg8KB3VuaXRfaWQYASABKAkSFAoMYnVzeV9wZXJjZW50GAIgASgBEhMKC2NhcF9wZXJjZW50GAMgASgNIjkKE1Rlc3RSdW5DcHVXYWl0RW5kZWQSDwoHdW5pdF9pZBgBIAEoCRIRCgl3YWl0ZWRfbXMYAiABKAMi3gIKGFRlc3RSdW5XYWl0aW5nRm9yUmFtRGlzaxJCCglvdXRyYW5rZWQYASABKAsyLS50ZXN0cnVuLnYxLlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza091dHJhbmtlZEgAEj0KB2luX2xpbmUYAiABKAsyKi50ZXN0cnVuLnYxLlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0luTGluZUgAEj0KB25vX3Jvb20YAyABKAsyKi50ZXN0cnVuLnYxLlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza05vUm9vbUgAEkMKCmxvd19tZW1vcnkYBCABKAsyLS50ZXN0cnVuLnYxLlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0xvd01lbW9yeUgAEjEKB2hvbGRlcnMYBSADKAsyIC50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrSG9sZGVyQggKBnJlYXNvbiIjCiFUZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tPdXRyYW5rZWQiNAoeVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrSW5MaW5lEhIKCnJ1bnNfYWhlYWQYASABKA0iSQoeVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrTm9Sb29tEhIKCm5lZWRlZF9taWIYASABKAQSEwoLY2VpbGluZ19taWIYAiABKAQiTQohVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrTG93TWVtb3J5EhUKDWF2YWlsYWJsZV9taWIYASABKAQSEQoJZmxvb3JfbWliGAIgASgEIpgBChRUZXN0UnVuUmFtRGlza0hvbGRlchI+Cgl3b3Jrc3BhY2UYASABKAsyKS50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrSG9sZGVyV29ya3NwYWNlSAASOQoHYnlfaGFuZBgCIAEoCzImLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tIb2xkZXJCeUhhbmRIAEIFCgNydW4iLQodVGVzdFJ1blJhbURpc2tIb2xkZXJXb3Jrc3BhY2USDAoEbmFtZRgBIAEoCSIpChpUZXN0UnVuUmFtRGlza0hvbGRlckJ5SGFuZBILCgNwaWQYASABKA0iswEKF1Rlc3RSdW5SYW1EaXNrV2FpdEVuZGVkEhEKCXdhaXRlZF9tcxgBIAEoAxI9CgdncmFudGVkGAIgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza1dhaXRFbmRlZEdyYW50ZWRIABI7CgZmYWlsZWQYAyABKAsyKS50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrV2FpdEVuZGVkRmFpbGVkSABCCQoHb3V0Y29tZSIgCh5UZXN0UnVuUmFtRGlza1dhaXRFbmRlZEdyYW50ZWQiLwodVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRGYWlsZWQSDgoGZGV0YWlsGAEgASgJQiNaIXpldHRlbC9wcm90by90ZXN0cnVuL3YxO3Rlc3RydW52MWIGcHJvdG8z", [file_testrun_v1_selection]);
 
 /**
  * One thing a run reports.
@@ -141,6 +155,14 @@ export type TestRunEvent = Message<"testrun.v1.TestRunEvent"> & {
      */
     value: TestRunRamDiskWaitEnded;
     case: "ramDiskWaitEnded";
+  } | {
+    /**
+     * One test has ended, stated while its unit still runs.
+     *
+     * @generated from field: testrun.v1.TestRunTestEnded test_ended = 11;
+     */
+    value: TestRunTestEnded;
+    case: "testEnded";
   } | { case: undefined; value?: undefined };
 };
 
@@ -150,6 +172,41 @@ export type TestRunEvent = Message<"testrun.v1.TestRunEvent"> & {
  */
 export const TestRunEventSchema: GenMessage<TestRunEvent> = /*@__PURE__*/
   messageDesc(file_testrun_v1_run_event, 0);
+
+/**
+ * One test that ended, stated before its unit's unit_ended.
+ *
+ * @generated from message testrun.v1.TestRunTestEnded
+ */
+export type TestRunTestEnded = Message<"testrun.v1.TestRunTestEnded"> & {
+  /**
+   * REQUIRED. The unit running the test, as planned.
+   *
+   * @generated from field: string unit_id = 1;
+   */
+  unitId: string;
+
+  /**
+   * REQUIRED. The roster suite the unit belongs to.
+   *
+   * @generated from field: string suite = 2;
+   */
+  suite: string;
+
+  /**
+   * REQUIRED. The test's result, as its unit's unit_ended will list it.
+   *
+   * @generated from field: testrun.v1.TestRunTestResult test = 3;
+   */
+  test?: TestRunTestResult | undefined;
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestEnded.
+ * Use `create(TestRunTestEndedSchema)` to create a new message.
+ */
+export const TestRunTestEndedSchema: GenMessage<TestRunTestEnded> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 1);
 
 /**
  * The cases a rerun (TestRunRequest.drop_missing) dropped because the tree no
@@ -172,7 +229,7 @@ export type TestRunDropped = Message<"testrun.v1.TestRunDropped"> & {
  * Use `create(TestRunDroppedSchema)` to create a new message.
  */
 export const TestRunDroppedSchema: GenMessage<TestRunDropped> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 1);
+  messageDesc(file_testrun_v1_run_event, 2);
 
 /**
  * One case a rerun dropped.
@@ -201,7 +258,7 @@ export type TestRunDroppedCase = Message<"testrun.v1.TestRunDroppedCase"> & {
  * Use `create(TestRunDroppedCaseSchema)` to create a new message.
  */
 export const TestRunDroppedCaseSchema: GenMessage<TestRunDroppedCase> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 2);
+  messageDesc(file_testrun_v1_run_event, 3);
 
 /**
  * The run's plan, before any of its units starts: of the whole run, or of one
@@ -231,7 +288,7 @@ export type TestRunPlanned = Message<"testrun.v1.TestRunPlanned"> & {
  * Use `create(TestRunPlannedSchema)` to create a new message.
  */
 export const TestRunPlannedSchema: GenMessage<TestRunPlanned> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 3);
+  messageDesc(file_testrun_v1_run_event, 4);
 
 /**
  * One planned unit: one process the runner starts.
@@ -260,7 +317,7 @@ export type TestRunPlannedUnit = Message<"testrun.v1.TestRunPlannedUnit"> & {
  * Use `create(TestRunPlannedUnitSchema)` to create a new message.
  */
 export const TestRunPlannedUnitSchema: GenMessage<TestRunPlannedUnit> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 4);
+  messageDesc(file_testrun_v1_run_event, 5);
 
 /**
  * Where a run's complete log is.
@@ -281,7 +338,7 @@ export type TestRunLog = Message<"testrun.v1.TestRunLog"> & {
  * Use `create(TestRunLogSchema)` to create a new message.
  */
 export const TestRunLogSchema: GenMessage<TestRunLog> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 5);
+  messageDesc(file_testrun_v1_run_event, 6);
 
 /**
  * One unit's verdict, with the tests it ran.
@@ -344,8 +401,11 @@ export type TestRunUnitEnded = Message<"testrun.v1.TestRunUnitEnded"> & {
 
   /**
    * The tests the unit ran, each with its own outcome, where the unit's output
-   * states them (Go, vitest and ERT do; a harness states its groups). Empty for
-   * a unit that ran no test (a build) or never started.
+   * states them: a Go test or subtest, a vitest or XCTest case, an ERT test, a
+   * shell harness's case (a split harness states its groups instead), or a
+   * source check's source. A test a unit was still running when it ended is
+   * listed as failed and cut off. Empty for a unit that ran no test (a build)
+   * or never started.
    *
    * @generated from field: repeated testrun.v1.TestRunTestResult tests = 8;
    */
@@ -370,7 +430,7 @@ export type TestRunUnitEnded = Message<"testrun.v1.TestRunUnitEnded"> & {
  * Use `create(TestRunUnitEndedSchema)` to create a new message.
  */
 export const TestRunUnitEndedSchema: GenMessage<TestRunUnitEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 6);
+  messageDesc(file_testrun_v1_run_event, 7);
 
 /**
  * The unit passed.
@@ -385,7 +445,7 @@ export type TestRunUnitPassed = Message<"testrun.v1.TestRunUnitPassed"> & {
  * Use `create(TestRunUnitPassedSchema)` to create a new message.
  */
 export const TestRunUnitPassedSchema: GenMessage<TestRunUnitPassed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 7);
+  messageDesc(file_testrun_v1_run_event, 8);
 
 /**
  * The unit failed.
@@ -415,7 +475,7 @@ export type TestRunUnitFailed = Message<"testrun.v1.TestRunUnitFailed"> & {
  * Use `create(TestRunUnitFailedSchema)` to create a new message.
  */
 export const TestRunUnitFailedSchema: GenMessage<TestRunUnitFailed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 8);
+  messageDesc(file_testrun_v1_run_event, 9);
 
 /**
  * The unit was cancelled before it started.
@@ -436,7 +496,7 @@ export type TestRunUnitCancelled = Message<"testrun.v1.TestRunUnitCancelled"> & 
  * Use `create(TestRunUnitCancelledSchema)` to create a new message.
  */
 export const TestRunUnitCancelledSchema: GenMessage<TestRunUnitCancelled> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 9);
+  messageDesc(file_testrun_v1_run_event, 10);
 
 /**
  * One test a unit ran.
@@ -447,7 +507,8 @@ export type TestRunTestResult = Message<"testrun.v1.TestRunTestResult"> & {
   /**
    * The test's name as its framework reports it: a Go test with its subtest
    * path (TestFoo/a_case), a vitest test's full name, an ERT test's symbol, or
-   * a harness group.
+   * a harness's case or group, an XCTest case ("Target.Class test"), or a
+   * source check's source.
    *
    * @generated from field: string name = 1;
    */
@@ -512,7 +573,7 @@ export type TestRunTestResult = Message<"testrun.v1.TestRunTestResult"> & {
  * Use `create(TestRunTestResultSchema)` to create a new message.
  */
 export const TestRunTestResultSchema: GenMessage<TestRunTestResult> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 10);
+  messageDesc(file_testrun_v1_run_event, 11);
 
 /**
  * The test passed.
@@ -527,14 +588,62 @@ export type TestRunTestPassed = Message<"testrun.v1.TestRunTestPassed"> & {
  * Use `create(TestRunTestPassedSchema)` to create a new message.
  */
 export const TestRunTestPassedSchema: GenMessage<TestRunTestPassed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 11);
+  messageDesc(file_testrun_v1_run_event, 12);
 
 /**
- * The test failed.
+ * The test failed: what its failure said, and whether the test got to report it.
  *
  * @generated from message testrun.v1.TestRunTestFailed
  */
 export type TestRunTestFailed = Message<"testrun.v1.TestRunTestFailed"> & {
+  /**
+   * THE TEST'S OWN FAILURE, NEVER ANOTHER TEST'S. Exactly one arm is set by a
+   * current runner. Unset in events written by a runner older than these arms.
+   *
+   * @generated from oneof testrun.v1.TestRunTestFailed.failure
+   */
+  failure: {
+    /**
+     * What the test's own failure said.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureText text = 1;
+     */
+    value: TestRunTestFailureText;
+    case: "text";
+  } | {
+    /**
+     * No text of the unit's output could be given to this test.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureUnattributed unattributed = 2;
+     */
+    value: TestRunTestFailureUnattributed;
+    case: "unattributed";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * How the test came to be failed. Unset in events written by an older runner.
+   *
+   * @generated from oneof testrun.v1.TestRunTestFailed.ending
+   */
+  ending: {
+    /**
+     * The test ran to its end and reported its failure.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureReported reported = 3;
+     */
+    value: TestRunTestFailureReported;
+    case: "reported";
+  } | {
+    /**
+     * The test was still running when its unit ended (it was killed for
+     * hanging, it timed out, or the process crashed), so it has no verdict of
+     * its own and may have failed for another test's doing.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureCutOff cut_off = 4;
+     */
+    value: TestRunTestFailureCutOff;
+    case: "cutOff";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -542,7 +651,213 @@ export type TestRunTestFailed = Message<"testrun.v1.TestRunTestFailed"> & {
  * Use `create(TestRunTestFailedSchema)` to create a new message.
  */
 export const TestRunTestFailedSchema: GenMessage<TestRunTestFailed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 12);
+  messageDesc(file_testrun_v1_run_event, 13);
+
+/**
+ * A failed test's own failure text: its assertion, the diff and the location,
+ * as its framework prints them, and for a test cut off the line saying why its
+ * unit ended.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureText
+ */
+export type TestRunTestFailureText = Message<"testrun.v1.TestRunTestFailureText"> & {
+  /**
+   * REQUIRED, never empty, at most a few thousand bytes. A cut text says where
+   * it was cut and how many bytes were left out, in a line of its own.
+   *
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * Whether `text` holds all the test's failure said.
+   *
+   * @generated from oneof testrun.v1.TestRunTestFailureText.extent
+   */
+  extent: {
+    /**
+     * It is whole.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureTextWhole whole = 2;
+     */
+    value: TestRunTestFailureTextWhole;
+    case: "whole";
+  } | {
+    /**
+     * It was cut to its bound, from its middle.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureTextCut cut = 3;
+     */
+    value: TestRunTestFailureTextCut;
+    case: "cut";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureText.
+ * Use `create(TestRunTestFailureTextSchema)` to create a new message.
+ */
+export const TestRunTestFailureTextSchema: GenMessage<TestRunTestFailureText> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 14);
+
+/**
+ * The text is the failure whole.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureTextWhole
+ */
+export type TestRunTestFailureTextWhole = Message<"testrun.v1.TestRunTestFailureTextWhole"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureTextWhole.
+ * Use `create(TestRunTestFailureTextWholeSchema)` to create a new message.
+ */
+export const TestRunTestFailureTextWholeSchema: GenMessage<TestRunTestFailureTextWhole> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 15);
+
+/**
+ * The text was cut to its bound.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureTextCut
+ */
+export type TestRunTestFailureTextCut = Message<"testrun.v1.TestRunTestFailureTextCut"> & {
+  /**
+   * REQUIRED. How many bytes of the failure were left out.
+   *
+   * @generated from field: uint64 omitted_bytes = 1;
+   */
+  omittedBytes: bigint;
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureTextCut.
+ * Use `create(TestRunTestFailureTextCutSchema)` to create a new message.
+ */
+export const TestRunTestFailureTextCutSchema: GenMessage<TestRunTestFailureTextCut> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 16);
+
+/**
+ * Why a failed test carries no text. The unit's output tail and the run's log
+ * may still say more.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureUnattributed
+ */
+export type TestRunTestFailureUnattributed = Message<"testrun.v1.TestRunTestFailureUnattributed"> & {
+  /**
+   * Exactly one arm is set.
+   *
+   * @generated from oneof testrun.v1.TestRunTestFailureUnattributed.reason
+   */
+  reason: {
+    /**
+     * The unit's output holds nothing the framework gives to this test.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureNothingSaid nothing_said = 1;
+     */
+    value: TestRunTestFailureNothingSaid;
+    case: "nothingSaid";
+  } | {
+    /**
+     * A Go test that failed only because subtests of it did: each of those
+     * carries its own text.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureOnSubtests on_subtests = 2;
+     */
+    value: TestRunTestFailureOnSubtests;
+    case: "onSubtests";
+  } | {
+    /**
+     * The unit's failed tests together already carry as much text as one unit
+     * may, so this one's was left out.
+     *
+     * @generated from field: testrun.v1.TestRunTestFailureOverUnitBudget over_unit_budget = 3;
+     */
+    value: TestRunTestFailureOverUnitBudget;
+    case: "overUnitBudget";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureUnattributed.
+ * Use `create(TestRunTestFailureUnattributedSchema)` to create a new message.
+ */
+export const TestRunTestFailureUnattributedSchema: GenMessage<TestRunTestFailureUnattributed> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 17);
+
+/**
+ * The framework printed nothing of the test's own.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureNothingSaid
+ */
+export type TestRunTestFailureNothingSaid = Message<"testrun.v1.TestRunTestFailureNothingSaid"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureNothingSaid.
+ * Use `create(TestRunTestFailureNothingSaidSchema)` to create a new message.
+ */
+export const TestRunTestFailureNothingSaidSchema: GenMessage<TestRunTestFailureNothingSaid> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 18);
+
+/**
+ * Only the test's subtests said why it failed.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureOnSubtests
+ */
+export type TestRunTestFailureOnSubtests = Message<"testrun.v1.TestRunTestFailureOnSubtests"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureOnSubtests.
+ * Use `create(TestRunTestFailureOnSubtestsSchema)` to create a new message.
+ */
+export const TestRunTestFailureOnSubtestsSchema: GenMessage<TestRunTestFailureOnSubtests> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 19);
+
+/**
+ * The unit's budget for failure text was spent.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureOverUnitBudget
+ */
+export type TestRunTestFailureOverUnitBudget = Message<"testrun.v1.TestRunTestFailureOverUnitBudget"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureOverUnitBudget.
+ * Use `create(TestRunTestFailureOverUnitBudgetSchema)` to create a new message.
+ */
+export const TestRunTestFailureOverUnitBudgetSchema: GenMessage<TestRunTestFailureOverUnitBudget> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 20);
+
+/**
+ * The test reported its own failure.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureReported
+ */
+export type TestRunTestFailureReported = Message<"testrun.v1.TestRunTestFailureReported"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureReported.
+ * Use `create(TestRunTestFailureReportedSchema)` to create a new message.
+ */
+export const TestRunTestFailureReportedSchema: GenMessage<TestRunTestFailureReported> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 21);
+
+/**
+ * The test was running when its unit ended.
+ *
+ * @generated from message testrun.v1.TestRunTestFailureCutOff
+ */
+export type TestRunTestFailureCutOff = Message<"testrun.v1.TestRunTestFailureCutOff"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunTestFailureCutOff.
+ * Use `create(TestRunTestFailureCutOffSchema)` to create a new message.
+ */
+export const TestRunTestFailureCutOffSchema: GenMessage<TestRunTestFailureCutOff> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 22);
 
 /**
  * The test was skipped.
@@ -557,7 +872,7 @@ export type TestRunTestSkipped = Message<"testrun.v1.TestRunTestSkipped"> & {
  * Use `create(TestRunTestSkippedSchema)` to create a new message.
  */
 export const TestRunTestSkippedSchema: GenMessage<TestRunTestSkipped> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 13);
+  messageDesc(file_testrun_v1_run_event, 23);
 
 /**
  * How the run ended.
@@ -613,7 +928,7 @@ export type TestRunEnded = Message<"testrun.v1.TestRunEnded"> & {
  * Use `create(TestRunEndedSchema)` to create a new message.
  */
 export const TestRunEndedSchema: GenMessage<TestRunEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 14);
+  messageDesc(file_testrun_v1_run_event, 24);
 
 /**
  * A plan-only run planned every unit and ran none.
@@ -634,7 +949,7 @@ export type TestRunEndedPlanned = Message<"testrun.v1.TestRunEndedPlanned"> & {
  * Use `create(TestRunEndedPlannedSchema)` to create a new message.
  */
 export const TestRunEndedPlannedSchema: GenMessage<TestRunEndedPlanned> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 15);
+  messageDesc(file_testrun_v1_run_event, 25);
 
 /**
  * No unit failed.
@@ -655,7 +970,7 @@ export type TestRunEndedPassed = Message<"testrun.v1.TestRunEndedPassed"> & {
  * Use `create(TestRunEndedPassedSchema)` to create a new message.
  */
 export const TestRunEndedPassedSchema: GenMessage<TestRunEndedPassed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 16);
+  messageDesc(file_testrun_v1_run_event, 26);
 
 /**
  * At least one unit failed or was cancelled, or the run itself failed a check
@@ -705,7 +1020,7 @@ export type TestRunEndedFailed = Message<"testrun.v1.TestRunEndedFailed"> & {
  * Use `create(TestRunEndedFailedSchema)` to create a new message.
  */
 export const TestRunEndedFailedSchema: GenMessage<TestRunEndedFailed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 17);
+  messageDesc(file_testrun_v1_run_event, 27);
 
 /**
  * The run stopped before it planned, on a failure that is not the selection's:
@@ -748,7 +1063,7 @@ export type TestRunAborted = Message<"testrun.v1.TestRunAborted"> & {
  * Use `create(TestRunAbortedSchema)` to create a new message.
  */
 export const TestRunAbortedSchema: GenMessage<TestRunAborted> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 18);
+  messageDesc(file_testrun_v1_run_event, 28);
 
 /**
  * The tested tree cannot be planned as it stands: its go.mod lacks what its
@@ -765,7 +1080,7 @@ export type TestRunAbortedTreeFault = Message<"testrun.v1.TestRunAbortedTreeFaul
  * Use `create(TestRunAbortedTreeFaultSchema)` to create a new message.
  */
 export const TestRunAbortedTreeFaultSchema: GenMessage<TestRunAbortedTreeFault> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 19);
+  messageDesc(file_testrun_v1_run_event, 29);
 
 /**
  * The selection could not be run.
@@ -796,7 +1111,7 @@ export type TestRunRefused = Message<"testrun.v1.TestRunRefused"> & {
  * Use `create(TestRunRefusedSchema)` to create a new message.
  */
 export const TestRunRefusedSchema: GenMessage<TestRunRefused> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 20);
+  messageDesc(file_testrun_v1_run_event, 30);
 
 /**
  * A rerun whose every case the tree no longer holds.
@@ -811,7 +1126,7 @@ export type TestRunRefusedNothingLeft = Message<"testrun.v1.TestRunRefusedNothin
  * Use `create(TestRunRefusedNothingLeftSchema)` to create a new message.
  */
 export const TestRunRefusedNothingLeftSchema: GenMessage<TestRunRefusedNothingLeft> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 21);
+  messageDesc(file_testrun_v1_run_event, 31);
 
 /**
  * A unit waits to start for the host's CPU. Every test and build on the host
@@ -848,7 +1163,7 @@ export type TestRunWaitingForCpu = Message<"testrun.v1.TestRunWaitingForCpu"> & 
  * Use `create(TestRunWaitingForCpuSchema)` to create a new message.
  */
 export const TestRunWaitingForCpuSchema: GenMessage<TestRunWaitingForCpu> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 22);
+  messageDesc(file_testrun_v1_run_event, 32);
 
 /**
  * A unit that waited for the host's CPU has its cores and starts.
@@ -876,7 +1191,7 @@ export type TestRunCpuWaitEnded = Message<"testrun.v1.TestRunCpuWaitEnded"> & {
  * Use `create(TestRunCpuWaitEndedSchema)` to create a new message.
  */
 export const TestRunCpuWaitEndedSchema: GenMessage<TestRunCpuWaitEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 23);
+  messageDesc(file_testrun_v1_run_event, 33);
 
 /**
  * The run waits for a RAM disk, as things stood when this was stated. A later
@@ -941,7 +1256,7 @@ export type TestRunWaitingForRamDisk = Message<"testrun.v1.TestRunWaitingForRamD
  * Use `create(TestRunWaitingForRamDiskSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskSchema: GenMessage<TestRunWaitingForRamDisk> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 24);
+  messageDesc(file_testrun_v1_run_event, 34);
 
 /**
  * A run that ranks above this one waits for a RAM disk: a merge's gate ranks
@@ -958,7 +1273,7 @@ export type TestRunWaitingForRamDiskOutranked = Message<"testrun.v1.TestRunWaiti
  * Use `create(TestRunWaitingForRamDiskOutrankedSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskOutrankedSchema: GenMessage<TestRunWaitingForRamDiskOutranked> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 25);
+  messageDesc(file_testrun_v1_run_event, 35);
 
 /**
  * Runs of this one's rank came earlier and have not been given a disk yet.
@@ -980,7 +1295,7 @@ export type TestRunWaitingForRamDiskInLine = Message<"testrun.v1.TestRunWaitingF
  * Use `create(TestRunWaitingForRamDiskInLineSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskInLineSchema: GenMessage<TestRunWaitingForRamDiskInLine> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 26);
+  messageDesc(file_testrun_v1_run_event, 36);
 
 /**
  * Every RAM disk together may take a fixed share of the host's memory, and the
@@ -1009,7 +1324,7 @@ export type TestRunWaitingForRamDiskNoRoom = Message<"testrun.v1.TestRunWaitingF
  * Use `create(TestRunWaitingForRamDiskNoRoomSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskNoRoomSchema: GenMessage<TestRunWaitingForRamDiskNoRoom> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 27);
+  messageDesc(file_testrun_v1_run_event, 37);
 
 /**
  * The run's disk would leave the host less memory than must stay available
@@ -1038,7 +1353,7 @@ export type TestRunWaitingForRamDiskLowMemory = Message<"testrun.v1.TestRunWaiti
  * Use `create(TestRunWaitingForRamDiskLowMemorySchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskLowMemorySchema: GenMessage<TestRunWaitingForRamDiskLowMemory> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 28);
+  messageDesc(file_testrun_v1_run_event, 38);
 
 /**
  * One run that holds a RAM disk.
@@ -1075,7 +1390,7 @@ export type TestRunRamDiskHolder = Message<"testrun.v1.TestRunRamDiskHolder"> & 
  * Use `create(TestRunRamDiskHolderSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderSchema: GenMessage<TestRunRamDiskHolder> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 29);
+  messageDesc(file_testrun_v1_run_event, 39);
 
 /**
  * The workspace whose run holds a RAM disk.
@@ -1097,7 +1412,7 @@ export type TestRunRamDiskHolderWorkspace = Message<"testrun.v1.TestRunRamDiskHo
  * Use `create(TestRunRamDiskHolderWorkspaceSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderWorkspaceSchema: GenMessage<TestRunRamDiskHolderWorkspace> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 30);
+  messageDesc(file_testrun_v1_run_event, 40);
 
 /**
  * A run started outside Zettel, which has no workspace to be named by.
@@ -1118,7 +1433,7 @@ export type TestRunRamDiskHolderByHand = Message<"testrun.v1.TestRunRamDiskHolde
  * Use `create(TestRunRamDiskHolderByHandSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderByHandSchema: GenMessage<TestRunRamDiskHolderByHand> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 31);
+  messageDesc(file_testrun_v1_run_event, 41);
 
 /**
  * A run's wait for a RAM disk is over: the disk is made and mounted, or the run
@@ -1164,7 +1479,7 @@ export type TestRunRamDiskWaitEnded = Message<"testrun.v1.TestRunRamDiskWaitEnde
  * Use `create(TestRunRamDiskWaitEndedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedSchema: GenMessage<TestRunRamDiskWaitEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 32);
+  messageDesc(file_testrun_v1_run_event, 42);
 
 /**
  * The run runs on a RAM disk.
@@ -1179,7 +1494,7 @@ export type TestRunRamDiskWaitEndedGranted = Message<"testrun.v1.TestRunRamDiskW
  * Use `create(TestRunRamDiskWaitEndedGrantedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedGrantedSchema: GenMessage<TestRunRamDiskWaitEndedGranted> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 33);
+  messageDesc(file_testrun_v1_run_event, 43);
 
 /**
  * The run runs on the host's own disk, which is slower and wears it.
@@ -1200,5 +1515,5 @@ export type TestRunRamDiskWaitEndedFailed = Message<"testrun.v1.TestRunRamDiskWa
  * Use `create(TestRunRamDiskWaitEndedFailedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedFailedSchema: GenMessage<TestRunRamDiskWaitEndedFailed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 34);
+  messageDesc(file_testrun_v1_run_event, 44);
 
