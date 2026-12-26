@@ -1415,8 +1415,11 @@ func declaredCauseNames(t *testing.T) []string {
 			for _, spec := range gen.Specs {
 				value := spec.(*ast.ValueSpec)
 				typed := false
-				if ident, ok := value.Type.(*ast.Ident); ok && ident.Name == "AbandonCause" {
-					typed = true
+				switch named := value.Type.(type) {
+				case *ast.Ident:
+					typed = named.Name == "AbandonCause"
+				case *ast.SelectorExpr:
+					typed = named.Sel.Name == "AbandonCause"
 				}
 				for i, name := range value.Names {
 					if i < len(value.Values) && namesTheContract(value.Values[i]) {

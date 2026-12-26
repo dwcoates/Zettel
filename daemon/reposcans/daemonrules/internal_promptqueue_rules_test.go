@@ -806,6 +806,7 @@ func TestEveryColdGateRefusalGoesThroughRefuseAtColdGate(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptqueueDir)
 	// Act
 	sites := sourcescan.Sites(t, internalPromptqueueDir, "&ColdGateRefusal{")
+	sites = append(sites, sourcescan.Sites(t, internalPromptqueueDir, "&promptapi.ColdGateRefusal{")...)
 
 	// Assert
 	if want := []string{"submit.go"}; !reflect.DeepEqual(sites, want) {
