@@ -1924,3 +1924,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-25 deploy-mediator (landed in queue bypass mode): A merge that had already landed no longer fails when the queue resumes it after a pause or restart
 - 2026-12-23 faster-resume-reads: Resuming a long conversation no longer decodes and parses its whole transcript four times (2.3 to 5.7 s of the shim's own at 199 MB, now 0.14 to 0.15), and a start that finds an MCP server connecting reads its status again after 25 to 250 ms, not 500.
 - 2026-12-25 deploy-mediator (landed in queue bypass mode): A workspace whose agent is slow to start on a busy machine is always given the longer wait its next try is owed
+- 2026-12-25 holder-words-read-to-their-end(agent-shim/claude/shim/src/sdk/held-child.ts): a holder that dies before it holds the vendor child is reported once its stderr has ended, not at its exit, so its own words are always in the record.

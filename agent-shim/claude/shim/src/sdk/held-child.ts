@@ -568,7 +568,10 @@ export class HeldChild extends EventEmitter implements SpawnedProcess, HeldChild
     });
     const ready = new Promise<void>((resolve, reject) => {
       holder.once("error", reject);
-      holder.once("exit", (code, name) => {
+      // CLOSE, NEVER EXIT: a process's exit is told as it dies, whatever is
+      // still unread in its pipes, and only its close follows the end of its
+      // stderr, the holder's own words.
+      holder.once("close", (code, name) => {
         reject(new Error(`the holder ended (code ${String(code)}, signal ${String(name)}) before it held the child: ${complaint.trim()}`));
       });
       holder.stdout?.on("data", (chunk: Buffer) => {
