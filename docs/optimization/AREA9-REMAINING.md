@@ -17,6 +17,7 @@ with its own.
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
+| `logs-age-and-close`, begun 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
 ## Free to start
@@ -76,8 +77,6 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
-- Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
-  For `perf-logs-and-disk`, once `roll-survives-failure` has landed, which rewrites the same file.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
 
@@ -87,10 +86,9 @@ Read from the metrics store for the night of 2026-12-25, 00:30 to 09:30, with no
 Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising through the night.
 
 - The sidecar was the largest: 0.053 cores and 41 mW. Its move to kernel events deployed on
-  2026-12-26 at 04:54 and should leave under 0.001 cores. In its first two minutes it used
-  0.09, against 0.04 for the build before, while it read 72 MB of transcripts again. Judge it
-  from an hour after the start. Four scans took 0.5 s each on average: if a settled scan costs
-  that much, one every 30 s is 0.017 cores, and the goal of 20 ms a scan is not met.
+  2026-12-26 at 04:54. In the hour after its start it used 0.023 to 0.042 cores with sessions
+  at work, but for ten minutes of 0.1 while it read transcripts again. Scans now cost 0.05 to
+  0.1 s each and 0.002 cores together. Compare a quiet night with the 0.053.
 - Four idle sessions each rose from about 0 to 0.034 cores in 18 hours and gained 5 MB an
   hour. The event-loop sampler adds a listener every 500 ms and removes none. That explains
   the memory, and 0.008 of the 0.034 cores. `shim-idle-leaks` landed on 2026-12-26 at about
