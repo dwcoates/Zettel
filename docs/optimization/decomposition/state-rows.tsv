@@ -698,9 +698,7 @@ internal/wsm	NewRepoID	internal/ids
 internal/wsm	NewInstanceID	internal/ids
 internal/wsm	NewLeaseID	internal/ids
 internal/wsm	NewTurnID	internal/ids
-internal/wsm	NewVendorSessionID	internal/ids
 internal/wsm	NewHostSessionID	internal/ids
 internal/wsm	NewTaskID	internal/ids
-internal/wsm	NewSubsectionID	internal/ids
 internal/wsm	NewFaultID	internal/ids
 internal/wsm	NewSelectionID	internal/ids
