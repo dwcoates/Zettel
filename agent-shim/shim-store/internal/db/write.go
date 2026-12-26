@@ -918,7 +918,7 @@ func (d *DB) placeUnownedLine(ctx context.Context, tx *sql.Tx, r routed) (routed
 		return routed{}, nil, err
 	}
 	if !held {
-		activity := r.entry.GetAgentUpdate().GetServeableFrame().GetAgentItem().GetAgentFrame().GetUpdate().GetActivity()
+		activity := pageLineActivity(r.entry.GetAgentUpdate().GetServeableFrame())
 		if unit := unitRowKey(activity.GetActivityId().GetValue()); unit.Valid && unit.String != r.upsertKey {
 			if book, topLevel, held, err = bookHolding(ctx, tx, unit.String); err != nil {
 				return routed{}, nil, err
