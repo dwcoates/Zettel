@@ -47,7 +47,8 @@ const (
 	RaceFindingNew = "new"
 	// RaceFindingRecurred is another failure of a test already found.
 	RaceFindingRecurred = "recurred"
-	// RaceFindingReopened is a failure of a test whose fix had deployed.
+	// RaceFindingReopened is a failure, in a gate begun after its fix's
+	// deploy, of a test whose fix had deployed.
 	RaceFindingReopened = "reopened"
 )
 
@@ -153,11 +154,11 @@ func ReadRunEvents(path string) ([]*testrunv1.TestRunUnitEnded, error) {
 }
 
 // observeGateRaces reads the gate run's events at EVENTS, keeps every test it
-// failed as a candidate of REPO's race findings, failed in MERGE at AT with
-// the run archived at ARCHIVE, and promotes every candidate a test it passed
+// failed as a candidate of REPO's race findings, failed in MERGE's gate begun
+// at BEGUN with the run archived at ARCHIVE, and promotes every candidate a test it passed
 // matches. A failure is recorded at ERROR and passed over: the gate's verdict
 // stands, and only this run's evidence is lost.
-func (o *orchestrator) observeGateRaces(ctx context.Context, repo wsm.RepoKey, merge, events, archive string, at time.Time) {
+func (o *orchestrator) observeGateRaces(ctx context.Context, repo wsm.RepoKey, merge, events, archive string, begun time.Time) {
 	fields := dlog.Context{"repo": string(repo), "merge": merge, "events": events}
 	units, err := ReadRunEvents(events)
 	// A GATE WHOSE SCRIPT WROTE NO RESULTS PROVES NOTHING: its script is one
@@ -175,7 +176,7 @@ func (o *orchestrator) observeGateRaces(ctx context.Context, repo wsm.RepoKey, m
 	if len(failed) > 0 {
 		failures := make([]wsm.GateTestFailure, 0, len(failed))
 		for _, f := range failed {
-			failures = append(failures, wsm.GateTestFailure{Ref: f.ref, InputsDigest: f.digest, Merge: merge, FailedAt: at, Failure: f.failure, Artifacts: archive})
+			failures = append(failures, wsm.GateTestFailure{Ref: f.ref, InputsDigest: f.digest, Merge: merge, GateBegunAt: begun, Failure: f.failure, Artifacts: archive})
 		}
 		if err := o.deps.DB.RecordGateFailures(ctx, repo, failures); err != nil {
 			o.deps.Log.Global().Error(opRaceFinding, "could not keep the gate's failed tests as race candidates; a later pass of them finds no race", withField(withField(fields, "failed", len(failed)), "error", err.Error()))
@@ -297,10 +298,15 @@ func (o *orchestrator) promoteRaces(ctx context.Context, repo wsm.RepoKey, passe
 	for _, p := range result.Promoted {
 		event := raceEvent(p)
 		o.deps.Meter.CountRaceFinding(o.repositoryName(ctx, repo), event)
-		o.deps.Log.Global().Info(opRaceFinding, "a test that failed in a merge gate passed on the same inputs: its failure is a race, handed to the merge queue lead's next check", dlog.Context{
+		found := dlog.Context{
 			"repo": string(repo), "finding": p.Finding.Ref.String(), "event": event,
 			"recurrences": p.Finding.Recurrences, "merges": strings.Join(p.Finding.Merges, ","),
-			"artifacts": p.Finding.Artifacts, "taken_on": !p.Finding.Open()})
+			"artifacts": p.Finding.Artifacts, "taken_on": !p.Finding.Open()}
+		if p.Finding.FixedAt != nil {
+			o.deps.Log.Global().Info(opRaceFinding, "a test that failed in a merge gate begun before its race's fix deployed passed on the same inputs: the race stays fixed", withField(found, "fixed_at", p.Finding.FixedAt.UTC().Format(time.RFC3339Nano)))
+			continue
+		}
+		o.deps.Log.Global().Info(opRaceFinding, "a test that failed in a merge gate passed on the same inputs: its failure is a race, handed to the merge queue lead's next check", found)
 	}
 	return result.Unmatched
 }

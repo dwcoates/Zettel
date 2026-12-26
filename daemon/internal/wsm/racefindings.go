@@ -23,7 +23,8 @@ import (
 // test and digest, until a pass under the same digest promotes it to the
 // test's one FINDING (queue_race_findings), or it ages out. A finding is put
 // to the merge queue lead at every check until a dispatch takes it on; the
-// dispatch's deploy marks it fixed, and a later promotion opens it again.
+// dispatch's deploy marks it fixed, and a promoted failure of a gate begun after
+// that deploy opens it again.
 // Every promotion is a recurrence, and names the merge it failed in
 // (queue_race_finding_merges).
 
@@ -87,15 +88,15 @@ func (s *store) RecordGateFailures(ctx context.Context, repo RepoKey, failures [
 	}
 	var latest time.Time
 	for _, f := range failures {
-		if err := validRef(f.Ref); err != nil || f.InputsDigest == "" || f.Merge == "" || f.FailedAt.IsZero() {
+		if err := validRef(f.Ref); err != nil || f.InputsDigest == "" || f.Merge == "" || f.GateBegunAt.IsZero() {
 			if err == nil {
 				err = fmt.Errorf("wsm: the gate failure of %s names its digest, its merge and its instant", f.Ref)
 			}
 			s.log.Error(op, "refused a gate failure that does not name its test, digest, merge and instant", withError(fields, err))
 			return err
 		}
-		if f.FailedAt.After(latest) {
-			latest = f.FailedAt
+		if f.GateBegunAt.After(latest) {
+			latest = f.GateBegunAt
 		}
 	}
 	if len(failures) == 0 {
@@ -105,7 +106,7 @@ func (s *store) RecordGateFailures(ctx context.Context, repo RepoKey, failures [
 		for _, f := range failures {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO queue_gate_failures (repo_key, suite, test, inputs_digest, merge_name, failed_at, failure, artifacts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(repo_key, suite, test, inputs_digest, merge_name) DO UPDATE SET failed_at = excluded.failed_at, failure = excluded.failure, artifacts = excluded.artifacts`,
-				string(key), f.Ref.Suite, f.Ref.Test, f.InputsDigest, f.Merge, sqlrows.Nanos(f.FailedAt), f.Failure, f.Artifacts); err != nil {
+				string(key), f.Ref.Suite, f.Ref.Test, f.InputsDigest, f.Merge, sqlrows.Nanos(f.GateBegunAt), f.Failure, f.Artifacts); err != nil {
 				return err
 			}
 		}
@@ -117,7 +118,7 @@ func (s *store) RecordGateFailures(ctx context.Context, repo RepoKey, failures [
 // PromoteRaces promotes every candidate of REPO that one of PASSES passed
 // under the digest it failed under: each such candidate is a recurrence of
 // its test's race finding, made when the repository holds none and opened
-// again when its fix had deployed, and the candidate is forgotten. It
+// again when its gate began after its fix's deploy, and the candidate is forgotten. It
 // answers every finding a pass promoted, and every pass that promoted nothing
 // while candidates of its test stand under other digests, in the order of
 // PASSES.
@@ -317,6 +318,7 @@ func promoteRace(ctx context.Context, tx *sql.Tx, repo string, p TestPass) (*Pro
 	if len(candidates) == 0 {
 		return nil, nil
 	}
+	latest := candidates[len(candidates)-1].failedAt
 	var fixed sql.NullInt64
 	err = tx.QueryRowContext(ctx, `SELECT fixed_at FROM queue_race_findings WHERE repo_key = ? AND suite = ? AND test = ?`, repo, p.Ref.Suite, p.Ref.Test).Scan(&fixed)
 	promoted := &Promotion{}
@@ -326,18 +328,21 @@ func promoteRace(ctx context.Context, tx *sql.Tx, repo string, p TestPass) (*Pro
 	case err != nil:
 		return nil, err
 	default:
-		promoted.Reopened = fixed.Valid
+		promoted.Reopened = fixed.Valid && latest > fixed.Int64
 	}
 	for _, c := range candidates {
-		// A FIXED FINDING PROMOTED AGAIN IS OPEN AGAIN: its fix did not end
-		// the race, so the next check puts it to the lead again.
+		// A FIXED FINDING OPENS AGAIN ONLY FOR A GATE BEGUN AFTER ITS FIX'S
+		// DEPLOY (failed_at, GateTestFailure.GateBegunAt): an older gate ran
+		// code without the fix, however late a pass promotes its failure
+		// (2026-12-26: a failure 17 minutes older than the fix was promoted
+		// just after it deployed, and put to the lead as a race come back).
 		if _, err := tx.ExecContext(ctx, `INSERT INTO queue_race_findings (repo_key, suite, test, first_seen, last_seen, recurrences, failure, artifacts) VALUES (?, ?, ?, ?, ?, 1, ?, ?)
 			ON CONFLICT(repo_key, suite, test) DO UPDATE SET
 			  last_seen = MAX(queue_race_findings.last_seen, excluded.last_seen),
 			  recurrences = queue_race_findings.recurrences + 1,
 			  failure = excluded.failure, artifacts = excluded.artifacts,
-			  taken_on_at = CASE WHEN queue_race_findings.fixed_at IS NULL THEN queue_race_findings.taken_on_at END,
-			  fixed_at = NULL`,
+			  taken_on_at = CASE WHEN excluded.last_seen > queue_race_findings.fixed_at THEN NULL ELSE queue_race_findings.taken_on_at END,
+			  fixed_at = CASE WHEN excluded.last_seen > queue_race_findings.fixed_at THEN NULL ELSE queue_race_findings.fixed_at END`,
 			repo, p.Ref.Suite, p.Ref.Test, c.failedAt, c.failedAt, c.failure, c.artifacts); err != nil {
 			return nil, err
 		}
@@ -540,7 +545,7 @@ func (s *store) TakeOnRaceFindings(ctx context.Context, repo RepoKey, refs []Rac
 
 // CloseRaceFindings records that the deploy that began at AT carried the fix
 // of every finding REFS names in REPO: each is taken on and fixed at once, and
-// a later gate failure promoted on the same inputs opens it again
+// a failure of a gate begun later, promoted on the same inputs, opens it again
 // (PromoteRaces). A finding fixed already stands as it was. A finding the
 // repository does not hold refuses the whole call with an
 // *UnknownRaceFindingError, writing nothing.

@@ -26,8 +26,11 @@ type GateTestFailure struct {
 	Ref          RaceFindingRef
 	InputsDigest string
 	// Merge is the merge's name, as the queue lists it.
-	Merge    string
-	FailedAt time.Time
+	Merge string
+	// GateBegunAt is when the gate it failed in began. A failure is dated by
+	// its gate's start, never its end: the code the gate ran is no newer, so
+	// a fix deployed since is one the failure says nothing of.
+	GateBegunAt time.Time
 	// Failure is the failure's text: the end of its unit's output.
 	Failure string
 	// Artifacts is where the run's archive and preserved artifacts are.
@@ -44,7 +47,7 @@ type TestPass struct {
 type RaceFinding struct {
 	Ref RaceFindingRef
 	// FirstSeen and LastSeen are when its first and latest failing gate
-	// failed.
+	// began.
 	FirstSeen, LastSeen time.Time
 	// Recurrences is how many gate failures were promoted to it.
 	Recurrences int
@@ -61,7 +64,7 @@ type RaceFinding struct {
 }
 
 // Open reports whether the finding waits for a dispatch: never taken on, or
-// promoted again after its fix.
+// failed again in a gate begun after its fix.
 func (f RaceFinding) Open() bool { return f.TakenOnAt == nil }
 
 // Promotion is a race finding a pass just made or updated.
@@ -69,7 +72,8 @@ type Promotion struct {
 	Finding RaceFinding
 	// New is a finding the repository did not hold before.
 	New bool
-	// Reopened is a finding whose fix had deployed: the fix did not end it.
+	// Reopened is a finding a gate begun after its fix's deploy failed: the
+	// fix did not end it.
 	Reopened bool
 }
 

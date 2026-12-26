@@ -651,7 +651,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f wsm.
 	var found failingTests
 	err = r.carry(ctx, actStoreWrite, func() error {
 		// THE REMEDIATION'S GATE IS READ FOR RACES as a merge's is.
-		o.observeGateRaces(ctx, f.Repo, record.Name, card.log.events, archive, o.deps.Now())
+		o.observeGateRaces(ctx, f.Repo, record.Name, card.log.events, archive, testing)
 		if result.Passed {
 			return nil
 		}
@@ -1384,8 +1384,9 @@ func (o *orchestrator) remediationDeployed(ctx context.Context, repo wsm.RepoKey
 		if _, err := o.deps.DB.FixDeployProblems(ctx, repo, at); err != nil {
 			errs = append(errs, err)
 		}
-		// ITS RACE FINDINGS ARE FIXED THE SAME WAY: a later gate failure
-		// promoted on the same inputs opens one again (wsm PromoteRaces).
+		// ITS RACE FINDINGS ARE FIXED THE SAME WAY: a failure of a
+		// gate begun since, promoted on the same inputs, opens one again (wsm
+		// PromoteRaces).
 		if _, err := o.deps.DB.FixRaceFindings(ctx, repo, at); err != nil {
 			errs = append(errs, err)
 		}
