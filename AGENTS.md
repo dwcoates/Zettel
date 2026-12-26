@@ -396,8 +396,8 @@ unit".
   programs, takes the files those builds compile instead of whole package
   directories (`reuse.AddGoCompiled`), so a dependency's test file or prose
   is no input of it; a vitest file's import graph
-  with its config's and the config's setup files' (`tsimports.go`), and the
-  package's manifests, and an integration file's also the graphs of what its
+  with its config's and the config's setup files' (`tsimports.go`), none of
+  which may walk a directory, and the package's manifests, and an integration file's also the graphs of what its
   integration build compiles the bundle it spawns from (the roster's
   `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
   loads, what the file loads, and the generated Go files it reads as text
