@@ -1,10 +1,10 @@
 package tail
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 
+	"zettel/shim-claude-sidecar/internal/backward"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -94,64 +94,20 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 }
 
 // lastTurnStart finds the offset of the LAST line within [start, end) of f, the
-// open file at path, that satisfies isTurnStart. A window that begins inside the
-// file drops its leading line, because that line is a fragment rather than a
-// record.
-//
-// IT READS BACKWARD FROM END, `piece` bytes first and then as much again as it has
-// read, and stops at the first turn start it meets, which is the last one. Every
-// byte is read once: a line whose beginning is not read yet is kept, and judged
-// once it is whole.
-func lastTurnStart(f io.ReaderAt, path string, start, end, piece int64, isTurnStart func(map[string]any) bool) (int64, bool, error) {
-	// head is the line that `from` lies in, from there to its end, or to the
-	// window's: where it begins is not known until what precedes it is read.
-	var head []byte
-	for from := end; from > start; {
-		next := max(from-piece, start)
-		buf := make([]byte, from-next, from-next+int64(len(head)))
-		if err := readFileAt(f, path, buf, next); err != nil {
-			return 0, false, err
-		}
-		buf = append(buf, head...)
-		from, piece = next, end-next
-		nl := bytes.IndexByte(buf, '\n')
-		if nl < 0 {
-			head = buf
-			continue
-		}
-		if at, ok := lastTurnLine(buf[nl+1:], isTurnStart); ok {
-			return from + int64(nl+1+at), true, nil
-		}
-		head = buf[:nl+1]
-	}
-	if start == 0 {
-		// The file's first line has nothing before it, so it is whole.
-		if at, ok := lastTurnLine(head, isTurnStart); ok {
-			return int64(at), true, nil
-		}
-	}
-	return 0, false, nil
-}
-
-// lastTurnLine finds where the last line of buf satisfying isTurnStart begins.
-// buf begins at a line's start. A line that is no JSON object is passed over.
-func lastTurnLine(buf []byte, isTurnStart func(map[string]any) bool) (int, bool) {
-	for end := len(buf); end > 0; {
-		begin := bytes.LastIndexByte(buf[:end-1], '\n') + 1
-		line := bytes.TrimSpace(buf[begin:end])
-		end = begin
-		if len(line) == 0 {
-			continue
-		}
+// open file at path, that satisfies isTurnStart. It reads backward from end,
+// `piece` bytes first, and stops at the first turn start it meets, which is the
+// last one (backward.Lines). A line that is no JSON object is passed over.
+func lastTurnStart(f io.ReaderAt, path string, start, end, piece int64, isTurnStart func(map[string]any) bool) (target int64, found bool, err error) {
+	read := func(buf []byte, off int64) error { return readFileAt(f, path, buf, off) }
+	err = backward.Lines(read, start, end, piece, func(at int64, line []byte) (bool, error) {
 		var obj map[string]any
-		if err := json.Unmarshal(line, &obj); err != nil {
-			continue
+		if json.Unmarshal(line, &obj) != nil || !isTurnStart(obj) {
+			return false, nil
 		}
-		if isTurnStart(obj) {
-			return begin, true
-		}
-	}
-	return 0, false
+		target, found = at, true
+		return true, nil
+	})
+	return target, found, err
 }
 
 // IsUserPromptRecord reports whether a transcript record is the first record of
