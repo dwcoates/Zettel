@@ -393,13 +393,6 @@ func (r *Repo) AddWorktree(name string) string {
 	return dir
 }
 
-// RebaseInProgress reports whether a rebase stands in one worktree.
-func (r *Repo) RebaseInProgress(worktreeDir string) bool {
-	r.t.Helper()
-	wt := r.state(r.w.read()).Worktree(worktreeDir)
-	return wt != nil && wt.Rebase != nil
-}
-
 // AddBranch adds a branch cut from the default branch carrying one commit of
 // work, checked out NOWHERE, and answers its head.
 func (r *Repo) AddBranch(name string) string {
