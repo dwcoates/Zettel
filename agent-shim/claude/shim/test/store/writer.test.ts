@@ -16,6 +16,8 @@ import {
   DEFAULT_BATCH_POLICY,
   DEFAULT_RETRY_POLICY,
   REPAINT,
+  type AgentOpening,
+  type PageWithWrite,
   type Persistence,
   type PersistenceBatchPolicy,
   type PersistEntry,
@@ -328,6 +330,280 @@ describe("writeDurable", () => {
 
     // Assert.
     expect(fake.writes()).toHaveLength(attempted);
+  });
+});
+
+describe("writeDurableThenRead", () => {
+  /** Write TURN's prompt to BOOK, asking for the page opened after it. */
+  const askWithPrompt = (plane: Persistence, turn: string, opening: AgentOpening = REPAINT) =>
+    plane.writeDurableThenRead([promptEntry(BOOK, turn, "hello")], BOOK, opening);
+
+  /** The page ANSWER holds, or a throw naming what it holds instead. */
+  const pageOf = (answer: PageWithWrite): conversationv1.HistoryPage => {
+    if (answer.kind !== "page") throw new Error(`the write answered ${answer.kind}, not a page`);
+    return answer.page;
+  };
+
+  /** Write TURN's prompt, answering the page that came with it. */
+  const writePrompt = async (plane: Persistence, turn: string, opening?: AgentOpening): Promise<conversationv1.HistoryPage> =>
+    pageOf(await askWithPrompt(plane, turn, opening));
+
+  it("answers the page holding the rows it wrote, in one call", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read");
+
+    // Act.
+    const page = await writePrompt(plane, "turn-1");
+
+    // Assert.
+    expect([page.entries.length, page.boundary.case, fake.writes().length, fake.reads().length]).toEqual([1, "floor", 1, 0]);
+  });
+
+  it("answers the page a read of its own right after the write would", async () => {
+    // Arrange: a mark, and rows on both sides of it.
+    const { persistence: plane } = await persistence("then-read-same");
+    const first = await writePrompt(plane, "turn-1");
+    const mark = first.entries[0]?.at;
+    if (mark === undefined) throw new Error("the first page named no pointer");
+    const opening: AgentOpening = { case: "knownThrough", value: mark };
+
+    // Act.
+    const withWrite = await writePrompt(plane, "turn-2", opening);
+
+    // Assert.
+    expect(withWrite.entries).toHaveLength(1);
+    expect(withWrite).toEqual(await plane.readFirstPage(BOOK, opening));
+  });
+
+  it("asks for the page with the LAST of its rows, and only that one", async () => {
+    // Arrange: two turn edges, which land in a batch each.
+    const { store: fake, persistence: plane } = await persistence("then-read-last");
+
+    // Act.
+    const answer = await plane.writeDurableThenRead(
+      [promptEntry(BOOK, "turn-1", "one"), promptEntry(BOOK, "turn-2", "two")],
+      BOOK,
+      REPAINT,
+    );
+
+    // Assert.
+    expect([pageOf(answer).entries.length, fake.writes().map((write) => write.thenOpen !== undefined)]).toEqual([2, [false, true]]);
+  });
+
+  it("ends its batch, so the page holds nothing produced after its rows", async () => {
+    // Arrange: rows that are no turn edge, produced while a first batch is held.
+    const { store: fake, persistence: plane } = await persistence("then-read-ends-batch");
+    const hold = fake.holdWrites();
+    plane.write([readEntry(BOOK, "unit-1", "/tmp/a")]);
+    await hold.arrived;
+    const reading = plane.writeDurableThenRead([readEntry(BOOK, "unit-2", "/tmp/b")], BOOK, REPAINT);
+    plane.write([readEntry(BOOK, "unit-3", "/tmp/c")]);
+
+    // Act.
+    hold.release();
+    const answer = await reading;
+
+    // Assert.
+    expect(pageOf(answer).entries).toHaveLength(2);
+  });
+
+  it("says to ask again from a store older than the open", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read-older");
+    fake.predateThenOpen();
+    const before = logSinkMark();
+
+    // Act.
+    const answer = await askWithPrompt(plane, "turn-1");
+
+    // Assert.
+    expect([answer, fake.book("book-1").length]).toEqual([{ kind: "ask_again" }, 1]);
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({ level: "info", message: expect.stringContaining("answered no page with them") as string }),
+    );
+  });
+
+  it("says to ask again, and why, when the store could not serve the page just then; the rows are durable", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read-unserved");
+    fake.failReads("OpenAgentSession", "storage_failure", "the database is busy");
+    const before = logSinkMark();
+
+    // Act.
+    const answer = await askWithPrompt(plane, "turn-1");
+
+    // Assert.
+    expect([answer, fake.book("book-1").length]).toEqual([{ kind: "ask_again" }, 1]);
+    expect(logRecordsSince(before).find((record) => record.message.includes("could not serve the page asked for with them"))).toMatchObject({
+      level: "info",
+      context: { agent: "book-1", detail: expect.stringContaining("the database is busy") as string },
+    });
+  });
+
+  it("answers the store's final refusal of the open; the rows are durable", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read-refused");
+    fake.failReads("OpenAgentSession", "stale_pointer", "the mark names no position");
+
+    // Act.
+    const answer = await askWithPrompt(plane, "turn-1");
+
+    // Assert.
+    expect([answer, fake.book("book-1").length]).toMatchObject([{ kind: "refused", error: { kind: "stale_pointer" } }, 1]);
+  });
+
+  it("writes the rows whatever is wrong with the opening asked for", async () => {
+    // Arrange: a mark that names nothing, which no request can carry.
+    const { store: fake, persistence: plane } = await persistence("then-read-unaskable");
+    const opening: AgentOpening = { case: "knownThrough", value: create(conversationv1.HistoryPointerSchema, { value: "" }) };
+
+    // Act.
+    const answer = await askWithPrompt(plane, "turn-1", opening);
+
+    // Assert.
+    expect([answer.kind, fake.book("book-1").length, fake.writes().map((write) => write.thenOpen)]).toEqual(["refused", 1, [undefined]]);
+  });
+
+  /** A plane over a store whose every write answers ANSWER, on the clock NOW. */
+  const answering = (answer: () => storev1.WriteBatchResponse, nowMs: () => number = () => 1_000): Persistence =>
+    createPersistence({ client: stubClient({ writeBatch: () => Promise.resolve(answer()) }), producer: PRODUCER, nowMs });
+
+  /** A durable write whose open answered PAGE. */
+  const landedWith = (page: storev1.AgentSessionPage | undefined): storev1.WriteBatchResponse =>
+    create(storev1.WriteBatchResponseSchema, {
+      result: {
+        case: "success",
+        value: create(storev1.WriteBatchSuccessSchema, {
+          opened: create(storev1.OpenAgentSessionResponseSchema, {
+            result: { case: "success", value: create(storev1.OpenAgentSessionSuccessSchema, page === undefined ? {} : { page }) },
+          }),
+        }),
+      },
+    });
+
+  it("answers as refused an answer whose page cannot be read, never failing the write", async () => {
+    // Arrange.
+    const response = landedWith(create(storev1.AgentSessionPageSchema, {}));
+    const opened = response.result.case === "success" ? response.result.value.opened : undefined;
+    if (opened?.result.case !== "success") throw new Error("the answer carries no page");
+    const defect = new TypeError("a defect, not a refusal");
+    Object.defineProperty(opened.result.value, "page", {
+      get: () => {
+        throw defect;
+      },
+    });
+
+    // Act.
+    const answer = await askWithPrompt(answering(() => response), "turn-1");
+
+    // Assert.
+    expect(answer).toEqual({ kind: "refused", error: defect });
+  });
+
+  it("says to ask again when the open succeeded with no page", async () => {
+    // Act.
+    const answer = await askWithPrompt(answering(() => landedWith(undefined)), "turn-1");
+
+    // Assert.
+    expect(answer).toEqual({ kind: "ask_again" });
+  });
+
+  it("judges no row bound by a batch that also answered a page", async () => {
+    // Arrange: every call takes ten seconds on this clock, past any budget.
+    let now = 1_000;
+    const plane = answering(
+      () => {
+        now += 10_000;
+        return landedWith(undefined);
+      },
+      () => now,
+    );
+    const before = logSinkMark();
+
+    // Act.
+    await plane.writeDurableThenRead([readEntry(BOOK, "unit-1", "/tmp/a"), readEntry(BOOK, "unit-2", "/tmp/b")], BOOK, REPAINT);
+    await plane.flush();
+
+    // Assert.
+    expect(logRecordsSince(before).filter((record) => record.message.includes("overran its time budget"))).toEqual([]);
+  });
+
+  it("answers the page when a batch refused as malformed is resent row by row", async () => {
+    // Arrange: the store refuses any batch of two rows and takes each alone.
+    const asked: [rows: number, open: boolean][] = [];
+    const plane = createPersistence({
+      client: stubClient({
+        writeBatch: (request) => {
+          const rows = request.batch?.entries.length ?? 0;
+          asked.push([rows, request.thenOpen !== undefined]);
+          return Promise.resolve(
+            rows > 1
+              ? create(storev1.WriteBatchResponseSchema, {
+                  result: {
+                    case: "failure",
+                    value: create(storev1.WriteBatchFailureSchema, {
+                      detail: "a row is malformed",
+                      kind: { case: "invalidRequest", value: create(storev1.WriteBatchInvalidRequestSchema, {}) },
+                    }),
+                  },
+                })
+              : landedWith(create(storev1.AgentSessionPageSchema, { boundary: { case: "floor", value: create(storev1.ReadAgentPageFloorSchema, {}) } })),
+          );
+        },
+      }),
+      producer: PRODUCER,
+      nowMs: () => 1_000,
+    });
+
+    // Act.
+    const answer = await plane.writeDurableThenRead([readEntry(BOOK, "unit-1", "/tmp/a"), readEntry(BOOK, "unit-2", "/tmp/b")], BOOK, REPAINT);
+
+    // Assert.
+    expect([answer.kind, asked]).toEqual([
+      "page",
+      [
+        [2, true],
+        [1, false],
+        [1, true],
+      ],
+    ]);
+  });
+
+  it("rejects while the store is down, and resends the held row without the open nobody waits for", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane, release } = await persistence("then-read-down", 0);
+    fake.failWrites("the store is down");
+    await expect(writePrompt(plane, "turn-1")).rejects.toMatchObject({ kind: "store_unavailable" });
+
+    // Act.
+    fake.failWrites(null);
+    release();
+    await plane.flush();
+
+    // Assert.
+    expect([fake.writes().map((write) => write.thenOpen !== undefined), fake.book("book-1").length]).toEqual([[true, false], 1]);
+  });
+
+  it("rejects as invalid_request when the store refuses its row as malformed", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read-malformed");
+    fake.failWritesWith("invalid_request", "the row is malformed");
+
+    // Act and assert.
+    await expect(writePrompt(plane, "turn-1")).rejects.toMatchObject({ kind: "invalid_request" });
+  });
+
+  it("says to ask again, calls nothing and records nothing about a page, when a keep-alive's rows are all it was given", async () => {
+    // Arrange.
+    const { store: fake, persistence: plane } = await persistence("then-read-keepalive");
+    const before = logSinkMark();
+
+    // Act.
+    const answer = await plane.writeDurableThenRead([readEntry(BOOK, "unit-1", "/tmp/a", { keepalive: true })], BOOK, REPAINT);
+
+    // Assert.
+    expect([answer, fake.writes().length]).toEqual([{ kind: "ask_again" }, 0]);
+    expect(logRecordsSince(before).filter((record) => record.level === "info")).toEqual([]);
   });
 });
 

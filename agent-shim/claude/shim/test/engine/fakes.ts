@@ -34,10 +34,12 @@ import type {
   AgentTailFrame,
   FlushOutcome,
   OpenBashRunOptions,
+  PageWithWrite,
   PersistEntry,
   Persistence,
 } from "../../src/store/persistence.js";
 import { PersistenceError, REPAINT } from "../../src/store/persistence.js";
+import { isRetryableRead } from "../../src/store/retry.js";
 import type { DetachedWorkAnswer } from "../../src/store/detached-work.js";
 import type { PeerDeliveryAnswer } from "../../src/store/peer-delivery.js";
 import type { VendorTaskAnswer } from "../../src/store/locator.js";
@@ -516,6 +518,21 @@ export class RecordingPersistence implements Persistence {
     this.bashRunCalls.push(...entries.map((entry) => `durable:${entry.upsertKey}`));
     if (this.writeDurableRejects !== undefined) return Promise.reject(this.writeDurableRejects);
     return Promise.resolve();
+  }
+  /** What a durable write answers in place of the page, once its rows are durable. */
+  pageWithWrites: PageWithWrite | undefined;
+  /** Every opening a durable write stated, in call order: pages that cost no read of their own. */
+  readonly openingsWithWrites: AgentOpening[] = [];
+  async writeDurableThenRead(
+    entries: PersistEntry[],
+    agent: conversationv1.AgentId,
+    opening: AgentOpening,
+  ): Promise<PageWithWrite> {
+    await this.writeDurable(entries);
+    this.openingsWithWrites.push(opening);
+    if (this.pageWithWrites !== undefined) return this.pageWithWrites;
+    if (this.openError !== undefined) return isRetryableRead(this.openError) ? { kind: "ask_again" } : { kind: "refused", error: this.openError };
+    return { kind: "page", page: this.pagesByAgent.get(agent.value) ?? this.page };
   }
   /** What `write` throws, the way a row the writer cannot envelope does. */
   writeThrows: Error | undefined;

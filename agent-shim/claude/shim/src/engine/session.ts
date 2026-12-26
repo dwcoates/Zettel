@@ -4620,7 +4620,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       });
       // THE STOP KEY PARSES ONLY THE TURN IT STOPS: the transcript's index
       // takes in this turn now, while nobody waits on it.
-      transcriptIndexOf(identity.vendorSessionId).refresh();
+      void transcriptIndexOf(identity.vendorSessionId).refresh();
     }
     // ONE RECORD CLOSES EVERY TURN, keep-alive or not, which its keepalive
     // field tells apart.
@@ -5246,6 +5246,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // pushed into a running turn, it may land before or after that turn's
     // next anchor, and only the vendor's decision says which.
     if (!join) noteSendRecord(send.uuid, { turnId: send.turnId, keepalive: send.keepalive });
+    // A STOP IN A SESSION'S FIRST TURN FINDS THE INDEX FILLED TOO. No turn's end
+    // has filled it yet, and the look for this prompt parsed nothing. NOT
+    // AWAITED: it runs in slices that give way to the turn's own work.
+    void transcriptIndexOf(requireIdentity().vendorSessionId).refresh();
   }
 
   /**

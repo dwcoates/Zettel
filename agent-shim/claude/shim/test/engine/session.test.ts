@@ -7225,6 +7225,26 @@ describe("SendKeepalive", () => {
   });
 });
 
+describe("the transcript's index during a turn", () => {
+  it("takes in the whole transcript while a session's FIRST turn runs", async () => {
+    // Arrange: a transcript no turn's end has taken in yet.
+    const h = await hibernatable();
+    const file = transcriptPath(h.configDir, h.cwd, h.vendorSessionId);
+    const before = logSinkMark();
+
+    // Act.
+    await realPrompt(h, "turn-1");
+    const records = await untilLogged(before, (seen) => seen.some((record) => record.message === "the transcript's index is up to date"));
+
+    // Assert.
+    expect(records.filter((record) => record.message === "closed a turn")).toEqual([]);
+    expect(records.find((record) => record.message === "the transcript's index is up to date")?.context).toMatchObject({
+      file,
+      bytes_taken_in: readFileSync(file).length,
+    });
+  });
+});
+
 describe("Hibernate", () => {
   it("refuses when no session has been started", async () => {
     const h = harness();

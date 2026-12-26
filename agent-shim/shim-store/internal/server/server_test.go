@@ -136,6 +136,8 @@ type fakeStore struct {
 	openErr error
 	// openedWith is every Opening the handler passed to OpenPage, in order.
 	openedWith []Opening
+	// onOpen, when non-nil, runs inside every OpenPage call.
+	onOpen func()
 
 	page    *storev1.ReadAgentPageSuccess
 	pageErr error
@@ -270,7 +272,11 @@ func (f *fakeStore) WriteBatch(_ context.Context, producer string, class WriteCl
 func (f *fakeStore) OpenPage(_ context.Context, _ string, opening Opening) (OpenedPage, error) {
 	f.mu.Lock()
 	f.openedWith = append(f.openedWith, opening)
+	onOpen := f.onOpen
 	f.mu.Unlock()
+	if onOpen != nil {
+		onOpen()
+	}
 	return f.opened, f.openErr
 }
 
@@ -719,6 +725,168 @@ func TestWriteBatchAnswersAnAbsorbedReplayWithTheSameSuccessArm(t *testing.T) {
 	}
 	if res.Msg.GetSuccess() == nil {
 		t.Fatalf("result = %v, want the success arm for an absorbed replay", res.Msg.GetResult())
+	}
+}
+
+// catchUpPage is a page-only open of a1's book past the pointer p1.
+func catchUpPage() *storev1.OpenAgentSessionRequest {
+	return &storev1.OpenAgentSessionRequest{
+		Agent:    agentID("a1"),
+		Opening:  &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: &storev1.StoreItemPointer{Value: "p1"}},
+		PageOnly: true,
+	}
+}
+
+// writeThenOpen writes one valid entry stating THEN as its open.
+func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionRequest) *storev1.WriteBatchResponse {
+	t.Helper()
+	req := connect.NewRequest(&storev1.WriteBatchRequest{
+		WriteClass: interactiveClass(),
+		Producer:   "claude-shim:s1",
+		Batch:      &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
+		ThenOpen:   then,
+	})
+	req.Header().Set(RequestIDHeader, "req-7")
+	res, err := h.client.WriteBatch(context.Background(), req)
+	if err != nil {
+		t.Fatalf("WriteBatch = %v, want nil", err)
+	}
+	return res.Msg
+}
+
+func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
+	tests := []struct {
+		name    string
+		then    *storev1.OpenAgentSessionRequest
+		openErr error
+		// wantOpens is every opening the store was asked for.
+		wantOpens []string
+		want      func(opened *storev1.OpenAgentSessionResponse) bool
+	}{
+		{
+			name: "no open stated answers none and asks the store for none",
+			want: func(opened *storev1.OpenAgentSessionResponse) bool { return opened == nil },
+		},
+		{
+			name:      "a page-only open answers its page and mints no token",
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a watched open answers its page and a token",
+			then:      &storev1.OpenAgentSessionRequest{Agent: agentID("a1")},
+			wantOpens: []string{"repaint"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch().GetValue() != ""
+			},
+		},
+		{
+			name:      "a refused open is that verb's failure inside the write's success",
+			then:      catchUpPage(),
+			openErr:   fmt.Errorf("%w: p1", ErrStalePointer),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return opened.GetFailure().GetStalePointer() != nil
+			},
+		},
+		{
+			name: "a malformed open is invalid_request inside the write's success, and never reaches the store",
+			then: &storev1.OpenAgentSessionRequest{PageOnly: true},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return opened.GetFailure().GetInvalidRequest().GetField() == "agent"
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.opened = OpenedPage{Page: &storev1.AgentSessionPage{
+				Lines:    []*storev1.StoreLineAt{{At: &storev1.StoreItemPointer{Value: "p2"}}},
+				Boundary: &storev1.AgentSessionPage_Floor{Floor: &storev1.ReadAgentPageFloor{}},
+			}, PinSeq: 7}
+			store.openErr = test.openErr
+			h := newHarness(t, store, 0)
+
+			// Act.
+			res := writeThenOpen(t, h, test.then)
+
+			// Assert.
+			if res.GetSuccess() == nil {
+				t.Fatalf("result = %v, want the success arm of a durable batch", res.GetResult())
+			}
+			if opened := res.GetSuccess().GetOpened(); !test.want(opened) {
+				t.Errorf("opened = %v", opened)
+			}
+			var opens []string
+			for _, opening := range store.openedWith {
+				opens = append(opens, opening.String())
+			}
+			if strings.Join(opens, ",") != strings.Join(test.wantOpens, ",") {
+				t.Errorf("the store was opened with %v, want %v", opens, test.wantOpens)
+			}
+		})
+	}
+}
+
+func TestWriteBatchThatFailsPerformsNoOpen(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.writeErr = fmt.Errorf("%w: disk is gone", ErrStorage)
+	h := newHarness(t, store, 0)
+
+	// Act.
+	res := writeThenOpen(t, h, catchUpPage())
+
+	// Assert.
+	if res.GetFailure() == nil || len(store.openedWith) != 0 {
+		t.Fatalf("result = %v with %d opens, want the failure arm and no open", res.GetResult(), len(store.openedWith))
+	}
+}
+
+func TestWriteBatchOpensOnceItsCommitOrderIsReleased(t *testing.T) {
+	// Arrange. An open that looks whether another batch could commit under it,
+	// and how many batches had been written by then.
+	store := newFakeStore()
+	h := newHarness(t, store, 0)
+	var free bool
+	var written int
+	store.onOpen = func() {
+		if free = h.server.commitOrder.TryLock(); free {
+			h.server.commitOrder.Unlock()
+		}
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		written = len(store.writes)
+	}
+
+	// Act.
+	writeThenOpen(t, h, catchUpPage())
+
+	// Assert.
+	if !free || written != 1 {
+		t.Fatalf("the open ran with the commit order free=%t after %d writes, want it free after the one write", free, written)
+	}
+}
+
+func TestWriteBatchsOpenIsRecordedAgainstTheWritesProcedureAndRequest(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	h := newHarness(t, store, 0)
+
+	// Act: an open the server itself refuses.
+	writeThenOpen(t, h, &storev1.OpenAgentSessionRequest{PageOnly: true})
+
+	// Assert.
+	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "warn")
+	if !ok {
+		t.Fatalf("records = %+v, want the refused open recorded at warn", records(t, h.logs))
+	}
+	if rec.Context["rpc"] != storev1connect.ShimStoreWriteBatchProcedure || rec.RequestID != "req-7" {
+		t.Errorf("rpc = %v, request = %q, want %q and %q", rec.Context["rpc"], rec.RequestID, storev1connect.ShimStoreWriteBatchProcedure, "req-7")
 	}
 }
 

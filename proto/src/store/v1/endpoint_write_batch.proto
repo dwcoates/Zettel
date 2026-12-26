@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package store.v1;
 
+import "store/v1/endpoint_open_agent_session.proto";
 import "store/v1/store.proto";
 
 option go_package = "zettel/proto/store/v1;storev1";
@@ -42,6 +43,22 @@ message WriteBatchRequest {
   // writes INTERACTIVE for everything it observes live; the sidecar writes BULK
   // for everything it copies from disk.
   WriteClass write_class = 4;
+  // TAG 5 is `writer_batch`, which another change in flight adds.
+  //
+  // THE OPEN TO PERFORM ONCE THE BATCH IS DURABLE, answered in
+  // WriteBatchSuccess.opened. It is OpenAgentSession itself, performed as if
+  // its caller had sent it the moment this write was answered: the page holds
+  // every row of the batch that belongs on it, and its bounds, its refusals and
+  // its watch token are that verb's own.
+  //
+  // For a caller that writes a row and reads the page holding it: two calls
+  // cost it two round trips, and on a busy machine the second one's wait is
+  // most of its cost. The shim states it on the write of a turn's prompt.
+  //
+  // THE OPEN NEVER DECIDES THE WRITE. A malformed or refused open is answered
+  // as that verb answers it, inside the success of a batch that is durable. A
+  // write that fails performs no open. Unset: nothing is opened.
+  optional OpenAgentSessionRequest then_open = 6;
 }
 
 // The owner's rule (2026-09-23): an interactive write never queues behind a
@@ -135,6 +152,11 @@ message WriteBatchSuccess {
   // store and by the producer: a fact was observed and is not in the record.
   // Empty on the ordinary path.
   repeated WriteBatchUnplacedEntry unplaced = 2;
+  // What the request's `then_open` answered: a success, or that verb's own
+  // failure. Unset when the request stated none. A store older than this field
+  // also leaves it unset, so a caller that asked and finds it unset asks with
+  // OpenAgentSession.
+  optional OpenAgentSessionResponse opened = 3;
 }
 
 // One entry the store could not place (WriteBatchSuccess.unplaced): what the

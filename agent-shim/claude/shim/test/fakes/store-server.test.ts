@@ -420,6 +420,45 @@ describe("WriteBatch", () => {
     expect(fake.book("a").map((line) => line.at?.value)).toEqual(["1", "2"]);
   });
 
+  /** Write one prompt of `main` stating a page-only repaint of its book as its open. */
+  const writeThenOpen = (client: Awaited<ReturnType<typeof store>>["client"]) =>
+    client.writeBatch(
+      create(storev1.WriteBatchRequestSchema, {
+        writeClass: create(storev1.WriteClassSchema, {
+          writeClass: { case: "interactive", value: create(storev1.WriteClassInteractiveSchema, {}) },
+        }),
+        producer: "claude-shim:test",
+        batch: create(storev1.EntryBatchSchema, { entries: [spawnEntry("main", "toolu_a", "toolu_a")] }),
+        thenOpen: create(storev1.OpenAgentSessionRequestSchema, { agent: agentId("main"), pageOnly: true }),
+      }),
+    );
+
+  it("answers the open a write states with a page holding the row it wrote", async () => {
+    // Arrange.
+    const { client } = await store();
+
+    // Act.
+    const response = await writeThenOpen(client);
+
+    // Assert.
+    const opened = response.result.case === "success" ? response.result.value.opened : undefined;
+    const success = opened?.result.case === "success" ? opened.result.value : undefined;
+    expect([success?.page?.lines.length, success?.watch]).toEqual([1, undefined]);
+  });
+
+  it("lands a write and answers no open once told to predate the open", async () => {
+    // Arrange.
+    const { store: fake, client } = await store();
+    fake.predateThenOpen();
+
+    // Act.
+    const response = await writeThenOpen(client);
+
+    // Assert.
+    const opened = response.result.case === "success" ? response.result.value.opened : "refused";
+    expect([opened, fake.book("main").length]).toEqual([undefined, 1]);
+  });
+
   it("fails every write while the failure switch is set", async () => {
     // Arrange.
     const { store: fake, client } = await store();

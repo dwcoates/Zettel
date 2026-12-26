@@ -7,6 +7,8 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { OpenAgentSessionRequest, OpenAgentSessionResponse } from "./endpoint_open_agent_session_pb";
+import { file_store_v1_endpoint_open_agent_session } from "./endpoint_open_agent_session_pb";
 import type { EntryBatch } from "./store_pb";
 import { file_store_v1_store } from "./store_pb";
 import type { Message } from "@bufbuild/protobuf";
@@ -15,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_write_batch.proto.
  */
 export const file_store_v1_endpoint_write_batch: GenFile = /*@__PURE__*/
-  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEioQEKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcyJ9CgpXcml0ZUNsYXNzEjYKC2ludGVyYWN0aXZlGAEgASgLMh8uc3RvcmUudjEuV3JpdGVDbGFzc0ludGVyYWN0aXZlSAASKAoEYnVsaxgCIAEoCzIYLnN0b3JlLnYxLldyaXRlQ2xhc3NCdWxrSABCDQoLd3JpdGVfY2xhc3MiFwoVV3JpdGVDbGFzc0ludGVyYWN0aXZlIhAKDldyaXRlQ2xhc3NCdWxrInMKEFNoYXBlT2JzZXJ2YXRpb24SEgoKc2hhcGVfaGFzaBgBIAEoCRIMCgRraW5kGAIgASgJEhUKDWtleV9zdHJ1Y3R1cmUYAyABKAkSFQoNZmlyc3RfZXhhbXBsZRgEIAEoDBIPCgdzZWVuX21zGAUgASgDIn4KEldyaXRlQmF0Y2hSZXNwb25zZRIuCgdzdWNjZXNzGAEgASgLMhsuc3RvcmUudjEuV3JpdGVCYXRjaFN1Y2Nlc3NIABIuCgdmYWlsdXJlGAIgASgLMhsuc3RvcmUudjEuV3JpdGVCYXRjaEZhaWx1cmVIAEIICgZyZXN1bHQiewoRV3JpdGVCYXRjaFN1Y2Nlc3MSMQoHc2tpcHBlZBgBIAMoCzIgLnN0b3JlLnYxLldyaXRlQmF0Y2hTa2lwcGVkRW50cnkSMwoIdW5wbGFjZWQYAiADKAsyIS5zdG9yZS52MS5Xcml0ZUJhdGNoVW5wbGFjZWRFbnRyeSI9ChdXcml0ZUJhdGNoVW5wbGFjZWRFbnRyeRISCgp1cHNlcnRfa2V5GAEgASgJEg4KBmRldGFpbBgCIAEoCSJQChZXcml0ZUJhdGNoU2tpcHBlZEVudHJ5EhIKCnVwc2VydF9rZXkYASABKAkSEQoJZnJvbV9ib29rGAIgASgJEg8KB3RvX2Jvb2sYAyABKAkiqQEKEVdyaXRlQmF0Y2hGYWlsdXJlEg4KBmRldGFpbBgBIAEoCRI9Cg9pbnZhbGlkX3JlcXVlc3QYAiABKAsyIi5zdG9yZS52MS5Xcml0ZUJhdGNoSW52YWxpZFJlcXVlc3RIABI9Cg9zdG9yYWdlX2ZhaWx1cmUYAyABKAsyIi5zdG9yZS52MS5Xcml0ZUJhdGNoU3RvcmFnZUZhaWx1cmVIAEIGCgRraW5kIikKGFdyaXRlQmF0Y2hJbnZhbGlkUmVxdWVzdBINCgVmaWVsZBgBIAEoCSIaChhXcml0ZUJhdGNoU3RvcmFnZUZhaWx1cmVCH1odemV0dGVsL3Byb3RvL3N0b3JlL3YxO3N0b3JldjFiBnByb3RvMw", [file_store_v1_store]);
+  fileDesc("CiNzdG9yZS92MS9lbmRwb2ludF93cml0ZV9iYXRjaC5wcm90bxIIc3RvcmUudjEi6gEKEVdyaXRlQmF0Y2hSZXF1ZXN0EhAKCHByb2R1Y2VyGAEgASgJEiMKBWJhdGNoGAIgASgLMhQuc3RvcmUudjEuRW50cnlCYXRjaBIqCgZzaGFwZXMYAyADKAsyGi5zdG9yZS52MS5TaGFwZU9ic2VydmF0aW9uEikKC3dyaXRlX2NsYXNzGAQgASgLMhQuc3RvcmUudjEuV3JpdGVDbGFzcxI5Cgl0aGVuX29wZW4YBiABKAsyIS5zdG9yZS52MS5PcGVuQWdlbnRTZXNzaW9uUmVxdWVzdEgAiAEBQgwKCl90aGVuX29wZW4ifQoKV3JpdGVDbGFzcxI2CgtpbnRlcmFjdGl2ZRgBIAEoCzIfLnN0b3JlLnYxLldyaXRlQ2xhc3NJbnRlcmFjdGl2ZUgAEigKBGJ1bGsYAiABKAsyGC5zdG9yZS52MS5Xcml0ZUNsYXNzQnVsa0gAQg0KC3dyaXRlX2NsYXNzIhcKFVdyaXRlQ2xhc3NJbnRlcmFjdGl2ZSIQCg5Xcml0ZUNsYXNzQnVsayJzChBTaGFwZU9ic2VydmF0aW9uEhIKCnNoYXBlX2hhc2gYASABKAkSDAoEa2luZBgCIAEoCRIVCg1rZXlfc3RydWN0dXJlGAMgASgJEhUKDWZpcnN0X2V4YW1wbGUYBCABKAwSDwoHc2Vlbl9tcxgFIAEoAyJ+ChJXcml0ZUJhdGNoUmVzcG9uc2USLgoHc3VjY2VzcxgBIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hTdWNjZXNzSAASLgoHZmFpbHVyZRgCIAEoCzIbLnN0b3JlLnYxLldyaXRlQmF0Y2hGYWlsdXJlSABCCAoGcmVzdWx0Ir8BChFXcml0ZUJhdGNoU3VjY2VzcxIxCgdza2lwcGVkGAEgAygLMiAuc3RvcmUudjEuV3JpdGVCYXRjaFNraXBwZWRFbnRyeRIzCgh1bnBsYWNlZBgCIAMoCzIhLnN0b3JlLnYxLldyaXRlQmF0Y2hVbnBsYWNlZEVudHJ5EjcKBm9wZW5lZBgDIAEoCzIiLnN0b3JlLnYxLk9wZW5BZ2VudFNlc3Npb25SZXNwb25zZUgAiAEBQgkKB19vcGVuZWQiPQoXV3JpdGVCYXRjaFVucGxhY2VkRW50cnkSEgoKdXBzZXJ0X2tleRgBIAEoCRIOCgZkZXRhaWwYAiABKAkiUAoWV3JpdGVCYXRjaFNraXBwZWRFbnRyeRISCgp1cHNlcnRfa2V5GAEgASgJEhEKCWZyb21fYm9vaxgCIAEoCRIPCgd0b19ib29rGAMgASgJIqkBChFXcml0ZUJhdGNoRmFpbHVyZRIOCgZkZXRhaWwYASABKAkSPQoPaW52YWxpZF9yZXF1ZXN0GAIgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaEludmFsaWRSZXF1ZXN0SAASPQoPc3RvcmFnZV9mYWlsdXJlGAMgASgLMiIuc3RvcmUudjEuV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCIpChhXcml0ZUJhdGNoSW52YWxpZFJlcXVlc3QSDQoFZmllbGQYASABKAkiGgoYV3JpdGVCYXRjaFN0b3JhZ2VGYWlsdXJlQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_store_v1_endpoint_open_agent_session, file_store_v1_store]);
 
 /**
  * One producer's write. The rpc is the envelope: no separate carrier message
@@ -73,6 +75,27 @@ export type WriteBatchRequest = Message<"store.v1.WriteBatchRequest"> & {
    * @generated from field: store.v1.WriteClass write_class = 4;
    */
   writeClass?: WriteClass | undefined;
+
+  /**
+   * TAG 5 is `writer_batch`, which another change in flight adds.
+   *
+   * THE OPEN TO PERFORM ONCE THE BATCH IS DURABLE, answered in
+   * WriteBatchSuccess.opened. It is OpenAgentSession itself, performed as if
+   * its caller had sent it the moment this write was answered: the page holds
+   * every row of the batch that belongs on it, and its bounds, its refusals and
+   * its watch token are that verb's own.
+   *
+   * For a caller that writes a row and reads the page holding it: two calls
+   * cost it two round trips, and on a busy machine the second one's wait is
+   * most of its cost. The shim states it on the write of a turn's prompt.
+   *
+   * THE OPEN NEVER DECIDES THE WRITE. A malformed or refused open is answered
+   * as that verb answers it, inside the success of a batch that is durable. A
+   * write that fails performs no open. Unset: nothing is opened.
+   *
+   * @generated from field: optional store.v1.OpenAgentSessionRequest then_open = 6;
+   */
+  thenOpen?: OpenAgentSessionRequest | undefined;
 };
 
 /**
@@ -291,6 +314,16 @@ export type WriteBatchSuccess = Message<"store.v1.WriteBatchSuccess"> & {
    * @generated from field: repeated store.v1.WriteBatchUnplacedEntry unplaced = 2;
    */
   unplaced: WriteBatchUnplacedEntry[];
+
+  /**
+   * What the request's `then_open` answered: a success, or that verb's own
+   * failure. Unset when the request stated none. A store older than this field
+   * also leaves it unset, so a caller that asked and finds it unset asks with
+   * OpenAgentSession.
+   *
+   * @generated from field: optional store.v1.OpenAgentSessionResponse opened = 3;
+   */
+  opened?: OpenAgentSessionResponse | undefined;
 };
 
 /**
