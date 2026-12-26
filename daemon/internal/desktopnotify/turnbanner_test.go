@@ -6,15 +6,15 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // fakeEndings answers one filed ending per turn.
-type fakeEndings map[ids.TurnID]feed.TurnEnding
+type fakeEndings map[ids.TurnID]viewapi.TurnEnding
 
-func (e fakeEndings) TakeTurnEnding(_ ids.WorkspaceID, turn ids.TurnID) (feed.TurnEnding, bool) {
+func (e fakeEndings) TakeTurnEnding(_ ids.WorkspaceID, turn ids.TurnID) (viewapi.TurnEnding, bool) {
 	ending, ok := e[turn]
 	delete(e, turn)
 	return ending, ok
@@ -73,21 +73,21 @@ func TestTurnBannerForEachTurnEnd(t *testing.T) {
 	cases := []struct {
 		name      string
 		how       promptstate.TurnClose
-		ending    feed.TurnEnding
+		ending    viewapi.TurnEnding
 		wantTitle string
 		wantBody  string
 	}{
-		{name: "completed", how: promptstate.CloseCompleted, ending: feed.TurnEnding{Answer: "answer"},
+		{name: "completed", how: promptstate.CloseCompleted, ending: viewapi.TurnEnding{Answer: "answer"},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "interrupted", how: promptstate.CloseKilled, ending: feed.TurnEnding{},
+		{name: "interrupted", how: promptstate.CloseKilled, ending: viewapi.TurnEnding{},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "expected stop", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.ExpectedStop, Error: "stopped by a hook"},
+		{name: "expected stop", how: promptstate.CloseFailed, ending: viewapi.TurnEnding{Failure: ladder.ExpectedStop, Error: "stopped by a hook"},
 			wantTitle: "✅ my-ws", wantBody: "𝘵𝘩𝘦 𝘴𝘶𝘮𝘮𝘢𝘳𝘺"},
-		{name: "failed", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorFailed, Error: "rate limited: slow down"},
+		{name: "failed", how: promptstate.CloseFailed, ending: viewapi.TurnEnding{Failure: ladder.VendorFailed, Error: "rate limited: slow down"},
 			wantTitle: "❌ my-ws", wantBody: "rate limited: slow down"},
-		{name: "vendor blocked", how: promptstate.CloseFailed, ending: feed.TurnEnding{Failure: ladder.VendorBlocked, Error: "usage limit"},
+		{name: "vendor blocked", how: promptstate.CloseFailed, ending: viewapi.TurnEnding{Failure: ladder.VendorBlocked, Error: "usage limit"},
 			wantTitle: "❌ my-ws", wantBody: "usage limit"},
-		{name: "agent died", how: promptstate.CloseAgentDied, ending: feed.TurnEnding{Error: "the agent process died"},
+		{name: "agent died", how: promptstate.CloseAgentDied, ending: viewapi.TurnEnding{Error: "the agent process died"},
 			wantTitle: "❌ my-ws", wantBody: "the agent process died"},
 	}
 	for _, tc := range cases {

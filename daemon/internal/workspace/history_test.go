@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/storereader"
 )
@@ -325,7 +325,7 @@ func TestFleetReadHistoryOfAnUnknownSubagentBeforeASessionIsARefusal(t *testing.
 	_, err := f.fleet.ReadHistory(context.Background(), ws, &conversationv1.AgentId{Value: "sub-agent"}, nil)
 
 	// Assert.
-	if errors.Is(err, feed.ErrNoHistorySource) || !storereader.IsUnknownAgent(err) {
+	if errors.Is(err, viewapi.ErrNoHistorySource) || !storereader.IsUnknownAgent(err) {
 		t.Fatalf("err = %v, want the store's unknown_agent refusal", err)
 	}
 	if len(f.store.asked) != 1 || f.store.asked[0] != "newest sub-agent stated=false" {
@@ -417,7 +417,7 @@ func TestFleetReadInheritedSurfacesAFailedStoreRead(t *testing.T) {
 	_, err := f.fleet.ReadInherited(context.Background(), ws, &conversationv1.AgentId{Value: "parent-book"}, nil, 1)
 
 	// Assert.
-	if !errors.Is(err, storereader.ErrUnanswered) || errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, storereader.ErrUnanswered) || errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want the store's failure surfaced", err)
 	}
 }
@@ -599,7 +599,7 @@ func TestFleetReadHistoryWhoseBookCannotBeReadIsAFailure(t *testing.T) {
 	_, err := f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
 
 	// Assert.
-	if !errors.Is(err, errFake) || errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, errFake) || errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want the failed read surfaced", err)
 	}
 	if got := recordsAt(f.log, "daemon.workspace.history_book", "error"); len(got) != 1 {
@@ -699,7 +699,7 @@ func TestFleetReadHistoryOfARecordedBookSurfacesAFailedStoreRead(t *testing.T) {
 	_, err := f.fleet.ReadHistory(context.Background(), ws.ID, nil, nil)
 
 	// Assert.
-	if !errors.Is(err, storereader.ErrUnanswered) || errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, storereader.ErrUnanswered) || errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want the store's failure surfaced", err)
 	}
 }

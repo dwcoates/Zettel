@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -554,7 +555,7 @@ type Deps struct {
 	// key, so they resolve an image the same way or they disagree about what
 	// the person attached. REQUIRED -- a nil default here is what made an
 	// attached image invisible for a whole live session.
-	ResolveImage feed.ImageResolver
+	ResolveImage viewapi.ImageResolver
 	// Now supplies the instants the queue stamps. nil means time.Now.
 	Now func() time.Time
 	// Stat reads a workspace directory before a dead shim's session is

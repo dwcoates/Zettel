@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 )
@@ -716,17 +716,17 @@ func inheritedBooks(lineage []sessionstate.ForkLineage) []*conversationv1.AgentI
 }
 
 // lineageSegments is the recorded lineage as the feed pages it.
-func lineageSegments(lineage []sessionstate.ForkLineage) []feed.LineageSegment {
+func lineageSegments(lineage []sessionstate.ForkLineage) []viewapi.LineageSegment {
 	if len(lineage) == 0 {
 		return nil
 	}
-	out := make([]feed.LineageSegment, 0, len(lineage))
+	out := make([]viewapi.LineageSegment, 0, len(lineage))
 	for _, link := range lineage {
 		uninherited := make(map[ids.TurnID]bool, len(link.Uninherited))
 		for _, turn := range link.Uninherited {
 			uninherited[turn] = true
 		}
-		out = append(out, feed.LineageSegment{
+		out = append(out, viewapi.LineageSegment{
 			Workspace:   link.Parent,
 			Book:        &conversationv1.AgentId{Value: link.ParentBook},
 			ThroughMs:   link.ThroughMs,

@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 )
 
@@ -692,7 +691,7 @@ func (q *queue) rewaitWithdrawnArrival(ctx context.Context, ws ids.WorkspaceID, 
 		log.Error(opJoin, "could not record the move of the withdrawn prompt; it is lost from the queue", dlog.WithCause(fields, err))
 		return
 	}
-	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: feed.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: promptstate.DeliveryDeferred}}
+	sub := underway{Submission: Submission{WS: ws, Turn: again, Said: promptstate.SaidText(record.Text), Origin: origin, SentBy: record.SentBy, Delivery: promptstate.DeliveryDeferred}}
 	if _, err := q.awaitArrival(ctx, sub, promptstate.WaitTurnEnd, askOpenReason, log); err != nil {
 		log.Error(opJoin, "could not put the withdrawn prompt back under its wait; it is lost from the queue", dlog.WithCause(fields, err))
 		return

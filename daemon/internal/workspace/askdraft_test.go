@@ -8,11 +8,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // THE TWO INPUTS TO A STANDING ASK: the card's clicks edit the question draft,
@@ -28,7 +28,7 @@ func hasLogRecord(f *fixture, level, operation string) bool {
 // standingBatch serves q-1 to agent-2 and makes the draft finish it.
 func standingBatch(f *fixture) {
 	f.cards.questions["q-1"] = ServedQuestion{Agent: &conversationv1.AgentId{Value: "agent-2"}, Batch: servedBatch()}
-	f.cards.draftOutcome = feed.QuestionDraftOutcome{
+	f.cards.draftOutcome = viewapi.QuestionDraftOutcome{
 		Deliver: &conversationv1.AgentQuestionAnswers{Answers: []*conversationv1.AgentQuestionSelection{
 			selection("pick one", "a"), selection("pick many", "x"),
 		}},
@@ -40,7 +40,7 @@ func TestUpdateQuestionDraftAppliesTheEditWithoutDeliveringAnUnfinishedBatch(t *
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	edit := feed.QuestionEdit{Kind: feed.EditPick, Question: "pick one", Label: "a"}
+	edit := viewapi.QuestionEdit{Kind: viewapi.EditPick, Question: "pick one", Label: "a"}
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1", edit)
@@ -65,7 +65,7 @@ func TestUpdateQuestionDraftDeliversTheBatchItsEditFinished(t *testing.T) {
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditConfirm, Question: "pick many"})
+		viewapi.QuestionEdit{Kind: viewapi.EditConfirm, Question: "pick many"})
 
 	// Assert.
 	if err != nil {
@@ -95,7 +95,7 @@ func TestAFailedDeliveryReleasesTheBatchsClaim(t *testing.T) {
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditConfirm, Question: "pick many"})
+		viewapi.QuestionEdit{Kind: viewapi.EditConfirm, Question: "pick many"})
 
 	// Assert.
 	if err == nil {
@@ -113,11 +113,11 @@ func TestUpdateQuestionDraftRefusesAnAskThatIsNotStanding(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.draftErr = feed.ErrQuestionNotStanding
+	f.cards.draftErr = viewapi.ErrQuestionNotStanding
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditShow, Question: "pick one"})
+		viewapi.QuestionEdit{Kind: viewapi.EditShow, Question: "pick one"})
 
 	// Assert.
 	refusal := asRefusal(t, err, ArmAskNotStanding)
@@ -136,11 +136,11 @@ func TestUpdateQuestionDraftOfAReleasedFeedIsTheSuccessors(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.draftErr = feed.ErrReleased
+	f.cards.draftErr = viewapi.ErrReleased
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditShow, Question: "pick one"})
+		viewapi.QuestionEdit{Kind: viewapi.EditShow, Question: "pick one"})
 
 	// Assert.
 	asRefusal(t, err, ArmTransferringAway)
@@ -153,11 +153,11 @@ func TestUpdateQuestionDraftRefusesAnUnservedValueNamingIt(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.draftErr = &feed.UnservedQuestionValueError{Text: "c", Why: "the question never offered the option"}
+	f.cards.draftErr = &viewapi.UnservedQuestionValueError{Text: "c", Why: "the question never offered the option"}
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditPick, Question: "pick one", Label: "c"})
+		viewapi.QuestionEdit{Kind: viewapi.EditPick, Question: "pick one", Label: "c"})
 
 	// Assert.
 	refusal := asRefusal(t, err, ArmUnservedAnswer)
@@ -174,7 +174,7 @@ func TestUpdateQuestionDraftSurfacesAnUnexpectedEditFailure(t *testing.T) {
 
 	// Act.
 	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
-		feed.QuestionEdit{Kind: feed.EditShow, Question: "pick one"})
+		viewapi.QuestionEdit{Kind: viewapi.EditShow, Question: "pick one"})
 
 	// Assert.
 	if err == nil {
@@ -226,7 +226,7 @@ func TestAnswerStandingAskTypesTheTextIntoAStandingQuestion(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.standing, f.cards.hasStanding = feed.StandingAsk{Kind: feed.AskQuestion, ID: "q-1"}, true
+	f.cards.standing, f.cards.hasStanding = viewapi.StandingAsk{Kind: viewapi.AskQuestion, ID: "q-1"}, true
 
 	// Act.
 	answered, err := f.verbs.AnswerStandingAsk(context.Background(), "w1", nil, "something else")
@@ -235,7 +235,7 @@ func TestAnswerStandingAskTypesTheTextIntoAStandingQuestion(t *testing.T) {
 	if err != nil || !answered {
 		t.Fatalf("answered = %v, err = %v; want answered", answered, err)
 	}
-	want := fakeDraftEdit{ask: "q-1", edit: feed.QuestionEdit{Kind: feed.EditType, Text: "something else"}}
+	want := fakeDraftEdit{ask: "q-1", edit: viewapi.QuestionEdit{Kind: viewapi.EditType, Text: "something else"}}
 	if len(f.cards.edits) != 1 || f.cards.edits[0] != want {
 		t.Fatalf("edits = %+v, want %+v", f.cards.edits, want)
 	}
@@ -245,7 +245,7 @@ func TestAnswerStandingAskDeniesAStandingPermissionWithTheTextAsTheReason(t *tes
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.standing, f.cards.hasStanding = feed.StandingAsk{Kind: feed.AskPermission, ID: "perm-1"}, true
+	f.cards.standing, f.cards.hasStanding = viewapi.StandingAsk{Kind: viewapi.AskPermission, ID: "perm-1"}, true
 	f.cards.permissions["perm-1"] = ServedPermission{Agent: &conversationv1.AgentId{Value: "agent-9"}}
 
 	// Act.
@@ -268,8 +268,8 @@ func TestAnswerStandingAskSurfacesTheQuestionsRefusal(t *testing.T) {
 	// Arrange: the batch was claimed between the lookup and the edit.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.cards.standing, f.cards.hasStanding = feed.StandingAsk{Kind: feed.AskQuestion, ID: "q-1"}, true
-	f.cards.draftErr = feed.ErrQuestionNotStanding
+	f.cards.standing, f.cards.hasStanding = viewapi.StandingAsk{Kind: viewapi.AskQuestion, ID: "q-1"}, true
+	f.cards.draftErr = viewapi.ErrQuestionNotStanding
 
 	// Act.
 	answered, err := f.verbs.AnswerStandingAsk(context.Background(), "w1", nil, "late")

@@ -5,10 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
-
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // fakeVendorTaskResolver answers one scripted ResolveVendorTask and records the
@@ -61,7 +60,7 @@ func TestResolveVendorTaskAnswersTheAgentAndItsName(t *testing.T) {
 	agent, err := resolveVendorTask(context.Background(), client, "agent-main", "a47cd")
 
 	// Assert.
-	if err != nil || agent != (feed.VendorTaskAgent{Agent: "toolu_spawn", RequestedName: "vetter"}) {
+	if err != nil || agent != (viewapi.VendorTaskAgent{Agent: "toolu_spawn", RequestedName: "vetter"}) {
 		t.Fatalf("agent = %+v, %v; want the agent and its name", agent, err)
 	}
 }
@@ -76,7 +75,7 @@ func TestResolveVendorTaskAnswersATaskNoAgentIsPairedWithAsEmpty(t *testing.T) {
 	agent, err := resolveVendorTask(context.Background(), client, "agent-main", "a47cd")
 
 	// Assert.
-	if err != nil || agent != (feed.VendorTaskAgent{}) {
+	if err != nil || agent != (viewapi.VendorTaskAgent{}) {
 		t.Fatalf("agent = %+v, %v; want no agent and no error", agent, err)
 	}
 }
@@ -149,7 +148,7 @@ func TestFleetResolveVendorTaskWithNoShimHasNoSource(t *testing.T) {
 	_, err := f.fleet.ResolveVendorTask(context.Background(), ws.ID, "agent-main", "a47cd")
 
 	// Assert.
-	if !errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want ErrNoHistorySource", err)
 	}
 }

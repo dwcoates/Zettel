@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -3679,7 +3680,7 @@ type fakeFeed struct {
 	// resets is every workspace whose feed was emptied, in order.
 	resets []ids.WorkspaceID
 	// lineages is every lineage NoteLineage stated, per workspace, in order.
-	lineages map[ids.WorkspaceID][][]feed.LineageSegment
+	lineages map[ids.WorkspaceID][][]viewapi.LineageSegment
 	// onReset runs AT the reset, which is how a test reads the swap's own
 	// progress as it stood when the feed was emptied — the ordering assertion
 	// with nothing to wait on.
@@ -3765,9 +3766,9 @@ func (f *fakeFeed) NoteFreshBook(ws ids.WorkspaceID) {
 }
 
 // NoteLineage records each lineage the fleet stated, per workspace, newest last.
-func (f *fakeFeed) NoteLineage(ws ids.WorkspaceID, segments []feed.LineageSegment) {
+func (f *fakeFeed) NoteLineage(ws ids.WorkspaceID, segments []viewapi.LineageSegment) {
 	if f.lineages == nil {
-		f.lineages = map[ids.WorkspaceID][][]feed.LineageSegment{}
+		f.lineages = map[ids.WorkspaceID][][]viewapi.LineageSegment{}
 	}
 	f.lineages[ws] = append(f.lineages[ws], segments)
 }
@@ -4944,12 +4945,12 @@ type fakeCards struct {
 	// are what EditQuestionDraft answers. released is every ask whose
 	// delivery claim was freed.
 	edits        []fakeDraftEdit
-	draftOutcome feed.QuestionDraftOutcome
+	draftOutcome viewapi.QuestionDraftOutcome
 	draftErr     error
 	released     []string
 	// standing is the ask StandingAsk answers, when hasStanding; targets is
 	// every target it was asked about.
-	standing    feed.StandingAsk
+	standing    viewapi.StandingAsk
 	hasStanding bool
 	targets     []*feedid.Ref
 	// stillStanding is every "kind:id" AbandonRefusedAsk finds standing;
@@ -4970,10 +4971,10 @@ func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionwatcher.Ask
 // fakeDraftEdit is one EditQuestionDraft call.
 type fakeDraftEdit struct {
 	ask  string
-	edit feed.QuestionEdit
+	edit viewapi.QuestionEdit
 }
 
-func (c *fakeCards) EditQuestionDraft(_ ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error) {
+func (c *fakeCards) EditQuestionDraft(_ ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error) {
 	c.edits = append(c.edits, fakeDraftEdit{ask: ask, edit: edit})
 	return c.draftOutcome, c.draftErr
 }
@@ -4982,7 +4983,7 @@ func (c *fakeCards) ReleaseQuestionDelivery(_ ids.WorkspaceID, ask string) {
 	c.released = append(c.released, ask)
 }
 
-func (c *fakeCards) StandingAsk(_ ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool) {
+func (c *fakeCards) StandingAsk(_ ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool) {
 	c.targets = append(c.targets, target)
 	return c.standing, c.hasStanding
 }

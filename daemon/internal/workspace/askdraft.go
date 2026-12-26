@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 )
 
 // THE TWO INPUTS TO A STANDING ASK. A question card is answered by clicks on
@@ -27,7 +27,7 @@ const (
 )
 
 // UpdateQuestionDraft applies one click to a standing question card's draft.
-func (v *verbs) UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) error {
+func (v *verbs) UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) error {
 	_, log, err := v.owned(ctx, "UpdateQuestionDraft", ws)
 	if err != nil {
 		return err
@@ -50,10 +50,10 @@ func (v *verbs) AnswerStandingAsk(ctx context.Context, ws ids.WorkspaceID, targe
 	}
 	log = log.With(dlog.Context{"ask": ask.ID})
 	switch ask.Kind {
-	case feed.AskQuestion:
+	case viewapi.AskQuestion:
 		log.Info(opStandingAsk, "the typed send answers the standing question's active question", nil)
-		return true, v.editQuestionDraft(ctx, "SubmitPrompt", ws, ask.ID, feed.QuestionEdit{Kind: feed.EditType, Text: text}, log)
-	case feed.AskPermission:
+		return true, v.editQuestionDraft(ctx, "SubmitPrompt", ws, ask.ID, viewapi.QuestionEdit{Kind: viewapi.EditType, Text: text}, log)
+	case viewapi.AskPermission:
 		log.Info(opStandingAsk, "the typed send denies the standing permission ask with its text as the reason", nil)
 		return true, v.AnswerPermission(ctx, ws, &conversationv1.AgentAnswer{
 			Answer: &conversationv1.AgentAnswer_PermissionDecision{PermissionDecision: &conversationv1.AgentPermissionDecision{
@@ -69,18 +69,18 @@ func (v *verbs) AnswerStandingAsk(ctx context.Context, ws ids.WorkspaceID, targe
 // editQuestionDraft applies one edit and, when it answered the batch's last
 // question, delivers the claimed batch — releasing the claim when the delivery
 // fails, so the batch can be finished again.
-func (v *verbs) editQuestionDraft(ctx context.Context, rpc string, ws ids.WorkspaceID, ask string, edit feed.QuestionEdit, log dlog.Logger) error {
+func (v *verbs) editQuestionDraft(ctx context.Context, rpc string, ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit, log dlog.Logger) error {
 	outcome, err := v.deps.Cards.EditQuestionDraft(ws, ask, edit)
 	if err != nil {
-		var unserved *feed.UnservedQuestionValueError
+		var unserved *viewapi.UnservedQuestionValueError
 		switch {
-		case errors.Is(err, feed.ErrQuestionNotStanding):
+		case errors.Is(err, viewapi.ErrQuestionNotStanding):
 			return refuse(log, rpc, ArmAskNotStanding,
 				fmt.Sprintf("no question batch %q is standing for a %s edit", ask, edit.Kind), true)
 		case errors.As(err, &unserved):
 			return refuseWith(log, rpc, ArmUnservedAnswer, unserved.Error(), false,
 				map[string]any{"text": unserved.Text})
-		case errors.Is(err, feed.ErrReleased):
+		case errors.Is(err, viewapi.ErrReleased):
 			// The transfer became final while the edit was on its way: the
 			// batch is the successor's to answer.
 			return refuse(log, rpc, ArmTransferringAway, err.Error(), false)

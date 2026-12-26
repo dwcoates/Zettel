@@ -5,9 +5,9 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 )
 
 // opTurn is the operation the turn banner's records carry.
@@ -18,7 +18,7 @@ const KindTurnEnded = "turn_ended"
 
 // Endings takes what a live turn's end said (feed.Resolver.TakeTurnEnding).
 type Endings interface {
-	TakeTurnEnding(ws ids.WorkspaceID, turn ids.TurnID) (feed.TurnEnding, bool)
+	TakeTurnEnding(ws ids.WorkspaceID, turn ids.TurnID) (viewapi.TurnEnding, bool)
 }
 
 // Poster raises one banner, which rings its chime the instant it is made:

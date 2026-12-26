@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -66,7 +66,7 @@ func TestResolvePeerDeliveryAnswersBothEnds(t *testing.T) {
 	ends, err := resolvePeerDelivery(context.Background(), client, "m-1")
 
 	// Assert.
-	if err != nil || ends != (feed.PeerDeliveryEnds{Sender: "session-a", Recipient: "session-b"}) {
+	if err != nil || ends != (viewapi.PeerDeliveryEnds{Sender: "session-a", Recipient: "session-b"}) {
 		t.Fatalf("ends = %+v, %v; want both sessions", ends, err)
 	}
 }
@@ -79,7 +79,7 @@ func TestResolvePeerDeliveryAnswersAnEndNotRecordedAsEmpty(t *testing.T) {
 	ends, err := resolvePeerDelivery(context.Background(), client, "m-1")
 
 	// Assert.
-	if err != nil || ends != (feed.PeerDeliveryEnds{Sender: "session-a"}) {
+	if err != nil || ends != (viewapi.PeerDeliveryEnds{Sender: "session-a"}) {
 		t.Fatalf("ends = %+v, %v; want the recipient empty", ends, err)
 	}
 }
@@ -167,7 +167,7 @@ func TestFleetResolvePeerDeliveryWithNoShimHasNoSource(t *testing.T) {
 	_, err := f.fleet.ResolvePeerDelivery(context.Background(), ws.ID, "m-1")
 
 	// Assert.
-	if !errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want ErrNoHistorySource", err)
 	}
 }
@@ -195,7 +195,7 @@ func TestThroughShimCutShortByAnOrderedStandDownIsNoSource(t *testing.T) {
 	_, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "", standDownErr })
 
 	// Assert.
-	if !errors.Is(err, feed.ErrNoHistorySource) || !errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if !errors.Is(err, viewapi.ErrNoHistorySource) || !errors.Is(err, shimclient.ErrStandDownOrdered) {
 		t.Fatalf("err = %v, want ErrNoHistorySource carrying the stand-down", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestThroughShimOfAnyOtherFailureStaysAFailure(t *testing.T) {
 	_, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "", cause })
 
 	// Assert.
-	if !errors.Is(err, cause) || errors.Is(err, feed.ErrNoHistorySource) {
+	if !errors.Is(err, cause) || errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("err = %v, want the failure itself", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestThroughShimWithNoShimAsksNothing(t *testing.T) {
 	_, err := throughShim(f.fleet, ws.ID, func(shimclient.Client) (string, error) { asked = true; return "", nil })
 
 	// Assert.
-	if asked || !errors.Is(err, feed.ErrNoHistorySource) {
+	if asked || !errors.Is(err, viewapi.ErrNoHistorySource) {
 		t.Fatalf("asked = %t, err = %v; want no read and no source", asked, err)
 	}
 }

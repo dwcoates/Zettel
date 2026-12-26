@@ -16,6 +16,7 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergelogs"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/daemon/internal/viewapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/state/linkstate"
@@ -629,7 +630,7 @@ type Verbs interface {
 	// UpdateQuestionDraft applies one click to a standing question card's
 	// daemon-owned draft and, when the click answered the batch's last
 	// question, delivers the batch (askdraft.go).
-	UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) error
+	UpdateQuestionDraft(ctx context.Context, ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) error
 	// AnswerStandingAsk takes a user's typed send as the answer to the oldest
 	// ask standing on the addressed feed (target nil = the root): the active
 	// question of a batch takes it as its typed answer, a permission ask is
@@ -1119,11 +1120,11 @@ type Cards interface {
 	Question(ws ids.WorkspaceID, id *conversationv1.AgentQuestionId) (ServedQuestion, bool)
 	// EditQuestionDraft applies one edit to a standing question batch's
 	// draft, where the feed resolver holds it (feed.Resolver.EditQuestionDraft).
-	EditQuestionDraft(ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error)
+	EditQuestionDraft(ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error)
 	// ReleaseQuestionDelivery frees a claimed batch whose delivery failed.
 	ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string)
 	// StandingAsk answers the oldest ask standing on the addressed feed.
-	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool)
+	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool)
 	// AbandonRefusedAsk settles, as abandoned, a card the shim refused an
 	// answer to `no_open_ask`, when the views still stand it: the session
 	// that posed it is gone. It reports whether a standing card was settled.

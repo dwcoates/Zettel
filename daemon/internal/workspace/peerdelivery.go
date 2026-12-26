@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -26,23 +26,23 @@ type peerDeliveryResolver interface {
 }
 
 // ResolvePeerDelivery asks WS's shim which sessions hold the two ends of
-// DELIVERYID. A workspace with no shim answers feed.ErrNoHistorySource, exactly
+// DELIVERYID. A workspace with no shim answers viewapi.ErrNoHistorySource, exactly
 // as a history read does.
-func (f *Fleet) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (feed.PeerDeliveryEnds, error) {
-	return throughShim(f, ws, func(client shimclient.Client) (feed.PeerDeliveryEnds, error) {
+func (f *Fleet) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (viewapi.PeerDeliveryEnds, error) {
+	return throughShim(f, ws, func(client shimclient.Client) (viewapi.PeerDeliveryEnds, error) {
 		return resolvePeerDelivery(ctx, client, deliveryID)
 	})
 }
 
 // throughShim runs READ against WS's shim: the one shape of every store-backed
 // lookup the feed asks through a workspace. A workspace with no shim answers
-// feed.ErrNoHistorySource, and a read a stand-down this daemon ordered cut
+// viewapi.ErrNoHistorySource, and a read a stand-down this daemon ordered cut
 // short answers the same, recorded at INFO, exactly as a history read does.
 func throughShim[T any](f *Fleet, ws ids.WorkspaceID, read func(shimclient.Client) (T, error)) (T, error) {
 	var none T
 	client, ok := f.Client(ws)
 	if !ok {
-		return none, feed.ErrNoHistorySource
+		return none, viewapi.ErrNoHistorySource
 	}
 	answer, err := read(client)
 	if errors.Is(err, shimclient.ErrStandDownOrdered) {
@@ -53,29 +53,29 @@ func throughShim[T any](f *Fleet, ws ids.WorkspaceID, read func(shimclient.Clien
 
 // resolvePeerDelivery makes the one ResolvePeerDelivery call and unwraps its
 // outcome.
-func resolvePeerDelivery(ctx context.Context, client peerDeliveryResolver, deliveryID string) (feed.PeerDeliveryEnds, error) {
+func resolvePeerDelivery(ctx context.Context, client peerDeliveryResolver, deliveryID string) (viewapi.PeerDeliveryEnds, error) {
 	response, err := client.ResolvePeerDelivery(ctx, &shimv1.ResolvePeerDeliveryRequest{
 		DeliveryId: &conversationv1.PeerDeliveryId{Value: deliveryID},
 	})
 	if err != nil {
-		return feed.PeerDeliveryEnds{}, err
+		return viewapi.PeerDeliveryEnds{}, err
 	}
 	if failure := response.GetFailure(); failure != nil {
-		return feed.PeerDeliveryEnds{}, shimRefused(client, "ResolvePeerDelivery", resolvePeerDeliveryArm(failure), failure.GetDetail())
+		return viewapi.PeerDeliveryEnds{}, shimRefused(client, "ResolvePeerDelivery", resolvePeerDeliveryArm(failure), failure.GetDetail())
 	}
 	success := response.GetSuccess()
 	if success == nil {
-		return feed.PeerDeliveryEnds{}, fmt.Errorf("shim ResolvePeerDelivery answered neither its ends nor a failure for delivery %q", deliveryID)
+		return viewapi.PeerDeliveryEnds{}, fmt.Errorf("shim ResolvePeerDelivery answered neither its ends nor a failure for delivery %q", deliveryID)
 	}
 	sender, err := peerDeliveryEnd(success.GetSender(), "sender")
 	if err != nil {
-		return feed.PeerDeliveryEnds{}, err
+		return viewapi.PeerDeliveryEnds{}, err
 	}
 	recipient, err := peerDeliveryEnd(success.GetRecipient(), "recipient")
 	if err != nil {
-		return feed.PeerDeliveryEnds{}, err
+		return viewapi.PeerDeliveryEnds{}, err
 	}
-	return feed.PeerDeliveryEnds{Sender: sender, Recipient: recipient}, nil
+	return viewapi.PeerDeliveryEnds{Sender: sender, Recipient: recipient}, nil
 }
 
 // peerDeliveryEnd reads one end: its session's main agent id, "" when not

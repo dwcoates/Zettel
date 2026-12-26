@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessionwatcher"
 )
 
@@ -200,7 +200,7 @@ func (f *Fleet) readEndedInStandDown(ws ids.WorkspaceID, err error) error {
 	f.deps.Log.Global().Info("daemon.workspace.history_stood_down",
 		"a history read ended in a stand-down this daemon ordered; the reader waits for the next shim",
 		dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
-	return fmt.Errorf("%w: %w", feed.ErrNoHistorySource, err)
+	return fmt.Errorf("%w: %w", viewapi.ErrNoHistorySource, err)
 }
 
 // noteHistoryWithoutWatcher states for the views what a loaded page states when

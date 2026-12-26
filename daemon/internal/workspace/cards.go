@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/effortlevel"
@@ -56,7 +57,7 @@ func (c *cards) Question(ws ids.WorkspaceID, id *conversationv1.AgentQuestionId)
 
 // EditQuestionDraft edits a standing batch's draft where the feed resolver
 // holds it: the card is drawn from that record, so it is edited nowhere else.
-func (c *cards) EditQuestionDraft(ws ids.WorkspaceID, ask string, edit feed.QuestionEdit) (feed.QuestionDraftOutcome, error) {
+func (c *cards) EditQuestionDraft(ws ids.WorkspaceID, ask string, edit viewapi.QuestionEdit) (viewapi.QuestionDraftOutcome, error) {
 	return c.feed.EditQuestionDraft(ws, ask, edit)
 }
 
@@ -66,7 +67,7 @@ func (c *cards) ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string) {
 }
 
 // StandingAsk answers the oldest ask standing on the addressed feed.
-func (c *cards) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (feed.StandingAsk, bool) {
+func (c *cards) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.StandingAsk, bool) {
 	return c.feed.StandingAsk(ws, target)
 }
 

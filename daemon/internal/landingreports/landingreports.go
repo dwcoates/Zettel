@@ -23,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/standdown"
 )
 
@@ -90,7 +89,7 @@ func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record works
 		log.Error(op, "could not compose a merge's handback; its workspace is not told", dlog.WithCause(fields, err))
 		return err
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, ws, feed.SaidText(text), key,
+	outcome, err := s.deps.Prompts.Submit(ctx, ws, promptstate.SaidText(text), key,
 		conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_HANDBACK, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		failedUnlessStoodDown(ctx, log, "handback", logsite.Msg("could not submit a merge's handback to its workspace"), fields, err)

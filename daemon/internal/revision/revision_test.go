@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -29,11 +29,11 @@ const ws = ids.WorkspaceID("ws-1")
 // state a revision set.
 type fakeFeed struct {
 	mu        sync.Mutex
-	responses map[string]feed.RevisableResponse
+	responses map[string]viewapi.RevisableResponse
 	states    []*frontendv1.FeedResponseRevision
 }
 
-func (f *fakeFeed) RevisableFinalResponse(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.RevisableResponse, bool) {
+func (f *fakeFeed) RevisableFinalResponse(_ ids.WorkspaceID, row *frontendv1.FeedId) (viewapi.RevisableResponse, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	response, ok := f.responses[row.GetValue()]
@@ -176,7 +176,7 @@ type harness struct {
 
 func newHarness(t *testing.T, shim *fakeShim, promptsDir string) *harness {
 	t.Helper()
-	f := &fakeFeed{responses: map[string]feed.RevisableResponse{"row-1": {Unit: "msg_1:0", Markdown: "1 🔎 the original"}}}
+	f := &fakeFeed{responses: map[string]viewapi.RevisableResponse{"row-1": {Unit: "msg_1:0", Markdown: "1 🔎 the original"}}}
 	log := dlog.NewTestLogger()
 	h := &harness{feed: f, status: &fakeStatus{}, shim: shim, owed: &fakeOwed{}, log: log, finished: make(chan struct{}, 8)}
 	shims := fakeShims{shim: shim}
