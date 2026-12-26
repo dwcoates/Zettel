@@ -494,7 +494,7 @@ func TestEveryTakeBackOfARecordGoesThroughTakeBackResume(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange + Act
 	calls := sourcescan.Sites(t, internalMergeDir, "o.takeBackResume(")
-	draws := sourcescan.Sites(t, internalMergeDir, "headWaiting, headRecover)")
+	draws := sourcescan.Sites(t, internalMergeDir, "doc.QueuedMS, liveHead{}, headRecover)")
 
 	// Assert
 	if !slices.Equal(calls, []string{"recover.go", "recover.go"}) {
@@ -1333,7 +1333,7 @@ func TestAQueueIsRedrawnOnlyThroughRedrawQueue(t *testing.T) {
 // (settling what still ran in the bubble a merge leaves for its batch's, or its
 // batch's for its own) call; drawTab is asked only by publishTab (each step's
 // tab, drawn under the bubble's hold) and moveHold (the redraw when the hold
-// moves); a roster stage is built only by rosterStages, from the view; and a
+// moves); and a
 // step's hold is set only where facts are installed (install, and a redraw's
 // standInLine), from the bubble's.
 // A site that drew any of them its own way would be a second source.
@@ -1347,15 +1347,12 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "tabs.go:drawTab"}},
 		{needle: "o.drawTab(", want: []string{"bubbleview.go:moveHold", "tabs.go:publishTab", "tabs.go:drawTab"}},
 		{needle: "renderTab(", want: []string{"tabs.go:drawTab"}},
-		{needle: "RosterRowDetailMergeStage{", want: []string{"rosterstages.go:rosterStages"}},
-		{needle: "RosterRowDetailMergeStage_Held{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "FeedMergeTabHeld{", want: []string{"bubbleview.go:renderTab"}},
 		{needle: "facts.Held =", want: []string{"orchestrator.go:install", "redraw.go:standInLine"}},
 		{needle: "o.bubbleTabs.forget(", want: []string{"bubbleview.go:forgetBubble", "livebubbles.go:endOffQueue", "transfer.go:forgetMovedLocked"}},
 		{needle: "o.bubbleTabs.moved(", want: []string{"bubbleview.go:moveHold"}},
 		{needle: "o.facts[ws] =", want: []string{"orchestrator.go:install"}},
-		{needle: "viewOf(", want: []string{"rosterstages.go:stagesOf"}},
-		{needle: "o.heldByQueue(", want: []string{"bubbleview.go:republishBubbles", "rosterqueue.go:rosterLine"}},
+		{needle: "o.heldByQueue(", want: []string{"bubbleview.go:republishBubbles"}},
 		{needle: "feedid.Encode(headRef(", want: []string{"tabs.go:headFeedID"}},
 	}
 	for _, tt := range tests {

@@ -50,6 +50,7 @@ syntax = "proto3";
 package frontend.v1;
 
 import "frontend/v1/feed.proto";
+import "frontend/v1/merge_record.proto";
 import "frontend/v1/workspace_name_prefix.proto";
 import "google/protobuf/timestamp.proto";
 import "workspace/v1/workspace.proto";
@@ -2420,6 +2421,12 @@ message RosterRow {
   // of its repository section.
   RosterRowRepository repository = 73;
 
+  // THE MERGE THIS ROW SHOWS THE STATUS OF, as its one record: the record's
+  // word and its current step's time are the row's merge status. PRESENT on a
+  // single merge's own row and on a batch's MEDIATOR row, and on no other: a
+  // batch's members show no merge status and keep their own dot.
+  optional MergeRecord merge = 87;
+
   // The workspace's lifecycle AS THE DAEMON RESOLVES IT: its own RenderState
   // coarsened onto the dot vocabulary (idle and ready draw as one dot), plus
   // the two states no session drives (`none`, `inactive`). ONE RESOLVER — this
@@ -3022,10 +3029,9 @@ message RosterRowQueue {
 
 // A merge past its place in line that the queue does nothing for now.
 message RosterRowQueueAwaitingRepair {
-  // What it waits for, drawn verbatim: "waiting" for its turn to fix its tests or
-  // the end of the queue's deploy check, and, for a merge of a batch, "fixing
-  // tests", "resolving conflicts" or "paused" too.
-  RosterRowQueueWord word = 1;
+  // Tag 1 (`word`) is RETIRED: the word is the row record's (RosterRow.merge).
+  reserved 1;
+  reserved "word";
 }
 
 // A merge waiting in line.
@@ -3044,8 +3050,9 @@ message RosterRowQueuePlace {
 
 // A merge at active work.
 message RosterRowQueueActive {
-  // The step the merge stands on, or the repair it is out of line for.
-  RosterRowQueueWord word = 1;
+  // Tag 1 (`word`) is RETIRED: the word is the row record's (RosterRow.merge).
+  reserved 1;
+  reserved "word";
   // The status the member's own session stands on beneath its merge. See
   // RosterRowQueueSessionStatus, which carries the field's whole contract.
   // UNSET from a daemon that resolves none.
@@ -3078,13 +3085,9 @@ message RosterRowQueueSessionStatus {
   string arm = 1;
 }
 
-// THE PURPLE LABEL a queue member draws after its name, from the daemon's
-// closed list: finishing, rebasing, building, testing, fixing tests, resolving
-// conflicts, waiting (its turn to fix its tests), committing, deploying,
-// checking, paused, evicted. Drawn verbatim in the
-// queue's label style. Only "paused", the head's word while its queue is
-// paused, draws in the paused ink, as its space's ring and header do; every
-// other word keeps the queue's purple in a paused queue too.
+// THE LABEL a queue member off its queue draws after its name, "evicted". A
+// merge's step is never worded here: that is its record's word
+// (RosterRow.merge).
 message RosterRowQueueWord {
   // The label, lower case, never empty.
   string text = 1;
@@ -3150,75 +3153,10 @@ message RosterRowDetail {
   // all.
   repeated RosterRowDetailChild children = 5;
 
-  // THE MERGE'S STAGES, for a row whose merge is being worked on at its
-  // queue's head: one per top-level tab of its merge bubble, in the order
-  // each began, the rebasing and the tests stage each drawn once over all
-  // their rounds. EMPTY on every other row, and the panel then draws no
-  // stage strip.
-  repeated RosterRowDetailMergeStage merge_stages = 6;
-}
-
-// ONE STAGE of a merge at its queue's head, drawn in the detail panel's
-// stage strip.
-message RosterRowDetailMergeStage {
-  // The stage's words ("queue", "rebasing", "tests", "committing"), drawn
-  // verbatim.
-  RosterRowDetailMergeStageLabel label = 1;
-  // THE ARM IS THE STAGE'S STATE. Exactly one is set; unset is malformed.
-  oneof state {
-    // The stage is running: the strip ticks its elapsed time.
-    RosterRowDetailMergeStageLive live = 2;
-    // The stage ended and succeeded.
-    RosterRowDetailMergeStageSucceeded succeeded = 3;
-    // The stage ended without succeeding: it failed, the merge started over
-    // from it because its target moved, or the merge was abandoned during it.
-    RosterRowDetailMergeStageFailed failed = 4;
-    // The stage would run but stands still: its merge is suspended at it, or
-    // its queue holds every merge (a pause, a handover, a deploy check). Drawn
-    // grey, never ticking.
-    RosterRowDetailMergeStageHeld held = 5;
-  }
-}
-
-// A stage's label.
-message RosterRowDetailMergeStageLabel {
-  // The stage's words, drawn verbatim.
-  string text = 1;
-  // The 1-based round of a stage drawn once per round (a second committing
-  // is "committing (2)"); the client draws nothing for round 1. Always 1 for
-  // the rebasing and the tests stage.
-  uint32 round = 2;
-}
-
-// A running stage.
-message RosterRowDetailMergeStageLive {
-  // When it began, epoch ms.
-  int64 started_at_ms = 1;
-}
-
-// A stage that succeeded.
-message RosterRowDetailMergeStageSucceeded {
-  // When it began, epoch ms.
-  int64 started_at_ms = 1;
-  // When it ended, epoch ms.
-  int64 ended_at_ms = 2;
-}
-
-// A stage that did not succeed.
-message RosterRowDetailMergeStageFailed {
-  // When it began, epoch ms.
-  int64 started_at_ms = 1;
-  // When it ended, epoch ms.
-  int64 ended_at_ms = 2;
-}
-
-// A held stage.
-message RosterRowDetailMergeStageHeld {
-  // When it began, epoch ms.
-  int64 started_at_ms = 1;
-  // When its merge was suspended at it, epoch ms. UNSET when its queue's hold
-  // holds it, which names no instant of its own.
-  optional int64 held_since_ms = 2;
+  // Tag 6 (`merge_stages`, the stage strip) is RETIRED: the panel draws no
+  // stages, and the row's merge is its record (RosterRow.merge).
+  reserved 6;
+  reserved "merge_stages";
 }
 
 // One child workspace in the detail panel's children block.

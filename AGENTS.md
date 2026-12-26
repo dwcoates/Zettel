@@ -30,7 +30,8 @@ person's own rules from their configuration directory.
 `docs/developer/` holds the developer reference for how Zettel's subsystems
 behave across their code, one file per subsystem. `shim-lifecycle.md` covers
 when a shim runs, and the keep-alives. `remote-control.md` covers making a
-workspace's session reachable from claude.ai. These files are living documents.
+workspace's session reachable from claude.ai. `merge-record.md` covers the one
+record every merge status is drawn from. These files are living documents.
 
 - Read the file for a subsystem before complex work on it, and work from what it
   states.

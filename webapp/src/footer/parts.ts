@@ -57,10 +57,6 @@ export function statusCellWord(armCase: string, subCase?: string): string {
 const ELEVATED_STEP_WORDS: ReadonlyMap<string, string> = new Map([
   [statusStepKey("finishing", "blocked"), "finish blocked"],
   [statusStepKey("finishing", "waiting"), "waiting to finish"],
-  [statusStepKey("merging", "awaitingFree"), "waiting for"],
-  [statusStepKey("merging", "preDeploy"), "pre-deploy"],
-  [statusStepKey("merging", "postDeploy"), "post-deploy"],
-  [statusStepKey("merging", "githubMergeQueue"), "deploying"],
   [statusStepKey("mergeFailed", "conflicts"), "merge conflicts"],
   [statusStepKey("mergeFailed", "tests"), "tests failed"],
   [statusStepKey("mergeFailed", "hook"), "hook failed"],

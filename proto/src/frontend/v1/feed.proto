@@ -56,6 +56,7 @@ import "conversation/v1/turn.proto";
 import "conversation/v1/user.proto";
 import "frontend/v1/chess_board.proto";
 import "frontend/v1/failure.proto";
+import "frontend/v1/merge_record.proto";
 import "frontend/v1/prose.proto";
 import "frontend/v1/status_panel.proto";
 import "frontend/v1/todos_panel.proto";
@@ -3843,6 +3844,10 @@ message FeedMergeHead {
   // UNSET on every other merge, and on the batch's own bubble. It can come and
   // go while the merge is in line, as the merge joins and leaves a batch.
   optional FeedMergeSharedBubble shared_bubble = 9;
+  // The merge's one record, whose word, paused mark and total time the head
+  // draws. UNSET on a head stored before records, which draws no status of its
+  // own beyond its result.
+  optional MergeRecord record = 10;
 }
 
 // The bubble of a batch of merges, in the feed of the workspace that repairs the
@@ -3955,34 +3960,13 @@ message FeedMergeRuntime {
   int64 started_at_ms = 1;
 }
 
-// Still in the queue or still merging.
+// The merge is in flight. DELIBERATELY EMPTY: whether it waits or runs, at
+// which step, and whether it is paused are the head's record
+// (FeedMergeHead.record).
 message FeedMergeUpdate {
-  // THE ARM IS WHERE THE MERGE STANDS in its queue, the head's badge word
-  // (owner request, 2026-10-18): `waiting` while it waits in line behind the
-  // merges ahead of it, `merging` once its run has been admitted (popped off
-  // the queue) and is being worked on. The daemon resolves it from the queue
-  // entry's own state, the same fact the head's clock origin
-  // (FeedMergeRuntime.started_at_ms) switches on, so the badge and the clock
-  // never disagree.
-  oneof stage {
-    FeedMergeUpdateWaiting waiting = 1;
-    FeedMergeUpdateMerging merging = 2;
-  }
-  // SET WHILE THE MERGE'S QUEUE IS PAUSED (owner request, 2026-10-23), beside
-  // the stage rather than in place of it: a paused queue advances nothing, so
-  // the merge stands where the stage says until the queue resumes. The head
-  // draws a "paused" badge in the paused amber, folded and expanded alike.
-  // Unset while the queue runs.
-  optional FeedMergeUpdatePaused paused = 3;
+  reserved 1, 2, 3;
+  reserved "waiting", "merging", "paused";
 }
-// The merge's queue is paused.
-message FeedMergeUpdatePaused {}
-// The merge waits in the queue for the merges ahead of it.
-message FeedMergeUpdateWaiting {}
-// The merge is being worked on: admitted off the queue, or resolving its
-// instruction before it joins.
-message FeedMergeUpdateMerging {}
-
 // It landed: when, and the commit it produced. `ended_at_ms` lives on the
 // terminal arms because it means nothing while live.
 message FeedMergeSuccess {

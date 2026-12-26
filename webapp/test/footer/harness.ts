@@ -257,6 +257,8 @@ export function idleStatus(): FooterStatus["status"] {
 /** What a test varies about the strip. */
 export interface StripInit {
   status?: FooterStatus["status"];
+  /** The merge record the status carries. */
+  merge?: FooterStatus["merge"];
   /** Set to make the clock live; unset draws the idle dash and no stop. */
   turnStartedAtMs?: bigint;
   /** Set (with the start) to make the clock the most recent turn's, frozen. */
@@ -270,7 +272,7 @@ export interface StripInit {
 /** A strip carrying STATUS and whatever else the test cares about. */
 export function strip(init: StripInit = {}): FooterStrip {
   return create(FooterStripSchema, {
-    status: { status: init.status ?? idleStatus() },
+    status: { status: init.status ?? idleStatus(), merge: init.merge },
     clock: { turnStartedAtMs: init.turnStartedAtMs, turnEndedAtMs: init.turnEndedAtMs },
     tokens: init.tokens ?? { input: { text: "0 in" } },
     liveWork: init.liveWork ?? {},

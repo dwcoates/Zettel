@@ -208,7 +208,6 @@ func New(deps Deps) (*Path, error) {
 		sidebar.WithViewedSink(deps.RosterWrites.ViewedSink()),
 		sidebar.WithStatusChangeSink(deps.RosterWrites.StatusChangeSink()),
 		// AND EVERY MERGE'S LABEL IN ITS QUEUE: its row's timer counts from it.
-		sidebar.WithQueueLabelSink(deps.RosterWrites.QueueLabelSink()),
 		sidebar.WithVisibilitySink(deps.RosterWrites.VisibilitySink()),
 		// THE SHIM HOLD REACHES THE CACHE KEEPER, built after the roster, so
 		// late-bound (shimHoldForwarder).

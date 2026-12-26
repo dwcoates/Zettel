@@ -99,6 +99,17 @@ func (o *orchestrator) Recover(ctx context.Context, last lastdaemon.Last) error 
 			}
 		}
 	}
+	// THE RECORDS ARE RECONCILED WITH WHAT WAS RECOVERED, before any run
+	// starts: the registered repositories hold the merges still deploying.
+	deployingRepos := slices.Clone(repos)
+	for _, queue := range registered {
+		if !slices.Contains(deployingRepos, queue.key) {
+			deployingRepos = append(deployingRepos, queue.key)
+		}
+	}
+	if err := o.reconcileRecords(ctx, queues, deployingRepos); err != nil {
+		return err
+	}
 	for _, repo := range repos {
 		o.redrawQueue(ctx, repo)
 		o.kick(repo)
@@ -480,11 +491,11 @@ func (o *orchestrator) takeBackResume(ctx context.Context, repo mergestate.RepoK
 		// A MERGE BACK IN LINE FROM ITS REPAIR is drawn waiting, never at the
 		// repair its record last stood on (drawBackInLine); the queue's redraw
 		// gives it its place.
-		o.publishHead(ws, lease, label, doc.QueuedMS, headWaiting, headRecover)
+		o.publishHead(ws, lease, label, doc.QueuedMS, liveHead{}, headRecover)
 		o.publish(repo, ws, MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(doc.QueuedMS), Step: mergefacts.StepEnqueued})
 		return
 	}
-	o.publishHead(ws, lease, label, doc.StartedMS, headMerging, headRecover)
+	o.publishHead(ws, lease, label, doc.StartedMS, liveHead{}, headRecover)
 	o.publish(repo, ws, doc.footerFacts(o.deps.Now()))
 }
 

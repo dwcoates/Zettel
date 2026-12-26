@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
@@ -464,6 +465,16 @@ func (r *run) closeTab(ctx context.Context, round tabRound, outcome sessionstate
 	if r.exiting() {
 		return
 	}
+	// THE TEST RUN'S OUTCOME IS THE RECORD'S before the record leaves the
+	// step (record.go).
+	if round.kind == TabTests {
+		switch outcome {
+		case sessionstate.TabOutcomeSucceeded:
+			r.o.recordOutcome(ctx, r.ws, mergerecord.OutcomePassed)
+		case sessionstate.TabOutcomeFailed:
+			r.o.recordOutcome(ctx, r.ws, mergerecord.OutcomeFailed)
+		}
+	}
 	ended := r.o.deps.Now()
 	// A CLOSED ROUND IS NO LONGER LIVE, so no ask redraws it: an abandon
 	// closes the live agentic round here without settling its row.
@@ -877,7 +888,7 @@ func (r *run) place(ctx context.Context) error {
 	if r.exiting() {
 		return nil
 	}
-	r.head(headMerging)
+	r.head(liveHead{})
 	drawn := r.o.redrawQueue(ctx, r.repo)
 	if _, _, standing := r.o.bubbleTabs.standing(r.lease.ID, roundTabKey(TabQueue, 1)); !standing {
 		if err := awaitDrawn(ctx, drawn); err != nil {

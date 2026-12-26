@@ -54,6 +54,30 @@ func firstRunHoldsGate(t *testing.T, repo *harness.Repo) (started, hold, runs st
 	return started, hold, runs
 }
 
+// releaseStartedRun gives the gate's held run its EOF once that run has said it
+// is about to hold. It opens the pipe BLOCKING, so it meets the run's own open
+// however long after its word the run makes it: a release that found no reader
+// yet would leave the run holding for good. It waits on D's context.
+func releaseStartedRun(t *testing.T, d *harness.Daemon, path string) {
+	t.Helper()
+	released := make(chan error, 1)
+	go func() {
+		pipe, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err == nil {
+			err = pipe.Close()
+		}
+		released <- err
+	}()
+	select {
+	case err := <-released:
+		if err != nil {
+			t.Fatalf("releasing the gate's pipe %s: %v", path, err)
+		}
+	case <-d.Ctx().Done():
+		t.Fatalf("releasing the gate's pipe %s: no run opened it: %v", path, d.Ctx().Err())
+	}
+}
+
 // releaseHold gives a reader blocked on the pipe at path its EOF, and does
 // nothing when no reader holds it.
 func releaseHold(t *testing.T, path string) {
@@ -132,7 +156,7 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 	if resumed.Context["step"] != "tests" || resumed.Context["lease"] != lease {
 		t.Fatalf("the successor's resume record is %v, want step tests under lease %s", resumed.Context, lease)
 	}
-	releaseHold(t, hold)
+	releaseStartedRun(t, d, hold)
 	d.AwaitRunLogRecordFromAnyProcess("the successor's landing", func(r harness.LogRecord) bool {
 		return r.PID != d.PID() && harness.IsLandingDeployed(r)
 	})

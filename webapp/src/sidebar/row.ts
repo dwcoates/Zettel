@@ -25,6 +25,7 @@
  * daemon chose), and `no_turn_running` reads "0s" and never ticks (owner
  * request, 2026-10-13).
  */
+import { liveMerge } from "../merge-record.js";
 import { addRowMemory, showRowMemory } from "./memory.js";
 import { createControl, onOwnClick } from "../control.js";
 import { renameOnDoubleClick } from "./rename.js";
@@ -104,7 +105,7 @@ import {
 import { childrenMatching, queryAll } from "../dom.js";
 
 import { selectWorkspace } from "./select-workspace.js";
-import { drawMergeStages, drawRosterRowQueue, markWaitingMember, queueMemberMarkOf } from "./queue-space.js";
+import { drawRosterRowQueue, drawRowMergeWord, markWaitingMember, queueMemberMarkOf } from "./queue-space.js";
 const log = createLogger("webapp.sidebar.row");
 
 /** Draw FAMILY, a row of one list and its family, at PATH (`drawRosterRow`). */
@@ -403,6 +404,13 @@ export function drawRosterRow(
   // A ROW WHOSE FOLDED CHILDREN HIDE A WORKSPACE SAYS HOW MANY, after its
   // name, and its name is struck (`fold-hides.ts`).
   paintFoldHides(ws, label, foldHides, `${familyPath}.foldHides`);
+  // A MERGE'S WORD IS ITS RECORD'S, on the row that carries the record: a
+  // single merge's, or its batch's mediator. A merge waiting in line says its
+  // place instead.
+  const merge = standing?.waiting === true ? undefined : liveMerge(u.merge, `${path}.merge`);
+  if (merge !== undefined) {
+    line.appendChild(drawRowMergeWord(merge, u.queue?.standing.case === "awaitingRepair", `${path}.merge`));
+  }
   if (standing?.word !== undefined) line.appendChild(standing.word);
   if (standing?.requeue !== undefined) line.appendChild(standing.requeue);
 
@@ -939,11 +947,6 @@ export function drawRosterRowDetail(u: RosterRowDetail, path: string): HTMLEleme
     const list = document.createElement("dl");
     for (const [label, value] of lines) appendDetailLine(list, label, value);
     detail.appendChild(list);
-  }
-  // A MERGE AT ITS QUEUE'S HEAD DRAWS ITS STAGES (`queue-space.ts`): the
-  // strip the queue's card drew before the queue was a space.
-  if (u.mergeStages.length > 0) {
-    detail.appendChild(drawMergeStages(u.mergeStages, `${path}.merge_stages`));
   }
   // THE CHILDREN BLOCK IS DRAWN IF AND ONLY IF THERE ARE CHILDREN (owner
   // request, 2026-10-20): every workspace whose recorded parent is this one,

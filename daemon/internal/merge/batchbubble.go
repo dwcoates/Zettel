@@ -58,14 +58,6 @@ func (b *batchBubble) shared() *frontendv1.FeedMergeSharedBubble {
 	return &frontendv1.FeedMergeSharedBubble{Workspace: b.mediator, Feed: headFeedID(b.ws(), b.ledger())}
 }
 
-// stage is the stage of every live head of the batch.
-func (b *batchBubble) stage() headStage {
-	if b.begun {
-		return stageMerging
-	}
-	return stageWaiting
-}
-
 // key is KEY as the merge under LEASE draws it here.
 func (b *batchBubble) key(lease ids.LeaseID, key tabKey) tabKey {
 	key.sub = string(lease) + "/" + key.sub
@@ -216,12 +208,22 @@ func batchBegun(batch mergestate.QueueBatch, entries []mergestate.MergeQueueEntr
 // bubble into the other. CTX's end is read under that lock and before the move, so a
 // cut redraw writes no tab and the next one still finds the merge to move.
 func (o *orchestrator) drawBubbleIn(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
+	// A MERGE THAT MOVED to another bubble stands in another record, which the
+	// surfaces are told of once the heads are unlocked.
+	moved := false
+	defer func() {
+		if moved {
+			o.surface(ws)
+		}
+	}()
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
 	if ctx.Err() != nil {
 		return
 	}
+	before := o.bubbleTabs.batchOf(lease)
 	from, left := o.bubbleTabs.drawIn(ws, lease, batch)
+	moved = (before == nil) != (batch == nil) || (before != nil && before.ws() != batch.ws())
 	settled := 0
 	for _, t := range left {
 		tab := proto.Clone(t.tab).(*frontendv1.FeedMergeTab)
@@ -271,8 +273,7 @@ func (o *orchestrator) drawBatchHeads(ctx context.Context, mode mergestate.Queue
 		}
 		line := o.bubbleLabel(ctx, o.deps.DB, entries[at])
 		line.source = bubble.name
-		live := liveHead{stage: bubble.stage()}
-		head := headArgs{lease: bubble.ledger(), line: line, startedMS: bubble.startedMS, result: live.onPaused(paused)}
+		head := headArgs{lease: bubble.ledger(), line: line, startedMS: bubble.startedMS, result: liveHead{}}
 		o.heads.mu.Lock()
 		if ctx.Err() == nil {
 			did.count(o.drawHead(ws, head, headQueue, o.deps.DB))

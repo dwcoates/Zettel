@@ -7,13 +7,13 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/mergestepword"
 	"zettel/daemon/internal/vocab"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
@@ -75,7 +75,7 @@ func textLabel(text string, round int) *frontendv1.FeedMergeTabLabel {
 }
 
 // tabSteps is the merge step each tab kind draws, so a tab's label is the
-// step's one word (mergestepword), the word a child's status in its parent's
+// step's one word (internal/mergerecord), the word a child's status in its parent's
 // footer draws too.
 var tabSteps = map[string]mergefacts.MergeStep{
 	TabQueue:      mergefacts.StepEnqueued,
@@ -89,10 +89,15 @@ var tabSteps = map[string]mergefacts.MergeStep{
 	TabPostDeploy: mergefacts.StepPostDeploy,
 }
 
-// tabWord is the drawn word for a tab kind: its step's word.
+// tabWord is the drawn word for a tab kind: its step's word. THE POST-DEPLOY
+// TAB NAMES ITS STAGE: its step's word is the deploy's ("deploying" until the
+// deploy ends), which would draw two stage tabs alike.
 func tabWord(kind string) string {
+	if kind == TabPostDeploy {
+		return mergerecord.LabelOf(tabSteps[kind].RecordStep())
+	}
 	if step, ok := tabSteps[kind]; ok {
-		return mergestepword.Of(step)
+		return step.Words()
 	}
 	return kind
 }
@@ -201,57 +206,13 @@ func headRow(ws ids.WorkspaceID, lease ids.LeaseID, line branchLine, pullRequest
 	}
 }
 
-// liveHead is the head's result for a merge still in flight: its STAGE,
-// WAITING in its queue behind the merges ahead of it or MERGING once its run
-// was admitted (frontend.v1.FeedMergeUpdate.stage), and whether its queue is
-// PAUSED (frontend.v1.FeedMergeUpdate.paused). The stage is resolved from the
-// same fact the head's clock origin switches on (headClockMS), so the badge
-// and the clock never disagree.
-type liveHead struct {
-	stage  headStage
-	paused bool
-}
-
-// headStage is where a live merge stands in its queue.
-type headStage int
-
-const (
-	// stageMerging is a merge being worked on: its run admitted, or an async
-	// merge's resolving turn running before it joins the queue.
-	stageMerging headStage = iota + 1
-	// stageWaiting is a merge waiting in its queue.
-	stageWaiting
-)
-
-var (
-	// headMerging is a merge being worked on, on a queue that runs.
-	headMerging = liveHead{stage: stageMerging}
-	// headWaiting is a merge waiting in a queue that runs.
-	headWaiting = liveHead{stage: stageWaiting}
-)
-
-// onPaused is HEAD as a queue whose pause is PAUSED draws it.
-func (head liveHead) onPaused(paused bool) liveHead {
-	head.paused = paused
-	return head
-}
+// liveHead is the head's result for a merge still in flight. It words nothing:
+// where the merge stands and whether it is paused are its record's
+// (frontend.v1.FeedMergeHead.record).
+type liveHead struct{}
 
 // update is the live arm the head draws.
-func (head liveHead) update() *frontendv1.FeedMergeUpdate {
-	update := &frontendv1.FeedMergeUpdate{}
-	switch head.stage {
-	case stageMerging:
-		update.Stage = &frontendv1.FeedMergeUpdate_Merging{Merging: &frontendv1.FeedMergeUpdateMerging{}}
-	case stageWaiting:
-		update.Stage = &frontendv1.FeedMergeUpdate_Waiting{Waiting: &frontendv1.FeedMergeUpdateWaiting{}}
-	default:
-		panic(fmt.Sprintf("merge: live head stage %d is no stage", int(head.stage)))
-	}
-	if head.paused {
-		update.Paused = &frontendv1.FeedMergeUpdatePaused{}
-	}
-	return update
-}
+func (liveHead) update() *frontendv1.FeedMergeUpdate { return &frontendv1.FeedMergeUpdate{} }
 
 // headIsLive reports whether RESULT is a live head's (liveHead) rather than an
 // outcome's.
@@ -328,6 +289,9 @@ const (
 	// headLinks is the restate a change of a workspace's links draws, so the
 	// target opens the pull request a finish hook stored mid-merge.
 	headLinks headCause = "links"
+	// headRecord is the restate a change of the merge's record draws. Like a
+	// queue's redraw it is no move of the merge of its own.
+	headRecord headCause = "record"
 )
 
 // headArgs is the last head publishHead drew for one merging workspace.
@@ -363,7 +327,7 @@ func (o *orchestrator) publishHead(ws ids.WorkspaceID, lease ids.LeaseID, line b
 
 // headArgsOf is the head LEASE's merge draws of its own LINE, clock and RESULT.
 //
-// A MERGE OF A BATCH READS AS ITS BATCH DOES, its clock and its stage, until it
+// A MERGE OF A BATCH READS AS ITS BATCH DOES, its clock and its record, until it
 // leaves the queue without its batch: its bubble is then its own again.
 func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS int64, result any) headArgs {
 	head := headArgs{lease: lease, line: line, startedMS: startedMS, result: result, batch: o.bubbleTabs.batchOf(lease)}
@@ -372,10 +336,6 @@ func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS 
 	}
 	if head.batch != nil {
 		head.startedMS = head.batch.startedMS
-		if live, isLive := result.(liveHead); isLive {
-			live.stage = head.batch.stage()
-			head.result = live
-		}
 	}
 	return head
 }
@@ -383,12 +343,14 @@ func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS 
 // restateHead draws WS's merge head again as it was last drawn, so a change
 // of the merge workspace's visibility reaches its switch. A workspace whose
 // head was never drawn has nothing to restate.
-func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) {
+func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) bool {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
-	if head, drawn := o.heads.last[ws]; drawn {
+	head, drawn := o.heads.last[ws]
+	if drawn {
 		o.drawHead(ws, head, cause, o.deps.DB)
 	}
+	return drawn
 }
 
 // restateLiveHead restates WS's merge head only while it is LIVE (drawn, with
@@ -419,7 +381,7 @@ func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCau
 		o.log(context.Background(), ws).Debug("daemon.merge.head", "a live head publication came after its ledger resolved; the resolved head stands and the live one is not drawn", fields)
 		return false
 	}
-	if cause != headQueue {
+	if cause != headQueue && cause != headRecord {
 		o.mu.Lock()
 		o.noteMoveLocked(ws)
 		o.mu.Unlock()
@@ -436,6 +398,7 @@ func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCau
 		row.GetActivity().GetMerge().GetHead().SharedBubble = head.batch.shared()
 		fields["shared_bubble"] = string(head.batch.ledger())
 	}
+	row.GetActivity().GetMerge().GetHead().Record = o.recordOf(ws)
 	pinned := headIsLive(head.result)
 	fields["pinned"] = pinned
 	var written bool

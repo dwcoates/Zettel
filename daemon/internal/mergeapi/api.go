@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/state/mergestate"
-	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/shared/ids"
 )
 
@@ -157,10 +156,6 @@ type QueueEntry struct {
 	// stands for the batch and holds its merges' rows. Empty for a merge in no
 	// batch, in a landed one, or in one with no mediator.
 	Mediator ids.WorkspaceID
-	// Stages are the merge's stages so far, read from its ledger, as the
-	// row's detail panel draws them (frontend.v1.RosterRowDetail.merge_stages).
-	// Only a merge at active work carries them.
-	Stages []*frontendv1.RosterRowDetailMergeStage
 }
 
 // BatchStep is where a batch of merges landed together stands.

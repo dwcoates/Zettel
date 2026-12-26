@@ -164,6 +164,8 @@ type orchestrator struct {
 	repoNames repositoryNames
 
 	mu sync.Mutex
+	// records is the writer of every merge's record (record.go).
+	records *recorder
 	// facts is every workspace's last published merge facts, which is what
 	// Facts answers from without re-deriving anything.
 	facts map[ids.WorkspaceID]MergeFacts
@@ -466,6 +468,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 	}
 	o := &orchestrator{
 		startedAt:          deps.Now(),
+		records:            newRecorder(),
 		deps:               deps,
 		openHookLog:        func(path string) (io.WriteCloser, error) { return createLog(path) },
 		lockDir:            filepath.Join(deps.StateDir, "merge-locks"),
@@ -516,6 +519,8 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		events:             newQueueEvents(),
 		serviceGates:       serviceGates{on: map[*serviceGate]struct{}{}},
 	}
+	// A LEAD'S LANDING IS RECORDED BEFORE IT IS DRAWN (leadrecord.go).
+	o.deps.Landings = recordedLandings{o: o, Landings: deps.Landings}
 	// EVERY WRITE THAT ADDS OR REMOVES A QUEUE ROW REPUBLISHES THE ROSTER'S
 	// QUEUE (rosterqueue.go): the orchestrator only ever writes through the
 	// wrapped DB.
@@ -681,6 +686,10 @@ func (o *orchestrator) install(repo mergestate.RepoKey, ws ids.WorkspaceID, chan
 		o.mu.Unlock()
 		return
 	}
+	if facts.State == StateMerging && facts.Step == "" {
+		o.mu.Unlock()
+		o.requireStep(ws, repo, facts)
+	}
 	facts.Held = o.heldLocked(ws, facts)
 	o.facts[ws] = facts
 	if moves && (!hadFacts || standing.State != facts.State || standing.Step != facts.Step) {
@@ -741,6 +750,7 @@ func (o *orchestrator) forget(ws ids.WorkspaceID) {
 	// bubble its ledger identity addressed.
 	delete(o.ledgerOf, ws)
 	o.mu.Unlock()
+	o.recordForgotten(context.Background(), ws)
 	o.surface(ws)
 	o.publishHost(ws)
 }

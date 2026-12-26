@@ -362,7 +362,7 @@ func TestRedrawsAskedForDuringOneFoldIntoOneMoreThatReadsTheQueueAfresh(t *testi
 	if got := len(h.meter.redrawn()) - redraws; got != 2 {
 		t.Fatalf("%d redraws ran, want the held one and one more for the five asked for meanwhile", got)
 	}
-	if lastMergeOf(t, h, theWorkspace).GetUpdate().GetPaused() == nil {
+	if lastMergeOf(t, h, theWorkspace).GetHead().GetRecord().GetLive().GetPaused() == nil {
 		t.Fatal("the head does not say paused, want the second redraw to have read the queue afresh")
 	}
 }
@@ -503,7 +503,7 @@ func TestARedrawLeavesAMergeThatMovedOnUnderIt(t *testing.T) {
 		wantAgain bool
 	}{
 		{name: "its run drew its head", wantAgain: true, move: func(_ *testing.T, h *harness, ledger ids.LeaseID) {
-			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, headMerging, headRun)
+			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, liveHead{}, headRun)
 		}},
 		{name: "its facts changed", wantAgain: true, move: func(_ *testing.T, h *harness, _ ids.LeaseID) {
 			h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateMerging, Step: mergefacts.StepTesting, QueuedAt: h.clock()})

@@ -56,6 +56,7 @@ import { mountFeed } from "./feed/feed.js";
 import { mountChat } from "./chat/chat.js";
 import { landChatAtEnd } from "./scroll.js";
 import { mountFooter } from "./footer/footer.js";
+import { markMergeStatusStale } from "./merge-record.js";
 import { createOpenPanel, type OpenPanel } from "./footer/open-panel.js";
 import { installHoverStamp } from "./feed/hover-stamp.js";
 import { mountMarginStamp } from "./feed/margin-stamp.js";
@@ -485,6 +486,9 @@ export async function boot(spare?: SpareAssignment): Promise<void> {
       });
       stopAtPageTeardown(() => popups.dispose());
     }
+
+    // A DISCONNECTED PAGE MARKS THE MERGE STATUS IT SHOWS AS OUT OF DATE.
+    stopAtPageTeardown(markMergeStatusStale(document.documentElement));
 
     // A CHAT THREAD'S PAGE HAS NO FOOTER (owner request, 2026-10-25): its
     // composer is Emacs's and no webview composer is gated on a status, so

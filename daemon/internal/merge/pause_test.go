@@ -340,7 +340,7 @@ func TestAPauseChangeRedrawsEveryBubbleOnTheQueue(t *testing.T) {
 
 			// Assert.
 			for _, ws := range []ids.WorkspaceID{theWorkspace, "ws-2"} {
-				if got := lastMergeOf(t, h, ws).GetUpdate().GetPaused() != nil; got != tt.wantPaused {
+				if got := lastMergeOf(t, h, ws).GetHead().GetRecord().GetLive().GetPaused() != nil; got != tt.wantPaused {
 					t.Fatalf("%s's head says paused %v, want %v", ws, got, tt.wantPaused)
 				}
 				if got := lastQueueTabOf(t, h, ws).GetQueue().GetPaused() != nil; got != tt.wantPaused {

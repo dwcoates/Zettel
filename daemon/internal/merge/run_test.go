@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
@@ -1112,39 +1111,6 @@ func TestAMergeBringsUpASessionThatIsRecordedButNotLive(t *testing.T) {
 	// Assert
 	if err != nil || len(h.startedSessions) != 1 || h.startedSessions[0] != theWorkspace {
 		t.Fatalf("ensureSession = %v, starts %v; want the recorded session brought up", err, h.startedSessions)
-	}
-}
-
-func TestEveryTabIntervalTheRunRecordsReachesTheRosterQueue(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	landing(h, 1)
-	enqueue(t, h)
-
-	// Act
-	if err := h.admit(context.Background()); err != nil {
-		t.Fatalf("admit: %v", err)
-	}
-
-	// Assert: the roster saw the rebasing stage open live, and then settle.
-	h.sidebar.mu.Lock()
-	told := append([]mergeapi.MergeQueue(nil), h.sidebar.told...)
-	h.sidebar.mu.Unlock()
-	var sawLive, sawSettled bool
-	for _, queue := range told {
-		if len(queue.Line) == 0 {
-			continue
-		}
-		for _, st := range queue.Line[0].Stages {
-			if st.GetLabel().GetText() != "rebasing" {
-				continue
-			}
-			sawLive = sawLive || st.GetLive() != nil
-			sawSettled = sawSettled || st.GetSucceeded() != nil
-		}
-	}
-	if !sawLive || !sawSettled {
-		t.Fatalf("the roster saw the rebasing stage live=%v settled=%v, want both", sawLive, sawSettled)
 	}
 }
 

@@ -21,6 +21,7 @@
  * A new arm landed in the contract therefore fails the suite loudly instead of
  * going quietly untested.
  */
+import { mergeRecordInit } from "../merge-record-init.js";
 import { branchLineInit } from "../feed/branch-line.js";
 import { childHeadInit } from "../feed/child-init.js";
 import { create, type DescMessage, type MessageInitShape } from "@bufbuild/protobuf";
@@ -1683,13 +1684,14 @@ export const mergeUnit = (result: MergeResult): ActivityUnit => ({
       glyph: { icon: "merge" },
       branchLine: branchLineInit("merging ws-1"),
       runtime: { startedAtMs: 1_000n },
+      ...(result === "update" ? { record: mergeRecordInit("testing") } : {}),
       // R2: the INITIAL fold, the daemon's default: open, save a success
       // (owner ruling, 2026-10-08).
       fold: { folded: result === "success", decidedBy: { case: "daemon", value: {} } },
     },
     result:
       result === "update"
-        ? { case: "update", value: { stage: { case: "merging", value: {} } } }
+        ? { case: "update", value: {} }
         : result === "success"
           ? {
               case: "success",
@@ -1786,19 +1788,9 @@ export const FOOTER_STATUS_SUBSTATUSES: Record<string, readonly string[]> = {
   permission: [],
   question: [],
   interrupted: ["byUser", "hostShutdown"],
-  merging: [
-    "finishing",
-    "enqueued",
-    "preDeploy",
-    "rebasing",
-    "conflictResolution",
-    "testing",
-    "fixing",
-    "committing",
-    "deploying",
-    "postDeploy",
-    "waitingOnUser",
-  ],
+  // A merge's step is its record's word (MERGE_DETAIL_WORDS); these are what
+  // the footer adds after it, and none is set unless a case names one.
+  merging: ["enqueued", "rebasing", "fixing", "waitingOnUser", "awaitingTurn", "awaitingFree", "githubMergeQueue"],
   background: [],
   vendorFault: [
     "auth",
@@ -1841,27 +1833,37 @@ const substatusValue = (substatus: string): object => {
   if (substatus === "enqueued") return { place: 2, waiting: 5 };
   if (substatus === "rebasing") return { replayed: 3, total: 7 };
   if (substatus === "fixing") return { attempt: 2, maxAttempts: 3 };
+  if (substatus === "awaitingTurn") return { ahead: 2 };
+  if (substatus === "awaitingFree") return { turnInFlight: true };
+  if (substatus === "githubMergeQueue") return { place: 3, total: 5 };
   return {};
 };
 
+/** The word the merge record carries while the merging arm shows each detail. */
+export const MERGE_DETAIL_WORDS: Record<string, string> = {
+  enqueued: "waiting",
+  rebasing: "rebasing",
+  fixing: "fixing tests",
+  waitingOnUser: "resolving conflicts",
+  awaitingTurn: "deploying",
+  awaitingFree: "waiting",
+  githubMergeQueue: "waiting",
+};
+
 /**
- * The status word each merge substatus draws, as the reader sees it: the
- * step's word, plus the figures the three counted steps carry
- * (substatusValue).
+ * The status cell's text for each merge detail and failed-merge area, as the
+ * reader sees it: the record's word (MERGE_DETAIL_WORDS) plus what the detail
+ * adds (substatusValue), or the failed area's words.
  */
 export const MERGE_SUBSTATUS_WORDS: Record<string, Record<string, string>> = {
   merging: {
-    enqueued: "enqueued 2/5",
-    preDeploy: "pre-deploy",
+    enqueued: "waiting 2/5",
     rebasing: "rebasing 3/7",
-    conflictResolution: "conflict resolution",
-    testing: "testing",
-    fixing: "fixing attempt 2/3",
-    committing: "committing",
-    deploying: "deploying",
-    postDeploy: "post-deploy",
-    finishing: "finishing",
-    waitingOnUser: "waiting on user",
+    fixing: "fixing tests attempt 2/3",
+    waitingOnUser: "resolving conflicts: waiting on you",
+    awaitingTurn: "deploying: 2 ahead",
+    awaitingFree: "waiting for the turn",
+    githubMergeQueue: "waiting GitHub 3/5",
   },
   mergeFailed: { conflicts: "merge conflicts", tests: "tests failed", other: "merge failed", hook: "hook failed" },
 };
@@ -2026,7 +2028,9 @@ export function footerStatus(
   const substatuses = FOOTER_STATUS_SUBSTATUSES[status];
   if (!substatuses) throw new Error(`no substatus table for footer status ${JSON.stringify(status)}`);
   const value: Record<string, unknown> = {};
-  if (substatuses.length > 0) {
+  if (status === "merging") {
+    if (init?.substatus !== undefined) value.detail = { case: init.substatus, value: substatusValue(init.substatus) };
+  } else if (substatuses.length > 0) {
     const substatus = init?.substatus ?? substatuses[0];
     value.substatus = { case: substatus, value: substatusValue(substatus) };
   }
@@ -2050,6 +2054,8 @@ export const FOOTER_MONITOR_TARGET = "monitor-row";
 type FooterInit = {
   status?: string;
   substatus?: string;
+  /** The live merge's record word under the merging arm; unset words its detail, or "testing". */
+  mergeWord?: string;
   activity?: string;
   activityAtMs?: bigint;
   activityOverride?: object;
@@ -2082,7 +2088,14 @@ export function footerView(init?: FooterInit): FooterView {
   };
   return create(FooterViewSchema, {
     strip: {
-      status: { status: footerStatus(init?.status ?? "working", init) },
+      status: {
+        status: footerStatus(init?.status ?? "working", init),
+        // The daemon sends the record with every merging status.
+        merge:
+          init?.status === "merging"
+            ? mergeRecordInit(init.mergeWord ?? MERGE_DETAIL_WORDS[init.substatus ?? ""] ?? "testing")
+            : undefined,
+      },
       deploy: init?.deploy,
       // `turn_started_at_ms` is optional: an EXPLICIT undefined is the
       // no-turn-is-live case, which a `??` default would quietly overwrite.

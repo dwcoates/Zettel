@@ -506,7 +506,8 @@ describe("statusWordWaves: which statuses mean progress", () => {
     const declared = FooterStatusSchema.oneofs
       .find((oneof) => oneof.name === "status")
       ?.fields.flatMap((field) =>
-        (field.message?.oneofs.find((oneof) => oneof.name === "substatus")?.fields ?? []).map((sub) =>
+        // The merge arm's steps are its `detail` arms; its word is the record's.
+        (field.message?.oneofs.find((oneof) => oneof.name === "substatus" || oneof.name === "detail")?.fields ?? []).map((sub) =>
           statusStepKey(field.localName, sub.localName),
         ),
       ) ?? [];

@@ -132,7 +132,7 @@ func (r *run) resumeRun(ctx context.Context) error {
 	// THE BUBBLE IS THE ONE THE MERGE ALREADY HAD, drawn live again and still
 	// pinned, and the footer shows the step the merge stands on before that
 	// step speaks.
-	r.head(headMerging)
+	r.head(liveHead{})
 	o.publish(r.repo, ws, r.factsNow())
 	o.redrawQueue(ctx, r.repo)
 	o.log(ctx, ws).Info(op, "resumed a merge a restart interrupted, at the step it recorded", dlog.Context{

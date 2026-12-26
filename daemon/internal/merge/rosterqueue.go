@@ -3,7 +3,6 @@ package merge
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
-	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
@@ -254,8 +252,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 	for _, entry := range entries {
 		queue.Workspaces = append(queue.Workspaces, entry.Workspace)
 	}
-	// THE QUEUE'S HOLD IS AN INPUT OF THE VIEW (viewOf): read once, it draws
-	// the repository's status and every stage of the head alike.
+	// THE QUEUE'S HOLD is read once, and draws every bubble in the queue alike.
 	queueHeld, err := o.queueHeld(ctx, repo)
 	if err != nil {
 		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not read whether the merge queue is held, so the roster is not told the queue"),
@@ -275,13 +272,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 		held[lease] = at.UnixMilli()
 	}
 	o.republishBubbles(ctx, entries, queueHeld, held)
-	line, err := o.rosterLine(ctx, inLine(entries), true, queueHeld)
-	if err != nil {
-		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not resolve the merges in line as the roster draws them, so the roster is not told the queue"),
-			logsite.Msg("the line's read ended when its context was cancelled; the roster is not told the queue"),
-			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
-		return
-	}
+	line := rosterLine(inLine(entries))
 	// JUDGED UNDER THE PAUSE AND THE HOLD THE QUEUE IS DRAWN FROM, read once above.
 	view := o.batchViewUnder(o.batchHoldUnder(pause != nil, hold), entries)
 	batches := rosterBatches(mode, view)
@@ -298,13 +289,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 	}
 	queue.Mediators = mode.Mediators
 	queue.Line = line
-	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)
-	if err != nil {
-		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not resolve the merges remediating out of line as the roster draws them, so the roster is not told the queue"),
-			logsite.Msg("the remediating merges' read ended when its context was cancelled; the roster is not told the queue"),
-			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
-		return
-	}
+	remediating := rosterLine(outOfLine(entries))
 	for i := range remediating {
 		b := batches[remediating[i].Workspace]
 		remediating[i].Batch, remediating[i].Mediator = b.step, b.mediator
@@ -319,13 +304,7 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo mergestate.R
 	}
 	queue.Mediation = deployCheck
 	if read.Deploying != nil {
-		queue.Deploying, err = o.rosterDeploying(ctx, *read.Deploying)
-	}
-	if err != nil {
-		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not read the landed merge still deploying, so the roster is not told the queue"),
-			logsite.Msg("the deploying merge's read ended when its context was cancelled; the roster is not told the queue"),
-			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
-		return
+		queue.Deploying = rosterDeploying(*read.Deploying)
 	}
 	fields := dlog.Context{"repo": string(repo), "entries": len(entries), "line": ids.Strings(queue.LineWorkspaces()), "paused": pause != nil, "held_by": hold.heldBy()}
 	o.deps.Log.Global().Debug(op, "told the roster the merge queue", fields)
@@ -380,34 +359,19 @@ func (o *orchestrator) publishOffQueueLocked(ctx context.Context) {
 }
 
 // rosterLine answers the merges of LINE as the roster draws them, front
-// first: each one's credit and the bubble a click on it opens. HEADED says
-// LINE is the queue's line, whose front is the head: an admitted head's stages
-// are read from its ledger. Every merge carries its clock, durable on its
-// queue entry (mergestate.MergeQueueEntry.Clock). The merges remediating out of
-// line are drawn unheaded.
-func (o *orchestrator) rosterLine(ctx context.Context, line []mergestate.MergeQueueEntry, headed, queueHeld bool) ([]mergeapi.QueueEntry, error) {
+// first: whether each is admitted, and what one out of line is doing. A merge's
+// status is its record's, never drawn from here (mergerecord.Project).
+func rosterLine(line []mergestate.MergeQueueEntry) []mergeapi.QueueEntry {
 	out := make([]mergeapi.QueueEntry, 0, len(line))
-	for i, entry := range line {
+	for _, entry := range line {
 		drawn := mergeapi.QueueEntry{
 			Workspace: entry.Workspace,
 			Admitted:  entry.State != mergestate.MergeQueued,
 			Repair:    rosterRepairOf(repairOf(entry.Slot)),
 		}
-		if lease, ok := o.leaseOf(entry.Workspace); ok {
-			// A HEAD NOT ADMITTED RUNS NOTHING: its ledger holds an earlier
-			// attempt's rounds, which drawn under it read as steps it is taking
-			// (2026-11-15: a waiting head drew "rebasing" settled hours before).
-			if headed && i == 0 && drawn.Admitted {
-				stages, err := o.ledgerStages(ctx, entry.Workspace, lease, o.heldByQueue(queueHeld, entry))
-				if err != nil {
-					return nil, err
-				}
-				drawn.Stages = stages
-			}
-		}
 		out = append(out, drawn)
 	}
-	return out, nil
+	return out
 }
 
 // repairOf is the repair slot a merge stands at, from its queue entry's
@@ -435,20 +399,4 @@ func rosterRepairOf(repair QueueRepair) mergeapi.QueueRepair {
 		return mergeapi.QueueRepairWaiting
 	}
 	return mergeapi.QueueRepairNone
-}
-
-// ledgerStages answers the stages of the merge running in WS under LEASE, read
-// from its ledger and drawn held when QUEUEHELD (stagesOf). A ledger not
-// opened yet has no stages.
-func (o *orchestrator) ledgerStages(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, queueHeld bool) ([]*frontendv1.RosterRowDetailMergeStage, error) {
-	ledgers, err := o.deps.DB.MergeLedger(ctx, ws)
-	if err != nil {
-		return nil, fmt.Errorf("merge: read the ledger of %s: %w", ws, err)
-	}
-	for _, ledger := range ledgers {
-		if ledger.Lease == lease {
-			return stagesOf(ledger.Intervals, queueHeld, false)
-		}
-	}
-	return nil, nil
 }

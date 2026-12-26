@@ -3,6 +3,7 @@ package sidebar
 import (
 	"fmt"
 	"time"
+	"zettel/daemon/internal/mergerecord"
 
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -180,6 +181,7 @@ func (r *resolver) buildRow(rec workspacestate.Workspace, rc rowContext, k *kept
 	r.assertArm(armName, rowLog)
 
 	mergeStarted, turnStarted := read.drawn.mergeStarted.pointer(), read.drawn.turnStarted.pointer()
+	mergeRecord := s.merge.rowRecord(rec.ID)
 	out := &frontendv1.RosterRow{
 		Workspace: &frontendv1.RosterRowWorkspace{
 			Workspace: rec.Ref()},
@@ -187,7 +189,7 @@ func (r *resolver) buildRow(rec workspacestate.Workspace, rc rowContext, k *kept
 		// for every surface that draws the name (nameprefix).
 		Name:     &frontendv1.RosterRowName{Text: rec.Name, Prefix: nameprefix.Of(rec)},
 		Current:  &frontendv1.RosterRowCurrent{Current: current},
-		When:     when(rec, rc.queue.labelledSince(rec, s), mergeStarted, turnStarted),
+		When:     when(rec, mergeRecord, mergeStarted, turnStarted),
 		Detail:   detail(rec, s.title, rc),
 		Finished: &frontendv1.RosterRowFinished{Finished: finished},
 		// ALWAYS SET: an editor opens the workspace only once this leaves
@@ -201,6 +203,9 @@ func (r *resolver) buildRow(rec workspacestate.Workspace, rc rowContext, k *kept
 	out.Visibility = visibilityOf(r.state.visibility[rec.ID])
 	out.Repository = r.rowRepository(rec, rowLog)
 	out.Queue = r.queueRowOf(rec, s, session, armName, read, rc, rowLog)
+	// THE ROW'S MERGE STATUS IS ITS RECORD, WHOLE: the page words and times it
+	// from the record alone.
+	out.Merge = mergeRecord
 	// PRESENCE IS THE FACT, as `frontend.v1.RosterRowOneShotsMember` states
 	// it: the row is drawn inside its one-shots space, whose header alone
 	// draws the one-shot glyph (owner ruling B22).
@@ -540,20 +545,21 @@ func recedes(rec workspacestate.Workspace, session *sessionstate.Session) bool {
 // resolution, fixing) are the merge's work, so the row counts the whole merge
 // rather than restarting at each of them.
 //
-// A LABEL OUTRANKS EVERYTHING (owner ruling, 2026-12-25): a member of a merge
-// queue drawing a word of active work counts from when it was given that word
-// (LABELLEDSINCE, queuelabel.go), one that landed and still deploys included.
+// A LIVE MERGE'S STEP OUTRANKS EVERYTHING (owner ruling, 2026-12-26): a row
+// carrying a live merge record counts from when its current step began, the
+// step whose word the row draws, one that landed and still deploys included.
 //
 // The merge's and the turn's instants are the footer's PUBLISHED ones (footer.Resolver's
 // MergeStartedAt and TurnClock), never state this resolver keeps for itself,
 // so the row and the strip cannot disagree; a clock with a start and an end
 // is the last turn's, frozen, and no turn is running.
-func when(rec workspacestate.Workspace, labelledSince *time.Time, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowWhen {
+func when(rec workspacestate.Workspace, merge *frontendv1.MergeRecord, mergeStartedAt, turnStartedAt *int64) *frontendv1.RosterRowWhen {
 	out := &frontendv1.RosterRowWhen{}
+	stepStarted, stepLive := mergerecord.CurrentStepStartedMS(merge)
 	switch {
-	case labelledSince != nil:
+	case stepLive:
 		out.Shown = &frontendv1.RosterRowWhen_SyncMerging{
-			SyncMerging: &frontendv1.RosterRowWhenSyncMerging{StartedAtMs: labelledSince.UnixMilli()}}
+			SyncMerging: &frontendv1.RosterRowWhenSyncMerging{StartedAtMs: stepStarted}}
 	case rec.MergedAt != nil:
 		out.Shown = &frontendv1.RosterRowWhen_Merged{
 			Merged: &frontendv1.RosterRowWhenMerged{AtMs: rec.MergedAt.UnixMilli()}}
@@ -596,7 +602,6 @@ func detail(rec workspacestate.Workspace, title string, rc rowContext) *frontend
 	if rec.CommitCount != nil {
 		out.Commits = &frontendv1.RosterRowDetailCommits{Count: *rec.CommitCount}
 	}
-	out.MergeStages = rc.queue.stagesOf(rec)
 	for _, child := range rc.children[rec.ID] {
 		item := &frontendv1.RosterRowDetailChild{
 			Workspace: child.Ref(),

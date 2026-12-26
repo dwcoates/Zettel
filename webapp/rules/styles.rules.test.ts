@@ -6852,38 +6852,22 @@ describe("the chat column", () => {
 });
 
 /**
- * A MERGE'S STAGE STRIP SHARES THE RULES IT READS AS (owner request,
- * 2026-10-25): its stage glyphs are the bubble's tab glyphs, each declared
- * once for both.
+ * A MERGE TAB'S STATE IS ITS GLYPH'S COLOR: each state's selector heads a rule
+ * that says it, so a selector left dangling in front of another rule's list
+ * fails here.
  */
-describe("a merge's stage strip in its row's detail panel", () => {
+describe("a merge bubble's tab glyphs", () => {
   it.each([
-    { name: "colours a live stage's glyph as the bubble's live tab", shared: ".merge-tab-glyph.is-live", own: '#ws-sidebar .sb-mq-stage[data-state="live"] .sb-mq-stage-glyph' },
-    { name: "colours a held stage's glyph as the bubble's held tab", shared: ".merge-tab-glyph.is-held", own: '#ws-sidebar .sb-mq-stage[data-state="held"] .sb-mq-stage-glyph' },
-    { name: "colours a passed stage's glyph as the bubble's passed tab", shared: ".merge-tab-glyph.is-succeeded", own: '#ws-sidebar .sb-mq-stage[data-state="succeeded"] .sb-mq-stage-glyph' },
-    { name: "colours a failed stage's glyph as the bubble's failed tab", shared: ".merge-tab-glyph.is-failed", own: '#ws-sidebar .sb-mq-stage[data-state="failed"] .sb-mq-stage-glyph' },
-  ])("$name", ({ shared, own }) => {
+    { name: "colors a live tab's glyph", selector: ".merge-tab-glyph.is-live", color: "var(--blocked)" },
+    { name: "colors a held tab's glyph", selector: ".merge-tab-glyph.is-held", color: "var(--muted)" },
+    { name: "colors a passed tab's glyph", selector: ".merge-tab-glyph.is-succeeded", color: "var(--ok)" },
+    { name: "colors a failed tab's glyph", selector: ".merge-tab-glyph.is-failed", color: "var(--err)" },
+  ])("$name", ({ selector, color }) => {
     // Arrange / Act
-    const rule = rulesOf(stylesheet).find((r) => r.selectors.includes(shared) && /(?:color|background|margin-left)\s*:/.test(r.declarations));
+    const colored = rulesOf(stylesheet).filter((r) => r.selectors.includes(selector) && /(?:^|;)\s*color\s*:/.test(r.declarations));
 
     // Assert
-    expect(rule?.selectors).toContain(own);
-  });
-
-  it("declares the stage glyph colours in no rule of their own", () => {
-    // Arrange
-    const own = [
-      '#ws-sidebar .sb-mq-stage[data-state="live"] .sb-mq-stage-glyph',
-      '#ws-sidebar .sb-mq-stage[data-state="held"] .sb-mq-stage-glyph',
-      '#ws-sidebar .sb-mq-stage[data-state="succeeded"] .sb-mq-stage-glyph',
-      '#ws-sidebar .sb-mq-stage[data-state="failed"] .sb-mq-stage-glyph',
-    ];
-
-    // Act
-    const alone = rulesOf(stylesheet).filter((r) => own.some((selector) => isOwnRule(r, selector)));
-
-    // Assert
-    expect(alone).toEqual([]);
+    expect(colored.map((r) => [r.selectors, /(?:^|;)\s*color\s*:\s*([^;]+)/.exec(r.declarations)?.[1]?.trim()])).toEqual([[[selector], color]]);
   });
 });
 

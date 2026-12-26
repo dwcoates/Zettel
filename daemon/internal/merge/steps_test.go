@@ -69,8 +69,8 @@ func TestTheEnqueuedLineNamesTheRequesterAndItsStepInPlainWords(t *testing.T) {
 	line, _ := r.enqueuedLine("fix-reconnect")
 
 	// Assert.
-	if got := line.GetEnqueued(); got.GetWorkspaceName() != "fix-reconnect" || got.GetStep() != "conflict resolution" {
-		t.Fatalf("enqueued line = %+v, want fix-reconnect: conflict resolution", got)
+	if got := line.GetEnqueued(); got.GetWorkspaceName() != "fix-reconnect" || got.GetStep() != "resolving conflicts" {
+		t.Fatalf("enqueued line = %+v, want fix-reconnect: resolving conflicts", got)
 	}
 }
 

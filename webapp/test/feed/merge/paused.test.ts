@@ -32,7 +32,7 @@ describe("drawPausedMark: the one paused mark", () => {
   it("is the shape the head's pill and the queue tab's banner both draw", () => {
     const h = harness();
     const rc = rowContext(h.ctx, mergeRow("m1"));
-    const head = drawFeedMerge(mergeHead({ case: "update", stage: "waiting", paused: true }), rc);
+    const head = drawFeedMerge(mergeHead({ case: "update", word: "waiting", paused: true }), rc);
     const queue = createFeedMergeQueueTable(rc);
     queue.offer(
       create(FeedMergeQueueSchema, {

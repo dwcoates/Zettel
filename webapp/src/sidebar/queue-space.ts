@@ -27,16 +27,15 @@ import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endp
 import {
   RosterShownSectionSchema,
   type RosterMergeQueuePauser,
-  type RosterRowDetailMergeStage,
   type RosterOpenRowSpaceMergeQueue,
   type RosterOpenRowSpaceMergeQueuePaused,
   type RosterRowQueue,
 } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { createControl, labelledControl, onOwnClick } from "../control.js";
-import { formatAge, formatElapsed } from "../duration.js";
-import { decorativeElement } from "../dom.js";
-import { roundSuffix, STATE_GLYPHS } from "../feed/merge/tab-strip.js";
+import { formatAge } from "../duration.js";
+import { drawPausedMark } from "../feed/merge/paused.js";
 import { createLogger } from "../log.js";
+import { PAUSED_WORD, type LiveMerge } from "../merge-record.js";
 import { MERGE_GLYPH } from "../merge-glyph.js";
 import { moveToAction, waitingMergeDrag } from "../merge-queue-move.js";
 import { pressToDrag } from "../drag.js";
@@ -119,6 +118,17 @@ function drawQueueWord(text: string, path: string): HTMLElement {
   return word;
 }
 
+/**
+ * A live merge's word on its row, its record's, grey while the queue does
+ * nothing for it (IDLE), with the paused mark beside a held one's.
+ */
+export function drawRowMergeWord(merge: LiveMerge, idle: boolean, path: string): HTMLElement {
+  const word = drawQueueWord(merge.word, `${path}.word`);
+  if (idle) word.classList.add(QUEUE_IDLE_WORD_CLASS);
+  if (merge.paused) word.appendChild(drawPausedMark("sb-mq-paused", PAUSED_WORD));
+  return word;
+}
+
 /** A place drawn before a member's name. */
 function drawQueuePlace(text: string, title: string): HTMLElement {
   const place = document.createElement("span");
@@ -142,14 +152,11 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
       const place = requireMessage(arm.value.place, `${path}.standing.waiting.place`).number;
       return { place: drawQueuePlace(String(place), "its place in the merge queue; drag to move it"), waiting: true };
     }
+    // WHAT A MERGE AT WORK IS DOING IS ITS RECORD'S, never its standing's:
+    // the row draws `drawRowMergeWord` over the merge it carries.
     case "active":
-      return { word: drawQueueWord(requireMessage(arm.value.word, `${path}.standing.active.word`).text, `${path}.standing.active.word`), waiting: false };
-    case "awaitingRepair": {
-      const wordPath = `${path}.standing.awaiting_repair.word`;
-      const word = drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath);
-      word.classList.add(QUEUE_IDLE_WORD_CLASS);
-      return { word, waiting: false };
-    }
+    case "awaitingRepair":
+      return { waiting: false };
     case "evicted": {
       const evictedPath = `${path}.standing.evicted`;
       const merge = requireMessage(requireMessage(arm.value.requeue, `${evictedPath}.requeue`).merge, `${evictedPath}.requeue.merge`);
@@ -526,45 +533,3 @@ function moveInLine(sc: SidebarContext, workspace: WorkspaceRef, place: UpdateMe
   });
 }
 
-/**
- * A merge's stages as its row's detail panel draws them
- * (frontend.v1.RosterRowDetail.merge_stages): each its state glyph, the merge
- * bubble's own, and its words with its round past the first. A settled stage
- * says how long it ran on hover, and a held one is grey and still.
- */
-export function drawMergeStages(stages: readonly RosterRowDetailMergeStage[], path: string): HTMLElement {
-  const strip = document.createElement("div");
-  strip.className = "sb-mq-stages";
-  stages.forEach((u, i) => strip.appendChild(drawMergeStage(u, `${path}[${i}]`)));
-  return strip;
-}
-
-/** One stage of a merge's strip. */
-function drawMergeStage(u: RosterRowDetailMergeStage, path: string): HTMLElement {
-  const state = requireCase(u.state, `${path}.state`);
-  const el = document.createElement("span");
-  el.className = "sb-mq-stage";
-  el.setAttribute("data-state", state.case);
-  const glyph = decorativeElement("span", "sb-mq-stage-glyph");
-  switch (state.case) {
-    case "live":
-    case "held":
-      glyph.textContent = STATE_GLYPHS.live;
-      break;
-    case "succeeded":
-    case "failed":
-      glyph.textContent = STATE_GLYPHS[state.case];
-      el.title = formatElapsed(msOf(state.value.endedAtMs, `${path}.state.ended_at_ms`) - msOf(state.value.startedAtMs, `${path}.state.started_at_ms`));
-      break;
-    default: {
-      const other: { case: string } = state;
-      return unreachableArm(`${path}.state`, other.case);
-    }
-  }
-  const label = requireMessage(u.label, `${path}.label`);
-  const words = document.createElement("span");
-  words.className = "sb-mq-stage-label";
-  words.textContent = `${label.text}${roundSuffix(label.round)}`;
-  el.append(glyph, words);
-  return el;
-}

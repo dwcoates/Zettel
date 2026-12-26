@@ -1,7 +1,9 @@
 package mergefacts
 
 import (
+	"fmt"
 	"time"
+	"zettel/daemon/internal/mergerecord"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/shared/ids"
@@ -60,6 +62,13 @@ type MergeFacts struct {
 	// Line is the step's own activity line, nil when none stands. The
 	// orchestrator composes it; its arm is the step it narrates.
 	Line *frontendv1.FooterStatusActivityMergeStep
+	// Record is the merge's one record as projected when these facts were
+	// handed to the surfaces (internal/mergerecord), nil when the workspace
+	// has none. Every status a surface draws is read from it.
+	Record *frontendv1.MergeRecord
+	// DeployPending marks a landing whose deploy has not ended: the record
+	// stays on deploying until it does.
+	DeployPending bool
 	// LineAt is when Line began standing.
 	LineAt time.Time
 	// Detail is the evidence a failed or landed merge carries.
@@ -112,28 +121,43 @@ const (
 	StepDeployingFix MergeStep = "deploying_fix"
 )
 
-// Words is the step in the footer's plain words, as a person reads it: the
-// "enqueued" line names the merge ahead's step this way.
+// Words is the step's word, the merge record's own (mergerecord.WordOf), for
+// a reader that holds a step and no record. A merge that stands on no step yet
+// (the zero step, a run before its first) has no word.
 func (s MergeStep) Words() string {
-	switch s {
-	case StepConflictResolution:
-		return "conflict resolution"
-	case StepPreDeploy:
-		return "pre-deploy"
-	case StepPostDeploy:
-		return "post-deploy"
-	case StepAwaitingFree:
-		return "waiting for the workspace to be free"
-	case StepAwaitingTurn:
-		return "waiting for the deploys ahead"
-	case StepGithubMergeQueue:
-		return "in the GitHub merge queue"
-	case StepTestingFix:
-		return "testing fix"
-	case StepDeployingFix:
-		return "deploying fix"
+	if s == "" {
+		return ""
 	}
-	return string(s)
+	return mergerecord.WordOf(s.RecordStep())
+}
+
+// RecordStep is the merge record's step for the merging step S.
+func (s MergeStep) RecordStep() mergerecord.Step {
+	switch s {
+	case StepAwaitingFree, StepEnqueued:
+		return mergerecord.StepWaiting
+	case StepFinishing:
+		return mergerecord.StepFinishing
+	case StepPreDeploy:
+		return mergerecord.StepPreDeploy
+	case StepRebasing:
+		return mergerecord.StepRebasing
+	case StepConflictResolution:
+		return mergerecord.StepResolvingConflicts
+	case StepTesting, StepTestingFix:
+		return mergerecord.StepTestRun
+	case StepFixing:
+		return mergerecord.StepFixing
+	case StepCommitting:
+		return mergerecord.StepCommitting
+	case StepAwaitingTurn, StepDeploying, StepDeployingFix:
+		return mergerecord.StepDeploying
+	case StepPostDeploy:
+		return mergerecord.StepPostDeploy
+	case StepGithubMergeQueue:
+		return mergerecord.StepGithubQueue
+	}
+	panic(fmt.Sprintf("mergefacts: the merging step %q has no record step", s))
 }
 
 // MergeFailedArea is where a failed merge failed, spelled as the

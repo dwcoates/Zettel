@@ -19,6 +19,7 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/promptapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
@@ -68,6 +69,9 @@ import (
 // only what the orchestrator actually calls: anything else would panic loudly
 // rather than quietly answering a zero value.
 type fakeDB struct {
+	// records are the merge records' histories.
+	records map[string]mergerecord.History
+
 	// landingTargetErr is what RequireOpenLandingTarget answers, and
 	// landingTargetAsked every workspace it was asked about.
 	landingTargetErr   error
@@ -7110,4 +7114,37 @@ func (f *fakeHandoverCheck) asked() []handovercheck.Request {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]handovercheck.Request(nil), f.requests...)
+}
+
+// AppendMergeRecordEvent refuses a number the history holds, as the store does.
+func (f *fakeDB) AppendMergeRecordEvent(_ context.Context, id string, event mergerecord.Event) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if event.Seq != uint64(len(f.records[id])+1) {
+		return fmt.Errorf("fakeDB: merge record %s holds %d events, not %d", id, len(f.records[id]), event.Seq-1)
+	}
+	if f.records == nil {
+		f.records = map[string]mergerecord.History{}
+	}
+	f.records[id] = append(f.records[id], event)
+	return nil
+}
+
+func (f *fakeDB) MergeRecordHistory(_ context.Context, id string) (mergerecord.History, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.records[id]), nil
+}
+
+func (f *fakeDB) LiveMergeRecords(context.Context) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for id, history := range f.records {
+		if !history.Ended() {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }

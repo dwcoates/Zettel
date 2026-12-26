@@ -1088,24 +1088,25 @@ func TestAMergeHeadsStageIsWhereItStandsInTheQueue(t *testing.T) {
 
 			// Act.
 			queueAnother(t, h, "ws-2", "two")
-			update := lastMergeOf(t, h, tc.ws).GetUpdate()
+			drawn := lastMergeOf(t, h, tc.ws)
 			close(release)
 			<-done
 
 			// Assert.
-			if update == nil {
-				t.Fatalf("the head of %s is not live", tc.ws)
+			tabs := drawn.GetHead().GetRecord().GetTabs()
+			if drawn.GetUpdate() == nil || len(tabs) == 0 {
+				t.Fatalf("the head of %s is %v, want it live over its record", tc.ws, drawn)
 			}
-			if got := update.GetWaiting() != nil; got != tc.wantWaiting || (update.GetMerging() != nil) == tc.wantWaiting {
-				t.Fatalf("the head of %s has stage %T, want waiting %v", tc.ws, update.GetStage(), tc.wantWaiting)
+			if got := tabs[len(tabs)-1].GetWaiting() != nil; got != tc.wantWaiting {
+				t.Fatalf("the record of %s is in %v, want waiting %v", tc.ws, tabs[len(tabs)-1], tc.wantWaiting)
 			}
 		})
 	}
 }
 
 // TestHeadClockMSFollowsTheEntrysStanding covers the head clock's origin and
-// stage per standing: queued and waiting while it waits, the run's admission
-// and merging once admitted, and no redraw while an admission has no run
+// origin per standing: queued while it waits, the run's admission once
+// admitted, and no redraw while an admission has no run
 // registered yet.
 func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 	tests := []struct {
@@ -1115,12 +1116,11 @@ func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 		resuming    bool
 		wantClocked bool
 		wantMS      func(r *run) int64
-		wantStage   liveHead
 	}{
 		{name: "waiting", state: mergestate.MergeQueued, wantClocked: true,
-			wantMS: func(*run) int64 { return 1000 }, wantStage: headWaiting},
+			wantMS: func(*run) int64 { return 1000 }},
 		{name: "admitted with its run", state: mergestate.MergeAdmitted, running: true, wantClocked: true,
-			wantMS: func(r *run) int64 { return r.startedMS }, wantStage: headMerging},
+			wantMS: func(r *run) int64 { return r.startedMS }},
 		{name: "admitted before its run registers", state: mergestate.MergeAdmitted, wantClocked: false,
 			wantMS: func(*run) int64 { return 0 }},
 	}
@@ -1138,14 +1138,14 @@ func TestHeadClockMSFollowsTheEntrysStanding(t *testing.T) {
 			entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, State: tc.state, EnqueuedAt: time.UnixMilli(1000)}
 
 			// Act.
-			ms, stage, clocked, err := h.o.headClockMS(entry)
+			ms, clocked, err := h.o.headClockMS(entry)
 
 			// Assert.
 			if err != nil {
 				t.Fatalf("headClockMS: %v", err)
 			}
-			if clocked != tc.wantClocked || ms != tc.wantMS(r) || stage != tc.wantStage {
-				t.Fatalf("headClockMS = %d stage %+v clocked %v, want %d stage %+v clocked %v", ms, stage, clocked, tc.wantMS(r), tc.wantStage, tc.wantClocked)
+			if clocked != tc.wantClocked || ms != tc.wantMS(r) {
+				t.Fatalf("headClockMS = %d clocked %v, want %d clocked %v", ms, clocked, tc.wantMS(r), tc.wantClocked)
 			}
 		})
 	}
@@ -1230,7 +1230,7 @@ func TestTheQueueTabAndTheHeadClockShareOneWait(t *testing.T) {
 
 			// Act.
 			tab, _, tabErr := h.o.queueTabState(entry)
-			clock, _, _, clockErr := h.o.headClockMS(entry)
+			clock, _, clockErr := h.o.headClockMS(entry)
 
 			// Assert.
 			if tabErr != nil || clockErr != nil {
@@ -1254,7 +1254,7 @@ func TestAWaitingHeadClockWithNoQueuedTimeIsRefused(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	_, _, clocked, err := h.o.headClockMS(mergestate.MergeQueueEntry{Workspace: theWorkspace, State: mergestate.MergeQueued})
+	_, clocked, err := h.o.headClockMS(mergestate.MergeQueueEntry{Workspace: theWorkspace, State: mergestate.MergeQueued})
 
 	// Assert.
 	if err == nil || clocked {

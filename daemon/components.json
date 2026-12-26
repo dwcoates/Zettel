@@ -89,7 +89,6 @@
         "internal/linediff",
         "internal/mdinline",
         "internal/memorypopup",
-        "internal/mergestepword",
         "internal/mergetab",
         "internal/paint",
         "internal/prose",
@@ -179,6 +178,7 @@
         "internal/mergefacts",
         "internal/mergelogs",
         "internal/mergenotice",
+        "internal/mergerecord",
         "internal/queuesummary",
         "internal/repodivergence",
         "internal/testcases",
@@ -591,7 +591,6 @@
       "packages": [
         "internal/lifecycleconfig",
         "internal/workspaceapi",
-        "internal/mergestepword",
         "internal/briefprompt",
         "internal/resolve/feed"
       ],
@@ -618,6 +617,7 @@
     "internal/landingbound",
     "internal/mergeapi",
     "internal/mergefacts",
+    "internal/mergerecord",
     "internal/metricsapi",
     "internal/networkapi",
     "internal/promptapi",

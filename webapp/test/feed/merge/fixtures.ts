@@ -5,6 +5,7 @@
  * body, the queue and the suites suites all build a tab the same way, from the
  * generated schemas rather than by hand.
  */
+import { mergeRecordInit } from "../../merge-record-init.js";
 import { branchLineInit } from "../branch-line.js";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -157,7 +158,7 @@ export function tabRow(rowId: string, spec: TabSpec): FeedRow {
 /** A merge head message. */
 export function mergeHead(
   result:
-    | { case: "update"; stage?: "waiting" | "merging"; paused?: boolean }
+    | { case: "update"; word?: string; paused?: boolean }
     | {
         case: "success";
         endedAtMs: bigint;
@@ -171,16 +172,14 @@ export function mergeHead(
     startedAtMs?: bigint;
     label?: string;
     version?: { leading: string; incremented: string; trailing?: string };
+    record?: ReturnType<typeof mergeRecordInit>;
   } = {},
 ): FeedMerge {
   const arm =
     result.case === "update"
       ? {
           case: "update" as const,
-          value: {
-            stage: { case: result.stage ?? "merging", value: {} },
-            ...(result.paused === true ? { paused: {} } : {}),
-          },
+          value: {},
         }
       : result.case === "success"
         ? {
@@ -202,9 +201,12 @@ export function mergeHead(
                 reason: { case: "abandoned" as const, value: { summary: result.summary } },
               },
             };
+  const record =
+    opts.record ?? (result.case === "update" ? mergeRecordInit(result.word ?? "testing", { paused: result.paused, queuedAtMs: opts.startedAtMs }) : undefined);
   return create(FeedMergeSchema, {
     head: {
       glyph: { icon: opts.icon ?? "merge" },
+      ...(record === undefined ? {} : { record }),
       branchLine: branchLineInit(opts.label ?? "branch → master"),
       runtime: { startedAtMs: opts.startedAtMs ?? 0n },
       fold: { folded: true, decidedBy: { case: "daemon", value: {} } },

@@ -147,9 +147,9 @@ describe("the status cell", () => {
 
   it("reads a single-word step lowercase", async () => {
     // Arrange / Act
-    await withFooter({ status: "merging", substatus: "testing" });
+    await withFooter({ status: "working", substatus: "thinking" });
     // Assert
-    expect(harness.text(".footer-status")).toBe("testing");
+    expect(harness.text(".footer-status")).toBe("thinking");
   });
 
   it("reads a compound substatus arm as lowercase words separated by spaces", async () => {
@@ -159,11 +159,11 @@ describe("the status cell", () => {
     expect(harness.$('[data-component="footer"]')?.textContent).toContain("finish blocked");
   });
 
-  it("reads the conflict resolution merging substatus as two words", async () => {
+  it("reads a live merge's word as its record words it", async () => {
     // Arrange / Act
-    await withFooter({ status: "merging", substatus: "conflictResolution" });
+    await withFooter({ status: "merging", mergeWord: "resolving conflicts" });
     // Assert
-    expect(harness.text(".footer-status")).toBe("conflict resolution");
+    expect(harness.text(".footer-status")).toBe("resolving conflicts");
   });
 
   it("reads the host-shutdown interrupt substatus as words", async () => {
@@ -215,7 +215,7 @@ describe("substatuses", () => {
     expect(harness.text(".footer-status")).toBe(drawn);
   });
 
-  it("gives every merge substatus its words", () => {
+  it("gives every merge detail and failed area its words", () => {
     // Assert: the words table names exactly the substatuses the contract has.
     expect(
       Object.entries(MERGE_SUBSTATUS_WORDS).map(([status, words]) => [status, Object.keys(words).sort()]),
@@ -254,7 +254,6 @@ describe("the merge step line", () => {
       // Arrange / Act
       await withFooter({
         status: "merging",
-        substatus: "testing",
         activity: "mergeStep",
         activityOverride: { step: { case: step, value } },
       });
@@ -269,7 +268,6 @@ describe("the merge step line", () => {
       // Arrange / Act
       await withFooter({
         status: "merging",
-        substatus: "testing",
         activity: "mergeStep",
         activityOverride: { step: { case: "testing", value: { name: "webapp", edge: { case: edge, value: {} } } } },
       });
@@ -286,7 +284,6 @@ describe("the merge step line", () => {
     // Arrange / Act
     await withFooter({
       status: "merging",
-      substatus: "testing",
       activity: "mergeStep",
       activityOverride: { step: { case: "testing", value: { name: "webapp", edge: { case: edge, value: {} } } } },
     });
@@ -304,7 +301,7 @@ describe("the daemon's focus", () => {
 describe("a merge in the footer", () => {
   it("opens no expanded footer while the merge is testing", async () => {
     // Arrange / Act
-    await withFooter({ status: "merging", substatus: "testing" });
+    await withFooter({ status: "merging" });
     // Assert
     expect(harness.$(".footer-expanded")).toBeNull();
   });
@@ -422,7 +419,7 @@ describe("the activity cell", () => {
     // Arrange / Act
     await withFooter({
       status: "merging",
-      substatus: "deploying",
+      mergeWord: "deploying",
       activity: "mergeStep",
       activityOverride: { step: { case: "deploying", value: MERGE_STEP_LINES.deploying.value } },
     });
@@ -435,7 +432,7 @@ describe("the activity cell", () => {
     // Arrange / Act
     await withFooter({
       status: "merging",
-      substatus: "conflictResolution",
+      mergeWord: "resolving conflicts",
       activity: "mergeStep",
       activityOverride: { step: { case: "conflictResolution", value: MERGE_STEP_LINES.conflictResolution.value } },
     });

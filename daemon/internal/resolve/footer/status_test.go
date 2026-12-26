@@ -1074,8 +1074,8 @@ func TestALeadStandingByWhileItsFixRunsIsDrawnAtItsStepNotDead(t *testing.T) {
 		step MergeStep
 		want func(*frontendv1.FooterStatusMerging) bool
 	}{
-		{name: "testing fix", step: StepTestingFix, want: func(m *frontendv1.FooterStatusMerging) bool { return m.GetTestingFix() != nil }},
-		{name: "deploying fix", step: StepDeployingFix, want: func(m *frontendv1.FooterStatusMerging) bool { return m.GetDeployingFix() != nil }},
+		{name: "testing fix", step: StepTestingFix, want: recordWordsIt},
+		{name: "deploying fix", step: StepDeployingFix, want: recordWordsIt},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1822,7 +1822,7 @@ func TestTurnRunningHoldsForAnOpenTurnOrAVendorCompaction(t *testing.T) {
 	}
 }
 
-func TestEachMergeStepDrawsItsOwnSubstatus(t *testing.T) {
+func TestEachMergeStepDrawsWhatItAddsToTheRecordsWord(t *testing.T) {
 	tests := []struct {
 		name  string
 		facts MergeFacts
@@ -1833,27 +1833,27 @@ func TestEachMergeStepDrawsItsOwnSubstatus(t *testing.T) {
 				return m.GetEnqueued().GetPlace() == 2 && m.GetEnqueued().GetWaiting() == 5
 			}},
 		{"finishing", MergeFacts{State: "merging", Step: StepFinishing},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetFinishing() != nil }},
+			recordWordsIt},
 		{"pre-deploy", MergeFacts{State: "merging", Step: StepPreDeploy},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetPreDeploy() != nil }},
+			recordWordsIt},
 		{"rebasing carries its progress", MergeFacts{State: "merging", Step: StepRebasing, Replayed: 3, Total: 7},
 			func(m *frontendv1.FooterStatusMerging) bool {
 				return m.GetRebasing().GetReplayed() == 3 && m.GetRebasing().GetTotal() == 7
 			}},
 		{"conflict resolution", MergeFacts{State: "merging", Step: StepConflictResolution},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetConflictResolution() != nil }},
+			recordWordsIt},
 		{"testing", MergeFacts{State: "merging", Step: StepTesting},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetTesting() != nil }},
+			recordWordsIt},
 		{"fixing carries its attempt and the bound", MergeFacts{State: "merging", Step: StepFixing, Attempt: 2, MaxAttempts: 3},
 			func(m *frontendv1.FooterStatusMerging) bool {
 				return m.GetFixing().GetAttempt() == 2 && m.GetFixing().GetMaxAttempts() == 3
 			}},
 		{"committing", MergeFacts{State: "merging", Step: StepCommitting},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetCommitting() != nil }},
+			recordWordsIt},
 		{"deploying", MergeFacts{State: "merging", Step: StepDeploying},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetDeploying() != nil }},
+			recordWordsIt},
 		{"post-deploy", MergeFacts{State: "merging", Step: StepPostDeploy},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetPostDeploy() != nil }},
+			recordWordsIt},
 		{"awaiting turn carries how many deploys are ahead", MergeFacts{State: "merging", Step: StepAwaitingTurn, Ahead: 2},
 			func(m *frontendv1.FooterStatusMerging) bool { return m.GetAwaitingTurn().GetAhead() == 2 }},
 		{"a GitHub merge queue standing carries its place", MergeFacts{State: "merging", Step: StepGithubMergeQueue, GithubPlace: 3, GithubTotal: 5},
@@ -1861,9 +1861,9 @@ func TestEachMergeStepDrawsItsOwnSubstatus(t *testing.T) {
 				return m.GetGithubMergeQueue().GetPlace() == 3 && m.GetGithubMergeQueue().GetTotal() == 5
 			}},
 		{"a merge queue lead's fix under test", MergeFacts{State: "merging", Step: StepTestingFix},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetTestingFix() != nil }},
+			recordWordsIt},
 		{"a merge queue lead's fix deploying", MergeFacts{State: "merging", Step: StepDeployingFix},
-			func(m *frontendv1.FooterStatusMerging) bool { return m.GetDeployingFix() != nil }},
+			recordWordsIt},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1877,13 +1877,13 @@ func TestEachMergeStepDrawsItsOwnSubstatus(t *testing.T) {
 			// Assert
 			merging := h.view(t).GetStrip().GetStatus().GetMerging()
 			if !tt.check(merging) {
-				t.Fatalf("merging = %+v, want the %s substatus", merging, tt.name)
+				t.Fatalf("merging = %+v, want the %s detail", merging, tt.name)
 			}
 		})
 	}
 }
 
-// TestAMergeHeldOnTheUserIsWaitingOnUser covers the merging substatus raised
+// TestAMergeHeldOnTheUserIsWaitingOnUser covers the merging detail raised
 // when the merge's own agent asks the user: only conflict resolution and
 // fixing hand the session a turn that can ask.
 func TestAMergeHeldOnTheUserIsWaitingOnUser(t *testing.T) {
@@ -1995,8 +1995,8 @@ func TestAMergeInFlightWithNoStepIsRecordedAsAnInvariantViolation(t *testing.T) 
 	h.r.SetMerge(testWS, MergeFacts{State: "merging"})
 
 	// Assert
-	if sub := h.view(t).GetStrip().GetStatus().GetMerging().GetSubstatus(); sub != nil {
-		t.Fatalf("substatus = %+v, want none drawn for a step nobody named", sub)
+	if detail := h.view(t).GetStrip().GetStatus().GetMerging().GetDetail(); detail != nil {
+		t.Fatalf("detail = %+v, want none drawn for a step nobody named", detail)
 	}
 	records := recordsOf(h.log.Records(), "daemon.footer.merge_step")
 	if len(records) == 0 || records[0].Level != dlog.LevelError || records[0].Context["invariant_violation"] == nil {
@@ -2481,3 +2481,6 @@ func TestStatusStepWalksAStatusToItsStep(t *testing.T) {
 		})
 	}
 }
+
+// recordWordsIt is a merging status that adds nothing to the record's word.
+func recordWordsIt(m *frontendv1.FooterStatusMerging) bool { return m != nil && m.GetDetail() == nil }

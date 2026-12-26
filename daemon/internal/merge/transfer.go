@@ -667,6 +667,7 @@ func (o *orchestrator) forgetMovedLocked(ws ids.WorkspaceID) {
 	delete(o.repoOf, ws)
 	delete(o.resumes, ws)
 	delete(o.displaces, ws)
+	o.forgetRecord(ws)
 }
 
 // AdoptWorkspace takes every merge of one workspace into this daemon from its

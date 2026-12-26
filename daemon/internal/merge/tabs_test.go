@@ -83,7 +83,7 @@ func TestHeadLivesOnTheRootFeed(t *testing.T) {
 // feed resolver alone decides it (resolve/feed/mergefold.go).
 func TestHeadCarriesTheMergeHeadGlyph(t *testing.T) {
 	// Arrange and act.
-	row := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, headMerging)
+	row := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, liveHead{})
 
 	// Assert.
 	if got := row.GetActivity().GetMerge().GetHead().GetGlyph().GetIcon(); got != vocab.MergeHeadGlyph {
@@ -96,8 +96,7 @@ func TestHeadShipsNoFold(t *testing.T) {
 		name   string
 		result any
 	}{
-		{"merging", headMerging},
-		{"waiting", headWaiting},
+		{"merging", liveHead{}},
 		{"success", &frontendv1.FeedMergeSuccess{}},
 		{"failed", &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{}}}},
 		{"abandoned", &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{}}}},
@@ -115,33 +114,6 @@ func TestHeadShipsNoFold(t *testing.T) {
 	}
 }
 
-// TestALiveHeadDrawsItsStage covers the live head's badge arm
-// (frontend.v1.FeedMergeUpdate.stage): each stage draws its own arm.
-func TestALiveHeadDrawsItsStage(t *testing.T) {
-	tests := []struct {
-		name        string
-		stage       liveHead
-		wantWaiting bool
-	}{
-		{name: "merging", stage: headMerging, wantWaiting: false},
-		{name: "waiting", stage: headWaiting, wantWaiting: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange and act.
-			update := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, tt.stage).GetActivity().GetMerge().GetUpdate()
-
-			// Assert.
-			if update == nil {
-				t.Fatalf("the head draws no live arm")
-			}
-			if (update.GetWaiting() != nil) != tt.wantWaiting || (update.GetMerging() != nil) == tt.wantWaiting {
-				t.Fatalf("the head draws stage %T, want waiting %v", update.GetStage(), tt.wantWaiting)
-			}
-		})
-	}
-}
-
 // TestHeadRowRefusesAResultThatIsNoHeadArm covers the invariant: a result
 // that is neither a live stage nor an outcome panics rather than drawing a
 // guessed arm, including the untyped nil and a stage outside the enum.
@@ -151,7 +123,6 @@ func TestHeadRowRefusesAResultThatIsNoHeadArm(t *testing.T) {
 		result any
 	}{
 		{name: "nil", result: nil},
-		{name: "a stage outside the enum", result: liveHead{stage: 99}},
 		{name: "a foreign type", result: "merging"},
 	}
 	for _, tt := range tests {
@@ -256,36 +227,6 @@ func TestQueueTargetRefusesAnUnresolvedWorktree(t *testing.T) {
 
 	// Act.
 	queueTarget("")
-}
-
-// TestALiveHeadDrawsItsQueuesPause covers frontend.v1.FeedMergeUpdate.paused:
-// a live head carries the pause exactly while its queue is paused, beside its
-// stage rather than in place of it.
-func TestALiveHeadDrawsItsQueuesPause(t *testing.T) {
-	tests := []struct {
-		name        string
-		head        liveHead
-		wantPaused  bool
-		wantWaiting bool
-	}{
-		{name: "waiting on a queue that runs", head: headWaiting.onPaused(false), wantPaused: false, wantWaiting: true},
-		{name: "waiting on a paused queue", head: headWaiting.onPaused(true), wantPaused: true, wantWaiting: true},
-		{name: "merging on a paused queue", head: headMerging.onPaused(true), wantPaused: true, wantWaiting: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act.
-			update := headRow(theWorkspace, "lease-1", branchLineOf("branch", "master"), "", 1, tt.head).GetActivity().GetMerge().GetUpdate()
-
-			// Assert.
-			if got := update.GetPaused() != nil; got != tt.wantPaused {
-				t.Fatalf("the head says paused %v, want %v", got, tt.wantPaused)
-			}
-			if got := update.GetWaiting() != nil; got != tt.wantWaiting {
-				t.Fatalf("the head says waiting %v, want %v", got, tt.wantWaiting)
-			}
-		})
-	}
 }
 
 // TestQueueTabSettlesAtTheFront covers the queue tab's whole job: the wait, which
@@ -542,7 +483,7 @@ func TestPublishHeadPinsALiveHeadAndSettlesAResolvedOne(t *testing.T) {
 		result     any
 		wantPinned bool
 	}{
-		{name: "in flight", result: headMerging, wantPinned: true},
+		{name: "in flight", result: liveHead{}, wantPinned: true},
 		{name: "landed", result: &frontendv1.FeedMergeSuccess{Commit: "abc123"}, wantPinned: false},
 		{name: "failed", result: &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Failed{Failed: &frontendv1.FeedMergeFailed{Summary: "tests failed"}}}, wantPinned: false},
 		{name: "abandoned", result: &frontendv1.FeedMergeError{Reason: &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{Summary: "closed"}}}, wantPinned: false},
@@ -615,7 +556,7 @@ func TestAStaleLiveHeadIsRecordedWithTheCauseThatDrewIt(t *testing.T) {
 	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "master"), 1, failedHead(), headRun)
 
 	// Act.
-	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "master"), 1, headMerging, headQueue)
+	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "master"), 1, liveHead{}, headQueue)
 
 	// Assert.
 	rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{
@@ -633,7 +574,7 @@ func TestEveryDrawnHeadIsRecordedWithTheCauseThatDrewIt(t *testing.T) {
 	h := newHarness(t)
 
 	// Act.
-	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "master"), 1, headMerging, headRecover)
+	h.o.publishHead(theWorkspace, "lease-1", branchLineOf("feature", "master"), 1, liveHead{}, headRecover)
 
 	// Assert.
 	rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{
@@ -654,11 +595,11 @@ func TestTheHeadBookOrdersEveryPublication(t *testing.T) {
 		wantDrawn  bool
 		wantPinned bool
 	}{
-		{name: "live after its ledger resolved is not drawn", first: failedHead(), lease: "lease-1", then: headMerging, wantDrawn: false},
-		{name: "live after another ledger resolved is drawn pinned", first: failedHead(), lease: "lease-2", then: headMerging, wantDrawn: true, wantPinned: true},
+		{name: "live after its ledger resolved is not drawn", first: failedHead(), lease: "lease-1", then: liveHead{}, wantDrawn: false},
+		{name: "live after another ledger resolved is drawn pinned", first: failedHead(), lease: "lease-2", then: liveHead{}, wantDrawn: true, wantPinned: true},
 		{name: "an outcome after an outcome is drawn", first: failedHead(), lease: "lease-1", then: &frontendv1.FeedMergeSuccess{Commit: "abc123"}, wantDrawn: true, wantPinned: false},
-		{name: "live after live is drawn pinned", first: headMerging, lease: "lease-1", then: headMerging, wantDrawn: true, wantPinned: true},
-		{name: "an outcome after live is drawn settled", first: headMerging, lease: "lease-1", then: failedHead(), wantDrawn: true, wantPinned: false},
+		{name: "live after live is drawn pinned", first: liveHead{}, lease: "lease-1", then: liveHead{}, wantDrawn: true, wantPinned: true},
+		{name: "an outcome after live is drawn settled", first: liveHead{}, lease: "lease-1", then: failedHead(), wantDrawn: true, wantPinned: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -692,7 +633,7 @@ func TestRestateHeadDrawsTheHeadAsItLastStood(t *testing.T) {
 		wantPinned bool
 	}{
 		{name: "never drawn", drawn: false, wantHeads: 0},
-		{name: "live", drawn: true, result: headMerging, wantHeads: 2, wantPinned: true},
+		{name: "live", drawn: true, result: liveHead{}, wantHeads: 2, wantPinned: true},
 		{name: "resolved", drawn: true, result: failedHead(), wantHeads: 2, wantPinned: false},
 	}
 	for _, tt := range tests {
@@ -730,7 +671,7 @@ func TestRestateLiveHeadRestatesOnlyALiveHead(t *testing.T) {
 	}{
 		{name: "never drawn", drawn: false, wantDrawn: false, wantLive: false},
 		{name: "resolved", drawn: true, result: failedHead(), wantDrawn: true, wantLive: false},
-		{name: "live", drawn: true, result: headMerging, wantDrawn: true, wantLive: true},
+		{name: "live", drawn: true, result: liveHead{}, wantDrawn: true, wantLive: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

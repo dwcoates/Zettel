@@ -18,6 +18,7 @@
  * The page talks to the daemon over its own connection (document.ts). Its
  * warnings and errors tint the rail's version (sidebar/notices.ts).
  */
+import { markMergeStatusStale } from "../merge-record.js";
 import { parseWindowLevel, type AppliedLevel, type LevelWindow, type WindowLevel } from "../../../agent-shim/logging/ts/level-window.js";
 import { bootFailed } from "../failure/sink.js";
 import { focusLeftReason, focusMovedCause, pageFocusLeft, type FocusLeftSource } from "../focus-left.js";
@@ -114,6 +115,8 @@ export function startSidebarPage(doc: Document, win: Window, deps: StartSidebarP
   // THE STATUS COLORS' VALUES come from the shared vocabulary, never from
   // styles.css: every status dot is in the rail.
   installColorValues(doc);
+  // A DISCONNECTED PAGE MARKS THE MERGE STATUS IT SHOWS AS OUT OF DATE.
+  markMergeStatusStale(doc.documentElement);
   const nav = doc.createElement("nav");
   nav.id = SIDEBAR_ID;
   nav.setAttribute("data-component", "sidebar");

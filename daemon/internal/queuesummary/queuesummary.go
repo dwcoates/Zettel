@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/state/mergestate"
 )
@@ -254,23 +253,6 @@ func elsewhereWords(member mergeapi.QueueMember, w mergeapi.WaitElsewhere) strin
 	return "waiting until this daemon serves workspace " + name + ", which it closes and another daemon still serves"
 }
 
-// stepWords says a merge's step as the summary names it.
-func stepWords(step mergefacts.MergeStep) string {
-	switch step {
-	case mergefacts.StepTesting, mergefacts.StepTestingFix:
-		return "test gate"
-	case mergefacts.StepRebasing:
-		return "rebase"
-	case mergefacts.StepCommitting:
-		return "landing"
-	case mergefacts.StepPreDeploy, mergefacts.StepDeploying, mergefacts.StepPostDeploy, mergefacts.StepDeployingFix:
-		return "deploy"
-	case mergefacts.StepFixing:
-		return "fixing tests"
-	}
-	return step.Words()
-}
-
 // activeLines are the merge running now: its branch, its time, its step, its
 // repairs and the version it will tag, and the landed merge still deploying.
 func activeLines(now time.Time, f mergeapi.SummaryFacts) []string {
@@ -286,7 +268,7 @@ func activeLines(now time.Time, f mergeapi.SummaryFacts) []string {
 	if !a.ActiveSince.IsZero() {
 		line += ", active " + duration(now.Sub(a.ActiveSince))
 	}
-	lines = append(lines, line, "Step: "+stepWords(a.Member.Step))
+	lines = append(lines, line, "Step: "+a.Member.Step.Words())
 	if a.FixAttempts > 0 {
 		lines = append(lines, fmt.Sprintf("Repairs: %d fixing %s%s", a.FixAttempts, plural(a.FixAttempts, "round", "rounds"), failedNames("failing", a.FailingSuites)))
 	}

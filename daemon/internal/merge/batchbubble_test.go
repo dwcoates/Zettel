@@ -174,16 +174,21 @@ func TestALiveBatchsBubblesReadTheSame(t *testing.T) {
 
 	// Assert
 	var clocks []int64
+	var records []string
 	for _, ws := range []ids.WorkspaceID{mediatorOne, "ws-alpha", "ws-beta"} {
 		heads := b.h.feed.headsOf(ws)
 		last := heads[len(heads)-1]
-		if last.GetUpdate().GetMerging() == nil {
-			t.Errorf("the head of %s is %v, want it merging", ws, last)
+		if last.GetUpdate() == nil || last.GetHead().GetRecord().GetLive() == nil {
+			t.Errorf("the head of %s is %v, want it live over a live record", ws, last)
 		}
+		records = append(records, last.GetHead().GetRecord().GetMerge().GetId())
 		clocks = append(clocks, last.GetHead().GetRuntime().GetStartedAtMs())
 	}
 	if len(slices.Compact(clocks)) != 1 {
 		t.Errorf("the heads count from %v, want one instant", clocks)
+	}
+	if len(slices.Compact(records)) != 1 {
+		t.Errorf("the heads draw the records %v, want the batch's one", records)
 	}
 	if err := release(); err != nil {
 		t.Fatal(err)

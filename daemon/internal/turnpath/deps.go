@@ -163,7 +163,6 @@ type RosterWrites interface {
 	ResultSink() sidebar.ResultSink
 	ViewedSink() sidebar.ViewedSink
 	StatusChangeSink() sidebar.StatusChangeSink
-	QueueLabelSink() sidebar.QueueLabelSink
 	VisibilitySink() sidebar.VisibilitySink
 }
 

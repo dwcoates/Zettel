@@ -198,7 +198,6 @@ type (
 	PullRequestState                = linkstate.PullRequestState
 	QueueBypass                     = sessionstate.QueueBypass
 	QueueContextOptimization        = mergestate.QueueContextOptimization
-	QueueLabel                      = workspacestate.QueueLabel
 	QueuedCreate                    = mergestate.QueuedCreate
 	RaceFinding                     = deploystate.RaceFinding
 	RaceFindingRef                  = deploystate.RaceFindingRef

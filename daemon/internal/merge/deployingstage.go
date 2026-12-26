@@ -9,7 +9,6 @@ import (
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -94,6 +93,8 @@ func (r *run) deployingExitOf(ctx context.Context, out outcome) deployingExit {
 	if err != nil {
 		r.o.log(ctx, r.ws).Error(op, "could not read the landed merge to draw it deploying until its check ends; its deploying step is measured to its run's end", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID), "error": err.Error()})
+		// No check will end this landing's record, so it ends with the run.
+		r.o.recordDeployEnded(ctx, r.ws)
 		return exit
 	}
 	exit.merge = &m
@@ -252,6 +253,7 @@ func (o *orchestrator) DeployUncheckedLandings(ctx context.Context) error {
 // closeDeploying measures M's deploying step, when its record is timed, to
 // now, its check having ended OUTCOME.
 func (o *orchestrator) closeDeploying(ctx context.Context, m deploystate.DeployingMerge, outcome string) {
+	o.recordDeployEnded(ctx, m.Workspace)
 	took := o.deps.Now().Sub(m.DeployingSince)
 	if m.Timed {
 		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(mergefacts.StepDeploying), took)
@@ -267,41 +269,9 @@ func deployingMember(m deploystate.DeployingMerge) QueueMember {
 }
 
 // rosterDeploying is M as the roster's queue draws it: its head, being worked
-// on, its stages read from its ledger with its deploy stage live.
-func (o *orchestrator) rosterDeploying(ctx context.Context, m deploystate.DeployingMerge) (*mergeapi.QueueEntry, error) {
-	ledgers, err := o.deps.DB.MergeLedger(ctx, m.Workspace)
-	if err != nil {
-		return nil, err
-	}
-	var intervals []sessionstate.TabInterval
-	for _, ledger := range ledgers {
-		if ledger.Lease == m.Lease {
-			intervals = ledger.Intervals
-		}
-	}
-	stages, err := stagesOf(intervals, false, true)
-	if err != nil {
-		return nil, err
-	}
-	out := &mergeapi.QueueEntry{
-		Workspace: m.Workspace,
-		Admitted:  true,
-		Stages:    stages,
-	}
-	return out, nil
-}
-
-// deployingView is VIEW with its last deploy stage live again: the stage
-// stands until the deploy's check ends.
-func deployingView(view mergeView) mergeView {
-	stages := append([]viewStage(nil), view.stages...)
-	for i := len(stages) - 1; i >= 0; i-- {
-		if stages[i].kind == TabDeploy {
-			stages[i].state, stages[i].endedMS = stageLive, 0
-			break
-		}
-	}
-	return mergeView{stages: stages}
+// on.
+func rosterDeploying(m deploystate.DeployingMerge) *mergeapi.QueueEntry {
+	return &mergeapi.QueueEntry{Workspace: m.Workspace, Admitted: true}
 }
 
 // deployingTabEntry is M as every merge's queue tab draws it, ahead of the

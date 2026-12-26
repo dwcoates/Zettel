@@ -10,14 +10,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/mergefacts"
+	"zettel/daemon/internal/mergerecord"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
-	"zettel/daemon/internal/mergestepword"
 	"zettel/shared/dlog"
 	"zettel/shared/ids"
 )
@@ -32,7 +31,7 @@ import (
 // its place always arrive in one push.
 //
 // A BATCH IS ONE ROW (owner ruling, 2026-12-25): its mediator's, which carries the
-// batch's word, with the batch's merges folded beneath it (QueueEntry.Mediator).
+// batch's merge record, with the batch's merges folded beneath it (QueueEntry.Mediator).
 // AN EVICTED MERGE IS DRAWN WITH ITS FAMILY AGAIN, wherever its workspace is filed,
 // with the word "evicted" and the controls that put it back in line.
 
@@ -130,12 +129,6 @@ type queueStanding struct {
 	batched bool
 	// under is the mediator of the merge's batch (queueMembership.under).
 	under ids.WorkspaceID
-	// stepUntold is whether the row draws the first step because the roster
-	// was not told the merge's step yet (activeWord).
-	stepUntold bool
-	// stages are the merge's stages, for the head at active work alone
-	// (frontend.v1.RosterRowDetail.merge_stages).
-	stages []*frontendv1.RosterRowDetailMergeStage
 }
 
 // queueHeader is what a merge queue space's header carries of its queue.
@@ -270,15 +263,6 @@ func (r *resolver) queueRowOf(rec workspacestate.Workspace, s *wsState, session 
 	return out
 }
 
-// stagesOf is WS's merge stages for its detail panel: a member's at the
-// head, at active work; none for any other row.
-func (q queueSpace) stagesOf(ws workspacestate.Workspace) []*frontendv1.RosterRowDetailMergeStage {
-	if !q.member(ws) {
-		return nil
-	}
-	return q.standings[ws.ID].stages
-}
-
 // header states REPO's merge queue header (frontend.v1.RosterOpenRowSpaceMergeQueue)
 // for the queue's space, folded or not: its run, its count of the HIDDEN
 // workspaces under it (hiddenOf), its
@@ -341,14 +325,13 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			}
 			out.headers[repo] = h
 		}
-		head := queueHead(q)
 		// A LANDED MERGE IS NO MEMBER OF ITS QUEUE (owner ruling, 2026-12-25):
 		// its change is on the main branch, so its workspace stands under
 		// Recently Merged from its landing, and what its deploy is at stands on
 		// the header (deployWord). A landed batch's merges wait only for their
 		// turn to conclude, and are drawn as any merge in line.
 		place := 0
-		batch := r.batchWord(q)
+		batch := r.batchAt(q)
 		for i, entry := range q.line {
 			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
 				out.standBatched(repo, i, entry, batch)
@@ -361,25 +344,23 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 						Place: &frontendv1.RosterRowQueuePlace{Number: uint32(place)}}}}}
 				continue
 			}
-			own := r.activeWord(entry.Workspace)
+			progress := r.mergeProgress(entry.Workspace)
 			// A DEPLOY CHECK'S HOLD SUSPENDS A MERGE AT ITS STEP, where it does
 			// nothing until the check ends: it is drawn waiting, never at work
-			// (owner ruling, 2026-12-25). A pause is drawn over the hold.
+			// (owner ruling, 2026-12-25). A pause is drawn over the hold, by the
+			// record's paused mark.
 			if q.deployCheck != nil && q.pause == nil {
-				out.standings[entry.Workspace] = greyStanding(repo, own.Progress, i, waitingWord)
+				out.standings[entry.Workspace] = greyStanding(repo, progress, i)
 				continue
 			}
-			word := pausedWord(q, entry.Workspace == head, own)
-			standing := activeStanding(repo, i, word, entry.Stages)
-			standing.stepUntold = word == own && r.state.workspace(entry.Workspace).merge.untold
-			out.standings[entry.Workspace] = standing
+			out.standings[entry.Workspace] = activeStanding(repo, i, progress)
 		}
 		for i, entry := range q.remediating {
 			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
 				out.standBatched(repo, len(q.line)+i, entry, batch)
 				continue
 			}
-			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)
+			out.standings[entry.Workspace] = r.repairStanding(repo, len(q.line)+i, entry)
 		}
 		for i, entry := range q.offQueue {
 			ref := wsRef(r, entry.Workspace)
@@ -426,10 +407,8 @@ func (r *resolver) landedInBatch() map[ids.WorkspaceID]time.Time {
 
 // rowQueue is what one row draws of the merge queues.
 type rowQueue struct {
-	// row is the row's standing (queueSpace.rowOf), and stages its detail's
-	// merge stages (queueSpace.stagesOf).
-	row    *frontendv1.RosterRowQueue
-	stages []*frontendv1.RosterRowDetailMergeStage
+	// row is the row's standing (queueSpace.rowOf).
+	row *frontendv1.RosterRowQueue
 	// pausedOn is the paused queue the workspace has a row on, and paused
 	// whether one is.
 	pausedOn mergestate.RepoKey
@@ -438,12 +417,7 @@ type rowQueue struct {
 
 // same reports whether Q and O draw the same.
 func (q rowQueue) same(o rowQueue) bool {
-	return q.pausedOn == o.pausedOn && q.paused == o.paused && proto.Equal(q.row, o.row) && sameStages(q.stages, o.stages)
-}
-
-// sameStages reports whether A and B are the same stages, in order.
-func sameStages(a, b []*frontendv1.RosterRowDetailMergeStage) bool {
-	return slices.EqualFunc(a, b, func(x, y *frontendv1.RosterRowDetailMergeStage) bool { return proto.Equal(x, y) })
+	return q.pausedOn == o.pausedOn && q.paused == o.paused && proto.Equal(q.row, o.row)
 }
 
 // keepRowQueues keeps what each row draws of the merge queues, QUEUE being
@@ -456,7 +430,7 @@ func (r *resolver) keepRowQueues(queue queueSpace) {
 	// A workspace the registry does not carry has no row to draw anything.
 	for id := range queue.standings {
 		if rec, ok := r.state.record(id); ok {
-			fresh[id] = rowQueue{row: queue.rowOf(*rec), stages: queue.stagesOf(*rec)}
+			fresh[id] = rowQueue{row: queue.rowOf(*rec)}
 		}
 	}
 	for _, key := range r.state.queueKeys() {
@@ -492,35 +466,22 @@ func (r *resolver) keepRowQueues(queue queueSpace) {
 //
 // EVERY FIELD IS COMPARED, BY THE TYPE AND NOT BY A LIST, so a queue that
 // comes to state something new cannot have a move of it taken for a
-// restatement. The stages are messages, whose own bookkeeping two equal ones
-// need not share, so they are taken out of the entries and compared as
-// messages (entryStages).
+// restatement.
 func sameQueue(a, b MergeQueue) bool {
-	bareA, stagesA := entryStages(a)
-	bareB, stagesB := entryStages(b)
-	return reflect.DeepEqual(bareA, bareB) && slices.EqualFunc(stagesA, stagesB, sameStages)
+	return reflect.DeepEqual(bareQueue(a), bareQueue(b))
 }
 
-// entryStages answers Q with no entry's stages, its empty lists nil so an
-// empty one equals an absent one, and beside it those stages, entry by entry.
-func entryStages(q MergeQueue) (MergeQueue, [][]*frontendv1.RosterRowDetailMergeStage) {
-	var stages [][]*frontendv1.RosterRowDetailMergeStage
-	bare := func(entries []QueueEntry) []QueueEntry {
-		var out []QueueEntry
-		for _, entry := range entries {
-			stages = append(stages, entry.Stages)
-			entry.Stages = nil
-			out = append(out, entry)
-		}
-		return out
+// bareQueue answers Q with its empty lists nil, so an empty one equals an
+// absent one.
+func bareQueue(q MergeQueue) MergeQueue {
+	if len(q.Line) == 0 {
+		q.Line = nil
 	}
-	q.Line, q.Remediating = bare(q.Line), bare(q.Remediating)
+	if len(q.Remediating) == 0 {
+		q.Remediating = nil
+	}
 	if len(q.Landed) == 0 {
 		q.Landed = nil
-	}
-	if q.Deploying != nil {
-		deploying := bare([]QueueEntry{*q.Deploying})[0]
-		q.Deploying = &deploying
 	}
 	if len(q.Workspaces) == 0 {
 		q.Workspaces = nil
@@ -528,173 +489,109 @@ func entryStages(q MergeQueue) (MergeQueue, [][]*frontendv1.RosterRowDetailMerge
 	if len(q.Mediators) == 0 {
 		q.Mediators = nil
 	}
-	return q, stages
+	return q
 }
 
 // evictedWord is the one word of every merge off its queue, whatever made it
-// leave its line.
+// leave its line. It is no merge's status: the merge has left its queue.
 const evictedWord = "evicted"
 
-// activeWord is the word of WS's merge at active work, from the step its
-// facts stand on.
-func (r *resolver) activeWord(ws ids.WorkspaceID) mergestepword.QueueWord {
-	return r.state.workspace(ws).merge.queueWord()
+// mergeProgress is how far along WS's merge stands (mergerecord.Progress).
+func (r *resolver) mergeProgress(ws ids.WorkspaceID) int {
+	return mergerecord.Progress(r.state.workspace(ws).merge.record)
 }
 
-// waitingWord is the word of a merge that left its place in line and waits: its
-// turn to fix its tests, or its queue's deploy check.
-const waitingWord = "waiting"
-
 // greyStanding is the standing of a merge past its place in line that the queue
-// does nothing for now, drawn grey with WORD, PROGRESS along its steps.
-func greyStanding(repo ids.RepoID, progress, seq int, word string) queueStanding {
+// does nothing for now, drawn grey, PROGRESS along its steps.
+func greyStanding(repo ids.RepoID, progress, seq int) queueStanding {
 	return queueStanding{repo: repo, tier: tierActive, progress: progress, seq: seq, row: &frontendv1.RosterRowQueue{
-		Standing: &frontendv1.RosterRowQueue_AwaitingRepair{AwaitingRepair: &frontendv1.RosterRowQueueAwaitingRepair{
-			Word: &frontendv1.RosterRowQueueWord{Text: word}}}}}
+		Standing: &frontendv1.RosterRowQueue_AwaitingRepair{AwaitingRepair: &frontendv1.RosterRowQueueAwaitingRepair{}}}}
 }
 
 // repairStanding is ENTRY's merge out of line, by the repair it stands at
-// (owner ruling, 2026-12-25): "fixing tests" for the one merge fixing its
-// tests and "resolving conflicts" are active work, and a merge waiting its
-// turn to fix its tests runs nothing, so it is drawn grey, below every active
-// member and above the line. Neither a pause nor a deploy check's hold stops a
-// repair, so neither changes the word. An entry out of line at no repair is a
-// bug, and panics.
-func repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
+// (owner ruling, 2026-12-25): the one merge fixing its tests and one resolving
+// conflicts are active work, and a merge waiting its turn to fix its tests
+// runs nothing, so it is drawn grey, below every active member and above the
+// line. An entry out of line at no repair is a bug, and panics.
+func (r *resolver) repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
 	switch entry.Repair {
-	case QueueRepairFixingTests:
-		return activeStanding(repo, seq, mergestepword.QueueWordOf(mergefacts.StepFixing), nil)
-	case QueueRepairResolvingConflicts:
-		return activeStanding(repo, seq, mergestepword.QueueWordOf(mergefacts.StepConflictResolution), nil)
+	case QueueRepairFixingTests, QueueRepairResolvingConflicts:
+		return activeStanding(repo, seq, r.mergeProgress(entry.Workspace))
 	case QueueRepairWaiting:
-		return greyStanding(repo, 0, seq, waitingWord)
+		return greyStanding(repo, 0, seq)
 	}
 	panic(fmt.Sprintf("sidebar: the merge of %s is out of line at no repair (%d)", entry.Workspace, int(entry.Repair)))
 }
 
-// activeStanding is a merge at active work drawing WORD (pausedWord), ordered
-// by the step it stands on.
-func activeStanding(repo ids.RepoID, seq int, word mergestepword.QueueWord, stages []*frontendv1.RosterRowDetailMergeStage) queueStanding {
-	return queueStanding{repo: repo, tier: tierActive, progress: word.Progress, seq: seq, stages: stages, row: &frontendv1.RosterRowQueue{
-		Standing: &frontendv1.RosterRowQueue_Active{Active: &frontendv1.RosterRowQueueActive{Word: &frontendv1.RosterRowQueueWord{Text: word.Text}}}}}
+// activeStanding is a merge at active work, PROGRESS along its steps.
+func activeStanding(repo ids.RepoID, seq, progress int) queueStanding {
+	return queueStanding{repo: repo, tier: tierActive, progress: progress, seq: seq, row: &frontendv1.RosterRowQueue{
+		Standing: &frontendv1.RosterRowQueue_Active{Active: &frontendv1.RosterRowQueueActive{}}}}
 }
 
-// queueHead is Q's head: the first merge admitted to its line; empty for a
-// queue with no merge at work.
-func queueHead(q repoQueue) ids.WorkspaceID {
-	for _, entry := range q.line {
-		if entry.Admitted {
-			return entry.Workspace
-		}
-	}
-	return ""
-}
-
-// pausedWord is the word a merge at active work draws, its own step's WORD, in
-// queue Q, HEAD when it is the queue's head. A PAUSE STOPS THE HEAD ALONE: the
-// head draws "paused", and every other member keeps its word (mock B). A repair
-// is a running turn the pause does not stop, so a repairing head keeps its word
-// too, and the header alone says the queue is paused.
-func pausedWord(q repoQueue, head bool, word mergestepword.QueueWord) mergestepword.QueueWord {
-	repairing := word == mergestepword.QueueWordOf(mergefacts.StepFixing) || word == mergestepword.QueueWordOf(mergefacts.StepConflictResolution)
-	if q.pause != nil && head && !repairing {
-		word.Text = "paused"
-	}
-	return word
-}
-
-// batchAt is what the batch at a queue's head draws, and whether the queue is at
-// work on it.
+// batchAt is where the batch at a queue's head stands, and whether the queue is
+// at work on it.
 type batchAt struct {
-	word   mergestepword.QueueWord
-	active bool
-	// untold is whether word is the first step because the roster was not told
-	// the running merge's step yet (queueStanding.stepUntold).
-	untold bool
+	progress int
+	active   bool
 }
 
-// batchWord is the word of the batch at Q's head: the step of the merge of it that
-// runs, or the first step between two of them, "waiting" while a deploy check holds
-// the queue, and "paused" while the queue is, which stops everything but the lead's
-// repair.
-func (r *resolver) batchWord(q repoQueue) batchAt {
-	word, untold := mergestepword.QueueWordOf(mergefacts.StepRebasing), false
+// batchAt is where the batch at Q's head stands: the step of the merge of it
+// that runs, held by the queue's pause or its deploy check.
+func (r *resolver) batchAt(q repoQueue) batchAt {
+	progress, repairing := mergerecord.Progress(nil), false
 	for _, entry := range q.line {
 		if entry.Admitted && entry.Batch == BatchRunning {
-			word, untold = r.activeWord(entry.Workspace), r.state.workspace(entry.Workspace).merge.untold
+			progress = r.mergeProgress(entry.Workspace)
+			repairing = mergerecord.Repairing(r.state.workspace(entry.Workspace).merge.record)
 			break
 		}
 	}
-	switch {
-	case word == mergestepword.QueueWordOf(mergefacts.StepFixing), word == mergestepword.QueueWordOf(mergefacts.StepConflictResolution):
-		return batchAt{word: word}
-	case q.pause != nil:
-		word.Text = "paused"
-		return batchAt{word: word}
-	case q.deployCheck != nil:
-		word.Text = waitingWord
-		return batchAt{word: word}
-	}
-	return batchAt{word: word, active: true, untold: untold}
+	return batchAt{progress: progress, active: !repairing && q.pause == nil && q.deployCheck == nil}
 }
 
 // standBatched gives ENTRY, a merge of a batch of REPO's queue, its standing, and
 // the batch's to its mediator: THE MEDIATOR'S ROW ALONE IS PURPLE (owner ruling,
-// 2026-12-25), so its merges draw the batch's word grey beneath it. A batch with no
+// 2026-12-25), so its merges are drawn grey beneath it. A batch with no
 // mediator has no row of its own, and each of its merges draws the batch's standing.
 func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) {
-	standing, word := batchStanding(repo, seq, entry, at)
+	standing := batchStanding(repo, seq, entry, at)
 	if entry.Mediator == "" {
 		q.standings[entry.Workspace] = standing
 		return
 	}
-	batch, told := q.standings[entry.Mediator]
-	if !told {
+	if _, told := q.standings[entry.Mediator]; !told {
 		// THE MEDIATOR HAS NO MERGE: what its session is at is its own.
-		batch = standing
+		batch := standing
 		batch.batched = false
+		q.standings[entry.Mediator] = batch
 	}
-	if len(entry.Stages) > 0 {
-		batch.stages = entry.Stages
-	}
-	q.standings[entry.Mediator] = batch
-	own := greyStanding(repo, standing.progress, seq, word)
-	own.batched, own.stages, own.under = true, standing.stages, entry.Mediator
+	own := greyStanding(repo, standing.progress, seq)
+	own.batched, own.under = true, entry.Mediator
 	q.standings[entry.Workspace] = own
 }
 
-// stepBehindHead is the merge step whose word a batch at work behind the head draws.
-var stepBehindHead = map[BatchStep]mergefacts.MergeStep{
-	BatchFixingTests:        mergefacts.StepFixing,
-	BatchRebasing:           mergefacts.StepRebasing,
-	BatchResolvingConflicts: mergefacts.StepConflictResolution,
-}
-
-// batchStanding is the standing of ENTRY's batch and its word, drawn by the batch's
-// mediator, or by each of its merges when it has none. ONLY THE BATCH THE QUEUE WORKS ON IS PURPLE (owner
-// ruling, 2026-12-25): one whose tests are fixed, whose conflict is resolved, that
-// is rebased behind the head or that waits is grey. AT is the word of the batch at the head (batchWord).
-func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) (queueStanding, string) {
+// batchStanding is the standing of ENTRY's batch, drawn by the batch's
+// mediator, or by each of its merges when it has none. ONLY THE BATCH THE QUEUE
+// WORKS ON IS PURPLE (owner ruling, 2026-12-25): one whose tests are fixed,
+// whose conflict is resolved, that is rebased behind the head or that waits is
+// grey. AT is where the batch at the head stands (resolver.batchAt).
+func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) queueStanding {
 	var standing queueStanding
-	var word string
 	switch entry.Batch {
 	case BatchRunning:
-		word = at.word.Text
-		if standing = greyStanding(repo, at.word.Progress, seq, word); at.active {
-			standing = activeStanding(repo, seq, at.word, nil)
-			standing.stepUntold = at.untold
+		if at.active {
+			standing = activeStanding(repo, seq, at.progress)
+		} else {
+			standing = greyStanding(repo, at.progress, seq)
 		}
-	case BatchFixingTests, BatchRebasing, BatchResolvingConflicts:
-		word = mergestepword.QueueWordOf(stepBehindHead[entry.Batch]).Text
-		standing = greyStanding(repo, 0, seq, word)
-	case BatchWaiting:
-		word = waitingWord
-		standing = greyStanding(repo, 0, seq, word)
+	case BatchFixingTests, BatchRebasing, BatchResolvingConflicts, BatchWaiting:
+		standing = greyStanding(repo, 0, seq)
 	default:
 		panic(fmt.Sprintf("sidebar: the merge of %s is in a batch that stands nowhere (%d)", entry.Workspace, int(entry.Batch)))
 	}
-	standing.batched, standing.stages = true, entry.Stages
-	return standing, word
+	standing.batched = true
+	return standing
 }
 
 // deployWord is what Q's last deploy is at, as the queue's header says it, empty
