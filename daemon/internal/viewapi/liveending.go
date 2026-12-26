@@ -1,7 +1,7 @@
 package viewapi
 
 import (
-	"zettel/daemon/internal/resolve/ladder"
+	"zettel/daemon/internal/sessionapi"
 )
 
 // THE LIVE TURN ENDING, as the desktop banner reads it. The feed is the one
@@ -19,10 +19,10 @@ import (
 // TurnEnding is what a live turn's end said, for the desktop banner.
 type TurnEnding struct {
 	// Failure is the class of the failure the turn's terminal carried
-	// (ladder.NoFailure for a success, or for a close no terminal followed).
+	// (sessionapi.NoFailure for a success, or for a close no terminal followed).
 	// With the close it is ladder.ResolveTurnEnd's input, so the banner reads
 	// the same table the roster does.
-	Failure ladder.FailureClass
+	Failure sessionapi.FailureClass
 	// Answer is the settled markdown of the green final-answer bubble the turn
 	// concluded on. Empty when it concluded naming none.
 	Answer string
