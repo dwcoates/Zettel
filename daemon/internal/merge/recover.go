@@ -598,6 +598,10 @@ func (o *orchestrator) recoverRemediating(ctx context.Context, repo wsm.RepoKey,
 // still holds the lease the record was written under or waits back in line from
 // its repair, which holds none.
 //
+// A RECORD WHOSE LEASE IS GONE, IN A WORKSPACE NO QUEUE HOLDS, IS NO MERGE'S. The
+// sweep drops it unread (sweepOrphanedState), so one that will not decode is no
+// reason to refuse the boot.
+//
 // IT ONLY READS. The record of a lease that is gone is dropped by the merge's
 // own take-back (loadProgress); dropped here, a merge back in line lost the step
 // it resumes from.
@@ -617,6 +621,17 @@ func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, 
 	if !found {
 		return false, nil
 	}
+	leased := held && stored.Lease == lease.ID
+	if !leased {
+		queues, err := o.deps.DB.AllMergeQueues(ctx)
+		if err != nil {
+			o.deps.Log.Global().Error(op, "could not read whether the merge that may put a displaced turn back is still queued", withField(fields, "error", err.Error()))
+			return false, fmt.Errorf("merge: read the merge queues for the displaced turn of %q: %w", t.Workspace, err)
+		}
+		if !queuedAnywhere(queues, t.Workspace) {
+			return false, nil
+		}
+	}
 	doc, err := decodeProgress(stored)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "the progress record of the merge that may put a displaced turn back will not decode", withField(withField(fields, "lease", string(stored.Lease)), "error", err.Error()))
@@ -625,7 +640,17 @@ func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, 
 	if doc.Displaced == nil || doc.Displaced.Turn != string(t.ID) {
 		return false, nil
 	}
-	return doc.BackInLine || (held && stored.Lease == lease.ID), nil
+	return doc.BackInLine || leased, nil
+}
+
+// queuedAnywhere reports whether any of QUEUES holds an entry of WS.
+func queuedAnywhere(queues map[wsm.RepoKey][]wsm.MergeQueueEntry, ws ids.WorkspaceID) bool {
+	for _, queue := range queues {
+		if slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == ws }) {
+			return true
+		}
+	}
+	return false
 }
 
 // sweepTrees removes every scratch tree -- and, unless keepBranch, the branch
@@ -732,8 +757,8 @@ func (r *run) hasDisplaced(turn ids.TurnID) bool {
 //
 // A submission that fails is recorded and the sweep goes on: one workspace
 // whose session refuses a turn is not a reason to leave every other user's
-// displaced turn unrecovered. A DURABLE READ OR CLAIM that fails fails the
-// boot, as every other recovery step's does.
+// displaced turn unrecovered. A DURABLE READ OR CLAIM that fails leaves its turn
+// marked, and fails the boot once the rest are put back.
 //
 // No merge runs yet at a boot; at a takeover (RecoverDisplaced) this daemon's
 // do, and each keeps the turn it displaced (mergePutsBack).
@@ -749,12 +774,14 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 	}
 	o.deps.Log.Global().Info(op, "resubmitting the turns a merge displaced and never put back", dlog.Context{
 		"turns": len(displaced)})
+	var errs []error
 	for _, t := range displaced {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(t.Workspace), "turn": string(t.ID)}
 		// A TURN DISPLACED BY A MERGE THAT RUNS OR RESUMES IS THAT MERGE'S TO PUT
 		// BACK, at its own end, exactly as if the restart had never happened.
 		if owned, err := o.mergePutsBack(ctx, t); err != nil {
-			return err
+			errs = append(errs, err)
+			continue
 		} else if owned {
 			o.deps.Log.Global().Debug(op, "a displaced turn waits for the merge that displaced it", fields)
 			continue
@@ -763,7 +790,8 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 		claimed, err := o.deps.Queue.ClaimDisplacedTurn(ctx, t.Workspace, t.ID, again)
 		if err != nil {
 			o.deps.Log.Global().Error(op, "a displaced turn could not be claimed", withField(fields, "error", err.Error()))
-			return fmt.Errorf("merge: claim the displaced turn %q: %w", t.ID, err)
+			errs = append(errs, fmt.Errorf("merge: claim the displaced turn %q: %w", t.ID, err))
+			continue
 		}
 		if !claimed {
 			o.deps.Log.Global().Debug(op, "a displaced turn was already put back by its merge", fields)
@@ -779,7 +807,7 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 		o.log(ctx, t.Workspace).Log(dlog.LevelInfo, op, said, fields)
 		o.deps.Log.Global().Log(dlog.LevelInfo, op, said, fields)
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // displacedResubmission is the submission a displaced turn's text is put back

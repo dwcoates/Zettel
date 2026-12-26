@@ -990,9 +990,9 @@ func onlyContracts(pending []migration) bool {
 //
 // A FILE THAT NEEDS A BREAKING STEP is the one that must be proven alone before
 // it is stamped at all, since that step breaks an older daemon the instant it
-// runs. Nothing can open the file between that look and the stamp: a daemon
-// opens it only holding the boot claim, which this one holds, or beside a
-// living incumbent, which the look finds. With no proof the file is refused and
+// runs. No OLDER BUILD can open the file for writing between that look and the
+// stamp: a daemon opens it holding the boot claim, which this one holds, or beside
+// a living incumbent, which the look finds. With no proof the file is refused and
 // left as found.
 //
 // The file is COPIED ASIDE first, so a migration that fails halfway through a

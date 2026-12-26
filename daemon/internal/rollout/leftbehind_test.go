@@ -47,7 +47,10 @@ func TestTheLastDaemonReleasesTheLeasesDeadDaemonsLeft(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			db := &leftDB{}
-			h := newLeft(t, db)
+			var published []ids.WorkspaceID
+			h := newLeft(t, db, func(d *Deps) {
+				d.PublishHost = func(ws ids.WorkspaceID) { published = append(published, ws) }
+			})
 			ws, _ := h.workspace(t)
 			db.foreign = []wsm.Lease{leaseOf(ws, tt.holder)}
 			if tt.queued {
@@ -63,6 +66,9 @@ func TestTheLastDaemonReleasesTheLeasesDeadDaemonsLeft(t *testing.T) {
 			}
 			if got := toldOfLease(h, ws); got != tt.want {
 				t.Fatalf("prompt queue told = %v, want %v", got, tt.want)
+			}
+			if got := slices.Contains(published, ws); got != tt.want {
+				t.Fatalf("composer told = %v, want %v", got, tt.want)
 			}
 			if got := loggedError(h.log, opDeadLeases, "released a lease that outlived the process that took it"); got != tt.want {
 				t.Fatalf("recorded at ERROR = %v, want %v", got, tt.want)

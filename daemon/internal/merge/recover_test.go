@@ -452,11 +452,19 @@ func deadMergeOf(t *testing.T, h *harness, turn wsm.TurnID, held bool, mutate fu
 			t.Fatalf("taking the lease: %v", err)
 		}
 	}
-	doc := progressDoc{Version: progressVersion, Displaced: &displacedDoc{Turn: string(turn), Text: "hi"}}
+	doc := progressDoc{Version: progressVersion, Repo: string(h.repoKey()), Step: TabFixes, Displaced: &displacedDoc{Turn: string(turn), Text: "hi"},
+		Subject: subjectDoc{TargetDir: h.repoRoot}, Active: roundDoc{Kind: TabFixes, N: 1}}
 	if mutate != nil {
 		mutate(&doc)
 	}
 	putDeadProgress(t, h, doc)
+}
+
+// deadMergeInLine puts theWorkspace in line, as the merge a dead daemon left.
+func deadMergeInLine(h *harness) {
+	h.db.mu.Lock()
+	defer h.db.mu.Unlock()
+	h.db.queues[h.repoKey()] = append(h.db.queues[h.repoKey()], wsm.MergeQueueEntry{Workspace: theWorkspace, State: wsm.MergeQueued, Ledger: deadLease})
 }
 
 // A DAEMON THAT BECAME THE LAST ONE WHILE IT SERVED puts back only the turns no
@@ -482,8 +490,19 @@ func TestADisplacedTurnIsPutBackOnlyWhenNoMergeWill(t *testing.T) {
 			deadMergeOf(t, h, turn, true, nil)
 		}},
 		{name: "a dead merge back in line holds no lease and resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeInLine(h)
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
 		}},
+		{name: "a dead merge back in line was taken off its queue", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
+		}, want: 1},
+		{name: "a dead merge in line, but not back from a repair, holds no lease", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeInLine(h)
+			deadMergeOf(t, h, turn, false, nil)
+		}, want: 1},
+		{name: "the record of a merge gone from its queue and lease will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.Version = progressVersion + 1 })
+		}, want: 1},
 		{name: "a dead merge whose lease is gone never resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
 			deadMergeOf(t, h, turn, false, nil)
 		}, want: 1},
@@ -548,6 +567,14 @@ func TestADisplacedTurnWhoseMergeCannotBeReadIsLeftAndRecorded(t *testing.T) {
 		{name: "a record that will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
 			deadMergeOf(t, h, turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
 		}, message: "the progress record of the merge that may put a displaced turn back will not decode"},
+		{name: "a waiting merge's record that will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeInLine(h)
+			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.Version = progressVersion + 1 })
+		}, message: "the progress record of the merge that may put a displaced turn back will not decode"},
+		{name: "the queues", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
+			h.db.allQueuesErr = unreadable
+		}, message: "could not read whether the merge that may put a displaced turn back is still queued"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -569,6 +596,40 @@ func TestADisplacedTurnWhoseMergeCannotBeReadIsLeftAndRecorded(t *testing.T) {
 		})
 	}
 }
+
+// ONE WORKSPACE'S FAILURE KEEPS NO OTHER'S TURN FROM COMING BACK.
+func TestADisplacedTurnThatCannotBeJudgedHoldsUpNoOther(t *testing.T) {
+	// Arrange: the first workspace's merge has a record that will not decode.
+	h := newHarness(t)
+	h.displaceTurn("carry on with the refactor")
+	deadMergeOf(t, h, h.displaced.Turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
+	h.o.deps.DB = orderedTurnsDB{DB: h.o.deps.DB, turns: []wsm.Turn{
+		{ID: h.displaced.Turn, Workspace: theWorkspace, Text: "carry on with the refactor", Displaced: true},
+		{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true},
+	}}
+	h.db.mu.Lock()
+	h.db.turns["other-workspace"] = []wsm.Turn{{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true}}
+	h.db.mu.Unlock()
+
+	// Act.
+	err := h.o.recoverDisplaced(context.Background())
+
+	// Assert.
+	if err == nil {
+		t.Fatal("recoverDisplaced = nil, want the unreadable merge's failure")
+	}
+	if n := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_DISPLACED_TURN_RESUME); n != 1 {
+		t.Fatalf("%d displaced turns were resubmitted, want the other workspace's alone", n)
+	}
+}
+
+// orderedTurnsDB answers the displaced turns in the order given.
+type orderedTurnsDB struct {
+	wsm.DB
+	turns []wsm.Turn
+}
+
+func (d orderedTurnsDB) AllDisplacedTurns(context.Context) ([]wsm.Turn, error) { return d.turns, nil }
 
 // judgedDB is a state database that says when the recovery reads whose lease
 // holds a displaced turn's workspace.

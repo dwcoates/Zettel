@@ -125,7 +125,7 @@ func (c *controller) releaseLeasesLeftBy(ctx context.Context, ended lastdaemon.E
 }
 
 // releaseDeadLease releases LEASE, whose process PROOF covers, and tells the
-// prompt queue, answering whether it did. It is an invariant violation repaired,
+// prompt queue and the composer, answering whether it did. It is an invariant violation repaired,
 // so it is recorded at ERROR, as the cold boot's is.
 func (c *controller) releaseDeadLease(ctx context.Context, proof lastdaemon.Departed, lease wsm.Lease, fields dlog.Context) bool {
 	fields = dlog.Merge(fields, dlog.Context{
@@ -144,6 +144,7 @@ func (c *controller) releaseDeadLease(ctx context.Context, proof lastdaemon.Depa
 	}
 	c.log.Error(opDeadLeases, "released a lease that outlived the process that took it; that process died without releasing it", fields)
 	c.deps.LeaseChanged(lease.Workspace)
+	c.publishHost(lease.Workspace)
 	return true
 }
 
@@ -253,11 +254,13 @@ func (c *controller) finishOnceLetGo(m wsm.OwedMove, fields dlog.Context) {
 		}
 		if c.tryAdmitClaims() {
 			c.finishUnderHold(ctx, m, fields)
-			c.endClaimed()
 			release()
 			// ITS DIRECTORY MAY HAVE BEEN LEFT ALONE AS GONE while it was moving,
-			// and the last daemon's look at those may be over.
+			// and the last daemon's look at those may be over. Still admitted: a
+			// workspace a handover is moving has no serving row for a moment, and
+			// one judged then would be restored or finished under the successor.
 			c.deps.Moves.SettleLeftDirectories(ctx)
+			c.endClaimed()
 			return
 		}
 		release()

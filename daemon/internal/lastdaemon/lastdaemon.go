@@ -35,7 +35,9 @@
 // right to: it may win the claim next. This daemon then waits for it to end
 // while it waits for this one's claim. The kernel refuses a wait that would
 // close that circle, which is a failed wait: recorded at ERROR, no proof made,
-// and the work left to the next daemon.
+// and the work left to the next daemon. When the other's wait for the claim is
+// the one refused, that daemon records it and never takes over, and this one
+// waits until it is stopped. Either way nothing is done without the proof.
 //
 // A LOOK THAT FAILS IS NO PROOF. The caller records it at ERROR and leaves the
 // work for later.
