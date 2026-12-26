@@ -509,7 +509,9 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 		{
 			name:    "whether a request was reported cannot be read",
 			request: &intakeRequest,
-			arrange: func(f *fixture) { f.db.serviceRequestErr = map[string]error{wsm.ServiceCreateFailureReported: errors.New("sql: database is locked")} },
+			arrange: func(f *fixture) {
+				f.db.serviceRequestErr = map[string]error{wsm.ServiceCreateFailureReported: errors.New("sql: database is locked")}
+			},
 			message: "could not read whether a request's failed create was reported before; it is not reported",
 		},
 		{
