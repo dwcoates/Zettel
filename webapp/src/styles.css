@@ -9344,8 +9344,7 @@ bubble-body.bubble-body { display: block; }
   flex-direction: column;
   max-height: calc(var(--feed-item-max-h) * 0.45);
 }
-.landing > .landing-head,
-.landing > .merge-strip { flex: 0 0 auto; }
+.landing > :not(.landing-panel) { flex: 0 0 auto; }
 .landing > .landing-panel {
   min-height: 0;
   overflow-y: auto;

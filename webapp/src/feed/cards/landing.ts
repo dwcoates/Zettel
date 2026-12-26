@@ -19,6 +19,7 @@
  * standing card (keep-scroll.ts), so the draw's own card is not the one shown.
  */
 import { createControl, onOwnClick } from "../../control.js";
+import { queryAll } from "../../dom.js";
 import { createLogger } from "../../log.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { drawTabDuration, drawTabStateGlyph, type TabStanding } from "../merge/tab-strip.js";
@@ -98,7 +99,7 @@ function keptPick(previous: HTMLElement | undefined, states: string, tabs: reado
 
 /** Show TAB on CARD: its button active, its panel drawn over the panel STOOD when that showed the same tab. */
 function show(card: HTMLElement, tab: LandingTab, stood: HTMLElement | null): void {
-  for (const button of card.querySelectorAll(`.merge-strip > .merge-tab`)) {
+  for (const button of queryAll(card, ".merge-strip > .merge-tab")) {
     const active = button.getAttribute(TAB_ATTRIBUTE) === tab.id;
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-selected", active ? "true" : "false");
