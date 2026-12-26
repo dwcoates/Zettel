@@ -88,6 +88,7 @@ with a poll already due, and assert that the store was asked once and `Run` retu
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
 - Logs: the ageing race in `retention.go`, and eleven programs that drop a log's close error.
+  For `perf-logs-and-disk`, once `roll-survives-failure` has landed, which rewrites the same file.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
 
