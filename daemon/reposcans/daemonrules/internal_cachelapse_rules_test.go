@@ -168,7 +168,7 @@ func TestProjectedGateWritesHaveOneHome(t *testing.T) {
 }
 
 // TestTheKeepaliveScheduleNeverReadsTheFolds pins the ruling structurally: the
-// beat plan judges a workspace by wsm.Workspace.KeptWarm alone, and reads no
+// beat plan judges a workspace by workspacestate.Workspace.KeptWarm alone, and reads no
 // section's fold, so collapsing can never withhold a keep-alive.
 func TestTheKeepaliveScheduleNeverReadsTheFolds(t *testing.T) {
 	sourcescan.InPackage(t, internalCachelapseDir)
