@@ -1,6 +1,7 @@
 package sourcescan
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -36,6 +37,13 @@ func (f File) Parse() (*ast.File, error) {
 		return parseSource(f.Name, f.Source)
 	}
 	return parseNamed(f.path, f.Name)
+}
+
+// Replaced is f with every OLD of its source written NEW. It was read from no
+// path: Parse reads the text it holds, so a position in its tree is one in its
+// Source, never in the file on disk f came from.
+func (f File) Replaced(old, new string) File {
+	return File{Name: f.Name, Source: bytes.ReplaceAll(f.Source, []byte(old), []byte(new))}
 }
 
 func parseSource(name string, source []byte) (*ast.File, error) {
