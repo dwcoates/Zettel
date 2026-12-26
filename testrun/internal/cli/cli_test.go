@@ -360,7 +360,7 @@ func TestMiscosted(t *testing.T) {
 		{name: "under two thirds", wall: 4, cpu: 7.6, cost: 3, want: true},
 		{name: "twice as much, but under half a core apart", wall: 4, cpu: 2.8, cost: 0.35},
 		{name: "a unit given the least there is", wall: 4, cpu: 0.04, cost: 0.01},
-		{name: "a unit too short to be measured", wall: 1, cpu: 5, cost: 1},
+		{name: "a unit too short to be reported", wall: 1, cpu: 5, cost: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

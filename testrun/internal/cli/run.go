@@ -992,6 +992,10 @@ func overCores(r run.Result) (string, bool) {
 // named, the worst first.
 const miscostedShown = 10
 
+// miscostedWall is the wall time, in seconds, that a unit must pass to be
+// reported: a wrong cost of a shorter one moves few core-seconds.
+const miscostedWall = 1.0
+
 // printMiscosted names the units whose history told the wrong cores: what a
 // unit is given (Unit.Cost) is what the run believes it uses, so one given too
 // few overfills the host and one given too many leaves cores idle.
@@ -1018,12 +1022,11 @@ func printMiscosted(log *run.Log, results []run.Result) {
 }
 
 // miscosted is whether a unit used half a core more or less, on average, than it
-// was given, and half as much again or a third less, over a run long enough
-// (plan.MinCoresWall) for the average to be kept in its history. Only CPU the
-// unit's own process tree reaped is visible here; work done in a VM or by an
-// unreaped descendant is not.
+// was given, and half as much again or a third less, over a run longer
+// than miscostedWall. Only CPU the unit's own process tree reaped is visible
+// here; work done in a VM or by an unreaped descendant is not.
 func miscosted(r run.Result) bool {
-	if r.Wall() <= plan.MinCoresWall {
+	if r.Wall() <= miscostedWall {
 		return false
 	}
 	used, given := r.Usage.CPU/r.Wall(), r.Spec.Cost()
