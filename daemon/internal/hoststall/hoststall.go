@@ -24,6 +24,9 @@
 // A HOST ASLEEP IS MEASURED APART from one that ran nothing: the monotonic
 // clock those gaps are read on stops with the host, so a sleep is never
 // counted as a stall here. Slept answers it, from the wall clock (sleep.go).
+//
+// EVERY PAUSE IS ALSO RECORDED (pause.go), with what tells a paused daemon from
+// a busy one and from a sleeping host.
 package hoststall
 
 import (
@@ -31,6 +34,8 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ratewindow"
 	"zettel/logging/clock"
 )
 
@@ -63,16 +68,29 @@ type Monitor struct {
 	sleeps []sleep
 	// total is every counted stall up to last.
 	total time.Duration
+
+	// log takes the record of each pause (pause.go); cpu reads the CPU time
+	// this process has used, and lastCPU is what it read at last.
+	log     dlog.Logger
+	cpu     func() time.Duration
+	lastCPU time.Duration
+	// pauses admits one pause's record per pauseEvery, and longest is the
+	// longest of those it turned away since.
+	pauses  ratewindow.Window
+	longest time.Duration
 }
 
 // New makes a monitor that ticks every period on clk (clock.System in
-// production).
-func New(period time.Duration, clk clock.Source) *Monitor {
-	if period <= 0 || clk == nil {
-		panic("hoststall: a positive period and a clock are required")
+// production), and records each pause in log.
+func New(period time.Duration, clk clock.Source, log dlog.Logger) *Monitor {
+	if period <= 0 || clk == nil || log == nil {
+		panic("hoststall: a positive period, a clock and a logger are required")
 	}
 	at := clk.Now()
-	return &Monitor{period: period, clock: clk, wall: wallOf, last: at, lastWall: wallOf(at)}
+	return &Monitor{
+		period: period, clock: clk, wall: wallOf, last: at, lastWall: wallOf(at),
+		log: log, cpu: processCPU, lastCPU: processCPU(), pauses: ratewindow.Window{Every: pauseEvery},
+	}
 }
 
 // Run receives ticks every period until ctx ends.
@@ -95,15 +113,26 @@ func (m *Monitor) Follow(ctx context.Context, ticks <-chan time.Time) {
 	}
 }
 
-// observe takes one tick received now.
+// observe takes one tick received now, and records the pause it ended.
 func (m *Monitor) observe() {
+	if p, ok := m.take(); ok {
+		m.record(p)
+	}
+}
+
+// take takes one tick received now and answers the pause it ended, or false
+// when it came on time.
+func (m *Monitor) take() (pause, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	at := m.clock.Now()
 	wall := m.wall(at)
+	cpu := m.cpu()
+	p, ok := m.pauseLocked(at, wall, cpu)
 	m.total = m.stalledAtLocked(at)
 	m.noteSleepLocked(at, wall)
-	m.last, m.lastWall = at, wall
+	m.last, m.lastWall, m.lastCPU = at, wall, cpu
+	return p, ok
 }
 
 // stalledAtLocked answers the stall total at AT: the total to the last tick

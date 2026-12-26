@@ -37,6 +37,8 @@ import { resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
+import type { WorkspaceMentionTargets } from "../../proto/gen/ts/frontend/v1/workspace_mention_pb";
+import { mentionTargets, openTarget } from "./feed/mention-targets.js";
 import type { PageClient } from "../src/rpc/transport.js";
 import { restoreDomWritesAfterFile } from "./dom-writes.js";
 import { captureLogRecords, forwardedRecords } from "./log-capture.js";
@@ -94,7 +96,7 @@ interface BootRecord {
   /** The feed's "this workspace was switched to", as the boot wires it. */
   feedWorkspaceSelected: Mock;
   /** The last `mountFeed` deps, for the composer-factory and held-host contracts. */
-  feedDeps: { composerFactory?: unknown; held?: { host: unknown; editorIngress: unknown } } | null;
+  feedDeps: { composerFactory?: unknown; takeMentions?: (targets: WorkspaceMentionTargets) => void; held?: { host: unknown; editorIngress: unknown } } | null;
   /** The context the boot built, so its stream's fate can be read off it. */
   bootedContext: import("../src/rpc/context.js").AppContext | null;
   /** The element `drawCommandPanel` hands back. */
@@ -777,6 +779,18 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
 
     expect(page.mounts.feed).toHaveBeenCalledTimes(1);
     expect(page.mounts.chat).not.toHaveBeenCalled();
+  });
+
+  test("links the names its feed's first open carried in every text drawn after", async () => {
+    await bootMain();
+    const { linkWorkspaceMentionsInText } = await import("../src/feed/workspace-mentions.js");
+    const prose = document.createElement("div");
+    prose.textContent = "see alpha";
+
+    page.feedDeps?.takeMentions?.(mentionTargets(openTarget("alpha")));
+    linkWorkspaceMentionsInText(prose);
+
+    expect(prose.querySelector("a")?.textContent).toBe("alpha");
   });
 
   test("mounts no footer on a chat thread's page, and hides its box", async () => {

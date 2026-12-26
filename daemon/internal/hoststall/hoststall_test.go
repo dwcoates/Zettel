@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 )
@@ -68,7 +69,7 @@ func TestSinceMeasuresTheStallInItsWindow(t *testing.T) {
 			// Arrange
 			start := time.Unix(1000, 0)
 			c := clocktest.NewFake(t, start)
-			m := New(period, c)
+			m := New(period, c, dlog.NewTestLogger())
 			var mark Mark
 			for _, s := range tt.steps {
 				c.AdvanceTo(start.Add(time.Duration(s.ms) * time.Millisecond))
@@ -96,7 +97,7 @@ func TestFollowObservesEachTickUntilItsContextEnds(t *testing.T) {
 	// Arrange
 	start := time.Unix(1000, 0)
 	c := clocktest.NewFake(t, start)
-	m := New(period, c)
+	m := New(period, c, dlog.NewTestLogger())
 	mark := m.Mark()
 	ticks := make(chan time.Time)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -123,14 +124,16 @@ func TestFollowObservesEachTickUntilItsContextEnds(t *testing.T) {
 	}
 }
 
-func TestNewRefusesAMonitorWithoutAPeriodOrAClock(t *testing.T) {
+func TestNewRefusesAMonitorWithoutAPeriodAClockOrALogger(t *testing.T) {
 	tests := []struct {
 		name   string
 		period time.Duration
 		clock  clock.Source
+		log    dlog.Logger
 	}{
-		{"no period", 0, clock.System{}},
-		{"no clock", period, nil},
+		{"no period", 0, clock.System{}, dlog.NewTestLogger()},
+		{"no clock", period, nil, dlog.NewTestLogger()},
+		{"no logger", period, clock.System{}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -138,12 +141,12 @@ func TestNewRefusesAMonitorWithoutAPeriodOrAClock(t *testing.T) {
 			defer func() {
 				// Assert
 				if recover() == nil {
-					t.Fatalf("New(%v, clock) did not panic", tt.period)
+					t.Fatalf("New(%v, clock, log) did not panic", tt.period)
 				}
 			}()
 
 			// Act
-			New(tt.period, tt.clock)
+			New(tt.period, tt.clock, tt.log)
 		})
 	}
 }

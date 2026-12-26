@@ -22,6 +22,11 @@
  * `ms` is what those cost. A push still waiting when its watch is cancelled is
  * neither, and in no total.
  *
+ * THE SLOWEST PUSH SAYS WHAT IT WAS (`slowest`), on a stream that can tell
+ * (`WatchStreamOptions.describe`): the kind of thing it carried and its size
+ * on the wire, never a word of it. A maximum alone cannot say whether a long
+ * response or a page's own work took the time.
+ *
  * The decode of a frame happens in the transport, before `watchStream` sees
  * it, and is not in these totals.
  */
@@ -59,10 +64,21 @@ export interface StreamCostEnv {
   readonly presence: () => { shown: boolean };
 }
 
+/** What one push was, without any of its text. */
+export interface PushShape {
+  /** The kind of thing it carried, such as "activity.response". */
+  readonly kind: string;
+  /** Its size as the wire carries it. */
+  readonly bytes: number;
+}
+
 /** The meter `watchStream` records into. */
 export interface StreamCostMeter {
-  /** One frame of STREAM took MS of main-thread work. */
-  record(stream: string, ms: number): void;
+  /**
+   * One frame of STREAM took MS of main-thread work. SHAPE says what it was,
+   * and is asked only when the frame is its window's slowest so far.
+   */
+  record(stream: string, ms: number, shape?: () => PushShape): void;
   /** One frame of STREAM arrived and was replaced by a newer one, undrawn. */
   superseded(stream: string): void;
   /** State the window now and start the next. */
@@ -79,6 +95,8 @@ interface StreamTotals {
   superseded: number;
   ms: number;
   max_ms: number;
+  /** What the push that took `max_ms` was, where the stream can tell. */
+  slowest?: PushShape;
 }
 
 /** Round MS to a tenth of a millisecond, for the record. */
@@ -113,7 +131,7 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
     const streams: Record<string, StreamTotals> = {};
     let total = 0;
     for (const [name, t] of window) {
-      streams[name] = { pushes: t.pushes, superseded: t.superseded, ms: tenths(t.ms), max_ms: tenths(t.max_ms) };
+      streams[name] = { ...t, ms: tenths(t.ms), max_ms: tenths(t.max_ms) };
       total += t.ms;
     }
     log.info("the page's stream work over the last window", {
@@ -142,11 +160,13 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
   const stop = env.every(flush, STREAM_COST_WINDOW_MS);
 
   return {
-    record(stream, ms) {
+    record(stream, ms, shape) {
       const t = totalsOf(stream);
       t.pushes += 1;
       t.ms += ms;
-      if (ms > t.max_ms) t.max_ms = ms;
+      if (ms <= t.max_ms) return;
+      t.max_ms = ms;
+      if (shape !== undefined) t.slowest = shape();
     },
     superseded(stream) {
       const t = totalsOf(stream);

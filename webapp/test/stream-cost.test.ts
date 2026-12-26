@@ -173,6 +173,26 @@ describe("the stream cost meter", () => {
     expect(record.context?.["streams"]).toEqual({ WatchFeed: { pushes: 3, superseded: 2, ms: 4, max_ms: 4 } });
   });
 
+  it("says what the window's slowest push was, asking no other what it was", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const meter = createStreamCostMeter(env());
+    const quicker = vi.fn(() => ({ kind: "separation", bytes: 9 }));
+    meter.record("WatchFeed", 2, () => ({ kind: "userPrompt", bytes: 40 }));
+    meter.record("WatchFeed", 12, () => ({ kind: "activity.response", bytes: 19_000 }));
+    meter.record("WatchFeed", 3, quicker);
+
+    // Act
+    meter.flush();
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.stream-cost");
+    expect(record.context?.["streams"]).toEqual({
+      WatchFeed: { pushes: 3, superseded: 0, ms: 17, max_ms: 12, slowest: { kind: "activity.response", bytes: 19_000 } },
+    });
+    expect(quicker).not.toHaveBeenCalled();
+  });
+
   it("arms one window timer of the window's length", () => {
     // Arrange
     const e = env();

@@ -30,6 +30,7 @@ import { GetFeedPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpo
 import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import parsedProse from "../fixtures/parsed-prose.json";
 import { ENTRY_SCRIPT_SRC_PATTERN } from "../../src/webapp-build";
+import { mentionTargets, openTarget } from "../feed/mention-targets";
 import { createFakeDaemon, ROOT_FEED, type FakeDaemon } from "../integration/fake-daemon";
 import {
   activityRow,
@@ -146,6 +147,21 @@ export function retentionFeed(workspace: string, kinds: readonly RetentionRowKin
   return out;
 }
 
+/** How many characters of a response still being written each push adds, and how many pushes write one. */
+const ARRIVING_CHARS = 40;
+export const ARRIVING_PUSHES = 100;
+
+/** The whole text of a response a stream writes: the agents' prose, over and over. */
+const ARRIVING_TEXT = Array.from({ length: Math.ceil((ARRIVING_CHARS * ARRIVING_PUSHES) / RESPONSE_MARKDOWN.length) }, () => RESPONSE_MARKDOWN).join("\n\n");
+
+/** WORKSPACE's PUSH-th push of a running turn: one response growing push by push, then the next. */
+export function arrivingPush(workspace: string, push: number): FeedRow {
+  const written = (push % ARRIVING_PUSHES) + 1;
+  return activityRow(responseUnit("update", ARRIVING_TEXT.slice(0, written * ARRIVING_CHARS)), {
+    id: feedId(`${workspace}-live${Math.floor(push / ARRIVING_PUSHES)}`),
+  });
+}
+
 /** The feed page a GetFeedPageResponse in protojson carries; throws when it carries none. */
 export function servedPage(response: JsonValue): FeedPage {
   const { result } = fromJson(GetFeedPageResponseSchema, response, { ignoreUnknownFields: true });
@@ -218,6 +234,16 @@ export interface RetentionServerOptions {
   openDelayMs?: number;
   /** A served feed page (`zettel.v1.GetFeedPageResponse`, protojson) per workspace, in place of the built rows. */
   servedPages?: Readonly<Record<string, JsonValue>>;
+  /** Every workspace's turn runs on, a push of its response every this many ms; no turn runs when omitted. */
+  arrivingEveryMs?: number;
+  /** The workspaces every page links by name in its text; none when omitted. */
+  mentions?: readonly MentionedWorkspace[];
+}
+
+/** A workspace a page's text may name: its name, and the id a link carries. */
+export interface MentionedWorkspace {
+  readonly name: string;
+  readonly id: string;
 }
 
 /** A running retention server. */
@@ -303,11 +329,20 @@ function proxyToDaemon(fake: FakeDaemon, req: IncomingMessage, res: ServerRespon
  */
 export async function startRetentionServer(options: RetentionServerOptions): Promise<RetentionServer> {
   const fake = createFakeDaemon({ webappBuild: options.webappBuild });
+  fake.setMentions(mentionTargets(...(options.mentions ?? []).map(({ name, id }) => openTarget(name, id))));
   await fake.start();
   for (const id of options.workspaces) {
     const served = options.servedPages?.[id];
     fake.setPage(id, ROOT_FEED, served === undefined ? feedPageSuccess(retentionFeed(id, options.kinds, options.rows)) : servedPage(served));
   }
+  let pushes = 0;
+  const arriving =
+    options.arrivingEveryMs === undefined
+      ? undefined
+      : setInterval(() => {
+          for (const id of options.workspaces) fake.pushRow(id, ROOT_FEED, arrivingPush(id, pushes));
+          pushes += 1;
+        }, options.arrivingEveryMs);
   const server: Server = createServer((req, res) => {
     if (req.method === "GET" || req.method === "HEAD") serveBundle(options.bundle, req, res);
     else setTimeout(() => proxyToDaemon(fake, req, res), answerDelayMs(req.url ?? "/", options.openDelayMs ?? 0));
@@ -337,6 +372,7 @@ export async function startRetentionServer(options: RetentionServerOptions): Pro
         .sort((a, b) => a.at - b.at);
     },
     async stop() {
+      clearInterval(arriving);
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await fake.stop();

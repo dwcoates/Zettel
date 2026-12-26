@@ -32,6 +32,7 @@
  * rows on the page. The newer push is drawn on the same page and at the same
  * place, so it meets the same refusal.
  */
+import { toBinary } from "@bufbuild/protobuf";
 import type { FeedResponse, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
 import { proveProse } from "../bubble/body.js";
@@ -40,6 +41,7 @@ import { errorCause } from "../error-cause.js";
 import { createLogger } from "../log.js";
 import type { FrameDelivery, FrameRelation } from "../rpc/page-streams.js";
 import type { StreamContext } from "../rpc/streams.js";
+import type { PushShape } from "../stream-cost.js";
 import { readAnswers } from "./entries.js";
 import { readRowHover } from "./hover-stamp.js";
 import { orderKeyOf } from "./order-key.js";
@@ -49,6 +51,21 @@ const log = createLogger("webapp.feed.feed-delivery");
 
 /** The rpc a feed's tail stands for, on every record and cost of it. */
 export const FEED_STREAM = "WatchFeed";
+
+/** What PUSH was, for the record of a feed's slowest one: the kind of row it carried, or what it carried beside one. */
+export function describeFeedPush(push: WatchFeedResponse): PushShape {
+  return { kind: kindOf(push), bytes: toBinary(WatchFeedResponseSchema, push).byteLength };
+}
+
+/** The kind of thing PUSH carries. A thought and an answer are one arm of the wire, and are told apart. */
+function kindOf(push: WatchFeedResponse): string {
+  const arm = push.row?.row;
+  if (arm === undefined) return BESIDE_THE_ROW.find((name) => push[name] !== undefined) ?? "none";
+  if (arm.case !== "activity") return arm.case ?? "unset";
+  const { unit } = arm.value;
+  const thought = unit.case === "response" && unit.value.thinking;
+  return `activity.${thought ? "thinking" : (unit.case ?? "unset")}`;
+}
 
 /** The rows that end an unshown page's rest. */
 const ENDS_REST: ReadonlySet<FeedRow["row"]["case"]> = new Set(["userPrompt", "turnEnded"]);

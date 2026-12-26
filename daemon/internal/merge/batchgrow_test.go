@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 )
 
@@ -38,6 +39,43 @@ func queued(aside string, merges ...string) []mergestate.MergeQueueEntry {
 		out = append(out, e)
 	}
 	return out
+}
+
+func TestWhatHoldsAQueuesBatches(t *testing.T) {
+	ended := deployHold{check: &deploystate.DeployCheck{DeployEnding: "succeeded"}}
+	fixing := deployHold{check: &deploystate.DeployCheck{DeployEnding: "succeeded", Dispatched: true}}
+	tests := []struct {
+		name      string
+		paused    bool
+		elsewhere bool
+		hold      deployHold
+		want      batchHold
+	}{
+		{name: "nothing"},
+		{name: "a pause", paused: true, want: batchHold{stopped: true}},
+		{name: "a handover", elsewhere: true, want: batchHold{stopped: true}},
+		{name: "a deploy that ended, its check owed", hold: ended, want: batchHold{deploy: true}},
+		{name: "a fix of the last deploy", hold: fixing, want: batchHold{deploy: true, stopped: true}},
+		{name: "a landed merge still deploying", hold: deployHold{deploying: &deploystate.DeployingMerge{}}, want: batchHold{deploy: true, stopped: true}},
+		{name: "a pause and an ended deploy", paused: true, hold: ended, want: batchHold{deploy: true, stopped: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.standing.mu.Lock()
+			h.standing.serves = !tt.elsewhere
+			h.standing.mu.Unlock()
+
+			// Act
+			got := h.o.batchHoldUnder(tt.paused, tt.hold)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("batchHoldUnder = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
 }
 
 func TestWhereABatchStands(t *testing.T) {
@@ -178,10 +216,10 @@ func TestWhereTheWaitingMergesCanGo(t *testing.T) {
 		{name: "the one batch is at work", mode: mergestate.QueueBatching{Batch: &head}, line: aLine("x"), want: map[string][]string{"x": {"new beside " + placeOf(head)}}},
 		{name: "a batch waits", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting}}, line: aLine("x", "y"),
 			want:    map[string][]string{"x": {join}, "y": {join}},
-			refused: &BatchRefusal{Waits: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
+			refused: &BatchRefusal{Waiting: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
 		{name: "two batches wait", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting, other}}, line: aLine("x"),
 			want:    map[string][]string{"x": {join, joinPlace + placeOf(other)}},
-			refused: &BatchRefusal{Waits: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
+			refused: &BatchRefusal{Waiting: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
 		{name: "the batch that waits is full", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{full}}, line: aLine("x"),
 			want: map[string][]string{"x": {"new beside " + placeOf(head) + ", " + placeOf(full)}}},
 		{name: "the batch behind the head fixes its tests", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting}}, line: aLine("x"), aside: "b",
@@ -191,19 +229,19 @@ func TestWhereTheWaitingMergesCanGo(t *testing.T) {
 		{name: "four stand from an older build, none taking any", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting, full, other}}, line: aLine("x"), aside: "b c",
 			passed: []string{"x (waits for one of the 4 batches to land or end)"}, refused: &BatchRefusal{TooMany: []string{"head", "waiting", "full", "other"}}},
 		{name: "three stand, one of which waits", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting, other}}, line: aLine("x"), aside: "c",
-			want: map[string][]string{"x": {join}}, refused: &BatchRefusal{Waits: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
+			want: map[string][]string{"x": {join}}, refused: &BatchRefusal{Waiting: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
 		{name: "a merge that lands elsewhere joins none and gets a batch", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting}}, line: elsewhere(aLine("x", "y")),
 			want: map[string][]string{"x": {"new beside " + placeOf(head) + ", " + placeOf(waiting)}, "y": {join}}},
 		{name: "a merge behind one the batch holds joins it alone", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting, other}}, line: behind("c"),
 			want:    map[string][]string{"x": {join, joinPlace + placeOf(other)}, "y": {joinPlace + placeOf(other)}},
-			refused: &BatchRefusal{Waits: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
+			refused: &BatchRefusal{Waiting: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
 		{name: "a merge behind one a batch at work holds has no place", mode: mergestate.QueueBatching{Batch: &head}, line: behind("a"),
 			want: map[string][]string{"x": {"new beside " + placeOf(head)}}, passed: []string{"y (lands only after a)"}},
 		{name: "a batch without a name takes none", mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{nameless}}, line: aLine("x"),
 			want: map[string][]string{"x": {"new beside " + placeOf(head) + ", " + placeOf(nameless)}}},
 		{name: "a merge left out of the batch is not asked about again", line: aLine("x", "y"),
 			mode: mergestate.QueueBatching{Batch: &head, Repairing: []mergestate.QueueBatch{waiting}, LeftOut: map[ids.WorkspaceID][]string{"ws-x": {join}}},
-			want: map[string][]string{"y": {join}}, refused: &BatchRefusal{Waits: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
+			want: map[string][]string{"y": {join}}, refused: &BatchRefusal{Waiting: &WaitingBatch{Batch: "waiting", Merges: []string{"x"}, Room: 7}}},
 		{name: "a merge left out of a new batch is asked about once other batches stand", line: aLine("x"),
 			mode: mergestate.QueueBatching{Batch: &other, LeftOut: map[ids.WorkspaceID][]string{"ws-x": {"new beside " + placeOf(head)}}},
 			want: map[string][]string{"x": {"new beside " + placeOf(other)}}},
@@ -385,7 +423,7 @@ func TestANewBatchIsRefusedWhileOneWaitsThatCanTakeItsMerges(t *testing.T) {
 	if !ok {
 		t.Fatalf("ChooseBatch = %v, want it refused", err)
 	}
-	if got := refused.Fields[BatchRefusalField].(BatchRefusal).Waits; got == nil || got.Batch != "batch-1" || got.Room != 6 || !slices.Equal(got.Merges, []string{"delta", "epsilon"}) {
+	if got := refused.Fields[BatchRefusalField].(BatchRefusal).Waiting; got == nil || got.Batch != "batch-1" || got.Room != 6 || !slices.Equal(got.Merges, []string{"delta", "epsilon"}) {
 		t.Fatalf("refusal %+v, want it to name batch-1, its room and what it can take", refused)
 	}
 	if mode := b.mode(t); len(mode.Repairing) != 1 || len(b.h.mediators.made) != 1 {

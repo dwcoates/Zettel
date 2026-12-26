@@ -41,7 +41,7 @@
  * is the one unary the latch never holds (`callUnary`'s `isAdoption`), since
  * the latch waits for its answer.
  */
-import type { StreamCostMeter } from "../stream-cost.js";
+import type { PushShape, StreamCostMeter } from "../stream-cost.js";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { Ticker } from "../clock.js";
 import type { FailureSink } from "../failure/sink.js";
@@ -135,7 +135,7 @@ export interface DaemonContext {
   /**
    * Record one frame's main-thread cost. See StreamContext.noteStreamCost.
    */
-  noteStreamCost(stream: string, ms: number): void;
+  noteStreamCost(stream: string, ms: number, shape?: () => PushShape): void;
   /** Record one frame replaced undrawn. See StreamContext.noteStreamSuperseded. */
   noteStreamSuperseded(stream: string): void;
   /**
@@ -316,8 +316,8 @@ export function createDaemonContext(init: DaemonContextInit): DaemonContext {
     onPush(fn: () => void): () => void {
       return pushListeners.add(fn);
     },
-    noteStreamCost(stream: string, ms: number): void {
-      init.costs?.record(stream, ms);
+    noteStreamCost(stream: string, ms: number, shape?: () => PushShape): void {
+      init.costs?.record(stream, ms, shape);
     },
     noteStreamSuperseded(stream: string): void {
       init.costs?.superseded(stream);

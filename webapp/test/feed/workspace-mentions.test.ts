@@ -30,6 +30,7 @@ import {
   mentionSlot,
   readMentionTargets,
   resetMentionTargets,
+  takeOpeningMentionTargets,
   watchWorkspaceMentions,
 } from "../../src/feed/workspace-mentions.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
@@ -345,6 +346,45 @@ describe("applyMentionTargets", () => {
     // ASSERT
     const record = await forwardedRecord(capture, "feed.workspace-mentions.applied");
     expect(record.context).toMatchObject({ targets: 2, changed: 2, scopes: 2, redrawn: 1, linked: 2 });
+  });
+});
+
+describe("the targets a feed's first open carries", () => {
+  it("are linked by every scope painted after they are taken", () => {
+    // ARRANGE
+    takeOpeningMentionTargets(targets("alpha"), () => []);
+    const root = tree("see alpha");
+    // ACT
+    linkWorkspaceMentionsInText(root);
+    // ASSERT
+    expect(mentions(root)).toEqual(["alpha=ws-alpha"]);
+  });
+
+  it("leave the stream's same targets nothing to draw again", async () => {
+    // ARRANGE
+    const capture = captureLogRecords("debug");
+    takeOpeningMentionTargets(targets("alpha"), () => []);
+    const root = tree("see alpha");
+    linkWorkspaceMentionsInText(root);
+    // ACT
+    applyMentionTargets(targets("alpha"), () => [root]);
+    // ASSERT
+    const applied = (await forwardedRecords(capture)).filter((r) => r.operation === "feed.workspace-mentions.applied");
+    expect(applied.map((r) => r.context)).toMatchObject([{ changed: 1 }, { changed: 0, redrawn: 0 }]);
+  });
+
+  it.each([
+    { name: "a newer set the stream brought first", stream: ["beta"], want: ["beta=ws-beta"] },
+    { name: "an empty one it brought first", stream: [], want: [] },
+  ])("never replace $name", ({ stream, want }) => {
+    // ARRANGE
+    applyMentionTargets(targets(...stream), () => []);
+    const root = tree("alpha or beta");
+    // ACT
+    takeOpeningMentionTargets(targets("alpha"), () => []);
+    // ASSERT
+    linkWorkspaceMentionsInText(root);
+    expect(mentions(root)).toEqual(want);
   });
 });
 

@@ -99,6 +99,15 @@ function squeezed(text: string): string {
   return text.replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
+/** What finds NAME whole in a scope's texts, with anything a tree puts between its characters. */
+function wholeOccurrence(name: string): RegExp {
+  // The gap allowed between characters stands for the name's own spaces too.
+  const characters = [...name.replace(/\s+/gu, "")];
+  const spread = characters.map(escapeRegExp).join(String.raw`\s*`);
+  const single = [...GRAPHEMES.segment(name)].length === 1;
+  return new RegExp(single ? spread : `(?<!${NAME_CHAR})${spread}(?!${NAME_CHAR})`, "u");
+}
+
 /**
  * The test for NAMES. IT NEVER ANSWERS NO WRONGLY: a tree breaks a name of
  * several words between its words, and one too wide for a line between its
@@ -110,17 +119,14 @@ function squeezed(text: string): string {
  * Two steps, since nearly every scope holds none of the names: its letters and
  * digits are searched for each name's, which is one native read of the scope;
  * only a scope that holds them has its text nodes read one by one, for an
- * occurrence that is whole.
+ * occurrence that is whole. The expression that finds one is built for a name
+ * some scope's letters hold, never for the rest: built for all 150 names of a
+ * page's first targets, they held its first rows up by 30 ms (2026-12-26).
  */
 export function nameTest(names: Iterable<string>): NameTest {
   const wanted = [...names].map((name) => {
-    // The gap allowed between characters stands for the name's own spaces too.
-    const characters = [...name.replace(/\s+/gu, "")];
-    const spread = characters.map(escapeRegExp).join(String.raw`\s*`);
-    return {
-      letters: squeezed(name),
-      whole: new RegExp([...GRAPHEMES.segment(name)].length === 1 ? spread : `(?<!${NAME_CHAR})${spread}(?!${NAME_CHAR})`, "u"),
-    };
+    let whole: RegExp | undefined;
+    return { letters: squeezed(name), whole: () => (whole ??= wholeOccurrence(name)) };
   });
   return (scope) => {
     if (wanted.length === 0) return false;
@@ -128,6 +134,6 @@ export function nameTest(names: Iterable<string>): NameTest {
     const held = wanted.filter((name) => letters.includes(name.letters));
     if (held.length === 0) return false;
     const text = scope.pieces().join("\n");
-    return held.some((name) => name.whole.test(text));
+    return held.some((name) => name.whole().test(text));
   };
 }

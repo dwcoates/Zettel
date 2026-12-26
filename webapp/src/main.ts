@@ -74,7 +74,7 @@ import { mountSidebar } from "./sidebar/sidebar.js";
 import { mountTopbar } from "./topbar/topbar.js";
 import { installNavigationGuard, installProseLinkRouting, installRunControlRouting } from "./link.js";
 import { installLinkHoverPopup } from "./link-hover.js";
-import { installWorkspaceMentionClicks, mentionScopesIn, watchWorkspaceMentions } from "./feed/workspace-mentions.js";
+import { installWorkspaceMentionClicks, mentionScopesIn, takeOpeningMentionTargets, watchWorkspaceMentions } from "./feed/workspace-mentions.js";
 import { installPullRequestOwnerClicks } from "./feed/pull-request-owner.js";
 import { bootFailed } from "./failure/sink.js";
 import { createLocalFailures, type LocalFailures } from "./failure/local.js";
@@ -389,12 +389,15 @@ export async function boot(spare?: SpareAssignment): Promise<void> {
     // the page -- the topbar, the footer, the sidebar -- is the same page.
     // Only an agent workspace's feed is a footer's (`workspaceFeed`): a
     // thread's page mounts none, so no jump row can ever reach the chat.
+    const drawnMentionScopes = () => mentionScopesIn(shell.feedScroll);
     const workspaceFeed = adopted.page === "thread" ? null : mountFeed(shell.feed, ctx, {
       renderers: createRowRenderers(ctx),
       // The root feed's held section draws in the tail region after the rows.
       held: { host: shell.holdTray, editorIngress },
       // The image overlay this feed's watch draws.
       imageOverlay,
+      // The names its first open carried, taken before its rows are drawn.
+      takeMentions: (targets) => takeOpeningMentionTargets(targets, drawnMentionScopes),
       // The docked gate is drawn outside the scroll box; a choice clicked in
       // it holds the feed's view as a click in the feed does.
       clickZones: [shell.gateDock],
@@ -494,7 +497,7 @@ export async function boot(spare?: SpareAssignment): Promise<void> {
       // A WORKSPACE'S NAME IN A RESPONSE'S TREE SWITCHES TO IT
       // (feed/workspace-mentions.ts): the daemon serves the names, a push
       // draws again the bubbles whose links it changes, and a click selects.
-      const mentions = watchWorkspaceMentions(ctx, () => mentionScopesIn(shell.feedScroll));
+      const mentions = watchWorkspaceMentions(ctx, drawnMentionScopes);
       stopAtPageTeardown(() => mentions.cancel());
       installWorkspaceMentionClicks(ctx, shell.feedScroll);
     }

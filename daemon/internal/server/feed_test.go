@@ -524,8 +524,9 @@ func TestOpenFeedRecordsTheOpenAtInfoWithItsDuration(t *testing.T) {
 		if rec.Operation == "daemon.server.open_feed" && rec.Message == "opened a feed and minted its watch token" {
 			_, hasMs := rec.Context["ms"]
 			_, hasResolve := rec.Context["resolve_ms"]
-			if rec.Level != "info" || !hasMs || !hasResolve {
-				t.Fatalf("open_feed record = %+v, want info carrying ms and resolve_ms", rec)
+			_, hasMentions := rec.Context["mentions_ms"]
+			if rec.Level != "info" || !hasMs || !hasResolve || !hasMentions {
+				t.Fatalf("open_feed record = %+v, want info carrying ms, resolve_ms and mentions_ms", rec)
 			}
 			return
 		}

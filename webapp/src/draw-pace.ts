@@ -28,15 +28,25 @@
  * AN UNSHOWN PAGE RESTS BETWEEN DRAWS. The host shows one page of many
  * (presence.ts), and 82% of the feed's drawing was on the others (2026-12-23).
  * A queue on such a page, once drawn, is not drawn again for
- * `UNSHOWN_REST_MS`. Showing the page ends every rest at once, so a switch
- * finds at most that much to catch up on. What waited out a rest is drawn as
- * the unseen page it arrived on would have drawn it (`drawsUnseen`): text a
- * switch finds is whole, not typing itself out.
+ * `UNSHOWN_REST_MS`. ONLY ONE STATE RESTS IN A QUEUE: a second frame that did
+ * not replace the first ends the rest, since neither is spared by waiting on. So
+ * what a resting queue holds is the newest state of the row being written.
+ * Drawing it at the end of a long rest costs what drawing it after a short one
+ * does, and every state it replaced meanwhile costs nothing.
  *
- * A SHOW DRAWS ONE TURN BEFORE ITS FIRST FRAME, never the backlog: the switch
- * waits for that frame. So the first frame after a show ends no turn: it paints
- * the one drawn at the show, and each frame after it draws one more. A page
- * that was behind when shown says once how far (`onCaughtUp`).
+ * SHOWING THE PAGE ENDS EVERY REST AT ONCE, and the state that rested in each
+ * queue is drawn in the show's own turn whatever that turn's budget says: the
+ * first frame of a switch holds the page's newest state, and nothing catches up
+ * in front of the reader. It is drawn as the unseen page it arrived on would
+ * have drawn it (`drawsUnseen`): text a switch finds is whole, not typing itself
+ * out.
+ *
+ * A SHOW NEVER DRAWS A BACKLOG BEFORE ITS FIRST FRAME: the switch waits for
+ * that frame. A queue that did not rest (a burst of rows being drawn turn by
+ * turn) draws within the budget at the show as anywhere, and the first frame
+ * after a show ends no turn: it paints the one drawn at the show, and each
+ * frame after it draws one more. A page that was behind when shown says once
+ * how far (`onCaughtUp`).
  *
  * ONE QUEUE DRAWS AT A TIME, in the order they asked, so the budget is read
  * again after every row whichever queue drew it, and no queue starves another.
@@ -69,16 +79,20 @@ export const DRAW_BUDGET_MS = 8;
  */
 export const FRAME_FALLBACK_MS = 50;
 
-/** How long a queue on a page the host does not show rests between draws. */
-export const UNSHOWN_REST_MS = 1000;
+/**
+ * How long a queue on a page the host does not show rests between draws. No
+ * reader waits for the end of one, since a show ends it, so it is no bound on
+ * anything: it is how often a page nobody sees is drawn while an answer grows.
+ */
+export const UNSHOWN_REST_MS = 10_000;
 
 /**
  * How long the turn of a show waits for the page's first frame. A late first
  * frame must not let a second turn in ahead of it, so this is no guess at how
- * long that frame takes: a page that has painted nothing for as long as an
- * unshown page rests is treated like one.
+ * long that frame takes: a page that paints does so many times a second, and
+ * one that has painted nothing for a whole second is treated as painting none.
  */
-export const FIRST_FRAME_FALLBACK_MS = UNSHOWN_REST_MS;
+export const FIRST_FRAME_FALLBACK_MS = 1000;
 
 const log = createLogger("webapp.draw-pace");
 
@@ -117,7 +131,7 @@ export interface DrawPass {
   admitted(): Promise<void>;
   /** Everything that waited was drawn. */
   ranDry(): void;
-  /** Draw what waits now without resting first: the end of an unshown page's rest. */
+  /** Draw what waits now without resting first, on an unshown page too: its rest is over. */
   hurry(): void;
   /** The queue is over: every wait resolves, now and from here on. Idempotent. */
   release(): void;
@@ -164,6 +178,8 @@ interface HeldPass extends DrawPass {
   readonly depth: () => number;
   /** Whether anything in the queue waited while the host did not show the page. */
   readonly waitedUnshown: () => boolean;
+  /** The host just showed the page: the state that rested in the queue is drawn in the show's own turn. */
+  readonly shownNow: () => void;
   /** The host stopped showing the page. */
   readonly hidden: () => void;
   /** The page ended: take back the wait the queue is in, telling no one. */
@@ -252,6 +268,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
     const begun: NonNullable<typeof catchUp> = { turns: 0, lastTurn: null };
     catchUp = begun;
     for (const pass of owing) {
+      pass.shownNow();
       const waited = pass.depth();
       frames += waited;
       pass.onDry((dropped) => {
@@ -378,6 +395,8 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
     let dryIn: Turn | null = null;
     let restUntil = Number.NEGATIVE_INFINITY;
     let waitedUnshown = false;
+    /** Whether the queue owes the show's turn the state that rested in it, whatever the budget. */
+    let owed = false;
     /** The wait the queue is in, if it is in one: end it, or take it back. */
     let waiting: { readonly end: () => void; readonly disarm: () => void } | null = null;
     let onDry: ((dropped: number) => void)[] = [];
@@ -402,6 +421,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
       behind = false;
       depth = 0;
       waitedUnshown = false;
+      owed = false;
       const told = onDry;
       onDry = [];
       for (const fn of told) fn(dropped);
@@ -411,8 +431,12 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
       behind: () => behind,
       depth: () => depth,
       waitedUnshown: () => waitedUnshown,
+      shownNow() {
+        owed = !hurried;
+      },
       hidden() {
         if (behind) waitedUnshown = true;
+        if (depth > 1) pass.hurry();
       },
       recheck: () => waiting?.end(),
       abandon: () => waiting?.disarm(),
@@ -423,7 +447,9 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
         if (released) return;
         behind = true;
         depth = waiting;
-        if (!env.presence.shown()) waitedUnshown = true;
+        if (env.presence.shown()) return;
+        waitedUnshown = true;
+        if (depth > 1) pass.hurry();
       },
       async admitted() {
         drawEnded(pass);
@@ -452,10 +478,11 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
             await waitIn(inLine);
             continue;
           }
-          if (spent(standing)) {
+          if (!owed && spent(standing)) {
             await waitIn(standing.waiting);
             continue;
           }
+          owed = false;
           line.shift();
           drawing = pass;
           drew = true;

@@ -31,6 +31,7 @@ import { registerWorkspaceMoved } from "../../src/rpc/moved.js";
 import { createDaemonOrigin, type DaemonOrigin } from "../../src/rpc/daemon-origin.js";
 import { beginPage, endPage } from "../../src/page-teardown.js";
 import { createDaemonTransport } from "../../src/rpc/transport.js";
+import type { PushShape } from "../../src/stream-cost.js";
 import { installRenderProbe } from "../../src/render-probe.js";
 import { pageWork } from "../../src/work-ledger.js";
 import { nextTask } from "../next-task.js";
@@ -1599,6 +1600,34 @@ describe("noteStreamCost: every frame's handling is timed", () => {
     // Assert
     expect(costs.map(([stream]) => stream)).toEqual(["WatchFooter", "WatchFooter"]);
     expect(costs.every(([, ms]) => ms >= 0)).toBe(true);
+  });
+
+  it.each([
+    ["what the stream says each was", () => ({ kind: "status", bytes: 7 }), { kind: "status", bytes: 7 }],
+    ["nothing for a stream that says nothing", undefined, undefined],
+  ])("hands the meter %s", async (_what, describe, want) => {
+    // Arrange
+    const { client } = scriptedClient([[push()], new ConnectError("gone", Code.Unavailable)]);
+    const shapes: Array<PushShape | undefined> = [];
+    const ctx = {
+      ...contextFor(client, new RecordingSink()),
+      noteStreamCost: (_stream: string, _ms: number, shape?: () => PushShape) => shapes.push(shape?.()),
+    };
+
+    // Act
+    const handle = watchStream(ctx, {
+      name: "WatchFooter",
+      schema: WatchFooterResponseSchema,
+      open: (c, signal) => c.watchFooter({ workspace: WORKSPACE }, { signal }),
+      onPush: () => undefined,
+      describe,
+      backoff: BACKOFF,
+    });
+    await settle();
+    handle.cancel();
+
+    // Assert
+    expect(shapes).toEqual([want]);
   });
 });
 

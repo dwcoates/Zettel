@@ -137,7 +137,7 @@ rows were placed or painted, by time and not by proof. Page start belongs to `pe
 
 ### The newest rows first
 
-Built. A page that opens at its tail in front of a reader draws the newest rows that fill the
+Built, and since 2026-12-26 on a page nobody sees too. A page that opens at its tail draws the newest rows that fill the
 view, and the rest of the same page above them after the first frame (`webapp/AGENTS.md`, "A PAGE
 THAT OPENS AT ITS TAIL IS PLACED IN PIECES"). Measured on 2026-12-24 at 04:11 in headless WebKit,
 one run before and one after, at loads of 21 to 24. Milliseconds from the daemon's answer.
@@ -223,8 +223,8 @@ at its tail will draw the rows that fill the view, paint, and place the rest abo
 page is placed. Being built in `feed-page-tail-first`.
 
 **One slow database write held up every workspace's feed.** One lock guards all the feeds in the
-daemon. In 24 hours it was held past 250 ms at least 292 times, 282 of them by a turn's streamed
-updates: 408 ms at the median, 3.1 s at worst.
+daemon. It was held past 250 ms at least 292 times, 282 of them by a turn's streamed updates, all
+within 4 h 21 min (2026-12-23 23:16 to 2026-12-24 03:37): 408 ms at the median, 3.1 s at worst.
 
 - The speed a settled block is revealed at was written to the database under the lock. It is now
   written in the background.
@@ -236,6 +236,52 @@ updates: 408 ms at the median, 3.1 s at worst.
   against 26% by chance. The number of `daemon.feed.lock_held` records after it lands settles it.
 
 Waiting: the 110 stalls on shown pages (26 s) are read again once stalls name their cause live.
+
+## Third reading, 2026-12-26, on the live system
+
+Three windows: before (12-23 13:36 to 12-25 14:47), after the first deploy (to 12-26 02:55) and
+after the last (to 09:58).
+
+| | Before | First deploy | Last |
+| --- | --- | --- | --- |
+| Page stalls per 1,000 feed pushes | 18.7 | 13.0 | 0.6 |
+| Holds of the feed lock past 250 ms per 1,000 vendor calls | 14.6 | 1.5 | 1.9 |
+
+- Feed drawing on unshown pages fell from 7.75 to 2.06 ms a push received. The goal is 0.39.
+- A push of mention targets fell from 16.6 to 12.3 ms, and 107 page loads each spent 74 ms on such
+  pushes in their first minute.
+- Of the 11 lock holds left, 9 look like pauses of the whole process. That is inferred.
+
+### What was built on it, and the live figure each change moves
+
+| Change | Where it is read | Before |
+| --- | --- | --- |
+| The slowest push of a stream names its row's kind and length | `slowest` on `page.stream-cost` | One push of 1,057 ms on 12-26 at 05:49, unexplained |
+| A pause of the whole daemon is recorded, apart from the Mac's sleep | `daemon.hoststall.paused` and `daemon.hoststall.slept`, beside `daemon.feed.lock_held` | 9 of 11 holds inferred to be pauses |
+| A page's first rows are drawn with their names linked | `WatchWorkspaceMentions` ms in a page's first `page.stream-cost`; `feed.open-answered` to `feed.page-painted`; `mentions_ms` on `daemon.server.open_feed` is what it costs the daemon | 74 ms a page load |
+| An unshown page rests 10 s between draws, no longer 1 | `WatchFeed` ms a push received on unshown pages, and its `superseded`; `page.show-caught-up` must stay at one turn | 2.06 ms |
+| An unshown page's feed opens in pieces | `page.stall` naming `unary:OpenFeed` on unshown pages; `pieces` on their `feed.page-whole`; `placed_by=unseen` no longer occurs | Read from the same records |
+
+Names in the first rows, headless WebKit, 50 rows and 150 names, three loads each, load about 15:
+the names came 117 to 130 ms after the rows and drew 6 of 9 texts again. Now they are there before
+the rows are placed and nothing is drawn again, and the daemon's answer to the painted page went
+from 180 to 210 ms to 109 to 128.
+
+**What may rest is one state.** A rest of 10 s with no other rule would gather many separate rows, and a
+show would draw them all before its first frame. So a second frame that replaced none ends the rest,
+and a show draws at most one state a queue, as it nearly always did with a rest of 1 s.
+
+The switch bench, a turn running in all four pages (`--arriving 100`), 2026-12-26 at 11:28 to 11:32,
+load about 12. A page switched to, p50 and most in ms, by which build ran first:
+
+| | Rest of 1 s | Rest of 10 s |
+| --- | --- | --- |
+| Old build first, 8 switches each | 47, 59 | 43, 55 |
+| New build first, 12 switches each | 50, 63 | 50, 57 |
+
+- Every one of the 19 pages that held a state drew it in one turn, before its first frame.
+- A page was unshown for up to 7.5 s there, so no rest ran its full 10 s.
+- Two resting rows instead of one cost a show about 5 ms more, which is why only one may rest.
 
 ## The list, ranked
 

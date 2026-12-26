@@ -162,6 +162,15 @@ func (s *server) OpenFeed(
 	if req.Msg.Resume != nil {
 		resumed = resumePage(page, req.Msg.GetResume())
 	}
+	// THE FIRST ROWS ARE DRAWN WITH THEIR LINKS: a page opening its own feed
+	// is answered the names it links, which its mention stream would bring
+	// only once the rows stand. A resumed reader holds them.
+	var mentions *frontendv1.WorkspaceMentionTargets
+	mentionsBegan := time.Now()
+	if watched.pageRoot() && req.Msg.Resume == nil {
+		mentions = s.mentionTargetsNow(string(subject.Record.ID))
+	}
+	mentionsTook := time.Since(mentionsBegan)
 	s.rememberToken(token.GetValue(), watched)
 	// INFO: an open is a page's first paint waiting on the daemon, once per
 	// page load; its duration is half of what the page's own feed.open-answered
@@ -171,9 +180,10 @@ func (s *server) OpenFeed(
 		dlog.Context{"token": token.GetValue(), "rows": len(page.GetSuccess().GetRows()),
 			"root": target.Root, "owner": string(fs.Owner.Record.ID), "held": len(held.GetItems()),
 			"resumed": resumed != nil, "standing": len(resumed.GetStanding()),
+			"mentions": len(mentions.GetTargets()), "mentions_ms": mentionsTook.Milliseconds(),
 			"ms": time.Since(started).Milliseconds(), "resolve_ms": started.Sub(began).Milliseconds()})
 	resp.Result = &zettelv1.OpenFeedResponse_Success{
-		Success: &zettelv1.OpenFeedSuccess{Page: page, Watch: token, Held: held, Resumed: resumed},
+		Success: &zettelv1.OpenFeedSuccess{Page: page, Watch: token, Held: held, Resumed: resumed, Mentions: mentions},
 	}
 	return connect.NewResponse(resp), nil
 }

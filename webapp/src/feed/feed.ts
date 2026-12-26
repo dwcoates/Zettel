@@ -98,7 +98,8 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
-import { FEED_STREAM, feedDelivery } from "./feed-delivery.js";
+import { FEED_STREAM, describeFeedPush, feedDelivery } from "./feed-delivery.js";
+import type { WorkspaceMentionTargets } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
@@ -165,7 +166,7 @@ export interface FeedDeps {
    * Whether the host shows this page (`presence.ts`); the root feed frees its
    * older rows each time it stops (`unshown-trim.ts`). Defaults to the page's.
    */
-  presence?: Pick<Presence, "shown" | "seen" | "onChange">;
+  presence?: Pick<Presence, "shown" | "onChange">;
   /**
    * The root feed's held section: where it draws (`host`, the page's own
    * `#hold-tray`, after the rows in the same scroll zone), and the editor's own
@@ -179,6 +180,12 @@ export interface FeedDeps {
    * in a fixture rendering the feed on its own, which then draws no overlay.
    */
   imageOverlay?: Pick<ImageOverlayHandle, "apply">;
+  /**
+   * Takes the workspace names the root feed's first open carried, called
+   * before a row of its page is placed, so the rows are drawn linked
+   * (workspace-mentions.ts). Absent in a fixture that links none.
+   */
+  takeMentions?: (targets: WorkspaceMentionTargets) => void;
 }
 
 export interface FeedHandle extends Handle {
@@ -369,7 +376,6 @@ export function mountFeed(
         ? undefined
         : { box: scrollBox, tail, hold: walkHold },
     selectionVisibility: selectionVisibility ?? undefined,
-    presence: deps.presence,
     onSelectionExpand: afterSelectionToggle,
   });
 
@@ -508,6 +514,7 @@ export function mountFeed(
     watch?.cancel();
     watch = watchStream<WatchFeedResponse>(ctx, {
       name: FEED_STREAM,
+      describe: describeFeedPush,
       schema: WatchFeedResponseSchema,
       open: (client, signal) => openAndTail(client, signal),
       // A TAIL THAT ENDED leaves the daemon out of reach until the next open
@@ -631,7 +638,11 @@ export function mountFeed(
         operation: "feed.open-answered",
         context: { rpc_ms: Math.round(performance.now() - askedAt) },
       });
-      return disposed || signal.aborted ? null : answer;
+      if (disposed || signal.aborted) return null;
+      if (answer.result.case === "success" && answer.result.value.mentions !== undefined) {
+        deps.takeMentions?.(answer.result.value.mentions);
+      }
+      return answer;
     });
     if (response === null) return;
     const result = requireCase(response.result, "OpenFeedResponse.result");
