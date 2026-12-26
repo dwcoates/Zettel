@@ -805,7 +805,8 @@ func (q *queue) withdrawWaitingLocked(ctx context.Context, d *delivery, waiting 
 // WithdrawUnstartedTurn implements TurnStops.
 //
 // A START NO SESSION TOOK LEAVES ITS PROMPT HELD for the session's next coming
-// up (holdForReconnect), and a kill finds no turn open then: the prompt the
+// up (holdForReconnect), or waiting for it when the prompt is one delivered on
+// arrival, and a kill finds no turn open then: the prompt the
 // user stopped would run once the session is back. So the stop waits for the
 // call on TURN to settle and withdraws the hold it left, under the delivery
 // lock the revival's release takes too. A release that got there first has
@@ -844,7 +845,10 @@ func (q *queue) withdrawHeldStart(ctx context.Context, ws ids.WorkspaceID, turn 
 	}
 	at := slices.IndexFunc(waiting, func(h wsm.HeldPrompt) bool { return h.Turn == turn })
 	if at < 0 {
-		return false, true, nil
+		// A PROMPT DELIVERED ON ARRIVAL IS NEVER HELD: the start no session
+		// took left it an arrival wait instead (holdForReconnect).
+		withdrawn, err := q.withdrawArrivalLocked(ctx, ws, turn, log)
+		return withdrawn, err == nil, err
 	}
 	if err := q.withdrawWaitingLocked(ctx, d, waiting, at, logsite.Msg("a stop withdrew a prompt whose start no session took"), log); err != nil {
 		return false, false, err

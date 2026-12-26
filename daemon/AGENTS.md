@@ -2289,7 +2289,9 @@ replacing is waited for there, never refused. The prompt refused so, one sent
 to join the running turn included, is held under the reconnect hold, its row
 taken back (`promptqueue.ErrShimQueryDead`). A stop the user pressed while
 that start stood withdraws the held prompt (`TurnStops.WithdrawUnstartedTurn`),
-so the restarted session does not run it. The death's push can reach the
+so the restarted session does not run it. The refused start's turn row stays open
+for the prompt's next delivery, so every path that retires the prompt
+undelivered closes it as withdrawn (`promptqueue` `closeUndelivered`). The death's push can reach the
 daemon before that refusal, so it never ends a turn whose StartTurn still
 stands: the answer decides it (`sessionwatcher` `endQueryTurnsLocked`). So the
 session watcher tells the lifecycle sink `OnQueryDied` (after the turn ends the

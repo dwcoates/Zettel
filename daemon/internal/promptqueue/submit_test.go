@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1988,6 +1989,9 @@ func TestAStopUnderAStartNoSessionTookWithdrawsThePrompt(t *testing.T) {
 			if tomb := h.db.hold("t1").Tombstone; tomb == nil || tomb.Kind != tombstoneWithdrawn {
 				t.Fatalf("tombstone = %+v, want a withdrawn tombstone", tomb)
 			}
+			if how, closed := h.db.closedTurns["t1"]; !closed || how != wsm.CloseWithdrawn {
+				t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
+			}
 			if !logged(h.log.Records(), "info", opWithdraw, "a stop withdrew a prompt whose start no session took") {
 				t.Fatalf("records = %+v, want the withdrawal recorded at info", h.log.Records())
 			}
@@ -2010,6 +2014,84 @@ func TestAPromptStoppedUnderADeadQueryDoesNotRunInTheRestartedSession(t *testing
 	// Assert
 	if got := h.sender.turns; len(got) != 0 {
 		t.Fatalf("started turns = %v, want none: the user stopped the prompt", got)
+	}
+}
+
+func TestAStopOfAPromptDeliveredOnArrivalWithdrawsItsWait(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+
+	// Act
+	withdrawn, err := stopDuringStart(t, h, func() {
+		if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
+			t.Fatalf("Submit: %v", err)
+		}
+	})
+
+	// Assert
+	if err != nil || !withdrawn {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the waiting prompt withdrawn", withdrawn, err)
+	}
+	noWaits(t, h)
+	if how, closed := h.db.closedTurns["t1"]; !closed || how != wsm.CloseWithdrawn {
+		t.Fatalf("close = (%s, %v), want the refused start's row closed withdrawn", how.String(), closed)
+	}
+}
+
+func TestAnArrivalStoppedUnderADeadQueryDoesNotRunInTheRestartedSession(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	if _, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1"); err != nil {
+		t.Fatalf("WithdrawUnstartedTurn: %v", err)
+	}
+	h.sender.startErr = nil
+
+	// Act
+	h.q.ReleaseReconnectHolds(theWorkspace)
+
+	// Assert
+	if started(h, "t1") {
+		t.Fatal("the restarted session ran a prompt the user stopped")
+	}
+}
+
+func TestAStopLeavesAnotherPromptsArrivalWaitStanding(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	if _, err := h.q.Submit(context.Background(), notice("t2")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+
+	// Act
+	withdrawn, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if err != nil || withdrawn {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want nothing withdrawn", withdrawn, err)
+	}
+	waitsUnder(t, h, "t2", wsm.WaitSession)
+}
+
+func TestAStopThatCannotReadTheArrivalWaitsFailsLoudly(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.waitsErr = errors.New("disk gone")
+
+	// Act
+	withdrawn, err := h.q.WithdrawUnstartedTurn(context.Background(), theWorkspace, "t1")
+
+	// Assert
+	if err == nil || withdrawn || !strings.Contains(err.Error(), "disk gone") {
+		t.Fatalf("WithdrawUnstartedTurn = %v, %v; want the read's failure", withdrawn, err)
+	}
+	if !logged(h.log.Records(), "error", opWithdraw, "could not read the arrival waits to withdraw the stopped prompt from them") {
+		t.Fatalf("records = %+v, want the failed read at error", h.log.Records())
 	}
 }
 

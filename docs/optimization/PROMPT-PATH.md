@@ -191,3 +191,10 @@ Two things are left to read there:
 | Row drawn to the shim holding the turn, p90 | 56 ms | 20 ms |
 | `SubmitPrompt`, p95 | 0.41 s (7 days) | 0.05 s |
 | First output, shim to drawn, p95 | not measured | 0.05 s |
+
+## Retries, the edges left
+
+- **A daemon that dies while a refused prompt is held.** The prompt's turn row is
+  open until the prompt runs, so the next daemon's boot closes the row as cut and
+  owes the workspace a "continue" as well as the held prompt
+  (`wsm` `CloseOrphans`). A turn whose prompt stands held was not cut.
