@@ -35,6 +35,8 @@
  * CLOCKS TICK HERE, NOT ON THE WIRE. The turn clock counts up from an instant
  * off the shared ticker, and is never pushed.
  */
+import { PAUSED_WORD, liveMerge, type LiveMerge } from "../merge-record.js";
+import { drawPausedMark } from "../feed/merge/paused.js";
 import { armButtonRole } from "../control.js";
 import { armTooltip } from "../tooltip.js";
 import { MERGE_GLYPH } from "../merge-glyph.js";
@@ -206,13 +208,29 @@ export function drawClientDisconnectedStrip(
 
 // ---- the status family ----------------------------------------------------
 
+/**
+ * The status arms a live merge's word stands over: the merge's own, and those
+ * of a session that is merely busy or at rest. Gates, faults and failures name
+ * what needs the user and keep their words.
+ */
+const MERGE_WORD_ARMS: ReadonlySet<string> = new Set([
+  "merging",
+  "merged",
+  "working",
+  "waiting",
+  "background",
+  "idle",
+  "finishing",
+  "loading",
+]);
+
 /** Every substatus oneof in the contract, as one type to walk. */
 type SubStatusOneof =
   | FooterStatusIdle["substatus"]
   | FooterStatusWorking["substatus"]
   | FooterStatusWaiting["substatus"]
   | FooterStatusInterrupted["substatus"]
-  | FooterStatusMerging["substatus"]
+  | FooterStatusMerging["detail"]
   | FooterStatusVendorFault["substatus"]
   | FooterStatusZettelFault["substatus"]
   | FooterStatusNetworkFault["substatus"]
@@ -264,11 +282,12 @@ export function drawFooterStatus(
   if (parts.substatusRequired) requireCase(parts.substatus ?? {}, `${path}.${status.case}.substatus`);
   const step =
     parts.substatus === undefined || parts.substatus.case === undefined ? undefined : parts.substatus;
-  // A HELD MERGE'S STEP STANDS STILL (frontend.v1.FooterStatusMerging.held):
-  // the bubble's tabs and the roster's stages are drawn from the same hold.
-  const held = status.case === "merging" && status.value.held !== undefined;
+  // THE MERGE'S WORD IS ITS RECORD'S, and stands over a turn's own steps while
+  // the merge is live, so the sidebar, the footer and the bubble's head say one
+  // word. An arm that names something needing the user keeps its own word.
+  const merge = MERGE_WORD_ARMS.has(status.case) ? liveMerge(u.merge, "FooterStatus.merge") : undefined;
   return [
-    drawFooterStatusWord(status.case, step, held),
+    drawFooterStatusWord(status.case, step, merge),
     deploy === undefined
       ? drawFooterStatusActivity(activity, deps, activityPath)
       : drawFooterDeployActivity(deploy, deps, "FooterStrip.deploy"),
@@ -291,15 +310,21 @@ export function drawFooterStatus(
  */
 export function drawFooterStatusWord(
   armCase: string,
-  step?: SubStatusOneof & { case: string },
-  held = false,
+  armStep?: SubStatusOneof & { case: string },
+  merge?: LiveMerge,
 ): HTMLElement {
+  // A merge's word stands in the merge's tone, over whatever arm the turn made.
+  const toneArm = merge === undefined ? armCase : "merging";
+  // Only the merge's own arm says anything of the merge beside its word.
+  const step = merge === undefined || armCase === "merging" ? armStep : undefined;
+  const paused = merge?.paused === true;
   const cell = document.createElement("div");
-  cell.className = `pfooter-cell pfooter-phase footer-status arm-${armCase} ${statusArmClass(armCase, step?.case, stepWithinGrace(step))}`;
+  cell.className = `pfooter-cell pfooter-phase footer-status arm-${toneArm} ${statusArmClass(toneArm, step?.case, stepWithinGrace(step))}`;
   cell.setAttribute("data-arm", armCase);
   if (step !== undefined) cell.setAttribute("data-substatus", step.case);
-  if (held) cell.setAttribute("data-held", "");
-  drawStatusWord(cell, statusCellWord(armCase, step?.case), !held && statusWordWaves(armCase, step?.case));
+  if (paused) cell.setAttribute("data-paused", "");
+  drawStatusWord(cell, merge?.word ?? statusCellWord(armCase, step?.case), !paused && statusWordWaves(toneArm, step?.case));
+  if (paused) cell.appendChild(drawPausedMark("footer-status-paused", PAUSED_WORD));
 
   switch (step?.case) {
     case "enqueued":
@@ -321,7 +346,7 @@ export function drawFooterStatusWord(
     case "awaitingFree":
       // What the merge, which has not started, waits on: the awaited
       // workspace's turn and detached work, as the daemon counted them.
-      return withStatusFigure(cell, " ", "count", awaitingFreeText(step.value));
+      return withStatusFigure(cell, " for ", "count", awaitingFreeText(step.value));
     default:
       return cell;
   }
@@ -393,7 +418,6 @@ function statusParts(
     case "idle":
     case "working":
     case "interrupted":
-    case "merging":
     case "vendorFault":
     case "zettelFault":
     case "networkFault":
@@ -406,6 +430,8 @@ function statusParts(
         activity: status.value.activity,
         substatusRequired: false,
       };
+    case "merging":
+      return { substatus: status.value.detail, activity: status.value.activity, substatusRequired: false };
     case "background": {
       // An arm with NO substatus oneof: the chips and panels carry the
       // detail, so the status cell always draws the arm's own word.

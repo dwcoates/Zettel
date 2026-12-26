@@ -1084,25 +1084,9 @@ body {
 /* THE GLYPH IS ITS QUEUE'S PAUSE CONTROL (owner request, 2026-11-11), drawn
    as the bare glyph it was: no bezel, padding or font of the control's base. */
 #ws-sidebar ar-button.sb-mq-glyph { padding: 0; border: 0; background: none; font: inherit; line-height: inherit; cursor: pointer; }
-/* A MERGE'S LIVE STAGE WEARS THE OPEN REPOSITORY NAMES' INK (owner request,
-   2026-10-28): at the full --fg it reads brighter than the repository
-   headers it sits among; --repo-head-expanded is that header's own step down
-   from --fg. */
-#ws-sidebar .sb-mq-stage[data-state="live"] { color: var(--repo-head-expanded); }
 /* A ROW'S OWN LEFT PADDING (owner request, 2026-11-18), which the Recently
    Merged section's spinner stands in from. */
 #ws-sidebar { --mq-list-indent: 0.9rem; }
-/* THE STAGES wear the bubble's tab glyphs, and their colours from the
-   bubble's own rules (".merge-tab-glyph.is-live" and its siblings). */
-#ws-sidebar .sb-mq-stages {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 0.5rem;
-  row-gap: 0.05rem;
-  font-size: calc(0.7rem * var(--sidebar-text-scale));
-  color: var(--muted);
-}
-#ws-sidebar .sb-mq-stage { display: inline-flex; align-items: center; gap: 0.2rem; white-space: nowrap; }
 /* THE REPAIR SLOTS (owner rulings, 2026-10-31 and 2026-11-11): a merge out
    of line, at a repair slot or awaiting one, stands above the merges waiting
    and is drawn as one of them (owner request, 2026-11-10); only its label
@@ -5685,9 +5669,9 @@ html[data-feed-text-live] :is(.mp-tree, .mp-prefix, .mp-content) {
   white-space: pre;
   animation: pfooter-status-color 3.64s ease-in-out infinite alternate;
 }
-/* A HELD MERGE'S STEP IS GREY AND STILL (frontend.v1.FooterStatusMerging.held):
-   its merge is suspended at it, or its queue holds every merge in it. */
-.footer-status[data-held] { color: var(--muted); }
+/* A PAUSED MERGE'S WORD IS GREY AND STILL (frontend.v1.MergeStandingLive.paused):
+   its merge is suspended at its step, or its queue holds every merge in it. */
+.footer-status[data-paused] { color: var(--muted); }
 .pfooter-wave-letter {
   display: inline-block;
   transform-origin: 50% 100%;
@@ -9459,17 +9443,14 @@ bubble-body.bubble-body { display: block; }
   font-variant-numeric: tabular-nums;
 }
 .merge-tab-glyph.is-live,
-#ws-sidebar .sb-mq-stage[data-state="live"] .sb-mq-stage-glyph { color: var(--blocked); animation: merge-breathe 1.8s ease-in-out infinite; }
 /* A LIVE TAB'S DOT at 70% of the badge's size (owner request, 2026-10-17);
    the check, the cross and the question mark keep the badge's size. */
 .merge-tab-glyph.is-live,
-#ws-sidebar .sb-mq-stage[data-state="live"] .sb-mq-stage-glyph { font-size: 0.7em; }
 /* A HELD TAB'S DOT IS GREY AND STILL (owner ruling, 2026-11-16): its merge
    is suspended at it, or its queue holds every merge in it, so nothing
    breathes; it keeps the live dot's size, since it is the step that runs
    next. */
 .merge-tab-glyph.is-held,
-#ws-sidebar .sb-mq-stage[data-state="held"] .sb-mq-stage-glyph { color: var(--muted); animation: none; font-size: 0.7em; }
 /* A replayed commit's badge (tab-strip.ts): its short hash at the duration's
    size, in a darker grey than the duration, beside a subject in the badge's
    own color. */
@@ -9481,9 +9462,7 @@ bubble-body.bubble-body { display: block; }
 /* HOLLOWED OUT FOR DONE: a settled success should recede, not compete with
    the live tab for attention. */
 .merge-tab-glyph.is-succeeded,
-#ws-sidebar .sb-mq-stage[data-state="succeeded"] .sb-mq-stage-glyph { color: var(--ok); opacity: 0.7; }
 .merge-tab-glyph.is-failed,
-#ws-sidebar .sb-mq-stage[data-state="failed"] .sb-mq-stage-glyph { color: var(--err); }
 .merge-tab-summary .merge-tab-failed {
   padding: 0.25rem 0;
   color: var(--err);

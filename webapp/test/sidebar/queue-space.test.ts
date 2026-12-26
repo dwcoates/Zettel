@@ -22,7 +22,6 @@ import {
   RosterOpenRowSpaceMergeQueueDeploySchema,
   RosterOpenRowSpaceMergeQueueSchema,
   RosterRowStatusMergingSchema,
-  RosterRowDetailMergeStageSchema,
   RosterRowQueueSchema,
   type RosterOpenRowSpaceMergeQueue,
   type RosterRowQueue,
@@ -35,7 +34,6 @@ import { MalformedView } from "../../src/rpc/malformed.js";
 import {
   decorateQueueHeader,
   installQueueDrag,
-  drawMergeStages,
   drawRosterRowQueue,
   queueGlyphTitle,
   queueMemberMarkOf,
@@ -58,6 +56,8 @@ import { formatAge } from "../../src/duration.js";
 import { cascadedValue, inRail } from "../stylesheet.js";
 import { appContext, fakeTicker, roster, row, sidebarContext } from "./harness.js";
 import { settle } from "../settled.js";
+import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { mergeRecordInit } from "../merge-record-init.js";
 
 const MERGE = { id: "w-merge", dir: "/repos/one/w-merge" };
 
@@ -67,9 +67,9 @@ function standing(arm: MessageInitShape<typeof RosterRowQueueSchema>["standing"]
 }
 
 const waiting = (number: number) => standing({ case: "waiting", value: { place: { number } } });
-const active = (text: string) => standing({ case: "active", value: { word: { text } } });
-const activeWithSession = (text: string, arm: string) => standing({ case: "active", value: { word: { text }, session: { arm } } });
-const awaitingRepair = () => standing({ case: "awaitingRepair", value: { word: { text: "waiting" } } });
+const active = () => standing({ case: "active", value: {} });
+const activeWithSession = (arm: string) => standing({ case: "active", value: { session: { arm } } });
+const awaitingRepair = () => standing({ case: "awaitingRepair", value: {} });
 const evicted = () =>
   standing({ case: "evicted", value: { word: { text: "evicted" }, requeue: { merge: MERGE }, discard: { merge: MERGE } } });
 const github = () => standing({ case: "github", value: { place: { place: 3, total: 5 } } });
@@ -127,18 +127,19 @@ function recording(): { calls: string[]; sc: ReturnType<typeof sidebarContext> }
 }
 
 /** Workspace ID's row, standing QUEUE. */
-function queued(id: string, queue: RosterRowQueue): ReturnType<typeof row> {
+function queued(id: string, queue: RosterRowQueue, word = "testing"): ReturnType<typeof row> {
   const r = row({ id });
   r.queue = queue;
+  // A standing that is at work or awaiting a repair rides its merge's record.
+  if (queue.standing.case === "active" || queue.standing.case === "awaitingRepair") r.merge = create(MergeRecordSchema, mergeRecordInit(word));
   return r;
 }
 
 describe("drawRosterRowQueue", () => {
   it.each([
     ["a waiting merge draws its place before its name", waiting(2), { place: "2", word: undefined, waiting: true }],
-    ["an active merge draws its word", active("testing"), { place: undefined, word: "testing", waiting: false }],
-    ["a repairing merge draws its two words", active("resolving conflicts"), { place: undefined, word: "resolving conflicts", waiting: false }],
-    ["a merge awaiting its repair draws its word, no place and no drag", awaitingRepair(), { place: undefined, word: "waiting", waiting: false }],
+    ["an active merge's standing words nothing", active(), { place: undefined, word: undefined, waiting: false }],
+    ["a merge awaiting its repair has no place and no drag", awaitingRepair(), { place: undefined, word: undefined, waiting: false }],
     ["an evicted merge draws its word", evicted(), { place: undefined, word: "evicted", waiting: false }],
     ["a GitHub merge queue's place is drawn before the name", github(), { place: "#3 of 5", word: undefined, waiting: false }],
   ])("%s", (_name, u, want) => {
@@ -150,12 +151,12 @@ describe("drawRosterRowQueue", () => {
   });
 
   it.each([
-    ["a merge at work", active("testing"), false],
+    ["a merge at work", active(), false],
     ["a merge the queue does nothing for now", awaitingRepair(), true],
     ["an evicted merge", evicted(), false],
   ])("marks idle only the word of what the queue does nothing for: %s", (_name, u, idle) => {
     // Act
-    const { word } = drawRosterRowQueue(u, "ready", sidebarContext(), () => undefined, "q");
+    const word = drawRosterRow(queued("w-1", u), sidebarContext(), "R").querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`);
 
     // Assert
     expect(word?.classList.contains(QUEUE_IDLE_WORD_CLASS)).toBe(idle);
@@ -170,7 +171,7 @@ describe("drawRosterRowQueue", () => {
   });
 
   it.each([[""], [" "]])("refuses a blank word %j", (text) => {
-    expect(() => drawRosterRowQueue(active(text), "ready", sidebarContext(), () => undefined, "q")).toThrow(/names a word/);
+    expect(() => drawRosterRow(queued("w-1", active(), text), sidebarContext(), "R")).toThrow(/names a word/);
   });
 
   it("refuses a standing with no arm", () => {
@@ -219,7 +220,7 @@ describe("the standard row in the queue's space", () => {
 
   it("draws an active member's word after its name", () => {
     // Act
-    const ws = drawRosterRow(queued("w-merge", active("deploying")), sidebarContext(), "r");
+    const ws = drawRosterRow(queued("w-merge", active(), "deploying"), sidebarContext(), "r");
 
     // Assert
     const name = ws.querySelector(".row > .name") as HTMLElement;
@@ -242,6 +243,34 @@ describe("the standard row in the queue's space", () => {
 
   it("offers no discard on a row standing in no queue", () => {
     expect(drawRosterRow(row({ id: "w-other" }), sidebarContext(), "r").querySelector('[data-verb="discard-merge"]')).toBeNull();
+  });
+});
+
+describe("a row's merge record", () => {
+  /** A row carrying a record reading WORD, outside any queue standing. */
+  function carrying(word: string, opts: Parameters<typeof mergeRecordInit>[1] = {}): HTMLElement {
+    const r = row({ id: "w-1" });
+    r.merge = create(MergeRecordSchema, mergeRecordInit(word, opts));
+    return drawRosterRow(r, sidebarContext(), "R");
+  }
+
+  it("draws a live record's word with no queue standing", () => {
+    expect(carrying("finishing").querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)?.textContent).toBe("finishing");
+  });
+
+  it("marks a paused merge beside its word", () => {
+    const word = carrying("testing", { paused: true }).querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`);
+    expect([word?.getAttribute(QUEUE_WORD_ATTRIBUTE), word?.querySelector(".sb-mq-paused")?.textContent]).toEqual(["testing", "paused"]);
+  });
+
+  it("draws nothing for an ended merge", () => {
+    expect(carrying("merged", { ended: "merged" }).querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)).toBeNull();
+  });
+
+  it("draws a waiting member's place and no word", () => {
+    const r = queued("w-1", waiting(2));
+    r.merge = create(MergeRecordSchema, mergeRecordInit("waiting"));
+    expect(drawRosterRow(r, sidebarContext(), "R").querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)).toBeNull();
   });
 });
 
@@ -579,7 +608,7 @@ describe("a queue member's status mark", () => {
 
   it("draws an active member's session tone on its row and dot, not the merge's", () => {
     const r = row({ id: "w-1", status: { case: "merging", value: {} } });
-    r.queue = activeWithSession("deploying", "ready");
+    r.queue = activeWithSession("ready");
     const drawn = drawRosterRow(r, sidebarContext(), "R");
     const want = rosterRowMark("ready", NO_MARKERS).toneClass;
     expect([drawn.classList.contains(want), drawn.querySelector(".st")?.classList.contains(want)]).toEqual([true, true]);
@@ -610,7 +639,7 @@ describe("a queue member's status mark", () => {
     ["a waiting merge's arm", "merge_queued"],
     ["a name no vocabulary holds", "sleepy"],
   ])("refuses a session status naming %s", (_what, arm) => {
-    expect(() => queueMemberMarkOf(activeWithSession("testing", arm), "q")).toThrow(MalformedView);
+    expect(() => queueMemberMarkOf(activeWithSession(arm), "q")).toThrow(MalformedView);
   });
 
   it.each([
@@ -618,7 +647,7 @@ describe("a queue member's status mark", () => {
     ["a standing awaiting its repair", awaitingRepair(), { case: "waiting" }],
     ["an evicted standing", evicted(), { case: "evicted" }],
     ["a GitHub standing, no member of a space", github(), undefined],
-    ["an active standing naming its session", activeWithSession("testing", "turn_failed"), { case: "active", session: "turnFailed" }],
+    ["an active standing naming its session", activeWithSession("turn_failed"), { case: "active", session: "turnFailed" }],
   ] as const)("reads %s", (_what, standing, want) => {
     expect(queueMemberMarkOf(standing, "q")).toEqual(want);
   });
@@ -628,40 +657,10 @@ describe("a queue member's status mark", () => {
   });
 
   it("draws a member's row with no merge glyph", () => {
-    const r = queued("w-merge", active("testing"));
+    const r = queued("w-merge", active());
     r.status = { case: "merging", value: create(RosterRowStatusMergingSchema, {}) };
     const mark = drawRosterRow(r, sidebarContext(), "r").querySelector(".row > .st") as HTMLElement;
     expect(mark.getAttribute("data-glyph")).toBe("dot");
-  });
-});
-
-describe("drawMergeStages", () => {
-  it("draws each stage with its state and its round", () => {
-    // Arrange
-    const stages = [
-      create(RosterRowDetailMergeStageSchema, { label: { text: "rebasing", round: 1 }, state: { case: "succeeded", value: { startedAtMs: 0n, endedAtMs: 61_000n } } }),
-      create(RosterRowDetailMergeStageSchema, { label: { text: "committing", round: 2 }, state: { case: "live", value: { startedAtMs: 0n } } }),
-      create(RosterRowDetailMergeStageSchema, { label: { text: "tests", round: 1 }, state: { case: "held", value: { startedAtMs: 0n } } }),
-    ];
-
-    // Act
-    const strip = drawMergeStages(stages, "s");
-
-    // Assert
-    const drawn = [...strip.children].map((el) => [el.getAttribute("data-state"), el.querySelector(".sb-mq-stage-label")?.textContent]);
-    expect([strip.className, drawn, (strip.children[0] as HTMLElement).title !== ""]).toEqual([
-      "sb-mq-stages",
-      [
-        ["succeeded", "rebasing"],
-        ["live", "committing (2)"],
-        ["held", "tests"],
-      ],
-      true,
-    ]);
-  });
-
-  it("refuses a stage with no state", () => {
-    expect(() => drawMergeStages([create(RosterRowDetailMergeStageSchema, { label: { text: "tests", round: 1 } })], "s")).toThrow(MalformedView);
   });
 });
 
@@ -676,7 +675,7 @@ describe("installQueueDrag", () => {
     const body = document.createElement("div");
     box.appendChild(body);
     const waitingRow = drawRosterRow(queued("w-wait", waiting(1)), sc, "r");
-    const activeRow = drawRosterRow(queued("w-work", active("testing")), sc, "r");
+    const activeRow = drawRosterRow(queued("w-work", active()), sc, "r");
     body.append(activeRow, waitingRow);
     installQueueDrag(box, body, sc, recordPress);
     document.body.appendChild(box);
@@ -711,7 +710,7 @@ describe("installQueueDrag", () => {
     const body = document.createElement("div");
     box.append(body);
     const rows = [1, 2, 3].map((place) => drawRosterRow(queued(`w-${place}`, waiting(place)), sc, "r"));
-    body.append(drawRosterRow(queued("w-head", active("testing")), sc, "r"), ...rows);
+    body.append(drawRosterRow(queued("w-head", active()), sc, "r"), ...rows);
     installQueueDrag(box, body, sc, recordPress);
     press(rows[2].querySelector(".row") as HTMLElement);
     body.insertBefore(rows[2], rows[0]);
@@ -775,7 +774,7 @@ describe("renumberWaiting", () => {
   });
 
   it("refuses a row that draws no place", () => {
-    const row = drawRosterRow(queued("w-1", active("testing")), sidebarContext(), "r");
+    const row = drawRosterRow(queued("w-1", active()), sidebarContext(), "r");
     expect(() => renumberWaiting([row])).toThrow("invariant: a waiting member's row draws its place");
   });
 });
@@ -795,7 +794,7 @@ describe("a paused queue's ink", () => {
     const label = document.createElement("span");
     label.className = "sb-subsection-label";
     head.append(label);
-    const member = drawRosterRow(queued("w-1", word === "evicted" ? evicted() : active(word)), sidebarContext(), "R");
+    const member = drawRosterRow(queued("w-1", word === "evicted" ? evicted() : active(), word), sidebarContext(), "R");
     const rows = document.createElement("div");
     rows.className = "rows";
     rows.append(member);
@@ -807,7 +806,7 @@ describe("a paused queue's ink", () => {
   }
 
   it.each([
-    ["purple for a merge at work", active("testing"), "var(--blocked)"],
+    ["purple for a merge at work", active(), "var(--blocked)"],
     ["grey for a merge the queue does nothing for now", awaitingRepair(), "var(--muted)"],
   ])("inks a member's word %s", (_name, standing, ink) => {
     // Arrange
@@ -821,11 +820,10 @@ describe("a paused queue's ink", () => {
   });
 
   it("names its word on every queue word", () => {
-    expect(drawRosterRowQueue(active("testing"), "merging", sidebarContext(), () => {}, "q").word?.getAttribute(QUEUE_WORD_ATTRIBUTE)).toBe("testing");
+    expect(drawRosterRow(queued("w-1", active()), sidebarContext(), "R").querySelector(`[${QUEUE_WORD_ATTRIBUTE}]`)?.getAttribute(QUEUE_WORD_ATTRIBUTE)).toBe("testing");
   });
 
   it.each([
-    ["the head's word", "paused", "pause", ORANGE],
     ["an active member's word", "testing", "pause", "var(--blocked)"],
     ["a repairing member's word", "fixing tests", "pause", "var(--blocked)"],
     ["an evicted member's word", "evicted", "pause", "var(--blocked)"],

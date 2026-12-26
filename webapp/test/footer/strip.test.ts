@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { MergeRecordSchema } from "../../../proto/gen/ts/frontend/v1/merge_record_pb";
+import { mergeRecordInit } from "../merge-record-init.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import type { DescField } from "@bufbuild/protobuf";
@@ -116,6 +118,11 @@ function armStatus(arm: string, value: Record<string, unknown> = {}): FooterStat
     : status(arm, { ...value, substatus: { case: firstSub, value: {} } });
 }
 
+/** The merging arm with the detail SUB set. */
+function withMergeDetail(subCase: string, subValue: Record<string, unknown> = {}): FooterStatus["status"] {
+  return status("merging", { detail: { case: subCase, value: subValue } });
+}
+
 /** A status arm with SUB set. */
 function withSubStatus(
   statusCase: string,
@@ -143,7 +150,7 @@ describe("drawFooterStatus: every arm the contract declares", () => {
   });
 
   it("carries the arm as a class so an arm can be styled on its own", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "rebasing", { replayed: 1, total: 2 }) });
+    const { row } = drawStrip({ status: withMergeDetail("rebasing", { replayed: 1, total: 2 }) });
     expect(row.querySelector(".footer-status")?.classList.contains("arm-merging")).toBe(true);
   });
 
@@ -243,17 +250,41 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
     expect([cell?.getAttribute("data-arm"), cell?.getAttribute("data-substatus")]).toEqual(["vendorFault", "auth"]);
   });
 
+  /** The status cell of ARM's status, on a strip carrying a record reading WORD. */
+  function recorded(arm: string, value: Record<string, unknown>, word: string, opts: Parameters<typeof mergeRecordInit>[1] = {}): HTMLElement {
+    const { row } = drawStrip({ status: status(arm, value), merge: create(MergeRecordSchema, mergeRecordInit(word, opts)) });
+    return row.querySelector(".footer-status") as HTMLElement;
+  }
+
+  const waves = (cell: Element) => cell.querySelector("[" + STATUS_WAVE_ATTRIBUTE + "]") !== null || cell.hasAttribute(STATUS_WAVE_ATTRIBUTE);
+
   it.each([
-    { name: "a held merge's step stands still, marked held", held: true, wantHeld: true, wantWaves: false },
-    { name: "a running merge's step waves, unmarked", held: false, wantHeld: false, wantWaves: true },
-  ])("$name", ({ held, wantHeld, wantWaves }) => {
-    const value = held ? { substatus: { case: "testing", value: {} }, held: {} } : { substatus: { case: "testing", value: {} } };
-    const { row } = drawStrip({ status: status("merging", value) });
-    const cell = row.querySelector(".footer-status")!;
-    expect([cell.hasAttribute("data-held"), cell.querySelector("[" + STATUS_WAVE_ATTRIBUTE + "]") !== null || cell.hasAttribute(STATUS_WAVE_ATTRIBUTE)]).toEqual([
-      wantHeld,
-      wantWaves,
-    ]);
+    { name: "a paused merge's word stands still, marked paused", paused: true, want: [true, false] },
+    { name: "a running merge's word waves, unmarked", paused: false, want: [false, true] },
+  ])("$name", ({ paused, want }) => {
+    const cell = recorded("merging", {}, "testing", { paused });
+    expect([cell.hasAttribute("data-paused"), waves(cell)]).toEqual(want);
+  });
+
+  it("draws the paused mark beside a paused merge's word", () => {
+    expect(recorded("merging", {}, "testing", { paused: true }).querySelector(".footer-status-paused")?.textContent).toBe("paused");
+  });
+
+  it.each(["merging", "working", "idle", "waiting", "merged"])("says a live merge's word over the %s arm", (arm) => {
+    const cell = recorded(arm, {}, "resolving conflicts");
+    expect([cell.textContent, cell.classList.contains("arm-merging"), cell.getAttribute("data-arm")]).toEqual(["resolving conflicts", true, arm]);
+  });
+
+  it("keeps a gate's own word over a live merge's", () => {
+    expect(recorded("permission", {}, "testing").textContent).toBe("permission");
+  });
+
+  it("keeps the arm's own word once the merge ended", () => {
+    expect(recorded("idle", {}, "merged", { ended: "merged" }).textContent).toBe("idle");
+  });
+
+  it("draws the merge arm's figure beside the record's word", () => {
+    expect(recorded("merging", { detail: { case: "rebasing", value: { replayed: 3, total: 7 } } }, "rebasing").textContent).toBe("rebasing 3/7");
   });
 
   it("names no step on the cell of an arm whose substatus is unset", () => {
@@ -267,18 +298,11 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
   });
 
   it.each([
-    ["finishing", {}, "finishing"],
     ["enqueued", { place: 2, waiting: 5 }, "enqueued 2/5"],
-    ["preDeploy", {}, "pre-deploy"],
     ["rebasing", { replayed: 3, total: 7 }, "rebasing 3/7"],
-    ["conflictResolution", {}, "conflict resolution"],
-    ["testing", {}, "testing"],
     ["fixing", { attempt: 2, maxAttempts: 3 }, "fixing attempt 2/3"],
-    ["committing", {}, "committing"],
-    ["deploying", {}, "deploying"],
-    ["postDeploy", {}, "post-deploy"],
-  ])("draws the merging %s step as '%s'", (subCase, value, words) => {
-    const { row } = drawStrip({ status: withSubStatus("merging", subCase, value) });
+  ])("draws the merging %s step's figure", (subCase, value, words) => {
+    const { row } = drawStrip({ status: withMergeDetail(subCase, value) });
     expect(row.querySelector(".footer-status")?.textContent).toBe(words);
   });
 
@@ -288,27 +312,27 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
     ["another workspace", { turnInFlight: true, subagents: 0, shells: 0, monitors: 1, pending: 0, otherWorkspace: "rebase-home" }, "waiting for the turn, 1 monitor in rebase-home"],
     ["facts not in yet", { turnInFlight: false, subagents: 0, shells: 0, monitors: 0, pending: 0, otherWorkspace: "" }, "waiting for the session to come up"],
   ])("draws a merge awaiting %s as what it waits on", (_name, value, words) => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "awaitingFree", value) });
+    const { row } = drawStrip({ status: withMergeDetail("awaitingFree", value), merge: create(MergeRecordSchema, mergeRecordInit("waiting")) });
     expect(row.querySelector(".footer-status")?.textContent).toBe(words);
   });
 
   it("draws a deploy awaiting its turn with how many deploys are ahead", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "awaitingTurn", { ahead: 2 }) });
+    const { row } = drawStrip({ status: withMergeDetail("awaitingTurn", { ahead: 2 }) });
     expect(row.querySelector(".footer-status")?.textContent).toBe("awaiting turn: 2 ahead");
   });
 
-  it("draws an owned pull request in a GitHub merge queue as deploying at its place", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "githubMergeQueue", { place: 3, total: 5 }) });
-    expect(row.querySelector(".footer-status")?.textContent).toBe("deploying GitHub 3/5");
+  it("draws an owned pull request in a GitHub merge queue as waiting at its place", () => {
+    const { row } = drawStrip({ status: withMergeDetail("githubMergeQueue", { place: 3, total: 5 }), merge: create(MergeRecordSchema, mergeRecordInit("waiting")) });
+    expect(row.querySelector(".footer-status")?.textContent).toBe("waiting GitHub 3/5");
   });
 
   it("colours a GitHub merge queue place as a position", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "githubMergeQueue", { place: 3, total: 5 }) });
+    const { row } = drawStrip({ status: withMergeDetail("githubMergeQueue", { place: 3, total: 5 }), merge: create(MergeRecordSchema, mergeRecordInit("waiting")) });
     expect(row.querySelector('.footer-status [data-datum="position"]')?.textContent).toBe("GitHub 3/5");
   });
 
   it("colours the deploys ahead as a count", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "awaitingTurn", { ahead: 2 }) });
+    const { row } = drawStrip({ status: withMergeDetail("awaitingTurn", { ahead: 2 }) });
     expect(row.querySelector('.footer-status [data-datum="count"]')?.textContent).toBe("2 ahead");
   });
 
@@ -331,7 +355,7 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
     ["githubMergeQueue", { place: 3, total: 5 }],
     ["awaitingFree", {}],
   ])("ends the %s status with a joiner and one figure", (arm, value) => {
-    const { row } = drawStrip({ status: withSubStatus("merging", arm, value) });
+    const { row } = drawStrip({ status: withMergeDetail(arm, value) });
 
     const nodes = [...(row.querySelector(".footer-status")?.childNodes ?? [])];
 
@@ -340,27 +364,27 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
   });
 
   it("keeps a waving step's figure out of the wave", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "rebasing", { replayed: 3, total: 7 }) });
+    const { row } = drawStrip({ status: withMergeDetail("rebasing", { replayed: 3, total: 7 }) });
     expect(row.querySelector(".footer-status-figure .pfooter-wave-letter")).toBeNull();
   });
 
   it("waves only a waving step's word, letter for letter", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "rebasing", { replayed: 3, total: 7 }) });
+    const { row } = drawStrip({ status: withMergeDetail("rebasing", { replayed: 3, total: 7 }) });
     expect(row.querySelectorAll(".footer-status .pfooter-wave-letter")).toHaveLength("rebasing".length);
   });
 
   it("colours the enqueued place as a queue position", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "enqueued", { place: 2, waiting: 5 }) });
+    const { row } = drawStrip({ status: withMergeDetail("enqueued", { place: 2, waiting: 5 }) });
     expect(row.querySelector('.footer-status [data-datum="position"]')?.textContent).toBe("2/5");
   });
 
   it("colours the rebase progress as a count", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "rebasing", { replayed: 3, total: 7 }) });
+    const { row } = drawStrip({ status: withMergeDetail("rebasing", { replayed: 3, total: 7 }) });
     expect(row.querySelector('.footer-status [data-datum="count"]')?.textContent).toBe("3/7");
   });
 
   it("colours the fixing attempt as an attempt", () => {
-    const { row } = drawStrip({ status: withSubStatus("merging", "fixing", { attempt: 2, maxAttempts: 3 }) });
+    const { row } = drawStrip({ status: withMergeDetail("fixing", { attempt: 2, maxAttempts: 3 }) });
     expect(row.querySelector('.footer-status [data-datum="attempt"]')?.textContent).toBe("2/3");
   });
 
@@ -1010,7 +1034,7 @@ describe("the footer status word's letter wave", () => {
     "draws the still %s/%s step as plain text",
     (arm, step) => {
       // Arrange / Act
-      const { row } = drawStrip({ status: withSubStatus(arm, step) });
+      const { row } = drawStrip({ status: arm === "merging" ? withMergeDetail(step) : withSubStatus(arm, step) });
 
       // Assert
       expect(row.querySelectorAll(".footer-status .pfooter-wave-letter")).toHaveLength(0);

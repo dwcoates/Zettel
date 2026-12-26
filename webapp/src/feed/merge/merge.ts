@@ -34,6 +34,7 @@
  * the generic merge glyph with a warning rather than failing the row: the head
  * is the only thing standing between the reader and a merge they cannot see.
  */
+import { PAUSED_WORD, liveMerge, mergeRecordWord, type LiveMerge } from "../../merge-record.js";
 import { reservedLiveElapsedClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
 import { renderExternalLink, renderMergeCommitLink } from "../../link.js";
 import { createLogger } from "../../log.js";
@@ -55,7 +56,6 @@ import type {
   FeedMergeBranchLineTarget,
   FeedMergeRuntime,
   FeedMergeSuccess,
-  FeedMergeUpdate,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { decorativeElement } from "../../dom.js";
 
@@ -63,12 +63,8 @@ const log = createLogger("webapp.feed.merge.merge");
 
 const PATH = "FeedMerge";
 
-/** A live merge's badge word while it waits in line. */
-export const WAITING_STAGE = "waiting";
-
-/** The pill a live merge on a paused queue draws beside its badge. */
-export const PAUSED_WORD = "paused";
-
+/** A live head stored with no record says so, never a guessed word. */
+export const UNRECORDED_WORD = "status not recorded";
 
 /** The head line. */
 export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
@@ -91,18 +87,19 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
   switch (result.case) {
     case "update":
       el.setAttribute("data-state", "update");
-      // THE BADGE COMES BEFORE THE CLOCK (owner ruling, 2026-10-11).
-      el.append(mergeBadge(liveWord(result.value), "is-live"));
-      if (result.value.paused !== undefined) {
-        el.setAttribute("data-paused", "");
-        el.append(drawPausedMark("merge-badge is-paused", PAUSED_WORD));
-      }
-      end.append(drawLiveClock(runtime, rc));
-      el.append(end);
+      appendLiveStanding(el, end, liveMerge(head.record, `${PATH}.head.record`), head, runtime, rc);
       return el;
     case "success": {
       el.setAttribute("data-state", "success");
-      el.append(mergeBadge("merged", "is-succeeded"));
+      // LANDED IS NOT MERGED WHILE ITS DEPLOY RUNS: the record stays live on
+      // "deploying", and the head says so until it ends.
+      const deploying = liveMerge(head.record, `${PATH}.head.record`);
+      if (deploying !== undefined) {
+        end.prepend(drawFeedMergeCommit(result.value, rc));
+        appendLiveStanding(el, end, deploying, head, runtime, rc);
+        return el;
+      }
+      el.append(mergeBadge(settledWord(head, "merged"), "is-succeeded"));
       end.append(settledClock(runtime, msOf(result.value.endedAtMs, `${PATH}.success.ended_at_ms`)));
       // THE VERSION A MERGE ONTO ZETTEL'S MASTER LANDED AS, when the
       // daemon resolved one (version.ts).
@@ -120,7 +117,7 @@ export function drawFeedMerge(msg: FeedMerge, rc: RowContext): HTMLElement {
       return el;
     }
     case "error":
-      el.append(drawFeedMergeError(result.value));
+      el.append(drawFeedMergeError(result.value, head));
       end.append(settledClock(runtime, msOf(result.value.endedAtMs, `${PATH}.error.ended_at_ms`)));
       el.setAttribute(
         "data-state",
@@ -244,16 +241,16 @@ export function drawBranchTarget(text: string, url: string | undefined, rc: RowC
  * expanded body alone (each tab's own outcome summary, drawSummary in
  * tab-set.ts/tab-row.ts/tab-panels.ts), never duplicated in the collapsed row.
  */
-export function drawFeedMergeError(error: FeedMergeError): HTMLElement {
+export function drawFeedMergeError(error: FeedMergeError, head: FeedMergeHead): HTMLElement {
   const reason = requireCase(error.reason, `${PATH}.error.reason`);
   const el = document.createElement("span");
   el.className = "merge-error";
   switch (reason.case) {
     case "failed":
-      el.append(mergeBadge("failed", "is-failed"));
+      el.append(mergeBadge(settledWord(head, "failed"), "is-failed"));
       return el;
     case "abandoned":
-      el.append(mergeBadge("abandoned", "is-abandoned"));
+      el.append(mergeBadge(settledWord(head, "abandoned"), "is-abandoned"));
       return el;
     default:
       return unreachableArm(`${PATH}.error.reason`, armName(reason));
@@ -261,20 +258,37 @@ export function drawFeedMergeError(error: FeedMergeError): HTMLElement {
 }
 
 /**
- * A live merge's badge word: where the daemon says it stands in its queue.
- * The stage is required, so a live head the daemon sent without one is a
- * malformed view rather than a guessed word.
+ * A settled head's word: its record's, or, for a head stored before heads
+ * carried one, RESULTWORD, the arm it settled with.
  */
-export function liveWord(update: FeedMergeUpdate): string {
-  const stage = requireCase(update.stage, `${PATH}.update.stage`);
-  switch (stage.case) {
-    case "waiting":
-      return WAITING_STAGE;
-    case "merging":
-      return "merging";
-    default:
-      return unreachableArm(`${PATH}.update.stage`, armName(stage));
+function settledWord(head: FeedMergeHead, resultWord: string): string {
+  return head.record === undefined ? resultWord : mergeRecordWord(head.record, `${PATH}.head.record`);
+}
+
+/**
+ * A live head's badge, paused mark and clock. THE BADGE COMES BEFORE THE CLOCK
+ * (owner ruling, 2026-10-11). The clock counts the merge's whole time in its
+ * queue, off the record; a head with no record says it has none.
+ */
+function appendLiveStanding(
+  el: HTMLElement,
+  end: HTMLElement,
+  merge: LiveMerge | undefined,
+  head: FeedMergeHead,
+  runtime: FeedMergeRuntime,
+  rc: RowContext,
+): void {
+  el.append(mergeBadge(merge?.word ?? UNRECORDED_WORD, "is-live"));
+  if (merge?.paused === true) {
+    el.setAttribute("data-paused", "");
+    el.append(drawPausedMark("merge-badge is-paused", PAUSED_WORD));
   }
+  end.append(
+    head.record === undefined
+      ? drawLiveClock(runtime, rc)
+      : liveMergeClock(msOf(head.record.queuedAtMs, `${PATH}.head.record.queued_at_ms`), rc),
+  );
+  el.append(end);
 }
 
 /**

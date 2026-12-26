@@ -20,7 +20,9 @@ import { countingTicker, drawnBefore, harness, mergeRow, rowContext } from "../h
 import { oneofArms } from "../../arms.js";
 import { mergeHead } from "./fixtures.js";
 import { HEAD_CLOCK_CLASS } from "../../../src/feed/cards/tool-head.js";
-import { PAUSED_WORD, WAITING_STAGE } from "../../../src/feed/merge/merge.js";
+import { UNRECORDED_WORD } from "../../../src/feed/merge/merge.js";
+import { PAUSED_WORD } from "../../../src/merge-record.js";
+import { mergeRecordInit } from "../../merge-record-init.js";
 import { PAUSED_MARK_CLASS } from "../../../src/feed/merge/paused.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
 import { settle } from "../../settled.js";
@@ -112,59 +114,65 @@ describe("drawFeedMerge: the branch line's target", () => {
 
 describe("drawFeedMerge: a merge on a paused queue (owner request, 2026-10-23)", () => {
   it("draws the paused pill after the stage badge while the queue is paused", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting", paused: true }));
+    const el = draw(mergeHead({ case: "update", word: "waiting", paused: true }));
     expect(
       [...el.querySelectorAll(".merge-badge")].map((b) => [b.textContent, b.classList.contains("is-paused")]),
     ).toEqual([
-      [WAITING_STAGE, false],
+      ["waiting", false],
       [PAUSED_WORD, true],
     ]);
   });
 
   it("draws the pill as the shared paused mark", () => {
-    const el = draw(mergeHead({ case: "update", stage: "merging", paused: true }));
+    const el = draw(mergeHead({ case: "update", word: "testing", paused: true }));
     expect(el.querySelector(".merge-badge.is-paused")?.classList.contains(PAUSED_MARK_CLASS)).toBe(true);
   });
 
   it("marks the head paused, which the bubble's frame is tinted by", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting", paused: true }));
+    const el = draw(mergeHead({ case: "update", word: "waiting", paused: true }));
     expect(el.hasAttribute("data-paused")).toBe(true);
   });
 
   it("draws no pill and no mark while the queue runs", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting" }));
+    const el = draw(mergeHead({ case: "update", word: "waiting" }));
     expect([el.querySelector(".is-paused"), el.hasAttribute("data-paused")]).toEqual([null, false]);
   });
 });
 
 describe("drawFeedMerge: every result arm", () => {
-  it("says 'merging' while the run is live", () => {
-    const el = draw(mergeHead({ case: "update", stage: "merging" }));
-    expect(el.getAttribute("data-state")).toBe("update");
-    expect(el.querySelector(".merge-badge")?.textContent).toBe("merging");
+  it("says the record's word while the merge is live", () => {
+    const el = draw(mergeHead({ case: "update", word: "resolving conflicts" }));
+    expect([el.getAttribute("data-state"), el.querySelector(".merge-badge")?.textContent]).toEqual(["update", "resolving conflicts"]);
   });
 
-  it("says a waiting merge in the queue tab's own word for a waiting entry", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting" }));
-    expect(el.querySelector(".merge-badge")?.textContent).toBe(WAITING_STAGE);
-  });
-
-  it("says 'waiting' while the merge waits in its queue", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting" }));
-    expect([el.getAttribute("data-state"), el.querySelector(".merge-badge")?.textContent]).toEqual(["update", "waiting"]);
-  });
-
-  it("breathes the waiting word in the live badge's tone, as it does the merging one", () => {
-    const el = draw(mergeHead({ case: "update", stage: "waiting" }));
+  it("breathes the live word in the live badge's tone", () => {
+    const el = draw(mergeHead({ case: "update", word: "waiting" }));
     expect(el.querySelector(".merge-badge")?.classList.contains("is-live")).toBe(true);
   });
 
-  it("refuses a live head whose stage oneof is unset", () => {
-    const msg = create(FeedMergeSchema, {
-      head: { glyph: { icon: "merge" }, branchLine: { source: { text: "x" } }, runtime: { startedAtMs: 0n } },
-      result: { case: "update", value: {} },
-    });
-    expect(() => draw(msg)).toThrow(MalformedView);
+  it("says a live head stored with no record has none, never a guessed word", () => {
+    const msg = mergeHead({ case: "update" });
+    if (msg.head !== undefined) msg.head.record = undefined;
+    expect(draw(msg).querySelector(".merge-badge")?.textContent).toBe(UNRECORDED_WORD);
+  });
+
+  it("counts a live merge's clock from when it joined its queue", () => {
+    const el = draw(mergeHead({ case: "update" }, { record: mergeRecordInit("testing", { queuedAtMs: 940_000n }), startedAtMs: 0n }));
+    expect(el.querySelector(".merge-head-end")?.textContent).toBe("1m");
+  });
+
+  it("says a landed merge is deploying until its deploy ends", () => {
+    const el = draw(
+      mergeHead({ case: "success", endedAtMs: 9_000n, commit: "abc1234" }, { record: mergeRecordInit("deploying") }),
+    );
+    expect([el.querySelector(".merge-badge")?.textContent, el.querySelector(".merge-commit")?.textContent]).toEqual(["deploying", "abc1234"]);
+  });
+
+  it("says a settled merge's word off its record", () => {
+    const el = draw(
+      mergeHead({ case: "failed", endedAtMs: 9_000n, summary: "x" }, { record: mergeRecordInit("merge failed", { ended: "failed" }) }),
+    );
+    expect(el.querySelector(".merge-badge")?.textContent).toBe("merge failed");
   });
 
   it("says 'merged' and the commit when it landed", () => {

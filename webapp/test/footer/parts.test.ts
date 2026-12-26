@@ -26,10 +26,7 @@ describe("statusCellWord", () => {
   it.each([
     ["finishing", "blocked", "finish blocked"],
     ["finishing", "waiting", "waiting to finish"],
-    ["merging", "awaitingFree", "waiting for"],
     ["merging", "conflictResolution", "conflict resolution"],
-    ["merging", "preDeploy", "pre-deploy"],
-    ["merging", "postDeploy", "post-deploy"],
     ["merging", "testingFix", "testing fix"],
     ["merging", "deployingFix", "deploying fix"],
     ["mergeFailed", "conflicts", "merge conflicts"],
