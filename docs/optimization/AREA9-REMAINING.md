@@ -11,7 +11,7 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `app-open-timing`, queued 2026-12-25 | `perf-startup-and-services`, `sweeps-keep-their-day` |
-| `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
+| `slack-reaction-workspace-missing`, queued 2026-12-26 | nothing |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `unanswered-keep-alives`, queued 2026-12-25 | nothing |
 | `last-daemon-proof`, queued 2026-12-26 | nothing |
@@ -82,11 +82,6 @@ with a poll already due, and assert that the store was asked once and `Run` retu
   `daemon-decomposition` by reading, cost not measured. Measure it once
   `state-reads-own-connections` has landed, which edits the same file and times every
   operation, and run it only for writes that can empty a subsection if it pays.
-- `git remote get-url origin` is started many times over, from `daemon/internal/gitclient`,
-  `ghrefs.OriginRepository` and the repository divergence check. Found by
-  `cheap-serving-daemon`, not counted. `daemon-serves-sooner` ends it for the start's two
-  walks only, and `rebase-in-memory` counts every git process by operation. Once both have
-  deployed, read `zettel_git_process_seconds` and fix what is left if it pays.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
   with one standing ready: 165 and 200 ms, for 57 MB while idle. And hidden pages taken out
   of their window, so that they give memory back (`perf-webapp-memory`).
@@ -112,3 +107,14 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - The daemon used 0.021 cores and 10 mW.
 - On 2026-12-24 from about 21:30 to 22:00, WebKit's GPU process used 0.3 cores and 0.3 to
   0.7 W with nothing else running. Something on a shown page was animating. Cause unknown.
+
+## Measured, and not worth a change
+
+- `git remote get-url origin`: 251 runs and 2.6 s in the 3 hours to 2026-12-26 02:57, after
+  `daemon-serves-sooner` and `rebase-in-memory` had deployed.
+- The repository divergence sweep, once a minute over every registered repository. It is the
+  steadiest git work there is: about 9 `ls-remote` and 4.5 `fetch` a minute, day and night,
+  180 s of waiting an hour for the first and 170 s for the second. Nearly all of it is waiting
+  on the network. One round trip costs about 10 ms of processor time, so the sweep costs about
+  0.003 cores. Asking for the branch's tip in the same round trip, and fetching only when it
+  moved, would save a third of that.
