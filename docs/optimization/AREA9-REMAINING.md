@@ -8,10 +8,8 @@ with its own.
 
 ## Working now, since 2026-12-25
 
-| Owner | Carries as well |
-| --- | --- |
-| `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
-| `perf-webapp-feed`, landing since 2026-12-26: two records, names with the feed's opening, a 10 s rest for unseen pages, their feeds opened in pieces | nothing |
+Nothing. All that the assessments of 2026-12-26 put first is landed and deployed. What is left is to be read from
+the live system over the next days, or waits for the owner or for the word of `Zettel Optimization`.
 
 ## Free to start
 
@@ -41,16 +39,8 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 ## Next, from the assessments of 2026-12-26
 
-The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". Each goes to the lead that
-owns it, two workspaces at a time, in this order:
-
-1. `perf-logs-and-disk`: under way, see above.
-2. `perf-webapp-memory`: under way, see above.
-3. `perf-daemon-state`: under way, see above.
-4. `perf-emacs`: under way, see above.
-5. `perf-shim`: under way, see above.
-6. `perf-webapp-feed`: under way, see above.
-7. `perf-merge-and-tools`: nothing. See "Measured, and not worth a change".
+The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". What they put first was
+built the same day, each piece by the lead that owned it, and is deployed.
 
 Asked and not yet ruled: whether `state/logs` gets a total size cap. The lead advises against it. The disk
 had 144 GB free on 2026-12-26 with 7.2 GB of logs, and a cap of 1 GB would keep under a day of history.
@@ -107,7 +97,7 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - `perf-prompt-path`, deployed 2026-12-26 about 10:33: no store write by a shim reaches its 12 s limit, and the
   slowest 5% of prompt echoes and `SubmitPrompt` calls against 0.135 and 0.96 s.
 
-- `ready-made-worktrees`, deployed 2026-12-26 at 10:57, two ready trees made for Zettel within a minute, 1.6 s each: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
+- `perf-workspace-open` is finished, so the area lead reads this one. `ready-made-worktrees`, deployed 2026-12-26 at 10:57, two ready trees made for Zettel within a minute, 1.6 s each: the worktree step in `zettel_workspace_step_seconds`, `taken` beside `made`, after a day. Read
   too whether a filling at niceness 19 reaches its one-minute quiet limit under load: it writes an ERROR and drops the
   tree. Neither real git, real load nor two live daemons were tried before it landed.
 
@@ -123,6 +113,8 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   for the vendor process to exit: `shim_restart`, phase stand_down, was 0.05 s at the median and 0.10 s at the 90th
   percentile, and may gain 0.13 to 0.25 s. If a restart is felt to be slower, weigh the two.
 
+- The first record of a whole daemon pause, 2026-12-26 at 11:57:15, as the new daemon started: 1.0 s, with 1.8 s of
+  processor time used. Count them over a day by `daemon.hoststall.paused`, and see what runs in them.
 - `perf-webapp-feed`: `WEBAPP-FEED.md`, "Third reading", says which live figure belongs to which change. Watch the switch
   to a page left for over 10 s: the bench left none that long. `daemon.hoststall.paused` and `.slept` say whether the
   long holds with the display off were the Mac asleep.
