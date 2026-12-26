@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/slackwatch"
 	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/watcherstore"
 	"zettel/logging/clock"
 )
@@ -40,6 +41,9 @@ type hostReports struct {
 	// deployments is what SetGithubDeployments recorded of the reports that
 	// failed since the last one taken.
 	deployments *deploymentsOutage
+	// intakes is the stretch of askings for an intake no daemon answered.
+	// Only the Slack watcher's one asking loop uses it.
+	intakes *callOutage
 }
 
 // deploymentsOutage is a stretch of deployments reports no daemon took.
@@ -71,7 +75,7 @@ func (o *deploymentsOutage) taken() (recorded bool) {
 }
 
 func newHostReports(host watcherhost.Host, log dlog.Logger) hostReports {
-	return hostReports{host: host, log: log, deployments: &deploymentsOutage{}}
+	return hostReports{host: host, log: log, deployments: &deploymentsOutage{}, intakes: &callOutage{}}
 }
 
 var (
@@ -179,17 +183,32 @@ const intakeBound = 12 * time.Minute
 
 // CreateSlackIntake asks the daemon for a fired binding's intake. The
 // request id is the intake's name, unique per trigger, so a request repeated
-// after a restart answers the workspace the first one made.
+// after a restart answers the workspace the first one made. It answers the
+// errors slackwatch.IntakeCreator names. One reset is a daemon leaving; a
+// second in a row is a fault (callOutage).
 func (r hostReports) CreateSlackIntake(ctx context.Context, req slackwatch.IntakeRequest) error {
 	ctx, cancel := clock.System{}.WithTimeout(ctx, intakeBound)
 	defer cancel()
 	resp, err := r.host.CreateIntake(ctx, &watcherv1.CreateIntakeRequest{Request: watcherhost.RequestID("slack-intake", req.Name),
 		Repository: &watcherv1.Repository{Id: req.RepoID}, Name: req.Name, Brief: req.Brief, Values: req.Values})
 	if err != nil {
+		if end, _ := r.intakes.judge(err); end != daemonFault || watcherrpc.DaemonStandingDown(err) {
+			return fmt.Errorf("create the intake %s: %w: %w", req.Name, slackwatch.ErrDaemonAway, err)
+		}
 		return fmt.Errorf("create the intake %s: %w", req.Name, err)
 	}
-	if resp.GetError() != nil {
+	*r.intakes = callOutage{}
+	switch cause := resp.GetError().GetCause().(type) {
+	case nil:
+		if resp.GetSuccess() == nil {
+			return fmt.Errorf("create the intake %s: the daemon's answer names no outcome", req.Name)
+		}
+		return nil
+	case *watcherv1.CreateIntakeError_UnknownRepository:
 		return fmt.Errorf("create the intake %s: %w", req.Name, slackwatch.ErrUnknownRepository)
+	case *watcherv1.CreateIntakeError_InvalidName:
+		return fmt.Errorf("create the intake %s: %w: %s", req.Name, slackwatch.ErrIntakeRefused, cause.InvalidName.GetDetail())
+	default:
+		return fmt.Errorf("create the intake %s: the daemon refused it as %T, which this build does not know", req.Name, cause)
 	}
-	return nil
 }

@@ -91,6 +91,27 @@ func DaemonLeft(err error) bool {
 	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE)
 }
 
+// standingDown marks a host call's Connect error as the daemon's own answer that
+// it is handing over or exiting.
+const standingDown = "zettel-daemon-standing-down"
+
+// StandingDown is the Connect error a host call is answered when CAUSE is this
+// daemon handing over or exiting rather than a failure (DaemonStandingDown
+// reads it back).
+func StandingDown(cause error) error {
+	err := connect.NewError(connect.CodeUnavailable, cause)
+	err.Meta().Set(standingDown, "true")
+	return err
+}
+
+// DaemonStandingDown reports whether ERR, a host call's, is a daemon's answer
+// that it is handing over or exiting (StandingDown). The next daemon takes the
+// same call.
+func DaemonStandingDown(err error) bool {
+	var answered *connect.Error
+	return errors.As(err, &answered) && answered.Meta().Get(standingDown) != ""
+}
+
 // DialHost answers the service's client of the daemon's host service: each
 // connection dials the address daemon.addr at ADDRPATH names when it is
 // dialed, the daemons' shared address while their socket holder keeps one.

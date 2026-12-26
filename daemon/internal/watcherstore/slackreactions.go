@@ -22,7 +22,8 @@ import (
 // dispatch id or answers that it stood, before the workspace it creates is
 // asked for. THE INTAKE IT IS OWED is recorded in the same transaction and
 // stays owed until the daemon answers it, so no failure between the two loses
-// a reaction.
+// a reaction. ONLY A BOUND EMOJI IS OWED ONE: a mark reads the binding in its
+// own transaction, and an unbinding drops what the emoji is owed in its own.
 
 // SlackReactionThread is how a binding's workspace relates to the thread
 // (watcher.v1.SlackReactionAction.thread). ITS VALUES ARE DURABLE.
@@ -240,11 +241,14 @@ func (s *Store) BindSlackReaction(ctx context.Context, b SlackReactionBinding) (
 	return out, err
 }
 
-// UnbindSlackReaction removes EMOJI's binding. An emoji with none is
-// ErrNotFound.
+// UnbindSlackReaction removes EMOJI's binding, and drops every intake still
+// owed to a trigger of it. An emoji with none is ErrNotFound.
 func (s *Store) UnbindSlackReaction(ctx context.Context, emoji string) (SlackReactionSettings, error) {
 	const op = "watcher.store.unbind_slack_reaction"
-	var out SlackReactionSettings
+	var (
+		out     SlackReactionSettings
+		dropped int64
+	)
 	err := s.write(ctx, op, dlog.Context{"emoji": emoji}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM slack_reaction_bindings WHERE emoji = ?`, emoji)
 		if err != nil {
@@ -255,9 +259,19 @@ func (s *Store) UnbindSlackReaction(ctx context.Context, emoji string) (SlackRea
 		} else if !removed {
 			return ErrNotFound
 		}
+		res, err = tx.ExecContext(ctx, `DELETE FROM slack_reaction_intakes_owed WHERE dispatch_id IN (SELECT dispatch_id FROM slack_reaction_fired WHERE emoji = ?)`, emoji)
+		if err != nil {
+			return fmt.Errorf("drop the intakes %q is owed: %w", emoji, err)
+		}
+		if dropped, err = res.RowsAffected(); err != nil {
+			return err
+		}
 		out, err = reactionSettings(ctx, tx)
 		return err
 	})
+	if err == nil && dropped > 0 {
+		s.log.Info(op, "an emoji was unbound while its triggers were owed intakes; they are owed no more", dlog.Context{"emoji": emoji, "dropped": dropped})
+	}
 	return out, err
 }
 
@@ -271,7 +285,8 @@ type SlackReactionTrigger struct {
 
 // SlackReactionIntake is the intake workspace a fired trigger is owed: the
 // whole request, kept as it was composed when the trigger fired, so every
-// asking is the same one whatever the bindings say since.
+// asking is the same one however its emoji is bound since. Unbinding the emoji
+// drops it.
 type SlackReactionIntake struct {
 	// DispatchID is the trigger's.
 	DispatchID string
@@ -296,13 +311,16 @@ func (s *Store) SlackReactionFired(ctx context.Context, dispatchID string) (bool
 // MarkSlackReactionFired records T as fired at AT and INTAKE as owed to it,
 // in one transaction, answering true when it is newly recorded and false when
 // it stood already, which is how a trigger fires at most once and is never
-// recorded fired without the intake it is owed.
+// recorded fired without the intake it is owed. A trigger whose emoji is bound
+// no more, unbound since the caller read the settings, answers false and
+// records nothing.
 func (s *Store) MarkSlackReactionFired(ctx context.Context, t SlackReactionTrigger, intake SlackReactionIntake, at time.Time) (bool, error) {
 	const op = "watcher.store.mark_slack_reaction_fired"
 	var fresh bool
 	err := s.write(ctx, op, dlog.Context{"dispatch_id": t.DispatchID, "channel": t.Channel, "ts": t.TS, "emoji": t.Emoji, "intake": intake.Name}, func(ctx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO slack_reaction_fired (dispatch_id, channel, ts, emoji, fired_at, baseline) VALUES (?, ?, ?, ?, ?, 0)
-			ON CONFLICT(dispatch_id) DO NOTHING`, t.DispatchID, t.Channel, t.TS, t.Emoji, sqlrows.Nanos(at))
+		res, err := tx.ExecContext(ctx, `INSERT INTO slack_reaction_fired (dispatch_id, channel, ts, emoji, fired_at, baseline)
+			SELECT ?, ?, ?, emoji, ?, 0 FROM slack_reaction_bindings WHERE emoji = ?
+			ON CONFLICT(dispatch_id) DO NOTHING`, t.DispatchID, t.Channel, t.TS, sqlrows.Nanos(at), t.Emoji)
 		if err != nil {
 			return err
 		}

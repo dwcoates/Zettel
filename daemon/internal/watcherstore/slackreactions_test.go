@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/watchkeys"
 )
 
@@ -161,6 +162,7 @@ func TestATriggerFiresOnceAndTheBaselineCountsAsFired(t *testing.T) {
 	s, _ := testStore(t)
 	standing := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
 	fresh := SlackReactionTrigger{DispatchID: "bbbb", Channel: "C1", TS: "1.2", Emoji: "agent-ack"}
+	bindAck(t, s)
 	if err := s.RecordSlackReactionBaseline(context.Background(), []SlackReactionTrigger{standing}, instant); err != nil {
 		t.Fatal(err)
 	}
@@ -201,6 +203,14 @@ func TestRecordingASearchSetsWhereTheNextReadsOn(t *testing.T) {
 	}
 }
 
+// bindAck binds the emoji every trigger here is of.
+func bindAck(t *testing.T, s *rig) {
+	t.Helper()
+	if _, err := s.BindSlackReaction(context.Background(), SlackReactionBinding{Emoji: "agent-ack", Thread: SlackReactionAnnounced}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ackIntake is the intake T is owed.
 func ackIntake(t SlackReactionTrigger) SlackReactionIntake {
 	return SlackReactionIntake{DispatchID: t.DispatchID, RepoID: "r1", Name: "slack-intake-" + t.TS, Brief: "slack-reaction-intake", Values: map[string]string{"link": "L"}}
@@ -212,6 +222,7 @@ func TestAFiredTriggerIsOwedItsIntakeUntilSettled(t *testing.T) {
 	ctx := context.Background()
 	first := SlackReactionTrigger{DispatchID: "bbbb", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
 	second := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.2", Emoji: "agent-ack"}
+	bindAck(t, s)
 
 	// Act
 	before, err1 := s.SlackReactionFired(ctx, first.DispatchID)
@@ -238,6 +249,7 @@ func TestAMarkWhoseIntakeCannotBeOwedRecordsNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
 	trigger := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	bindAck(t, s)
 	corrupt(t, s, `DROP TABLE main.slack_reaction_intakes_owed`)
 
 	// Act
@@ -255,6 +267,7 @@ func TestAnOwedIntakesFailingStretchBeginsOnce(t *testing.T) {
 	s, _ := testStore(t)
 	ctx := context.Background()
 	trigger := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	bindAck(t, s)
 	if _, err := s.MarkSlackReactionFired(ctx, trigger, ackIntake(trigger), instant); err != nil {
 		t.Fatal(err)
 	}
@@ -270,5 +283,70 @@ func TestAnOwedIntakesFailingStretchBeginsOnce(t *testing.T) {
 	}
 	if !began || again || owed[0].FailingSince == nil || !owed[0].FailingSince.Equal(instant.Add(time.Minute)) {
 		t.Fatalf("began %v, again %v, owed %+v", began, again, owed)
+	}
+}
+
+func TestUnbindingAnEmojiDropsTheIntakesItIsOwed(t *testing.T) {
+	// Arrange: two emoji are each owed one.
+	s, log := testStore(t)
+	ctx := context.Background()
+	bindAck(t, s)
+	_, err1 := s.BindSlackReaction(ctx, SlackReactionBinding{Emoji: "+1", Thread: SlackReactionAnnounced})
+	acked := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+	other := SlackReactionTrigger{DispatchID: "bbbb", Channel: "C1", TS: "1.1", Emoji: "+1"}
+	_, err2 := s.MarkSlackReactionFired(ctx, acked, ackIntake(acked), instant)
+	_, err3 := s.MarkSlackReactionFired(ctx, other, ackIntake(other), instant)
+
+	// Act
+	_, err4 := s.UnbindSlackReaction(ctx, "agent-ack")
+
+	// Assert: the unbound emoji's trigger still counts as fired.
+	owed, err5 := s.OwedSlackReactionIntakes(ctx)
+	fired, err6 := s.SlackReactionFired(ctx, acked.DispatchID)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(owed, []SlackReactionIntake{ackIntake(other)}) || !fired {
+		t.Fatalf("owed %+v, fired %v; want only the bound emoji's intake, and the trigger still fired", owed, fired)
+	}
+	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "watcher.store.unbind_slack_reaction", Message: "an emoji was unbound while its triggers were owed intakes; they are owed no more"})
+	if !ok || rec.Context["emoji"] != "agent-ack" || rec.Context["dropped"] != int64(1) {
+		t.Fatalf("record = %+v, %v; want the dropped intake counted", rec, ok)
+	}
+}
+
+func TestAnUnbindingThatCannotDropWhatIsOwedUnbindsNothing(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	bindAck(t, s)
+	corrupt(t, s, `DROP TABLE main.slack_reaction_intakes_owed`)
+
+	// Act
+	_, err := s.UnbindSlackReaction(context.Background(), "agent-ack")
+
+	// Assert
+	got, readErr := s.SlackReactionSettings(context.Background())
+	if _, bound := got.Binding("agent-ack"); err == nil || readErr != nil || !bound {
+		t.Fatalf("unbind = %v; bound %v, %v; want a failure that keeps the binding", err, bound, readErr)
+	}
+}
+
+func TestATriggerOfAnEmojiUnboundMeanwhileIsNotMarked(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ctx := context.Background()
+	trigger := SlackReactionTrigger{DispatchID: "aaaa", Channel: "C1", TS: "1.1", Emoji: "agent-ack"}
+
+	// Act
+	fresh, err1 := s.MarkSlackReactionFired(ctx, trigger, ackIntake(trigger), instant)
+
+	// Assert
+	fired, err2 := s.SlackReactionFired(ctx, trigger.DispatchID)
+	owed, err3 := s.OwedSlackReactionIntakes(ctx)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		t.Fatal(err)
+	}
+	if fresh || fired || len(owed) != 0 {
+		t.Fatalf("fresh %v, fired %v, owed %+v; want nothing recorded", fresh, fired, owed)
 	}
 }

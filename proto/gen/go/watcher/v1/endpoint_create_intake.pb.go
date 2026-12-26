@@ -243,12 +243,15 @@ func (x *CreateIntakeSuccess) GetWorkspace() *Workspace {
 }
 
 // Why no intake was created. A failure of the create itself is a Connect
-// error, which the Watcher records; the trigger stays fired.
+// error: the intake stays owed, and the Watcher asks again. AN ARM HERE IS FOR
+// GOOD: the same request would be refused at every asking, so the intake is
+// owed no more.
 type CreateIntakeError struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Cause:
 	//
 	//	*CreateIntakeError_UnknownRepository
+	//	*CreateIntakeError_InvalidName
 	Cause         isCreateIntakeError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -300,6 +303,15 @@ func (x *CreateIntakeError) GetUnknownRepository() *CreateIntakeUnknownRepositor
 	return nil
 }
 
+func (x *CreateIntakeError) GetInvalidName() *CreateIntakeInvalidName {
+	if x != nil {
+		if x, ok := x.Cause.(*CreateIntakeError_InvalidName); ok {
+			return x.InvalidName
+		}
+	}
+	return nil
+}
+
 type isCreateIntakeError_Cause interface {
 	isCreateIntakeError_Cause()
 }
@@ -309,7 +321,14 @@ type CreateIntakeError_UnknownRepository struct {
 	UnknownRepository *CreateIntakeUnknownRepository `protobuf:"bytes,1,opt,name=unknown_repository,json=unknownRepository,proto3,oneof"`
 }
 
+type CreateIntakeError_InvalidName struct {
+	// The name can never be a workspace's.
+	InvalidName *CreateIntakeInvalidName `protobuf:"bytes,2,opt,name=invalid_name,json=invalidName,proto3,oneof"`
+}
+
 func (*CreateIntakeError_UnknownRepository) isCreateIntakeError_Cause() {}
+
+func (*CreateIntakeError_InvalidName) isCreateIntakeError_Cause() {}
 
 // The repository is unknown. DELIBERATELY EMPTY.
 type CreateIntakeUnknownRepository struct {
@@ -348,6 +367,52 @@ func (*CreateIntakeUnknownRepository) Descriptor() ([]byte, []int) {
 	return file_watcher_v1_endpoint_create_intake_proto_rawDescGZIP(), []int{4}
 }
 
+// The name breaks the workspace naming rule.
+type CreateIntakeInvalidName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What is wrong with it, for the log.
+	Detail        string `protobuf:"bytes,1,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateIntakeInvalidName) Reset() {
+	*x = CreateIntakeInvalidName{}
+	mi := &file_watcher_v1_endpoint_create_intake_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateIntakeInvalidName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateIntakeInvalidName) ProtoMessage() {}
+
+func (x *CreateIntakeInvalidName) ProtoReflect() protoreflect.Message {
+	mi := &file_watcher_v1_endpoint_create_intake_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateIntakeInvalidName.ProtoReflect.Descriptor instead.
+func (*CreateIntakeInvalidName) Descriptor() ([]byte, []int) {
+	return file_watcher_v1_endpoint_create_intake_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *CreateIntakeInvalidName) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 var File_watcher_v1_endpoint_create_intake_proto protoreflect.FileDescriptor
 
 const file_watcher_v1_endpoint_create_intake_proto_rawDesc = "" +
@@ -370,11 +435,14 @@ const file_watcher_v1_endpoint_create_intake_proto_rawDesc = "" +
 	"\x05error\x18\x02 \x01(\v2\x1d.watcher.v1.CreateIntakeErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"J\n" +
 	"\x13CreateIntakeSuccess\x123\n" +
-	"\tworkspace\x18\x01 \x01(\v2\x15.watcher.v1.WorkspaceR\tworkspace\"x\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x15.watcher.v1.WorkspaceR\tworkspace\"\xc2\x01\n" +
 	"\x11CreateIntakeError\x12Z\n" +
-	"\x12unknown_repository\x18\x01 \x01(\v2).watcher.v1.CreateIntakeUnknownRepositoryH\x00R\x11unknownRepositoryB\a\n" +
+	"\x12unknown_repository\x18\x01 \x01(\v2).watcher.v1.CreateIntakeUnknownRepositoryH\x00R\x11unknownRepository\x12H\n" +
+	"\finvalid_name\x18\x02 \x01(\v2#.watcher.v1.CreateIntakeInvalidNameH\x00R\vinvalidNameB\a\n" +
 	"\x05cause\"\x1f\n" +
-	"\x1dCreateIntakeUnknownRepositoryB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
+	"\x1dCreateIntakeUnknownRepository\"1\n" +
+	"\x17CreateIntakeInvalidName\x12\x16\n" +
+	"\x06detail\x18\x01 \x01(\tR\x06detailB#Z!zettel/proto/watcher/v1;watcherv1b\x06proto3"
 
 var (
 	file_watcher_v1_endpoint_create_intake_proto_rawDescOnce sync.Once
@@ -388,31 +456,33 @@ func file_watcher_v1_endpoint_create_intake_proto_rawDescGZIP() []byte {
 	return file_watcher_v1_endpoint_create_intake_proto_rawDescData
 }
 
-var file_watcher_v1_endpoint_create_intake_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_watcher_v1_endpoint_create_intake_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_watcher_v1_endpoint_create_intake_proto_goTypes = []any{
 	(*CreateIntakeRequest)(nil),           // 0: watcher.v1.CreateIntakeRequest
 	(*CreateIntakeResponse)(nil),          // 1: watcher.v1.CreateIntakeResponse
 	(*CreateIntakeSuccess)(nil),           // 2: watcher.v1.CreateIntakeSuccess
 	(*CreateIntakeError)(nil),             // 3: watcher.v1.CreateIntakeError
 	(*CreateIntakeUnknownRepository)(nil), // 4: watcher.v1.CreateIntakeUnknownRepository
-	nil,                                   // 5: watcher.v1.CreateIntakeRequest.ValuesEntry
-	(*WatcherRequestId)(nil),              // 6: watcher.v1.WatcherRequestId
-	(*Repository)(nil),                    // 7: watcher.v1.Repository
-	(*Workspace)(nil),                     // 8: watcher.v1.Workspace
+	(*CreateIntakeInvalidName)(nil),       // 5: watcher.v1.CreateIntakeInvalidName
+	nil,                                   // 6: watcher.v1.CreateIntakeRequest.ValuesEntry
+	(*WatcherRequestId)(nil),              // 7: watcher.v1.WatcherRequestId
+	(*Repository)(nil),                    // 8: watcher.v1.Repository
+	(*Workspace)(nil),                     // 9: watcher.v1.Workspace
 }
 var file_watcher_v1_endpoint_create_intake_proto_depIdxs = []int32{
-	6, // 0: watcher.v1.CreateIntakeRequest.request:type_name -> watcher.v1.WatcherRequestId
-	7, // 1: watcher.v1.CreateIntakeRequest.repository:type_name -> watcher.v1.Repository
-	5, // 2: watcher.v1.CreateIntakeRequest.values:type_name -> watcher.v1.CreateIntakeRequest.ValuesEntry
+	7, // 0: watcher.v1.CreateIntakeRequest.request:type_name -> watcher.v1.WatcherRequestId
+	8, // 1: watcher.v1.CreateIntakeRequest.repository:type_name -> watcher.v1.Repository
+	6, // 2: watcher.v1.CreateIntakeRequest.values:type_name -> watcher.v1.CreateIntakeRequest.ValuesEntry
 	2, // 3: watcher.v1.CreateIntakeResponse.success:type_name -> watcher.v1.CreateIntakeSuccess
 	3, // 4: watcher.v1.CreateIntakeResponse.error:type_name -> watcher.v1.CreateIntakeError
-	8, // 5: watcher.v1.CreateIntakeSuccess.workspace:type_name -> watcher.v1.Workspace
+	9, // 5: watcher.v1.CreateIntakeSuccess.workspace:type_name -> watcher.v1.Workspace
 	4, // 6: watcher.v1.CreateIntakeError.unknown_repository:type_name -> watcher.v1.CreateIntakeUnknownRepository
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	5, // 7: watcher.v1.CreateIntakeError.invalid_name:type_name -> watcher.v1.CreateIntakeInvalidName
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_watcher_v1_endpoint_create_intake_proto_init() }
@@ -428,6 +498,7 @@ func file_watcher_v1_endpoint_create_intake_proto_init() {
 	}
 	file_watcher_v1_endpoint_create_intake_proto_msgTypes[3].OneofWrappers = []any{
 		(*CreateIntakeError_UnknownRepository)(nil),
+		(*CreateIntakeError_InvalidName)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -435,7 +506,7 @@ func file_watcher_v1_endpoint_create_intake_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_watcher_v1_endpoint_create_intake_proto_rawDesc), len(file_watcher_v1_endpoint_create_intake_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

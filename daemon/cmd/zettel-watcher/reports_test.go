@@ -164,6 +164,10 @@ func TestCreateSlackIntakeFailures(t *testing.T) {
 		want    error
 	}{
 		{name: "an unknown repository", arrange: func(h *watcherhosttest.Host) { h.UnknownRepository = true }, want: slackwatch.ErrUnknownRepository},
+		{name: "a name no workspace can have", arrange: func(h *watcherhosttest.Host) { h.InvalidIntakeName = true }, want: slackwatch.ErrIntakeRefused},
+		{name: "no daemon up", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = onPort(1, syscall.ECONNREFUSED) }, want: slackwatch.ErrDaemonAway},
+		{name: "a daemon that left", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = onPort(1, syscall.ECONNRESET) }, want: slackwatch.ErrDaemonAway},
+		{name: "a daemon standing down", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = watcherrpc.StandingDown(errors.New("handing over")) }, want: slackwatch.ErrDaemonAway},
 		{name: "a daemon that does not answer", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = errors.New("down") }},
 	}
 	for _, tt := range tests {
@@ -176,8 +180,13 @@ func TestCreateSlackIntakeFailures(t *testing.T) {
 			err := r.CreateSlackIntake(context.Background(), slackwatch.IntakeRequest{Name: "ack-1", RepoID: "r1"})
 
 			// Assert
-			if err == nil || (tt.want != nil && !errors.Is(err, tt.want)) {
-				t.Fatalf("CreateSlackIntake = %v, want %v", err, tt.want)
+			if err == nil {
+				t.Fatal("CreateSlackIntake answered no failure")
+			}
+			for _, named := range []error{slackwatch.ErrUnknownRepository, slackwatch.ErrIntakeRefused, slackwatch.ErrDaemonAway} {
+				if errors.Is(err, named) != (named == tt.want) {
+					t.Fatalf("CreateSlackIntake = %v, want %v", err, tt.want)
+				}
 			}
 		})
 	}
@@ -292,5 +301,25 @@ func TestDeploymentsPastTheReportsBoundAreRecorded(t *testing.T) {
 	// Assert
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opReports}); !ok {
 		t.Fatalf("records = %+v, want the bound's end at ERROR", log.Records())
+	}
+}
+
+func TestASecondResetInARowIsAFaultUntilADaemonAnswers(t *testing.T) {
+	// Arrange
+	r, host, _ := reports()
+	ask := func(fail error) error {
+		host.IntakeErr = fail
+		return r.CreateSlackIntake(context.Background(), slackwatch.IntakeRequest{Name: "ack-1", RepoID: "r1"})
+	}
+
+	// Act
+	first := ask(onPort(1, syscall.ECONNRESET))
+	second := ask(onPort(2, syscall.ECONNRESET))
+	answered := ask(nil)
+	after := ask(onPort(3, syscall.ECONNRESET))
+
+	// Assert
+	if !errors.Is(first, slackwatch.ErrDaemonAway) || second == nil || errors.Is(second, slackwatch.ErrDaemonAway) || answered != nil || !errors.Is(after, slackwatch.ErrDaemonAway) {
+		t.Fatalf("resets answered %v, %v, then %v, %v", first, second, answered, after)
 	}
 }

@@ -3,6 +3,8 @@ package watcherpass
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -19,6 +21,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/prwatch"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -541,5 +544,36 @@ func TestTheWatcherReadsTheLifecycleConfigWhereTheDaemonParsesIt(t *testing.T) {
 	// it imports no core package (lifecycleconfig's).
 	if prwatch.LifecycleConfigRel != lifecycleconfig.Rel {
 		t.Fatalf("prwatch reads %q, the daemon parses %q", prwatch.LifecycleConfigRel, lifecycleconfig.Rel)
+	}
+}
+
+func TestCreateIntakeOfAnInvalidNameIsRefusedForGood(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	r.verbs.intakeErr = fmt.Errorf("create: %w", &workspace.Refusal{Arm: workspace.ArmInvalidName, Reason: "no slug"})
+
+	// Act
+	resp, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if err != nil || !strings.Contains(resp.Msg.GetError().GetInvalidName().GetDetail(), "no slug") || r.failed("CreateIntake") {
+		t.Fatalf("CreateIntake = %v, %v; want invalid_name with its reason, and no failure recorded", resp, err)
+	}
+}
+
+func TestCreateIntakeCutByAStandDownIsNoFailure(t *testing.T) {
+	// Arrange
+	r := newHostRig(t)
+	r.verbs.intakeErr = fmt.Errorf("the daemon stood down before the create could start: %w", context.Canceled)
+
+	// Act
+	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
+
+	// Assert
+	if !watcherrpc.DaemonStandingDown(err) || r.failed("CreateIntake") {
+		t.Fatalf("CreateIntake = %v; want the stand-down answered, and no failure recorded", err)
+	}
+	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opHost, Message: "this daemon stood down, or the Watcher stopped, before a fired reaction's intake was made; the Watcher asks again"}); !ok {
+		t.Fatalf("records = %+v, want the stand-down recorded", r.log.Records())
 	}
 }

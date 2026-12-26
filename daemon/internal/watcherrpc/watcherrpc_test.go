@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -382,5 +383,33 @@ func TestAHostCallWhoseAdvertisementCannotBeReadIsNotAbsence(t *testing.T) {
 	// Assert
 	if err == nil || DaemonAbsent(err) {
 		t.Fatalf("WatchHotspot = %v, want the unreadable advertisement as a failure of its own", err)
+	}
+}
+
+// standingDownHost answers every intake with a stand-down.
+type standingDownHost struct {
+	watcherv1connect.UnimplementedWatcherHostHandler
+}
+
+func (standingDownHost) CreateIntake(context.Context, *connect.Request[watcherv1.CreateIntakeRequest]) (*connect.Response[watcherv1.CreateIntakeResponse], error) {
+	return nil, StandingDown(errors.New("handing over"))
+}
+
+func TestAStandDownReadsBackAcrossTheWire(t *testing.T) {
+	// Arrange
+	_, handler := watcherv1connect.NewWatcherHostHandler(standingDownHost{})
+	served := httptest.NewServer(handler)
+	defer served.Close()
+	host := NewHostClient(watcherv1connect.NewWatcherHostClient(served.Client(), served.URL))
+
+	// Act
+	_, err := host.CreateIntake(context.Background(), &watcherv1.CreateIntakeRequest{})
+
+	// Assert
+	if !DaemonStandingDown(err) || DaemonAbsent(err) || DaemonLeft(err) {
+		t.Fatalf("CreateIntake = %v, want the daemon's own stand-down", err)
+	}
+	if DaemonStandingDown(connect.NewError(connect.CodeUnavailable, errors.New("busy"))) || DaemonStandingDown(nil) {
+		t.Fatal("an answer that says no stand-down reads as one")
 	}
 }

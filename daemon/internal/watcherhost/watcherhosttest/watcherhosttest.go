@@ -57,6 +57,8 @@ type Host struct {
 	Intakes           []*watcherv1.CreateIntakeRequest
 	IntakeErr         error
 	UnknownRepository bool
+	// InvalidIntakeName answers each invalid_name.
+	InvalidIntakeName bool
 	// GateErr fails every gate-check read.
 	GateErr error
 }
@@ -132,6 +134,9 @@ func (h *Host) CreateIntake(_ context.Context, req *watcherv1.CreateIntakeReques
 	switch {
 	case h.IntakeErr != nil:
 		return nil, h.IntakeErr
+	case h.InvalidIntakeName:
+		return &watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
+			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: "no slug"}}}}}, nil
 	case h.UnknownRepository:
 		return &watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
 			Cause: &watcherv1.CreateIntakeError_UnknownRepository{UnknownRepository: &watcherv1.CreateIntakeUnknownRepository{}}}}}, nil

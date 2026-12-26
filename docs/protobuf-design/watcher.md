@@ -266,8 +266,10 @@ resolved inputs and each response mirroring the public response:
   trigger is marked fired, and its intake owed, in one transaction before the
   intake is asked for.
 - An owed intake is asked for, under one request id, until the daemon answers
-  it: made, or refused because its repository is unknown. A create that times
-  out, or a daemon or Watcher that goes away during one, is asked again.
+  it: made, or refused for good (`CreateIntakeError`: its repository is unknown
+  or its name can be no workspace's); or until its emoji is unbound. A create
+  that times out, or a daemon or Watcher that goes away during one, is asked
+  again.
 - The ordinary start reads its own state: owed notices are delivered again
   under their recorded request ids (so a submission the daemon already
   queued answers its turn), reserved posts are reconciled against the

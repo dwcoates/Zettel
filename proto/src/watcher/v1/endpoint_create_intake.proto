@@ -46,13 +46,23 @@ message CreateIntakeSuccess {
 }
 
 // Why no intake was created. A failure of the create itself is a Connect
-// error, which the Watcher records; the trigger stays fired.
+// error: the intake stays owed, and the Watcher asks again. AN ARM HERE IS FOR
+// GOOD: the same request would be refused at every asking, so the intake is
+// owed no more.
 message CreateIntakeError {
   oneof cause {
     // The settings' repository is not in the daemon's registry.
     CreateIntakeUnknownRepository unknown_repository = 1;
+    // The name can never be a workspace's.
+    CreateIntakeInvalidName invalid_name = 2;
   }
 }
 
 // The repository is unknown. DELIBERATELY EMPTY.
 message CreateIntakeUnknownRepository {}
+
+// The name breaks the workspace naming rule.
+message CreateIntakeInvalidName {
+  // What is wrong with it, for the log.
+  string detail = 1;
+}

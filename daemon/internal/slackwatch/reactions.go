@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotspotpace"
+	"zettel/daemon/internal/slugrule"
 	"zettel/daemon/internal/watcherstore"
 )
 
@@ -47,9 +48,20 @@ const (
 	IntakeRetryEvery = PollEvery
 )
 
-// ErrUnknownRepository is an intake the daemon refused for good: its
-// repository is not in the registry.
-var ErrUnknownRepository = errors.New("the reaction settings' repository is not in the daemon's registry")
+// Why an asking for an intake made none. Every other failure leaves the
+// intake owed, as a fault.
+var (
+	// ErrUnknownRepository is an intake the daemon refused for good: its
+	// repository is not in the registry.
+	ErrUnknownRepository = errors.New("the reaction settings' repository is not in the daemon's registry")
+	// ErrIntakeRefused is an intake the daemon refused for good, because the
+	// same request can never make a workspace.
+	ErrIntakeRefused = errors.New("the daemon refused the intake for good")
+	// ErrDaemonAway is an asking no daemon answered because none was up, or
+	// the one asked was handing over or exiting. That is a deploy's ordinary
+	// state, or a closed Zettel's.
+	ErrDaemonAway = errors.New("no daemon was up to make the intake")
+)
 
 // The briefs a fired binding's intake is composed from (prompts/).
 const (
@@ -79,8 +91,9 @@ type IntakeRequest struct {
 }
 
 // IntakeCreator creates a fired binding's intake workspace. A request
-// repeated under one name answers the workspace the first one made; a
-// repository the daemon does not know is ErrUnknownRepository.
+// repeated under one name answers the workspace the first one made. A refusal
+// for good is ErrUnknownRepository or ErrIntakeRefused, and a daemon that is
+// not up is ErrDaemonAway.
 type IntakeCreator interface {
 	CreateSlackIntake(ctx context.Context, req IntakeRequest) error
 }
@@ -108,6 +121,21 @@ func (p PollState) snapshot() PollState {
 func DispatchID(channel, ts, emoji string) string {
 	sum := sha256.Sum256([]byte(channel + ":" + ts + ":" + emoji))
 	return hex.EncodeToString(sum[:])[:16]
+}
+
+// IntakeName is the name of the intake EMOJI fired on the message at TS is
+// owed: a legal workspace name whatever the emoji is, and the trigger's alone.
+// An emoji that is no slug (`+1`, `white_check_mark`) reads as the slug of it,
+// which another emoji may share, so its name ends in DISPATCHID.
+func IntakeName(emoji, ts, dispatchID string) string {
+	slug, at := slugrule.From(emoji), strings.ReplaceAll(ts, ".", "-")
+	switch slug {
+	case emoji:
+		return "slack-intake-" + emoji + "-" + at
+	case "":
+		return "slack-intake-" + at + "-" + dispatchID
+	}
+	return "slack-intake-" + slug + "-" + at + "-" + dispatchID
 }
 
 // runReactions polls on the cadence until ctx ends, the first poll at once.
@@ -289,7 +317,7 @@ func (w *Watcher) fire(ctx context.Context, settings watcherstore.SlackReactionS
 		w.deps.Log.Error(opReactions, "could not compose a bound emoji's intake directives; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
 		return
 	}
-	intake := watcherstore.SlackReactionIntake{DispatchID: trigger.DispatchID, RepoID: settings.RepoID, Name: "slack-intake-" + b.Emoji + "-" + strings.ReplaceAll(ts, ".", "-"), Brief: BriefIntake, Values: values}
+	intake := watcherstore.SlackReactionIntake{DispatchID: trigger.DispatchID, RepoID: settings.RepoID, Name: IntakeName(b.Emoji, ts, trigger.DispatchID), Brief: BriefIntake, Values: values}
 	fresh, err := w.deps.Store.MarkSlackReactionFired(ctx, trigger, intake, w.deps.Clock.Now())
 	if err != nil {
 		w.deps.Log.Error(opReactions, "could not record a trigger as fired; it is not fired, and the next poll reads it again", dlog.WithCause(fields, err))
@@ -327,9 +355,10 @@ func (w *Watcher) runIntakes(ctx context.Context) {
 
 // AskOwedIntakes asks the daemon once for every owed intake, and answers
 // whether any is still owed. An intake is owed until the daemon answers it:
-// made, or refused for good (ErrUnknownRepository). Every asking of one
-// intake is the same request, so one whose answer was lost makes no second
-// workspace.
+// made, or refused for good (ErrUnknownRepository, ErrIntakeRefused); or until
+// its emoji is unbound. Every asking of one intake is the same request, so one
+// whose answer was lost makes no second workspace. A daemon that is away
+// (ErrDaemonAway) ends the round: the rest would find it away too.
 func (w *Watcher) AskOwedIntakes(ctx context.Context) bool {
 	owed, err := w.deps.Store.OwedSlackReactionIntakes(ctx)
 	if err != nil {
@@ -343,13 +372,18 @@ func (w *Watcher) AskOwedIntakes(ctx context.Context) bool {
 		if ctx.Err() != nil {
 			return true
 		}
-		left = !w.askIntake(ctx, in) || left
+		settled, away := w.askIntake(ctx, in)
+		if away {
+			return true
+		}
+		left = !settled || left
 	}
 	return left
 }
 
-// askIntake asks the daemon for IN, and answers whether it is owed no more.
-func (w *Watcher) askIntake(ctx context.Context, in watcherstore.SlackReactionIntake) bool {
+// askIntake asks the daemon for IN, and answers whether it is owed no more,
+// and whether the daemon was away.
+func (w *Watcher) askIntake(ctx context.Context, in watcherstore.SlackReactionIntake) (settled, away bool) {
 	fields := dlog.Context{"dispatch_id": in.DispatchID, "intake": in.Name, "repo_id": in.RepoID}
 	err := w.deps.Intakes.CreateSlackIntake(ctx, IntakeRequest{RepoID: in.RepoID, Name: in.Name, Brief: in.Brief, Values: in.Values})
 	switch {
@@ -357,9 +391,16 @@ func (w *Watcher) askIntake(ctx context.Context, in watcherstore.SlackReactionIn
 		w.deps.Log.Info(opReactions, "a fired reaction's intake workspace was created", fields)
 	case errors.Is(err, ErrUnknownRepository):
 		w.deps.Log.Error(opReactions, "a fired reaction's repository is not in the daemon's registry; its intake is owed no more and creates nothing", dlog.WithCause(fields, err))
+	case errors.Is(err, ErrIntakeRefused):
+		w.deps.Log.Error(opReactions, "the daemon refused a fired reaction's intake for good; it is owed no more and creates nothing", dlog.WithCause(fields, err))
 	case ctx.Err() != nil:
 		w.deps.Log.Info(opReactions, "the Watcher stopped while it asked for a fired reaction's intake; the next one asks again", dlog.WithCause(fields, err))
-		return false
+		return false, false
+	case errors.Is(err, ErrDaemonAway):
+		// Expected at every deploy, and repeated while Zettel is closed, so
+		// it begins no failing stretch.
+		w.deps.Log.Debug(opReactions, "no daemon was up to make a fired reaction's intake workspace; it is asked for again", dlog.WithCause(fields, err))
+		return false, true
 	default:
 		began, rerr := w.deps.Store.RecordSlackReactionIntakeFailure(ctx, in.DispatchID, w.deps.Clock.Now())
 		switch {
@@ -370,13 +411,13 @@ func (w *Watcher) askIntake(ctx context.Context, in watcherstore.SlackReactionIn
 		default:
 			w.deps.Log.Debug(opReactions, "a fired reaction's intake workspace still cannot be created; it is asked for again", dlog.WithCause(fields, err))
 		}
-		return false
+		return false, false
 	}
 	if err := w.deps.Store.SettleSlackReactionIntake(ctx, in.DispatchID); err != nil {
 		w.deps.Log.Error(opReactions, "could not record a fired reaction's intake as answered; it is asked for again, which answers the same workspace", dlog.WithCause(fields, err))
-		return false
+		return false, false
 	}
-	return true
+	return true, false
 }
 
 // ForkCommand is the create an intake runs to fork itself into B's

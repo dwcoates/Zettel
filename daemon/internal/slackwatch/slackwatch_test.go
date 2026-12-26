@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsclient"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/slugrule"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherstore"
 	"zettel/daemon/internal/watchkeys"
@@ -1259,6 +1260,112 @@ func TestAnIntakeOfAnUnknownRepositoryIsOwedNoMore(t *testing.T) {
 		t.Fatalf("a refused intake is still owed: %+v", owed)
 	}
 	r.record(t, "error", opReactions, "a fired reaction's repository is not in the daemon's registry; its intake is owed no more and creates nothing")
+}
+
+func TestAnIntakeRefusedForGoodIsOwedNoMore(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+
+	// Act
+	r.fireOne(t, fmt.Errorf("create: %w: a bad name", ErrIntakeRefused))
+	r.poll()
+
+	// Assert
+	if owed := r.owed(t); len(owed) != 0 || len(r.intakes.asked) != 1 {
+		t.Fatalf("owed %+v, asked %d times; want it asked once and owed no more", owed, len(r.intakes.asked))
+	}
+	r.record(t, "error", opReactions, "the daemon refused a fired reaction's intake for good; it is owed no more and creates nothing")
+}
+
+func TestADaemonAwayDuringAnAskingIsNoFailure(t *testing.T) {
+	// Arrange: two intakes are owed and no daemon is up.
+	r := newRig(t)
+	r.settle(t, ackBinding)
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "agent-ack"), reacted("1.3", "agent-ack")}
+	r.w.PollReactions(context.Background())
+	r.intakes.fail = fmt.Errorf("create: %w: refused", ErrDaemonAway)
+
+	// Act
+	left := r.w.AskOwedIntakes(context.Background())
+
+	// Assert: the round ends at the first, nothing is recorded as failing, and
+	// nothing is logged that somebody must act on.
+	owed := r.owed(t)
+	if !left || len(r.intakes.asked) != 1 || len(owed) != 2 || owed[0].FailingSince != nil {
+		t.Fatalf("left %v, asked %d, owed %+v", left, len(r.intakes.asked), owed)
+	}
+	for _, rec := range r.log.Records() {
+		if rec.Level == "error" || rec.Level == "warn" {
+			t.Fatalf("recorded %+v", rec)
+		}
+	}
+	r.record(t, "debug", opReactions, "no daemon was up to make a fired reaction's intake workspace; it is asked for again")
+
+	// Act: the next daemon takes them.
+	r.intakes.fail = nil
+	left = r.w.AskOwedIntakes(context.Background())
+
+	// Assert
+	if left || len(r.intakes.got) != 2 {
+		t.Fatalf("left %v, made %+v; want both made", left, r.intakes.got)
+	}
+}
+
+func TestAnIntakesNameIsLegalAndTheTriggersAlone(t *testing.T) {
+	// Arrange: emoji that are no slug, and ones that share a slug.
+	emojis := []string{"agent-ack", "white_check_mark", "white-check-mark", "+1", "1", "-1", "o'clock", "wave::skin-tone-2", "\u5bff\u53f8", "\u9ed2\u732b"}
+	seen := map[string]string{}
+	for _, emoji := range emojis {
+		// Act
+		name := IntakeName(emoji, "1795554500.525999", DispatchID("C1", "1795554500.525999", emoji))
+
+		// Assert
+		if !slugrule.Shaped(name) {
+			t.Errorf("IntakeName(%q) = %q, no legal workspace name", emoji, name)
+		}
+		if other, taken := seen[name]; taken {
+			t.Errorf("%q and %q are both owed %q", emoji, other, name)
+		}
+		seen[name] = emoji
+	}
+	if seen["slack-intake-agent-ack-1795554500-525999"] != "agent-ack" {
+		t.Errorf("names %v; want a slug's name to hold the emoji as it is", seen)
+	}
+}
+
+func TestAFiredEmojiThatIsNoSlugAsksForALegalName(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.settle(t, watcherstore.SlackReactionBinding{Emoji: "white_check_mark", Thread: watcherstore.SlackReactionAnnounced})
+	r.poll()
+	r.gns.reacted = []gnsclient.ReactedMessage{reacted("1.2", "white_check_mark")}
+
+	// Act
+	r.poll()
+
+	// Assert
+	want := "slack-intake-white-check-mark-1-2-" + DispatchID("C1", "1.2", "white_check_mark")
+	if len(r.intakes.got) != 1 || r.intakes.got[0].Name != want {
+		t.Fatalf("made %+v, want %q", r.intakes.got, want)
+	}
+}
+
+func TestAnUnboundEmojisOwedIntakeIsAskedForNoMore(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.fireOne(t, errBoom)
+	if _, err := r.db.UnbindSlackReaction(context.Background(), "agent-ack"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	left := r.w.AskOwedIntakes(context.Background())
+
+	// Assert
+	if left || len(r.intakes.asked) != 1 {
+		t.Fatalf("left %v, asked %d times; want only the asking before the unbinding", left, len(r.intakes.asked))
+	}
 }
 
 func TestAnAskingCutByTheWatchersStopIsNoFailure(t *testing.T) {

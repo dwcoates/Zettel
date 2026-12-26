@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
@@ -259,7 +260,15 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	}
 	record, err := h.deps.Verbs.CreateIntake(ctx, workspace.IntakeSpec{RepoDir: repository.Dir, Name: req.Msg.GetName(), Brief: req.Msg.GetBrief(),
 		Values: req.Msg.GetValues(), Request: &wsm.ServiceRequest{Service: wsm.ServiceWatcher, ID: key}})
-	if err != nil {
+	switch {
+	case workspace.IsInvalidName(err):
+		h.deps.Log.Info(opHost, "a fired reaction's intake asks for a name no workspace can have; no intake is made", dlog.WithCause(fields, err))
+		return connect.NewResponse(&watcherv1.CreateIntakeResponse{Result: &watcherv1.CreateIntakeResponse_Error{Error: &watcherv1.CreateIntakeError{
+			Cause: &watcherv1.CreateIntakeError_InvalidName{InvalidName: &watcherv1.CreateIntakeInvalidName{Detail: err.Error()}}}}}), nil
+	case err != nil && workspace.HandedOver(err):
+		h.deps.Log.Info(opHost, "this daemon stood down, or the Watcher stopped, before a fired reaction's intake was made; the Watcher asks again", dlog.WithCause(fields, err))
+		return nil, watcherrpc.StandingDown(err)
+	case err != nil:
 		return nil, h.fail(rpc, fields, err)
 	}
 	h.deps.Log.Info(opHost, "a fired reaction's intake stands and has its brief", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}))
