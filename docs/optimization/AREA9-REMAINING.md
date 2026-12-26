@@ -11,7 +11,7 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-store`, enabled and prompted 2026-12-26: large frames compressed, fewer index pages, and the check of the first file rewrite | nothing |
-| `perf-switching`, landed 2026-12-26 09:26: the spare page. After its deploy compare `switch_first_spare` with `switch_first`: its last bench ran with the screen locked and has no painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost in whole lines" | nothing |
+| `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
 
@@ -22,14 +22,12 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 | Work | Waits for |
 | --- | --- |
 | Keep-alive offsets, by the sidecar's owner. Designed in `SIDECAR.md` | `perf-store`'s landing: both change the store's tables |
-| Hidden pages out of their window, by `perf-webapp-memory` | the spare page: both change how Emacs keeps its pages |
 
 `feed-restored-when-read` is closed. Its cap on a test run's stored output was dropped: since
 "a merge run's test output is stored beside its row and read on request" (2026-12-25) that output is
 compressed, apart from the rows, and no feed loads it.
 
-`perf-webapp-memory` stays open for the hidden pages, and closes after them. `perf-switching`
-leads a team: landing the spare page finishes it, and it can be opened again.
+`perf-switching`, a team lead, finished with its landing on 2026-12-26. It can be opened again.
 
 `land-state-split` (`daemon-decomposition`, queued 2026-12-26) moves the row types of
 `daemon/internal/wsm` into `daemon/internal/state`. A branch that edits `internal/wsm` and
@@ -48,10 +46,6 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
   half of the missed update after a cut watch is built (`store-outage-feed-recovery`, landed).
 - Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
   tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
-- Pages: hidden pages taken out of their window, so that they give memory back
-  (`perf-webapp-memory`). Measured: about 170 MB a hidden page, 123 once out of its window for
-  6 s. In the day to 2026-12-26 08:18 the pages' processes held 1.8 GB at the median and 6.0 GB
-  at the 90th percentile, with 8 pages loaded at the median.
 - Rank processor time again after a day of the corrected attribution, from 2026-12-26.
 - No one has looked at the page on the phone.
 - `SCOREBOARD.md` on master holds rows of this area several times over, because merges kept both
@@ -76,6 +70,13 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - The daemon used 0.021 cores and 10 mW.
 - On 2026-12-24 from about 21:30 to 22:00, WebKit's GPU process used 0.3 cores and 0.3 to
   0.7 W with nothing else running. Something on a shown page was animating. Cause unknown.
+
+## To check after its deploy
+
+- The spare page (`perf-switching`, deployed 2026-12-26 09:28), after a day of the owner's own switches:
+  `switch_first_spare` beside `switch_first`. Its last bench ran with the screen locked and has no
+  painting. What to look at in a live Emacs is in the message of "docs: the spare page's idle cost
+  in whole lines".
 
 ## Checked after its deploy
 
