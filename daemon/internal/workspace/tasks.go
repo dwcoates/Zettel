@@ -7,21 +7,21 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // CreateTask records a new user task. A BLANK TITLE IS REFUSED: an untitled row
 // in the roster's task view names nothing, and the user could never tell two of
 // them apart.
-func (v *verbs) CreateTask(ctx context.Context, title string) (wsm.Task, error) {
+func (v *verbs) CreateTask(ctx context.Context, title string) (workspacestate.Task, error) {
 	log := v.deps.Log.Global()
 	if strings.TrimSpace(title) == "" {
-		return wsm.Task{}, refuse(log, "CreateTask", ArmBlankTitle, "a task must carry a title", false)
+		return workspacestate.Task{}, refuse(log, "CreateTask", ArmBlankTitle, "a task must carry a title", false)
 	}
 	task, err := v.deps.DB.CreateTask(ctx, title)
 	if err != nil {
 		log.Error(opCreateTask, "could not record the task", dlog.Context{"cause": err.Error()})
-		return wsm.Task{}, fmt.Errorf("create task: %w", err)
+		return workspacestate.Task{}, fmt.Errorf("create task: %w", err)
 	}
 	log.Debug(opCreateTask, "created a task", dlog.Context{"task": string(task.ID), "title": task.Title})
 	v.republishRegistry(ctx, log, opCreateTask)
@@ -31,7 +31,7 @@ func (v *verbs) CreateTask(ctx context.Context, title string) (wsm.Task, error) 
 // UpdateTask retitles, completes or reopens a task. A change that says nothing
 // is refused, and so is a retitle to a blank title, for the same reason
 // CreateTask refuses one.
-func (v *verbs) UpdateTask(ctx context.Context, id ids.TaskID, change wsm.TaskChange) error {
+func (v *verbs) UpdateTask(ctx context.Context, id ids.TaskID, change workspacestate.TaskChange) error {
 	log := v.deps.Log.Global().With(dlog.Context{"task": string(id)})
 	if change.Title == nil && change.Done == nil {
 		return refuse(log, "UpdateTask", ArmBlankTitle, "a task update must change something", false)
@@ -94,23 +94,23 @@ func (v *verbs) AssignTask(ctx context.Context, ws ids.WorkspaceID, task *ids.Ta
 }
 
 // task answers one recorded task by id, reporting whether it exists.
-func (v *verbs) task(ctx context.Context, id ids.TaskID) (wsm.Task, bool, error) {
+func (v *verbs) task(ctx context.Context, id ids.TaskID) (workspacestate.Task, bool, error) {
 	tasks, err := v.deps.DB.Tasks(ctx)
 	if err != nil {
-		return wsm.Task{}, false, err
+		return workspacestate.Task{}, false, err
 	}
 	for _, t := range tasks {
 		if t.ID == id {
 			return t, true, nil
 		}
 	}
-	return wsm.Task{}, false, nil
+	return workspacestate.Task{}, false, nil
 }
 
 // changesAnything reports whether a change would move the task at all. A
 // retitle to the title it already carries and a set_done on a task already
 // done are the same non-change, and the contract has one arm for both.
-func changesAnything(current wsm.Task, change wsm.TaskChange) bool {
+func changesAnything(current workspacestate.Task, change workspacestate.TaskChange) bool {
 	if change.Title != nil && strings.TrimSpace(*change.Title) != current.Title {
 		return true
 	}

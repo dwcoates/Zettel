@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -642,12 +646,12 @@ func TestAdoptionClaimsServingBeforeDialingTheShim(t *testing.T) {
 // incumbent: the instant between that wait and the claim, frozen.
 type servingBlindDB struct{ wsm.DB }
 
-func (servingBlindDB) Serving(context.Context, wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (servingBlindDB) Serving(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) {
 	return nil, nil
 }
 
-func (servingBlindDB) ServingOf(_ context.Context, workspaces []wsm.WorkspaceID) (map[wsm.WorkspaceID]*wsm.InstanceID, error) {
-	out := make(map[wsm.WorkspaceID]*wsm.InstanceID, len(workspaces))
+func (servingBlindDB) ServingOf(_ context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]*ids.InstanceID, error) {
+	out := make(map[ids.WorkspaceID]*ids.InstanceID, len(workspaces))
 	for _, ws := range workspaces {
 		out[ws] = nil
 	}
@@ -685,8 +689,8 @@ type claimFailingDB struct {
 	err error
 }
 
-func (d claimFailingDB) ClaimUnownedServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) (wsm.ServingClaim, error) {
-	return wsm.ServingClaim{}, d.err
+func (d claimFailingDB) ClaimUnownedServing(context.Context, ids.WorkspaceID, ids.InstanceID) (sessionstate.ServingClaim, error) {
+	return sessionstate.ServingClaim{}, d.err
 }
 
 func TestAnAdoptionWhoseServingClaimFailsDialsNothing(t *testing.T) {
@@ -2452,13 +2456,13 @@ func TestADialedAdoptionClosesTheHealthyAttachsFaults(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			ws, _ := h.workspace(t)
-			if _, err := h.db.OpenFault(context.Background(), wsm.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
+			if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
 			// Act
 			arm(t, h, ws, Participants{})
-			open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: tt.kind})
+			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: tt.kind})
 
 			// Assert
 			if err != nil {
@@ -2503,7 +2507,7 @@ func freeLockAdoptionOf(t *testing.T, h *harness, ws ids.WorkspaceID, dir string
 func gatedFreeLockAdoption(t *testing.T, h *harness) ids.WorkspaceID {
 	t.Helper()
 	ws := freeLockAdoption(t, h)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 	return ws
 }
 
@@ -2527,7 +2531,7 @@ func TestAnAdoptionOfAFreeLockWhoseRecordReadsRunningStartsNoSession(t *testing.
 	if err != nil {
 		t.Fatalf("Session: %v", err)
 	}
-	if session.Terminal == nil || session.Terminal.Kind != wsm.TerminalParked || session.Terminal.Detail != staleDetail {
+	if session.Terminal == nil || session.Terminal.Kind != sessionstate.TerminalParked || session.Terminal.Detail != staleDetail {
 		t.Fatalf("terminal = %+v, want the stale record's end recorded as a park", session.Terminal)
 	}
 }
@@ -2597,7 +2601,7 @@ func TestAnAdoptionOfAClosedFreeLockStartsNoSession(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := freeLockAdoptionLinked(t, h)
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -4356,7 +4360,7 @@ type failingServingDB struct {
 	fail atomic.Bool
 }
 
-func (d *failingServingDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+func (d *failingServingDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
 	if d.fail.Load() {
 		return nil, errors.New("disk gone")
 	}
@@ -4620,7 +4624,7 @@ func TestAnEmacsTheAnnouncementDidNotCountWaitsForTheAdoption(t *testing.T) {
 // else of it is torn down.
 func finishAsALandingDoes(t *testing.T, h *harness, ws ids.WorkspaceID) {
 	t.Helper()
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeLanded}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 }
@@ -4637,7 +4641,7 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 	}{
 		{name: "finished before it was claimed", arrange: finishAsALandingDoes},
 		{name: "finished between the claim and the dial", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
-			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
+			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", workspacestate.ErrFinished)
 			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
 		}},
 		{name: "finished under the dial, its shim stopped by the finish", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
@@ -4702,9 +4706,9 @@ func TestAnAdoptionWhoseDrainFails(t *testing.T) {
 	}{
 		{name: "the hold still stands, so the carry that names it is kept", err: errFake, wantCarry: true,
 			wantError: "could not drain the held intake; the carry that names its hold is kept for the retry"},
-		{name: "the hold of an open workspace is gone, so its carry goes too", err: wsm.ErrNotFound,
+		{name: "the hold of an open workspace is gone, so its carry goes too", err: state.ErrNotFound,
 			wantError: "the hold the carry names was already released"},
-		{name: "the incumbent released the finished workspace's hold first", finished: true, err: wsm.ErrNotFound, wantOwned: true},
+		{name: "the incumbent released the finished workspace's hold first", finished: true, err: state.ErrNotFound, wantOwned: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4824,7 +4828,7 @@ type releaseSeenDB struct {
 	seen func()
 }
 
-func (d releaseSeenDB) ReleaseFinishedServing(ctx context.Context, instance wsm.InstanceID) ([]wsm.ServingRelease, error) {
+func (d releaseSeenDB) ReleaseFinishedServing(ctx context.Context, instance ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	d.seen()
 	return d.DB.ReleaseFinishedServing(ctx, instance)
 }
@@ -4853,7 +4857,7 @@ func TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows(t *testing.T) {
 // failingFinishedReleaseDB fails the release of the finished workspaces' rows.
 type failingFinishedReleaseDB struct{ wsm.DB }
 
-func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, wsm.InstanceID) ([]wsm.ServingRelease, error) {
+func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	return nil, errFake
 }
 

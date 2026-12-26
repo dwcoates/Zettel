@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -87,7 +91,7 @@ func TestRecoverResumesAnInFlightMergeOverACleanTarget(t *testing.T) {
 
 	// Assert.
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	if len(entries) != 1 || entries[0].State != wsm.MergeQueued {
+	if len(entries) != 1 || entries[0].State != mergestate.MergeQueued {
 		t.Fatalf("the recovered entry is %+v, want it waiting again", entries)
 	}
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateQueued {
@@ -200,7 +204,7 @@ func TestRecoverNeverLeavesAMergeInFlight(t *testing.T) {
 	queues, _ := h.db.AllMergeQueues(context.Background())
 	for repo, entries := range queues {
 		for _, entry := range entries {
-			if entry.State == wsm.MergeAdmitted {
+			if entry.State == mergestate.MergeAdmitted {
 				t.Fatalf("%s in %s is still admitted after recovery", entry.Workspace, repo)
 			}
 		}
@@ -222,7 +226,7 @@ func interruptMerge(t *testing.T, h *harness) {
 	if err := h.db.AdmitMerge(context.Background(), h.repoKey(), theWorkspace); err != nil {
 		t.Fatalf("admitting: %v", err)
 	}
-	if _, err := h.db.AcquireLease(context.Background(), theWorkspace, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), theWorkspace, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("taking the lease: %v", err)
 	}
 }
@@ -237,7 +241,7 @@ func TestRecoverRefusesACorruptCreationJobRatherThanFailingTheMerge(t *testing.T
 	enqueue(t, h)
 	interruptMerge(t, h)
 	h.db.mu.Lock()
-	h.db.jobDecodeErrs[theWorkspace] = &wsm.DecodeError{
+	h.db.jobDecodeErrs[theWorkspace] = &statepkg.DecodeError{
 		Table: "creation_jobs", Row: string(theWorkspace), Field: "actions_before",
 		Err: errors.New("not valid json"),
 	}
@@ -250,7 +254,7 @@ func TestRecoverRefusesACorruptCreationJobRatherThanFailingTheMerge(t *testing.T
 	if err == nil {
 		t.Fatal("Recover over a corrupt creation_jobs row = nil, want a loud refusal")
 	}
-	var decodeErr *wsm.DecodeError
+	var decodeErr *statepkg.DecodeError
 	if !errors.As(err, &decodeErr) {
 		t.Fatalf("Recover error = %v, want it to carry the *wsm.DecodeError", err)
 	}
@@ -332,7 +336,7 @@ func TestRecoverRefusesTheBootWhenAWaitingMergesJobRowWillNotDecode(t *testing.T
 	h := newHarness(t)
 	enqueue(t, h)
 	h.db.mu.Lock()
-	h.db.jobDecodeErrs[theWorkspace] = &wsm.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("bad json")}
+	h.db.jobDecodeErrs[theWorkspace] = &statepkg.DecodeError{Table: "creation_jobs", Row: string(theWorkspace), Field: "layout", Err: errors.New("bad json")}
 	h.db.mu.Unlock()
 	fresh, err := newOrchestrator(h.deps())
 	if err != nil {
@@ -343,7 +347,7 @@ func TestRecoverRefusesTheBootWhenAWaitingMergesJobRowWillNotDecode(t *testing.T
 	recoverErr := fresh.Recover(context.Background(), provenLast(t))
 
 	// Assert.
-	var decodeErr *wsm.DecodeError
+	var decodeErr *statepkg.DecodeError
 	if !errors.As(recoverErr, &decodeErr) {
 		t.Fatalf("Recover = %v, want the boot refused with the decode error", recoverErr)
 	}
@@ -445,10 +449,10 @@ func TestRecoverClaimsADisplacedTurnEvenWhenTheResubmissionFails(t *testing.T) {
 
 // deadMergeOf leaves theWorkspace the record of a dead merge that displaced
 // TURN, shaped by MUTATE, under a lease that stands when HELD.
-func deadMergeOf(t *testing.T, h *harness, turn wsm.TurnID, held bool, mutate func(*progressDoc)) {
+func deadMergeOf(t *testing.T, h *harness, turn ids.TurnID, held bool, mutate func(*progressDoc)) {
 	t.Helper()
 	if held {
-		if _, err := h.db.AcquireLeaseAs(context.Background(), theWorkspace, deadLease, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+		if _, err := h.db.AcquireLeaseAs(context.Background(), theWorkspace, deadLease, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 			t.Fatalf("taking the lease: %v", err)
 		}
 	}
@@ -464,7 +468,7 @@ func deadMergeOf(t *testing.T, h *harness, turn wsm.TurnID, held bool, mutate fu
 func deadMergeInLine(h *harness) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.queues[h.repoKey()] = append(h.db.queues[h.repoKey()], wsm.MergeQueueEntry{Workspace: theWorkspace, State: wsm.MergeQueued, Ledger: deadLease})
+	h.db.queues[h.repoKey()] = append(h.db.queues[h.repoKey()], mergestate.MergeQueueEntry{Workspace: theWorkspace, State: mergestate.MergeQueued, Ledger: deadLease})
 }
 
 // A DAEMON THAT BECAME THE LAST ONE WHILE IT SERVED puts back only the turns no
@@ -473,43 +477,43 @@ func deadMergeInLine(h *harness) {
 func TestADisplacedTurnIsPutBackOnlyWhenNoMergeWill(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, h *harness, turn wsm.TurnID)
+		arrange func(t *testing.T, h *harness, turn ids.TurnID)
 		want    int
 	}{
-		{name: "no merge has a record", arrange: func(*testing.T, *harness, wsm.TurnID) {}, want: 1},
-		{name: "a merge running here displaced it", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "no merge has a record", arrange: func(*testing.T, *harness, ids.TurnID) {}, want: 1},
+		{name: "a merge running here displaced it", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			liveRun(t, h, theWorkspace).displaced = &Displaced{Turn: turn}
 		}},
-		{name: "a merge running here displaced none", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+		{name: "a merge running here displaced none", arrange: func(t *testing.T, h *harness, _ ids.TurnID) {
 			liveRun(t, h, theWorkspace)
 		}, want: 1},
-		{name: "a merge running here displaced another turn", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+		{name: "a merge running here displaced another turn", arrange: func(t *testing.T, h *harness, _ ids.TurnID) {
 			liveRun(t, h, theWorkspace).displaced = &Displaced{Turn: "another-turn"}
 		}, want: 1},
-		{name: "a dead merge that still holds its lease resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a dead merge that still holds its lease resumes", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, true, nil)
 		}},
-		{name: "a dead merge back in line holds no lease and resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a dead merge back in line holds no lease and resumes", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeInLine(h)
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
 		}},
-		{name: "a dead merge back in line was taken off its queue", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a dead merge back in line was taken off its queue", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
 		}, want: 1},
-		{name: "a dead merge in line, but not back from a repair, holds no lease", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a dead merge in line, but not back from a repair, holds no lease", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeInLine(h)
 			deadMergeOf(t, h, turn, false, nil)
 		}, want: 1},
-		{name: "the record of a merge gone from its queue and lease will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "the record of a merge gone from its queue and lease will not decode", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.Version = progressVersion + 1 })
 		}, want: 1},
-		{name: "a dead merge whose lease is gone never resumes", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a dead merge whose lease is gone never resumes", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, false, nil)
 		}, want: 1},
-		{name: "the dead merge displaced another turn", arrange: func(t *testing.T, h *harness, _ wsm.TurnID) {
+		{name: "the dead merge displaced another turn", arrange: func(t *testing.T, h *harness, _ ids.TurnID) {
 			deadMergeOf(t, h, "another-turn", true, nil)
 		}, want: 1},
-		{name: "the dead merge displaced none", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "the dead merge displaced none", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, true, func(d *progressDoc) { d.Displaced = nil })
 		}, want: 1},
 	}
@@ -557,21 +561,21 @@ func TestADisplacedTurnWhoseMergeCannotBeReadIsLeftAndRecorded(t *testing.T) {
 	unreadable := errors.New("disk I/O error")
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, h *harness, turn wsm.TurnID)
+		arrange func(t *testing.T, h *harness, turn ids.TurnID)
 		message string
 	}{
-		{name: "the lease", arrange: func(_ *testing.T, h *harness, _ wsm.TurnID) { h.db.leaseReadErr = unreadable },
+		{name: "the lease", arrange: func(_ *testing.T, h *harness, _ ids.TurnID) { h.db.leaseReadErr = unreadable },
 			message: "could not read whether a merge holds the workspace of a displaced turn"},
-		{name: "the progress record", arrange: func(_ *testing.T, h *harness, _ wsm.TurnID) { h.db.progressReadErr = unreadable },
+		{name: "the progress record", arrange: func(_ *testing.T, h *harness, _ ids.TurnID) { h.db.progressReadErr = unreadable },
 			message: "could not read the progress of the merge that may put a displaced turn back"},
-		{name: "a record that will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a record that will not decode", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
 		}, message: "the progress record of the merge that may put a displaced turn back will not decode"},
-		{name: "a waiting merge's record that will not decode", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "a waiting merge's record that will not decode", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeInLine(h)
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.Version = progressVersion + 1 })
 		}, message: "the progress record of the merge that may put a displaced turn back will not decode"},
-		{name: "the queues", arrange: func(t *testing.T, h *harness, turn wsm.TurnID) {
+		{name: "the queues", arrange: func(t *testing.T, h *harness, turn ids.TurnID) {
 			deadMergeOf(t, h, turn, false, func(d *progressDoc) { d.BackInLine = true })
 			h.db.allQueuesErr = unreadable
 		}, message: "could not read whether the merge that may put a displaced turn back is still queued"},
@@ -603,12 +607,12 @@ func TestADisplacedTurnThatCannotBeJudgedHoldsUpNoOther(t *testing.T) {
 	h := newHarness(t)
 	h.displaceTurn("carry on with the refactor")
 	deadMergeOf(t, h, h.displaced.Turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
-	h.o.deps.DB = orderedTurnsDB{DB: h.o.deps.DB, turns: []wsm.Turn{
+	h.o.deps.DB = orderedTurnsDB{DB: h.o.deps.DB, turns: []promptstate.Turn{
 		{ID: h.displaced.Turn, Workspace: theWorkspace, Text: "carry on with the refactor", Displaced: true},
 		{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true},
 	}}
 	h.db.mu.Lock()
-	h.db.turns["other-workspace"] = []wsm.Turn{{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true}}
+	h.db.turns["other-workspace"] = []promptstate.Turn{{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true}}
 	h.db.mu.Unlock()
 
 	// Act.
@@ -626,10 +630,12 @@ func TestADisplacedTurnThatCannotBeJudgedHoldsUpNoOther(t *testing.T) {
 // orderedTurnsDB answers the displaced turns in the order given.
 type orderedTurnsDB struct {
 	wsm.DB
-	turns []wsm.Turn
+	turns []promptstate.Turn
 }
 
-func (d orderedTurnsDB) AllDisplacedTurns(context.Context) ([]wsm.Turn, error) { return d.turns, nil }
+func (d orderedTurnsDB) AllDisplacedTurns(context.Context) ([]promptstate.Turn, error) {
+	return d.turns, nil
+}
 
 // judgedDB is a state database that says when the recovery reads whose lease
 // holds a displaced turn's workspace.
@@ -638,7 +644,7 @@ type judgedDB struct {
 	judging func()
 }
 
-func (d judgedDB) Lease(ctx context.Context, ws wsm.WorkspaceID) (wsm.Lease, bool, error) {
+func (d judgedDB) Lease(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	d.judging()
 	return d.DB.Lease(ctx, ws)
 }
@@ -796,14 +802,14 @@ func TestRecoverReArmsARequestStillWaitingForItsTurn(t *testing.T) {
 	}
 
 	// Assert: re-armed, not yet in line, reported nowhere.
-	if state, _ := h.entryState(); state != wsm.MergeRequested {
+	if state, _ := h.entryState(); state != mergestate.MergeRequested {
 		t.Fatalf("entry state = %v, want still requested", state)
 	}
 	if _, standing := h.o.Facts(theWorkspace); standing {
 		t.Fatal("a re-armed request was reported")
 	}
 	h.runWait(t)
-	if state, _ := h.entryState(); state != wsm.MergeQueued {
+	if state, _ := h.entryState(); state != mergestate.MergeQueued {
 		t.Fatalf("entry state after the wait = %v, want queued", state)
 	}
 }
@@ -812,7 +818,7 @@ func TestRecoverKeepsAResumedMergesSource(t *testing.T) {
 	// Arrange: an admitted merge of the own branch kept open, which is not
 	// the default source, interrupted.
 	h := newHarness(t)
-	if err := h.request(t, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true}, RequestedByUser); err != nil {
+	if err := h.request(t, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true}, RequestedByUser); err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
 	before, _ := h.db.MergeQueue(context.Background(), h.repoKey())
@@ -829,7 +835,7 @@ func TestRecoverKeepsAResumedMergesSource(t *testing.T) {
 
 	// Assert.
 	entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-	if len(entries) != 1 || !reflect.DeepEqual(entries[0].Source, recorded) || entries[0].State != wsm.MergeQueued {
+	if len(entries) != 1 || !reflect.DeepEqual(entries[0].Source, recorded) || entries[0].State != mergestate.MergeQueued {
 		t.Fatalf("queue = %+v, want the merge back in line with its source", entries)
 	}
 }
@@ -892,7 +898,7 @@ func TestRecoverSweepsTheMergeStateNoQueueEntryNames(t *testing.T) {
 func TestRecoverRecordsWhatTheSweepRemoved(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.swept = wsm.OrphanedMergeState{ProgressRecords: 1, ClosedRounds: []wsm.AbandonedRound{{Lease: "lease-1", Workspace: theWorkspace, Round: 1, Kind: "tests"}}}
+	h.db.swept = mergestate.OrphanedMergeState{ProgressRecords: 1, ClosedRounds: []mergestate.AbandonedRound{{Lease: "lease-1", Workspace: theWorkspace, Round: 1, Kind: "tests"}}}
 
 	// Act
 	if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
@@ -909,17 +915,17 @@ func TestRecoverRecordsEachRoundTheSweepSettledWithItsLedgerAndHold(t *testing.T
 	heldSince := time.Date(2026, 11, 17, 13, 53, 52, 0, time.UTC)
 	tests := []struct {
 		name  string
-		round wsm.AbandonedRound
+		round mergestate.AbandonedRound
 		want  map[string]string
 	}{
 		{
 			name:  "a held round names its hold",
-			round: wsm.AbandonedRound{Lease: "lease-held", Workspace: theWorkspace, Round: 3, Kind: "fixes", HeldSince: &heldSince},
+			round: mergestate.AbandonedRound{Lease: "lease-held", Workspace: theWorkspace, Round: 3, Kind: "fixes", HeldSince: &heldSince},
 			want:  map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "lease": "lease-held", "round": "3", "kind": "fixes", "held": "true", "held_since": "2026-11-17T13:53:52Z"},
 		},
 		{
 			name:  "a running round says it was not held",
-			round: wsm.AbandonedRound{Lease: "lease-running", Workspace: theWorkspace, Round: 1, Kind: "tests"},
+			round: mergestate.AbandonedRound{Lease: "lease-running", Workspace: theWorkspace, Round: 1, Kind: "tests"},
 			want:  map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "lease": "lease-running", "round": "1", "kind": "tests", "held": "false"},
 		},
 	}
@@ -927,7 +933,7 @@ func TestRecoverRecordsEachRoundTheSweepSettledWithItsLedgerAndHold(t *testing.T
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.swept = wsm.OrphanedMergeState{ClosedRounds: []wsm.AbandonedRound{tt.round}}
+			h.db.swept = mergestate.OrphanedMergeState{ClosedRounds: []mergestate.AbandonedRound{tt.round}}
 
 			// Act
 			if err := h.o.Recover(context.Background(), provenLast(t)); err != nil {
@@ -972,10 +978,10 @@ func TestRecoverGoesOnWhenTheSweepFailsAndSaysSoAtError(t *testing.T) {
 func TestRecoverRecordsEachMergeLeaseTheSweepReleasedWithItsWorkspaceAndTellsTheQueue(t *testing.T) {
 	// Arrange: the lease an eviction left standing over no entry.
 	h := newHarness(t)
-	orphan := wsm.Lease{ID: "lease-orphan", Workspace: theWorkspace, Holder: wsm.HolderMerge}
+	orphan := sessionstate.Lease{ID: "lease-orphan", Workspace: theWorkspace, Holder: sessionstate.HolderMerge}
 	h.db.mu.Lock()
 	h.db.leases[theWorkspace] = orphan
-	h.db.swept = wsm.OrphanedMergeState{ReleasedLeases: []wsm.Lease{orphan}}
+	h.db.swept = mergestate.OrphanedMergeState{ReleasedLeases: []sessionstate.Lease{orphan}}
 	h.db.mu.Unlock()
 
 	// Act.
@@ -1137,7 +1143,7 @@ func TestRecoverPutsARecordlessHeadBackAtItsOwnPlace(t *testing.T) {
 
 	// Assert: it heads the line again, waiting, and was told requeued.
 	queue, err := h.db.MergeQueue(context.Background(), h.repoKey())
-	if err != nil || len(queue) != 3 || queue[0].Workspace != theWorkspace || queue[0].State != wsm.MergeQueued {
+	if err != nil || len(queue) != 3 || queue[0].Workspace != theWorkspace || queue[0].State != mergestate.MergeQueued {
 		t.Fatalf("queue = %+v, %v; want the interrupted head first, waiting", queue, err)
 	}
 	if kinds := h.events.kinds(); len(kinds) == 0 || kinds[len(kinds)-1] != QueueChangeRequeued {
@@ -1147,11 +1153,11 @@ func TestRecoverPutsARecordlessHeadBackAtItsOwnPlace(t *testing.T) {
 
 // staleRebaseLease is the lease a background rebase took over the harness's
 // waiting merge (rebasewaiting.go): a merge holder under the hold policy.
-var staleRebaseLease = wsm.Lease{ID: "lease-dead-rebase", Workspace: theWorkspace, Holder: wsm.HolderMerge, Policy: wsm.PolicyHold}
+var staleRebaseLease = sessionstate.Lease{ID: "lease-dead-rebase", Workspace: theWorkspace, Holder: sessionstate.HolderMerge, Policy: sessionstate.PolicyHold}
 
 // leaveLease stands LEASE in the harness's store, as the process that took it
 // left it when it died.
-func leaveLease(h *harness, lease wsm.Lease) {
+func leaveLease(h *harness, lease sessionstate.Lease) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	h.db.leases[lease.Workspace] = lease
@@ -1207,7 +1213,7 @@ func TestTakeBackReleasesTheLeaseADeadBackgroundRebaseLeftOnAWaitingMerge(t *tes
 			// Assert.
 			_, held, _ := h.db.Lease(context.Background(), theWorkspace)
 			entries, _ := h.db.MergeQueue(context.Background(), h.repoKey())
-			got := []any{held, len(entries) == 1 && entries[0].State == wsm.MergeQueued}
+			got := []any{held, len(entries) == 1 && entries[0].State == mergestate.MergeQueued}
 			if want := []any{false, true}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("lease held, merge still waiting = %v, want %v", got, want)
 			}
@@ -1248,10 +1254,10 @@ func TestTakeBackRecordsTheReleasedRebaseLeaseAndTellsTheQueue(t *testing.T) {
 func TestTakeBackLeavesAWaitingMergesLeaseItIsNotTheMergesToJudge(t *testing.T) {
 	tests := []struct {
 		name  string
-		lease wsm.Lease
+		lease sessionstate.Lease
 		live  bool
 	}{
-		{name: "another holder's lease", lease: wsm.Lease{ID: "lease-restart", Workspace: theWorkspace, Holder: wsm.HolderRestart, Policy: wsm.PolicyHold}},
+		{name: "another holder's lease", lease: sessionstate.Lease{ID: "lease-restart", Workspace: theWorkspace, Holder: sessionstate.HolderRestart, Policy: sessionstate.PolicyHold}},
 		{name: "a live run of this daemon's", lease: staleRebaseLease, live: true},
 	}
 	for _, tt := range tests {
@@ -1348,7 +1354,7 @@ func TestARestartTakesAWaitingReturnerBackToResumeAtItsPlace(t *testing.T) {
 	if !c.h.o.pendingResume(theWorkspace) {
 		t.Fatal("the waiting returner was not taken back to resume")
 	}
-	if entry, _ := c.entryOf(t, theWorkspace); entry.State != wsm.MergeQueued || c.lineOrder(t)[0] != theWorkspace {
+	if entry, _ := c.entryOf(t, theWorkspace); entry.State != mergestate.MergeQueued || c.lineOrder(t)[0] != theWorkspace {
 		t.Fatalf("returner = %+v, line %v; want it still waiting first", entry, c.lineOrder(t))
 	}
 }
@@ -1359,16 +1365,16 @@ func TestRecoverBackInLineRefusesAWaitingMergesRecordItsReturnDidNotWrite(t *tes
 		name       string
 		backInLine bool
 		version    int
-		ledger     func(entry wsm.MergeQueueEntry) wsm.LeaseID
+		ledger     func(entry mergestate.MergeQueueEntry) ids.LeaseID
 		message    string
 		invariant  bool
 	}{
 		{name: "a record that is not back in line", version: progressVersion,
-			ledger: func(entry wsm.MergeQueueEntry) wsm.LeaseID { return entry.Ledger }, message: stray, invariant: true},
+			ledger: func(entry mergestate.MergeQueueEntry) ids.LeaseID { return entry.Ledger }, message: stray, invariant: true},
 		{name: "a record under another lease than the entry's ledger", backInLine: true, version: progressVersion,
-			ledger: func(wsm.MergeQueueEntry) wsm.LeaseID { return "another-lease" }, message: stray, invariant: true},
+			ledger: func(mergestate.MergeQueueEntry) ids.LeaseID { return "another-lease" }, message: stray, invariant: true},
 		{name: "a record that will not decode", backInLine: true, version: progressVersion + 1,
-			ledger:  func(entry wsm.MergeQueueEntry) wsm.LeaseID { return entry.Ledger },
+			ledger:  func(entry mergestate.MergeQueueEntry) ids.LeaseID { return entry.Ledger },
 			message: "refusing the take-back: a waiting merge's progress record will not decode"},
 	}
 	for _, tt := range tests {
@@ -1383,7 +1389,7 @@ func TestRecoverBackInLineRefusesAWaitingMergesRecordItsReturnDidNotWrite(t *tes
 			if err != nil {
 				t.Fatalf("json.Marshal: %v", err)
 			}
-			if err := h.db.PutMergeProgress(context.Background(), wsm.MergeProgress{Workspace: theWorkspace, Lease: tt.ledger(entry), UpdatedAt: time.Now(), Document: encoded}); err != nil {
+			if err := h.db.PutMergeProgress(context.Background(), mergestate.MergeProgress{Workspace: theWorkspace, Lease: tt.ledger(entry), UpdatedAt: time.Now(), Document: encoded}); err != nil {
 				t.Fatalf("PutMergeProgress: %v", err)
 			}
 
@@ -1523,11 +1529,11 @@ func TestPublishRosterQueuesFailsLoudlyOnAFailedRead(t *testing.T) {
 func TestQueueReposAnswersEveryRepositoryInKeyOrder(t *testing.T) {
 	cases := []struct {
 		name   string
-		queues map[wsm.RepoKey][]wsm.MergeQueueEntry
-		want   []wsm.RepoKey
+		queues map[mergestate.RepoKey][]mergestate.MergeQueueEntry
+		want   []mergestate.RepoKey
 	}{
-		{name: "no queue answers none", queues: nil, want: []wsm.RepoKey{}},
-		{name: "every repository in key order", queues: map[wsm.RepoKey][]wsm.MergeQueueEntry{"/b": nil, "/a": {{Workspace: "ws-1"}}, "/c": nil}, want: []wsm.RepoKey{"/a", "/b", "/c"}},
+		{name: "no queue answers none", queues: nil, want: []mergestate.RepoKey{}},
+		{name: "every repository in key order", queues: map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/b": nil, "/a": {{Workspace: "ws-1"}}, "/c": nil}, want: []mergestate.RepoKey{"/a", "/b", "/c"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1548,7 +1554,7 @@ func TestQueueReposAnswersEveryRepositoryInKeyOrder(t *testing.T) {
 func TestPublishRosterQueuesTellsAnEmptyRegisteredQueue(t *testing.T) {
 	// Arrange: no merge queued, and the queue paused.
 	h := newHarness(t)
-	if err := h.db.SetMergeQueuePaused(context.Background(), scopedKey(h), &wsm.MergeQueuePause{At: time.Now(), By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}}); err != nil {
+	if err := h.db.SetMergeQueuePaused(context.Background(), scopedKey(h), &mergestate.MergeQueuePause{At: time.Now(), By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}); err != nil {
 		t.Fatalf("SetMergeQueuePaused: %v", err)
 	}
 

@@ -8,11 +8,11 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/wsm"
 )
 
 const slackURL = "https://acme.slack.com/archives/C1/p1730000000123456"
@@ -189,11 +189,11 @@ func TestSlackSubscribeOf(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		origin *zettelv1.CreateWorkspaceSlackOrigin
-		want   wsm.SlackThreadMode
+		want   linkstate.SlackThreadMode
 	}{
 		{name: "no Slack origin", origin: nil, want: ""},
 		{name: "an origin asking no subscription", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL}, want: ""},
-		{name: "an origin subscribing in respond", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: respond()}, want: wsm.SlackThreadModeRespond},
+		{name: "an origin subscribing in respond", origin: &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: slackURL, Subscribe: respond()}, want: linkstate.SlackThreadModeRespond},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act

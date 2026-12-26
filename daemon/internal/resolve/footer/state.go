@@ -5,6 +5,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // standing is one composed line plus the instant it began standing. Every
@@ -52,7 +52,7 @@ type allowanceWindow struct {
 	resetsAtS int64
 	// verdict is the status arm of the last rate-limit event for this window,
 	// VerdictNone until one with a status has been seen.
-	verdict wsm.AllowanceVerdict
+	verdict accountstate.AllowanceVerdict
 	// verdictResetsAtS is the reset, epoch SECONDS, of the window INSTANCE the
 	// verdict is about: the event's own reset, or the drawn figures' reset
 	// when the event named none. 0 while neither was known, and the verdict
@@ -65,20 +65,20 @@ type allowanceWindow struct {
 // VerdictNone once it has. A verdict on a window that has since reset is
 // about a window that no longer exists, so it never colors the figures of
 // the instance after it.
-func (w *allowanceWindow) liveVerdict(nowS int64) wsm.AllowanceVerdict {
+func (w *allowanceWindow) liveVerdict(nowS int64) accountstate.AllowanceVerdict {
 	resetsAtS := w.verdictResetsAtS
 	if resetsAtS == 0 {
 		resetsAtS = w.resetsAtS
 	}
 	if nowS >= resetsAtS {
-		return wsm.VerdictNone
+		return accountstate.VerdictNone
 	}
 	return w.verdict
 }
 
 // observeVerdict files a rate-limit event's verdict, scoped to the window
 // instance the event names by its reset (resetsAtMs, 0 when it named none).
-func (w *allowanceWindow) observeVerdict(verdict wsm.AllowanceVerdict, resetsAtMs int64) {
+func (w *allowanceWindow) observeVerdict(verdict accountstate.AllowanceVerdict, resetsAtMs int64) {
 	w.verdict = verdict
 	w.verdictResetsAtS = resetsAtMs / 1000
 	if w.verdictResetsAtS == 0 {
@@ -123,7 +123,7 @@ type rateState struct {
 	overage allowanceWindow
 	// monthlySpend is the account's month-to-date spend, as the newest
 	// plan-usage read stated it; nil when no read stated one.
-	monthlySpend *wsm.MonthlySpendFigures
+	monthlySpend *accountstate.MonthlySpendFigures
 	// at is when the newest evidence for any window was observed.
 	at time.Time
 }

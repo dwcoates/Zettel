@@ -9,7 +9,8 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // THE 2026-12-26 INCIDENT, deterministically: at a handover the carried gate
@@ -142,7 +143,7 @@ func TestAPassThatNeverBeganIsMadeByTheNextDaemon(t *testing.T) {
 
 			// Assert: nothing passed, nobody told, and the prompt still waits.
 			passesOfTheWorkspace(t, h, 0)
-			waitsUnder(t, h, "t1", wsm.WaitColdGate)
+			waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 			if got := h.gatePass.toldFailed(); len(got) != 0 {
 				t.Fatalf("told = %+v, want no sender told of a compaction that never began", got)
 			}
@@ -243,7 +244,7 @@ func TestAWorkspaceDisabledBeforeItsAdoptionHasNoPass(t *testing.T) {
 
 	// Assert
 	passesOfTheWorkspace(t, h, 0)
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	if got := h.gatePass.toldFailed(); len(got) != 0 {
 		t.Fatalf("told = %+v, want nobody told", got)
 	}
@@ -278,13 +279,13 @@ func TestAGateRaisedDrivesOnlyAnAgentsPromptAlreadyWaitingAtIt(t *testing.T) {
 	tests := []struct {
 		name string
 		edge arrivalEdge
-		wait wsm.ArrivalWait
+		wait promptstate.ArrivalWait
 		want bool
 	}{
-		{name: "an agent's prompt at the gate", edge: arrivalGateRaised, wait: wsm.ArrivalWait{Reason: wsm.WaitColdGate, Origin: agent}, want: true},
-		{name: "a daemon notice at the gate", edge: arrivalGateRaised, wait: wsm.ArrivalWait{Reason: wsm.WaitColdGate, Origin: daemon}},
-		{name: "a daemon notice waiting on the session", edge: arrivalGateRaised, wait: wsm.ArrivalWait{Reason: wsm.WaitSession, Origin: daemon}, want: true},
-		{name: "an agent's prompt at the gate as the lease changes", edge: arrivalLeaseChanged, wait: wsm.ArrivalWait{Reason: wsm.WaitColdGate, Origin: agent}},
+		{name: "an agent's prompt at the gate", edge: arrivalGateRaised, wait: promptstate.ArrivalWait{Reason: promptstate.WaitColdGate, Origin: agent}, want: true},
+		{name: "a daemon notice at the gate", edge: arrivalGateRaised, wait: promptstate.ArrivalWait{Reason: promptstate.WaitColdGate, Origin: daemon}},
+		{name: "a daemon notice waiting on the session", edge: arrivalGateRaised, wait: promptstate.ArrivalWait{Reason: promptstate.WaitSession, Origin: daemon}, want: true},
+		{name: "an agent's prompt at the gate as the lease changes", edge: arrivalLeaseChanged, wait: promptstate.ArrivalWait{Reason: promptstate.WaitColdGate, Origin: agent}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -345,7 +346,7 @@ func TestAWorkspaceTakenBackOverAStandingGatePassesItAsItsLeaseEnds(t *testing.T
 
 	// Assert
 	passesOfTheWorkspace(t, h, 1)
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 }
 
 func TestALeaseTakenOverAStandingGatePassesNothing(t *testing.T) {
@@ -357,12 +358,12 @@ func TestALeaseTakenOverAStandingGatePassesNothing(t *testing.T) {
 	<-waiting
 	ends <- adoption{}
 	h.q.gatePasses.Wait()
-	h.lease(wsm.HolderRestart, wsm.PolicyHold)
+	h.lease(sessionstate.HolderRestart, sessionstate.PolicyHold)
 
 	// Act
 	h.q.OnLeaseChanged(theWorkspace)
 
 	// Assert
 	passesOfTheWorkspace(t, h, 0)
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 }

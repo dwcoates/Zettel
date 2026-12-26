@@ -13,11 +13,11 @@ import (
 	"testing"
 	"zettel/testrun/gatesuites"
 
+	"zettel/daemon/internal/state/promptstate"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/testcases"
-	"zettel/daemon/internal/wsm"
 )
 
 // testWorktree is the worktree a test gate run tested, which every
@@ -755,11 +755,11 @@ func TestAResumedFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.
 // the tree of a merge a newer daemon took over may not know the suite
 // selection (2026-12-25), and one a cut turn left half edited may not compile.
 func TestAResumedFixingAttemptAsksItsTreeNothing(t *testing.T) {
-	completed, orphaned := wsm.CloseCompleted, wsm.CloseOrphaned
+	completed, orphaned := promptstate.CloseCompleted, promptstate.CloseOrphaned
 	cases := []struct {
 		name string
 		// turn stands the fixing turn in the store; nil leaves it unknown.
-		turn *wsm.TurnClose
+		turn *promptstate.TurnClose
 		// briefed is that the attempt's brief is sent (again).
 		briefed bool
 	}{
@@ -922,7 +922,7 @@ func TestAResumedFixingAttemptPromptedAgainIsHandedTheSameFailingTests(t *testin
 	// Arrange: the fixing turn was reconciled with no terminal.
 	h := newHarness(t)
 	interruptedAt(t, h, atFix(t))
-	orphaned := wsm.CloseOrphaned
+	orphaned := promptstate.CloseOrphaned
 	recordTurn(h, &orphaned)
 	landsAfterResume(h)
 
@@ -957,7 +957,7 @@ func TestACutFixingAttemptPutsItsFailingTestsBackBeforeItIsPromptedAgain(t *test
 	ctx := context.Background()
 
 	// Act
-	_, err := r.fixSettled(ctx, r.openTab(ctx, TabFixes), 1, 1, failingRun{suites: []string{"daemon"}, tests: resumedFailingTests}, "master", wsm.CloseOrphaned, false)
+	_, err := r.fixSettled(ctx, r.openTab(ctx, TabFixes), 1, 1, failingRun{suites: []string{"daemon"}, tests: resumedFailingTests}, "master", promptstate.CloseOrphaned, false)
 
 	// Assert
 	if !errors.Is(err, stopped) {

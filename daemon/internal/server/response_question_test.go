@@ -8,6 +8,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // withAskable seeds the cards a question may name and its prompt quotes:
@@ -36,7 +37,7 @@ func withAskable(h *harness) {
 // withQuestionIntake has the fake verbs answer one intake workspace as every
 // question's recipient.
 func withQuestionIntake(h *harness) {
-	h.Verbs.questionIntake = wsm.Workspace{ID: "ws-intake", Dir: "/tmp/zettel-test-repo-intake", Name: "question-intake-1"}
+	h.Verbs.questionIntake = workspacestate.Workspace{ID: "ws-intake", Dir: "/tmp/zettel-test-repo-intake", Name: "question-intake-1"}
 }
 
 // ask toggles the workspace's question about ROW.
@@ -254,7 +255,7 @@ func TestAQuestionAboutAnAddressedCardIsSentToItsAddressee(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	withAskable(h)
-	work := wsm.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
+	work := workspacestate.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
 	h.DB.workspaces[work.ID] = work
 	h.Verbs.cardAddressee = &work
 	ask(t, h, "row-1")
@@ -298,7 +299,7 @@ func (o *elsewhereOwnership) Standing(_ context.Context, ws ids.WorkspaceID) (wo
 
 func TestAQuestionToAnAddresseeAnotherDaemonServesIsSentThere(t *testing.T) {
 	// Arrange.
-	work := wsm.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
+	work := workspacestate.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
 	there := newHarness(t)
 	there.DB.workspaces[work.ID] = work
 	there.Prompts.outcome = prompthandler.Outcome{Turn: "there"}
@@ -475,7 +476,7 @@ func TestAnAgentsPromptLeavesTheQuestionStanding(t *testing.T) {
 	withAskable(h)
 	withQuestionIntake(h)
 	sender := ids.WorkspaceID("ws-sender")
-	h.DB.workspaces[sender] = wsm.Workspace{ID: sender, Dir: "/tmp/ws-sender", Name: "sender"}
+	h.DB.workspaces[sender] = workspacestate.Workspace{ID: sender, Dir: "/tmp/ws-sender", Name: "sender"}
 	ask(t, h, "row-1")
 	req := submitRequest()
 	req.SentBy = &workspacev1.WorkspaceRef{Id: string(sender), Dir: "/tmp/ws-sender"}
@@ -503,11 +504,11 @@ var directQuestionCases = []struct {
 }{
 	{name: "the merge queue lead", arrange: func(h *harness) {
 		ws := h.DB.workspaces[testWorkspaceID]
-		ws.Leads = wsm.SpaceMergeQueue
+		ws.Leads = workspacestate.SpaceMergeQueue
 		h.DB.workspaces[testWorkspaceID] = ws
 	}},
 	{name: "the holder of the queue bypass mode", arrange: func(h *harness) {
-		h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+		h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 	}},
 }
 

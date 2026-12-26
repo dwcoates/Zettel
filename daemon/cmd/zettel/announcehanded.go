@@ -7,11 +7,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -29,7 +29,7 @@ const acceptHandedBound = 210 * time.Millisecond
 // WS there (rollout.Deps.AnnounceHanded), bounded by acceptHandedBound. Its
 // not_newest refusal is rollout.ErrNotNewest; any other refusal or failure is
 // an error naming it.
-func announceHanded(ctx context.Context, address string, ws wsm.Workspace, outgoing ids.InstanceID, expected rollout.Participants) error {
+func announceHanded(ctx context.Context, address string, ws workspacestate.Workspace, outgoing ids.InstanceID, expected rollout.Participants) error {
 	ctx, cancel := clock.System{}.WithTimeout(ctx, acceptHandedBound)
 	defer cancel()
 	return sendHanded(ctx, address, ws, outgoing, expected)
@@ -37,7 +37,7 @@ func announceHanded(ctx context.Context, address string, ws wsm.Workspace, outgo
 
 // sendHanded is announceHanded's call and its answer's reading, under
 // whatever bound CTX carries.
-func sendHanded(ctx context.Context, address string, ws wsm.Workspace, outgoing ids.InstanceID, expected rollout.Participants) error {
+func sendHanded(ctx context.Context, address string, ws workspacestate.Workspace, outgoing ids.InstanceID, expected rollout.Participants) error {
 	client := newDaemonClient(address)
 	resp, err := client.AcceptHandedWorkspace(ctx, connect.NewRequest(&zettelv1.AcceptHandedWorkspaceRequest{
 		Workspace:      ws.Ref(),

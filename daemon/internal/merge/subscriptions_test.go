@@ -11,7 +11,9 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // lastChange answers the last change the harness's orchestrator reported,
@@ -26,8 +28,8 @@ func lastChange(t *testing.T, h *harness) QueueChange {
 }
 
 // memberNames names the members of QUEUE, front first.
-func memberNames(queue QueueSnapshot) []wsm.WorkspaceID {
-	var out []wsm.WorkspaceID
+func memberNames(queue QueueSnapshot) []ids.WorkspaceID {
+	var out []ids.WorkspaceID
 	for _, member := range queue.Members {
 		out = append(out, member.Workspace)
 	}
@@ -36,7 +38,7 @@ func memberNames(queue QueueSnapshot) []wsm.WorkspaceID {
 
 // rawInLine puts WS in line by writing the fake store directly, as another
 // daemon or an earlier build would: no change is reported for it.
-func rawInLine(t *testing.T, h *harness, ws wsm.WorkspaceID) {
+func rawInLine(t *testing.T, h *harness, ws ids.WorkspaceID) {
 	t.Helper()
 	if err := h.db.RequestMerge(context.Background(), h.repoKey(), ws, ownBranch, h.clock()); err != nil {
 		t.Fatalf("RequestMerge: %v", err)
@@ -94,7 +96,7 @@ func TestTheSnapshotListsEveryMergeInLineFrontFirst(t *testing.T) {
 
 	// Assert.
 	change := lastChange(t, h)
-	if got := memberNames(change.Queue); !reflect.DeepEqual(got, []wsm.WorkspaceID{theWorkspace, "ws-2"}) {
+	if got := memberNames(change.Queue); !reflect.DeepEqual(got, []ids.WorkspaceID{theWorkspace, "ws-2"}) {
 		t.Fatalf("members = %v, want both, front first", got)
 	}
 	if got := change.Queue.Members[1]; got.Name != "two" || got.Branch != "b-two" || got.Started {
@@ -257,7 +259,7 @@ func TestAStepOfAMergeRepairingOutOfLineIsRecordedAtDebugAndNotReported(t *testi
 	h := newHarness(t)
 	rawInLine(t, h, theWorkspace)
 	h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: mergeapi.StepEnqueued, QueuedAt: h.clock()})
-	if _, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), theWorkspace, wsm.MergeAsideWaitingConflicts); err != nil {
+	if _, err := h.db.StepAsideMerge(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeAsideWaitingConflicts); err != nil {
 		t.Fatalf("StepAsideMerge: %v", err)
 	}
 	before := len(h.events.reported())
@@ -332,7 +334,7 @@ func TestAnEvictionIsReportedDequeuedWithItsCause(t *testing.T) {
 	if change.Kind != QueueChangeDequeued || change.Cause != string(CauseUserDrop) || change.Subject.Name != "ws-one" {
 		t.Fatalf("change = %+v, want ws-one dequeued for %q", change, CauseUserDrop)
 	}
-	if change.Depleted || !reflect.DeepEqual(memberNames(change.Queue), []wsm.WorkspaceID{"ws-2"}) {
+	if change.Depleted || !reflect.DeepEqual(memberNames(change.Queue), []ids.WorkspaceID{"ws-2"}) {
 		t.Fatalf("change = %+v, want the queue left holding ws-2, not depleted", change)
 	}
 }
@@ -344,7 +346,7 @@ func TestTheLastMergeLeavingDepletesTheQueueOnce(t *testing.T) {
 	queueAnother(t, h, "ws-2", "two")
 
 	// Act.
-	for _, ws := range []wsm.WorkspaceID{theWorkspace, "ws-2"} {
+	for _, ws := range []ids.WorkspaceID{theWorkspace, "ws-2"} {
 		if err := h.o.Evict(context.Background(), ws); err != nil {
 			t.Fatalf("Evict %s: %v", ws, err)
 		}
@@ -414,7 +416,7 @@ func TestAMoveIsReportedReorderedInTheNewOrder(t *testing.T) {
 	queueAnother(t, h, "ws-2", "two")
 
 	// Act.
-	if err := h.o.Move(context.Background(), "ws-2", wsm.MergeMoveUp); err != nil {
+	if err := h.o.Move(context.Background(), "ws-2", mergestate.MergeMoveUp); err != nil {
 		t.Fatalf("Move: %v", err)
 	}
 
@@ -423,7 +425,7 @@ func TestAMoveIsReportedReorderedInTheNewOrder(t *testing.T) {
 	if change.Kind != QueueChangeReordered || change.Subject.Workspace != "ws-2" {
 		t.Fatalf("change = %+v, want ws-2 reordered", change)
 	}
-	if got := memberNames(change.Queue); !reflect.DeepEqual(got, []wsm.WorkspaceID{"ws-2", theWorkspace}) {
+	if got := memberNames(change.Queue); !reflect.DeepEqual(got, []ids.WorkspaceID{"ws-2", theWorkspace}) {
 		t.Fatalf("members = %v, want ws-2 first", got)
 	}
 }
@@ -435,7 +437,7 @@ func TestAMoveThatMovesNothingReportsNothing(t *testing.T) {
 	before := len(h.events.reported())
 
 	// Act.
-	if _, refused := Refused(h.o.Move(context.Background(), theWorkspace, wsm.MergeMoveUp)); !refused {
+	if _, refused := Refused(h.o.Move(context.Background(), theWorkspace, mergestate.MergeMoveUp)); !refused {
 		t.Fatal("Move of the only merge = not refused, want it refused for standing at the edge")
 	}
 
@@ -505,7 +507,7 @@ func TestAChangeWhoseQueueCannotBeReadIsRecordedAndTheWriteStands(t *testing.T) 
 		t.Fatalf("no error record of the unread change: %+v", h.logs.Records())
 	}
 	queue, err := h.db.MergeQueue(context.Background(), h.repoKey())
-	if err != nil || len(queue) != 1 || queue[0].State != wsm.MergeQueued {
+	if err != nil || len(queue) != 1 || queue[0].State != mergestate.MergeQueued {
 		t.Fatalf("queue = %+v, %v; want the merge in line regardless", queue, err)
 	}
 }
@@ -579,12 +581,12 @@ func TestLeaveKindClassifiesEachRemovalCause(t *testing.T) {
 func TestModeOfNamesHowAMergeWasAskedFor(t *testing.T) {
 	tests := []struct {
 		name   string
-		source wsm.MergeSource
+		source mergestate.MergeSource
 		want   MergeMode
 	}{
-		{name: "an own branch closing its workspace is a one-shot", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, want: MergeModeOneShot},
-		{name: "an own branch kept open is in place", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, KeepOpen: true}, want: MergeModeInPlace},
-		{name: "another workspace's branch is in place", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace}, want: MergeModeInPlace},
+		{name: "an own branch closing its workspace is a one-shot", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, want: MergeModeOneShot},
+		{name: "an own branch kept open is in place", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, KeepOpen: true}, want: MergeModeInPlace},
+		{name: "another workspace's branch is in place", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace}, want: MergeModeInPlace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -601,10 +603,10 @@ func TestModeOfNamesHowAMergeWasAskedFor(t *testing.T) {
 
 func TestMemberOfTakesTheWorkspacesBranchForARequestRecordedWithNone(t *testing.T) {
 	// Arrange.
-	entry := wsm.MergeQueueEntry{Workspace: theWorkspace, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}}
+	entry := mergestate.MergeQueueEntry{Workspace: theWorkspace, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}}
 
 	// Act.
-	got := memberOf(entry, wsm.Workspace{Name: "ws-one", Branch: "feature"})
+	got := memberOf(entry, workspacestate.Workspace{Name: "ws-one", Branch: "feature"})
 
 	// Assert.
 	if got.Branch != "feature" {
@@ -669,10 +671,10 @@ func TestSubscribeRecordsTheSubscriptionInItsScope(t *testing.T) {
 	tests := []struct {
 		name     string
 		scope    *RepositoryScope
-		wantRepo func(h *harness) wsm.RepoKey
+		wantRepo func(h *harness) mergestate.RepoKey
 	}{
-		{name: "every repository", wantRepo: func(*harness) wsm.RepoKey { return wsm.EveryRepository }},
-		{name: "one repository", scope: &RepositoryScope{ID: theRepository}, wantRepo: func(h *harness) wsm.RepoKey { return wsm.RepoKey(h.repoRoot + "/.git") }},
+		{name: "every repository", wantRepo: func(*harness) mergestate.RepoKey { return noticestate.EveryRepository }},
+		{name: "one repository", scope: &RepositoryScope{ID: theRepository}, wantRepo: func(h *harness) mergestate.RepoKey { return mergestate.RepoKey(h.repoRoot + "/.git") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -691,7 +693,7 @@ func TestSubscribeRecordsTheSubscriptionInItsScope(t *testing.T) {
 			}
 			got := h.db.subscriptions[0]
 			got.SubscribedAt = time.Time{}
-			if want := (wsm.MergeQueueSubscription{Subscriber: theWorkspace, Repo: tt.wantRepo(h)}); got != want {
+			if want := (noticestate.MergeQueueSubscription{Subscriber: theWorkspace, Repo: tt.wantRepo(h)}); got != want {
 				t.Fatalf("subscription = %+v, want %+v", got, want)
 			}
 			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.subscribe", text: "subscribed the workspace's agent",
@@ -735,7 +737,7 @@ func TestASubscriptionIsToldToTheObserverAfterTheLastChangeMade(t *testing.T) {
 	// Assert.
 	h.events.mu.Lock()
 	defer h.events.mu.Unlock()
-	want := []subscribedAt{{theWorkspace, wsm.EveryRepository, made.Seq}}
+	want := []subscribedAt{{theWorkspace, noticestate.EveryRepository, made.Seq}}
 	if made.Seq == 0 || !reflect.DeepEqual(h.events.subscribed, want) {
 		t.Fatalf("subscribed = %+v, want %+v after change %d", h.events.subscribed, want, made.Seq)
 	}
@@ -804,7 +806,7 @@ func TestSubscribeRefusesAnUnknownRepository(t *testing.T) {
 func TestSubscribeRefusesAClosedSubscriber(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.db.subscribeErr = wsm.ErrSubscriberClosed
+	h.db.subscribeErr = noticestate.ErrSubscriberClosed
 
 	// Act.
 	_, err := h.o.Subscribe(context.Background(), theWorkspace, nil)
@@ -898,7 +900,7 @@ type recordingObserver struct {
 
 func (r *recordingObserver) QueueChanged(change QueueChange) { r.kinds = append(r.kinds, change.Kind) }
 
-func (r *recordingObserver) Subscribed(subscriber ids.WorkspaceID, _ wsm.RepoKey, _ uint64) {
+func (r *recordingObserver) Subscribed(subscriber ids.WorkspaceID, _ mergestate.RepoKey, _ uint64) {
 	r.subscribers = append(r.subscribers, subscriber)
 }
 
@@ -907,7 +909,7 @@ func TestQueueObserversTellEveryObserverEachSubscription(t *testing.T) {
 	a, b := &recordingObserver{}, &recordingObserver{}
 
 	// Act
-	QueueObservers{a, b}.Subscribed("ws-a", wsm.EveryRepository, 3)
+	QueueObservers{a, b}.Subscribed("ws-a", noticestate.EveryRepository, 3)
 
 	// Assert
 	if !reflect.DeepEqual(a.subscribers, []ids.WorkspaceID{"ws-a"}) || !reflect.DeepEqual(b.subscribers, []ids.WorkspaceID{"ws-a"}) {

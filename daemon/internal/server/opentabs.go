@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bringup"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // Opens is what OpenTabs and ReportPageDrawn drive (internal/opentabs): the
@@ -121,7 +121,7 @@ func (r openRelay) Send(frame *zettelv1.OpenTabsResponse) error { return r(frame
 func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Request[zettelv1.OpenTabsRequest]) ([]opentabs.Workspace, error) {
 	asked := req.Msg.GetWorkspaces()
 	out := make([]opentabs.Workspace, len(asked))
-	var records []wsm.Workspace
+	var records []workspacestate.Workspace
 	at := map[ids.WorkspaceID]int{}
 	for i, w := range asked {
 		ref := w.GetWorkspace()

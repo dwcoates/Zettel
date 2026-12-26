@@ -16,6 +16,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -29,7 +33,6 @@ import (
 	"zettel/daemon/internal/prioritywire"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The workspace lifecycle verbs. Every one of them resolves the echoed ref,
@@ -78,22 +81,22 @@ func (s *server) saidText(log dlog.Logger, field string, said *conversationv1.Us
 // repositoryFor resolves a RepositoryRef against the registry, keyed on `id`
 // and falling back to the dir when the ref names only one. The bool reports
 // that a registered repository matched.
-func (s *server) repositoryFor(ctx context.Context, ref *workspacev1.RepositoryRef) (wsm.Repository, error, bool) {
+func (s *server) repositoryFor(ctx context.Context, ref *workspacev1.RepositoryRef) (workspacestate.Repository, error, bool) {
 	repositories, err := s.deps.DB.ListRepositories(ctx)
 	if err != nil {
-		return wsm.Repository{}, err, false
+		return workspacestate.Repository{}, err, false
 	}
 	if id := ref.GetId(); id != "" {
-		if repository, found := wsm.RepositoryWithID(repositories, ids.RepoID(id)); found {
+		if repository, found := workspacestate.RepositoryWithID(repositories, ids.RepoID(id)); found {
 			return repository, nil, true
 		}
 	}
 	if dir := ref.GetDir(); dir != "" {
-		if repository, found := wsm.RepositoryAt(repositories, dir); found {
+		if repository, found := workspacestate.RepositoryAt(repositories, dir); found {
 			return repository, nil, true
 		}
 	}
-	return wsm.Repository{}, nil, false
+	return workspacestate.Repository{}, nil, false
 }
 
 // resolveRepository resolves REF for RPC, or says the caller must answer at
@@ -105,13 +108,13 @@ func (s *server) resolveRepository(
 	rpc string,
 	resp proto.Message,
 	ref *workspacev1.RepositoryRef,
-) (wsm.Repository, *connect.Error, bool) {
+) (workspacestate.Repository, *connect.Error, bool) {
 	repository, err, known := s.repositoryFor(ctx, ref)
 	if err != nil {
-		return wsm.Repository{}, fail(s.log, rpc, err), true
+		return workspacestate.Repository{}, fail(s.log, rpc, err), true
 	}
 	if !known {
-		return wsm.Repository{}, s.refuse(s.log, rpc, resp, s.fill(refusal{
+		return workspacestate.Repository{}, s.refuse(s.log, rpc, resp, s.fill(refusal{
 			Arm:      "unknown_repository",
 			Reason:   fmt.Sprintf("no repository matches the ref %q", ref.GetId()),
 			NotFound: true,
@@ -200,7 +203,7 @@ func (s *server) CreateWorkspace(
 		spec.SourceBranch = strings.TrimSpace(oneShot.GetSourceBranch().GetBranch())
 		spec.CleanupSourceWorktree = oneShot.GetCleanupSourceWorktree()
 		spec.DeployHooks = deployHooksOf(oneShot.GetDeployHooks())
-		effects := wsm.LandingEffects{CompactRequester: oneShot.GetCompactRequesterAfter(), ProfileGate: oneShot.GetProfileGate()}
+		effects := mergestate.LandingEffects{CompactRequester: oneShot.GetCompactRequesterAfter(), ProfileGate: oneShot.GetProfileGate()}
 		if after := oneShot.GetCloseAfter(); after != nil {
 			closes, cerr, done := s.closeAfterOf(ctx, rpc, resp, repository, req.Msg.GetRequester(), after.GetWorkspace())
 			if done {
@@ -318,7 +321,7 @@ func (s *server) CreateWorkspace(
 // cache is cold) holds the initial prompt at the gate, and the success says
 // so, so the creator knows the user answers the gate before it runs (owner
 // ruling, 2026-11-18).
-func (s *server) createdSuccess(created wsm.Workspace) *zettelv1.CreateWorkspaceSuccess {
+func (s *server) createdSuccess(created workspacestate.Workspace) *zettelv1.CreateWorkspaceSuccess {
 	success := &zettelv1.CreateWorkspaceSuccess{Workspace: created.Ref()}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir}
 	if cold, ok := s.deps.ColdGateOf(created.ID); ok {
@@ -370,7 +373,7 @@ func (s *server) refuseLeadCreate(ctx context.Context, rpc string, resp *zettelv
 	}
 	record, ended, err := s.registryWorkspace(ctx, *id)
 	switch {
-	case ended, errors.Is(err, wsm.ErrNotFound):
+	case ended, errors.Is(err, state.ErrNotFound):
 		return nil, false
 	case err != nil:
 		return failResolution(s.log, rpc, fmt.Errorf("read the requester %s's lead standing: %w", *id, err)), true
@@ -399,7 +402,7 @@ func (s *server) refuseBypassingCreate(ctx context.Context, rpc string, resp *ze
 	}
 	standing, err := s.deps.DB.QueueBypass(ctx, *id)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		return nil, false
 	case err != nil:
 		return failResolution(s.log, rpc, fmt.Errorf("read the requester %s's queue bypass standing: %w", *id, err)), true
@@ -424,14 +427,14 @@ func requesterID(r *zettelv1.WorkspaceRequester) *ids.WorkspaceID {
 // (subagentmaker.Finder): the session a subagent fork reads the subagent's
 // own conversation from (zettel.v1.WorkspaceContextOriginSubagent).
 type SubagentMakers interface {
-	Find(ctx context.Context, repo wsm.RepoID, agentID string) (wsm.Workspace, error)
+	Find(ctx context.Context, repo ids.RepoID, agentID string) (workspacestate.Workspace, error)
 }
 
 // subagentSpawner resolves the workspace whose session spawned the subagent
 // AGENTID, read from disk. A subagent no workspace's session of REPOSITORY
 // holds is refused (unknown_subagent). `done` reports that the caller must
 // answer at once.
-func (s *server) subagentSpawner(ctx context.Context, rpc string, resp *zettelv1.CreateWorkspaceResponse, repository wsm.Repository, agentID string) (ids.WorkspaceID, *connect.Error, bool) {
+func (s *server) subagentSpawner(ctx context.Context, rpc string, resp *zettelv1.CreateWorkspaceResponse, repository workspacestate.Repository, agentID string) (ids.WorkspaceID, *connect.Error, bool) {
 	agentID = strings.TrimSpace(agentID)
 	spawner, err := s.deps.SubagentMakers.Find(ctx, repository.ID, agentID)
 	if errors.Is(err, subagentmaker.ErrNotFound) {
@@ -449,7 +452,7 @@ func (s *server) subagentSpawner(ctx context.Context, rpc string, resp *zettelv1
 // closeAfterOf resolves a one-shot's close-after workspace REF: it must be
 // open, of REPOSITORY, and not the requester (unknown_close_after). `done`
 // reports that the caller must answer at once.
-func (s *server) closeAfterOf(ctx context.Context, rpc string, resp *zettelv1.CreateWorkspaceResponse, repository wsm.Repository, requester *zettelv1.WorkspaceRequester, ref *workspacev1.WorkspaceRef) (ids.WorkspaceID, *connect.Error, bool) {
+func (s *server) closeAfterOf(ctx context.Context, rpc string, resp *zettelv1.CreateWorkspaceResponse, repository workspacestate.Repository, requester *zettelv1.WorkspaceRequester, ref *workspacev1.WorkspaceRef) (ids.WorkspaceID, *connect.Error, bool) {
 	closes := ids.WorkspaceID(ref.GetId())
 	refuseIt := func(reason string) (ids.WorkspaceID, *connect.Error, bool) {
 		return "", s.refuse(s.log, rpc, resp, s.fill(refusal{Arm: workspace.ArmUnknownCloseAfter, NotFound: true,
@@ -460,7 +463,7 @@ func (s *server) closeAfterOf(ctx context.Context, rpc string, resp *zettelv1.Cr
 	}
 	record, ended, err := s.registryWorkspace(ctx, closes)
 	switch {
-	case ended, errors.Is(err, wsm.ErrNotFound):
+	case ended, errors.Is(err, state.ErrNotFound):
 		return refuseIt(fmt.Sprintf("no workspace %s is registered", closes))
 	case err != nil:
 		return "", failResolution(s.log, rpc, fmt.Errorf("read the close-after workspace %s: %w", closes, err)), true
@@ -500,15 +503,15 @@ func relationshipParent(r *zettelv1.WorkspaceRelationship) *ids.WorkspaceID {
 // landing is cut from origin. Every rpc that names a landing target reads it
 // here, so a create and a retarget cannot read the same message two ways.
 // Whether a named workspace may be landed into is the verb's to judge.
-func landingChoice(t *zettelv1.WorkspaceLandingTarget) (*wsm.LandingChoice, bool) {
+func landingChoice(t *zettelv1.WorkspaceLandingTarget) (*workspacestate.LandingChoice, bool) {
 	if t == nil {
 		return nil, false
 	}
 	if into := t.GetWorkspace(); into != nil {
 		id := ids.WorkspaceID(into.GetWorkspace().GetId())
-		return &wsm.LandingChoice{Into: &id}, false
+		return &workspacestate.LandingChoice{Into: &id}, false
 	}
-	return &wsm.LandingChoice{}, t.GetPrimary().GetFromOrigin() != nil
+	return &workspacestate.LandingChoice{}, t.GetPrimary().GetFromOrigin() != nil
 }
 
 // startBackgroundCreate enters SPEC as a create reporting on OPID and runs it
@@ -599,7 +602,7 @@ func (s *server) CreateProgress(opID string) workspace.CreateProgress {
 }
 
 // publishCreated publishes a create's terminal success on OPID.
-func (s *server) publishCreated(opID string, created wsm.Workspace) {
+func (s *server) publishCreated(opID string, created workspacestate.Workspace) {
 	s.log.Info("daemon.server.create_workspace", "created a workspace",
 		dlog.Context{dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir, "op_id": opID})
 	s.publishCreateStep(opID, &zettelv1.WorkspaceCreateProgress{
@@ -688,7 +691,7 @@ func (r createProgressReporter) WaitingForRequesterTurn(id workspace.PendingCrea
 }
 
 // Created publishes the create's workspace on the op.
-func (r createProgressReporter) Created(created wsm.Workspace) {
+func (r createProgressReporter) Created(created workspacestate.Workspace) {
 	r.server.publishCreated(r.opID, created)
 }
 
@@ -737,18 +740,18 @@ func (r openProgressReporter) Stage(stage workspace.OpenStage) {
 
 // deployHooksOf renders a request's own deploy hooks, which the request's
 // validation held to the config's rules (validateDeployHooks).
-func deployHooksOf(hooks *zettelv1.CreateWorkspaceDeployHooks) wsm.DeployHooks {
-	return wsm.DeployHooks{PreDeploy: hooks.GetPreDeploy(), PostDeploy: hooks.GetPostDeploy()}
+func deployHooksOf(hooks *zettelv1.CreateWorkspaceDeployHooks) workspacestate.DeployHooks {
+	return workspacestate.DeployHooks{PreDeploy: hooks.GetPreDeploy(), PostDeploy: hooks.GetPostDeploy()}
 }
 
 // priorityOf renders a wire priority as the registry's. The request's
 // validation refused an unset level (validateWorkspacePriority), which reads
 // as p3 here as it always has.
-func priorityOf(p *zettelv1.WorkspacePriority) wsm.Priority {
+func priorityOf(p *zettelv1.WorkspacePriority) workspacestate.Priority {
 	if level, ok := prioritywire.Of(p); ok {
 		return level
 	}
-	return wsm.PriorityP3
+	return workspacestate.PriorityP3
 }
 
 // RegisterWorkspace records a workspace Emacs announced. It is idempotent by
@@ -763,7 +766,7 @@ func (s *server) RegisterWorkspace(
 		return nil, err
 	}
 	resp := &zettelv1.RegisterWorkspaceResponse{}
-	record, err := s.deps.Verbs.Register(ctx, req.Msg.GetDir(), wsm.RegisterFacts{})
+	record, err := s.deps.Verbs.Register(ctx, req.Msg.GetDir(), workspacestate.RegisterFacts{})
 	if err != nil {
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
@@ -780,7 +783,7 @@ func (s *server) RegisterWorkspace(
 // registered answers RECORD's registration: its ref. THE ONE SUCCESS both
 // registration verbs answer, so a lone registration and a re-announcement
 // cannot tell Emacs different things.
-func (s *server) registered(_ context.Context, _ string, record wsm.Workspace) (*zettelv1.RegisterWorkspaceSuccess, error) {
+func (s *server) registered(_ context.Context, _ string, record workspacestate.Workspace) (*zettelv1.RegisterWorkspaceSuccess, error) {
 	return &zettelv1.RegisterWorkspaceSuccess{Workspace: record.Ref()}, nil
 }
 
@@ -1148,9 +1151,9 @@ func (s *server) FinishWorkspace(
 	case *zettelv1.FinishWorkspaceRequest_Land:
 		success, cerr, done = s.finishLanding(ctx, subject, rpc, resp, req.Msg, outcome.Land)
 	case *zettelv1.FinishWorkspaceRequest_Delivered:
-		success, cerr, done = s.finishEnding(ctx, subject, rpc, resp, req.Msg.GetRequester(), wsm.OutcomeDelivered, outcome.Delivered.GetStand(), outcome.Delivered.GetForce(), childrenPolicy(outcome.Delivered.GetDeparentChildren()))
+		success, cerr, done = s.finishEnding(ctx, subject, rpc, resp, req.Msg.GetRequester(), workspacestate.OutcomeDelivered, outcome.Delivered.GetStand(), outcome.Delivered.GetForce(), childrenPolicy(outcome.Delivered.GetDeparentChildren()))
 	case *zettelv1.FinishWorkspaceRequest_Abandoned:
-		success, cerr, done = s.finishEnding(ctx, subject, rpc, resp, req.Msg.GetRequester(), wsm.OutcomeAbandoned, outcome.Abandoned.GetStand(), outcome.Abandoned.GetForce(), childrenPolicy(outcome.Abandoned.GetDeparentChildren()))
+		success, cerr, done = s.finishEnding(ctx, subject, rpc, resp, req.Msg.GetRequester(), workspacestate.OutcomeAbandoned, outcome.Abandoned.GetStand(), outcome.Abandoned.GetForce(), childrenPolicy(outcome.Abandoned.GetDeparentChildren()))
 	default:
 		panic(fmt.Sprintf("server: FinishWorkspace with outcome %T, which the request's validation refuses", outcome))
 	}
@@ -1198,7 +1201,7 @@ func (s *server) finishLanding(ctx context.Context, subject resolved, rpc string
 // the workspace is not quiet (workspace.Finish). Each applies CHILDREN, the
 // arm's `deparent_children` (childrenPolicy). DONE reports that RESP or CERR
 // holds the answer.
-func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string, resp *zettelv1.FinishWorkspaceResponse, requester *zettelv1.WorkspaceRequester, outcome wsm.FinishOutcome, stand, force bool, children wsm.ChildrenPolicy) (*zettelv1.FinishWorkspaceSuccess, *connect.Error, bool) {
+func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string, resp *zettelv1.FinishWorkspaceResponse, requester *zettelv1.WorkspaceRequester, outcome workspacestate.FinishOutcome, stand, force bool, children workspacestate.ChildrenPolicy) (*zettelv1.FinishWorkspaceSuccess, *connect.Error, bool) {
 	ws := subject.Record.ID
 	success := &zettelv1.FinishWorkspaceSuccess{Outcome: &zettelv1.FinishWorkspaceSuccess_Finished{Finished: &zettelv1.FinishWorkspaceSuccessFinished{}}}
 	// A FINISH THAT STANDS answers what it waits on, and the daemon carries it
@@ -1209,9 +1212,9 @@ func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string,
 		}
 	}
 	by, asker := askerOf(requester)
-	cause := wsm.FinishByAgent
+	cause := workspacestate.FinishByAgent
 	if by == merge.RequestedByUser {
-		cause = wsm.FinishByUser
+		cause = workspacestate.FinishByUser
 	}
 	switch {
 	case force:
@@ -1245,20 +1248,20 @@ func (s *server) finishEnding(ctx context.Context, subject resolved, rpc string,
 // childrenPolicy is a delivered or abandoned arm's `deparent_children` as the
 // family rule its finish applies: TRUE de-parents the open children, and
 // FALSE -- what every request without the field carries -- holds for them.
-func childrenPolicy(deparent bool) wsm.ChildrenPolicy {
+func childrenPolicy(deparent bool) workspacestate.ChildrenPolicy {
 	if deparent {
-		return wsm.ChildrenDeparent
+		return workspacestate.ChildrenDeparent
 	}
-	return wsm.ChildrenHold
+	return workspacestate.ChildrenHold
 }
 
 // finishPlacement answers where SUBJECT's finish through the queue joins it:
-// the placement its create fixed (wsm.Workspace.FinishPlacement), which a
+// the placement its create fixed (workspacestate.Workspace.FinishPlacement), which a
 // different one in REQ is refused against (`placement_conflicts_with_stored`,
 // filled into RESP); else the one REQ names, which a finish with none fixed
 // must (InvalidArgument). REFUSED reports that RESP holds the refusal. The
 // stored placement is derived from the workspace's creation job, which the
-// head does not carry, so the whole row is read (wsm.WorkspaceHead).
+// head does not carry, so the whole row is read (workspacestate.WorkspaceHead).
 func (s *server) finishPlacement(ctx context.Context, subject resolved, rpc string, resp *zettelv1.FinishWorkspaceResponse, req *zettelv1.FinishWorkspaceLand) (*zettelv1.MergeQueuePlacement, bool, *connect.Error) {
 	record, err := s.wholeRow(ctx, subject)
 	if err != nil {
@@ -1285,11 +1288,11 @@ func (s *server) finishPlacement(ctx context.Context, subject resolved, rpc stri
 }
 
 // storedPlacement is the queue placement P fixes, nil for none.
-func storedPlacement(p wsm.FinishPlacement) *zettelv1.MergeQueuePlacement {
+func storedPlacement(p workspacestate.FinishPlacement) *zettelv1.MergeQueuePlacement {
 	switch p {
-	case wsm.FinishPlacementFront:
+	case workspacestate.FinishPlacementFront:
 		return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Front{Front: &zettelv1.MergeQueuePlacementFront{}}}
-	case wsm.FinishPlacementBack:
+	case workspacestate.FinishPlacementBack:
 		return &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}
 	}
 	return nil
@@ -1297,14 +1300,14 @@ func storedPlacement(p wsm.FinishPlacement) *zettelv1.MergeQueuePlacement {
 
 // finishPlacementOf is the placement a create fixes from P, the zero value
 // for none. The request's validation refused a placement behind a merge.
-func finishPlacementOf(p *zettelv1.MergeQueuePlacement) wsm.FinishPlacement {
+func finishPlacementOf(p *zettelv1.MergeQueuePlacement) workspacestate.FinishPlacement {
 	switch {
 	case p.GetFront() != nil:
-		return wsm.FinishPlacementFront
+		return workspacestate.FinishPlacementFront
 	case p.GetBack() != nil:
-		return wsm.FinishPlacementBack
+		return workspacestate.FinishPlacementBack
 	}
-	return wsm.FinishPlacementAsked
+	return workspacestate.FinishPlacementAsked
 }
 
 // finishRequest reads a landing into the orchestrator's request: the
@@ -1313,7 +1316,7 @@ func finishPlacementOf(p *zettelv1.MergeQueuePlacement) wsm.FinishPlacement {
 func finishRequest(ws ids.WorkspaceID, requester *zettelv1.WorkspaceRequester, req *zettelv1.FinishWorkspaceLand, placement *zettelv1.MergeQueuePlacement) merge.Request {
 	out := merge.Request{Workspace: ws}
 	out.By, out.Asker = askerOf(requester)
-	out.Source = wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+	out.Source = mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
 	out.Source.Front = placement.GetFront() != nil
 	out.PlaceBehind = placedBehind(placement)
 	out.Source.Version = versionIncrement(req.GetVersionIncrement())
@@ -1339,11 +1342,11 @@ func askerOf(r *zettelv1.WorkspaceRequester) (merge.Requester, ids.WorkspaceID) 
 
 // versionIncrement reads the request's version increment, nil when it carries
 // none. The request's validation refused a malformed one before this.
-func versionIncrement(v *zettelv1.MergeWorkspaceVersionIncrement) *wsm.VersionIncrement {
+func versionIncrement(v *zettelv1.MergeWorkspaceVersionIncrement) *mergestate.VersionIncrement {
 	if v == nil {
 		return nil
 	}
-	out := &wsm.VersionIncrement{ChangelogLine: v.GetChangelogLine()}
+	out := &mergestate.VersionIncrement{ChangelogLine: v.GetChangelogLine()}
 	switch v.GetIncrement().(type) {
 	case *zettelv1.MergeWorkspaceVersionIncrement_Minor:
 		out.Part = semver.Minor
@@ -1690,7 +1693,7 @@ func (s *server) SetWorkspacePriority(
 	if done {
 		return answer(resp, cerr)
 	}
-	var priority *wsm.Priority
+	var priority *workspacestate.Priority
 	if req.Msg.Priority != nil {
 		value := priorityOf(req.Msg.GetPriority())
 		priority = &value
@@ -1722,7 +1725,7 @@ func (s *server) ChangeWorkspaceLinks(
 		return answer(resp, cerr)
 	}
 	ws := subject.Record.ID
-	var links []wsm.WorkspaceLink
+	var links []linkstate.WorkspaceLink
 	var err error
 	switch change := req.Msg.GetChange().(type) {
 	case *zettelv1.ChangeWorkspaceLinksRequest_Set:
@@ -1735,9 +1738,9 @@ func (s *server) ChangeWorkspaceLinks(
 	case *zettelv1.ChangeWorkspaceLinksRequest_Clear:
 		links, err = s.deps.Verbs.ClearLinks(ctx, ws)
 	case *zettelv1.ChangeWorkspaceLinksRequest_Relabel:
-		labels := make([]wsm.LinkLabel, len(change.Relabel.GetLabels()))
+		labels := make([]linkstate.LinkLabel, len(change.Relabel.GetLabels()))
 		for i, l := range change.Relabel.GetLabels() {
-			labels[i] = wsm.LinkLabel{URL: l.GetUrl(), Label: l.GetLabel()}
+			labels[i] = linkstate.LinkLabel{URL: l.GetUrl(), Label: l.GetLabel()}
 		}
 		links, err = s.deps.Verbs.RelabelLinks(ctx, ws, labels)
 	}
@@ -1808,7 +1811,7 @@ func (s *server) SetWorkspaceSummary(
 		return answer(resp, cerr)
 	}
 	summary, err := s.deps.Verbs.SetSummary(ctx, subject.Record.ID,
-		wsm.WorkspaceSummary{Long: req.Msg.GetLongSummary(), Short: req.Msg.GetShortSummary()})
+		workspacestate.WorkspaceSummary{Long: req.Msg.GetLongSummary(), Short: req.Msg.GetShortSummary()})
 	if err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
@@ -2009,7 +2012,7 @@ func (s *server) SetWorkspaceParent(
 	}
 	// AN UNSET REQUESTER IS THE USER (the editor and the webapp send none),
 	// whose move leaves the new parent quiet to the workspace.
-	retarget := wsm.Retarget{KeepParent: req.Msg.GetUnchanged() != nil, Asker: requesterID(req.Msg.GetRequester())}
+	retarget := workspacestate.Retarget{KeepParent: req.Msg.GetUnchanged() != nil, Asker: requesterID(req.Msg.GetRequester())}
 	retarget.Landing, _ = landingChoice(req.Msg.LandingTarget)
 	if child := req.Msg.GetChildOf(); child != nil {
 		// THE PARENT IS RESOLVED AGAINST THE REGISTRY ALONE: it is not the
@@ -2031,12 +2034,12 @@ func (s *server) SetWorkspaceParent(
 		retarget.Parent = &id
 		// A SPACE'S LEAD AS THE PARENT IS A FILING (wsm.FileIntoSpace): the
 		// workspace becomes a member of its space, and nobody is told.
-		if resolvedParent.Record.Leads != wsm.LeadsNothing {
-			return s.fileIntoSpace(ctx, rpc, resp, subject, wsm.Filing{Space: &id, Creator: retarget.Asker}, retarget)
+		if resolvedParent.Record.Leads != workspacestate.LeadsNothing {
+			return s.fileIntoSpace(ctx, rpc, resp, subject, workspacestate.Filing{Space: &id, Creator: retarget.Asker}, retarget)
 		}
 	}
 	if fresh := req.Msg.GetIntoNewSubsection(); fresh != nil {
-		return s.fileIntoSpace(ctx, rpc, resp, subject, wsm.Filing{NewSubsection: fresh.GetName(), Creator: retarget.Asker}, retarget)
+		return s.fileIntoSpace(ctx, rpc, resp, subject, workspacestate.Filing{NewSubsection: fresh.GetName(), Creator: retarget.Asker}, retarget)
 	}
 	if err := s.deps.Retarget.Retarget(ctx, subject.Record.ID, retarget); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
@@ -2053,12 +2056,12 @@ func (s *server) SetWorkspaceParent(
 // (FILING): the filing, then, when RETARGET names where the merge lands, that
 // landing through the retarget, which tells the workspace of it, keeping the
 // space it was filed into.
-func (s *server) fileIntoSpace(ctx context.Context, rpc string, resp *zettelv1.SetWorkspaceParentResponse, subject resolved, filing wsm.Filing, retarget wsm.Retarget) (*connect.Response[zettelv1.SetWorkspaceParentResponse], error) {
+func (s *server) fileIntoSpace(ctx context.Context, rpc string, resp *zettelv1.SetWorkspaceParentResponse, subject resolved, filing workspacestate.Filing, retarget workspacestate.Retarget) (*connect.Response[zettelv1.SetWorkspaceParentResponse], error) {
 	if err := s.deps.Verbs.FileIntoSpace(ctx, subject.Record.ID, filing); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
 	if retarget.Landing != nil {
-		landing := wsm.Retarget{KeepParent: true, Asker: retarget.Asker, Landing: retarget.Landing}
+		landing := workspacestate.Retarget{KeepParent: true, Asker: retarget.Asker, Landing: retarget.Landing}
 		if err := s.deps.Retarget.Retarget(ctx, subject.Record.ID, landing); err != nil {
 			return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 		}
@@ -2252,7 +2255,7 @@ func createPlacementOf(p *zettelv1.CreateWorkspacePlacement) *workspace.CreatePl
 		return nil
 	}
 	if fresh := p.GetNewSubsection(); fresh != nil {
-		return &workspace.CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: fresh.GetName(), Gather: fresh.GetGather()}}
+		return &workspace.CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: fresh.GetName(), Gather: fresh.GetGather()}}
 	}
 	return &workspace.CreatePlacement{Subsection: p.GetSubsection()}
 }
@@ -2260,7 +2263,7 @@ func createPlacementOf(p *zettelv1.CreateWorkspacePlacement) *workspace.CreatePl
 // slackSubscribeOf is the mode a create subscribes its workspace to its Slack
 // thread in, empty for none (validateCreateWorkspaceRequest refused a set
 // subscription with no mode).
-func slackSubscribeOf(origin *zettelv1.CreateWorkspaceSlackOrigin) wsm.SlackThreadMode {
+func slackSubscribeOf(origin *zettelv1.CreateWorkspaceSlackOrigin) linkstate.SlackThreadMode {
 	if origin.GetSubscribe() == nil {
 		return ""
 	}

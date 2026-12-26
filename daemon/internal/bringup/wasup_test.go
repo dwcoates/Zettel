@@ -9,43 +9,47 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	idspkg "zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 type fakeSessionList struct {
-	sessions []wsm.Session
-	gated    []wsm.WorkspaceID
+	sessions []sessionstate.Session
+	gated    []idspkg.WorkspaceID
 	err      error
 	gateErr  error
 	// remote are the workspaces whose remote control is on; remoteErr fails
 	// the mode's read.
-	remote    []wsm.WorkspaceID
+	remote    []idspkg.WorkspaceID
 	remoteErr error
 }
 
-func (f fakeSessionList) RemoteControl(_ context.Context, id wsm.WorkspaceID) (wsm.RemoteControl, error) {
+func (f fakeSessionList) RemoteControl(_ context.Context, id idspkg.WorkspaceID) (sessionstate.RemoteControl, error) {
 	if f.remoteErr != nil {
-		return wsm.RemoteControl{}, f.remoteErr
+		return sessionstate.RemoteControl{}, f.remoteErr
 	}
-	return wsm.RemoteControl{On: slices.Contains(f.remote, id)}, nil
+	return sessionstate.RemoteControl{On: slices.Contains(f.remote, id)}, nil
 }
 
-func (f fakeSessionList) Sessions(context.Context) ([]wsm.Session, error) { return f.sessions, f.err }
+func (f fakeSessionList) Sessions(context.Context) ([]sessionstate.Session, error) {
+	return f.sessions, f.err
+}
 
-func (f fakeSessionList) ColdGateWorkspaces(context.Context) ([]wsm.WorkspaceID, error) {
+func (f fakeSessionList) ColdGateWorkspaces(context.Context) ([]idspkg.WorkspaceID, error) {
 	return f.gated, f.gateErr
 }
 
 func TestOnlyWasUp(t *testing.T) {
-	up := wsm.Session{Workspace: "ws-up", VendorSessionID: "vendor-up"}
-	created := wsm.Session{Workspace: "ws-created"}
-	parked := wsm.Session{Workspace: "ws-parked", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
-	hibernated := wsm.Session{Workspace: "ws-hibernated", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
-	killed := wsm.Session{Workspace: "ws-killed", Terminal: &wsm.SessionTerminal{Kind: "killed"}}
-	pending := []wsm.Workspace{{ID: "ws-up"}, {ID: "ws-parked"}, {ID: "ws-hibernated"}, {ID: "ws-killed"}, {ID: "ws-created"}, {ID: "ws-never-started"}}
+	up := sessionstate.Session{Workspace: "ws-up", VendorSessionID: "vendor-up"}
+	created := sessionstate.Session{Workspace: "ws-created"}
+	parked := sessionstate.Session{Workspace: "ws-parked", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
+	hibernated := sessionstate.Session{Workspace: "ws-hibernated", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
+	killed := sessionstate.Session{Workspace: "ws-killed", Terminal: &sessionstate.SessionTerminal{Kind: "killed"}}
+	pending := []workspacestate.Workspace{{ID: "ws-up"}, {ID: "ws-parked"}, {ID: "ws-hibernated"}, {ID: "ws-killed"}, {ID: "ws-created"}, {ID: "ws-never-started"}}
 
 	// Act
-	gotUp, gotLeft, _, err := OnlyWasUp(context.Background(), fakeSessionList{sessions: []wsm.Session{up, parked, hibernated, killed, created}}, pending)
+	gotUp, gotLeft, _, err := OnlyWasUp(context.Background(), fakeSessionList{sessions: []sessionstate.Session{up, parked, hibernated, killed, created}}, pending)
 
 	// Assert
 	if err != nil {
@@ -61,7 +65,7 @@ func TestOnlyWasUp(t *testing.T) {
 
 func TestOnlyWasUpSplitsNothingWhenTheSessionsCannotBeRead(t *testing.T) {
 	// Act
-	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{err: errors.New("locked")}, []wsm.Workspace{{ID: "ws-1"}})
+	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{err: errors.New("locked")}, []workspacestate.Workspace{{ID: "ws-1"}})
 
 	// Assert
 	if err == nil || up != nil || left != nil {
@@ -71,11 +75,11 @@ func TestOnlyWasUpSplitsNothingWhenTheSessionsCannotBeRead(t *testing.T) {
 
 func TestOnlyWasUpCountsAWorkspaceAtItsRecordedColdGateAsUp(t *testing.T) {
 	// Arrange: a gate stands its shim down, so its session record reads parked or has none at all.
-	parkedAtGate := wsm.Session{Workspace: "ws-gated-parked", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
-	pending := []wsm.Workspace{{ID: "ws-gated-parked"}, {ID: "ws-gated-no-session"}, {ID: "ws-parked"}}
+	parkedAtGate := sessionstate.Session{Workspace: "ws-gated-parked", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
+	pending := []workspacestate.Workspace{{ID: "ws-gated-parked"}, {ID: "ws-gated-no-session"}, {ID: "ws-parked"}}
 	lister := fakeSessionList{
-		sessions: []wsm.Session{parkedAtGate, {Workspace: "ws-parked", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}},
-		gated:    []wsm.WorkspaceID{"ws-gated-parked", "ws-gated-no-session"},
+		sessions: []sessionstate.Session{parkedAtGate, {Workspace: "ws-parked", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}},
+		gated:    []idspkg.WorkspaceID{"ws-gated-parked", "ws-gated-no-session"},
 	}
 
 	// Act
@@ -95,7 +99,7 @@ func TestOnlyWasUpCountsAWorkspaceAtItsRecordedColdGateAsUp(t *testing.T) {
 
 func TestOnlyWasUpSplitsNothingWhenTheColdGatesCannotBeRead(t *testing.T) {
 	// Act
-	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{gateErr: errors.New("locked")}, []wsm.Workspace{{ID: "ws-1"}})
+	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{gateErr: errors.New("locked")}, []workspacestate.Workspace{{ID: "ws-1"}})
 
 	// Assert
 	if err == nil || up != nil || left != nil {
@@ -105,36 +109,36 @@ func TestOnlyWasUpSplitsNothingWhenTheColdGatesCannotBeRead(t *testing.T) {
 
 func TestWasUpFactsStatesWhatTheRecordsSay(t *testing.T) {
 	at := time.Date(2026, 11, 23, 15, 27, 51, 0, time.UTC)
-	parked := &wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: "keepalive_cycle", At: at}
+	parked := &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "keepalive_cycle", At: at}
 	cases := []struct {
 		name   string
 		lister fakeSessionList
 		want   WasUp
 		wantUp bool
 	}{
-		{name: "a live session", lister: fakeSessionList{sessions: []wsm.Session{{Workspace: "ws", VendorSessionID: "v"}}},
+		{name: "a live session", lister: fakeSessionList{sessions: []sessionstate.Session{{Workspace: "ws", VendorSessionID: "v"}}},
 			want: WasUp{Recorded: true, Conversation: true, Live: true}, wantUp: true},
-		{name: "a parked session", lister: fakeSessionList{sessions: []wsm.Session{{Workspace: "ws", VendorSessionID: "v", Terminal: parked}}},
+		{name: "a parked session", lister: fakeSessionList{sessions: []sessionstate.Session{{Workspace: "ws", VendorSessionID: "v", Terminal: parked}}},
 			want: WasUp{Recorded: true, Conversation: true, Terminal: parked}},
-		{name: "a session created and never started", lister: fakeSessionList{sessions: []wsm.Session{{Workspace: "ws"}}},
+		{name: "a session created and never started", lister: fakeSessionList{sessions: []sessionstate.Session{{Workspace: "ws"}}},
 			want: WasUp{Recorded: true}},
 		{name: "no session record", lister: fakeSessionList{}, want: WasUp{}},
-		{name: "a recorded cold gate", lister: fakeSessionList{gated: []wsm.WorkspaceID{"ws"}},
+		{name: "a recorded cold gate", lister: fakeSessionList{gated: []idspkg.WorkspaceID{"ws"}},
 			want: WasUp{ColdGate: true}, wantUp: true},
 		{name: "a session in remote control that an earlier build parked", lister: fakeSessionList{
-			sessions: []wsm.Session{{Workspace: "ws", VendorSessionID: "v", Terminal: parked}}, remote: []wsm.WorkspaceID{"ws"}},
+			sessions: []sessionstate.Session{{Workspace: "ws", VendorSessionID: "v", Terminal: parked}}, remote: []idspkg.WorkspaceID{"ws"}},
 			want: WasUp{Recorded: true, Conversation: true, Live: true, RemoteControl: true, Terminal: parked}, wantUp: true},
 		{name: "a session in remote control with no terminal", lister: fakeSessionList{
-			sessions: []wsm.Session{{Workspace: "ws", VendorSessionID: "v"}}, remote: []wsm.WorkspaceID{"ws"}},
+			sessions: []sessionstate.Session{{Workspace: "ws", VendorSessionID: "v"}}, remote: []idspkg.WorkspaceID{"ws"}},
 			want: WasUp{Recorded: true, Conversation: true, Live: true, RemoteControl: true}, wantUp: true},
 		{name: "a workspace in remote control with no conversation", lister: fakeSessionList{
-			sessions: []wsm.Session{{Workspace: "ws"}}, remote: []wsm.WorkspaceID{"ws"}},
+			sessions: []sessionstate.Session{{Workspace: "ws"}}, remote: []idspkg.WorkspaceID{"ws"}},
 			want: WasUp{Recorded: true, RemoteControl: true}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			facts, err := WasUpFacts(context.Background(), tc.lister, []wsm.Workspace{{ID: "ws"}})
+			facts, err := WasUpFacts(context.Background(), tc.lister, []workspacestate.Workspace{{ID: "ws"}})
 
 			// Assert
 			if err != nil {
@@ -149,10 +153,10 @@ func TestWasUpFactsStatesWhatTheRecordsSay(t *testing.T) {
 
 func TestWasUpFactsAnswersOnlyThePendingWorkspaces(t *testing.T) {
 	// Arrange
-	lister := fakeSessionList{sessions: []wsm.Session{{Workspace: "other", VendorSessionID: "v"}}, gated: []wsm.WorkspaceID{"other"}}
+	lister := fakeSessionList{sessions: []sessionstate.Session{{Workspace: "other", VendorSessionID: "v"}}, gated: []idspkg.WorkspaceID{"other"}}
 
 	// Act
-	facts, err := WasUpFacts(context.Background(), lister, []wsm.Workspace{{ID: "ws"}})
+	facts, err := WasUpFacts(context.Background(), lister, []workspacestate.Workspace{{ID: "ws"}})
 
 	// Assert
 	if err != nil || len(facts) != 1 || facts["ws"] != (WasUp{}) {
@@ -171,7 +175,7 @@ func TestWasUpFactsFailsWhenARecordCannotBeRead(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			facts, err := WasUpFacts(context.Background(), tc.lister, []wsm.Workspace{{ID: "ws"}})
+			facts, err := WasUpFacts(context.Background(), tc.lister, []workspacestate.Workspace{{ID: "ws"}})
 
 			// Assert
 			if err == nil || facts != nil {
@@ -190,9 +194,9 @@ func TestWasUpContextStatesEveryFact(t *testing.T) {
 		{name: "a live session", facts: WasUp{Recorded: true, Conversation: true, Live: true},
 			want: dlog.Context{"was_up": true, "cold_gate": false, "recorded": true, "conversation": true, "live": true, "remote_control": false}},
 		{name: "a parked session names its terminal", facts: WasUp{Recorded: true, Conversation: true,
-			Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked, Detail: "keepalive_cycle", At: time.Date(2026, 11, 23, 15, 27, 51, 0, time.UTC)}},
+			Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, Detail: "keepalive_cycle", At: time.Date(2026, 11, 23, 15, 27, 51, 0, time.UTC)}},
 			want: dlog.Context{"was_up": false, "cold_gate": false, "recorded": true, "conversation": true, "live": false, "remote_control": false,
-				"terminal": wsm.TerminalParked, "terminal_detail": "keepalive_cycle", "terminal_at": "2026-11-23T15:27:51Z"}},
+				"terminal": sessionstate.TerminalParked, "terminal_detail": "keepalive_cycle", "terminal_at": "2026-11-23T15:27:51Z"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,24 +238,24 @@ func TestWasUpStartsShim(t *testing.T) {
 func TestRaiseMarkers(t *testing.T) {
 	cases := []struct {
 		name  string
-		facts map[wsm.WorkspaceID]WasUp
+		facts map[idspkg.WorkspaceID]WasUp
 		want  []string
 	}{
-		{"a live session is marked", map[wsm.WorkspaceID]WasUp{"ws-1": {Live: true}}, []string{"ws-1"}},
-		{"a recorded cold gate is not marked", map[wsm.WorkspaceID]WasUp{"ws-1": {ColdGate: true}}, nil},
-		{"only the starts that run a shim are marked", map[wsm.WorkspaceID]WasUp{"ws-1": {ColdGate: true}, "ws-2": {Live: true}}, []string{"ws-2"}},
+		{"a live session is marked", map[idspkg.WorkspaceID]WasUp{"ws-1": {Live: true}}, []string{"ws-1"}},
+		{"a recorded cold gate is not marked", map[idspkg.WorkspaceID]WasUp{"ws-1": {ColdGate: true}}, nil},
+		{"only the starts that run a shim are marked", map[idspkg.WorkspaceID]WasUp{"ws-1": {ColdGate: true}, "ws-2": {Live: true}}, []string{"ws-2"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			var up []wsm.Workspace
-			for _, id := range []wsm.WorkspaceID{"ws-1", "ws-2"} {
+			var up []workspacestate.Workspace
+			for _, id := range []idspkg.WorkspaceID{"ws-1", "ws-2"} {
 				if _, ok := tc.facts[id]; ok {
-					up = append(up, wsm.Workspace{ID: id})
+					up = append(up, workspacestate.Workspace{ID: id})
 				}
 			}
 			var raised []string
-			raise := func(ws wsm.WorkspaceID, underWay bool) {
+			raise := func(ws idspkg.WorkspaceID, underWay bool) {
 				if !underWay {
 					t.Fatalf("RaiseMarkers lowered %s; it only raises", ws)
 				}
@@ -272,10 +276,10 @@ func TestRaiseMarkers(t *testing.T) {
 func TestOnlyWasUpAnswersTheFactsItSplitBy(t *testing.T) {
 	// Arrange
 	lister := fakeSessionList{
-		sessions: []wsm.Session{{Workspace: "ws-up", VendorSessionID: "vendor-up"}},
-		gated:    []wsm.WorkspaceID{"ws-gated"},
+		sessions: []sessionstate.Session{{Workspace: "ws-up", VendorSessionID: "vendor-up"}},
+		gated:    []idspkg.WorkspaceID{"ws-gated"},
 	}
-	pending := []wsm.Workspace{{ID: "ws-up"}, {ID: "ws-gated"}}
+	pending := []workspacestate.Workspace{{ID: "ws-up"}, {ID: "ws-gated"}}
 
 	// Act
 	_, _, facts, err := OnlyWasUp(context.Background(), lister, pending)
@@ -291,12 +295,12 @@ func TestOnlyWasUpAnswersTheFactsItSplitBy(t *testing.T) {
 
 func TestOnlyWasUpStartsAParkedWorkspaceInRemoteControl(t *testing.T) {
 	// Arrange
-	parked := wsm.Session{Workspace: "ws-remote", VendorSessionID: "v", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
-	ordinaryParked := wsm.Session{Workspace: "ws-parked", VendorSessionID: "v", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
-	lister := fakeSessionList{sessions: []wsm.Session{parked, ordinaryParked}, remote: []wsm.WorkspaceID{"ws-remote"}}
+	parked := sessionstate.Session{Workspace: "ws-remote", VendorSessionID: "v", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
+	ordinaryParked := sessionstate.Session{Workspace: "ws-parked", VendorSessionID: "v", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
+	lister := fakeSessionList{sessions: []sessionstate.Session{parked, ordinaryParked}, remote: []idspkg.WorkspaceID{"ws-remote"}}
 
 	// Act
-	gotUp, gotLeft, _, err := OnlyWasUp(context.Background(), lister, []wsm.Workspace{{ID: "ws-remote"}, {ID: "ws-parked"}})
+	gotUp, gotLeft, _, err := OnlyWasUp(context.Background(), lister, []workspacestate.Workspace{{ID: "ws-remote"}, {ID: "ws-parked"}})
 
 	// Assert
 	if err != nil {
@@ -312,7 +316,7 @@ func TestOnlyWasUpStartsAParkedWorkspaceInRemoteControl(t *testing.T) {
 
 func TestOnlyWasUpSplitsNothingWhenARemoteControlModeCannotBeRead(t *testing.T) {
 	// Act
-	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{remoteErr: errors.New("locked")}, []wsm.Workspace{{ID: "ws-1"}})
+	up, left, _, err := OnlyWasUp(context.Background(), fakeSessionList{remoteErr: errors.New("locked")}, []workspacestate.Workspace{{ID: "ws-1"}})
 
 	// Assert
 	if err == nil || up != nil || left != nil {

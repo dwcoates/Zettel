@@ -11,15 +11,16 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 )
 
 // fakeDB holds the leads and records each settle.
 type fakeDB struct {
 	mu        sync.Mutex
-	rows      map[ids.WorkspaceID]wsm.Workspace
-	repos     []wsm.Repository
+	rows      map[ids.WorkspaceID]workspacestate.Workspace
+	repos     []workspacestate.Repository
 	owedErr   error
 	reposErr  error
 	settleErr error
@@ -27,13 +28,13 @@ type fakeDB struct {
 	settled   map[ids.WorkspaceID]string
 }
 
-func (d *fakeDB) OwedWorktrees(context.Context) ([]wsm.Workspace, error) {
+func (d *fakeDB) OwedWorktrees(context.Context) ([]workspacestate.Workspace, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.owedErr != nil {
 		return nil, d.owedErr
 	}
-	var out []wsm.Workspace
+	var out []workspacestate.Workspace
 	for _, ws := range d.rows {
 		if ws.WorktreeOwed() && ws.WorktreeOwedFailure == "" {
 			out = append(out, ws)
@@ -42,7 +43,7 @@ func (d *fakeDB) OwedWorktrees(context.Context) ([]wsm.Workspace, error) {
 	return out, nil
 }
 
-func (d *fakeDB) SettleOwedWorktree(_ context.Context, id wsm.WorkspaceID, failure string) error {
+func (d *fakeDB) SettleOwedWorktree(_ context.Context, id ids.WorkspaceID, failure string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.settleErr != nil {
@@ -58,16 +59,16 @@ func (d *fakeDB) SettleOwedWorktree(_ context.Context, id wsm.WorkspaceID, failu
 	return nil
 }
 
-func (d *fakeDB) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (d *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.readErr != nil {
-		return wsm.Workspace{}, d.readErr
+		return workspacestate.Workspace{}, d.readErr
 	}
 	return d.rows[id], nil
 }
 
-func (d *fakeDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (d *fakeDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	if d.reposErr != nil {
 		return nil, d.reposErr
 	}
@@ -134,9 +135,9 @@ func newHarness(t *testing.T, answer func(ctx context.Context) error) *harness {
 	owed := time.Unix(5, 0)
 	h := &harness{
 		db: &fakeDB{
-			rows: map[ids.WorkspaceID]wsm.Workspace{lead: {ID: lead, Name: "Sidebar", Leads: wsm.SpaceSubsection, Repo: "repo-1",
+			rows: map[ids.WorkspaceID]workspacestate.Workspace{lead: {ID: lead, Name: "Sidebar", Leads: workspacestate.SpaceSubsection, Repo: "repo-1",
 				Dir: "/src/repo-worktrees/space-sidebar-wslead", Branch: "space-sidebar-wslead", ParentBranch: "master", WorktreeOwedAt: &owed}},
-			repos:   []wsm.Repository{{ID: "repo-1", Dir: "/src/repo"}},
+			repos:   []workspacestate.Repository{{ID: "repo-1", Dir: "/src/repo"}},
 			settled: map[ids.WorkspaceID]string{},
 		},
 		git:   &fakeGit{calls: make(chan string, 4), nukes: make(chan string, 4), answer: answer},
@@ -218,7 +219,7 @@ func TestMakeAllRecordsAWorktreeThatCouldNotBeMade(t *testing.T) {
 		// hangs is a git step that ends only at its bound, which passes while
 		// the step runs.
 		hangs       bool
-		repos       []wsm.Repository
+		repos       []workspacestate.Repository
 		wantFailure string
 		wantBound   bool
 	}{
@@ -226,7 +227,7 @@ func TestMakeAllRecordsAWorktreeThatCouldNotBeMade(t *testing.T) {
 			wantFailure: "already exists"},
 		{name: "git runs past its bound", hangs: true,
 			wantFailure: "git ran past 1m0s", wantBound: true},
-		{name: "its repository is not registered", answer: succeed, repos: []wsm.Repository{},
+		{name: "its repository is not registered", answer: succeed, repos: []workspacestate.Repository{},
 			wantFailure: "is not registered"},
 	}
 	for _, tt := range tests {
@@ -580,7 +581,7 @@ func TestAwaitAnswersAFailedRead(t *testing.T) {
 func TestMakeAllTakesALeadForgottenWithItsRepositoryAsNoFailure(t *testing.T) {
 	// Arrange
 	h := newHarness(t, succeed)
-	h.db.settleErr = fmt.Errorf("wsm: workspace %s owing its worktree: %w", lead, wsm.ErrNotFound)
+	h.db.settleErr = fmt.Errorf("wsm: workspace %s owing its worktree: %w", lead, state.ErrNotFound)
 	latch := h.s.latch(lead)
 
 	// Act

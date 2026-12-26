@@ -9,13 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -23,13 +26,13 @@ import (
 // resolved-at once closed.
 type fakeFaults struct {
 	mu     sync.Mutex
-	faults []wsm.Fault
+	faults []viewstate.Fault
 	closed map[ids.FaultID]time.Time
 	// openErr fails OpenFault.
 	openErr error
 }
 
-func (f *fakeFaults) OpenFault(_ context.Context, fault wsm.Fault) (ids.FaultID, error) {
+func (f *fakeFaults) OpenFault(_ context.Context, fault viewstate.Fault) (ids.FaultID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.openErr != nil {
@@ -40,10 +43,10 @@ func (f *fakeFaults) OpenFault(_ context.Context, fault wsm.Fault) (ids.FaultID,
 	return fault.ID, nil
 }
 
-func (f *fakeFaults) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (f *fakeFaults) OpenFaults(_ context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var out []wsm.Fault
+	var out []viewstate.Fault
 	for _, fault := range f.faults {
 		if _, done := f.closed[fault.ID]; done {
 			continue
@@ -67,10 +70,10 @@ func (f *fakeFaults) CloseFault(_ context.Context, id ids.FaultID, at time.Time)
 }
 
 // standing answers the faults of KIND that stand.
-func (f *fakeFaults) standing(t *testing.T, kind string) []wsm.Fault {
+func (f *fakeFaults) standing(t *testing.T, kind string) []viewstate.Fault {
 	t.Helper()
-	open, _ := f.OpenFaults(context.Background(), wsm.FaultScope{})
-	var out []wsm.Fault
+	open, _ := f.OpenFaults(context.Background(), viewstate.FaultScope{})
+	var out []viewstate.Fault
 	for _, fault := range open {
 		if fault.Kind == kind {
 			out = append(out, fault)
@@ -81,7 +84,7 @@ func (f *fakeFaults) standing(t *testing.T, kind string) []wsm.Fault {
 
 // oneUndelivered answers the one standing undelivered fault, failing the
 // test unless exactly one stands, for the workspace.
-func oneUndelivered(t *testing.T, h *harness) wsm.Fault {
+func oneUndelivered(t *testing.T, h *harness) viewstate.Fault {
 	t.Helper()
 	standing := h.faults.standing(t, health.KindKeepaliveUndelivered)
 	if len(standing) != 1 || standing[0].Workspace == nil || *standing[0].Workspace != theWorkspace {
@@ -334,29 +337,29 @@ func TestOwingRecordsTheDecisionOnTheRow(t *testing.T) {
 	stamped := now.Add(-time.Hour)
 	tests := []struct {
 		name       string
-		arrange    func(rec *wsm.Workspace)
-		act        func(h *harness, rec wsm.Workspace)
+		arrange    func(rec *workspacestate.Workspace)
+		act        func(h *harness, rec workspacestate.Workspace)
 		wantNone   *time.Time
 		wantFrom   *time.Time
 		wantWrites int
 	}{
-		{name: "owing none stamps when it began", arrange: func(*wsm.Workspace) {},
-			act: func(h *harness, rec wsm.Workspace) {
+		{name: "owing none stamps when it began", arrange: func(*workspacestate.Workspace) {},
+			act: func(h *harness, rec workspacestate.Workspace) {
 				h.keeper.owesNone(context.Background(), dlog.NewTestLogger(), rec, "why")
 			},
 			wantNone: &now, wantWrites: 1},
-		{name: "a standing decision is not written again", arrange: func(rec *wsm.Workspace) { rec.KeepaliveOwedNoneAt = &stamped },
-			act: func(h *harness, rec wsm.Workspace) {
+		{name: "a standing decision is not written again", arrange: func(rec *workspacestate.Workspace) { rec.KeepaliveOwedNoneAt = &stamped },
+			act: func(h *harness, rec workspacestate.Workspace) {
 				h.keeper.owesNone(context.Background(), dlog.NewTestLogger(), rec, "why")
 			},
 			wantNone: &stamped},
-		{name: "owing again stamps when, from the row alone", arrange: func(rec *wsm.Workspace) { rec.KeepaliveOwedNoneAt = &stamped },
-			act: func(h *harness, rec wsm.Workspace) {
+		{name: "owing again stamps when, from the row alone", arrange: func(rec *workspacestate.Workspace) { rec.KeepaliveOwedNoneAt = &stamped },
+			act: func(h *harness, rec workspacestate.Workspace) {
 				h.keeper.owesAgain(context.Background(), dlog.NewTestLogger(), rec)
 			},
 			wantFrom: &now, wantWrites: 1},
-		{name: "a workspace that owed them all along writes nothing", arrange: func(*wsm.Workspace) {},
-			act: func(h *harness, rec wsm.Workspace) {
+		{name: "a workspace that owed them all along writes nothing", arrange: func(*workspacestate.Workspace) {},
+			act: func(h *harness, rec workspacestate.Workspace) {
 				h.keeper.owesAgain(context.Background(), dlog.NewTestLogger(), rec)
 			}},
 	}
@@ -406,7 +409,7 @@ func TestAJoiningSuccessorWritesNoOwingDecision(t *testing.T) {
 func TestAnOwingDecisionForAWorkspaceWhoseRowIsGoneIsRecordedAtInfo(t *testing.T) {
 	// Arrange
 	h := newHarness(t, beatable(visible(), 10*time.Minute))
-	h.db.owingErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, wsm.ErrNotFound)
+	h.db.owingErr = fmt.Errorf("wsm: workspace %s: %w", theWorkspace, state.ErrNotFound)
 	log := dlog.NewTestLogger()
 
 	// Act
@@ -490,7 +493,7 @@ func TestAParkedKeepaliveThatFailedIsUndelivered(t *testing.T) {
 func TestAnAnsweredParkedKeepaliveClosesTheUndeliveredFault(t *testing.T) {
 	// Arrange
 	h := newHarness(t, beatable(visible(), 10*time.Minute))
-	h.db.bypass[theWorkspace] = wsm.QueueBypass{ParkedVendorSessionID: "parked-1"}
+	h.db.bypass[theWorkspace] = sessionstate.QueueBypass{ParkedVendorSessionID: "parked-1"}
 	h.keeper.parkedAnswered(context.Background(), theWorkspace, nil, errors.New("connection refused"))
 
 	// Act

@@ -9,21 +9,22 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestAQueueDoesOnlyTheHalvesItsRepositoryLeftOn(t *testing.T) {
 	tests := []struct {
 		name         string
-		off          wsm.QueueContextOptimization
+		off          mergestate.QueueContextOptimization
 		wantCompacts bool
 		wantSwitches []modelSwitch
 		wantHeld     bool
 	}{
-		{name: "the model switch is off", off: wsm.QueueContextOptimization{ModelSwitch: true}, wantCompacts: true},
-		{name: "the compaction is off", off: wsm.QueueContextOptimization{Compaction: true},
+		{name: "the model switch is off", off: mergestate.QueueContextOptimization{ModelSwitch: true}, wantCompacts: true},
+		{name: "the compaction is off", off: mergestate.QueueContextOptimization{Compaction: true},
 			wantSwitches: []modelSwitch{{ws: theWorkspace, model: EnqueueModel, applied: true}}, wantHeld: true},
-		{name: "both are off", off: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}},
+		{name: "both are off", off: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -35,7 +36,7 @@ func TestAQueueDoesOnlyTheHalvesItsRepositoryLeftOn(t *testing.T) {
 			requestAndWait(t, h)
 
 			// Assert
-			if state, _ := h.entryState(); state != wsm.MergeQueued {
+			if state, _ := h.entryState(); state != mergestate.MergeQueued {
 				t.Fatalf("queue entry state = %v, want queued", state)
 			}
 			if got := slices.Equal(h.queueCompactions, []ids.WorkspaceID{theWorkspace}); got != tt.wantCompacts {
@@ -56,7 +57,7 @@ func TestAQueueDoesOnlyTheHalvesItsRepositoryLeftOn(t *testing.T) {
 func TestARequestSwitchedBeforeTheSwitchWasTurnedOffReturnsToItsModel(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+	h.db.contextOff = mergestate.QueueContextOptimization{ModelSwitch: true}
 	h.db.restoreModels[theWorkspace] = "opus"
 
 	// Act
@@ -73,7 +74,7 @@ func TestATestRepairOfAMergeTheUserPutInLineSwitchesAndHoldsItsModel(t *testing.
 	h := newHarness(t)
 	failsOnceThenLands(h)
 	delete(h.db.restoreModels, theWorkspace)
-	h.db.sessions[theWorkspace] = wsm.Session{Workspace: theWorkspace, Model: testSessionModel}
+	h.db.sessions[theWorkspace] = sessionstate.Session{Workspace: theWorkspace, Model: testSessionModel}
 	h.o.repoOf[theWorkspace] = h.repoKey()
 
 	// Act
@@ -111,7 +112,7 @@ func TestATestRepairOfAnUnswitchedMergeRunsOnItsOwnModelWhereTheSwitchIsOff(t *t
 	h := newHarness(t)
 	failsOnceThenLands(h)
 	delete(h.db.restoreModels, theWorkspace)
-	h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+	h.db.contextOff = mergestate.QueueContextOptimization{ModelSwitch: true}
 
 	// Act
 	admitted(t, h)
@@ -129,7 +130,7 @@ func TestATestRepairSwitchesWithoutCompactingWhereTheCompactionIsOff(t *testing.
 	// Arrange
 	h := newHarness(t)
 	failsOnceThenLands(h)
-	h.db.contextOff = wsm.QueueContextOptimization{Compaction: true}
+	h.db.contextOff = mergestate.QueueContextOptimization{Compaction: true}
 
 	// Act
 	admitted(t, h)
@@ -210,15 +211,15 @@ func TestSetContextOptimizationChangesOnlyTheHalvesNamed(t *testing.T) {
 	on, off := true, false
 	tests := []struct {
 		name   string
-		from   wsm.QueueContextOptimization
+		from   mergestate.QueueContextOptimization
 		change ContextOptimizationChange
-		want   wsm.QueueContextOptimization
+		want   mergestate.QueueContextOptimization
 	}{
-		{name: "the model switch off", change: ContextOptimizationChange{ModelSwitch: &off}, want: wsm.QueueContextOptimization{Compaction: true}},
-		{name: "the compaction off", change: ContextOptimizationChange{Compaction: &off}, want: wsm.QueueContextOptimization{ModelSwitch: true}},
+		{name: "the model switch off", change: ContextOptimizationChange{ModelSwitch: &off}, want: mergestate.QueueContextOptimization{Compaction: true}},
+		{name: "the compaction off", change: ContextOptimizationChange{Compaction: &off}, want: mergestate.QueueContextOptimization{ModelSwitch: true}},
 		{name: "both off", change: ContextOptimizationChange{Compaction: &off, ModelSwitch: &off}},
-		{name: "one back on", from: wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}, change: ContextOptimizationChange{Compaction: &on},
-			want: wsm.QueueContextOptimization{Compaction: true}},
+		{name: "one back on", from: mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}, change: ContextOptimizationChange{Compaction: &on},
+			want: mergestate.QueueContextOptimization{Compaction: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -283,12 +284,12 @@ func TestSetContextOptimizationSurfacesAStoreFailure(t *testing.T) {
 func TestTheQueueLeadsOwnRepairFollowsTheQueueItLeads(t *testing.T) {
 	tests := []struct {
 		name        string
-		off         wsm.QueueContextOptimization
+		off         mergestate.QueueContextOptimization
 		switches    []modelSwitch
 		compactions int
 	}{
 		{name: "both on", switches: []modelSwitch{{ws: "ws-fixer", model: RemediationModel, applied: true}}, compactions: 1},
-		{name: "the switch off", off: wsm.QueueContextOptimization{ModelSwitch: true}},
+		{name: "the switch off", off: mergestate.QueueContextOptimization{ModelSwitch: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -329,7 +330,7 @@ func TestARestoreCutShortKeepsTheModelHeld(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+			h.db.contextOff = mergestate.QueueContextOptimization{ModelSwitch: true}
 			h.db.restoreModels[theWorkspace] = "opus"
 			tt.arrange(h)
 
@@ -346,7 +347,7 @@ func TestARestoreCutShortKeepsTheModelHeld(t *testing.T) {
 			if len(h.queueCompactions) != 0 {
 				t.Errorf("compactions = %v, want none once the restore was cut", h.queueCompactions)
 			}
-			if state, _ := h.entryState(); state != wsm.MergeRequested {
+			if state, _ := h.entryState(); state != mergestate.MergeRequested {
 				t.Errorf("queue entry state = %v, want still only requested", state)
 			}
 		})
@@ -371,7 +372,7 @@ func TestAFailedRestoreOnEntryIsRecordedAndTheMergeGoesInLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+			h.db.contextOff = mergestate.QueueContextOptimization{ModelSwitch: true}
 			h.db.restoreModels[theWorkspace] = "opus"
 			tt.arrange(h)
 
@@ -385,7 +386,7 @@ func TestAFailedRestoreOnEntryIsRecordedAndTheMergeGoesInLine(t *testing.T) {
 			if _, held := h.db.restoreModels[theWorkspace]; held != tt.wantHeld {
 				t.Fatalf("model held = %v, want %v", held, tt.wantHeld)
 			}
-			if state, _ := h.entryState(); state != wsm.MergeQueued {
+			if state, _ := h.entryState(); state != mergestate.MergeQueued {
 				t.Fatalf("queue entry state = %v, want queued", state)
 			}
 		})

@@ -27,8 +27,8 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/hotspotpace"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 
 	"zettel/logging/causelog"
@@ -104,7 +104,7 @@ type Git interface {
 
 // Registry is the part of the state client a sweep reads.
 type Registry interface {
-	ListRepositories(ctx context.Context) ([]wsm.Repository, error)
+	ListRepositories(ctx context.Context) ([]workspacestate.Repository, error)
 }
 
 // Sink is told each repository's outcome as soon as it is known.
@@ -202,7 +202,7 @@ func (m *Measurer) Sweep(ctx context.Context) {
 
 // measure takes one repository's measurement. STOPPED reports that the
 // caller's context ended, in which case there is no measure.
-func (m *Measurer) measure(parent context.Context, repo wsm.Repository) (measure Measure, stopped bool) {
+func (m *Measurer) measure(parent context.Context, repo workspacestate.Repository) (measure Measure, stopped bool) {
 	ctx, cancel := clock.System{}.WithTimeout(parent, m.deps.Timeout)
 	defer cancel()
 	fields := dlog.Context{"repo_id": string(repo.ID), "dir": repo.Dir}
@@ -268,7 +268,7 @@ func (m *Measurer) measure(parent context.Context, repo wsm.Repository) (measure
 // refused is the measure of a repository whose remote refused it: the hover
 // says so, and the refusal is recorded at ERROR only when it is new for the
 // repository or its words changed.
-func (m *Measurer) refused(repo wsm.Repository, refused *gitclient.RemoteRefused, fields dlog.Context) Measure {
+func (m *Measurer) refused(repo workspacestate.Repository, refused *gitclient.RemoteRefused, fields dlog.Context) Measure {
 	if m.refusals.Failed(string(repo.ID), refused.Err.Stderr) {
 		m.deps.Log.Error(opRemote, "the repository's remote refuses it: it does not exist there or these credentials may not read it; the divergence is not measured until it answers, and this is recorded again only when that changes",
 			dlog.Merge(fields, dlog.Context{"cause": refused.Error(), "exit_code": refused.Err.ExitCode}))

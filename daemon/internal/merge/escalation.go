@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE ESCALATION (owner rulings, 2026-11-15 and 2026-11-17). Every
@@ -42,7 +42,7 @@ const BriefDeployCheckNotRun = "deploy-check-not-run"
 // recorded (holdBrief, notifyHeld), whether or not this telling reaches the lead, so
 // a telling the next pass makes again (remakeHeldEscalation) notifies no one
 // a second time.
-func (o *orchestrator) escalate(ctx context.Context, q checkedQueue, m wsm.DeployCheck, told escalationBrief, window wsm.CheckWindow, said bool, fields dlog.Context) (ids.WorkspaceID, error) {
+func (o *orchestrator) escalate(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, told escalationBrief, window deploystate.CheckWindow, said bool, fields dlog.Context) (ids.WorkspaceID, error) {
 	repoDir := q.repository.Dir
 	summary, problems := told.Summary, told.Problems
 	fields = withField(fields, "summary", summary)
@@ -86,7 +86,7 @@ func (o *orchestrator) escalate(ctx context.Context, q checkedQueue, m wsm.Deplo
 	if err != nil {
 		return failed(logsite.Msg("the escalation's brief could not be composed; the lead is not briefed, and the next pass tells it"), err)
 	}
-	if _, err := o.submitCheckPrompt(ctx, escalation.ws, wsm.NewTurnID(), brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION); err != nil {
+	if _, err := o.submitCheckPrompt(ctx, escalation.ws, ids.NewTurnID(), brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION); err != nil {
 		return failed(logsite.Msg("the escalation's brief could not be submitted to the lead; the next pass tells it"), err)
 	}
 	o.deps.Log.Global().Info(opDeployCheck, "the deploy is put before the user in the merge queue lead", withField(fields, "problems", len(problems)))
@@ -97,7 +97,7 @@ func (o *orchestrator) escalate(ctx context.Context, q checkedQueue, m wsm.Deplo
 // check M of the repository at REPODIR: what failed, for a check that could
 // not run (BriefDeployCheckNotRun), and otherwise the summary and findings
 // it was escalated with beside WINDOW's older groups (BriefDeployEscalation).
-func (o *orchestrator) escalationBriefText(repoDir string, m wsm.DeployCheck, told escalationBrief, window wsm.CheckWindow) (string, error) {
+func (o *orchestrator) escalationBriefText(repoDir string, m deploystate.DeployCheck, told escalationBrief, window deploystate.CheckWindow) (string, error) {
 	started := m.OwedAt.UTC().Format(time.RFC3339)
 	if told.NotRun != nil {
 		return o.deps.Briefs(BriefDeployCheckNotRun, map[string]string{
@@ -133,18 +133,18 @@ func notRunStanding(told bool) string {
 // escalation's brief lists them beside the findings (owner ruling,
 // 2026-11-16): an old warning or error still recurring is the user's to see
 // whenever a deploy is put before them.
-func renderOldProblems(window wsm.CheckWindow) string {
+func renderOldProblems(window deploystate.CheckWindow) string {
 	var b strings.Builder
 	for _, g := range window.Groups {
 		var standing string
 		switch g.Class {
-		case wsm.WindowNew:
+		case deploystate.WindowNew:
 			continue
-		case wsm.WindowSeenBefore:
+		case deploystate.WindowSeenBefore:
 			standing = "seen before, never taken on; taken on with this escalation"
-		case wsm.WindowRecurred:
+		case deploystate.WindowRecurred:
 			standing = "came back after its fix deployed; taken on again with this escalation"
-		case wsm.WindowOwned:
+		case deploystate.WindowOwned:
 			standing = "taken on before, its fix still under way"
 		default:
 			panic(fmt.Sprintf("merge: a window group with no class: %+v", g))

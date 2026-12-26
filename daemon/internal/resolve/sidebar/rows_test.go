@@ -8,6 +8,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -17,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestRowNamesItsRepository(t *testing.T) {
@@ -111,7 +113,7 @@ func TestRowCarriesTheWorkspaceJoinKey(t *testing.T) {
 func TestClearingAPriorityRemovesTheRowNamesPrefix(t *testing.T) {
 	// Arrange: a prioritized workspace's row.
 	r, _ := newResolver(t)
-	r.SetRegistry(registry(prioritized(workspace("w", "n"), wsm.PriorityP1)))
+	r.SetRegistry(registry(prioritized(workspace("w", "n"), workspacestate.PriorityP1)))
 	if onlyRow(t, r).GetName().GetPrefix().GetPriority().GetP1() == nil {
 		t.Fatalf("prefix = %v, want the p1 icon before the clear", onlyRow(t, r).GetName().GetPrefix())
 	}
@@ -216,17 +218,17 @@ func TestSelectingAWorkspaceLeavesAnotherRowsAttentionMarker(t *testing.T) {
 func TestTheWhenColumnReadsNoTurnRunning(t *testing.T) {
 	tests := []struct {
 		name    string
-		record  func(*wsm.Workspace)
+		record  func(*workspacestate.Workspace)
 		arrange func(t *testing.T, r sidebarResolver)
 	}{
-		{name: "a workspace that has never run a turn", record: func(*wsm.Workspace) {}, arrange: func(*testing.T, sidebarResolver) {}},
-		{name: "a workspace with no creation time", record: func(ws *wsm.Workspace) { ws.CreatedAt = time.Time{} }, arrange: func(*testing.T, sidebarResolver) {}},
-		{name: "a finished turn", record: func(*wsm.Workspace) {}, arrange: func(t *testing.T, r sidebarResolver) { finished(t, r) }},
+		{name: "a workspace that has never run a turn", record: func(*workspacestate.Workspace) {}, arrange: func(*testing.T, sidebarResolver) {}},
+		{name: "a workspace with no creation time", record: func(ws *workspacestate.Workspace) { ws.CreatedAt = time.Time{} }, arrange: func(*testing.T, sidebarResolver) {}},
+		{name: "a finished turn", record: func(*workspacestate.Workspace) {}, arrange: func(t *testing.T, r sidebarResolver) { finished(t, r) }},
 		{
 			// A turn the shim link has not been seen for has no clock yet,
 			// exactly as the strip draws none.
 			name:   "an accepted turn before its link is seen",
-			record: func(*wsm.Workspace) {},
+			record: func(*workspacestate.Workspace) {},
 			arrange: func(_ *testing.T, r sidebarResolver) {
 				r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			},
@@ -235,7 +237,7 @@ func TestTheWhenColumnReadsNoTurnRunning(t *testing.T) {
 			// REGRESSION LOCK: the column no longer counts from a turn end,
 			// an activity or a selection.
 			name: "a record with a turn end, an activity and a selection",
-			record: func(ws *wsm.Workspace) {
+			record: func(ws *workspacestate.Workspace) {
 				ws.LastTurnEndedAt = at(time.Hour)
 				ws.LastActivityAt = at(2 * time.Hour)
 				ws.LastSelectedAt = at(3 * time.Hour)
@@ -312,7 +314,7 @@ func TestTheWhenColumnStopsCountingWhenTheTurnEnds(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert.
 	if when := onlyRow(t, r).GetWhen(); when.GetNoTurnRunning() == nil {
@@ -566,7 +568,7 @@ func TestRowDetailOmitsTheCommitCountWhenNeverCounted(t *testing.T) {
 func TestRowDetailListsTheWorkspacesChildren(t *testing.T) {
 	later := epoch.Add(time.Minute)
 	parent := workspace("w-parent", "parent")
-	child := func(id, name string, place int64, mutate func(*wsm.Workspace)) wsm.Workspace {
+	child := func(id, name string, place int64, mutate func(*workspacestate.Workspace)) workspacestate.Workspace {
 		ws := placed(workspace(id, name), place)
 		ws.Parent = &parent.ID
 		if mutate != nil {
@@ -580,49 +582,49 @@ func TestRowDetailListsTheWorkspacesChildren(t *testing.T) {
 	}
 	tests := []struct {
 		name     string
-		children []wsm.Workspace
-		sessions []wsm.Session
+		children []workspacestate.Workspace
+		sessions []sessionstate.Session
 		want     []listed
 	}{
 		{name: "a childless workspace lists none"},
 		{
 			name:     "an open child is listed, not receded",
-			children: []wsm.Workspace{child("w-a", "a", 1, nil)},
+			children: []workspacestate.Workspace{child("w-a", "a", 1, nil)},
 			want:     []listed{{name: "a"}},
 		},
 		{
 			name:     "children are listed in roster order",
-			children: []wsm.Workspace{child("w-b", "b", 2, nil), child("w-a", "a", 1, nil)},
+			children: []workspacestate.Workspace{child("w-b", "b", 2, nil), child("w-a", "a", 1, nil)},
 			want:     []listed{{name: "a"}, {name: "b"}},
 		},
 		{
 			name:     "a backlogged child is listed",
-			children: []wsm.Workspace{child("w-a", "a", 1, func(ws *wsm.Workspace) { ws.Backlogged, ws.BackloggedAt = true, &later })},
+			children: []workspacestate.Workspace{child("w-a", "a", 1, func(ws *workspacestate.Workspace) { ws.Backlogged, ws.BackloggedAt = true, &later })},
 			want:     []listed{{name: "a"}},
 		},
 		{
 			name:     "a closed child is listed receded",
-			children: []wsm.Workspace{child("w-a", "a", 1, func(ws *wsm.Workspace) { ws.Finished = true })},
+			children: []workspacestate.Workspace{child("w-a", "a", 1, func(ws *workspacestate.Workspace) { ws.Finished = true })},
 			want:     []listed{{name: "a", receded: true}},
 		},
 		{
 			name: "a merged child is listed receded",
-			children: []wsm.Workspace{child("w-a", "a", 1, func(ws *wsm.Workspace) {
+			children: []workspacestate.Workspace{child("w-a", "a", 1, func(ws *workspacestate.Workspace) {
 				ws.Finished, ws.MergedAt = true, &later
 			})},
 			want: []listed{{name: "a", receded: true}},
 		},
 		{
 			name:     "a child whose session was killed is listed receded",
-			children: []wsm.Workspace{child("w-a", "a", 1, nil)},
-			sessions: []wsm.Session{{Workspace: "w-a", Terminal: &wsm.SessionTerminal{Kind: "killed", At: epoch}}},
+			children: []workspacestate.Workspace{child("w-a", "a", 1, nil)},
+			sessions: []sessionstate.Session{{Workspace: "w-a", Terminal: &sessionstate.SessionTerminal{Kind: "killed", At: epoch}}},
 			want:     []listed{{name: "a", receded: true}},
 		},
 		{
 			name: "a grandchild is its parent's child, not the grandparent's",
-			children: []wsm.Workspace{
+			children: []workspacestate.Workspace{
 				child("w-a", "a", 1, nil),
-				child("w-g", "g", 2, func(ws *wsm.Workspace) { id := ids.WorkspaceID("w-a"); ws.Parent = &id }),
+				child("w-g", "g", 2, func(ws *workspacestate.Workspace) { id := ids.WorkspaceID("w-a"); ws.Parent = &id }),
 			},
 			want: []listed{{name: "a"}},
 		},
@@ -631,7 +633,7 @@ func TestRowDetailListsTheWorkspacesChildren(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			r, _ := newResolver(t)
-			reg := registry(append([]wsm.Workspace{placed(parent, 0)}, tc.children...)...)
+			reg := registry(append([]workspacestate.Workspace{placed(parent, 0)}, tc.children...)...)
 			reg.Sessions = tc.sessions
 
 			// Act.
@@ -726,9 +728,9 @@ func TestAKilledSessionsRowIsNotFinished(t *testing.T) {
 	// tab.
 	r, _ := newResolver(t)
 	reg := registry(workspace("w1", "one"))
-	reg.Sessions = []wsm.Session{{
+	reg.Sessions = []sessionstate.Session{{
 		Workspace: theWS,
-		Terminal:  &wsm.SessionTerminal{Kind: "killed", At: epoch},
+		Terminal:  &sessionstate.SessionTerminal{Kind: "killed", At: epoch},
 	}}
 
 	// Act.
@@ -754,7 +756,7 @@ func finished(t *testing.T, r sidebarResolver) sidebarResolver {
 	t.Helper()
 	live(t, r)
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	if got := statusName(onlyRow(t, r)); got != "done" {
 		t.Fatalf("status = %q, want done — the arrangement did not finish the turn", got)
 	}
@@ -772,13 +774,13 @@ func TestRowStatesItsLiveDetachedWork(t *testing.T) {
 			live(t, r)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, wantStatus: "idle_async", wantLive: true},
 		{name: "idle_async states it", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 			r.SetInteracted(theWS, afterTurnEnd)
 		}, wantStatus: "idle_async", wantLive: true},
 		{name: "a done with no detached work does not", arrange: func(t *testing.T, r sidebarResolver) {
@@ -788,7 +790,7 @@ func TestRowStatesItsLiveDetachedWork(t *testing.T) {
 			live(t, r)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 			r.OnLiveWorkChanged(theWS, sidebar.LiveWorkSet{})
 		}, wantStatus: "done", wantLive: false},
 	}
@@ -819,8 +821,8 @@ func TestATurnsEndLeavesTheViewedMarkerAsItStood(t *testing.T) {
 		how        sidebar.TurnClose
 		wantStatus string
 	}{
-		{name: "a completed compaction", act: footer.ActCompact, how: wsm.CloseCompleted, wantStatus: "done"},
-		{name: "a completed prompt", act: footer.ActPrompt, how: wsm.CloseCompleted, wantStatus: "done"},
+		{name: "a completed compaction", act: footer.ActCompact, how: promptstate.CloseCompleted, wantStatus: "done"},
+		{name: "a completed prompt", act: footer.ActPrompt, how: promptstate.CloseCompleted, wantStatus: "done"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -851,7 +853,7 @@ func TestATurnsEndIsRecordedNamingItsContextCut(t *testing.T) {
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActClear})
 
 	// Act.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert.
 	for _, rec := range r.surfaces.Records() {
@@ -867,7 +869,7 @@ func TestTheBackgroundEndingLeavesTheViewedMarkerStanding(t *testing.T) {
 	r := live(t, arrange(t))
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 	r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd)
 	if got := onlyRow(t, r).GetViewed(); got == nil {
 		t.Fatal("viewed = unset, want the idle_async row viewed — the arrangement did not interact")
@@ -964,7 +966,7 @@ func TestAViewedMarkerClearedByAStatusChangeStaysClearedBackOnDone(t *testing.T)
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 
 	// Act: that turn finishes too.
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 
 	// Assert: the new response is unseen until the editor reports it again.
 	row := onlyRow(t, r)
@@ -996,7 +998,7 @@ func TestAnotherWorkspacesStatusChangeLeavesThisMarkerStanding(t *testing.T) {
 	r.OnLink(theWS, shimclient.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	r.SetInteracted(theWS, afterTurnEnd)
 
 	// Act: the OTHER workspace takes a turn.
@@ -1148,13 +1150,13 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 			live(t, r)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
 			r.OnDetachedWork(theWS, agent("a1"), detachedWork("work-1"))
-			r.SetTurnEnded(theWS, wsm.CloseCompleted)
+			r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 		}, want: "idle_async"},
 		{name: "done", arrange: func(t *testing.T, r sidebarResolver) { finished(t, r) }, want: "done"},
 		{name: "interrupted", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
 			r.SetTurn(theWS, &footer.TurnStarted{At: epoch, Act: footer.ActPrompt})
-			r.SetTurnEnded(theWS, wsm.CloseKilled)
+			r.SetTurnEnded(theWS, promptstate.CloseKilled)
 		}, want: "interrupted"},
 		{name: "vendor_blocked", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
@@ -1440,14 +1442,14 @@ func TestTheLastTurnEndedInstantIsNotTheSelectionInstant(t *testing.T) {
 func TestTheRowCarriesTheDurableCloseRecord(t *testing.T) {
 	cases := []struct {
 		name    string
-		closure *wsm.Finish
+		closure *workspacestate.Finish
 		wantArm string // the set `by` arm, "" for an unset field
 	}{
 		{name: "an open workspace carries none", closure: nil, wantArm: ""},
-		{name: "the user's close", closure: &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}, wantArm: "user"},
-		{name: "an agent's close", closure: &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByAgent, Outcome: wsm.OutcomeAbandoned}, wantArm: "agent"},
-		{name: "a merge's close", closure: &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByMerge, Outcome: wsm.OutcomeAbandoned}, wantArm: "merge"},
-		{name: "the daemon's close", closure: &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned}, wantArm: "daemon"},
+		{name: "the user's close", closure: &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}, wantArm: "user"},
+		{name: "an agent's close", closure: &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeAbandoned}, wantArm: "agent"},
+		{name: "a merge's close", closure: &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByMerge, Outcome: workspacestate.OutcomeAbandoned}, wantArm: "merge"},
+		{name: "the daemon's close", closure: &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned}, wantArm: "daemon"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1497,7 +1499,7 @@ func TestAnUndeclaredCloseCauseFailsHard(t *testing.T) {
 	r, log := newResolver(t)
 	ws := workspace("w1", "one")
 	ws.Finished = true
-	ws.Finish = &wsm.Finish{At: *at(time.Hour), By: wsm.FinishCause("someone"), Outcome: wsm.OutcomeAbandoned}
+	ws.Finish = &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishCause("someone"), Outcome: workspacestate.OutcomeAbandoned}
 	// The footer is bound first and the roster settled, so the footer's
 	// posted status edges are applied before the install: the install's
 	// render then runs on this goroutine, whose panic the test recovers,
@@ -1525,13 +1527,13 @@ func TestAnUndeclaredCloseCauseFailsHard(t *testing.T) {
 func TestTheRowsFinishRecordCarriesItsOutcome(t *testing.T) {
 	cases := []struct {
 		name    string
-		outcome wsm.FinishOutcome
+		outcome workspacestate.FinishOutcome
 		wantArm string // the set `outcome` arm, "" for an unset field
 	}{
-		{name: "a landing", outcome: wsm.OutcomeLanded, wantArm: "landed"},
-		{name: "a delivered finish", outcome: wsm.OutcomeDelivered, wantArm: "delivered"},
-		{name: "an abandoned finish", outcome: wsm.OutcomeAbandoned, wantArm: "abandoned"},
-		{name: "a finish recorded before outcomes leaves it unassigned", outcome: wsm.OutcomeUnrecorded, wantArm: ""},
+		{name: "a landing", outcome: workspacestate.OutcomeLanded, wantArm: "landed"},
+		{name: "a delivered finish", outcome: workspacestate.OutcomeDelivered, wantArm: "delivered"},
+		{name: "an abandoned finish", outcome: workspacestate.OutcomeAbandoned, wantArm: "abandoned"},
+		{name: "a finish recorded before outcomes leaves it unassigned", outcome: workspacestate.OutcomeUnrecorded, wantArm: ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1539,7 +1541,7 @@ func TestTheRowsFinishRecordCarriesItsOutcome(t *testing.T) {
 			r, _ := newResolver(t)
 			ws := workspace("w1", "one")
 			ws.Finished = true
-			ws.Finish = &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByUser, Outcome: tc.outcome}
+			ws.Finish = &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByUser, Outcome: tc.outcome}
 
 			// Act.
 			r.SetRegistry(registry(ws))
@@ -1570,7 +1572,7 @@ func TestAnUndeclaredFinishOutcomeFailsHard(t *testing.T) {
 	r, log := newResolver(t)
 	ws := workspace("w1", "one")
 	ws.Finished = true
-	ws.Finish = &wsm.Finish{At: *at(time.Hour), By: wsm.FinishByUser, Outcome: wsm.FinishOutcome("vanished")}
+	ws.Finish = &workspacestate.Finish{At: *at(time.Hour), By: workspacestate.FinishByUser, Outcome: workspacestate.FinishOutcome("vanished")}
 	// Bound and settled first, as TestAnUndeclaredCloseCauseFailsHard does,
 	// so the install's render runs on this goroutine.
 	fan := r.(*fanned)
@@ -1717,7 +1719,7 @@ func TestTheWhenColumnAndTheTurnBoundaryAgreeOnTheRunningTurn(t *testing.T) {
 	// Act.
 	r.SetTurn(theWS, &footer.TurnStarted{At: started, Act: footer.ActPrompt})
 	running := onlyRow(t, r)
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 	ended := onlyRow(t, r)
 
 	// Assert.
@@ -2013,7 +2015,7 @@ func TestRowStatesWhatAClickOnItDoes(t *testing.T) {
 	reopened.Finished = false
 	cases := []struct {
 		name string
-		ws   wsm.Workspace
+		ws   workspacestate.Workspace
 		// want names the click's arm, and whether a reopen offers the revert.
 		want string
 	}{
@@ -2067,10 +2069,10 @@ func TestAClickForAWorkspaceNoRowListDrawsIsRecordedAndFails(t *testing.T) {
 	retired := closedWorkspace(workspace("w-intake", "intake"))
 	retired.Intake = true
 	thread := workspace("w-thread", "thread")
-	thread.Kind = wsm.WorkspaceKindThread
+	thread.Kind = workspacestate.WorkspaceKindThread
 	cases := []struct {
 		name string
-		ws   wsm.Workspace
+		ws   workspacestate.Workspace
 	}{
 		{name: "a chat thread", ws: thread},
 		{name: "a retired intake workspace", ws: retired},

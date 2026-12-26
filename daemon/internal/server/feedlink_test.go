@@ -10,6 +10,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // openFeedLink clicks one feed link in the source row.
@@ -119,7 +120,7 @@ func TestAnUnresolvedFeedLinksQuestionNeverInterrupts(t *testing.T) {
 
 	// Assert: deferred, so it runs after the running turn and is never
 	// classified into an interjection.
-	if h.Prompts.lastDelivery != wsm.DeliveryDeferred {
+	if h.Prompts.lastDelivery != promptstate.DeliveryDeferred {
 		t.Fatalf("delivery = %v, want deferred", h.Prompts.lastDelivery)
 	}
 }
@@ -146,7 +147,7 @@ func TestAnUnresolvedFeedLinksQuestionNamesThePrecompactionTranscriptForAnOlderS
 	h := newHarness(t)
 	h.Feed.markdown = map[string]string{"row-1": "see [AGENTS](nowhere.md)"}
 	h.Feed.beforeCompaction = map[string]bool{"row-1": true}
-	h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"}}
+	h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: {Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"}}
 	unresolvedLink(h, "nowhere.md")
 
 	// Act.

@@ -11,11 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/mergestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // The harness's queue_drained scripts.
@@ -447,17 +448,17 @@ func TestAdmittingAMergeOwesTheDrainThePumpThenRuns(t *testing.T) {
 func TestOfferOwedDrainsKicksEachOwingQueueNotAlreadyOffered(t *testing.T) {
 	// Arrange: the target owes its drain, the harness's other repository does not.
 	h := drainOwedHarness(t, releaseScript)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", nil)
 	already := kicked
 	kicked = nil
-	againErr := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", []wsm.RepoKey{h.repoKey()})
+	againErr := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", []mergestate.RepoKey{h.repoKey()})
 
 	// Assert
-	if err != nil || !slices.Equal(already, []wsm.RepoKey{h.repoKey()}) {
+	if err != nil || !slices.Equal(already, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("offerOwedDrains = %v, kicked %v; want the owing queue alone", err, already)
 	}
 	if againErr != nil || kicked != nil {
@@ -505,16 +506,16 @@ func TestADebtThatCannotBeReadKeepsNoOtherDrainFromItsOffer(t *testing.T) {
 	closed := errors.New("database is closed")
 	h.db.mu.Lock()
 	h.db.drainOwed["/a/.git"], h.db.drainOwed[h.repoKey()] = true, true
-	h.db.drainReadErrOf = map[wsm.RepoKey]error{"/a/.git": closed}
+	h.db.drainReadErrOf = map[mergestate.RepoKey]error{"/a/.git": closed}
 	h.db.mu.Unlock()
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 	// Act
 	err := h.o.offerOwedDrains(context.Background(), "daemon.merge.test", nil)
 
 	// Assert
-	if !errors.Is(err, closed) || !slices.Equal(kicked, []wsm.RepoKey{h.repoKey()}) {
+	if !errors.Is(err, closed) || !slices.Equal(kicked, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("offerOwedDrains = %v, kicked %v; want the failed read answered and the other debt offered", err, kicked)
 	}
 }
@@ -531,14 +532,14 @@ func TestTheBootAndTheTakeoverOfferEveryOwedDrain(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: an empty queue owing its drain.
 			h := drainOwedHarness(t, releaseScript)
-			var kicked []wsm.RepoKey
-			h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+			var kicked []mergestate.RepoKey
+			h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 			// Act
 			err := tt.call(h.o)
 
 			// Assert
-			if err != nil || !slices.Equal(kicked, []wsm.RepoKey{h.repoKey()}) {
+			if err != nil || !slices.Equal(kicked, []mergestate.RepoKey{h.repoKey()}) {
 				t.Fatalf("err = %v, kicked %v; want the owing queue offered once", err, kicked)
 			}
 		})
@@ -599,15 +600,15 @@ func TestAFailedDrainArmsItsQueuesReofferAfterTheFirstWait(t *testing.T) {
 func TestAFailedDrainsReofferKicksItsQueueWhenItsWaitEnds(t *testing.T) {
 	// Arrange
 	h := drainOwedHarness(t, releaseScript)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	h.failDrain()
 
 	// Act
 	h.scheduler.Advance(DrainRetryFirst)
 
 	// Assert
-	if !slices.Equal(kicked, []wsm.RepoKey{h.repoKey()}) {
+	if !slices.Equal(kicked, []mergestate.RepoKey{h.repoKey()}) {
 		t.Fatalf("kicked %v, want the failed drain's queue offered to its pump", kicked)
 	}
 	if _, ok := h.drainRecord(dlog.LevelInfo, "the failed drain's wait ended; its queue is offered to its pump again"); !ok {
@@ -636,8 +637,8 @@ func TestEachFailedDrainInARowDoublesTheWaitAndReplacesTheArmedReoffer(t *testin
 func TestAReplacedReofferThatFiresAnywayKicksNothing(t *testing.T) {
 	// Arrange: the first timer fires though a second failure replaced it.
 	h := drainOwedHarness(t, releaseScript)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	h.failDrain()
 	h.failDrain()
 
@@ -653,8 +654,8 @@ func TestAReplacedReofferThatFiresAnywayKicksNothing(t *testing.T) {
 func TestADrainThatSucceedsDisarmsTheReofferAndTheNextFailureWaitsTheFirstWait(t *testing.T) {
 	// Arrange: two failures in a row, then a success.
 	h := drainOwedHarness(t, releaseScript)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	h.failDrain()
 	h.failDrain()
 	h.hooks.exits[h.drainScript(releaseScript)] = 0
@@ -680,8 +681,8 @@ func TestADrainThatSucceedsDisarmsTheReofferAndTheNextFailureWaitsTheFirstWait(t
 func TestTheDaemonsExitDisarmsEveryReofferAndArmsNoneAfter(t *testing.T) {
 	// Arrange
 	h := drainOwedHarness(t, releaseScript)
-	var kicked []wsm.RepoKey
-	h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+	var kicked []mergestate.RepoKey
+	h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 	h.failDrain()
 
 	// Act
@@ -727,16 +728,16 @@ func TestAFailedDrainsReofferRunsTheDrainAgainOnThePump(t *testing.T) {
 func TestRegisteredRepositoryOfResolvesAQueuesRepository(t *testing.T) {
 	tests := []struct {
 		name     string
-		repo     func(h *harness) wsm.RepoKey
+		repo     func(h *harness) mergestate.RepoKey
 		reposErr error
-		wantID   wsm.RepoID
+		wantID   ids.RepoID
 		wantErr  func(error) bool
 	}{
 		{name: "a registered repository's queue", repo: scopedKey, wantID: theRepository, wantErr: func(err error) bool { return err == nil }},
-		{name: "a registered repository's queue spelled another way", repo: func(h *harness) wsm.RepoKey { return wsm.RepoKey(h.repoRoot + "/./.git/") }, wantID: theRepository, wantErr: func(err error) bool { return err == nil }},
-		{name: "a queue no registered repository keys", repo: func(*harness) wsm.RepoKey { return "/elsewhere/.git" },
+		{name: "a registered repository's queue spelled another way", repo: func(h *harness) mergestate.RepoKey { return mergestate.RepoKey(h.repoRoot + "/./.git/") }, wantID: theRepository, wantErr: func(err error) bool { return err == nil }},
+		{name: "a queue no registered repository keys", repo: func(*harness) mergestate.RepoKey { return "/elsewhere/.git" },
 			wantErr: func(err error) bool { return errors.Is(err, errQueueUnregistered) }},
-		{name: "a registry that will not read", repo: func(h *harness) wsm.RepoKey { return h.repoKey() }, reposErr: errors.New("disk gone"),
+		{name: "a registry that will not read", repo: func(h *harness) mergestate.RepoKey { return h.repoKey() }, reposErr: errors.New("disk gone"),
 			wantErr: func(err error) bool {
 				return err != nil && !errors.Is(err, errQueueUnregistered) && strings.Contains(err.Error(), "disk gone")
 			}},

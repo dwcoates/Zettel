@@ -14,6 +14,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startsteps"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 )
@@ -67,7 +71,7 @@ type alone struct{}
 // git process.
 type walkFacts struct {
 	timedFacts
-	listed  answers[alone, []wsm.Repository]
+	listed  answers[alone, []workspacestate.Repository]
 	origins answers[string, githubOrigin]
 }
 
@@ -77,13 +81,13 @@ var _ viewFacts = walkFacts{}
 func (v *verbs) factsOfWalk(steps *startsteps.Recorder, standings productionStandings) walkFacts {
 	return walkFacts{
 		timedFacts: v.factsTimed(steps, standings),
-		listed:     answers[alone, []wsm.Repository]{},
+		listed:     answers[alone, []workspacestate.Repository]{},
 		origins:    answers[string, githubOrigin]{},
 	}
 }
 
-func (f walkFacts) repositories(ctx context.Context) ([]wsm.Repository, error) {
-	return f.listed.ask(alone{}, func() ([]wsm.Repository, error) { return f.timedFacts.repositories(ctx) })
+func (f walkFacts) repositories(ctx context.Context) ([]workspacestate.Repository, error) {
+	return f.listed.ask(alone{}, func() ([]workspacestate.Repository, error) { return f.timedFacts.repositories(ctx) })
 }
 
 func (f walkFacts) origin(ctx context.Context, repoDir string) (githubOrigin, error) {
@@ -99,7 +103,7 @@ type viewBinding struct {
 
 // bindingOf answers what WS's views are bound to under these facts, false when
 // its repository cannot be answered, which bindResolvers then says.
-func (f walkFacts) bindingOf(ctx context.Context, ws wsm.Workspace) (viewBinding, bool) {
+func (f walkFacts) bindingOf(ctx context.Context, ws workspacestate.Workspace) (viewBinding, bool) {
 	if ws.IsThread() {
 		return viewBinding{dir: ws.Dir}, true
 	}
@@ -107,7 +111,7 @@ func (f walkFacts) bindingOf(ctx context.Context, ws wsm.Workspace) (viewBinding
 	if err != nil {
 		return viewBinding{}, false
 	}
-	repo, found := wsm.RepositoryWithID(repos, ws.Repo)
+	repo, found := workspacestate.RepositoryWithID(repos, ws.Repo)
 	return viewBinding{dir: ws.Dir, repository: repo.Dir}, found
 }
 
@@ -121,7 +125,7 @@ type startBindings struct {
 // remember records that WS's views were just bound under FACTS. One whose
 // repository's origin could not be read is not remembered: it links nowhere until
 // a later bind reads the origin, so the opening walk binds it again.
-func (b *startBindings) remember(ctx context.Context, facts walkFacts, ws wsm.Workspace) {
+func (b *startBindings) remember(ctx context.Context, facts walkFacts, ws workspacestate.Workspace) {
 	binding, known := facts.bindingOf(ctx, ws)
 	if !known {
 		return
@@ -138,7 +142,7 @@ func (b *startBindings) remember(ctx context.Context, facts walkFacts, ws wsm.Wo
 
 // holds reports whether WS's views stand bound as FACTS would bind them. A
 // workspace registered since, or moved, or whose repository moved, is not.
-func (b *startBindings) holds(ctx context.Context, facts walkFacts, ws wsm.Workspace) bool {
+func (b *startBindings) holds(ctx context.Context, facts walkFacts, ws workspacestate.Workspace) bool {
 	bound, remembered := b.bound[ws.ID]
 	if !remembered {
 		return false
@@ -153,12 +157,12 @@ type ownRows struct {
 	name string
 	// session holds the account root the workspace's session record chose and
 	// the one it is filed under, and nothing else of the record.
-	session wsm.Session
+	session sessionstate.Session
 	// remoteControl and queueBypass are nil for a workspace the registry no
 	// longer holds.
-	remoteControl *wsm.RemoteControl
-	queueBypass   *wsm.QueueBypass
-	links         []wsm.WorkspaceLink
+	remoteControl *sessionstate.RemoteControl
+	queueBypass   *sessionstate.QueueBypass
+	links         []linkstate.WorkspaceLink
 	stored        wssummary.Stored
 }
 
@@ -169,7 +173,7 @@ func (r ownRows) registered() bool { return r.remoteControl != nil && r.queueByp
 // readOwnRows reads the own rows of the workspaces of RECORDS, in one read for
 // each kind beside the records. A read that fails is recorded here, once, and
 // returned.
-func (v *verbs) readOwnRows(ctx context.Context, steps *startsteps.Recorder, records []wsm.Workspace) (map[ids.WorkspaceID]ownRows, error) {
+func (v *verbs) readOwnRows(ctx context.Context, steps *startsteps.Recorder, records []workspacestate.Workspace) (map[ids.WorkspaceID]ownRows, error) {
 	workspaces := make([]ids.WorkspaceID, len(records))
 	for i, record := range records {
 		workspaces[i] = record.ID
@@ -217,7 +221,7 @@ func (v *verbs) readOwnRows(ctx context.Context, steps *startsteps.Recorder, rec
 		session := sessions[id]
 		own := ownRows{
 			name:    record.Name,
-			session: wsm.Session{SelectedConfigDir: session.SelectedConfigDir, ConfigDir: session.ConfigDir},
+			session: sessionstate.Session{SelectedConfigDir: session.SelectedConfigDir, ConfigDir: session.ConfigDir},
 			links:   links[id],
 			stored:  stored[id],
 		}
@@ -243,7 +247,7 @@ type openingFacts struct {
 	// drawn is the summary and activity the walk last drew of each workspace.
 	drawn map[ids.WorkspaceID]wssummary.Stored
 
-	names         answers[ids.WorkspaceID, wsm.Workspace]
+	names         answers[ids.WorkspaceID, workspacestate.Workspace]
 	rosters       answers[alone, []account.Account]
 	accounts      answers[string, account.Account]
 	defaultModels answers[string, string]
@@ -258,7 +262,7 @@ func (v *verbs) openingFactsOver(steps *startsteps.Recorder, standings productio
 		walkFacts:     v.factsOfWalk(steps, standings),
 		rows:          rows,
 		drawn:         map[ids.WorkspaceID]wssummary.Stored{},
-		names:         answers[ids.WorkspaceID, wsm.Workspace]{},
+		names:         answers[ids.WorkspaceID, workspacestate.Workspace]{},
 		rosters:       answers[alone, []account.Account]{},
 		accounts:      answers[string, account.Account]{},
 		defaultModels: answers[string, string]{},
@@ -266,8 +270,8 @@ func (v *verbs) openingFactsOver(steps *startsteps.Recorder, standings productio
 	}
 }
 
-func (f *openingFacts) named(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
-	return f.names.ask(id, func() (wsm.Workspace, error) { return f.walkFacts.named(ctx, id) })
+func (f *openingFacts) named(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
+	return f.names.ask(id, func() (workspacestate.Workspace, error) { return f.walkFacts.named(ctx, id) })
 }
 
 func (f *openingFacts) roster(ctx context.Context) ([]account.Account, error) {
@@ -286,19 +290,19 @@ func (f *openingFacts) effortSettings(configDir string) (claudesettings.Effort, 
 	return f.settings.ask(configDir, func() (claudesettings.Effort, error) { return f.walkFacts.effortSettings(configDir) })
 }
 
-func (f *openingFacts) session(_ context.Context, id ids.WorkspaceID) (wsm.Session, error) {
+func (f *openingFacts) session(_ context.Context, id ids.WorkspaceID) (sessionstate.Session, error) {
 	return f.rows[id].session, nil
 }
 
-func (f *openingFacts) remoteControl(_ context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+func (f *openingFacts) remoteControl(_ context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	return held(id, f.rows[id].remoteControl)
 }
 
-func (f *openingFacts) queueBypass(_ context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (f *openingFacts) queueBypass(_ context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	return held(id, f.rows[id].queueBypass)
 }
 
-func (f *openingFacts) links(_ context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (f *openingFacts) links(_ context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	return f.rows[id].links, nil
 }
 
@@ -309,12 +313,12 @@ func (f *openingFacts) drawSummary(_ context.Context, id ids.WorkspaceID) error 
 	return nil
 }
 
-// held answers ROW, or wsm.ErrNotFound for a workspace the registry does not
+// held answers ROW, or state.ErrNotFound for a workspace the registry does not
 // hold, as the store's read of the one workspace does.
 func held[T any](id ids.WorkspaceID, row *T) (T, error) {
 	if row == nil {
 		var none T
-		return none, fmt.Errorf("workspace %s: %w", id, wsm.ErrNotFound)
+		return none, fmt.Errorf("workspace %s: %w", id, state.ErrNotFound)
 	}
 	return *row, nil
 }
@@ -324,7 +328,7 @@ func held[T any](id ids.WorkspaceID, row *T) (T, error) {
 func (v *verbs) PublishOpeningViews(ctx context.Context) error {
 	steps := startsteps.From(ctx)
 	bindings := v.takeStartBindings()
-	return v.publishWalkedRoster(ctx, steps, func(workspaces []wsm.Workspace, standings productionStandings) (rosterWalk, error) {
+	return v.publishWalkedRoster(ctx, steps, func(workspaces []workspacestate.Workspace, standings productionStandings) (rosterWalk, error) {
 		leave := steps.Enter("stat")
 		standing := withDirectories(workspaces)
 		leave()
@@ -349,11 +353,11 @@ type openingWalk struct {
 
 // bringUp brings WS's views up, leaving out the bind BindViews already made of
 // it.
-func (w *openingWalk) bringUp(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error {
+func (w *openingWalk) bringUp(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace) error {
 	w.walked[ws.ID] = true
 	if _, read := w.facts.rows[ws.ID]; !read {
 		// ITS DIRECTORY WAS MADE SINCE THE ROWS WERE READ (withDirectories).
-		rows, err := w.v.readOwnRows(ctx, w.facts.steps, []wsm.Workspace{ws})
+		rows, err := w.v.readOwnRows(ctx, w.facts.steps, []workspacestate.Workspace{ws})
 		if err != nil {
 			return err
 		}
@@ -366,7 +370,7 @@ func (w *openingWalk) bringUp(ctx context.Context, log dlog.Logger, ws wsm.Works
 }
 
 // draw publishes the naming of WS, whose views are bound.
-func (w *openingWalk) draw(ctx context.Context, log dlog.Logger, ws wsm.Workspace) error {
+func (w *openingWalk) draw(ctx context.Context, log dlog.Logger, ws workspacestate.Workspace) error {
 	if err := w.v.publishNaming(ctx, log, w.facts, ws); err != nil {
 		return fmt.Errorf("publish the naming of %q: %w", ws.ID, err)
 	}
@@ -388,7 +392,7 @@ func (w *openingWalk) finish(ctx context.Context, log dlog.Logger) error {
 			log.Error(opRegister, "could not list the workspaces again after their opening views were published", dlog.WithCause(dlog.Context{"workspaces": len(w.walked)}, err))
 			return fmt.Errorf("list the workspaces again: %w", err)
 		}
-		records := slices.DeleteFunc(listed, func(ws wsm.Workspace) bool { return !w.walked[ws.ID] })
+		records := slices.DeleteFunc(listed, func(ws workspacestate.Workspace) bool { return !w.walked[ws.ID] })
 		rows, err := w.v.readOwnRows(ctx, w.facts.steps, records)
 		if err != nil {
 			return err
@@ -434,8 +438,8 @@ func newStartBindings() *startBindings {
 // walk brings up: no row of a finished workspace whose directory is gone is read,
 // so none that cannot be read stops a start that has no use for it. A stat that
 // does not say "not exist" is never read as gone.
-func withDirectories(workspaces []wsm.Workspace) []wsm.Workspace {
-	return slices.DeleteFunc(slices.Clone(workspaces), func(ws wsm.Workspace) bool {
+func withDirectories(workspaces []workspacestate.Workspace) []workspacestate.Workspace {
+	return slices.DeleteFunc(slices.Clone(workspaces), func(ws workspacestate.Workspace) bool {
 		_, err := os.Stat(ws.Dir)
 		return errors.Is(err, fs.ErrNotExist)
 	})

@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opSetParent is the operation a retarget's records carry.
@@ -18,7 +19,7 @@ const opSetParent = "daemon.workspace.set_parent"
 // rpcSetParent is the rpc a retarget's refusals are spelled under.
 const rpcSetParent = "SetWorkspaceParent"
 
-// SetParent retargets a workspace (wsm.Retarget): its recorded parent, and
+// SetParent retargets a workspace (workspacestate.Retarget): its recorded parent, and
 // where its merge lands -- explicitly, or by the default for the relationship
 // it is left in. The change is durable before this returns and the roster is
 // republished with the new nesting.
@@ -26,27 +27,27 @@ const rpcSetParent = "SetWorkspaceParent"
 // IT TELLS NOBODY. A retarget and its notice to the workspace's session are
 // one operation, and internal/retarget is what makes them one; it is the only
 // caller, and every surface (the rpc, the command file) goes through it.
-func (v *verbs) SetParent(ctx context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error) {
+func (v *verbs) SetParent(ctx context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
 	_, log, err := v.owned(ctx, rpcSetParent, ws)
 	if err != nil {
-		return wsm.ParentChange{}, err
+		return workspacestate.ParentChange{}, err
 	}
 	fields := dlog.Context{"retarget": retarget.String()}
 	change, err := v.deps.DB.SetParent(ctx, ws, retarget)
-	if refused, ok := wsm.AsParentRefused(err); ok {
-		return wsm.ParentChange{}, parentRefusal(log, refused)
+	if refused, ok := workspacestate.AsParentRefused(err); ok {
+		return workspacestate.ParentChange{}, parentRefusal(log, refused)
 	}
 	if refusedByFamily(log, opSetParent, err) {
-		return wsm.ParentChange{}, err
+		return workspacestate.ParentChange{}, err
 	}
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		// owned() read the record a moment ago: a forget raced the retarget.
-		return wsm.ParentChange{}, refuse(log, rpcSetParent, ArmUnknownWorkspace,
+		return workspacestate.ParentChange{}, refuse(log, rpcSetParent, ArmUnknownWorkspace,
 			fmt.Sprintf("workspace %q was forgotten before its retarget was recorded", ws), true)
 	}
 	if err != nil {
 		log.Error(opSetParent, "could not record the workspace's new parent", dlog.WithCause(fields, err))
-		return wsm.ParentChange{}, fmt.Errorf("set parent of %q: %w", ws, err)
+		return workspacestate.ParentChange{}, fmt.Errorf("set parent of %q: %w", ws, err)
 	}
 	log.Info(opSetParent, "recorded the workspace's new parent and merge target", dlog.Context{
 		"retarget": retarget.String(), "parent": ids.Optional(change.After.Parent), "target_dir": change.After.Dir,
@@ -60,7 +61,7 @@ func (v *verbs) SetParent(ctx context.Context, ws ids.WorkspaceID, retarget wsm.
 // RestoreParent undoes a retarget whose notice could not be queued, putting
 // the prior parent and merge target back unless a later retarget has already
 // superseded it, and republishes the roster.
-func (v *verbs) RestoreParent(ctx context.Context, change wsm.ParentChange) error {
+func (v *verbs) RestoreParent(ctx context.Context, change workspacestate.ParentChange) error {
 	_, log, err := v.record(ctx, rpcSetParent, change.Workspace)
 	if err != nil {
 		return err
@@ -82,16 +83,16 @@ func (v *verbs) RestoreParent(ctx context.Context, change wsm.ParentChange) erro
 }
 
 // parentRefusal turns the store's retarget refusal into the rpc's arm.
-func parentRefusal(log dlog.Logger, refused *wsm.ParentRefusedError) *Refusal {
+func parentRefusal(log dlog.Logger, refused *workspacestate.ParentRefusedError) *Refusal {
 	reason := refused.Error()
 	switch refused.Refusal {
-	case wsm.ParentUnknown:
+	case workspacestate.ParentUnknown:
 		return refuse(log, rpcSetParent, ArmUnknownParent, reason, true)
-	case wsm.ParentCycle:
+	case workspacestate.ParentCycle:
 		return refuse(log, rpcSetParent, ArmCycle, reason, false)
-	case wsm.ParentNoMergeLayout:
+	case workspacestate.ParentNoMergeLayout:
 		return refuse(log, rpcSetParent, ArmNoMergeLayout, reason, false)
-	case wsm.ParentUnknownLandingTarget:
+	case workspacestate.ParentUnknownLandingTarget:
 		landing := map[string]any{}
 		if into := refused.Asked.Landing; into != nil && into.Into != nil {
 			landing["workspace"] = &workspacev1.WorkspaceRef{Id: string(*into.Into)}

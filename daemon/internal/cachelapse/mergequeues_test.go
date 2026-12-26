@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -18,22 +20,22 @@ type queueingDB struct {
 	wrote []string
 }
 
-func (d *queueingDB) QueueMerge(_ context.Context, _ wsm.RepoKey, id wsm.WorkspaceID, _ wsm.LeaseID) (int, error) {
+func (d *queueingDB) QueueMerge(_ context.Context, _ mergestate.RepoKey, id ids.WorkspaceID, _ ids.LeaseID) (int, error) {
 	d.wrote = append(d.wrote, "queue "+string(id))
 	return 1, d.err
 }
 
-func (d *queueingDB) RemoveMergeQueueEntry(_ context.Context, _ wsm.RepoKey, id wsm.WorkspaceID, _ string) error {
+func (d *queueingDB) RemoveMergeQueueEntry(_ context.Context, _ mergestate.RepoKey, id ids.WorkspaceID, _ string) error {
 	d.wrote = append(d.wrote, "remove "+string(id))
 	return d.err
 }
 
-func (d *queueingDB) LeaveQueueDeploying(_ context.Context, m wsm.DeployingMerge, _ string) (*wsm.DeployingMerge, error) {
+func (d *queueingDB) LeaveQueueDeploying(_ context.Context, m deploystate.DeployingMerge, _ string) (*deploystate.DeployingMerge, error) {
 	d.wrote = append(d.wrote, "leave deploying "+string(m.Workspace))
 	return nil, d.err
 }
 
-func (d *queueingDB) DropAdmittedMerge(_ context.Context, _ wsm.RepoKey, id wsm.WorkspaceID, _ wsm.LeaseID, _ string) error {
+func (d *queueingDB) DropAdmittedMerge(_ context.Context, _ mergestate.RepoKey, id ids.WorkspaceID, _ ids.LeaseID, _ string) error {
 	d.wrote = append(d.wrote, "drop "+string(id))
 	return d.err
 }
@@ -60,7 +62,7 @@ func TestObserveMergeQueues(t *testing.T) {
 			return db.RemoveMergeQueueEntry(context.Background(), "/repo/.git", theWorkspace, "failed")
 		}, wrote: "remove " + string(theWorkspace), edge: "left " + string(theWorkspace)},
 		{name: "a landing leaving its line deploying", write: func(db wsm.DB) error {
-			_, err := db.LeaveQueueDeploying(context.Background(), wsm.DeployingMerge{Repo: "/repo/.git", Workspace: theWorkspace}, wsm.MergeLeftLanded)
+			_, err := db.LeaveQueueDeploying(context.Background(), deploystate.DeployingMerge{Repo: "/repo/.git", Workspace: theWorkspace}, mergestate.MergeLeftLanded)
 			return err
 		}, wrote: "leave deploying " + string(theWorkspace), edge: "left " + string(theWorkspace)},
 		{name: "a dropped admitted merge", write: func(db wsm.DB) error {

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/tempdirs"
-	"zettel/daemon/internal/wsm"
 )
 
 // opRefusal is the operation a verb's typed refusal is logged under. A refusal
@@ -501,24 +501,24 @@ func refuse(log dlog.Logger, rpc, arm, reason string, notFound bool) *Refusal {
 // an ANSWER, never a failure: the server maps it onto the rpc's shared arm
 // (has_open_children, parent_not_open), and nothing was written.
 func refusedByFamily(log dlog.Logger, op string, err error) bool {
-	if !wsm.IsFamilyRefusal(err) {
+	if !workspacestate.IsFamilyRefusal(err) {
 		return false
 	}
 	log.Info(op, "a family rule refused the request; nothing was written", dlog.Context{"cause": err.Error()})
 	return true
 }
 
-// refuseRepositoryLead answers wsm.ErrRepositoryLeadStaysOpen, recorded at
+// refuseRepositoryLead answers workspacestate.ErrRepositoryLeadStaysOpen, recorded at
 // INFO under OP as every family rule's refusal is, when RECORD is its
 // repository's lead, nil otherwise. A verb that would take a workspace out of
 // the Open section asks it BEFORE its first step, so a refused backlog or
 // close never interrupts the lead's running turn. The store refuses the write
 // too, which is the guarantee (wsm/family.go).
-func refuseRepositoryLead(log dlog.Logger, op string, record wsm.Workspace) error {
-	if record.Leads != wsm.SpaceRepository {
+func refuseRepositoryLead(log dlog.Logger, op string, record workspacestate.Workspace) error {
+	if record.Leads != workspacestate.SpaceRepository {
 		return nil
 	}
-	err := fmt.Errorf("workspace %s leads its repository: %w", record.ID, wsm.ErrRepositoryLeadStaysOpen)
+	err := fmt.Errorf("workspace %s leads its repository: %w", record.ID, workspacestate.ErrRepositoryLeadStaysOpen)
 	refusedByFamily(log, op, err)
 	return err
 }
@@ -540,7 +540,7 @@ func (v *verbs) requireOpenParent(ctx context.Context, log dlog.Logger, op strin
 // nothing is left to check its worktree out from. The arm carries the
 // recorded directory and branch as its evidence beside DETAIL, the sentence
 // naming which of them is gone.
-func refuseUnrestorable(log dlog.Logger, rpc string, record wsm.Workspace, detail string) *Refusal {
+func refuseUnrestorable(log dlog.Logger, rpc string, record workspacestate.Workspace, detail string) *Refusal {
 	return refuseWith(log, rpc, ArmWorktreeUnrestorable, detail, false,
 		map[string]any{"dir": record.Dir, "branch": record.Branch})
 }

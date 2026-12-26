@@ -1,9 +1,8 @@
 package footer
 
 import (
+	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // THE ACCOUNT'S USAGE: the line a status with nothing more specific to say
@@ -51,7 +50,7 @@ func (r *resolver) usageFigures(s *wsState) *frontendv1.FooterActivityUsageFigur
 // when no spend is on hand. A capped spend carries spent / limit, so the
 // client paints the gradient without dividing money; a zero limit is drawn
 // full rather than divided by.
-func monthlySpend(m *wsm.MonthlySpendFigures) *frontendv1.FooterMonthlySpend {
+func monthlySpend(m *accountstate.MonthlySpendFigures) *frontendv1.FooterMonthlySpend {
 	if m == nil {
 		return nil
 	}
@@ -105,11 +104,11 @@ func (r *resolver) allowance(w *allowanceWindow, nowS int64) *frontendv1.FooterA
 		Utilization: w.utilization,
 	}
 	switch w.liveVerdict(nowS) {
-	case wsm.VerdictAllowed:
+	case accountstate.VerdictAllowed:
 		allowance.Status = &frontendv1.FooterAllowance_Allowed{Allowed: &frontendv1.FooterAllowanceAllowed{}}
-	case wsm.VerdictAllowedWarning:
+	case accountstate.VerdictAllowedWarning:
 		allowance.Status = &frontendv1.FooterAllowance_AllowedWarning{AllowedWarning: &frontendv1.FooterAllowanceAllowedWarning{}}
-	case wsm.VerdictRejected:
+	case accountstate.VerdictRejected:
 		allowance.Status = &frontendv1.FooterAllowance_Rejected{Rejected: &frontendv1.FooterAllowanceRejected{}}
 	}
 	return allowance

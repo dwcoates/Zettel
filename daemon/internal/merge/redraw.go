@@ -11,7 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -44,7 +44,7 @@ const opRedraw = "daemon.merge.redraw"
 // never the caller's, because no merge may fail for a drawing, so a caller
 // that waited goes on either way. A daemon that runs nothing in
 // the background (a test's) redraws before it answers.
-func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) <-chan struct{} {
+func (o *orchestrator) redrawQueue(ctx context.Context, repo mergestate.RepoKey) <-chan struct{} {
 	if !o.async {
 		for o.redraw(ctx, repo) {
 		}
@@ -97,7 +97,7 @@ func (d *redrawn) count(written bool) {
 // cause, or at INFO when its context ended under it (the daemon's exit). A
 // failed redraw is not run again by itself; the next change of the queue
 // draws it.
-func (o *orchestrator) redraw(ctx context.Context, repo wsm.RepoKey) bool {
+func (o *orchestrator) redraw(ctx context.Context, repo mergestate.RepoKey) bool {
 	began := o.deps.Now()
 	did, err := o.republishQueue(ctx, repo)
 	if err != nil {
@@ -247,7 +247,7 @@ func (o *orchestrator) drawInLine(ctx context.Context, sight lineSight, ws ids.W
 
 // standInLine publishes FACTS, WS's standing in REPO's line as a redraw read
 // it, unless the merge moved on since SIGHT or stands exactly so already.
-func (o *orchestrator) standInLine(sight lineSight, repo wsm.RepoKey, ws ids.WorkspaceID, facts MergeFacts, did *redrawn) {
+func (o *orchestrator) standInLine(sight lineSight, repo mergestate.RepoKey, ws ids.WorkspaceID, facts MergeFacts, did *redrawn) {
 	verdict := rowStands
 	o.install(repo, ws, func(standing MergeFacts, stands bool) (MergeFacts, bool) {
 		verdict = o.judgeLocked(sight, ws)

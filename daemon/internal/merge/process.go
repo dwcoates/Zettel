@@ -7,7 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -17,7 +20,6 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/shorthash"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the Emacs-repo method: the process a merge goes through once it
@@ -352,7 +354,7 @@ type replay struct {
 	tip string
 	// plan is what is recorded of the commits it leaves out and brings back
 	// (commitsToReplay), nil when it does neither.
-	plan *wsm.RebasePlan
+	plan *mergestate.RebasePlan
 	// conflicts is how many conflicts of it were handed to a session.
 	conflicts int
 	// resolving is the commit whose subtab draws the conflict resolution the
@@ -450,7 +452,7 @@ func (r *run) rebaseOnce(ctx context.Context, tip, targetBranch string) (*outcom
 // moves to the resolved commits, and only then is it rebased onto TIP, from
 // them: a conflict met there aborts to the resolved commits, never to the
 // branch's old base.
-func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved *wsm.ResolvedRebase) (*outcome, error) {
+func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved *mergestate.ResolvedRebase) (*outcome, error) {
 	const op = "daemon.merge.rebase"
 	dir, branch := r.subject.dir, r.subject.branch
 	if resolved != nil {
@@ -634,7 +636,7 @@ func (r *run) startRebase(ctx context.Context, p *replay, tip, targetBranch stri
 // where git stopped it (resumeRebase) -- a conflict still unresolved is
 // prompted again, and the rest is continued. A git-only rebase prompts
 // nothing: a conflict it meets leaves the rebase standing (conflict).
-func (r *run) continueResolved(ctx context.Context, targetBranch string, resolved wsm.ResolvedRebase) (*outcome, error) {
+func (r *run) continueResolved(ctx context.Context, targetBranch string, resolved mergestate.ResolvedRebase) (*outcome, error) {
 	tip := resolved.Tip
 	// THE COMMITS ARE READ FROM THE HEAD BEFORE THE REBASE: the session may
 	// have finished it, and moved the branch, before this run began.
@@ -785,7 +787,7 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 // purge-unregistered-worktree's one commit duplicated a fix already on
 // master, and its merge failed at ERROR). When the resolved rebase carries
 // its repairing turn's declaration that the target already carries all of
-// the branch's work (wsm.ResolvedRebase.AlreadyLanded), a rebase that drops
+// the branch's work (mergestate.ResolvedRebase.AlreadyLanded), a rebase that drops
 // every commit leaves the branch on the tip, where the declaration says its
 // work is: the merge at the front concludes as already on the target with
 // nothing to land, and a waiting merge's rebase leaves that conclusion to the
@@ -1048,16 +1050,16 @@ func (r *run) settleRebasing(ctx context.Context, p *replay, summary string) {
 // daemon reconciled with no terminal (orphaned), or -- read back on a resume --
 // one whose agent died while the merge was suspended. Such a step reruns
 // without spending an attempt.
-func cutByRestart(close wsm.TurnClose, resumed bool) bool {
-	return close == wsm.CloseOrphaned || (resumed && close == wsm.CloseAgentDied)
+func cutByRestart(close promptstate.TurnClose, resumed bool) bool {
+	return close == promptstate.CloseOrphaned || (resumed && close == promptstate.CloseAgentDied)
 }
 
 // stoppedByQueue reports whether a merge turn read back on a resume was
 // killed by a hard stop of the queue (HardStop): the turn the merge recorded
 // is the one the hard stop wrote down before it interrupted it. Like a cut by
 // a restart, such a step reruns without spending an attempt.
-func (r *run) stoppedByQueue(close wsm.TurnClose, resumed bool) bool {
-	if !resumed || close != wsm.CloseKilled {
+func (r *run) stoppedByQueue(close promptstate.TurnClose, resumed bool) bool {
+	if !resumed || close != promptstate.CloseKilled {
 		return false
 	}
 	r.mu.Lock()
@@ -1069,7 +1071,7 @@ func (r *run) stoppedByQueue(close wsm.TurnClose, resumed bool) bool {
 // again without spending an attempt -- "a restart" (cutByRestart) or "the
 // queue's hard stop" (stoppedByQueue) -- and answers "" for a turn that ended
 // by its own hand.
-func (r *run) cutShort(close wsm.TurnClose, resumed bool) string {
+func (r *run) cutShort(close promptstate.TurnClose, resumed bool) string {
 	switch {
 	case cutByRestart(close, resumed):
 		return "a restart"
@@ -1361,12 +1363,12 @@ func (r *run) promptFixThen(ctx context.Context, attempt int, failing failingRun
 	if err != nil {
 		return nil, err
 	}
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	record := func(d *progressDoc) {
 		d.FixAttempt, d.Turn, d.FixFromHead = attempt, string(turn), r.failedHead
 		d.setFailingRun(failing)
 	}
-	var close wsm.TurnClose
+	var close promptstate.TurnClose
 	if mayStepAside {
 		close, err = r.handOff(ctx, AsideForTests, turn, text, record)
 	} else {
@@ -1403,7 +1405,7 @@ func (r *run) fixBrief(attempt int, failing failingRun, targetBranch string) (st
 // fixSettled reads a fixing attempt's end: the failed outcome when the agent
 // escalated, nil when the gate runs again. An attempt a restart cut short is prompted again as the same attempt, in the
 // same run's fixing sub-subtab: it never counts (owner ruling, 2026-10-12).
-func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, failing failingRun, targetBranch string, close wsm.TurnClose, resumed bool) (*outcome, error) {
+func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, failing failingRun, targetBranch string, close promptstate.TurnClose, resumed bool) (*outcome, error) {
 	const op = "daemon.merge.fixes"
 	if err := stillWanted(ctx); err != nil {
 		return nil, err
@@ -1534,7 +1536,7 @@ func (r *run) promptUntilCommitted(ctx context.Context, ask commitAsk, used *int
 		if text, err = r.forBatch(ctx, fixer, text); err != nil {
 			return false, err
 		}
-		turn := wsm.NewTurnID()
+		turn := ids.NewTurnID()
 		if ask.tab != "" {
 			if err := r.checkpoint(ctx, ask.tab, func(d *progressDoc) { d.Turn, d.Fixer = string(turn), string(fixer) }); err != nil {
 				return false, err

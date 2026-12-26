@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opForgetRepository is the operation every record of a repository forget is
@@ -24,9 +24,9 @@ const rpcForgetRepository = "ForgetRepository"
 // record, and the records of every workspace that went with it.
 type ForgottenRepository struct {
 	// Repository is the repository's record as the registry held it.
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	// Workspaces are the workspace records deleted with it, in id order.
-	Workspaces []wsm.Workspace
+	Workspaces []workspacestate.Workspace
 }
 
 // ForgetRepository makes Zettel stop knowing the repository PATH lies in:
@@ -46,8 +46,8 @@ func (v *verbs) ForgetRepository(ctx context.Context, path string) (ForgottenRep
 		})
 		return ForgottenRepository{}, fmt.Errorf("forget the repository of %q: %w", path, err)
 	}
-	if repository, found := wsm.RepositoryAt(repositories, dir); found {
-		forgotten, err := v.forgetRepositories(ctx, log, []wsm.Repository{repository})
+	if repository, found := workspacestate.RepositoryAt(repositories, dir); found {
+		forgotten, err := v.forgetRepositories(ctx, log, []workspacestate.Repository{repository})
 		if err != nil {
 			return ForgottenRepository{}, err
 		}
@@ -76,7 +76,7 @@ func (v *verbs) ForgetRepositoriesUnder(ctx context.Context, dir string) ([]Forg
 		})
 		return nil, fmt.Errorf("forget the repositories under %q: %w", dir, err)
 	}
-	var under []wsm.Repository
+	var under []workspacestate.Repository
 	for _, repository := range repositories {
 		if dirIsUnder(repository.Dir, root) {
 			under = append(under, repository)
@@ -103,13 +103,13 @@ func dirIsUnder(dir, root string) bool {
 // each repository goes on its own, its sessions first and its records in one
 // transaction (forgetRepository), so a failure part way leaves every
 // repository not yet deleted registered with all of its records.
-func (v *verbs) forgetRepositories(ctx context.Context, log dlog.Logger, repositories []wsm.Repository) ([]ForgottenRepository, error) {
+func (v *verbs) forgetRepositories(ctx context.Context, log dlog.Logger, repositories []workspacestate.Repository) ([]ForgottenRepository, error) {
 	workspaces, err := v.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		log.Error(opForgetRepository, "could not read the registered workspaces; nothing was forgotten", dlog.Context{"cause": err.Error()})
 		return nil, fmt.Errorf("forget repositories: list the workspaces: %w", err)
 	}
-	under := map[ids.RepoID][]wsm.Workspace{}
+	under := map[ids.RepoID][]workspacestate.Workspace{}
 	for _, ws := range workspaces {
 		under[ws.Repo] = append(under[ws.Repo], ws)
 	}
@@ -134,7 +134,7 @@ func (v *verbs) forgetRepositories(ctx context.Context, log dlog.Logger, reposit
 // judgeForgettable answers the refusal that keeps WS's repository from being
 // forgotten, nil when there is none: WS is served by another daemon, or a
 // merge of WS is running or waiting.
-func (v *verbs) judgeForgettable(ctx context.Context, ws wsm.Workspace) error {
+func (v *verbs) judgeForgettable(ctx context.Context, ws workspacestate.Workspace) error {
 	_, wsLog, err := v.owned(ctx, rpcForgetRepository, ws.ID)
 	if err != nil {
 		return err
@@ -156,7 +156,7 @@ func (v *verbs) judgeForgettable(ctx context.Context, ws wsm.Workspace) error {
 // WORKSPACES is stood down, then the repository and every workspace record
 // under it are deleted in one transaction (wsm.ForgetRepository). No file is
 // touched.
-func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repository wsm.Repository, workspaces []wsm.Workspace) (ForgottenRepository, error) {
+func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repository workspacestate.Repository, workspaces []workspacestate.Workspace) (ForgottenRepository, error) {
 	log = log.With(dlog.Context{"repository": string(repository.ID), "dir": repository.Dir})
 
 	// NO START RUNS ACROSS THE FORGET (startfence.go): each workspace's start
@@ -200,7 +200,7 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		"workspaces": len(workspaces),
 	})
 	report, err := v.deps.DB.ForgetRepository(ctx, repository.ID)
-	var inUse *wsm.RepositoryInUseError
+	var inUse *workspacestate.RepositoryInUseError
 	if errors.As(err, &inUse) {
 		// A merge queued after the judgment, which the deletion's own
 		// transaction refused: nothing was deleted.

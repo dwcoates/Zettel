@@ -6,7 +6,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -70,7 +71,7 @@ type mutation struct {
 	scoped bool
 	// records are the workspace records the change installs in the registry,
 	// whose log sinks are resolved before it is applied (sinks.go).
-	records []wsm.Workspace
+	records []workspacestate.Workspace
 	// touchesOwn marks an unscoped change that moves the version of what it
 	// changed itself (a registry install, a merge queue's statement, the
 	// footer's status edge); every other unscoped change moves the epoch
@@ -103,7 +104,7 @@ type batchOutcome struct {
 	statusChanges []statusChange
 	queueLabels   []queueLabelChange
 	marks         []markChange
-	visibilities  map[ids.WorkspaceID]wsm.Visibility
+	visibilities  map[ids.WorkspaceID]visibilitystate.Visibility
 	shimHolds     []ids.WorkspaceID
 }
 

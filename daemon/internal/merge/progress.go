@@ -11,7 +11,8 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file is a merge's DURABLE PROGRESS: the record a run writes at every
@@ -355,17 +356,17 @@ func (d progressDoc) footerFacts(at time.Time) mergeapi.MergeFacts {
 // decodeProgress reads a stored record. A record that will not decode, or
 // that carries another version, is the DecodeError it is: corruption refuses
 // the load, it is never resumed by a guess.
-func decodeProgress(stored wsm.MergeProgress) (progressDoc, error) {
+func decodeProgress(stored mergestate.MergeProgress) (progressDoc, error) {
 	var doc progressDoc
 	if err := json.Unmarshal(stored.Document, &doc); err != nil {
-		return progressDoc{}, &wsm.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document", Err: err}
+		return progressDoc{}, &state.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document", Err: err}
 	}
 	if doc.Version != progressVersion {
-		return progressDoc{}, &wsm.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document",
+		return progressDoc{}, &state.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document",
 			Err: fmt.Errorf("the record is version %d; this build reads version %d", doc.Version, progressVersion)}
 	}
 	if doc.Step == "" || doc.Repo == "" || doc.Subject.TargetDir == "" || doc.Active.Kind == "" {
-		return progressDoc{}, &wsm.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document",
+		return progressDoc{}, &state.DecodeError{Table: "merge_progress", Row: string(stored.Workspace), Field: "document",
 			Err: fmt.Errorf("the record names no step, queue, target or live tab")}
 	}
 	return doc, nil
@@ -449,7 +450,7 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 	if err != nil {
 		return fmt.Errorf("merge: encoding the merge's progress record: %w", err)
 	}
-	if err := r.o.deps.DB.PutMergeProgress(ctx, wsm.MergeProgress{
+	if err := r.o.deps.DB.PutMergeProgress(ctx, mergestate.MergeProgress{
 		Workspace: r.ws, Lease: r.lease.ID, UpdatedAt: r.o.deps.Now(), Document: encoded,
 	}); err != nil {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": step, "previous": previous, "error": err.Error()}

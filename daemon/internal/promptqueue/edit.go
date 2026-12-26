@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/wsm"
 )
 
 // EDITING A HELD PROMPT (owner spec, 2026-09-23; EditHeldPrompt).
@@ -265,25 +265,25 @@ func (q *queue) Editing(ws ids.WorkspaceID) (Edit, bool) {
 // nothing was ever held under, a hold that was delivered, and one that was
 // dropped. Each refusal is logged at INFO: it is the user's own click on a card
 // the tray has not yet taken down, never a fault.
-func (q *queue) heldForEdit(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger, op string) (wsm.HeldPrompt, error) {
+func (q *queue) heldForEdit(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger, op string) (promptstate.HeldPrompt, error) {
 	held, err := q.holdUnder(ctx, ws, turn)
 	switch {
 	case errors.Is(err, ErrNoSuchHold):
 		log.Info(op, "the edit is refused: no hold was ever recorded under the turn", nil)
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	case errors.Is(err, ErrAlreadyDelivered):
 		log.Info(op, "the edit is refused: the prompt was already delivered", nil)
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	case errors.Is(err, ErrNotHeld):
 		log.Info(op, "the edit is refused: the prompt is no longer held",
 			dlog.Context{"tombstone": held.Tombstone.Kind})
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	case err != nil:
 		log.Error(op, "could not read the hold the edit names", dlog.Context{"cause": err.Error()})
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	if err := q.unclaimed(ws, held, log, op); err != nil {
-		return wsm.HeldPrompt{}, err
+		return promptstate.HeldPrompt{}, err
 	}
 	return held, nil
 }
@@ -351,7 +351,7 @@ func (q *queue) editing(ws ids.WorkspaceID) ids.TurnID {
 // from delivery: it is the edited prompt, or it was queued after it. The
 // order is the tray's own — queued_at, then the turn id — so what the reader
 // sees after the edited card is exactly what is withheld.
-func (q *queue) withheldByEdit(ws ids.WorkspaceID, held wsm.HeldPrompt) bool {
+func (q *queue) withheldByEdit(ws ids.WorkspaceID, held promptstate.HeldPrompt) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	state, ok := q.states[ws]
@@ -374,7 +374,7 @@ func (q *queue) withheldByEdit(ws ids.WorkspaceID, held wsm.HeldPrompt) bool {
 //
 // OP names the verb whose new content is being judged: an edit's commit or a
 // fold.
-func (q *queue) reclassify(ctx context.Context, d *delivery, held wsm.HeldPrompt, log dlog.Logger, op string) {
+func (q *queue) reclassify(ctx context.Context, d *delivery, held promptstate.HeldPrompt, log dlog.Logger, op string) {
 	ws := d.ws
 	if held.Hold != nil {
 		log.Info(op, "the prompt's new content is held by a lease; no classifier runs until the lease releases it",
@@ -415,8 +415,8 @@ func (q *queue) holdBehindEdit(ctx context.Context, sub underway, claim Edit, lo
 	if err != nil {
 		return Disposition{}, err
 	}
-	verdict := wsm.Classification{
-		Arm:    wsm.ArmHoldForTurnEnd,
+	verdict := promptstate.Classification{
+		Arm:    promptstate.ArmHoldForTurnEnd,
 		Reason: "a held prompt ahead of it is being edited, so it waits for that edit to end",
 		At:     q.deps.Now(),
 	}

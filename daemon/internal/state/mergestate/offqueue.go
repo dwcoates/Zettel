@@ -35,3 +35,12 @@ type RequeuePlacement struct {
 	Behind     ids.WorkspaceID
 	BehindName string
 }
+
+// NamedMerges are the merges one name names, by their workspaces.
+type NamedMerges struct {
+	// OffQueue are the workspaces of that name whose request stands off its
+	// queue.
+	OffQueue []ids.WorkspaceID
+	// Queued are those with a queue row, whatever its state.
+	Queued []ids.WorkspaceID
+}

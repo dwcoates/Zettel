@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 
@@ -43,7 +47,6 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeClient is a shimclient.Client whose StartSession answer the test
@@ -622,13 +625,13 @@ type fakeWatcher struct {
 	stood chan struct{}
 	// turnEnded answers AwaitTurnEnd: each call takes the next close sent on
 	// it.
-	turnEnded chan wsm.TurnClose
+	turnEnded chan promptstate.TurnClose
 	// turnErr answers AwaitTurnEnd with an error: each call takes the next
 	// error sent on it, or the next close on turnEnded, whichever comes.
 	turnErr chan error
 	// settled answers AwaitTurnSettled: each call takes the next close sent
 	// on it.
-	settled chan wsm.TurnClose
+	settled chan promptstate.TurnClose
 	// vendorBusy is the vendor's busy statement, which Free counts.
 	vendorBusy bool
 	// turnMayRun is what TurnMayRun answers, and factsIn what SessionFactsIn
@@ -657,7 +660,7 @@ func (w *fakeWatcher) TakeUp(c shimclient.Client) error {
 func (w *fakeWatcher) Free() bool { return w.turn == nil && w.live.Empty() && !w.vendorBusy }
 
 // AwaitTurnSettled answers the next close the fixture sends on settled.
-func (w *fakeWatcher) AwaitTurnSettled(ctx context.Context, _ ids.TurnID) (wsm.TurnClose, error) {
+func (w *fakeWatcher) AwaitTurnSettled(ctx context.Context, _ ids.TurnID) (promptstate.TurnClose, error) {
 	select {
 	case close := <-w.settled:
 		return close, nil
@@ -668,7 +671,7 @@ func (w *fakeWatcher) AwaitTurnSettled(ctx context.Context, _ ids.TurnID) (wsm.T
 
 // AwaitTurnEnd answers the next close the fixture sends on turnEnded, or the
 // next error it sends on turnErr.
-func (w *fakeWatcher) AwaitTurnEnd(ctx context.Context, _ ids.TurnID) (wsm.TurnClose, error) {
+func (w *fakeWatcher) AwaitTurnEnd(ctx context.Context, _ ids.TurnID) (promptstate.TurnClose, error) {
 	select {
 	case close := <-w.turnEnded:
 		return close, nil
@@ -1220,11 +1223,11 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 // workspace records one workspace in the fleet fixture's registry.
 // workspace registers ID as a linked worktree of repo-1, whose main checkout
 // is /tree: a workspace's repository is always registered (wsm/repoinvariant.go).
-func (f *fleetFixture) workspace(id ids.WorkspaceID) wsm.Workspace {
-	ws := wsm.Workspace{ID: id, Dir: "/tree/" + string(id), Repo: "repo-1", Name: "name-" + string(id)}
+func (f *fleetFixture) workspace(id ids.WorkspaceID) workspacestate.Workspace {
+	ws := workspacestate.Workspace{ID: id, Dir: "/tree/" + string(id), Repo: "repo-1", Name: "name-" + string(id)}
 	f.db.with(ws)
-	if _, found := wsm.RepositoryWithID(f.db.repositories, "repo-1"); !found {
-		f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1", Dir: "/tree"})
+	if _, found := workspacestate.RepositoryWithID(f.db.repositories, "repo-1"); !found {
+		f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-1", Dir: "/tree"})
 	}
 	return ws
 }
@@ -1480,7 +1483,7 @@ func TestClassifySourceOpensTheAbandonedConversationFaultOnce(t *testing.T) {
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	engage(f)
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
 
 	// Act.
 	for range 2 {
@@ -1490,7 +1493,7 @@ func TestClassifySourceOpensTheAbandonedConversationFaultOnce(t *testing.T) {
 	}
 
 	// Assert.
-	var opened []wsm.Fault
+	var opened []viewstate.Fault
 	for _, fault := range f.db.dbFaults {
 		if fault.Kind == health.KindConversationAbandoned {
 			opened = append(opened, fault)
@@ -1511,7 +1514,7 @@ func TestClassifySourceComesUpFreshWhenAdoptionProbeFails(t *testing.T) {
 	f.accounts.newestErr = errors.New("readdir blew up")
 
 	// Act.
-	got, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", wsm.Session{}, false)
+	got, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", sessionstate.Session{}, false)
 
 	// Assert.
 	if err != nil {
@@ -1527,8 +1530,8 @@ func TestClassifySourceComesUpFreshWhenAdoptionProbeFails(t *testing.T) {
 
 // abandonedFaults is the conversation-abandoned rows the fake state client
 // holds, which is the record a user gets that history was left behind.
-func abandonedFaults(db *fakeDB) []wsm.Fault {
-	var opened []wsm.Fault
+func abandonedFaults(db *fakeDB) []viewstate.Fault {
+	var opened []viewstate.Fault
 	for _, fault := range db.dbFaults {
 		if fault.Kind == health.KindConversationAbandoned {
 			opened = append(opened, fault)
@@ -1555,7 +1558,7 @@ func TestClassifySourceIsQuietWhenTheConversationNeverTookATurn(t *testing.T) {
 	// is lost by coming up fresh.
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-never-turned"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-never-turned"}
 
 	// Act.
 	got, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", session, true)
@@ -1581,7 +1584,7 @@ func TestClassifySourceWarnsWhenAnEngagedConversationsTranscriptIsGone(t *testin
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	engage(f)
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
 
 	// Act.
 	if _, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", session, true); err != nil {
@@ -1601,7 +1604,7 @@ func TestClassifySourceStaysLoudWhenTheTurnsExistenceReadFails(t *testing.T) {
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	f.db.hasTurnsErr = errFake
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
 
 	// Act.
 	if _, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", session, true); err != nil {
@@ -1620,7 +1623,7 @@ func TestClassifySourceReportsAFailedTurnsExistenceRead(t *testing.T) {
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	f.db.hasTurnsErr = errFake
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-old"}
 
 	// Act.
 	if _, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", session, true); err != nil {
@@ -1659,7 +1662,7 @@ func TestStartMarksTheResumeARebindOnlyWhenTheCallerIsABind(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 
 			// Act.
 			if err := test.start(f, ws.ID); err != nil {
@@ -1894,7 +1897,7 @@ func TestStartAnswersAColdRefusalWithTheGate(t *testing.T) {
 	// paid.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.response = coldResponse()
 
 	// Act.
@@ -1918,7 +1921,7 @@ func TestStartStatesTheColdGateToTheTopbar(t *testing.T) {
 	// strip from staying blank for as long as the gate stands.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.response = coldResponse()
 
 	// Act.
@@ -1961,7 +1964,7 @@ func TestColdGatedBringUpIsNotServing(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			f.client.response = tt.response
 
 			// Act.
@@ -2074,7 +2077,7 @@ func TestAStartedSessionRetractsTheRefusedStartFault(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	workspace := ws.ID
-	if _, err := f.db.OpenFault(context.Background(), wsm.Fault{
+	if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindResumeFailed,
 		Detail:    "the shim refused to start this workspace's session",
@@ -2109,7 +2112,7 @@ func TestARefusedStartClosesOnlyTheHealthyAttachsFaults(t *testing.T) {
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
 			workspace := ws.ID
-			if _, err := f.db.OpenFault(context.Background(), wsm.Fault{Workspace: &workspace, Kind: tt.kind}); err != nil {
+			if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &workspace, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 			f.client.response = &shimv1.StartSessionResponse{
@@ -2226,7 +2229,7 @@ func TestStartFreshNamesTheAccountsDefaultModel(t *testing.T) {
 	cases := []struct {
 		name      string
 		routedDir string
-		session   wsm.Session
+		session   sessionstate.Session
 		chosen    map[string]string
 		want      string
 	}{
@@ -2235,17 +2238,17 @@ func TestStartFreshNamesTheAccountsDefaultModel(t *testing.T) {
 		{name: "an unmodeled session routed to the work account launches under sonnet", routedDir: "/work",
 			want: WorkDefaultLaunchModel},
 		{name: "an unmodeled session whose reader picked the work account launches under sonnet", routedDir: "/personal",
-			session: wsm.Session{SelectedConfigDir: "/work"}, want: WorkDefaultLaunchModel},
+			session: sessionstate.Session{SelectedConfigDir: "/work"}, want: WorkDefaultLaunchModel},
 		{name: "an unmodeled work-routed session whose reader picked personal launches under opus", routedDir: "/work",
-			session: wsm.Session{SelectedConfigDir: "/personal"}, want: DefaultLaunchModel},
+			session: sessionstate.Session{SelectedConfigDir: "/personal"}, want: DefaultLaunchModel},
 		{name: "a modeled work-account session launches under its own choice", routedDir: "/work",
-			session: wsm.Session{Model: "haiku"}, want: "haiku"},
+			session: sessionstate.Session{Model: "haiku"}, want: "haiku"},
 		{name: "an unmodeled work session launches under the work login's chosen default", routedDir: "/work",
 			chosen: map[string]string{"/work": "haiku"}, want: "haiku"},
 		{name: "an unmodeled personal session ignores the work login's chosen default", routedDir: "/personal",
 			chosen: map[string]string{"/work": "haiku"}, want: DefaultLaunchModel},
 		{name: "a modeled session outranks the login's chosen default", routedDir: "/personal",
-			session: wsm.Session{Model: "sonnet"}, chosen: map[string]string{"/personal": "haiku"}, want: "sonnet"},
+			session: sessionstate.Session{Model: "sonnet"}, chosen: map[string]string{"/personal": "haiku"}, want: "sonnet"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2302,7 +2305,7 @@ func TestStartNamesTheWorkspaceToTheShim(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID}
 
 	// Act.
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
@@ -2516,7 +2519,7 @@ func TestStartPortsTheTranscriptWhenTheAccountRoutingChanged(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.accounts.transcript = account.Transcript{Path: "/old/projects/w1/vendor-1.jsonl", ConfigDir: "/old"}
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/old"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/old"}
 
 	// Act.
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
@@ -2536,7 +2539,7 @@ func TestStartSpawnsUnderTheRoutedRootAfterAnAccountSwitch(t *testing.T) {
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
 	f.accounts.transcript = account.Transcript{Path: "/old/projects/w1/vendor-1.jsonl", ConfigDir: "/old"}
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/old"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", ConfigDir: "/old"}
 
 	// Act.
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
@@ -2645,7 +2648,7 @@ func TestStartSendsNoStartSessionToAnAdoptedShim(t *testing.T) {
 	// the other side of it already serves its one session.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.client.response = alreadyStartedResponse()
@@ -2667,7 +2670,7 @@ func TestStartRemembersTheAdoptedShimAsLive(t *testing.T) {
 	// so the session it attaches to is live afterwards.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 
@@ -2687,7 +2690,7 @@ func TestStartOpensTheAdoptedSessionsWatches(t *testing.T) {
 	// re-announcement, so a watch that never opens leaves the daemon blind.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 
@@ -2722,7 +2725,7 @@ func TestAStartTheShimAnswersAlreadyStartedTakesTheRunningSession(t *testing.T) 
 			// Arrange: a recorded conversation, so the attach has one to watch.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			f.client.response = alreadyStartedResponse()
 
 			// Act.
@@ -2742,7 +2745,7 @@ func TestAShimStatingItsSessionIsRecordedRunning(t *testing.T) {
 	// its watcher is handed.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var lifecycle sessionwatcher.LifecycleSink
 	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
@@ -2769,7 +2772,7 @@ func TestAStatedSessionOfAReplacedShimRecordsNothing(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	var lifecycle sessionwatcher.LifecycleSink
 	f.onStartWatcherSinks = func(sinks sessionwatcher.Sinks) { lifecycle = sinks.Lifecycle }
 	if err := f.fleet.Install(context.Background(), ws.ID, f.client); err != nil {
@@ -2816,9 +2819,9 @@ func TestStartRefusesAnUnsetStartFailureCauseUnderItsOwnArm(t *testing.T) {
 
 // parkedGate arranges a workspace parked behind a standing cold gate and leaves
 // the shim ready to answer the remediated resume with a started session.
-func parkedGate(t *testing.T, f *fleetFixture, ws wsm.Workspace) {
+func parkedGate(t *testing.T, f *fleetFixture, ws workspacestate.Workspace) {
 	t.Helper()
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1", HostSessionID: "host-1"}
 	f.client.response = coldResponse()
 	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
 		t.Fatalf("Start with a cold refusal: %v", err)
@@ -3025,9 +3028,9 @@ func TestStartStampsNothingBeforeTheIdentityIsDecided(t *testing.T) {
 	// a session identity.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{
+	f.db.sessions[ws.ID] = sessionstate.Session{
 		Workspace: ws.ID, VendorSessionID: "vendor-1",
-		Terminal: &wsm.SessionTerminal{Kind: "deleted", Detail: "/clear"},
+		Terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "/clear"},
 	}
 
 	// Act.
@@ -3049,7 +3052,7 @@ func TestStartResumesAStoodDownSessionsConversation(t *testing.T) {
 		name     string
 		terminal string
 	}{
-		{name: "a parked session", terminal: wsm.TerminalParked},
+		{name: "a parked session", terminal: sessionstate.TerminalParked},
 		{name: "a killed session", terminal: "killed"},
 	}
 	for _, tt := range tests {
@@ -3057,8 +3060,8 @@ func TestStartResumesAStoodDownSessionsConversation(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
-				Terminal: &wsm.SessionTerminal{Kind: tt.terminal}}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
+				Terminal: &sessionstate.SessionTerminal{Kind: tt.terminal}}
 
 			// Act.
 			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
@@ -3080,8 +3083,8 @@ func TestStartRefusesADeletedSessionBeforeAnySpawn(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
-		Terminal: &wsm.SessionTerminal{Kind: "deleted", Detail: "forget"}}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
+		Terminal: &sessionstate.SessionTerminal{Kind: "deleted", Detail: "forget"}}
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -3397,7 +3400,7 @@ func TestStartBoundsAnAdoptionAtTheStatedBound(t *testing.T) {
 	// Arrange.
 	f := newFleetFixtureBoundedAt(t, 30*time.Second)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 
@@ -3426,7 +3429,7 @@ func TestStartNamesAnAdoptionThatSpentItsWholeBound(t *testing.T) {
 	// to observe.
 	f := newFleetFixtureBoundedAt(t, time.Millisecond)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
@@ -3450,7 +3453,7 @@ func TestStartReportsACancelledAdoptionAsItsOwnCause(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.probeState = sessionlock.StateHeld
 	f.socketState = shimsocket.StateLive
 	f.supervisor.adoptBlocks = true
@@ -3477,7 +3480,7 @@ func TestTheColdGateIsRecordedAtInfo(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.client.response = coldResponse()
 
 	// Act.
@@ -3860,10 +3863,10 @@ func TestFleetWorkspacesAnswersTheHeldSessions(t *testing.T) {
 
 // killedRecord arranges a workspace whose session record reads killed, the
 // shape a KillWorkspace leaves behind and nothing ever retired.
-func killedRecord(t *testing.T, f *fleetFixture, ws wsm.Workspace, kind string) {
+func killedRecord(t *testing.T, f *fleetFixture, ws workspacestate.Workspace, kind string) {
 	t.Helper()
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1"}
-	if err := f.db.SetSessionTerminal(context.Background(), ws.ID, wsm.SessionTerminal{
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1"}
+	if err := f.db.SetSessionTerminal(context.Background(), ws.ID, sessionstate.SessionTerminal{
 		Kind: kind, Detail: "KillWorkspace", At: fixedNow,
 	}); err != nil {
 		t.Fatalf("SetSessionTerminal: %v", err)
@@ -4511,7 +4514,7 @@ func loseRecordedTranscript(f *fleetFixture) {
 
 // engage records a turn of w1, so the workspace has a conversation to lose.
 func engage(f *fleetFixture) {
-	f.db.putTurns = append(f.db.putTurns, wsm.Turn{ID: "t1", Workspace: "w1"})
+	f.db.putTurns = append(f.db.putTurns, promptstate.Turn{ID: "t1", Workspace: "w1"})
 }
 
 // restoreMessage is the record of a restored directory transcript.
@@ -4520,13 +4523,13 @@ const restoreMessage = "the recorded conversation has no transcript on disk; res
 // engagedWithLostTranscript arranges an engaged workspace whose recorded
 // conversation has no transcript, and whose directory's newest transcript is
 // "newest", last written at modTime.
-func engagedWithLostTranscript(t *testing.T, modTime time.Time) (*fleetFixture, wsm.Session) {
+func engagedWithLostTranscript(t *testing.T, modTime time.Time) (*fleetFixture, sessionstate.Session) {
 	t.Helper()
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	engage(f)
 	f.accounts.newest = account.AdoptableTranscript{VendorSessionID: "newest", ModTime: modTime}
-	return f, wsm.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
+	return f, sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
 }
 
 func TestClassifySourceRestoresTheDirectorysNewestTranscript(t *testing.T) {
@@ -4599,38 +4602,38 @@ func TestClassifySourceAbandonsLoudlyWhenAnUnaccountedWriterMayHoldTheTranscript
 func TestClassifySourceBindsTheNewConversationsCacheClock(t *testing.T) {
 	tests := []struct {
 		name      string
-		arrange   func(t *testing.T) (*fleetFixture, wsm.Session)
+		arrange   func(t *testing.T) (*fleetFixture, sessionstate.Session)
 		wantBound bool
 	}{
 		{
 			name: "a fresh start for a lost transcript binds it",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
 				f := newFleetFixture(t)
 				loseRecordedTranscript(f)
 				engage(f)
-				return f, wsm.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
+				return f, sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
 			},
 			wantBound: true,
 		},
 		{
 			name: "a restored directory transcript binds it",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
 				return engagedWithLostTranscript(t, fixedNow.Add(-2*TranscriptAdoptionIdleWindow))
 			},
 			wantBound: true,
 		},
 		{
 			name: "a conversation that never took a turn binds nothing",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
 				f := newFleetFixture(t)
 				loseRecordedTranscript(f)
-				return f, wsm.Session{Workspace: "w1", VendorSessionID: "vendor-never-turned"}
+				return f, sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-never-turned"}
 			},
 		},
 		{
 			name: "a resume of the recorded conversation binds nothing",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
-				return newFleetFixture(t), wsm.Session{Workspace: "w1", VendorSessionID: "vendor-live"}
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
+				return newFleetFixture(t), sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-live"}
 			},
 		},
 	}
@@ -4660,20 +4663,20 @@ func TestClassifySourceBindsTheNewConversationsCacheClock(t *testing.T) {
 func TestClassifySourceFailsTheBringUpWhenTheNewConversationCannotBeBound(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T) (*fleetFixture, wsm.Session)
+		arrange func(t *testing.T) (*fleetFixture, sessionstate.Session)
 	}{
 		{
 			name: "a fresh start",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
 				f := newFleetFixture(t)
 				loseRecordedTranscript(f)
 				engage(f)
-				return f, wsm.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
+				return f, sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
 			},
 		},
 		{
 			name: "a restored transcript",
-			arrange: func(t *testing.T) (*fleetFixture, wsm.Session) {
+			arrange: func(t *testing.T) (*fleetFixture, sessionstate.Session) {
 				return engagedWithLostTranscript(t, fixedNow.Add(-2*TranscriptAdoptionIdleWindow))
 			},
 		},
@@ -4705,7 +4708,7 @@ func TestClassifySourceAbandonsLoudlyWhenTheDirectoryHasNoTranscript(t *testing.
 	f := newFleetFixture(t)
 	loseRecordedTranscript(f)
 	engage(f)
-	session := wsm.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
+	session := sessionstate.Session{Workspace: "w1", VendorSessionID: "vendor-stale"}
 
 	// Act
 	got, err := f.fleet.classifySource(context.Background(), f.log.logger, "w1", "/tree/w1", session, true)
@@ -4766,7 +4769,7 @@ func TestAResumeIsRefusedWhenTheRolledBackTurnsCannotBeRead(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.db.rolledBackErr = errors.New("database is locked")
 
 	// Act
@@ -5070,10 +5073,10 @@ func TestARejectionTheSignInCuresIsLabeledWithTheRefusal(t *testing.T) {
 func TestReadRecordedSession(t *testing.T) {
 	cases := []struct {
 		name            string
-		session         *wsm.Session
+		session         *sessionstate.Session
 		hasConversation bool
 	}{
-		{name: "a row with no vendor id", session: &wsm.Session{Workspace: "ws-1"}, hasConversation: false},
+		{name: "a row with no vendor id", session: &sessionstate.Session{Workspace: "ws-1"}, hasConversation: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -5162,34 +5165,34 @@ func TestARaisedGateOffersHaikuFirstThenSonnetAsTheSummarizer(t *testing.T) {
 func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(f *fleetFixture, ws wsm.Workspace)
+		arrange func(f *fleetFixture, ws workspacestate.Workspace)
 		wantErr bool
 		want    []string
 	}{
 		{
 			name:    "a fresh start",
-			arrange: func(*fleetFixture, wsm.Workspace) {},
+			arrange: func(*fleetFixture, workspacestate.Workspace) {},
 			want:    []string{"shim/fresh/ok", "slot_wait/fresh/ok", "vendor/fresh/ok", "watch/fresh/ok", "total/fresh/ok"},
 		},
 		{
 			name: "a resumed conversation",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			},
 			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "vendor/resume/ok", "watch/resume/ok", "total/resume/ok"},
 		},
 		{
 			name: "a hibernated conversation woken",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
-					Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1",
+					Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 			},
 			want: []string{"shim/wake/ok", "slot_wait/wake/ok", "vendor/wake/ok", "watch/wake/ok", "total/wake/ok"},
 		},
 		{
 			name: "a surviving shim adopted",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 				f.probeState = sessionlock.StateHeld
 				f.socketState = shimsocket.StateLive
 				f.client.response = alreadyStartedResponse()
@@ -5198,7 +5201,7 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 		},
 		{
 			name: "a vendor start refused",
-			arrange: func(f *fleetFixture, _ wsm.Workspace) {
+			arrange: func(f *fleetFixture, _ workspacestate.Workspace) {
 				f.client.response = &shimv1.StartSessionResponse{
 					Result: &shimv1.StartSessionResponse_Failure{Failure: &shimv1.StartSessionFailure{
 						Cause:  &shimv1.StartSessionFailure_VendorStartFailed{VendorStartFailed: rejectedVendorStart()},
@@ -5211,25 +5214,25 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 		},
 		{
 			name: "a start parked at its cold gate",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 				f.client.response = coldResponse()
 			},
 			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "vendor/resume/ok"},
 		},
 		{
 			name: "a start that compacts first",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 			},
 			want: []string{"shim/resume/ok", "slot_wait/resume/ok", "compaction/resume/ok", "vendor/resume/ok", "watch/resume/ok", "total/compacted/ok"},
 		},
 		{
 			name: "a start whose compaction failed asks for no vendor start",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 				f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "the summarizer is missing")
 			},
 			wantErr: true,
@@ -5237,8 +5240,8 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 		},
 		{
 			name: "a start that failed before it asked anything of the vendor",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 				f.db.owedWorkErr = errors.New("database is locked")
 			},
 			wantErr: true,
@@ -5246,9 +5249,9 @@ func TestStartTimesEachStepOfTheSessionsStart(t *testing.T) {
 		},
 		{
 			name: "every attempt of a compacting start is timed on its own",
-			arrange: func(f *fleetFixture, ws wsm.Workspace) {
-				f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-				f.db.owedWork = map[ids.WorkspaceID]wsm.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
+			arrange: func(f *fleetFixture, ws workspacestate.Workspace) {
+				f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+				f.db.owedWork = map[ids.WorkspaceID]promptstate.OwedStartWork{ws.ID: {SummaryOf: "queue-1"}}
 				f.client.responses = []*shimv1.StartSessionResponse{vendorRefusal(retryableVendorStart(), "no answer")}
 			},
 			want: []string{"shim/resume/ok",
@@ -5320,7 +5323,7 @@ func TestEachSessionStartMeasuresItsWorkspacesShimForItsWholeStart(t *testing.T)
 
 func TestWithRecordTakesTheRecordsName(t *testing.T) {
 	// Act.
-	got := source{VendorSessionID: "vendor-1"}.withRecord(wsm.Workspace{ID: "w1", Name: "parser-fix", Backlogged: true})
+	got := source{VendorSessionID: "vendor-1"}.withRecord(workspacestate.Workspace{ID: "w1", Name: "parser-fix", Backlogged: true})
 
 	// Assert.
 	if got.WorkspaceName != "parser-fix" || got.VendorSessionID != "vendor-1" {
@@ -5364,7 +5367,7 @@ func TestACompactingStartsVendorPhaseLeavesItsCompactionOut(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := newFleetFixture(t)
-			ws := owing(f, wsm.OwedStartWork{SummaryOf: "queue-1"})
+			ws := owing(f, promptstate.OwedStartWork{SummaryOf: "queue-1"})
 			f.client.onSummarize = func() { f.clock.Advance(20 * time.Second) }
 			f.client.onStart = func() { f.clock.Advance(2 * time.Second) }
 			f.db.onOwedWork = func() { f.clock.Advance(time.Second) }
@@ -5457,7 +5460,7 @@ func TestStartRecordsTheBookTheShimNamed(t *testing.T) {
 			// Arrange
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 			if tt.earlier != "" {
 				f.db.books[ws.ID] = tt.earlier
 			}
@@ -5480,7 +5483,7 @@ func TestStartGoesOnWhenTheBookCannotBeRecorded(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
 	f.db.setBookErr = errFake
 	f.client.response = withBook(startedResponse("vendor-1"), "book-1")
 
@@ -5508,7 +5511,7 @@ func TestStartSessionRequest(t *testing.T) {
 		{
 			name: "a resume names the conversation, the recorded model and every rolled-back turn",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-				f.db.sessions[ws] = wsm.Session{Workspace: ws, VendorSessionID: "vendor-1", Model: "opus"}
+				f.db.sessions[ws] = sessionstate.Session{Workspace: ws, VendorSessionID: "vendor-1", Model: "opus"}
 				f.db.rolledBack = map[ids.WorkspaceID][]ids.TurnID{ws: {"turn-3"}}
 			},
 			src: source{VendorSessionID: "vendor-1", WorkspaceName: "w1"},
@@ -5522,7 +5525,7 @@ func TestStartSessionRequest(t *testing.T) {
 		{
 			name: "a fork's resume names every inherited book, nearest parent first",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-				f.db.lineage = map[ids.WorkspaceID][]wsm.ForkLineage{ws: {
+				f.db.lineage = map[ids.WorkspaceID][]sessionstate.ForkLineage{ws: {
 					{Workspace: ws, Parent: "parent", ParentBook: "book-parent"},
 					{Workspace: "parent", Parent: "grandparent", ParentBook: "book-grandparent"},
 				}}
@@ -5552,7 +5555,7 @@ func TestStartSessionRequest(t *testing.T) {
 		{
 			name: "a resume states the workspace's recorded effort",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-				f.db.selections = map[ids.WorkspaceID]wsm.Selections{ws: {Effort: effortHigh}}
+				f.db.selections = map[ids.WorkspaceID]sessionstate.Selections{ws: {Effort: effortHigh}}
 			},
 			src: source{VendorSessionID: "vendor-1", WorkspaceName: "w1"},
 			want: &shimv1.StartSessionRequest{WorkspaceName: "w1", Effort: effortHigh.Enum(), Source: &shimv1.StartSessionRequest_Resume{Resume: &shimv1.StartSessionResume{
@@ -5563,7 +5566,7 @@ func TestStartSessionRequest(t *testing.T) {
 		{
 			name: "a resume states the workspace's recorded permission mode",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-				f.db.sessions[ws] = wsm.Session{Workspace: ws, VendorSessionID: "vendor-1", PermissionMode: "acceptEdits"}
+				f.db.sessions[ws] = sessionstate.Session{Workspace: ws, VendorSessionID: "vendor-1", PermissionMode: "acceptEdits"}
 			},
 			src: source{VendorSessionID: "vendor-1", WorkspaceName: "w1"},
 			want: &shimv1.StartSessionRequest{WorkspaceName: "w1", Source: &shimv1.StartSessionRequest_Resume{Resume: &shimv1.StartSessionResume{
@@ -5814,7 +5817,7 @@ func TestParkedKeepaliveLandsTheParkedConversationTheOtherWay(t *testing.T) {
 			// Arrange
 			f := newFleetFixture(t)
 			ws := resumable(f)
-			f.db.bypass = map[ids.WorkspaceID]wsm.QueueBypass{ws: {Holds: tc.holds, ParkedVendorSessionID: "vendor-parked"}}
+			f.db.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{ws: {Holds: tc.holds, ParkedVendorSessionID: "vendor-parked"}}
 
 			// Act
 			got, err := f.fleet.ParkedKeepalive(context.Background(), ws)
@@ -6059,7 +6062,7 @@ func TestAStandDownClosesTheShimsOwnVerdict(t *testing.T) {
 			ws := heldAtGate(t, f)
 			workspace := ws
 			for _, kind := range []string{health.KindNetworkUnreachable, health.KindShimReported, health.KindResumeFailed} {
-				if _, err := f.db.OpenFault(context.Background(), wsm.Fault{Workspace: &workspace, Kind: kind}); err != nil {
+				if _, err := f.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &workspace, Kind: kind}); err != nil {
 					t.Fatalf("OpenFault: %v", err)
 				}
 			}
@@ -6128,10 +6131,10 @@ func TestTheHoldOfAUserAskedBringUpOutlivesAReplacedShimAndNotAParkedSession(t *
 			return f.fleet.Start(shimlife.WithStart(context.Background(), cause), ws)
 		}
 	}
-	parked := &wsm.SessionTerminal{Kind: wsm.TerminalParked, At: broughtUp}
+	parked := &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked, At: broughtUp}
 	tests := []struct {
 		name     string
-		terminal *wsm.SessionTerminal
+		terminal *sessionstate.SessionTerminal
 		up       func(*fleetFixture, ids.WorkspaceID) error
 		want     func(got *time.Time) bool
 	}{
@@ -6149,7 +6152,7 @@ func TestTheHoldOfAUserAskedBringUpOutlivesAReplacedShimAndNotAParkedSession(t *
 			// Arrange.
 			f := newFleetFixture(t)
 			ws := f.workspace("w1")
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1", UserBroughtUpAt: &broughtUp, Terminal: tt.terminal}
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, HostSessionID: "host-1", VendorSessionID: "vendor-1", UserBroughtUpAt: &broughtUp, Terminal: tt.terminal}
 
 			// Act.
 			if err := tt.up(f, ws.ID); err != nil {
@@ -6212,10 +6215,10 @@ func TestAStopRecordsTheShimsEndOnTheSessionRecord(t *testing.T) {
 		killErr error
 		kind    string
 	}{
-		{name: "a park", reason: shimlife.StandDownKeepaliveCycle, kind: wsm.TerminalParked},
+		{name: "a park", reason: shimlife.StandDownKeepaliveCycle, kind: sessionstate.TerminalParked},
 		{name: "a kill", reason: shimlife.StandDownKill, kind: "killed"},
 		{name: "a park whose kill escalated to the SIGKILL", reason: shimlife.StandDownHibernate,
-			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimclient.ErrSIGKILLed, context.DeadlineExceeded), kind: wsm.TerminalParked},
+			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimclient.ErrSIGKILLed, context.DeadlineExceeded), kind: sessionstate.TerminalParked},
 		{name: "the daemon's own exit", reason: shimlife.StandDownShutdown},
 		{name: "a handover", reason: shimlife.StandDownHandover},
 		{name: "a kill whose SIGKILL could not be sent", reason: shimlife.StandDownKeepaliveCycle,
@@ -6301,7 +6304,7 @@ func TestAShimThatIsGoneRecordsItsSessionsEnd(t *testing.T) {
 
 			// Assert
 			terminal, recorded := f.db.terminals[ws.ID]
-			if !recorded || terminal.Kind != wsm.TerminalParked || !strings.HasPrefix(terminal.Detail, tc.detail) {
+			if !recorded || terminal.Kind != sessionstate.TerminalParked || !strings.HasPrefix(terminal.Detail, tc.detail) {
 				t.Fatalf("terminal = %+v (recorded %v), want a park whose detail starts %q", terminal, recorded, tc.detail)
 			}
 		})
@@ -6323,7 +6326,7 @@ func TestAStopRecordsTheDetailItsCallerStated(t *testing.T) {
 	}
 
 	// Assert
-	if terminal := f.db.terminals[ws.ID]; terminal.Kind != wsm.TerminalParked || terminal.Detail != "parked after its idle grace" {
+	if terminal := f.db.terminals[ws.ID]; terminal.Kind != sessionstate.TerminalParked || terminal.Detail != "parked after its idle grace" {
 		t.Fatalf("terminal = %+v, want the park with the caller's detail", terminal)
 	}
 }
@@ -6348,7 +6351,7 @@ func TestRecordEndedUnlessHeldRecordsOnlyForAWorkspaceTheFleetDoesNotHold(t *tes
 			}
 
 			// Act
-			err := f.fleet.RecordEndedUnlessHeld(context.Background(), f.log.logger, ws.ID, wsm.TerminalParked, "stale: the record read running")
+			err := f.fleet.RecordEndedUnlessHeld(context.Background(), f.log.logger, ws.ID, sessionstate.TerminalParked, "stale: the record read running")
 
 			// Assert
 			if err != nil {

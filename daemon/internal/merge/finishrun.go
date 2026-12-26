@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 )
 
@@ -63,7 +63,7 @@ type finishRun struct {
 	// step is where the run last moved the finish, and over that it put the
 	// finish before the user, which ended it; the run's own goroutine alone
 	// uses them.
-	step wsm.RemediationStep
+	step deploystate.RemediationStep
 	over bool
 
 	// The rest is guarded by the orchestrator's mutex.
@@ -384,23 +384,23 @@ func (o *orchestrator) movedWithWorkspace(ctx context.Context, r *finishRun, fie
 // recorded before the workspace moved, so its next daemon finds it, and one
 // handed on is never taken for a leaked one (endLeakedGivenUpFinish), whose run
 // here is just as gone.
-func (o *orchestrator) beginFinish(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) (wsm.RemediationFinish, error) {
+func (o *orchestrator) beginFinish(ctx context.Context, f deploystate.RemediationFinish, fields dlog.Context) (deploystate.RemediationFinish, error) {
 	defer o.lockMove(f.Workspace)()
 	if o.handedOn(f.Workspace) {
 		o.deps.Log.Global().Info(opRemediationFinish, "refused a remediation finish: its workspace is moving to another daemon", fields)
-		return wsm.RemediationFinish{}, fmt.Errorf("merge: workspace %s is moving to another daemon, so its finish was not recorded; finish it again: %w", f.Workspace, bounce.ErrMovedAway)
+		return deploystate.RemediationFinish{}, fmt.Errorf("merge: workspace %s is moving to another daemon, so its finish was not recorded; finish it again: %w", f.Workspace, bounce.ErrMovedAway)
 	}
 	if err := o.endLeakedGivenUpFinish(ctx, f.Workspace, fields); err != nil {
-		return wsm.RemediationFinish{}, err
+		return deploystate.RemediationFinish{}, err
 	}
 	begun, err := o.deps.DB.BeginRemediationFinish(ctx, f)
-	if errors.Is(err, wsm.ErrRemediationFinishing) {
+	if errors.Is(err, deploystate.ErrRemediationFinishing) {
 		o.deps.Log.Global().Info(opRemediationFinish, "refused a remediation finish while its finish runs", fields)
-		return wsm.RemediationFinish{}, refuse(ArmAlreadyMerging, f.Workspace, "this remediation's finish is already running")
+		return deploystate.RemediationFinish{}, refuse(ArmAlreadyMerging, f.Workspace, "this remediation's finish is already running")
 	}
 	if err != nil {
 		o.deps.Log.Global().Error(opRemediationFinish, "could not record the remediation's finish", withField(fields, "error", err.Error()))
-		return wsm.RemediationFinish{}, err
+		return deploystate.RemediationFinish{}, err
 	}
 	return begun, nil
 }

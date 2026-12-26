@@ -7,13 +7,14 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE 2026-10-10 INCIDENT, deterministically: a prompt is held for the revival
@@ -63,7 +64,7 @@ func revivedIntoTheGate(t *testing.T) *harness {
 // with no hold and no verdict.
 func strandedRow(t *testing.T, h *harness, turn ids.TurnID) {
 	t.Helper()
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: turn, Said: userSaid("stranded"),
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String(), QueuedAt: instant,
 	}); err != nil {
@@ -72,7 +73,7 @@ func strandedRow(t *testing.T, h *harness, turn ids.TurnID) {
 }
 
 // heldUnder reports whether the turn's standing hold is under KIND.
-func heldUnder(h *harness, turn ids.TurnID, kind wsm.HoldKind) bool {
+func heldUnder(h *harness, turn ids.TurnID, kind promptstate.HoldKind) bool {
 	got := h.db.hold(turn)
 	return got.Tombstone == nil && got.Hold != nil && *got.Hold == kind
 }
@@ -93,7 +94,7 @@ func TestAColdGatedRevivalHoldsItsPromptAtTheGate(t *testing.T) {
 	h := revivedIntoTheGate(t)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("hold = %+v, want t1 held at the cold gate", h.db.hold("t1"))
 	}
 }
@@ -154,7 +155,7 @@ func TestAColdGatedRevivalPublishesTheColdGateHold(t *testing.T) {
 
 	// Assert
 	last := h.holds.last()
-	if len(last) != 1 || last[0].Hold == nil || *last[0].Hold != wsm.HoldReconnect || !h.holds.lastAtColdGate() {
+	if len(last) != 1 || last[0].Hold == nil || *last[0].Hold != promptstate.HoldReconnect || !h.holds.lastAtColdGate() {
 		t.Fatalf("last tray = %+v, at the gate = %v; want t1 drawn at the cold gate", last, h.holds.lastAtColdGate())
 	}
 }
@@ -199,7 +200,7 @@ func TestASessionUpReleaseIntoAShimWithNoStartedSessionKeepsTheReconnectHold(t *
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) || len(h.sender.started()) != 0 {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) || len(h.sender.started()) != 0 {
 		t.Fatalf("hold = %+v, started = %v, want t1 still waiting under the reconnect hold", h.db.hold("t1"), h.sender.started())
 	}
 }
@@ -228,7 +229,7 @@ func TestASessionUpReleaseHoldsAStrandedPromptAtTheStandingGate(t *testing.T) {
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("hold = %+v, want the stranded prompt held at the cold gate", h.db.hold("t1"))
 	}
 }
@@ -238,7 +239,7 @@ func TestASessionUpReleaseLeavesABuildRefreshHoldStanding(t *testing.T) {
 	h := newHarness(t)
 	parkAtGate(h)
 	strandedRow(t, h, "t1")
-	refresh := wsm.HoldBuildRefresh
+	refresh := promptstate.HoldBuildRefresh
 	if err := h.db.UpdateHeldPromptHold(context.Background(), "t1", &refresh, ""); err != nil {
 		t.Fatalf("UpdateHeldPromptHold: %v", err)
 	}
@@ -247,7 +248,7 @@ func TestASessionUpReleaseLeavesABuildRefreshHoldStanding(t *testing.T) {
 	h.q.ReleaseReconnectHolds(theWorkspace)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldBuildRefresh) {
+	if !heldUnder(h, "t1", promptstate.HoldBuildRefresh) {
 		t.Fatalf("hold = %+v, want the build-refresh hold untouched", h.db.hold("t1"))
 	}
 }
@@ -264,7 +265,7 @@ func TestAPopIntoAParkedSessionHoldsTheEntryAtTheGate(t *testing.T) {
 	d.unlock()
 
 	// Assert
-	if delivered || err != nil || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if delivered || err != nil || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("pop = (%v, %v), hold = %+v, want nothing delivered and t1 held at the gate", delivered, err, h.db.hold("t1"))
 	}
 }
@@ -281,7 +282,7 @@ func TestAPopIntoAShimWithNoStartedSessionHoldsTheEntryForTheReconnect(t *testin
 	d.unlock()
 
 	// Assert
-	if delivered || err != nil || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if delivered || err != nil || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("pop = (%v, %v), hold = %+v, want nothing delivered and t1 held for the reconnect", delivered, err, h.db.hold("t1"))
 	}
 }
@@ -299,7 +300,7 @@ func TestADeliveryThatFindsNoWatcherPutsTheEntryBackOnTheReconnectHold(t *testin
 	d.unlock()
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("hold = %+v, want t1 back on the reconnect hold", h.db.hold("t1"))
 	}
 }
@@ -334,7 +335,7 @@ func TestADeliveryWhoseRevivalParksAtTheGateHoldsTheEntryThere(t *testing.T) {
 	d.unlock()
 
 	// Assert
-	if sent || err != nil || !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if sent || err != nil || !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("deliverHeld = (%v, %v), hold = %+v, want t1 held at the gate with no error", sent, err, h.db.hold("t1"))
 	}
 }
@@ -354,9 +355,9 @@ func TestALeaseEndingOverAParkedSessionHoldsItsPromptsAtTheGate(t *testing.T) {
 	// Arrange: a merge-held prompt on a session parked at its gate.
 	h := newHarness(t)
 	parkAtGate(h)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	strandedRow(t, h, "t1")
-	merge := wsm.HoldMerge
+	merge := promptstate.HoldMerge
 	if err := h.db.UpdateHeldPromptHold(context.Background(), "t1", &merge, ""); err != nil {
 		t.Fatalf("UpdateHeldPromptHold: %v", err)
 	}
@@ -366,7 +367,7 @@ func TestALeaseEndingOverAParkedSessionHoldsItsPromptsAtTheGate(t *testing.T) {
 	h.q.OnLeaseChanged(theWorkspace)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) || len(h.sender.started()) != 0 {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) || len(h.sender.started()) != 0 {
 		t.Fatalf("hold = %+v, started = %v, want t1 held at the gate and nothing sent", h.db.hold("t1"), h.sender.started())
 	}
 }
@@ -385,7 +386,7 @@ func TestASessionUpReleaseClassifiesAStrandedPromptBehindTheOneItDelivers(t *tes
 
 	// Assert: t1 runs, and t2 is judged against it rather than left unjudged.
 	got := h.db.hold("t2")
-	if got.Classification == nil || got.Classification.Arm != wsm.ArmHoldForTurnEnd {
+	if got.Classification == nil || got.Classification.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("t2 = %+v, want it classified against the turn t1 started", got)
 	}
 }
@@ -516,14 +517,14 @@ func TestASessionUpReleaseNeverDrivesARestoredDeferredPrompt(t *testing.T) {
 		row  func(h *harness)
 	}{
 		{name: "a deferred prompt restored with no hold and no verdict", row: func(h *harness) {
-			putRow(t, h, wsm.HeldPrompt{Delivery: wsm.DeliveryDeferred})
+			putRow(t, h, promptstate.HeldPrompt{Delivery: promptstate.DeliveryDeferred})
 		}},
 		{name: "a deferred prompt restored with its turn-end verdict", row: func(h *harness) {
-			putRow(t, h, wsm.HeldPrompt{Delivery: wsm.DeliveryDeferred,
-				Classification: &wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, At: instant}})
+			putRow(t, h, promptstate.HeldPrompt{Delivery: promptstate.DeliveryDeferred,
+				Classification: &promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, At: instant}})
 		}},
 		{name: "an ordinary prompt restored with its turn-end verdict", row: func(h *harness) {
-			putRow(t, h, wsm.HeldPrompt{Classification: &wsm.Classification{Arm: wsm.ArmHoldForTurnEnd, At: instant}})
+			putRow(t, h, promptstate.HeldPrompt{Classification: &promptstate.Classification{Arm: promptstate.ArmHoldForTurnEnd, At: instant}})
 		}},
 	}
 	for _, tc := range tests {
@@ -544,7 +545,7 @@ func TestASessionUpReleaseNeverDrivesARestoredDeferredPrompt(t *testing.T) {
 }
 
 // putRow records t1 as a standing row shaped by OVER's delivery and verdict.
-func putRow(t *testing.T, h *harness, over wsm.HeldPrompt) {
+func putRow(t *testing.T, h *harness, over promptstate.HeldPrompt) {
 	t.Helper()
 	over.Workspace, over.Turn, over.Said, over.QueuedAt = theWorkspace, "t1", userSaid("restored"), instant
 	over.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String()
@@ -567,7 +568,7 @@ func TestANoticeSentToAGateWithNoShimWaitsThereWithNoRevival(t *testing.T) {
 	if err != nil || h.revivals != 0 {
 		t.Fatalf("Submit = %v, revivals = %d; want t1 waiting at the gate and nothing revived", err, h.revivals)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 	noHolds(t, h)
 }
 
@@ -683,7 +684,7 @@ func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) 
 		{
 			name: "a prompt a hibernation's lease held, from the lease's end",
 			act: func(t *testing.T, h *harness) {
-				h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+				h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 				submitted(t, h)
 				h.elapsed.Add(int64(time.Hour))
 				h.noSession = true
@@ -736,7 +737,7 @@ func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) 
 			act: func(t *testing.T, h *harness) {
 				h.notStarted = true
 				strandedRow(t, h, "t1")
-				kind := wsm.HoldReconnect
+				kind := promptstate.HoldReconnect
 				if err := h.db.UpdateHeldPromptHold(context.Background(), "t1", &kind, ""); err != nil {
 					t.Fatalf("UpdateHeldPromptHold: %v", err)
 				}

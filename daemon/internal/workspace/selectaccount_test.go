@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // twoRoots is the fixture arrangement the account cell's dropdown exists for:
@@ -25,7 +25,7 @@ func TestSelectAccountRecordsTheChosenRootOnTheSessionRow(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -44,7 +44,7 @@ func TestSelectAccountLeavesTheRecordedRootAloneUntilTheBounceMovesIt(t *testing
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -62,7 +62,7 @@ func TestSelectAccountRestartsTheSession(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -81,7 +81,7 @@ func TestSelectAccountRefusesARootTheDaemonDoesNotKnow(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	_, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-elsewhere")
@@ -95,7 +95,7 @@ func TestARefusedRootIsNeitherRecordedNorBounced(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	_, _ = f.verbs.SelectAccount(context.Background(), "w1", "/config-elsewhere")
@@ -111,7 +111,7 @@ func TestSelectAccountAnswersThatAChosenRootIsLoggedIn(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	loggedIn, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work")
@@ -131,7 +131,7 @@ func TestALoggedOutRootIsHonoredAndSaidToBeLoggedOut(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
 	f.account.roster[1] = account.Account{ConfigDir: "/config-work"}
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	loggedIn, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work")
@@ -150,7 +150,7 @@ func TestSelectAccountRepublishesTheAccountCellWithTheNewRootMarked(t *testing.T
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -178,7 +178,7 @@ func TestSelectAccountRebindsTheFooterToTheNewRoot(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {
@@ -222,7 +222,7 @@ func TestABringUpSpendsFromTheChosenRootRatherThanTheRoutedOne(t *testing.T) {
 	accounts := &fakeAccounts{configDir: "/config"}
 
 	// Act
-	got := accountRootFor(accounts, "/work", wsm.Session{SelectedConfigDir: "/config-work"})
+	got := accountRootFor(accounts, "/work", sessionstate.Session{SelectedConfigDir: "/config-work"})
 
 	// Assert
 	if got != "/config-work" {
@@ -235,7 +235,7 @@ func TestABringUpFollowsTheRoutingWhenNobodyHasChosen(t *testing.T) {
 	accounts := &fakeAccounts{configDir: "/config"}
 
 	// Act
-	got := accountRootFor(accounts, "/work", wsm.Session{ConfigDir: "/config-stale"})
+	got := accountRootFor(accounts, "/work", sessionstate.Session{ConfigDir: "/config-stale"})
 
 	// Assert
 	if got != "/config" {
@@ -248,7 +248,7 @@ func TestABounceSpawnsUnderTheChosenRoot(t *testing.T) {
 	accounts := &fakeAccounts{configDir: "/config"}
 
 	// Act
-	got := spawnRootFor(accounts, "/work", wsm.Session{ConfigDir: "/config", SelectedConfigDir: "/config-work"})
+	got := spawnRootFor(accounts, "/work", sessionstate.Session{ConfigDir: "/config", SelectedConfigDir: "/config-work"})
 
 	// Assert
 	if got != "/config-work" {
@@ -262,7 +262,7 @@ func TestABounceSpawnsWhereTheSessionLivesWhenNobodyHasChosen(t *testing.T) {
 	accounts := &fakeAccounts{configDir: "/config-routed"}
 
 	// Act
-	got := spawnRootFor(accounts, "/work", wsm.Session{ConfigDir: "/config-filed"})
+	got := spawnRootFor(accounts, "/work", sessionstate.Session{ConfigDir: "/config-filed"})
 
 	// Assert
 	if got != "/config-filed" {
@@ -277,7 +277,7 @@ func TestSelectAccountBouncesUnforced(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	twoRoots(f)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 
 	// Act
 	if _, err := f.verbs.SelectAccount(context.Background(), "w1", "/config-work"); err != nil {

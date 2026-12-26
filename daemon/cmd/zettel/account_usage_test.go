@@ -5,16 +5,16 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/accountstate"
 )
 
 // fakeUsageWriter records SetAccountUsage calls and answers err.
 type fakeUsageWriter struct {
-	calls []wsm.AccountUsage
+	calls []accountstate.AccountUsage
 	err   error
 }
 
-func (f *fakeUsageWriter) SetAccountUsage(_ context.Context, usage wsm.AccountUsage) error {
+func (f *fakeUsageWriter) SetAccountUsage(_ context.Context, usage accountstate.AccountUsage) error {
 	f.calls = append(f.calls, usage)
 	return f.err
 }
@@ -22,7 +22,7 @@ func (f *fakeUsageWriter) SetAccountUsage(_ context.Context, usage wsm.AccountUs
 func TestAccountUsageSinkWritesTheEvidence(t *testing.T) {
 	// Arrange.
 	db := &fakeUsageWriter{}
-	usage := wsm.AccountUsage{ConfigDir: "/config", Weekly: &wsm.AllowanceFigures{Utilization: 0.5}}
+	usage := accountstate.AccountUsage{ConfigDir: "/config", Weekly: &accountstate.AllowanceFigures{Utilization: 0.5}}
 
 	// Act.
 	err := accountUsageSink(db)(usage)
@@ -38,7 +38,7 @@ func TestAccountUsageSinkReturnsAFailedWrite(t *testing.T) {
 	db := &fakeUsageWriter{err: errors.New("disk full")}
 
 	// Act.
-	err := accountUsageSink(db)(wsm.AccountUsage{ConfigDir: "/config"})
+	err := accountUsageSink(db)(accountstate.AccountUsage{ConfigDir: "/config"})
 
 	// Assert.
 	if err == nil {

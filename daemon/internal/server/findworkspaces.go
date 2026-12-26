@@ -9,6 +9,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -41,7 +43,7 @@ func (s *server) FindWorkspaces(
 	repositories, records := registry.Repositories, registry.Workspaces
 	query := findQueryOf(req.Msg)
 	if ref := req.Msg.Repository; ref != nil {
-		repo, ok := wsm.RepositoryNamed(repositories, wsm.RepoID(ref.GetId()), ref.GetDir())
+		repo, ok := workspacestate.RepositoryNamed(repositories, ids.RepoID(ref.GetId()), ref.GetDir())
 		if !ok {
 			return answer(resp, s.refuse(s.log, rpc, resp, s.fill(refusal{
 				Arm: "unknown_repository", Reason: fmt.Sprintf("no registered repository is named by id %q dir %q", ref.GetId(), ref.GetDir()), Info: true,
@@ -49,7 +51,7 @@ func (s *server) FindWorkspaces(
 		}
 		query.Repository = &repo.ID
 	}
-	byID := make(map[wsm.WorkspaceID]wsm.Workspace, len(records))
+	byID := make(map[ids.WorkspaceID]workspacestate.Workspace, len(records))
 	for _, ws := range records {
 		byID[ws.ID] = ws
 	}
@@ -71,7 +73,7 @@ func (s *server) FindWorkspaces(
 		}
 		query.Parent = &parent.ID
 	}
-	var caller *wsm.WorkspaceID
+	var caller *ids.WorkspaceID
 	if ref := req.Msg.Caller; ref != nil {
 		record, ok := registeredRef(byID, ref)
 		if !ok {
@@ -92,7 +94,7 @@ func (s *server) FindWorkspaces(
 					Arm: "unknown_login_workspace", Reason: fmt.Sprintf("no registered workspace is named by id %q dir %q", ref.GetId(), ref.GetDir()), Info: true,
 				})))
 			}
-			own, ok := wsm.RepositoryWithID(repositories, record.Repo)
+			own, ok := workspacestate.RepositoryWithID(repositories, record.Repo)
 			if !ok {
 				panic(fmt.Sprintf("server: workspace %s names repository %s, which the registry listing does not hold", record.ID, record.Repo))
 			}
@@ -172,8 +174,8 @@ func (s *server) FindWorkspaces(
 
 // loginRepos answers the repositories of the login whose config dir is ROOT:
 // the repositories whose main checkout AccountRootFor routes to it.
-func (s *server) loginRepos(repositories []wsm.Repository, root string) map[wsm.RepoID]bool {
-	repos := map[wsm.RepoID]bool{}
+func (s *server) loginRepos(repositories []workspacestate.Repository, root string) map[ids.RepoID]bool {
+	repos := map[ids.RepoID]bool{}
 	for _, repo := range repositories {
 		if s.deps.AccountRootFor(repo.Dir) == root {
 			repos[repo.ID] = true
@@ -185,10 +187,10 @@ func (s *server) loginRepos(repositories []wsm.Repository, root string) map[wsm.
 // registeredRef answers the record in BYID that REF names: its id held, and
 // its dir, when REF states one, the record's own. A ref the registry does not
 // hold by both answers false, which the caller refuses with its own arm.
-func registeredRef(byID map[wsm.WorkspaceID]wsm.Workspace, ref *workspacev1.WorkspaceRef) (wsm.Workspace, bool) {
-	record, ok := byID[wsm.WorkspaceID(ref.GetId())]
+func registeredRef(byID map[ids.WorkspaceID]workspacestate.Workspace, ref *workspacev1.WorkspaceRef) (workspacestate.Workspace, bool) {
+	record, ok := byID[ids.WorkspaceID(ref.GetId())]
 	if !ok || (ref.GetDir() != "" && ref.GetDir() != record.Dir) {
-		return wsm.Workspace{}, false
+		return workspacestate.Workspace{}, false
 	}
 	return record, true
 }
@@ -301,7 +303,7 @@ func instantOf(ms *int64) *time.Time {
 // folded production child to the child it was folded into. Both references are SET
 // NULL when their row is forgotten, so one the listing does not hold is an
 // invariant violation and panics.
-func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Workspace, caller *wsm.WorkspaceID, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *zettelv1.FoundWorkspace {
+func foundWorkspaceOf(f workspacefind.Found, byID map[ids.WorkspaceID]workspacestate.Workspace, caller *ids.WorkspaceID, folds map[ids.WorkspaceID]ids.WorkspaceID) *zettelv1.FoundWorkspace {
 	ws := f.Workspace
 	standing := &zettelv1.FoundWorkspaceStanding{}
 	switch {
@@ -317,7 +319,7 @@ func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Worksp
 	default:
 		standing.Standing = &zettelv1.FoundWorkspaceStanding_Open{Open: &zettelv1.FoundWorkspaceStandingOpen{}}
 	}
-	refOf := func(id *wsm.WorkspaceID) *workspacev1.WorkspaceRef {
+	refOf := func(id *ids.WorkspaceID) *workspacev1.WorkspaceRef {
 		if id == nil {
 			return nil
 		}
@@ -356,7 +358,7 @@ func foundWorkspaceOf(f workspacefind.Found, byID map[wsm.WorkspaceID]wsm.Worksp
 // FOLDS names it (naming the child it went into by its record in BYID, when
 // the listing still holds it), else by the outcome its finish recorded; nil
 // for a finish recorded before outcomes were.
-func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, folds map[wsm.WorkspaceID]wsm.WorkspaceID) *zettelv1.FoundWorkspaceFinishOutcome {
+func finishOutcomeOf(ws workspacestate.Workspace, byID map[ids.WorkspaceID]workspacestate.Workspace, folds map[ids.WorkspaceID]ids.WorkspaceID) *zettelv1.FoundWorkspaceFinishOutcome {
 	out := &zettelv1.FoundWorkspaceFinishOutcome{}
 	if into, folded := folds[ws.ID]; folded {
 		arm := &zettelv1.FoundWorkspaceFinishOutcomeFolded{}
@@ -368,16 +370,16 @@ func finishOutcomeOf(ws wsm.Workspace, byID map[wsm.WorkspaceID]wsm.Workspace, f
 		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Folded{Folded: arm}
 		return out
 	}
-	kind := wsm.OutcomeUnrecorded
+	kind := workspacestate.OutcomeUnrecorded
 	if ws.Finish != nil {
 		kind = ws.Finish.Outcome
 	}
 	switch kind {
-	case wsm.OutcomeDelivered:
+	case workspacestate.OutcomeDelivered:
 		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Delivered{Delivered: &zettelv1.FoundWorkspaceFinishOutcomeDelivered{}}
-	case wsm.OutcomeAbandoned:
+	case workspacestate.OutcomeAbandoned:
 		out.Outcome = &zettelv1.FoundWorkspaceFinishOutcome_Abandoned{Abandoned: &zettelv1.FoundWorkspaceFinishOutcomeAbandoned{}}
-	case wsm.OutcomeUnrecorded:
+	case workspacestate.OutcomeUnrecorded:
 		return nil
 	default:
 		// A LANDED FINISH IS ANSWERED AS LANDED (FoundWorkspaceStandingLanded):

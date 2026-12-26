@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergestepword"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file synthesizes the merge bubble: the head row on the root feed, and
@@ -556,7 +556,7 @@ func (l branchLine) view(pullRequest string) *frontendv1.FeedMergeBranchLine {
 //
 // bubbles carries an async merge's bubble (queueView), keyed by the entry's
 // own workspace; a sync merge has none.
-func queueSnapshot(entries []wsm.MergeQueueEntry, self ids.WorkspaceID, view queueView) *frontendv1.FeedMergeQueue {
+func queueSnapshot(entries []mergestate.MergeQueueEntry, self ids.WorkspaceID, view queueView) *frontendv1.FeedMergeQueue {
 	snap := &frontendv1.FeedMergeQueue{}
 	if view.paused {
 		snap.Paused = &frontendv1.FeedMergeQueuePaused{}

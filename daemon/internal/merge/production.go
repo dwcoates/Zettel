@@ -8,6 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -17,7 +22,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/slugrule"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE PRODUCTION CHECKS (repoconfig.v1.LifecycleConfig.production_checks;
@@ -63,7 +67,7 @@ type ProductionChildren interface {
 	// a one-shot named NAME, landing on the main branch at the front of the
 	// queue, on the daemon's default model for children, commissioned with
 	// PROMPT.
-	CreateChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error)
+	CreateChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (workspacestate.Workspace, error)
 	// Undo removes a child a refused dispatch made, its worktree and branch
 	// with it.
 	Undo(ctx context.Context, ws ids.WorkspaceID) error
@@ -83,7 +87,7 @@ type ProductionFinding struct {
 type ProductionChildRequest struct {
 	// Name is the child's name; empty mints one from its first finding.
 	Name     string
-	Kind     wsm.ProductionChildKind
+	Kind     deploystate.ProductionChildKind
 	Findings []ProductionFinding
 }
 
@@ -160,15 +164,15 @@ func (o *orchestrator) oweProductionChecks(ctx context.Context, at time.Time) er
 		span := withField(withField(fields,
 			"span_since", check.Since.UTC().Format(time.RFC3339Nano)), "span_until", check.Until.UTC().Format(time.RFC3339Nano))
 		switch owing {
-		case wsm.ProductionSpanEmpty:
+		case deploystate.ProductionSpanEmpty:
 			o.deps.Log.Global().Info(opProduction, "the landing closed no span between landings; it owes no production check", fields)
-		case wsm.ProductionSpanPaused:
+		case deploystate.ProductionSpanPaused:
 			o.deps.Meter.ObserveProductionCheck(ProductionCheckPaused, 0)
 			o.deps.Log.Global().Info(opProduction, "the landing closed a span while the production checks are paused; it is never reviewed", span)
-		case wsm.ProductionSpanBeganInPause:
+		case deploystate.ProductionSpanBeganInPause:
 			o.deps.Meter.ObserveProductionCheck(ProductionCheckPaused, 0)
 			o.deps.Log.Global().Info(opProduction, "the first landing after the production checks resumed closed a span begun in the pause; it is never reviewed, and the checks start at this landing", span)
-		case wsm.ProductionSpanOwed:
+		case deploystate.ProductionSpanOwed:
 			o.deps.Log.Global().Info(opProduction, "the landing owes a production check of the span before it", span)
 		default:
 			panic(fmt.Sprintf("merge: the store answered the undeclared production owing %q", owing))
@@ -180,7 +184,7 @@ func (o *orchestrator) oweProductionChecks(ctx context.Context, at time.Time) er
 // noteProductionEnding records how the deploy that began AT ended on every
 // production span it owed: a crash closes no span, so its span is dropped
 // and runs on; any other ending makes the span due.
-func (o *orchestrator) noteProductionEnding(ctx context.Context, at time.Time, ending wsm.DeployEnding) error {
+func (o *orchestrator) noteProductionEnding(ctx context.Context, at time.Time, ending deploystate.DeployEnding) error {
 	return o.endProductionSpans(ctx, at, ending, dlog.Context{"deploy_started": at.UTC().Format(time.RFC3339Nano)})
 }
 
@@ -189,14 +193,14 @@ func (o *orchestrator) noteProductionEnding(ctx context.Context, at time.Time, e
 // start is not in memory, and none is needed: a span is made due by the
 // ending alone. A crash is never taken over (its successor owes it as a
 // deploy of its own), so ENDING is never DaemonCrashed.
-func (o *orchestrator) noteTakenOverProductionEnding(ctx context.Context, ending wsm.DeployEnding) error {
+func (o *orchestrator) noteTakenOverProductionEnding(ctx context.Context, ending deploystate.DeployEnding) error {
 	return o.endProductionSpans(ctx, time.Time{}, ending, dlog.Context{"taken_over": true})
 }
 
 // endProductionSpans is noteProductionEnding and
 // noteTakenOverProductionEnding: DEPLOY names the deploy that ended in each
 // record, and AT, its start, names the span a crash drops.
-func (o *orchestrator) endProductionSpans(ctx context.Context, at time.Time, ending wsm.DeployEnding, deploy dlog.Context) error {
+func (o *orchestrator) endProductionSpans(ctx context.Context, at time.Time, ending deploystate.DeployEnding, deploy dlog.Context) error {
 	queues, err := o.productionQueues(ctx, opProduction)
 	if err != nil {
 		o.deployCheckFailedUnder(ctx, opProduction, nil, logsite.Msg("could not list the repositories a deploy's ending makes a production check due in"), err)
@@ -205,7 +209,7 @@ func (o *orchestrator) endProductionSpans(ctx context.Context, at time.Time, end
 	var errs []error
 	for _, q := range queues {
 		fields := withField(withField(deploy, "repo", string(q.key)), "ending", string(ending))
-		if ending == wsm.DaemonCrashed {
+		if ending == deploystate.DaemonCrashed {
 			dropped, err := o.deps.DB.DropProductionCheck(ctx, q.key, at)
 			if err != nil {
 				o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("could not drop the production span a crash owed; it is told as a span of its own"), err)
@@ -283,16 +287,16 @@ func (o *orchestrator) endClosedChildren(ctx context.Context, q checkedQueue, fi
 	}
 	for _, child := range children {
 		record, err := o.deps.DB.Workspace(ctx, child.Workspace)
-		how, at := wsm.ProductionChildClosed, o.deps.Now()
+		how, at := deploystate.ProductionChildClosed, o.deps.Now()
 		switch {
-		case errors.Is(err, wsm.ErrNotFound):
+		case errors.Is(err, state.ErrNotFound):
 		case err != nil:
 			o.deployCheckFailedUnder(ctx, opProduction, withField(fields, "child", string(child.Workspace)), logsite.Msg("could not read a production child's workspace"), err)
 			continue
 		case !record.Finished:
 			continue
 		case record.MergedAt != nil:
-			how, at = wsm.ProductionChildLanded, *record.MergedAt
+			how, at = deploystate.ProductionChildLanded, *record.MergedAt
 		}
 		if _, err := o.deps.DB.EndProductionChild(ctx, child.Workspace, how, at); err != nil {
 			o.deployCheckFailedUnder(ctx, opProduction, withField(fields, "child", string(child.Workspace)), logsite.Msg("could not end a production child whose workspace closed; its sites stay owned"), err)
@@ -307,7 +311,7 @@ func (o *orchestrator) endClosedChildren(ctx context.Context, q checkedQueue, fi
 // told yet, awaits the turn it was told in, and settles a turn that decided
 // nothing (productionTurnEnded). A failure is recorded at ERROR and leaves
 // the span due: the next pass tells it again.
-func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c wsm.ProductionCheck) {
+func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c deploystate.ProductionCheck) {
 	fields := dlog.Context{"repo": string(q.key), "span_since": c.Since.UTC().Format(time.RFC3339Nano), "span_until": c.Until.UTC().Format(time.RFC3339Nano)}
 	brief, err := o.productionBrief(ctx, q, c)
 	if err != nil {
@@ -337,7 +341,7 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c ws
 		o.deps.Log.Global().Info(opProduction, "the span was told to a workspace that no longer leads the repository; it is told to the lead afresh", told)
 		c.PromptedAt, c.Turn, c.TurnWorkspace, c.Resumed = nil, "", "", false
 	}
-	var closed wsm.TurnClose
+	var closed promptstate.TurnClose
 	if !c.Prompted() {
 		// THE MARK AND THE SUBMIT RUN UNDER THE PRODUCTION LOCK, so a pause
 		// either drops the span before the mark reads it or finds the brief
@@ -404,7 +408,7 @@ func (o *orchestrator) productionRound(ctx context.Context, q checkedQueue, c ws
 // (Deps.AwaitTurnEnd): a failure Zettel retries is no undecided end, and
 // arrives here only as its retry's close, or as the failure once the retry
 // was abandoned.
-func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told wsm.ProductionCheck, closed wsm.TurnClose, fields dlog.Context) {
+func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, told deploystate.ProductionCheck, closed promptstate.TurnClose, fields dlog.Context) {
 	now, err := o.deps.DB.ProductionCheckOf(ctx, q.key)
 	if err != nil {
 		o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("could not read the production check the lead's turn ended on; the next pass settles it"), err)
@@ -422,7 +426,7 @@ func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, 
 		}
 		return
 	}
-	if closed == wsm.CloseKilled {
+	if closed == promptstate.CloseKilled {
 		o.deps.Log.Global().Info(opProduction, "the user interrupted the repository lead's turn; the span is left to the user's turns with it", fields)
 		return
 	}
@@ -430,7 +434,7 @@ func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, 
 		o.resumeProduction(ctx, q, ws, *now, fields)
 		return
 	}
-	if err := o.deps.DB.DecideProductionCheck(ctx, q.key, told.Until, o.deps.Now(), wsm.ProductionUnanswered, "the repository lead ended its turn without deciding the span, again after it was resumed to decide it", nil); err != nil {
+	if err := o.deps.DB.DecideProductionCheck(ctx, q.key, told.Until, o.deps.Now(), deploystate.ProductionUnanswered, "the repository lead ended its turn without deciding the span, again after it was resumed to decide it", nil); err != nil {
 		o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("could not record the production check unanswered; the next pass settles it"), err)
 		return
 	}
@@ -440,7 +444,7 @@ func (o *orchestrator) productionTurnEnded(ctx context.Context, q checkedQueue, 
 
 // productionResumeBrief is the prompt resuming the repository lead
 // undecided on span C.
-func (o *orchestrator) productionResumeBrief(c wsm.ProductionCheck) (string, error) {
+func (o *orchestrator) productionResumeBrief(c deploystate.ProductionCheck) (string, error) {
 	return o.deps.Briefs(BriefProductionIntakeResumed, map[string]string{
 		"span_since": c.Since.UTC().Format(time.RFC3339),
 		"span_until": c.Until.UTC().Format(time.RFC3339),
@@ -450,7 +454,7 @@ func (o *orchestrator) productionResumeBrief(c wsm.ProductionCheck) (string, err
 // resumeProduction resumes repository lead WS, whose turn on span C
 // ended deciding nothing, in a turn recorded on C before it is submitted,
 // then settles what that turn decided.
-func (o *orchestrator) resumeProduction(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, c wsm.ProductionCheck, fields dlog.Context) {
+func (o *orchestrator) resumeProduction(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, c deploystate.ProductionCheck, fields dlog.Context) {
 	brief, err := o.productionResumeBrief(c)
 	if err != nil {
 		o.deployCheckFailedUnder(ctx, opProduction, fields, logsite.Msg("the undecided repository lead's resuming brief could not be composed; the span stays due"), err)
@@ -492,15 +496,15 @@ func (o *orchestrator) resumeProduction(ctx context.Context, q checkedQueue, ws 
 // reattachProductionTurn brings span C's told turn on again, under Q's
 // production lock and only while C is still the span owed, then awaits its
 // end. It answers false, bringing nothing on, for a span a pause dropped.
-func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, c wsm.ProductionCheck, told string, fields dlog.Context) (wsm.TurnClose, bool, error) {
+func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, c deploystate.ProductionCheck, told string, fields dlog.Context) (promptstate.TurnClose, bool, error) {
 	var (
 		place  turnPlace
-		closed wsm.TurnClose
+		closed promptstate.TurnClose
 		owed   bool
 		err    error
 	)
 	o.underProductionLock(q.key, func() {
-		var now *wsm.ProductionCheck
+		var now *deploystate.ProductionCheck
 		if now, err = o.deps.DB.ProductionCheckOf(ctx, q.key); err != nil || now == nil || !now.Until.Equal(c.Until) {
 			return
 		}
@@ -510,7 +514,7 @@ func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueu
 		place, closed, err = o.bringTurnOnAgain(ctx, ws, fields, c.Turn, told, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION)
 	})
 	if err != nil || !owed {
-		return wsm.CloseFailed, false, err
+		return promptstate.CloseFailed, false, err
 	}
 	if place == turnEnded {
 		return closed, true, nil
@@ -521,13 +525,13 @@ func (o *orchestrator) reattachProductionTurn(ctx context.Context, q checkedQueu
 
 // ProductionSitePath is where the site file of REPO's span ending UNTIL is
 // written (checkLogPath).
-func ProductionSitePath(dir string, repo wsm.RepoKey, until time.Time) string {
+func ProductionSitePath(dir string, repo mergestate.RepoKey, until time.Time) string {
 	return checkLogPath(dir, "production_check", repo, until)
 }
 
 // productionBrief composes span C's brief: the span, the build that served
 // it, and the file of its new and recurring sites (ProductionSites).
-func (o *orchestrator) productionBrief(ctx context.Context, q checkedQueue, c wsm.ProductionCheck) (string, error) {
+func (o *orchestrator) productionBrief(ctx context.Context, q checkedQueue, c deploystate.ProductionCheck) (string, error) {
 	sites, err := o.productionSites(ctx, q, c)
 	if err != nil {
 		return "", err
@@ -563,7 +567,7 @@ func (o *orchestrator) productionBrief(ctx context.Context, q checkedQueue, c ws
 // childNames answers each child's workspace name, and the name of each child
 // one was folded into, its id when the name cannot be read (recorded at
 // ERROR).
-func (o *orchestrator) childNames(ctx context.Context, children []wsm.ProductionChild) map[ids.WorkspaceID]string {
+func (o *orchestrator) childNames(ctx context.Context, children []deploystate.ProductionChild) map[ids.WorkspaceID]string {
 	out := map[ids.WorkspaceID]string{}
 	name := func(ws ids.WorkspaceID) {
 		if _, done := out[ws]; done {
@@ -587,7 +591,7 @@ func (o *orchestrator) childNames(ctx context.Context, children []wsm.Production
 // renderSpanChildren lists CHILDREN, the children open during the span, each
 // by name and kind with how it stands: open with the sites it owns, or how
 // and when it ended with the sites it was given.
-func renderSpanChildren(names map[ids.WorkspaceID]string, children []wsm.ProductionChild) string {
+func renderSpanChildren(names map[ids.WorkspaceID]string, children []deploystate.ProductionChild) string {
 	if len(children) == 0 {
 		return "none"
 	}
@@ -600,7 +604,7 @@ func renderSpanChildren(names map[ids.WorkspaceID]string, children []wsm.Product
 
 // childStanding says how CHILD stands, naming with NAMES the child it was
 // folded into.
-func childStanding(names map[ids.WorkspaceID]string, child wsm.ProductionChild) string {
+func childStanding(names map[ids.WorkspaceID]string, child deploystate.ProductionChild) string {
 	if child.Open() {
 		return "open, owning " + sitesOrNone(child.Sites)
 	}
@@ -610,11 +614,11 @@ func childStanding(names map[ids.WorkspaceID]string, child wsm.ProductionChild) 
 	at := child.EndedAt.UTC().Format(time.RFC3339)
 	given := sitesOrNone(child.Named)
 	switch child.Ending {
-	case wsm.ProductionChildLanded:
+	case deploystate.ProductionChildLanded:
 		return fmt.Sprintf("landed %s, its fix for %s", at, given)
-	case wsm.ProductionChildClosed:
+	case deploystate.ProductionChildClosed:
 		return fmt.Sprintf("closed unlanded %s, given %s", at, given)
-	case wsm.ProductionChildFolded:
+	case deploystate.ProductionChildFolded:
 		if child.FoldedInto == nil {
 			panic(fmt.Sprintf("merge: production child %s was folded into no child", child.Workspace))
 		}
@@ -680,7 +684,7 @@ type RefiredSite struct {
 // longer keeps is still told, with no sites and the loss declared
 // (ProductionSites.Unrecorded), recorded at WARN: failing it would leave it
 // due forever, and every span after it waiting.
-func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c wsm.ProductionCheck) (ProductionSites, error) {
+func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c deploystate.ProductionCheck) (ProductionSites, error) {
 	span, err := o.deps.LogSites.Window(ctx, c.Since, c.Until, "warn")
 	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
 		o.deps.Log.Global().Warn(opProduction, "the span's log sites were pruned before its lead read them; it is told to read the span from the raw logs", dlog.Context{
@@ -745,7 +749,7 @@ func (o *orchestrator) diffQueueSites(ctx context.Context, q checkedQueue, span 
 // the span before, as the tally answered it (ANSWER). A span before read
 // widened says what was read, since a site that fired in its widened hours
 // only outside it counts as seen.
-func spanBeforeBaseline(prev wsm.ProductionCheck, answer logsites.Answer) string {
+func spanBeforeBaseline(prev deploystate.ProductionCheck, answer logsites.Answer) string {
 	out := fmt.Sprintf("the span before, %s to %s", prev.Since.UTC().Format(time.RFC3339), prev.Until.UTC().Format(time.RFC3339))
 	if answer.Widened {
 		out += fmt.Sprintf(" (read as %s to %s: an edge of it splits no tally row, so a site that fired in those hours only outside it counts as seen)",
@@ -761,14 +765,14 @@ func spanBeforeBaseline(prev wsm.ProductionCheck, answer logsites.Answer) string
 // whose fix landed only after the span ended (FIXED) is left out of both, and
 // counted. UNTIL is the span's own end, not the tally's hours (SPAN.To), so a
 // fix that landed within the span's last hour is judged by when it landed.
-func DiffProductionSites(span logsites.Answer, until time.Time, before *logsites.Answer, owned map[string]wsm.WorkspaceID, fixed []wsm.FixedSite, kinds []wsm.IgnoredRecordKind) ProductionSites {
+func DiffProductionSites(span logsites.Answer, until time.Time, before *logsites.Answer, owned map[string]ids.WorkspaceID, fixed []deploystate.FixedSite, kinds []deploystate.IgnoredRecordKind) ProductionSites {
 	seen := map[string]bool{}
 	if before != nil {
 		for _, site := range before.Sites {
 			seen[site.Key] = true
 		}
 	}
-	fixes := map[string]wsm.FixedSite{}
+	fixes := map[string]deploystate.FixedSite{}
 	for _, f := range fixed {
 		fixes[f.Site] = f
 	}
@@ -800,7 +804,7 @@ func DiffProductionSites(span logsites.Answer, until time.Time, before *logsites
 
 // ignored reports whether SITE's records are of one of KINDS, judged by its
 // operation and its sample.
-func ignored(site logsites.Site, kinds []wsm.IgnoredRecordKind) bool {
+func ignored(site logsites.Site, kinds []deploystate.IgnoredRecordKind) bool {
 	for _, k := range kinds {
 		if k.Matches(site.Operation, site.SampleMessage) {
 			return true
@@ -812,7 +816,7 @@ func ignored(site logsites.Site, kinds []wsm.IgnoredRecordKind) bool {
 // RenderProductionSites is the site file of span C: how much of it the tally
 // covered, its new sites, errors first and the most frequent first, then its
 // refired ones, each with its template, counts and one sample.
-func RenderProductionSites(sites ProductionSites, c wsm.ProductionCheck) string {
+func RenderProductionSites(sites ProductionSites, c deploystate.ProductionCheck) string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Production span %s to %s, compared with %s.\n", c.Since.UTC().Format(time.RFC3339), c.Until.UTC().Format(time.RFC3339), sites.Baseline))
 	switch {
@@ -864,7 +868,7 @@ func renderSite(b *strings.Builder, site logsites.Site) {
 // its findings and its siblings, then records them with the sites they own;
 // a refusal at any step undoes every child made, so a dispatch is whole or
 // nothing. It answers the children made, in the request's order.
-func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error) {
+func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "children": len(d.Children)}
 	q, c, err := o.toldProductionCheck(ctx, ws, fields)
 	if err != nil {
@@ -872,15 +876,15 @@ func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID,
 	}
 	fields = withField(withField(fields, "repo", string(q.key)), "span_until", c.Until.UTC().Format(time.RFC3339Nano))
 	if len(d.Children) == 0 {
-		if err := o.deps.DB.DecideProductionCheck(ctx, q.key, c.Until, o.deps.Now(), wsm.ProductionNothingToDo, d.Summary, nil); err != nil {
+		if err := o.deps.DB.DecideProductionCheck(ctx, q.key, c.Until, o.deps.Now(), deploystate.ProductionNothingToDo, d.Summary, nil); err != nil {
 			return nil, o.productionDecisionFailed(fields, err)
 		}
 		o.deps.Meter.ObserveProductionCheck(ProductionCheckNothingToDo, 0)
 		o.deps.Log.Global().Info(opProduction, "the repository lead found nothing to do in the span", withField(fields, "summary", d.Summary))
 		return nil, nil
 	}
-	made, err := o.dispatchProductionChildren(ctx, q, ws, d.Children, c.Until, fields, func(records []wsm.ProductionChild) error {
-		return o.deps.DB.DecideProductionCheck(ctx, q.key, c.Until, o.deps.Now(), wsm.ProductionDispatched, d.Summary, records)
+	made, err := o.dispatchProductionChildren(ctx, q, ws, d.Children, c.Until, fields, func(records []deploystate.ProductionChild) error {
+		return o.deps.DB.DecideProductionCheck(ctx, q.key, c.Until, o.deps.Now(), deploystate.ProductionDispatched, d.Summary, records)
 	})
 	if err != nil {
 		return nil, err
@@ -896,7 +900,7 @@ func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID,
 // span's dispatch is, whole or nothing, and never refused for a pause. The
 // check the automatic checks owe, if any, stays owed. It answers the
 // children made, in the request's order.
-func (o *orchestrator) DispatchApprovedProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error) {
+func (o *orchestrator) DispatchApprovedProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]workspacestate.Workspace, error) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "children": len(d.Children), "approved": true}
 	if len(d.Children) == 0 {
 		panic(fmt.Sprintf("merge: an approved production dispatch from %s names no child past validation", ws))
@@ -907,7 +911,7 @@ func (o *orchestrator) DispatchApprovedProduction(ctx context.Context, ws ids.Wo
 	}
 	fields = withField(fields, "repo", string(q.key))
 	at := o.deps.Now()
-	made, err := o.dispatchProductionChildren(ctx, q, ws, d.Children, at, fields, func(records []wsm.ProductionChild) error {
+	made, err := o.dispatchProductionChildren(ctx, q, ws, d.Children, at, fields, func(records []deploystate.ProductionChild) error {
 		return o.deps.DB.RecordApprovedProductionChildren(ctx, q.key, at, records)
 	})
 	if err != nil {
@@ -924,12 +928,12 @@ func (o *orchestrator) DispatchApprovedProduction(ctx context.Context, ws ids.Wo
 // and its siblings (named from STAMP), then records them through RECORD; a
 // refusal or failure at any step undoes every child made, so a dispatch is
 // whole or nothing. It answers the children made, in the request's order.
-func (o *orchestrator) dispatchProductionChildren(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, children []ProductionChildRequest, stamp time.Time, fields dlog.Context, record func([]wsm.ProductionChild) error) ([]wsm.Workspace, error) {
+func (o *orchestrator) dispatchProductionChildren(ctx context.Context, q checkedQueue, ws ids.WorkspaceID, children []ProductionChildRequest, stamp time.Time, fields dlog.Context, record func([]deploystate.ProductionChild) error) ([]workspacestate.Workspace, error) {
 	if err := o.refuseOwnedSites(ctx, q, children, fields); err != nil {
 		return nil, err
 	}
 	names := childNamesFor(children, stamp)
-	made := make([]wsm.Workspace, 0, len(children))
+	made := make([]workspacestate.Workspace, 0, len(children))
 	undo := func() {
 		for _, child := range made {
 			if err := o.deps.ProductionChildren.Undo(ctx, child.ID); err != nil {
@@ -951,13 +955,13 @@ func (o *orchestrator) dispatchProductionChildren(ctx context.Context, q checked
 		}
 		made = append(made, created)
 	}
-	records := make([]wsm.ProductionChild, len(made))
+	records := make([]deploystate.ProductionChild, len(made))
 	for i, child := range made {
-		records[i] = wsm.ProductionChild{Workspace: child.ID, Kind: children[i].Kind, Sites: childSites(children[i])}
+		records[i] = deploystate.ProductionChild{Workspace: child.ID, Kind: children[i].Kind, Sites: childSites(children[i])}
 	}
 	if err := record(records); err != nil {
 		undo()
-		var owned *wsm.SiteOwnedError
+		var owned *deploystate.SiteOwnedError
 		if errors.As(err, &owned) {
 			return nil, siteOwnedRefusal(ws, owned)
 		}
@@ -968,22 +972,22 @@ func (o *orchestrator) dispatchProductionChildren(ctx context.Context, q checked
 
 // toldProductionCheck answers the repository WS is the repository lead
 // of, and the span it was told and is to decide.
-func (o *orchestrator) toldProductionCheck(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (checkedQueue, wsm.ProductionCheck, error) {
+func (o *orchestrator) toldProductionCheck(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (checkedQueue, deploystate.ProductionCheck, error) {
 	q, err := o.repositoryLeadQueue(ctx, ws, "a production decision", fields)
 	if err != nil {
-		return checkedQueue{}, wsm.ProductionCheck{}, err
+		return checkedQueue{}, deploystate.ProductionCheck{}, err
 	}
 	if err := o.refuseWhilePaused(ctx, q.key, ws, "decide", fields); err != nil {
-		return checkedQueue{}, wsm.ProductionCheck{}, err
+		return checkedQueue{}, deploystate.ProductionCheck{}, err
 	}
 	c, err := o.deps.DB.ProductionCheckOf(ctx, q.key)
 	if err != nil {
 		o.deps.Log.Global().Error(opProduction, "could not read the production check to decide", withField(fields, "error", err.Error()))
-		return checkedQueue{}, wsm.ProductionCheck{}, err
+		return checkedQueue{}, deploystate.ProductionCheck{}, err
 	}
 	if c == nil || !c.Prompted() {
 		o.deps.Log.Global().Warn(opProduction, "refused a production decision while no told span is owed", fields)
-		return checkedQueue{}, wsm.ProductionCheck{}, refuse(ArmNoProductionCheckOwed, ws, "no span the lead was told is owed")
+		return checkedQueue{}, deploystate.ProductionCheck{}, refuse(ArmNoProductionCheckOwed, ws, "no span the lead was told is owed")
 	}
 	return q, *c, nil
 }
@@ -994,7 +998,7 @@ func (o *orchestrator) toldProductionCheck(ctx context.Context, ws ids.Workspace
 // repository checks its production no more (no_check_owed).
 func (o *orchestrator) repositoryLeadQueue(ctx context.Context, ws ids.WorkspaceID, what string, fields dlog.Context) (checkedQueue, error) {
 	fields = withField(fields, "what", what)
-	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceRepository, ws)
+	repo, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceRepository, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opProduction, "could not read whether the asking workspace is a repository lead", withField(fields, "error", err.Error()))
 		return checkedQueue{}, err
@@ -1028,11 +1032,11 @@ func (o *orchestrator) refuseOwnedSites(ctx context.Context, q checkedQueue, chi
 		for _, site := range childSites(child) {
 			if holder, held := owned[site]; held {
 				o.deps.Log.Global().Info(opProduction, "refused a dispatch naming a site an open child owns", withField(withField(fields, "site", site), "holder", string(holder)))
-				return siteOwnedRefusal("", &wsm.SiteOwnedError{Site: site, Holder: holder})
+				return siteOwnedRefusal("", &deploystate.SiteOwnedError{Site: site, Holder: holder})
 			}
 			if named[site] {
 				o.deps.Log.Global().Info(opProduction, "refused a dispatch naming one site in two children", withField(withField(fields, "site", site), "child", i))
-				return siteOwnedRefusal("", &wsm.SiteOwnedError{Site: site, Index: i})
+				return siteOwnedRefusal("", &deploystate.SiteOwnedError{Site: site, Index: i})
 			}
 			named[site] = true
 		}
@@ -1047,7 +1051,7 @@ func refuseWith(arm string, ws ids.WorkspaceID, reason string, fields map[string
 }
 
 // siteOwnedRefusal is the site_owned refusal of E.
-func siteOwnedRefusal(ws ids.WorkspaceID, e *wsm.SiteOwnedError) error {
+func siteOwnedRefusal(ws ids.WorkspaceID, e *deploystate.SiteOwnedError) error {
 	fields := map[string]any{"site": e.Site}
 	if e.Holder != "" {
 		fields["holder"] = string(e.Holder)
@@ -1060,7 +1064,7 @@ func siteOwnedRefusal(ws ids.WorkspaceID, e *wsm.SiteOwnedError) error {
 // productionDecisionFailed records a production decision that failed for
 // something other than a refusal, and answers ERR.
 func (o *orchestrator) productionDecisionFailed(fields dlog.Context, err error) error {
-	if errors.Is(err, wsm.ErrNoProductionCheckOwed) {
+	if errors.Is(err, deploystate.ErrNoProductionCheckOwed) {
 		return refuse(ArmNoProductionCheckOwed, "", "no span the lead was told is owed")
 	}
 	o.deps.Log.Global().Error(opProduction, "the production decision could not be recorded; nothing of it stands", withField(fields, "error", err.Error()))
@@ -1172,7 +1176,7 @@ func (o *orchestrator) childCommission(lead ids.WorkspaceID, names []string, i i
 // child is closed.
 func (o *orchestrator) FoldProduction(ctx context.Context, ws, folded, surviving ids.WorkspaceID) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "folded": string(folded), "surviving": string(surviving)}
-	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceRepository, ws)
+	repo, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceRepository, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opProduction, "could not read whether the folding workspace is a repository lead", withField(fields, "error", err.Error()))
 		return err
@@ -1201,7 +1205,7 @@ func (o *orchestrator) FoldProduction(ctx context.Context, ws, folded, surviving
 		return err
 	}
 	if err := o.deps.DB.FoldProductionChild(ctx, folded, surviving, o.deps.Now()); err != nil {
-		if errors.Is(err, wsm.ErrNotFoldable) {
+		if errors.Is(err, deploystate.ErrNotFoldable) {
 			return refuseWith(ArmNotFoldable, ws, err.Error(), map[string]any{"workspace": string(folded)})
 		}
 		o.deps.Log.Global().Error(opProduction, "the fold could not be recorded; nothing moved", withField(fields, "error", err.Error()))
@@ -1214,7 +1218,7 @@ func (o *orchestrator) FoldProduction(ctx context.Context, ws, folded, surviving
 		o.deps.Log.Global().Error(opProduction, "the surviving child's fold brief could not be composed; it owns the folded child's sites but was not told", withField(fields, "error", err.Error()))
 		return err
 	}
-	if _, err := o.submitCheckPrompt(ctx, surviving, wsm.NewTurnID(), brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION); err != nil {
+	if _, err := o.submitCheckPrompt(ctx, surviving, ids.NewTurnID(), brief, conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION); err != nil {
 		o.deps.Log.Global().Error(opProduction, "the surviving child could not be told of the fold; it owns the folded child's sites but was not told", withField(fields, "error", err.Error()))
 		return err
 	}

@@ -11,7 +11,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // THE SERVING CLAIM IS MADE WHERE THE FLEET BEGINS HOLDING A CLIENT, so every
@@ -120,13 +121,13 @@ func TestAServingClaimOfAForgottenWorkspaceEndsTheBringUpAtInfo(t *testing.T) {
 	// Arrange: the workspace was forgotten under its bring-up.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.claimErr = fmt.Errorf("wsm: workspace %s: %w", ws.ID, wsm.ErrNotFound)
+	f.db.claimErr = fmt.Errorf("wsm: workspace %s: %w", ws.ID, state.ErrNotFound)
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("Start() = %v, want the bring-up ended on wsm.ErrNotFound", err)
 	}
 	var infos int
@@ -152,13 +153,13 @@ func TestAStartWhoseWorkspaceFinishedBeforeItsClaimEndsClosed(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.db.claimErr = fmt.Errorf("wsm: workspace %s: %w", ws.ID, wsm.ErrFinished)
+	f.db.claimErr = fmt.Errorf("wsm: workspace %s: %w", ws.ID, workspacestate.ErrFinished)
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, bringup.ErrWorkspaceClosed) || !errors.Is(err, wsm.ErrFinished) {
+	if !errors.Is(err, bringup.ErrWorkspaceClosed) || !errors.Is(err, workspacestate.ErrFinished) {
 		t.Fatalf("Start() = %v, want bringup.ErrWorkspaceClosed over wsm.ErrFinished", err)
 	}
 	if _, ok := f.fleet.Client(ws.ID); !ok {

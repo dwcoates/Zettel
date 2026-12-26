@@ -12,6 +12,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -27,7 +29,7 @@ func runBusy(t *testing.T, h *harness) (ids.WorkspaceID, chan struct{}, chan err
 	ws := h.workspace(t, instant)
 	h.freeness.SetFree(ws, false)
 	gate := h.freeness.Gate(ws)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
 	return ws, gate, runLoop(t, h, func() { awaited(t, h.freeness.calls, "the fire's freeness wait") })
@@ -77,7 +79,7 @@ func TestAFireWithdrawnWhileItWaitsNeverExits(t *testing.T) {
 			return h.c.Cancel(context.Background())
 		}},
 		{name: "the schedule is replaced by a later one", withdraw: func(t *testing.T, h *harness) error {
-			return h.c.Schedule(context.Background(), wsm.DrainSchedule{
+			return h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 				Reason: deployReason(t), Deadline: instant.Add(time.Hour), SetAt: instant.Add(time.Second)})
 		}},
 		{name: "a handover begins", withdraw: func(_ *testing.T, h *harness) error { return h.c.StandAside() }},
@@ -143,7 +145,7 @@ func TestAWithdrawnFireTellsTheQueueOfTheHoldsItReleased(t *testing.T) {
 	h.freeness.Gate(ws)
 	done := make(chan error, 1)
 	go func() {
-		done <- h.fire(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant})
+		done <- h.fire(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant})
 	}()
 	awaited(t, h.freeness.calls, "the fire's freeness wait")
 
@@ -166,7 +168,7 @@ func TestAReplacedSchedulesHoldsAreReleasedByTheCancel(t *testing.T) {
 	h := newHarness(t)
 	ws := h.workspace(t, instant)
 	for _, after := range []time.Duration{time.Hour, 2 * time.Hour} {
-		if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+		if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 			Reason: deployReason(t), Deadline: instant.Add(after), SetAt: instant}); err != nil {
 			t.Fatalf("Schedule: %v", err)
 		}
@@ -198,7 +200,7 @@ func TestAnExitAlreadyBegunIsNotWithdrawn(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			s := wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
+			s := deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}
 			if err := h.c.Schedule(context.Background(), s); err != nil {
 				t.Fatalf("Schedule: %v", err)
 			}
@@ -243,7 +245,7 @@ func TestAScheduleFiresOnceAnAbandonedHandoverStandsBack(t *testing.T) {
 	if err := h.c.StandAside(); err != nil {
 		t.Fatalf("StandAside: %v", err)
 	}
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
 	runLoop(t, h, func() { waitForWait(t, h) })
@@ -312,7 +314,7 @@ func TestAScheduleFiresOnlyOnceNoOlderDaemonRuns(t *testing.T) {
 	h := newHarness(t)
 	h.elders = make(chan struct{})
 	h.workspace(t, instant)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 		t.Fatalf("Schedule: %v", err)
 	}
 	runLoop(t, h, func() { waitForWait(t, h) })
@@ -354,14 +356,14 @@ func newShortOnceDB(db wsm.DB) shortOnceDB {
 	return shortOnceDB{DB: db, schedule: &atomic.Bool{}, list: &atomic.Bool{}}
 }
 
-func (d shortOnceDB) DrainSchedule(ctx context.Context) (*wsm.DrainSchedule, error) {
+func (d shortOnceDB) DrainSchedule(ctx context.Context) (*deploystate.DrainSchedule, error) {
 	if d.schedule.Swap(false) {
 		return nil, syscall.ENFILE
 	}
 	return d.DB.DrainSchedule(ctx)
 }
 
-func (d shortOnceDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d shortOnceDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if d.list.Swap(false) {
 		return nil, syscall.ENFILE
 	}
@@ -382,7 +384,7 @@ func TestAScheduleAShortageRefusedStillFires(t *testing.T) {
 			// Arrange: a schedule already due.
 			var db shortOnceDB
 			h := newHarness(t, func(d *Deps) { db = newShortOnceDB(d.DB); d.DB = db })
-			if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+			if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
 				t.Fatalf("Schedule: %v", err)
 			}
 			tt.arm(db)

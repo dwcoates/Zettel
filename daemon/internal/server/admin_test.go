@@ -13,6 +13,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -22,7 +24,6 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestScheduleEncodesTheReasonBeforeItIsDurable pins that the drain reason is
@@ -321,16 +322,16 @@ func TestUnknownRepositoryIsAnAnswer(t *testing.T) {
 func moveRequests() []struct {
 	name string
 	req  *zettelv1.UpdateMergeQueueRequest
-	move wsm.MergeMove
+	move mergestate.MergeMove
 } {
 	return []struct {
 		name string
 		req  *zettelv1.UpdateMergeQueueRequest
-		move wsm.MergeMove
+		move mergestate.MergeMove
 	}{
-		{name: "up", move: wsm.MergeMoveUp, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+		{name: "up", move: mergestate.MergeMoveUp, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
 			Action: &zettelv1.UpdateMergeQueueRequest_MoveUp{MoveUp: &zettelv1.UpdateMergeQueueMoveUp{Workspace: ref()}}}},
-		{name: "down", move: wsm.MergeMoveDown, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+		{name: "down", move: mergestate.MergeMoveDown, req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
 			Action: &zettelv1.UpdateMergeQueueRequest_MoveDown{MoveDown: &zettelv1.UpdateMergeQueueMoveDown{Workspace: ref()}}}},
 	}
 }
@@ -367,12 +368,12 @@ func TestMoveToMovesTheNamedMergeBesideItsAnchor(t *testing.T) {
 	tests := []struct {
 		name  string
 		place func(*zettelv1.UpdateMergeQueueMoveTo)
-		side  wsm.MergeSide
+		side  mergestate.MergeSide
 	}{
-		{name: "ahead of", side: wsm.MergeSideAheadOf, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
+		{name: "ahead of", side: mergestate.MergeSideAheadOf, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
 			to.Place = &zettelv1.UpdateMergeQueueMoveTo_AheadOf{AheadOf: ref()}
 		}},
-		{name: "behind", side: wsm.MergeSideBehind, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
+		{name: "behind", side: mergestate.MergeSideBehind, place: func(to *zettelv1.UpdateMergeQueueMoveTo) {
 			to.Place = &zettelv1.UpdateMergeQueueMoveTo_Behind{Behind: ref()}
 		}},
 	}
@@ -1603,7 +1604,7 @@ func TestUpdateMergeQueueHandsTheIntakesDecisionOn(t *testing.T) {
 				Problems: []*zettelv1.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
 					RaceFindings: []*zettelv1.QueueRaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}}},
 			want: merge.Decision{Kind: merge.DeployCheckDispatch, Summary: "clean", Problems: []merge.DeployProblem{{Statement: "TestRacy races", Evidence: []string{"lost"},
-				RaceFindings: []wsm.RaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}},
+				RaceFindings: []deploystate.RaceFindingRef{{Suite: "daemon", Test: "TestRacy"}}}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1873,16 +1874,16 @@ func TestMovePutsTheNamedMergeOnItsPlace(t *testing.T) {
 		place func(*zettelv1.UpdateMergeQueueMove)
 		want  merge.MovePlace
 	}{
-		{name: "front", want: merge.MovePlace{Kind: wsm.MergePlaceFront}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "front", want: merge.MovePlace{Kind: mergestate.MergePlaceFront}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Front{Front: &zettelv1.UpdateMergeQueueMoveFront{}}
 		}},
-		{name: "back", want: merge.MovePlace{Kind: wsm.MergePlaceBack}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "back", want: merge.MovePlace{Kind: mergestate.MergePlaceBack}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Back{Back: &zettelv1.UpdateMergeQueueMoveBack{}}
 		}},
-		{name: "behind", want: merge.MovePlace{Kind: wsm.MergePlaceBehind, Behind: "two"}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "behind", want: merge.MovePlace{Kind: mergestate.MergePlaceBehind, Behind: "two"}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Behind{Behind: &zettelv1.UpdateMergeQueueMoveBehind{Merge: "two"}}
 		}},
-		{name: "index", want: merge.MovePlace{Kind: wsm.MergePlaceIndex, Index: 3}, place: func(m *zettelv1.UpdateMergeQueueMove) {
+		{name: "index", want: merge.MovePlace{Kind: mergestate.MergePlaceIndex, Index: 3}, place: func(m *zettelv1.UpdateMergeQueueMove) {
 			m.Place = &zettelv1.UpdateMergeQueueMove_Index{Index: &zettelv1.UpdateMergeQueueMoveIndex{Index: 3}}
 		}},
 	}

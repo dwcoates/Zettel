@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestEncodeReasonRoundTripsTheOperatorNote(t *testing.T) {
@@ -78,7 +78,7 @@ func TestDecodeReasonRefusesAStoredRowThatNamesNoArm(t *testing.T) {
 
 func TestScheduleIDIsStableAcrossReadsOfTheSameSchedule(t *testing.T) {
 	// Arrange
-	s := wsm.DrainSchedule{Reason: "{}", Deadline: instant.Add(time.Hour), SetAt: instant}
+	s := deploystate.DrainSchedule{Reason: "{}", Deadline: instant.Add(time.Hour), SetAt: instant}
 
 	// Act
 	first, second := ScheduleID(s), ScheduleID(s)
@@ -91,8 +91,8 @@ func TestScheduleIDIsStableAcrossReadsOfTheSameSchedule(t *testing.T) {
 
 func TestScheduleIDDistinguishesTwoSchedules(t *testing.T) {
 	// Arrange
-	earlier := wsm.DrainSchedule{SetAt: instant}
-	later := wsm.DrainSchedule{SetAt: instant.Add(time.Second)}
+	earlier := deploystate.DrainSchedule{SetAt: instant}
+	later := deploystate.DrainSchedule{SetAt: instant.Add(time.Second)}
 
 	// Act
 	got := ScheduleID(earlier) == ScheduleID(later)

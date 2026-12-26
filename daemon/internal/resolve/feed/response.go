@@ -4,6 +4,7 @@ import (
 	"strings"
 	"zettel/daemon/internal/prose"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/turnfault"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE PROSE FOLD. The shim forwards each fragment as the vendor emits it; the
@@ -73,7 +73,7 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 	}
 
 	bubble := &frontendv1.FeedResponse{}
-	pace := r.revealSourceOf(s, agent, wsm.RevealKindProse)
+	pace := r.revealSourceOf(s, agent, viewstate.RevealKindProse)
 	if fold.usage != "" {
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: fold.usage != \"\"", dlog.Context{"function": "feed", "condition": "fold.usage != \"\""})
 		bubble.Usage = usageStamp(fold, 0)
@@ -127,7 +127,7 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 				dlog.Context{"unit": unit})
 			return nil, errNotARow
 		}
-		if !r.takeFragment(s, agent, unit, wsm.RevealKindProse, fold, state.Update.BeginsAtByte, state.Update.GetNewMarkdown()) {
+		if !r.takeFragment(s, agent, unit, viewstate.RevealKindProse, fold, state.Update.BeginsAtByte, state.Update.GetNewMarkdown()) {
 			// The bubble stands as it was drawn, and the block is still open:
 			// the vendor spoke, so its silence is measured from here.
 			r.armAnswerStall(s, unit, fold.turn)

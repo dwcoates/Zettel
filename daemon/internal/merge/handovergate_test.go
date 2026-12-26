@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // daemonChange is a change the state probe builds from.
@@ -582,7 +582,7 @@ func TestAStoppedCheckWhoseSelectionCouldNotBeReadSaysWhy(t *testing.T) {
 func TestARemediationsHandoverCheckCutByTheDaemonsExitIsLeftForTheNextDaemon(t *testing.T) {
 	// Arrange: the check ends only by the exit.
 	h := finishing(t)
-	f, err := h.db.BeginRemediationFinish(context.Background(), wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted, Version: aRemediationPatch})
+	f, err := h.db.BeginRemediationFinish(context.Background(), deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: deployStarted, Version: aRemediationPatch})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -604,7 +604,7 @@ func TestARemediationsHandoverCheckCutByTheDaemonsExitIsLeftForTheNextDaemon(t *
 	h.o.runRemediationFinish(context.Background(), f)
 
 	// Assert
-	if got := finishOf(t, h); got == nil || got.Step != wsm.RemediationGating || got.GateRounds != 0 {
+	if got := finishOf(t, h); got == nil || got.Step != deploystate.RemediationGating || got.GateRounds != 0 {
 		t.Fatalf("finish %+v, want it still gating for the next daemon", got)
 	}
 	if len(h.recordsFor("info", opDeployCheck, "the deploy check was cut by the daemon's exit; the next boot's pass runs it again")) != 1 {

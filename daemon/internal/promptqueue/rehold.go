@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A TRY-NOW THE VENDOR TAKES AND THEN BLOCKS GOES BACK ON THE HOLD (owner
@@ -46,10 +46,10 @@ import (
 // id is started once, and the shim derives the prompt's vendor uuid from it,
 // so a prompt the vendor already saw is never delivered under its old id; and
 // a retirement, or a drain schedule it waited on, belongs to the old entry.
-func heldAgain(held wsm.HeldPrompt, hold *wsm.HoldKind, verdict *wsm.Classification) wsm.HeldPrompt {
+func heldAgain(held promptstate.HeldPrompt, hold *promptstate.HoldKind, verdict *promptstate.Classification) promptstate.HeldPrompt {
 	again := held
-	again.Turn = wsm.NewTurnID()
-	// THE MOVE IS RECORDED WITH THE HOLD (wsm.HeldPrompt.ReheldFrom), so what
+	again.Turn = ids.NewTurnID()
+	// THE MOVE IS RECORDED WITH THE HOLD (promptstate.HeldPrompt.ReheldFrom), so what
 	// follows the prompt follows it to the new turn.
 	from := held.Turn
 	again.ReheldFrom = &from
@@ -68,12 +68,12 @@ func (q *queue) forgetTry(ws ids.WorkspaceID, turn ids.TurnID, log dlog.Logger) 
 }
 
 // takeTry takes the workspace's remembered try when TURN is its turn.
-func (q *queue) takeTry(ws ids.WorkspaceID, turn ids.TurnID) (wsm.HeldPrompt, bool) {
+func (q *queue) takeTry(ws ids.WorkspaceID, turn ids.TurnID) (promptstate.HeldPrompt, bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	state := q.stateLocked(ws)
 	if state.tried == nil || state.tried.Turn != turn {
-		return wsm.HeldPrompt{}, false
+		return promptstate.HeldPrompt{}, false
 	}
 	tried := *state.tried
 	state.tried = nil
@@ -130,7 +130,7 @@ func (q *queue) reholdFailedTry(ctx context.Context, d *delivery, turn ids.TurnI
 	// it durably failed, which the feed has already logged and raised.
 	_ = q.deps.Feed.RollBackTurns(d.ws, []ids.TurnID{turn})
 
-	kind := wsm.HoldReconnect
+	kind := promptstate.HoldReconnect
 	again := heldAgain(tried, &kind, nil)
 	if err := q.deps.DB.PutHeldPrompt(ctx, again); err != nil {
 		log.Error(opTurnEnded, "could not put the blocked tried prompt back on the hold; it is lost from the queue",

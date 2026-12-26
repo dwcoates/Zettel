@@ -7,16 +7,18 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/wsm"
 )
 
 // landingAt is a landing of HEAD by PATH at second AT.
-func landingAt(head string, path wsm.LandingPath, at int64) wsm.MergeLanding {
-	return wsm.MergeLanding{Repo: "/repo/.git", Head: head, Path: path, Branch: "b-" + head, Workspace: "ws-" + wsm.WorkspaceID(head), WorkspaceName: "n-" + head, LandedAt: time.Unix(at, 0)}
+func landingAt(head string, path mergestate.LandingPath, at int64) mergestate.MergeLanding {
+	return mergestate.MergeLanding{Repo: "/repo/.git", Head: head, Path: path, Branch: "b-" + head, Workspace: "ws-" + ids.WorkspaceID(head), WorkspaceName: "n-" + head, LandedAt: time.Unix(at, 0)}
 }
 
 // listLandings asks for repo-1's landings from SINCE to UNTIL, seconds; a
@@ -39,9 +41,9 @@ func TestListMergeLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.Merge.landings = merge.LandingsWindow{
-		Repository:     wsm.Repository{ID: "repo-1", Dir: "/repo"},
-		ThroughQueue:   []wsm.MergeLanding{landingAt("q1", wsm.LandingThroughQueue, 110), landingAt("q2", wsm.LandingThroughQueue, 120)},
-		Otherwise:      []wsm.MergeLanding{landingAt("b1", wsm.LandingQueueBypass, 115), landingAt("m1", wsm.LandingMergeQueueLead, 130)},
+		Repository:     workspacestate.Repository{ID: "repo-1", Dir: "/repo"},
+		ThroughQueue:   []mergestate.MergeLanding{landingAt("q1", mergestate.LandingThroughQueue, 110), landingAt("q2", mergestate.LandingThroughQueue, 120)},
+		Otherwise:      []mergestate.MergeLanding{landingAt("b1", mergestate.LandingQueueBypass, 115), landingAt("m1", mergestate.LandingMergeQueueLead, 130)},
 		RecordingBegan: time.Unix(50, 0),
 	}
 
@@ -69,7 +71,7 @@ func TestListMergeLandingsSplitsTheQueuesFromEveryOther(t *testing.T) {
 func TestListMergeLandingsFlagsAWindowBeforeRecordingBegan(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landings = merge.LandingsWindow{Repository: wsm.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(150, 0)}
+	h.Merge.landings = merge.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(150, 0)}
 
 	// Act
 	resp := listLandings(t, h, 100, 200)
@@ -83,7 +85,7 @@ func TestListMergeLandingsFlagsAWindowBeforeRecordingBegan(t *testing.T) {
 func TestListMergeLandingsCountsAWindowStartingAsRecordingBeganComplete(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.landings = merge.LandingsWindow{Repository: wsm.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(100, 0)}
+	h.Merge.landings = merge.LandingsWindow{Repository: workspacestate.Repository{ID: "repo-1"}, RecordingBegan: time.Unix(100, 0)}
 
 	// Act
 	resp := listLandings(t, h, 100, 200)
@@ -156,7 +158,7 @@ func TestListMergeLandingsRefusesAMalformedWindow(t *testing.T) {
 func TestRecordDirectLandingReportsTheCallerAndAnswersThePath(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.directPath = wsm.LandingQueueBypass
+	h.Merge.directPath = mergestate.LandingQueueBypass
 
 	// Act
 	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
@@ -173,7 +175,7 @@ func TestRecordDirectLandingReportsTheCallerAndAnswersThePath(t *testing.T) {
 
 // Every path the orchestrator can answer a report with is one the wire names.
 func TestRecordDirectLandingAnswersEveryLandingPath(t *testing.T) {
-	for _, path := range wsm.LandingPaths {
+	for _, path := range mergestate.LandingPaths {
 		t.Run(string(path), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
@@ -188,10 +190,10 @@ func TestRecordDirectLandingAnswersEveryLandingPath(t *testing.T) {
 				t.Fatalf("RecordDirectLanding = %v; want the landing answered", err)
 			}
 			success := resp.Msg.GetSuccess()
-			if batch := success.GetBatch() != nil; batch != (path == wsm.LandingThroughQueue) {
+			if batch := success.GetBatch() != nil; batch != (path == mergestate.LandingThroughQueue) {
 				t.Fatalf("answered %v; want the batch arm for the queue's landing alone", success)
 			}
-			if named := success.GetPath().GetPath() != nil; named != (path != wsm.LandingThroughQueue) {
+			if named := success.GetPath().GetPath() != nil; named != (path != mergestate.LandingThroughQueue) {
 				t.Fatalf("answered %v; want the path named for every landing outside the queue", success)
 			}
 		})
@@ -201,7 +203,7 @@ func TestRecordDirectLandingAnswersEveryLandingPath(t *testing.T) {
 func TestRecordDirectLandingWithNoCallerNamesNone(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.directPath = wsm.LandingDirect
+	h.Merge.directPath = mergestate.LandingDirect
 
 	// Act
 	resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{

@@ -15,7 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // Feed is the feed's half: it retires the answered failure rows. Its error
@@ -47,7 +47,7 @@ type Requests interface {
 // Deps is what the fan-out needs.
 type Deps struct {
 	// Workspaces lists every registered workspace (wsm.DB.ListWorkspaces).
-	Workspaces func(ctx context.Context) ([]wsm.Workspace, error)
+	Workspaces func(ctx context.Context) ([]workspacestate.Workspace, error)
 	// ConfigDirFor routes a workspace directory to the account root its
 	// session spends from — the same routing the login flow opens under.
 	ConfigDirFor func(workspaceDir string) string

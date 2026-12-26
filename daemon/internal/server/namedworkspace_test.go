@@ -11,6 +11,8 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // standingOf is an ownership whose standing differs by workspace: one absent
@@ -404,18 +405,18 @@ func TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere(t *testing.T) {
 			return answered(h.Unmarked.UnsubscribeMergeQueue(ctx, connect.NewRequest(&zettelv1.UnsubscribeMergeQueueRequest{Subscriber: other})))
 		}},
 		{name: "a direct landing it reports", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
-			h.Merge.directPath = wsm.LandingQueueBypass
+			h.Merge.directPath = mergestate.LandingQueueBypass
 			return answered(h.Unmarked.RecordDirectLanding(ctx, connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
 				Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature", LandedHead: "abc", Caller: other})))
 		}},
 		{name: "a production check it leads", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
-			h.Merge.productionMade = []wsm.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
+			h.Merge.productionMade = []workspacestate.Workspace{{ID: "child-1", Dir: "/w/child-1"}}
 			req := productionDispatch()
 			req.Lead = other
 			return answered(h.Unmarked.UpdateProductionCheck(ctx, connect.NewRequest(req)))
 		}},
 		{name: "a one-shot created about it", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			return answered(h.Unmarked.CreateWorkspace(ctx, connect.NewRequest(oneShotCreate(registeredRepoRef(h), other))))
 		}},
 		{name: "a link followed in its page", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {

@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // The four "act on what is on screen" verbs. Each one decodes the clicked row's
@@ -261,7 +261,7 @@ func (s *server) Interrupt(
 // rolledBackHeld answers a turn stop that took back the held prompt HELD
 // rather than stopping the turn: its words return to the composer exactly as
 // a rolled-back sent prompt's do (InterruptRolledBackUnanswered).
-func (s *server) rolledBackHeld(log dlog.Logger, held wsm.HeldPrompt, resp *zettelv1.InterruptResponse) (*connect.Response[zettelv1.InterruptResponse], error) {
+func (s *server) rolledBackHeld(log dlog.Logger, held promptstate.HeldPrompt, resp *zettelv1.InterruptResponse) (*connect.Response[zettelv1.InterruptResponse], error) {
 	log.Debug("daemon.server.interrupt", "answered that the stop took back a held prompt and left the turn running",
 		dlog.Context{"turn": string(held.Turn)})
 	return interruptSucceeded(resp, &zettelv1.InterruptSuccess{Outcome: rolledBackUnanswered(log, held.Said)})

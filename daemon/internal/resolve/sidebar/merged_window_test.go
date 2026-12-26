@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -15,11 +17,10 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // mergedAt is a merged workspace whose merge landed AGO before epoch.
-func mergedAt(id string, ago time.Duration) wsm.Workspace {
+func mergedAt(id string, ago time.Duration) workspacestate.Workspace {
 	ws := workspace(id, id)
 	ws.MergedAt = at(-ago)
 	ws.Finished = true
@@ -27,7 +28,7 @@ func mergedAt(id string, ago time.Duration) wsm.Workspace {
 }
 
 // withCommits is WS with a commit count on its record.
-func withCommits(ws wsm.Workspace, n uint32) wsm.Workspace {
+func withCommits(ws workspacestate.Workspace, n uint32) workspacestate.Workspace {
 	ws.CommitCount = &n
 	return ws
 }
@@ -59,49 +60,49 @@ func recentOf(summary *frontendv1.RosterMergedRepoGroupSummary) []string {
 func TestTheMergedSummary(t *testing.T) {
 	tests := []struct {
 		name       string
-		merges     []wsm.Workspace
+		merges     []workspacestate.Workspace
 		wantCount  uint32
 		wantLatest time.Duration
 		wantRecent []string
 	}{
 		{
 			name:       "one merge an hour ago, counted",
-			merges:     []wsm.Workspace{withCommits(mergedAt("a", time.Hour), 3)},
+			merges:     []workspacestate.Workspace{withCommits(mergedAt("a", time.Hour), 3)},
 			wantCount:  1,
 			wantLatest: time.Hour,
 			wantRecent: []string{"1h0m0s:3"},
 		},
 		{
 			name:       "an uncounted merge leaves its commits unset",
-			merges:     []wsm.Workspace{mergedAt("a", time.Hour)},
+			merges:     []workspacestate.Workspace{mergedAt("a", time.Hour)},
 			wantCount:  1,
 			wantLatest: time.Hour,
 			wantRecent: []string{"1h0m0s:-"},
 		},
 		{
 			name:       "the recent merges are listed most recent first",
-			merges:     []wsm.Workspace{withCommits(mergedAt("old", 3*time.Hour), 1), withCommits(mergedAt("new", time.Hour), 2)},
+			merges:     []workspacestate.Workspace{withCommits(mergedAt("old", 3*time.Hour), 1), withCommits(mergedAt("new", time.Hour), 2)},
 			wantCount:  2,
 			wantLatest: time.Hour,
 			wantRecent: []string{"1h0m0s:2", "3h0m0s:1"},
 		},
 		{
 			name:       "a merge exactly a day old is still recent",
-			merges:     []wsm.Workspace{mergedAt("a", 24*time.Hour)},
+			merges:     []workspacestate.Workspace{mergedAt("a", 24*time.Hour)},
 			wantCount:  1,
 			wantLatest: 24 * time.Hour,
 			wantRecent: []string{"24h0m0s:-"},
 		},
 		{
 			name:       "a merge older than a day is counted and not recent",
-			merges:     []wsm.Workspace{mergedAt("old", 25*time.Hour), mergedAt("new", time.Hour)},
+			merges:     []workspacestate.Workspace{mergedAt("old", 25*time.Hour), mergedAt("new", time.Hour)},
 			wantCount:  2,
 			wantLatest: time.Hour,
 			wantRecent: []string{"1h0m0s:-"},
 		},
 		{
 			name:       "no merge in the last day still states the latest",
-			merges:     []wsm.Workspace{mergedAt("a", 72*time.Hour)},
+			merges:     []workspacestate.Workspace{mergedAt("a", 72*time.Hour)},
 			wantCount:  1,
 			wantLatest: 72 * time.Hour,
 			wantRecent: nil,
@@ -205,7 +206,7 @@ func TestTheMergedToken(t *testing.T) {
 // pagedRegistry is N merged workspaces of the fixture repository, m-0 the
 // newest merge and the oldest creation, each at its own place.
 func pagedRegistry(n int) sidebar.Registry {
-	var all []wsm.Workspace
+	var all []workspacestate.Workspace
 	for i := range n {
 		ws := placed(mergedAt(fmt.Sprintf("m-%02d", i), time.Duration(i)*time.Minute), int64(i+1))
 		ws.CreatedAt = epoch.Add(time.Duration(i) * time.Second)
@@ -442,7 +443,7 @@ func TestMergedPageFeedsNoDurableSink(t *testing.T) {
 	reports := 0
 	r, surfaces := newResolver(t,
 		sidebar.WithStatusChangeSink(func(ids.WorkspaceID, time.Time) { mu.Lock(); reports++; mu.Unlock() }),
-		sidebar.WithResultSink(func(ids.WorkspaceID, *wsm.TurnResult) { mu.Lock(); reports++; mu.Unlock() }))
+		sidebar.WithResultSink(func(ids.WorkspaceID, *promptstate.TurnResult) { mu.Lock(); reports++; mu.Unlock() }))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
 	r.OnLink(theWS, shimclient.LinkConnected)
 	r.SetRegistry(registry(mergedAt(string(theWS), 0)))

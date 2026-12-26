@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dirpath"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a create's part in its repository's LIFECYCLE
@@ -95,9 +95,9 @@ func (v *verbs) creationStageOf(cfg *repoconfigv1.LifecycleConfig, spec CreateSp
 
 // recordOrigin records, for a workspace created for a Slack message, the
 // message, stored among its links as a reference. Who created the workspace
-// is written with its registration (wsm.RegisterFacts.Originator). Every
+// is written with its registration (workspacestate.RegisterFacts.Originator). Every
 // later stage's hooks read both.
-func (v *verbs) recordOrigin(ctx context.Context, log dlog.Logger, record wsm.Workspace, spec CreateSpec) error {
+func (v *verbs) recordOrigin(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec) error {
 	if spec.SlackThread == "" {
 		return nil
 	}
@@ -127,7 +127,7 @@ func (v *verbs) recordOrigin(ctx context.Context, log dlog.Logger, record wsm.Wo
 // runCreationScripts runs the stage's script hooks, in order, from the
 // repository's main checkout root, and answers the first failure as the
 // create's refusal. Prompt hooks are the initial prompt's (creationPrompts).
-func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record wsm.Workspace, spec CreateSpec, stage creationStage) error {
+func (v *verbs) runCreationScripts(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, spec CreateSpec, stage creationStage) error {
 	env := lifecycleconfig.HookEnv(record.Dir, lifecycleconfig.StageCreation, spec.SlackThread)
 	for i, hook := range stage.hooks {
 		script := hook.GetScript()

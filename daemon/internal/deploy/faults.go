@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // A FAILED DEPLOY IS A STANDING FAULT (owner request, 2026-09-27). The Deploy
@@ -33,8 +33,8 @@ const opFault = "daemon.deploy.fault"
 // Faults is the slice of the state client a deploy records its failures
 // through: the observed one, so every open and close reaches the footer.
 type Faults interface {
-	OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error)
-	OpenFaults(ctx context.Context, scope wsm.FaultScope) ([]wsm.Fault, error)
+	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
+	OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error)
 	CloseFault(ctx context.Context, id ids.FaultID, at time.Time) error
 }
 
@@ -119,7 +119,7 @@ func (d *Deployer) recordFailure(ctx context.Context, err error, rollback rolled
 func (d *Deployer) openStepFault(ctx context.Context, failure health.DeployFailure, detail string, cause error) {
 	fields := dlog.Context{"step": failure.Step, "rollback": failure.Rollback}
 	d.closeStepFaults(ctx, failure.Step, health.EdgeSuperseded)
-	id, openErr := d.deps.Faults.OpenFault(ctx, wsm.Fault{
+	id, openErr := d.deps.Faults.OpenFault(ctx, viewstate.Fault{
 		Kind:     health.KindDeployFailed,
 		Detail:   detail,
 		Evidence: failure.Evidence(),
@@ -158,7 +158,7 @@ func (d *Deployer) CloseEarlierFailures(ctx context.Context) {
 func (d *Deployer) closeStepFaults(ctx context.Context, step string, edge health.Edge) {
 	scope := health.EdgeScope{DaemonOnly: true}
 	if step != "" {
-		scope.Match = func(f wsm.Fault) bool {
+		scope.Match = func(f viewstate.Fault) bool {
 			return f.Kind == health.KindDeployFailed && health.DeployFailureOf(f).Step == step
 		}
 	}

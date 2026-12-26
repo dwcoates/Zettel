@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 
@@ -24,12 +25,12 @@ var t0 = time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
 // fakeStore is the real in-memory store with any method replaced.
 type fakeStore struct {
 	Store
-	snapshot func(ctx context.Context, now func() time.Time) (wsm.LogSiteBoundaries, time.Time, error)
+	snapshot func(ctx context.Context, now func() time.Time) (deploystate.LogSiteBoundaries, time.Time, error)
 	record   func(ctx context.Context, now func() time.Time) (time.Time, error)
-	tally    func(ctx context.Context, c wsm.LogSiteChunk) (bool, error)
+	tally    func(ctx context.Context, c deploystate.LogSiteChunk) (bool, error)
 }
 
-func (f *fakeStore) LogSiteSnapshot(ctx context.Context, now func() time.Time) (wsm.LogSiteBoundaries, time.Time, error) {
+func (f *fakeStore) LogSiteSnapshot(ctx context.Context, now func() time.Time) (deploystate.LogSiteBoundaries, time.Time, error) {
 	if f.snapshot != nil {
 		return f.snapshot(ctx, now)
 	}
@@ -49,7 +50,7 @@ func (f *fakeStore) RecordLogSiteMark(ctx context.Context, now func() time.Time)
 	return f.Store.(wsm.DB).RecordLogSiteMark(ctx, now)
 }
 
-func (f *fakeStore) TallyLogSites(ctx context.Context, c wsm.LogSiteChunk) (bool, error) {
+func (f *fakeStore) TallyLogSites(ctx context.Context, c deploystate.LogSiteChunk) (bool, error) {
 	if f.tally != nil {
 		return f.tally(ctx, c)
 	}
@@ -101,9 +102,9 @@ func (f *fixture) pass(t *testing.T) Report {
 }
 
 // rows answers every kept row.
-func (f *fixture) rows(t *testing.T) []wsm.LogSiteRow {
+func (f *fixture) rows(t *testing.T) []deploystate.LogSiteRow {
 	t.Helper()
-	rows, err := f.store.LogSiteRows(context.Background(), time.Unix(0, 0), t0.Add(1000*time.Hour), wsm.LogSiteLevels)
+	rows, err := f.store.LogSiteRows(context.Background(), time.Unix(0, 0), t0.Add(1000*time.Hour), deploystate.LogSiteLevels)
 	if err != nil {
 		t.Fatalf("LogSiteRows: %v", err)
 	}
@@ -149,7 +150,7 @@ func unkeyed(at time.Time) string {
 }
 
 // counts answers each row's site and count, as "site:count" in row order.
-func counts(rows []wsm.LogSiteRow) []string {
+func counts(rows []deploystate.LogSiteRow) []string {
 	var out []string
 	for _, r := range rows {
 		out = append(out, r.Site+":"+strconv.FormatInt(r.Count, 10))

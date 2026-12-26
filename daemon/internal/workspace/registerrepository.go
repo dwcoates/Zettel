@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opRegisterRepository is the operation every record this verb writes is filed
@@ -27,13 +27,13 @@ const opRegisterRepository = "daemon.repository.register"
 // guarantee holds is already known while its workspace is freshly minted.
 type RegisteredRepository struct {
 	// Repository is the repository's record, keyed by its main-worktree dir.
-	Repository wsm.Repository
+	Repository workspacestate.Repository
 	// RepositoryAlreadyKnown reports that the registry already held the
 	// repository, so nothing was minted for it.
 	RepositoryAlreadyKnown bool
 	// Workspace is the main worktree, registered as an open workspace through
 	// the SAME registration RegisterWorkspace runs. Always set on success.
-	Workspace wsm.Workspace
+	Workspace workspacestate.Workspace
 	// WorkspaceAlreadyKnown reports that the registry already held a workspace
 	// for the main-worktree dir, so this call adopted it.
 	WorkspaceAlreadyKnown bool
@@ -99,7 +99,7 @@ func (v *verbs) RegisterRepository(ctx context.Context, path string) (Registered
 		return RegisteredRepository{}, fmt.Errorf("register repository %q: %w", path, err)
 	}
 
-	workspace, workspaceCreated, err := v.register(ctx, normalized, wsm.RegisterFacts{
+	workspace, workspaceCreated, err := v.register(ctx, normalized, workspacestate.RegisterFacts{
 		RepoDir: normalized, DefaultBranch: defaultBranch,
 	})
 	if err != nil {
@@ -114,7 +114,7 @@ func (v *verbs) RegisterRepository(ctx context.Context, path string) (Registered
 		})
 		return RegisteredRepository{}, fmt.Errorf("register repository %q: read it back: %w", path, err)
 	}
-	record, found := wsm.RepositoryWithID(repositories, workspace.Repo)
+	record, found := workspacestate.RepositoryWithID(repositories, workspace.Repo)
 	if !found {
 		global.Error(opRegisterRepository, "the main worktree's registration names a repository the registry does not hold", dlog.Context{
 			"dir": normalized, dlog.KeyWorkspaceID: string(workspace.ID), "repository": string(workspace.Repo),

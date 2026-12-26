@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // slackKey is the thread every test follows.
@@ -112,7 +112,7 @@ func TestSubscribingRefusesAClosedOrUnknownSubscriber(t *testing.T) {
 		{name: "an unknown subscriber", setup: func(t *testing.T, s *rig) WorkspaceID { return "ws-nobody" }, want: ErrNotFound},
 		{name: "a closed subscriber", setup: func(t *testing.T, s *rig) WorkspaceID {
 			ws := testWorkspace(t, s)
-			if err := s.daemon.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := s.daemon.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatal(err)
 			}
 			return ws.ID
@@ -413,7 +413,7 @@ func TestUnsubscribingEndsTheSubscriptionAndItsRows(t *testing.T) {
 			}
 		}},
 		{name: "the subscriber's close, swept", end: func(t *testing.T, s *rig, ws WorkspaceID) {
-			if err := s.daemon.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := s.daemon.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatal(err)
 			}
 			if subs := slackSubsOf(t, s, ws); len(subs) != 0 {

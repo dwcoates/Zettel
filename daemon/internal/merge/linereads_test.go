@@ -7,19 +7,22 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 func TestLayoutOwner(t *testing.T) {
 	tests := []struct {
 		name      string
-		source    wsm.MergeSource
+		source    mergestate.MergeSource
 		want      ids.WorkspaceID
 		wantOwned bool
 	}{
-		{name: "its own branch", source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, want: theWorkspace, wantOwned: true},
-		{name: "another workspace's", source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: "ws-2"}, want: "ws-2", wantOwned: true},
-		{name: "a branch no workspace is recorded for", source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "b"}},
+		{name: "its own branch", source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, want: theWorkspace, wantOwned: true},
+		{name: "another workspace's", source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: "ws-2"}, want: "ws-2", wantOwned: true},
+		{name: "a branch no workspace is recorded for", source: mergestate.MergeSource{Kind: mergestate.MergeSourceBranch, Branch: "b"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -41,14 +44,14 @@ func TestReadLineReadsEveryWorkspaceTheLineNames(t *testing.T) {
 	for _, ws := range []ids.WorkspaceID{"ws-2", "ws-other", "ws-deploying"} {
 		h.registerOther(ws, string(ws)+"-name", string(ws)+"-branch")
 	}
-	h.db.links["ws-2"] = []wsm.WorkspaceLink{{URL: "https://example.com/pull/1"}}
-	entries := []wsm.MergeQueueEntry{
-		{Workspace: theWorkspace, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
-		{Workspace: "ws-2", Source: wsm.MergeSource{Kind: wsm.MergeSourceWorkspace, Workspace: "ws-other"}},
+	h.db.links["ws-2"] = []linkstate.WorkspaceLink{{URL: "https://example.com/pull/1"}}
+	entries := []mergestate.MergeQueueEntry{
+		{Workspace: theWorkspace, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
+		{Workspace: "ws-2", Source: mergestate.MergeSource{Kind: mergestate.MergeSourceWorkspace, Workspace: "ws-other"}},
 	}
 
 	// Act
-	reads, err := h.o.readLine(context.Background(), entries, &wsm.DeployingMerge{Workspace: "ws-deploying"})
+	reads, err := h.o.readLine(context.Background(), entries, &deploystate.DeployingMerge{Workspace: "ws-deploying"})
 
 	// Assert
 	if err != nil {
@@ -86,7 +89,7 @@ func TestReadLineFailures(t *testing.T) {
 			tt.arrange(h.db)
 
 			// Act
-			_, err := h.o.readLine(context.Background(), []wsm.MergeQueueEntry{{Workspace: theWorkspace, Source: ownBranch}}, nil)
+			_, err := h.o.readLine(context.Background(), []mergestate.MergeQueueEntry{{Workspace: theWorkspace, Source: ownBranch}}, nil)
 
 			// Assert
 			if !errors.Is(err, broke) {
@@ -99,7 +102,7 @@ func TestReadLineFailures(t *testing.T) {
 func TestAMergeInLineWhoseWorkspaceTheStoreDoesNotHoldFailsTheReads(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	reads, err := h.o.readLine(context.Background(), []wsm.MergeQueueEntry{{Workspace: "ws-gone", Source: ownBranch}}, nil)
+	reads, err := h.o.readLine(context.Background(), []mergestate.MergeQueueEntry{{Workspace: "ws-gone", Source: ownBranch}}, nil)
 	if err != nil {
 		t.Fatalf("readLine: %v", err)
 	}
@@ -108,7 +111,7 @@ func TestAMergeInLineWhoseWorkspaceTheStoreDoesNotHoldFailsTheReads(t *testing.T
 	_, err = reads.WorkspaceDir(context.Background(), "ws-gone")
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("WorkspaceDir = %v, want the missing workspace refused", err)
 	}
 }

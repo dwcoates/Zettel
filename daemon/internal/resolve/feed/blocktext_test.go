@@ -5,10 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // THE TEXT OF AN OPEN BLOCK is one rule for prose and for reasoning, so every
@@ -315,7 +314,7 @@ func TestAnArrivingBubbleCarriesItsTextAndItsPaceWhenAsked(t *testing.T) {
 			s := r.state(testWorkspace)
 
 			// Act.
-			update := r.arrivingBubble(s, &proseState{markdown: "hello"}, revealSource{kind: wsm.RevealKindProse, live: true}, paced).Update
+			update := r.arrivingBubble(s, &proseState{markdown: "hello"}, revealSource{kind: viewstate.RevealKindProse, live: true}, paced).Update
 
 			// Assert.
 			if got := update.GetProse().GetProse().GetSource().GetMarkdown(); got != "hello" {

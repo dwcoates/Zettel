@@ -434,7 +434,7 @@ func TestFindWorkspacesResolvesEveryWorkspaceRefThroughRegisteredRef(t *testing.
 
 	// Act
 	calls := strings.Count(string(src), "registeredRef(byID, ref)")
-	byHand := strings.Count(string(src), "byID[wsm.WorkspaceID(ref.GetId())]")
+	byHand := strings.Count(string(src), "byID[ids.WorkspaceID(ref.GetId())]")
 
 	// Assert
 	if calls != 4 || byHand != 1 {

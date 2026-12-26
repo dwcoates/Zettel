@@ -3,20 +3,20 @@ package sidebar_test
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // The space tree (taborder.go's openTree): every space is its lead's row,
 // drawn as its header, its members its children.
 
 // leadOf is WS leading a space of KIND.
-func leadOf(ws wsm.Workspace, kind wsm.SpaceKind) wsm.Workspace {
+func leadOf(ws workspacestate.Workspace, kind workspacestate.SpaceKind) workspacestate.Workspace {
 	ws.Leads = kind
 	return ws
 }
@@ -58,7 +58,7 @@ func TestTheTabBarHoldsNoLead(t *testing.T) {
 	// Arrange
 	later := subsection("sub-later", "later", 1)
 	reg := registry(in(workspace("w1", "one"), later))
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 
 	// Act
 	tabs := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
@@ -85,7 +85,7 @@ func TestASubsectionsLeadIsDrawnAsItsHeaderHoldingItsMembers(t *testing.T) {
 			sub := subsection("sub-1", "Release notes", 1)
 			sub.OneShots = tt.oneShots
 			reg := registry(in(workspace("w1", "one"), sub))
-			reg.Subsections = []wsm.Subsection{sub}
+			reg.Subsections = []workspacestate.Subsection{sub}
 
 			// Act
 			r.SetRegistry(reg)
@@ -115,7 +115,7 @@ func TestASubsectionsLeadIsDrawnAsItsHeaderHoldingItsMembers(t *testing.T) {
 func TestTheWorkspacesALeadCreatedComeFirstInItsSpace(t *testing.T) {
 	// Arrange: the repository's lead created w-own; w-loose was filed there.
 	r, _ := newResolver(t)
-	lead := leadOf(placed(workspace("w-lead", "main"), 1), wsm.SpaceRepository)
+	lead := leadOf(placed(workspace("w-lead", "main"), 1), workspacestate.SpaceRepository)
 	reg := registry(lead, placed(workspace("w-loose", "loose"), 2), childOf(placed(workspace("w-own", "own"), 3), lead))
 
 	// Act
@@ -140,8 +140,8 @@ func TestTheMergeQueuesLeadIsDrawnOnlyWhileItHoldsRows(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
-			mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 1), wsm.SpaceMergeQueue)
-			workspaces := []wsm.Workspace{mediator, placed(workspace("w1", "one"), 2)}
+			mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 1), workspacestate.SpaceMergeQueue)
+			workspaces := []workspacestate.Workspace{mediator, placed(workspace("w1", "one"), 2)}
 			if tt.withFix {
 				workspaces = append(workspaces, childOf(placed(workspace("w-fix", "fix"), 3), mediator))
 			}
@@ -169,7 +169,7 @@ func TestASubsectionsHeaderIsDrawnUnderAFoldedRepository(t *testing.T) {
 	r, _ := newResolver(t)
 	later := subsection("sub-later", "later", 2)
 	reg := registry(placed(workspace("w1", "one"), 1), in(placed(workspace("w2", "two"), 3), later))
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 	reg.Repositories[0].Folded = true
 	r.SetRegistry(reg)
 
@@ -187,7 +187,7 @@ func TestASubsectionsHeaderIsDrawnUnderAFoldedRepository(t *testing.T) {
 }
 
 func TestASubsectionWithNoVisibleMembersIsDrawnOnlyUnderAnUnfoldedRepository(t *testing.T) {
-	sub := func(id string, folded bool) wsm.Subsection {
+	sub := func(id string, folded bool) workspacestate.Subsection {
 		s := subsection(id, id, 1)
 		s.Folded = folded
 		return s
@@ -195,38 +195,44 @@ func TestASubsectionWithNoVisibleMembersIsDrawnOnlyUnderAnUnfoldedRepository(t *
 	tests := []struct {
 		name       string
 		repoFolded bool
-		sub        wsm.Subsection
-		members    func(sub wsm.Subsection) []wsm.Workspace
+		sub        workspacestate.Subsection
+		members    func(sub workspacestate.Subsection) []workspacestate.Workspace
 		want       []string
 	}{
 		{name: "an empty subsection under an unfolded repository is drawn", sub: sub("notes", false), want: []string{"[notes:]"}},
 		{name: "an empty subsection under a folded repository is hidden", repoFolded: true, sub: sub("notes", false), want: nil},
 		{
 			name: "a folded subsection whose members are all hidden under a folded repository is hidden", repoFolded: true, sub: sub("notes", true),
-			members: func(s wsm.Subsection) []wsm.Workspace { return []wsm.Workspace{in(workspace("wa", "wa"), s)} },
-			want:    nil,
+			members: func(s workspacestate.Subsection) []workspacestate.Workspace {
+				return []workspacestate.Workspace{in(workspace("wa", "wa"), s)}
+			},
+			want: nil,
 		},
 		{
 			name: "a folded subsection whose members are all hidden under an unfolded repository is drawn", sub: sub("notes", true),
-			members: func(s wsm.Subsection) []wsm.Workspace { return []wsm.Workspace{in(workspace("wa", "wa"), s)} },
-			want:    []string{"[notes: wa]"},
+			members: func(s workspacestate.Subsection) []workspacestate.Workspace {
+				return []workspacestate.Workspace{in(workspace("wa", "wa"), s)}
+			},
+			want: []string{"[notes: wa]"},
 		},
 		{
 			name: "a subsection with a visible member under a folded repository is drawn", repoFolded: true, sub: sub("notes", false),
-			members: func(s wsm.Subsection) []wsm.Workspace { return []wsm.Workspace{in(workspace("wa", "wa"), s)} },
-			want:    []string{"[notes: wa]"},
+			members: func(s workspacestate.Subsection) []workspacestate.Workspace {
+				return []workspacestate.Workspace{in(workspace("wa", "wa"), s)}
+			},
+			want: []string{"[notes: wa]"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
-			var members []wsm.Workspace
+			var members []workspacestate.Workspace
 			if tt.members != nil {
 				members = tt.members(tt.sub)
 			}
 			reg := registry(members...)
-			reg.Subsections = []wsm.Subsection{tt.sub}
+			reg.Subsections = []workspacestate.Subsection{tt.sub}
 			reg.Repositories[0].Folded = tt.repoFolded
 
 			// Act
@@ -247,7 +253,7 @@ func TestAFoldedSubsectionHidesItsMembers(t *testing.T) {
 	later := subsection("sub-later", "later", 1)
 	later.Folded = true
 	reg := registry(in(workspace("w1", "one"), later))
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 	r.SetRegistry(reg)
 
 	// Act
@@ -296,16 +302,16 @@ func TestAnUnselectedLeadOfAnUnfoldedRepositoryIsVisibleAndASelectedOneIsSelecte
 func TestARepositoryLeadIsDrawnAsItsHeaderWhateverItsOwnState(t *testing.T) {
 	tests := []struct {
 		name string
-		mark func(ws *wsm.Workspace)
+		mark func(ws *workspacestate.Workspace)
 	}{
-		{name: "backlogged", mark: func(ws *wsm.Workspace) { ws.Backlogged = true }},
-		{name: "closed", mark: func(ws *wsm.Workspace) { ws.Finished = true }},
+		{name: "backlogged", mark: func(ws *workspacestate.Workspace) { ws.Backlogged = true }},
+		{name: "closed", mark: func(ws *workspacestate.Workspace) { ws.Finished = true }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			r, _ := newResolver(t)
-			lead := leadOf(workspace("w-lead", "main"), wsm.SpaceRepository)
+			lead := leadOf(workspace("w-lead", "main"), workspacestate.SpaceRepository)
 			tt.mark(&lead)
 
 			// Act
@@ -328,7 +334,7 @@ func TestARepositoryLeadIsDrawnAsItsHeaderWhateverItsOwnState(t *testing.T) {
 
 func TestARepositoryWithNoLeadFailsHard(t *testing.T) {
 	// Arrange: a registry the store can never hold, its repository leaderless.
-	reg := sidebar.Registry{Workspaces: []wsm.Workspace{workspace("w1", "one")}, Repositories: []wsm.Repository{repo}}
+	reg := sidebar.Registry{Workspaces: []workspacestate.Workspace{workspace("w1", "one")}, Repositories: []workspacestate.Repository{repo}}
 	log := dlog.NewTestSurfaces()
 	defer func() {
 		// Assert
@@ -350,16 +356,16 @@ func TestTheOneShotsSpaceStandsAtTheBottomOfItsRepository(t *testing.T) {
 	shots := subsection("sub-shots", "One-shots", 1)
 	shots.OneShots = true
 	later := subsection("sub-later", "later", 2)
-	mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 5), wsm.SpaceMergeQueue)
+	mediator := leadOf(placed(workspace("w-mq", "deploy-mediator"), 5), workspacestate.SpaceMergeQueue)
 	reg := registry(in(placed(workspace("w1", "one"), 1), shots), in(placed(workspace("w2", "two"), 2), later),
 		placed(workspace("w3", "three"), 3), mediator, childOf(placed(workspace("w-fix", "fix"), 6), mediator))
-	reg.Subsections = []wsm.Subsection{shots, later}
+	reg.Subsections = []workspacestate.Subsection{shots, later}
 
 	// Act
 	r.SetRegistry(reg)
 
 	// Assert
-	// A subsection with no slot stands below the rows (wsm.Walk).
+	// A subsection with no slot stands below the rows (viewstate.Walk).
 	want := []string{"three", "[later: two]", "[One-shots: one]", "[Merge queue: fix]"}
 	if got := entryShape(latest(t, r).GetRepository().GetSpaces()[0]); !equal(got, want) {
 		t.Fatalf("the repository's members = %v, want %v", got, want)
@@ -367,20 +373,20 @@ func TestTheOneShotsSpaceStandsAtTheBottomOfItsRepository(t *testing.T) {
 }
 
 func TestASubsectionsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
-	sub := func(folded bool) wsm.Subsection {
+	sub := func(folded bool) workspacestate.Subsection {
 		s := subsection("sub-notes", "Release notes", 1)
 		s.Folded = folded
 		return s
 	}
-	member := func(id string, folded bool) wsm.Workspace {
+	member := func(id string, folded bool) workspacestate.Workspace {
 		return in(workspace(id, id), sub(folded))
 	}
-	child := func(id string, parent ids.WorkspaceID, folded bool) wsm.Workspace {
+	child := func(id string, parent ids.WorkspaceID, folded bool) workspacestate.Workspace {
 		ws := member(id, folded)
 		ws.Parent = &parent
 		return ws
 	}
-	foldedMember := func(id string, folded bool) wsm.Workspace {
+	foldedMember := func(id string, folded bool) workspacestate.Workspace {
 		ws := member(id, folded)
 		ws.ChildrenFolded = true
 		return ws
@@ -388,27 +394,29 @@ func TestASubsectionsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 	tests := []struct {
 		name    string
 		folded  bool
-		members func(folded bool) []wsm.Workspace
+		members func(folded bool) []workspacestate.Workspace
 		working []ids.WorkspaceID
 		want    uint32
 	}{
 		{
-			name:    "an unfolded subsection whose members are all drawn counts none",
-			members: func(f bool) []wsm.Workspace { return []wsm.Workspace{member("wa", f), member("wb", f)} },
+			name: "an unfolded subsection whose members are all drawn counts none",
+			members: func(f bool) []workspacestate.Workspace {
+				return []workspacestate.Workspace{member("wa", f), member("wb", f)}
+			},
 		},
 		{
 			name:   "a folded subsection counts every member its fold hides",
 			folded: true,
-			members: func(f bool) []wsm.Workspace {
-				return []wsm.Workspace{member("wa", f), member("wb", f), member("wc", f)}
+			members: func(f bool) []workspacestate.Workspace {
+				return []workspacestate.Workspace{member("wa", f), member("wb", f), member("wc", f)}
 			},
 			want: 3,
 		},
 		{
 			name:   "an unfolded subsection counts what a folded member hides",
 			folded: false,
-			members: func(f bool) []wsm.Workspace {
-				return []wsm.Workspace{foldedMember("wa", f), child("wa-kid", "wa", f), child("wa-kid2", "wa", f), member("wb", f)}
+			members: func(f bool) []workspacestate.Workspace {
+				return []workspacestate.Workspace{foldedMember("wa", f), child("wa-kid", "wa", f), child("wa-kid2", "wa", f), member("wb", f)}
 			},
 			want: 2,
 		},
@@ -419,7 +427,7 @@ func TestASubsectionsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 			r := arrange(t)
 			reg := func() sidebar.Registry {
 				reg := registry(tt.members(tt.folded)...)
-				reg.Subsections = []wsm.Subsection{sub(tt.folded)}
+				reg.Subsections = []workspacestate.Subsection{sub(tt.folded)}
 				return reg
 			}
 			r.SetRegistry(reg())
@@ -455,7 +463,7 @@ func TestTheOneShotsHeaderCountsItsHiddenWorkspaces(t *testing.T) {
 			shots.OneShots = true
 			shots.Folded = tt.folded
 			reg := registry(in(placed(workspace("w1", "one"), 1), shots), in(placed(workspace("w2", "two"), 2), shots))
-			reg.Subsections = []wsm.Subsection{shots}
+			reg.Subsections = []workspacestate.Subsection{shots}
 
 			// Act
 			r.SetRegistry(reg)
@@ -492,7 +500,7 @@ func TestARowSaysWhetherItIsDrawnInsideTheOneShotsSpace(t *testing.T) {
 			outside := placed(workspace("w-outside", "outside"), 2)
 			outside.OneShot = true
 			reg := registry(inside, in(childOf(placed(workspace("w-nested", "nested"), 3), inside), shots), outside, placed(workspace("w-plain", "plain"), 4))
-			reg.Subsections = []wsm.Subsection{shots}
+			reg.Subsections = []workspacestate.Subsection{shots}
 
 			// Act
 			r.SetRegistry(reg)
@@ -514,14 +522,14 @@ func TestARowLeavingTheOneShotsSpaceDropsItsMemberMarker(t *testing.T) {
 	member.OneShot = true
 	other := in(placed(workspace("w-other", "other"), 2), shots)
 	reg := registry(member, other)
-	reg.Subsections = []wsm.Subsection{shots}
+	reg.Subsections = []workspacestate.Subsection{shots}
 	r.SetRegistry(reg)
 
 	// Act
 	moved := placed(workspace("w-shot", "shot"), 1)
 	moved.OneShot = true
 	after := registry(moved, other)
-	after.Subsections = []wsm.Subsection{shots}
+	after.Subsections = []workspacestate.Subsection{shots}
 	r.SetRegistry(after)
 
 	// Assert

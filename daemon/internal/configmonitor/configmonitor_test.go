@@ -8,6 +8,9 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -18,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/usersetup"
-	"zettel/daemon/internal/wsm"
 )
 
 const ws = ids.WorkspaceID("ws-1")
@@ -33,7 +35,7 @@ func slack() *zettelv1.UnconfiguredFeature {
 // fakeStore is the registry and the claims.
 type fakeStore struct {
 	mu         sync.Mutex
-	workspaces map[ids.WorkspaceID]wsm.Workspace
+	workspaces map[ids.WorkspaceID]workspacestate.Workspace
 	readErr    error
 	claims     map[string]bool
 	claimErr   error
@@ -41,18 +43,18 @@ type fakeStore struct {
 	released   []string
 }
 
-func (s *fakeStore) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (s *fakeStore) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if s.readErr != nil {
-		return wsm.Workspace{}, s.readErr
+		return workspacestate.Workspace{}, s.readErr
 	}
 	w, ok := s.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, fmt.Errorf("wsm: workspace %s: %w", id, wsm.ErrNotFound)
+		return workspacestate.Workspace{}, fmt.Errorf("wsm: workspace %s: %w", id, state.ErrNotFound)
 	}
 	return w, nil
 }
 
-func (s *fakeStore) ClaimConfigurationNotice(_ context.Context, id wsm.WorkspaceID, feature string) (bool, error) {
+func (s *fakeStore) ClaimConfigurationNotice(_ context.Context, id ids.WorkspaceID, feature string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.claimErr != nil {
@@ -66,7 +68,7 @@ func (s *fakeStore) ClaimConfigurationNotice(_ context.Context, id wsm.Workspace
 	return true, nil
 }
 
-func (s *fakeStore) ReleaseConfigurationNotice(_ context.Context, id wsm.WorkspaceID, feature string) error {
+func (s *fakeStore) ReleaseConfigurationNotice(_ context.Context, id ids.WorkspaceID, feature string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := string(id) + "/" + feature
@@ -92,7 +94,7 @@ type fakePrompts struct {
 
 var _ prompthandler.Submitter = (*fakePrompts)(nil)
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	if p.err != nil {
 		return prompthandler.Outcome{}, p.err
 	}
@@ -112,7 +114,7 @@ type fixture struct {
 func newFixture() *fixture {
 	f := &fixture{
 		store: &fakeStore{
-			workspaces: map[ids.WorkspaceID]wsm.Workspace{ws: {ID: ws, Name: "one"}},
+			workspaces: map[ids.WorkspaceID]workspacestate.Workspace{ws: {ID: ws, Name: "one"}},
 			claims:     map[string]bool{},
 		},
 		prompts: &fakePrompts{},
@@ -315,7 +317,7 @@ func TestDeliveringAFeatureAlreadyToldSendsNothing(t *testing.T) {
 func TestDeliveringToAClosedWorkspaceSendsNothingAndForgetsTheReport(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.store.workspaces[ws] = wsm.Workspace{ID: ws, Finished: true}
+	f.store.workspaces[ws] = workspacestate.Workspace{ID: ws, Finished: true}
 	f.m.reported[reportKey{ws: ws, feature: "slack_team"}] = struct{}{}
 
 	// Act
@@ -326,7 +328,7 @@ func TestDeliveringToAClosedWorkspaceSendsNothingAndForgetsTheReport(t *testing.
 		t.Fatalf("a closed workspace was told (%d) or claimed (%v)", len(f.prompts.got), f.store.claims)
 	}
 	f.record(t, "info", "the workspace that met an unconfigured feature is closed; it runs no session to tell")
-	f.store.workspaces[ws] = wsm.Workspace{ID: ws}
+	f.store.workspaces[ws] = workspacestate.Workspace{ID: ws}
 	f.m.Report(ws, slack())
 	f.drain()
 	if len(f.prompts.got) != 1 {

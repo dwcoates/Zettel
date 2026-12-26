@@ -8,6 +8,8 @@ import (
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -42,7 +44,7 @@ func doorFeed(t *testing.T, db wsm.DB) feed.Resolver {
 		Log:          dlog.NewTestSurfaces(),
 		WorkspaceDir: func(ids.WorkspaceID) (string, error) { return t.TempDir(), nil },
 		ResolveImage: func(*conversationv1.ImageBlock) (string, string, error) { return "", "", nil },
-		TurnCloses: func(ctx context.Context, ws ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]wsm.RecordedClose, error) {
+		TurnCloses: func(ctx context.Context, ws ids.WorkspaceID, turns []ids.TurnID) (map[ids.TurnID]promptstate.RecordedClose, error) {
 			return db.TurnCloses(ctx, ws, turns)
 		},
 		TurnAddresses: db.TurnAddresses,
@@ -63,12 +65,12 @@ func newDoorWorld(t *testing.T) *doorWorld {
 	ctx := context.Background()
 	db := wsmtest.OpenMemory(t, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	dir := t.TempDir()
-	record, _, err := db.RegisterWorkspace(ctx, dir, wsm.RegisterFacts{Name: "door", Branch: "feature", ParentBranch: "master", RepoDir: dir})
+	record, _, err := db.RegisterWorkspace(ctx, dir, workspacestate.RegisterFacts{Name: "door", Branch: "feature", ParentBranch: "master", RepoDir: dir})
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
-	turn := wsm.NewTurnID()
-	if err := db.PutTurn(ctx, wsm.Turn{ID: turn, Workspace: record.ID, Origin: "webapp", StartedAt: time.UnixMilli(1_700_000_000_000)}); err != nil {
+	turn := ids.NewTurnID()
+	if err := db.PutTurn(ctx, promptstate.Turn{ID: turn, Workspace: record.ID, Origin: "webapp", StartedAt: time.UnixMilli(1_700_000_000_000)}); err != nil {
 		t.Fatalf("PutTurn: %v", err)
 	}
 	h := newHarness(t)
@@ -164,7 +166,7 @@ var closePaths = []closePath{
 		name: "the vendor terminal concludes the turn",
 		live: func(t *testing.T, w *doorWorld) {
 			w.terminal(completed, nil)
-			w.h.q.OnTurnEnded(w.ws, w.turn, wsm.CloseCompleted)
+			w.h.q.OnTurnEnded(w.ws, w.turn, promptstate.CloseCompleted)
 		},
 		stored: &conversationv1.AgentFrame{Result: &conversationv1.AgentFrame_Success{Success: completed}},
 	},
@@ -172,7 +174,7 @@ var closePaths = []closePath{
 		name: "the vendor terminal fails the turn",
 		live: func(t *testing.T, w *doorWorld) {
 			w.terminal(nil, apiFailed)
-			w.h.q.OnTurnEnded(w.ws, w.turn, wsm.CloseFailed)
+			w.h.q.OnTurnEnded(w.ws, w.turn, promptstate.CloseFailed)
 		},
 		stored: &conversationv1.AgentFrame{Result: &conversationv1.AgentFrame_Failure{Failure: apiFailed}},
 	},
@@ -180,7 +182,7 @@ var closePaths = []closePath{
 		name: "an interrupt stops the turn",
 		live: func(t *testing.T, w *doorWorld) {
 			w.terminal(interrupted, nil)
-			w.h.q.OnTurnEnded(w.ws, w.turn, wsm.CloseKilled)
+			w.h.q.OnTurnEnded(w.ws, w.turn, promptstate.CloseKilled)
 		},
 		stored: &conversationv1.AgentFrame{Result: &conversationv1.AgentFrame_Success{Success: interrupted}},
 	},
@@ -188,14 +190,14 @@ var closePaths = []closePath{
 		name: "the query dies under the turn",
 		live: func(t *testing.T, w *doorWorld) {
 			w.feed.OnSessionUpdate(w.ws, &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_QueryDied{QueryDied: eof}})
-			w.h.q.OnTurnEnded(w.ws, w.turn, wsm.CloseFailed)
+			w.h.q.OnTurnEnded(w.ws, w.turn, promptstate.CloseFailed)
 		},
 		stored: &conversationv1.AgentFrame{Result: &conversationv1.AgentFrame_Failure{Failure: queryDeath}},
 	},
 	{
 		name: "the agent process dies on its own under the turn",
 		live: func(t *testing.T, w *doorWorld) {
-			w.h.q.OnTurnEnded(w.ws, w.turn, wsm.CloseAgentDied)
+			w.h.q.OnTurnEnded(w.ws, w.turn, promptstate.CloseAgentDied)
 		},
 	},
 	{
@@ -216,7 +218,7 @@ var closePaths = []closePath{
 	{
 		name: "a boot or a teardown closes the workspace's orphans",
 		live: func(t *testing.T, w *doorWorld) {
-			if _, err := w.h.q.CloseOrphans(context.Background(), w.ws, time.UnixMilli(1_700_000_100_000), wsm.ResumeCut); err != nil {
+			if _, err := w.h.q.CloseOrphans(context.Background(), w.ws, time.UnixMilli(1_700_000_100_000), promptstate.ResumeCut); err != nil {
 				t.Fatalf("CloseOrphans: %v", err)
 			}
 		},
@@ -225,7 +227,7 @@ var closePaths = []closePath{
 		name: "a handover's or a merge's displaced turn is claimed still open",
 		live: func(t *testing.T, w *doorWorld) {
 			ctx := context.Background()
-			if err := w.db.PutTurn(ctx, wsm.Turn{ID: w.turn, Workspace: w.ws, Origin: "webapp", Displaced: true, StartedAt: time.UnixMilli(1_700_000_000_000)}); err != nil {
+			if err := w.db.PutTurn(ctx, promptstate.Turn{ID: w.turn, Workspace: w.ws, Origin: "webapp", Displaced: true, StartedAt: time.UnixMilli(1_700_000_000_000)}); err != nil {
 				t.Fatalf("PutTurn: %v", err)
 			}
 			if claimed, err := w.h.q.ClaimDisplacedTurn(ctx, w.ws, w.turn, "resubmitted-1"); err != nil || !claimed {

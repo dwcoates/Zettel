@@ -6,7 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestTheFirstResolvedRosterCarriesARevision(t *testing.T) {
@@ -68,7 +68,7 @@ func TestRowFindsAWorkspaceInASubsection(t *testing.T) {
 	r, _ := newResolver(t)
 	later := subsection("sub-later", "later", 1)
 	reg := registry(in(workspace(string(theWS), "one"), later))
-	reg.Subsections = []wsm.Subsection{later}
+	reg.Subsections = []workspacestate.Subsection{later}
 	r.SetRegistry(reg)
 
 	// Act.

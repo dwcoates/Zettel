@@ -9,6 +9,8 @@ import (
 	"zettel/daemon/internal/children"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/deploy"
@@ -480,7 +482,7 @@ func (h watcherHostVerbs) RepublishLinks(ctx context.Context, ws ids.WorkspaceID
 
 // CreateIntake creates a fired reaction's intake, which the Watcher asked
 // for.
-func (h watcherHostVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+func (h watcherHostVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
 	return h.verbs.createIntakeVia(ctx, spec)
 }
 
@@ -510,10 +512,10 @@ func (f *verbsForwarder) letQueueThroughAfterBypassTurn(ctx context.Context, ws 
 // built after the merge orchestrator.
 type deployChecks struct{ f *verbsForwarder }
 
-func (d deployChecks) CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (d deployChecks) CreateLead(ctx context.Context, repoDir string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	verbs, err := d.f.bound("the merge queue made a standing lead")
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	return verbs.CreateLead(ctx, repoDir, agent)
 }
@@ -538,10 +540,10 @@ func (d deployChecks) SetLeadAgent(ctx context.Context, ws ids.WorkspaceID, agen
 // lead's children (merge.Deps.ProductionChildren), read out of the verbs.
 type productionChildren struct{ f *verbsForwarder }
 
-func (p productionChildren) CreateChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (wsm.Workspace, error) {
+func (p productionChildren) CreateChild(ctx context.Context, repoDir string, lead ids.WorkspaceID, name, prompt string) (workspacestate.Workspace, error) {
 	verbs, err := p.f.bound("the repository lead dispatched a child")
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	return verbs.CreateProductionChild(ctx, repoDir, lead, name, prompt)
 }
@@ -561,7 +563,7 @@ func (p productionChildren) Close(ctx context.Context, ws ids.WorkspaceID) error
 	if err != nil {
 		return err
 	}
-	return verbs.Finish(ctx, ws, wsm.FinishByDaemon, wsm.OutcomeAbandoned, wsm.ChildrenHold)
+	return verbs.Finish(ctx, ws, workspacestate.FinishByDaemon, workspacestate.OutcomeAbandoned, workspacestate.ChildrenHold)
 }
 
 // batchMediators is the merge queue's reach into its batches' mediators
@@ -569,10 +571,10 @@ func (p productionChildren) Close(ctx context.Context, ws ids.WorkspaceID) error
 // answered in the merge queue's own words for it.
 type batchMediators struct{ f *verbsForwarder }
 
-func (m batchMediators) Create(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, agent *repoconfigv1.LeadAgent) (wsm.Workspace, error) {
+func (m batchMediators) Create(ctx context.Context, repoDir string, lead ids.WorkspaceID, name string, agent *repoconfigv1.LeadAgent) (workspacestate.Workspace, error) {
 	verbs, err := m.f.bound("the merge queue made a batch's mediator")
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	made, err := verbs.CreateBatchMediator(ctx, repoDir, lead, name, agent)
 	return made, mediatorNameError(err)
@@ -887,7 +889,7 @@ func (f *reportsForwarder) DeployEnded(ctx context.Context, coveredOnly bool, de
 }
 
 // HandBack reaches the landing reports.
-func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, record wsm.Workspace, out merge.Ending) error {
+func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, record workspacestate.Workspace, out merge.Ending) error {
 	target, err := f.service()
 	if err != nil {
 		return err
@@ -1056,7 +1058,7 @@ type followingsDB struct {
 }
 
 // SubscribeWorkspace records the subscription, then lists it in the panel.
-func (d followingsDB) SubscribeWorkspace(ctx context.Context, sub wsm.WorkspaceSubscription) (bool, error) {
+func (d followingsDB) SubscribeWorkspace(ctx context.Context, sub noticestate.WorkspaceSubscription) (bool, error) {
 	replaced, err := d.DB.SubscribeWorkspace(ctx, sub)
 	if err == nil {
 		d.tracker.Follow(sub.Subscriber, sub.Followed, sub.SubscribedAt)
@@ -1065,7 +1067,7 @@ func (d followingsDB) SubscribeWorkspace(ctx context.Context, sub wsm.WorkspaceS
 }
 
 // UnsubscribeWorkspace ends the subscription, then drops it from the panel.
-func (d followingsDB) UnsubscribeWorkspace(ctx context.Context, subscriber, followed wsm.WorkspaceID) (bool, error) {
+func (d followingsDB) UnsubscribeWorkspace(ctx context.Context, subscriber, followed ids.WorkspaceID) (bool, error) {
 	ended, err := d.DB.UnsubscribeWorkspace(ctx, subscriber, followed)
 	if err == nil {
 		d.tracker.Unfollow(subscriber, followed)
@@ -1075,10 +1077,10 @@ func (d followingsDB) UnsubscribeWorkspace(ctx context.Context, subscriber, foll
 
 // createIntakeVia is the bound verbs' CreateIntake, refused before they
 // exist.
-func (f *verbsForwarder) createIntakeVia(ctx context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+func (f *verbsForwarder) createIntakeVia(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
 	verbs, err := f.bound("a Slack reaction's intake create")
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	return verbs.CreateIntake(ctx, spec)
 }

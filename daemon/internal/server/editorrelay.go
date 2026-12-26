@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptroute"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -695,7 +695,7 @@ func (s *server) RelayEditorFocus(
 
 // claimRef is the claimed banner's workspace as the contract names it.
 func claimRef(claim desktopnotify.Claim) *workspacev1.WorkspaceRef {
-	return wsm.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()
+	return workspacestate.FamilyRef{ID: claim.Target.ID, Dir: claim.Target.Dir}.Ref()
 }
 
 // validateRelayEditorRequest is RelayEditorRequest's base function.

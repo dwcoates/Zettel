@@ -6,16 +6,18 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // queuedMerge stands WS's merge on a queue.
 func queuedMerge(f *fixture, ws ids.WorkspaceID) {
-	f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"repo": {{Workspace: ws, State: wsm.MergeQueued}}}
+	f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"repo": {{Workspace: ws, State: mergestate.MergeQueued}}}
 }
 
 func TestForcedFinishClosesOverUnfinishedWork(t *testing.T) {
@@ -39,7 +41,7 @@ func TestForcedFinishClosesOverUnfinishedWork(t *testing.T) {
 			f.merge.onDrop = func() { f.db.mergeQueues = nil }
 
 			// Act.
-			err := f.verbs.FinishForced(context.Background(), "w1", wsm.OutcomeDelivered, wsm.ChildrenHold)
+			err := f.verbs.FinishForced(context.Background(), "w1", workspacestate.OutcomeDelivered, workspacestate.ChildrenHold)
 			awaitTreeRemovals(f)
 
 			// Assert.
@@ -75,11 +77,11 @@ func TestForcedFinishDiscardsTheMergesOfWorkspacesLandingIntoADeparentedOne(t *t
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
 			tt.arrange(f)
-			f.db.noOpenChildrenErr = &wsm.HasOpenChildrenError{LandingInto: []wsm.FamilyRef{{ID: "lander"}}}
+			f.db.noOpenChildrenErr = &workspacestate.HasOpenChildrenError{LandingInto: []workspacestate.FamilyRef{{ID: "lander"}}}
 			f.merge.onDrop = func() { f.db.noOpenChildrenErr, f.db.mergeQueues = nil, nil }
 
 			// Act.
-			err := f.verbs.FinishForced(context.Background(), "w1", wsm.OutcomeAbandoned, wsm.ChildrenDeparent)
+			err := f.verbs.FinishForced(context.Background(), "w1", workspacestate.OutcomeAbandoned, workspacestate.ChildrenDeparent)
 			awaitTreeRemovals(f)
 
 			// Assert.
@@ -97,14 +99,14 @@ func TestForcedFinishDiscardsTheMergesOfWorkspacesLandingIntoADeparentedOne(t *t
 }
 
 func TestForcedFinishThatStillCannotGoAheadEndsNothing(t *testing.T) {
-	children := &wsm.HasOpenChildrenError{Children: []wsm.FamilyRef{{ID: "child"}}}
+	children := &workspacestate.HasOpenChildrenError{Children: []workspacestate.FamilyRef{{ID: "child"}}}
 	tests := []struct {
 		name    string
-		policy  wsm.ChildrenPolicy
+		policy  workspacestate.ChildrenPolicy
 		arrange func(f *fixture)
 		check   func(t *testing.T, err error)
 	}{
-		{name: "open children not yet answered for", policy: wsm.ChildrenHold, arrange: func(f *fixture) {
+		{name: "open children not yet answered for", policy: workspacestate.ChildrenHold, arrange: func(f *fixture) {
 			queuedMerge(f, "w1")
 			f.db.noOpenChildrenErr = children
 		}, check: func(t *testing.T, err error) {
@@ -112,7 +114,7 @@ func TestForcedFinishThatStillCannotGoAheadEndsNothing(t *testing.T) {
 				t.Fatalf("err = %v, want the family refusal", err)
 			}
 		}},
-		{name: "a merge that will not leave its queue", policy: wsm.ChildrenHold, arrange: func(f *fixture) {
+		{name: "a merge that will not leave its queue", policy: workspacestate.ChildrenHold, arrange: func(f *fixture) {
 			queuedMerge(f, "w1")
 			f.merge.dropErr = errors.New("taken by a handover")
 		}, check: func(t *testing.T, err error) {
@@ -120,8 +122,8 @@ func TestForcedFinishThatStillCannotGoAheadEndsNothing(t *testing.T) {
 				t.Fatal("FinishForced succeeded over a merge that stayed")
 			}
 		}},
-		{name: "a held lease", policy: wsm.ChildrenHold, arrange: func(f *fixture) {
-			f.db.lease = &wsm.Lease{Holder: wsm.HolderRestart}
+		{name: "a held lease", policy: workspacestate.ChildrenHold, arrange: func(f *fixture) {
+			f.db.lease = &sessionstate.Lease{Holder: sessionstate.HolderRestart}
 		}, check: func(t *testing.T, err error) { asRefusal(t, err, "blocked") }},
 	}
 	for _, tt := range tests {
@@ -132,7 +134,7 @@ func TestForcedFinishThatStillCannotGoAheadEndsNothing(t *testing.T) {
 			tt.arrange(f)
 
 			// Act.
-			err := f.verbs.FinishForced(context.Background(), "w1", wsm.OutcomeAbandoned, tt.policy)
+			err := f.verbs.FinishForced(context.Background(), "w1", workspacestate.OutcomeAbandoned, tt.policy)
 
 			// Assert.
 			tt.check(t, err)

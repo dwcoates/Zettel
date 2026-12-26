@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestFileIntoSpaceFilesTheWorkspaceAndTellsNobody(t *testing.T) {
@@ -21,7 +23,7 @@ func TestFileIntoSpaceFilesTheWorkspaceAndTellsNobody(t *testing.T) {
 	f.db.fileLead = space
 
 	// Act
-	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, wsm.Filing{Space: &space})
+	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, workspacestate.Filing{Space: &space})
 
 	// Assert
 	if err != nil || len(f.db.filings) != 1 || *f.db.filings[0].Space != space {
@@ -42,11 +44,11 @@ func TestFileIntoSpaceRefusals(t *testing.T) {
 		err     error
 		wantArm string
 	}{
-		{name: "a lead", err: fmt.Errorf("wrapped: %w", wsm.ErrLeadsASpace), wantArm: ArmLeadsASpace},
-		{name: "the merge queue's space", err: wsm.ErrMergeQueueSpace, wantArm: ArmMergeQueueSpace},
-		{name: "a subsection's name taken", err: &wsm.SubsectionExistsError{Lead: "ws-sidebar", Name: "Sidebar"}, wantArm: ArmSubsectionExists},
-		{name: "a space of another repository", err: wsm.ErrOtherRepository, wantArm: ArmUnknownParent},
-		{name: "a forget raced the filing", err: wsm.ErrNotFound, wantArm: ArmUnknownWorkspace},
+		{name: "a lead", err: fmt.Errorf("wrapped: %w", workspacestate.ErrLeadsASpace), wantArm: ArmLeadsASpace},
+		{name: "the merge queue's space", err: workspacestate.ErrMergeQueueSpace, wantArm: ArmMergeQueueSpace},
+		{name: "a subsection's name taken", err: &workspacestate.SubsectionExistsError{Lead: "ws-sidebar", Name: "Sidebar"}, wantArm: ArmSubsectionExists},
+		{name: "a space of another repository", err: viewstate.ErrOtherRepository, wantArm: ArmUnknownParent},
+		{name: "a forget raced the filing", err: state.ErrNotFound, wantArm: ArmUnknownWorkspace},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,7 +59,7 @@ func TestFileIntoSpaceRefusals(t *testing.T) {
 			f.db.fileErr = tt.err
 
 			// Act
-			err := f.verbs.FileIntoSpace(context.Background(), ws.ID, wsm.Filing{Space: &space})
+			err := f.verbs.FileIntoSpace(context.Background(), ws.ID, workspacestate.Filing{Space: &space})
 
 			// Assert
 			if refusal, ok := AsRefusal(err); !ok || refusal.Arm != tt.wantArm {
@@ -71,10 +73,10 @@ func TestFileIntoSpaceSubsectionExistsNamesTheSubsection(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	ws := f.workspace("w1", t.TempDir())
-	f.db.fileErr = &wsm.SubsectionExistsError{Lead: "ws-sidebar", Name: "Sidebar"}
+	f.db.fileErr = &workspacestate.SubsectionExistsError{Lead: "ws-sidebar", Name: "Sidebar"}
 
 	// Act
-	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, wsm.Filing{NewSubsection: "Sidebar"})
+	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, workspacestate.Filing{NewSubsection: "Sidebar"})
 
 	// Assert
 	refusal, ok := AsRefusal(err)
@@ -92,7 +94,7 @@ func TestFileIntoSpaceThatFailsIsRecorded(t *testing.T) {
 	f.db.fileErr = cause
 
 	// Act
-	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, wsm.Filing{NewSubsection: "Spaces"})
+	err := f.verbs.FileIntoSpace(context.Background(), ws.ID, workspacestate.Filing{NewSubsection: "Spaces"})
 
 	// Assert
 	if !errors.Is(err, cause) {

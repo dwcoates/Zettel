@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // adoptingOwnership is a workspace whose adoption is under way: it stands at
@@ -87,7 +87,7 @@ func TestAnotherDaemonsPromptWaitsOutAnAdoptionUnderWay(t *testing.T) {
 			if got := resp.Msg.GetSuccess().GetTurn().GetTurn().GetValue(); got != "turn-1" {
 				t.Fatalf("turn = %q, want turn-1", got)
 			}
-			if h.Prompts.lastDelivery != wsm.DeliveryDeferred || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE {
+			if h.Prompts.lastDelivery != promptstate.DeliveryDeferred || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE {
 				t.Fatalf("submitted as %v with delivery %v, want the origin and delivery sent", h.Prompts.lastOrigin, h.Prompts.lastDelivery)
 			}
 		})

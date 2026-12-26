@@ -10,7 +10,7 @@
 // records reaches this keeper (ObserveClosures).
 //
 // A HIDDEN MERGE WORKSPACE WHOSE MERGE HAS LEFT EVERY QUEUE is stood down the
-// same way (wsm.Workspace.Runs): its merge failed or was taken off, nothing
+// same way (workspacestate.Workspace.Runs): its merge failed or was taken off, nothing
 // is carried, and its requester's bubble is how the user reaches it. Every
 // removal from a merge queue reaches this keeper (ObserveMergeQueues), and so
 // does every session coming up or parking, so a session a takeover or a boot
@@ -33,7 +33,7 @@
 // reopen, a selection moving onto or off the workspace, every session coming
 // up and every session falling free, the loop reads the workspace's row afresh
 // and arms its next beat to match (beatDue): none while backlogged and not
-// selected (wsm.Workspace.KeepaliveHeld), one last one while closed, every
+// selected (workspacestate.Workspace.KeepaliveHeld), one last one while closed, every
 // cycle otherwise. A hide that races a bring-up is caught either way, because
 // the hide writes the row before it queues the edge and the bring-up installs
 // its client before SessionUp queues its own, so whichever edge comes second
@@ -46,7 +46,7 @@
 // THE DAEMON DRIVES EVERY KEEP-ALIVE (owner ruling, 2026-10-26; schedule.go).
 // A shim runs no keep-alive timer of its own: the Keeper asks it for each beat
 // (shim.v1.SendKeepalive), timed from the cache clock
-// (wsm.Workspace.CacheClock): the later of the last turn's end and the last
+// (workspacestate.Workspace.CacheClock): the later of the last turn's end and the last
 // keep-alive the Keeper sent, which it records on the row, because nothing of
 // a keep-alive turn is stored and the turns' own clock never moves for one.
 // Once a beat has gone out a session nobody is using is stood down
@@ -73,6 +73,11 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sqlrows"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -87,7 +92,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -105,42 +109,42 @@ const (
 // workspace still carries its merge (bringup.MergeQueued).
 type DB interface {
 	bringup.RepositoryLister
-	ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error)
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	SetCacheLapse(ctx context.Context, id wsm.WorkspaceID, lapse wsm.CacheLapse) (bool, error)
+	ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error)
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	SetCacheLapse(ctx context.Context, id ids.WorkspaceID, lapse sessionstate.CacheLapse) (bool, error)
 	// SetProjectedColdGate, ClearProjectedColdGate, ProjectedColdGate and
 	// ProjectedColdGates keep the cold gate a shim projected, which is raised
 	// the moment its cache lapses (projectedgate.go).
-	SetProjectedColdGate(ctx context.Context, id wsm.WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error
-	ClearProjectedColdGate(ctx context.Context, id wsm.WorkspaceID) (bool, error)
-	ProjectedColdGate(ctx context.Context, id wsm.WorkspaceID) (wsm.ProjectedColdGate, bool, error)
-	ProjectedColdGates(ctx context.Context) ([]wsm.ProjectedColdGate, error)
+	SetProjectedColdGate(ctx context.Context, id ids.WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error
+	ClearProjectedColdGate(ctx context.Context, id ids.WorkspaceID) (bool, error)
+	ProjectedColdGate(ctx context.Context, id ids.WorkspaceID) (sessionstate.ProjectedColdGate, bool, error)
+	ProjectedColdGates(ctx context.Context) ([]sessionstate.ProjectedColdGate, error)
 	// SetLastKeepalive records when a workspace's keep-alive was sent: the
-	// beat's half of the cache clock (wsm.Workspace.CacheClock).
-	SetLastKeepalive(ctx context.Context, id wsm.WorkspaceID, at time.Time) error
+	// beat's half of the cache clock (workspacestate.Workspace.CacheClock).
+	SetLastKeepalive(ctx context.Context, id ids.WorkspaceID, at time.Time) error
 	// RecordWork moves a workspace's idle clock: real work ended
 	// (wsm.RecordWork, workEnded).
-	RecordWork(ctx context.Context, id wsm.WorkspaceID, at time.Time, cause wsm.WorkCause) error
+	RecordWork(ctx context.Context, id ids.WorkspaceID, at time.Time, cause workspacestate.WorkCause) error
 	// EndKeepaliveRun and AddKeepaliveRunSpend record a keep-alive run's end
 	// and its spend (wsm keepaliverun.go, runspend.go).
-	EndKeepaliveRun(ctx context.Context, id wsm.WorkspaceID, ending wsm.KeepaliveRunEnding) (wsm.KeepaliveRun, bool, error)
-	AddKeepaliveRunSpend(ctx context.Context, id wsm.WorkspaceID, spent wsm.KeepaliveRunTokens) (bool, error)
+	EndKeepaliveRun(ctx context.Context, id ids.WorkspaceID, ending sessionstate.KeepaliveRunEnding) (sessionstate.KeepaliveRun, bool, error)
+	AddKeepaliveRunSpend(ctx context.Context, id ids.WorkspaceID, spent sessionstate.KeepaliveRunTokens) (bool, error)
 	// QueueBypass reads a workspace's queue-bypass standing: its parked
 	// conversation, that conversation's own cache clock and whether its
 	// cache is known cold.
-	QueueBypass(ctx context.Context, id wsm.WorkspaceID) (wsm.QueueBypass, error)
+	QueueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error)
 	// SetParkedKeepalive records a parked conversation's keep-alive answered.
-	SetParkedKeepalive(ctx context.Context, id wsm.WorkspaceID, at time.Time) error
+	SetParkedKeepalive(ctx context.Context, id ids.WorkspaceID, at time.Time) error
 	// MarkParkedCold records a parked conversation's cache lapsed.
-	MarkParkedCold(ctx context.Context, id wsm.WorkspaceID) error
+	MarkParkedCold(ctx context.Context, id ids.WorkspaceID) error
 	// MarkCacheCold records a workspace's cache as cold at its turn clock
-	// (wsm.Workspace.CacheKnownCold): no beat is owed until a turn closes
+	// (workspacestate.Workspace.CacheKnownCold): no beat is owed until a turn closes
 	// after it.
-	MarkCacheCold(ctx context.Context, id wsm.WorkspaceID) (*time.Time, error)
+	MarkCacheCold(ctx context.Context, id ids.WorkspaceID) (*time.Time, error)
 	// SetKeepaliveOwing records whether a workspace owes keep-alives
-	// (wsm.Workspace.KeepaliveOwedNoneAt, KeepaliveOwedFrom): a beat due
+	// (workspacestate.Workspace.KeepaliveOwedNoneAt, KeepaliveOwedFrom): a beat due
 	// while it owed none is no miss, whichever daemon judges the lapse.
-	SetKeepaliveOwing(ctx context.Context, id wsm.WorkspaceID, owing bool, at time.Time) error
+	SetKeepaliveOwing(ctx context.Context, id ids.WorkspaceID, owing bool, at time.Time) error
 	// ReadOnly reports whether the handle is a joining successor's, not yet
 	// promoted: the incumbent is still the sole writer.
 	ReadOnly() bool
@@ -150,11 +154,11 @@ type DB interface {
 	Promoted() <-chan struct{}
 	// Session reads a workspace's session record: its engagement clock and
 	// its park.
-	Session(ctx context.Context, id wsm.WorkspaceID) (wsm.Session, bool, error)
+	Session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error)
 	// SetSettingsVisit and EndSettingsVisit record a settings pick's visit
-	// and end it (wsm.Workspace.SettingsVisitAt).
-	SetSettingsVisit(ctx context.Context, id wsm.WorkspaceID, at time.Time) error
-	EndSettingsVisit(ctx context.Context, id wsm.WorkspaceID, at time.Time) (bool, error)
+	// and end it (workspacestate.Workspace.SettingsVisitAt).
+	SetSettingsVisit(ctx context.Context, id ids.WorkspaceID, at time.Time) error
+	EndSettingsVisit(ctx context.Context, id ids.WorkspaceID, at time.Time) (bool, error)
 }
 
 // Lifecycles decides a workspace's lifecycle (lifecycle.Registry).
@@ -206,7 +210,7 @@ type Deps struct {
 	// Hold answers until when WS's resource allocation holds its idle shim
 	// up (sidebar.Resolver.ShimHold): every idle park waits on it, and the
 	// roster tells the keeper of each change (ShimHoldChanged).
-	Hold       func(ws ids.WorkspaceID) wsm.ShimHold
+	Hold       func(ws ids.WorkspaceID) visibilitystate.ShimHold
 	StandDowns StandDowns
 	// PublishRegistry republishes the roster's durable half, which is where
 	// a recorded projection and a lapse reach the backlog.
@@ -264,7 +268,7 @@ type Deps struct {
 	Parked func(ctx context.Context, ws ids.WorkspaceID) (*shimv1.SendKeepaliveParked, error)
 	// NextKeepalive states WS's next scheduled keep-alive to the views, the
 	// zero time for none, each time it changes (nextkeepalive.go). A park
-	// the views hold carries it (wsm.Park).
+	// the views hold carries it (sessionstate.Park).
 	NextKeepalive func(ws ids.WorkspaceID, next time.Time)
 	// Stat stats a workspace's directory (os.Stat): a workspace whose
 	// directory is gone owes no keep-alive (beatPlanFor).
@@ -384,7 +388,7 @@ type Keeper struct {
 	queued    []queuedRestore
 	restoring map[ids.WorkspaceID]bool
 	// sent is when this Keeper last sent each workspace's keep-alive: the
-	// record's own copy (wsm.Workspace.LastKeepaliveAt) held in memory too,
+	// record's own copy (workspacestate.Workspace.LastKeepaliveAt) held in memory too,
 	// so a write that failed cannot time the next beat from before it.
 	sent map[ids.WorkspaceID]time.Time
 	// answering is each workspace whose stand-down awaits its keep-alive's
@@ -434,7 +438,7 @@ type Keeper struct {
 	// successor withheld, at the ending that decides most, and withheldOwing
 	// each workspace whose owing decision it withheld; both written at the
 	// promotion (promotion.go) and owned by Run alone.
-	withheldEnds  map[ids.WorkspaceID]wsm.KeepaliveRunEnding
+	withheldEnds  map[ids.WorkspaceID]sessionstate.KeepaliveRunEnding
 	withheldOwing map[ids.WorkspaceID]struct{}
 }
 
@@ -518,7 +522,7 @@ func New(deps Deps) (*Keeper, error) {
 		early:        map[ids.WorkspaceID]time.Time{},
 		runSpendMark: map[ids.WorkspaceID]*conversationv1.VendorTokens{},
 
-		withheldEnds:  map[ids.WorkspaceID]wsm.KeepaliveRunEnding{},
+		withheldEnds:  map[ids.WorkspaceID]sessionstate.KeepaliveRunEnding{},
 		withheldOwing: map[ids.WorkspaceID]struct{}{},
 	}, nil
 }
@@ -563,7 +567,7 @@ func (k *Keeper) SessionFree(ws ids.WorkspaceID, workEnded bool) {
 // at ERROR; the session's park is then measured from its earlier work.
 func (k *Keeper) workEnded(ws ids.WorkspaceID) {
 	at := k.deps.Clock.Now()
-	if err := k.deps.DB.RecordWork(context.Background(), ws, at, wsm.WorkEnded); err != nil {
+	if err := k.deps.DB.RecordWork(context.Background(), ws, at, workspacestate.WorkEnded); err != nil {
 		k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Error(opOwner, "could not record that the workspace's work ended; its park is measured from its earlier work", dlog.Context{"at": at, "cause": err.Error()})
 	}
 }
@@ -657,7 +661,7 @@ func (k *Keeper) enqueue(e edge) {
 // RUN IS THE KEEPER'S ONE GOROUTINE for everything it owns: the boot pass,
 // every edge and every deadline run here, so its maps take no lock.
 //
-// A BOOT PASS A HOST SHORTAGE REFUSED IS RUN AGAIN (wsm.RefusedByShortage);
+// A BOOT PASS A HOST SHORTAGE REFUSED IS RUN AGAIN (sqlrows.RefusedByShortage);
 // one that failed any other way stops the keeper, which stands as a fault.
 func (k *Keeper) Run(ctx context.Context) error {
 	// A nil channel after the latch is taken: the promotion happens once.
@@ -668,7 +672,7 @@ func (k *Keeper) Run(ctx context.Context) error {
 		if err == nil {
 			break
 		}
-		if !wsm.RefusedByShortage(err) {
+		if !sqlrows.RefusedByShortage(err) {
 			k.driveStopped(ctx, err)
 			return err
 		}
@@ -734,7 +738,7 @@ func (k *Keeper) restore(ctx context.Context) error {
 		if leaving(ctx, log, opLapse, "listing the workspaces to re-arm their cache lapses", err) {
 			return nil
 		}
-		if wsm.RefusedByShortage(err) {
+		if sqlrows.RefusedByShortage(err) {
 			return fmt.Errorf("cachelapse: list the workspaces to re-arm their cache lapses and keep-alives: %w", err)
 		}
 		log.Error(opLapse, "could not list the workspaces to re-arm their cache lapses; the cache keeper stops, and no keep-alive goes out for any workspace until the next daemon runs its own",
@@ -752,7 +756,7 @@ func (k *Keeper) restore(ctx context.Context) error {
 		if leaving(ctx, log, opGate, "listing the projected cold gates to re-arm them", err) {
 			return nil
 		}
-		if wsm.RefusedByShortage(err) {
+		if sqlrows.RefusedByShortage(err) {
 			return fmt.Errorf("cachelapse: list the projected cold gates to re-arm them: %w", err)
 		}
 		log.Error(opGate, "could not list the projected cold gates to re-arm them; the cache keeper stops, and no keep-alive goes out for any workspace until the next daemon runs its own",
@@ -830,10 +834,10 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 	case edgeKeepLiveStoodDown:
 		k.keepLiveStoodDown(e.run, e.stoodDown)
 	case edgeTurnClosed:
-		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, wsm.RunEndingTurnClosed)
+		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, sessionstate.RunEndingTurnClosed)
 		k.reconcile(ctx, e.ws, e.why)
 	case edgeClosure:
-		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, wsm.RunEndingClosure)
+		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, sessionstate.RunEndingClosure)
 		k.reconcile(ctx, e.ws, e.why)
 	default:
 		k.reconcile(ctx, e.ws, e.why)
@@ -861,14 +865,14 @@ func (k *Keeper) record(ctx context.Context, ws ids.WorkspaceID, stated *convers
 // and the close. It is THE ONE write of a lapse in this package
 // (TestLapseWritesHaveOneHome), whether the shim projected it or a standing
 // cold gate stated it.
-func (k *Keeper) store(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, lapse wsm.CacheLapse, what string) bool {
+func (k *Keeper) store(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, lapse sessionstate.CacheLapse, what string) bool {
 	fields := dlog.Merge(lapseFields(lapse), dlog.Context{"source": what})
 	recorded, err := k.deps.DB.SetCacheLapse(ctx, ws, lapse)
 	if err != nil {
 		if leaving(ctx, log, opProjection, "recording the cache lapse", err) {
 			return false
 		}
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			// A WORKSPACE FORGOTTEN WHILE ITS SHIM STATES A PROJECTION owes
 			// nothing: the same rule as an owing decision or a run end for a
 			// row that is gone (reconcile, lapse), recorded at INFO.
@@ -901,7 +905,7 @@ func (k *Keeper) reconcile(ctx context.Context, ws ids.WorkspaceID, why string) 
 	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "edge": why})
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			log.Info(opCadence, "the workspace is no longer registered; nothing is kept for it", nil)
 			k.forget(ws)
 			return
@@ -970,7 +974,7 @@ func (k *Keeper) lapse(ctx context.Context, ws ids.WorkspaceID, now time.Time) b
 	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			log.Info(opLapse, "a workspace whose cache lapsed is no longer registered", nil)
 			return false
 		}
@@ -1080,8 +1084,8 @@ func leaving(ctx context.Context, log dlog.Logger, op, doing string, err error) 
 }
 
 // lapseOf is the stored shape of a stated projection.
-func lapseOf(stated *conversationv1.SessionCacheLapse) wsm.CacheLapse {
-	lapse := wsm.CacheLapse{LapsesAt: time.UnixMilli(stated.GetLapsesAtMs()).UTC()}
+func lapseOf(stated *conversationv1.SessionCacheLapse) sessionstate.CacheLapse {
+	lapse := sessionstate.CacheLapse{LapsesAt: time.UnixMilli(stated.GetLapsesAtMs()).UTC()}
 	if gated := stated.GetGated(); gated != nil {
 		tokens := gated.GetContextTokens()
 		lapse.GatedTokens = &tokens
@@ -1092,12 +1096,12 @@ func lapseOf(stated *conversationv1.SessionCacheLapse) wsm.CacheLapse {
 // gateLapse is the lapse a standing cold gate states, at gateLapsedAt. A gate
 // always asks, so the verdict is gated at the context the resume re-reads; a
 // gate raised over no context is a broken shim.
-func gateLapse(cold *conversationv1.SessionCold) wsm.CacheLapse {
+func gateLapse(cold *conversationv1.SessionCold) sessionstate.CacheLapse {
 	tokens := cold.GetContextTokens()
 	if tokens == 0 {
 		panic("cachelapse: a cold gate stands over no context; the shim's cold gate asks only above its floor")
 	}
-	return wsm.CacheLapse{LapsesAt: gateLapsedAt(cold), GatedTokens: &tokens}
+	return sessionstate.CacheLapse{LapsesAt: gateLapsedAt(cold), GatedTokens: &tokens}
 }
 
 // gateLapsedAt is when the conversation behind a standing cold gate went
@@ -1114,14 +1118,14 @@ func gateLapsedAt(cold *conversationv1.SessionCold) time.Time {
 }
 
 // sameLapse reports whether A and B record the same lapse.
-func sameLapse(a, b wsm.CacheLapse) bool {
+func sameLapse(a, b sessionstate.CacheLapse) bool {
 	if !a.LapsesAt.Equal(b.LapsesAt) || (a.GatedTokens == nil) != (b.GatedTokens == nil) {
 		return false
 	}
 	return a.GatedTokens == nil || *a.GatedTokens == *b.GatedTokens
 }
 
-func lapseFields(lapse wsm.CacheLapse) dlog.Context {
+func lapseFields(lapse sessionstate.CacheLapse) dlog.Context {
 	fields := dlog.Context{"lapses_at": lapse.LapsesAt, "gated": lapse.GatedTokens != nil}
 	if lapse.GatedTokens != nil {
 		fields["gated_tokens"] = *lapse.GatedTokens

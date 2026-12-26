@@ -6,13 +6,13 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE BUBBLE RENDERS THE MERGE'S VIEW (owner ruling, 2026-11-16). Whether a
@@ -35,7 +35,7 @@ type bubbleHold struct {
 // holdOf is the hold of the merge under LEASE whose queue QUEUEHELD says
 // holds its merges, with HELDROUNDS the store's held live rounds
 // (wsm.HeldMergeRounds): the same rule viewOf draws a live stage by.
-func holdOf(lease ids.LeaseID, queueHeld bool, heldRounds map[wsm.LeaseID]int64) bubbleHold {
+func holdOf(lease ids.LeaseID, queueHeld bool, heldRounds map[ids.LeaseID]int64) bubbleHold {
 	if at, held := heldRounds[lease]; held {
 		return bubbleHold{held: true, heldMS: at}
 	}
@@ -198,8 +198,8 @@ func shortOfLanding(step mergeapi.MergeStep) bool {
 // (zettel.v1.UpdateMergeQueuePause.hard). A merge whose workspace runs a
 // turn is therefore not held by its queue; only its own suspension holds it.
 // It is the one answer the roster's stages and the bubble both draw by.
-func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bool {
-	if !queueHeld || entry.State == wsm.MergeRemediating {
+func (o *orchestrator) heldByQueue(queueHeld bool, entry mergestate.MergeQueueEntry) bool {
+	if !queueHeld || entry.State == mergestate.MergeRemediating {
 		return false
 	}
 	// A REBASE AND ITS TESTS RUN UNDER A DEPLOY'S HOLD, as the next batch is got ready
@@ -223,7 +223,7 @@ func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bo
 // and drawn after it would stand live in an ended bubble for good. CTX's end
 // is read under that lock and before the hold moves, so a cut redraw writes no
 // further tab and the next one still finds the hold to draw.
-func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.MergeQueueEntry, queueHeld bool, heldRounds map[wsm.LeaseID]int64) {
+func (o *orchestrator) republishBubbles(ctx context.Context, entries []mergestate.MergeQueueEntry, queueHeld bool, heldRounds map[ids.LeaseID]int64) {
 	for _, entry := range entries {
 		lease, ok := o.leaseOf(entry.Workspace)
 		if !ok {
@@ -242,7 +242,7 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 // stand (install). The merge itself did not move, so a redraw under way still
 // draws it. A MERGE NO LONGER KEYED BY LEASE ended or was handed to another
 // daemon since, and its facts are left alone.
-func (o *orchestrator) redrawHeldFacts(repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID) {
+func (o *orchestrator) redrawHeldFacts(repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID) {
 	o.install(repo, ws, func(standing MergeFacts, stands bool) (MergeFacts, bool) {
 		ledger, keyed := o.ledgerOf[ws]
 		return standing, keyed && ledger == lease && stands && (standing.State == StateMerging || standing.State == StateQueued)

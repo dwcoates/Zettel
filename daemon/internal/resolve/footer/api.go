@@ -17,6 +17,8 @@ package footer
 import (
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -29,7 +31,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // FinishBlocked is why a close was refused: a close requires quiet, and the
@@ -294,7 +295,7 @@ type Resolver interface {
 	SetParked(ws ids.WorkspaceID, parked bool)
 	// SetNextKeepalive states the cache keeper's next scheduled keep-alive for
 	// this workspace, the zero time for none, whether or not a park stands. A
-	// standing park carries it (wsm.Park).
+	// standing park carries it (sessionstate.Park).
 	SetNextKeepalive(ws ids.WorkspaceID, next time.Time)
 	// SetAwaiting states the workspace this one awaits correspondence from by
 	// its drawn name, empty when it awaits none
@@ -368,7 +369,7 @@ type Resolver interface {
 	// FAULT that close and the turn's recorded failure resolve to
 	// (ladder.ResolveTurnFault): `vendor_fault · vendor_error` or
 	// `zettel_fault · turn_died`, standing until the next turn starts.
-	SetTurnEnded(ws ids.WorkspaceID, how wsm.TurnClose)
+	SetTurnEnded(ws ids.WorkspaceID, how promptstate.TurnClose)
 	// OnSignedIn takes a completed sign-in for the workspace's account root:
 	// a turn fault whose cause a sign-in cures and a standing `auth` block
 	// are lifted; every other fault stands.
@@ -450,10 +451,10 @@ type options struct {
 	statusChanged func(ws ids.WorkspaceID)
 	// usages are the account roots' stored usage evidence, drawn from the
 	// first view (WithAccountUsages).
-	usages []wsm.AccountUsage
+	usages []accountstate.AccountUsage
 	// usageSink keeps an account root's evidence durable (WithAccountUsageSink);
 	// nil keeps nothing.
-	usageSink func(wsm.AccountUsage) error
+	usageSink func(accountstate.AccountUsage) error
 	// workspaceDir resolves a workspace the footer was never bound to
 	// (WithWorkspaceDir); nil resolves none.
 	workspaceDir viewbind.Registry
@@ -484,14 +485,14 @@ func WithWorkspaceDir(resolve func(ws ids.WorkspaceID) (string, error)) Option {
 // WithAccountUsages hands the resolver the usage evidence the state store kept
 // per account root, so a restarted daemon draws every workspace's usage line
 // at once instead of an empty one until a session speaks.
-func WithAccountUsages(usages []wsm.AccountUsage) Option {
+func WithAccountUsages(usages []accountstate.AccountUsage) Option {
 	return func(o *options) { o.usages = usages }
 }
 
 // WithAccountUsageSink sets where an account root's usage evidence is kept
 // durable each time it changes. A sink error is recorded by the resolver and
 // leaves the drawn evidence unaffected.
-func WithAccountUsageSink(sink func(wsm.AccountUsage) error) Option {
+func WithAccountUsageSink(sink func(accountstate.AccountUsage) error) Option {
 	return func(o *options) { o.usageSink = sink }
 }
 

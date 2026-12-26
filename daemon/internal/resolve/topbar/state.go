@@ -3,13 +3,13 @@ package topbar
 import (
 	"strings"
 
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // usageFingerprint is a usage's figures, the operand of the session totals'
@@ -83,7 +83,7 @@ type wsState struct {
 	// Its short summary is the FIRST precedence in title(), ahead of the
 	// vendor's ai-title, and its long summary the title's hover description.
 	// The zero value while none stands; its sole writer is SetSummary.
-	summary wsm.WorkspaceSummary
+	summary workspacestate.WorkspaceSummary
 	// closedChildren are the workspace's children that are not open, the one
 	// that stopped being open most recently first: the summary's click menu
 	// (frontend.v1.TopbarTitleChildMenu). Its sole writer is

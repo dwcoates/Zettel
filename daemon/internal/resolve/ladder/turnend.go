@@ -1,6 +1,8 @@
 package ladder
 
-import "zettel/daemon/internal/wsm"
+import (
+	"zettel/daemon/internal/state/promptstate"
+)
 
 // TurnEnd is how a turn's end reads: the roster's turn-end arm, and the
 // desktop banner a turn end raises. Both read it from ResolveTurnEnd, so the
@@ -40,18 +42,18 @@ func (e TurnEnd) String() string {
 // process cut by dying under it all read `turn_failed`. AN EXPECTED STOP IS A
 // COMPLETION: a Stop hook that forbade continuing and a deferred tool close
 // the turn as failed, but they await the human, so they read `done`.
-func ResolveTurnEnd(how wsm.TurnClose, class FailureClass) (TurnEnd, bool) {
+func ResolveTurnEnd(how promptstate.TurnClose, class FailureClass) (TurnEnd, bool) {
 	switch how {
-	case wsm.CloseCompleted:
+	case promptstate.CloseCompleted:
 		return TurnEndDone, true
-	case wsm.CloseKilled:
+	case promptstate.CloseKilled:
 		return TurnEndInterrupted, true
-	case wsm.CloseFailed, wsm.CloseOrphaned, wsm.CloseAgentDied:
+	case promptstate.CloseFailed, promptstate.CloseOrphaned, promptstate.CloseAgentDied:
 		if class == ExpectedStop {
 			return TurnEndDone, true
 		}
 		return TurnEndFailed, true
-	case wsm.CloseFolded, wsm.CloseWithdrawn:
+	case promptstate.CloseFolded, promptstate.CloseWithdrawn:
 		// A FOLDED OR WITHDRAWN PROMPT'S TURN NEVER RAN, so it has no end to
 		// read: the turn it joined ends for it, or it was held again. No
 		// caller asks, and one that did is told the close is not a turn end.
@@ -119,18 +121,18 @@ func (f TurnFault) String() string {
 // AN EXPECTED STOP RAISES NO FAULT on any failing close, exactly as
 // ResolveTurnEnd reads it `done`: the terminal said the stop was configured or
 // asked for, whatever closed the row after it.
-func ResolveTurnFault(how wsm.TurnClose, class FailureClass) (TurnFault, bool) {
+func ResolveTurnFault(how promptstate.TurnClose, class FailureClass) (TurnFault, bool) {
 	switch how {
-	case wsm.CloseCompleted, wsm.CloseKilled, wsm.CloseFolded, wsm.CloseWithdrawn:
+	case promptstate.CloseCompleted, promptstate.CloseKilled, promptstate.CloseFolded, promptstate.CloseWithdrawn:
 		return NoTurnFault, true
-	case wsm.CloseFailed, wsm.CloseOrphaned, wsm.CloseAgentDied:
+	case promptstate.CloseFailed, promptstate.CloseOrphaned, promptstate.CloseAgentDied:
 	default:
 		return NoTurnFault, false
 	}
 	switch {
 	case class == ExpectedStop:
 		return NoTurnFault, true
-	case how == wsm.CloseAgentDied, class == ZettelFailed:
+	case how == promptstate.CloseAgentDied, class == ZettelFailed:
 		return ZettelTurnFault, true
 	case class == NetworkFailed:
 		return NetworkTurnFault, true

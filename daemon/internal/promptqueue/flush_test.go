@@ -6,11 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A FLUSH SENDS EVERY HELD PROMPT TO THE SHIM AT ONCE (owner ruling,
@@ -25,7 +27,7 @@ func flush(t *testing.T, h *harness) {
 }
 
 // putHeld records HELD for the harness workspace, behind what is already held.
-func putHeld(t *testing.T, h *harness, held wsm.HeldPrompt) {
+func putHeld(t *testing.T, h *harness, held promptstate.HeldPrompt) {
 	t.Helper()
 	held.Workspace = theWorkspace
 	if held.Said == nil {
@@ -94,9 +96,9 @@ func TestAFlushWithNoTurnRunningStartsTheFirstAndJoinsTheRestToIt(t *testing.T) 
 	// Arrange: nothing runs, and the first delivery stands its turn in flight.
 	h := newHarness(t)
 	h.watcher.standOnOpening = true
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t1"})
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t2"})
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t3"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t1"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t2"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t3"})
 
 	// Act
 	flush(t, h)
@@ -111,8 +113,8 @@ func TestAFlushStopsAtAPromptThatCannotJoinAndKeepsEverythingBehindItHeld(t *tes
 	// Arrange: t2 is a session act, which runs as a turn of its own.
 	h := newHarness(t)
 	queuedBehind(t, h, "t1")
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t2", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t3"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t2", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t3"})
 
 	// Act
 	flush(t, h)
@@ -130,16 +132,16 @@ func TestAFlushStopsAtAPromptThatCannotJoinAndKeepsEverythingBehindItHeld(t *tes
 }
 
 func TestFlushableRefusesEveryPromptThatCannotJoin(t *testing.T) {
-	reconnect := wsm.HoldReconnect
+	reconnect := promptstate.HoldReconnect
 	tests := []struct {
 		name string
-		held wsm.HeldPrompt
+		held promptstate.HeldPrompt
 		want bool
 	}{
-		{name: "a plain prompt", held: wsm.HeldPrompt{Turn: "t1"}, want: true},
-		{name: "a prompt a daemon hold keeps", held: wsm.HeldPrompt{Turn: "t1", Hold: &reconnect}, want: false},
-		{name: "a session act", held: wsm.HeldPrompt{Turn: "t1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}}, want: false},
-		{name: "a prompt to a subagent", held: wsm.HeldPrompt{Turn: "t1", Target: bubbleSubmission("t1").Target}, want: false},
+		{name: "a plain prompt", held: promptstate.HeldPrompt{Turn: "t1"}, want: true},
+		{name: "a prompt a daemon hold keeps", held: promptstate.HeldPrompt{Turn: "t1", Hold: &reconnect}, want: false},
+		{name: "a session act", held: promptstate.HeldPrompt{Turn: "t1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}}, want: false},
+		{name: "a prompt to a subagent", held: promptstate.HeldPrompt{Turn: "t1", Target: bubbleSubmission("t1").Target}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -178,8 +180,8 @@ func TestAFlushKeptByTheWorkspaceStateSendsNothing(t *testing.T) {
 		arrange func(h *harness)
 	}{
 		{name: "a holding lease", arrange: func(h *harness) {
-			h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-			h.lease(wsm.HolderDrain, wsm.PolicyHold)
+			h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+			h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 		}},
 		{name: "a bounce draining the workspace", arrange: func(h *harness) {
 			h.q.state(theWorkspace).bounce = &pendingBounce{draining: true}
@@ -307,7 +309,7 @@ func TestAFlushedJoinTheShimRefusesLeavesItAndEverythingBehindItHeld(t *testing.
 	if !stillHeld(t, h, "t1") || !stillHeld(t, h, "t2") {
 		t.Fatal("a prompt the shim refused, or one behind it, was retired")
 	}
-	if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd {
+	if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("verdict = %+v, want t1 waiting for the turn's end", c)
 	}
 }
@@ -322,7 +324,7 @@ func TestAFlushStopsAtAPromptRefusedForADeadVendorQuery(t *testing.T) {
 	flush(t, h)
 
 	// Assert
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("t1's hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
 	}
 	if t2 := h.db.hold("t2"); t2.Tombstone != nil || t2.Hold != nil {
@@ -334,7 +336,7 @@ func TestAFlushJoinsBesideAJudgedJoinAlreadyWaiting(t *testing.T) {
 	// Arrange: t1 was judged to join; t2 waits unjudged behind it.
 	h := newHarness(t)
 	sentToJoin(t, h)
-	putHeld(t, h, wsm.HeldPrompt{Turn: "t2"})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "t2"})
 
 	// Act
 	flush(t, h)
@@ -351,8 +353,8 @@ func TestAFlushDuringAStartTurnJoinsTheTurnItOpensOnceItSettles(t *testing.T) {
 	h.watcher.standOnOpening = true
 	h.sender.startHook = func() {
 		h.sender.startHook = nil
-		putHeld(t, h, wsm.HeldPrompt{Turn: "t1"})
-		putHeld(t, h, wsm.HeldPrompt{Turn: "t2"})
+		putHeld(t, h, promptstate.HeldPrompt{Turn: "t1"})
+		putHeld(t, h, promptstate.HeldPrompt{Turn: "t2"})
 		flush(t, h)
 	}
 
@@ -375,7 +377,7 @@ func TestTheOldestOfSeveralJoinsRunsWhenTheTurnTheyJoinedEndsAndTheRestJoinIt(t 
 	h.watcher.running("t1")
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	h.q.mu.Lock()
@@ -398,12 +400,12 @@ func TestAJoinFoldedIntoTheOldestJoinIsResubmittedWhenThatTurnFails(t *testing.T
 	queuedBehind(t, h, "t1", "t2")
 	flush(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.q.OnTurnFolded(theWorkspace, "t2", "t1")
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseFailed)
 
 	// Assert
 	if got := resubmitted(h); len(got) != 1 {
@@ -420,7 +422,7 @@ func stoodThenFolded(t *testing.T) *harness {
 	queuedBehind(t, h, "t1", "t2", "t3")
 	flush(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.q.OnTurnFolded(theWorkspace, "t2", "t1")
 	h.watcher.running("t3")
 	h.q.OnTurnFolded(theWorkspace, "t1", "t3")
@@ -430,13 +432,13 @@ func stoodThenFolded(t *testing.T) *harness {
 // stoodThenFoldedIntoTheEnded has t1 stand as its own turn once the turn it was
 // sent to join ended as HOW, with t2 held behind it, and then t1's row states it
 // was folded into that ended turn: nothing is left in flight.
-func stoodThenFoldedIntoTheEnded(t *testing.T, how wsm.TurnClose) *harness {
+func stoodThenFoldedIntoTheEnded(t *testing.T, how promptstate.TurnClose) *harness {
 	t.Helper()
 	h := newHarness(t)
 	queuedBehind(t, h, "t1")
 	flush(t, h)
 	behind := submission("t2", "an unrelated question")
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: "t2", Said: behind.Said, Origin: behind.Origin.String(), QueuedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutHeldPrompt: %v", err)
@@ -454,12 +456,12 @@ func stoodThenFoldedIntoTheEnded(t *testing.T, how wsm.TurnClose) *harness {
 func TestAStoodJoinFoldedIntoTheEndedTurnEndsTheSessionsTurn(t *testing.T) {
 	tests := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 		// wantResubmitted is whether t1's words go to the session again.
 		wantResubmitted bool
 	}{
-		{name: "it answered the prompt", how: wsm.CloseCompleted},
-		{name: "it failed, so nothing answered the prompt", how: wsm.CloseFailed, wantResubmitted: true},
+		{name: "it answered the prompt", how: promptstate.CloseCompleted},
+		{name: "it failed, so nothing answered the prompt", how: promptstate.CloseFailed, wantResubmitted: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -467,7 +469,7 @@ func TestAStoodJoinFoldedIntoTheEndedTurnEndsTheSessionsTurn(t *testing.T) {
 			h := stoodThenFoldedIntoTheEnded(t, tt.how)
 
 			// Assert
-			if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseFolded {
+			if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseFolded {
 				t.Fatalf("close = (%s, %v), want t1 folded", how, ok)
 			}
 			if started := h.sender.started(); len(started) == 0 || started[0] != "t2" {
@@ -481,7 +483,7 @@ func TestAStoodJoinFoldedIntoTheEndedTurnEndsTheSessionsTurn(t *testing.T) {
 				t.Fatalf("records = %+v, want the fold taken as the stood prompt's", h.log.Records())
 			}
 			for _, end := range h.banners.raised() {
-				if end.How == wsm.CloseFolded {
+				if end.How == promptstate.CloseFolded {
 					t.Fatalf("banners = %+v, want none for a turn that never ran", h.banners.raised())
 				}
 			}
@@ -504,7 +506,7 @@ func TestEveryJoinFoldedIntoTheEndedTurnFollowsThatTurnsEnd(t *testing.T) {
 		h.watcher.idle()
 		h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
 	}
-	theSecondRuns := func(how wsm.TurnClose) func(h *harness) {
+	theSecondRuns := func(how promptstate.TurnClose) func(h *harness) {
 		return func(h *harness) {
 			h.watcher.running("t2")
 			h.q.OnTurnFolded(theWorkspace, "t1", "running-turn")
@@ -515,16 +517,16 @@ func TestEveryJoinFoldedIntoTheEndedTurnFollowsThatTurnsEnd(t *testing.T) {
 	tests := []struct {
 		name string
 		// how the turn both were sent to join ended, before either fold is told.
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 		then func(h *harness)
 		// want are the prompts resubmitted, in order.
 		want []ids.TurnID
 	}{
-		{name: "it failed, and both are resubmitted", how: wsm.CloseFailed, then: bothFold, want: []ids.TurnID{"t1", "t2"}},
-		{name: "it failed, and the waiting one's fold is told first", how: wsm.CloseFailed, then: theSecondFirst, want: []ids.TurnID{"t2", "t1"}},
-		{name: "it answered both", how: wsm.CloseCompleted, then: bothFold},
-		{name: "it failed, and the other join ran and completed", how: wsm.CloseFailed, then: theSecondRuns(wsm.CloseCompleted), want: []ids.TurnID{"t1"}},
-		{name: "it answered the first, and the other join ran and failed", how: wsm.CloseCompleted, then: theSecondRuns(wsm.CloseFailed)},
+		{name: "it failed, and both are resubmitted", how: promptstate.CloseFailed, then: bothFold, want: []ids.TurnID{"t1", "t2"}},
+		{name: "it failed, and the waiting one's fold is told first", how: promptstate.CloseFailed, then: theSecondFirst, want: []ids.TurnID{"t2", "t1"}},
+		{name: "it answered both", how: promptstate.CloseCompleted, then: bothFold},
+		{name: "it failed, and the other join ran and completed", how: promptstate.CloseFailed, then: theSecondRuns(promptstate.CloseCompleted), want: []ids.TurnID{"t1"}},
+		{name: "it answered the first, and the other join ran and failed", how: promptstate.CloseCompleted, then: theSecondRuns(promptstate.CloseFailed)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -561,11 +563,11 @@ func TestEveryJoinFoldedIntoTheEndedTurnFollowsThatTurnsEnd(t *testing.T) {
 func TestAStoodJoinFoldedIntoAJoinThatEndedFirstEndsTheSessionsTurn(t *testing.T) {
 	tests := []struct {
 		name string
-		how  wsm.TurnClose
+		how  promptstate.TurnClose
 		want []ids.TurnID
 	}{
-		{name: "it answered the prompt", how: wsm.CloseCompleted},
-		{name: "it failed, so the prompt is resubmitted", how: wsm.CloseFailed, want: []ids.TurnID{"t1"}},
+		{name: "it answered the prompt", how: promptstate.CloseCompleted},
+		{name: "it failed, so the prompt is resubmitted", how: promptstate.CloseFailed, want: []ids.TurnID{"t1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -574,7 +576,7 @@ func TestAStoodJoinFoldedIntoAJoinThatEndedFirstEndsTheSessionsTurn(t *testing.T
 			queuedBehind(t, h, "t1", "t2")
 			flush(t, h)
 			h.watcher.running("t1")
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 			h.q.OnTurnEnded(theWorkspace, "t2", tt.how)
 			h.watcher.idle()
 			cleared := len(h.footer.startedTurns())
@@ -615,7 +617,7 @@ func TestAFoldWhoseTurnCannotBeReadIsAnErrorAndStillCloses(t *testing.T) {
 	if !found || r.Context["folded_into"] != "running-turn" || r.Context["cause"] != "the store is gone" {
 		t.Fatalf("record = %+v (found %v), want an ERROR naming the turn and the cause", r, found)
 	}
-	if how, ok := h.db.closedTurn("t1"); !ok || how != wsm.CloseFolded {
+	if how, ok := h.db.closedTurn("t1"); !ok || how != promptstate.CloseFolded {
 		t.Fatalf("close = (%s, %v), want folded", how, ok)
 	}
 }
@@ -626,7 +628,7 @@ func TestAStoodJoinFoldedIntoTheEndedTurnLeavesTheFooterNoTurn(t *testing.T) {
 	queuedBehind(t, h, "t1")
 	flush(t, h)
 	h.watcher.running("t1")
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.idle()
 
 	// Act
@@ -668,7 +670,7 @@ func TestEveryPromptFoldedIntoTheJoinThatRunsIsResubmittedWhenItFails(t *testing
 	h.watcher.idle()
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t3", wsm.CloseFailed)
+	h.q.OnTurnEnded(theWorkspace, "t3", promptstate.CloseFailed)
 
 	// Assert
 	h.q.mu.Lock()

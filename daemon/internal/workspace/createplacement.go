@@ -6,8 +6,9 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // The arm names a create's placement is refused under
@@ -45,13 +46,13 @@ type CreatePlacement struct {
 	// Subsection is the name of an existing subsection of the repository.
 	Subsection string
 	// NewSubsection is a subsection created with the workspace in it.
-	NewSubsection *wsm.NewSubsectionPlacement
+	NewSubsection *workspacestate.NewSubsectionPlacement
 }
 
 // facts is the placement as the register transaction writes it, CREATOR being
 // the workspace whose agent files the new one.
-func (p CreatePlacement) facts(creator wsm.WorkspaceID) wsm.RegisterPlacement {
-	return wsm.RegisterPlacement{Into: p.Subsection, New: p.NewSubsection, CreatedBy: creator}
+func (p CreatePlacement) facts(creator ids.WorkspaceID) workspacestate.RegisterPlacement {
+	return workspacestate.RegisterPlacement{Into: p.Subsection, New: p.NewSubsection, CreatedBy: creator}
 }
 
 // registerPlacement is the placement of the spec as RegisterFacts carries it, nil when
@@ -59,15 +60,15 @@ func (p CreatePlacement) facts(creator wsm.WorkspaceID) wsm.RegisterPlacement {
 // requester a placement needs.
 //
 // A ONE-SHOT THE USER DISPATCHED IS FILED BY THE DAEMON into its repository's
-// one-shots subsection (userOneShot, wsm.RegisterPlacement.OneShots), so it is
+// one-shots subsection (userOneShot, workspacestate.RegisterPlacement.OneShots), so it is
 // in the subsection the moment it is drawn, and its agent is never asked to
 // file itself.
-func (s CreateSpec) registerPlacement() *wsm.RegisterPlacement {
+func (s CreateSpec) registerPlacement() *workspacestate.RegisterPlacement {
 	if s.userOneShot() {
 		if s.Placement != nil {
 			panic(fmt.Sprintf("workspace: a one-shot the user dispatched carries a placement of its own: %+v", *s.Placement))
 		}
-		return &wsm.RegisterPlacement{OneShots: true}
+		return &workspacestate.RegisterPlacement{OneShots: true}
 	}
 	if s.Placement == nil {
 		return nil
@@ -131,13 +132,13 @@ func (v *verbs) checkPlacement(ctx context.Context, log dlog.Logger, spec Create
 // placementRefusal answers the typed refusal for a placement error the
 // registry raised, recording it at INFO as every refusal is.
 func placementRefusal(log dlog.Logger, err error) (*Refusal, bool) {
-	var unknown *wsm.UnknownPlacementSubsectionError
-	var gatherUnknown *wsm.GatherUnknownError
-	var gatherRefused *wsm.GatherRefusedError
+	var unknown *workspacestate.UnknownPlacementSubsectionError
+	var gatherUnknown *workspacestate.GatherUnknownError
+	var gatherRefused *workspacestate.GatherRefusedError
 	switch {
-	case errors.Is(err, wsm.ErrPlacementOnChild):
+	case errors.Is(err, workspacestate.ErrPlacementOnChild):
 		return refuse(log, "CreateWorkspace", ArmPlacementOnChild, err.Error(), false), true
-	case errors.Is(err, wsm.ErrBlankSubsectionName):
+	case errors.Is(err, workspacestate.ErrBlankSubsectionName):
 		return refuse(log, "CreateWorkspace", ArmBlankPlacementSubsectionName, "the new subsection's name is blank", false), true
 	case errors.As(err, &unknown):
 		return refuseWith(log, "CreateWorkspace", ArmUnknownPlacementSubsection, err.Error(), false, map[string]any{"name": unknown.Name}), true

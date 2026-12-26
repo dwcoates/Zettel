@@ -8,18 +8,18 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // madeProject is the verb's answer for a project made at /work/fresh.
 var madeProject = workspace.RegisteredRepository{
-	Repository: wsm.Repository{ID: "repo-fresh", Dir: "/work/fresh"},
-	Workspace:  wsm.Workspace{ID: "ws-fresh-main", Dir: "/work/fresh"},
+	Repository: workspacestate.Repository{ID: "repo-fresh", Dir: "/work/fresh"},
+	Workspace:  workspacestate.Workspace{ID: "ws-fresh-main", Dir: "/work/fresh"},
 }
 
 // personalRequest asks for a personal project named NAME.

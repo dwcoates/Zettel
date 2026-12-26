@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // ghQueueKey is the queue every test follows.
@@ -109,7 +109,7 @@ func TestSubscribeGithubMergeQueueRefuses(t *testing.T) {
 		}, want: ErrNotFound},
 		{name: "a closed subscriber", arrange: func(t *testing.T, s *rig) GithubMergeQueueSubscription {
 			ws := testWorkspace(t, s)
-			if err := s.daemon.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := s.daemon.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatalf("MarkFinished: %v", err)
 			}
 			return queueSub(ws.ID, "a")
@@ -309,7 +309,7 @@ func TestClosingASubscriberEndsItsGithubMergeQueueSubscriptionsAndNotices(t *tes
 	}
 
 	// Act
-	err := s.daemon.MarkFinished(context.Background(), closing.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
+	err := s.daemon.MarkFinished(context.Background(), closing.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 
 	// Assert
 	if err != nil {

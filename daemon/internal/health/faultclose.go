@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // THE ONE DOOR A STANDING FAULT LEAVES BY. Every recovery edge closes through
@@ -33,14 +33,14 @@ type FaultCloser interface {
 type FaultStore interface {
 	FaultCloser
 	// OpenFaults lists the standing faults in scope.
-	OpenFaults(ctx context.Context, scope wsm.FaultScope) ([]wsm.Fault, error)
+	OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error)
 }
 
 // FaultRecorder is the slice of the state client a momentary record needs.
 type FaultRecorder interface {
 	FaultCloser
 	// OpenFault records a fault and returns its id.
-	OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error)
+	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
 }
 
 // EdgeScope narrows which standing faults one firing of an edge speaks for.
@@ -52,7 +52,7 @@ type EdgeScope struct {
 	DaemonOnly bool
 	// Match narrows the edge to the faults it is about (a deploy's step, the
 	// one fault a resolver tracks). Nil matches every fault in scope.
-	Match func(wsm.Fault) bool
+	Match func(viewstate.Fault) bool
 }
 
 // CloseOnEdge closes every standing fault in scope whose kind declares edge,
@@ -65,7 +65,7 @@ func CloseOnEdge(ctx context.Context, store FaultStore, log dlog.Logger, edge Ed
 	if scope.Workspace != nil {
 		fields[dlog.KeyWorkspaceID] = string(*scope.Workspace)
 	}
-	open, err := store.OpenFaults(ctx, wsm.FaultScope{Workspace: scope.Workspace})
+	open, err := store.OpenFaults(ctx, viewstate.FaultScope{Workspace: scope.Workspace})
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opCloseOnEdge, "could not read the standing faults a recovery edge closes; they stand", fields)
@@ -92,7 +92,7 @@ func CloseOnEdge(ctx context.Context, store FaultStore, log dlog.Logger, edge Ed
 // CloseFaultOn closes ONE standing fault on edge, answering whether it
 // closed. An edge the fault's kind does not declare is REFUSED at ERROR: it is
 // a call site that has drifted from the lifetime table, and the fault stands.
-func CloseFaultOn(ctx context.Context, closer FaultCloser, log dlog.Logger, edge Edge, f wsm.Fault, at time.Time) bool {
+func CloseFaultOn(ctx context.Context, closer FaultCloser, log dlog.Logger, edge Edge, f viewstate.Fault, at time.Time) bool {
 	fields := dlog.Context{"kind": f.Kind, "fault": string(f.ID), "edge": string(edge)}
 	if f.Workspace != nil {
 		fields[dlog.KeyWorkspaceID] = string(*f.Workspace)
@@ -118,7 +118,7 @@ func CloseFaultOn(ctx context.Context, closer FaultCloser, log dlog.Logger, edge
 // RecordMomentary records a MOMENTARY fault and closes it at once, on
 // EdgeRecorded, so it never stands. A standing kind is refused: it would be
 // closed before any recovery edge proved its condition over.
-func RecordMomentary(ctx context.Context, rec FaultRecorder, log dlog.Logger, f wsm.Fault, at time.Time) (ids.FaultID, error) {
+func RecordMomentary(ctx context.Context, rec FaultRecorder, log dlog.Logger, f viewstate.Fault, at time.Time) (ids.FaultID, error) {
 	if !Momentary(f.Kind) {
 		log.Error(opCloseOnEdge, "refused to record a standing kind as momentary", dlog.Context{"kind": f.Kind})
 		return "", fmt.Errorf("health: %q is not a momentary fault kind", f.Kind)
@@ -147,7 +147,7 @@ func ReporterFaults(r Reporter) FaultStore { return reporterFaults{r: r} }
 type reporterFaults struct{ r Reporter }
 
 // OpenFaults implements FaultStore.
-func (a reporterFaults) OpenFaults(ctx context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (a reporterFaults) OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	return a.r.OpenFaults(ctx, scope)
 }
 

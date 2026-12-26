@@ -3,12 +3,12 @@ package footer
 import (
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE USAGE IS THE ACCOUNT'S, NOT THE WORKSPACE'S (owner ruling, 2026-10-06).
@@ -56,8 +56,8 @@ func (u *accountUsage) touch(at time.Time) {
 }
 
 // record is the evidence as the state store keeps it.
-func (u *accountUsage) record(root string) wsm.AccountUsage {
-	return wsm.AccountUsage{
+func (u *accountUsage) record(root string) accountstate.AccountUsage {
+	return accountstate.AccountUsage{
 		ConfigDir:    root,
 		ObservedAt:   u.rate.at,
 		Weekly:       u.rate.weekly.figures(),
@@ -69,7 +69,7 @@ func (u *accountUsage) record(root string) wsm.AccountUsage {
 }
 
 // usageFromRecord rebuilds an account's evidence from its stored row.
-func usageFromRecord(rec wsm.AccountUsage) *accountUsage {
+func usageFromRecord(rec accountstate.AccountUsage) *accountUsage {
 	u := &accountUsage{}
 	u.rate.at = rec.ObservedAt
 	u.rate.weekly.restore(rec.Weekly)
@@ -81,11 +81,11 @@ func usageFromRecord(rec wsm.AccountUsage) *accountUsage {
 }
 
 // figures is the window as the state store keeps it, nil when unfigured.
-func (w *allowanceWindow) figures() *wsm.AllowanceFigures {
+func (w *allowanceWindow) figures() *accountstate.AllowanceFigures {
 	if !w.figured {
 		return nil
 	}
-	return &wsm.AllowanceFigures{
+	return &accountstate.AllowanceFigures{
 		Utilization:      w.utilization,
 		ResetsAtS:        w.resetsAtS,
 		Verdict:          w.verdict,
@@ -95,7 +95,7 @@ func (w *allowanceWindow) figures() *wsm.AllowanceFigures {
 
 // restore refills the window from its stored figures; nil leaves it
 // unfigured.
-func (w *allowanceWindow) restore(f *wsm.AllowanceFigures) {
+func (w *allowanceWindow) restore(f *accountstate.AllowanceFigures) {
 	if f == nil {
 		return
 	}
@@ -109,8 +109,8 @@ func (w *allowanceWindow) restore(f *wsm.AllowanceFigures) {
 }
 
 // monthlySpendFigures is a plan-usage read's spend as the evidence keeps it.
-func monthlySpendFigures(spend *conversationv1.SessionPlanUsageMonthlySpend) *wsm.MonthlySpendFigures {
-	figures := &wsm.MonthlySpendFigures{
+func monthlySpendFigures(spend *conversationv1.SessionPlanUsageMonthlySpend) *accountstate.MonthlySpendFigures {
+	figures := &accountstate.MonthlySpendFigures{
 		SpentMinor: spend.GetSpent().GetAmountMinor(),
 		Currency:   spend.GetSpent().GetCurrency(),
 	}
@@ -124,16 +124,16 @@ func monthlySpendFigures(spend *conversationv1.SessionPlanUsageMonthlySpend) *ws
 // verdictOf is a rate-limit event's status arm as a stored verdict. An event
 // the vendor left statusless is VerdictNone: nothing is defaulted to
 // "allowed".
-func verdictOf(status *conversationv1.SessionRateLimitStatus) wsm.AllowanceVerdict {
+func verdictOf(status *conversationv1.SessionRateLimitStatus) accountstate.AllowanceVerdict {
 	switch status.GetStatus().(type) {
 	case *conversationv1.SessionRateLimitStatus_Allowed:
-		return wsm.VerdictAllowed
+		return accountstate.VerdictAllowed
 	case *conversationv1.SessionRateLimitStatus_AllowedWarning:
-		return wsm.VerdictAllowedWarning
+		return accountstate.VerdictAllowedWarning
 	case *conversationv1.SessionRateLimitStatus_Rejected:
-		return wsm.VerdictRejected
+		return accountstate.VerdictRejected
 	default:
-		return wsm.VerdictNone
+		return accountstate.VerdictNone
 	}
 }
 
@@ -192,7 +192,7 @@ func (r *resolver) peersLocked(ws ids.WorkspaceID, root string) []ids.WorkspaceI
 // the resolver's lock.
 type usageWrite struct {
 	generation uint64
-	record     wsm.AccountUsage
+	record     accountstate.AccountUsage
 }
 
 // persistUsage hands the evidence to the sink, IN GENERATION ORDER: writes are

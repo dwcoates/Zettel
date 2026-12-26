@@ -9,6 +9,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -24,30 +26,30 @@ func (r *recorder) TurnEndedUnobserved(ws ids.WorkspaceID) {
 }
 func (r *recorder) NeedsInput(ws ids.WorkspaceID) { r.got = append(r.got, "needs_input:"+string(ws)) }
 func (r *recorder) Landed(ws ids.WorkspaceID)     { r.got = append(r.got, "landed:"+string(ws)) }
-func (r *recorder) Finished(before wsm.Workspace, outcome wsm.FinishOutcome) {
+func (r *recorder) Finished(before workspacestate.Workspace, outcome workspacestate.FinishOutcome) {
 	r.got = append(r.got, "finished:"+string(before.ID)+":"+outcome.String())
 }
 func (r *recorder) Evicted(ws ids.WorkspaceID, reason string) {
 	r.got = append(r.got, "evicted:"+string(ws)+":"+reason)
 }
 func (r *recorder) ColdGated(ws ids.WorkspaceID) { r.got = append(r.got, "cold_gated:"+string(ws)) }
-func (r *recorder) Retargeted(change wsm.ParentChange) {
+func (r *recorder) Retargeted(change workspacestate.ParentChange) {
 	r.got = append(r.got, "retargeted:"+string(change.Workspace)+":"+parentName(change.Before)+"->"+parentName(change.After))
 }
 
 // parentName spells a target's parent for a recorded edge, "top" for none.
-func parentName(target wsm.MergeTarget) string {
+func parentName(target workspacestate.MergeTarget) string {
 	if target.Parent == nil {
 		return "top"
 	}
 	return string(*target.Parent)
 }
 
-func (r *recorder) PullRequestOwned(ws ids.WorkspaceID, pr wsm.PullRequestKey) {
+func (r *recorder) PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestKey) {
 	r.got = append(r.got, "pull_request:"+string(ws)+":"+pr.String())
 }
 
-var pr = wsm.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
+var pr = linkstate.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
 
 // everyObserver is the program's full set of observers, each one R.
 func everyObserver(r Observer) Observers {
@@ -69,7 +71,7 @@ func TestNewConnectsEveryObserverToTheClientsWrites(t *testing.T) {
 	for i := range recorders {
 		recorders[i] = &recorder{}
 	}
-	inner := &closesDB{ws: wsm.Workspace{ID: ws}}
+	inner := &closesDB{ws: workspacestate.Workspace{ID: ws}}
 	_, db, err := New(inner, Observers{DerivedNotices: recorders[0], FollowNotices: recorders[1], IntakeRetirements: recorders[2],
 		StandingFinishes: recorders[3], Purger: recorders[4], BypassTurnEnds: recorders[5], TurnLatches: recorders[6],
 		Gathers: recorders[7]}, dlog.NewTestLogger())
@@ -78,7 +80,7 @@ func TestNewConnectsEveryObserverToTheClientsWrites(t *testing.T) {
 	}
 
 	// Act
-	if err := db.MarkFinished(context.Background(), ws, wsm.Finish{Outcome: wsm.OutcomeDelivered}); err != nil {
+	if err := db.MarkFinished(context.Background(), ws, workspacestate.Finish{Outcome: workspacestate.OutcomeDelivered}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -152,9 +154,9 @@ func TestTheHubTellsEveryObserverEveryEdge(t *testing.T) {
 		{name: "a turn ending unobserved", edge: func(h *Hub) { h.TurnEndedUnobserved(ws) }, want: "turn_ended_unobserved:ws-1"},
 		{name: "an ask opening", edge: func(h *Hub) { h.NeedsInput(ws) }, want: "needs_input:ws-1"},
 		{name: "a landing", edge: func(h *Hub) { h.Landed(ws) }, want: "landed:ws-1"},
-		{name: "a landed finish", edge: func(h *Hub) { h.Finished(wsm.Workspace{ID: ws}, wsm.OutcomeLanded) }, want: "finished:ws-1:landed"},
-		{name: "a delivered finish", edge: func(h *Hub) { h.Finished(wsm.Workspace{ID: ws}, wsm.OutcomeDelivered) }, want: "finished:ws-1:delivered"},
-		{name: "an abandoned finish", edge: func(h *Hub) { h.Finished(wsm.Workspace{ID: ws}, wsm.OutcomeAbandoned) }, want: "finished:ws-1:abandoned"},
+		{name: "a landed finish", edge: func(h *Hub) { h.Finished(workspacestate.Workspace{ID: ws}, workspacestate.OutcomeLanded) }, want: "finished:ws-1:landed"},
+		{name: "a delivered finish", edge: func(h *Hub) { h.Finished(workspacestate.Workspace{ID: ws}, workspacestate.OutcomeDelivered) }, want: "finished:ws-1:delivered"},
+		{name: "an abandoned finish", edge: func(h *Hub) { h.Finished(workspacestate.Workspace{ID: ws}, workspacestate.OutcomeAbandoned) }, want: "finished:ws-1:abandoned"},
 		{name: "an eviction", edge: func(h *Hub) { h.Evicted(ws, "dequeued") }, want: "evicted:ws-1:dequeued"},
 		{name: "a cold gate", edge: func(h *Hub) { h.ColdGated(ws) }, want: "cold_gated:ws-1"},
 		{name: "a pull request taken as the workspace's own", edge: func(h *Hub) { h.PullRequestOwned(ws, pr) }, want: "pull_request:ws-1:acme/definitions#7"},
@@ -231,17 +233,17 @@ func TestAMergeLeavingTheQueueUnlandedIsItsSubjectsEviction(t *testing.T) {
 // closesDB is a registry whose MarkFinished is recorded and may fail.
 type closesDB struct {
 	wsm.DB
-	ws       wsm.Workspace
+	ws       workspacestate.Workspace
 	readErr  error
 	closeErr error
 	closed   int
 }
 
-func (d *closesDB) Workspace(context.Context, wsm.WorkspaceID) (wsm.Workspace, error) {
+func (d *closesDB) Workspace(context.Context, ids.WorkspaceID) (workspacestate.Workspace, error) {
 	return d.ws, d.readErr
 }
 
-func (d *closesDB) MarkFinished(context.Context, wsm.WorkspaceID, wsm.Finish) error {
+func (d *closesDB) MarkFinished(context.Context, ids.WorkspaceID, workspacestate.Finish) error {
 	if d.closeErr != nil {
 		return d.closeErr
 	}
@@ -252,14 +254,14 @@ func (d *closesDB) MarkFinished(context.Context, wsm.WorkspaceID, wsm.Finish) er
 func TestTheReportingClientTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
 	tests := []struct {
 		name    string
-		ws      wsm.Workspace
-		outcome wsm.FinishOutcome
+		ws      workspacestate.Workspace
+		outcome workspacestate.FinishOutcome
 		want    []string
 	}{
-		{name: "an open workspace finishing as delivered is told", ws: wsm.Workspace{ID: ws}, outcome: wsm.OutcomeDelivered, want: []string{"finished:ws-1:delivered"}},
-		{name: "an abandoned finish is told as abandoned", ws: wsm.Workspace{ID: ws}, outcome: wsm.OutcomeAbandoned, want: []string{"finished:ws-1:abandoned"}},
-		{name: "a landed finish is told as landed", ws: wsm.Workspace{ID: ws}, outcome: wsm.OutcomeLanded, want: []string{"finished:ws-1:landed"}},
-		{name: "finishing a finished workspace again tells nothing", ws: wsm.Workspace{ID: ws, Finished: true}, outcome: wsm.OutcomeAbandoned},
+		{name: "an open workspace finishing as delivered is told", ws: workspacestate.Workspace{ID: ws}, outcome: workspacestate.OutcomeDelivered, want: []string{"finished:ws-1:delivered"}},
+		{name: "an abandoned finish is told as abandoned", ws: workspacestate.Workspace{ID: ws}, outcome: workspacestate.OutcomeAbandoned, want: []string{"finished:ws-1:abandoned"}},
+		{name: "a landed finish is told as landed", ws: workspacestate.Workspace{ID: ws}, outcome: workspacestate.OutcomeLanded, want: []string{"finished:ws-1:landed"}},
+		{name: "finishing a finished workspace again tells nothing", ws: workspacestate.Workspace{ID: ws, Finished: true}, outcome: workspacestate.OutcomeAbandoned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -269,7 +271,7 @@ func TestTheReportingClientTellsTheFinishOfAnOpenWorkspace(t *testing.T) {
 			db := reporting(inner, r, dlog.NewTestLogger())
 
 			// Act
-			err := db.MarkFinished(context.Background(), ws, wsm.Finish{By: wsm.FinishByUser, Outcome: tt.outcome})
+			err := db.MarkFinished(context.Background(), ws, workspacestate.Finish{By: workspacestate.FinishByUser, Outcome: tt.outcome})
 
 			// Assert
 			if err != nil || inner.closed != 1 {
@@ -291,7 +293,7 @@ func TestTheReportingClientCloseFails(t *testing.T) {
 	}{
 		{name: "a workspace that cannot be read is not closed", inner: &closesDB{readErr: errors.New("disk gone")},
 			message: "could not read a workspace before finishing it, so the finish is refused rather than left untold"},
-		{name: "a close that fails is told to nobody", inner: &closesDB{ws: wsm.Workspace{ID: ws}, closeErr: errors.New("disk gone")}},
+		{name: "a close that fails is told to nobody", inner: &closesDB{ws: workspacestate.Workspace{ID: ws}, closeErr: errors.New("disk gone")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -301,7 +303,7 @@ func TestTheReportingClientCloseFails(t *testing.T) {
 			db := reporting(tt.inner, r, log)
 
 			// Act
-			err := db.MarkFinished(context.Background(), ws, wsm.Finish{By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned})
+			err := db.MarkFinished(context.Background(), ws, workspacestate.Finish{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 
 			// Assert
 			if err == nil || tt.inner.closed != tt.closes || len(r.got) != 0 {
@@ -320,48 +322,48 @@ func TestTheReportingClientCloseFails(t *testing.T) {
 type linksDB struct {
 	wsm.DB
 	err  error
-	sets []wsm.LinkSet
+	sets []linkstate.LinkSet
 	// owner is the pull request's owner PullRequestOwnerOf answers, nil for
 	// none, and ownerErr fails that read.
-	owner    *wsm.PullRequestOwner
+	owner    *linkstate.PullRequestOwner
 	ownerErr error
 }
 
-func (d *linksDB) PullRequestOwnerOf(context.Context, wsm.PullRequestKey) (wsm.PullRequestOwner, bool, error) {
+func (d *linksDB) PullRequestOwnerOf(context.Context, linkstate.PullRequestKey) (linkstate.PullRequestOwner, bool, error) {
 	if d.ownerErr != nil {
-		return wsm.PullRequestOwner{}, false, d.ownerErr
+		return linkstate.PullRequestOwner{}, false, d.ownerErr
 	}
 	if d.owner == nil {
-		return wsm.PullRequestOwner{}, false, nil
+		return linkstate.PullRequestOwner{}, false, nil
 	}
 	return *d.owner, true, nil
 }
 
-func (d *linksDB) SetWorkspaceLink(_ context.Context, _ wsm.WorkspaceID, set wsm.LinkSet) ([]wsm.WorkspaceLink, error) {
+func (d *linksDB) SetWorkspaceLink(_ context.Context, _ ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error) {
 	if d.err != nil {
 		return nil, d.err
 	}
 	d.sets = append(d.sets, set)
-	return []wsm.WorkspaceLink{{URL: set.URL, Label: set.Label}}, nil
+	return []linkstate.WorkspaceLink{{URL: set.URL, Label: set.Label}}, nil
 }
 
 func TestTheReportingClientTellsAPullRequestTakenAsTheWorkspacesOwn(t *testing.T) {
 	const url = "https://github.com/acme/definitions/pull/7"
-	owned := wsm.LinkSet{URL: url, Label: "the definitions change", Owned: true, PullRequest: &pr}
+	owned := linkstate.LinkSet{URL: url, Label: "the definitions change", Owned: true, PullRequest: &pr}
 	tests := []struct {
 		name  string
-		set   wsm.LinkSet
-		owner *wsm.PullRequestOwner
+		set   linkstate.LinkSet
+		owner *linkstate.PullRequestOwner
 		want  []string
 	}{
 		{name: "an owned pull request no one owned is told", set: owned, want: []string{"pull_request:ws-1:acme/definitions#7"}},
-		{name: "an owned pull request a closed workspace owned is told", set: owned, owner: &wsm.PullRequestOwner{Workspace: "ws-2", Closed: true},
+		{name: "an owned pull request a closed workspace owned is told", set: owned, owner: &linkstate.PullRequestOwner{Workspace: "ws-2", Closed: true},
 			want: []string{"pull_request:ws-1:acme/definitions#7"}},
-		{name: "an owned pull request the workspace already owns tells nothing", set: owned, owner: &wsm.PullRequestOwner{Workspace: ws}},
+		{name: "an owned pull request the workspace already owns tells nothing", set: owned, owner: &linkstate.PullRequestOwner{Workspace: ws}},
 		{name: "a referenced pull request tells nothing",
-			set: wsm.LinkSet{URL: url, Label: "the definitions change", PullRequest: &pr}},
+			set: linkstate.LinkSet{URL: url, Label: "the definitions change", PullRequest: &pr}},
 		{name: "an owned link that is no pull request tells nothing",
-			set: wsm.LinkSet{URL: "https://example.com/doc", Label: "the design doc", Owned: true}},
+			set: linkstate.LinkSet{URL: "https://example.com/doc", Label: "the design doc", Owned: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -398,7 +400,7 @@ func TestTheReportingClientTellsNothingOfALinkThatFailsToStore(t *testing.T) {
 			// Arrange
 			r := &recorder{}
 			db := reporting(tt.inner, r, dlog.NewTestLogger())
-			set := wsm.LinkSet{URL: "https://github.com/acme/definitions/pull/7", Label: "the definitions change", Owned: true, PullRequest: &pr}
+			set := linkstate.LinkSet{URL: "https://github.com/acme/definitions/pull/7", Label: "the definitions change", Owned: true, PullRequest: &pr}
 
 			// Act
 			_, err := db.SetWorkspaceLink(context.Background(), ws, set)
@@ -412,24 +414,24 @@ func TestTheReportingClientTellsNothingOfALinkThatFailsToStore(t *testing.T) {
 }
 
 // parentA is the parent a retarget takes ws-1 away from.
-var parentA = wsm.WorkspaceID("parent-a")
+var parentA = ids.WorkspaceID("parent-a")
 
 // retarget moves ws-1 from under parent-a to the top level.
-var retarget = wsm.ParentChange{Workspace: ws, Before: wsm.MergeTarget{Parent: &parentA}}
+var retarget = workspacestate.ParentChange{Workspace: ws, Before: workspacestate.MergeTarget{Parent: &parentA}}
 
 // parentsDB is a registry whose retargets answer CHANGE, STALE or ERR.
 type parentsDB struct {
 	wsm.DB
-	change wsm.ParentChange
+	change workspacestate.ParentChange
 	stale  bool
 	err    error
 }
 
-func (d *parentsDB) SetParent(context.Context, wsm.WorkspaceID, wsm.Retarget) (wsm.ParentChange, error) {
+func (d *parentsDB) SetParent(context.Context, ids.WorkspaceID, workspacestate.Retarget) (workspacestate.ParentChange, error) {
 	return d.change, d.err
 }
 
-func (d *parentsDB) RestoreParent(context.Context, wsm.ParentChange) (bool, error) {
+func (d *parentsDB) RestoreParent(context.Context, workspacestate.ParentChange) (bool, error) {
 	return d.stale, d.err
 }
 
@@ -443,7 +445,7 @@ func TestTheReportingClientTellsEveryRetarget(t *testing.T) {
 		{name: "a retarget is told as it changed",
 			inner: &parentsDB{change: retarget},
 			act: func(db wsm.DB) error {
-				_, err := db.SetParent(context.Background(), ws, wsm.Retarget{})
+				_, err := db.SetParent(context.Background(), ws, workspacestate.Retarget{})
 				return err
 			},
 			want: []string{"retargeted:ws-1:parent-a->top"}},
@@ -484,7 +486,7 @@ func TestTheReportingClientTellsNothingOfARetargetThatFailed(t *testing.T) {
 		act  func(db wsm.DB) error
 	}{
 		{name: "a refused retarget", act: func(db wsm.DB) error {
-			_, err := db.SetParent(context.Background(), ws, wsm.Retarget{})
+			_, err := db.SetParent(context.Background(), ws, workspacestate.Retarget{})
 			return err
 		}},
 		{name: "a failed restore", act: func(db wsm.DB) error {

@@ -41,7 +41,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // WindowSize is how many of the most recent block speeds a window holds.
@@ -77,14 +77,14 @@ type Bounds struct {
 // defaults is each kind's pace before enough of its blocks have been
 // measured: the MinPercentile and MaxPercentile block speeds measured off the
 // store on 2026-10-10 (2149 thinking blocks, 845 prose blocks over 7 days).
-var defaults = map[wsm.RevealKind]Bounds{
-	wsm.RevealKindThinking: {MinCharsPerSecond: 45, MaxCharsPerSecond: 55},
-	wsm.RevealKindProse:    {MinCharsPerSecond: 49, MaxCharsPerSecond: 90},
+var defaults = map[viewstate.RevealKind]Bounds{
+	viewstate.RevealKindThinking: {MinCharsPerSecond: 45, MaxCharsPerSecond: 55},
+	viewstate.RevealKindProse:    {MinCharsPerSecond: 49, MaxCharsPerSecond: 90},
 }
 
 // DefaultBounds answers kind's built-in pace. A kind with no default is a bug
 // in the caller: the two kinds are a closed set.
-func DefaultBounds(kind wsm.RevealKind) Bounds {
+func DefaultBounds(kind viewstate.RevealKind) Bounds {
 	b, ok := defaults[kind]
 	if !ok {
 		panic(fmt.Sprintf("revealpace: no default pace for reveal kind %q", kind))
@@ -95,15 +95,15 @@ func DefaultBounds(kind wsm.RevealKind) Bounds {
 // Store is the durable record the windows are loaded from and written to
 // (wsm.DB).
 type Store interface {
-	PutRevealSpeedWindow(ctx context.Context, w wsm.RevealSpeedWindow) error
-	RevealSpeedWindows(ctx context.Context) ([]wsm.RevealSpeedWindow, error)
+	PutRevealSpeedWindow(ctx context.Context, w viewstate.RevealSpeedWindow) error
+	RevealSpeedWindows(ctx context.Context) ([]viewstate.RevealSpeedWindow, error)
 }
 
 // Key names one window: the model the blocks streamed under and the kind of
 // block they were.
 type Key struct {
 	Model string
-	Kind  wsm.RevealKind
+	Kind  viewstate.RevealKind
 }
 
 // Pacer holds every window. It is safe for concurrent use.
@@ -152,7 +152,7 @@ func Load(ctx context.Context, store Store, log dlog.Logger) (*Pacer, error) {
 // positive finite number is a bug in the caller, which measures only blocks
 // that streamed text over a positive time.
 func (p *Pacer) Observe(key Key, charsPerSecond float64) {
-	if !wsm.ValidRevealSpeed(charsPerSecond) {
+	if !viewstate.ValidRevealSpeed(charsPerSecond) {
 		panic(fmt.Sprintf("revealpace: a block speed is a positive finite chars/sec, got %v", charsPerSecond))
 	}
 	p.mu.Lock()
@@ -179,7 +179,7 @@ func (p *Pacer) Bounds(key Key) Bounds {
 // KindBounds answers the pace for a block of kind whose model is not known (a
 // subagent's): the percentiles of every model's window of that kind pooled,
 // once they hold MinBlocks speeds together, the kind's default until then.
-func (p *Pacer) KindBounds(kind wsm.RevealKind) Bounds {
+func (p *Pacer) KindBounds(kind viewstate.RevealKind) Bounds {
 	var pooled []float64
 	p.mu.Lock()
 	for key, speeds := range p.windows {
@@ -233,7 +233,7 @@ func (p *Pacer) write(ctx context.Context, key Key) error {
 	speeds := append([]float64(nil), p.windows[key]...)
 	p.mu.Unlock()
 	fields := dlog.Context{"model": key.Model, "kind": string(key.Kind), "speeds": len(speeds)}
-	if err := p.store.PutRevealSpeedWindow(ctx, wsm.RevealSpeedWindow{Model: key.Model, Kind: key.Kind, CharsPerSecond: speeds}); err != nil {
+	if err := p.store.PutRevealSpeedWindow(ctx, viewstate.RevealSpeedWindow{Model: key.Model, Kind: key.Kind, CharsPerSecond: speeds}); err != nil {
 		fields["error"] = err.Error()
 		p.log.Error("daemon.revealpace.persist", "a reveal speed window could not be written", fields)
 		return fmt.Errorf("revealpace: persist %s/%s: %w", key.Model, key.Kind, err)

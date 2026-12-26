@@ -5,11 +5,12 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // WHAT A MERGE ASKS OF THE PROMPT QUEUE AND THE VIEWS, each as the few methods
@@ -38,7 +39,7 @@ type PromptQueue interface {
 type Feed interface {
 	// SetOutputAddress installs the address the merge's own turns are drawn at;
 	// nil withdraws it.
-	SetOutputAddress(ws ids.WorkspaceID, addr *wsm.OutputAddress)
+	SetOutputAddress(ws ids.WorkspaceID, addr *promptstate.OutputAddress)
 	// UpsertDurable draws a row a new daemon draws again, and answers whether it
 	// had to be written.
 	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
@@ -58,7 +59,7 @@ type Footer interface {
 // installs what it states WHOLE.
 type Sidebar interface {
 	SetMerge(ws ids.WorkspaceID, facts mergeapi.MergeFacts)
-	SetMergeQueue(repo wsm.RepoKey, queue mergeapi.MergeQueue)
+	SetMergeQueue(repo mergestate.RepoKey, queue mergeapi.MergeQueue)
 	SetGithubQueue(entries []mergeapi.GithubQueueEntry)
 	SetOffQueue(entries []mergeapi.OffQueueEntry)
 }

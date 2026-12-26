@@ -8,17 +8,17 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
 )
 
 var (
 	ghQueuedAt = time.Unix(1700000500, 0).UTC()
-	ghPR       = wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 7}
+	ghPR       = linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 7}
 )
 
 // ghDeploy is THEWORKSPACE's pull request NUMBER at PLACE of TOTAL.
 func ghDeploy(ws ids.WorkspaceID, number uint32, place, total int) GithubDeployment {
-	return GithubDeployment{Workspace: ws, PullRequest: wsm.PullRequestKey{Owner: "o", Repo: "r", Number: number}, Place: place, Total: total}
+	return GithubDeployment{Workspace: ws, PullRequest: linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: number}, Place: place, Total: total}
 }
 
 func TestAWorkspaceStandingInAGithubMergeQueueIsDrawnDeploying(t *testing.T) {

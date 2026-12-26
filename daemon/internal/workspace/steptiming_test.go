@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // once answers 1 from the first time HELD says yes, and 0 before.
@@ -76,7 +76,7 @@ func TestAnOpenIsTimedStepByStep(t *testing.T) {
 				ws := f.workspace("w1", t.TempDir())
 				ws.Finished, ws.OneShot = true, true
 				f.db.with(ws)
-				f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1", OneShot: true}
+				f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1", OneShot: true}
 				oneShotBriefs(f)
 			},
 			wantLabels: "open/ok//none/none",
@@ -270,7 +270,7 @@ func TestStepsOutcome(t *testing.T) {
 	}{
 		{"no error", nil, workspacesteps.OK},
 		{"a typed refusal", fmt.Errorf("create: %w", &Refusal{Arm: ArmNamingFailed}), workspacesteps.Refused},
-		{"a family rule's refusal", fmt.Errorf("open: %w", &wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "parent"}}), workspacesteps.Refused},
+		{"a family rule's refusal", fmt.Errorf("open: %w", &workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "parent"}}), workspacesteps.Refused},
 		{"any other error", errors.New("database is locked"), workspacesteps.Failed},
 	}
 	for _, tt := range tests {

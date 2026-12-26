@@ -7,6 +7,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -14,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -32,7 +34,7 @@ import (
 // has none: its merge workspace is created by the queue, never finished.
 //
 // DURABLE. The stage records the hook it stands at, and a prompt hook's turn,
-// before running it (wsm.FinishProgress), so a restart resumes at that hook
+// before running it (workspacestate.FinishProgress), so a restart resumes at that hook
 // and reattaches to its turn rather than sending the prompt again. A script
 // cut short runs again, as every script hook must bear.
 //
@@ -51,12 +53,12 @@ type finishTarget struct {
 	hooks  []*repoconfigv1.Hook
 	// repo and queuedAt are the queue the deploy will stand in and when it
 	// was asked for, which the finishing step is drawn with.
-	repo     wsm.RepoKey
+	repo     mergestate.RepoKey
 	queuedAt time.Time
 }
 
 // finishTargetOf reads the finish stage WS's deploy runs.
-func (o *orchestrator) finishTargetOf(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) (finishTarget, error) {
+func (o *orchestrator) finishTargetOf(ctx context.Context, ws ids.WorkspaceID, source mergestate.MergeSource) (finishTarget, error) {
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return finishTarget{}, fmt.Errorf("merge: reading the finishing workspace %s: %w", ws, err)
@@ -75,7 +77,7 @@ func (o *orchestrator) finishTargetOf(ctx context.Context, ws ids.WorkspaceID, s
 
 // hasFinishStage reports whether a deploy of RECORD into DEPLOY's target runs
 // any finish-stage hook: whenever its kind's finish hooks are not empty.
-func (o *orchestrator) hasFinishStage(deploy deployTarget, record wsm.Workspace) bool {
+func (o *orchestrator) hasFinishStage(deploy deployTarget, record workspacestate.Workspace) bool {
 	return len(o.deps.Builtins.Hooks(deploy.cfg, lifecycleconfig.StageFinish, deploy.owner.kind, deploy.toMain)) > 0
 }
 
@@ -84,7 +86,7 @@ func (o *orchestrator) hasFinishStage(deploy deployTarget, record wsm.Workspace)
 // succeeded (or there were none). An error is a stage that could not be run
 // at all; the caller then withdraws the request off its queue
 // (withdrawEnqueueFailed), where requeue and discard reach it.
-func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) (failure string, err error) {
+func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey) (failure string, err error) {
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	entry, found, err := o.requestOf(ctx, repo, ws)
@@ -132,7 +134,7 @@ func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, r
 		log.Info(opFinishStage, "the finish stage starts; the deploy is put in line once it succeeds", fields)
 	}
 	for i := start; i < len(ft.hooks); i++ {
-		var resumed *wsm.FinishProgress
+		var resumed *workspacestate.FinishProgress
 		if resuming && i == start {
 			resumed = &progress
 		}
@@ -158,7 +160,7 @@ func finishStageFailed(ctx context.Context, log dlog.Logger, message logsite.Mes
 
 // runFinishHook runs finish hook I, recording its progress first; RESUMED is
 // the progress a restart left at this hook, nil for a fresh run.
-func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, fields dlog.Context, ws ids.WorkspaceID, ft finishTarget, i int, resumed *wsm.FinishProgress) (string, error) {
+func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, fields dlog.Context, ws ids.WorkspaceID, ft finishTarget, i int, resumed *workspacestate.FinishProgress) (string, error) {
 	switch h := ft.hooks[i].GetHook().(type) {
 	case *repoconfigv1.Hook_Prompt:
 		text, err := lifecycleconfig.ExpandPrompt(h.Prompt.GetText(), ft.target.owner.slackThread)
@@ -168,12 +170,12 @@ func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, field
 		}
 		o.drawFinishing(ws, ft, &frontendv1.FooterMergeStepHook{Hook: &frontendv1.FooterMergeStepHook_Prompt{Prompt: &frontendv1.FooterMergeStepPrompt{Text: text}}})
 		origin := conversationv1.PromptOrigin_PROMPT_ORIGIN_FINISH_HOOK
-		var close wsm.TurnClose
+		var close promptstate.TurnClose
 		if resumed != nil && resumed.Turn != "" {
 			close, err = o.reattachTurn(ctx, ws, fields, resumed.Turn, text, origin)
 		} else {
-			turn := wsm.NewTurnID()
-			if err := o.deps.DB.PutFinishProgress(ctx, ws, wsm.FinishProgress{HookIndex: i, Turn: turn}); err != nil {
+			turn := ids.NewTurnID()
+			if err := o.deps.DB.PutFinishProgress(ctx, ws, workspacestate.FinishProgress{HookIndex: i, Turn: turn}); err != nil {
 				return "", finishStageFailed(ctx, log, logsite.Msg("could not record the finish stage's progress; its prompt is not sent"), fields, err)
 			}
 			if err := o.ensureSession(ctx, ws); err != nil {
@@ -191,7 +193,7 @@ func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, field
 		log.Info(opFinishStage, "a finish prompt hook succeeded", withField(fields, "close", close.String()))
 		return "", nil
 	case *repoconfigv1.Hook_Script:
-		if err := o.deps.DB.PutFinishProgress(ctx, ws, wsm.FinishProgress{HookIndex: i}); err != nil {
+		if err := o.deps.DB.PutFinishProgress(ctx, ws, workspacestate.FinishProgress{HookIndex: i}); err != nil {
 			return "", finishStageFailed(ctx, log, logsite.Msg("could not record the finish stage's progress; its script is not run"), fields, err)
 		}
 		o.drawFinishing(ws, ft, &frontendv1.FooterMergeStepHook{Hook: &frontendv1.FooterMergeStepHook_Script{Script: &frontendv1.FooterMergeStepScript{Path: h.Script.GetPath()}}})
@@ -242,7 +244,7 @@ func (o *orchestrator) clearFinish(ctx context.Context, log dlog.Logger, fields 
 // FAILURE, before it was ever in line, and hands the failure back to its
 // conversation. Nothing of the deploy was drawn, so there is no
 // bubble to settle.
-func (o *orchestrator) withdrawFinished(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, failure string) {
+func (o *orchestrator) withdrawFinished(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, failure string) {
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "failure": failure}
 	if err := o.clearFinish(ctx, log, fields, ws); err != nil {
@@ -277,7 +279,7 @@ type unqueuedWithdrawal struct {
 // and the workspace is told why. A request recorded and then failed is never
 // left standing in the requested state with nothing waiting on it, where no
 // verb reaches it until a boot recovers it.
-func (o *orchestrator) withdrawUnqueued(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, w unqueuedWithdrawal) {
+func (o *orchestrator) withdrawUnqueued(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey, w unqueuedWithdrawal) {
 	log := o.log(ctx, ws)
 	// THE WITHDRAWAL OUTLIVES THE CONTEXT IT RUNS UNDER: a wait ended by its
 	// own withdrawal never reaches here, so a context that ended now is the

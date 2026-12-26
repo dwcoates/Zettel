@@ -10,7 +10,7 @@ import (
 )
 
 // A ROW IS DRAWN WHERE ITS OWN TURN DRAWS. The prompt queue records every turn
-// it opens with the address the turn draws at (wsm.Turn.Address), choosing it
+// it opens with the address the turn draws at (promptstate.Turn.Address), choosing it
 // by the turn's origin: a turn a lease holder starts itself (a merge's repair
 // or configured prompt) takes the standing output address, and every other
 // turn -- the user's own prompts included, while a merge runs -- takes none.

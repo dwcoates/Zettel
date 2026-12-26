@@ -11,6 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -102,8 +107,8 @@ func TestSweepRecordsARehydratableSessionTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Session: %v", err)
 	}
-	if session.Terminal == nil || session.Terminal.Kind != wsm.TerminalParked {
-		t.Fatalf("terminal = %+v, want the rehydratable %q kind", session.Terminal, wsm.TerminalParked)
+	if session.Terminal == nil || session.Terminal.Kind != sessionstate.TerminalParked {
+		t.Fatalf("terminal = %+v, want the rehydratable %q kind", session.Terminal, sessionstate.TerminalParked)
 	}
 }
 
@@ -484,7 +489,7 @@ func TestSweepRecordsTheParkWhenTheStandDownWasSIGKILLed(t *testing.T) {
 	if err != nil || sessErr != nil {
 		t.Fatalf("Sweep = %v, Session = %v", err, sessErr)
 	}
-	if len(hibernated) != 1 || session.Terminal == nil || session.Terminal.Kind != wsm.TerminalParked {
+	if len(hibernated) != 1 || session.Terminal == nil || session.Terminal.Kind != sessionstate.TerminalParked {
 		t.Fatalf("hibernated = %v terminal = %+v, want the park recorded", hibernated, session.Terminal)
 	}
 	if errs := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(errs) != 0 {
@@ -496,7 +501,7 @@ func TestSweepDefersAWorkspaceWhoseLeaseAnotherHolderHas(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant.Add(-2*time.Hour))
-	if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -574,7 +579,7 @@ func TestRunFiresTheScheduleWhenItsDeadlinePasses(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.workspace(t, instant)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Minute), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -599,7 +604,7 @@ func TestRunFiresTheScheduleWhenItsDeadlinePasses(t *testing.T) {
 func TestRunSizesItsWaitToTheDeadlineRatherThanTheCadence(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{
+	if err := h.c.Schedule(context.Background(), deploystate.DrainSchedule{
 		Reason: deployReason(t), Deadline: instant.Add(time.Minute), SetAt: instant,
 	}); err != nil {
 		t.Fatalf("Schedule: %v", err)
@@ -825,7 +830,7 @@ func TestTheHibernationReleaseRepublishesTheHostView(t *testing.T) {
 // is exactly what the composer would read.
 func TestTheHibernationRepublishHappensAfterTheLeaseIsReleased(t *testing.T) {
 	// Arrange
-	var heldAtPublish []wsm.LeaseHolder
+	var heldAtPublish []sessionstate.LeaseHolder
 	h := newHarness(t)
 	h.c.deps.PublishHost = func(published ids.WorkspaceID) {
 		lease, held, err := h.db.Lease(context.Background(), published)
@@ -946,9 +951,9 @@ func TestTheHibernationRepublishFollowsTheTerminalRecord(t *testing.T) {
 	}
 
 	// Assert
-	if len(terminalsAtPublish) != 1 || terminalsAtPublish[0] != wsm.TerminalParked {
+	if len(terminalsAtPublish) != 1 || terminalsAtPublish[0] != sessionstate.TerminalParked {
 		t.Fatalf("session terminals seen at the republish = %q, want one %q: the republish must follow the record",
-			terminalsAtPublish, wsm.TerminalParked)
+			terminalsAtPublish, sessionstate.TerminalParked)
 	}
 }
 
@@ -1056,9 +1061,9 @@ func TestTheSweepsParkTellsTheSessionScopedViewsAfterTheTerminalRecord(t *testin
 	if len(parked) != 1 || !parked[0] {
 		t.Fatalf("SetParked calls = %v, want the one park raised once for the one stand-down", parked)
 	}
-	if terminalsAtPark[0] != wsm.TerminalParked {
+	if terminalsAtPark[0] != sessionstate.TerminalParked {
 		t.Fatalf("session terminal seen at the park = %q, want %q: the views must be told after the record",
-			terminalsAtPark[0], wsm.TerminalParked)
+			terminalsAtPark[0], sessionstate.TerminalParked)
 	}
 }
 
@@ -1321,7 +1326,7 @@ type scheduleErrDB struct {
 	err error
 }
 
-func (d scheduleErrDB) DrainSchedule(context.Context) (*wsm.DrainSchedule, error) {
+func (d scheduleErrDB) DrainSchedule(context.Context) (*deploystate.DrainSchedule, error) {
 	return nil, d.err
 }
 
@@ -1445,7 +1450,7 @@ func TestAnArmItCannotReadIsRecordedAsAnError(t *testing.T) {
 func queuedAt(t *testing.T, h *harness, ws ids.WorkspaceID, at time.Time) queuedMerge {
 	t.Helper()
 	repo := requestedMerge(t, h, ws, at)
-	ledger := wsm.NewLeaseID()
+	ledger := ids.NewLeaseID()
 	if _, err := h.db.QueueMerge(context.Background(), repo, ws, ledger); err != nil {
 		t.Fatalf("QueueMerge: %v", err)
 	}
@@ -1517,42 +1522,42 @@ type sweepReadErrDB struct {
 	err  error
 }
 
-func (d sweepReadErrDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (d sweepReadErrDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if d.read == "list" {
 		return nil, d.err
 	}
 	return d.DB.ListWorkspaces(ctx)
 }
 
-func (d sweepReadErrDB) AllMergeQueues(ctx context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (d sweepReadErrDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	if d.read == "queues" {
 		return nil, d.err
 	}
 	return d.DB.AllMergeQueues(ctx)
 }
 
-func (d sweepReadErrDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (wsm.Workspace, error) {
+func (d sweepReadErrDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.read == "workspace" {
-		return wsm.Workspace{}, d.err
+		return workspacestate.Workspace{}, d.err
 	}
 	return d.DB.Workspace(ctx, ws)
 }
 
-func (d sweepReadErrDB) Session(ctx context.Context, ws ids.WorkspaceID) (wsm.Session, bool, error) {
+func (d sweepReadErrDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if d.read == "session" {
-		return wsm.Session{}, false, d.err
+		return sessionstate.Session{}, false, d.err
 	}
 	return d.DB.Session(ctx, ws)
 }
 
-func (d sweepReadErrDB) MergeQueue(ctx context.Context, repo wsm.RepoKey) ([]wsm.MergeQueueEntry, error) {
+func (d sweepReadErrDB) MergeQueue(ctx context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	if d.read == "queue" {
 		return nil, d.err
 	}
 	return d.DB.MergeQueue(ctx, repo)
 }
 
-func (d sweepReadErrDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (d sweepReadErrDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	if d.read == "sessions" {
 		return nil, d.err
 	}
@@ -1610,12 +1615,12 @@ type sweepReadCountDB struct {
 	single, bulk *int
 }
 
-func (d sweepReadCountDB) Session(ctx context.Context, ws wsm.WorkspaceID) (wsm.Session, bool, error) {
+func (d sweepReadCountDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	*d.single++
 	return d.DB.Session(ctx, ws)
 }
 
-func (d sweepReadCountDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (d sweepReadCountDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	*d.bulk++
 	return d.DB.Sessions(ctx)
 }
@@ -1708,8 +1713,8 @@ func TestEveryTriggerLeavesTheOnePark(t *testing.T) {
 
 			// Assert
 			term := h.terminal(t, ws)
-			if term == nil || term.Kind != wsm.TerminalParked {
-				t.Fatalf("terminal = %+v, want %q", term, wsm.TerminalParked)
+			if term == nil || term.Kind != sessionstate.TerminalParked {
+				t.Fatalf("terminal = %+v, want %q", term, sessionstate.TerminalParked)
 			}
 			if !strings.Contains(term.Detail, tt.wantDetail) {
 				t.Errorf("terminal detail = %q, want the trigger named by %q", term.Detail, tt.wantDetail)
@@ -1728,12 +1733,12 @@ type remoteControlFailingDB struct {
 	err error
 }
 
-func (d remoteControlFailingDB) Standing(context.Context, ids.WorkspaceID) (wsm.Standing, error) {
+func (d remoteControlFailingDB) Standing(context.Context, ids.WorkspaceID) (sessionstate.Standing, error) {
 	return nil, d.err
 }
 
-func (d remoteControlFailingDB) RemoteControl(context.Context, ids.WorkspaceID) (wsm.RemoteControl, error) {
-	return wsm.RemoteControl{}, d.err
+func (d remoteControlFailingDB) RemoteControl(context.Context, ids.WorkspaceID) (sessionstate.RemoteControl, error) {
+	return sessionstate.RemoteControl{}, d.err
 }
 
 // standDownPath is one trigger of the one park, asked for WS.
@@ -1874,7 +1879,7 @@ func TestARemoteControlTurnOnBetweenTheAskAndTheActIsHonored(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("the stand-down never reached the remote-control gate")
 			}
-			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOn); err != nil {
+			if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOn); err != nil {
 				t.Fatalf("SetRemoteControlMode: %v", err)
 			}
 			turnOn()
@@ -2179,7 +2184,7 @@ type cancelAfterParkDB struct {
 	cancel context.CancelFunc
 }
 
-func (d cancelAfterParkDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *wsm.ProcessIdentity) error {
+func (d cancelAfterParkDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *ids.ProcessIdentity) error {
 	err := d.DB.SetSpawnedShim(ctx, ws, spawn)
 	d.cancel()
 	return err
@@ -2278,11 +2283,11 @@ func TestRunTakesTheNextSweepAfterAShortageRefusedOne(t *testing.T) {
 type forgottenDB struct{ wsm.DB }
 
 func (d forgottenDB) SetShimPID(context.Context, ids.WorkspaceID, *int) error {
-	return wsm.ErrNotFound
+	return state.ErrNotFound
 }
 
-func (d forgottenDB) ReleaseLease(context.Context, wsm.LeaseID) error {
-	return wsm.ErrNotFound
+func (d forgottenDB) ReleaseLease(context.Context, ids.LeaseID) error {
+	return state.ErrNotFound
 }
 
 // parkWriteFailingDB answers the park's two record writes with their own
@@ -2300,7 +2305,7 @@ func (d parkWriteFailingDB) SetShimPID(ctx context.Context, ws ids.WorkspaceID, 
 	return d.DB.SetShimPID(ctx, ws, pid)
 }
 
-func (d parkWriteFailingDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *wsm.ProcessIdentity) error {
+func (d parkWriteFailingDB) SetSpawnedShim(ctx context.Context, ws ids.WorkspaceID, spawn *ids.ProcessIdentity) error {
 	if d.spawned != nil {
 		return d.spawned
 	}
@@ -2320,7 +2325,7 @@ func TestAParksRecordWritesClassifyAForgottenWorkspaceAlike(t *testing.T) {
 	}{
 		{
 			name: "the shim pid's clear finds the workspace forgotten",
-			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, shimPID: wsm.ErrNotFound} },
+			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, shimPID: state.ErrNotFound} },
 		},
 		{
 			name:      "the shim pid's clear fails otherwise",
@@ -2329,7 +2334,7 @@ func TestAParksRecordWritesClassifyAForgottenWorkspaceAlike(t *testing.T) {
 		},
 		{
 			name: "the forget lands between the two writes",
-			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, spawned: wsm.ErrNotFound} },
+			db:   func(db wsm.DB) wsm.DB { return parkWriteFailingDB{DB: db, spawned: state.ErrNotFound} },
 		},
 		{
 			name:      "the spawn pid's clear fails otherwise",

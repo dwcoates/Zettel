@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestHandOverNamesTheMainAgentTheShimNamed(t *testing.T) {
@@ -106,7 +106,7 @@ func TestVerdictStaleLockedAnswersWhetherTheContentMoved(t *testing.T) {
 			log := dlog.NewTestSurfaces()
 
 			// Act
-			stale := state.verdictStaleLocked("t1", tt.judged, wsm.Classification{Arm: wsm.ArmInterject}, log.Global())
+			stale := state.verdictStaleLocked("t1", tt.judged, promptstate.Classification{Arm: promptstate.ArmInterject}, log.Global())
 
 			// Assert
 			logged := false

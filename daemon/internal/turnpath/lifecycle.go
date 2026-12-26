@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -19,7 +21,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE LIFECYCLE SINK.
@@ -116,10 +117,10 @@ func (s *lifecycleSink) retryWithheld(ws ids.WorkspaceID, edge string) {
 // vendorSessionRecorder is the slice of the state client the sink records the
 // resume handle through.
 type vendorSessionRecorder interface {
-	SetVendorSessionID(ctx context.Context, id wsm.WorkspaceID, vendorSessionID string) (string, error)
+	SetVendorSessionID(ctx context.Context, id ids.WorkspaceID, vendorSessionID string) (string, error)
 	// AnnounceFreshConversation records that the id was announced as a fresh,
 	// empty conversation (wsm.DB.AnnounceFreshConversation).
-	AnnounceFreshConversation(ctx context.Context, id wsm.WorkspaceID, vendorSessionID string) error
+	AnnounceFreshConversation(ctx context.Context, id ids.WorkspaceID, vendorSessionID string) error
 }
 
 // SessionUp tells the prompt queue a session came up on the workspace, so the
@@ -238,8 +239,8 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 		kind = health.KindShimDied
 	}
 	ctx := context.Background()
-	scoped := wsm.WorkspaceID(ws)
-	open, err := reporter.OpenFaults(ctx, wsm.FaultScope{Workspace: &scoped, Kind: kind})
+	scoped := ids.WorkspaceID(ws)
+	open, err := reporter.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scoped, Kind: kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing link faults could not be read", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "kind": kind, "cause": err.Error(),
@@ -252,7 +253,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 		})
 		return
 	}
-	record := wsm.Fault{
+	record := viewstate.Fault{
 		Workspace: &scoped,
 		Kind:      kind,
 		Detail:    fault.Detail,
@@ -262,7 +263,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 		record.Evidence["exit_code"] = strconv.FormatInt(int64(*fault.ExitCode), 10)
 	}
 	if _, err := reporter.OpenFault(ctx, record); err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			// The workspace was forgotten while its shim was still dying. There
 			// is no surface left to carry the fault and nothing to remediate.
 			s.log.Debug("daemon.cmd.lifecycle", "the link fault names a workspace that is no longer registered",
@@ -291,7 +292,7 @@ func (s *lifecycleSink) OnLinkFault(ws ids.WorkspaceID, fault sessionwatcher.Lin
 // change nothing. At most one stands per workspace, as every session fault
 // does.
 func (s *lifecycleSink) OnWatchOpenRefused(ws ids.WorkspaceID, refusal sessionwatcher.WatchOpenRefusal) {
-	record := wsm.Fault{
+	record := viewstate.Fault{
 		Kind:   health.KindWatchOpenRefused,
 		Detail: refusal.Detail,
 		Evidence: map[string]string{
@@ -329,7 +330,7 @@ func (s *lifecycleSink) closeOnEdge(ws ids.WorkspaceID, edge health.Edge, unboun
 // recordSessionFault opens one workspace-scoped fault unless one of its kind
 // already stands. Every read and write failure is surfaced rather than
 // swallowed.
-func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record wsm.Fault) {
+func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record viewstate.Fault) {
 	reporter, ok := s.health()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a session fault arrived before the health reporter existed", dlog.Context{
@@ -338,9 +339,9 @@ func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record wsm.Fault)
 		return
 	}
 	ctx := context.Background()
-	scoped := wsm.WorkspaceID(ws)
+	scoped := ids.WorkspaceID(ws)
 	record.Workspace = &scoped
-	open, err := reporter.OpenFaults(ctx, wsm.FaultScope{Workspace: &scoped, Kind: record.Kind})
+	open, err := reporter.OpenFaults(ctx, viewstate.FaultScope{Workspace: &scoped, Kind: record.Kind})
 	if err != nil {
 		s.log.Error("daemon.cmd.lifecycle", "the standing session faults could not be read", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "kind": record.Kind, "cause": err.Error(),
@@ -354,7 +355,7 @@ func (s *lifecycleSink) recordSessionFault(ws ids.WorkspaceID, record wsm.Fault)
 		return
 	}
 	if _, err := reporter.OpenFault(ctx, record); err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			s.log.Debug("daemon.cmd.lifecycle", "the session fault names a workspace that is no longer registered",
 				dlog.Context{dlog.KeyWorkspaceID: string(ws), "kind": record.Kind})
 			return
@@ -410,7 +411,7 @@ func (s *lifecycleSink) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.Tur
 // conversation was lost to the user (2026-09-30).
 func (s *lifecycleSink) OnVendorSessionID(ws ids.WorkspaceID, vendorSessionID string) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "vendor_session_id": vendorSessionID}
-	previous, err := s.sessions.SetVendorSessionID(context.Background(), wsm.WorkspaceID(ws), vendorSessionID)
+	previous, err := s.sessions.SetVendorSessionID(context.Background(), ids.WorkspaceID(ws), vendorSessionID)
 	if err != nil {
 		fields["cause"] = err.Error()
 		s.log.Error("daemon.cmd.lifecycle", "could not record the vendor session id in force; a later resume names a stale one", fields)
@@ -431,7 +432,7 @@ func (s *lifecycleSink) OnVendorSessionID(ws ids.WorkspaceID, vendorSessionID st
 // (workspace.Fleet.classifySource).
 func (s *lifecycleSink) OnConversationAnnouncedFresh(ws ids.WorkspaceID, vendorSessionID string) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "vendor_session_id": vendorSessionID}
-	if err := s.sessions.AnnounceFreshConversation(context.Background(), wsm.WorkspaceID(ws), vendorSessionID); err != nil {
+	if err := s.sessions.AnnounceFreshConversation(context.Background(), ids.WorkspaceID(ws), vendorSessionID); err != nil {
 		fields["cause"] = err.Error()
 		s.log.Error("daemon.cmd.lifecycle", "could not record that the rotated conversation is fresh and empty; a replaced shim may restore the conversation the rotation left", fields)
 		return
@@ -609,7 +610,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 		return
 	}
 	ctx := context.Background()
-	scoped := wsm.WorkspaceID(ws)
+	scoped := ids.WorkspaceID(ws)
 	// THE PUSH IS THE WHOLE VERDICT: it is the recovery edge of every
 	// shim-reported fault standing. A standing set that cannot be read is not
 	// replaced, or the verdict would be stacked on top of itself.
@@ -623,7 +624,7 @@ func (s *lifecycleSink) OnSessionDiagnostics(ws ids.WorkspaceID, diagnostics *co
 	unhealthy, isUnhealthy := diagnostics.GetHealth().(*conversationv1.SessionDiagnostics_Unhealthy)
 	if isUnhealthy {
 		for _, fault := range unhealthy.Unhealthy.GetFaults() {
-			if _, err := reporter.OpenFault(ctx, wsm.Fault{
+			if _, err := reporter.OpenFault(ctx, viewstate.Fault{
 				Workspace: &scoped,
 				Kind:      shimFaultRecordKind(fault),
 				Detail:    fault.GetDetail(),

@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"slices"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
 )
 
 // AN AGENT'S PROMPT PASSES THE COLD GATE IT WAITS AT (owner ruling,
@@ -20,7 +20,7 @@ import (
 // and queue the prompt sent as a held prompt for after compaction").
 //
 // A prompt another workspace's agent sent (PROMPT_ORIGIN_AGENT_SENT) that
-// meets a standing cold gate waits there under wsm.WaitColdGate, and the SAME
+// meets a standing cold gate waits there under promptstate.WaitColdGate, and the SAME
 // step that records that wait starts the gate's pass: the daemon does on the
 // sender's behalf exactly what `workspace pass-gate` does, through the one
 // compaction path (Deps.GatePass, workspace/gatepass.go):
@@ -31,7 +31,7 @@ import (
 // THE FIRST PROMPT OF A WORKSPACE AN AGENT CREATED PASSES THE GATE TOO. It is
 // that agent's prompt, though it travels under PROMPT_ORIGIN_WORKSPACE_CREATED,
 // which a user's create shares, so who created the workspace is read off its
-// record (wsm.Workspace.RequestedBy: the creating agent's workspace, nil for
+// record (workspacestate.Workspace.RequestedBy: the creating agent's workspace, nil for
 // the user's own create, which waits for the user as before). It is HELD at
 // the gate, as every create prompt is, and the daemon passes the gate for it
 // wherever it comes to stand there: the tray's publish, a gate raised over a
@@ -95,7 +95,7 @@ func passesColdGate(origin conversationv1.PromptOrigin) bool {
 // WHY, and, for a prompt whose origin passes the gate, starts the gate's pass
 // in the same step (passGate). The caller holds the delivery lock (d).
 func (q *queue) awaitColdGateLocked(ctx context.Context, d *delivery, sub underway, why string, log dlog.Logger) (Disposition, error) {
-	disposition, err := q.awaitArrival(ctx, sub, wsm.WaitColdGate, why, log)
+	disposition, err := q.awaitArrival(ctx, sub, promptstate.WaitColdGate, why, log)
 	if err != nil || !passesColdGate(sub.Origin) {
 		return disposition, err
 	}
@@ -162,7 +162,7 @@ func recordGatePassSpent(turn ids.TurnID, log dlog.Logger) {
 
 // passGateForCreates passes WS's gate for each of PROMPTS whose pass is not
 // spent.
-func (q *queue) passGateForCreates(ws ids.WorkspaceID, prompts []wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) passGateForCreates(ws ids.WorkspaceID, prompts []promptstate.HeldPrompt, log dlog.Logger) {
 	var turns []ids.TurnID
 	for _, h := range prompts {
 		if h.GatePassSpent {
@@ -178,8 +178,8 @@ func (q *queue) passGateForCreates(ws ids.WorkspaceID, prompts []wsm.HeldPrompt,
 // of a workspace an agent created, waiting on the session, and the
 // workspace whose agent created it. The record is read only when a create
 // prompt stands there.
-func (q *queue) agentCreatePrompts(ctx context.Context, ws ids.WorkspaceID, standing []wsm.HeldPrompt) ([]wsm.HeldPrompt, *ids.WorkspaceID, error) {
-	var prompts []wsm.HeldPrompt
+func (q *queue) agentCreatePrompts(ctx context.Context, ws ids.WorkspaceID, standing []promptstate.HeldPrompt) ([]promptstate.HeldPrompt, *ids.WorkspaceID, error) {
+	var prompts []promptstate.HeldPrompt
 	for _, h := range standing {
 		if createPromptAtGate(h) {
 			prompts = append(prompts, h)
@@ -200,7 +200,7 @@ func (q *queue) agentCreatePrompts(ctx context.Context, ws ids.WorkspaceID, stan
 
 // createPromptAtGate reports whether H is a workspace's create prompt standing
 // waiting on the session, whoever created the workspace.
-func createPromptAtGate(h wsm.HeldPrompt) bool {
+func createPromptAtGate(h promptstate.HeldPrompt) bool {
 	return standingSessionHold(h) &&
 		promptorigin.Named(h.Origin) == conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATED
 }
@@ -209,7 +209,7 @@ func createPromptAtGate(h wsm.HeldPrompt) bool {
 // create prompt among STANDING. It does nothing while no gate stands: an
 // answered gate already has its compaction or its answer. A failed read is
 // recorded here and answered.
-func (q *queue) passGateForCreatePrompts(ctx context.Context, ws ids.WorkspaceID, standing []wsm.HeldPrompt, log dlog.Logger) error {
+func (q *queue) passGateForCreatePrompts(ctx context.Context, ws ids.WorkspaceID, standing []promptstate.HeldPrompt, log dlog.Logger) error {
 	if _, gate := q.coldGate(ws); gate != GateStanding {
 		return nil
 	}
@@ -392,7 +392,7 @@ func (q *queue) gateSenders(ctx context.Context, ws ids.WorkspaceID) ([]ids.Work
 	seen := map[ids.WorkspaceID]bool{}
 	var senders []ids.WorkspaceID
 	for _, w := range waits {
-		if w.Reason != wsm.WaitColdGate || w.SentBy == nil || seen[*w.SentBy] {
+		if w.Reason != promptstate.WaitColdGate || w.SentBy == nil || seen[*w.SentBy] {
 			continue
 		}
 		seen[*w.SentBy] = true

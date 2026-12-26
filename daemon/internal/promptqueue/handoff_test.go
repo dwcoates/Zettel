@@ -5,12 +5,12 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // sealedBusyMove starts a dispatch-quiet move over a running turn and
@@ -253,7 +253,7 @@ func TestAdoptHandoffHoldsAnOlderDaemonsCarriedActsForTheTurnsEnd(t *testing.T) 
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if models := h.sender.modelsSet(); len(models) != 1 || models[0] != "opus" {
@@ -398,11 +398,11 @@ func TestRejudgeHeldAsksNothingWithNoRunningTurn(t *testing.T) {
 // putClassifying records a standing hold whose verdict was still being judged.
 func putClassifying(t *testing.T, h *harness, turn ids.TurnID, text string) {
 	t.Helper()
-	if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+	if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 		Workspace: theWorkspace, Turn: turn, Said: userSaid(text),
 		Origin:         conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT.String(),
 		QueuedAt:       instant,
-		Classification: &wsm.Classification{Arm: wsm.ArmClassifying, At: instant},
+		Classification: &promptstate.Classification{Arm: promptstate.ArmClassifying, At: instant},
 	}); err != nil {
 		t.Fatalf("PutHeldPrompt: %v", err)
 	}

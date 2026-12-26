@@ -6,15 +6,15 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
-func fanOutWorkspace(id string) *wsm.Workspace {
-	return &wsm.Workspace{ID: ids.WorkspaceID(id)}
+func fanOutWorkspace(id string) *workspacestate.Workspace {
+	return &workspacestate.Workspace{ID: ids.WorkspaceID(id)}
 }
 
 // sendToStrangers has sender prompt n unrelated workspaces named stranger-0..
-func sendToStrangers(t *testing.T, f *fanOut, sender *wsm.Workspace, n int, at time.Time) {
+func sendToStrangers(t *testing.T, f *fanOut, sender *workspacestate.Workspace, n int, at time.Time) {
 	t.Helper()
 	for i := range n {
 		if !f.admit(sender, fanOutWorkspace(fmt.Sprintf("stranger-%d", i)), false, at) {
@@ -26,11 +26,11 @@ func sendToStrangers(t *testing.T, f *fanOut, sender *wsm.Workspace, n int, at t
 func TestFanOutAdmit(t *testing.T) {
 	sender := fanOutWorkspace("sender")
 	parentID := ids.WorkspaceID("parent")
-	child := &wsm.Workspace{ID: "child", Parent: &sender.ID}
+	child := &workspacestate.Workspace{ID: "child", Parent: &sender.ID}
 	start := time.Unix(1_700_000_000, 0)
 	tests := []struct {
 		name      string
-		recipient *wsm.Workspace
+		recipient *workspacestate.Workspace
 		asUser    bool
 		arrange   func(t *testing.T, f *fanOut)
 		at        time.Time

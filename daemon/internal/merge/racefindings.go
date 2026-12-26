@@ -13,12 +13,13 @@ import (
 
 	"google.golang.org/protobuf/encoding/protodelim"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE QUEUE'S RACES ARE FOUND BY THE DAEMON (owner ruling, 2026-11-25). A
@@ -53,7 +54,7 @@ const (
 )
 
 // raceEvent is how PROMOTION counts.
-func raceEvent(p wsm.Promotion) string {
+func raceEvent(p deploystate.Promotion) string {
 	switch {
 	case p.New:
 		return RaceFindingNew
@@ -65,7 +66,7 @@ func raceEvent(p wsm.Promotion) string {
 
 // failedTest is one test a run failed, under the digest of its inputs.
 type failedTest struct {
-	ref     wsm.RaceFindingRef
+	ref     deploystate.RaceFindingRef
 	digest  string
 	failure string
 }
@@ -79,7 +80,7 @@ type failedTest struct {
 // out. A Go test is named by its top-level name: a subtest's failure fails
 // its test, and a test passed only when none of its subtests failed in the
 // run.
-func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, passed []wsm.TestPass) {
+func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, passed []deploystate.TestPass) {
 	type key struct{ suite, test, digest string }
 	failures := map[key]string{}
 	var failedOrder []key
@@ -106,13 +107,13 @@ func TestOutcomes(units []*testrunv1.TestRunUnitEnded) (failed []failedTest, pas
 		}
 	}
 	for _, k := range failedOrder {
-		failed = append(failed, failedTest{ref: wsm.RaceFindingRef{Suite: k.suite, Test: k.test}, digest: k.digest, failure: failures[k]})
+		failed = append(failed, failedTest{ref: deploystate.RaceFindingRef{Suite: k.suite, Test: k.test}, digest: k.digest, failure: failures[k]})
 	}
 	for _, k := range passOrder {
 		if _, failedToo := failures[k]; failedToo {
 			continue
 		}
-		passed = append(passed, wsm.TestPass{Ref: wsm.RaceFindingRef{Suite: k.suite, Test: k.test}, InputsDigest: k.digest})
+		passed = append(passed, deploystate.TestPass{Ref: deploystate.RaceFindingRef{Suite: k.suite, Test: k.test}, InputsDigest: k.digest})
 	}
 	return failed, passed
 }
@@ -158,7 +159,7 @@ func ReadRunEvents(path string) ([]*testrunv1.TestRunUnitEnded, error) {
 // at BEGUN with the run archived at ARCHIVE, and promotes every candidate a test it passed
 // matches. A failure is recorded at ERROR and passed over: the gate's verdict
 // stands, and only this run's evidence is lost.
-func (o *orchestrator) observeGateRaces(ctx context.Context, repo wsm.RepoKey, merge, events, archive string, begun time.Time) {
+func (o *orchestrator) observeGateRaces(ctx context.Context, repo mergestate.RepoKey, merge, events, archive string, begun time.Time) {
 	fields := dlog.Context{"repo": string(repo), "merge": merge, "events": events}
 	units, err := ReadRunEvents(events)
 	// A GATE WHOSE SCRIPT WROTE NO RESULTS PROVES NOTHING: its script is one
@@ -174,9 +175,9 @@ func (o *orchestrator) observeGateRaces(ctx context.Context, repo wsm.RepoKey, m
 	}
 	failed, passed := TestOutcomes(units)
 	if len(failed) > 0 {
-		failures := make([]wsm.GateTestFailure, 0, len(failed))
+		failures := make([]deploystate.GateTestFailure, 0, len(failed))
 		for _, f := range failed {
-			failures = append(failures, wsm.GateTestFailure{Ref: f.ref, InputsDigest: f.digest, Merge: merge, GateBegunAt: begun, Failure: f.failure, Artifacts: archive})
+			failures = append(failures, deploystate.GateTestFailure{Ref: f.ref, InputsDigest: f.digest, Merge: merge, GateBegunAt: begun, Failure: f.failure, Artifacts: archive})
 		}
 		if err := o.deps.DB.RecordGateFailures(ctx, repo, failures); err != nil {
 			o.deps.Log.Global().Error(opRaceFinding, "could not keep the gate's failed tests as race candidates; a later pass of them finds no race", withField(withField(fields, "failed", len(failed)), "error", err.Error()))
@@ -237,9 +238,9 @@ func (r *run) racesOnly(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	asked := make([]wsm.TestPass, 0, len(failed))
+	asked := make([]deploystate.TestPass, 0, len(failed))
 	for _, f := range failed {
-		asked = append(asked, wsm.TestPass{Ref: f.ref, InputsDigest: f.digest})
+		asked = append(asked, deploystate.TestPass{Ref: f.ref, InputsDigest: f.digest})
 	}
 	pending, err := r.o.deps.DB.UnpromotedGateFailures(ctx, r.repo, name, asked)
 	if err != nil {
@@ -283,7 +284,7 @@ func (o *orchestrator) ObserveTestRun(ctx context.Context, dir string, workspace
 // no candidate of their test. A failure is recorded at ERROR, or at INFO
 // when CTX ended under it (the daemon's exit): the candidates stay for the
 // next pass.
-func (o *orchestrator) promoteRaces(ctx context.Context, repo wsm.RepoKey, passed []wsm.TestPass, fields dlog.Context) []wsm.UnmatchedPass {
+func (o *orchestrator) promoteRaces(ctx context.Context, repo mergestate.RepoKey, passed []deploystate.TestPass, fields dlog.Context) []deploystate.UnmatchedPass {
 	if len(passed) == 0 {
 		return nil
 	}

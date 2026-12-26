@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // A TURN THE DAEMON'S OWN STAND-DOWN CUT IS RESUMED ON THE NEXT SESSION THAT
@@ -105,7 +105,7 @@ const opResume = "daemon.promptqueue.resume_after_restart"
 // oweResumption records the resumption a stand-down owes when a live turn
 // closes interrupted while the daemon stands down.
 func (q *queue) oweResumption(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
-	if how != wsm.CloseKilled || !q.deps.StandingDown() {
+	if how != promptstate.CloseKilled || !q.deps.StandingDown() {
 		return
 	}
 	fields := dlog.Context{"turn": string(turn)}
@@ -147,7 +147,7 @@ func (q *queue) oweRetry(ctx context.Context, ws ids.WorkspaceID, departed Watch
 		log.Info(opResume, "the session the user ended owed a vendor-error retry; it ends with the session and is not resumed", fields)
 		return
 	}
-	debt := wsm.NewTurnID()
+	debt := ids.NewTurnID()
 	fields["owed_as"] = string(debt)
 	fields["standing_down"] = standingDown
 	if err := q.deps.DB.OweResumption(ctx, ws, debt, q.deps.Now()); err != nil {
@@ -172,7 +172,7 @@ func (q *queue) oweRetry(ctx context.Context, ws ids.WorkspaceID, departed Watch
 // its agent-died close, which draws the failure for the user to act on.
 // Every close that is not a shim's death passes through unchanged.
 func (q *queue) resumeShimCrash(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) sessionwatcher.TurnClose {
-	if how != wsm.CloseAgentDied {
+	if how != promptstate.CloseAgentDied {
 		return how
 	}
 	row, err := q.deps.DB.Turn(ctx, ws, turn)
@@ -195,7 +195,7 @@ func (q *queue) resumeShimCrash(ctx context.Context, ws ids.WorkspaceID, turn id
 	}
 	if redelivered {
 		log.Info(opResume, "the shim died before it accepted the turn; its prompt is held and delivered again as itself, so nothing is resumed", nil)
-		return wsm.CloseKilled
+		return promptstate.CloseKilled
 	}
 	if err := q.deps.DB.OweResumption(ctx, ws, turn, q.deps.Now()); err != nil {
 		log.Error(opResume, "could not record the resumption the shim's death owes; the cut turn will not be resumed and its failure stands",
@@ -203,7 +203,7 @@ func (q *queue) resumeShimCrash(ctx context.Context, ws ids.WorkspaceID, turn id
 		return how
 	}
 	log.Info(opResume, "the shim died under the turn; it ends interrupted and the revived session resumes it", nil)
-	return wsm.CloseKilled
+	return promptstate.CloseKilled
 }
 
 // redeliversCutTurn reports whether the prompt of TURN, which the shim's
@@ -249,7 +249,7 @@ func (q *queue) redriveOwedLocked(ctx context.Context, d *delivery, log dlog.Log
 	}
 	// THE RESUMED TURN IS MINTED BEFORE THE CLAIM, which records every cut
 	// turn it pays as succeeded by it, so the moves stand before it runs.
-	resumed := wsm.NewTurnID()
+	resumed := ids.NewTurnID()
 	owed, err := q.deps.DB.ClaimResumptions(ctx, ws, resumed, q.deps.Now())
 	if err != nil {
 		log.Error(opResume, "could not claim the resumptions the workspace is owed", dlog.Context{"cause": err.Error()})

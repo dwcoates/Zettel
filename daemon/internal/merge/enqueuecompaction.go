@@ -8,7 +8,9 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -95,7 +97,7 @@ const opEnqueueCompaction = "daemon.merge.enqueue_compaction"
 // a withdrawal, not here as an error, and one the workspace's move to the
 // successor daemon answered (bounce.ErrMovedAway) is recorded here and by the
 // caller at INFO, the successor carrying the request on (enqueueFailed).
-func (o *orchestrator) compactForQueue(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) (failure string, err error) {
+func (o *orchestrator) compactForQueue(ctx context.Context, ws ids.WorkspaceID, repo mergestate.RepoKey) (failure string, err error) {
 	log := o.log(ctx, ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	does, err := o.deps.DB.QueueContextOptimizationOf(ctx, repo)
@@ -157,7 +159,7 @@ func (o *orchestrator) compactEntering(ctx context.Context, ws ids.WorkspaceID, 
 	if err != nil {
 		return "", o.enqueueFailed(ctx, log, logsite.Msg("the compaction of the workspace whose merge enters the queue could not be run; the merge is not put in line"), fields, err)
 	}
-	if closed != wsm.CloseCompleted {
+	if closed != promptstate.CloseCompleted {
 		log.Info(opEnqueueCompaction, "the compaction of the workspace whose merge enters the queue did not complete; the deploy is withdrawn", withField(fields, "close", closed.String()))
 		return fmt.Sprintf("its enqueue compaction ended %s, not completed", closed), nil
 	}
@@ -289,7 +291,7 @@ func (o *orchestrator) intoRemediationModel(ctx context.Context, ws ids.Workspac
 	if err != nil {
 		return o.remediationModelFailed(ctx, log, logsite.Msg("the compaction before the test repair could not be run; the repair is not handed to the workspace"), fields, err)
 	}
-	if closed != wsm.CloseCompleted {
+	if closed != promptstate.CloseCompleted {
 		err := fmt.Errorf("merge: the compaction before the test repair of %s ended %s, not completed", ws, closed)
 		return o.remediationModelFailed(ctx, log, logsite.Msg("the compaction before the test repair did not complete; the repair is not handed to the workspace"), withField(fields, "close", closed.String()), err)
 	}
@@ -302,18 +304,18 @@ func (o *orchestrator) intoRemediationModel(ctx context.Context, ws ids.Workspac
 // none is the merge queue lead's, whose own finish lands directly
 // (FinishRemediation): its queue is the one it leads. A repair of neither kind
 // has no queue that could have turned anything off.
-func (o *orchestrator) repairContext(ctx context.Context, ws ids.WorkspaceID) (does wsm.QueueContextOptimization, queued bool, err error) {
+func (o *orchestrator) repairContext(ctx context.Context, ws ids.WorkspaceID) (does mergestate.QueueContextOptimization, queued bool, err error) {
 	repo, err := o.queueOf(ctx, ws)
 	if refusal, refused := Refused(err); refused && refusal.Arm == ArmNoSuchQueuedMerge {
 		var leads bool
-		if repo, leads, err = o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws); err == nil && !leads {
-			return wsm.QueueContextOptimization{Compaction: true, ModelSwitch: true}, false, nil
+		if repo, leads, err = o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws); err == nil && !leads {
+			return mergestate.QueueContextOptimization{Compaction: true, ModelSwitch: true}, false, nil
 		}
 	} else {
 		queued = true
 	}
 	if err != nil {
-		return wsm.QueueContextOptimization{}, false, err
+		return mergestate.QueueContextOptimization{}, false, err
 	}
 	does, err = o.deps.DB.QueueContextOptimizationOf(ctx, repo)
 	return does, queued, err

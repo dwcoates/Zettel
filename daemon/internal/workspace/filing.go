@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // opFileIntoSpace is the operation a filing's records carry.
@@ -33,27 +35,27 @@ const (
 // IT TELLS NOBODY. Filing never changes where the workspace's merge lands, so
 // there is no new target to tell it of, and the space's lead is never told of
 // a workspace filed into its space (ruling B35).
-func (v *verbs) FileIntoSpace(ctx context.Context, ws ids.WorkspaceID, filing wsm.Filing) error {
+func (v *verbs) FileIntoSpace(ctx context.Context, ws ids.WorkspaceID, filing workspacestate.Filing) error {
 	_, log, err := v.owned(ctx, rpcSetParent, ws)
 	if err != nil {
 		return err
 	}
 	fields := dlog.Context{"filing": filing.String()}
 	lead, err := v.deps.DB.FileIntoSpace(ctx, ws, filing)
-	var exists *wsm.SubsectionExistsError
+	var exists *workspacestate.SubsectionExistsError
 	switch {
-	case errors.Is(err, wsm.ErrLeadsASpace):
+	case errors.Is(err, workspacestate.ErrLeadsASpace):
 		return refuse(log, rpcSetParent, ArmLeadsASpace, err.Error(), false)
-	case errors.Is(err, wsm.ErrMergeQueueSpace):
+	case errors.Is(err, workspacestate.ErrMergeQueueSpace):
 		return refuse(log, rpcSetParent, ArmMergeQueueSpace, err.Error(), false)
 	case errors.As(err, &exists):
 		return refuseWith(log, rpcSetParent, ArmSubsectionExists, err.Error(), false,
 			map[string]any{"subsection": &workspacev1.WorkspaceRef{Id: string(exists.Lead)}})
-	case errors.Is(err, wsm.ErrOtherRepository):
+	case errors.Is(err, viewstate.ErrOtherRepository):
 		return refuse(log, rpcSetParent, ArmUnknownParent, "a space holds only workspaces of its own repository: "+err.Error(), true)
 	case refusedByFamily(log, opFileIntoSpace, err):
 		return err
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		// owned() read the record a moment ago: a forget raced the filing.
 		return refuse(log, rpcSetParent, ArmUnknownWorkspace,
 			fmt.Sprintf("workspace %q was forgotten before its filing was recorded", ws), true)

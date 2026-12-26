@@ -10,6 +10,9 @@ import (
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -27,9 +30,9 @@ type leftDB struct {
 	releaseErr, othersErr, foreignErr, servingOfErr error
 	workspaceErr, leaseErr, strandedErr             error
 	// foreign, when set, are the leases other daemons left.
-	foreign []wsm.Lease
+	foreign []sessionstate.Lease
 	// queues, when set, are the merge queues read.
-	queues    map[wsm.RepoKey][]wsm.MergeQueueEntry
+	queues    map[mergestate.RepoKey][]mergestate.MergeQueueEntry
 	queuesErr error
 	// releasedLeases are the foreign leases released, by a proof;
 	// releaseLeaseErr fails each release.
@@ -39,18 +42,18 @@ type leftDB struct {
 	// daemon left standing any more.
 	leaseNotLeft bool
 	// moves are the moves owed; movesErr fails every read of them.
-	moves    []wsm.OwedMove
+	moves    []workspacestate.OwedMove
 	movesErr error
 }
 
-func (d *leftDB) AllMergeQueues(ctx context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (d *leftDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	if d.queuesErr != nil || d.queues != nil {
 		return d.queues, d.queuesErr
 	}
 	return d.DB.AllMergeQueues(ctx)
 }
 
-func (d *leftDB) ReleaseForeignLease(_ context.Context, lease wsm.Lease, proof lastdaemon.Departed) (bool, error) {
+func (d *leftDB) ReleaseForeignLease(_ context.Context, lease sessionstate.Lease, proof lastdaemon.Departed) (bool, error) {
 	switch {
 	case !proof.Proven():
 		return false, lastdaemon.ErrUnproven
@@ -63,32 +66,34 @@ func (d *leftDB) ReleaseForeignLease(_ context.Context, lease wsm.Lease, proof l
 	return true, nil
 }
 
-func (d *leftDB) OwedMoves(context.Context) ([]wsm.OwedMove, error) { return d.moves, d.movesErr }
+func (d *leftDB) OwedMoves(context.Context) ([]workspacestate.OwedMove, error) {
+	return d.moves, d.movesErr
+}
 
-func (d *leftDB) OwedMoveOf(_ context.Context, ws ids.WorkspaceID) (wsm.OwedMove, bool, error) {
+func (d *leftDB) OwedMoveOf(_ context.Context, ws ids.WorkspaceID) (workspacestate.OwedMove, bool, error) {
 	for _, m := range d.moves {
 		if m.Workspace == ws {
 			return m, true, d.movesErr
 		}
 	}
-	return wsm.OwedMove{}, false, d.movesErr
+	return workspacestate.OwedMove{}, false, d.movesErr
 }
 
-func (d *leftDB) ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended) ([]wsm.ServingRelease, error) {
+func (d *leftDB) ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended) ([]sessionstate.ServingRelease, error) {
 	if d.releaseErr != nil {
 		return nil, d.releaseErr
 	}
 	return d.DB.ReleaseEndedServing(ctx, ended)
 }
 
-func (d *leftDB) ServedByOthers(ctx context.Context, self ids.InstanceID) ([]wsm.ServingRelease, error) {
+func (d *leftDB) ServedByOthers(ctx context.Context, self ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	if d.othersErr != nil {
 		return nil, d.othersErr
 	}
 	return d.DB.ServedByOthers(ctx, self)
 }
 
-func (d *leftDB) ForeignLeases(ctx context.Context) ([]wsm.Lease, error) {
+func (d *leftDB) ForeignLeases(ctx context.Context) ([]sessionstate.Lease, error) {
 	if d.foreignErr != nil {
 		return nil, d.foreignErr
 	}
@@ -98,9 +103,9 @@ func (d *leftDB) ForeignLeases(ctx context.Context) ([]wsm.Lease, error) {
 	return d.DB.ForeignLeases(ctx)
 }
 
-func (d *leftDB) Lease(ctx context.Context, ws ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (d *leftDB) Lease(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if d.leaseErr != nil {
-		return wsm.Lease{}, false, d.leaseErr
+		return sessionstate.Lease{}, false, d.leaseErr
 	}
 	return d.DB.Lease(ctx, ws)
 }
@@ -119,9 +124,9 @@ func (d *leftDB) ServingOf(ctx context.Context, all []ids.WorkspaceID) (map[ids.
 	return d.DB.ServingOf(ctx, all)
 }
 
-func (d *leftDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (wsm.Workspace, error) {
+func (d *leftDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
 	return d.DB.Workspace(ctx, ws)
 }
@@ -192,8 +197,8 @@ func TestWhatAnElderStillServedIsTakenOverAtItsEndWhileAnotherRuns(t *testing.T)
 	// Arrange
 	h, end := besideAnother(t, &leftDB{})
 	left, others := servedBy(t, h, elderInstance), servedBy(t, h, anotherElder)
-	leaveHold(t, h, left, wsm.HolderRestart)
-	kept := leaveHold(t, h, others, wsm.HolderRestart)
+	leaveHold(t, h, left, sessionstate.HolderRestart)
+	kept := leaveHold(t, h, others, sessionstate.HolderRestart)
 	takeOver(h)
 	wantServing(t, h, left, elderInstance)
 
@@ -579,7 +584,7 @@ func TestNothingAnotherDaemonHoldsIsTouchedWithoutAProof(t *testing.T) {
 			// Arrange
 			h := newFileHarness(t)
 			ws := servedBy(t, h, elderInstance)
-			hold := leaveHold(t, h, ws, wsm.HolderRestart)
+			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 			// Act
 			tt.act(h, ws)
@@ -620,21 +625,21 @@ func TestARowWhoseDaemonIsNotProvenEndedIsLeftAsItIs(t *testing.T) {
 func TestAnEndedDaemonsLeasesAreReleasedInTheWorkspacesItServed(t *testing.T) {
 	tests := []struct {
 		name   string
-		holder wsm.LeaseHolder
+		holder sessionstate.LeaseHolder
 		// servedBy is who serves the workspace now, nobody when empty.
 		servedBy ids.InstanceID
 		// elsewhere puts the lease on a workspace the ended daemon did not serve.
 		elsewhere, released bool
 	}{
-		{name: "a handover's hold", holder: wsm.HolderRestart, released: true},
-		{name: "a park's lease", holder: wsm.HolderHibernate, released: true},
-		{name: "a park's lease, once this daemon serves the workspace", holder: wsm.HolderHibernate, servedBy: selfInstance, released: true},
-		{name: "a park's lease, once a newer daemon serves the workspace", holder: wsm.HolderHibernate, servedBy: "the-newest"},
-		{name: "a finish's lease", holder: wsm.HolderFinish, released: true},
-		{name: "a drain's lease, which another older daemon may hold", holder: wsm.HolderDrain},
-		{name: "a merge's lease, which its resume adopts", holder: wsm.HolderMerge},
-		{name: "a hold on a workspace it did not serve", holder: wsm.HolderRestart, elsewhere: true},
-		{name: "a park's lease on a workspace it did not serve", holder: wsm.HolderHibernate, elsewhere: true},
+		{name: "a handover's hold", holder: sessionstate.HolderRestart, released: true},
+		{name: "a park's lease", holder: sessionstate.HolderHibernate, released: true},
+		{name: "a park's lease, once this daemon serves the workspace", holder: sessionstate.HolderHibernate, servedBy: selfInstance, released: true},
+		{name: "a park's lease, once a newer daemon serves the workspace", holder: sessionstate.HolderHibernate, servedBy: "the-newest"},
+		{name: "a finish's lease", holder: sessionstate.HolderFinish, released: true},
+		{name: "a drain's lease, which another older daemon may hold", holder: sessionstate.HolderDrain},
+		{name: "a merge's lease, which its resume adopts", holder: sessionstate.HolderMerge},
+		{name: "a hold on a workspace it did not serve", holder: sessionstate.HolderRestart, elsewhere: true},
+		{name: "a park's lease on a workspace it did not serve", holder: sessionstate.HolderHibernate, elsewhere: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -682,7 +687,7 @@ func TestAnEndedDaemonsLeasesThatCannotBeJudgedAreRecorded(t *testing.T) {
 			db := tt.db
 			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
-			hold := leaveHold(t, h, ws, wsm.HolderHibernate)
+			hold := leaveHold(t, h, ws, sessionstate.HolderHibernate)
 
 			// Act
 			h.c.releaseLeasesLeftBy(context.Background(), lastdaemontest.Ended(t, string(elderInstance)), []ids.WorkspaceID{ws}, nil)

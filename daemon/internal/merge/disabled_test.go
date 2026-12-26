@@ -6,12 +6,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // setDisabled records WS disabled or enabled in the harness's queue, as the
@@ -93,7 +94,7 @@ func TestARunningMergeWhoseWorkspaceIsDisabledGoesBackToItsPlace(t *testing.T) {
 
 	// Assert
 	entry := entryIn(t, c.h, theWorkspace)
-	if entry.State != wsm.MergeQueued || !entry.Disabled {
+	if entry.State != mergestate.MergeQueued || !entry.Disabled {
 		t.Fatalf("entry = %s, disabled %v; want it waiting", entry.State, entry.Disabled)
 	}
 	if _, held, _ := c.h.db.Lease(context.Background(), theWorkspace); held {
@@ -122,7 +123,7 @@ func TestDisablingAWorkspaceWhoseMergeJustSteppedAsideLeavesItOutOfLine(t *testi
 	if cause := r.abandonedFor(); cause != "" {
 		t.Fatalf("the run was abandoned by %q, want it left to let go", cause)
 	}
-	if entry := entryIn(t, c.h, theWorkspace); entry.State != wsm.MergeRemediating {
+	if entry := entryIn(t, c.h, theWorkspace); entry.State != mergestate.MergeRemediating {
 		t.Fatalf("entry = %s, want it left out of line on its repair", entry.State)
 	}
 	wantNoError(t, c.h)
@@ -144,7 +145,7 @@ func TestAResolvingMergeRefusedItsDisabledSessionReturnsToTheLine(t *testing.T) 
 	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
 
 	// Assert
-	if entry := w.entryOf(t, "ws-c"); entry.State != wsm.MergeQueued || entry.Aside != wsm.MergeAsideNone {
+	if entry := w.entryOf(t, "ws-c"); entry.State != mergestate.MergeQueued || entry.Aside != mergestate.MergeAsideNone {
 		t.Fatalf("C's entry = %+v, want it back in line rather than dropped", entry)
 	}
 	standing, _ := w.git.RebaseInProgress(context.Background(), w.dirs["ws-c"])
@@ -162,9 +163,9 @@ func TestADisabledMergesColdGateIsAnsweredOnlyOnceEnabled(t *testing.T) {
 	standAtColdGate(h, theWorkspace)
 	h.db.mu.Lock()
 	if h.db.coldGates == nil {
-		h.db.coldGates = map[ids.WorkspaceID]wsm.ColdGateRecord{}
+		h.db.coldGates = map[ids.WorkspaceID]sessionstate.ColdGateRecord{}
 	}
-	h.db.coldGates[theWorkspace] = wsm.ColdGateRecord{}
+	h.db.coldGates[theWorkspace] = sessionstate.ColdGateRecord{}
 	h.db.mu.Unlock()
 	setDisabled(t, h, theWorkspace, true)
 
@@ -200,7 +201,7 @@ func TestARunFailingForItsDisabledSessionGoesBackInLine(t *testing.T) {
 	r.end(context.Background(), bringup.ErrWorkspaceDisabled)
 
 	// Assert
-	if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued {
+	if entry := entryIn(t, h, theWorkspace); entry.State != mergestate.MergeQueued {
 		t.Fatalf("entry = %s, want it waiting at its place", entry.State)
 	}
 	wantNoError(t, h)

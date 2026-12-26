@@ -3,9 +3,8 @@ package prompthandler
 import (
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // DeliveryOf maps zettel.v1 SubmitPromptRequest.delivery onto the queue's
@@ -17,15 +16,15 @@ import (
 // a value this build does not know is never read as the ordinary delivery --
 // a deferred prompt misread would be classified and could interject -- so
 // both are errors.
-func DeliveryOf(delivery *zettelv1.SubmitPromptDelivery) (wsm.Delivery, error) {
+func DeliveryOf(delivery *zettelv1.SubmitPromptDelivery) (promptstate.Delivery, error) {
 	if delivery == nil {
-		return wsm.DeliveryOrdinary, nil
+		return promptstate.DeliveryOrdinary, nil
 	}
 	switch *delivery {
 	case zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED:
-		return wsm.DeliveryDeferred, nil
+		return promptstate.DeliveryDeferred, nil
 	case zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_NOW:
-		return wsm.DeliveryNow, nil
+		return promptstate.DeliveryNow, nil
 	case zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_UNSPECIFIED:
 		return 0, fmt.Errorf("a delivery, when set, is never UNSPECIFIED: the ordinary delivery is an absent field")
 	default:
@@ -36,13 +35,13 @@ func DeliveryOf(delivery *zettelv1.SubmitPromptDelivery) (wsm.Delivery, error) {
 // DeliveryToWire is DeliveryOf's inverse, for a submission one daemon forwards
 // to another: the ordinary delivery is the absent field. A delivery with no
 // spelling there is an error.
-func DeliveryToWire(delivery wsm.Delivery) (*zettelv1.SubmitPromptDelivery, error) {
+func DeliveryToWire(delivery promptstate.Delivery) (*zettelv1.SubmitPromptDelivery, error) {
 	switch delivery {
-	case wsm.DeliveryOrdinary:
+	case promptstate.DeliveryOrdinary:
 		return nil, nil
-	case wsm.DeliveryDeferred:
+	case promptstate.DeliveryDeferred:
 		return zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED.Enum(), nil
-	case wsm.DeliveryNow:
+	case promptstate.DeliveryNow:
 		return zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_NOW.Enum(), nil
 	}
 	return nil, fmt.Errorf("delivery %d has no spelling on the wire", int(delivery))

@@ -11,6 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -23,7 +25,6 @@ import (
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // keepFilesPlan builds a PlanRollback request that keeps files.
@@ -220,7 +221,7 @@ func TestPlanRollbackEffectsInterruptWhenATurnIsOpen(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	seedPlannable(h)
-	h.DB.openTurns = []wsm.Turn{{ID: "t1"}}
+	h.DB.openTurns = []promptstate.Turn{{ID: "t1"}}
 
 	// Act.
 	resp, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(keepFilesPlan()))
@@ -309,13 +310,13 @@ func TestPlanRollbackEffectsCancelDetachedOnlyWithRestoreAndWhenPositive(t *test
 }
 
 // TestPlanRollbackATurnTheDBNeverRecordedGetsNoDropQueued pins that a prompt
-// the DB never recorded (wsm.ErrNotFound) is given the far-future `since`
+// the DB never recorded (state.ErrNotFound) is given the far-future `since`
 // sentinel, and the plan carries no drop_queued, rather than failing.
 func TestPlanRollbackATurnTheDBNeverRecordedGetsNoDropQueued(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	seedPlannable(h)
-	h.DB.turnStartedErr = wsm.ErrNotFound
+	h.DB.turnStartedErr = state.ErrNotFound
 
 	// Act.
 	resp, err := h.Client.PlanRollback(context.Background(), connect.NewRequest(keepFilesPlan()))
@@ -401,7 +402,7 @@ func TestRollBackEffectsChangedSincePlanningIsStale(t *testing.T) {
 	h := newHarness(t)
 	seedPlannable(h)
 	token := planToken(t, h, keepFilesPlan())
-	h.DB.openTurns = []wsm.Turn{{ID: "t1"}}
+	h.DB.openTurns = []promptstate.Turn{{ID: "t1"}}
 
 	// Act.
 	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(rollBackRequest(token)))
@@ -992,7 +993,7 @@ func stopRollingBack(t *testing.T, h *harness) (*connect.Response[zettelv1.Inter
 // seedUnanswered arranges a running turn whose prompt has nothing after it.
 func seedUnanswered(h *harness) {
 	seedPlannable(h)
-	h.DB.openTurns = []wsm.Turn{{ID: "t1"}}
+	h.DB.openTurns = []promptstate.Turn{{ID: "t1"}}
 }
 
 func TestInterruptRollingBackAsksTheVerbsToRollBackAnUnansweredPrompt(t *testing.T) {
@@ -1040,7 +1041,7 @@ func TestInterruptRollingBackLeavesTheTurnStopOnlyWhenTheRollbackDoesNotApply(t 
 	}{
 		{name: "output follows the prompt", arrange: func(h *harness) { seedUnanswered(h); h.Feed.promptFollowed = true }},
 		{name: "no turn is open", arrange: func(h *harness) { seedPlannable(h) }},
-		{name: "no prompt is reachable", arrange: func(h *harness) { h.DB.openTurns = []wsm.Turn{{ID: "t1"}} }},
+		{name: "no prompt is reachable", arrange: func(h *harness) { h.DB.openTurns = []promptstate.Turn{{ID: "t1"}} }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1185,7 +1186,7 @@ func TestInterruptRollingBackEndsTheRolledBackPromptsSelection(t *testing.T) {
 	receiveSelection(t, stream)
 	h.Feed.rollbackTargetOK = true
 	h.Feed.rollbackTarget = feed.RollbackTarget{Turns: []ids.TurnID{"t2"}, Said: said("x")}
-	h.DB.openTurns = []wsm.Turn{{ID: "t2"}}
+	h.DB.openTurns = []promptstate.Turn{{ID: "t2"}}
 	h.Verbs.interruptOutcome = workspace.InterruptOutcome{RolledBack: true}
 
 	// Act.
@@ -1337,7 +1338,7 @@ func TestInterruptRollingBackTakesBackAHeldPromptAndLeavesTheTurnRunning(t *test
 	h := newHarness(t)
 	seedUnanswered(h)
 	h.Feed.promptFollowed = true
-	h.Queue.heldRolledBack = wsm.HeldPrompt{Turn: "t2", Said: said("held prompt")}
+	h.Queue.heldRolledBack = promptstate.HeldPrompt{Turn: "t2", Said: said("held prompt")}
 	h.Queue.heldRollBackOK = true
 
 	// Act.
@@ -1532,7 +1533,7 @@ func TestEveryComposerHandbackLeavesInjectedSpansOut(t *testing.T) {
 		{name: "stop taking back a held prompt", act: func(t *testing.T, h *harness) *conversationv1.UserSaid {
 			seedUnanswered(h)
 			h.Feed.promptFollowed = true
-			h.Queue.heldRolledBack = wsm.HeldPrompt{Turn: "t2", Said: injected("my words")}
+			h.Queue.heldRolledBack = promptstate.HeldPrompt{Turn: "t2", Said: injected("my words")}
 			h.Queue.heldRollBackOK = true
 			resp, err := stopRollingBack(t, h)
 			if err != nil {

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -21,7 +22,7 @@ var openers = []struct {
 
 func register(t *testing.T, db wsm.DB) {
 	t.Helper()
-	if _, _, err := db.RegisterWorkspace(context.Background(), "/repo", wsm.RegisterFacts{Name: "repo", Branch: "master", RepoDir: "/repo", DefaultBranch: "master"}); err != nil {
+	if _, _, err := db.RegisterWorkspace(context.Background(), "/repo", workspacestate.RegisterFacts{Name: "repo", Branch: "master", RepoDir: "/repo", DefaultBranch: "master"}); err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
 }

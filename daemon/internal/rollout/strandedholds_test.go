@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 )
@@ -22,10 +23,10 @@ const releasedHold = "released a restart hold that no running daemon would have 
 
 // leaveHold leaves a lease another daemon took on WS and handed off, standing
 // after that daemon's state handle has closed. H is on a file (newFileHarness).
-func leaveHold(t *testing.T, h *harness, ws ids.WorkspaceID, holder wsm.LeaseHolder) ids.LeaseID {
+func leaveHold(t *testing.T, h *harness, ws ids.WorkspaceID, holder sessionstate.LeaseHolder) ids.LeaseID {
 	t.Helper()
 	other := wsmtest.OpenFile(t, filepath.Join(h.state, "wsm.db"), wsm.WithLogger(dlog.NewTestLogger()))
-	lease, err := other.AcquireLease(context.Background(), ws, holder, wsm.PolicyHold)
+	lease, err := other.AcquireLease(context.Background(), ws, holder, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -61,7 +62,7 @@ func wantToldOfHold(t *testing.T, h *harness, ws ids.WorkspaceID) {
 func TestOnlyAHoldNoRunningDaemonWillReleaseIsReleased(t *testing.T) {
 	tests := []struct {
 		name     string
-		holder   wsm.LeaseHolder
+		holder   sessionstate.LeaseHolder
 		servedBy ids.InstanceID
 		unserved bool
 		entry    *entry
@@ -69,16 +70,16 @@ func TestOnlyAHoldNoRunningDaemonWillReleaseIsReleased(t *testing.T) {
 		others   bool
 		want     bool
 	}{
-		{name: "one on a workspace served here", holder: wsm.HolderRestart, servedBy: selfInstance, want: true},
-		{name: "one on a workspace nobody serves, while an older daemon may be handing it over", holder: wsm.HolderRestart},
-		{name: "one on a workspace nobody serves, once none may be", holder: wsm.HolderRestart, unserved: true, want: true},
-		{name: "one on a workspace adopted here", holder: wsm.HolderRestart, servedBy: selfInstance, entry: &entry{adopted: true}, want: true},
-		{name: "one on a workspace this daemon announced itself", holder: wsm.HolderRestart, servedBy: selfInstance, entry: &entry{servedHere: true}, want: true},
-		{name: "one another daemon's workspace is under", holder: wsm.HolderRestart, servedBy: "the-newest", unserved: true},
-		{name: "one an unfinished adoption drains", holder: wsm.HolderRestart, servedBy: selfInstance, entry: &entry{adopting: true}},
-		{name: "one an older daemon is still answered for as serving", holder: wsm.HolderRestart, servedBy: selfInstance, elders: true},
-		{name: "a merge's lease", holder: wsm.HolderMerge, servedBy: selfInstance},
-		{name: "one on a workspace not asked about", holder: wsm.HolderRestart, servedBy: selfInstance, others: true},
+		{name: "one on a workspace served here", holder: sessionstate.HolderRestart, servedBy: selfInstance, want: true},
+		{name: "one on a workspace nobody serves, while an older daemon may be handing it over", holder: sessionstate.HolderRestart},
+		{name: "one on a workspace nobody serves, once none may be", holder: sessionstate.HolderRestart, unserved: true, want: true},
+		{name: "one on a workspace adopted here", holder: sessionstate.HolderRestart, servedBy: selfInstance, entry: &entry{adopted: true}, want: true},
+		{name: "one on a workspace this daemon announced itself", holder: sessionstate.HolderRestart, servedBy: selfInstance, entry: &entry{servedHere: true}, want: true},
+		{name: "one another daemon's workspace is under", holder: sessionstate.HolderRestart, servedBy: "the-newest", unserved: true},
+		{name: "one an unfinished adoption drains", holder: sessionstate.HolderRestart, servedBy: selfInstance, entry: &entry{adopting: true}},
+		{name: "one an older daemon is still answered for as serving", holder: sessionstate.HolderRestart, servedBy: selfInstance, elders: true},
+		{name: "a merge's lease", holder: sessionstate.HolderMerge, servedBy: selfInstance},
+		{name: "one on a workspace not asked about", holder: sessionstate.HolderRestart, servedBy: selfInstance, others: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -131,7 +132,7 @@ func TestAHoldThisDaemonTookIsNeverStranded(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	own, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+	own, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -159,7 +160,7 @@ func TestAStrandedHoldThatCannotBeReleasedIsRecorded(t *testing.T) {
 			db := tt.db
 			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
-			hold := leaveHold(t, h, ws, wsm.HolderRestart)
+			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 			// Act
 			h.c.releaseStrandedHolds(context.Background(), holdsOf{}, nil)
@@ -193,7 +194,7 @@ func TestATakeoverReleasesTheHoldsLeftOnWhatItServes(t *testing.T) {
 			// Arrange
 			h := newFileHarness(t, tt.opts(t)...)
 			ws, _ := h.workspace(t)
-			leaveHold(t, h, ws, wsm.HolderRestart)
+			leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 			// Act
 			takeOver(h)
@@ -215,7 +216,7 @@ func TestATakeoverLeavesTheHoldsOfARunningOlderDaemon(t *testing.T) {
 	if err := h.db.ReleaseServing(context.Background(), unserved, elderInstance); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
 	}
-	servedHold, unservedHold := leaveHold(t, h, served, wsm.HolderRestart), leaveHold(t, h, unserved, wsm.HolderRestart)
+	servedHold, unservedHold := leaveHold(t, h, served, sessionstate.HolderRestart), leaveHold(t, h, unserved, sessionstate.HolderRestart)
 
 	// Act
 	takeOver(h)
@@ -234,7 +235,7 @@ func TestTheLastDaemonReleasesAHoldOnAWorkspaceNobodyServesOnceTheLastElderEnds(
 	if err := h.db.ReleaseServing(context.Background(), ws, elderInstance); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
 	}
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 	takeOver(h)
 
 	// Act
@@ -249,7 +250,7 @@ func TestAnElderDoneWithAWorkspaceServedHereLeavesNoHold(t *testing.T) {
 	// Arrange
 	h, _ := besideAnother(t, &leftDB{})
 	ws := servedBy(t, h, elderInstance)
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 	takeOver(h)
 
 	// Act
@@ -279,7 +280,7 @@ func TestAnAdoptionLeavesNoHoldItsCarryDoesNotName(t *testing.T) {
 			// Arrange
 			h := newFileHarness(t)
 			ws, _ := h.workspace(t)
-			leaveHold(t, h, ws, wsm.HolderRestart)
+			leaveHold(t, h, ws, sessionstate.HolderRestart)
 			if tt.carry != nil {
 				carryFor(t, h, ws, *tt.carry)
 			}
@@ -300,11 +301,11 @@ func TestDrainAdoptedLeavesWhatIsNotAStrandedRestartHold(t *testing.T) {
 	tests := []struct {
 		name   string
 		hold   *ids.LeaseID
-		holder wsm.LeaseHolder
+		holder sessionstate.LeaseHolder
 	}{
-		{name: "a merge's lease", hold: &none, holder: wsm.HolderMerge},
-		{name: "beside a hold the carry names", hold: &named, holder: wsm.HolderRestart},
-		{name: "under a carry that predates the field", holder: wsm.HolderRestart},
+		{name: "a merge's lease", hold: &none, holder: sessionstate.HolderMerge},
+		{name: "beside a hold the carry names", hold: &named, holder: sessionstate.HolderRestart},
+		{name: "under a carry that predates the field", holder: sessionstate.HolderRestart},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -356,10 +357,10 @@ func TestACarryWhoseDeadTakerDrainedItsHoldIsTakenUp(t *testing.T) {
 			ws, _ := h.workspace(t)
 			named := gone
 			if tt.standing {
-				named = leaveHold(t, h, ws, wsm.HolderRestart)
+				named = leaveHold(t, h, ws, sessionstate.HolderRestart)
 			}
 			if tt.relaunching {
-				leaveHold(t, h, ws, wsm.HolderRestart)
+				leaveHold(t, h, ws, sessionstate.HolderRestart)
 			}
 			leftHalfTaken(t, h, ws, Carry{Hold: &named})
 			arm(t, h, ws, Participants{Host: true})
@@ -392,7 +393,7 @@ func TestAHoldThatCannotBeReadKeepsTheCarryThatNamesIt(t *testing.T) {
 		d.DB = &leftDB{DB: d.DB, leaseErr: errFake}
 	})
 	ws, _ := h.workspace(t)
-	hold := leaveHold(t, h, ws, wsm.HolderRestart)
+	hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 	leftHalfTaken(t, h, ws, Carry{Hold: &hold})
 	arm(t, h, ws, Participants{Host: true})
 
@@ -434,7 +435,7 @@ func TestDrainAdoptedFailsWithItsStep(t *testing.T) {
 				}
 			})
 			ws, _ := h.workspace(t)
-			hold, none := leaveHold(t, h, ws, wsm.HolderRestart), ids.LeaseID("")
+			hold, none := leaveHold(t, h, ws, sessionstate.HolderRestart), ids.LeaseID("")
 
 			// Act
 			err := h.c.drainAdopted(context.Background(), ws, &none, nil)
@@ -453,7 +454,7 @@ func TestAShimAttachedHereBringsNoHoldWithIt(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 	// Act
 	h.c.ShimReported(ws, "installed-build")
@@ -468,7 +469,7 @@ func TestAShimAttachedBeforeItsAdoptionEndsLeavesTheHoldToIt(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
-	hold := leaveHold(t, h, ws, wsm.HolderRestart)
+	hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 	h.c.joining = map[ids.WorkspaceID]bool{ws: true}
 	h.c.rendezvous[ws] = &entry{run: newAdoptionRun()}
 
@@ -486,7 +487,7 @@ func TestARelaunchReleasesAHoldNobodyRunningOwns(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
@@ -524,7 +525,7 @@ func TestARelaunchFailsOnAHoldThatIsNotStranded(t *testing.T) {
 			db := tt.db
 			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
-			hold := leaveHold(t, h, ws, wsm.HolderRestart)
+			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 			tt.arrange(t, h, ws)
 
 			// Act
@@ -554,7 +555,7 @@ func TestARelaunchTakesAWorkspaceWhoseStrandedHoldWasReleasedMeanwhile(t *testin
 	// Arrange
 	h := newFileHarness(t, func(d *Deps) { d.DB = &releasingDB{DB: d.DB} })
 	ws, _ := h.workspace(t)
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 
 	// Act
 	taken, err := h.c.takeRestartHold(context.Background(), ws, nil)
@@ -602,7 +603,7 @@ func TestAnUnfinishedAdoptionKeepsOnlyTheHoldItWillDrain(t *testing.T) {
 			// Arrange
 			h := newFileHarness(t)
 			ws, _ := h.workspace(t)
-			hold := leaveHold(t, h, ws, wsm.HolderRestart)
+			hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 			h.c.rendezvous[ws] = &entry{outgoing: previousDaemon, run: newAdoptionRun()}
 			tt.arrange(t, h, ws, hold)
 
@@ -626,7 +627,7 @@ func TestAHoldWhoseCarrysTakerCannotBeReadIsJudgedWithoutTheCarry(t *testing.T) 
 	// Arrange
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
-	hold := leaveHold(t, h, ws, wsm.HolderRestart)
+	hold := leaveHold(t, h, ws, sessionstate.HolderRestart)
 	h.c.rendezvous[ws] = &entry{outgoing: unreadableTaker, run: newAdoptionRun()}
 	carryFor(t, h, ws, Carry{Hold: &hold})
 
@@ -644,7 +645,7 @@ func TestARegistrationsClaimLeavesNoHold(t *testing.T) {
 	// Arrange
 	h := newFileHarness(t)
 	ws, _ := h.workspace(t)
-	leaveHold(t, h, ws, wsm.HolderRestart)
+	leaveHold(t, h, ws, sessionstate.HolderRestart)
 	left, leave := context.WithCancel(context.Background())
 	leave()
 
@@ -691,7 +692,7 @@ func TestADaemonHandingOverReleasesNoHoldOnAWorkspaceNobodyServes(t *testing.T) 
 	if err := h.db.ReleaseServing(context.Background(), moving, "the-newest"); err != nil {
 		t.Fatalf("ReleaseServing: %v", err)
 	}
-	hold := leaveHold(t, h, moving, wsm.HolderRestart)
+	hold := leaveHold(t, h, moving, sessionstate.HolderRestart)
 
 	// Act
 	close(finish)

@@ -36,6 +36,9 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -48,7 +51,6 @@ import (
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
-	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -69,23 +71,23 @@ const Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_NOTICE
 
 // Subscribers reads a followed workspace's subscriptions.
 type Subscribers interface {
-	WorkspaceSubscribers(ctx context.Context, followed wsm.WorkspaceID) ([]wsm.WorkspaceSubscription, error)
+	WorkspaceSubscribers(ctx context.Context, followed ids.WorkspaceID) ([]noticestate.WorkspaceSubscription, error)
 	// MarkParentUpdated records a child's one update to its parent told, so
-	// the parent follows nothing of it after (wsm.ParentFollowedEvents).
-	MarkParentUpdated(ctx context.Context, child wsm.WorkspaceID, at time.Time) error
+	// the parent follows nothing of it after (noticestate.ParentFollowedEvents).
+	MarkParentUpdated(ctx context.Context, child ids.WorkspaceID, at time.Time) error
 }
 
 // Untold reads and records each subscriber's untold notice per followed
 // workspace (wsm UntoldWorkspaceNotice), the durable half of the supersession.
 type Untold interface {
-	UntoldWorkspaceNotice(ctx context.Context, subscriber, followed ids.WorkspaceID) (wsm.UntoldWorkspaceNotice, bool, error)
-	RecordUntoldWorkspaceNotice(ctx context.Context, n wsm.UntoldWorkspaceNotice) error
+	UntoldWorkspaceNotice(ctx context.Context, subscriber, followed ids.WorkspaceID) (noticestate.UntoldWorkspaceNotice, bool, error)
+	RecordUntoldWorkspaceNotice(ctx context.Context, n noticestate.UntoldWorkspaceNotice) error
 }
 
 // Records reads a followed workspace's registry record: a landed one-shot's
-// landing effects (wsm.LandingEffects).
+// landing effects (mergestate.LandingEffects).
 type Records interface {
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
 }
 
 // Judging answers whether a workspace's landing waits for its deploy's
@@ -126,10 +128,10 @@ type Deps struct {
 // edge is one lifecycle edge of a followed workspace.
 type edge struct {
 	ws    ids.WorkspaceID
-	event wsm.WorkspaceEvent
+	event noticestate.WorkspaceEvent
 	// pr is the pull request a WorkspaceEventPullRequest edge names; zero for
 	// every other event.
-	pr wsm.PullRequestKey
+	pr linkstate.PullRequestKey
 	// detail is what the edge says beyond its kind: how a close ended
 	// (closed, killed or nuked), why a merge was evicted, why a deploy failed
 	// (empty for a build that is running). Empty for every other event.
@@ -157,12 +159,12 @@ func New(deps Deps) *Service {
 
 // TurnStarted implements wsedges.Observer.
 func (s *Service) TurnStarted(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventTurnStarted})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventTurnStarted})
 }
 
 // TurnEnded implements wsedges.Observer.
 func (s *Service) TurnEnded(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventTurnEnded})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventTurnEnded})
 }
 
 // TurnEndedUnobserved implements wsedges.Observer: an end no daemon watched
@@ -171,20 +173,20 @@ func (s *Service) TurnEndedUnobserved(ids.WorkspaceID) {}
 
 // NeedsInput implements wsedges.Observer.
 func (s *Service) NeedsInput(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventNeedsInput})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventNeedsInput})
 }
 
 // Landed implements wsedges.Observer: a merge left the deploy queue, which is
 // the change deployed unless its deploy is still to end.
 func (s *Service) Landed(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventDeployed, landing: true})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventDeployed, landing: true})
 }
 
 // DeployJudged implements merge.DeployJudgments: a deploy that ended is the change
 // deployed for each landing it carried, or its deploy failed.
 func (s *Service) DeployJudged(j merge.DeployJudgment) {
 	for _, ws := range j.Landed {
-		e := edge{ws: ws, event: wsm.WorkspaceEventDeployed}
+		e := edge{ws: ws, event: noticestate.WorkspaceEventDeployed}
 		if !j.Deployed {
 			e.detail = "it ended as " + strings.ReplaceAll(j.Outcome, "_", " ")
 		}
@@ -193,26 +195,26 @@ func (s *Service) DeployJudged(j merge.DeployJudgment) {
 }
 
 // Finished implements wsedges.Observer.
-func (s *Service) Finished(before wsm.Workspace, outcome wsm.FinishOutcome) {
-	s.loop.Report(edge{ws: before.ID, event: wsm.WorkspaceEventFinished, detail: outcome.String()})
+func (s *Service) Finished(before workspacestate.Workspace, outcome workspacestate.FinishOutcome) {
+	s.loop.Report(edge{ws: before.ID, event: noticestate.WorkspaceEventFinished, detail: outcome.String()})
 }
 
 // Evicted implements wsedges.Observer.
 func (s *Service) Evicted(ws ids.WorkspaceID, reason string) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventEvicted, detail: reason})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventEvicted, detail: reason})
 }
 
 // ColdGated implements wsedges.Observer.
 func (s *Service) ColdGated(ws ids.WorkspaceID) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventColdGated})
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventColdGated})
 }
 
 // Retargeted implements wsedges.Observer: no subscription follows a retarget.
-func (s *Service) Retargeted(wsm.ParentChange) {}
+func (s *Service) Retargeted(workspacestate.ParentChange) {}
 
 // PullRequestOwned implements wsedges.Observer.
-func (s *Service) PullRequestOwned(ws ids.WorkspaceID, pr wsm.PullRequestKey) {
-	s.loop.Report(edge{ws: ws, event: wsm.WorkspaceEventPullRequest, pr: pr})
+func (s *Service) PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestKey) {
+	s.loop.Report(edge{ws: ws, event: noticestate.WorkspaceEventPullRequest, pr: pr})
 }
 
 // Run delivers every reported edge, in order, through PROMPTS until ctx ends,
@@ -233,7 +235,7 @@ func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 		return
 	}
 	s.tell(ctx, prompts, e)
-	if e.event == wsm.WorkspaceEventDeployed {
+	if e.event == noticestate.WorkspaceEventDeployed {
 		s.compactRequester(ctx, prompts, e.ws)
 	}
 }
@@ -264,7 +266,7 @@ func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, e e
 		log.Error(op, "could not read the workspace's subscribers; nobody is told of the edge", dlog.WithCause(fields, err))
 		return
 	}
-	var told []wsm.WorkspaceSubscription
+	var told []noticestate.WorkspaceSubscription
 	for _, sub := range subs {
 		if !sub.Events.Has(e.event) {
 			continue
@@ -301,7 +303,7 @@ func (s *Service) tell(ctx context.Context, prompts prompthandler.Submitter, e e
 // notify composes and submits one notice of edge E to SUBSCRIBER, saying first
 // every change of the subscriber's untold notice it supersedes, and records it
 // as the subscriber's untold notice about the workspace.
-func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
+func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, sub noticestate.WorkspaceSubscription, e edge, status *zettelv1.WorkspaceStatus, edgeFields dlog.Context) {
 	log := s.deps.Log.Global()
 	subscriber := sub.Subscriber
 	fields := dlog.Merge(edgeFields, dlog.Context{"subscriber": string(subscriber), "parent_follows": sub.ParentFollows})
@@ -321,7 +323,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 			}
 		}
 	}
-	untold := wsm.UntoldWorkspaceNotice{Subscriber: subscriber, Followed: e.ws, Turn: turn, Sentences: sentences}
+	untold := noticestate.UntoldWorkspaceNotice{Subscriber: subscriber, Followed: e.ws, Turn: turn, Sentences: sentences}
 	if err := s.deps.Untold.RecordUntoldWorkspaceNotice(ctx, untold); err != nil {
 		log.Error(op, "could not record the subscriber's untold notice; the next notice cannot supersede it", dlog.WithCause(fields, err))
 	}
@@ -330,9 +332,9 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 // submit composes the notice of SENTENCES, the latest being E's, about the
 // workspace standing STATUS, and submits it to SUBSCRIBER, answering the turn
 // it was submitted as, or the record a failure is written with and why.
-func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, sub wsm.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
+func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, sub noticestate.WorkspaceSubscription, e edge, sentences []string, status *zettelv1.WorkspaceStatus) (ids.TurnID, logsite.Message, error) {
 	brief, values := BriefNotice, NoticeValues(e.event, e.detail, sentences, status, sub)
-	if sub.ParentFollows && e.event == wsm.WorkspaceEventDeployed && e.detail == "" {
+	if sub.ParentFollows && e.event == noticestate.WorkspaceEventDeployed && e.detail == "" {
 		brief, values = BriefChildDeployed, map[string]string{"child": status.GetName()}
 	}
 	turn, err := briefprompt.Composer{Briefs: s.deps.Briefs, MintKey: s.deps.MintKey, Meter: s.deps.Notices}.
@@ -368,7 +370,7 @@ func (s *Service) carried(ctx context.Context, subscriber, followed ids.Workspac
 // A PARENT IS TOLD AS THE PARENT (PARENTFOLLOWS): it follows its child without
 // subscribing, coordinates the child's work, and cannot unsubscribe from it --
 // the notices end when the child closes or stops being its child.
-func NoticeValues(event wsm.WorkspaceEvent, detail string, sentences []string, status *zettelv1.WorkspaceStatus, sub wsm.WorkspaceSubscription) map[string]string {
+func NoticeValues(event noticestate.WorkspaceEvent, detail string, sentences []string, status *zettelv1.WorkspaceStatus, sub noticestate.WorkspaceSubscription) map[string]string {
 	name := status.GetName()
 	why := "A workspace you subscribed to changed."
 	stop := "Act on it only as far as the work you subscribed for calls for, and otherwise carry on with whatever you were doing. To stop these notices, unsubscribe through `zettel workspace unsubscribe`."
@@ -392,11 +394,11 @@ func NoticeValues(event wsm.WorkspaceEvent, detail string, sentences []string, s
 // labelWords is the notice's headline words for EVENT: its name, except that a
 // finish says how its work ended (landed, delivered or abandoned) and a deploy
 // says whether it failed.
-func labelWords(event wsm.WorkspaceEvent, detail string) string {
+func labelWords(event noticestate.WorkspaceEvent, detail string) string {
 	switch {
-	case event == wsm.WorkspaceEventFinished:
+	case event == noticestate.WorkspaceEventFinished:
 		return detail
-	case event == wsm.WorkspaceEventDeployed && detail != "":
+	case event == noticestate.WorkspaceEventDeployed && detail != "":
 		return "deploy failed"
 	}
 	return strings.ReplaceAll(event.String(), "_", " ")
@@ -412,45 +414,45 @@ func labelWords(event wsm.WorkspaceEvent, detail string) string {
 // A PULL REQUEST IS TOLD WITH HOW TO FOLLOW IT. The follower is usually in
 // another repository, waiting on the followed workspace's change to merge
 // there, and this sentence is the first it hears of the pull request.
-func EventSentence(name string, event wsm.WorkspaceEvent, pr wsm.PullRequestKey, detail string) string {
-	if (event == wsm.WorkspaceEventPullRequest) != pr.Valid() {
+func EventSentence(name string, event noticestate.WorkspaceEvent, pr linkstate.PullRequestKey, detail string) string {
+	if (event == noticestate.WorkspaceEventPullRequest) != pr.Valid() {
 		panic(fmt.Sprintf("workspacesubs: event %s told with pull request %q", event, pr))
 	}
-	carriesDetail := event == wsm.WorkspaceEventFinished || event == wsm.WorkspaceEventEvicted || event == wsm.WorkspaceEventDeployed
+	carriesDetail := event == noticestate.WorkspaceEventFinished || event == noticestate.WorkspaceEventEvicted || event == noticestate.WorkspaceEventDeployed
 	if !carriesDetail && detail != "" {
 		panic(fmt.Sprintf("workspacesubs: event %s told with detail %q", event, detail))
 	}
-	if (event == wsm.WorkspaceEventFinished || event == wsm.WorkspaceEventEvicted) && detail == "" {
+	if (event == noticestate.WorkspaceEventFinished || event == noticestate.WorkspaceEventEvicted) && detail == "" {
 		panic(fmt.Sprintf("workspacesubs: event %s told with no detail", event))
 	}
 	subject := "`" + name + "` "
 	switch event {
-	case wsm.WorkspaceEventTurnStarted:
+	case noticestate.WorkspaceEventTurnStarted:
 		return subject + "started a turn."
-	case wsm.WorkspaceEventTurnEnded:
+	case noticestate.WorkspaceEventTurnEnded:
 		return subject + "ended a turn."
-	case wsm.WorkspaceEventNeedsInput:
+	case noticestate.WorkspaceEventNeedsInput:
 		return subject + "is waiting on the user: a question or a permission is open."
-	case wsm.WorkspaceEventFinished:
+	case noticestate.WorkspaceEventFinished:
 		switch detail {
-		case wsm.OutcomeLanded.String():
+		case workspacestate.OutcomeLanded.String():
 			return subject + "finished: its work landed."
-		case wsm.OutcomeDelivered.String():
+		case workspacestate.OutcomeDelivered.String():
 			return subject + "finished: its work was delivered with nothing to land."
-		case wsm.OutcomeAbandoned.String():
+		case workspacestate.OutcomeAbandoned.String():
 			return subject + "finished: its work was abandoned."
 		}
 		panic(fmt.Sprintf("workspacesubs: a finish told with outcome %q", detail))
-	case wsm.WorkspaceEventDeployed:
+	case noticestate.WorkspaceEventDeployed:
 		if detail != "" {
 			return subject + "landed, but its deploy failed (" + detail + "): its change is not known to be running."
 		}
 		return subject + "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."
-	case wsm.WorkspaceEventEvicted:
+	case noticestate.WorkspaceEventEvicted:
 		return subject + "had its merge leave the queue without landing (" + detail + ")."
-	case wsm.WorkspaceEventColdGated:
+	case noticestate.WorkspaceEventColdGated:
 		return subject + "parked at its cold gate: nothing runs there until the gate is answered."
-	case wsm.WorkspaceEventPullRequest:
+	case noticestate.WorkspaceEventPullRequest:
 		url := ghrefs.URLOf(pr)
 		return subject + "owns pull request " + url + "; to be told when it merges, follow it with `zettel workspace pr-subscribe here -pr " + url + "`."
 	}
@@ -517,23 +519,23 @@ func edgeFields(e edge) dlog.Context {
 // EventProto is E's contract spelling (zettel.v1.WorkspaceNoticeEvent).
 // An event with none is a store event added without its contract arm, and
 // fails hard.
-func EventProto(e wsm.WorkspaceEvent) zettelv1.WorkspaceNoticeEvent {
+func EventProto(e noticestate.WorkspaceEvent) zettelv1.WorkspaceNoticeEvent {
 	switch e {
-	case wsm.WorkspaceEventTurnStarted:
+	case noticestate.WorkspaceEventTurnStarted:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED
-	case wsm.WorkspaceEventTurnEnded:
+	case noticestate.WorkspaceEventTurnEnded:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
-	case wsm.WorkspaceEventNeedsInput:
+	case noticestate.WorkspaceEventNeedsInput:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT
-	case wsm.WorkspaceEventFinished:
+	case noticestate.WorkspaceEventFinished:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED
-	case wsm.WorkspaceEventPullRequest:
+	case noticestate.WorkspaceEventPullRequest:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST
-	case wsm.WorkspaceEventDeployed:
+	case noticestate.WorkspaceEventDeployed:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED
-	case wsm.WorkspaceEventEvicted:
+	case noticestate.WorkspaceEventEvicted:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED
-	case wsm.WorkspaceEventColdGated:
+	case noticestate.WorkspaceEventColdGated:
 		return zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED
 	}
 	panic(fmt.Sprintf("workspacesubs: event %d has no contract spelling", int(e)))
@@ -544,15 +546,15 @@ func EventProto(e wsm.WorkspaceEvent) zettelv1.WorkspaceNoticeEvent {
 // its events. A request's validation refused an unspecified or undeclared
 // one, so an event with no store event is a contract arm added without its
 // mapping, and fails hard.
-func EventsOf(events []zettelv1.WorkspaceNoticeEvent) wsm.WorkspaceEvents {
+func EventsOf(events []zettelv1.WorkspaceNoticeEvent) noticestate.WorkspaceEvents {
 	if len(events) == 0 {
-		return wsm.LifecycleWorkspaceEvents()
+		return noticestate.LifecycleWorkspaceEvents()
 	}
-	set := wsm.WorkspaceEvents(0)
-	var out []wsm.WorkspaceEvent
+	set := noticestate.WorkspaceEvents(0)
+	var out []noticestate.WorkspaceEvent
 	for _, e := range events {
 		if e == zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE {
-			set |= wsm.LifecycleWorkspaceEvents()
+			set |= noticestate.LifecycleWorkspaceEvents()
 			continue
 		}
 		stored, ok := storeEvents[e]
@@ -561,20 +563,20 @@ func EventsOf(events []zettelv1.WorkspaceNoticeEvent) wsm.WorkspaceEvents {
 		}
 		out = append(out, stored)
 	}
-	return set | wsm.NewWorkspaceEvents(out...)
+	return set | noticestate.NewWorkspaceEvents(out...)
 }
 
 // storeEvents is EventProto inverted, so the two spellings have one mapping.
-var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent {
-	out := map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{}
-	for _, e := range wsm.AllWorkspaceEvents().Members() {
+var storeEvents = func() map[zettelv1.WorkspaceNoticeEvent]noticestate.WorkspaceEvent {
+	out := map[zettelv1.WorkspaceNoticeEvent]noticestate.WorkspaceEvent{}
+	for _, e := range noticestate.AllWorkspaceEvents().Members() {
 		out[EventProto(e)] = e
 	}
 	return out
 }()
 
 // compactRequester sends the requester of landed workspace WS its /compact
-// when WS's creator asked for it (wsm.LandingEffects.CompactRequester),
+// when WS's creator asked for it (mergestate.LandingEffects.CompactRequester),
 // through the one compaction path (prompthandler.SubmitCompaction): deferred
 // behind the landing notice's turn. Every failure
 // is recorded here and ends the compaction; the landing stands.

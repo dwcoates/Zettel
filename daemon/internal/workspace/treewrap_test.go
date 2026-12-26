@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 func TestUpdateTreeWrapColumns(t *testing.T) {
@@ -53,10 +53,10 @@ func TestUpdateTreeWrapColumnsErrors(t *testing.T) {
 		f.workspace("w1", t.TempDir())
 
 		// Act
-		err := f.verbs.UpdateTreeWrapColumns(context.Background(), "w1", u(wsm.MinTreeWrapColumns-1))
+		err := f.verbs.UpdateTreeWrapColumns(context.Background(), "w1", u(viewstate.MinTreeWrapColumns-1))
 
 		// Assert
-		var outside *wsm.TreeWrapRangeError
+		var outside *viewstate.TreeWrapRangeError
 		if !errors.As(err, &outside) {
 			t.Fatalf("err = %v, want a *wsm.TreeWrapRangeError", err)
 		}

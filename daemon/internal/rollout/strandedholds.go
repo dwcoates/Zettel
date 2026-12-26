@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // A RESTART HOLD IS THE SERVING DAEMON'S. A handover takes one on the workspace
@@ -61,8 +61,8 @@ func (c *controller) releaseStrandedHolds(ctx context.Context, of holdsOf, field
 		c.log.Error(opReleaseGone, "could not read the holds other daemons may have left; a workspace under one takes no prompt until it is restarted or the next takeover", dlog.WithCause(fields, err))
 		return
 	}
-	leases = slices.DeleteFunc(leases, func(l wsm.Lease) bool {
-		return l.Holder != wsm.HolderRestart || (of.only != nil && !slices.Contains(of.only, l.Workspace))
+	leases = slices.DeleteFunc(leases, func(l sessionstate.Lease) bool {
+		return l.Holder != sessionstate.HolderRestart || (of.only != nil && !slices.Contains(of.only, l.Workspace))
 	})
 	if len(leases) == 0 {
 		return
@@ -197,7 +197,7 @@ func (c *controller) drainAdopted(ctx context.Context, ws ids.WorkspaceID, hold 
 	if err != nil {
 		return fmt.Errorf("rollout: read the hold left on %q: %w", ws, err)
 	}
-	if !held || lease.Holder != wsm.HolderRestart {
+	if !held || lease.Holder != sessionstate.HolderRestart {
 		return nil
 	}
 	_, err = c.releaseStrandedHold(ctx, ws, lease.ID, nil, fields)
@@ -212,17 +212,17 @@ func (c *controller) drainAdopted(ctx context.Context, ws ids.WorkspaceID, hold 
 // shim's attach release such holds too, beside the relaunches they start, so
 // the hold that refused the take may be gone by the time it is judged. Only the
 // same hold refusing twice stands, which ends the loop.
-func (c *controller) takeRestartHold(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (wsm.Lease, error) {
+func (c *controller) takeRestartHold(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) (sessionstate.Lease, error) {
 	var judged ids.LeaseID
 	for {
-		taken, err := c.deps.DB.AcquireLease(ctx, ws, wsm.HolderRestart, wsm.PolicyHold)
-		var held *wsm.LeaseHeldError
-		if !errors.As(err, &held) || held.Holder != wsm.HolderRestart || held.Lease == judged || c.holdIsAwaited(ws, held.Lease, fields) {
+		taken, err := c.deps.DB.AcquireLease(ctx, ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
+		var held *sessionstate.LeaseHeldError
+		if !errors.As(err, &held) || held.Holder != sessionstate.HolderRestart || held.Lease == judged || c.holdIsAwaited(ws, held.Lease, fields) {
 			return taken, err
 		}
 		judged = held.Lease
 		if _, releaseErr := c.releaseStrandedHold(ctx, ws, held.Lease, nil, fields); releaseErr != nil {
-			return wsm.Lease{}, errors.Join(err, releaseErr)
+			return sessionstate.Lease{}, errors.Join(err, releaseErr)
 		}
 	}
 }

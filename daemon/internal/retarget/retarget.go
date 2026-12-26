@@ -16,6 +16,8 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -24,7 +26,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -41,9 +42,9 @@ const Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_RETARGETED
 // Verbs is the workspace verbs this package uses.
 type Verbs interface {
 	// SetParent records the retarget and republishes the roster.
-	SetParent(ctx context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error)
+	SetParent(ctx context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error)
 	// RestoreParent undoes a retarget unless a later one superseded it.
-	RestoreParent(ctx context.Context, change wsm.ParentChange) error
+	RestoreParent(ctx context.Context, change workspacestate.ParentChange) error
 }
 
 // Family names a workspace's siblings and tells them of a new one.
@@ -63,7 +64,7 @@ type Retargeter interface {
 	// Retarget applies RETARGET -- the workspace's parent and where its merge
 	// lands -- and queues the notice in its session. A refusal is the verb's
 	// typed refusal; any error means nothing changed.
-	Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) error
+	Retarget(ctx context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) error
 }
 
 // Deps are the service's collaborators.
@@ -98,7 +99,7 @@ func New(deps Deps) *Service {
 // The notice is DEFERRED: it never interjects a running turn, it runs as the
 // next turn once that one ends, and it wakes an idle agent at once. A session
 // that is not up holds it until bring-up, the same as any submission.
-func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm.Retarget) error {
+func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget workspacestate.Retarget) error {
 	change, err := s.deps.Verbs.SetParent(ctx, ws, retarget)
 	if err != nil {
 		// The verb recorded its refusal or its failure where it happened.
@@ -134,7 +135,7 @@ func (s *Service) Retarget(ctx context.Context, ws ids.WorkspaceID, retarget wsm
 }
 
 // notify composes and queues the notice for one change.
-func (s *Service) notify(ctx context.Context, change wsm.ParentChange) (ids.TurnID, error) {
+func (s *Service) notify(ctx context.Context, change workspacestate.ParentChange) (ids.TurnID, error) {
 	siblings := ""
 	if change.After.Parent != nil {
 		names, err := s.deps.Family.SiblingNames(ctx, change.Workspace)
@@ -157,7 +158,7 @@ func (s *Service) notify(ctx context.Context, change wsm.ParentChange) (ids.Turn
 	if err != nil {
 		return "", fmt.Errorf("mint the idempotency key: %w", err)
 	}
-	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, feed.SaidText(text), key, Origin, nil, wsm.DeliveryDeferred, nil)
+	outcome, err := s.deps.Prompts.Submit(ctx, change.Workspace, feed.SaidText(text), key, Origin, nil, promptstate.DeliveryDeferred, nil)
 	if err != nil {
 		return "", fmt.Errorf("submit: %w", err)
 	}
@@ -168,7 +169,7 @@ func (s *Service) notify(ctx context.Context, change wsm.ParentChange) (ids.Turn
 // lands -- a workspace's name and checkout, or the repository's main checkout
 // and the default branch -- and the relationship: a child of a parent (of
 // another repository when it is), or a top-level peer.
-func Describe(target wsm.MergeTarget) string {
+func Describe(target workspacestate.MergeTarget) string {
 	lands := fmt.Sprintf("the repository's main checkout at `%s`, on its default branch `%s`", target.Dir, target.DefaultBranch)
 	switch {
 	case target.Unrecorded:

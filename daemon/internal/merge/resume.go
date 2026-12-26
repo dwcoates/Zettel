@@ -7,11 +7,13 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge RESUMED across a daemon restart: the run rebuilt from
@@ -71,7 +73,7 @@ func (o *orchestrator) register(r *run) {
 // The lease is still held from before the restart, so a resumed merge that
 // failed to come back before it had a run would refuse its workspace's every
 // prompt with nothing to release it.
-func (o *orchestrator) startResumed(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, doc progressDoc) (*run, error) {
+func (o *orchestrator) startResumed(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, doc progressDoc) (*run, error) {
 	runCtx, cancel := context.WithCancelCause(ctx)
 	r := o.newRun(runCtx, cancel, repo, ws, doc.QueuedMS)
 	return r, o.resumeInto(runCtx, r, doc)
@@ -95,7 +97,7 @@ func (o *orchestrator) resumeInto(runCtx context.Context, r *run, doc progressDo
 		err := fmt.Errorf("could not read the lease the merge resumes under: %w", leaseErr)
 		r.end(runCtx, err)
 		return err
-	case !held || lease.Holder != wsm.HolderMerge:
+	case !held || lease.Holder != sessionstate.HolderMerge:
 		err := fmt.Errorf("the merge lease it was recorded under is no longer held")
 		r.end(runCtx, err)
 		return err
@@ -167,17 +169,17 @@ func (r *run) factsNow() mergeapi.MergeFacts {
 // queue is delivered by the queue and waited for the same way. A turn no store
 // knows never reached the queue before the restart -- the record was written,
 // the submission was not -- and is submitted now, under the same turn id.
-func (r *run) reattachTurn(ctx context.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
+func (r *run) reattachTurn(ctx context.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptstate.TurnClose, error) {
 	return r.o.reattachTurn(ctx, r.ws, dlog.Context{"lease": string(r.lease.ID)}, turn, text, origin)
 }
 
 // reattachTurn answers how a merge turn of WS that a dead daemon submitted
 // ended, by the rule run.reattachTurn states; FIELDS name the merge in each
 // record.
-func (o *orchestrator) reattachTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (wsm.TurnClose, error) {
+func (o *orchestrator) reattachTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (promptstate.TurnClose, error) {
 	place, closed, err := o.bringTurnOnAgain(ctx, ws, fields, turn, text, origin)
 	if err != nil {
-		return wsm.CloseFailed, err
+		return promptstate.CloseFailed, err
 	}
 	if place == turnEnded {
 		return closed, nil
@@ -210,10 +212,10 @@ const (
 // ONE CALLER AT A TIME PER WORKSPACE (holdBriefs): a turn is looked for and
 // submitted under one hold, so two that want the same turn submit it once, the
 // second finding it under way.
-func (o *orchestrator) bringTurnOn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
+func (o *orchestrator) bringTurnOn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, promptstate.TurnClose, error) {
 	letGo, err := o.holdBriefs(ctx, ws)
 	if err != nil {
-		return 0, wsm.CloseFailed, err
+		return 0, promptstate.CloseFailed, err
 	}
 	defer letGo()
 	return o.placeTurn(ctx, ws, fields, turn, text, origin)
@@ -222,10 +224,10 @@ func (o *orchestrator) bringTurnOn(ctx context.Context, ws ids.WorkspaceID, fiel
 // bringTurnOnAgain is bringTurnOn for a caller whose work NEEDS the turn: one
 // that left the queue unsent is submitted again, so it never answers
 // turnRetired.
-func (o *orchestrator) bringTurnOnAgain(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
+func (o *orchestrator) bringTurnOnAgain(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, promptstate.TurnClose, error) {
 	letGo, err := o.holdBriefs(ctx, ws)
 	if err != nil {
-		return 0, wsm.CloseFailed, err
+		return 0, promptstate.CloseFailed, err
 	}
 	defer letGo()
 	place, closed, err := o.placeTurn(ctx, ws, fields, turn, text, origin)
@@ -233,7 +235,7 @@ func (o *orchestrator) bringTurnOnAgain(ctx context.Context, ws ids.WorkspaceID,
 		return place, closed, err
 	}
 	if err := o.submitLost(ctx, ws, fields, turn, text, origin); err != nil {
-		return 0, wsm.CloseFailed, err
+		return 0, promptstate.CloseFailed, err
 	}
 	return turnUnderWay, 0, nil
 }
@@ -266,15 +268,15 @@ func (o *orchestrator) holdBriefs(ctx context.Context, ws ids.WorkspaceID) (func
 }
 
 // placeTurn is bringTurnOn under its hold.
-func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, wsm.TurnClose, error) {
+func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) (turnPlace, promptstate.TurnClose, error) {
 	const op = "daemon.merge.resume"
 	fields = withField(withField(fields, dlog.KeyWorkspaceID, string(ws)), "turn", string(turn))
 	if turn == "" {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: the progress record names no turn to reattach to")
+		return 0, promptstate.CloseFailed, fmt.Errorf("merge: the progress record names no turn to reattach to")
 	}
 	closes, err := o.deps.DB.TurnCloses(ctx, ws, []ids.TurnID{turn})
 	if err != nil {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn ended: %w", err)
+		return 0, promptstate.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn ended: %w", err)
 	}
 	if closed, ok := closes[turn]; ok {
 		o.log(ctx, ws).Info(op, "the merge's turn ended while the daemon was down; the merge goes on from its end",
@@ -283,7 +285,7 @@ func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields
 	}
 	recorded, err := o.deps.DB.RecordedTurns(ctx, ws, []ids.TurnID{turn})
 	if err != nil {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn was delivered: %w", err)
+		return 0, promptstate.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn was delivered: %w", err)
 	}
 	if recorded[turn] {
 		o.log(ctx, ws).Info(op, "reattached to the merge's turn, still running in the session", fields)
@@ -291,17 +293,17 @@ func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields
 	}
 	held, found, err := o.deps.DB.HeldPromptByTurn(ctx, turn)
 	if err != nil {
-		return 0, wsm.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn is held: %w", err)
+		return 0, promptstate.CloseFailed, fmt.Errorf("merge: reading whether the merge's turn is held: %w", err)
 	}
 	if found && held.Tombstone == nil {
 		o.log(ctx, ws).Info(op, "the merge's turn is still held in the prompt queue; the merge waits for it", fields)
 		if err := o.ensureSession(ctx, ws); err != nil {
-			return 0, wsm.CloseFailed, fmt.Errorf("merge: starting a session for the merge's held turn: %w", err)
+			return 0, promptstate.CloseFailed, fmt.Errorf("merge: starting a session for the merge's held turn: %w", err)
 		}
 		// A HELD TURN IS DELIVERED PAST THE GATE TOO (passColdGate): a gate
 		// standing would keep it held, and the merge waiting on it forever.
 		if err := o.passColdGate(ctx, ws, turn, origin); err != nil {
-			return 0, wsm.CloseFailed, err
+			return 0, promptstate.CloseFailed, err
 		}
 		// THE QUEUE IS ASKED TO DELIVER IT NOW: the edge that would have
 		// delivered it (a turn's end, a drain's end) may have come and gone
@@ -309,7 +311,7 @@ func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields
 		// edge left to come (2026-11-15 05:56:36: the head waited on its held
 		// turn until it was evicted).
 		if err := o.deps.Queue.DeliverHeld(ctx, ws); err != nil {
-			return 0, wsm.CloseFailed, fmt.Errorf("merge: delivering the merge's held turn: %w", err)
+			return 0, promptstate.CloseFailed, fmt.Errorf("merge: delivering the merge's held turn: %w", err)
 		}
 		return turnUnderWay, 0, nil
 	}
@@ -318,7 +320,7 @@ func (o *orchestrator) placeTurn(ctx context.Context, ws ids.WorkspaceID, fields
 		return turnRetired, 0, nil
 	}
 	if err := o.submitLost(ctx, ws, fields, turn, text, origin); err != nil {
-		return 0, wsm.CloseFailed, err
+		return 0, promptstate.CloseFailed, err
 	}
 	return turnUnderWay, 0, nil
 }

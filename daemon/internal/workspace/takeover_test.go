@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -16,11 +18,10 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // moving is a served workspace and the shim its session is to move to.
-func moving(t *testing.T) (f *fleetFixture, ws wsm.Workspace, next *fakeClient) {
+func moving(t *testing.T) (f *fleetFixture, ws workspacestate.Workspace, next *fakeClient) {
 	t.Helper()
 	f = newFleetFixture(t)
 	ws = f.workspace("w1")
@@ -250,10 +251,10 @@ func TestCarryHeldBackFollowsTheAccountTheNextStartRoutesTo(t *testing.T) {
 		wantErr error
 	}{
 		{name: "the same account", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-			f.db.sessions[ws] = wsm.Session{Workspace: ws, ConfigDir: "/config"}
+			f.db.sessions[ws] = sessionstate.Session{Workspace: ws, ConfigDir: "/config"}
 		}},
 		{name: "another account was selected", held: true, arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-			f.db.sessions[ws] = wsm.Session{Workspace: ws, ConfigDir: "/config", SelectedConfigDir: "/work"}
+			f.db.sessions[ws] = sessionstate.Session{Workspace: ws, ConfigDir: "/config", SelectedConfigDir: "/work"}
 		}},
 		{name: "the workspace is unreadable", wantErr: broken, arrange: func(f *fleetFixture, _ ids.WorkspaceID) { f.db.workspaceErr = broken }},
 		{name: "the session is unreadable", wantErr: broken, arrange: func(f *fleetFixture, _ ids.WorkspaceID) { f.db.sessionErr = broken }},

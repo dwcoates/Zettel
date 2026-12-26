@@ -12,6 +12,9 @@ import (
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -118,9 +121,9 @@ type fakeQueue struct {
 	// orphans on the very store (or failing store) the test arranged.
 	db func() wsm.DB
 	// leaseChanged records every OnLeaseChanged, in order.
-	leaseChanged []wsm.WorkspaceID
+	leaseChanged []ids.WorkspaceID
 	// reconnects records every ReleaseReconnectHolds, in order.
-	reconnects []wsm.WorkspaceID
+	reconnects []ids.WorkspaceID
 	// drives counts every DriveArrivalWaits; reconnectsAtDrive is how many
 	// releases had been asked for when the first was; driveErr answers it.
 	drives            int
@@ -140,14 +143,14 @@ func (q *fakeQueue) DriveArrivalWaits(context.Context) error {
 }
 
 // ReleaseReconnectHolds records the release the boot asked for.
-func (q *fakeQueue) ReleaseReconnectHolds(ws wsm.WorkspaceID) {
+func (q *fakeQueue) ReleaseReconnectHolds(ws ids.WorkspaceID) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.reconnects = append(q.reconnects, ws)
 }
 
 // CloseOrphans is the queue's door, closing on the boot's own state client.
-func (q *fakeQueue) CloseOrphans(ctx context.Context, ws wsm.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (q *fakeQueue) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	return q.db().CloseOrphans(ctx, ws, at, cut)
 }
 
@@ -158,17 +161,17 @@ func (q *fakeQueue) RestoreHolds(context.Context) error {
 }
 
 // OnLeaseChanged records the workspaces whose lease set the boot changed.
-func (q *fakeQueue) OnLeaseChanged(ws wsm.WorkspaceID) {
+func (q *fakeQueue) OnLeaseChanged(ws ids.WorkspaceID) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.leaseChanged = append(q.leaseChanged, ws)
 }
 
 // leaseChanges answers the workspaces the queue was told about, in order.
-func (q *fakeQueue) leaseChanges() []wsm.WorkspaceID {
+func (q *fakeQueue) leaseChanges() []ids.WorkspaceID {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return append([]wsm.WorkspaceID(nil), q.leaseChanged...)
+	return append([]ids.WorkspaceID(nil), q.leaseChanged...)
 }
 
 // fakeMerge is the merge orchestrator's recovery half.
@@ -239,17 +242,17 @@ type fakeRollout struct {
 	// takenUp is the adopted set TakeUpCarries was handed, takeUpErr what it
 	// answers, and onTakeUp / onFinish run inside TakeUpCarries and
 	// FinishCarries, so a test reads what the boot had done by then.
-	takenUp   []wsm.WorkspaceID
+	takenUp   []ids.WorkspaceID
 	takeUpErr error
 	onTakeUp  func()
 	finishes  int
 	onFinish  func()
 }
 
-func (r *fakeRollout) TakeUpCarries(_ context.Context, adopted []wsm.WorkspaceID) error {
+func (r *fakeRollout) TakeUpCarries(_ context.Context, adopted []ids.WorkspaceID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.takenUp = append([]wsm.WorkspaceID(nil), adopted...)
+	r.takenUp = append([]ids.WorkspaceID(nil), adopted...)
 	if r.onTakeUp != nil {
 		r.onTakeUp()
 	}
@@ -306,7 +309,7 @@ type failingHolds struct {
 	err error
 }
 
-func (d failingHolds) AllHeldPrompts(context.Context) ([]wsm.HeldPrompt, error) {
+func (d failingHolds) AllHeldPrompts(context.Context) ([]promptstate.HeldPrompt, error) {
 	return nil, d.err
 }
 
@@ -351,7 +354,7 @@ type harness struct {
 	threadOpenErr error
 	// reposAtMainEnsure is the registry's repositories as the last
 	// EnsureMainWorktrees call found them.
-	reposAtMainEnsure []wsm.Repository
+	reposAtMainEnsure []workspacestate.Repository
 	// restore answers the boot's missing-directory settler whether it
 	// recreated the tree; nil answers "nothing to restore from", which is
 	// what every arrangement that does not name a branch means, and a tree
@@ -359,7 +362,7 @@ type harness struct {
 	// restoreAsked records every workspace it was asked about, in order, and
 	// settleAsked the operation and stat error each ask carried. settleErr
 	// fails the settlement, as a close that could not be written does.
-	restore      func(wsm.Workspace) (bool, error)
+	restore      func(workspacestate.Workspace) (bool, error)
 	restoreAsked []ids.WorkspaceID
 	settleAsked  []settleAsk
 	settleErr    error
@@ -524,7 +527,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 			h.reposAtMainEnsure = repos
 			return h.mainEnsureErr
 		},
-		SettleMissingDirectory: func(ctx context.Context, op string, ws wsm.Workspace, statErr error) (bool, error) {
+		SettleMissingDirectory: func(ctx context.Context, op string, ws workspacestate.Workspace, statErr error) (bool, error) {
 			h.restoreAsked = append(h.restoreAsked, ws.ID)
 			h.settleAsked = append(h.settleAsked, settleAsk{op: op, statErr: statErr})
 			if h.settleErr != nil {
@@ -537,10 +540,10 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 			}
 			// A repository's lead stays open, its checkout gone or not, as
 			// workspace.Verbs.SettleMissingDirectory leaves it.
-			if ws.Leads == wsm.SpaceRepository || h.settleLeavesOpen {
+			if ws.Leads == workspacestate.SpaceRepository || h.settleLeavesOpen {
 				return false, nil
 			}
-			return false, db.MarkFinished(ctx, ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeAbandoned})
+			return false, db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeAbandoned})
 		},
 		Layout:     layout,
 		DB:         db,
@@ -610,13 +613,13 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 }
 
 // register puts one workspace in the registry and scripts its lock state.
-func (h *harness) register(t *testing.T, dir string, state sessionlock.State) wsm.Workspace {
+func (h *harness) register(t *testing.T, dir string, state sessionlock.State) workspacestate.Workspace {
 	t.Helper()
 	ws := h.registerNeverStarted(t, dir, state)
 	// ITS SHIM WAS UP WHEN THE LAST DAEMON STOPPED: a session on record with
 	// no terminal, which is what a boot brings back (bringup.OnlyWasUp). A test
 	// of a parked, killed or never-started workspace says so itself.
-	if err := h.db.PutSession(context.Background(), wsm.Session{
+	if err := h.db.PutSession(context.Background(), sessionstate.Session{
 		Workspace: ws.ID, HostSessionID: "host-" + string(ws.ID), VendorSessionID: "vendor-" + string(ws.ID), StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutSession(%s): %v", ws.ID, err)
@@ -626,10 +629,10 @@ func (h *harness) register(t *testing.T, dir string, state sessionlock.State) ws
 
 // registerNeverStarted registers a workspace at DIR whose session never
 // started: no session is on record.
-func (h *harness) registerNeverStarted(t *testing.T, dir string, state sessionlock.State) wsm.Workspace {
+func (h *harness) registerNeverStarted(t *testing.T, dir string, state sessionlock.State) workspacestate.Workspace {
 	t.Helper()
 	h.registerMain(t, h.repoDir)
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{Branch: "feature", ParentBranch: "master", RepoDir: h.repoDir, DefaultBranch: "master"})
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{Branch: "feature", ParentBranch: "master", RepoDir: h.repoDir, DefaultBranch: "master"})
 	if err != nil {
 		t.Fatalf("RegisterWorkspace(%s): %v", dir, err)
 	}
@@ -640,9 +643,9 @@ func (h *harness) registerNeverStarted(t *testing.T, dir string, state sessionlo
 // registerMain registers repoDir's main worktree, idempotently, as its
 // repository's open lead: the one registration that mints a repository, made
 // first as the daemon makes it. A repository's lead is never closed.
-func (h *harness) registerMain(t *testing.T, repoDir string) wsm.Workspace {
+func (h *harness) registerMain(t *testing.T, repoDir string) workspacestate.Workspace {
 	t.Helper()
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, workspacestate.RegisterFacts{
 		Branch: "master", ParentBranch: "master", RepoDir: repoDir, DefaultBranch: "master",
 	})
 	if err != nil {
@@ -653,17 +656,17 @@ func (h *harness) registerMain(t *testing.T, repoDir string) wsm.Workspace {
 
 // hibernate records the idle sweep's own terminal on a workspace's session,
 // which is what makes it read as asleep to everything that asks.
-func (h *harness) hibernate(t *testing.T, ws wsm.Workspace) {
+func (h *harness) hibernate(t *testing.T, ws workspacestate.Workspace) {
 	t.Helper()
 	ctx := context.Background()
-	if err := h.db.PutSession(ctx, wsm.Session{
+	if err := h.db.PutSession(ctx, sessionstate.Session{
 		Workspace: ws.ID, HostSessionID: "host-" + string(ws.ID), StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutSession(%s): %v", ws.ID, err)
 	}
 	// A WORKSPACE IN REMOTE CONTROL NEVER PARKS, and a repository's main worktree
 	// is in it by default: the mode is recorded off before the park.
-	if _, err := h.db.SetRemoteControlMode(ctx, ws.ID, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(ctx, ws.ID, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode(%s): %v", ws.ID, err)
 	}
 	if err := h.db.ParkSession(ctx, ws.ID, "idle past the cutoff", instant); err != nil {
@@ -672,17 +675,17 @@ func (h *harness) hibernate(t *testing.T, ws wsm.Workspace) {
 }
 
 // cycleParked parks WS's session as the keep-alive cycle does.
-func (h *harness) cycleParked(t *testing.T, ws wsm.Workspace) {
+func (h *harness) cycleParked(t *testing.T, ws workspacestate.Workspace) {
 	t.Helper()
 	ctx := context.Background()
-	if err := h.db.PutSession(ctx, wsm.Session{
+	if err := h.db.PutSession(ctx, sessionstate.Session{
 		Workspace: ws.ID, HostSessionID: "host-" + string(ws.ID), StartedAt: instant,
 	}); err != nil {
 		t.Fatalf("PutSession(%s): %v", ws.ID, err)
 	}
 	// A WORKSPACE IN REMOTE CONTROL NEVER PARKS, and a repository's main worktree
 	// is in it by default: the mode is recorded off before the park.
-	if _, err := h.db.SetRemoteControlMode(ctx, ws.ID, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(ctx, ws.ID, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode(%s): %v", ws.ID, err)
 	}
 	if err := h.db.ParkSession(ctx, ws.ID, "stood down between keep-alives", instant); err != nil {
@@ -717,7 +720,7 @@ type failingList struct {
 	err error
 }
 
-func (d failingList) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
+func (d failingList) ListWorkspaces(context.Context) ([]workspacestate.Workspace, error) {
 	return nil, d.err
 }
 
@@ -728,15 +731,15 @@ func (d failingList) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
 // repository's own lead and its merge queue lead among them.
 type failingCloseOrphans struct {
 	wsm.DB
-	only *wsm.WorkspaceID
+	only *ids.WorkspaceID
 	err  error
 }
 
-func (d failingCloseOrphans) CloseOrphans(ctx context.Context, ws wsm.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error) {
+func (d failingCloseOrphans) CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error) {
 	if d.only != nil && ws != *d.only {
 		return d.DB.CloseOrphans(ctx, ws, at, cut)
 	}
-	return wsm.OrphanReport{}, d.err
+	return promptstate.OrphanReport{}, d.err
 }
 
 // failingLease is a state client whose occupancy lease cannot be read, which
@@ -747,27 +750,27 @@ func (d failingCloseOrphans) CloseOrphans(ctx context.Context, ws wsm.WorkspaceI
 type failingLease struct {
 	wsm.DB
 	err  error
-	only *wsm.WorkspaceID
+	only *ids.WorkspaceID
 }
 
-func (d failingLease) Lease(ctx context.Context, id wsm.WorkspaceID) (wsm.Lease, bool, error) {
+func (d failingLease) Lease(ctx context.Context, id ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if id != *d.only {
 		return d.DB.Lease(ctx, id)
 	}
-	return wsm.Lease{}, false, d.err
+	return sessionstate.Lease{}, false, d.err
 }
 
 // previousProcessLease takes a lease on ws through a SECOND state handle on the
 // boot's database file, standing for a previous daemon process that died
 // without its orderly close: the handle is never closed through Close, which
 // would release what it holds.
-func (h *harness) previousProcessLease(t *testing.T, ws wsm.WorkspaceID, holder wsm.LeaseHolder) wsm.Lease {
+func (h *harness) previousProcessLease(t *testing.T, ws ids.WorkspaceID, holder sessionstate.LeaseHolder) sessionstate.Lease {
 	t.Helper()
 	if !h.onFile {
 		t.Fatal("boot test: a previous process's lease is taken on the harness's wsm.db, and this harness's state lives in memory; build it with newFileHarness")
 	}
 	previous := wsmtest.OpenFile(t, h.deps.Layout.DB(), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	lease, err := previous.AcquireLease(context.Background(), ws, holder, wsm.PolicyHold)
+	lease, err := previous.AcquireLease(context.Background(), ws, holder, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease by the previous process: %v", err)
 	}
@@ -782,7 +785,7 @@ type failingRelease struct {
 	err error
 }
 
-func (d failingRelease) ReleaseForeignLease(context.Context, wsm.Lease, lastdaemon.Departed) (bool, error) {
+func (d failingRelease) ReleaseForeignLease(context.Context, sessionstate.Lease, lastdaemon.Departed) (bool, error) {
 	return false, d.err
 }
 
@@ -802,7 +805,7 @@ type failingOthersServing struct {
 	err error
 }
 
-func (d failingOthersServing) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]wsm.ServingRelease, error) {
+func (d failingOthersServing) ReleaseOthersServing(context.Context, lastdaemon.Last) ([]sessionstate.ServingRelease, error) {
 	return nil, d.err
 }
 
@@ -812,7 +815,9 @@ type failingForeign struct {
 	err error
 }
 
-func (d failingForeign) ForeignLeases(context.Context) ([]wsm.Lease, error) { return nil, d.err }
+func (d failingForeign) ForeignLeases(context.Context) ([]sessionstate.Lease, error) {
+	return nil, d.err
+}
 
 // StandDownEverySpawn is the supervisor's own sweep of processes it started
 // and still owns. These fakes spawn no process, so there is never one to

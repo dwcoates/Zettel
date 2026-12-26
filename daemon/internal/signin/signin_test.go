@@ -9,7 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // recorder records every workspace a surface was told of.
@@ -53,13 +53,13 @@ func rootByPrefix(dir string) string {
 	return "B"
 }
 
-func newFanout(t *testing.T, list func(context.Context) ([]wsm.Workspace, error), feed *recorder) (*Fanout, *recorder, *recorder, *dlog.TestLogger) {
+func newFanout(t *testing.T, list func(context.Context) ([]workspacestate.Workspace, error), feed *recorder) (*Fanout, *recorder, *recorder, *dlog.TestLogger) {
 	t.Helper()
 	f, footer, roster, _, log := newFanoutWithStarts(t, list, feed, &starts{})
 	return f, footer, roster, log
 }
 
-func newFanoutWithStarts(t *testing.T, list func(context.Context) ([]wsm.Workspace, error), feed *recorder, st *starts) (*Fanout, *recorder, *recorder, *starts, *dlog.TestLogger) {
+func newFanoutWithStarts(t *testing.T, list func(context.Context) ([]workspacestate.Workspace, error), feed *recorder, st *starts) (*Fanout, *recorder, *recorder, *starts, *dlog.TestLogger) {
 	t.Helper()
 	footer, roster, log := &recorder{}, &recorder{}, dlog.NewTestLogger()
 	f, err := New(Deps{
@@ -74,8 +74,8 @@ func newFanoutWithStarts(t *testing.T, list func(context.Context) ([]wsm.Workspa
 
 func TestSignedInTellsEveryWorkspaceOnTheRootAndNoOther(t *testing.T) {
 	// Arrange
-	list := func(context.Context) ([]wsm.Workspace, error) {
-		return []wsm.Workspace{{ID: "w1", Dir: "/a/one"}, {ID: "w2", Dir: "/b/two"}, {ID: "w3", Dir: "/a/three"}}, nil
+	list := func(context.Context) ([]workspacestate.Workspace, error) {
+		return []workspacestate.Workspace{{ID: "w1", Dir: "/a/one"}, {ID: "w2", Dir: "/b/two"}, {ID: "w3", Dir: "/a/three"}}, nil
 	}
 	feed := &recorder{}
 	f, footer, roster, _ := newFanout(t, list, feed)
@@ -95,7 +95,9 @@ func TestSignedInTellsEveryWorkspaceOnTheRootAndNoOther(t *testing.T) {
 func TestSignedInStillLiftsTheStatusWhenTheFeedCouldNotRecord(t *testing.T) {
 	// Arrange: the feed retired the rows but could not record them (its own
 	// ERROR and topbar warning are the feed's to raise).
-	list := func(context.Context) ([]wsm.Workspace, error) { return []wsm.Workspace{{ID: "w1", Dir: "/a/one"}}, nil }
+	list := func(context.Context) ([]workspacestate.Workspace, error) {
+		return []workspacestate.Workspace{{ID: "w1", Dir: "/a/one"}}, nil
+	}
 	f, footer, roster, _ := newFanout(t, list, &recorder{err: errors.New("disk full")})
 
 	// Act
@@ -109,7 +111,7 @@ func TestSignedInStillLiftsTheStatusWhenTheFeedCouldNotRecord(t *testing.T) {
 
 func TestSignedInWithAnUnreadableWorkspaceListTellsNothingAndLogsTheCause(t *testing.T) {
 	// Arrange
-	list := func(context.Context) ([]wsm.Workspace, error) { return nil, errors.New("db locked") }
+	list := func(context.Context) ([]workspacestate.Workspace, error) { return nil, errors.New("db locked") }
 	feed := &recorder{}
 	f, footer, roster, log := newFanout(t, list, feed)
 
@@ -129,7 +131,7 @@ func TestSignedInWithAnUnreadableWorkspaceListTellsNothingAndLogsTheCause(t *tes
 }
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
-	list := func(context.Context) ([]wsm.Workspace, error) { return nil, nil }
+	list := func(context.Context) ([]workspacestate.Workspace, error) { return nil, nil }
 	full := func() Deps {
 		return Deps{Workspaces: list, ConfigDirFor: rootByPrefix, Feed: &recorder{}, Footer: surface{&recorder{}}, Roster: surface{&recorder{}}, Starts: &starts{}, Requests: &answers{}, Log: dlog.NewTestLogger()}
 	}
@@ -166,8 +168,8 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 
 func TestSignedInAsksEveryWorkspaceOnTheRootToRetryItsRejectedStart(t *testing.T) {
 	// Arrange
-	list := func(context.Context) ([]wsm.Workspace, error) {
-		return []wsm.Workspace{{ID: "w1", Dir: "/a/one"}, {ID: "w2", Dir: "/b/two"}}, nil
+	list := func(context.Context) ([]workspacestate.Workspace, error) {
+		return []workspacestate.Workspace{{ID: "w1", Dir: "/a/one"}, {ID: "w2", Dir: "/b/two"}}, nil
 	}
 	f, _, _, st, _ := newFanoutWithStarts(t, list, &recorder{}, &starts{})
 
@@ -182,7 +184,9 @@ func TestSignedInAsksEveryWorkspaceOnTheRootToRetryItsRejectedStart(t *testing.T
 
 func TestSignedInRecordsARetryThatCouldNotBeAskedFor(t *testing.T) {
 	// Arrange
-	list := func(context.Context) ([]wsm.Workspace, error) { return []wsm.Workspace{{ID: "w1", Dir: "/a/one"}}, nil }
+	list := func(context.Context) ([]workspacestate.Workspace, error) {
+		return []workspacestate.Workspace{{ID: "w1", Dir: "/a/one"}}, nil
+	}
 	f, _, _, _, log := newFanoutWithStarts(t, list, &recorder{}, &starts{err: errors.New("not wired")})
 
 	// Act
@@ -201,7 +205,7 @@ func TestALoginEndingAnswersItsRootsSignInRequest(t *testing.T) {
 	// Arrange
 	requests := &answers{}
 	f, err := New(Deps{
-		Workspaces:   func(context.Context) ([]wsm.Workspace, error) { return nil, nil },
+		Workspaces:   func(context.Context) ([]workspacestate.Workspace, error) { return nil, nil },
 		ConfigDirFor: rootByPrefix, Feed: &recorder{}, Footer: surface{&recorder{}}, Roster: surface{&recorder{}},
 		Starts: &starts{}, Requests: requests, Log: dlog.NewTestLogger(),
 	})

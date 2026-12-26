@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that
@@ -287,7 +287,7 @@ func (v *verbs) answerColdGate(ctx context.Context, ws ids.WorkspaceID, answer *
 		return fmt.Errorf("mark the cache of the workspace whose cold gate was answered, %q, cold: %w", ws, err)
 	}
 	// A STANDING DEPLOY CHECK STAYS WHERE IT IS: it runs and is kept warm
-	// backlogged or not (wsm.Workspace.Runs), so the backlogged intake is never shown.
+	// backlogged or not (workspacestate.Workspace.Runs), so the backlogged intake is never shown.
 	if record.InBacklog() && !record.LeadsMergeQueue() {
 		if _, err := v.recordBacklogged(ctx, log, ws, false); err != nil {
 			// recordBacklogged recorded the failure at ERROR as its owner.
@@ -566,7 +566,7 @@ func (v *verbs) noteColdGateReopenFailed(ctx context.Context, log dlog.Logger, w
 		return
 	}
 	workspace := ws
-	if _, err := v.deps.Health.OpenFault(ctx, wsm.Fault{
+	if _, err := v.deps.Health.OpenFault(ctx, viewstate.Fault{
 		Workspace: &workspace,
 		Kind:      health.KindColdGateReopenFailed,
 		Detail:    "the cold gate's answer re-opened the session and it did not come back",

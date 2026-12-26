@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
 )
 
 // This file is the GITHUB MERGE QUEUE'S SHARE of the merge queue: a workspace
@@ -34,7 +34,7 @@ import (
 type GithubDeployment struct {
 	// Workspace owns the pull request.
 	Workspace   ids.WorkspaceID
-	PullRequest wsm.PullRequestKey
+	PullRequest linkstate.PullRequestKey
 	// Place is its 1-based place in the GitHub queue; Total the queue's
 	// length, every pull request included.
 	Place, Total int

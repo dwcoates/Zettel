@@ -6,11 +6,12 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DISPATCH (owner rulings, 2026-11-14 and 2026-11-17). The deploy
@@ -38,14 +39,14 @@ const BriefDeployRemediationRestored = "deploy-remediation-restored"
 // decided in: the queue's hold is then owned by WS until its fix's deploy is
 // checked in turn. Its turn is the check's fixer turn (watchFixer): a turn
 // that ends with no finish under way escalates the check.
-func (o *orchestrator) dispatch(ctx context.Context, q checkedQueue, m wsm.DeployCheck, ws ids.WorkspaceID, d Decision, fields dlog.Context) error {
+func (o *orchestrator) dispatch(ctx context.Context, q checkedQueue, m deploystate.DeployCheck, ws ids.WorkspaceID, d Decision, fields dlog.Context) error {
 	fields = withField(fields, "problems", len(d.Problems))
 	brief, err := o.remediationBrief(q.repository.Dir, m, d)
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the dispatch's brief could not be composed; nothing is dispatched and the queue stays held for the lead", withField(fields, "error", err.Error()))
 		return err
 	}
-	turn := wsm.FixerTurn{ID: m.Turn, Brief: brief, Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION)}
+	turn := deploystate.FixerTurn{ID: m.Turn, Brief: brief, Origin: int32(conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_MEDIATION)}
 	at := o.deps.Now()
 	recorded, err := o.deps.DB.DispatchDeployCheck(ctx, q.key, m.OwedAt, at, turn)
 	if err != nil {
@@ -72,7 +73,7 @@ func (o *orchestrator) dispatch(ctx context.Context, q checkedQueue, m wsm.Deplo
 // observeDispatch records check M's assessment ended dispatched at AT, and
 // the chain's earlier remediation, if any, ended redispatched: its fix's
 // deploy was still broken.
-func (o *orchestrator) observeDispatch(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, at time.Time) {
+func (o *orchestrator) observeDispatch(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, at time.Time) {
 	repository := o.repositoryName(ctx, repo)
 	if m.PromptedAt != nil {
 		o.deps.Meter.ObserveDeployCheckSpan(repository, DeployCheckSpanAssessment, DeployCheckDispatched, at.Sub(*m.PromptedAt))
@@ -84,7 +85,7 @@ func (o *orchestrator) observeDispatch(ctx context.Context, repo wsm.RepoKey, m 
 
 // remediationBrief is the prompt that stands for decision D's work on check
 // M of the repository at REPODIR (BriefDeployRemediationRestored).
-func (o *orchestrator) remediationBrief(repoDir string, m wsm.DeployCheck, d Decision) (string, error) {
+func (o *orchestrator) remediationBrief(repoDir string, m deploystate.DeployCheck, d Decision) (string, error) {
 	return o.deps.Briefs(BriefDeployRemediationRestored, map[string]string{
 		"repo_dir":       repoDir,
 		"deploy_started": m.OwedAt.UTC().Format(time.RFC3339),

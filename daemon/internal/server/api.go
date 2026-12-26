@@ -18,6 +18,8 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
@@ -231,7 +233,7 @@ type Deps struct {
 	// AwaitTurnEnd blocks until one submitted turn of a workspace ends and
 	// reports how (workspace.Fleet.AwaitTurnEnd): SetWorkspaceModel awaits
 	// its compaction with it before setting the model. REQUIRED.
-	AwaitTurnEnd func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error)
+	AwaitTurnEnd func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error)
 	// Creates admits every create this surface is asked for, and refuses one
 	// while the daemon stands down (creategate).
 	Creates *creategate.Gate
@@ -983,8 +985,8 @@ func New(deps Deps) (Server, error) {
 		composerEntryTopics:     make(map[ids.WorkspaceID]*publish.Topic[*frontendv1.FeedComposerEntry]),
 		// Each zoom starts at the persistence default; Prime seeds the stored
 		// value onto its topic before anything is served.
-		feedText:    newTextScale(feedTextScaleSurface(deps.DB), wsm.DefaultFeedTextScale),
-		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), wsm.DefaultSidebarTextScale),
+		feedText:    newTextScale(feedTextScaleSurface(deps.DB), viewstate.DefaultFeedTextScale),
+		sidebarText: newTextScale(sidebarTextScaleSurface(deps.DB), viewstate.DefaultSidebarTextScale),
 	}
 
 	// THE STANDING ASK moves on the feed's edges, not on any of the host

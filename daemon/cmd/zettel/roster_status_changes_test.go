@@ -7,17 +7,17 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
 )
 
 // fakeStatusChangeWriter records SetStatusChangedAt calls and answers err.
 type fakeStatusChangeWriter struct {
-	daemon wsm.InstanceID
+	daemon ids.InstanceID
 	calls  []time.Time
 	err    error
 }
 
-func (f *fakeStatusChangeWriter) SetStatusChangedAt(_ context.Context, _ wsm.WorkspaceID, daemon wsm.InstanceID, at time.Time) error {
+func (f *fakeStatusChangeWriter) SetStatusChangedAt(_ context.Context, _ ids.WorkspaceID, daemon ids.InstanceID, at time.Time) error {
 	f.daemon = daemon
 	f.calls = append(f.calls, at)
 	return f.err

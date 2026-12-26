@@ -57,17 +57,6 @@ func insertIntakeRow(ctx context.Context, tx *sql.Tx, id WorkspaceID, at time.Ti
 	return err
 }
 
-// CardAddressees is what already addresses one feed card's `?` questions.
-type CardAddressees struct {
-	// Work is the newest open workspace an intake made for the card asked
-	// to be created (its requested_by), never itself an intake workspace;
-	// nil when none is open.
-	Work *WorkspaceID
-	// OpenIntake is the newest of the card's intake workspaces still open,
-	// nil when every one has been retired.
-	OpenIntake *WorkspaceID
-}
-
 // CardAddressees answers what already addresses CARD's questions: the open
 // workspace one of its intakes created, and its intake still taking a
 // question in.

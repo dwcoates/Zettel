@@ -13,7 +13,7 @@ import (
 // THE NUMBER KEYS' NARROWING (docs/protobuf-design/2026-12-05-narrowed-keys.md;
 // B11, B12, B21, B24, B31 of docs/PLAN-sidebar-spaces-and-leads.md). A select
 // records the space the keys are narrowed to beside the selection
-// (wsm.SidebarView.KeysNarrowedTo), decided by nextNarrowing; the roster
+// (viewstate.SidebarView.KeysNarrowedTo), decided by nextNarrowing; the roster
 // numbers only that space's members while the narrowing applies
 // (narrowTabs). Both read "inside a space" through rosterwalk.SpaceHolds over
 // the one Open tree the roster drew.

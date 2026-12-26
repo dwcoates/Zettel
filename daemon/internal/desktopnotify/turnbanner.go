@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // opTurn is the operation the turn banner's records carry.
@@ -66,7 +66,7 @@ func NewTurnBanners(deps TurnDeps) *TurnBanners {
 // THE BANNER'S CHIME IS THE TURN'S ONE SOUND, rung the instant the banner is
 // made (after its summary is composed); a turn whose banner is not made, such
 // as one ending while Emacs is focused, makes no sound.
-func (t *TurnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how wsm.TurnClose) {
+func (t *TurnBanners) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose) {
 	log := t.deps.Log.With(bannerContext(ws, dlog.Context{"turn": string(turn)}))
 	ending, ok := t.deps.Endings.TakeTurnEnding(ws, turn)
 	if !ok {

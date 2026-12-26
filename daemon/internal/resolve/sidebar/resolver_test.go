@@ -10,6 +10,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
@@ -22,7 +25,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -344,7 +346,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 	var r sidebar.Resolver
 	inSink := false
 	r, _ = newResolver(t, sidebar.WithResultSink(
-		func(ids.WorkspaceID, *wsm.TurnResult) {
+		func(ids.WorkspaceID, *promptstate.TurnResult) {
 			if inSink {
 				return
 			}
@@ -353,7 +355,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 			r.OnActivity(theWS, &conversationv1.AgentId{Value: "main"}, &conversationv1.AgentActivity{})
 		}))
 	rec := workspace(string(theWS), "one")
-	rec.Result = &wsm.TurnResult{End: wsm.TurnResultDone}
+	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	r.SetRegistry(registry(rec))
 	r.OnLink(theWS, shimclient.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
@@ -577,10 +579,10 @@ func TestAVersionBeforeAnyRegistryIsDrawnOnceOneArrives(t *testing.T) {
 
 // selectionOf builds a select's change making CURRENT current, its row first
 // and stamped at epoch, with the rows LEFT that stopped being current.
-func selectionOf(current wsm.Workspace, left ...wsm.Workspace) wsm.Selection {
+func selectionOf(current workspacestate.Workspace, left ...workspacestate.Workspace) viewstate.Selection {
 	stamped := epoch
 	current.Current, current.LastSelectedAt = true, &stamped
-	sel := wsm.Selection{Current: current.ID, Workspaces: []wsm.Workspace{current}, Repository: repo}
+	sel := viewstate.Selection{Current: current.ID, Workspaces: []workspacestate.Workspace{current}, Repository: repo}
 	for _, ws := range left {
 		ws.Current = false
 		sel.Workspaces = append(sel.Workspaces, ws)
@@ -644,36 +646,36 @@ func wrapInt64(v *int64) proto.Message {
 }
 
 func TestASelectionTheRegistryCannotTakeInstallsAndPublishesNothing(t *testing.T) {
-	sub := wsm.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1}
+	sub := workspacestate.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1}
 	tests := []struct {
 		name string
 		// seed installs the roster's registry, or nothing.
 		seed func(r sidebar.Resolver)
-		sel  func() wsm.Selection
+		sel  func() viewstate.Selection
 	}{
 		{
 			name: "no registry was installed yet",
 			seed: func(sidebar.Resolver) {},
-			sel:  func() wsm.Selection { return selectionOf(workspace("w1", "one")) },
+			sel:  func() viewstate.Selection { return selectionOf(workspace("w1", "one")) },
 		},
 		{
 			name: "the registry carries no row the change names",
 			seed: func(r sidebar.Resolver) { r.SetRegistry(registry(workspace("w1", "one"))) },
-			sel:  func() wsm.Selection { return selectionOf(workspace("w9", "nine")) },
+			sel:  func() viewstate.Selection { return selectionOf(workspace("w9", "nine")) },
 		},
 		{
 			name: "the registry carries no repository the change names",
 			seed: func(r sidebar.Resolver) { r.SetRegistry(registry(workspace("w1", "one"))) },
-			sel: func() wsm.Selection {
+			sel: func() viewstate.Selection {
 				sel := selectionOf(workspace("w1", "one"))
-				sel.Repository = wsm.Repository{ID: "repo-9"}
+				sel.Repository = workspacestate.Repository{ID: "repo-9"}
 				return sel
 			},
 		},
 		{
 			name: "the registry carries no subsection the change names",
 			seed: func(r sidebar.Resolver) { r.SetRegistry(registry(workspace("w1", "one"))) },
-			sel: func() wsm.Selection {
+			sel: func() viewstate.Selection {
 				sel := selectionOf(workspace("w1", "one"))
 				sel.Subsection = &sub
 				return sel
@@ -784,12 +786,12 @@ func TestAPatchedRegistryTakesTheStoresRowsWhole(t *testing.T) {
 	stale.Current = true
 	folded := repo
 	folded.Folded = true
-	sub := wsm.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1, Folded: true}
+	sub := workspacestate.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1, Folded: true}
 	reg := registry(workspace("w1", "one"), workspace("w2", "two"), stale)
-	reg.Repositories = []wsm.Repository{folded}
-	reg.Subsections = []wsm.Subsection{sub}
+	reg.Repositories = []workspacestate.Repository{folded}
+	reg.Subsections = []workspacestate.Subsection{sub}
 	sel := selectionOf(workspace("w2", "two"), workspace("w1", "one"))
-	sel.Subsection = &wsm.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1}
+	sel.Subsection = &workspacestate.Subsection{ID: "sub-1", Repo: repo.ID, Name: "later", Place: 1}
 
 	// Act.
 	got, ok := sidebar.PatchedRegistry(reg, true, sel)
@@ -1265,23 +1267,23 @@ func TestTheCurrentWorkspaceStatesItsDepartureLanding(t *testing.T) {
 	parent := ids.WorkspaceID("w1")
 	tests := []struct {
 		name       string
-		workspaces func() []wsm.Workspace
+		workspaces func() []workspacestate.Workspace
 		want       string
 	}{
 		{
 			name: "the landing is the daemon's landing rule's",
-			workspaces: func() []wsm.Workspace {
+			workspaces: func() []workspacestate.Workspace {
 				w1, w2, w3 := workspace("w1", "one"), workspace("w2", "two"), workspace("w3", "three")
 				w2.Parent = &parent
 				later := selected.Add(time.Minute)
 				w1.LastSelectedAt, w3.LastSelectedAt = &selected, &later
-				return []wsm.Workspace{w1, w2, w3}
+				return []workspacestate.Workspace{w1, w2, w3}
 			},
 			want: "w1",
 		},
 		{
 			name:       "no other drawn tab states no landing",
-			workspaces: func() []wsm.Workspace { return []wsm.Workspace{workspace("w2", "two")} },
+			workspaces: func() []workspacestate.Workspace { return []workspacestate.Workspace{workspace("w2", "two")} },
 			want:       "",
 		},
 	}

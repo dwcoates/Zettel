@@ -7,16 +7,16 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/linkstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 const ownedPullURL = "https://github.com/ChessCom/explanation-engine/pull/42"
 
-var ownedPull = wsm.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 42}
+var ownedPull = linkstate.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 42}
 
 func findOwner(t *testing.T, h *harness, url string) (*connect.Response[zettelv1.FindPullRequestOwnerResponse], error) {
 	t.Helper()
@@ -27,7 +27,7 @@ func TestFindPullRequestOwnerAnswersWhatTheUrlNames(t *testing.T) {
 	tests := []struct {
 		name   string
 		url    string
-		owners map[wsm.PullRequestKey]wsm.PullRequestOwner
+		owners map[linkstate.PullRequestKey]linkstate.PullRequestOwner
 		// want is the answer's arm, and for an owner its workspace and
 		// standing.
 		want       string
@@ -35,13 +35,13 @@ func TestFindPullRequestOwnerAnswersWhatTheUrlNames(t *testing.T) {
 		wantClosed bool
 	}{
 		{name: "an open owner", url: ownedPullURL,
-			owners: map[wsm.PullRequestKey]wsm.PullRequestOwner{ownedPull: {Workspace: "ws-open"}},
+			owners: map[linkstate.PullRequestKey]linkstate.PullRequestOwner{ownedPull: {Workspace: "ws-open"}},
 			want:   "owned", wantID: "ws-open"},
 		{name: "a closed owner", url: ownedPullURL,
-			owners: map[wsm.PullRequestKey]wsm.PullRequestOwner{ownedPull: {Workspace: "ws-landed", Closed: true}},
+			owners: map[linkstate.PullRequestKey]linkstate.PullRequestOwner{ownedPull: {Workspace: "ws-landed", Closed: true}},
 			want:   "owned", wantID: "ws-landed", wantClosed: true},
 		{name: "the pull request's files page names it too", url: ownedPullURL + "/files#diff",
-			owners: map[wsm.PullRequestKey]wsm.PullRequestOwner{ownedPull: {Workspace: "ws-open"}},
+			owners: map[linkstate.PullRequestKey]linkstate.PullRequestOwner{ownedPull: {Workspace: "ws-open"}},
 			want:   "owned", wantID: "ws-open"},
 		{name: "a pull request nobody owns", url: ownedPullURL, want: "unowned"},
 		{name: "a url that is no pull request", url: "https://github.com/ChessCom/explanation-engine/issues/42", want: "not_pull_request"},
@@ -109,7 +109,7 @@ func TestFindPullRequestOwnerFailsAndRecordsAFailedRead(t *testing.T) {
 		{name: "the owner", edit: func(h *harness) { h.DB.prOwnerErr = errors.New("disk gone") },
 			cause: "read the pull request's owner: disk gone"},
 		{name: "the owning workspace", edit: func(h *harness) {
-			h.DB.prOwners = map[wsm.PullRequestKey]wsm.PullRequestOwner{ownedPull: {Workspace: "ws-open"}}
+			h.DB.prOwners = map[linkstate.PullRequestKey]linkstate.PullRequestOwner{ownedPull: {Workspace: "ws-open"}}
 			h.DB.workspaceErr = errors.New("disk gone")
 		}, cause: "read the owning workspace ws-open: disk gone"},
 	}

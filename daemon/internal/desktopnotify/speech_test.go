@@ -14,8 +14,8 @@ import (
 
 	"zettel/daemon/internal/audiooutput"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
-	"zettel/daemon/internal/wsm"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -611,7 +611,7 @@ func TestEveryKindOfBannerIsReadAloud(t *testing.T) {
 		{name: "an agent-requested banner", raise: func(n *Notifier) { n.Notify("ws1", "Look here") }},
 		{name: "a turn end", raise: func(n *Notifier) {
 			endings := fakeEndings{"t1": {Answer: "done"}}
-			NewTurnBanners(TurnDeps{Endings: endings, Poster: n, Summaries: &fakeSummaries{}, Log: dlog.NewTestLogger()}).OnTurnEnded("ws1", "t1", wsm.CloseCompleted)
+			NewTurnBanners(TurnDeps{Endings: endings, Poster: n, Summaries: &fakeSummaries{}, Log: dlog.NewTestLogger()}).OnTurnEnded("ws1", "t1", promptstate.CloseCompleted)
 		}},
 		{name: "a merge failed", raise: func(n *Notifier) { NewMergeBanners(n, dlog.NewTestLogger()).Resolved("ws1", MergeFailed, "failed") }},
 		{name: "a deploy checked", raise: func(n *Notifier) { NewMergeBanners(n, dlog.NewTestLogger()).Checked("ws1", "escalated") }},

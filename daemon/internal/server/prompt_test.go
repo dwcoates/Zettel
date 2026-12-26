@@ -11,6 +11,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -24,7 +26,6 @@ import (
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // submitRequest is one well-formed submission.
@@ -132,7 +133,7 @@ func TestSubmitPromptPrependsTheReferencedResponse(t *testing.T) {
 
 // seedPrecompactionReply selects "resp-1", said before the workspace's most
 // recent compaction, with SESSION recorded for the workspace (nil records none).
-func seedPrecompactionReply(t *testing.T, h *harness, session *wsm.Session) {
+func seedPrecompactionReply(t *testing.T, h *harness, session *sessionstate.Session) {
 	t.Helper()
 	h.Feed.finals = feedIDs("resp-1")
 	h.Feed.markdown = map[string]string{"resp-1": "The capital is Paris."}
@@ -143,7 +144,7 @@ func seedPrecompactionReply(t *testing.T, h *harness, session *wsm.Session) {
 		Disposition: promptqueue.Disposition{Delivered: true},
 	}
 	if session != nil {
-		h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: *session}
+		h.DB.sessions = map[ids.WorkspaceID]sessionstate.Session{testWorkspaceID: *session}
 	}
 	clickRow(t, h, "resp-1")
 }
@@ -154,7 +155,7 @@ func seedPrecompactionReply(t *testing.T, h *harness, session *wsm.Session) {
 func TestSubmitPromptNamesThePrecompactionTranscriptForAReplyToAnOlderBubble(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	seedPrecompactionReply(t, h, &wsm.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"})
+	seedPrecompactionReply(t, h, &sessionstate.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"})
 	req := submitRequest()
 	req.Said = said("Why Paris?")
 
@@ -176,7 +177,7 @@ func TestSubmitPromptNamesThePrecompactionTranscriptForAReplyToAnOlderBubble(t *
 func TestSubmitPromptAddsNoNoteForAReplyToABubbleAfterTheCompaction(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	seedPrecompactionReply(t, h, &wsm.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"})
+	seedPrecompactionReply(t, h, &sessionstate.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude", VendorSessionID: "vendor-abc"})
 	h.Feed.beforeCompaction = nil
 	req := submitRequest()
 	req.Said = said("Why Paris?")
@@ -199,11 +200,11 @@ func TestSubmitPromptAddsNoNoteForAReplyToABubbleAfterTheCompaction(t *testing.T
 func TestSubmitPromptFailsLoudlyWhenAPrecompactionReplyHasNoTranscriptToName(t *testing.T) {
 	tests := []struct {
 		name    string
-		session *wsm.Session
+		session *sessionstate.Session
 	}{
 		{name: "no session is recorded", session: nil},
-		{name: "the session names no config root", session: &wsm.Session{Workspace: testWorkspaceID, VendorSessionID: "vendor-abc"}},
-		{name: "the session names no vendor session", session: &wsm.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude"}},
+		{name: "the session names no config root", session: &sessionstate.Session{Workspace: testWorkspaceID, VendorSessionID: "vendor-abc"}},
+		{name: "the session names no vendor session", session: &sessionstate.Session{Workspace: testWorkspaceID, ConfigDir: "/home/u/.claude"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -852,17 +853,17 @@ func TestSubmitPromptHandsTheHandlerItsDelivery(t *testing.T) {
 	tests := []struct {
 		name     string
 		delivery *zettelv1.SubmitPromptDelivery
-		want     wsm.Delivery
+		want     promptstate.Delivery
 	}{
-		{name: "an absent delivery is ordinary", delivery: nil, want: wsm.DeliveryOrdinary},
-		{name: "DEFERRED is deferred", delivery: &deferred, want: wsm.DeliveryDeferred},
+		{name: "an absent delivery is ordinary", delivery: nil, want: promptstate.DeliveryOrdinary},
+		{name: "DEFERRED is deferred", delivery: &deferred, want: promptstate.DeliveryDeferred},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			h.Prompts.outcome = prompthandler.Outcome{Recognition: prompthandler.RecognizedNone, Turn: "turn-7"}
-			h.Prompts.lastDelivery = wsm.Delivery(-1)
+			h.Prompts.lastDelivery = promptstate.Delivery(-1)
 			req := submitRequest()
 			req.Delivery = tc.delivery
 

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/buildreport"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 // outcome answers one component's decision out of a result.
@@ -582,7 +582,7 @@ func TestAnAdditiveLayoutChangeIsHandedOver(t *testing.T) {
 	h := newHarness(t)
 	h.d.deps.DaemonBuild = hashOf(t, theOld.daemon)
 	h.freshLayout = runningLayout + 1
-	h.migrationKind = wsm.MigrationAdditive
+	h.migrationKind = filestate.MigrationAdditive
 
 	// Act
 	result, err := h.d.Deploy(context.Background(), false)
@@ -664,11 +664,11 @@ func TestParseMigrationKind(t *testing.T) {
 	tests := []struct {
 		name    string
 		answer  string
-		want    wsm.MigrationKind
+		want    filestate.MigrationKind
 		wantErr bool
 	}{
-		{name: "additive", answer: "additive", want: wsm.MigrationAdditive},
-		{name: "breaking", answer: "breaking", want: wsm.MigrationBreaking},
+		{name: "additive", answer: "additive", want: filestate.MigrationAdditive},
+		{name: "breaking", answer: "breaking", want: filestate.MigrationBreaking},
 		{name: "unmarked names no kind", answer: "unmarked", wantErr: true},
 		{name: "empty names no kind", answer: "", wantErr: true},
 	}

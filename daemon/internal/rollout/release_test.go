@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // releases answers every workspace the controller released, in order.
@@ -164,13 +164,13 @@ func TestAnAdoptionWindowsUnclearEndsReleaseOnlyALanding(t *testing.T) {
 				refusedBySuccessor(t, h, ws)
 			}
 			if tc.successorOwns {
-				if err := h.db.ClaimServing(context.Background(), ws, wsm.InstanceID("daemon-successor")); err != nil {
+				if err := h.db.ClaimServing(context.Background(), ws, ids.InstanceID("daemon-successor")); err != nil {
 					t.Fatalf("ClaimServing: %v", err)
 				}
 			}
 
 			// Act.
-			ours := h.c.timeAdoption(ctx, wsm.Workspace{ID: ws}, &handoverPlan{}, "", true, &sealedMove{written: true, midWork: true}, &sync.WaitGroup{}, dlog.Context{})
+			ours := h.c.timeAdoption(ctx, workspacestate.Workspace{ID: ws}, &handoverPlan{}, "", true, &sealedMove{written: true, midWork: true}, &sync.WaitGroup{}, dlog.Context{})
 
 			// Assert.
 			var want []ids.WorkspaceID
@@ -190,7 +190,7 @@ func landAdoption(t *testing.T, h *harness, ws ids.WorkspaceID) {
 	if got := h.releases(); len(got) != 0 {
 		t.Fatalf("released = %q while the successor had yet to adopt the workspace, want none", got)
 	}
-	if err := h.db.ClaimServing(context.Background(), ws, wsm.InstanceID("daemon-successor")); err != nil {
+	if err := h.db.ClaimServing(context.Background(), ws, ids.InstanceID("daemon-successor")); err != nil {
 		t.Fatalf("ClaimServing: %v", err)
 	}
 	h.clock.Advance(adoptionWindow)

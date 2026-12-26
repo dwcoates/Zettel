@@ -8,7 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // Records of a finish the daemon's exit takes.
@@ -46,14 +46,14 @@ func TestTheExitWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 		name string
 		act  carriedAct
 		hold func(h *harness) (entered <-chan struct{}, release func())
-		want wsm.RemediationStep
+		want deploystate.RemediationStep
 	}{
-		{name: "a landing is recorded, and no deploy starts", act: actLanding, want: wsm.RemediationDeploying,
+		{name: "a landing is recorded, and no deploy starts", act: actLanding, want: deploystate.RemediationDeploying,
 			hold: func(h *harness) (<-chan struct{}, func()) {
 				began, let := h.hooks.hold("feature", "")
 				return began, func() { close(let) }
 			}},
-		{name: "a gate's pass is recorded, and nothing lands", act: actStoreWrite, want: wsm.RemediationLanding, hold: parkGatePass},
+		{name: "a gate's pass is recorded, and nothing lands", act: actStoreWrite, want: deploystate.RemediationLanding, hold: parkGatePass},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestTheExitCutsAFinishCarryingNoActAtOnce(t *testing.T) {
 
 	// Assert
 	receiveWithin(t, done, "the finish request's end")
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationGating {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationGating {
 		t.Fatalf("finish %+v, want it at its gate for the next daemon", f)
 	}
 	noErrors(t, h)
@@ -188,7 +188,7 @@ func TestNoFinishStartsOnceTheDaemonExits(t *testing.T) {
 	h.o.mu.Unlock()
 
 	// Act
-	h.o.startRemediationFinish(wsm.RemediationFinish{Workspace: ids.WorkspaceID("ws-fixer"), Repo: deployCheckKey(h), Step: wsm.RemediationLanding}, false)
+	h.o.startRemediationFinish(deploystate.RemediationFinish{Workspace: ids.WorkspaceID("ws-fixer"), Repo: deployCheckKey(h), Step: deploystate.RemediationLanding}, false)
 
 	// Assert
 	h.o.mu.Lock()
@@ -212,7 +212,7 @@ func TestALandingPastTheExitsBoundIsLeftRunningAndTheNextDaemonCompletesIt(t *te
 
 	// Assert: the run ended with the script still running.
 	receiveWithin(t, done, "the finish request's end")
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationLanding || f.GateRounds != 0 || !checkoutHeld(t, h, deployCheckKey(h)) {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationLanding || f.GateRounds != 0 || !checkoutHeld(t, h, deployCheckKey(h)) {
 		t.Fatalf("finish %+v, checkout held %v; want it at its landing with the script running on", f, checkoutHeld(t, h, deployCheckKey(h)))
 	}
 	record, ok := drainRecord(h, "error", landingExitLateRecord)
@@ -240,7 +240,7 @@ func TestALandingPastTheExitsBoundIsLeftRunningAndTheNextDaemonCompletesIt(t *te
 	if err := receiveWithin(t, adopted, "the next daemon's adoption"); err != nil {
 		t.Fatalf("AdoptWorkspace: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationDeploying || len(h.hooks.ran()) != 2 || rolloutsFired(h) != 1 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationDeploying || len(h.hooks.ran()) != 2 || rolloutsFired(h) != 1 {
 		t.Fatalf("finish %+v after %d landings and %d rollouts, want the next daemon to have completed it", f, len(h.hooks.ran()), rolloutsFired(h))
 	}
 	if landings := landingsOf(t, h, deployCheckKey(h)); len(landings) != 1 {
@@ -336,7 +336,7 @@ func TestASendBackCutAfterItsWriteIsBriefedOnceByTheNextDaemon(t *testing.T) {
 	receiveWithin(t, drained, "the drain")
 	receiveWithin(t, done, "the finish request's end")
 	f := finishOf(t, h)
-	if f == nil || f.Step != wsm.RemediationFixing || f.GateRounds != 1 || f.SentBack == nil || len(h.queue.submissions) != 0 {
+	if f == nil || f.Step != deploystate.RemediationFixing || f.GateRounds != 1 || f.SentBack == nil || len(h.queue.submissions) != 0 {
 		t.Fatalf("finish %+v, submissions %+v; want it sent back with its brief on record and not submitted", f, h.queue.submissions)
 	}
 	noErrors(t, h)
@@ -350,7 +350,7 @@ func TestASendBackCutAfterItsWriteIsBriefedOnceByTheNextDaemon(t *testing.T) {
 	if len(h.queue.submissions) != 1 || h.queue.submissions[0].Turn != f.SentBack.ID || submittedText(h.queue.submissions[0]) != f.SentBack.Brief {
 		t.Fatalf("submissions %+v, want the brief once, under turn %s", h.queue.submissions, f.SentBack.ID)
 	}
-	if again := finishOf(t, h); again == nil || again.Step != wsm.RemediationFixing || again.GateRounds != 1 {
+	if again := finishOf(t, h); again == nil || again.Step != deploystate.RemediationFixing || again.GateRounds != 1 {
 		t.Fatalf("finish %+v, want it still fixing after one round", again)
 	}
 }

@@ -16,6 +16,12 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployedversion"
@@ -29,41 +35,40 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // Registry is the WSM-derived half of the roster: everything the durable
 // records say. The resolver re-renders on any WSM change.
 type Registry struct {
 	// Workspaces are every registered workspace.
-	Workspaces []wsm.Workspace
+	Workspaces []workspacestate.Workspace
 	// Repositories are every repository, for the repo grouping.
-	Repositories []wsm.Repository
+	Repositories []workspacestate.Repository
 	// Subsections are every repository's subsections, for the repo grouping
 	// and the tab bar's order (arrangement.go). Read in one snapshot with
 	// Workspaces and Repositories (wsm.ReadArrangement).
-	Subsections []wsm.Subsection
+	Subsections []workspacestate.Subsection
 	// RepositoryBlocks are every parent's arranged order of its
 	// other-repository blocks (wsm's repositoryblocks.go), read in the same
 	// snapshot.
-	RepositoryBlocks []wsm.RepositoryBlock
+	RepositoryBlocks []viewstate.RepositoryBlock
 	// Tasks are every task, for the task grouping.
-	Tasks []wsm.Task
+	Tasks []workspacestate.Task
 	// Sessions are the durable session records, one per workspace that has
 	// ever had a session. They answer two things no live frame can: that a
 	// workspace has NEVER had a session (the `none` arm, which is an assertion
 	// rather than the absence of one), and that a session was KILLED, which
 	// recedes the row exactly as a close or a merge does.
-	Sessions []wsm.Session
+	Sessions []sessionstate.Session
 	// Current is the selected workspace, nil when none is.
 	Current *ids.WorkspaceID
 	// View is the sidebar's durable view state that belongs to no row: the
 	// recently-merged band's fold and the grouping every page shows
-	// (wsm.DefaultSidebarView when nobody has changed it). Its grouping is
+	// (viewstate.DefaultSidebarView when nobody has changed it). Its grouping is
 	// always one of the two; SetRegistry refuses anything else.
-	View wsm.SidebarView
+	View viewstate.SidebarView
 	// Revision is the stored registry's revision this was read at
-	// (wsm.Arrangement.Revision): it holds every write up to it. It draws
+	// (viewstate.Arrangement.Revision): it holds every write up to it. It draws
 	// nothing; the workspace verbs order their installs by it.
 	Revision int64
 }
@@ -107,14 +112,14 @@ type Resolver interface {
 	KeysNarrowedAfter(selected ids.WorkspaceID, narrow bool) *ids.WorkspaceID
 	// Visibility answers a workspace's visibility as the last render derived
 	// it (visibility.go): the value the roster just published.
-	Visibility(ws ids.WorkspaceID) wsm.Visibility
+	Visibility(ws ids.WorkspaceID) visibilitystate.Visibility
 	// Standing answers a workspace's visibility and the collapse that folds
 	// its tab, nil when none does, both as one render derived them
 	// (visibility.go).
-	Standing(ws ids.WorkspaceID) (wsm.Visibility, *Fold)
+	Standing(ws ids.WorkspaceID) (visibilitystate.Visibility, *Fold)
 	// ShimHold answers until when the workspace's resource allocation holds
 	// its idle shim up, as the last render derived it (page.go).
-	ShimHold(ws ids.WorkspaceID) wsm.ShimHold
+	ShimHold(ws ids.WorkspaceID) visibilitystate.ShimHold
 	// SetMerge installs one workspace's merge facts, which drive its merge
 	// status arm and its glyph.
 	SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts)
@@ -122,7 +127,7 @@ type Resolver interface {
 	// it: whether it is paused, the workspaces with a row on it, and the
 	// merges in line. The merge orchestrator is the one caller, on every change of the queue's rows and
 	// of its pause.
-	SetMergeQueue(repo wsm.RepoKey, queue MergeQueue)
+	SetMergeQueue(repo mergestate.RepoKey, queue MergeQueue)
 	// SetGithubQueue installs, WHOLE, every workspace whose owned pull request
 	// stands in a GitHub merge queue, in queue order: each row is drawn where
 	// it is filed, carrying its GitHub place (frontend.v1.RosterRowQueueGithub).
@@ -153,7 +158,7 @@ type Resolver interface {
 	// PickSection records the section the heading's menu picked as the one
 	// shown, until the next selection, or standing change of the selected
 	// workspace, moves it (the shown section follows the selection).
-	PickSection(section wsm.ShownSection)
+	PickSection(section viewstate.ShownSection)
 	// SetSelected records the user's selection, which also clears that
 	// workspace's attention marker.
 	SetSelected(ws ids.WorkspaceID)
@@ -164,14 +169,14 @@ type Resolver interface {
 	// selection no select of this daemon's made.
 	SetRegistrySelected(reg Registry, ws ids.WorkspaceID, stamp SelectStamp)
 	// SetSelection installs a select's change, read back in the store's own
-	// write (wsm.Selection), into the registry the roster holds, and the
+	// write (viewstate.Selection), into the registry the roster holds, and the
 	// selection with STAMP, in ONE mutation and ONE push, with NO registry
 	// read: a switch reaches every client without waiting on the whole
 	// registry. It answers false, installing nothing, when the registry the
 	// roster holds cannot take the change -- none installed yet, or one
 	// carrying no row, repository or subsection the change names -- and the
 	// caller installs a whole registry instead (SetRegistrySelected).
-	SetSelection(sel wsm.Selection, stamp SelectStamp) bool
+	SetSelection(sel viewstate.Selection, stamp SelectStamp) bool
 	// Selected answers the workspace the roster's selection names right now,
 	// and false when it names none. It lets a caller ask whether the roster
 	// already agrees with the selection WSM stores before pushing a roster
@@ -301,7 +306,7 @@ type Resolver interface {
 	// (topbar.SharedColumnsSink), so the two surfaces cannot disagree.
 	SetTitle(ws ids.WorkspaceID, title string)
 	// SetOpenOwnedPullRequest installs whether the workspace owns a pull
-	// request that is still open (wsm.OwnedPullRequestOpen), which the row's
+	// request that is still open (linkstate.OwnedPullRequestOpen), which the row's
 	// open-owned-pull-request marker states. Its sole producer is the
 	// workspace verbs, at registration, on every ChangeWorkspaceLinks, and on
 	// every end of a followed pull request.
@@ -403,7 +408,7 @@ func New(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStatus, opts
 // turn end draws the row as it stood. It is called off the resolver's lock,
 // in the report every caller of a combined commit waits for, so it returns at
 // once: the daemon's only submits the change (rosterWrites).
-type ResultSink func(ws ids.WorkspaceID, result *wsm.TurnResult)
+type ResultSink func(ws ids.WorkspaceID, result *promptstate.TurnResult)
 
 // ViewedSink is told every change of a workspace's viewed fact: the status arm
 // the user last interacted with it on, empty when it is not viewed. The daemon

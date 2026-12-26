@@ -13,6 +13,9 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -22,7 +25,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // mergedRow is a merged page's row of workspace ID.
@@ -235,21 +237,21 @@ func liveShapeRegistry() sidebar.Registry {
 	epoch := time.UnixMilli(1_700_000_000_000)
 	var reg sidebar.Registry
 	for i := range 8 {
-		reg.Repositories = append(reg.Repositories, wsm.Repository{
-			ID: wsm.RepoID(fmt.Sprintf("repo-%d", i)), Dir: fmt.Sprintf("/repos/%d", i),
+		reg.Repositories = append(reg.Repositories, workspacestate.Repository{
+			ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: fmt.Sprintf("/repos/%d", i),
 			Name: fmt.Sprintf("repo-%d", i), DefaultBranch: "main", Place: int64(i + 1)})
 	}
 	place := int64(0)
-	add := func(ws wsm.Workspace) {
+	add := func(ws workspacestate.Workspace) {
 		place++
 		ws.Place = place
 		reg.Workspaces = append(reg.Workspaces, ws)
 	}
-	base := func(kind string, i int) wsm.Workspace {
+	base := func(kind string, i int) workspacestate.Workspace {
 		repo := reg.Repositories[i%len(reg.Repositories)]
 		id := fmt.Sprintf("%s-%04d", kind, i)
 		commits := uint32(i%7 + 1)
-		return wsm.Workspace{ID: wsm.WorkspaceID(id), Repo: repo.ID, Dir: repo.Dir + "/" + id, Name: id,
+		return workspacestate.Workspace{ID: ids.WorkspaceID(id), Repo: repo.ID, Dir: repo.Dir + "/" + id, Name: id,
 			Branch: "branch/" + id, ParentBranch: "main", CreatedAt: epoch.Add(time.Duration(i) * time.Second), CommitCount: &commits}
 	}
 	for i := range 660 {
@@ -269,7 +271,7 @@ func liveShapeRegistry() sidebar.Registry {
 		}
 		add(ws)
 	}
-	reg.View = wsm.DefaultSidebarView
+	reg.View = viewstate.DefaultSidebarView
 	return reg
 }
 

@@ -9,6 +9,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/noticestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -18,46 +21,45 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 )
 
 var (
-	docLink    = wsm.WorkspaceLink{URL: "https://example.com/doc", Label: "The design doc", Shown: true}
-	ticketLink = wsm.WorkspaceLink{URL: "https://example.com/ticket", Label: "The tracking ticket", Shown: true}
+	docLink    = linkstate.WorkspaceLink{URL: "https://example.com/doc", Label: "The design doc", Shown: true}
+	ticketLink = linkstate.WorkspaceLink{URL: "https://example.com/ticket", Label: "The tracking ticket", Shown: true}
 )
 
 func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 	tests := []struct {
 		name       string
-		standing   []wsm.WorkspaceLink
-		act        func(v Verbs) ([]wsm.WorkspaceLink, error)
-		want       []wsm.WorkspaceLink
+		standing   []linkstate.WorkspaceLink
+		act        func(v Verbs) ([]linkstate.WorkspaceLink, error)
+		want       []linkstate.WorkspaceLink
 		wantTopbar []topbar.Link
 		wantLine   string
 	}{
 		{name: "a set stores the link and hands the title it",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", docLink.URL, docLink.Label, false, "")
 			},
-			want: []wsm.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "set a link"},
+			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "set a link"},
 		{name: "an owned set stores the link owned",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", docLink.URL, docLink.Label, true, "")
 			},
-			want: []wsm.WorkspaceLink{{URL: docLink.URL, Label: docLink.Label, Shown: true, Owned: true}}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL, Owned: true}}, wantLine: "set a link"},
-		{name: "a removal hands the title the rest", standing: []wsm.WorkspaceLink{ticketLink, docLink},
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			want: []linkstate.WorkspaceLink{{URL: docLink.URL, Label: docLink.Label, Shown: true, Owned: true}}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL, Owned: true}}, wantLine: "set a link"},
+		{name: "a removal hands the title the rest", standing: []linkstate.WorkspaceLink{ticketLink, docLink},
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.RemoveLink(context.Background(), "w1", ticketLink.URL)
 			},
-			want: []wsm.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "removed a link"},
-		{name: "a show hands the title only the shown links", standing: []wsm.WorkspaceLink{ticketLink, docLink},
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			want: []linkstate.WorkspaceLink{docLink}, wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "removed a link"},
+		{name: "a show hands the title only the shown links", standing: []linkstate.WorkspaceLink{ticketLink, docLink},
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ShowLinks(context.Background(), "w1", []string{docLink.URL})
 			},
-			want:       []wsm.WorkspaceLink{{URL: ticketLink.URL, Label: ticketLink.Label}, docLink},
+			want:       []linkstate.WorkspaceLink{{URL: ticketLink.URL, Label: ticketLink.Label}, docLink},
 			wantTopbar: []topbar.Link{{Label: docLink.Label, URL: docLink.URL}}, wantLine: "chose the shown links"},
-		{name: "a clear hands the title none", standing: []wsm.WorkspaceLink{docLink},
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+		{name: "a clear hands the title none", standing: []linkstate.WorkspaceLink{docLink},
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ClearLinks(context.Background(), "w1")
 			},
 			want: nil, wantTopbar: nil, wantLine: "cleared the links"},
@@ -67,7 +69,7 @@ func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": tt.standing}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": tt.standing}
 
 			// Act.
 			got, err := tt.act(f.verbs)
@@ -99,60 +101,60 @@ func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 func TestLinkVerbsRefuse(t *testing.T) {
 	tests := []struct {
 		name       string
-		act        func(v Verbs) ([]wsm.WorkspaceLink, error)
+		act        func(v Verbs) ([]linkstate.WorkspaceLink, error)
 		arm        string
 		wantFields map[string]any
 	}{
 		{name: "a url that is not http or https",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "ftp://example.com/x", "An ftp link", false, "")
 			}, arm: ArmInvalidLink, wantFields: map[string]any{"url": "ftp://example.com/x"}},
 		{name: "a url carrying whitespace",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/a b", "A spaced link", false, "")
 			}, arm: ArmInvalidLink, wantFields: map[string]any{"url": "https://example.com/a b"}},
 		{name: "a one-word label",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/x", "Doc", false, "")
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "Doc"}},
 		{name: "a nine-word label",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/x", "one two three four five six seven eight nine", false, "")
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "one two three four five six seven eight nine"}},
 		{name: "a label of two sentences",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/x", "The doc. Read it", false, "")
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "The doc. Read it"}},
 		{name: "a label on two lines",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/x", "The design\ndoc", false, "")
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "The design\ndoc"}},
 		{name: "a label with whitespace at its end",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "w1", "https://example.com/x", "The design doc ", false, "")
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "The design doc "}},
 		{name: "removing a link the workspace does not hold",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.RemoveLink(context.Background(), "w1", "https://example.com/absent")
 			}, arm: ArmUnknownLink, wantFields: map[string]any{"url": "https://example.com/absent"}},
 		{name: "showing a link the workspace does not hold",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ShowLinks(context.Background(), "w1", []string{"https://example.com/absent"})
 			}, arm: ArmUnknownLink, wantFields: map[string]any{"url": "https://example.com/absent"}},
 		{name: "showing more links than the menu shows",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.ShowLinks(context.Background(), "w1", []string{"a", "b", "c", "d", "e", "f"})
 			}, arm: ArmTooManyShown, wantFields: map[string]any{"named": uint32(6), "limit": uint32(5)}},
 		{name: "relabeling to a label the menu does not draw",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
-				return v.RelabelLinks(context.Background(), "w1", []wsm.LinkLabel{{URL: docLink.URL, Label: "Doc"}})
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
+				return v.RelabelLinks(context.Background(), "w1", []linkstate.LinkLabel{{URL: docLink.URL, Label: "Doc"}})
 			}, arm: ArmInvalidLabel, wantFields: map[string]any{"label": "Doc"}},
 		{name: "relabeling a link the workspace does not hold",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
-				return v.RelabelLinks(context.Background(), "w1", []wsm.LinkLabel{{URL: "https://example.com/absent", Label: "The absent doc"}})
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
+				return v.RelabelLinks(context.Background(), "w1", []linkstate.LinkLabel{{URL: "https://example.com/absent", Label: "The absent doc"}})
 			}, arm: ArmUnknownLink, wantFields: map[string]any{"url": "https://example.com/absent"}},
 		{name: "a workspace that is not registered",
-			act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+			act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 				return v.SetLink(context.Background(), "absent", docLink.URL, docLink.Label, false, "")
 			}, arm: ArmUnknownWorkspace, wantFields: map[string]any{}},
 	}
@@ -161,7 +163,7 @@ func TestLinkVerbsRefuse(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {docLink}}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {docLink}}
 
 			// Act.
 			got, err := tt.act(f.verbs)
@@ -177,7 +179,7 @@ func TestLinkVerbsRefuse(t *testing.T) {
 			if got != nil {
 				t.Errorf("answered links = %+v, want none", got)
 			}
-			if !reflect.DeepEqual(f.db.links["w1"], []wsm.WorkspaceLink{docLink}) || len(f.topbarLinks) != 0 || len(f.merge.linksChanged) != 0 {
+			if !reflect.DeepEqual(f.db.links["w1"], []linkstate.WorkspaceLink{docLink}) || len(f.topbarLinks) != 0 || len(f.merge.linksChanged) != 0 {
 				t.Errorf("links = %+v and published %+v, want the standing link untouched and nothing published", f.db.links["w1"], f.topbarLinks)
 			}
 			if tt.arm == ArmUnknownWorkspace {
@@ -211,14 +213,14 @@ func TestOwningAPullRequestAnotherWorkspaceOwnsIsRefusedNamingTheOwner(t *testin
 				owner.Name = "owner"
 				f.db.with(owner)
 			}
-			f.db.linksErr = &wsm.PullRequestOwnedElsewhereError{PullRequest: wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 7}, Owner: "w2", OwnerName: "owner"}
+			f.db.linksErr = &linkstate.PullRequestOwnedElsewhereError{PullRequest: linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 7}, Owner: "w2", OwnerName: "owner"}
 
 			// Act
 			_, err := f.verbs.SetLink(context.Background(), "w1", url, "The pull request", false, "")
 
 			// Assert
 			if !tt.ownerRegistered {
-				if err == nil || !errors.Is(err, wsm.ErrNotFound) {
+				if err == nil || !errors.Is(err, state.ErrNotFound) {
 					t.Fatalf("SetLink = %v, want the owner's read failure", err)
 				}
 				r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opChangeLinks})
@@ -309,10 +311,10 @@ func TestValidLinkLabelIsTheSharedOneSentenceRule(t *testing.T) {
 
 func TestShownLinksKeepsTheShownInOrder(t *testing.T) {
 	// Arrange.
-	unshown := wsm.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
+	unshown := linkstate.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
 
 	// Act.
-	got := ShownLinks([]wsm.WorkspaceLink{ticketLink, unshown, docLink})
+	got := ShownLinks([]linkstate.WorkspaceLink{ticketLink, unshown, docLink})
 
 	// Assert.
 	want := []topbar.Link{{Label: ticketLink.Label, URL: ticketLink.URL}, {Label: docLink.Label, URL: docLink.URL}}
@@ -323,10 +325,10 @@ func TestShownLinksKeepsTheShownInOrder(t *testing.T) {
 
 func TestShownLinksCarriesOwnership(t *testing.T) {
 	// Arrange.
-	owned := wsm.WorkspaceLink{URL: "https://github.com/a/b/pull/1", Label: "The pull request", Shown: true, Owned: true}
+	owned := linkstate.WorkspaceLink{URL: "https://github.com/a/b/pull/1", Label: "The pull request", Shown: true, Owned: true}
 
 	// Act.
-	got := ShownLinks([]wsm.WorkspaceLink{owned})
+	got := ShownLinks([]linkstate.WorkspaceLink{owned})
 
 	// Assert.
 	want := []topbar.Link{{Label: owned.Label, URL: owned.URL, Owned: true}}
@@ -337,13 +339,13 @@ func TestShownLinksCarriesOwnership(t *testing.T) {
 
 func TestShownLinksCarriesWhetherEachIsSubscribed(t *testing.T) {
 	// Arrange.
-	key := wsm.PullRequestKey{Owner: "a", Repo: "b", Number: 1}
-	followed := wsm.WorkspaceLink{URL: key.String(), Label: "The pull request", Shown: true, PullRequest: &key, Follow: &wsm.LinkFollow{}}
-	thread := wsm.WorkspaceLink{URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699", Label: "The thread", Shown: true, SlackSubscribed: true}
-	plain := wsm.WorkspaceLink{URL: "https://example.com/doc", Label: "The doc", Shown: true}
+	key := linkstate.PullRequestKey{Owner: "a", Repo: "b", Number: 1}
+	followed := linkstate.WorkspaceLink{URL: key.String(), Label: "The pull request", Shown: true, PullRequest: &key, Follow: &linkstate.LinkFollow{}}
+	thread := linkstate.WorkspaceLink{URL: "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699", Label: "The thread", Shown: true, SlackSubscribed: true}
+	plain := linkstate.WorkspaceLink{URL: "https://example.com/doc", Label: "The doc", Shown: true}
 
 	// Act.
-	got := ShownLinks([]wsm.WorkspaceLink{followed, thread, plain})
+	got := ShownLinks([]linkstate.WorkspaceLink{followed, thread, plain})
 
 	// Assert.
 	want := []topbar.Link{
@@ -357,7 +359,7 @@ func TestShownLinksCarriesWhetherEachIsSubscribed(t *testing.T) {
 }
 
 func TestLinksView(t *testing.T) {
-	unshown := wsm.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
+	unshown := linkstate.WorkspaceLink{URL: "https://example.com/old", Label: "An older draft"}
 	shownArm := &zettelv1.WorkspaceLinkPlacement{Placement: &zettelv1.WorkspaceLinkPlacement_Shown{Shown: &zettelv1.WorkspaceLinkPlacementShown{}}}
 	unshownArm := &zettelv1.WorkspaceLinkPlacement{Placement: &zettelv1.WorkspaceLinkPlacement_Unshown{Unshown: &zettelv1.WorkspaceLinkPlacementUnshown{}}}
 	referenceArm := &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Reference{Reference: &zettelv1.WorkspaceLinkReference{}}}
@@ -365,18 +367,18 @@ func TestLinksView(t *testing.T) {
 	// owned and holds no subscription.
 	ownedArm := &zettelv1.WorkspaceLinkOwnership{Ownership: &zettelv1.WorkspaceLinkOwnership_Owned{Owned: &zettelv1.WorkspaceLinkOwned{
 		Follow: &zettelv1.WorkspaceLinkOwnedFollow{Standing: &zettelv1.WorkspaceLinkOwnedFollow_Unsubscribed{Unsubscribed: &zettelv1.WorkspaceLinkOwnedFollowUnsubscribed{}}}}}}
-	pull := wsm.WorkspaceLink{URL: "https://github.com/a/b/pull/7", Label: "The fix itself", Shown: true, Owned: true,
-		PullRequest: &wsm.PullRequestKey{Owner: "a", Repo: "b", Number: 7}}
-	five := []wsm.WorkspaceLink{docLink, docLink, docLink, docLink, docLink}
+	pull := linkstate.WorkspaceLink{URL: "https://github.com/a/b/pull/7", Label: "The fix itself", Shown: true, Owned: true,
+		PullRequest: &linkstate.PullRequestKey{Owner: "a", Repo: "b", Number: 7}}
+	five := []linkstate.WorkspaceLink{docLink, docLink, docLink, docLink, docLink}
 	tests := []struct {
 		name  string
-		links []wsm.WorkspaceLink
+		links []linkstate.WorkspaceLink
 		want  *zettelv1.WorkspaceLinks
 	}{
 		{name: "no links leave the whole menu free", links: nil,
 			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{},
 				Menu: &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{Room: &zettelv1.WorkspaceLinksMenuRoom{Free: 5}}}}},
-		{name: "each link carries its placement, and room counts only the shown", links: []wsm.WorkspaceLink{docLink, unshown},
+		{name: "each link carries its placement, and room counts only the shown", links: []linkstate.WorkspaceLink{docLink, unshown},
 			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{
 				{Url: docLink.URL, Label: docLink.Label, Placement: shownArm, Ownership: referenceArm},
 				{Url: unshown.URL, Label: unshown.Label, Placement: unshownArm, Ownership: referenceArm}},
@@ -388,13 +390,13 @@ func TestLinksView(t *testing.T) {
 				out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{Full: &zettelv1.WorkspaceLinksMenuFull{Limit: 5}}}
 				return out
 			}()},
-		{name: "an owned link carries the owned arm", links: []wsm.WorkspaceLink{pull},
+		{name: "an owned link carries the owned arm", links: []linkstate.WorkspaceLink{pull},
 			want: &zettelv1.WorkspaceLinks{Links: []*zettelv1.WorkspaceLink{
 				{Url: pull.URL, Label: pull.Label, Placement: shownArm, Ownership: ownedArm}},
 				Menu: &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Room{Room: &zettelv1.WorkspaceLinksMenuRoom{Free: 4}}}}},
-		{name: "a full menu counts the unshown", links: append([]wsm.WorkspaceLink{unshown}, five...),
+		{name: "a full menu counts the unshown", links: append([]linkstate.WorkspaceLink{unshown}, five...),
 			want: func() *zettelv1.WorkspaceLinks {
-				out := LinksView(append([]wsm.WorkspaceLink{unshown}, five...), LinkFollows{})
+				out := LinksView(append([]linkstate.WorkspaceLink{unshown}, five...), LinkFollows{})
 				out.Menu = &zettelv1.WorkspaceLinksMenu{Standing: &zettelv1.WorkspaceLinksMenu_Full{Full: &zettelv1.WorkspaceLinksMenuFull{Limit: 5, Unshown: 1}}}
 				return out
 			}()},
@@ -414,7 +416,7 @@ func TestLinksView(t *testing.T) {
 
 func TestSetLinkWakesTheWatcherForAPullRequest(t *testing.T) {
 	prURL := "https://github.com/ChessCom/explanation-engine/pull/42"
-	pr := wsm.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 42}
+	pr := linkstate.PullRequestKey{Owner: "ChessCom", Repo: "explanation-engine", Number: 42}
 	tests := []struct {
 		name     string
 		url      string
@@ -488,7 +490,7 @@ func TestSetLinkRepublishesTheLinksOfTheWorkspacesFollowers(t *testing.T) {
 			for _, ws := range []ids.WorkspaceID{"w1", "w2", "w3"} {
 				f.workspace(ws, t.TempDir())
 			}
-			f.db.subscribers = map[ids.WorkspaceID][]wsm.WorkspaceSubscription{"w1": {{Subscriber: "w2", Followed: "w1"}, {Subscriber: "w3", Followed: "w1"}}}
+			f.db.subscribers = map[ids.WorkspaceID][]noticestate.WorkspaceSubscription{"w1": {{Subscriber: "w2", Followed: "w1"}, {Subscriber: "w3", Followed: "w1"}}}
 
 			// Act.
 			_, err := f.verbs.SetLink(context.Background(), "w1", tt.url, "The pull request", tt.owned, "")
@@ -528,27 +530,27 @@ func TestSetLinkFailsLoudlyWhenTheFollowersCannotBeRead(t *testing.T) {
 }
 
 func TestLinksViewSaysHowAnOwnedLinkIsFollowed(t *testing.T) {
-	pr := &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
-	held := LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}
+	pr := &linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
+	held := LinkFollows{Subscriptions: map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}
 	tests := []struct {
 		name    string
-		link    wsm.WorkspaceLink
+		link    linkstate.WorkspaceLink
 		follows LinkFollows
 		arm     string
 	}{
-		{name: "a reference", link: wsm.WorkspaceLink{URL: "u", PullRequest: pr}, arm: "reference"},
-		{name: "owned and followed", link: wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}, follows: held, arm: "following"},
-		{name: "owned and ended", link: wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{Ended: &wsm.PullRequestEnd{Merged: true}}}, arm: "ended"},
-		{name: "owned and unsubscribed", link: wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr}, arm: "unsubscribed"},
-		{name: "owned and followed, the Watcher not answering", link: wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}},
+		{name: "a reference", link: linkstate.WorkspaceLink{URL: "u", PullRequest: pr}, arm: "reference"},
+		{name: "owned and followed", link: linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}}, follows: held, arm: "following"},
+		{name: "owned and ended", link: linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{Ended: &linkstate.PullRequestEnd{Merged: true}}}, arm: "ended"},
+		{name: "owned and unsubscribed", link: linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr}, arm: "unsubscribed"},
+		{name: "owned and followed, the Watcher not answering", link: linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}},
 			follows: LinkFollows{Unreachable: "down"}, arm: "watcher_unreachable"},
-		{name: "owned and followed, ended before the Watcher answered", link: wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}, arm: "unsubscribed"},
-		{name: "owned and no pull request", link: wsm.WorkspaceLink{URL: "u", Owned: true}, arm: "not_followable"},
+		{name: "owned and followed, ended before the Watcher answered", link: linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}}, arm: "unsubscribed"},
+		{name: "owned and no pull request", link: linkstate.WorkspaceLink{URL: "u", Owned: true}, arm: "not_followable"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act.
-			rel := LinksView([]wsm.WorkspaceLink{tt.link}, tt.follows).GetLinks()[0].GetOwnership()
+			rel := LinksView([]linkstate.WorkspaceLink{tt.link}, tt.follows).GetLinks()[0].GetOwnership()
 
 			// Assert.
 			got := "reference"
@@ -563,19 +565,19 @@ func TestLinksViewSaysHowAnOwnedLinkIsFollowed(t *testing.T) {
 }
 
 func TestLinkFollowsOfAsksTheWatcherOnlyForALiveOwnedFollow(t *testing.T) {
-	pr := &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
+	pr := &linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
 	tests := []struct {
 		name    string
-		links   []wsm.WorkspaceLink
+		links   []linkstate.WorkspaceLink
 		subsErr error
 		want    LinkFollows
 		asked   bool
 	}{
-		{name: "no owned follow asks nothing", links: []wsm.WorkspaceLink{{URL: "u", PullRequest: pr, Follow: &wsm.LinkFollow{}}}},
-		{name: "an ended owned follow asks nothing", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{Ended: &wsm.PullRequestEnd{}}}}},
-		{name: "a live owned follow asks", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}}, asked: true,
-			want: LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}},
-		{name: "a Watcher that does not answer is unreachable", links: []wsm.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}},
+		{name: "no owned follow asks nothing", links: []linkstate.WorkspaceLink{{URL: "u", PullRequest: pr, Follow: &linkstate.LinkFollow{}}}},
+		{name: "an ended owned follow asks nothing", links: []linkstate.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{Ended: &linkstate.PullRequestEnd{}}}}},
+		{name: "a live owned follow asks", links: []linkstate.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}}}, asked: true,
+			want: LinkFollows{Subscriptions: map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: {}}}},
+		{name: "a Watcher that does not answer is unreachable", links: []linkstate.WorkspaceLink{{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}}},
 			subsErr: errors.New("watcher down"), asked: true, want: LinkFollows{Unreachable: "watcher down"}},
 	}
 	for _, tt := range tests {
@@ -583,7 +585,7 @@ func TestLinkFollowsOfAsksTheWatcherOnlyForALiveOwnedFollow(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.follows.subs = map[ids.WorkspaceID]map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{"w1": {*pr: {}}}
+			f.follows.subs = map[ids.WorkspaceID]map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription{"w1": {*pr: {}}}
 			f.follows.subsErr = tt.subsErr
 
 			// Act.
@@ -610,7 +612,7 @@ func TestAnOwnedLinkAnnouncesAStoredLink(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {docLink}}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {docLink}}
 
 	// Act
 	links, err := f.verbs.SetLink(context.Background(), "w1", slackPost, "The pull request's announcement", true, docLink.URL)
@@ -654,8 +656,8 @@ func TestAnOwnedSubpageOfAnOwnedGNSPageIsRefusedNamingThePage(t *testing.T) {
 	const page, subpage = "https://gns.example.com/key/teams.core", "https://gns.example.com/key/teams.core.notes"
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {{URL: page, Label: "The team's page", Owned: true, Shown: true}}}
-	f.db.linksErr = &wsm.SubpageOfOwnedLinkError{URL: subpage, OwnedPageURL: page}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {{URL: page, Label: "The team's page", Owned: true, Shown: true}}}
+	f.db.linksErr = &linkstate.SubpageOfOwnedLinkError{URL: subpage, OwnedPageURL: page}
 
 	// Act
 	got, err := f.verbs.SetLink(context.Background(), "w1", subpage, "The team's notes page", true, "")
@@ -679,8 +681,8 @@ func TestAShowLeavingAnOwnedLinkOutIsRefusedNamingBoth(t *testing.T) {
 	const owned, reference = "https://example.com/owned", "https://example.com/reference"
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {docLink}}
-	f.db.linksErr = &wsm.OwnedLinkUnshownError{OwnedURL: owned, ReferenceURL: reference}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {docLink}}
+	f.db.linksErr = &linkstate.OwnedLinkUnshownError{OwnedURL: owned, ReferenceURL: reference}
 
 	// Act
 	got, err := f.verbs.ShowLinks(context.Background(), "w1", []string{reference})
@@ -701,12 +703,12 @@ func TestAShowLeavingAnOwnedLinkOutIsRefusedNamingBoth(t *testing.T) {
 
 func TestAnOwnedLinkFollowedShowsTheWatchersSubscription(t *testing.T) {
 	// Arrange
-	pr := &wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
-	link := wsm.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &wsm.LinkFollow{}}
+	pr := &linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 1}
+	link := linkstate.WorkspaceLink{URL: "u", Owned: true, PullRequest: pr, Follow: &linkstate.LinkFollow{}}
 	subscription := &zettelv1.PullRequestSubscription{}
 
 	// Act
-	sub := LinksView([]wsm.WorkspaceLink{link}, LinkFollows{Subscriptions: map[wsm.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: subscription}}).
+	sub := LinksView([]linkstate.WorkspaceLink{link}, LinkFollows{Subscriptions: map[linkstate.PullRequestKey]*zettelv1.PullRequestSubscription{*pr: subscription}}).
 		GetLinks()[0].GetOwnership().GetOwned().GetFollow().GetFollowing().GetSubscription()
 
 	// Assert
@@ -718,11 +720,11 @@ func TestAnOwnedLinkFollowedShowsTheWatchersSubscription(t *testing.T) {
 func TestRepublishLinksTellsBothViews(t *testing.T) {
 	tests := []struct {
 		name     string
-		links    []wsm.WorkspaceLink
+		links    []linkstate.WorkspaceLink
 		wantOpen bool
 	}{
-		{name: "an owned open pull request is open", links: []wsm.WorkspaceLink{ownedPullRequest(1, false)}, wantOpen: true},
-		{name: "a merged owned pull request is not", links: []wsm.WorkspaceLink{ownedPullRequest(1, true)}, wantOpen: false},
+		{name: "an owned open pull request is open", links: []linkstate.WorkspaceLink{ownedPullRequest(1, false)}, wantOpen: true},
+		{name: "a merged owned pull request is not", links: []linkstate.WorkspaceLink{ownedPullRequest(1, true)}, wantOpen: false},
 		{name: "no links hold none", wantOpen: false},
 	}
 	for _, tt := range tests {
@@ -730,7 +732,7 @@ func TestRepublishLinksTellsBothViews(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": tt.links}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": tt.links}
 
 			// Act.
 			err := f.verbs.RepublishLinks(context.Background(), "w1")
@@ -774,19 +776,19 @@ func TestRepublishLinksSurfacesAnUnreadableLinkSet(t *testing.T) {
 func TestPullRequestEndedRepublishesAndTellsOnAMerge(t *testing.T) {
 	tests := []struct {
 		name     string
-		links    []wsm.WorkspaceLink
+		links    []linkstate.WorkspaceLink
 		merged   bool
 		wantTold bool
 	}{
-		{name: "the last owned pull request's merge tells the workspace", links: []wsm.WorkspaceLink{ownedPullRequest(1, true)}, merged: true, wantTold: true},
-		{name: "a close without a merge tells the workspace nothing", links: []wsm.WorkspaceLink{ownedPullRequest(1, false)}, merged: false, wantTold: false},
+		{name: "the last owned pull request's merge tells the workspace", links: []linkstate.WorkspaceLink{ownedPullRequest(1, true)}, merged: true, wantTold: true},
+		{name: "a close without a merge tells the workspace nothing", links: []linkstate.WorkspaceLink{ownedPullRequest(1, false)}, merged: false, wantTold: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			f := mergedNoticeFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": tt.links}
+			f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": tt.links}
 
 			// Act.
 			err := f.verbs.PullRequestEnded(context.Background(), "w1", tt.merged)
@@ -834,10 +836,10 @@ func TestPullRequestEndedTellsNothingWhenTheLinksCannotBeRead(t *testing.T) {
 
 func TestRepublishLinksCarriesEachPullRequestsState(t *testing.T) {
 	// Arrange.
-	merged := wsm.WorkspaceLink{URL: "https://github.com/a/b/pull/7", Label: "The fix itself", Shown: true, Owned: true, State: wsm.PullRequestStateMerged}
+	merged := linkstate.WorkspaceLink{URL: "https://github.com/a/b/pull/7", Label: "The fix itself", Shown: true, Owned: true, State: linkstate.PullRequestStateMerged}
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {merged, docLink}}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {merged, docLink}}
 
 	// Act.
 	err := f.verbs.RepublishLinks(context.Background(), "w1")
@@ -846,7 +848,7 @@ func TestRepublishLinksCarriesEachPullRequestsState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RepublishLinks: %v", err)
 	}
-	want := [][]topbar.Link{{{Label: merged.Label, URL: merged.URL, Owned: true, State: wsm.PullRequestStateMerged}, {Label: docLink.Label, URL: docLink.URL}}}
+	want := [][]topbar.Link{{{Label: merged.Label, URL: merged.URL, Owned: true, State: linkstate.PullRequestStateMerged}, {Label: docLink.Label, URL: docLink.URL}}}
 	if !reflect.DeepEqual(f.topbarLinks, want) {
 		t.Errorf("topbar links = %+v, want %+v", f.topbarLinks, want)
 	}
@@ -854,18 +856,18 @@ func TestRepublishLinksCarriesEachPullRequestsState(t *testing.T) {
 
 // titlingFixture is a fixture whose workspace w1 holds HELD and whose
 // link titling call answers ANSWERS in turn.
-func titlingFixture(t *testing.T, held []wsm.WorkspaceLink, answers ...headlessAnswer) *fixture {
+func titlingFixture(t *testing.T, held []linkstate.WorkspaceLink, answers ...headlessAnswer) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": held}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": held}
 	f.headless.answers = answers
 	return f
 }
 
 func TestAddResponseLinksStoresEachNewLinkUnderItsModelTitle(t *testing.T) {
 	// Arrange: link 1 is held, link 2 is new.
-	f := titlingFixture(t, []wsm.WorkspaceLink{{URL: docLink.URL, Label: "mine a", Owned: true, Shown: true}},
+	f := titlingFixture(t, []linkstate.WorkspaceLink{{URL: docLink.URL, Label: "mine a", Owned: true, Shown: true}},
 		headlessAnswer{text: "2: Discussing determinism of Game Review"})
 
 	// Act.
@@ -876,7 +878,7 @@ func TestAddResponseLinksStoresEachNewLinkUnderItsModelTitle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddResponseLinks: %v", err)
 	}
-	want := []wsm.WorkspaceLink{
+	want := []linkstate.WorkspaceLink{
 		{URL: "https://example.com/new", Label: "Discussing determinism of Game Review", Shown: true},
 		{URL: docLink.URL, Label: "mine a", Owned: true, Shown: true},
 	}
@@ -890,7 +892,7 @@ func TestAddResponseLinksStoresEachNewLinkUnderItsModelTitle(t *testing.T) {
 
 func TestAddResponseLinksAsksHaikuWithTheResponseAndEveryLink(t *testing.T) {
 	// Arrange.
-	f := titlingFixture(t, []wsm.WorkspaceLink{docLink}, headlessAnswer{text: "2: Discussing determinism of Game Review"})
+	f := titlingFixture(t, []linkstate.WorkspaceLink{docLink}, headlessAnswer{text: "2: Discussing determinism of Game Review"})
 
 	// Act.
 	err := f.verbs.AddResponseLinks(context.Background(), "w1", []string{"https://example.com/new"}, "we discussed determinism")
@@ -913,15 +915,15 @@ func TestAddResponseLinksAsksHaikuWithTheResponseAndEveryLink(t *testing.T) {
 
 func TestAddResponseLinksRetitlesAHeldLinkToTellItApart(t *testing.T) {
 	// Arrange.
-	held := wsm.WorkspaceLink{URL: "https://w.slack.com/archives/C1/p1", Label: "Discussing determinism of Game Review", Shown: true}
-	f := titlingFixture(t, []wsm.WorkspaceLink{held},
+	held := linkstate.WorkspaceLink{URL: "https://w.slack.com/archives/C1/p1", Label: "Discussing determinism of Game Review", Shown: true}
+	f := titlingFixture(t, []linkstate.WorkspaceLink{held},
 		headlessAnswer{text: "1: Discussing determinism of Game Review with Marcos\n2: Discussing determinism of Game Review with Dmitry"})
 
 	// Act.
 	err := f.verbs.AddResponseLinks(context.Background(), "w1", []string{"https://w.slack.com/archives/C1/p2"}, "Dmitry weighed in too")
 
 	// Assert.
-	want := []wsm.WorkspaceLink{
+	want := []linkstate.WorkspaceLink{
 		{URL: "https://w.slack.com/archives/C1/p2", Label: "Discussing determinism of Game Review with Dmitry", Shown: true},
 		{URL: held.URL, Label: "Discussing determinism of Game Review with Marcos", Shown: true},
 	}
@@ -990,7 +992,7 @@ func TestAddResponseLinksStoresNothingWhenTheTitlingCallFails(t *testing.T) {
 
 func TestAddResponseLinksPublishesNothingWhenAllAreHeld(t *testing.T) {
 	// Arrange.
-	f := titlingFixture(t, []wsm.WorkspaceLink{docLink})
+	f := titlingFixture(t, []linkstate.WorkspaceLink{docLink})
 
 	// Act.
 	err := f.verbs.AddResponseLinks(context.Background(), "w1", []string{docLink.URL}, "the response")
@@ -1041,11 +1043,11 @@ func TestAddResponseLinksFailsLoudlyWhenTheLinksCannotBeRead(t *testing.T) {
 
 func TestRelabelLinksRelabelsTogetherAndRepublishes(t *testing.T) {
 	// Arrange.
-	other := wsm.WorkspaceLink{URL: "https://example.com/other", Label: "The other doc", Shown: true}
+	other := linkstate.WorkspaceLink{URL: "https://example.com/other", Label: "The other doc", Shown: true}
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {docLink, other}}
-	labels := []wsm.LinkLabel{{URL: docLink.URL, Label: "Design doc for Marcos"}, {URL: other.URL, Label: "Design doc for Dmitry"}}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {docLink, other}}
+	labels := []linkstate.LinkLabel{{URL: docLink.URL, Label: "Design doc for Marcos"}, {URL: other.URL, Label: "Design doc for Dmitry"}}
 
 	// Act.
 	got, err := f.verbs.RelabelLinks(context.Background(), "w1", labels)
@@ -1054,7 +1056,7 @@ func TestRelabelLinksRelabelsTogetherAndRepublishes(t *testing.T) {
 	if err != nil || len(got) != 2 || got[0].Label != "Design doc for Marcos" || got[1].Label != "Design doc for Dmitry" {
 		t.Fatalf("RelabelLinks = %+v, %v; want both relabeled", got, err)
 	}
-	if !reflect.DeepEqual(f.db.relabels, [][]wsm.LinkLabel{labels}) || len(f.topbarLinks) != 1 {
+	if !reflect.DeepEqual(f.db.relabels, [][]linkstate.LinkLabel{labels}) || len(f.topbarLinks) != 1 {
 		t.Errorf("relabels = %+v, publications %d; want the one write and one publication", f.db.relabels, len(f.topbarLinks))
 	}
 }
@@ -1062,13 +1064,13 @@ func TestRelabelLinksRelabelsTogetherAndRepublishes(t *testing.T) {
 func TestLinkVerbsRefuseADuplicateLabel(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(v Verbs) ([]wsm.WorkspaceLink, error)
+		act  func(v Verbs) ([]linkstate.WorkspaceLink, error)
 	}{
-		{name: "a set", act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
+		{name: "a set", act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
 			return v.SetLink(context.Background(), "w1", "https://example.com/x", "The design doc", false, "")
 		}},
-		{name: "a relabel", act: func(v Verbs) ([]wsm.WorkspaceLink, error) {
-			return v.RelabelLinks(context.Background(), "w1", []wsm.LinkLabel{{URL: "https://example.com/x", Label: "The design doc"}})
+		{name: "a relabel", act: func(v Verbs) ([]linkstate.WorkspaceLink, error) {
+			return v.RelabelLinks(context.Background(), "w1", []linkstate.LinkLabel{{URL: "https://example.com/x", Label: "The design doc"}})
 		}},
 	}
 	for _, tt := range tests {
@@ -1076,7 +1078,7 @@ func TestLinkVerbsRefuseADuplicateLabel(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
 			f.workspace("w1", t.TempDir())
-			f.db.linksErr = &wsm.DuplicateLabelError{URL: "https://example.com/x", Label: "The design doc", OtherURL: docLink.URL}
+			f.db.linksErr = &linkstate.DuplicateLabelError{URL: "https://example.com/x", Label: "The design doc", OtherURL: docLink.URL}
 
 			// Act.
 			got, err := tt.act(f.verbs)

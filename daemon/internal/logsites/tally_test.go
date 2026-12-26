@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // The sites the fixtures write, by the function and template that key them.
@@ -397,8 +397,8 @@ func TestAPassCreditsEachRecordToTheDeployServingAtIt(t *testing.T) {
 func TestAPassCountsARecordBeforeEveryKeptDeployApart(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.store.snapshot = func(context.Context, func() time.Time) (wsm.LogSiteBoundaries, time.Time, error) {
-		return wsm.LogSiteBoundaries{Deploys: []time.Time{t0.Add(30 * time.Minute)}}, f.now, nil
+	f.store.snapshot = func(context.Context, func() time.Time) (deploystate.LogSiteBoundaries, time.Time, error) {
+		return deploystate.LogSiteBoundaries{Deploys: []time.Time{t0.Add(30 * time.Minute)}}, f.now, nil
 	}
 	f.write(t, "daemon.run.log", keyed(t0.Add(time.Minute), "info", "pkg.A", "said {what}", "said x"))
 
@@ -414,7 +414,7 @@ func TestAPassCountsARecordBeforeEveryKeptDeployApart(t *testing.T) {
 func TestAPassThatFindsTheCursorMovedLeavesTheOtherPassesCount(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.store.tally = func(context.Context, wsm.LogSiteChunk) (bool, error) { return false, nil }
+	f.store.tally = func(context.Context, deploystate.LogSiteChunk) (bool, error) { return false, nil }
 	f.write(t, "daemon.run.log", keyed(t0.Add(time.Minute), "info", "pkg.A", "said {what}", "said x"))
 
 	// Act
@@ -450,7 +450,7 @@ func TestAPassFailsOnAFileItCannotTallyAndReadsTheRest(t *testing.T) {
 			name: "a chunk the store cannot keep",
 			arrange: func(t *testing.T, f *fixture) {
 				f.write(t, "daemon.run.log", keyed(t0.Add(time.Minute), "info", "pkg.A", "said {what}", "said x"))
-				f.store.tally = func(_ context.Context, c wsm.LogSiteChunk) (bool, error) {
+				f.store.tally = func(_ context.Context, c deploystate.LogSiteChunk) (bool, error) {
 					if strings.HasSuffix(c.Path, "daemon.run.log") {
 						return false, errors.New("disk full")
 					}
@@ -495,8 +495,8 @@ func TestAPassFailsOnAFileItCannotTallyAndReadsTheRest(t *testing.T) {
 func TestAPassThatCannotSnapshotTheDeploysTalliesNothing(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	f.store.snapshot = func(context.Context, func() time.Time) (wsm.LogSiteBoundaries, time.Time, error) {
-		return wsm.LogSiteBoundaries{}, time.Time{}, errors.New("database is locked")
+	f.store.snapshot = func(context.Context, func() time.Time) (deploystate.LogSiteBoundaries, time.Time, error) {
+		return deploystate.LogSiteBoundaries{}, time.Time{}, errors.New("database is locked")
 	}
 	f.write(t, "daemon.run.log", keyed(t0.Add(time.Minute), "info", "pkg.A", "said {what}", "said x"))
 

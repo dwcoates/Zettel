@@ -16,7 +16,8 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -24,13 +25,13 @@ const testOp = "daemon.test.bring_up"
 
 // fakeSessions answers a session record per workspace, or an arranged error.
 type fakeSessions struct {
-	records map[ids.WorkspaceID]wsm.Session
+	records map[ids.WorkspaceID]sessionstate.Session
 	errs    map[ids.WorkspaceID]error
 }
 
-func (f *fakeSessions) Session(_ context.Context, ws ids.WorkspaceID) (wsm.Session, bool, error) {
+func (f *fakeSessions) Session(_ context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if err := f.errs[ws]; err != nil {
-		return wsm.Session{}, false, err
+		return sessionstate.Session{}, false, err
 	}
 	s, ok := f.records[ws]
 	return s, ok, nil
@@ -56,7 +57,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	return &fixture{
 		startErr: map[ids.WorkspaceID]error{},
-		sessions: &fakeSessions{records: map[ids.WorkspaceID]wsm.Session{}, errs: map[ids.WorkspaceID]error{}},
+		sessions: &fakeSessions{records: map[ids.WorkspaceID]sessionstate.Session{}, errs: map[ids.WorkspaceID]error{}},
 		log:      dlog.NewTestLogger(),
 		clock:    clocktest.NewFake(t, epoch),
 		restarts: &restarttimingtest.Recorder{},
@@ -109,10 +110,10 @@ func (f *fixture) recordsAt(level string) []dlog.Record {
 	return out
 }
 
-func workspaces(names ...string) []wsm.Workspace {
-	out := make([]wsm.Workspace, len(names))
+func workspaces(names ...string) []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, len(names))
 	for i, n := range names {
-		out[i] = wsm.Workspace{ID: ids.WorkspaceID(n), Dir: "/tmp/" + n}
+		out[i] = workspacestate.Workspace{ID: ids.WorkspaceID(n), Dir: "/tmp/" + n}
 	}
 	return out
 }
@@ -131,7 +132,7 @@ func TestRunClassifiesEachWorkspacesOutcome(t *testing.T) {
 		{
 			name: "a hibernated workspace's start is a wake",
 			arrange: func(f *fixture) {
-				f.sessions.records["a"] = wsm.Session{Workspace: "a", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
+				f.sessions.records["a"] = sessionstate.Session{Workspace: "a", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 			},
 			want: func(r Report) []ids.WorkspaceID { return r.Woken },
 		},
@@ -378,7 +379,7 @@ func TestRunTellsDoneHowEachWorkspacesStartEnded(t *testing.T) {
 	}
 
 	// Act
-	Run(context.Background(), deps, []wsm.Workspace{{ID: "good"}, {ID: "bad"}, {ID: "unread"}})
+	Run(context.Background(), deps, []workspacestate.Workspace{{ID: "good"}, {ID: "bad"}, {ID: "unread"}})
 
 	// Assert
 	if len(got) != 3 {
@@ -405,7 +406,7 @@ func TestRunTellsDoneOfAStartNeverBegun(t *testing.T) {
 	cancel()
 
 	// Act
-	Run(ctx, deps, []wsm.Workspace{{ID: "w1"}})
+	Run(ctx, deps, []workspacestate.Workspace{{ID: "w1"}})
 
 	// Assert
 	if told == nil || !errors.Is(told, context.Canceled) {
@@ -424,7 +425,7 @@ func TestRunTimesEachStartedWorkspace(t *testing.T) {
 		{
 			"a wake is timed as a wake",
 			func(f *fixture) {
-				f.sessions.records["a"] = wsm.Session{Workspace: "a", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
+				f.sessions.records["a"] = sessionstate.Session{Workspace: "a", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 			},
 			"wake", restarttiming.OK,
 		},
@@ -604,7 +605,7 @@ func TestRunRecordsHowManyShimsARestartStarted(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: a started workspace, a woken one and a failed one.
 			f := newFixture(t)
-			f.sessions.records["b"] = wsm.Session{Workspace: "b", Terminal: &wsm.SessionTerminal{Kind: wsm.TerminalParked}}
+			f.sessions.records["b"] = sessionstate.Session{Workspace: "b", Terminal: &sessionstate.SessionTerminal{Kind: sessionstate.TerminalParked}}
 			f.startErr["c"] = errors.New("arranged: the shim never answered")
 			deps := f.deps()
 			deps.Via = tc.via

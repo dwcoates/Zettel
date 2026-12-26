@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"strings"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // OpenExternal opens a clicked link in the Chrome profile the session's
@@ -65,7 +65,7 @@ func (v *verbs) OpenExternal(ctx context.Context, ws ids.WorkspaceID, link strin
 // spends from: the account root accountRoot resolves, read for its signed-in
 // address. A logged-out root answers an empty email, which is a state and not
 // a failure. A root or account that will not read is an error.
-func (v *verbs) openExternalAccount(ctx context.Context, record wsm.Workspace) (string, error) {
+func (v *verbs) openExternalAccount(ctx context.Context, record workspacestate.Workspace) (string, error) {
 	configDir, err := v.accountRoot(ctx, record)
 	if err != nil {
 		return "", fmt.Errorf("resolving the session's account root: %w", err)
@@ -331,7 +331,7 @@ func (v *verbs) silentlyUnresolved(log dlog.Logger, href string, link feedLink) 
 
 // unresolvedLink is OpenFeedLink's answer for a link that named no file: the
 // transient footer line, then the composed question and the refusal.
-func (v *verbs) unresolvedLink(ctx context.Context, log dlog.Logger, record wsm.Workspace, href string, link feedLink) (*UnresolvedLink, error) {
+func (v *verbs) unresolvedLink(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, href string, link feedLink) (*UnresolvedLink, error) {
 	name := filepath.Base(link.candidates[0])
 	log.Info(opOpenInEditor, "a feed link resolved to no file", dlog.Context{
 		"href": href, "candidates": link.candidates,

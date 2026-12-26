@@ -9,6 +9,10 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	watcherv1 "zettel/proto/watcher/v1"
 
@@ -24,39 +28,38 @@ import (
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeHostDB answers the registry from its fields.
 type fakeHostDB struct {
-	workspaces   map[wsm.WorkspaceID]wsm.Workspace
+	workspaces   map[ids.WorkspaceID]workspacestate.Workspace
 	workspaceErr error
-	repositories []wsm.Repository
+	repositories []workspacestate.Repository
 	claims       map[string]bool
 	claimErr     error
 }
 
-func (d *fakeHostDB) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (d *fakeHostDB) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.workspaceErr != nil {
-		return wsm.Workspace{}, d.workspaceErr
+		return workspacestate.Workspace{}, d.workspaceErr
 	}
 	ws, ok := d.workspaces[id]
 	if !ok {
-		return wsm.Workspace{}, wsm.ErrNotFound
+		return workspacestate.Workspace{}, state.ErrNotFound
 	}
 	return ws, nil
 }
 
-func (d *fakeHostDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
+func (d *fakeHostDB) ListRepositories(context.Context) ([]workspacestate.Repository, error) {
 	return d.repositories, nil
 }
 
-func (d *fakeHostDB) ClaimServiceRequest(_ context.Context, _, request string, ws wsm.WorkspaceID) (bool, error) {
+func (d *fakeHostDB) ClaimServiceRequest(_ context.Context, _, request string, ws ids.WorkspaceID) (bool, error) {
 	if d.claimErr != nil {
 		return false, d.claimErr
 	}
 	if _, ok := d.workspaces[ws]; !ok {
-		return false, wsm.ErrNotFound
+		return false, state.ErrNotFound
 	}
 	if d.claims[request] {
 		return false, nil
@@ -70,7 +73,7 @@ type submitted struct {
 	ws       ids.WorkspaceID
 	key      string
 	origin   conversationv1.PromptOrigin
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 }
 
 type fakePrompts struct {
@@ -78,7 +81,7 @@ type fakePrompts struct {
 	err error
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, _ *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	if p.err != nil {
 		return prompthandler.Outcome{}, p.err
 	}
@@ -116,15 +119,15 @@ func (v *fakeVerbs) RepublishLinks(_ context.Context, ws ids.WorkspaceID) error 
 	return v.republish
 }
 
-func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (wsm.Workspace, error) {
+func (v *fakeVerbs) CreateIntake(ctx context.Context, spec workspace.IntakeSpec) (workspacestate.Workspace, error) {
 	if v.onIntake != nil {
 		v.onIntake(ctx)
 	}
 	if v.intakeErr != nil {
-		return wsm.Workspace{}, v.intakeErr
+		return workspacestate.Workspace{}, v.intakeErr
 	}
 	v.intakes = append(v.intakes, spec)
-	return wsm.Workspace{ID: "intake-1"}, nil
+	return workspacestate.Workspace{ID: "intake-1"}, nil
 }
 
 type fakeDeployments struct{ got [][]merge.GithubDeployment }
@@ -157,8 +160,8 @@ type hostRig struct {
 func newHostRig(t *testing.T) *hostRig {
 	t.Helper()
 	r := &hostRig{
-		db: &fakeHostDB{workspaces: map[wsm.WorkspaceID]wsm.Workspace{"w1": {ID: "w1"}, "gone": {ID: "gone", Finished: true}},
-			repositories: []wsm.Repository{{ID: "r1", Dir: "/r1"}}, claims: map[string]bool{}},
+		db: &fakeHostDB{workspaces: map[ids.WorkspaceID]workspacestate.Workspace{"w1": {ID: "w1"}, "gone": {ID: "gone", Finished: true}},
+			repositories: []workspacestate.Repository{{ID: "r1", Dir: "/r1"}}, claims: map[string]bool{}},
 		prompts: &fakePrompts{}, holds: &fakeHolds{}, verbs: &fakeVerbs{}, deployments: &fakeDeployments{}, comments: &fakeComments{}, hotspot: hotspotpace.New(dlog.NewTestLogger()),
 		creates: creategate.New(), notices: &briefprompttest.Meter{}, log: dlog.NewTestLogger(),
 	}
@@ -216,7 +219,7 @@ func TestSubmitNoticeSubmitsUnderTheRequestID(t *testing.T) {
 	if err != nil || resp.Msg.GetSuccess().GetTurn() != "turn-1" {
 		t.Fatalf("SubmitNotice = %v, %v; want the turn", resp, err)
 	}
-	want := submitted{ws: "w1", key: "n1", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_PULL_REQUEST_NOTICE, delivery: wsm.DeliveryDeferred}
+	want := submitted{ws: "w1", key: "n1", origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_PULL_REQUEST_NOTICE, delivery: promptstate.DeliveryDeferred}
 	if len(r.prompts.got) != 1 || r.prompts.got[0] != want {
 		t.Fatalf("submitted %+v, want %+v", r.prompts.got, want)
 	}
@@ -325,7 +328,7 @@ func TestNoticeOriginNamesEveryKind(t *testing.T) {
 func TestNoticeDeliveryReadsBothArms(t *testing.T) {
 	ordinary, ok1 := NoticeDelivery(&watcherv1.SubmitNoticeDelivery{Delivery: &watcherv1.SubmitNoticeDelivery_Ordinary{Ordinary: &watcherv1.SubmitNoticeDeliveryOrdinary{}}})
 	deferred, ok2 := NoticeDelivery(&watcherv1.SubmitNoticeDelivery{Delivery: &watcherv1.SubmitNoticeDelivery_Deferred{Deferred: &watcherv1.SubmitNoticeDeliveryDeferred{}}})
-	if !ok1 || !ok2 || ordinary != wsm.DeliveryOrdinary || deferred != wsm.DeliveryDeferred {
+	if !ok1 || !ok2 || ordinary != promptstate.DeliveryOrdinary || deferred != promptstate.DeliveryDeferred {
 		t.Fatalf("deliveries = %v %v, %v %v", ordinary, ok1, deferred, ok2)
 	}
 }
@@ -424,7 +427,7 @@ func TestCreateIntakeMakesTheIntakeUnderTheRequestID(t *testing.T) {
 		t.Fatalf("CreateIntake = %v, %v; want the intake made", resp, err)
 	}
 	spec := r.verbs.intakes[0]
-	if spec.RepoDir != "/r1" || spec.Name != "ack-1" || spec.Brief != "slack-intake" || spec.Values["k"] != "v" || spec.Request == nil || spec.Request.ID != "i1" || spec.Request.Service != wsm.ServiceWatcher {
+	if spec.RepoDir != "/r1" || spec.Name != "ack-1" || spec.Brief != "slack-intake" || spec.Values["k"] != "v" || spec.Request == nil || spec.Request.ID != "i1" || spec.Request.Service != linkstate.ServiceWatcher {
 		t.Fatalf("spec = %+v, want the request's intake carrying its id", spec)
 	}
 }
@@ -465,7 +468,7 @@ func TestReportLinksChangedRepublishesEveryWorkspaceStillRegistered(t *testing.T
 		wantCode  connect.Code
 	}{
 		{name: "every workspace republished"},
-		{name: "a forgotten workspace draws nothing", republish: wsm.ErrNotFound},
+		{name: "a forgotten workspace draws nothing", republish: state.ErrNotFound},
 		{name: "a failed republish is recorded", republish: errors.New("feed gone"), wantCode: connect.CodeInternal},
 	}
 	for _, tt := range tests {
@@ -501,7 +504,7 @@ func TestReportGithubDeploymentsInstallsTheWholeSet(t *testing.T) {
 		t.Fatalf("ReportGithubDeployments = %v, told %v", err, r.deployments.got)
 	}
 	d := r.deployments.got[0][0]
-	if d.Workspace != "w1" || d.PullRequest != (wsm.PullRequestKey{Owner: "o", Repo: "r", Number: 7}) || d.Place != 2 || d.Total != 3 {
+	if d.Workspace != "w1" || d.PullRequest != (linkstate.PullRequestKey{Owner: "o", Repo: "r", Number: 7}) || d.Place != 2 || d.Total != 3 {
 		t.Fatalf("deployment = %+v", d)
 	}
 }

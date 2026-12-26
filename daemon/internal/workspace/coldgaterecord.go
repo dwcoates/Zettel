@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/logging/logsite"
@@ -15,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // A WORKSPACE AT ITS COLD GATE RUNS NO SHIM until the user answers the gate
@@ -46,7 +47,7 @@ import (
 // context the record was refused (2026-11-17 14:01:58, resizable-sidebar-
 // sections: "wsm: begin transaction: context canceled"). The store bounds the
 // write itself.
-func (f *Fleet) recordGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, rec wsm.ColdGateRecord) {
+func (f *Fleet) recordGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, rec sessionstate.ColdGateRecord) {
 	ctx = context.WithoutCancel(ctx)
 	if err := f.deps.DB.SetColdGate(ctx, ws, rec); err != nil {
 		log.Error(opColdGate, "could not record the cold gate; it stands for this daemon only, and a later start asks the shim again",
@@ -161,7 +162,7 @@ func (f *Fleet) standDownAtGate(ctx context.Context, ws ids.WorkspaceID) {
 // session. It runs under the workspace's start gate, so no other start spawns
 // beside it, and leaves the taken gate standing: only the resume's outcome
 // retires it or raises it again.
-func (f *Fleet) heldForAnswer(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record wsm.Workspace, previous wsm.Session, resume ColdResume) (*live, error) {
+func (f *Fleet) heldForAnswer(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record workspacestate.Workspace, previous sessionstate.Session, resume ColdResume) (*live, error) {
 	gate := f.startGate(ws)
 	gate.Lock()
 	defer gate.Unlock()
@@ -200,7 +201,7 @@ var ErrGateOverBusySession = errors.New("workspace: the cold gate stands over a 
 //
 // A GATE MAY STAND OVER A RUNNING SESSION. A gate raised from the shim's
 // projection leaves a running session to its park, and the park is not taken
-// while the session's own bring-up holds it up (wsm.Session.BringUpHold). An
+// while the session's own bring-up holds it up (sessionstate.Session.BringUpHold). An
 // answer then found no idle shim, probed, met the shim this daemon's own
 // supervisor still held, and was refused lock_held six times in 41 seconds
 // (2026-12-03 18:11:40, child-landed-after-deploy, shim pid 91550). The gate
@@ -242,11 +243,11 @@ func (f *Fleet) standDownRunningForAnswer(ctx context.Context, log dlog.Logger, 
 // through, held with no session, under the workspace's start gate (the
 // caller holds it). VERB names the act for a refusal: a shim that already runs
 // a session on the conversation leaves the gate nothing to resume.
-func (f *Fleet) spawnAtGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record wsm.Workspace, previous wsm.Session, src source, verb string) (*live, error) {
+func (f *Fleet) spawnAtGate(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, record workspacestate.Workspace, previous sessionstate.Session, src source, verb string) (*live, error) {
 	configDir := accountRootFor(f.deps.Accounts, record.Dir, previous)
 	hostSessionID := previous.HostSessionID
 	if hostSessionID == "" {
-		hostSessionID = wsm.NewHostSessionID()
+		hostSessionID = ids.NewHostSessionID()
 	}
 	client, path, err := f.reuseOrBringUp(ctx, stampSession(log, hostSessionID), ws, record.Dir, f.deps.SocketPath(ws), configDir, hostSessionID, src)
 	if err != nil {

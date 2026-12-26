@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dirpath"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 
 	"zettel/logging"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -20,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is a merge's TEST LOG as a link: the token the tests tab serves,
@@ -84,7 +85,7 @@ var logName = regexp.MustCompile(`^(?:[0-9a-f]+-(?:tests|pre_deploy|deploy|post_
 // retention pass prunes it with the rest. IT NAMES THE REPOSITORY: two
 // repositories' checks at one second wrote one file, the later brief naming
 // the other's contents (2026-12-23).
-func checkLogPath(dir, kind string, repo wsm.RepoKey, at time.Time) string {
+func checkLogPath(dir, kind string, repo mergestate.RepoKey, at time.Time) string {
 	sum := sha256.Sum256([]byte(repo))
 	return filepath.Join(dir, fmt.Sprintf("%s-%x-%d.log", kind, sum[:4], at.Unix()))
 }
@@ -230,7 +231,7 @@ func (o *orchestrator) TestLogPath(ctx context.Context, ws ids.WorkspaceID, toke
 		}
 	}
 	ran, err := o.deps.DB.MergeLedgerWorkspace(ctx, ids.LeaseID(lease))
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return "", refusal("the token names no merge this daemon's ledger holds", reasonTestLogNotDrawnHere, nil)
 	}
 	if err != nil {

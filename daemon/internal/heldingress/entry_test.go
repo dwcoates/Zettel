@@ -4,10 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 const validSaid = `{"content":{"blocks":[{"text":{"text":"hello"}}]}}`
@@ -107,10 +106,10 @@ func TestParseReadsTheEntrysDelivery(t *testing.T) {
 	tests := []struct {
 		name  string
 		field string
-		want  wsm.Delivery
+		want  promptstate.Delivery
 	}{
-		{name: "an absent delivery is ordinary", field: "", want: wsm.DeliveryOrdinary},
-		{name: "a deferred delivery", field: `"SUBMIT_PROMPT_DELIVERY_DEFERRED"`, want: wsm.DeliveryDeferred},
+		{name: "an absent delivery is ordinary", field: "", want: promptstate.DeliveryOrdinary},
+		{name: "a deferred delivery", field: `"SUBMIT_PROMPT_DELIVERY_DEFERRED"`, want: promptstate.DeliveryDeferred},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

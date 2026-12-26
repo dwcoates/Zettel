@@ -12,13 +12,13 @@ package holdfold
 import (
 	"errors"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/sessioncommand"
-	"zettel/daemon/internal/wsm"
 )
 
 // SaidText renders a submission's text: the text blocks, joined by a newline.
@@ -51,7 +51,7 @@ func ContextCut(target *feedid.Ref, said *conversationv1.UserSaid) (conversation
 // SessionAct reports whether a hold is a session act rather than a prompt: a
 // held model or permission-mode change, or a prompt whose text is a context
 // cut (/compact, /clear and its aliases).
-func SessionAct(h wsm.HeldPrompt) bool {
+func SessionAct(h promptstate.HeldPrompt) bool {
 	if h.Act != nil {
 		return true
 	}
@@ -80,11 +80,11 @@ var (
 )
 
 // SameAuthor reports whether two prompts have one author, by the workspace
-// that sent each (wsm.HeldPrompt.SentBy, nil for a prompt no workspace's agent
+// that sent each (promptstate.HeldPrompt.SentBy, nil for a prompt no workspace's agent
 // sent): no workspace sent either, or one workspace sent both. A prompt is
 // never folded into another author's, since the merged prompt is drawn under
 // one author.
-func SameAuthor(a, b *wsm.WorkspaceID) bool {
+func SameAuthor(a, b *ids.WorkspaceID) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
@@ -98,7 +98,7 @@ func SameAuthor(a, b *wsm.WorkspaceID) bool {
 // it, or offered a fold into it. Folded in, the user's words would run under
 // the notice's origin, and the tray would draw a fold into a card it never
 // showed.
-func Seen(h wsm.HeldPrompt) bool {
+func Seen(h promptstate.HeldPrompt) bool {
 	return !promptorigin.DaemonNoticeNamed(h.Origin)
 }
 
@@ -106,7 +106,7 @@ func Seen(h wsm.HeldPrompt) bool {
 // can release or drop: it stands (no tombstone) and is Seen. The workspace's
 // close and forget are blocked by exactly these, never by a waiting notice,
 // which has no held card the user could release or drop.
-func Drawn(h wsm.HeldPrompt) bool {
+func Drawn(h promptstate.HeldPrompt) bool {
 	return h.Tombstone == nil && Seen(h)
 }
 
@@ -114,12 +114,12 @@ func Drawn(h wsm.HeldPrompt) bool {
 // in queue order (queued_at, then the turn id), passing over every hold not
 // Drawn. False when no drawn hold stands ahead of TURN, or when TURN does
 // not stand or is not drawn itself: nothing is ahead of it to fold into.
-func Ahead(standing []wsm.HeldPrompt, turn ids.TurnID) (wsm.HeldPrompt, bool) {
-	var prev *wsm.HeldPrompt
+func Ahead(standing []promptstate.HeldPrompt, turn ids.TurnID) (promptstate.HeldPrompt, bool) {
+	var prev *promptstate.HeldPrompt
 	for i, h := range standing {
 		if h.Turn == turn {
 			if prev == nil || !Drawn(h) {
-				return wsm.HeldPrompt{}, false
+				return promptstate.HeldPrompt{}, false
 			}
 			return *prev, true
 		}
@@ -127,7 +127,7 @@ func Ahead(standing []wsm.HeldPrompt, turn ids.TurnID) (wsm.HeldPrompt, bool) {
 			prev = &standing[i]
 		}
 	}
-	return wsm.HeldPrompt{}, false
+	return promptstate.HeldPrompt{}, false
 }
 
 // Foldable answers whether FOLDED may be folded into AHEAD, the entry directly
@@ -137,7 +137,7 @@ func Ahead(standing []wsm.HeldPrompt, turn ids.TurnID) (wsm.HeldPrompt, bool) {
 // The reasons are checked in this order — the folded entry is an act, the
 // entry ahead is an act, the two have different authors, either is a chat
 // thread's question, either is being edited — so one pair always answers the same reason.
-func Foldable(folded, ahead wsm.HeldPrompt, editing ids.TurnID) error {
+func Foldable(folded, ahead promptstate.HeldPrompt, editing ids.TurnID) error {
 	switch {
 	case SessionAct(folded):
 		return ErrNotAPrompt

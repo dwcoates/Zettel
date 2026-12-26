@@ -22,7 +22,7 @@ import (
 //
 // A ROUND CUT HERE LOSES NOTHING. Its turn lives on in the lead's
 // session, and the deploy check records that its lead was told
-// (wsm.DeployCheck.Prompted), so the next boot's pass reattaches the turn.
+// (deploystate.DeployCheck.Prompted), so the next boot's pass reattaches the turn.
 type deployCheckLife struct {
 	mu sync.Mutex
 	// stopped is set by the daemon's exit; nothing enters after it.

@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -13,7 +17,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/topbar"
-	"zettel/daemon/internal/wsm"
 )
 
 // opQueueBypass is the operation every queue-bypass record is filed under.
@@ -161,7 +164,7 @@ func (c QueueBypassContext) resumesExisting() bool {
 //
 // A HOLDER IS IN REMOTE CONTROL. The store derives it: a take that finds the
 // mode off lifts it on the hold's own row, and a release drops the row and
-// the lift with it (wsm.RemoteControl.LiftedByQueueBypass). Right after each
+// the lift with it (sessionstate.RemoteControl.LiftedByQueueBypass). Right after each
 // write, the fleet states what the store now reads (restateRemoteControl), so
 // the topbar and the live shim follow before the conversation switches.
 //
@@ -227,7 +230,7 @@ func (v *verbs) UpdateQueueBypassMode(ctx context.Context, ws ids.WorkspaceID, c
 	scope := &merge.RepositoryScope{ID: standing.RepoID}
 	if want {
 		if err := v.deps.DB.TakeQueueBypass(swap, ws, v.now()); err != nil {
-			if errors.Is(err, wsm.ErrQueueBypassHeld) {
+			if errors.Is(err, sessionstate.ErrQueueBypassHeld) {
 				fresh, readErr := v.deps.DB.QueueBypass(swap, ws)
 				if readErr == nil && fresh.HeldBy != "" {
 					return false, v.refuseHeldElsewhere(swap, log, rpc, fresh.HeldBy)
@@ -347,7 +350,7 @@ func (v *verbs) switchConversation(ctx context.Context, log dlog.Logger, rpc str
 	// the keeper times each one's beat from its own clock, swapped above.
 	v.deps.CacheLapses.ConversationSwitched(ws)
 	log.Info(opQueueBypass, "switched the workspace's conversation", dlog.Context{
-		"parked": current, "bound": to.vendorSessionID, "own_fork_of": to.ownForkOf, "owed": wsm.OwedField(to.owed)})
+		"parked": current, "bound": to.vendorSessionID, "own_fork_of": to.ownForkOf, "owed": sessionstate.OwedField(to.owed)})
 	return nil
 }
 
@@ -371,14 +374,14 @@ func bypassBinding(current, parked string, bypassContext QueueBypassContext) (co
 		if current == "" {
 			return conversationBinding{}, nil
 		}
-		return conversationBinding{ownForkOf: current, owed: &wsm.OwedStartWork{Compact: true}}, nil
+		return conversationBinding{ownForkOf: current, owed: &promptstate.OwedStartWork{Compact: true}}, nil
 	case QueueBypassContextExisting, QueueBypassContextExistingPlusCompactedMain:
 		if parked == "" {
 			return conversationBinding{}, fmt.Errorf("the %s context names the parked bypass conversation, and none is parked", bypassContext)
 		}
 		to := conversationBinding{vendorSessionID: parked}
 		if bypassContext == QueueBypassContextExistingPlusCompactedMain && current != "" {
-			to.owed = &wsm.OwedStartWork{SummaryOf: current}
+			to.owed = &promptstate.OwedStartWork{SummaryOf: current}
 		}
 		return to, nil
 	}
@@ -420,7 +423,7 @@ func (v *verbs) restateQueueBypass(ctx context.Context, log dlog.Logger, repo id
 
 // queueBypassChip resolves workspace RECORD's queue-bypass chip: offered only
 // to a personal account, held here, held by a sibling, or free.
-func (v *verbs) queueBypassChip(ctx context.Context, record wsm.Workspace) (topbar.QueueBypass, error) {
+func (v *verbs) queueBypassChip(ctx context.Context, record workspacestate.Workspace) (topbar.QueueBypass, error) {
 	configDir, err := v.accountRoot(ctx, record)
 	if err != nil {
 		return topbar.QueueBypass{}, err
@@ -430,7 +433,7 @@ func (v *verbs) queueBypassChip(ctx context.Context, record wsm.Workspace) (topb
 
 // queueBypassChipOf is queueBypassChip for a caller that knows the root
 // CONFIGDIR the workspace spends as, reading its standing from FACTS.
-func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record wsm.Workspace, configDir string) (topbar.QueueBypass, error) {
+func (v *verbs) queueBypassChipOf(ctx context.Context, facts viewFacts, record workspacestate.Workspace, configDir string) (topbar.QueueBypass, error) {
 	if v.deps.Accounts.IsMultiRepo(configDir) {
 		return topbar.QueueBypass{}, nil
 	}
@@ -483,7 +486,7 @@ func NewBypassTurnEnds(carry func(ctx context.Context, ws ids.WorkspaceID) error
 // mode is nothing to this.
 func (v *verbs) LetQueueThroughAfterBypassTurn(ctx context.Context, ws ids.WorkspaceID) error {
 	standing, err := v.deps.DB.QueueBypass(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		v.deps.Log.Global().Info(opBypassTurnEnd, "the workspace whose turn ended is no longer registered, so it holds no queue bypass mode", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil
 	}

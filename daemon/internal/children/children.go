@@ -45,6 +45,8 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -56,7 +58,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/textline"
-	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -103,13 +104,13 @@ type Tracker struct {
 	mu sync.Mutex
 	// records are every workspace of the last registry, and every child
 	// removed since, as it last stood.
-	records map[ids.WorkspaceID]wsm.Workspace
+	records map[ids.WorkspaceID]workspacestate.Workspace
 	// repos are the last registry's repositories.
-	repos map[wsm.RepoID]wsm.Repository
+	repos map[ids.RepoID]workspacestate.Repository
 	// removed are the children the registry stopped carrying, and when.
 	removed map[ids.WorkspaceID]time.Time
 	// summaries are each workspace's summary.
-	summaries map[ids.WorkspaceID]wsm.WorkspaceSummary
+	summaries map[ids.WorkspaceID]workspacestate.WorkspaceSummary
 	// marks are each workspace's published status mark.
 	marks map[ids.WorkspaceID]sidebar.Mark
 	// columns are each workspace's shared columns, as its topbar draws
@@ -138,8 +139,8 @@ func New(deps Deps) *Tracker {
 		panic("children: New requires Feed, Footer, Topbar, Now and Log")
 	}
 	return &Tracker{deps: deps,
-		records: map[ids.WorkspaceID]wsm.Workspace{}, repos: map[wsm.RepoID]wsm.Repository{},
-		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]wsm.WorkspaceSummary{},
+		records: map[ids.WorkspaceID]workspacestate.Workspace{}, repos: map[ids.RepoID]workspacestate.Repository{},
+		removed: map[ids.WorkspaceID]time.Time{}, summaries: map[ids.WorkspaceID]workspacestate.WorkspaceSummary{},
 		marks: map[ids.WorkspaceID]sidebar.Mark{}, columns: map[ids.WorkspaceID]topbar.SharedColumns{}, withheld: map[ids.WorkspaceID]bool{}, drawn: map[ids.WorkspaceID]*frontendv1.FeedChild{},
 		open: map[ids.WorkspaceID][]footer.OpenChild{}, closed: map[ids.WorkspaceID][]topbar.ClosedChild{},
 		followings: map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}, subscribed: map[ids.WorkspaceID][]footer.OpenChild{}}
@@ -147,7 +148,7 @@ func New(deps Deps) *Tracker {
 
 // SetFollowings installs every stored workspace subscription, whole, at the
 // daemon's boot; a workspace's panel is drawn when it opens.
-func (t *Tracker) SetFollowings(subs []wsm.WorkspaceSubscription) {
+func (t *Tracker) SetFollowings(subs []noticestate.WorkspaceSubscription) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.followings = map[ids.WorkspaceID]map[ids.WorkspaceID]time.Time{}
@@ -286,7 +287,7 @@ func (t *Tracker) SetRegistry(reg sidebar.Registry) {
 			parents[*ws.Parent] = true
 		}
 	}
-	t.repos = map[wsm.RepoID]wsm.Repository{}
+	t.repos = map[ids.RepoID]workspacestate.Repository{}
 	for _, repo := range reg.Repositories {
 		t.repos[repo.ID] = repo
 	}
@@ -311,7 +312,7 @@ func (t *Tracker) SetMark(ws ids.WorkspaceID, mark sidebar.Mark) {
 
 // SetSummary takes WS's summary (wssummary.Keeper); the zero summary
 // retracts it.
-func (t *Tracker) SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary) {
+func (t *Tracker) SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if summary.Short == "" {
@@ -362,14 +363,14 @@ func (t *Tracker) redrawParentLocked(ws ids.WorkspaceID) {
 }
 
 // childrenLocked answers PARENT's children, oldest first.
-func (t *Tracker) childrenLocked(parent ids.WorkspaceID) []wsm.Workspace {
-	var out []wsm.Workspace
+func (t *Tracker) childrenLocked(parent ids.WorkspaceID) []workspacestate.Workspace {
+	var out []workspacestate.Workspace
 	for _, ws := range t.records {
 		if ws.Parent != nil && *ws.Parent == parent {
 			out = append(out, ws)
 		}
 	}
-	slices.SortFunc(out, func(a, b wsm.Workspace) int {
+	slices.SortFunc(out, func(a, b workspacestate.Workspace) int {
 		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
 			return c
 		}
@@ -449,7 +450,7 @@ func sameClosed(a, b topbar.ClosedChild) bool {
 }
 
 // endedAt is when CHILD stopped being open: its landing, else its close.
-func endedAt(child wsm.Workspace) time.Time {
+func endedAt(child workspacestate.Workspace) time.Time {
 	switch {
 	case child.MergedAt != nil:
 		return *child.MergedAt
@@ -463,7 +464,7 @@ func endedAt(child wsm.Workspace) time.Time {
 // the sidebar has decided no arm for it: the footer lists a child only once
 // its arm is decided, since the registry arrives before any render decides
 // arms.
-func (t *Tracker) openChildLocked(child wsm.Workspace) (footer.OpenChild, bool) {
+func (t *Tracker) openChildLocked(child workspacestate.Workspace) (footer.OpenChild, bool) {
 	m, ok := t.marks[child.ID]
 	if !ok {
 		return footer.OpenChild{}, false
@@ -474,7 +475,7 @@ func (t *Tracker) openChildLocked(child wsm.Workspace) (footer.OpenChild, bool) 
 }
 
 // bubbleLocked is CHILD's bubble as it stands.
-func (t *Tracker) bubbleLocked(child wsm.Workspace) *frontendv1.FeedChild {
+func (t *Tracker) bubbleLocked(child workspacestate.Workspace) *frontendv1.FeedChild {
 	removedAt, removed := t.removed[child.ID]
 	open := !child.Finished && !removed
 	head := &frontendv1.FeedChildHead{
@@ -511,7 +512,7 @@ func (t *Tracker) bubbleLocked(child wsm.Workspace) *frontendv1.FeedChild {
 
 // standingLocked is CHILD's standing: removed, landed, closed, its merge in
 // flight (read off its status arm, as its row draws it), or open.
-func (t *Tracker) standingLocked(child wsm.Workspace, removed bool, removedAt time.Time) *frontendv1.FeedChildStanding {
+func (t *Tracker) standingLocked(child workspacestate.Workspace, removed bool, removedAt time.Time) *frontendv1.FeedChildStanding {
 	switch {
 	case removed:
 		return &frontendv1.FeedChildStanding{Standing: &frontendv1.FeedChildStanding_Removed{Removed: &frontendv1.FeedChildStandingRemoved{RemovedAtMs: removedAt.UnixMilli()}}}
@@ -533,8 +534,8 @@ func (t *Tracker) standingLocked(child wsm.Workspace, removed bool, removedAt ti
 
 // targetLocked is the name of the workspace CHILD lands into: its landing
 // workspace's, else its repository's main workspace's
-// (wsm.MainWorkspaceName). False when neither can be read.
-func (t *Tracker) targetLocked(child wsm.Workspace) (string, bool) {
+// (workspacestate.MainWorkspaceName). False when neither can be read.
+func (t *Tracker) targetLocked(child workspacestate.Workspace) (string, bool) {
 	if child.LandsInto != nil {
 		into, ok := t.records[*child.LandsInto]
 		if !ok {
@@ -546,7 +547,7 @@ func (t *Tracker) targetLocked(child wsm.Workspace) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return wsm.MainWorkspaceName(repo.Name), true
+	return workspacestate.MainWorkspaceName(repo.Name), true
 }
 
 // markOf is MARK as the bubble's head carries it.

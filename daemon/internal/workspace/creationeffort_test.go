@@ -6,11 +6,11 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // nothingSpent fails the test when the refused create named, built or
@@ -104,7 +104,7 @@ func TestCreateChecksItsEffortAgainstTheModelItsSessionStartsUnder(t *testing.T)
 		{name: "the forked workspace's when it names none", arrange: func(t *testing.T, f *fixture, spec *CreateSpec) {
 			f.db.modelCatalogs = map[string]*conversationv1.ModelCatalog{"/config": effortCatalogOf("sonnet", effortLow)}
 			source := f.workspaceInRepo(t, "source", spec.RepoDir)
-			f.db.sessions[source.ID] = wsm.Session{Workspace: source.ID, Model: "sonnet", VendorSessionID: "vendor-1"}
+			f.db.sessions[source.ID] = sessionstate.Session{Workspace: source.ID, Model: "sonnet", VendorSessionID: "vendor-1"}
 			spec.ForkFrom = &source.ID
 		}, wantArm: ArmCreateEffortNotSupported, wantModel: "sonnet", wantAccepted: []conversationv1.AgentEffortLevel{effortLow}},
 		{name: "a forked transcript's model is not known", arrange: func(t *testing.T, f *fixture, spec *CreateSpec) {
@@ -208,7 +208,7 @@ func TestAFreshCreateNamingAnEffortRecordsNoModelItWasNotGiven(t *testing.T) {
 func TestAForkOfAWorkspaceWithNoConversationIsRefusedAsSuchThoughItNamesAnEffort(t *testing.T) {
 	// Arrange.
 	f, parent, spec := forkFixture(t, nil)
-	f.db.sessions[parent] = wsm.Session{Workspace: parent}
+	f.db.sessions[parent] = sessionstate.Session{Workspace: parent}
 	registered := len(f.db.registered)
 	spec.Effort = effortHigh
 

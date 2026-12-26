@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -18,11 +18,11 @@ var errScripted = errors.New("scripted failure")
 // fakeStamps answers scripted registry stamps.
 type fakeStamps struct {
 	mu    sync.Mutex
-	stamp wsm.RegistryStamp
+	stamp workspacestate.RegistryStamp
 	err   error
 }
 
-func (v *fakeStamps) RegistryStamp(context.Context) (wsm.RegistryStamp, error) {
+func (v *fakeStamps) RegistryStamp(context.Context) (workspacestate.RegistryStamp, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.stamp, v.err
@@ -35,8 +35,8 @@ func (v *fakeStamps) set(revision, others int64) {
 	v.stamp = stampAt(revision, others)
 }
 
-func stampAt(revision, others int64) wsm.RegistryStamp {
-	return wsm.RegistryStamp{Revision: revision, Others: wsm.OthersMark{DataVersion: others}}
+func stampAt(revision, others int64) workspacestate.RegistryStamp {
+	return workspacestate.RegistryStamp{Revision: revision, Others: workspacestate.OthersMark{DataVersion: others}}
 }
 
 // fakeFollow counts follows and answers the revision the registry was read at,

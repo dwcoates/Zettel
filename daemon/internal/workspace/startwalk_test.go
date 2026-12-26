@@ -20,6 +20,11 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/startsteps"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 )
@@ -148,7 +153,7 @@ type countedDB struct {
 	reads map[string]int
 }
 
-func (c *countedDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (c *countedDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	c.reads["ListWorkspaces"]++
 	return c.held.ListWorkspaces(ctx)
 }
@@ -159,57 +164,57 @@ func (c *countedDB) InOneRead(ctx context.Context, fn func(context.Context) erro
 	return c.held.InOneRead(ctx, fn)
 }
 
-func (c *countedDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
+func (c *countedDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, error) {
 	c.reads["ReadArrangement"]++
 	return c.held.ReadArrangement(ctx)
 }
 
-func (c *countedDB) ListRepositories(ctx context.Context) ([]wsm.Repository, error) {
+func (c *countedDB) ListRepositories(ctx context.Context) ([]workspacestate.Repository, error) {
 	c.reads["ListRepositories"]++
 	return c.held.ListRepositories(ctx)
 }
 
-func (c *countedDB) Workspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, error) {
+func (c *countedDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	c.reads["Workspace"]++
 	return c.held.Workspace(ctx, id)
 }
 
-func (c *countedDB) Session(ctx context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
+func (c *countedDB) Session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	c.reads["Session"]++
 	return c.held.Session(ctx, id)
 }
 
-func (c *countedDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (c *countedDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	c.reads["Sessions"]++
 	return c.held.Sessions(ctx)
 }
 
-func (c *countedDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (wsm.RemoteControl, error) {
+func (c *countedDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
 	c.reads["RemoteControl"]++
 	return c.held.RemoteControl(ctx, id)
 }
 
-func (c *countedDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.RemoteControl, error) {
+func (c *countedDB) RemoteControlsOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]sessionstate.RemoteControl, error) {
 	c.reads["RemoteControlsOf"]++
 	return c.held.RemoteControlsOf(ctx, workspaces)
 }
 
-func (c *countedDB) QueueBypass(ctx context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
+func (c *countedDB) QueueBypass(ctx context.Context, id ids.WorkspaceID) (sessionstate.QueueBypass, error) {
 	c.reads["QueueBypass"]++
 	return c.held.QueueBypass(ctx, id)
 }
 
-func (c *countedDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.QueueBypass, error) {
+func (c *countedDB) QueueBypassesOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID]sessionstate.QueueBypass, error) {
 	c.reads["QueueBypassesOf"]++
 	return c.held.QueueBypassesOf(ctx, workspaces)
 }
 
-func (c *countedDB) WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error) {
+func (c *countedDB) WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]linkstate.WorkspaceLink, error) {
 	c.reads["WorkspaceLinks"]++
 	return c.held.WorkspaceLinks(ctx, id)
 }
 
-func (c *countedDB) WorkspaceLinksOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+func (c *countedDB) WorkspaceLinksOf(ctx context.Context, workspaces []ids.WorkspaceID) (map[ids.WorkspaceID][]linkstate.WorkspaceLink, error) {
 	c.reads["WorkspaceLinksOf"]++
 	return c.held.WorkspaceLinksOf(ctx, workspaces)
 }
@@ -219,7 +224,7 @@ func (c *countedDB) AccountDefaultModel(ctx context.Context, configDir string) (
 	return c.held.AccountDefaultModel(ctx, configDir)
 }
 
-func (c *countedDB) Tasks(ctx context.Context) ([]wsm.Task, error) {
+func (c *countedDB) Tasks(ctx context.Context) ([]workspacestate.Task, error) {
 	c.reads["Tasks"]++
 	return c.held.Tasks(ctx)
 }
@@ -229,7 +234,7 @@ func (c *countedDB) Current(ctx context.Context) (*ids.WorkspaceID, error) {
 	return c.held.Current(ctx)
 }
 
-func (c *countedDB) SidebarView(ctx context.Context) (wsm.SidebarView, error) {
+func (c *countedDB) SidebarView(ctx context.Context) (viewstate.SidebarView, error) {
 	c.reads["SidebarView"]++
 	return c.held.SidebarView(ctx)
 }
@@ -292,16 +297,16 @@ func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
 				if err := os.Mkdir(dir, 0o755); err != nil {
 					t.Fatalf("make a repository's directory: %v", err)
 				}
-				f.db.repositories = append(f.db.repositories, wsm.Repository{ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: dir})
+				f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: ids.RepoID(fmt.Sprintf("repo-%d", i)), Dir: dir})
 			}
 			for i := range present + gone {
 				id, repo := ids.WorkspaceID(fmt.Sprintf("w%d", i)), f.db.repositories[i%repositories]
-				ws := wsm.Workspace{ID: id, Kind: wsm.WorkspaceKindRepository, Repo: repo.ID, Dir: repo.Dir, Name: string(id)}
+				ws := workspacestate.Workspace{ID: id, Kind: workspacestate.WorkspaceKindRepository, Repo: repo.ID, Dir: repo.Dir, Name: string(id)}
 				if i >= present {
 					ws.Dir, ws.Finished = filepath.Join(root, "gone", string(id)), true
 				}
 				f.db.with(ws)
-				f.db.sessions[id] = wsm.Session{Workspace: id, ConfigDir: fmt.Sprintf("/login-%d", i%logins)}
+				f.db.sessions[id] = sessionstate.Session{Workspace: id, ConfigDir: fmt.Sprintf("/login-%d", i%logins)}
 			}
 			f.account.roster = []account.Account{{ConfigDir: "/login-0"}, {ConfigDir: "/login-1"}}
 			drawInto(t, f)
@@ -330,26 +335,26 @@ func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
 func variedRegistry(t *testing.T, f *fixture) {
 	t.Helper()
 	lead := f.workspace("lead", worktreeDir(t))
-	lead.Leads = wsm.SpaceRepository
+	lead.Leads = workspacestate.SpaceRepository
 	f.db.with(lead)
 	f.workspace("holder", worktreeDir(t))
 	waiting := f.workspace("waiting", worktreeDir(t))
 	waiting.Name = "waits"
 	f.db.with(waiting)
 	other := worktreeDir(t)
-	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-2", Dir: other, Name: "second"})
-	f.db.with(wsm.Workspace{ID: "second", Kind: wsm.WorkspaceKindRepository, Dir: other, Repo: "repo-2", Name: "second"})
-	f.db.with(wsm.Workspace{ID: "thread", Kind: wsm.WorkspaceKindThread, Dir: worktreeDir(t), Name: "a thread"})
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-2", Dir: other, Name: "second"})
+	f.db.with(workspacestate.Workspace{ID: "second", Kind: workspacestate.WorkspaceKindRepository, Dir: other, Repo: "repo-2", Name: "second"})
+	f.db.with(workspacestate.Workspace{ID: "thread", Kind: workspacestate.WorkspaceKindThread, Dir: worktreeDir(t), Name: "a thread"})
 
 	f.pullOwners["/config"] = "owner"
 	f.git.origins = map[string]string{other: "git@github.com:ChessCom/second.git"}
-	f.db.sessions["holder"] = wsm.Session{Workspace: "holder", ConfigDir: "/outside-the-roster"}
-	f.db.sessions["second"] = wsm.Session{Workspace: "second", SelectedConfigDir: "/config", ConfigDir: "/outside-the-roster"}
+	f.db.sessions["holder"] = sessionstate.Session{Workspace: "holder", ConfigDir: "/outside-the-roster"}
+	f.db.sessions["second"] = sessionstate.Session{Workspace: "second", SelectedConfigDir: "/config", ConfigDir: "/outside-the-roster"}
 	f.db.defaultModels = map[string]string{"/config": "opus", "/outside-the-roster": "sonnet"}
-	f.db.setBypass("holder", wsm.QueueBypass{Holds: true, RepoID: "repo-1"})
-	f.db.setBypass("waiting", wsm.QueueBypass{HeldBy: "holder", RepoID: "repo-1", ParkedVendorSessionID: "parked"})
-	f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"lead": {On: true}}
-	f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"second": {{URL: "https://example.test/doc", Label: "the design", Shown: true, Owned: true}}}
+	f.db.setBypass("holder", sessionstate.QueueBypass{Holds: true, RepoID: "repo-1"})
+	f.db.setBypass("waiting", sessionstate.QueueBypass{HeldBy: "holder", RepoID: "repo-1", ParkedVendorSessionID: "parked"})
+	f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"lead": {On: true}}
+	f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"second": {{URL: "https://example.test/doc", Label: "the design", Shown: true, Owned: true}}}
 	f.merge.productionStanding = merge.ProductionStanding{On: true, Lead: "lead", Dir: "/repos/one"}
 }
 
@@ -496,7 +501,7 @@ func TestBindViewsThatFailedRemembersNoBinding(t *testing.T) {
 // and each of its own rows, written after the walk read them, by a thread the boot
 // opened or a session it adopted, whose own install the walk then overwrote.
 func TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks(t *testing.T) {
-	link := wsm.WorkspaceLink{URL: "https://example.test/doc", Label: "the design", Shown: true}
+	link := linkstate.WorkspaceLink{URL: "https://example.test/doc", Label: "the design", Shown: true}
 	cases := []struct {
 		name  string
 		write func(*fixture)
@@ -510,20 +515,22 @@ func TestPublishOpeningViewsDrawsRowsWrittenWhileItWalks(t *testing.T) {
 			},
 			drawn: func(v drawnViews) bool { return v.Namings["w1"].Name == "named since" }},
 		{name: "its account root",
-			write: func(f *fixture) { f.db.sessions["w1"] = wsm.Session{Workspace: "w1", SelectedConfigDir: "/chosen"} },
+			write: func(f *fixture) {
+				f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", SelectedConfigDir: "/chosen"}
+			},
 			drawn: func(v drawnViews) bool {
 				return v.Account["w1"].ConfigDir == "/chosen" && v.Namings["w1"].ConfigDir == "/chosen"
 			}},
 		{name: "its remote-control mode",
-			write: func(f *fixture) { f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}} },
+			write: func(f *fixture) { f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"w1": {On: true}} },
 			drawn: func(v drawnViews) bool { return v.Namings["w1"].RemoteControl }},
 		{name: "its queue bypass standing",
-			write: func(f *fixture) { f.db.setBypass("w1", wsm.QueueBypass{Holds: true}) },
+			write: func(f *fixture) { f.db.setBypass("w1", sessionstate.QueueBypass{Holds: true}) },
 			drawn: func(v drawnViews) bool { return v.Namings["w1"].QueueBypass.Holds }},
 		{name: "its links",
-			write: func(f *fixture) { f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {link}} },
+			write: func(f *fixture) { f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {link}} },
 			drawn: func(v drawnViews) bool {
-				return reflect.DeepEqual(v.Links["w1"], ShownLinks([]wsm.WorkspaceLink{link}))
+				return reflect.DeepEqual(v.Links["w1"], ShownLinks([]linkstate.WorkspaceLink{link}))
 			}},
 	}
 	for _, tc := range cases {
@@ -566,9 +573,9 @@ func TestPublishOpeningViewsReadsAgainUntilNothingChanges(t *testing.T) {
 		namings++
 		switch namings {
 		case 1:
-			f.db.setBypass("w1", wsm.QueueBypass{Holds: true})
+			f.db.setBypass("w1", sessionstate.QueueBypass{Holds: true})
 		case 2:
-			f.db.setBypass("w1", wsm.QueueBypass{Holds: false, ParkedVendorSessionID: "parked"})
+			f.db.setBypass("w1", sessionstate.QueueBypass{Holds: false, ParkedVendorSessionID: "parked"})
 		}
 	}
 
@@ -582,12 +589,12 @@ func TestPublishOpeningViewsReadsAgainUntilNothingChanges(t *testing.T) {
 }
 
 func TestPublishOpeningViewsDrawsASummaryWrittenWhileItWalks(t *testing.T) {
-	first := wssummary.Stored{Summary: wsm.WorkspaceSummary{Short: "the work"}, Activity: "Read the code."}
+	first := wssummary.Stored{Summary: workspacestate.WorkspaceSummary{Short: "the work"}, Activity: "Read the code."}
 	cases := []struct {
 		name string
 		then map[ids.WorkspaceID]wssummary.Stored
 	}{
-		{name: "one replaced", then: map[ids.WorkspaceID]wssummary.Stored{"w1": {Summary: wsm.WorkspaceSummary{Short: "other work"}}}},
+		{name: "one replaced", then: map[ids.WorkspaceID]wssummary.Stored{"w1": {Summary: workspacestate.WorkspaceSummary{Short: "other work"}}}},
 		{name: "one cleared", then: map[ids.WorkspaceID]wssummary.Stored{}},
 	}
 	for _, tc := range cases {
@@ -618,7 +625,7 @@ func TestPublishOpeningViewsPassesOverAWorkspaceDeletedWhileItWalks(t *testing.T
 	drawInto(t, f).onNaming = func(ids.WorkspaceID) {
 		namings++
 		delete(f.db.workspaces, "w1")
-		f.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{"w1": {{URL: "https://example.test/doc"}}}
+		f.db.links = map[ids.WorkspaceID][]linkstate.WorkspaceLink{"w1": {{URL: "https://example.test/doc"}}}
 	}
 
 	// Act.
@@ -711,7 +718,7 @@ func TestPublishOpeningViewsAnswersAFailedNaming(t *testing.T) {
 			}
 			if tc.again {
 				drawn.onNaming = func(ids.WorkspaceID) {
-					f.db.sessions["w1"] = wsm.Session{Workspace: "w1", SelectedConfigDir: "/chosen"}
+					f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", SelectedConfigDir: "/chosen"}
 					f.db.defaultModelErr = errFake
 				}
 			} else {
@@ -771,7 +778,7 @@ func TestPublishRegistryReadsEachWorkspacesRowsAsItReachesIt(t *testing.T) {
 	f.workspace("w1", worktreeDir(t))
 	drawn := drawInto(t, f)
 	drawn.onAccount = func(ids.WorkspaceID) {
-		f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}}
+		f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"w1": {On: true}}
 	}
 
 	// Act.
@@ -913,7 +920,7 @@ func TestTheOpeningWalkReadsTheRowsOfAWorkspaceItHasNoneOf(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	ws := f.workspace("w1", worktreeDir(t))
-	f.db.remote = map[ids.WorkspaceID]wsm.RemoteControl{"w1": {On: true}}
+	f.db.remote = map[ids.WorkspaceID]sessionstate.RemoteControl{"w1": {On: true}}
 	drawn := drawInto(t, f)
 	walk := openingWalkOver(t, f)
 
@@ -966,8 +973,8 @@ func TestOwnRowsAreRegisteredOnlyWhenEveryReadHeldTheWorkspace(t *testing.T) {
 		rows ownRows
 		want bool
 	}{
-		{name: "held throughout", rows: ownRows{remoteControl: &wsm.RemoteControl{}, queueBypass: &wsm.QueueBypass{}}, want: true},
-		{name: "deleted between the two reads", rows: ownRows{remoteControl: &wsm.RemoteControl{}}},
+		{name: "held throughout", rows: ownRows{remoteControl: &sessionstate.RemoteControl{}, queueBypass: &sessionstate.QueueBypass{}}, want: true},
+		{name: "deleted between the two reads", rows: ownRows{remoteControl: &sessionstate.RemoteControl{}}},
 		{name: "deleted ahead of both"},
 	}
 	for _, tc := range cases {
@@ -1008,7 +1015,7 @@ func TestOpeningFactsAnswerNotFoundForAWorkspaceTheRegistryDropped(t *testing.T)
 			err := tc.read(facts)
 
 			// Assert.
-			if !errors.Is(err, wsm.ErrNotFound) || !strings.Contains(err.Error(), "w1") {
+			if !errors.Is(err, state.ErrNotFound) || !strings.Contains(err.Error(), "w1") {
 				t.Fatalf("read = %v, want wsm.ErrNotFound naming w1", err)
 			}
 		})

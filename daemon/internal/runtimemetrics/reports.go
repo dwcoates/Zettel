@@ -8,6 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 
 	zettelv1 "zettel/proto/zettel/v1"
@@ -116,7 +117,7 @@ type forgetObservingDB struct {
 }
 
 // Forget implements wsm.DB.
-func (d forgetObservingDB) Forget(ctx context.Context, id wsm.WorkspaceID) (wsm.ForgetReport, error) {
+func (d forgetObservingDB) Forget(ctx context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error) {
 	report, err := d.DB.Forget(ctx, id)
 	if err == nil {
 		d.surface.ForgetWorkspace(id)
@@ -126,18 +127,18 @@ func (d forgetObservingDB) Forget(ctx context.Context, id wsm.WorkspaceID) (wsm.
 
 // RetireRepository implements wsm.DB: every workspace that went with the
 // repository loses its series.
-func (d forgetObservingDB) RetireRepository(ctx context.Context, id wsm.RepoID) (wsm.RetireReport, error) {
+func (d forgetObservingDB) RetireRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
 	return d.forgetRepository(d.DB.RetireRepository(ctx, id))
 }
 
 // ForgetRepository implements wsm.DB, as RetireRepository does.
-func (d forgetObservingDB) ForgetRepository(ctx context.Context, id wsm.RepoID) (wsm.RetireReport, error) {
+func (d forgetObservingDB) ForgetRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
 	return d.forgetRepository(d.DB.ForgetRepository(ctx, id))
 }
 
 // forgetRepository deletes the series of every workspace a repository
 // deletion removed; a deletion that failed removed nothing.
-func (d forgetObservingDB) forgetRepository(report wsm.RetireReport, err error) (wsm.RetireReport, error) {
+func (d forgetObservingDB) forgetRepository(report workspacestate.RetireReport, err error) (workspacestate.RetireReport, error) {
 	if err == nil {
 		for _, ws := range report.Workspaces {
 			d.surface.ForgetWorkspace(ws)

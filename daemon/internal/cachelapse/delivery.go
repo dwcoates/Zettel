@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 )
 
@@ -32,7 +32,7 @@ const opDelivery = "daemon.cachelapse.delivery"
 // reaches the footer.
 type Faults interface {
 	health.FaultStore
-	OpenFault(ctx context.Context, f wsm.Fault) (ids.FaultID, error)
+	OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error)
 }
 
 // undelivered records a keep-alive WS was owed, due at DUE (the zero time when
@@ -57,9 +57,9 @@ func (k *Keeper) raiseUndelivered(ctx context.Context, log dlog.Logger, ws ids.W
 	// new fault still opens beside the one left standing.
 	_, _ = health.CloseOnEdge(ctx, k.deps.Faults, log, health.EdgeSuperseded, health.EdgeScope{
 		Workspace: &ws,
-		Match:     func(f wsm.Fault) bool { return f.Kind == health.KindKeepaliveUndelivered },
+		Match:     func(f viewstate.Fault) bool { return f.Kind == health.KindKeepaliveUndelivered },
 	}, now)
-	if _, err := k.deps.Faults.OpenFault(ctx, wsm.Fault{
+	if _, err := k.deps.Faults.OpenFault(ctx, viewstate.Fault{
 		Workspace: &ws,
 		Kind:      health.KindKeepaliveUndelivered,
 		Detail:    cause,
@@ -125,7 +125,7 @@ func (k *Keeper) missed(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID
 // stopped it was recorded at ERROR where it happened (restore).
 func (k *Keeper) driveStopped(ctx context.Context, cause error) {
 	log := k.deps.Log.Global()
-	if _, err := k.deps.Faults.OpenFault(ctx, wsm.Fault{
+	if _, err := k.deps.Faults.OpenFault(ctx, viewstate.Fault{
 		Kind:     health.KindKeepaliveDriveStopped,
 		Detail:   cause.Error(),
 		Evidence: map[string]string{health.EvidenceCause: cause.Error()},

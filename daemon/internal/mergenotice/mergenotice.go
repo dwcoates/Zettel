@@ -65,6 +65,8 @@ import (
 	"strings"
 	"sync"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -75,7 +77,6 @@ import (
 	"zettel/daemon/internal/noticeloop"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/untoldnotice"
-	"zettel/daemon/internal/wsm"
 )
 
 // op is the operation every record of this package carries.
@@ -90,17 +91,17 @@ const Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_QUEUE_NOTICE
 
 // Subscriptions reads the merge queue subscriptions.
 type Subscriptions interface {
-	MergeQueueSubscriptions(ctx context.Context) ([]wsm.MergeQueueSubscription, error)
+	MergeQueueSubscriptions(ctx context.Context) ([]noticestate.MergeQueueSubscription, error)
 	// EndMergeQueueSubscription ends one subscription as it was read,
 	// answering whether it ended it.
-	EndMergeQueueSubscription(ctx context.Context, sub wsm.MergeQueueSubscription) (bool, error)
+	EndMergeQueueSubscription(ctx context.Context, sub noticestate.MergeQueueSubscription) (bool, error)
 }
 
 // Untold reads and records each subscriber's untold notice per queue (wsm
 // UntoldMergeNotice), the durable half of the supersession.
 type Untold interface {
-	UntoldMergeNotice(ctx context.Context, subscriber ids.WorkspaceID, repo wsm.RepoKey) (wsm.UntoldMergeNotice, bool, error)
-	RecordUntoldMergeNotice(ctx context.Context, n wsm.UntoldMergeNotice) error
+	UntoldMergeNotice(ctx context.Context, subscriber ids.WorkspaceID, repo mergestate.RepoKey) (noticestate.UntoldMergeNotice, bool, error)
+	RecordUntoldMergeNotice(ctx context.Context, n noticestate.UntoldMergeNotice) error
 }
 
 // Deps are the service's collaborators: everything but the prompt handler,
@@ -139,7 +140,7 @@ type Service struct {
 // subscriptionKey names one subscription: its subscriber and its scope.
 type subscriptionKey struct {
 	subscriber ids.WorkspaceID
-	repo       wsm.RepoKey
+	repo       mergestate.RepoKey
 }
 
 var _ merge.QueueObserver = (*Service)(nil)
@@ -153,7 +154,7 @@ func New(deps Deps) *Service {
 
 // Subscribed implements merge.QueueObserver: it records where in the
 // changes' order the subscription was taken, and never blocks.
-func (s *Service) Subscribed(subscriber ids.WorkspaceID, repo wsm.RepoKey, through uint64) {
+func (s *Service) Subscribed(subscriber ids.WorkspaceID, repo mergestate.RepoKey, through uint64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.through[subscriptionKey{subscriber, repo}] = through
@@ -163,10 +164,10 @@ func (s *Service) Subscribed(subscriber ids.WorkspaceID, repo wsm.RepoKey, throu
 // made: a subscription taken after it (its answer already showing the
 // change's effect) is neither told the change nor ended by it, however late
 // the change is delivered.
-func (s *Service) takenBefore(subs []wsm.MergeQueueSubscription, change merge.QueueChange) []wsm.MergeQueueSubscription {
+func (s *Service) takenBefore(subs []noticestate.MergeQueueSubscription, change merge.QueueChange) []noticestate.MergeQueueSubscription {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []wsm.MergeQueueSubscription
+	var out []noticestate.MergeQueueSubscription
 	for _, sub := range subs {
 		through, seen := s.through[subscriptionKey{sub.Subscriber, sub.Repo}]
 		if !seen || change.Seq == 0 || change.Seq > through {
@@ -227,7 +228,7 @@ func (s *Service) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 // depleted, and answers each subscriber whose every subscription in that
 // scope it ended: that subscriber's notice is its last. A change that
 // depleted nothing ends nothing.
-func (s *Service) endDepleted(ctx context.Context, subs []wsm.MergeQueueSubscription, change merge.QueueChange) map[ids.WorkspaceID]bool {
+func (s *Service) endDepleted(ctx context.Context, subs []noticestate.MergeQueueSubscription, change merge.QueueChange) map[ids.WorkspaceID]bool {
 	if !change.Depleted {
 		return nil
 	}
@@ -257,15 +258,15 @@ func (s *Service) endDepleted(ctx context.Context, subs []wsm.MergeQueueSubscrip
 
 // InScope reports whether SUB watches the queue CHANGE is about: its own
 // repository's, or every repository's.
-func InScope(sub wsm.MergeQueueSubscription, change merge.QueueChange) bool {
-	return sub.Repo == wsm.EveryRepository || sub.Repo == change.Queue.Repo
+func InScope(sub noticestate.MergeQueueSubscription, change merge.QueueChange) bool {
+	return sub.Repo == noticestate.EveryRepository || sub.Repo == change.Queue.Repo
 }
 
 // Recipients answers who is told CHANGE: every subscriber holding a
 // subscription in the change's queue's scope (that repository, or every
 // repository), ONCE each, in the subscriptions' order, and nobody for a change
 // no subscription is told.
-func Recipients(subs []wsm.MergeQueueSubscription, change merge.QueueChange) []ids.WorkspaceID {
+func Recipients(subs []noticestate.MergeQueueSubscription, change merge.QueueChange) []ids.WorkspaceID {
 	if !Admits(change) {
 		return nil
 	}
@@ -316,7 +317,7 @@ func (s *Service) notify(ctx context.Context, prompts prompthandler.Submitter, s
 		fields["turn"] = string(turn)
 		log.Info(op, "told a subscriber's agent of a merge queue change", fields)
 	}
-	untold := wsm.UntoldMergeNotice{Subscriber: subscriber, Repo: change.Queue.Repo, Turn: turn, Sentences: sentences}
+	untold := noticestate.UntoldMergeNotice{Subscriber: subscriber, Repo: change.Queue.Repo, Turn: turn, Sentences: sentences}
 	if err := s.deps.Untold.RecordUntoldMergeNotice(ctx, untold); err != nil {
 		log.Error(op, "could not record the subscriber's untold notice; the next notice cannot supersede it", dlog.WithCause(fields, err))
 	}
@@ -342,7 +343,7 @@ func (s *Service) submit(ctx context.Context, prompts prompthandler.Submitter, s
 // carried answers the sentences the subscriber's untold notice of REPO's queue
 // said that the next notice must say again (untoldnotice.Carried). A notice
 // that could not be read stands and is told, so nothing it said is carried.
-func (s *Service) carried(ctx context.Context, subscriber ids.WorkspaceID, repo wsm.RepoKey) []string {
+func (s *Service) carried(ctx context.Context, subscriber ids.WorkspaceID, repo mergestate.RepoKey) []string {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{"subscriber": string(subscriber), "repo": string(repo)}
 	prev, found, err := s.deps.Untold.UntoldMergeNotice(ctx, subscriber, repo)
@@ -469,7 +470,7 @@ func awaitingRepair(outOfLine []merge.QueueMember) int {
 
 // repositoryDir is the repository's main checkout a queue key names: the key
 // is the repository's common dir, its `.git`.
-func repositoryDir(repo wsm.RepoKey) string {
+func repositoryDir(repo mergestate.RepoKey) string {
 	key := string(repo)
 	if filepath.Base(key) == ".git" {
 		return filepath.Dir(key)
@@ -478,7 +479,7 @@ func repositoryDir(repo wsm.RepoKey) string {
 }
 
 // repositoryName is the repository's directory name, for a notice.
-func repositoryName(repo wsm.RepoKey) string {
+func repositoryName(repo mergestate.RepoKey) string {
 	return filepath.Base(repositoryDir(repo))
 }
 

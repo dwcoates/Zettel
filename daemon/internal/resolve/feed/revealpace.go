@@ -4,13 +4,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revealpace"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE REVEAL PACE (docs/protobuf-design/learned-rate-reveal.md). The webapp
@@ -37,7 +37,7 @@ import (
 type RevealPacing interface {
 	Observe(key revealpace.Key, charsPerSecond float64)
 	Bounds(key revealpace.Key) revealpace.Bounds
-	KindBounds(kind wsm.RevealKind) revealpace.Bounds
+	KindBounds(kind viewstate.RevealKind) revealpace.Bounds
 	// Persist has KEY's window written for a block of WS, off its caller, and
 	// tells FAILED of a write the store refused. CALLED WITH THE RESOLVER'S
 	// LOCK HELD: it never waits on the store.
@@ -56,7 +56,7 @@ const (
 // from.
 type revealSource struct {
 	// kind is the block's kind.
-	kind wsm.RevealKind
+	kind viewstate.RevealKind
 	// live is whether the draw carries a pace at all: the live plane, with a
 	// pacing record wired.
 	live bool
@@ -68,7 +68,7 @@ type revealSource struct {
 }
 
 // revealSourceOf answers the pacing source of a draw of AGENT's block of KIND.
-func (r *resolver) revealSourceOf(s *wsState, agent *conversationv1.AgentId, kind wsm.RevealKind) revealSource {
+func (r *resolver) revealSourceOf(s *wsState, agent *conversationv1.AgentId, kind viewstate.RevealKind) revealSource {
 	live := r.deps.Pacing != nil && s.plane == planeLive
 	measured := live && s.model != "" && agent.GetValue() == s.mainAgent
 	src := revealSource{kind: kind, live: live, measured: measured}

@@ -12,6 +12,8 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/registryfollow"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
@@ -48,7 +50,7 @@ func newTwoDaemons(t *testing.T) *twoDaemons {
 	d.mutable(t).deps.DB = d.newer
 	repo := t.TempDir()
 	for _, dir := range []string{repo, t.TempDir()} {
-		ws, _, err := d.older.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+		ws, _, err := d.older.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 			Name: "before", Branch: "feature", ParentBranch: "master", RepoDir: repo,
 		})
 		if err != nil {
@@ -76,7 +78,7 @@ func (d *twoDaemons) check(t *testing.T) {
 
 // drawn is the workspace's row in the registry the newer daemon's roster last
 // took.
-func (d *twoDaemons) drawn(t *testing.T) wsm.Workspace {
+func (d *twoDaemons) drawn(t *testing.T) workspacestate.Workspace {
 	t.Helper()
 	if len(d.sidebar.registries) == 0 {
 		t.Fatal("the roster took no registry")
@@ -87,36 +89,36 @@ func (d *twoDaemons) drawn(t *testing.T) wsm.Workspace {
 		}
 	}
 	t.Fatalf("the roster's registry carries no workspace %q", d.ws)
-	return wsm.Workspace{}
+	return workspacestate.Workspace{}
 }
 
 func TestAnotherDaemonsRegistryWriteReachesThisRoster(t *testing.T) {
-	high := wsm.Priority(1)
+	high := workspacestate.Priority(1)
 	tests := []struct {
 		name  string
 		write func(ctx context.Context, older wsm.DB, ws ids.WorkspaceID) error
-		drawn func(ws wsm.Workspace) bool
+		drawn func(ws workspacestate.Workspace) bool
 	}{
 		{
 			name: "a rename",
 			write: func(ctx context.Context, older wsm.DB, ws ids.WorkspaceID) error {
 				return older.SetName(ctx, ws, "after")
 			},
-			drawn: func(ws wsm.Workspace) bool { return ws.Name == "after" },
+			drawn: func(ws workspacestate.Workspace) bool { return ws.Name == "after" },
 		},
 		{
 			name: "a priority",
 			write: func(ctx context.Context, older wsm.DB, ws ids.WorkspaceID) error {
 				return older.SetPriority(ctx, ws, &high)
 			},
-			drawn: func(ws wsm.Workspace) bool { return ws.Priority != nil && *ws.Priority == high },
+			drawn: func(ws workspacestate.Workspace) bool { return ws.Priority != nil && *ws.Priority == high },
 		},
 		{
 			name: "a move into the backlog",
 			write: func(ctx context.Context, older wsm.DB, ws ids.WorkspaceID) error {
 				return older.SetBacklogged(ctx, ws, true, time.Unix(1, 0))
 			},
-			drawn: func(ws wsm.Workspace) bool { return ws.Backlogged },
+			drawn: func(ws workspacestate.Workspace) bool { return ws.Backlogged },
 		},
 	}
 	for _, tt := range tests {
@@ -199,7 +201,7 @@ type writesBeforeTasks struct {
 	write func()
 }
 
-func (d *writesBeforeTasks) Tasks(ctx context.Context) ([]wsm.Task, error) {
+func (d *writesBeforeTasks) Tasks(ctx context.Context) ([]workspacestate.Task, error) {
 	if write := d.write; write != nil {
 		d.write = nil
 		write()
@@ -304,7 +306,7 @@ func TestTheRegistryIsReadFromFollowedTablesAlone(t *testing.T) {
 	if _, err := d.older.CreateTask(ctx, "a task"); err != nil {
 		t.Fatalf("CreateTask: %v", err)
 	}
-	if err := d.older.PutSession(ctx, wsm.Session{Workspace: d.ws, HostSessionID: "host", ConfigDir: "/account", StartedAt: time.Unix(1, 0)}); err != nil {
+	if err := d.older.PutSession(ctx, sessionstate.Session{Workspace: d.ws, HostSessionID: "host", ConfigDir: "/account", StartedAt: time.Unix(1, 0)}); err != nil {
 		t.Fatalf("PutSession: %v", err)
 	}
 	raw, err := sql.Open("sqlite", "file:"+d.path+"?_pragma=legacy_alter_table(1)&_pragma=foreign_keys(0)")

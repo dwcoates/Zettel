@@ -3,12 +3,12 @@ package feed
 import (
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE LIVE TURN ENDING: what a turn's end said, filed for the desktop banner
@@ -74,7 +74,7 @@ func TestATurnClosedWithNoTerminalFilesItsClosedEnding(t *testing.T) {
 	h.deliverPrompt("turn-1", "hello")
 
 	// Act
-	h.closeTurn("turn-1", wsm.CloseAgentDied)
+	h.closeTurn("turn-1", promptstate.CloseAgentDied)
 
 	// Assert
 	ending, ok := h.resolver.TakeTurnEnding(testWorkspace, "turn-1")

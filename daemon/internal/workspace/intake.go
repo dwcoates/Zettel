@@ -9,6 +9,10 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -16,7 +20,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -62,11 +65,11 @@ type IntakeSpec struct {
 	// Card is the feed card the intake is made for, nil for none (a Slack
 	// emoji ack's). It is recorded in the insert's own transaction, so the
 	// card's next question always finds this intake (AskAboutCard).
-	Card *wsm.IntakeCard
+	Card *workspacestate.IntakeCard
 	// Request is the service request the intake is made for (a Watcher's
 	// fired reaction, a card's question), nil for none. It is recorded in the
 	// insert's own transaction, so a repeated request finds this intake.
-	Request *wsm.ServiceRequest
+	Request *linkstate.ServiceRequest
 }
 
 // CreateIntake implements Verbs. ONE REQUEST HAS ONE INTAKE, HOWEVER OFTEN IT IS
@@ -74,19 +77,19 @@ type IntakeSpec struct {
 // it is certain to have its brief (intakeMadeFor), rather than a second one made.
 // The look holds the create gate as the create does, since what it finds half
 // made it undoes: a daemon standing down waits for it, and starts none.
-func (v *verbs) CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error) {
+func (v *verbs) CreateIntake(ctx context.Context, spec IntakeSpec) (workspacestate.Workspace, error) {
 	if spec.Request == nil {
 		return v.createIntake(ctx, spec)
 	}
 	ctx, release, err := v.holdCreateGate(ctx, spec.RepoDir)
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
 	}
 	defer release()
 	defer v.intakeRequests.Lock(*spec.Request)()
 	made, found, err := v.intakeMadeFor(ctx, v.deps.Log.Global().With(dlog.Context{"name": spec.Name}), *spec.Request)
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
 	}
 	if found {
 		return made, nil
@@ -98,13 +101,13 @@ func (v *verbs) CreateIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspac
 // lock its tries run under and has looked for an earlier try's (intakeMadeFor).
 // The brief's failures are recorded by composeBrief under opIntake, and the
 // create's by Create.
-func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspace, error) {
+func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (workspacestate.Workspace, error) {
 	log := v.deps.Log.Global().With(dlog.Context{
 		"repo_dir": spec.RepoDir, "name": spec.Name, "model": spec.Model, "brief": spec.Brief,
 	})
 	prompt, err := v.composeBrief(ctx, log, opIntake, spec.Brief, spec.Values)
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
 	}
 	// AN INTAKE WORKSPACE IS NO EMOJI-ACK WORKSPACE, even one made for an
 	// ack: the kind belongs to the workspace that does the work.
@@ -113,7 +116,7 @@ func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspac
 	create.Intake, create.IntakeCard, create.Request = true, spec.Card, spec.Request
 	created, err := v.Create(ctx, create)
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create the intake workspace %q: %w", spec.Name, err)
 	}
 	log.Info(opIntake, "created an intake workspace and handed it its brief", dlog.Context{
 		dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir,
@@ -125,13 +128,13 @@ func (v *verbs) createIntake(ctx context.Context, spec IntakeSpec) (wsm.Workspac
 // asker, to TO, the workspace already addressing the card. A refusal is
 // answered as REFUSED, and anything that kept the prompt from being judged as
 // an error.
-type CardQuestionSend func(ctx context.Context, to wsm.Workspace) (refused *zettelv1.SubmitPromptError, err error)
+type CardQuestionSend func(ctx context.Context, to workspacestate.Workspace) (refused *zettelv1.SubmitPromptError, err error)
 
 // CardQuestionAnswer is where AskAboutCard handed a card's question.
 type CardQuestionAnswer struct {
 	// Recipient is the workspace handed the question: the one already
 	// addressing the card, or the intake workspace created for it.
-	Recipient wsm.Workspace
+	Recipient workspacestate.Workspace
 	// Refused is the recipient's refusal of the question, nil when it took it.
 	// Only a workspace already addressing the card can refuse it.
 	Refused *zettelv1.SubmitPromptError
@@ -177,7 +180,7 @@ type CardQuestionAnswer struct {
 // try without a ticket that comes to need one stops there, gives the card up,
 // waits for the gate and starts from the beginning, since anything it read may
 // have changed meanwhile.
-func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error) {
+func (v *verbs) AskAboutCard(ctx context.Context, card workspacestate.IntakeCard, key, question string, send CardQuestionSend) (CardQuestionAnswer, error) {
 	record, log, err := v.owned(ctx, "SubmitPrompt", card.Asker)
 	if err != nil {
 		return CardQuestionAnswer{}, err
@@ -210,7 +213,7 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, ques
 
 // cardQuestion is one question about a card, on its way to its recipient.
 type cardQuestion struct {
-	card wsm.IntakeCard
+	card workspacestate.IntakeCard
 	// key is the send's idempotency key, and request the question's name in
 	// service_requests (cardQuestionRequest).
 	key, request string
@@ -256,7 +259,7 @@ func (v *verbs) tryCardQuestion(ctx context.Context, log dlog.Logger, q cardQues
 // handCardQuestion hands Q over once (AskAboutCard), answering
 // errNeedsCreateGate when that takes a ticket CTX does not hold.
 func (v *verbs) handCardQuestion(ctx context.Context, log dlog.Logger, q cardQuestion) (CardQuestionAnswer, error) {
-	intake := wsm.ServiceRequest{Service: wsm.ServiceCardIntake, ID: q.request}
+	intake := linkstate.ServiceRequest{Service: linkstate.ServiceCardIntake, ID: q.request}
 	defer v.intakeCards.Lock(q.card)()
 	made, found, err := v.intakeMadeFor(ctx, log, intake)
 	if err != nil {
@@ -314,7 +317,7 @@ func (v *verbs) handCardQuestion(ctx context.Context, log dlog.Logger, q cardQue
 // claims the key, so a claimed key of a prompt with no such record was one
 // submitted to ASKER itself. Recording it again changes nothing.
 func (v *verbs) BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, key string) error {
-	if _, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key), asker); err != nil {
+	if _, err := v.deps.DB.ClaimServiceRequest(ctx, linkstate.ServiceCardQuestionBegun, cardQuestionRequest(asker, key), asker); err != nil {
 		v.deps.Log.Global().Error(opIntake, "could not record that a prompt is a question being handed over; it was not handed over", dlog.WithCause(dlog.Context{
 			dlog.KeyWorkspaceID: string(asker), "idempotency_key": key,
 		}, err))
@@ -327,7 +330,7 @@ func (v *verbs) BeginCardQuestion(ctx context.Context, asker ids.WorkspaceID, ke
 // is a question whose hand-off was begun (BeginCardQuestion). Such a prompt is
 // never delivered to its asker, whatever became of the hand-off.
 func (v *verbs) CardQuestionBegun(ctx context.Context, asker ids.WorkspaceID, key string) (bool, error) {
-	_, begun, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardQuestionBegun, cardQuestionRequest(asker, key))
+	_, begun, err := v.deps.DB.ServiceRequestWorkspace(ctx, linkstate.ServiceCardQuestionBegun, cardQuestionRequest(asker, key))
 	if err != nil {
 		v.deps.Log.Global().Error(opIntake, "could not read whether a held prompt was a question already being handed over", dlog.WithCause(dlog.Context{
 			dlog.KeyWorkspaceID: string(asker), "idempotency_key": key,
@@ -349,7 +352,7 @@ func CardQuestionKey(key string) string { return key + ":card-question" }
 
 // initialPromptKey is the idempotency key the first prompt of a workspace made
 // for REQ is submitted to it under.
-func initialPromptKey(req wsm.ServiceRequest) string {
+func initialPromptKey(req linkstate.ServiceRequest) string {
 	return "initial:" + req.Service + ":" + req.ID
 }
 
@@ -359,10 +362,10 @@ func initialPromptKey(req wsm.ServiceRequest) string {
 // handed the prompt (intakeMadeFor). THE TURN IS NOT RECORDED HERE, as an
 // ordinary create records it: the queue records it as it delivers it, so a
 // turn row proves the queue had the prompt.
-func (v *verbs) submitRequestedPrompt(ctx context.Context, log dlog.Logger, record wsm.Workspace, req wsm.ServiceRequest, said *conversationv1.UserSaid) error {
+func (v *verbs) submitRequestedPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, req linkstate.ServiceRequest, said *conversationv1.UserSaid) error {
 	key := initialPromptKey(req)
 	fields := dlog.Context{"idempotency_key": key}
-	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, record.ID, key, wsm.NewTurnID())
+	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, record.ID, key, ids.NewTurnID())
 	if err != nil {
 		log.Error(opCreate, "could not claim the initial prompt of a workspace made for a request", dlog.WithCause(fields, err))
 		return fmt.Errorf("create %q: claim the initial prompt: %w", record.Name, err)
@@ -373,7 +376,7 @@ func (v *verbs) submitRequestedPrompt(ctx context.Context, log dlog.Logger, reco
 // submitClaimedPrompt submits SAID to RECORD as TURN, which KEY is claimed
 // for, and records the claim accepted once the queue took it. The record
 // outlives CTX: the queue already has the prompt.
-func (v *verbs) submitClaimedPrompt(ctx context.Context, log dlog.Logger, record wsm.Workspace, key string, turn ids.TurnID, said *conversationv1.UserSaid) error {
+func (v *verbs) submitClaimedPrompt(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, key string, turn ids.TurnID, said *conversationv1.UserSaid) error {
 	fields := dlog.Context{"idempotency_key": key, "turn": string(turn)}
 	disposition, err := v.deps.Queue.Submit(ctx, promptSubmission(record.ID, turn, said))
 	if err != nil {
@@ -391,11 +394,11 @@ func (v *verbs) submitClaimedPrompt(ctx context.Context, log dlog.Logger, record
 }
 
 // cardAddressees reads the workspaces addressing CARD's questions.
-func (v *verbs) cardAddressees(ctx context.Context, log dlog.Logger, card wsm.IntakeCard) (wsm.CardAddressees, error) {
+func (v *verbs) cardAddressees(ctx context.Context, log dlog.Logger, card workspacestate.IntakeCard) (workspacestate.CardAddressees, error) {
 	addressees, err := v.deps.DB.CardAddressees(ctx, card)
 	if err != nil {
 		log.Error(opIntake, "could not read which workspace already addresses the card's questions", dlog.WithCause(nil, err))
-		return wsm.CardAddressees{}, fmt.Errorf("read its addressees: %w", err)
+		return workspacestate.CardAddressees{}, fmt.Errorf("read its addressees: %w", err)
 	}
 	return addressees, nil
 }
@@ -407,7 +410,7 @@ func (v *verbs) cardAddressees(ctx context.Context, log dlog.Logger, card wsm.In
 // nil when there is none. The caller holds intakeCards for CARD, so no new one
 // appears meanwhile. A card whose work a workspace is already doing hands no
 // question to its intake, so its intake is left as it is and none is answered.
-func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.IntakeCard) (*ids.WorkspaceID, error) {
+func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card workspacestate.IntakeCard) (*ids.WorkspaceID, error) {
 	for {
 		addressees, err := v.cardAddressees(ctx, log, card)
 		if err != nil {
@@ -417,7 +420,7 @@ func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.
 		if addressees.Work != nil || open == nil {
 			return nil, nil
 		}
-		req, found, err := v.deps.DB.ServiceRequestOf(ctx, wsm.ServiceCardIntake, *open)
+		req, found, err := v.deps.DB.ServiceRequestOf(ctx, linkstate.ServiceCardIntake, *open)
 		if err != nil {
 			log.Error(opIntake, "could not read which question the card's open intake workspace was made for", dlog.WithCause(dlog.Context{"intake": string(*open)}, err))
 			return nil, fmt.Errorf("read what its intake %s was made for: %w", *open, err)
@@ -458,8 +461,8 @@ func (v *verbs) settleOpenIntake(ctx context.Context, log dlog.Logger, card wsm.
 //     took its prompt, so its purge is what is left to do. Either needs a
 //     create-gate ticket, and a caller without one is answered
 //     errNeedsCreateGate with nothing undone.
-func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.ServiceRequest) (wsm.Workspace, bool, error) {
-	none := wsm.Workspace{}
+func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req linkstate.ServiceRequest) (workspacestate.Workspace, bool, error) {
+	none := workspacestate.Workspace{}
 	log = log.With(dlog.Context{"service": req.Service, "request": req.ID})
 	made, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, req.Service, req.ID)
 	if err != nil {
@@ -484,16 +487,16 @@ func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.Serv
 		log.Info(opIntake, "a daemon from before first prompts were claimed made the request's intake workspace and handed it its prompt; nothing is made again", fields)
 		return record, true, nil
 	}
-	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, made, key, wsm.NewTurnID())
+	claim, err := v.deps.DB.ClaimIdempotencyKey(ctx, made, key, ids.NewTurnID())
 	if err != nil {
 		log.Error(opIntake, "could not read whether the request's intake workspace was handed its first prompt", dlog.WithCause(fields, err))
 		return none, false, fmt.Errorf("claim the first prompt of the request's intake %s: %w", made, err)
 	}
-	if claim.Standing == wsm.ClaimAccepted {
+	if claim.Standing == promptstate.ClaimAccepted {
 		log.Info(opIntake, "an earlier try of the request made its intake workspace, which has its first prompt; nothing is made again", fields)
 		return record, true, nil
 	}
-	if claim.Standing == wsm.ClaimRedriven {
+	if claim.Standing == promptstate.ClaimRedriven {
 		turn, err := v.deps.DB.Turn(ctx, made, claim.Turn)
 		if err == nil && record.Finished {
 			log.Info(opIntake, "the request's intake workspace was handed its first prompt and has finished; it is not handed it again", fields)
@@ -506,7 +509,7 @@ func (v *verbs) intakeMadeFor(ctx context.Context, log dlog.Logger, req wsm.Serv
 			log.Info(opIntake, "the request's intake workspace was handed its first prompt again under the same turn, after an earlier try ended before that was recorded", fields)
 			return record, true, nil
 		}
-		if !errors.Is(err, wsm.ErrNotFound) {
+		if !errors.Is(err, state.ErrNotFound) {
 			log.Error(opIntake, "could not read the first turn of the request's intake workspace", dlog.WithCause(fields, err))
 			return none, false, fmt.Errorf("read the first turn of the request's intake %s: %w", made, err)
 		}
@@ -553,7 +556,7 @@ func (v *verbs) promptedUnclaimed(ctx context.Context, log dlog.Logger, made ids
 // there is none to go back to: no earlier try was sent, or the workspace has
 // closed without accepting it.
 func (v *verbs) sentAddressee(ctx context.Context, log dlog.Logger, key, request string) (to *ids.WorkspaceID, accepted bool, err error) {
-	sent, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCardQuestion, request)
+	sent, found, err := v.deps.DB.ServiceRequestWorkspace(ctx, linkstate.ServiceCardQuestion, request)
 	if err != nil {
 		log.Error(opIntake, "could not read which workspace an earlier try of the question was sent to", dlog.WithCause(nil, err))
 		return nil, false, fmt.Errorf("read the question's addressee: %w", err)
@@ -636,7 +639,7 @@ func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, q cardQues
 		log.Info(opIntake, "the workspace an earlier try of the question was sent to has accepted it; it is not sent again", fields)
 		return CardQuestionAnswer{Recipient: recipient}, handedToAddressee, nil
 	}
-	if err := v.deps.DB.PutServiceRequest(ctx, wsm.ServiceCardQuestion, q.request, recipient.ID); err != nil {
+	if err := v.deps.DB.PutServiceRequest(ctx, linkstate.ServiceCardQuestion, q.request, recipient.ID); err != nil {
 		log.Error(opIntake, "could not record which workspace the card's question is sent to; it was not sent", dlog.WithCause(fields, err))
 		return CardQuestionAnswer{}, noAddressee, fmt.Errorf("ask about a card of %s: record its addressee %q: %w", card.Asker, recipient.Name, err)
 	}
@@ -735,7 +738,7 @@ func (v *verbs) closeQuietIntake(ctx context.Context, log dlog.Logger, ws ids.Wo
 	// THE FINISH IS RECORDED BEFORE THE SESSION DIES: a finished workspace's
 	// session is never brought back. An intake workspace's work is the routing
 	// it delivered.
-	if err := v.deps.DB.MarkFinished(ctx, ws, wsm.Finish{At: v.now(), By: wsm.FinishByDaemon, Outcome: wsm.OutcomeDelivered}); err != nil {
+	if err := v.deps.DB.MarkFinished(ctx, ws, workspacestate.Finish{At: v.now(), By: workspacestate.FinishByDaemon, Outcome: workspacestate.OutcomeDelivered}); err != nil {
 		log.Error(opIntakeRetire, "could not record the intake workspace's finish; it is kept", dlog.WithCause(fields, err))
 		return false, fmt.Errorf("retire the intake workspace %q: record finished: %w", ws, err)
 	}

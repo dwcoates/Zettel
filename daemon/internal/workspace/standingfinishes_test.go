@@ -8,7 +8,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // judged records each judgment a StandingFinishes carried out: a workspace's
@@ -38,12 +39,14 @@ func TestStandingFinishesJudgeOnEveryEdgeThatCanClearABlocker(t *testing.T) {
 		{name: "its occupancy lease changing", edge: func(s *StandingFinishes) { s.LeaseChanged("w1") }, want: []string{"w1"}},
 		{name: "its merge landing", edge: func(s *StandingFinishes) { s.Landed("w1") }, want: []string{"w1"}},
 		{name: "its merge leaving the queue unlanded", edge: func(s *StandingFinishes) { s.Evicted("w1", "dequeued") }, want: []string{"w1"}},
-		{name: "any workspace finishing", edge: func(s *StandingFinishes) { s.Finished(wsm.Workspace{ID: "w2"}, wsm.OutcomeDelivered) }, want: []string{"*"}},
-		{name: "any workspace retargeted", edge: func(s *StandingFinishes) { s.Retargeted(wsm.ParentChange{Workspace: "w2"}) }, want: []string{"*"}},
+		{name: "any workspace finishing", edge: func(s *StandingFinishes) {
+			s.Finished(workspacestate.Workspace{ID: "w2"}, workspacestate.OutcomeDelivered)
+		}, want: []string{"*"}},
+		{name: "any workspace retargeted", edge: func(s *StandingFinishes) { s.Retargeted(workspacestate.ParentChange{Workspace: "w2"}) }, want: []string{"*"}},
 		{name: "every request owed at boot", edge: func(s *StandingFinishes) { s.ReconsiderAll() }, want: []string{"*"}},
 		{name: "a turn starting", edge: func(s *StandingFinishes) { s.TurnStarted("w1") }},
 		{name: "an ask opening", edge: func(s *StandingFinishes) { s.NeedsInput("w1") }},
-		{name: "a pull request owned", edge: func(s *StandingFinishes) { s.PullRequestOwned("w1", wsm.PullRequestKey{}) }},
+		{name: "a pull request owned", edge: func(s *StandingFinishes) { s.PullRequestOwned("w1", linkstate.PullRequestKey{}) }},
 		{name: "a cold gate", edge: func(s *StandingFinishes) { s.ColdGated("w1") }},
 	}
 	for _, tt := range tests {

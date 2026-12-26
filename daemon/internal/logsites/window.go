@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // A Site is one log site at one level, as it fired in a window.
@@ -98,10 +98,10 @@ func (t *Tallier) Window(ctx context.Context, since, until time.Time, minimum st
 		return Answer{}, err
 	}
 	answer := Answer{From: since, To: until}
-	if fromEdge == wsm.LogSiteEdgeNone {
+	if fromEdge == deploystate.LogSiteEdgeNone {
 		answer.From, answer.Widened = since.Truncate(time.Hour), true
 	}
-	if toEdge == wsm.LogSiteEdgeNone {
+	if toEdge == deploystate.LogSiteEdgeNone {
 		answer.To, answer.Widened = until.Truncate(time.Hour).Add(time.Hour), true
 	}
 	oldest, found, err := t.store.OldestLogSiteHour(ctx)
@@ -113,11 +113,11 @@ func (t *Tallier) Window(ctx context.Context, since, until time.Time, minimum st
 			return Answer{}, &UnrecordedWindowError{Oldest: oldest}
 		}
 		if answer.From.Before(oldest) {
-			answer.From, answer.Partial, fromEdge = oldest, true, wsm.LogSiteEdgeMark
+			answer.From, answer.Partial, fromEdge = oldest, true, deploystate.LogSiteEdgeMark
 		}
 	}
 	var wanted []string
-	for _, l := range wsm.LogSiteLevels {
+	for _, l := range deploystate.LogSiteLevels {
 		if levelRank[l] >= floor {
 			wanted = append(wanted, l)
 		}
@@ -140,13 +140,13 @@ func (t *Tallier) Window(ctx context.Context, since, until time.Time, minimum st
 
 // edgeAt answers what AT is to the tally's rows. A whole hour splits every
 // row at its bucket's start, as a mark does.
-func (t *Tallier) edgeAt(ctx context.Context, at time.Time) (wsm.LogSiteEdge, error) {
+func (t *Tallier) edgeAt(ctx context.Context, at time.Time) (deploystate.LogSiteEdge, error) {
 	if at.Equal(at.Truncate(time.Hour)) {
-		return wsm.LogSiteEdgeMark, nil
+		return deploystate.LogSiteEdgeMark, nil
 	}
 	edge, err := t.store.LogSiteEdgeAt(ctx, at)
 	if err != nil {
-		return wsm.LogSiteEdgeNone, fmt.Errorf("logsites: read what the window's edge at %s is to the tally: %w", at.Format(time.RFC3339Nano), err)
+		return deploystate.LogSiteEdgeNone, fmt.Errorf("logsites: read what the window's edge at %s is to the tally: %w", at.Format(time.RFC3339Nano), err)
 	}
 	return edge, nil
 }
@@ -154,11 +154,11 @@ func (t *Tallier) edgeAt(ctx context.Context, at time.Time) (wsm.LogSiteEdge, er
 // onOrAfter reports whether row R may hold a record at or after the window's
 // start: exactly by its bucket or its deploy at an edge EDGE that splits rows
 // at FROM, and by its last record against SINCE at one that does not.
-func onOrAfter(r wsm.LogSiteRow, edge wsm.LogSiteEdge, from, since time.Time) bool {
+func onOrAfter(r deploystate.LogSiteRow, edge deploystate.LogSiteEdge, from, since time.Time) bool {
 	switch edge {
-	case wsm.LogSiteEdgeMark:
+	case deploystate.LogSiteEdgeMark:
 		return !r.Bucket.Before(from)
-	case wsm.LogSiteEdgeDeploy:
+	case deploystate.LogSiteEdgeDeploy:
 		return !r.Deploy.Before(from)
 	default:
 		return !r.LastSeen.Before(since)
@@ -168,11 +168,11 @@ func onOrAfter(r wsm.LogSiteRow, edge wsm.LogSiteEdge, from, since time.Time) bo
 // before reports whether row R may hold a record before the window's end:
 // exactly by its bucket or its deploy at an edge EDGE that splits rows at TO,
 // and by its first record against UNTIL at one that does not.
-func before(r wsm.LogSiteRow, edge wsm.LogSiteEdge, to, until time.Time) bool {
+func before(r deploystate.LogSiteRow, edge deploystate.LogSiteEdge, to, until time.Time) bool {
 	switch edge {
-	case wsm.LogSiteEdgeMark:
+	case deploystate.LogSiteEdgeMark:
 		return r.Bucket.Before(to)
-	case wsm.LogSiteEdgeDeploy:
+	case deploystate.LogSiteEdgeDeploy:
 		return r.Deploy.Before(to)
 	default:
 		return r.FirstSeen.Before(until)
@@ -182,7 +182,7 @@ func before(r wsm.LogSiteRow, edge wsm.LogSiteEdge, to, until time.Time) bool {
 // aggregate folds ROWS into one Site per site and level, in the order
 // ListLogSitesSuccess answers them: errors first, then the most often fired,
 // then by key and the higher level.
-func aggregate(rows []wsm.LogSiteRow) []Site {
+func aggregate(rows []deploystate.LogSiteRow) []Site {
 	type key struct{ site, level string }
 	sites := map[key]*Site{}
 	for _, r := range rows {

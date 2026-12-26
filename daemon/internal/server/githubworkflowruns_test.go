@@ -7,14 +7,13 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 var (
-	testRun    = wsm.GithubWorkflowRunKey{Owner: "ChessCom", Repo: "explanation-engine", RunID: 43771255095}
+	testRun    = linkstate.GithubWorkflowRunKey{Owner: "ChessCom", Repo: "explanation-engine", RunID: 43771255095}
 	testRunURL = "https://github.com/ChessCom/explanation-engine/actions/runs/43771255095"
 	testRunRef = &zettelv1.GithubWorkflowRunRef{Repository: &zettelv1.GithubRepositoryRef{Owner: testRun.Owner, Repo: testRun.Repo}, RunId: testRun.RunID}
 )

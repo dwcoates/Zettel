@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
@@ -264,4 +264,4 @@ func (o *orchestrator) awaitSuspendedRun(ctx context.Context, op string, ws ids.
 
 // heldBack reports whether ENTRY, left in its queue unheld, keeps every merge
 // behind it from being admitted (admitFront).
-func heldBack(entry wsm.MergeQueueEntry) bool { return entry.State == wsm.MergeAdmitted }
+func heldBack(entry mergestate.MergeQueueEntry) bool { return entry.State == mergestate.MergeAdmitted }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -285,7 +285,7 @@ func (s *server) askThread(ctx context.Context, subject resolved, said *conversa
 	if words := from.GetNode().GetQuote().GetText(); words != "" {
 		said = replyquote.Highlighted(said, words)
 	}
-	return s.deps.Prompts.SubmitThreadQuestion(ctx, subject.Record.ID, said, key, origin, &wsm.ThreadAsk{Parent: from})
+	return s.deps.Prompts.SubmitThreadQuestion(ctx, subject.Record.ID, said, key, origin, &promptstate.ThreadAsk{Parent: from})
 }
 
 // heldText reads the text of ROW, which a held prompt refers to, loading the

@@ -8,13 +8,14 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const opSetWorkspaceModel = "daemon.server.set_workspace_model"
@@ -90,7 +91,7 @@ func (s *server) SetWorkspaceModel(
 	if err != nil {
 		return nil, fail(log, opSetWorkspaceModel, fmt.Errorf("await the compaction's end before setting the model: %w", err))
 	}
-	if closed != wsm.CloseCompleted {
+	if closed != promptstate.CloseCompleted {
 		log.Error(opSetWorkspaceModel, "the compaction did not complete, so the model was left unchanged", dlog.Context{"how": closed.String()})
 		return answer(resp, s.refuse(log, opSetWorkspaceModel, resp, s.fill(refusal{
 			Arm:    "compaction_failed",
@@ -131,7 +132,7 @@ func (s *server) submitModelCompaction(ctx context.Context, subject resolved, ke
 // it runs. THE RECORDED CLOSE IS READ FIRST: a turn that ended before this
 // daemon adopted the workspace has its close on record and no watcher here to
 // wait on. One that ends between the two is in the watcher's own memory.
-func (s *server) compactionEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
+func (s *server) compactionEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (promptstate.TurnClose, error) {
 	closes, err := s.deps.DB.TurnCloses(ctx, ws, []ids.TurnID{turn})
 	if err != nil {
 		return 0, fmt.Errorf("read whether the compaction %s ended: %w", turn, err)
@@ -147,12 +148,12 @@ func (s *server) compactionEnd(ctx context.Context, ws ids.WorkspaceID, turn ids
 // checked against. It answers the refusal for a model the catalog does not
 // offer or a catalog never served, and an error when the registry or the
 // catalog cannot be read.
-func (s *server) checkCatalogModel(ctx context.Context, record wsm.WorkspaceHead, model string) (*refusal, error) {
+func (s *server) checkCatalogModel(ctx context.Context, record workspacestate.WorkspaceHead, model string) (*refusal, error) {
 	repositories, err := s.deps.DB.ListRepositories(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list the repositories: %w", err)
 	}
-	repository, found := wsm.RepositoryWithID(repositories, record.Repo)
+	repository, found := workspacestate.RepositoryWithID(repositories, record.Repo)
 	if !found {
 		return nil, fmt.Errorf("repository %q of workspace %q is not registered", record.Repo, record.ID)
 	}

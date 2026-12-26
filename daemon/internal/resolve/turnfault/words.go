@@ -17,9 +17,8 @@ import (
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // Words is how one failed turn is told.
@@ -207,19 +206,19 @@ func ofLost(lost *conversationv1.DetachedLost) Words {
 // OfClose words a turn whose durable close is all there is to tell it by: no
 // terminal of its own explained it. It reports false for a close that is no
 // failure (a completion, an interrupt, a folded or withdrawn prompt).
-func OfClose(how wsm.TurnClose) (Words, bool) {
+func OfClose(how promptstate.TurnClose) (Words, bool) {
 	switch how {
-	case wsm.CloseAgentDied:
+	case promptstate.CloseAgentDied:
 		return Words{
 			Sentence: "the agent process died, and the turn it was running ended with it",
 			Cause:    "agent_process_died",
 			Detail:   "process died",
 		}, true
-	case wsm.CloseOrphaned:
+	case promptstate.CloseOrphaned:
 		return words("the turn was dropped: nothing saw it end", "closed:orphaned"), true
-	case wsm.CloseFailed:
+	case promptstate.CloseFailed:
 		return words("the turn failed with an error, and no account of the failure was recorded", "closed:failed"), true
-	case wsm.CloseCompleted, wsm.CloseKilled, wsm.CloseFolded, wsm.CloseWithdrawn:
+	case promptstate.CloseCompleted, promptstate.CloseKilled, promptstate.CloseFolded, promptstate.CloseWithdrawn:
 		return Words{}, false
 	}
 	return Words{}, false

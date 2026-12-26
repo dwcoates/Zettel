@@ -15,7 +15,8 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/viewstate"
 )
 
 // Intent is what the outgoing daemon MEANT to happen to one session. It is half
@@ -127,7 +128,7 @@ type ManifestSession struct {
 	// ExpectedWeb records the same for the WatchWebWorkspace stream.
 	ExpectedWeb bool `json:"expected_web"`
 	// Viewed records that the workspace was the user's current one when the
-	// handover began (wsm.Workspace.Current), so the incoming daemon adopts
+	// handover began (workspacestate.Workspace.Current), so the incoming daemon adopts
 	// it first (adoptorder.go). False on a manifest an older daemon wrote.
 	Viewed bool `json:"viewed,omitempty"`
 	// WorkInFlight records that the workspace had a turn or detached work
@@ -394,7 +395,7 @@ func (c *controller) reconcile(ctx context.Context, survivors Survivors, m Manif
 // where a failure is its own ERROR.
 func (c *controller) workspaceGone(ctx context.Context, ws ids.WorkspaceID) (bool, string) {
 	record, err := c.deps.DB.Workspace(ctx, ws)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		return true, "the registry no longer holds the workspace"
 	}
 	if err != nil {
@@ -655,7 +656,7 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 		"disposition":       string(d.Kind),
 		"shim_pid":          session.ShimPID,
 	}
-	record := wsm.Fault{
+	record := viewstate.Fault{
 		Workspace: &ws,
 		Kind:      faultKind(d.Kind),
 		Detail: fmt.Sprintf("the bounce meant to %s this session; its workspace lock reads %s",
@@ -716,7 +717,7 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 // fails is recorded at ERROR and answers false, so the disposition is recorded
 // rather than lost.
 func (c *controller) bounceUnknownStands(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
-	open, err := c.deps.DB.OpenFaults(ctx, wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	open, err := c.deps.DB.OpenFaults(ctx, viewstate.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
 	if err != nil {
 		c.log.Error(opReconcile, "could not read whether an undetermined bounce already stands; this one is recorded anyway", dlog.WithCause(fields, err))
 		return false

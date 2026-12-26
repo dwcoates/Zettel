@@ -5,11 +5,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/wsm"
 )
 
 // ComposerSelections is the record of every candidate the reader took from a
@@ -20,7 +20,7 @@ type ComposerSelections interface {
 	// Selected records NAME of KIND as the newest selection, durably, then
 	// publishes the record. A failed write changes nothing and is returned,
 	// already logged.
-	Selected(ctx context.Context, kind wsm.ComposerSelectionKind, name string) error
+	Selected(ctx context.Context, kind viewstate.ComposerSelectionKind, name string) error
 	// Topic answers the record, holding the record in force so a fresh
 	// subscriber is handed it first.
 	Topic() *publish.Topic[*zettelv1.HostComposerSelections]
@@ -28,14 +28,14 @@ type ComposerSelections interface {
 
 // composerSelectionOf answers the kind and name SEL names, or false when its
 // kind is unset (or one this build does not know).
-func composerSelectionOf(sel *zettelv1.ComposerSelection) (wsm.ComposerSelectionKind, string, bool) {
+func composerSelectionOf(sel *zettelv1.ComposerSelection) (viewstate.ComposerSelectionKind, string, bool) {
 	switch kind := sel.GetKind().(type) {
 	case *zettelv1.ComposerSelection_Command:
-		return wsm.ComposerSelectionCommand, kind.Command.GetName(), true
+		return viewstate.ComposerSelectionCommand, kind.Command.GetName(), true
 	case *zettelv1.ComposerSelection_Workspace:
-		return wsm.ComposerSelectionWorkspace, kind.Workspace.GetName(), true
+		return viewstate.ComposerSelectionWorkspace, kind.Workspace.GetName(), true
 	case *zettelv1.ComposerSelection_Channel:
-		return wsm.ComposerSelectionChannel, kind.Channel.GetName(), true
+		return viewstate.ComposerSelectionChannel, kind.Channel.GetName(), true
 	default:
 		return "", "", false
 	}

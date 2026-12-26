@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // HISTORY REPLAY goes through THE SAME per-family functions a live frame does,
@@ -952,10 +952,10 @@ func TestAStampedPromptIsNeverJudgedAnUnknownTurn(t *testing.T) {
 
 // recordedTabAddress is a merge tab's output address as the prompt queue
 // records it on a turn.
-func recordedTabAddress(lease ids.LeaseID) *wsm.OutputAddress {
+func recordedTabAddress(lease ids.LeaseID) *promptstate.OutputAddress {
 	parent := feedid.Ref{WS: testWorkspace, Feed: feedid.Feed{Merge: &lease},
 		Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: "conflicts", Sub: "1"}}
-	return &wsm.OutputAddress{Feed: feedid.Feed{Merge: &lease}, Parent: &parent}
+	return &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}, Parent: &parent}
 }
 
 // repairReply is a replayed, unstamped main-agent terminal that ends the turn
@@ -970,7 +970,7 @@ func TestAReplayedTurnRecordedAtATabAddressIsDrawnInItsTab(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress(lease)}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "resolve the conflict")))
@@ -986,7 +986,7 @@ func TestAReplayedTurnRecordedAtATabAddressDrawsNothingOnTheRoot(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress(lease)}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "resolve the conflict")))
@@ -1001,7 +1001,7 @@ func TestAReplayedTurnsUnstampedTerminalFollowsItsTurnsRecordedAddress(t *testin
 	// Arrange
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress(lease)}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{},
@@ -1020,7 +1020,7 @@ func TestAReplayedRootTurnIsDrawnOnTheRootWhileAnAddressStands(t *testing.T) {
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
 	h.resolver.SetOutputAddress(testWorkspace, recordedTabAddress(lease))
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": nil}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": nil}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "an ordinary turn")))
@@ -1048,7 +1048,7 @@ func TestAReplayedUnrecordedTurnIsDrawnOnTheRootWhileAnAddressStands(t *testing.
 func TestAReplayLeavesTheStandingAddressAsItFoundIt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress("lease-7")}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress("lease-7")}
 
 	// Act
 	h.replay(historyPage(&conversationv1.HistoryFloor{}, promptEntry("turn-1", "resolve the conflict")))
@@ -1062,7 +1062,7 @@ func TestAReplayLeavesTheStandingAddressAsItFoundIt(t *testing.T) {
 func TestAnUnreadableRecordedAddressIsAnErrorAndThePageStillDraws(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress("lease-7")}
+	h.addresses = map[ids.TurnID]*promptstate.OutputAddress{"turn-1": recordedTabAddress("lease-7")}
 	h.addressesErr = errors.New("database is locked")
 
 	// Act
@@ -1087,7 +1087,7 @@ func TestAReplayDrawsEachTurnWhereTheLiveDrawDrewIt(t *testing.T) {
 	live.deliverPrompt("repair-1", "resolve the conflict")
 	live.deliverPrompt("user-1", "and meanwhile?")
 	replayed := newHarness(t)
-	replayed.addresses = map[ids.TurnID]*wsm.OutputAddress{"repair-1": recordedTabAddress(lease), "user-1": nil}
+	replayed.addresses = map[ids.TurnID]*promptstate.OutputAddress{"repair-1": recordedTabAddress(lease), "user-1": nil}
 
 	// Act
 	replayed.replay(historyPage(&conversationv1.HistoryFloor{},

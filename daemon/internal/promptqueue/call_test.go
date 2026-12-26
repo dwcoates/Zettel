@@ -6,13 +6,15 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // The tests of call.go: no queue lock is held across a call to the shim, and
@@ -54,8 +56,8 @@ func bubbleSubmission(turn ids.TurnID) Submission {
 // leaving a deliverable hold nothing is delivering.
 func heldByDrainLease(t *testing.T, h *harness, turn ids.TurnID) {
 	t.Helper()
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission(turn, "held")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -82,7 +84,7 @@ func TestTheDeliveryLockIsFreeWhileTheShimIsCalled(t *testing.T) {
 			heldPrompt(t, h, "t1", classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"})
 			h.sender.startHook = observe
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 		}},
 		{"a context cut's StartTurn", func(t *testing.T, h *harness, observe func()) {
 			h.sender.startHook = observe
@@ -460,7 +462,7 @@ func TestAStepOnTheHoldBeingDeliveredIsRefusedAsBeingDelivered(t *testing.T) {
 
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 			// Assert
 			if !errors.Is(stepErr, ErrBeingDelivered) {
@@ -692,7 +694,7 @@ func TestAPromptParkedBehindAnActIsJudgedAgainstTheTurnThePopOpens(t *testing.T)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.q.waitForClassifications()
 
 	// Assert
@@ -714,7 +716,7 @@ func joinVerdictDuringStart(t *testing.T, h *harness, running ids.TurnID) {
 	h.sender.startHook = func() {
 		h.sender.startHook = nil
 		h.watcher.running(running)
-		if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
+		if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
 			Workspace: theWorkspace, Turn: "later", Said: later.Said, Origin: later.Origin.String(), QueuedAt: instant,
 		}); err != nil {
 			t.Errorf("PutHeldPrompt: %v", err)
@@ -725,8 +727,8 @@ func joinVerdictDuringStart(t *testing.T, h *harness, running ids.TurnID) {
 			t.Errorf("logger: %v", err)
 			return
 		}
-		h.q.settle(context.Background(), underway{Submission: later}, "older", h.q.contentEpoch(theWorkspace, "later"), wsm.Classification{
-			Arm: wsm.ArmAfterToolCall, Reason: "it adds", At: instant,
+		h.q.settle(context.Background(), underway{Submission: later}, "older", h.q.contentEpoch(theWorkspace, "later"), promptstate.Classification{
+			Arm: promptstate.ArmAfterToolCall, Reason: "it adds", At: instant,
 		}, classifier.RouteAfterToolCall, log)
 	}
 	if _, err := h.q.Submit(context.Background(), submission("older", "an earlier question")); err != nil {
@@ -777,7 +779,7 @@ func TestAVerdictAgainstAPromptBeingDeliveredInterruptsItRatherThanFoldingIntoIt
 	if err != nil {
 		t.Fatalf("logger: %v", err)
 	}
-	verdict := wsm.Classification{Arm: wsm.ArmInterject, Reason: "it changes the work", At: instant}
+	verdict := promptstate.Classification{Arm: promptstate.ArmInterject, Reason: "it changes the work", At: instant}
 
 	// Act
 	h.q.settleQueued(context.Background(), underway{Submission: submission("t2", "held")}, ahead, h.q.contentEpoch(theWorkspace, "t2"), verdict, classifier.RouteInterrupt, log)
@@ -816,7 +818,7 @@ func TestTheDeliveryLockIsFreeWhileAReleasedActsInterruptIsSent(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
-	putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 	free, observed := true, false
 	h.sender.callHook = func(call string) {
 		if call == "KillTurn" {

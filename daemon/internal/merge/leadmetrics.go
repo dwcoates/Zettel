@@ -5,8 +5,11 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 )
 
@@ -166,7 +169,7 @@ type runEnd struct {
 // endLeadRun records that the lead's run of queue REPO ended as
 // OUTCOME, in PHASE: it is counted, and the turn that ended it is labeled by
 // PHASE when that turn ends after the run did (leadPhase).
-func (o *orchestrator) endLeadRun(repo wsm.RepoKey, phase, outcome string) {
+func (o *orchestrator) endLeadRun(repo mergestate.RepoKey, phase, outcome string) {
 	o.deps.Meter.CountLeadRun(outcome)
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -187,12 +190,12 @@ func escalatedPhase(escalated bool, unescalated string) string {
 
 // finishPhase is the phase of the run finish F serves: the escalation's, or
 // the fix's.
-func finishPhase(f wsm.RemediationFinish) string {
+func finishPhase(f deploystate.RemediationFinish) string {
 	return escalatedPhase(f.ServesEscalation, LeadPhaseFixing)
 }
 
 // finishRunEnd is how the landing of finish F ends its run.
-func finishRunEnd(f wsm.RemediationFinish) string {
+func finishRunEnd(f deploystate.RemediationFinish) string {
 	if f.ServesEscalation {
 		return LeadRunFinishedEscalation
 	}
@@ -203,9 +206,9 @@ func finishRunEnd(f wsm.RemediationFinish) string {
 // spent, by the phase of its run the turn ended in, when WS is a deploy
 // lead. Any other workspace's turn is no lead's. A read that fails leaves
 // the turn unmetered, recorded at the level its cause earns (recordFailed).
-func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, spend mergeapi.TurnSpent) {
+func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws ids.WorkspaceID, spend mergeapi.TurnSpent) {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(spend.Turn)}
-	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
+	repo, isLead, err := o.queueOfLead(ctx, workspacestate.SpaceMergeQueue, ws)
 	if err != nil {
 		recordFailed(o.deps.Log.Global(), opDeployCheck,
 			logsite.Msg("could not read whether the workspace whose turn ended is a merge queue lead; its turn's tokens are not metered"),
@@ -235,7 +238,7 @@ func (o *orchestrator) LeadTurnSpent(ctx context.Context, ws wsm.WorkspaceID, sp
 // fix's; an owed check stands where its lead took it; with neither, the
 // turn ended the run when the run ended after it started, and is idle
 // otherwise.
-func (o *orchestrator) leadPhase(ctx context.Context, repo wsm.RepoKey, started time.Time) (string, error) {
+func (o *orchestrator) leadPhase(ctx context.Context, repo mergestate.RepoKey, started time.Time) (string, error) {
 	finish, err := o.finishUnderWay(ctx, repo)
 	if err != nil {
 		return "", err

@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 // SelectAccount makes a workspace's session spend as one of the account roots
@@ -55,7 +55,7 @@ func (v *verbs) SelectAccount(ctx context.Context, ws ids.WorkspaceID, configDir
 		// choice still has to survive to its first start, so the row is filed
 		// exactly as creation files one — identity minted with the row,
 		// because the host view is withheld for a row that names none.
-		session = wsm.Session{Workspace: ws, HostSessionID: wsm.NewHostSessionID(), StartedAt: v.now()}
+		session = sessionstate.Session{Workspace: ws, HostSessionID: ids.NewHostSessionID(), StartedAt: v.now()}
 	}
 	if session.SelectedConfigDir == configDir && session.ConfigDir == configDir {
 		log.Info(opSelectAccount, "the workspace already spends as that account; nothing to switch",

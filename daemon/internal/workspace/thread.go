@@ -10,8 +10,9 @@ import (
 
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // A LEARN CHAT THREAD is a workspace with no repository, branch or worktree:
@@ -57,17 +58,17 @@ func ChatSystemPrompt(dir string) func() (string, error) {
 // never its name, and never moves: the live session works in it and the
 // vendor keeps its transcript under its path, so a rename that moved it
 // would strand both.
-func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspace, error) {
+func (v *verbs) CreateThread(ctx context.Context, question string) (workspacestate.Workspace, error) {
 	threads := ThreadsDir(v.deps.LibraryDir)
 	global := v.deps.Log.Global().With(dlog.Context{"threads_dir": threads})
 	if strings.TrimSpace(question) == "" {
-		return wsm.Workspace{}, refuse(global, "CreateThread", ArmCreationFailed, "a thread starts from a question, and this one is blank", false)
+		return workspacestate.Workspace{}, refuse(global, "CreateThread", ArmCreationFailed, "a thread starts from a question, and this one is blank", false)
 	}
 
 	dir := filepath.Join(threads, newThreadToken())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		global.Error(opCreateThread, "could not make the thread's directory", dlog.Context{"dir": dir, "cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("create thread at %q: %w", dir, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread at %q: %w", dir, err)
 	}
 	// A FIRST QUESTION THAT IS ITS OWN ABBREVIATION names the thread at
 	// once; any other is named when the chat service mints it (NameThread).
@@ -80,18 +81,18 @@ func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspac
 	v.names.mu.Unlock()
 	if err != nil {
 		global.Error(opCreateThread, "could not register the thread", dlog.Context{"dir": dir, "cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("create thread at %q: register: %w", dir, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread at %q: register: %w", dir, err)
 	}
 	log, err := v.deps.Log.Workspace(record.Dir)
 	if err != nil {
 		global.Error(opCreateThread, "could not resolve the thread's log sink", dlog.Context{"dir": record.Dir, "cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("create thread %q: resolve log sink: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread %q: resolve log sink: %w", name, err)
 	}
 	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	// A THREAD IS ADMITTED AS EVERY WORKSPACE IS (admit): its directory bound
 	// on the resolvers, its naming published, its serving claimed.
 	if err := v.admit(ctx, log, record, true); err != nil {
-		return wsm.Workspace{}, fmt.Errorf("create thread %q: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread %q: %w", name, err)
 	}
 
 	// THE SPAWN FACTS, with the host identity minted with the row, exactly as
@@ -99,11 +100,11 @@ func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspac
 	session := v.spawnFacts(record, "", "")
 	if err := v.deps.DB.PutSession(ctx, session); err != nil {
 		log.Error(opCreateThread, "could not record the thread's spawn facts", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("create thread %q: record the spawn facts: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread %q: record the spawn facts: %w", name, err)
 	}
 	if err := v.deps.Sessions.Start(shimlife.WithStart(ctx, shimlife.StartThread), record.ID); err != nil {
 		log.Error(opCreateThread, "the thread's session did not come up", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("create thread %q: start the session: %w", name, err)
+		return workspacestate.Workspace{}, fmt.Errorf("create thread %q: start the session: %w", name, err)
 	}
 	log.Info(opCreateThread, "created the thread", dlog.Context{"name": name, "dir": record.Dir})
 	v.republishRegistry(ctx, log, opCreateThread)
@@ -119,5 +120,5 @@ func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspac
 // newThreadToken is a fresh name for a thread's directory: random, so no two
 // threads, and no title, can ever claim the same one.
 func newThreadToken() string {
-	return "t-" + string(wsm.NewWorkspaceID())
+	return "t-" + string(ids.NewWorkspaceID())
 }

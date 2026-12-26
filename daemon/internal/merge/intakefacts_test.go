@@ -14,7 +14,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // rec is a log record of OP and MSG at LEVEL, its raw line naming them.
@@ -98,13 +99,13 @@ func TestTheIntakesBriefSortsTheWindowAgainstTheTallyOfTheSpanBeforeTheDeploy(t 
 		// before is what the tally answers of the span before the window.
 		before    logsites.Answer
 		beforeErr error
-		wantClass wsm.WindowClass
+		wantClass deploystate.WindowClass
 		wantErr   string
 		wantInfo  bool
 	}{
-		{name: "a site that fired before is seen before", before: logsites.Answer{Sites: []logsites.Site{{Key: "tail", Count: 2}}}, wantClass: wsm.WindowSeenBefore},
-		{name: "a site that did not is new", wantClass: wsm.WindowNew},
-		{name: "a span the tally no longer keeps leaves the group new", beforeErr: &logsites.UnrecordedWindowError{Oldest: oldest}, wantClass: wsm.WindowNew, wantInfo: true},
+		{name: "a site that fired before is seen before", before: logsites.Answer{Sites: []logsites.Site{{Key: "tail", Count: 2}}}, wantClass: deploystate.WindowSeenBefore},
+		{name: "a site that did not is new", wantClass: deploystate.WindowNew},
+		{name: "a span the tally no longer keeps leaves the group new", beforeErr: &logsites.UnrecordedWindowError{Oldest: oldest}, wantClass: deploystate.WindowNew, wantInfo: true},
 		{name: "a tally that cannot be read fails the brief", beforeErr: errors.New("database is locked"), wantErr: "read the log sites of the span before the window: database is locked"},
 	}
 	for _, tt := range tests {
@@ -222,7 +223,7 @@ func TestTheIntakesWindowEndsAtALogSiteMark(t *testing.T) {
 		t.Fatalf("intakeBrief = %v", err)
 	}
 	edge, err := h.db.checks().LogSiteEdgeAt(context.Background(), window.Through)
-	if err != nil || edge != wsm.LogSiteEdgeMark {
+	if err != nil || edge != deploystate.LogSiteEdgeMark {
 		t.Fatalf("LogSiteEdgeAt(%v) = (%v, %v), want the window's end a mark", window.Through, edge, err)
 	}
 }
@@ -288,7 +289,7 @@ func TestRenderDigestStatesEachSitesCountAndSample(t *testing.T) {
 		want  []string
 	}{
 		{name: "a kind that was left out is stated with its count and why",
-			left: []LeftOut{{Kind: wsm.IgnoredRecordKind{Operation: "daemon.ghclient.post", MessageContains: "Parent comment not found", Why: "GitHub's own"}, Count: 3}},
+			left: []LeftOut{{Kind: deploystate.IgnoredRecordKind{Operation: "daemon.ghclient.post", MessageContains: "Parent comment not found", Why: "GitHub's own"}, Count: 3}},
 			want: []string{"    3  daemon.ghclient.post  \"Parent comment not found\"  GitHub's own\n"}},
 		{name: "each site is one table line and one sample",
 			sites: []DigestSite{{Level: "error", Operation: "daemon.merge", Count: 2, Sample: `{"operation":"daemon.merge"}`}},
@@ -416,25 +417,25 @@ func TestACheckWindowIsItsLanding(t *testing.T) {
 		// running; zero for a deploy no running merge landed.
 		mergeOpened time.Duration
 		// ending is how the second deploy ended.
-		ending wsm.DeployEnding
+		ending deploystate.DeployEnding
 		// want answers where the second check reads from, given where the
 		// first read to and when the second deploy began.
 		want func(firstRead, second time.Time) time.Time
 	}{
 		{
-			name: "a landing reads from when its merge began", mergeOpened: 20 * time.Minute, ending: wsm.DeployFinished,
+			name: "a landing reads from when its merge began", mergeOpened: 20 * time.Minute, ending: deploystate.DeployFinished,
 			want: func(_, second time.Time) time.Time { return second.Add(-20 * time.Minute) },
 		},
 		{
-			name: "a deploy no merge landed reads from its own start", ending: wsm.DeployFinished,
+			name: "a deploy no merge landed reads from its own start", ending: deploystate.DeployFinished,
 			want: func(_, second time.Time) time.Time { return second },
 		},
 		{
-			name: "a landing whose merge began before the last read starts where it read to", mergeOpened: 2 * time.Hour, ending: wsm.DeployFinished,
+			name: "a landing whose merge began before the last read starts where it read to", mergeOpened: 2 * time.Hour, ending: deploystate.DeployFinished,
 			want: func(firstRead, _ time.Time) time.Time { return firstRead },
 		},
 		{
-			name: "a crash reads from where the last check read to", mergeOpened: 20 * time.Minute, ending: wsm.DaemonCrashed,
+			name: "a crash reads from where the last check read to", mergeOpened: 20 * time.Minute, ending: deploystate.DaemonCrashed,
 			want: func(firstRead, _ time.Time) time.Time { return firstRead },
 		},
 	}
@@ -477,7 +478,7 @@ func TestACheckWindowIsItsLanding(t *testing.T) {
 func TestACheckFileIsItsRepositorysOwnAndOneOfTheQueuesLogs(t *testing.T) {
 	tests := []struct {
 		name string
-		path func(dir string, repo wsm.RepoKey, at time.Time) string
+		path func(dir string, repo mergestate.RepoKey, at time.Time) string
 		// before is the file's name before it named its repository, which the
 		// retention pass still prunes.
 		before string
@@ -508,7 +509,7 @@ func TestACheckFileIsItsRepositorysOwnAndOneOfTheQueuesLogs(t *testing.T) {
 }
 
 func TestLeaveOutDropsTheRecordsOfEveryKnownKind(t *testing.T) {
-	kinds := []wsm.IgnoredRecordKind{
+	kinds := []deploystate.IgnoredRecordKind{
 		{Operation: "daemon.ghclient.post", MessageContains: "Parent comment not found", Why: "GitHub's own"},
 		{Operation: "elisp.spell", Why: "user-driven"},
 	}
@@ -537,7 +538,7 @@ func TestLeaveOutDropsTheRecordsOfEveryKnownKind(t *testing.T) {
 
 func TestLeaveOutCountsWhatEachKindDropped(t *testing.T) {
 	// Arrange
-	kinds := []wsm.IgnoredRecordKind{{Operation: "elisp.spell", Why: "user-driven"}, {Operation: "never.logged", Why: "unused"}}
+	kinds := []deploystate.IgnoredRecordKind{{Operation: "elisp.spell", Why: "user-driven"}, {Operation: "never.logged", Why: "unused"}}
 	records := []LogRecord{rec("error", "elisp.spell", "a"), rec("error", "elisp.spell", "b"), rec("warn", "daemon.merge", "c")}
 
 	// Act
@@ -553,7 +554,7 @@ func TestAWindowHoldingOnlyIgnoredKindsReleasesTheCheckWithoutTheLead(t *testing
 	// Arrange: the window's only record is of a kind the checks leave out.
 	h := checked(t)
 	owe(t, h)
-	if err := h.db.IgnoreRecordKind(context.Background(), wsm.IgnoredRecordKind{Operation: "daemon.shim", Why: "passes on its own", AddedAt: deployStarted}); err != nil {
+	if err := h.db.IgnoreRecordKind(context.Background(), deploystate.IgnoredRecordKind{Operation: "daemon.shim", Why: "passes on its own", AddedAt: deployStarted}); err != nil {
 		t.Fatal(err)
 	}
 	h.logRecords = func(time.Time, time.Time) ([]LogRecord, error) {
@@ -570,7 +571,7 @@ func TestAWindowHoldingOnlyIgnoredKindsReleasesTheCheckWithoutTheLead(t *testing
 }
 
 func TestOnlyALeadChangesTheIgnoredRecords(t *testing.T) {
-	kind := wsm.IgnoredRecordKind{Operation: "daemon.shim", MessageContains: "tail lag", Why: "passes on its own"}
+	kind := deploystate.IgnoredRecordKind{Operation: "daemon.shim", MessageContains: "tail lag", Why: "passes on its own"}
 	cases := []struct {
 		name string
 		// lead is whether the asking workspace is the queue's lead,

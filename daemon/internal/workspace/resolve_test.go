@@ -8,11 +8,13 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestResolveKeysOnTheId(t *testing.T) {
@@ -178,10 +180,10 @@ func goneRepositoriesLog(t *testing.T) dlog.Logger {
 func TestRosterDropsARepositoryWhoseDirectoryIsGone(t *testing.T) {
 	// Arrange.
 	gone := filepath.Join(t.TempDir(), "deleted")
-	repos := []wsm.Repository{{ID: "repo-gone", Dir: gone, Name: "scratch-repo"}}
+	repos := []workspacestate.Repository{{ID: "repo-gone", Dir: gone, Name: "scratch-repo"}}
 
 	// Act.
-	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos}, nil)
+	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos}, nil)
 
 	// Assert.
 	if len(kept) != 0 {
@@ -191,10 +193,10 @@ func TestRosterDropsARepositoryWhoseDirectoryIsGone(t *testing.T) {
 
 func TestRosterKeepsARepositoryWhoseDirectoryIsThere(t *testing.T) {
 	// Arrange.
-	repos := []wsm.Repository{{ID: "repo-live", Dir: t.TempDir(), Name: "scratch-repo"}}
+	repos := []workspacestate.Repository{{ID: "repo-live", Dir: t.TempDir(), Name: "scratch-repo"}}
 
 	// Act.
-	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos}, nil)
+	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos}, nil)
 
 	// Assert.
 	if len(kept) != 1 {
@@ -208,11 +210,11 @@ func TestRosterKeepsARepositoryWhoseDirectoryIsThere(t *testing.T) {
 func TestRosterDropsTheWorkspacesOfAGoneRepository(t *testing.T) {
 	// Arrange.
 	gone := filepath.Join(t.TempDir(), "deleted")
-	repos := []wsm.Repository{{ID: "repo-gone", Dir: gone}}
-	workspaces := []wsm.Workspace{{ID: "w-gone", Repo: "repo-gone", Dir: gone + "/tree"}}
+	repos := []workspacestate.Repository{{ID: "repo-gone", Dir: gone}}
+	workspaces := []workspacestate.Workspace{{ID: "w-gone", Repo: "repo-gone", Dir: gone + "/tree"}}
 
 	// Act.
-	_, kept, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos, Workspaces: workspaces}, nil)
+	_, kept, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos, Workspaces: workspaces}, nil)
 
 	// Assert.
 	if len(kept) != 0 {
@@ -226,14 +228,14 @@ func TestRosterKeepsTheWorkspacesOfALiveRepository(t *testing.T) {
 	// Arrange: one live repository beside one that is gone.
 	live := t.TempDir()
 	gone := filepath.Join(t.TempDir(), "deleted")
-	repos := []wsm.Repository{{ID: "repo-live", Dir: live}, {ID: "repo-gone", Dir: gone}}
-	workspaces := []wsm.Workspace{
+	repos := []workspacestate.Repository{{ID: "repo-live", Dir: live}, {ID: "repo-gone", Dir: gone}}
+	workspaces := []workspacestate.Workspace{
 		{ID: "w-live", Repo: "repo-live", Dir: live},
 		{ID: "w-gone", Repo: "repo-gone", Dir: gone},
 	}
 
 	// Act.
-	_, kept, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos, Workspaces: workspaces}, nil)
+	_, kept, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos, Workspaces: workspaces}, nil)
 
 	// Assert.
 	if len(kept) != 1 || kept[0].ID != "w-live" {
@@ -247,12 +249,12 @@ func TestRosterKeepsTheWorkspacesOfALiveRepository(t *testing.T) {
 func TestRosterDropsTheSessionRecordsOfAGoneRepository(t *testing.T) {
 	// Arrange.
 	gone := filepath.Join(t.TempDir(), "deleted")
-	repos := []wsm.Repository{{ID: "repo-gone", Dir: gone}}
-	workspaces := []wsm.Workspace{{ID: "w-gone", Repo: "repo-gone", Dir: gone}}
-	sessions := []wsm.Session{{Workspace: "w-gone"}}
+	repos := []workspacestate.Repository{{ID: "repo-gone", Dir: gone}}
+	workspaces := []workspacestate.Workspace{{ID: "w-gone", Repo: "repo-gone", Dir: gone}}
+	sessions := []sessionstate.Session{{Workspace: "w-gone"}}
 
 	// Act.
-	_, _, _, kept := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos, Workspaces: workspaces}, sessions)
+	_, _, _, kept := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos, Workspaces: workspaces}, sessions)
 
 	// Assert.
 	if len(kept) != 0 {
@@ -270,10 +272,10 @@ func TestRosterKeepsARepositoryWhoseDirectoryIsAFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
 		t.Fatalf("write the placeholder: %v", err)
 	}
-	repos := []wsm.Repository{{ID: "repo-odd", Dir: path}}
+	repos := []workspacestate.Repository{{ID: "repo-odd", Dir: path}}
 
 	// Act.
-	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), wsm.Arrangement{Repositories: repos}, nil)
+	kept, _, _, _ := withoutGoneRepositories(goneRepositoriesLog(t), viewstate.Arrangement{Repositories: repos}, nil)
 
 	// Assert.
 	if len(kept) != 1 {
@@ -288,9 +290,9 @@ func TestRosterDropsTheSubsectionsOfAGoneRepository(t *testing.T) {
 	// Arrange: one live repository beside one that is gone, a subsection each.
 	live := t.TempDir()
 	gone := filepath.Join(t.TempDir(), "deleted")
-	arrangement := wsm.Arrangement{
-		Repositories: []wsm.Repository{{ID: "repo-live", Dir: live}, {ID: "repo-gone", Dir: gone}},
-		Subsections:  []wsm.Subsection{{ID: "sub-live", Repo: "repo-live", Name: "a", Place: 1}, {ID: "sub-gone", Repo: "repo-gone", Name: "b", Place: 1}},
+	arrangement := viewstate.Arrangement{
+		Repositories: []workspacestate.Repository{{ID: "repo-live", Dir: live}, {ID: "repo-gone", Dir: gone}},
+		Subsections:  []workspacestate.Subsection{{ID: "sub-live", Repo: "repo-live", Name: "a", Place: 1}, {ID: "sub-gone", Repo: "repo-gone", Name: "b", Place: 1}},
 	}
 
 	// Act.
@@ -319,11 +321,11 @@ func TestSessionRecords(t *testing.T) {
 			// Arrange
 			db := newFakeDB()
 			for _, ws := range tc.stored {
-				db.sessions[ws] = wsm.Session{Workspace: ws}
+				db.sessions[ws] = sessionstate.Session{Workspace: ws}
 			}
-			workspaces := make([]wsm.Workspace, 0, len(tc.workspaces))
+			workspaces := make([]workspacestate.Workspace, 0, len(tc.workspaces))
 			for _, ws := range tc.workspaces {
-				workspaces = append(workspaces, wsm.Workspace{ID: ws})
+				workspaces = append(workspaces, workspacestate.Workspace{ID: ws})
 			}
 
 			// Act
@@ -350,10 +352,10 @@ func TestSessionRecords(t *testing.T) {
 func TestSessionRecordsReadsEverySessionAtOnce(t *testing.T) {
 	// Arrange
 	db := newFakeDB()
-	var workspaces []wsm.Workspace
+	var workspaces []workspacestate.Workspace
 	for _, ws := range []ids.WorkspaceID{"a", "b", "c", "d"} {
-		db.sessions[ws] = wsm.Session{Workspace: ws}
-		workspaces = append(workspaces, wsm.Workspace{ID: ws})
+		db.sessions[ws] = sessionstate.Session{Workspace: ws}
+		workspaces = append(workspaces, workspacestate.Workspace{ID: ws})
 	}
 
 	// Act
@@ -373,7 +375,7 @@ func TestSessionRecordsSurfacesTheReadsFailure(t *testing.T) {
 	db.sessionErr = errors.New("disk gone")
 
 	// Act
-	got, err := sessionRecords(context.Background(), db, []wsm.Workspace{{ID: "a"}})
+	got, err := sessionRecords(context.Background(), db, []workspacestate.Workspace{{ID: "a"}})
 
 	// Assert
 	if !errors.Is(err, db.sessionErr) {

@@ -20,7 +20,7 @@ import (
 // THE ORDER COMES FROM THE MANIFEST, never from a guess on this side. The
 // outgoing daemon writes, for each session, whether it is the user's current
 // workspace (ManifestSession.Viewed, read off the registry's is_current row,
-// wsm.Workspace.Current, in the list the handover begins from) and whether it
+// workspacestate.Workspace.Current, in the list the handover begins from) and whether it
 // has work in flight (ManifestSession.WorkInFlight, read off Freeness at the
 // same instant). The successor ranks by those two facts alone.
 

@@ -29,6 +29,8 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -40,7 +42,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/usersetup"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -56,9 +57,9 @@ const Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_CONFIGURATION_NOTICE
 // Store is the durable record of the notices each workspace was told
 // (wsm.DB).
 type Store interface {
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	ClaimConfigurationNotice(ctx context.Context, id wsm.WorkspaceID, feature string) (bool, error)
-	ReleaseConfigurationNotice(ctx context.Context, id wsm.WorkspaceID, feature string) error
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	ClaimConfigurationNotice(ctx context.Context, id ids.WorkspaceID, feature string) (bool, error)
+	ReleaseConfigurationNotice(ctx context.Context, id ids.WorkspaceID, feature string) error
 }
 
 // Deps are the monitor's collaborators: everything but the prompt handler,
@@ -187,7 +188,7 @@ func (m *Monitor) deliver(ctx context.Context, prompts prompthandler.Submitter, 
 	key := reportKey{ws: mt.ws, feature: mt.description.Key}
 	record, err := m.deps.Store.Workspace(ctx, mt.ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		log.Info(op, "the workspace that met an unconfigured feature is gone; it is not told", fields)
 		return
 	case err != nil:

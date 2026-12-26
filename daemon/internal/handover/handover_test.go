@@ -11,6 +11,9 @@ import (
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm/wsmtest"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -57,7 +60,7 @@ func newIntakeLogged(t *testing.T) (*Intake, *fakeQueue, wsm.DB, ids.WorkspaceID
 	log := dlog.NewTestSurfaces()
 	db := wsmtest.OpenMemory(t, wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	dir := t.TempDir()
-	ws, _, err := db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
 	})
 	if err != nil {
@@ -87,7 +90,7 @@ func TestQuiesceTakesTheHold(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lease: %v", err)
 	}
-	if !held || lease.Policy != wsm.PolicyHold {
+	if !held || lease.Policy != sessionstate.PolicyHold {
 		t.Fatalf("lease = %+v, held %v, want a hold policy lease", lease, held)
 	}
 }
@@ -116,7 +119,7 @@ func TestQuiesceTellsTheQueue(t *testing.T) {
 func TestQuiesceOnAnAlreadyHeldWorkspaceSucceeds(t *testing.T) {
 	// Arrange
 	intake, _, db, ws := newIntake(t)
-	if _, err := db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -151,7 +154,7 @@ func TestQuiesceAnswersTheLeaseItTook(t *testing.T) {
 func TestQuiesceOverAnotherHoldersLeaseAnswersNoLease(t *testing.T) {
 	// Arrange
 	intake, _, db, ws := newIntake(t)
-	if _, err := db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -170,7 +173,7 @@ func TestQuiesceOverAnotherHoldersLeaseAnswersNoLease(t *testing.T) {
 func TestQuiesceOverAMergesHoldSucceeds(t *testing.T) {
 	// Arrange
 	intake, queue, db, ws := newIntake(t)
-	merge, err := db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold)
+	merge, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -186,7 +189,7 @@ func TestQuiesceOverAMergesHoldSucceeds(t *testing.T) {
 		t.Fatalf("the queue was told %v, want exactly one re-evaluation of %q", got, ws)
 	}
 	lease, held, err := db.Lease(context.Background(), ws)
-	if err != nil || !held || lease.ID != merge.ID || lease.Holder != wsm.HolderMerge || lease.Policy != wsm.PolicyHold {
+	if err != nil || !held || lease.ID != merge.ID || lease.Holder != sessionstate.HolderMerge || lease.Policy != sessionstate.PolicyHold {
 		t.Fatalf("lease = %+v (held %v, %v), want the merge's lease %+v untouched", lease, held, err, merge)
 	}
 }
@@ -200,13 +203,13 @@ type raceDB struct {
 	acquireErr error
 }
 
-func (d *raceDB) Lease(context.Context, ids.WorkspaceID) (wsm.Lease, bool, error) {
+func (d *raceDB) Lease(context.Context, ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	d.t.Fatalf("Quiesce read the lease before acquiring it: a holder can take it between the two steps")
-	return wsm.Lease{}, false, nil
+	return sessionstate.Lease{}, false, nil
 }
 
-func (d *raceDB) AcquireLease(context.Context, ids.WorkspaceID, wsm.LeaseHolder, wsm.LeasePolicy) (wsm.Lease, error) {
-	return wsm.Lease{}, d.acquireErr
+func (d *raceDB) AcquireLease(context.Context, ids.WorkspaceID, sessionstate.LeaseHolder, sessionstate.LeasePolicy) (sessionstate.Lease, error) {
+	return sessionstate.Lease{}, d.acquireErr
 }
 
 // newRaceIntake arranges an intake over a raceDB wrapping a real state client.
@@ -227,8 +230,8 @@ func newRaceIntake(t *testing.T, acquireErr error) (*Intake, *fakeQueue, ids.Wor
 // took the lease between the read and the acquire and failed the transfer).
 func TestQuiesceSeesAHeldLeaseThroughTheAcquire(t *testing.T) {
 	// Arrange
-	intake, queue, ws, log := newRaceIntake(t, &wsm.LeaseHeldError{
-		Lease: "merge-lease", Holder: wsm.HolderMerge, Policy: wsm.PolicyHold,
+	intake, queue, ws, log := newRaceIntake(t, &sessionstate.LeaseHeldError{
+		Lease: "merge-lease", Holder: sessionstate.HolderMerge, Policy: sessionstate.PolicyHold,
 	})
 
 	// Act
@@ -242,7 +245,7 @@ func TestQuiesceSeesAHeldLeaseThroughTheAcquire(t *testing.T) {
 		t.Fatalf("the queue was told %v, want exactly one re-evaluation of %q", got, ws)
 	}
 	got, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "debug", Operation: opQuiesce})
-	if !ok || got.Context["holder"] != wsm.HolderMerge.String() || got.Context["lease"] != "merge-lease" || got.Context["policy"] != wsm.PolicyHold.String() {
+	if !ok || got.Context["holder"] != sessionstate.HolderMerge.String() || got.Context["lease"] != "merge-lease" || got.Context["policy"] != sessionstate.PolicyHold.String() {
 		t.Fatalf("records = %v, want a debug record naming the merge's holder, lease and policy", log.Records())
 	}
 }
@@ -283,13 +286,13 @@ func TestQuiesceOfAFinishedWorkspaceIsRefusedWithoutAnError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
-	ws, _, err := db.RegisterWorkspace(ctx, t.TempDir(), wsm.RegisterFacts{
+	ws, _, err := db.RegisterWorkspace(ctx, t.TempDir(), workspacestate.RegisterFacts{
 		Name: "finished", Branch: "finished", ParentBranch: "master", RepoDir: repository.Dir,
 	})
 	if err != nil {
 		t.Fatalf("RegisterWorkspace: %v", err)
 	}
-	if err := db.MarkFinished(ctx, ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+	if err := db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeLanded}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -297,7 +300,7 @@ func TestQuiesceOfAFinishedWorkspaceIsRefusedWithoutAnError(t *testing.T) {
 	taken, err := intake.Quiesce(ctx, ws.ID)
 
 	// Assert
-	if !errors.Is(err, wsm.ErrFinished) || taken != "" {
+	if !errors.Is(err, workspacestate.ErrFinished) || taken != "" {
 		t.Fatalf("Quiesce = (%q, %v), want wsm.ErrFinished and no lease", taken, err)
 	}
 	if _, held, err := db.Lease(ctx, ws.ID); err != nil || held {
@@ -354,7 +357,7 @@ func TestDrainIntakeReleasesTheCarriedHold(t *testing.T) {
 func TestDrainIntakeLeavesARelaunchsHoldWhenTheHandoverTookNone(t *testing.T) {
 	// Arrange
 	intake, queue, db, ws := newIntake(t)
-	relaunch, err := db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+	relaunch, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
@@ -388,7 +391,7 @@ func TestDrainIntakeOfAHoldAlreadyGoneFails(t *testing.T) {
 	err := intake.DrainIntake(context.Background(), ws, &gone)
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("DrainIntake = %v, want the release's not-found refusal", err)
 	}
 	got, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrain})
@@ -427,7 +430,7 @@ func TestDrainIntakeByHolderReleasesTheHandoverHold(t *testing.T) {
 func TestDrainIntakeByHolderLeavesAnotherHoldersLeaseAlone(t *testing.T) {
 	// Arrange
 	intake, _, db, ws := newIntake(t)
-	if _, err := db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -438,7 +441,7 @@ func TestDrainIntakeByHolderLeavesAnotherHoldersLeaseAlone(t *testing.T) {
 
 	// Assert
 	lease, held, err := db.Lease(context.Background(), ws)
-	if err != nil || !held || lease.Holder != wsm.HolderMerge {
+	if err != nil || !held || lease.Holder != sessionstate.HolderMerge {
 		t.Fatalf("lease = %+v, held %v (err %v), want the merge's lease untouched", lease, held, err)
 	}
 }
@@ -448,7 +451,7 @@ func TestDrainIntakeByHolderLeavesAnotherHoldersLeaseAlone(t *testing.T) {
 func TestDrainIntakeByHolderRecordsAnotherHoldersLeaseAtInfo(t *testing.T) {
 	// Arrange
 	intake, _, db, ws, log := newIntakeLogged(t)
-	if _, err := db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyRefuse); err != nil {
+	if _, err := db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyRefuse); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 
@@ -462,7 +465,7 @@ func TestDrainIntakeByHolderRecordsAnotherHoldersLeaseAtInfo(t *testing.T) {
 		t.Fatalf("warnings = %+v, want none", warns)
 	}
 	got, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opDrain})
-	if !ok || got.Context["holder"] != wsm.HolderMerge.String() {
+	if !ok || got.Context["holder"] != sessionstate.HolderMerge.String() {
 		t.Fatalf("drain record = %+v (found %v), want one INFO naming the merge holder", got, ok)
 	}
 }

@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/deploystate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // theScope names the harness's registered repository.
@@ -23,11 +23,11 @@ var theScope = RepositoryScope{ID: theRepository}
 func (h *harness) heldWith(skipped int) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.deployHold = wsm.DeployHold{Held: true, Since: time.Unix(1, 0), Skipped: skipped}
+	h.db.deployHold = deploystate.DeployHold{Held: true, Since: time.Unix(1, 0), Skipped: skipped}
 }
 
 // deployHoldNow answers the harness's repository's hold as stored.
-func (h *harness) deployHoldNow() wsm.DeployHold {
+func (h *harness) deployHoldNow() deploystate.DeployHold {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
 	return h.db.deployHold

@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 const mediatorOne = ids.WorkspaceID("mediator-batch-1")
@@ -191,7 +191,7 @@ func TestALiveBatchsBubblesReadTheSame(t *testing.T) {
 }
 
 // redrawNow redraws REPO's queue on the caller's goroutine.
-func (o *orchestrator) redrawNow(t *testing.T, repo wsm.RepoKey) {
+func (o *orchestrator) redrawNow(t *testing.T, repo mergestate.RepoKey) {
 	t.Helper()
 	if _, err := o.republishQueue(context.Background(), repo); err != nil {
 		t.Fatal(err)
@@ -277,7 +277,9 @@ func TestAnInterruptOfAConflictInABatchStopsTheMergesOwnWorkspace(t *testing.T) 
 func TestAMergeThatLeavesTheQueueHasItsOwnBubbleAgain(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t", AskedAt: b.h.clock()} })
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+	})
 	b.choose(t, "alpha beta")()
 	b.h.o.redrawNow(t, scopedKey(b.h))
 	shown := b.h.feed.headsOf("ws-alpha")
@@ -401,7 +403,9 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			b := batching(t, "alpha")
-			b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t", AskedAt: b.h.clock()} })
+			b.setMode(t, func(m *mergestate.QueueBatching) {
+				m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+			})
 			b.choose(t, "alpha")()
 			lease, _ := b.h.o.leaseOf("ws-alpha")
 			b.h.o.bubbleTabs.forget(lease)
@@ -424,18 +428,20 @@ func TestARestartPlacesAMergeInItsBatchsBubble(t *testing.T) {
 func TestABatchsBubbleEndsOnceItsMediatorIsClosed(t *testing.T) {
 	// Arrange: the batch's one merge is dropped before it lands.
 	b := batching(t, "alpha")
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t", AskedAt: b.h.clock()} })
+	b.setMode(t, func(m *mergestate.QueueBatching) {
+		m.Request = &mergestate.BatchRequest{Turn: "t", AskedAt: b.h.clock()}
+	})
 	b.choose(t, "alpha")()
 	b.h.o.redrawNow(t, scopedKey(b.h))
 	if err := b.h.o.DropFromBatch(context.Background(), "ws-fixer", "alpha", "why"); err != nil {
 		t.Fatal(err)
 	}
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Mediators = []ids.WorkspaceID{mediatorOne} })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Mediators = []ids.WorkspaceID{mediatorOne} })
 	b.h.o.redrawNow(t, scopedKey(b.h))
 	open := b.h.feed.headsOf(mediatorOne)
 
 	// Act
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Mediators = nil })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Mediators = nil })
 	b.h.o.redrawNow(t, scopedKey(b.h))
 
 	// Assert

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -16,7 +19,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // mainWorkspaceID is the main-worktree workspace a failed create reports to.
@@ -33,7 +35,7 @@ func failingCreate(t *testing.T, f *fixture, closed bool) CreateSpec {
 	spec := standardSpec(t, f)
 	f.git.mainWorktree = spec.RepoDir
 	f.git.createErr = errors.New("fatal: a branch named 'ABC/fix' already exists")
-	f.db.with(wsm.Workspace{ID: mainWorkspaceID, Dir: spec.RepoDir, Repo: "repo-main", Name: "main", Finished: closed})
+	f.db.with(workspacestate.Workspace{ID: mainWorkspaceID, Dir: spec.RepoDir, Repo: "repo-main", Name: "main", Finished: closed})
 	f.briefs[BriefCreateFailed] = prompts.Prompt{
 		Name:         BriefCreateFailed,
 		Body:         "in {{repository}} asked {{request}} failed {{cause}} see {{zettel_dir}}",
@@ -96,7 +98,7 @@ func TestAFailedCreateIsReportedToTheMainWorktree(t *testing.T) {
 			if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_CREATE_FAILED {
 				t.Fatalf("report origin = %v, want WORKSPACE_CREATE_FAILED", sub.Origin)
 			}
-			if sub.Delivery != wsm.DeliveryDeferred {
+			if sub.Delivery != promptstate.DeliveryDeferred {
 				t.Fatalf("report delivery = %v, want deferred", sub.Delivery)
 			}
 			text := submittedText(sub.Said)
@@ -111,12 +113,12 @@ func TestAFailedCreateIsReportedToTheMainWorktree(t *testing.T) {
 func TestARequestsFailedCreateIsReportedOnceHoweverOftenItIsTried(t *testing.T) {
 	cases := []struct {
 		name     string
-		requests []*wsm.ServiceRequest
+		requests []*linkstate.ServiceRequest
 		want     int
 	}{
-		{name: "one request tried twice", requests: []*wsm.ServiceRequest{&intakeRequest, &intakeRequest}, want: 1},
-		{name: "two requests", requests: []*wsm.ServiceRequest{&intakeRequest, {Service: intakeRequest.Service, ID: "another"}}, want: 2},
-		{name: "no request", requests: []*wsm.ServiceRequest{nil, nil}, want: 2},
+		{name: "one request tried twice", requests: []*linkstate.ServiceRequest{&intakeRequest, &intakeRequest}, want: 1},
+		{name: "two requests", requests: []*linkstate.ServiceRequest{&intakeRequest, {Service: intakeRequest.Service, ID: "another"}}, want: 2},
+		{name: "no request", requests: []*linkstate.ServiceRequest{nil, nil}, want: 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -302,7 +304,7 @@ func TestANameBranchExistsRefusalIsReportedOnlyForALandedBranch(t *testing.T) {
 	}{
 		{name: "a branch cut by hand", fields: map[string]any{"branch": "fix", "head": "abc"}},
 		{name: "a branch a landed workspace left",
-			fields:     map[string]any{"branch": "fix", "head": "abc", nameBranchLandedField: wsm.Workspace{ID: "ws-landed"}.Ref()},
+			fields:     map[string]any{"branch": "fix", "head": "abc", nameBranchLandedField: workspacestate.Workspace{ID: "ws-landed"}.Ref()},
 			wantReport: true},
 	}
 	for _, tc := range cases {
@@ -407,12 +409,12 @@ func TestCallerInputRefusal(t *testing.T) {
 		{name: "a wrapped name_reserved refusal", err: fmt.Errorf("create: %w", &Refusal{Arm: ArmNameReserved}), wantArm: ArmNameReserved, want: true},
 		{name: "a no_slug refusal", err: &Refusal{Arm: ArmNoSlug}, wantArm: ArmNoSlug, want: true},
 		{name: "an unknown_owner refusal", err: &Refusal{Arm: ArmUnknownOwner}, wantArm: ArmUnknownOwner, want: true},
-		{name: "a family rule's closed parent", err: fmt.Errorf("create: %w", &wsm.ParentNotOpenError{}), wantArm: "parent_not_open", want: true},
+		{name: "a family rule's closed parent", err: fmt.Errorf("create: %w", &workspacestate.ParentNotOpenError{}), wantArm: "parent_not_open", want: true},
 		{name: "a name_branch_exists refusal of a branch cut by hand",
 			err:     fmt.Errorf("create: %w", &Refusal{Arm: ArmNameBranchExists, Fields: map[string]any{"branch": "fix", "head": "abc"}}),
 			wantArm: ArmNameBranchExists, want: true},
 		{name: "a name_branch_exists refusal of a branch a landed workspace left",
-			err:  &Refusal{Arm: ArmNameBranchExists, Fields: map[string]any{"branch": "fix", "head": "abc", nameBranchLandedField: wsm.Workspace{ID: "ws-landed"}.Ref()}},
+			err:  &Refusal{Arm: ArmNameBranchExists, Fields: map[string]any{"branch": "fix", "head": "abc", nameBranchLandedField: workspacestate.Workspace{ID: "ws-landed"}.Ref()}},
 			want: false},
 		{name: "a refusal of something the daemon holds", err: &Refusal{Arm: ArmUnknownRepository}, want: false},
 		{name: "a naming call that failed", err: &Refusal{Arm: ArmNamingFailed}, want: false},
@@ -479,7 +481,7 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 		name    string
 		arrange func(f *fixture)
 		// request is the service request the create is made for.
-		request *wsm.ServiceRequest
+		request *linkstate.ServiceRequest
 		message string
 		// wantReopened is whether the report got as far as opening.
 		wantReopened bool
@@ -510,7 +512,7 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 			name:    "whether a request was reported cannot be read",
 			request: &intakeRequest,
 			arrange: func(f *fixture) {
-				f.db.serviceRequestErr = map[string]error{wsm.ServiceCreateFailureReported: errors.New("sql: database is locked")}
+				f.db.serviceRequestErr = map[string]error{linkstate.ServiceCreateFailureReported: errors.New("sql: database is locked")}
 			},
 			message: "could not read whether a request's failed create was reported before; it is not reported",
 		},

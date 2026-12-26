@@ -6,13 +6,12 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
 // statusChangeWriter is the one write the roster's status change sink makes.
 type statusChangeWriter interface {
-	SetStatusChangedAt(ctx context.Context, id wsm.WorkspaceID, daemon wsm.InstanceID, at time.Time) error
+	SetStatusChangedAt(ctx context.Context, id ids.WorkspaceID, daemon ids.InstanceID, at time.Time) error
 }
 
 // rosterStatusChanges is the roster's status change sink: it keeps the instant

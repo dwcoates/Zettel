@@ -6,13 +6,13 @@ import (
 	"reflect"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeStepAside is the merge queue's step aside: whether the workspace's merge
@@ -177,7 +177,7 @@ func TestOnlyAPromptThatCarriesADirectiveStepsTheMergeAside(t *testing.T) {
 
 	// Act
 	_, err := h.h.Submit(context.Background(), theWorkspace, userSaid("hello"), "key-1",
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION, nil, wsm.DeliveryOrdinary, nil)
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_PRODUCTION_MEDIATION, nil, promptstate.DeliveryOrdinary, nil)
 
 	// Assert
 	if err != nil {

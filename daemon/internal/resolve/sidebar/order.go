@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // sortWorkspaces puts workspaces in ROSTER ORDER, which every client — the
@@ -23,8 +23,8 @@ import (
 // user's own swaps move it.
 //
 // It sorts a copy: the slice belongs to the registry's caller.
-func sortWorkspaces(in []wsm.Workspace) []wsm.Workspace {
-	out := make([]wsm.Workspace, len(in))
+func sortWorkspaces(in []workspacestate.Workspace) []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, len(in))
 	copy(out, in)
 	sort.SliceStable(out, func(i, j int) bool { return lessWorkspace(out[i], out[j]) })
 	return out
@@ -36,8 +36,8 @@ func sortWorkspaces(in []wsm.Workspace) []wsm.Workspace {
 // two merges stamped the same instant still draw in one order everywhere.
 // Every row it is handed is merged; one with no merge instant is a defect, and
 // panics. It sorts a copy, as sortWorkspaces does.
-func sortMergedNewestFirst(in []wsm.Workspace) []wsm.Workspace {
-	return sortNewestFirst(in, "recently-merged", func(ws wsm.Workspace) *time.Time { return ws.MergedAt })
+func sortMergedNewestFirst(in []workspacestate.Workspace) []workspacestate.Workspace {
+	return sortNewestFirst(in, "recently-merged", func(ws workspacestate.Workspace) *time.Time { return ws.MergedAt })
 }
 
 // sortBackloggedNewestFirst puts the backlogged band's top-level rows in HIDE ORDER,
@@ -45,16 +45,16 @@ func sortMergedNewestFirst(in []wsm.Workspace) []wsm.Workspace {
 // tie. Every row it is handed is backlogged, and a backlogged workspace always records
 // when it was backlogged (wsm), so one with no hide instant is a defect, and
 // panics. It sorts a copy, as sortWorkspaces does.
-func sortBackloggedNewestFirst(in []wsm.Workspace) []wsm.Workspace {
-	return sortNewestFirst(in, "backlogged", func(ws wsm.Workspace) *time.Time { return ws.BackloggedAt })
+func sortBackloggedNewestFirst(in []workspacestate.Workspace) []workspacestate.Workspace {
+	return sortNewestFirst(in, "backlogged", func(ws workspacestate.Workspace) *time.Time { return ws.BackloggedAt })
 }
 
 // sortNewestFirst sorts a copy of IN by the instant AT names, the latest
 // first, roster order breaking a tie. A row with no instant is a defect in
 // the band named BAND, and panics: the bands it orders hold only rows that
 // carry one.
-func sortNewestFirst(in []wsm.Workspace, band string, at func(wsm.Workspace) *time.Time) []wsm.Workspace {
-	out := make([]wsm.Workspace, len(in))
+func sortNewestFirst(in []workspacestate.Workspace, band string, at func(workspacestate.Workspace) *time.Time) []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, len(in))
 	copy(out, in)
 	for _, ws := range out {
 		if at(ws) == nil {
@@ -73,6 +73,6 @@ func sortNewestFirst(in []wsm.Workspace, band string, at func(wsm.Workspace) *ti
 
 // lessWorkspace is roster order's comparison, stated once so sections and
 // nested children cannot order themselves differently.
-func lessWorkspace(a, b wsm.Workspace) bool {
+func lessWorkspace(a, b workspacestate.Workspace) bool {
 	return a.Place < b.Place
 }

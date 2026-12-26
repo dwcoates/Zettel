@@ -2,7 +2,7 @@
 // (frontend.v1.ChatView), the gestures that move it, and the recording of the
 // thread's answered questions in learn.
 //
-// A THREAD IS A WORKSPACE (wsm.WorkspaceKindThread), so its session, turns and
+// A THREAD IS A WORKSPACE (workspacestate.WorkspaceKindThread), so its session, turns and
 // feed are the daemon's ordinary ones. This package adds what a chat has and
 // an agent workspace does not: the graph of questions asked of answers, held
 // by the learn service, and the per-visit choice of which branch is shown.
@@ -10,8 +10,8 @@
 // WHERE EACH FACT COMES FROM:
 //   - the nodes: learn (Thread, then every node this service records);
 //   - the question in flight: the daemon's own prompt records (an open turn
-//     carrying its wsm.ThreadQuestion, or a held prompt carrying its
-//     wsm.ThreadAsk), read again at every edge that can change them;
+//     carrying its promptstate.ThreadQuestion, or a held prompt carrying its
+//     promptstate.ThreadAsk), read again at every edge that can change them;
 //   - the answer in flight: the feed resolver, which folds the session's prose
 //     and names the concluded answer (feed.ChatSink, which Service is);
 //   - the shown path, the picks and the highlight: this service, in memory.
@@ -33,6 +33,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
 
@@ -43,7 +45,6 @@ import (
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/wsm"
 )
 
 // NodeID is a learn node's id.
@@ -82,9 +83,9 @@ type Highlight struct {
 
 // Turns is the daemon's prompt records, as this service reads them (wsm.DB).
 type Turns interface {
-	Turn(ctx context.Context, id ids.WorkspaceID, turn ids.TurnID) (wsm.Turn, error)
-	OpenTurns(ctx context.Context, id ids.WorkspaceID) ([]wsm.Turn, error)
-	HeldPrompts(ctx context.Context, id ids.WorkspaceID) ([]wsm.HeldPrompt, error)
+	Turn(ctx context.Context, id ids.WorkspaceID, turn ids.TurnID) (promptstate.Turn, error)
+	OpenTurns(ctx context.Context, id ids.WorkspaceID) ([]promptstate.Turn, error)
+	HeldPrompts(ctx context.Context, id ids.WorkspaceID) ([]promptstate.HeldPrompt, error)
 }
 
 // Deps are the service's collaborators. Every field is required but Go.
@@ -155,8 +156,8 @@ type thread struct {
 	picks     map[NodeID]NodeID
 	highlight *Highlight
 	// open and held are the thread's questions in flight, as last read.
-	open []wsm.Turn
-	held []wsm.HeldPrompt
+	open []promptstate.Turn
+	held []promptstate.HeldPrompt
 	// prose is each in-flight turn's answer so far; answered is a turn whose
 	// answer is known and is being recorded; ended is a turn the feed saw
 	// end, which the prompt records may not yet say.
@@ -194,7 +195,7 @@ type answeredTurn struct {
 	markdown string
 	// turn is the turn as last read open, nil while the records have not
 	// said it is.
-	turn *wsm.Turn
+	turn *promptstate.Turn
 }
 
 // state answers a thread's state, creating it. Called under s.mu.
@@ -429,7 +430,7 @@ func (s *Service) record(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	// held (one whose adoption no daemon saw, which the session watcher
 	// recorded at ERROR when its terminal arrived) cannot be one. Every
 	// replay of its history tells its answer again, so it is not a fault here.
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, statepkg.ErrNotFound) {
 		log.Info("daemon.chat.turn_unrecorded", "an answered turn has no record, so it asked no thread question; nothing is recorded", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "turn": string(turn),
 		})
@@ -720,7 +721,7 @@ func (t *thread) children(parent NodeID) []NodeID {
 func (t *thread) isOpen(turn ids.TurnID) bool { return t.openTurn(turn) != nil }
 
 // openTurn answers a copy of the turn the records last said was open, or nil.
-func (t *thread) openTurn(turn ids.TurnID) *wsm.Turn {
+func (t *thread) openTurn(turn ids.TurnID) *promptstate.Turn {
 	for _, o := range t.open {
 		if o.ID == turn {
 			return &o
@@ -732,7 +733,7 @@ func (t *thread) openTurn(turn ids.TurnID) *wsm.Turn {
 // inFlight answers the turns whose questions are in flight, oldest first: the
 // open ones, and the answered ones the records already call closed, which
 // stay in flight until their node is recorded.
-func (t *thread) inFlight() []wsm.Turn {
+func (t *thread) inFlight() []promptstate.Turn {
 	turns := slices.Clone(t.open)
 	for id, answer := range t.answered {
 		if answer.turn != nil && !t.isOpen(id) {
@@ -785,4 +786,4 @@ func siblingLabel(at, of int) string {
 }
 
 // saidText is a held prompt's question text.
-func saidText(h wsm.HeldPrompt) string { return holdfold.SaidText(h.Said) }
+func saidText(h promptstate.HeldPrompt) string { return holdfold.SaidText(h.Said) }

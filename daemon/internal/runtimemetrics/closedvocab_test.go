@@ -7,7 +7,8 @@ import (
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/filestate"
+	"zettel/daemon/internal/state/visibilitystate"
 )
 
 func TestAClosedVocabResolvesEveryValueOnce(t *testing.T) {
@@ -49,12 +50,12 @@ func TestEveryClosedVocabularySeriesSharesTheHelper(t *testing.T) {
 	sizes := map[string][2]int{
 		PromptsSubmittedName:  {len(s.prompts.byOrigin.children), len(s.prompts.byOrigin.children)},
 		ClassifierVerdictName: {len(s.verdicts.byAnswer.children), 2 * len(classifier.Processes)},
-		WorkspacesVisibleName: {len(s.visibility.byReason.children), len(wsm.VisibilityReasonsAll)},
+		WorkspacesVisibleName: {len(s.visibility.byReason.children), len(visibilitystate.VisibilityReasonsAll)},
 		ResultsReadName:       {len(s.visibility.byReader.children), len(sidebar.ResultReadersAll)},
 		PageLoadsName:         {len(s.pages.byLoad.children), len(pageheld.LoadReasons)},
 		PageUnloadsName:       {len(s.pages.byUnload.children), len(pageheld.UnloadReasons)},
-		StateHoldName:         {len(s.state.holdsByUse.children), len(wsm.OperationUses)},
-		StateWaitName:         {len(s.state.waitsByUse.children), len(wsm.OperationUses)},
+		StateHoldName:         {len(s.state.holdsByUse.children), len(filestate.OperationUses)},
+		StateWaitName:         {len(s.state.waitsByUse.children), len(filestate.OperationUses)},
 	}
 	metrics := map[string]string{
 		PromptsSubmittedName:  s.prompts.byOrigin.metric,

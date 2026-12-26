@@ -16,7 +16,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestSelectRecordsTheSelectionInstant(t *testing.T) {
@@ -136,7 +137,7 @@ func TestSetPriorityRecordsThePriority(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	priority := wsm.PriorityP05
+	priority := workspacestate.PriorityP05
 
 	// Act.
 	if err := f.verbs.SetPriority(context.Background(), "w1", &priority); err != nil {
@@ -145,7 +146,7 @@ func TestSetPriorityRecordsThePriority(t *testing.T) {
 
 	// Assert.
 	got := f.db.priorities["w1"]
-	if got == nil || *got != wsm.PriorityP05 {
+	if got == nil || *got != workspacestate.PriorityP05 {
 		t.Fatalf("recorded priority = %v, want P05", got)
 	}
 }
@@ -172,7 +173,7 @@ func TestSetPriorityRepublishesTheRoster(t *testing.T) {
 	// roster push.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	priority := wsm.PriorityP2
+	priority := workspacestate.PriorityP2
 
 	// Act.
 	if err := f.verbs.SetPriority(context.Background(), "w1", &priority); err != nil {
@@ -186,10 +187,10 @@ func TestSetPriorityRepublishesTheRoster(t *testing.T) {
 }
 
 func TestSetPriorityHandsTheTopbarTheNamesPrefix(t *testing.T) {
-	p2 := wsm.PriorityP2
+	p2 := workspacestate.PriorityP2
 	tests := []struct {
 		name     string
-		priority *wsm.Priority
+		priority *workspacestate.Priority
 	}{
 		{name: "set", priority: &p2},
 		{name: "cleared", priority: nil},
@@ -206,7 +207,7 @@ func TestSetPriorityHandsTheTopbarTheNamesPrefix(t *testing.T) {
 			}
 
 			// Assert: the one decision, over the record with its new priority.
-			want := nameprefix.Of(wsm.Workspace{Priority: tc.priority})
+			want := nameprefix.Of(workspacestate.Workspace{Priority: tc.priority})
 			if len(f.topbarNamePrefixes) != 1 || !proto.Equal(f.topbarNamePrefixes[0], want) {
 				t.Fatalf("topbar name prefixes = %v, want exactly [%v]", f.topbarNamePrefixes, want)
 			}
@@ -1159,7 +1160,7 @@ func TestSwapRefusesTwoWorkspacesThatAreNotSiblings(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.workspace("w2", t.TempDir())
-	f.db.swapErr = wsm.ErrNotSiblings
+	f.db.swapErr = viewstate.ErrNotSiblings
 
 	// Act.
 	err := f.verbs.Swap(context.Background(), "w1", "w2")
@@ -1179,7 +1180,7 @@ func TestSwapRefusesTwoRepositories(t *testing.T) {
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.workspace("w2", t.TempDir())
-	f.db.swapErr = wsm.ErrOtherRepository
+	f.db.swapErr = viewstate.ErrOtherRepository
 
 	// Act.
 	err := f.verbs.Swap(context.Background(), "w1", "w2")
@@ -1296,8 +1297,8 @@ func TestMoveTurnsTheStoresRefusalsIntoArms(t *testing.T) {
 		store error
 		arm   string
 	}{
-		{name: "two repositories", store: wsm.ErrOtherRepository, arm: ArmOtherRepository},
-		{name: "not siblings", store: wsm.ErrNotSiblings, arm: ArmNotSiblings},
+		{name: "two repositories", store: viewstate.ErrOtherRepository, arm: ArmOtherRepository},
+		{name: "not siblings", store: viewstate.ErrNotSiblings, arm: ArmNotSiblings},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1699,8 +1700,8 @@ func TestPlaceRefusal(t *testing.T) {
 		err  error
 		arm  string
 	}{
-		{name: "two repositories", err: fmt.Errorf("swap: %w", wsm.ErrOtherRepository), arm: ArmOtherRepository},
-		{name: "not siblings", err: fmt.Errorf("swap: %w", wsm.ErrNotSiblings), arm: ArmNotSiblings},
+		{name: "two repositories", err: fmt.Errorf("swap: %w", viewstate.ErrOtherRepository), arm: ArmOtherRepository},
+		{name: "not siblings", err: fmt.Errorf("swap: %w", viewstate.ErrNotSiblings), arm: ArmNotSiblings},
 		{name: "any other error", err: errors.New("disk I/O error")},
 	}
 	for _, tt := range tests {

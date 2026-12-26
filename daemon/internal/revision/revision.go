@@ -43,6 +43,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -53,7 +54,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -100,7 +100,7 @@ type Status interface {
 type Owed interface {
 	// OweRevision records a revised response the agent has yet to be told
 	// of.
-	OweRevision(ctx context.Context, id wsm.WorkspaceID, owed wsm.OwedRevision) error
+	OweRevision(ctx context.Context, id ids.WorkspaceID, owed promptstate.OwedRevision) error
 }
 
 // Deps is what a Reviser needs.
@@ -364,7 +364,7 @@ func (r *Reviser) run(ctx context.Context, ws ids.WorkspaceID, ask Ask) {
 // fails is logged at ERROR: the revision stands on the page, but the agent
 // will build on the words it wrote.
 func (r *Reviser) owe(ws ids.WorkspaceID, response feed.RevisableResponse, revised string, log dlog.Logger) {
-	owed := wsm.OwedRevision{Unit: response.Unit, Original: response.Markdown, Revised: revised, OwedAtNs: r.deps.Now().UnixNano()}
+	owed := promptstate.OwedRevision{Unit: response.Unit, Original: response.Markdown, Revised: revised, OwedAtNs: r.deps.Now().UnixNano()}
 	if err := r.deps.Owed.OweRevision(r.deps.Life, ws, owed); err != nil {
 		log.Error(opRun, "the revision landed but could not be recorded for the agent; its next prompt will not say what the response now says",
 			dlog.Context{"unit": response.Unit, "cause": err.Error()})

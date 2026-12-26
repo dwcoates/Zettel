@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // openingPointer is the main-watch pointer the retired watcher in these
@@ -313,7 +313,7 @@ func TestAShimThatDiesRecordsItsSessionsEnd(t *testing.T) {
 			if recorded != tc.want {
 				t.Fatalf("terminal = %+v (recorded %v), want recorded: %v", terminal, recorded, tc.want)
 			}
-			if tc.want && (terminal.Kind != wsm.TerminalParked || !strings.HasPrefix(terminal.Detail, "shim_died: ")) {
+			if tc.want && (terminal.Kind != sessionstate.TerminalParked || !strings.HasPrefix(terminal.Detail, "shim_died: ")) {
 				t.Fatalf("terminal = %+v, want a park naming the death", terminal)
 			}
 		})
@@ -359,8 +359,8 @@ func TestReconcileLiveTerminalRetiresOnlyALiveWorkspacesTerminal(t *testing.T) {
 					t.Fatalf("Start: %v", err)
 				}
 			}
-			f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
-			if err := f.db.SetSessionTerminal(context.Background(), ws.ID, wsm.SessionTerminal{Kind: "killed", At: fixedNow}); err != nil {
+			f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-1"}
+			if err := f.db.SetSessionTerminal(context.Background(), ws.ID, sessionstate.SessionTerminal{Kind: "killed", At: fixedNow}); err != nil {
 				t.Fatalf("SetSessionTerminal: %v", err)
 			}
 

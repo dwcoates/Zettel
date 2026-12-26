@@ -20,6 +20,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/noticestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -41,7 +43,6 @@ import (
 	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacesubs"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -2345,14 +2346,14 @@ var noticeEvents = func() map[string]zettelv1.WorkspaceNoticeEvent {
 	out := map[string]zettelv1.WorkspaceNoticeEvent{
 		lifecycleEventsName: zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE,
 	}
-	for _, e := range wsm.AllWorkspaceEvents().Members() {
+	for _, e := range noticestate.AllWorkspaceEvents().Members() {
 		out[e.String()] = workspacesubs.EventProto(e)
 	}
 	return out
 }()
 
 // allNoticeEvents names every -events spelling, for the usage.
-var allNoticeEvents = lifecycleEventsName + "," + wsm.AllWorkspaceEvents().String()
+var allNoticeEvents = lifecycleEventsName + "," + noticestate.AllWorkspaceEvents().String()
 
 func workspaceSubscribe(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
@@ -2440,7 +2441,7 @@ func workspacePullRequestSubscribe(c *cliCall, args []string) int {
 	}
 	req := &zettelv1.SubscribePullRequestRequest{Subscriber: subscriber, Events: wanted,
 		PullRequest: &zettelv1.SubscribePullRequestRequest_Text{Text: *pr}}
-	if key, err := wsm.ParsePullRequestKey(*pr); err == nil {
+	if key, err := linkstate.ParsePullRequestKey(*pr); err == nil {
 		req.PullRequest = &zettelv1.SubscribePullRequestRequest_Ref{Ref: pullRequestRef(key)}
 	}
 	resp, err := c.client.SubscribePullRequest(c.ctx, connect.NewRequest(req))
@@ -2455,7 +2456,7 @@ func pullRequestFlag(text string) (*zettelv1.PullRequestRef, string) {
 	if key, ok := ghrefs.ParseURL(text); ok {
 		return pullRequestRef(key), ""
 	}
-	if key, err := wsm.ParsePullRequestKey(text); err == nil {
+	if key, err := linkstate.ParsePullRequestKey(text); err == nil {
 		return pullRequestRef(key), ""
 	}
 	return nil, fmt.Sprintf("-pr is a github.com pull request url or OWNER/REPO#N, not %q", text)
@@ -2659,7 +2660,7 @@ func runRefFlag(run, repository string) (*zettelv1.GithubWorkflowRunRef, string)
 	if !ok {
 		return nil, fmt.Sprintf("-repository is OWNER/REPO, not %q", repository)
 	}
-	return workflowRunRef(wsm.GithubWorkflowRunKey{Owner: owner, Repo: repo, RunID: id}), ""
+	return workflowRunRef(linkstate.GithubWorkflowRunKey{Owner: owner, Repo: repo, RunID: id}), ""
 }
 
 // workspacePullRequestComment posts a comment on a pull request for WS,

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,14 +15,13 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
 // REMOTE CONTROL: a workspace's session reachable from claude.ai (and its
 // mobile app) through the vendor's Remote Control bridge, which the shim
 // drives (shim.v1.SetSessionRemoteControl). The MODE is the daemon's, kept per
-// workspace in wsm (wsm.RemoteControl): unset, on for a repository's main
+// workspace in wsm (sessionstate.RemoteControl): unset, on for a repository's main
 // worktree and off for every other workspace; any explicit set wins (owner
 // ruling, 2026-10-31).
 //
@@ -64,7 +64,7 @@ const RemoteControlBound = 30 * time.Second
 // puts it in force: on the live shim when one is up, and by starting one when
 // the mode turns on with none (a settings visit's start, which the drain never
 // stands down while the mode is on). An off with no shim is recorded alone.
-func (v *verbs) UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error) {
+func (v *verbs) UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error) {
 	const rpc = "UpdateRemoteControlMode"
 	_, log, err := v.owned(ctx, rpc, ws)
 	if err != nil {
@@ -98,7 +98,7 @@ func (v *verbs) UpdateRemoteControlMode(ctx context.Context, ws ids.WorkspaceID,
 // mode recorded, with the shim's no_session refusal when no shim holds a
 // session to bridge (the next bring-up puts the mode in force), and the
 // vendor's refusal, which is logged at ERROR.
-func (f *Fleet) SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, change wsm.RemoteControlChange) (bool, error) {
+func (f *Fleet) SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, change sessionstate.RemoteControlChange) (bool, error) {
 	gate := f.remoteControlGate(ws)
 	gate.Lock()
 	defer gate.Unlock()
@@ -115,7 +115,7 @@ func (f *Fleet) SetRemoteControl(ctx context.Context, log dlog.Logger, ws ids.Wo
 // RestateRemoteControl puts workspace WS's remote-control mode, read at this
 // moment, in force after TRANSITION changed it underneath: a queue bypass
 // take or release, which lifts the mode or drops the lift in the store
-// (wsm.RemoteControl.LiftedByQueueBypass). The mode is derived in the store
+// (sessionstate.RemoteControl.LiftedByQueueBypass). The mode is derived in the store
 // alone, so this only states what the store now reads to the topbar and the
 // live shim. No shim holding a session is no failure: the next bring-up reads
 // the same mode (startingRemoteControl).
@@ -217,7 +217,7 @@ func (f *Fleet) startingRemoteControl(ctx context.Context, log dlog.Logger, ws i
 }
 
 // reattachOf is the bridge session STANDING keeps to re-bind, nil for none.
-func reattachOf(standing wsm.RemoteControl) *string {
+func reattachOf(standing sessionstate.RemoteControl) *string {
 	if standing.BridgeSessionID == "" {
 		return nil
 	}
@@ -227,7 +227,7 @@ func reattachOf(standing wsm.RemoteControl) *string {
 
 // bridgeSessions is the slice of the state client that keeps a bridge session.
 type bridgeSessions interface {
-	SetRemoteControlBridgeSession(ctx context.Context, id wsm.WorkspaceID, bridge string) error
+	SetRemoteControlBridgeSession(ctx context.Context, id ids.WorkspaceID, bridge string) error
 }
 
 // keepBridgeSession records BRIDGE as the claude.ai session WS's next shim

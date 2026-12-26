@@ -8,11 +8,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
 // sessionlessRecord reads a registered workspace's record for a direct call.
-func sessionlessRecord(t *testing.T, h *harness, ws ids.WorkspaceID) wsm.Workspace {
+func sessionlessRecord(t *testing.T, h *harness, ws ids.WorkspaceID) workspacestate.Workspace {
 	t.Helper()
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
@@ -28,8 +30,8 @@ func TestBringUpSessionlessStartsEachPendingWorkspace(t *testing.T) {
 	second, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{first, second}}
-	pending := []wsm.Workspace{sessionlessRecord(t, h, first), sessionlessRecord(t, h, second)}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{first, second}}
+	pending := []workspacestate.Workspace{sessionlessRecord(t, h, first), sessionlessRecord(t, h, second)}
 
 	// Act
 	h.c.bringUpSessionless(pending, nil)
@@ -50,13 +52,13 @@ func TestBringUpSessionlessRaisesNoMarkerForAWorkspaceAtItsGate(t *testing.T) {
 	ws, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23), and its start runs no shim.
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 	h.mu.Lock()
 	h.startErr[ws] = errFake
 	h.mu.Unlock()
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 	h.mu.Lock()
 	first := append([]markerEdge(nil), h.marker...)
 	h.mu.Unlock()
@@ -71,10 +73,10 @@ func TestBringUpSessionlessOnlyLowersTheMarkerOfAGatedStart(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 
 	// Assert
 	want := []markerEdge{{ws: ws, up: false}}
@@ -105,13 +107,13 @@ func TestBringUpSessionlessRecordsAFailedStartAtError(t *testing.T) {
 	ws, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 	h.mu.Lock()
 	h.startErr[ws] = errFake
 	h.mu.Unlock()
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 	h.Started()
 
 	// Assert
@@ -128,10 +130,10 @@ func TestBringUpSessionlessGoesThroughTheSharedBringUp(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 	h.Started()
 
 	// Assert
@@ -154,15 +156,15 @@ func TestBringUpSessionlessGoesThroughTheSharedBringUp(t *testing.T) {
 func TestBringUpSessionlessLeavesARecordThatReadsRunningBackloggedOrNot(t *testing.T) {
 	cases := []struct {
 		name    string
-		arrange func(t *testing.T, h *harness, record wsm.Workspace)
+		arrange func(t *testing.T, h *harness, record workspacestate.Workspace)
 	}{
-		{name: "a visible workspace", arrange: func(*testing.T, *harness, wsm.Workspace) {}},
-		{name: "a backlogged workspace", arrange: func(t *testing.T, h *harness, record wsm.Workspace) {
+		{name: "a visible workspace", arrange: func(*testing.T, *harness, workspacestate.Workspace) {}},
+		{name: "a backlogged workspace", arrange: func(t *testing.T, h *harness, record workspacestate.Workspace) {
 			if err := h.db.SetBacklogged(context.Background(), record.ID, true, time.Unix(1_700_000_000, 0)); err != nil {
 				t.Fatalf("SetBacklogged: %v", err)
 			}
 		}},
-		{name: "a collapsed workspace", arrange: func(t *testing.T, h *harness, record wsm.Workspace) {
+		{name: "a collapsed workspace", arrange: func(t *testing.T, h *harness, record workspacestate.Workspace) {
 			if err := h.db.SetRepositoryFolded(context.Background(), record.Repo, true); err != nil {
 				t.Fatalf("SetRepositoryFolded: %v", err)
 			}
@@ -180,7 +182,7 @@ func TestBringUpSessionlessLeavesARecordThatReadsRunningBackloggedOrNot(t *testi
 			tc.arrange(t, h, record)
 
 			// Act
-			left, ok := h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+			left, ok := h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 			// Assert
 			if got := h.Started(); len(got) != 0 || !ok || len(left) != 1 {
@@ -190,7 +192,7 @@ func TestBringUpSessionlessLeavesARecordThatReadsRunningBackloggedOrNot(t *testi
 			if err != nil {
 				t.Fatalf("Session: %v", err)
 			}
-			if session.Terminal == nil || session.Terminal.Kind != wsm.TerminalParked || session.Terminal.Detail != staleDetail {
+			if session.Terminal == nil || session.Terminal.Kind != sessionstate.TerminalParked || session.Terminal.Detail != staleDetail {
 				t.Fatalf("terminal = %+v, want the stale record's end recorded", session.Terminal)
 			}
 		})
@@ -205,7 +207,7 @@ func TestAStaleRecordWhoseEndCannotBeRecordedIsNotStartedAtError(t *testing.T) {
 	h.fleet.terminalErr = errFake
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 	// Assert
 	if got := h.Started(); len(got) != 0 {
@@ -226,7 +228,7 @@ func TestBringUpSessionlessNeverMarksAShimThatWasNotUp(t *testing.T) {
 	}
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 
 	// Assert
 	if got := h.Marker(); len(got) != 0 {
@@ -243,7 +245,7 @@ func TestBringUpSessionlessStatesEachWithheldWorkspaceAtInfo(t *testing.T) {
 	}
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{sessionlessRecord(t, h, ws)}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
 
 	// Assert
 	infos := levelRecords(records(h.log, opBringUp), dlog.LevelInfo)
@@ -289,7 +291,7 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 			},
 			rule:    takeoverNotUp,
 			message: "the workspace's shim was not up when the last daemon stopped; the takeover does not start it, and a prompt brings it up",
-			want:    dlog.Context{"was_up": false, "live": false, "terminal": wsm.TerminalParked, "terminal_detail": "keepalive_cycle"},
+			want:    dlog.Context{"was_up": false, "live": false, "terminal": sessionstate.TerminalParked, "terminal_detail": "keepalive_cycle"},
 		},
 		{
 			name: "a backlogged workspace whose record still reads running",
@@ -317,7 +319,7 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 			record := sessionlessRecord(t, h, ws)
 
 			// Act
-			h.c.bringUpSessionless([]wsm.Workspace{record}, dlog.Context{"lock": "free"})
+			h.c.bringUpSessionless([]workspacestate.Workspace{record}, dlog.Context{"lock": "free"})
 			started := h.Started()
 
 			// Assert
@@ -345,10 +347,10 @@ func TestTheTakeoverRecordsTheStartOfAColdGate(t *testing.T) {
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
 	gated := sessionlessRecord(t, h, ws)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []wsm.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{gated}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{gated}, nil)
 
 	// Assert
 	if got := h.Started(); len(got) != 1 || got[0] != ws {
@@ -369,7 +371,7 @@ func TestATakeoverThatCannotReadTheSessionsStartsNoneAtError(t *testing.T) {
 	h.c.deps.DB = coldGatedDB{DB: h.db, sessionsErr: errFake}
 
 	// Act
-	left, ok := h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+	left, ok := h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 	// Assert
 	if ok || left != nil {
@@ -388,18 +390,18 @@ func TestATakeoverThatCannotReadTheSessionsStartsNoneAtError(t *testing.T) {
 // session read arranged.
 type coldGatedDB struct {
 	wsm.DB
-	gated       []wsm.WorkspaceID
+	gated       []ids.WorkspaceID
 	sessionsErr error
 }
 
-func (d coldGatedDB) ColdGateWorkspaces(ctx context.Context) ([]wsm.WorkspaceID, error) {
+func (d coldGatedDB) ColdGateWorkspaces(ctx context.Context) ([]ids.WorkspaceID, error) {
 	if d.gated == nil {
 		return d.DB.ColdGateWorkspaces(ctx)
 	}
 	return d.gated, nil
 }
 
-func (d coldGatedDB) Sessions(ctx context.Context) ([]wsm.Session, error) {
+func (d coldGatedDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	if d.sessionsErr != nil {
 		return nil, d.sessionsErr
 	}
@@ -424,7 +426,7 @@ func TestBringUpSessionlessDoesNotStartAShimThatWasNotUp(t *testing.T) {
 			}
 
 			// Act
-			h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+			h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 			// Assert
 			if got := h.Started(); len(got) != 0 {
@@ -444,7 +446,7 @@ func TestAStaleRecordOfAWorkspaceARevivalHoldsIsNotRepaired(t *testing.T) {
 	record := sessionlessRecord(t, h, ws)
 
 	// Act
-	h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+	h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 	// Assert
 	session, _, err := h.db.Session(context.Background(), ws)
@@ -475,7 +477,7 @@ func TestTheTakeoverStartsAWorkspaceInRemoteControlWhateverItsRecordSays(t *test
 			record := sessionlessRecord(t, h, ws)
 
 			// Act
-			left, ok := h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+			left, ok := h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 			// Assert
 			if !ok || len(left) != 0 {
@@ -498,13 +500,13 @@ func TestTheTakeoverLeavesAWorkspaceInRemoteControlWithNoConversation(t *testing
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
 	h.remoteControl(t, ws)
-	if err := h.db.PutSession(context.Background(), wsm.Session{Workspace: ws, HostSessionID: "host-" + string(ws), StartedAt: instant}); err != nil {
+	if err := h.db.PutSession(context.Background(), sessionstate.Session{Workspace: ws, HostSessionID: "host-" + string(ws), StartedAt: instant}); err != nil {
 		t.Fatalf("PutSession: %v", err)
 	}
 	record := sessionlessRecord(t, h, ws)
 
 	// Act
-	left, _ := h.c.bringUpSessionless([]wsm.Workspace{record}, nil)
+	left, _ := h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
 
 	// Assert
 	if got := h.Started(); len(got) != 0 || len(left) != 1 {

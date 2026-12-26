@@ -3,10 +3,10 @@ package health
 import (
 	"strings"
 
+	"zettel/daemon/internal/state/viewstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/outputtext"
-	"zettel/daemon/internal/wsm"
 )
 
 // The steps a `deploy_failed` fault names, spelled as DaemonFaultDeployFailed's
@@ -106,7 +106,7 @@ func (d DeployFailure) Evidence() map[string]string {
 }
 
 // DeployFailureOf reads a recorded `deploy_failed` fault's evidence back.
-func DeployFailureOf(f wsm.Fault) DeployFailure {
+func DeployFailureOf(f viewstate.Fault) DeployFailure {
 	return DeployFailure{
 		Step:      f.Evidence[keyStep],
 		BuildStep: f.Evidence[keyBuildStep],
@@ -149,7 +149,7 @@ func (d DeployFailure) arm() *zettelv1.DaemonFaultDeployFailed {
 // tail of its output, and the strip has one line to draw). "build webapp:
 // error TS2322", "install store, rolled back: permission denied", "restart
 // services sidecar, rollback failed: exit 5", "rollback daemon: EROFS".
-func DeployFailedDetail(f wsm.Fault) string {
+func DeployFailedDetail(f viewstate.Fault) string {
 	d := DeployFailureOf(f)
 	if d.Step == "" {
 		return f.Detail

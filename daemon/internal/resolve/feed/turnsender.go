@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -8,13 +9,12 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A PROMPT ANOTHER WORKSPACE'S AGENT SENT (PROMPT_ORIGIN_AGENT_SENT, through
 // `zettel workspace prompt`) is headed the way every agent-to-agent
 // prompt is (agentaddress.go): a left arrow, then the sending workspace's
-// name. The sender is a DAEMON fact, recorded on the turn (wsm.Turn.SentBy):
+// name. The sender is a DAEMON fact, recorded on the turn (promptstate.Turn.SentBy):
 // the prompt queue hands it here as it records the turn (SenderTurn), a
 // replay reads it back (Deps.TurnSenders), and a turn an earlier daemon
 // opened is read from its record at prime (openturns.go), all into the same
@@ -95,10 +95,10 @@ func (r *resolver) promptHeader(s *wsState, turn ids.TurnID, origin conversation
 
 // heldPromptHeader answers the header a HELD prompt's card is drawn under: the
 // one its row will carry once it settles (promptHeader), read off the sender
-// the hold itself records (wsm.HeldPrompt.SentBy), since a hold's turn has no
+// the hold itself records (promptstate.HeldPrompt.SentBy), since a hold's turn has no
 // turn record in the feed yet. Nil for a prompt no agent sent. The caller
 // holds r.mu.
-func (r *resolver) heldPromptHeader(s *wsState, h wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress {
+func (r *resolver) heldPromptHeader(s *wsState, h promptstate.HeldPrompt) *frontendv1.FeedAgentPromptAddress {
 	if h.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT.String() {
 		return nil
 	}

@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 	frontendv1 "zettel/proto/frontend/v1"
 )
 
@@ -305,13 +305,13 @@ func TestAFinishWaitingForTheCheckoutIsALanding(t *testing.T) {
 
 func TestLandsFrom(t *testing.T) {
 	tests := []struct {
-		step wsm.RemediationStep
+		step deploystate.RemediationStep
 		want bool
 	}{
-		{step: wsm.RemediationFixing},
-		{step: wsm.RemediationGating},
-		{step: wsm.RemediationLanding, want: true},
-		{step: wsm.RemediationDeploying, want: true},
+		{step: deploystate.RemediationFixing},
+		{step: deploystate.RemediationGating},
+		{step: deploystate.RemediationLanding, want: true},
+		{step: deploystate.RemediationDeploying, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.step), func(t *testing.T) {
@@ -327,7 +327,7 @@ func TestAFinishTakenUpAtItsDeployLandsUntilItsRolloutIsAskedFor(t *testing.T) {
 	// Arrange
 	h := finishing(t)
 	heard := lookingForLandings(h)
-	f := wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), Step: wsm.RemediationDeploying}
+	f := deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), Step: deploystate.RemediationDeploying}
 
 	// Act
 	h.o.runRemediationFinish(context.Background(), f)

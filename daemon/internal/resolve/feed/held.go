@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE HELD SECTION (frontend.v1 FeedHeld, feed_held.proto): the part of a
@@ -38,7 +38,7 @@ const opHeld = "daemon.feed.held"
 // heldState is one workspace's held section accumulation.
 type heldState struct {
 	// prompts are the standing holds as the prompt queue last stated them.
-	prompts []wsm.HeldPrompt
+	prompts []promptstate.HeldPrompt
 	// editing is the held prompt an EditHeldPrompt claim stands on, empty when
 	// none does.
 	editing ids.TurnID
@@ -82,7 +82,7 @@ func (r *resolver) rootFeed(s *wsState) *feedState {
 // the section when that changed it.
 // heldSenders is every workspace HELD's prompts were sent by, whose names
 // their headers draw (names.go).
-func heldSenders(held []wsm.HeldPrompt) []ids.WorkspaceID {
+func heldSenders(held []promptstate.HeldPrompt) []ids.WorkspaceID {
 	var out []ids.WorkspaceID
 	for _, h := range held {
 		if h.SentBy != nil {
@@ -92,7 +92,7 @@ func heldSenders(held []wsm.HeldPrompt) []ids.WorkspaceID {
 	return out
 }
 
-func (r *resolver) SetHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool) {
+func (r *resolver) SetHeldPrompts(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool) {
 	r.prime(ws)
 	r.readNames(heldSenders(held)...)
 	r.installHeld(ws, held, atColdGate, nil)
@@ -100,7 +100,7 @@ func (r *resolver) SetHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atC
 
 // FoldHeldPrompts installs a workspace's standing holds, whole, in the change
 // FOLD made, and publishes the section naming the fold.
-func (r *resolver) FoldHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, fold holds.Fold) {
+func (r *resolver) FoldHeldPrompts(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool, fold holds.Fold) {
 	r.prime(ws)
 	r.readNames(heldSenders(held)...)
 	r.installHeld(ws, held, atColdGate, []holds.Fold{fold})
@@ -108,7 +108,7 @@ func (r *resolver) FoldHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, at
 
 // installHeld is SetHeldPrompts and FoldHeldPrompts' one body: FOLDS is
 // empty for a change that folded nothing.
-func (r *resolver) installHeld(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, folds []holds.Fold) {
+func (r *resolver) installHeld(ws ids.WorkspaceID, held []promptstate.HeldPrompt, atColdGate bool, folds []holds.Fold) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, ok := r.factState(ws)
@@ -229,7 +229,7 @@ func (r *resolver) renderHeld(s *wsState, h *heldState) *frontendv1.FeedHeld {
 	draw := func(content *conversationv1.UserContent) *frontendv1.FeedUserPromptBody {
 		return &frontendv1.FeedUserPromptBody{Blocks: r.drawUserBlocks(s, content)}
 	}
-	for _, card := range holds.Prompts(h.prompts, h.editing, holds.StartOf(h.loading, h.relaunching), h.atColdGate, draw, func(p wsm.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return r.heldPromptHeader(s, p) }, log) {
+	for _, card := range holds.Prompts(h.prompts, h.editing, holds.StartOf(h.loading, h.relaunching), h.atColdGate, draw, func(p promptstate.HeldPrompt) *frontendv1.FeedAgentPromptAddress { return r.heldPromptHeader(s, p) }, log) {
 		id, drawn := r.promptRowDrawn(s, card.Turn)
 		if drawn {
 			log.Debug(opHeld, "a standing hold's prompt row is drawn; it has settled out of the section", dlog.Context{
@@ -285,7 +285,7 @@ func (r *resolver) ingressSettled(s *wsState, h *heldState, key string) bool {
 }
 
 // holdStands reports whether TURN is a standing (unretired) hold in HELD.
-func holdStands(held []wsm.HeldPrompt, turn ids.TurnID) bool {
+func holdStands(held []promptstate.HeldPrompt, turn ids.TurnID) bool {
 	for _, h := range held {
 		if h.Turn == turn && h.Tombstone == nil {
 			return true

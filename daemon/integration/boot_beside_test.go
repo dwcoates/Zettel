@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -78,7 +79,7 @@ func TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds(t *testing.T) {
 	f.shim.ExpectWatchSession()
 	host := elder.WatchHost(f.ws)
 	harness.AwaitHostView(t, elder.Ctx(), host, "the fresh host push")
-	// IT HAS RUN A TURN, which holds its idle session up (wsm.ShimIdleHold). One
+	// IT HAS RUN A TURN, which holds its idle session up (sessionstate.ShimIdleHold). One
 	// that ran none is parked by the daemon that adopts it the moment it is taken,
 	// under a lease of that daemon's own, before the test can read what is left.
 	roster := elder.WatchRoster()
@@ -129,7 +130,7 @@ func TestABootBesideALivingDaemonLeavesWhatItHoldsUntilItEnds(t *testing.T) {
 		args []any
 	}{
 		{sql: `INSERT INTO leases (id, workspace_id, holder, policy, acquired_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(workspace_id) DO NOTHING`,
-			args: []any{"5e1de47001d5e1de", f.ws.GetId(), int(wsm.HolderRestart), int(wsm.PolicyHold), time.Now().UnixNano()}},
+			args: []any{"5e1de47001d5e1de", f.ws.GetId(), int(sessionstate.HolderRestart), int(sessionstate.PolicyHold), time.Now().UnixNano()}},
 		{sql: `DROP TRIGGER ` + owedTriggers[0]},
 		{sql: `DROP TRIGGER ` + owedTriggers[1]},
 		{sql: `UPDATE layout SET version = ?, additive_through = ?, alone_through = NULL WHERE id = 1`, args: []any{owedConstraint - 1, wsm.LayoutVersion}},

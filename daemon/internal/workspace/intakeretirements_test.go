@@ -7,14 +7,14 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestATurnEndOfAWorkspaceThatIsNoIntakeDoesNothing(t *testing.T) {
 	// Arrange: even a standing close request is not this edge's to judge.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	if err := f.db.RequestFinish(context.Background(), "w1", wsm.FinishRequest{By: wsm.FinishByAgent}); err != nil {
+	if err := f.db.RequestFinish(context.Background(), "w1", workspacestate.FinishRequest{By: workspacestate.FinishByAgent}); err != nil {
 		t.Fatalf("RequestFinish: %v", err)
 	}
 
@@ -38,8 +38,10 @@ func TestIntakeRetirementsRetireAtEachTurnEnd(t *testing.T) {
 		{name: "a turn starting", edge: func(s *TurnEdgeRunner) { s.TurnStarted("w1") }},
 		{name: "an ask opening", edge: func(s *TurnEdgeRunner) { s.NeedsInput("w1") }},
 		{name: "a landing", edge: func(s *TurnEdgeRunner) { s.Landed("w1") }},
-		{name: "a finish", edge: func(s *TurnEdgeRunner) { s.Finished(wsm.Workspace{ID: "w1"}, wsm.OutcomeAbandoned) }},
-		{name: "a retarget", edge: func(s *TurnEdgeRunner) { s.Retargeted(wsm.ParentChange{Workspace: "w1"}) }},
+		{name: "a finish", edge: func(s *TurnEdgeRunner) {
+			s.Finished(workspacestate.Workspace{ID: "w1"}, workspacestate.OutcomeAbandoned)
+		}},
+		{name: "a retarget", edge: func(s *TurnEdgeRunner) { s.Retargeted(workspacestate.ParentChange{Workspace: "w1"}) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

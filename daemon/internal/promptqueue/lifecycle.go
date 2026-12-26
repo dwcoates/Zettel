@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 
+	statepkg "zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -14,7 +18,6 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/wsm"
 )
 
 // OnTurnEnded is the LifecycleSink's turn end: the interrupting status clears,
@@ -27,7 +30,7 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 // OnTurnFolded is the LifecycleSink's fold: TURN never ran, and INTO is the turn
 // that took its prompt.
 func (q *queue) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) {
-	q.turnOver(ws, turn, wsm.CloseFolded, into)
+	q.turnOver(ws, turn, promptstate.CloseFolded, into)
 }
 
 // turnOver is one turn's end, whichever the sink told it as. INTO is the turn
@@ -56,7 +59,7 @@ func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher
 	// turn, which goes on, and nothing about that turn changes here. One that
 	// had already stood as the session's turn, and hands it to no other join,
 	// ends here like any turn, so what is held is delivered.
-	folded := how == wsm.CloseFolded
+	folded := how == promptstate.CloseFolded
 	if folded {
 		unanswered, goesOn := q.onFolded(ctx, ws, turn, into, log)
 		if len(unanswered) > 0 {
@@ -70,7 +73,7 @@ func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher
 	// and nothing about the running turn changes; one that had already stood
 	// as the session's turn ends here like any turn, so what is held -- the
 	// withdrawn prompt first -- is delivered.
-	withdrawn := how == wsm.CloseWithdrawn
+	withdrawn := how == promptstate.CloseWithdrawn
 	if withdrawn && q.onWithdrawn(ctx, ws, turn, log) {
 		return
 	}
@@ -217,7 +220,7 @@ func (q *queue) turnOver(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher
 // its own.
 func (q *queue) endTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
 	_ = q.closeTurn(ctx, ws, turn, how, log)
-	if how == wsm.CloseFolded {
+	if how == promptstate.CloseFolded {
 		return
 	}
 	if q.earnsBanner(ctx, ws, turn, log) {
@@ -242,7 +245,7 @@ func (q *queue) earnsBanner(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 	}
 	record, err := q.deps.DB.Turn(ctx, ws, turn)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, statepkg.ErrNotFound):
 		return true
 	case err != nil:
 		log.Error(opTurnEnded, "could not read the turn's origin; no desktop banner", dlog.Context{
@@ -318,7 +321,7 @@ func (q *queue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.Adopt
 	case err == nil:
 		log.Debug(opTurnAdopted, "a turn the shim held at attach already has its row; nothing is written", nil)
 		return
-	case !errors.Is(err, wsm.ErrNotFound):
+	case !errors.Is(err, statepkg.ErrNotFound):
 		log.Error(opTurnAdopted, "could not read whether a turn the shim held at attach has a row; none is written", dlog.Context{
 			"cause": err.Error(),
 		})
@@ -345,12 +348,12 @@ func (q *queue) adoptionLog(ctx context.Context, ws ids.WorkspaceID, turn ids.Tu
 
 // adoptedRecord is the durable row of an adopted turn: started when the shim
 // states it was, or now.
-func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) wsm.Turn {
+func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) promptstate.Turn {
 	at := q.deps.Now()
 	if adopted.StartedAt != nil {
 		at = *adopted.StartedAt
 	}
-	return wsm.Turn{
+	return promptstate.Turn{
 		ID:        adopted.Turn,
 		Workspace: ws,
 		Text:      saidText(adopted.Said),
@@ -361,7 +364,7 @@ func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionwatcher.Adopted
 
 // recordAdopted writes an adopted turn's row and reports whether it was
 // written; a failed write is recorded at ERROR.
-func (q *queue) recordAdopted(ctx context.Context, record wsm.Turn, log dlog.Logger) bool {
+func (q *queue) recordAdopted(ctx context.Context, record promptstate.Turn, log dlog.Logger) bool {
 	if err := q.recordTurn(ctx, record, log); err != nil {
 		log.Error(opTurnAdopted, "could not record the adopted turn; its close will find no row", dlog.Context{
 			"cause": err.Error(),
@@ -403,8 +406,8 @@ func (q *queue) OnTurnsEndedUnobserved(ws ids.WorkspaceID, turns []ids.TurnID) {
 		return
 	}
 	for _, turn := range turns {
-		fields := dlog.Context{"turn": string(turn), "close": wsm.CloseOrphaned.String()}
-		if err := q.closeTurn(ctx, ws, turn, wsm.CloseOrphaned, log); err != nil {
+		fields := dlog.Context{"turn": string(turn), "close": promptstate.CloseOrphaned.String()}
+		if err := q.closeTurn(ctx, ws, turn, promptstate.CloseOrphaned, log); err != nil {
 			continue
 		}
 		log.Info(opTurnEnded, "closed a turn that ended while no daemon was watching", fields)
@@ -510,7 +513,7 @@ func (q *queue) logPopRefusal(ctx context.Context, ws ids.WorkspaceID, log dlog.
 // logLeaseWithheld records at INFO that a standing holding lease withheld
 // LEASED, the entries a pop found and the lease does not exempt, so a hold
 // like a merge's own act kept behind its own lease leaves a record.
-func logLeaseWithheld(log dlog.Logger, holding *wsm.Lease, leased []wsm.HeldPrompt) {
+func logLeaseWithheld(log dlog.Logger, holding *sessionstate.Lease, leased []promptstate.HeldPrompt) {
 	if holding == nil || len(leased) == 0 {
 		return
 	}
@@ -528,7 +531,7 @@ func logLeaseWithheld(log dlog.Logger, holding *wsm.Lease, leased []wsm.HeldProm
 // drains the workspace, no session act runs, and no refusing lease owns the
 // session -- and answers the holding lease the entry is picked under, nil
 // when none holds.
-func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) (*wsm.Lease, bool, error) {
+func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger) (*sessionstate.Lease, bool, error) {
 	// A DRAINING WORKSPACE DISPATCHES NOTHING: its bounce is replacing the
 	// shim, and the bounce's own finish delivers what is held.
 	if q.isDraining(ws) {
@@ -569,7 +572,7 @@ func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger)
 	// session's lease release requires.
 	if atGate, why, waiting := q.sessionWait(ws); waiting {
 		if _, shim := q.deps.Client(ws); shim || atGate {
-			kind := wsm.HoldReconnect
+			kind := promptstate.HoldReconnect
 			moved := q.holdForSession(ctx, ws, kind, atGate, opTurnEnded, log)
 			log.Info(opTurnEnded, "the session does not serve; nothing is delivered and the waiting prompts are held for it",
 				dlog.Context{"hold": kind.String(), "why": why, "moved": moved})
@@ -587,12 +590,12 @@ func (q *queue) mayPop(ctx context.Context, ws ids.WorkspaceID, log dlog.Logger)
 		log.Error(opTurnEnded, "could not read the occupancy lease before delivering", dlog.Context{"cause": err.Error()})
 		return nil, false, fmt.Errorf("read the lease for %q: %w", ws, err)
 	}
-	if held && lease.Policy == wsm.PolicyRefuse {
+	if held && lease.Policy == sessionstate.PolicyRefuse {
 		q.logPopRefusal(ctx, ws, log, logsite.Msg("a refusing lease stands; the held entries wait for its release"),
 			dlog.Context{"lease": string(lease.ID), "holder": lease.Holder.String()})
 		return nil, false, nil
 	}
-	if held && lease.Policy == wsm.PolicyHold {
+	if held && lease.Policy == sessionstate.PolicyHold {
 		return &lease, true, nil
 	}
 	due, err := q.finishDue(ctx, ws, opTurnEnded, log)
@@ -630,14 +633,14 @@ func (q *queue) finishDue(ctx context.Context, ws ids.WorkspaceID, op string, lo
 // is taken; deciding from the lease itself (holding, nil when none holds)
 // leaves no instant between the two in which a turn end delivers an entry
 // into the session the lease holder is driving.
-func (q *queue) nextDeliverable(ctx context.Context, ws ids.WorkspaceID, holding *wsm.Lease, log dlog.Logger) (wsm.HeldPrompt, bool, int, error) {
+func (q *queue) nextDeliverable(ctx context.Context, ws ids.WorkspaceID, holding *sessionstate.Lease, log dlog.Logger) (promptstate.HeldPrompt, bool, int, error) {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
-		return wsm.HeldPrompt{}, false, 0, fmt.Errorf("read the holds for %q: %w", ws, err)
+		return promptstate.HeldPrompt{}, false, 0, fmt.Errorf("read the holds for %q: %w", ws, err)
 	}
-	free := make([]wsm.HeldPrompt, 0, len(standing))
+	free := make([]promptstate.HeldPrompt, 0, len(standing))
 	withheld := 0
-	var leased []wsm.HeldPrompt
+	var leased []promptstate.HeldPrompt
 	for _, h := range standing {
 		if h.Tombstone != nil || h.Hold != nil {
 			continue
@@ -657,7 +660,7 @@ func (q *queue) nextDeliverable(ctx context.Context, ws ids.WorkspaceID, holding
 	}
 	if len(free) == 0 {
 		logLeaseWithheld(log, holding, leased)
-		return wsm.HeldPrompt{}, false, withheld, nil
+		return promptstate.HeldPrompt{}, false, withheld, nil
 	}
 
 	q.mu.Lock()
@@ -697,7 +700,7 @@ func (q *queue) nextDeliverable(ctx context.Context, ws ids.WorkspaceID, holding
 //
 // STANDING is what the lease left to its session, whose wait for it starts here
 // (noteLeftForSession).
-func (q *queue) reviveForLease(ctx context.Context, ws ids.WorkspaceID, standing []wsm.HeldPrompt, log dlog.Logger) {
+func (q *queue) reviveForLease(ctx context.Context, ws ids.WorkspaceID, standing []promptstate.HeldPrompt, log dlog.Logger) {
 	record, err := q.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		log.Error(opLeaseChange, "could not read the workspace to decide whether its holds' revival starts",
@@ -758,7 +761,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 		defer q.driveArrivalsLocked(ctx, d, arrivalGateRaised, log)
 	}
 	var want *leaseHold
-	if held && lease.Policy == wsm.PolicyHold {
+	if held && lease.Policy == sessionstate.PolicyHold {
 		kind, scheduleID, err := q.holdForLease(ctx, lease, log)
 		if err != nil {
 			return
@@ -785,9 +788,9 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 			// until it is answered (owner ruling, 2026-10-27).
 			log.Info(opLeaseChange, "the lease ended while the session is parked at its cold gate; its holds wait for the gate's answer",
 				dlog.Context{"why": why, "holds": len(standing)})
-			want = &leaseHold{kind: wsm.HoldReconnect}
+			want = &leaseHold{kind: promptstate.HoldReconnect}
 		} else if _, live := q.deps.Client(ws); !live {
-			want = &leaseHold{kind: wsm.HoldReconnect}
+			want = &leaseHold{kind: promptstate.HoldReconnect}
 			revivalPending = true
 		} else if block, blocked := q.vendorBlocked(ws); blocked {
 			// A LEASE ENDING UNDER A MID-SESSION VENDOR BLOCK delivers
@@ -795,7 +798,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 			// vendor serving again releases them (vendorblock.go).
 			log.Info(opLeaseChange, "the lease ended while the vendor does not serve the session; its holds are held after reconnect",
 				dlog.Context{"vendor_block": block, "holds": len(standing)})
-			want = &leaseHold{kind: wsm.HoldReconnect}
+			want = &leaseHold{kind: promptstate.HoldReconnect}
 		}
 	}
 
@@ -816,7 +819,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 		if h.Tombstone != nil || sameHold(h, target) {
 			continue
 		}
-		var kind *wsm.HoldKind
+		var kind *promptstate.HoldKind
 		scheduleID := ""
 		if target != nil {
 			k := target.kind
@@ -826,7 +829,7 @@ func (q *queue) OnLeaseChanged(ws ids.WorkspaceID) {
 			// THE MERGE RELEASED ITS LEASE after the read above. Its release
 			// re-runs this evaluation, which un-stamps what this one could
 			// not stamp, so nothing is left to do here.
-			if errors.Is(err, wsm.ErrMergeLeaseGone) {
+			if errors.Is(err, mergestate.ErrMergeLeaseGone) {
 				log.Info(opLeaseChange, "the merge released its lease before the hold was stamped; the release re-evaluates it",
 					dlog.Context{"turn": string(h.Turn)})
 				continue
@@ -923,7 +926,7 @@ func (q *queue) popIfIdle(ctx context.Context, d *delivery, log dlog.Logger) {
 
 // sameHold reports whether a standing hold already carries the condition the
 // lease projects.
-func sameHold(h wsm.HeldPrompt, want *leaseHold) bool {
+func sameHold(h promptstate.HeldPrompt, want *leaseHold) bool {
 	if want == nil {
 		return h.Hold == nil
 	}
@@ -954,7 +957,7 @@ func (q *queue) RestoreHolds(ctx context.Context) error {
 		return fmt.Errorf("restore the standing holds: %w", err)
 	}
 
-	byWorkspace := make(map[ids.WorkspaceID][]wsm.HeldPrompt)
+	byWorkspace := make(map[ids.WorkspaceID][]promptstate.HeldPrompt)
 	for _, h := range all {
 		byWorkspace[h.Workspace] = append(byWorkspace[h.Workspace], h)
 	}
@@ -996,7 +999,7 @@ func (q *queue) reconcileTurns(ctx context.Context, ws ids.WorkspaceID, global d
 		})
 		return
 	}
-	report, err := q.CloseOrphans(ctx, ws, q.deps.Now(), wsm.ResumeCut)
+	report, err := q.CloseOrphans(ctx, ws, q.deps.Now(), promptstate.ResumeCut)
 	if err != nil {
 		global.Error(opRestore, "could not close a dead session's in-flight turns", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),

@@ -5,7 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // retryLink is where one promised failure's retry chain went: the turn that
@@ -28,7 +28,7 @@ type retryLink struct {
 // promised opens a link of its own. A folded or withdrawn prompt never ran a
 // turn of its own, so it moves nothing.
 func (w *watcher) moveRetryChainLocked(turn ids.TurnID, how TurnClose, retryPromised bool) {
-	if how == wsm.CloseFolded || how == wsm.CloseWithdrawn {
+	if how == promptstate.CloseFolded || how == promptstate.CloseWithdrawn {
 		return
 	}
 	if w.retryAwaited != nil && *w.retryAwaited != turn {

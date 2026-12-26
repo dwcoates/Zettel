@@ -27,16 +27,16 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // Store is the durable session.
 type Store interface {
-	ZettelSession(ctx context.Context) (wsm.ZettelSession, bool, error)
-	PutZettelSession(ctx context.Context, session wsm.ZettelSession) error
+	ZettelSession(ctx context.Context) (accountstate.ZettelSession, bool, error)
+	PutZettelSession(ctx context.Context, session accountstate.ZettelSession) error
 }
 
 // Publisher states the session on every topbar (the topbar resolver).
@@ -88,17 +88,17 @@ func New(ctx context.Context, store Store, publish Publisher, log dlog.Logger) (
 
 // EditorStarted begins a session for a new Emacs process that started at at.
 func (t *Tracker) EditorStarted(ctx context.Context, at time.Time) {
-	t.begin(ctx, at, wsm.SessionBeganEditorStart)
+	t.begin(ctx, at, accountstate.SessionBeganEditorStart)
 }
 
 // LoginCompleted begins a session for a login made through Zettel at at.
 func (t *Tracker) LoginCompleted(ctx context.Context, at time.Time) {
-	t.begin(ctx, at, wsm.SessionBeganLogin)
+	t.begin(ctx, at, accountstate.SessionBeganLogin)
 }
 
 // begin applies the "later of" rule: the event begins a new session unless
 // the standing one began at or after it.
-func (t *Tracker) begin(ctx context.Context, at time.Time, began wsm.SessionBegan) {
+func (t *Tracker) begin(ctx context.Context, at time.Time, began accountstate.SessionBegan) {
 	const op = "daemon.zettelsession.begin"
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -117,7 +117,7 @@ func (t *Tracker) begin(ctx context.Context, at time.Time, began wsm.SessionBega
 		t.log.Info(op, "the standing session began later than this event; it stays", ctxFields)
 		return
 	}
-	next := wsm.ZettelSession{StartedAt: at, Began: began}
+	next := accountstate.ZettelSession{StartedAt: at, Began: began}
 	if err := t.store.PutZettelSession(ctx, next); err != nil {
 		ctxFields := fields(next)
 		ctxFields["cause"] = err.Error()
@@ -129,12 +129,12 @@ func (t *Tracker) begin(ctx context.Context, at time.Time, began wsm.SessionBega
 }
 
 // view is the session as the topbar states it.
-func view(s wsm.ZettelSession) *frontendv1.TopbarZettelSession {
+func view(s accountstate.ZettelSession) *frontendv1.TopbarZettelSession {
 	out := &frontendv1.TopbarZettelSession{StartedAtMs: s.StartedAt.UnixMilli()}
 	switch s.Began {
-	case wsm.SessionBeganLogin:
+	case accountstate.SessionBeganLogin:
 		out.Began = &frontendv1.TopbarZettelSession_Login{Login: &frontendv1.TopbarSessionBeganLogin{}}
-	case wsm.SessionBeganEditorStart:
+	case accountstate.SessionBeganEditorStart:
 		out.Began = &frontendv1.TopbarZettelSession_EditorStart{EditorStart: &frontendv1.TopbarSessionBeganEditorStart{}}
 	default:
 		// wsm refuses any other cause on write and on read, so one here is a
@@ -144,5 +144,5 @@ func view(s wsm.ZettelSession) *frontendv1.TopbarZettelSession {
 	return out
 }
 
-// fields is a session's structured context (wsm.ZettelSession.LogContext).
-func fields(s wsm.ZettelSession) dlog.Context { return s.LogContext() }
+// fields is a session's structured context (accountstate.ZettelSession.LogContext).
+func fields(s accountstate.ZettelSession) dlog.Context { return s.LogContext() }

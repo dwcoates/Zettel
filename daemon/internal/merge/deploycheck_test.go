@@ -11,13 +11,16 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // deployStarted is the instant the harness's deploys begin.
@@ -53,7 +56,7 @@ func checksDeploys(h *harness) {
 
 // deployCheckKey is the queue key the harness's registered repository resolves
 // to.
-func deployCheckKey(h *harness) wsm.RepoKey { return scopedKey(h) }
+func deployCheckKey(h *harness) mergestate.RepoKey { return scopedKey(h) }
 
 // fixDeploysAt makes the deploy at AT the fix's: the lead's finish
 // lands just before it and that deploy covers the landing, so its deploy
@@ -66,10 +69,10 @@ func fixDeploysAt(t *testing.T, h *harness, at time.Time) {
 		t.Fatalf("check %+v, want a dispatch whose fix deploys", m)
 	}
 	landed := at.Add(-time.Second)
-	if _, err := h.db.BeginRemediationFinish(ctx, wsm.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: landed}); err != nil {
+	if _, err := h.db.BeginRemediationFinish(ctx, deploystate.RemediationFinish{Workspace: "ws-fixer", Repo: deployCheckKey(h), StartedAt: landed}); err != nil {
 		t.Fatalf("BeginRemediationFinish: %v", err)
 	}
-	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", wsm.RemediationGating, wsm.RemediationLanding, landed); err != nil {
+	if _, err := h.db.AdvanceRemediationFinish(ctx, "ws-fixer", deploystate.RemediationGating, deploystate.RemediationLanding, landed); err != nil {
 		t.Fatalf("AdvanceRemediationFinish: %v", err)
 	}
 	if _, err := h.db.RecordRemediationLanded(ctx, "ws-fixer", "abc123", nil, landed); err != nil {
@@ -106,7 +109,7 @@ func coverLandings(t *testing.T, h *harness) {
 func owe(t *testing.T, h *harness) { t.Helper(); oweAt(t, h, deployStarted) }
 
 // owedCheck reads the check the harness's repository owes.
-func owedCheck(t *testing.T, h *harness) *wsm.DeployCheck {
+func owedCheck(t *testing.T, h *harness) *deploystate.DeployCheck {
 	t.Helper()
 	m, err := h.db.DeployCheckOf(context.Background(), deployCheckKey(h))
 	if err != nil {
@@ -121,9 +124,9 @@ func owedCheck(t *testing.T, h *harness) *wsm.DeployCheck {
 func withLead(t *testing.T, h *harness) {
 	t.Helper()
 	h.db.mu.Lock()
-	h.db.workspaces["ws-fixer"] = wsm.Workspace{ID: "ws-fixer", Name: wsm.MergeQueueLeadName, Repo: theRepository}
+	h.db.workspaces["ws-fixer"] = workspacestate.Workspace{ID: "ws-fixer", Name: workspacestate.MergeQueueLeadName, Repo: theRepository}
 	h.db.mu.Unlock()
-	if _, found, err := h.db.LeadOf(context.Background(), wsm.SpaceMergeQueue, theRepository); err != nil || !found {
+	if _, found, err := h.db.LeadOf(context.Background(), workspacestate.SpaceMergeQueue, theRepository); err != nil || !found {
 		if err := h.db.RecordMergeQueueLead(context.Background(), deployCheckKey(h), "ws-fixer"); err != nil {
 			t.Fatal(err)
 		}
@@ -225,7 +228,7 @@ func TestARoundMakesTheQueuesLeadAndTellsItUncompacted(t *testing.T) {
 	h.o.Check(context.Background())
 
 	// Assert: one lead made, which the undecided check is escalated to.
-	if made := checkWorkspacesMade(h); len(made) != 1 || made[0] != wsm.MergeQueueLeadName {
+	if made := checkWorkspacesMade(h); len(made) != 1 || made[0] != workspacestate.MergeQueueLeadName {
 		t.Fatalf("made %v, want one lead for the queue", h.checks.made)
 	}
 	for _, sub := range intakeSubmissions(h) {
@@ -277,7 +280,7 @@ func TestEachDeployOfTheChainIsToldToTheOneStandingIntake(t *testing.T) {
 	// Assert: one lead made and told of each deploy, its session never
 	// ended and nothing closed.
 	made := h.checks.made
-	if len(intakeTellings(h)) != 2 || !slices.Equal(made, []string{wsm.MergeQueueLeadName}) {
+	if len(intakeTellings(h)) != 2 || !slices.Equal(made, []string{workspacestate.MergeQueueLeadName}) {
 		t.Fatalf("lead told %d times, made %v; want the one lead told of each deploy", len(intakeTellings(h)), made)
 	}
 	if len(h.stoppedSessions) != 0 || len(h.checks.closed) != 0 {
@@ -465,7 +468,7 @@ func TestACheckAlreadyToldIsReattachedToItsTurn(t *testing.T) {
 			withLead(t, h)
 			told(t, h, deployStarted, "turn-told")
 			if tt.delivered {
-				h.db.turns["ws-fixer"] = append(h.db.turns["ws-fixer"], wsm.Turn{ID: "turn-told", Workspace: "ws-fixer"})
+				h.db.turns["ws-fixer"] = append(h.db.turns["ws-fixer"], promptstate.Turn{ID: "turn-told", Workspace: "ws-fixer"})
 			}
 
 			// Act
@@ -629,23 +632,23 @@ func TestOwedFromRefusesACheckPastItsRolloutWithNoLead(t *testing.T) {
 	at := deployStarted
 	tests := []struct {
 		name    string
-		m       wsm.DeployCheck
+		m       deploystate.DeployCheck
 		lead    ids.WorkspaceID
 		want    *OwedDeployCheck
 		wantErr bool
 	}{
-		{name: "rolling out counts the chain's remediations", m: wsm.DeployCheck{OwedAt: at, ChainRedeploys: 2}, lead: "m",
+		{name: "rolling out counts the chain's remediations", m: deploystate.DeployCheck{OwedAt: at, ChainRedeploys: 2}, lead: "m",
 			want: &OwedDeployCheck{Repository: theRepository, Stage: CheckRollingOut, Lead: "m", InARow: 2}},
-		{name: "a repository's first deploy rolling out has no lead", m: wsm.DeployCheck{OwedAt: at},
+		{name: "a repository's first deploy rolling out has no lead", m: deploystate.DeployCheck{OwedAt: at},
 			want: &OwedDeployCheck{Repository: theRepository, Stage: CheckRollingOut}},
-		{name: "a told check is assessing", m: wsm.DeployCheck{OwedAt: at, PromptedAt: &at}, lead: "m",
+		{name: "a told check is assessing", m: deploystate.DeployCheck{OwedAt: at, PromptedAt: &at}, lead: "m",
 			want: &OwedDeployCheck{Repository: theRepository, Stage: CheckAssessing, Lead: "m"}},
-		{name: "a dispatched check is fixing", m: wsm.DeployCheck{OwedAt: at, ChainRedeploys: 2, Dispatched: true}, lead: "m",
+		{name: "a dispatched check is fixing", m: deploystate.DeployCheck{OwedAt: at, ChainRedeploys: 2, Dispatched: true}, lead: "m",
 			want: &OwedDeployCheck{Repository: theRepository, Stage: CheckFixing, Lead: "m", InARow: 2}},
-		{name: "an escalated check is escalated", m: wsm.DeployCheck{OwedAt: at, EscalationBrief: "{}"}, lead: "m",
+		{name: "an escalated check is escalated", m: deploystate.DeployCheck{OwedAt: at, EscalationBrief: "{}"}, lead: "m",
 			want: &OwedDeployCheck{Repository: theRepository, Stage: CheckEscalated, Lead: "m"}},
-		{name: "a told check with no lead is a broken store", m: wsm.DeployCheck{OwedAt: at, PromptedAt: &at}, wantErr: true},
-		{name: "a dispatched check with no lead is a broken store", m: wsm.DeployCheck{OwedAt: at, Dispatched: true}, wantErr: true},
+		{name: "a told check with no lead is a broken store", m: deploystate.DeployCheck{OwedAt: at, PromptedAt: &at}, wantErr: true},
+		{name: "a dispatched check with no lead is a broken store", m: deploystate.DeployCheck{OwedAt: at, Dispatched: true}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -757,7 +760,7 @@ func TestAChainThatEndsForgetsWhatItsRemediationsLanded(t *testing.T) {
 	h := checked(t)
 	owe(t, h)
 	withLead(t, h)
-	standFinish(t, h, deployCheckKey(h), wsm.RemediationDeployed, false)
+	standFinish(t, h, deployCheckKey(h), deploystate.RemediationDeployed, false)
 
 	// Act
 	err := decideTold(h, Decision{Kind: DeployCheckApprove, Summary: "clean"})
@@ -1413,11 +1416,11 @@ func TestAnAwaitCutByTheIntakesOwnDecisionIsNoFailure(t *testing.T) {
 func TestOwesIsTheCheckOfTheDeployThatBeganThen(t *testing.T) {
 	tests := []struct {
 		name string
-		m    *wsm.DeployCheck
+		m    *deploystate.DeployCheck
 		want bool
 	}{
-		{name: "the deploy's check", m: &wsm.DeployCheck{OwedAt: deployStarted}, want: true},
-		{name: "a newer deploy's check", m: &wsm.DeployCheck{OwedAt: deployStarted.Add(time.Minute)}},
+		{name: "the deploy's check", m: &deploystate.DeployCheck{OwedAt: deployStarted}, want: true},
+		{name: "a newer deploy's check", m: &deploystate.DeployCheck{OwedAt: deployStarted.Add(time.Minute)}},
 		{name: "no check owed"},
 	}
 	for _, tt := range tests {
@@ -1487,7 +1490,7 @@ func TestAnIntakeTurnTheUserInterruptedIsNeitherResumedNorEscalated(t *testing.T
 	// Arrange: the user interrupted the intake's turn.
 	h := checked(t)
 	owe(t, h)
-	h.turnCloses = []wsm.TurnClose{wsm.CloseKilled}
+	h.turnCloses = []promptstate.TurnClose{promptstate.CloseKilled}
 
 	// Act
 	h.o.Check(context.Background())
@@ -1704,7 +1707,7 @@ func TestAReleaseWhileTheLeadsFinishStandsLeavesTheQueueHeldAndSaysSo(t *testing
 		if err != nil || !ok {
 			t.Fatalf("checkedQueueOf = (%v, %v)", ok, err)
 		}
-		h.o.releaseQuiet(context.Background(), q, *owedCheck(t, h), wsm.CheckWindow{Start: deployStarted, Through: h.now}, dlog.Context{})
+		h.o.releaseQuiet(context.Background(), q, *owedCheck(t, h), deploystate.CheckWindow{Start: deployStarted, Through: h.now}, dlog.Context{})
 	}
 	tests := []struct {
 		name        string
@@ -1728,10 +1731,10 @@ func TestAReleaseWhileTheLeadsFinishStandsLeavesTheQueueHeldAndSaysSo(t *testing
 			withLead(t, h)
 			told(t, h, deployStarted, "turn-told")
 			if tt.finish {
-				standFinishAt(t, h, deployCheckKey(h), wsm.RemediationGating)
+				standFinishAt(t, h, deployCheckKey(h), deploystate.RemediationGating)
 			}
-			var kicked []wsm.RepoKey
-			h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+			var kicked []mergestate.RepoKey
+			h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 			// Act
 			tt.release(t, h)
@@ -1766,15 +1769,15 @@ func TestAReleaseWhileTheLeadsFinishStandsLeavesTheQueueHeldAndSaysSo(t *testing
 func TestAChainsEndLeavesAFixsFinishUnderWayHoldingTheQueue(t *testing.T) {
 	tests := []struct {
 		name       string
-		step       wsm.RemediationStep
+		step       deploystate.RemediationStep
 		wantFinish bool
 		wantHeld   bool
 	}{
-		{name: "a finish gating holds the queue past its chain's end", step: wsm.RemediationGating, wantFinish: true, wantHeld: true},
-		{name: "a finish sent back to fix holds the queue past its chain's end", step: wsm.RemediationFixing, wantFinish: true, wantHeld: true},
-		{name: "a finish landing holds the queue past its chain's end", step: wsm.RemediationLanding, wantFinish: true, wantHeld: true},
-		{name: "a finish starting its deploy holds the queue past its chain's end", step: wsm.RemediationDeploying, wantFinish: true, wantHeld: true},
-		{name: "a finish deployed is forgotten with its chain", step: wsm.RemediationDeployed},
+		{name: "a finish gating holds the queue past its chain's end", step: deploystate.RemediationGating, wantFinish: true, wantHeld: true},
+		{name: "a finish sent back to fix holds the queue past its chain's end", step: deploystate.RemediationFixing, wantFinish: true, wantHeld: true},
+		{name: "a finish landing holds the queue past its chain's end", step: deploystate.RemediationLanding, wantFinish: true, wantHeld: true},
+		{name: "a finish starting its deploy holds the queue past its chain's end", step: deploystate.RemediationDeploying, wantFinish: true, wantHeld: true},
+		{name: "a finish deployed is forgotten with its chain", step: deploystate.RemediationDeployed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1807,18 +1810,18 @@ func TestAChainsEndLeavesAFixsFinishUnderWayHoldingTheQueue(t *testing.T) {
 func TestAFinishDeployingInARepositoryThatChecksNoDeploysIsEnded(t *testing.T) {
 	tests := []struct {
 		name       string
-		step       wsm.RemediationStep
+		step       deploystate.RemediationStep
 		dropChecks bool
 		finishErr  error
 		wantFinish bool
 		wantKicked bool
 		wantRecord logLike
 	}{
-		{name: "a finish deploying where no deploy owes a check is ended and the queue kicked", step: wsm.RemediationDeploying, dropChecks: true, wantKicked: true,
+		{name: "a finish deploying where no deploy owes a check is ended and the queue kicked", step: deploystate.RemediationDeploying, dropChecks: true, wantKicked: true,
 			wantRecord: logLike{level: "info", op: opRemediationFinish, text: "its finish is ended and holds the queue no more"}},
-		{name: "a finish gating there is left to reach its deploy", step: wsm.RemediationGating, dropChecks: true, wantFinish: true},
-		{name: "a finish deploying where deploys are checked is left to its deploy's check", step: wsm.RemediationDeploying, wantFinish: true},
-		{name: "an unreadable list of finishes is recorded and leaves the finish holding", step: wsm.RemediationDeploying, dropChecks: true, finishErr: errors.New("database is locked"), wantFinish: true,
+		{name: "a finish gating there is left to reach its deploy", step: deploystate.RemediationGating, dropChecks: true, wantFinish: true},
+		{name: "a finish deploying where deploys are checked is left to its deploy's check", step: deploystate.RemediationDeploying, wantFinish: true},
+		{name: "an unreadable list of finishes is recorded and leaves the finish holding", step: deploystate.RemediationDeploying, dropChecks: true, finishErr: errors.New("database is locked"), wantFinish: true,
 			wantRecord: logLike{level: "error", op: opDeployCheck, text: "could not end the remediation finishes deploying in a repository that checks no deploys"}},
 	}
 	for _, tt := range tests {
@@ -1842,8 +1845,8 @@ func TestAFinishDeployingInARepositoryThatChecksNoDeploysIsEnded(t *testing.T) {
 			h.db.mu.Lock()
 			h.db.remediationFinishesErr = tt.finishErr
 			h.db.mu.Unlock()
-			var kicked []wsm.RepoKey
-			h.o.onKick = func(repo wsm.RepoKey) { kicked = append(kicked, repo) }
+			var kicked []mergestate.RepoKey
+			h.o.onKick = func(repo mergestate.RepoKey) { kicked = append(kicked, repo) }
 
 			// Act
 			h.o.releaseUnchecked(ctx, checkedNow)
@@ -1866,15 +1869,15 @@ func TestQueueFinishesAtAnswersTheQueuesFinishesStandingAtTheSteps(t *testing.T)
 	tests := []struct {
 		name      string
 		elsewhere bool
-		steps     []wsm.RemediationStep
+		steps     []deploystate.RemediationStep
 		readErr   error
 		want      int
 		wantErr   bool
 	}{
-		{name: "a finish at one of the steps is answered", steps: []wsm.RemediationStep{wsm.RemediationGating, wsm.RemediationFixing}, want: 1},
-		{name: "a finish at none of the steps is not", steps: []wsm.RemediationStep{wsm.RemediationDeploying}},
-		{name: "another queue's finish is not", elsewhere: true, steps: []wsm.RemediationStep{wsm.RemediationFixing}},
-		{name: "a failed read is answered", steps: []wsm.RemediationStep{wsm.RemediationFixing}, readErr: errors.New("database is locked"), wantErr: true},
+		{name: "a finish at one of the steps is answered", steps: []deploystate.RemediationStep{deploystate.RemediationGating, deploystate.RemediationFixing}, want: 1},
+		{name: "a finish at none of the steps is not", steps: []deploystate.RemediationStep{deploystate.RemediationDeploying}},
+		{name: "another queue's finish is not", elsewhere: true, steps: []deploystate.RemediationStep{deploystate.RemediationFixing}},
+		{name: "a failed read is answered", steps: []deploystate.RemediationStep{deploystate.RemediationFixing}, readErr: errors.New("database is locked"), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1882,9 +1885,9 @@ func TestQueueFinishesAtAnswersTheQueuesFinishesStandingAtTheSteps(t *testing.T)
 			h := checked(t)
 			repo := deployCheckKey(h)
 			if tt.elsewhere {
-				repo = wsm.RepoKey(t.TempDir())
+				repo = mergestate.RepoKey(t.TempDir())
 			}
-			standFinish(t, h, repo, wsm.RemediationFixing, true)
+			standFinish(t, h, repo, deploystate.RemediationFixing, true)
 			h.db.mu.Lock()
 			h.db.remediationFinishesErr = tt.readErr
 			h.db.mu.Unlock()
@@ -1919,7 +1922,7 @@ func TestTheRosterLabelOfAQueueWhoseLeadWasSentBackToFix(t *testing.T) {
 			// Arrange
 			h := checked(t)
 			withLead(t, h)
-			standFinishAt(t, h, deployCheckKey(h), wsm.RemediationFixing)
+			standFinishAt(t, h, deployCheckKey(h), deploystate.RemediationFixing)
 			h.db.mu.Lock()
 			h.db.remediationFinishesErr = tt.readErr
 			h.db.mu.Unlock()
@@ -2003,7 +2006,7 @@ func TestAQueueWithNoRecordedLeadIsNotGated(t *testing.T) {
 	h.o.Check(context.Background())
 
 	// Assert
-	if made := checkWorkspacesMade(h); !slices.Equal(made, []string{wsm.MergeQueueLeadName}) || len(intakeTellings(h)) != 1 {
+	if made := checkWorkspacesMade(h); !slices.Equal(made, []string{workspacestate.MergeQueueLeadName}) || len(intakeTellings(h)) != 1 {
 		t.Fatalf("made %v, told %d; want the lead made and told", made, len(intakeTellings(h)))
 	}
 }
@@ -2029,16 +2032,16 @@ func TestALeadWhoseStandingCannotBeReadRunsNoRound(t *testing.T) {
 }
 
 func TestQueueKeyedFindsAListedQueueByItsKey(t *testing.T) {
-	a := checkedQueue{registeredQueue: registeredQueue{key: wsm.RepoKey(t.TempDir())}}
-	b := checkedQueue{registeredQueue: registeredQueue{key: wsm.RepoKey(t.TempDir())}}
+	a := checkedQueue{registeredQueue: registeredQueue{key: mergestate.RepoKey(t.TempDir())}}
+	b := checkedQueue{registeredQueue: registeredQueue{key: mergestate.RepoKey(t.TempDir())}}
 	cases := []struct {
 		name      string
-		repo      wsm.RepoKey
+		repo      mergestate.RepoKey
 		wantFound bool
 		want      checkedQueue
 	}{
 		{name: "a listed key finds its queue", repo: b.key, wantFound: true, want: b},
-		{name: "a key no queue has finds none", repo: wsm.RepoKey(t.TempDir())},
+		{name: "a key no queue has finds none", repo: mergestate.RepoKey(t.TempDir())},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2054,16 +2057,16 @@ func TestQueueKeyedFindsAListedQueueByItsKey(t *testing.T) {
 }
 
 func TestQueueKeyedFindsARegisteredQueueByItsKey(t *testing.T) {
-	a := registeredQueue{key: wsm.RepoKey(t.TempDir()), repository: wsm.Repository{ID: "repo-a"}}
-	b := registeredQueue{key: wsm.RepoKey(t.TempDir()), repository: wsm.Repository{ID: "repo-b"}}
+	a := registeredQueue{key: mergestate.RepoKey(t.TempDir()), repository: workspacestate.Repository{ID: "repo-a"}}
+	b := registeredQueue{key: mergestate.RepoKey(t.TempDir()), repository: workspacestate.Repository{ID: "repo-b"}}
 	cases := []struct {
 		name      string
-		repo      wsm.RepoKey
+		repo      mergestate.RepoKey
 		wantFound bool
-		want      wsm.RepoID
+		want      ids.RepoID
 	}{
 		{name: "a registered key finds its queue", repo: b.key, wantFound: true, want: "repo-b"},
-		{name: "a key no queue has finds none", repo: wsm.RepoKey(t.TempDir())},
+		{name: "a key no queue has finds none", repo: mergestate.RepoKey(t.TempDir())},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2106,14 +2109,14 @@ func TestATakenOverDeploysEndingIsRecordedOnItsOwedCheck(t *testing.T) {
 		// owes is whether the repository owes the taken-over deploy's check.
 		owes bool
 		// ended is the ending already recorded on that check, if any.
-		ended       wsm.DeployEnding
-		wantEnding  wsm.DeployEnding
+		ended       deploystate.DeployEnding
+		wantEnding  deploystate.DeployEnding
 		wantMessage string
 	}{
-		{name: "the owed check takes the ending, named by its start", owes: true, wantEnding: wsm.DeployStoppedShort,
+		{name: "the owed check takes the ending, named by its start", owes: true, wantEnding: deploystate.DeployStoppedShort,
 			wantMessage: "recorded how the taken-over deploy ended on its check"},
 		{name: "a repository that owes no check records nothing", wantMessage: "no check awaited the taken-over deploy's ending"},
-		{name: "a check whose deploy already ended keeps its ending", owes: true, ended: wsm.DeployFinished, wantEnding: wsm.DeployFinished,
+		{name: "a check whose deploy already ended keeps its ending", owes: true, ended: deploystate.DeployFinished, wantEnding: deploystate.DeployFinished,
 			wantMessage: "no check awaited the taken-over deploy's ending"},
 	}
 	for _, tc := range cases {
@@ -2130,7 +2133,7 @@ func TestATakenOverDeploysEndingIsRecordedOnItsOwedCheck(t *testing.T) {
 			}
 
 			// Act
-			err := h.o.NoteTakenOverDeployEnding(context.Background(), wsm.DeployStoppedShort)
+			err := h.o.NoteTakenOverDeployEnding(context.Background(), deploystate.DeployStoppedShort)
 
 			// Assert
 			m := owedCheck(t, h)
@@ -2154,7 +2157,7 @@ func TestATakenOverDeployMakesItsProductionChecksDue(t *testing.T) {
 	owe(t, h)
 
 	// Act
-	err := h.o.NoteTakenOverDeployEnding(context.Background(), wsm.DeployFinished)
+	err := h.o.NoteTakenOverDeployEnding(context.Background(), deploystate.DeployFinished)
 
 	// Assert
 	c, readErr := h.db.ProductionCheckOf(context.Background(), deployCheckKey(h))
@@ -2176,7 +2179,7 @@ func TestATakenOverDeploysStartThatCannotBeReadIsAnsweredAndRecorded(t *testing.
 	h.db.mu.Unlock()
 
 	// Act
-	err := h.o.NoteTakenOverDeployEnding(context.Background(), wsm.DeployFinished)
+	err := h.o.NoteTakenOverDeployEnding(context.Background(), deploystate.DeployFinished)
 
 	// Assert
 	if err == nil {
@@ -2203,5 +2206,5 @@ func TestATakenOverCrashIsRecordedAndPanics(t *testing.T) {
 	}()
 
 	// Act
-	_ = h.o.NoteTakenOverDeployEnding(context.Background(), wsm.DaemonCrashed)
+	_ = h.o.NoteTakenOverDeployEnding(context.Background(), deploystate.DaemonCrashed)
 }

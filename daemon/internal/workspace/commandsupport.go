@@ -9,7 +9,8 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // RequestCommandSupport answers the add-support offer on an unsupported slash
@@ -24,15 +25,15 @@ import (
 // A missing brief is LOUD: the workspace is not created with an empty prompt,
 // because an agent with nothing to investigate would sit idle in a worktree
 // nobody asked for.
-func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (wsm.Workspace, error) {
+func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, command string) (workspacestate.Workspace, error) {
 	record, log, err := v.owned(ctx, "RequestCommandSupport", ws)
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 
 	command = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(command), "/"))
 	if command == "" {
-		return wsm.Workspace{}, refuse(log, "RequestCommandSupport", ArmBlankCommand,
+		return workspacestate.Workspace{}, refuse(log, "RequestCommandSupport", ArmBlankCommand,
 			"no command was named", false)
 	}
 
@@ -41,13 +42,13 @@ func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, c
 		"config_root": v.deps.Accounts.ConfigDirFor(record.Dir),
 	})
 	if err != nil {
-		return wsm.Workspace{}, refuse(log, "RequestCommandSupport", ArmBriefMissing, err.Error(), false)
+		return workspacestate.Workspace{}, refuse(log, "RequestCommandSupport", ArmBriefMissing, err.Error(), false)
 	}
 
 	repoDir, err := v.repoDirOf(ctx, record)
 	if err != nil {
 		log.Error(opCommandSupport, "could not resolve the repository to create in", dlog.Context{"cause": err.Error()})
-		return wsm.Workspace{}, fmt.Errorf("request command support for %q: %w", command, err)
+		return workspacestate.Workspace{}, fmt.Errorf("request command support for %q: %w", command, err)
 	}
 
 	log.Info(opCommandSupport, "creating a support workspace", dlog.Context{
@@ -61,7 +62,7 @@ func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, c
 	spec.Name = "support-" + command
 	created, err := v.Create(ctx, spec)
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("request command support for %q: %w", command, err)
+		return workspacestate.Workspace{}, fmt.Errorf("request command support for %q: %w", command, err)
 	}
 	return created, nil
 }
@@ -78,12 +79,12 @@ func (v *verbs) RequestCommandSupport(ctx context.Context, ws ids.WorkspaceID, c
 // At most ONE such fault stands at a time: a second identical row would tell
 // the operator nothing the first did not, and faults stay open until closed.
 func (v *verbs) raisePromptsFault(ctx context.Context, log dlog.Logger, detail string) {
-	v.raiseDaemonFault(ctx, log, opCommandSupport, wsm.Fault{
+	v.raiseDaemonFault(ctx, log, opCommandSupport, viewstate.Fault{
 		Kind:     health.KindPromptsDirMissing,
 		Detail:   detail,
 		Evidence: map[string]string{"path": v.deps.PromptsDir},
 		OpenedAt: v.now(),
-	}, func(wsm.Fault) bool { return true }, nil)
+	}, func(viewstate.Fault) bool { return true }, nil)
 }
 
 // clearPromptsFault closes every standing DAEMON-SCOPED prompts-directory

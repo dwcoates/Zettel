@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -31,7 +32,7 @@ type bannerDroppingDB struct {
 }
 
 // MarkFinished records the close, then drops the workspace's banner.
-func (o *bannerDroppingDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID, closure wsm.Finish) error {
+func (o *bannerDroppingDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, closure workspacestate.Finish) error {
 	if err := o.DB.MarkFinished(ctx, id, closure); err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func (o *bannerDroppingDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID,
 }
 
 // Forget records the forget, then drops the workspace's banner.
-func (o *bannerDroppingDB) Forget(ctx context.Context, id wsm.WorkspaceID) (wsm.ForgetReport, error) {
+func (o *bannerDroppingDB) Forget(ctx context.Context, id ids.WorkspaceID) (workspacestate.ForgetReport, error) {
 	report, err := o.DB.Forget(ctx, id)
 	if err != nil {
 		return report, err
@@ -51,19 +52,19 @@ func (o *bannerDroppingDB) Forget(ctx context.Context, id wsm.WorkspaceID) (wsm.
 
 // RetireRepository records the retirement, then drops the banner of every
 // workspace that went with the repository.
-func (o *bannerDroppingDB) RetireRepository(ctx context.Context, id wsm.RepoID) (wsm.RetireReport, error) {
+func (o *bannerDroppingDB) RetireRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
 	return o.dropRepository(o.DB.RetireRepository(ctx, id))
 }
 
 // ForgetRepository records the forget, then drops the banner of every
 // workspace that went with the repository.
-func (o *bannerDroppingDB) ForgetRepository(ctx context.Context, id wsm.RepoID) (wsm.RetireReport, error) {
+func (o *bannerDroppingDB) ForgetRepository(ctx context.Context, id ids.RepoID) (workspacestate.RetireReport, error) {
 	return o.dropRepository(o.DB.ForgetRepository(ctx, id))
 }
 
 // dropRepository drops the banner of every workspace a repository deletion
 // removed. A deletion that failed removed nothing, so every banner is kept.
-func (o *bannerDroppingDB) dropRepository(report wsm.RetireReport, err error) (wsm.RetireReport, error) {
+func (o *bannerDroppingDB) dropRepository(report workspacestate.RetireReport, err error) (workspacestate.RetireReport, error) {
 	if err != nil {
 		return report, err
 	}

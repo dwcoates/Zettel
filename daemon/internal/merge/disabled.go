@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file is a merge whose workspace is DISABLED (zettel.v1
@@ -15,7 +15,7 @@ import (
 //
 //   - THE MERGE KEEPS ITS PLACE IN LINE AND IS SKIPPED until the workspace is
 //     enabled, as one at its cold gate is. The queue reads the workspace's own
-//     record with the entry (wsm.MergeQueueEntry.Disabled), never a mark of its
+//     record with the entry (mergestate.MergeQueueEntry.Disabled), never a mark of its
 //     own, so the two cannot disagree: it is not admitted, not rebased behind a
 //     landing, given no repair, and its cold gate is not answered.
 //   - A MERGE BEING WORKED ON GOES BACK TO ITS PLACE (CauseDisabled) and runs
@@ -50,7 +50,7 @@ func (o *orchestrator) mergeDisabled(ctx context.Context, ws ids.WorkspaceID) bo
 		return false
 	}
 	if err == nil {
-		var entry wsm.MergeQueueEntry
+		var entry mergestate.MergeQueueEntry
 		if entry, err = o.entryOf(ctx, repo, ws); err == nil {
 			return entry.Disabled
 		}
@@ -82,10 +82,10 @@ func (o *orchestrator) workspaceDisabled(ctx context.Context, ws ids.WorkspaceID
 		// A MERGE THAT STEPPED ASIDE IS OUT OF LINE though its run still lets
 		// go: it is left to its repair, which is not started while the
 		// workspace is disabled (armRepairs).
-		worked = (running && !r.background && entry.State != wsm.MergeRemediating) || (pending && entry.State == wsm.MergeAdmitted)
+		worked = (running && !r.background && entry.State != mergestate.MergeRemediating) || (pending && entry.State == mergestate.MergeAdmitted)
 		// THE RUN IS CLAIMED UNDER THE LINE LOCK, as a cold gate's raise claims
 		// it (coldGateRaised), so it does not step aside once this read it.
-		if running && !r.background && !r.suspending && r.abandonedBy == "" && entry.State == wsm.MergeAdmitted {
+		if running && !r.background && !r.suspending && r.abandonedBy == "" && entry.State == mergestate.MergeAdmitted {
 			r.abandonedBy = CauseDisabled
 		}
 		return nil
@@ -146,7 +146,7 @@ func (o *orchestrator) workspaceEnabled(ctx context.Context, ws ids.WorkspaceID)
 
 // redrawAndKick starts the repairs whose slot WS's change granted, republishes
 // REPO's queue and has it looked at.
-func (o *orchestrator) redrawAndKick(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
+func (o *orchestrator) redrawAndKick(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) {
 	o.armRepairs(ctx, repo)
 	o.redrawQueue(ctx, repo)
 	o.kick(repo)

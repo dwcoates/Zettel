@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 func TestKillForcesTheSessionDeath(t *testing.T) {
@@ -113,7 +114,7 @@ func TestKillWithNoLiveSessionStillStopsTheShim(t *testing.T) {
 
 // TestKillWithoutASessionRowSucceedsAndTearsDown covers the freshly-opened
 // workspace whose session bring-up never ran: it has a roster row but no
-// session, so recording a terminal answers wsm.ErrNotFound. Killing it must
+// session, so recording a terminal answers state.ErrNotFound. Killing it must
 // still succeed -- there is no session to terminate -- and leave the
 // workspace open.
 func TestKillWithoutASessionRowSucceedsAndTearsDown(t *testing.T) {
@@ -121,7 +122,7 @@ func TestKillWithoutASessionRowSucceedsAndTearsDown(t *testing.T) {
 	// sentinel exactly as the store does.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.setTerminalErr = fmt.Errorf("wsm: session for workspace %s: %w", "w1", wsm.ErrNotFound)
+	f.db.setTerminalErr = fmt.Errorf("wsm: session for workspace %s: %w", "w1", state.ErrNotFound)
 
 	// Act.
 	if err := f.verbs.Kill(context.Background(), "w1"); err != nil {
@@ -314,7 +315,7 @@ func TestKillOfARepositoryLeadEndsItsSession(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	lead := f.workspace("w1", t.TempDir())
-	lead.Leads = wsm.SpaceRepository
+	lead.Leads = workspacestate.SpaceRepository
 	f.db.with(lead)
 
 	// Act.

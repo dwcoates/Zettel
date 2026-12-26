@@ -38,7 +38,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // opRecount is the one operation every record of this package carries.
@@ -46,8 +47,8 @@ const opRecount = "daemon.branchcommits.recount"
 
 // DB is the slice of the state client the Recounter reads and writes.
 type DB interface {
-	Workspace(ctx context.Context, id wsm.WorkspaceID) (wsm.Workspace, error)
-	SetLiveCommitCount(ctx context.Context, id wsm.WorkspaceID, count uint32) (bool, error)
+	Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error)
+	SetLiveCommitCount(ctx context.Context, id ids.WorkspaceID, count uint32) (bool, error)
 }
 
 // Git counts the commits of a range.
@@ -158,7 +159,7 @@ func (r *Recounter) recount(ctx context.Context, ws ids.WorkspaceID) {
 			dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return
 	}
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		// The workspace was forgotten after its turn closed: nothing to count.
 		r.deps.Log.Global().Debug(opRecount, "a workspace owed a recount is no longer registered", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws)})
@@ -238,7 +239,7 @@ func (r *Recounter) recount(ctx context.Context, ws ids.WorkspaceID) {
 func (r *Recounter) movedOn(ctx context.Context, ws ids.WorkspaceID, dir string) string {
 	record, err := r.deps.DB.Workspace(context.WithoutCancel(ctx), ws)
 	switch {
-	case errors.Is(err, wsm.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound):
 		return "forgotten"
 	case err != nil:
 		return ""

@@ -5,11 +5,12 @@ import (
 	"path/filepath"
 	"slices"
 
+	idspkg "zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/wsm"
 )
 
 // Locating answers zettel.v1.LocateWorkspace: which workspace a name, a
@@ -32,7 +33,7 @@ type LocateBy struct {
 	Name string
 	// Within is the repository whose subsections, merge queue and one-shots
 	// Name may name, nil for none.
-	Within *wsm.RepoID
+	Within *idspkg.RepoID
 	// At matches the locatable workspace whose worktree is this directory.
 	At string
 	// Containing matches the locatable workspace whose worktree contains
@@ -43,17 +44,17 @@ type LocateBy struct {
 // HeadReader is the registry read a locate's candidates come from
 // (wsm.DB's head reads).
 type HeadReader interface {
-	WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]wsm.WorkspaceHead, error)
-	WorkspaceHeadsNamed(ctx context.Context, name string) ([]wsm.WorkspaceHead, error)
-	SpaceLeadHeadsNamed(ctx context.Context, name string, within *wsm.RepoID) ([]wsm.WorkspaceHead, error)
+	WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]workspacestate.WorkspaceHead, error)
+	WorkspaceHeadsNamed(ctx context.Context, name string) ([]workspacestate.WorkspaceHead, error)
+	SpaceLeadHeadsNamed(ctx context.Context, name string, within *idspkg.RepoID) ([]workspacestate.WorkspaceHead, error)
 }
 
 // Candidates are a locate's candidates: the workspaces its name or directory
 // could match, and the leads whose space its name matches, each in registry
 // order.
 type Candidates struct {
-	Workspaces []wsm.WorkspaceHead
-	Spaces     []wsm.WorkspaceHead
+	Workspaces []workspacestate.WorkspaceHead
+	Spaces     []workspacestate.WorkspaceHead
 }
 
 // ReadCandidates reads, off REGISTRY, the heads of every workspace BY could
@@ -105,14 +106,14 @@ func selfAndAncestors(dir string) []string {
 // BY's name as spaces; PUSH is the push the sidebar publishes now, every
 // stream set. A name matching a space and a workspace answers both, which the
 // caller refuses as ambiguous.
-func Locate(candidates Candidates, push *frontendv1.RosterPush, by LocateBy) []wsm.WorkspaceHead {
+func Locate(candidates Candidates, push *frontendv1.RosterPush, by LocateBy) []workspacestate.WorkspaceHead {
 	workspaces := candidates.Workspaces
-	drawn := map[wsm.WorkspaceID]bool{}
+	drawn := map[idspkg.WorkspaceID]bool{}
 	for _, row := range rosterwalk.AllRows(push) {
-		drawn[wsm.WorkspaceID(row.GetWorkspace().GetWorkspace().GetId())] = true
+		drawn[idspkg.WorkspaceID(row.GetWorkspace().GetWorkspace().GetId())] = true
 	}
-	var out []wsm.WorkspaceHead
-	var deepest *wsm.WorkspaceHead
+	var out []workspacestate.WorkspaceHead
+	var deepest *workspacestate.WorkspaceHead
 	for _, ws := range workspaces {
 		if !locatable(ws, drawn) {
 			continue
@@ -139,7 +140,7 @@ func Locate(candidates Candidates, push *frontendv1.RosterPush, by LocateBy) []w
 		out = append(out, *deepest)
 	}
 	for _, lead := range candidates.Spaces {
-		if locatable(lead, drawn) && !slices.ContainsFunc(out, func(ws wsm.WorkspaceHead) bool { return ws.ID == lead.ID }) {
+		if locatable(lead, drawn) && !slices.ContainsFunc(out, func(ws workspacestate.WorkspaceHead) bool { return ws.ID == lead.ID }) {
 			out = append(out, lead)
 		}
 	}
@@ -148,13 +149,13 @@ func Locate(candidates Candidates, push *frontendv1.RosterPush, by LocateBy) []w
 
 // locatable reports whether WS may be located: no chat thread, at a
 // directory, and open, drawn by the roster's streams (DRAWN), or merged.
-func locatable(ws wsm.WorkspaceHead, drawn map[wsm.WorkspaceID]bool) bool {
+func locatable(ws workspacestate.WorkspaceHead, drawn map[idspkg.WorkspaceID]bool) bool {
 	return !ws.IsThread() && ws.Dir != "" && (!ws.Closed || drawn[ws.ID] || ws.InMergedBand())
 }
 
 // deeper reports whether WS, at DIR, is a better containing match than BEST:
 // a deeper worktree, or the same one open where BEST is closed.
-func deeper(dir string, ws wsm.WorkspaceHead, best *wsm.WorkspaceHead) bool {
+func deeper(dir string, ws workspacestate.WorkspaceHead, best *workspacestate.WorkspaceHead) bool {
 	if best == nil {
 		return true
 	}

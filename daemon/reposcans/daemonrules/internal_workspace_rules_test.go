@@ -300,12 +300,12 @@ func TestEveryFoldThatHidesTabsGoesThroughFoldTabs(t *testing.T) {
 }
 
 // TestFoldTabsMembershipIsTheSharedOne pins every fold that hides tabs to
-// wsm.SpaceFoldOf: a hand-rolled membership closure would let the sessions a
+// viewstate.SpaceFoldOf: a hand-rolled membership closure would let the sessions a
 // collapse stands down drift from the ones the roster counts.
 func TestFoldTabsMembershipIsTheSharedOne(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Act
-	shared := sourcescan.Count(t, internalWorkspaceDir, "wsm.SpaceFoldOf(lead, all).Members")
+	shared := sourcescan.Count(t, internalWorkspaceDir, "viewstate.SpaceFoldOf(lead, all).Members")
 	byHand := len(sourcescan.SitesMatching(t, internalWorkspaceDir, storeName("Workspace) bool { return ws.Repo =="))) +
 		len(sourcescan.SitesMatching(t, internalWorkspaceDir, storeName("Workspace) bool { return ws.Subsection")))
 

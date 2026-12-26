@@ -12,6 +12,10 @@ import (
 
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -19,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the boot recovery.
@@ -115,10 +118,10 @@ func (o *orchestrator) Recover(ctx context.Context, last lastdaemon.Last) error 
 // still waiting for its turn's end is re-armed, a waiting merge is put back
 // in line, and an admitted one resumes (recoverAdmitted). It is the boot's
 // per-entry recovery and a handover adoption's alike.
-func (o *orchestrator) recoverEntry(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+func (o *orchestrator) recoverEntry(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) error {
 	const op = "daemon.merge.recover"
 	switch entry.State {
-	case wsm.MergeRequested:
+	case mergestate.MergeRequested:
 		o.mu.Lock()
 		o.repoOf[entry.Workspace] = repo
 		o.mu.Unlock()
@@ -129,9 +132,9 @@ func (o *orchestrator) recoverEntry(ctx context.Context, repo wsm.RepoKey, entry
 			dlog.KeyWorkspaceID: string(entry.Workspace), "repo": string(repo)})
 		o.awaitRequestingTurn(entry.Workspace, repo)
 		return nil
-	case wsm.MergeAdmitted:
+	case mergestate.MergeAdmitted:
 		return o.recoverAdmitted(ctx, repo, entry)
-	case wsm.MergeRemediating:
+	case mergestate.MergeRemediating:
 		return o.recoverRemediating(ctx, repo, entry)
 	}
 	requeued, err := o.recoverWaiting(ctx, repo, entry)
@@ -169,11 +172,11 @@ func (o *orchestrator) recoverEntry(ctx context.Context, repo wsm.RepoKey, entry
 //
 // A ROW THAT WILL NOT DECODE STILL REFUSES THE BOOT, exactly as an admitted
 // merge's does: half-written state is evidence, not an outcome.
-func (o *orchestrator) recoverWaiting(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) (bool, error) {
+func (o *orchestrator) recoverWaiting(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) (bool, error) {
 	const op = "daemon.merge.recover"
 	ws := entry.Workspace
 	_, jobErr := o.targetDirOf(ctx, ws, entry.Source)
-	var decodeErr *wsm.DecodeError
+	var decodeErr *state.DecodeError
 	if errors.As(jobErr, &decodeErr) {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": decodeErr.Error()}
 		said := logsite.Msg("refusing the boot: a queued merge's creation_jobs row will not decode")
@@ -226,7 +229,7 @@ func (o *orchestrator) recoverWaiting(ctx context.Context, repo wsm.RepoKey, ent
 // takeover that reviews the queues follows that yield.
 // A lease of any other holder is not the merge's to judge and is left to its
 // own owner.
-func (o *orchestrator) releaseWaitingRebaseLease(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) error {
+func (o *orchestrator) releaseWaitingRebaseLease(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) error {
 	const op = "daemon.merge.recover"
 	lease, held, err := o.deps.DB.Lease(ctx, ws)
 	if err != nil {
@@ -234,7 +237,7 @@ func (o *orchestrator) releaseWaitingRebaseLease(ctx context.Context, repo wsm.R
 			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 		return fmt.Errorf("merge: read the lease of waiting %q: %w", ws, err)
 	}
-	if !held || lease.Holder != wsm.HolderMerge {
+	if !held || lease.Holder != sessionstate.HolderMerge {
 		return nil
 	}
 	// A RUN OF THIS DAEMON'S OWN holds it while it runs (registerBackground),
@@ -257,7 +260,7 @@ func (o *orchestrator) releaseWaitingRebaseLease(ctx context.Context, repo wsm.R
 // ledgerOfEntry stands a queued merge's bubble identity as the one its row
 // carries -- the bubble it was drawn in before a restart or a handover -- and
 // mints one only for a row an earlier build queued without it.
-func (o *orchestrator) ledgerOfEntry(entry wsm.MergeQueueEntry) ids.LeaseID {
+func (o *orchestrator) ledgerOfEntry(entry mergestate.MergeQueueEntry) ids.LeaseID {
 	if entry.Ledger == "" {
 		o.deps.Log.Global().Info("daemon.merge.recover", "a queued merge an earlier build recorded carries no bubble identity; it is drawn in a fresh bubble",
 			dlog.Context{dlog.KeyWorkspaceID: string(entry.Workspace), "repo": string(entry.Repo)})
@@ -281,7 +284,7 @@ func (o *orchestrator) ledgerOfEntry(entry wsm.MergeQueueEntry) ids.LeaseID {
 // AN ADMITTED MERGE WITH NO RECORD never took a step: the first record is
 // written at admission, before any step acts. It runs again from the queue,
 // keeping its bubble when its lease still stands.
-func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+func (o *orchestrator) recoverAdmitted(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) error {
 	const op = "daemon.merge.recover"
 	ws := entry.Workspace
 	log := o.log(ctx, ws)
@@ -302,7 +305,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, en
 	// workspace whose geometry was legitimately removed: dropping the merge and
 	// serving on would turn state corruption into an ordinary business answer
 	// and lose the evidence. The boot fails instead, loudly, naming the row.
-	var decodeErr *wsm.DecodeError
+	var decodeErr *state.DecodeError
 	if errors.As(jobErr, &decodeErr) {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": decodeErr.Error()}
 		said := logsite.Msg("refusing the boot: a merge's creation_jobs row will not decode")
@@ -376,7 +379,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, en
 // is the trace of a run that ended between its lease's release and its
 // record's drop: nothing is left to resume, so it is dropped. A record that
 // will not decode refuses the boot.
-func (o *orchestrator) loadProgress(ctx context.Context, ws ids.WorkspaceID, lease wsm.Lease, held bool) (progressDoc, bool, error) {
+func (o *orchestrator) loadProgress(ctx context.Context, ws ids.WorkspaceID, lease sessionstate.Lease, held bool) (progressDoc, bool, error) {
 	const op = "daemon.merge.recover"
 	stored, found, err := o.deps.DB.MergeProgressOf(ctx, ws)
 	if err != nil {
@@ -411,7 +414,7 @@ func (o *orchestrator) loadProgress(ctx context.Context, ws ids.WorkspaceID, lea
 // the run itself handed to the admission pump, which resumes it first. ASIDE
 // is why a merge remediating out of line stepped aside, zero for every other
 // merge.
-func (o *orchestrator) recoverResumable(ctx context.Context, repo wsm.RepoKey, lease wsm.Lease, doc progressDoc, aside AsideReason) error {
+func (o *orchestrator) recoverResumable(ctx context.Context, repo mergestate.RepoKey, lease sessionstate.Lease, doc progressDoc, aside AsideReason) error {
 	const op = "daemon.merge.recover"
 	ws := lease.Workspace
 	// A PAUSED QUEUE RESUMES NOTHING (pumpOnce), so the record below says the
@@ -458,7 +461,7 @@ func (o *orchestrator) recoverResumable(ctx context.Context, repo wsm.RepoKey, l
 // as this daemon's resume of it, and draws the merge as it stood: the one
 // take-back a record has, whether its merge waits admitted (recoverResumable)
 // or waits in line back from its repair (recoverBackInLine).
-func (o *orchestrator) takeBackResume(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, doc progressDoc) {
+func (o *orchestrator) takeBackResume(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, doc progressDoc) {
 	// HELD WITH ITS RESUME, in one lock: the pump admits a merge the moment this
 	// daemon holds it (awayOf), and would start one held without it afresh.
 	o.mu.Lock()
@@ -493,7 +496,7 @@ func (o *orchestrator) takeBackResume(ctx context.Context, repo wsm.RepoKey, ws 
 // does not say it is back in line, or that names another lease than the
 // entry's ledger, is a defect that refuses the take-back, loudly, as a record
 // that will not decode does.
-func (o *orchestrator) recoverBackInLine(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+func (o *orchestrator) recoverBackInLine(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) error {
 	const op = "daemon.merge.recover"
 	ws := entry.Workspace
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "ledger": string(entry.Ledger)}
@@ -537,10 +540,10 @@ func (o *orchestrator) recoverBackInLine(ctx context.Context, repo wsm.RepoKey, 
 // no progress record under its lease, or one whose record and entry disagree
 // on its repair, is a defect and refuses the take-back, loudly. A waiting
 // merge's conflict has no record and no lease to take.
-func (o *orchestrator) recoverRemediating(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) error {
+func (o *orchestrator) recoverRemediating(ctx context.Context, repo mergestate.RepoKey, entry mergestate.MergeQueueEntry) error {
 	ws := entry.Workspace
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "slot": entry.Slot.String(), "aside": entry.Aside.String()}
-	if entry.Aside == wsm.MergeAsideWaitingConflicts {
+	if entry.Aside == mergestate.MergeAsideWaitingConflicts {
 		o.mu.Lock()
 		o.repoOf[ws] = repo
 		o.mu.Unlock()
@@ -605,7 +608,7 @@ func (o *orchestrator) recoverRemediating(ctx context.Context, repo wsm.RepoKey,
 // IT ONLY READS. The record of a lease that is gone is dropped by the merge's
 // own take-back (loadProgress); dropped here, a merge back in line lost the step
 // it resumes from.
-func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, error) {
+func (o *orchestrator) resumedMergeOwns(ctx context.Context, t promptstate.Turn) (bool, error) {
 	const op = "daemon.merge.recover_displaced"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(t.Workspace), "turn": string(t.ID)}
 	lease, held, err := o.deps.DB.Lease(ctx, t.Workspace)
@@ -644,9 +647,9 @@ func (o *orchestrator) resumedMergeOwns(ctx context.Context, t wsm.Turn) (bool, 
 }
 
 // queuedAnywhere reports whether any of QUEUES holds an entry of WS.
-func queuedAnywhere(queues map[wsm.RepoKey][]wsm.MergeQueueEntry, ws ids.WorkspaceID) bool {
+func queuedAnywhere(queues map[mergestate.RepoKey][]mergestate.MergeQueueEntry, ws ids.WorkspaceID) bool {
 	for _, queue := range queues {
-		if slices.ContainsFunc(queue, func(e wsm.MergeQueueEntry) bool { return e.Workspace == ws }) {
+		if slices.ContainsFunc(queue, func(e mergestate.MergeQueueEntry) bool { return e.Workspace == ws }) {
 			return true
 		}
 	}
@@ -657,7 +660,7 @@ func queuedAnywhere(queues map[wsm.RepoKey][]wsm.MergeQueueEntry, ws ids.Workspa
 // worktree -- a dead run of one lease left under the state root, and the work
 // directories of its handover checks. A tree that will not go is recorded and
 // left: it is the queue's own and blocks nothing.
-func (o *orchestrator) sweepTrees(ctx context.Context, ws wsm.WorkspaceID, repoDir string, lease wsm.LeaseID, keepBranch bool) {
+func (o *orchestrator) sweepTrees(ctx context.Context, ws ids.WorkspaceID, repoDir string, lease ids.LeaseID, keepBranch bool) {
 	const op = "daemon.merge.recover"
 	o.sweepHandoverWork(o.log(ctx, ws), string(lease))
 	pattern := filepath.Join(o.deps.StateDir, mergeTreesDir, string(lease)+"-*")
@@ -714,7 +717,7 @@ func (o *orchestrator) runsHere(ws ids.WorkspaceID) bool {
 //
 // THE RUN IS ASKED BEFORE THE RECORD: a resuming run holds its turn before its
 // record can go.
-func (o *orchestrator) mergePutsBack(ctx context.Context, t wsm.Turn) (bool, error) {
+func (o *orchestrator) mergePutsBack(ctx context.Context, t promptstate.Turn) (bool, error) {
 	defer o.displacements.Lock(t.Workspace)()
 	o.mu.Lock()
 	r := o.runsByWorkspace[t.Workspace]
@@ -786,7 +789,7 @@ func (o *orchestrator) recoverDisplaced(ctx context.Context) error {
 			o.deps.Log.Global().Debug(op, "a displaced turn waits for the merge that displaced it", fields)
 			continue
 		}
-		again := wsm.NewTurnID()
+		again := ids.NewTurnID()
 		claimed, err := o.deps.Queue.ClaimDisplacedTurn(ctx, t.Workspace, t.ID, again)
 		if err != nil {
 			o.deps.Log.Global().Error(op, "a displaced turn could not be claimed", withField(fields, "error", err.Error()))
@@ -895,8 +898,8 @@ func (o *orchestrator) PublishRosterQueues(ctx context.Context) error {
 // queueRepos answers the repositories QUEUES holds, in key order: the one
 // order every walk over all the merge queues takes (Recover,
 // PublishRosterQueues).
-func queueRepos(queues map[wsm.RepoKey][]wsm.MergeQueueEntry) []wsm.RepoKey {
-	repos := make([]wsm.RepoKey, 0, len(queues))
+func queueRepos(queues map[mergestate.RepoKey][]mergestate.MergeQueueEntry) []mergestate.RepoKey {
+	repos := make([]mergestate.RepoKey, 0, len(queues))
 	for repo := range queues {
 		repos = append(repos, repo)
 	}

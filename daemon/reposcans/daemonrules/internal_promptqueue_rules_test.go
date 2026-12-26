@@ -693,7 +693,7 @@ func TestEveryQueueOrderingGoesThroughInQueueOrder(t *testing.T) {
 	}
 }
 
-// THE ONE SHAPE. A held prompt's turn is re-minted (`x.Turn = wsm.NewTurnID()`)
+// THE ONE SHAPE. A held prompt's turn is re-minted (`x.Turn = ids.NewTurnID()`)
 // only inside heldAgain, so no hand-rolled re-hold can keep a retirement or a
 // schedule the old entry carried.
 func TestEveryReHoldGoesThroughHeldAgain(t *testing.T) {

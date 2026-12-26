@@ -6,13 +6,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 )
 
 // A "SEND NOW" THAT CANNOT GO AT ONCE WAITS, AND SAYS WHAT IT WAITS FOR
 // (owner ruling, 2026-11-10: "Send now" means send now). Release accepts the
-// press and marks the prompt sent now, DURABLY (wsm.SentNow), naming what
+// press and marks the prompt sent now, DURABLY (promptstate.SentNow), naming what
 // keeps it. The mark does two things:
 //
 //   - THE POP TAKES IT FIRST (nextDeliverable): a turn end, a session coming
@@ -74,7 +74,7 @@ const (
 // answers its typed cause, and a sent prompt answers nothing. REPLAY is a
 // waiting press taken again (replaySentNow), whose unchanged wait is recorded
 // at DEBUG rather than said again. The caller holds the delivery lock.
-func (q *queue) settleRelease(ctx context.Context, d *delivery, held wsm.HeldPrompt, decision releaseDecision, replay bool, log dlog.Logger) error {
+func (q *queue) settleRelease(ctx context.Context, d *delivery, held promptstate.HeldPrompt, decision releaseDecision, replay bool, log dlog.Logger) error {
 	switch decision.verdict {
 	case releaseSent:
 		return nil
@@ -85,7 +85,7 @@ func (q *queue) settleRelease(ctx context.Context, d *delivery, held wsm.HeldPro
 			log.Debug(opRelease, "the waiting Send now still waits", dlog.Context{"waits_for": decision.waitsFor, "replay": replay})
 			return nil
 		}
-		if err := q.markSentNow(ctx, d, held, &wsm.SentNow{At: q.deps.Now(), WaitsFor: decision.waitsFor}, log); err != nil {
+		if err := q.markSentNow(ctx, d, held, &promptstate.SentNow{At: q.deps.Now(), WaitsFor: decision.waitsFor}, log); err != nil {
 			return err
 		}
 		log.Info(opRelease, msgReleaseWaits, dlog.Context{"waits_for": decision.waitsFor, "replay": replay})
@@ -107,9 +107,9 @@ func (q *queue) settleRelease(ctx context.Context, d *delivery, held wsm.HeldPro
 
 // markSentNow records MARK on HELD (nil clears it) and republishes the tray.
 // A hold retired meanwhile has gone, and is answered as delivered.
-func (q *queue) markSentNow(ctx context.Context, d *delivery, held wsm.HeldPrompt, mark *wsm.SentNow, log dlog.Logger) error {
+func (q *queue) markSentNow(ctx context.Context, d *delivery, held promptstate.HeldPrompt, mark *promptstate.SentNow, log dlog.Logger) error {
 	if err := q.deps.DB.SetHeldPromptSentNow(ctx, held.Turn, mark); err != nil {
-		if errors.Is(err, wsm.ErrHoldRetired) {
+		if errors.Is(err, promptstate.ErrHoldRetired) {
 			log.Info(opRelease, "the prompt was retired before its Send now could be recorded", dlog.Context{"cause": err.Error()})
 			return ErrAlreadyDelivered
 		}

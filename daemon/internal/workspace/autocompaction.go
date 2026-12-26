@@ -6,7 +6,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 	shimv1 "zettel/proto/shim/v1"
 )
 
@@ -19,7 +18,7 @@ const opAutoCompaction = "daemon.workspace.auto_compaction"
 // it off the caller's goroutine. Every session start takes the setting from
 // the record (agentProfile), so a session the switch misses, or one started
 // later, still runs as recorded: nothing is put back after a start.
-func (v *verbs) SetAutoCompaction(ctx context.Context, ws wsm.WorkspaceID, off bool) error {
+func (v *verbs) SetAutoCompaction(ctx context.Context, ws ids.WorkspaceID, off bool) error {
 	_, log, err := v.owned(ctx, "SetAutoCompaction", ws)
 	if err != nil {
 		return err

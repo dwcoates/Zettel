@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // A RUNNING TURN WHOSE KILL THE SHIM CONFIRMED IS STOPPING (2026-12-14,
@@ -94,7 +94,7 @@ func TestAPromptSubmittedWhileTheRunningTurnIsStopping(t *testing.T) {
 		{
 			name: "is held for the turn's end with the stopping reason",
 			assert: func(t *testing.T, h *harness) {
-				if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != stoppingReason {
+				if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != stoppingReason {
 					t.Fatalf("verdict = %+v, want held for the turn's end with the stopping reason", c)
 				}
 			},
@@ -130,7 +130,7 @@ func TestAPromptHeldBehindAStoppingTurnRunsNextWhenItEnds(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
@@ -148,13 +148,13 @@ func TestTheStoppingMarkClears(t *testing.T) {
 			name: "when the stopping turn ends",
 			close: func(t *testing.T, h *harness) {
 				h.watcher.idle()
-				h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+				h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 			},
 		},
 		{
 			name: "when the stopping turn is closed as an orphan",
 			close: func(t *testing.T, h *harness) {
-				if _, err := h.q.CloseOrphans(context.Background(), theWorkspace, instant, wsm.ResumeCut); err != nil {
+				if _, err := h.q.CloseOrphans(context.Background(), theWorkspace, instant, promptstate.ResumeCut); err != nil {
 					t.Fatalf("CloseOrphans: %v", err)
 				}
 			},
@@ -162,7 +162,7 @@ func TestTheStoppingMarkClears(t *testing.T) {
 		{
 			name: "not when another turn closes",
 			close: func(t *testing.T, h *harness) {
-				_ = h.q.closeTurn(context.Background(), theWorkspace, "another-turn", wsm.CloseCompleted, queueLog(t, h))
+				_ = h.q.closeTurn(context.Background(), theWorkspace, "another-turn", promptstate.CloseCompleted, queueLog(t, h))
 			},
 			wantStill: true,
 		},
@@ -191,7 +191,7 @@ func TestTheStoppingMarksClearingIsRecordedAtInfo(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 
 	// Assert
 	r, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opStopping,
@@ -206,7 +206,7 @@ func TestAPromptAfterTheStoppingTurnEndedIsClassifiedAgain(t *testing.T) {
 	h := newHarness(t)
 	stopping(t, h)
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseKilled)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseKilled)
 	running(t, h, "next-turn", "the next work")
 	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
 
@@ -235,7 +235,7 @@ func TestAVerdictInFlightWhenTheKillIsConfirmed(t *testing.T) {
 				if joins := h.sender.joins; len(joins) != 0 {
 					t.Fatalf("joins = %v, want none", joins)
 				}
-				if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != stoppingReason {
+				if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != stoppingReason {
 					t.Fatalf("verdict = %+v, want held for the turn's end with the stopping reason", c)
 				}
 			},
@@ -247,7 +247,7 @@ func TestAVerdictInFlightWhenTheKillIsConfirmed(t *testing.T) {
 				if killed := h.sender.killed(); len(killed) != 0 {
 					t.Fatalf("killed = %v, want nothing interrupted again", killed)
 				}
-				if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != stoppingReason {
+				if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != stoppingReason {
 					t.Fatalf("verdict = %+v, want held for the turn's end with the stopping reason", c)
 				}
 			},
@@ -283,7 +283,7 @@ func TestVerdictForAStoppingTurnNeverAsksTheModel(t *testing.T) {
 	c, route := h.q.verdictFor(context.Background(), underway{Submission: submission("t1", "also cover the edge case")}, "running-turn", queueLog(t, h))
 
 	// Assert
-	if route != classifier.RouteQueue || c.Arm != wsm.ArmHoldForTurnEnd || c.Reason != stoppingReason {
+	if route != classifier.RouteQueue || c.Arm != promptstate.ArmHoldForTurnEnd || c.Reason != stoppingReason {
 		t.Fatalf("verdict = (%+v, %v), want held for the turn's end with the stopping reason", c, route)
 	}
 	if asked := askedCount(h); asked != 0 {
@@ -323,14 +323,14 @@ func TestAReleaseWhileTheRunningTurnIsStopping(t *testing.T) {
 		{
 			name: "of a held prompt neither joins nor interrupts it",
 			hold: func(t *testing.T, h *harness) {
-				putHeld(t, h, wsm.HeldPrompt{Turn: "t1"})
+				putHeld(t, h, promptstate.HeldPrompt{Turn: "t1"})
 			},
 			turn: "t1",
 		},
 		{
 			name: "of a held session act does not interrupt it",
 			hold: func(t *testing.T, h *harness) {
-				putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+				putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 			},
 			turn: "a1",
 		},
@@ -365,7 +365,7 @@ func TestAReleasedSessionActBehindAStoppingTurnIsNotSentToInterruptIt(t *testing
 	// Arrange: the act's release reaches the interrupt path directly.
 	h := newHarness(t)
 	stopping(t, h)
-	putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 	held := h.db.hold("a1")
 	d := h.q.lockDelivery(theWorkspace)
 
@@ -397,5 +397,5 @@ func TestAnArrivalWhileTheRunningTurnIsStoppingWaitsForItsEnd(t *testing.T) {
 	if joins := h.sender.joins; len(joins) != 0 {
 		t.Fatalf("joins = %v, want none", joins)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 }

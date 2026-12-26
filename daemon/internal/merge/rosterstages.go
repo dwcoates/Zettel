@@ -3,9 +3,8 @@ package merge
 import (
 	"fmt"
 
+	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
-
-	"zettel/daemon/internal/wsm"
 )
 
 // This file reads a merge's stages off its ledger for the roster's merge queue
@@ -39,7 +38,7 @@ func stageGroup(kind string) (group string, collapsed bool, ok bool) {
 // began: the rendering of the merge's one view (viewOf) under QUEUEHELD.
 // DEPLOYING draws a landed merge whose deploy's check is still owed, its last
 // deploy stage live (deployingView).
-func stagesOf(intervals []wsm.TabInterval, queueHeld, deploying bool) ([]*frontendv1.RosterRowDetailMergeStage, error) {
+func stagesOf(intervals []sessionstate.TabInterval, queueHeld, deploying bool) ([]*frontendv1.RosterRowDetailMergeStage, error) {
 	view, err := viewOf(intervals, queueHeld)
 	if err != nil {
 		return nil, err

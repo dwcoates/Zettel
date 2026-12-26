@@ -11,12 +11,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // checkScript is the pre-deploy script hook the hooks-only configs name.
@@ -224,7 +224,7 @@ func TestAHeldRepositorySkipsTheDeployHookAndCountsTheSkip(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ownCheckout()
-	h.db.deployHold = wsm.DeployHold{Held: true}
+	h.db.deployHold = deploystate.DeployHold{Held: true}
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")

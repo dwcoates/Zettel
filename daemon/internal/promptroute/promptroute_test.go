@@ -13,6 +13,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -40,7 +40,7 @@ type fakeLocal struct {
 	submits int
 }
 
-func (f *fakeLocal) Submit(context.Context, ids.WorkspaceID, *conversationv1.UserSaid, string, conversationv1.PromptOrigin, *ids.WorkspaceID, wsm.Delivery, *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakeLocal) Submit(context.Context, ids.WorkspaceID, *conversationv1.UserSaid, string, conversationv1.PromptOrigin, *ids.WorkspaceID, promptstate.Delivery, *feedid.Ref) (prompthandler.Outcome, error) {
 	f.submits++
 	if f.onCall != nil {
 		f.onCall()
@@ -154,7 +154,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) submit() (prompthandler.Outcome, error) {
 	said := &conversationv1.UserSaid{}
-	return f.router.Submit(context.Background(), ws, said, "key-1", notice, nil, wsm.DeliveryDeferred, nil)
+	return f.router.Submit(context.Background(), ws, said, "key-1", notice, nil, promptstate.DeliveryDeferred, nil)
 }
 
 func TestAPromptGoesToTheDaemonThatServesItsWorkspace(t *testing.T) {
@@ -349,7 +349,7 @@ func TestAPromptThatIsNotTheDaemonsOwnIsRefused(t *testing.T) {
 			f := newFixture(t)
 
 			// Act
-			_, err := f.router.Submit(context.Background(), ws, &conversationv1.UserSaid{}, "k", notice, tt.sentBy, wsm.DeliveryDeferred, tt.target)
+			_, err := f.router.Submit(context.Background(), ws, &conversationv1.UserSaid{}, "k", notice, tt.sentBy, promptstate.DeliveryDeferred, tt.target)
 
 			// Assert
 			if err == nil || f.local.submits != 0 {

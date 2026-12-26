@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/bringup"
@@ -11,11 +12,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A DISABLED WORKSPACE SPENDS NO TOKENS (zettel.v1.SetWorkspaceDisabled). Its
-// one durable fact is wsm.Workspace.DisabledAt, and two doors read it:
+// one durable fact is workspacestate.Workspace.DisabledAt, and two doors read it:
 //
 //   - every session start refuses (Fleet.start, heldForAnswer), so no shim
 //     runs for it, and nothing of it can reach the vendor;
@@ -170,7 +170,7 @@ func (v *verbs) drawDisabled(ws ids.WorkspaceID, disabled bool) {
 
 // restoreDisabled draws RECORD's disabled row on a daemon that has not drawn
 // it: the row is resolver memory, and the record outlives the daemon.
-func (v *verbs) restoreDisabled(record wsm.Workspace) {
+func (v *verbs) restoreDisabled(record workspacestate.Workspace) {
 	if record.Disabled() {
 		v.drawDisabled(record.ID, true)
 	}

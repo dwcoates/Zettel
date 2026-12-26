@@ -4,20 +4,21 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestRosterOrderIgnoresPriority(t *testing.T) {
 	// Arrange: a P0.5 workspace placed after an unprioritized one.
 	r, _ := newResolver(t)
 	reg := registry(
-		placed(prioritized(workspace("w-high", "high"), wsm.PriorityP05), 2),
+		placed(prioritized(workspace("w-high", "high"), workspacestate.PriorityP05), 2),
 		placed(workspace("w-none", "none"), 1),
 	)
 
@@ -55,7 +56,7 @@ func TestRosterOrderDoesNotMoveWhenAWorkspaceIsSelected(t *testing.T) {
 // SetCurrent re-pushes.
 func selectIn(reg sidebar.Registry, id ids.WorkspaceID, when *time.Time) sidebar.Registry {
 	out := reg
-	out.Workspaces = make([]wsm.Workspace, len(reg.Workspaces))
+	out.Workspaces = make([]workspacestate.Workspace, len(reg.Workspaces))
 	copy(out.Workspaces, reg.Workspaces)
 	for i := range out.Workspaces {
 		if out.Workspaces[i].ID == id {
@@ -93,8 +94,8 @@ func TestTheSortsNeverReorderTheirCallersSlice(t *testing.T) {
 	early, late := placed(workspace("w-early", "early"), 2), placed(workspace("w-late", "late"), 1)
 	early.MergedAt, early.BackloggedAt = at(0), at(0)
 	late.MergedAt, late.BackloggedAt = at(time.Hour), at(time.Hour)
-	workspaces := []wsm.Workspace{early, late}
-	workspaceName := func(ws wsm.Workspace) string { return ws.Name }
+	workspaces := []workspacestate.Workspace{early, late}
+	workspaceName := func(ws workspacestate.Workspace) string { return ws.Name }
 
 	// Act and assert, in sortsACopy.
 	t.Run("roster order", func(t *testing.T) {
@@ -108,13 +109,13 @@ func TestTheSortsNeverReorderTheirCallersSlice(t *testing.T) {
 	})
 	t.Run("repositories by place", func(t *testing.T) {
 		sortsACopy(t, sidebar.SortRepositories,
-			[]wsm.Repository{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
-			func(repo wsm.Repository) string { return repo.Name })
+			[]workspacestate.Repository{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
+			func(repo workspacestate.Repository) string { return repo.Name })
 	})
 	t.Run("subsections by place", func(t *testing.T) {
 		sortsACopy(t, sidebar.SortSubsections,
-			[]wsm.Subsection{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
-			func(sub wsm.Subsection) string { return sub.Name })
+			[]workspacestate.Subsection{{Name: "early", Place: 2}, {Name: "late", Place: 1}},
+			func(sub workspacestate.Subsection) string { return sub.Name })
 	})
 }
 
@@ -142,15 +143,15 @@ func TestSortMergedNewestFirstRefusesARowWithNoMergeInstant(t *testing.T) {
 	}()
 
 	// Act.
-	sidebar.SortMergedNewestFirst([]wsm.Workspace{workspace("w1", "unmerged")})
+	sidebar.SortMergedNewestFirst([]workspacestate.Workspace{workspace("w1", "unmerged")})
 }
 
 func TestRosterOrdersRepositorySectionsByPlace(t *testing.T) {
 	// Arrange: the name and the slice would both put alpha first.
 	r, _ := newResolver(t)
-	first := wsm.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Place: 0}
+	first := workspacestate.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Place: 0}
 	reg := registry(workspace("w1", "one"))
-	reg.Repositories = []wsm.Repository{repo, first}
+	reg.Repositories = []workspacestate.Repository{repo, first}
 
 	// Act.
 	r.SetRegistry(reg)
@@ -211,7 +212,7 @@ func TestAMergedWorkspaceHasNoTab(t *testing.T) {
 // tabsRegistry is one registry holding every kind of tab: drawn, backlogged,
 // collapsed and closed, placed out of slice order.
 func tabsRegistry() sidebar.Registry {
-	folded := wsm.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Folded: true, Place: 2}
+	folded := workspacestate.Repository{ID: "repo-2", Dir: "/repos/two", Name: "beta", DefaultBranch: "main", Folded: true, Place: 2}
 	collapsed := placed(workspace("w-c", "collapsed"), 2)
 	collapsed.Repo = folded.ID
 	closed := placed(workspace("w-x", "closed"), 4)
@@ -231,8 +232,8 @@ func TestTabs(t *testing.T) {
 	// Assert: repository by repository; a folded repository's tab withheld as
 	// collapsed; hidden and closed workspaces have no tab.
 	want := []sidebar.Tab{
-		{Workspace: reg.Workspaces[0], Withheld: wsm.Drawn},
-		{Workspace: reg.Workspaces[1], Withheld: wsm.WithheldCollapsed},
+		{Workspace: reg.Workspaces[0], Withheld: visibilitystate.Drawn},
+		{Workspace: reg.Workspaces[1], Withheld: visibilitystate.WithheldCollapsed},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("Tabs = %+v, want %+v", got, want)
@@ -273,5 +274,5 @@ func TestSortBackloggedNewestFirstRefusesARowWithNoHideInstant(t *testing.T) {
 	}()
 
 	// Act.
-	sidebar.SortBackloggedNewestFirst([]wsm.Workspace{workspace("w1", "unstamped")})
+	sidebar.SortBackloggedNewestFirst([]workspacestate.Workspace{workspace("w1", "unstamped")})
 }

@@ -9,6 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -34,7 +39,7 @@ func (h *harness) hide(t *testing.T, ws ids.WorkspaceID) ids.WorkspaceID {
 }
 
 // terminal reads ws's session terminal, nil when it has none.
-func (h *harness) terminal(t *testing.T, ws ids.WorkspaceID) *wsm.SessionTerminal {
+func (h *harness) terminal(t *testing.T, ws ids.WorkspaceID) *sessionstate.SessionTerminal {
 	t.Helper()
 	session, _, err := h.db.Session(context.Background(), ws)
 	if err != nil {
@@ -79,7 +84,7 @@ func TestABackloggedFreeWorkspaceIsStoodDownAsTheSweepDoes(t *testing.T) {
 	if len(killed) != 1 || killed[0].WS != ws || killed[0].Force {
 		t.Fatalf("kills = %+v, want one graceful stand-down", killed)
 	}
-	if term := h.terminal(t, ws); term == nil || term.Kind != wsm.TerminalParked {
+	if term := h.terminal(t, ws); term == nil || term.Kind != sessionstate.TerminalParked {
 		t.Fatalf("terminal = %+v, want hibernated", term)
 	}
 }
@@ -134,7 +139,7 @@ func TestAClosedWorkspaceIsStoodDown(t *testing.T) {
 	// Arrange: a closed workspace is drawn in no tab, whatever its visibility.
 	h := newHarness(t)
 	ws := h.sectionable(t, instant)
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -421,7 +426,7 @@ func TestAnEdgeDuringARunningAttemptRunsOneMore(t *testing.T) {
 func (h *harness) collapsed(t *testing.T) ids.WorkspaceID {
 	t.Helper()
 	ws := h.linkedWorkspace(t, instant)
-	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, wsm.RemoteControlOff); err != nil {
+	if _, err := h.db.SetRemoteControlMode(context.Background(), ws, sessionstate.RemoteControlOff); err != nil {
 		t.Fatalf("SetRemoteControlMode: %v", err)
 	}
 	return h.fold(t, ws)
@@ -443,7 +448,7 @@ func (h *harness) fold(t *testing.T, ws ids.WorkspaceID) ids.WorkspaceID {
 // oneShot marks ws a one-shot, as a create with -one-shot records it.
 func (h *harness) oneShot(t *testing.T, ws ids.WorkspaceID) {
 	t.Helper()
-	if err := h.db.PutCreationJob(context.Background(), wsm.CreationJob{Workspace: ws, OneShot: true, CreatedAt: instant}); err != nil {
+	if err := h.db.PutCreationJob(context.Background(), workspacestate.CreationJob{Workspace: ws, OneShot: true, CreatedAt: instant}); err != nil {
 		t.Fatalf("PutCreationJob: %v", err)
 	}
 }
@@ -455,7 +460,7 @@ func (h *harness) mergePending(t *testing.T, ws ids.WorkspaceID) {
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
 	}
-	if err := h.db.RequestMerge(context.Background(), wsm.RepoKey(record.Dir+"/.git"), ws, wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, instant); err != nil {
+	if err := h.db.RequestMerge(context.Background(), mergestate.RepoKey(record.Dir+"/.git"), ws, mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, instant); err != nil {
 		t.Fatalf("RequestMerge: %v", err)
 	}
 }
@@ -464,19 +469,19 @@ func TestAFoldSparesWhatTheRecordSpares(t *testing.T) {
 	tests := []struct {
 		name   string
 		spared func(h *harness, t *testing.T) ids.WorkspaceID
-		want   wsm.FoldSpare
+		want   workspacestate.FoldSpare
 	}{
 		// A one-shot is a created workspace, so a linked worktree.
 		{"a one-shot", func(h *harness, t *testing.T) ids.WorkspaceID {
 			ws := h.fold(t, h.linkedWorkspace(t, instant))
 			h.oneShot(t, ws)
 			return ws
-		}, wsm.FoldSpareOneShot},
+		}, workspacestate.FoldSpareOneShot},
 		{"a merge pending", func(h *harness, t *testing.T) ids.WorkspaceID {
 			ws := h.collapsed(t)
 			h.mergePending(t, ws)
 			return ws
-		}, wsm.FoldSpareMergePending},
+		}, workspacestate.FoldSpareMergePending},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -556,7 +561,7 @@ func TestAFoldedWorkspaceWhoseTurnEndedUnreadKeepsRunning(t *testing.T) {
 	if killed := h.stand.Killed(); len(killed) != 0 {
 		t.Fatalf("kills = %+v, want none under the turn", killed)
 	}
-	h.visibility = map[ids.WorkspaceID]wsm.Visibility{ws: wsm.Visibilities([]wsm.VisibilityInput{{
+	h.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{ws: visibilitystate.Visibilities([]visibilitystate.VisibilityInput{{
 		ID: ws, Open: true, Covered: true, Unviewed: true,
 	}})[ws]}
 	h.freeness.SetFree(ws, true)
@@ -606,7 +611,7 @@ func TestAWorkspaceWithAMergeQueuedIsNeverStoodDown(t *testing.T) {
 		{name: "backlogged", arrange: func(t *testing.T, h *harness) ids.WorkspaceID { return h.backlogged(t) }},
 		{name: "closed", arrange: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := h.sectionable(t, instant)
-			if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatalf("MarkFinished: %v", err)
 			}
 			return ws
@@ -722,14 +727,14 @@ type readCountingDB struct {
 	arrangements, queues int
 }
 
-func (d *readCountingDB) ReadArrangement(ctx context.Context) (wsm.Arrangement, error) {
+func (d *readCountingDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, error) {
 	d.mu.Lock()
 	d.arrangements++
 	d.mu.Unlock()
 	return d.DB.ReadArrangement(ctx)
 }
 
-func (d *readCountingDB) AllMergeQueues(ctx context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error) {
+func (d *readCountingDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error) {
 	d.mu.Lock()
 	d.queues++
 	d.mu.Unlock()
@@ -765,7 +770,7 @@ func TestAWithheldStandDownReadsNoArrangementAndTheQueuesOnce(t *testing.T) {
 		{name: "a workspace the roster shows again keeps running", withhold: func(t *testing.T, h *harness) ids.WorkspaceID {
 			ws := h.sectionable(t, instant)
 			h.inCollapsedSubsection(t, ws)
-			h.visibility = map[ids.WorkspaceID]wsm.Visibility{ws: wsm.UnselectedVisible}
+			h.visibility = map[ids.WorkspaceID]visibilitystate.Visibility{ws: visibilitystate.UnselectedVisible}
 			return ws
 		}, trigger: WithheldCollapse, wantFold: "subsection"},
 	}

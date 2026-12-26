@@ -4,13 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestTabRoundIsPartOfTheRowKey covers the append-only rule: a second round is a
@@ -175,7 +175,7 @@ func TestHeadRowRefusesAResultThatIsNoHeadArm(t *testing.T) {
 // line, so the front's progress reaches a waiting user unchanged.
 func TestQueueSnapshotPlacesEachEntrysStanding(t *testing.T) {
 	// Arrange: a queue whose front is in its second tests round.
-	entries := []wsm.MergeQueueEntry{{Workspace: "ws-1", Position: 1}, {Workspace: "ws-2", Position: 2}}
+	entries := []mergestate.MergeQueueEntry{{Workspace: "ws-1", Position: 1}, {Workspace: "ws-2", Position: 2}}
 	front := &frontendv1.FeedMergeQueueMerging{ActiveTab: tabLabel(TabTests, 2), StageEnteredAtMs: 7000}
 	standings := []*frontendv1.FeedMergeQueueEntry{
 		{Status: &frontendv1.FeedMergeQueueEntry_Merging{Merging: front}},
@@ -220,7 +220,7 @@ func TestQueueSnapshotCarriesThePauseAndEachTarget(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
-			entries := []wsm.MergeQueueEntry{{Workspace: "ws-1", Position: 1}, {Workspace: "ws-2", Position: 2}}
+			entries := []mergestate.MergeQueueEntry{{Workspace: "ws-1", Position: 1}, {Workspace: "ws-2", Position: 2}}
 			standings := []*frontendv1.FeedMergeQueueEntry{
 				{Status: &frontendv1.FeedMergeQueueEntry_Merging{Merging: &frontendv1.FeedMergeQueueMerging{ActiveTab: tabLabel(TabQueue, 1)}}},
 				{Status: &frontendv1.FeedMergeQueueEntry_Waiting{Waiting: &frontendv1.FeedMergeQueueWaiting{StageEnteredAtMs: 3000}}},

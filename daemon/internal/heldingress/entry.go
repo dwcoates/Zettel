@@ -10,11 +10,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 // FormatVersion is the one entry format this ingress reads. A file naming any
@@ -99,7 +99,7 @@ type decoded struct {
 	Entry
 	origin   conversationv1.PromptOrigin
 	said     *conversationv1.UserSaid
-	delivery wsm.Delivery
+	delivery promptstate.Delivery
 	queuedAt time.Time
 	// reference is nil when the entry names none.
 	reference *zettelv1.HostWorkspaceNextPromptReference
@@ -191,7 +191,7 @@ func referenceOf(name string, raw json.RawMessage) (*zettelv1.HostWorkspaceNextP
 // deliveryOf reads an entry's delivery by its value NAME through the one
 // mapping (prompthandler.DeliveryOf). Absent is the ordinary one; a name this
 // reader does not know is malformed, never read as the ordinary delivery.
-func deliveryOf(name string) (wsm.Delivery, error) {
+func deliveryOf(name string) (promptstate.Delivery, error) {
 	if name == "" {
 		return prompthandler.DeliveryOf(nil)
 	}

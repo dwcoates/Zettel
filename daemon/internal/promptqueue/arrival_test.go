@@ -6,13 +6,15 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
 )
 
 // arrivalOrigins are every origin delivered on arrival.
@@ -33,7 +35,7 @@ func arrivalOf(turn ids.TurnID, origin conversationv1.PromptOrigin) Submission {
 	}
 	sub := submission(turn, "a word for the agent")
 	sub.Origin = origin
-	sub.Delivery = wsm.DeliveryDeferred
+	sub.Delivery = promptstate.DeliveryDeferred
 	return sub
 }
 
@@ -52,7 +54,7 @@ func noHolds(t *testing.T, h *harness) {
 }
 
 // waitsUnder fails the test unless TURN alone waits, under REASON.
-func waitsUnder(t *testing.T, h *harness, turn ids.TurnID, reason wsm.ArrivalWaitReason) {
+func waitsUnder(t *testing.T, h *harness, turn ids.TurnID, reason promptstate.ArrivalWaitReason) {
 	t.Helper()
 	waits := h.db.arrivalWaits(t)
 	if len(waits) != 1 || waits[0].Turn != turn || waits[0].Reason != reason || waits[0].Why == "" {
@@ -147,14 +149,14 @@ func TestAnArrivalWaitsOutARunningContextCutAndGoesAtItsEnd(t *testing.T) {
 	h := newHarness(t)
 	h.beginCut("cut-turn", conversationv1.SessionCommand_SESSION_COMMAND_COMPACT)
 	got, err := h.q.Submit(context.Background(), notice("t1"))
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitTurnEnd {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitTurnEnd {
 		t.Fatalf("Submit = (%+v, %v), want t1 waiting on the turn's end", got, err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "cut-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "cut-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if !started(h, "t1") {
@@ -172,11 +174,11 @@ func TestAnArrivalWaitsOutATurnTheVendorStartedAndGoesAtItsEnd(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "vendor-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "vendor-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if !started(h, "t1") || len(h.sender.joins) != 0 {
@@ -198,7 +200,7 @@ func TestAnArrivalAnOpenAskRefusesWaitsForTheTurnsEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 	if waits := h.db.arrivalWaits(t); waits[0].Why != askOpenReason {
 		t.Fatalf("why = %q, want %q", waits[0].Why, askOpenReason)
 	}
@@ -218,7 +220,7 @@ func TestAnArrivalADeadVendorQueryRefusesToJoinWaitsForTheSession(t *testing.T) 
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 	if errs := errorRecords(h.log.Records()); len(errs) != 0 {
 		t.Fatalf("error records = %+v, want none for a prompt waiting for the restarted session", errs)
 	}
@@ -237,7 +239,7 @@ func TestAnArrivalTheShimRefusesToJoinWaitsForTheTurnsEndAtError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 	if _, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opArrival,
 		Message: "the shim refused the prompt sent to join the running turn; it waits for it to end"}); !found {
 		t.Fatalf("no ERROR record of the refusal; records %+v", h.log.Records())
@@ -257,7 +259,7 @@ func TestAnArrivalTheVendorAlreadyRecordedIsRetiredWithNoWait(t *testing.T) {
 	if err != nil || !got.Delivered {
 		t.Fatalf("Submit = (%+v, %v), want it answered delivered", got, err)
 	}
-	if how, closed := h.db.closedTurns["t1"]; !closed || how != wsm.CloseWithdrawn {
+	if how, closed := h.db.closedTurns["t1"]; !closed || how != promptstate.CloseWithdrawn {
 		t.Fatalf("close = (%s, %v), want t1 closed withdrawn", how.String(), closed)
 	}
 	noWaits(t, h)
@@ -276,7 +278,7 @@ func TestAnArrivalToAWorkspaceWithNoShimRevivesItAndGoesWhenItComesUp(t *testing
 	h.waitRevivals()
 
 	// Assert
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitSession {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitSession {
 		t.Fatalf("Submit = (%+v, %v), want t1 waiting on the session", got, err)
 	}
 	if h.revivals != 1 || !started(h, "t1") {
@@ -300,13 +302,13 @@ func TestAnArrivalWhileAColdGateAnswerBringsTheSessionUpWaitsWithNoRevival(t *te
 	h.waitRevivals()
 
 	// Assert
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitSession {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitSession {
 		t.Fatalf("Submit = (%+v, %v), want t1 waiting on the session", got, err)
 	}
 	if h.revivals != 0 {
 		t.Fatalf("revivals = %d, want none beside the gate's answer", h.revivals)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 	if waits := h.db.arrivalWaits(t); waits[0].Why != "the cold gate's answer is bringing the session up" {
 		t.Fatalf("wait why = %q, want the answer named", waits[0].Why)
 	}
@@ -330,7 +332,7 @@ func TestAnArrivalToASessionNotStartedWaitsAndGoesWhenItComesUp(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 
 	// Act
 	h.notStarted = false
@@ -352,10 +354,10 @@ func TestAnArrivalTheShimRefusesForHavingNoSessionWaitsOnTheSession(t *testing.T
 	got, err := h.q.Submit(context.Background(), notice("t1"))
 
 	// Assert
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitSession {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitSession {
 		t.Fatalf("Submit = (%+v, %v), want t1 waiting on the session", got, err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 	noHolds(t, h)
 }
 
@@ -369,10 +371,10 @@ func TestANoticeAtAColdGateWaitsOutTheGateWithNoRevival(t *testing.T) {
 	h.waitRevivals()
 
 	// Assert
-	if err != nil || got.Waiting == nil || *got.Waiting != wsm.WaitColdGate || h.revivals != 0 || len(h.sender.started()) != 0 {
+	if err != nil || got.Waiting == nil || *got.Waiting != promptstate.WaitColdGate || h.revivals != 0 || len(h.sender.started()) != 0 {
 		t.Fatalf("Submit = (%+v, %v), revivals %d, started %v; want t1 waiting on the gate, nothing revived or started", got, err, h.revivals, h.sender.started())
 	}
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 }
 
 func TestAWaitingAgentsPromptAGateMeetsWaitsOutTheGate(t *testing.T) {
@@ -390,7 +392,7 @@ func TestAWaitingAgentsPromptAGateMeetsWaitsOutTheGate(t *testing.T) {
 	h.q.driveArrivals(context.Background(), theWorkspace, arrivalSessionUp, h.log.Global())
 
 	// Assert
-	waitsUnder(t, h, "t1", wsm.WaitColdGate)
+	waitsUnder(t, h, "t1", promptstate.WaitColdGate)
 }
 
 func TestTheGatesAnswerDrivesTheWaitsAtTheGate(t *testing.T) {
@@ -421,7 +423,7 @@ func TestAnArrivalWaitsOutTheVendorAndGoesWhenItServes(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitVendor)
+	waitsUnder(t, h, "t1", promptstate.WaitVendor)
 
 	// Act
 	vendorServes(h)
@@ -437,20 +439,20 @@ func TestAnArrivalWaitsOutTheVendorAndGoesWhenItServes(t *testing.T) {
 
 func TestAHoldingLeaseNamesTheArrivalsWait(t *testing.T) {
 	tests := []struct {
-		holder wsm.LeaseHolder
-		want   wsm.ArrivalWaitReason
+		holder sessionstate.LeaseHolder
+		want   promptstate.ArrivalWaitReason
 	}{
-		{holder: wsm.HolderDrain, want: wsm.WaitShutdown},
-		{holder: wsm.HolderRestart, want: wsm.WaitBounce},
-		{holder: wsm.HolderHibernate, want: wsm.WaitSession},
-		{holder: wsm.HolderMerge, want: wsm.WaitMerge},
+		{holder: sessionstate.HolderDrain, want: promptstate.WaitShutdown},
+		{holder: sessionstate.HolderRestart, want: promptstate.WaitBounce},
+		{holder: sessionstate.HolderHibernate, want: promptstate.WaitSession},
+		{holder: sessionstate.HolderMerge, want: promptstate.WaitMerge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want.String(), func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-			h.lease(tt.holder, wsm.PolicyHold)
+			h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+			h.lease(tt.holder, sessionstate.PolicyHold)
 
 			// Act
 			_, err := h.q.Submit(context.Background(), notice("t1"))
@@ -468,7 +470,7 @@ func TestAHoldingLeaseNamesTheArrivalsWait(t *testing.T) {
 func TestAMergesReleaseDeliversTheArrivalWaitingOnIt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyHold)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -487,7 +489,7 @@ func TestAMergesReleaseDeliversTheArrivalWaitingOnIt(t *testing.T) {
 func TestARefusingLeaseRefusesAnArrival(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderMerge, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse)
 
 	// Act
 	got, err := h.q.Submit(context.Background(), notice("t1"))
@@ -502,8 +504,8 @@ func TestARefusingLeaseRefusesAnArrival(t *testing.T) {
 func TestTheBootDeliversAnArrivalThatWaitedOutThePredecessorsExit(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -559,7 +561,7 @@ func TestAnArrivalBehindAStandingCallGoesAtItsSettle(t *testing.T) {
 
 	// Assert: it waited on the call, and the call's settle sent it to join
 	// the turn the call opened.
-	if during.Waiting == nil || *during.Waiting != wsm.WaitShimCall {
+	if during.Waiting == nil || *during.Waiting != promptstate.WaitShimCall {
 		t.Fatalf("during the call = %+v, want t2 waiting on the call", during)
 	}
 	if len(h.sender.joins) != 1 || h.sender.joins[0] != "t2" {
@@ -622,7 +624,7 @@ func TestAWaitingArrivalTheShimRefusesKeepsItsWait(t *testing.T) {
 	h.q.driveArrivals(context.Background(), theWorkspace, arrivalSessionUp, h.log.Global())
 
 	// Assert
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 	if _, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opArrival,
 		Message: "the waiting prompt could not be delivered; its wait stands for the next event"}); !found {
 		t.Fatalf("no ERROR record of the failed delivery; records %+v", h.log.Records())
@@ -676,11 +678,11 @@ func TestAnArrivalTheVendorGivesBackWaitsForTheTurnsEndUnderANewTurn(t *testing.
 	}
 
 	// Act
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseWithdrawn)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseWithdrawn)
 
 	// Assert
 	waits := h.db.arrivalWaits(t)
-	if len(waits) != 1 || waits[0].Turn == "t1" || waits[0].Reason != wsm.WaitTurnEnd || waits[0].Why != askOpenReason ||
+	if len(waits) != 1 || waits[0].Turn == "t1" || waits[0].Reason != promptstate.WaitTurnEnd || waits[0].Why != askOpenReason ||
 		saidText(waits[0].Said) != "a word for the agent" {
 		t.Fatalf("waits = %+v, want the given-back notice waiting on the turn's end under a new turn", waits)
 	}
@@ -690,24 +692,24 @@ func TestAnArrivalTheVendorGivesBackWaitsForTheTurnsEndUnderANewTurn(t *testing.
 // ---- which event ends which wait ---------------------------------------
 
 func TestWhichEventEndsWhichWait(t *testing.T) {
-	all := []wsm.ArrivalWaitReason{wsm.WaitSession, wsm.WaitColdGate, wsm.WaitBounce, wsm.WaitShutdown,
-		wsm.WaitMerge, wsm.WaitTurnEnd, wsm.WaitVendor, wsm.WaitShimCall}
+	all := []promptstate.ArrivalWaitReason{promptstate.WaitSession, promptstate.WaitColdGate, promptstate.WaitBounce, promptstate.WaitShutdown,
+		promptstate.WaitMerge, promptstate.WaitTurnEnd, promptstate.WaitVendor, promptstate.WaitShimCall}
 	tests := []struct {
 		edge arrivalEdge
-		ends []wsm.ArrivalWaitReason
+		ends []promptstate.ArrivalWaitReason
 	}{
 		{edge: arrivalSessionUp, ends: all},
 		{edge: arrivalBounceEnded, ends: all},
 		{edge: arrivalBoot, ends: all},
-		{edge: arrivalTurnEnded, ends: []wsm.ArrivalWaitReason{wsm.WaitTurnEnd}},
-		{edge: arrivalLeaseChanged, ends: []wsm.ArrivalWaitReason{wsm.WaitMerge, wsm.WaitBounce, wsm.WaitSession, wsm.WaitShutdown}},
-		{edge: arrivalGateAnswered, ends: []wsm.ArrivalWaitReason{wsm.WaitColdGate}},
-		{edge: arrivalCallSettled, ends: []wsm.ArrivalWaitReason{wsm.WaitShimCall}},
-		{edge: arrivalGateRaised, ends: []wsm.ArrivalWaitReason{wsm.WaitSession}},
+		{edge: arrivalTurnEnded, ends: []promptstate.ArrivalWaitReason{promptstate.WaitTurnEnd}},
+		{edge: arrivalLeaseChanged, ends: []promptstate.ArrivalWaitReason{promptstate.WaitMerge, promptstate.WaitBounce, promptstate.WaitSession, promptstate.WaitShutdown}},
+		{edge: arrivalGateAnswered, ends: []promptstate.ArrivalWaitReason{promptstate.WaitColdGate}},
+		{edge: arrivalCallSettled, ends: []promptstate.ArrivalWaitReason{promptstate.WaitShimCall}},
+		{edge: arrivalGateRaised, ends: []promptstate.ArrivalWaitReason{promptstate.WaitSession}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.edge.String(), func(t *testing.T) {
-			want := map[wsm.ArrivalWaitReason]bool{}
+			want := map[promptstate.ArrivalWaitReason]bool{}
 			for _, r := range tt.ends {
 				want[r] = true
 			}
@@ -810,18 +812,18 @@ func TestADeferredAgentPromptWaitsForTheRunningTurnsEndAndThenRuns(t *testing.T)
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
 	sub := agentSubmission("t1", "after this, run the tests")
-	sub.Delivery = wsm.DeliveryDeferred
+	sub.Delivery = promptstate.DeliveryDeferred
 	if _, err := h.q.Submit(context.Background(), sub); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	if len(h.sender.joins) != 0 {
 		t.Fatalf("joins = %v, want the deferred prompt not joined", h.sender.joins)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitTurnEnd)
+	waitsUnder(t, h, "t1", promptstate.WaitTurnEnd)
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if !started(h, "t1") {
@@ -862,10 +864,10 @@ func TestAWaitDrivenUnderAFinishLeaseIsDroppedNotKept(t *testing.T) {
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 
 	// Act: the finish takes its lease, and the lease edge drives the wait.
-	h.lease(wsm.HolderFinish, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderFinish, sessionstate.PolicyRefuse)
 	h.q.OnLeaseChanged(theWorkspace)
 
 	// Assert
@@ -891,11 +893,11 @@ func TestAWaitDrivenUnderAMergesRefusingLeaseStands(t *testing.T) {
 	}
 
 	// Act
-	h.lease(wsm.HolderMerge, wsm.PolicyRefuse)
+	h.lease(sessionstate.HolderMerge, sessionstate.PolicyRefuse)
 	h.q.OnLeaseChanged(theWorkspace)
 
 	// Assert
-	waitsUnder(t, h, "t1", wsm.WaitSession)
+	waitsUnder(t, h, "t1", promptstate.WaitSession)
 	if got := errorRecords(h.log.Records()); len(got) != 1 {
 		t.Fatalf("error records = %+v, want the one refusal that keeps the wait", got)
 	}

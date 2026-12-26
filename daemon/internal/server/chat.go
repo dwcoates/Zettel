@@ -9,6 +9,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
@@ -25,11 +27,10 @@ import (
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE CHAT VERBS: a learn chat thread's creation, its view and the gestures
-// that move it. A thread is a workspace (wsm.WorkspaceKindThread), so each verb
+// that move it. A thread is a workspace (workspacestate.WorkspaceKindThread), so each verb
 // resolves it as any workspace is resolved, and refuses a workspace that is
 // not a thread.
 
@@ -101,7 +102,7 @@ func (s *server) CreateThread(
 	// submission is claimed once.
 	if _, err := s.deps.Prompts.SubmitThreadQuestion(ctx, record.ID, workspace.SaidText(text),
 		"create-thread:"+string(record.ID), conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
-		&wsm.ThreadAsk{Parent: threadStart()}); err != nil {
+		&promptstate.ThreadAsk{Parent: threadStart()}); err != nil {
 		return nil, fail(log, rpc, fmt.Errorf("submit the thread's first question: %w", err))
 	}
 	// THE NEW THREAD OPENS (owner ruling, 2026-10-24: "on Enter the new thread
@@ -407,7 +408,7 @@ func (s *server) SearchChats(
 	if err != nil {
 		return nil, fail(s.log, rpc, fmt.Errorf("list the workspaces: %w", err))
 	}
-	threads := map[ids.WorkspaceID]wsm.Workspace{}
+	threads := map[ids.WorkspaceID]workspacestate.Workspace{}
 	for _, r := range records {
 		if r.IsThread() {
 			threads[r.ID] = r
@@ -431,8 +432,8 @@ func (s *server) SearchChats(
 
 // mostRecentOf is the open, shown workspace of one app (the threads, or the
 // repository workspaces) the user last interacted with.
-func mostRecentOf(records []wsm.Workspace, threads bool) (wsm.Workspace, bool) {
-	var best wsm.Workspace
+func mostRecentOf(records []workspacestate.Workspace, threads bool) (workspacestate.Workspace, bool) {
+	var best workspacestate.Workspace
 	found := false
 	for _, r := range records {
 		if r.IsThread() != threads || r.Finished || r.Backlogged {

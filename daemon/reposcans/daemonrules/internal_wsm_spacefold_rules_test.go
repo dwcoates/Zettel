@@ -10,7 +10,7 @@ import (
 )
 
 // TestEverySpaceFoldReadsItsScopeFromSpaceFoldOf pins the fold verb and the
-// deploy's fold sweep to wsm.SpaceFoldOf, THE ONE READING of what a space's
+// deploy's fold sweep to viewstate.SpaceFoldOf, THE ONE READING of what a space's
 // fold covers by the kind of space its lead leads, so neither maps a kind to
 // its members or its open stamp by hand and the two never disagree.
 func TestEverySpaceFoldReadsItsScopeFromSpaceFoldOf(t *testing.T) {
@@ -24,8 +24,8 @@ func TestEverySpaceFoldReadsItsScopeFromSpaceFoldOf(t *testing.T) {
 			}
 
 			// Act / Assert
-			if !strings.Contains(string(src), "wsm.SpaceFoldOf(") {
-				t.Fatalf("%s reads no space's fold through wsm.SpaceFoldOf", file)
+			if !strings.Contains(string(src), "viewstate.SpaceFoldOf(") {
+				t.Fatalf("%s reads no space's fold through viewstate.SpaceFoldOf", file)
 			}
 			for _, byHand := range []string{"RepositoryMembers(", "SubsectionMembers(", "DescendantMembers("} {
 				if storeName(byHand).Match(src) {

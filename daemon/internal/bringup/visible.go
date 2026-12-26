@@ -8,7 +8,10 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // ONLY OPEN AND VISIBLE WORKSPACES ARE OPENED AND KEPT WARM (owner principle
@@ -19,12 +22,12 @@ import (
 // that (wasup.go, owner ruling 2026-10-28). A backlogged workspace's session
 // already running is kept until its cache lapses (cachelapse.Keeper).
 // Every site that decides what to start reads this file, and this file reads
-// the one statement of visibility (wsm.Workspace.Runs).
+// the one statement of visibility (workspacestate.Workspace.Runs).
 
 // QueueLister reads the merge queues, which decide whether a hidden merge
 // workspace still carries a merge. wsm.DB is the production one.
 type QueueLister interface {
-	AllMergeQueues(ctx context.Context) (map[wsm.RepoKey][]wsm.MergeQueueEntry, error)
+	AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]mergestate.MergeQueueEntry, error)
 }
 
 // RepositoryLister reads the arrangement, whose folds decide which
@@ -32,7 +35,7 @@ type QueueLister interface {
 // one.
 type RepositoryLister interface {
 	QueueLister
-	ReadArrangement(ctx context.Context) (wsm.Arrangement, error)
+	ReadArrangement(ctx context.Context) (viewstate.Arrangement, error)
 }
 
 // FoldRule answers which workspaces a fold keeps off the tab bar, each with
@@ -41,7 +44,7 @@ type RepositoryLister interface {
 // subsection and a parent's folded children withhold exactly the workspaces
 // whose tabs they fold, and what the daemon runs never disagrees with what the
 // bar draws. The caller hands it in, so this package links no view for it.
-type FoldRule func(arrangement wsm.Arrangement, log dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold
+type FoldRule func(arrangement viewstate.Arrangement, log dlog.Logger) map[ids.WorkspaceID]sidebarapi.Fold
 
 // Folds answers the folds of the stored arrangement, by RULE. A workspace with
 // no tab (closed, a thread) is folded by nothing.
@@ -55,7 +58,7 @@ func Folds(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.
 
 // queuedMerges answers which workspaces have an entry standing in a merge
 // queue, each with when it joined: every workspace's verdict reads them
-// (wsm.Workspace.Runs).
+// (workspacestate.Workspace.Runs).
 func queuedMerges(ctx context.Context, repos QueueLister) (map[ids.WorkspaceID]time.Time, error) {
 	queues, err := repos.AllMergeQueues(ctx)
 	if err != nil {
@@ -95,7 +98,7 @@ func IdleHorizon(cutoff time.Duration, engaged, queuedAt time.Time, queued bool)
 
 // MergeQueuedAt reports whether WS carries a merge, as MergeQueued does, and
 // when its entry joined its queue.
-func MergeQueuedAt(ctx context.Context, repos QueueLister, ws wsm.Workspace) (time.Time, bool, error) {
+func MergeQueuedAt(ctx context.Context, repos QueueLister, ws workspacestate.Workspace) (time.Time, bool, error) {
 	queued, err := queuedMerges(ctx, repos)
 	if err != nil {
 		return time.Time{}, false, err
@@ -105,14 +108,14 @@ func MergeQueuedAt(ctx context.Context, repos QueueLister, ws wsm.Workspace) (ti
 }
 
 // MergeQueued reports whether WS carries a merge: an entry of it stands in a
-// merge queue, waiting or running (wsm.Workspace.Runs).
-func MergeQueued(ctx context.Context, repos QueueLister, ws wsm.Workspace) (bool, error) {
+// merge queue, waiting or running (workspacestate.Workspace.Runs).
+func MergeQueued(ctx context.Context, repos QueueLister, ws workspacestate.Workspace) (bool, error) {
 	_, queued, err := MergeQueuedAt(ctx, repos, ws)
 	return queued, err
 }
 
 // OnlyVisible splits pending into the workspaces the daemon runs and the ones
-// it withholds, each in pending's order, by wsm.Workspace.Runs: the persisted
+// it withholds, each in pending's order, by workspacestate.Workspace.Runs: the persisted
 // visibility, widened by a queued merge, the merge queue lead and a fold's
 // spared one-shots. A boot or a redeploy reads the visibility the last daemon
 // persisted, so it starts nothing for a workspace that is not visible. RULE
@@ -120,7 +123,7 @@ func MergeQueued(ctx context.Context, repos QueueLister, ws wsm.Workspace) (bool
 // starting a workspace that may be backlogged would break the principle, and
 // starting none silently would leave visible ones session-less, so the
 // caller states the failure.
-func OnlyVisible(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger, pending []wsm.Workspace) (run, withheld []wsm.Workspace, err error) {
+func OnlyVisible(ctx context.Context, repos RepositoryLister, rule FoldRule, log dlog.Logger, pending []workspacestate.Workspace) (run, withheld []workspacestate.Workspace, err error) {
 	if len(pending) == 0 {
 		return nil, nil, nil
 	}
@@ -150,7 +153,7 @@ func OnlyVisible(ctx context.Context, repos RepositoryLister, rule FoldRule, log
 // Visibility is whether the daemon runs one workspace, and the collapse that
 // folds it when one does.
 type Visibility struct {
-	// Runs reports that the daemon runs the workspace (wsm.Workspace.Runs).
+	// Runs reports that the daemon runs the workspace (workspacestate.Workspace.Runs).
 	Runs bool
 	// Fold is the collapse that folds the workspace's tab off the tab bar,
 	// nil when none does.
@@ -159,15 +162,15 @@ type Visibility struct {
 
 // LiveVisibility answers a workspace's visibility as the roster derived it
 // last (sidebar.Resolver.Visibility).
-type LiveVisibility func(ws ids.WorkspaceID) wsm.Visibility
+type LiveVisibility func(ws ids.WorkspaceID) visibilitystate.Visibility
 
 // WithLiveVisibility answers RECORDS, each carrying LIVE's visibility in place
 // of the stored one. A running daemon decides by the roster's live value: the
 // store's copy is written a moment after the push that changed it, so a
 // decision read off the store could act on the visibility the editor has
 // already left. Only a boot, which runs before any render, reads the store's.
-func WithLiveVisibility(records []wsm.Workspace, live LiveVisibility) []wsm.Workspace {
-	out := make([]wsm.Workspace, len(records))
+func WithLiveVisibility(records []workspacestate.Workspace, live LiveVisibility) []workspacestate.Workspace {
+	out := make([]workspacestate.Workspace, len(records))
 	for i, ws := range records {
 		ws.Visibility = live(ws.ID)
 		out[i] = ws
@@ -178,7 +181,7 @@ func WithLiveVisibility(records []wsm.Workspace, live LiveVisibility) []wsm.Work
 // LiveStanding answers a workspace's visibility and the collapse that folds
 // its tab (nil when none does), both as the roster's last render derived them
 // (sidebar.Resolver.Standing).
-type LiveStanding func(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold)
+type LiveStanding func(ws ids.WorkspaceID) (visibilitystate.Visibility, *sidebarapi.Fold)
 
 // Judge answers whether the daemon runs RECORD, and the fold behind the
 // verdict, by the roster's LIVE standing and QUEUED, whether the caller read
@@ -189,7 +192,7 @@ type LiveStanding func(ws ids.WorkspaceID) (wsm.Visibility, *sidebarapi.Fold)
 // workspace, holding the state database's one connection for seconds
 // (2026-11-25 11:36:24-31). A boot, which runs before any render, reads the
 // stored folds instead (OnlyVisible).
-func Judge(record wsm.Workspace, queued bool, live LiveStanding) Visibility {
+func Judge(record workspacestate.Workspace, queued bool, live LiveStanding) Visibility {
 	visibility, fold := live(record.ID)
 	record.Visibility = visibility
 	return verdict(record, fold, queued)
@@ -197,13 +200,13 @@ func Judge(record wsm.Workspace, queued bool, live LiveStanding) Visibility {
 
 // verdict is WS's Visibility under FOLD, the collapse that folds its tab, and
 // INQUEUE, whether an entry of it stands in a merge queue: the one place
-// OnlyVisible and Judge turn them into wsm.Workspace.Runs.
-func verdict(ws wsm.Workspace, fold *sidebarapi.Fold, inQueue bool) Visibility {
+// OnlyVisible and Judge turn them into workspacestate.Workspace.Runs.
+func verdict(ws workspacestate.Workspace, fold *sidebarapi.Fold, inQueue bool) Visibility {
 	return Visibility{Runs: ws.Runs(fold != nil, inQueue), Fold: fold}
 }
 
 // IDs names workspaces for a record.
-func IDs(list []wsm.Workspace) []string {
+func IDs(list []workspacestate.Workspace) []string {
 	out := make([]string, len(list))
 	for i, ws := range list {
 		out[i] = string(ws.ID)

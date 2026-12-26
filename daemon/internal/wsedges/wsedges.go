@@ -40,6 +40,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -63,10 +66,10 @@ type Observer interface {
 	// Finished: an open workspace finished; BEFORE is it as it stood just
 	// before, so its MergedAt says whether its branch landed. OUTCOME is how
 	// its work ended (landed, delivered or abandoned).
-	Finished(before wsm.Workspace, outcome wsm.FinishOutcome)
+	Finished(before workspacestate.Workspace, outcome workspacestate.FinishOutcome)
 	// PullRequestOwned: WS stored an owned link to PR, a GitHub pull request
 	// it did not own before.
-	PullRequestOwned(ws ids.WorkspaceID, pr wsm.PullRequestKey)
+	PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestKey)
 	// Evicted: WS's merge left its queue without landing. REASON says why in
 	// the queue's own words (its recorded cause).
 	Evicted(ws ids.WorkspaceID, reason string)
@@ -74,8 +77,8 @@ type Observer interface {
 	// just now.
 	ColdGated(ws ids.WorkspaceID)
 	// Retargeted: a workspace's parent or landing target changed, as CHANGE
-	// records it (wsm.ParentChange): it left one family and joined another.
-	Retargeted(change wsm.ParentChange)
+	// records it (workspacestate.ParentChange): it left one family and joined another.
+	Retargeted(change workspacestate.ParentChange)
 }
 
 // Observers are the parties told every edge, one named field each. Every one
@@ -173,21 +176,21 @@ func (h *Hub) Landed(ws ids.WorkspaceID) {
 }
 
 // Finished implements Observer.
-func (h *Hub) Finished(before wsm.Workspace, outcome wsm.FinishOutcome) {
+func (h *Hub) Finished(before workspacestate.Workspace, outcome workspacestate.FinishOutcome) {
 	for _, o := range h.observers {
 		o.Finished(before, outcome)
 	}
 }
 
 // PullRequestOwned implements Observer.
-func (h *Hub) PullRequestOwned(ws ids.WorkspaceID, pr wsm.PullRequestKey) {
+func (h *Hub) PullRequestOwned(ws ids.WorkspaceID, pr linkstate.PullRequestKey) {
 	for _, o := range h.observers {
 		o.PullRequestOwned(ws, pr)
 	}
 }
 
 // Retargeted implements Observer.
-func (h *Hub) Retargeted(change wsm.ParentChange) {
+func (h *Hub) Retargeted(change workspacestate.ParentChange) {
 	for _, o := range h.observers {
 		o.Retargeted(change)
 	}
@@ -231,7 +234,7 @@ func evictionReason(change merge.QueueChange) string {
 
 // Subscribed implements merge.QueueObserver: a queue subscription is no
 // workspace edge.
-func (h *Hub) Subscribed(ids.WorkspaceID, wsm.RepoKey, uint64) {}
+func (h *Hub) Subscribed(ids.WorkspaceID, mergestate.RepoKey, uint64) {}
 
 // reportingDB is a state client that tells its hub the edges its writes make.
 //
@@ -243,7 +246,7 @@ func (h *Hub) Subscribed(ids.WorkspaceID, wsm.RepoKey, uint64) {}
 //
 // A PULL REQUEST TAKEN AS THE WORKSPACE'S OWN is told: an owned link is
 // stored only through SetWorkspaceLink, and a link that takes a new
-// subscription (wsm.LinkSet.Subscribe) is a pull request the workspace did not
+// subscription (linkstate.LinkSet.Subscribe) is a pull request the workspace did not
 // own before. Storing it again, or relabeling it, takes none and tells
 // nothing.
 type reportingDB struct {
@@ -252,7 +255,7 @@ type reportingDB struct {
 	log dlog.Logger
 }
 
-func (d reportingDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID, finish wsm.Finish) error {
+func (d reportingDB) MarkFinished(ctx context.Context, id ids.WorkspaceID, finish workspacestate.Finish) error {
 	before, err := d.DB.Workspace(ctx, id)
 	if err != nil {
 		d.log.Error(op, "could not read a workspace before finishing it, so the finish is refused rather than left untold",
@@ -268,25 +271,25 @@ func (d reportingDB) MarkFinished(ctx context.Context, id wsm.WorkspaceID, finis
 	return nil
 }
 
-func (d reportingDB) SetParent(ctx context.Context, id wsm.WorkspaceID, retarget wsm.Retarget) (wsm.ParentChange, error) {
+func (d reportingDB) SetParent(ctx context.Context, id ids.WorkspaceID, retarget workspacestate.Retarget) (workspacestate.ParentChange, error) {
 	change, err := d.DB.SetParent(ctx, id, retarget)
 	if err != nil {
-		return wsm.ParentChange{}, err
+		return workspacestate.ParentChange{}, err
 	}
 	d.hub.Retargeted(change)
 	return change, nil
 }
 
-func (d reportingDB) RestoreParent(ctx context.Context, change wsm.ParentChange) (bool, error) {
+func (d reportingDB) RestoreParent(ctx context.Context, change workspacestate.ParentChange) (bool, error) {
 	stale, err := d.DB.RestoreParent(ctx, change)
 	if err != nil || stale {
 		return stale, err
 	}
-	d.hub.Retargeted(wsm.ParentChange{Workspace: change.Workspace, Before: change.After, After: change.Before})
+	d.hub.Retargeted(workspacestate.ParentChange{Workspace: change.Workspace, Before: change.After, After: change.Before})
 	return false, nil
 }
 
-func (d reportingDB) SetWorkspaceLink(ctx context.Context, id wsm.WorkspaceID, set wsm.LinkSet) ([]wsm.WorkspaceLink, error) {
+func (d reportingDB) SetWorkspaceLink(ctx context.Context, id ids.WorkspaceID, set linkstate.LinkSet) ([]linkstate.WorkspaceLink, error) {
 	// A PULL REQUEST NEWLY OWNED is the edge: an owned link stored again, or
 	// relabeled, while its workspace already owns it is none. The store is
 	// the one writer of ownership, so the read before the write sees every

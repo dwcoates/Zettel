@@ -4,7 +4,9 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // Landing names which rule chose where the user lands when the workspace
@@ -35,7 +37,7 @@ const (
 // LandingTarget picks where the user lands when workspace FROM leaves the
 // bar, among TABS (Tabs over REG). THE LANDING STAYS AS CLOSE TO FROM AS
 // THE BAR ALLOWS (owner request, 2026-11-24), each tier taking its most
-// recently selected drawn tab (wsm.Workspace.LastSelectedAt) and passing
+// recently selected drawn tab (workspacestate.Workspace.LastSelectedAt) and passing
 // to the next when it holds none:
 //
 //  1. FROM's ancestors (its recorded Parent chain, closed links walked
@@ -50,27 +52,27 @@ const (
 // the leftmost when FROM has no tab (a closed workspace's).
 //
 // WITHIN, when set, names the workspaces a fold is about to take off the bar
-// (wsm.FoldMembers), so a tab it will withhold is no landing: the roster asks
+// (viewstate.FoldMembers), so a tab it will withhold is no landing: the roster asks
 // this same function whether a collapse of the section holding the current
 // workspace has anywhere to land (setRepoFold), and the fold verb asks it
 // where to land, so the two can never disagree. It answers false when no
 // other tab is drawn outside WITHIN.
-func LandingTarget(reg Registry, tabs []Tab, from wsm.Workspace, within wsm.FoldMembers) (wsm.Workspace, Landing, bool) {
+func LandingTarget(reg Registry, tabs []Tab, from workspacestate.Workspace, within viewstate.FoldMembers) (workspacestate.Workspace, Landing, bool) {
 	at := slices.IndexFunc(tabs, func(t Tab) bool { return t.Workspace.ID == from.ID })
 	lands := func(t Tab) bool {
-		return t.Workspace.ID != from.ID && t.Withheld == wsm.Drawn && (within == nil || !within(t.Workspace))
+		return t.Workspace.ID != from.ID && t.Withheld == visibilitystate.Drawn && (within == nil || !within(t.Workspace))
 	}
 	ancestors := ancestorsOf(reg.Workspaces, from)
-	_, hasRepo := wsm.RepositoryWithID(reg.Repositories, from.Repo)
+	_, hasRepo := workspacestate.RepositoryWithID(reg.Repositories, from.Repo)
 	tiers := []struct {
 		by     Landing
-		member func(wsm.Workspace) bool
+		member func(workspacestate.Workspace) bool
 	}{
-		{LandedByAncestor, func(ws wsm.Workspace) bool { return ancestors[ws.ID] }},
-		{LandedBySubsection, func(ws wsm.Workspace) bool {
+		{LandedByAncestor, func(ws workspacestate.Workspace) bool { return ancestors[ws.ID] }},
+		{LandedBySubsection, func(ws workspacestate.Workspace) bool {
 			return from.Subsection != nil && ws.Repo == from.Repo && ws.Subsection != nil && *ws.Subsection == *from.Subsection
 		}},
-		{LandedByRepository, func(ws wsm.Workspace) bool { return ws.Repo == from.Repo }},
+		{LandedByRepository, func(ws workspacestate.Workspace) bool { return ws.Repo == from.Repo }},
 	}
 	for _, tier := range tiers {
 		if recent, ok := mostRecentlySelected(tabs, func(t Tab) bool { return lands(t) && tier.member(t.Workspace) }); ok {
@@ -100,14 +102,14 @@ func LandingTarget(reg Registry, tabs []Tab, from wsm.Workspace, within wsm.Fold
 			return tabs[i].Workspace, LandedByNeighbour, true
 		}
 	}
-	return wsm.Workspace{}, "", false
+	return workspacestate.Workspace{}, "", false
 }
 
 // mostRecentlySelected answers the tab among TABS that CANDIDATE admits
 // selected most recently, and false when CANDIDATE admits none ever
 // selected.
-func mostRecentlySelected(tabs []Tab, candidate func(Tab) bool) (wsm.Workspace, bool) {
-	var recent *wsm.Workspace
+func mostRecentlySelected(tabs []Tab, candidate func(Tab) bool) (workspacestate.Workspace, bool) {
+	var recent *workspacestate.Workspace
 	for i := range tabs {
 		ws := &tabs[i].Workspace
 		if !candidate(tabs[i]) || ws.LastSelectedAt == nil {
@@ -118,7 +120,7 @@ func mostRecentlySelected(tabs []Tab, candidate func(Tab) bool) (wsm.Workspace, 
 		}
 	}
 	if recent == nil {
-		return wsm.Workspace{}, false
+		return workspacestate.Workspace{}, false
 	}
 	return *recent, true
 }
@@ -127,7 +129,7 @@ func mostRecentlySelected(tabs []Tab, candidate func(Tab) bool) (wsm.Workspace, 
 // chain, closed ones included so the chain walks through them. A chain that
 // cycles stops where it repeats, as nest renders a cycling parent at the top
 // level rather than dropping it.
-func ancestorsOf(all []wsm.Workspace, from wsm.Workspace) map[ids.WorkspaceID]bool {
+func ancestorsOf(all []workspacestate.Workspace, from workspacestate.Workspace) map[ids.WorkspaceID]bool {
 	parents := make(map[ids.WorkspaceID]*ids.WorkspaceID, len(all))
 	for _, ws := range all {
 		parents[ws.ID] = ws.Parent

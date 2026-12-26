@@ -17,7 +17,7 @@ import (
 // A PARKED CONVERSATION IS KEPT WARM IN TANDEM WITH THE ONE THE SESSION RUNS
 // (owner request, 2026-11-10). A workspace that took the queue bypass mode
 // keeps two conversations, and only one runs as its session; the other is
-// parked with its own cache clock (wsm.QueueBypass.ParkedClockAt), which a
+// parked with its own cache clock (sessionstate.QueueBypass.ParkedClockAt), which a
 // switch swaps with the workspace's (wsm.SwapParkedConversation). The beat
 // plan is due at the earlier of the two clocks' next beats, and each beat
 // beats both (beatPlanFor).

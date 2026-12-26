@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/visibilitystate"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -13,7 +16,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
 )
@@ -23,7 +25,7 @@ func foldOf(t *testing.T, reg sidebar.Registry, id ids.WorkspaceID) *sidebar.Fol
 	t.Helper()
 	for _, tab := range sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger()) {
 		if tab.Workspace.ID == id {
-			if (tab.Fold != nil) != (tab.Withheld == wsm.WithheldCollapsed) {
+			if (tab.Fold != nil) != (tab.Withheld == visibilitystate.WithheldCollapsed) {
 				t.Fatalf("%s's tab: withheld %v with fold %+v, want a fold exactly when collapsed", id, tab.Withheld, tab.Fold)
 			}
 			return tab.Fold
@@ -148,9 +150,9 @@ func TestCollapsedFoldsNamesEveryCollapsedTabAndNoOther(t *testing.T) {
 	// Arrange
 	repositoryFold := sidebar.Fold{By: sidebar.FoldedByRepository, Repository: "gamma"}
 	tabs := []sidebar.Tab{
-		{Workspace: wsm.Workspace{ID: "drawn"}, Withheld: wsm.Drawn},
-		{Workspace: wsm.Workspace{ID: "drawn-under-a-fold"}, Withheld: wsm.Drawn, Fold: &repositoryFold},
-		{Workspace: wsm.Workspace{ID: "collapsed"}, Withheld: wsm.WithheldCollapsed, Fold: &repositoryFold},
+		{Workspace: workspacestate.Workspace{ID: "drawn"}, Withheld: visibilitystate.Drawn},
+		{Workspace: workspacestate.Workspace{ID: "drawn-under-a-fold"}, Withheld: visibilitystate.Drawn, Fold: &repositoryFold},
+		{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: visibilitystate.WithheldCollapsed, Fold: &repositoryFold},
 	}
 
 	// Act
@@ -169,37 +171,37 @@ func TestCollapsedFoldsNamesEveryCollapsedTabAndNoOther(t *testing.T) {
 func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
 	folded, open := ids.SubsectionID("folded-sub"), ids.SubsectionID("open-sub")
 	parent := ids.WorkspaceID("parent")
-	subsections := []wsm.Subsection{{ID: folded, Repo: "r", Name: "folded", Place: 1, Folded: true}, {ID: open, Repo: "r", Name: "open", Place: 2}}
-	repos := []wsm.Repository{{ID: "r", Name: "open", Place: 1, Dir: "/repo"}, {ID: "collapsed", Name: "collapsed", Folded: true, Place: 2}}
+	subsections := []workspacestate.Subsection{{ID: folded, Repo: "r", Name: "folded", Place: 1, Folded: true}, {ID: open, Repo: "r", Name: "open", Place: 2}}
+	repos := []workspacestate.Repository{{ID: "r", Name: "open", Place: 1, Dir: "/repo"}, {ID: "collapsed", Name: "collapsed", Folded: true, Place: 2}}
 	// Every workspace of repository r is a worktree apart from its main one: a
 	// one-shot mark on the main worktree's family files nothing.
 	cases := []struct {
 		name       string
-		workspaces []wsm.Workspace
+		workspaces []workspacestate.Workspace
 		want       map[ids.WorkspaceID]sidebar.Fold
 	}{
 		{name: "a workspace of an open repository is folded by nothing",
-			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a"}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
+			workspaces: []workspacestate.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a"}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
 		{name: "a workspace in a collapsed section names the repository",
-			workspaces: []wsm.Workspace{{ID: "a", Repo: "collapsed"}},
+			workspaces: []workspacestate.Workspace{{ID: "a", Repo: "collapsed"}},
 			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByRepository, Repository: "collapsed"}}},
 		{name: "a workspace in a collapsed subsection names the subsection",
-			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded}},
+			workspaces: []workspacestate.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded}},
 			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedBySubsection, Repository: "open", Subsection: "folded"}}},
 		{name: "a workspace in an expanded subsection is folded by nothing",
-			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &open}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
+			workspaces: []workspacestate.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &open}}, want: map[ids.WorkspaceID]sidebar.Fold{}},
 		{name: "a one-shot filed in a collapsed subsection names the subsection",
-			workspaces: []wsm.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded, OneShot: true}},
+			workspaces: []workspacestate.Workspace{{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Subsection: &folded, OneShot: true}},
 			want:       map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedBySubsection, Repository: "open", Subsection: "folded"}}},
 		{name: "a child of folded children names its parent",
-			workspaces: []wsm.Workspace{{ID: parent, Name: "parent", Repo: "r", Place: 1, Dir: "/worktrees/p", ChildrenFolded: true},
+			workspaces: []workspacestate.Workspace{{ID: parent, Name: "parent", Repo: "r", Place: 1, Dir: "/worktrees/p", ChildrenFolded: true},
 				{ID: "a", Repo: "r", Place: 1, Dir: "/worktrees/a", Parent: &parent}},
 			want: map[ids.WorkspaceID]sidebar.Fold{"a": {By: sidebar.FoldedByParent, Parent: parent, ParentName: "parent"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			arrangement := wsm.Arrangement{Workspaces: tc.workspaces, Repositories: repos, Subsections: subsections,
+			arrangement := viewstate.Arrangement{Workspaces: tc.workspaces, Repositories: repos, Subsections: subsections,
 				SpaceLeads: wsmtest.SpaceLeads(tc.workspaces, repos, subsections)}
 
 			// Act
@@ -215,7 +217,7 @@ func TestArrangementFoldsReadsEveryFoldOfTheStoredArrangement(t *testing.T) {
 
 func TestCollapsedFoldsRefusesACollapsedTabNamingNoFold(t *testing.T) {
 	// Arrange
-	tabs := []sidebar.Tab{{Workspace: wsm.Workspace{ID: "collapsed"}, Withheld: wsm.WithheldCollapsed}}
+	tabs := []sidebar.Tab{{Workspace: workspacestate.Workspace{ID: "collapsed"}, Withheld: visibilitystate.WithheldCollapsed}}
 	defer func() {
 		// Assert
 		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "collapsed") {
@@ -242,10 +244,10 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 			r.SetMergeQueue(theRepo, q)
 		}
 	}
-	install := func(edit func(ws *wsm.Workspace)) func(sidebarResolver, queueFixture) {
+	install := func(edit func(ws *workspacestate.Workspace)) func(sidebarResolver, queueFixture) {
 		return func(r sidebarResolver, f queueFixture) {
 			next := f.reg
-			next.Workspaces = append([]wsm.Workspace(nil), f.reg.Workspaces...)
+			next.Workspaces = append([]workspacestate.Workspace(nil), f.reg.Workspaces...)
 			for i := range next.Workspaces {
 				if next.Workspaces[i].ID == "w-plain" {
 					edit(&next.Workspaces[i])
@@ -262,12 +264,12 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		// built is whether the change builds the tree again.
 		built bool
 	}{
-		{name: "a workspace is renamed", act: install(func(ws *wsm.Workspace) { ws.Name = "renamed" }), built: true},
-		{name: "a workspace is filed under a parent", act: install(func(ws *wsm.Workspace) {
+		{name: "a workspace is renamed", act: install(func(ws *workspacestate.Workspace) { ws.Name = "renamed" }), built: true},
+		{name: "a workspace is filed under a parent", act: install(func(ws *workspacestate.Workspace) {
 			parent := ids.WorkspaceID("w-parent")
 			ws.Parent, ws.ParentFollows = &parent, true
 		}), built: true},
-		{name: "a workspace finishes", act: install(func(ws *wsm.Workspace) { ws.Finished = true }), built: true},
+		{name: "a workspace finishes", act: install(func(ws *workspacestate.Workspace) { ws.Finished = true }), built: true},
 		{name: "the selection moves", act: func(r sidebarResolver, _ queueFixture) { r.SetSelected("w-plain") }, built: true},
 		{name: "a cold gate is raised over a family", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetColdGate("w-parent", &frontendv1.FeedId{Value: "cold-gate:w-parent"}, gateCard(1))

@@ -8,7 +8,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file is HOW A LANDING'S DEPLOY ENDED, told to whoever waits for it. A
@@ -35,14 +36,14 @@ const opJudgment = "daemon.merge.judgment"
 // DeployJudgment is how the deploy that carried its landings ended.
 type DeployJudgment struct {
 	// Repo is the checked repository's queue key.
-	Repo wsm.RepoKey
+	Repo mergestate.RepoKey
 	// Landed are the workspaces whose landings the deploy carried.
 	Landed []ids.WorkspaceID
 	// Deployed reports that the build carrying them runs. False is a rollout
 	// that stopped short, or a check released as escalated whose deploy's
 	// ending was never recorded.
 	Deployed bool
-	// Outcome is how the deploy ended (wsm.DeployEnding), or how its check did
+	// Outcome is how the deploy ended (deploystate.DeployEnding), or how its check did
 	// (DeployCheck*) when no ending was recorded.
 	Outcome string
 }
@@ -57,9 +58,9 @@ type DeployJudgments interface {
 // invariant.
 func deployedOutcome(outcome string) bool {
 	switch outcome {
-	case string(wsm.DeployFinished), DeployCheckApproved, DeployCheckUnchanged, DeployCheckQuiet, DeployCheckUnchecked:
+	case string(deploystate.DeployFinished), DeployCheckApproved, DeployCheckUnchanged, DeployCheckQuiet, DeployCheckUnchecked:
 		return true
-	case string(wsm.DeployStoppedShort), DeployCheckEscalated:
+	case string(deploystate.DeployStoppedShort), DeployCheckEscalated:
 		return false
 	}
 	panic(fmt.Sprintf("merge: a deploy ended as %q, which does not say whether it runs", outcome))
@@ -67,11 +68,11 @@ func deployedOutcome(outcome string) bool {
 
 // deployEnded tells the landings the deploy of REPO that began AT carried that it
 // ended as ENDING. A crash is no deploy: its landings wait for its check's release.
-func (o *orchestrator) deployEnded(ctx context.Context, repo wsm.RepoKey, at time.Time, ending wsm.DeployEnding) {
-	if ending == wsm.DaemonCrashed {
+func (o *orchestrator) deployEnded(ctx context.Context, repo mergestate.RepoKey, at time.Time, ending deploystate.DeployEnding) {
+	if ending == deploystate.DaemonCrashed {
 		return
 	}
-	o.judgeLandings(ctx, repo, wsm.DeployCheck{OwedAt: at}, string(ending))
+	o.judgeLandings(ctx, repo, deploystate.DeployCheck{OwedAt: at}, string(ending))
 	// ITS END LETS THE NEXT BATCH BE GOT READY, when it started no daemon
 	// (letsPrepare).
 	o.kick(repo)
@@ -80,7 +81,7 @@ func (o *orchestrator) deployEnded(ctx context.Context, repo wsm.RepoKey, at tim
 // judgeLandings tells how the deploy the check M of REPO is of ended, as OUTCOME,
 // to every workspace whose landing it carried and that was not told yet. A failed
 // read is recorded at ERROR, and no one is told: the next deploy covers them.
-func (o *orchestrator) judgeLandings(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, outcome string) {
+func (o *orchestrator) judgeLandings(ctx context.Context, repo mergestate.RepoKey, m deploystate.DeployCheck, outcome string) {
 	deployed := deployedOutcome(outcome)
 	fields := dlog.Context{"repo": string(repo), "outcome": outcome, "owed_at": m.OwedAt.UTC().Format(time.RFC3339Nano)}
 	landings, err := o.deps.DB.TakeUnjudgedMergeLandings(ctx, repo, m.OwedAt, o.deps.Now())
@@ -145,7 +146,7 @@ func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.Workspa
 // landedInBatch reports whether WS's landing on REPO was its batch's, which its
 // deploy's end tells even when that came first: a batch's merges conclude one
 // after another, so the last may conclude past it, and is not told twice.
-func (o *orchestrator) landedInBatch(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
+func (o *orchestrator) landedInBatch(ctx context.Context, repo mergestate.RepoKey, ws ids.WorkspaceID) (bool, error) {
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil {
 		return false, err
@@ -155,5 +156,5 @@ func (o *orchestrator) landedInBatch(ctx context.Context, repo wsm.RepoKey, ws i
 		return false, nil
 	}
 	landings, _, err := o.deps.DB.MergeLandingsIn(ctx, repo, batch.LandedAt, o.deps.Now())
-	return slices.ContainsFunc(landings, func(l wsm.MergeLanding) bool { return l.Workspace == ws }), err
+	return slices.ContainsFunc(landings, func(l mergestate.MergeLanding) bool { return l.Workspace == ws }), err
 }

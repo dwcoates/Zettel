@@ -10,7 +10,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 )
 
@@ -23,7 +24,7 @@ const opCycle = "daemon.drain.keepalive_cycle"
 // next one, so the ~350MB its shim and vendor child hold is free while it
 // would only have waited. It is stood down exactly as the idle sweep stands
 // one down -- the same gate, the same hibernate directive and graceful
-// KillSession -- leaving the one park (wsm.TerminalParked), which every view draws as the
+// KillSession -- leaving the one park (sessionstate.TerminalParked), which every view draws as the
 // live idle session it stands in for, with its own detail on the record.
 //
 // THE SAME RULES AS EVERY STAND-DOWN, AND FOUR OF ITS OWN. It never
@@ -129,8 +130,8 @@ var mergeQueuedReason = standDownReason{
 
 // queuedMerge names the queue entry a sync merge's park is scoped to.
 type queuedMerge struct {
-	repo   wsm.RepoKey
-	ledger wsm.LeaseID
+	repo   mergestate.RepoKey
+	ledger ids.LeaseID
 }
 
 // cycleState is one pending cycle stand-down's bookkeeping, under c.mu.
@@ -184,7 +185,7 @@ var cycleReason = standDownReason{
 // 2026-11-23). The keep-alive cycle stood a session down only once its next
 // beat had gone out, 52 minutes after its last turn, so an idle shim and its
 // vendor child held ~350MB for most of every hour. The cache keeper now asks
-// for this park once the workspace's shim hold ends (wsm.ShimHold)
+// for this park once the workspace's shim hold ends (visibilitystate.ShimHold)
 // (cachelapse.Keeper.ownIdle), under the keep-alive cycle's rules; the keeper
 // still restores it a minute before each beat it owes, and the beat's own
 // stand-down parks it again after.
@@ -240,7 +241,7 @@ func (c *controller) ColdDown(ws ids.WorkspaceID, since time.Time, atGate bool) 
 
 // MergeQueuedDown asks for the park of WS's session, its own branch's merge
 // having been put in line in REPO under LEDGER. It returns at once.
-func (c *controller) MergeQueuedDown(ws ids.WorkspaceID, repo wsm.RepoKey, ledger wsm.LeaseID) {
+func (c *controller) MergeQueuedDown(ws ids.WorkspaceID, repo mergestate.RepoKey, ledger ids.LeaseID) {
 	c.askDownFor(ws, c.deps.Clock.Now(), mergeQueuedReason, &queuedMerge{repo: repo, ledger: ledger}, nil)
 }
 
@@ -251,7 +252,7 @@ type pendingAsk struct {
 }
 
 // askDown asks for WS's stand-down for REASON unless the workspace has done
-// real work since BEAT (wsm.Workspace.WorkedSince). A later ask replaces the
+// real work since BEAT (workspacestate.Workspace.WorkedSince). A later ask replaces the
 // earlier one's instant and reason, except that an unscoped ask never
 // replaces a pending sync merge's park (askDownFor); DONE, when given, joins
 // the asks told how it settles.
@@ -392,7 +393,7 @@ func (c *controller) cycleDown(ctx context.Context, ws ids.WorkspaceID, beat tim
 	}
 	record, err := c.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			c.log.Info(op, "the workspace is no longer registered; nothing is stood down", fields)
 			return withheldSettled, CycleOutcome{Down: true, Why: "the workspace is no longer registered; nothing is stood down"}
 		}
@@ -494,7 +495,7 @@ func (c *controller) cycleDown(ctx context.Context, ws ids.WorkspaceID, beat tim
 		return withheldSettled, CycleOutcome{Why: "a real turn ran since; the session is kept up"}
 	} else if hold := session.BringUpHold(record.LastTurnEndedAt, c.deps.Clock.Now()); hold.HoldsAt(c.deps.Clock.Now()) {
 		// A SESSION ITS OWN BRING-UP HOLDS IS NEVER PARKED (owner ruling,
-		// 2026-11-24; wsm.Session.BringUpHold): a stand-down asked before a
+		// 2026-11-24; sessionstate.Session.BringUpHold): a stand-down asked before a
 		// bring-up for work (a cold gate raised, then answered) is not taken
 		// over the session that came up, and the cache keeper asks again once
 		// the hold ends.
@@ -567,7 +568,7 @@ func (c *controller) mergeWaiting(ctx context.Context, ws ids.WorkspaceID, m que
 	}
 	for _, entry := range entries {
 		if entry.Workspace == ws {
-			return entry.State == wsm.MergeQueued && entry.Ledger == m.ledger, nil
+			return entry.State == mergestate.MergeQueued && entry.Ledger == m.ledger, nil
 		}
 	}
 	return false, nil

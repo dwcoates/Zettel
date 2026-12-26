@@ -9,6 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -25,7 +28,6 @@ import (
 	"zettel/daemon/internal/textline"
 	"zettel/daemon/internal/tokenusage"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // resolver is the topbar resolver. One instance serves every workspace; each
@@ -42,8 +44,8 @@ type resolver struct {
 	mu     lockwatch.TimedMutex
 	states map[ids.WorkspaceID]*wsState
 	// keepalives is the cache keeper's next scheduled keep-alive per
-	// workspace (wsm.NextKeepalives), under mu.
-	keepalives wsm.NextKeepalives
+	// workspace (sessionstate.NextKeepalives), under mu.
+	keepalives sessionstate.NextKeepalives
 	topics     map[ids.WorkspaceID]*publish.Topic[*frontendv1.TopbarView]
 	// persistentWifi is the machine's persistent-wifi standing, which every
 	// strip draws alike; nil before the controller's first read.
@@ -88,7 +90,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		log:        log,
 		opts:       o,
 		states:     map[ids.WorkspaceID]*wsState{},
-		keepalives: wsm.NextKeepalives{},
+		keepalives: sessionstate.NextKeepalives{},
 		topics:     map[ids.WorkspaceID]*publish.Topic[*frontendv1.TopbarView]{},
 
 		signInRequests: map[string]string{},
@@ -245,7 +247,7 @@ type takenChange struct {
 	// standing is how the strip stands after the change, was how it stood when
 	// it was last recorded, and park the workspace's park.
 	was, standing stripStanding
-	park          wsm.Park
+	park          sessionstate.Park
 }
 
 // takeChange applies a change to WS from ORIGIN and publishes the strip, all
@@ -778,7 +780,7 @@ func (r *resolver) SetNamePrefix(ws ids.WorkspaceID, prefix *frontendv1.Workspac
 // summary retracts it (the title falls back to the vendor's ai-title, else no
 // title line), which is how a /clear drops the summary of the conversation it
 // ended.
-func (r *resolver) SetSummary(ws ids.WorkspaceID, summary wsm.WorkspaceSummary) {
+func (r *resolver) SetSummary(ws ids.WorkspaceID, summary workspacestate.WorkspaceSummary) {
 	r.mutate(ws, "daemon.topbar.set_summary", "the topbar took the workspace summary",
 		dlog.Context{"short_present": summary.Short != "", "long_present": summary.Long != ""},
 		func(s *wsState) { s.summary = summary })
@@ -960,7 +962,7 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 // OnLink drives the connectivity glyph and its tone.
 func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
 	r.mutate(ws, "daemon.topbar.on_link", "the topbar took a link state",
-		dlog.Context{"shim_link": connectivityKey(true, link, true, wsm.ParkNone, false)}, func(s *wsState) {
+		dlog.Context{"shim_link": connectivityKey(true, link, true, sessionstate.ParkNone, false)}, func(s *wsState) {
 			s.link = link
 			s.linkSeen = true
 			// THE REVIVAL ENDS THE PARK, for the same reason the footer clears
@@ -994,7 +996,7 @@ func (r *resolver) SetNextKeepalive(ws ids.WorkspaceID, next time.Time) {
 
 // parkLocked is WS's park as one fact: whether one stands, with the next
 // scheduled keep-alive held for it. r.mu is held.
-func (r *resolver) parkLocked(ws ids.WorkspaceID, s *wsState) wsm.Park {
+func (r *resolver) parkLocked(ws ids.WorkspaceID, s *wsState) sessionstate.Park {
 	return r.keepalives.Park(ws, s.parked)
 }
 
@@ -1336,17 +1338,17 @@ func (r *resolver) PermissionModes(ws ids.WorkspaceID) ([]string, bool) {
 // for a link whose state is empty (no pull request, or one not yet read). A
 // state this switch does not know is a store state added without its badge,
 // and fails hard.
-func linkBadge(state wsm.PullRequestState) *frontendv1.TopbarWorkspaceNameLinkBadge {
+func linkBadge(state linkstate.PullRequestState) *frontendv1.TopbarWorkspaceNameLinkBadge {
 	switch state {
 	case "":
 		return nil
-	case wsm.PullRequestStateOpen:
+	case linkstate.PullRequestStateOpen:
 		return &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Open{Open: &frontendv1.TopbarWorkspaceNameLinkBadgeOpen{}}}
-	case wsm.PullRequestStateDraft:
+	case linkstate.PullRequestStateDraft:
 		return &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Draft{Draft: &frontendv1.TopbarWorkspaceNameLinkBadgeDraft{}}}
-	case wsm.PullRequestStateMerged:
+	case linkstate.PullRequestStateMerged:
 		return &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Merged{Merged: &frontendv1.TopbarWorkspaceNameLinkBadgeMerged{}}}
-	case wsm.PullRequestStateClosed:
+	case linkstate.PullRequestStateClosed:
 		return &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Closed{Closed: &frontendv1.TopbarWorkspaceNameLinkBadgeClosed{}}}
 	}
 	panic(fmt.Sprintf("topbar: pull request state %q has no badge", state))

@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // linkedTree is a repository workspace's linked worktree on disk, with the
@@ -22,8 +22,8 @@ type linkedTree struct{ repo, dir, branch string }
 // A failure is recorded here, once, under OP: as UNREADABLE when the directory
 // could not be read, as UNRESOLVED when the repository could not be resolved.
 // The caller wraps it.
-func (v *verbs) linkedTreeOf(ctx context.Context, log dlog.Logger, op string, record wsm.Workspace, unreadable, unresolved logsite.Message) (*linkedTree, error) {
-	if record.Kind != wsm.WorkspaceKindRepository {
+func (v *verbs) linkedTreeOf(ctx context.Context, log dlog.Logger, op string, record workspacestate.Workspace, unreadable, unresolved logsite.Message) (*linkedTree, error) {
+	if record.Kind != workspacestate.WorkspaceKindRepository {
 		return nil, nil
 	}
 	present, err := dirPresent(record.Dir)

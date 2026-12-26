@@ -8,7 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -21,23 +25,23 @@ type failingRetire struct {
 	err error
 }
 
-func (d failingRetire) RetireRepository(context.Context, wsm.RepoID) (wsm.RetireReport, error) {
-	return wsm.RetireReport{}, d.err
+func (d failingRetire) RetireRepository(context.Context, ids.RepoID) (workspacestate.RetireReport, error) {
+	return workspacestate.RetireReport{}, d.err
 }
 
 // goneRepository is one repository arranged by a case: registered at a
 // directory of its own, with the workspaces the case puts under it, and its
 // directory then removed.
 type goneRepository struct {
-	repo       wsm.RepoID
-	workspaces []wsm.Workspace
+	repo       ids.RepoID
+	workspaces []workspacestate.Workspace
 }
 
 // registerUnderRepo registers a workspace at dir under the repository at repoDir.
-func (h *harness) registerUnderRepo(t *testing.T, dir, repoDir string) wsm.Workspace {
+func (h *harness) registerUnderRepo(t *testing.T, dir, repoDir string) workspacestate.Workspace {
 	t.Helper()
 	h.registerMain(t, repoDir)
-	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
+	ws, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
 		Branch: "feature", ParentBranch: "master", RepoDir: repoDir, DefaultBranch: "master",
 	})
 	if err != nil {
@@ -47,14 +51,14 @@ func (h *harness) registerUnderRepo(t *testing.T, dir, repoDir string) wsm.Works
 	return ws
 }
 
-func (h *harness) closeWorkspace(t *testing.T, ws wsm.Workspace) {
+func (h *harness) closeWorkspace(t *testing.T, ws workspacestate.Workspace) {
 	t.Helper()
-	if err := h.db.MarkFinished(context.Background(), ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished(%s): %v", ws.ID, err)
 	}
 }
 
-func repositoryRows(t *testing.T, h *harness, id wsm.RepoID) int {
+func repositoryRows(t *testing.T, h *harness, id ids.RepoID) int {
 	t.Helper()
 	repos, err := h.db.ListRepositories(context.Background())
 	if err != nil {
@@ -95,7 +99,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 				ws := h.registerUnderRepo(t, t.TempDir(), repoDir)
 				h.closeWorkspace(t, ws)
 				mustRemove(t, repoDir)
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: true,
 			wantLevel:   "info",
@@ -108,7 +112,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 				ws := h.registerUnderRepo(t, wsDir, repoDir)
 				mustRemove(t, wsDir)
 				mustRemove(t, repoDir)
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: true,
 			wantLevel:   "info",
@@ -119,7 +123,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 				repoDir := t.TempDir()
 				ws := h.registerUnderRepo(t, t.TempDir(), repoDir)
 				mustRemove(t, repoDir)
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: false,
 			wantLevel:   "warn",
@@ -130,14 +134,14 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 				repoDir := t.TempDir()
 				ws := h.registerUnderRepo(t, t.TempDir(), repoDir)
 				h.closeWorkspace(t, ws)
-				if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{
-					Turn: wsm.NewTurnID(), Workspace: ws.ID, Said: userSaid("parked"),
+				if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{
+					Turn: ids.NewTurnID(), Workspace: ws.ID, Said: userSaid("parked"),
 					Origin: "PROMPT_ORIGIN_USER", QueuedAt: instant,
 				}); err != nil {
 					t.Fatalf("PutHeldPrompt: %v", err)
 				}
 				mustRemove(t, repoDir)
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: false,
 			wantLevel:   "warn",
@@ -158,7 +162,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 					t.Fatalf("chmod: %v", err)
 				}
 				t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: false,
 			wantLevel:   "warn",
@@ -168,7 +172,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 			arrange: func(t *testing.T, h *harness) goneRepository {
 				ws := h.registerUnderRepo(t, t.TempDir(), t.TempDir())
 				h.closeWorkspace(t, ws)
-				return goneRepository{repo: ws.Repo, workspaces: []wsm.Workspace{ws}}
+				return goneRepository{repo: ws.Repo, workspaces: []workspacestate.Workspace{ws}}
 			},
 			wantRetired: false,
 			wantLevel:   "",
@@ -200,7 +204,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 			}
 			for _, ws := range gone.workspaces {
 				_, err := h.db.Workspace(context.Background(), ws.ID)
-				if test.wantRetired != errors.Is(err, wsm.ErrNotFound) {
+				if test.wantRetired != errors.Is(err, state.ErrNotFound) {
 					t.Fatalf("Workspace(%s) = %v, want retired=%v", ws.ID, err, test.wantRetired)
 				}
 			}

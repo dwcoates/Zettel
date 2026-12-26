@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -1197,7 +1199,7 @@ func TestTheWorkspaceNameIsItsOwnElement(t *testing.T) {
 			h.r.OnSessionUpdate(testWS, sessionTitle("Add SPC j keybinding support"))
 		}},
 		{name: "beside the agent-set summary", summarize: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 		}},
 	}
 	for _, tt := range tests {
@@ -1273,7 +1275,7 @@ func TestTheTitleIsTheAgentSetSummary(t *testing.T) {
 	h.ready(t)
 
 	// Act
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 
 	// Assert: the daemon's own summary beats the bare workspace name.
 	if got, want := h.view(t).GetTitle().GetText(), "Wire up the reconnect backoff"; got != want {
@@ -1288,7 +1290,7 @@ func TestTheAgentSetSummaryOutranksTheVendorsSummary(t *testing.T) {
 	h.r.OnSessionUpdate(testWS, sessionTitle("the vendor's own summary"))
 
 	// Act
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Distill the prompts into a summary"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Distill the prompts into a summary"})
 
 	// Assert: the summary the agent set is the title.
 	if got, want := h.view(t).GetTitle().GetText(), "Distill the prompts into a summary"; got != want {
@@ -1300,7 +1302,7 @@ func TestALaterVendorSummaryDoesNotDisplaceTheAgentSetSummary(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Distill the prompts into a summary"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Distill the prompts into a summary"})
 
 	// Act
 	h.r.OnSessionUpdate(testWS, sessionTitle("the vendor's own summary"))
@@ -1316,10 +1318,10 @@ func TestARetractedSummaryFallsBackToTheVendorsSummary(t *testing.T) {
 	h := newHarness(t)
 	h.ready(t)
 	h.r.OnSessionUpdate(testWS, sessionTitle("the vendor's own summary"))
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "a title to be retracted"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "a title to be retracted"})
 
 	// Act: retract it, as a /clear does.
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{})
 
 	// Assert
 	if got, want := h.view(t).GetTitle().GetText(), "the vendor's own summary"; got != want {
@@ -1331,10 +1333,10 @@ func TestARetractedSummaryWithNoVendorSummaryLeavesNoTitle(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "a title to be retracted"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "a title to be retracted"})
 
 	// Act: retract it, as a /clear does.
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{})
 
 	// Assert
 	if got := h.view(t).GetTitle(); got != nil {
@@ -1363,14 +1365,14 @@ func TestTheShownLinksRideTheName(t *testing.T) {
 		wantLinks *frontendv1.TopbarWorkspaceNameLinks
 	}{
 		{name: "one shown link still drops a menu of one row", arrange: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 			h.r.SetLinks(testWS, []Link{docLink})
 		}, wantLinks: single},
 		{name: "a pull request row's text is the pull request's title, never the agent's label", arrange: func(h *harness) {
 			h.r.SetLinks(testWS, []Link{{Label: prLink.Label, URL: prLink.URL, Title: "Fix the backoff"}})
 		}, wantLinks: titled},
 		{name: "two shown links drop a menu in the order given", arrange: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 			h.r.SetLinks(testWS, []Link{ticketLink, docLink})
 		}, wantLinks: menu},
 		{name: "cleared links leave plain text", arrange: func(h *harness) {
@@ -1403,7 +1405,7 @@ func TestTheTitleCarriesNoLinks(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Long: "Fix the backoff. It retries too fast.", Short: "Wire up the reconnect backoff"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Long: "Fix the backoff. It retries too fast.", Short: "Wire up the reconnect backoff"})
 
 	// Act
 	h.r.SetLinks(testWS, []Link{docLink})
@@ -1423,10 +1425,10 @@ func TestTheTitlesDescriptionIsTheLongSummary(t *testing.T) {
 		want    *frontendv1.TopbarTitleDescription
 	}{
 		{name: "a long summary is the description", arrange: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Long: "Fix the backoff. It retries too fast.", Short: "Fix the backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Long: "Fix the backoff. It retries too fast.", Short: "Fix the backoff"})
 		}, want: &frontendv1.TopbarTitleDescription{Text: "- Fix the backoff.\n- It retries too fast."}},
 		{name: "a short summary alone has no description", arrange: func(h *harness) {
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Fix the backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Fix the backoff"})
 		}},
 		{name: "the vendor's title has no description", arrange: func(h *harness) {
 			h.r.OnSessionUpdate(testWS, sessionTitle("the vendor's own summary"))
@@ -1457,7 +1459,7 @@ func TestOwnedLinksLeadTheMenuAndReadAsOwned(t *testing.T) {
 	owned2 := Link{Label: "The doc", URL: "https://www.notion.so/doc", Owned: true}
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Title"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Title"})
 
 	// Act
 	h.r.SetLinks(testWS, []Link{reference1, owned1, reference2, owned2})
@@ -1481,10 +1483,10 @@ func TestOwnedLinksLeadTheMenuAndReadAsOwned(t *testing.T) {
 
 func TestAMenuRowCarriesItsPullRequestsBadge(t *testing.T) {
 	// Arrange
-	merged := Link{Label: "The pull request", URL: "https://github.com/o/r/pull/1", Owned: true, State: wsm.PullRequestStateMerged}
+	merged := Link{Label: "The pull request", URL: "https://github.com/o/r/pull/1", Owned: true, State: linkstate.PullRequestStateMerged}
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Title"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Title"})
 
 	// Act
 	h.r.SetLinks(testWS, []Link{merged, docLink})
@@ -1505,7 +1507,7 @@ func TestAMenuRowSaysWhetherItsLinkIsSubscribed(t *testing.T) {
 	followed := Link{Label: "The pull request", URL: "https://github.com/o/r/pull/1", Owned: true, Subscribed: true}
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Title"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Title"})
 
 	// Act
 	h.r.SetLinks(testWS, []Link{followed, docLink})
@@ -1520,14 +1522,14 @@ func TestAMenuRowSaysWhetherItsLinkIsSubscribed(t *testing.T) {
 func TestLinkBadgeDrawsEachState(t *testing.T) {
 	tests := []struct {
 		name  string
-		state wsm.PullRequestState
+		state linkstate.PullRequestState
 		want  *frontendv1.TopbarWorkspaceNameLinkBadge
 	}{
 		{"no state draws none", "", nil},
-		{"open", wsm.PullRequestStateOpen, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Open{Open: &frontendv1.TopbarWorkspaceNameLinkBadgeOpen{}}}},
-		{"draft", wsm.PullRequestStateDraft, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Draft{Draft: &frontendv1.TopbarWorkspaceNameLinkBadgeDraft{}}}},
-		{"merged", wsm.PullRequestStateMerged, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Merged{Merged: &frontendv1.TopbarWorkspaceNameLinkBadgeMerged{}}}},
-		{"closed", wsm.PullRequestStateClosed, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Closed{Closed: &frontendv1.TopbarWorkspaceNameLinkBadgeClosed{}}}},
+		{"open", linkstate.PullRequestStateOpen, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Open{Open: &frontendv1.TopbarWorkspaceNameLinkBadgeOpen{}}}},
+		{"draft", linkstate.PullRequestStateDraft, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Draft{Draft: &frontendv1.TopbarWorkspaceNameLinkBadgeDraft{}}}},
+		{"merged", linkstate.PullRequestStateMerged, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Merged{Merged: &frontendv1.TopbarWorkspaceNameLinkBadgeMerged{}}}},
+		{"closed", linkstate.PullRequestStateClosed, &frontendv1.TopbarWorkspaceNameLinkBadge{State: &frontendv1.TopbarWorkspaceNameLinkBadge_Closed{Closed: &frontendv1.TopbarWorkspaceNameLinkBadgeClosed{}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1586,13 +1588,13 @@ func TestSetLinksKeepsItsOwnCopy(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 	shown := []Link{docLink}
 
 	// Act: the caller reuses its slice after handing it over.
 	h.r.SetLinks(testWS, shown)
 	shown[0] = ticketLink
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff again"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff again"})
 
 	// Assert
 	if got := h.view(t).GetWorkspaceName().GetLinks().GetMenu().GetItems()[0].GetUrl(); got != docLink.URL {
@@ -1604,7 +1606,7 @@ func TestSettingTheLinksRepublishesTheStrip(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 	before := h.view(t)
 
 	// Act
@@ -1963,26 +1965,26 @@ func TestThePublishedParkCarriesTheNextKeepalive(t *testing.T) {
 	tests := []struct {
 		name    string
 		arrange func(r *resolver)
-		want    wsm.Park
+		want    sessionstate.Park
 	}{
-		{name: "a park raised after the schedule carries it", want: wsm.Parked(next), arrange: func(r *resolver) {
+		{name: "a park raised after the schedule carries it", want: sessionstate.Parked(next), arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
 		}},
-		{name: "a schedule moved under a standing park moves it", want: wsm.Parked(next), arrange: func(r *resolver) {
+		{name: "a schedule moved under a standing park moves it", want: sessionstate.Parked(next), arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, instant)
 			r.SetParked(testWS, true)
 			r.SetNextKeepalive(testWS, next)
 		}},
-		{name: "a park with no keep-alive scheduled carries none", want: wsm.Parked(time.Time{}), arrange: func(r *resolver) {
+		{name: "a park with no keep-alive scheduled carries none", want: sessionstate.Parked(time.Time{}), arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetNextKeepalive(testWS, time.Time{})
 			r.SetParked(testWS, true)
 		}},
-		{name: "a schedule alone raises no park", want: wsm.ParkNone, arrange: func(r *resolver) {
+		{name: "a schedule alone raises no park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 		}},
-		{name: "a revival lifts the park", want: wsm.ParkNone, arrange: func(r *resolver) {
+		{name: "a revival lifts the park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
 			r.OnLink(testWS, shimclient.LinkConnected)
@@ -2384,7 +2386,7 @@ func TestTheSummarysMenuListsTheChildrenThatAreNotOpen(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.ready(t)
-			h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+			h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 
 			// Act
 			h.r.SetClosedChildren(testWS, tt.children)
@@ -2413,7 +2415,7 @@ func TestTheSummarysMenuIsRetractedWhenNoChildIsLeft(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.ready(t)
-	h.r.SetSummary(testWS, wsm.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
+	h.r.SetSummary(testWS, workspacestate.WorkspaceSummary{Short: "Wire up the reconnect backoff"})
 	h.r.SetClosedChildren(testWS, []ClosedChild{{Ref: &workspacev1.WorkspaceRef{Id: "ws-c"}, Name: "c"}})
 
 	// Act

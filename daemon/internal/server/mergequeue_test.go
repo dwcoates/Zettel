@@ -12,13 +12,14 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
 )
 
 // subscribeRequest subscribes the harness workspace, scoped to REPO when it
@@ -31,7 +32,7 @@ func subscribeRequest(repo *workspacev1.RepositoryRef) *connect.Request[zettelv1
 // the front.
 func aQueue() merge.QueueStatus {
 	return merge.QueueStatus{
-		Repository: wsm.Repository{ID: "repo-1", Dir: "/repo"},
+		Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repo"},
 		Queue: merge.QueueSnapshot{Paused: true, Members: []merge.QueueMember{
 			{Workspace: "ws-merge", Name: "merge", Branch: "agent/merge", Started: true, Step: footer.StepTesting},
 			{Workspace: "ws-own", Name: "own", Branch: "agent/own", Front: true},
@@ -371,7 +372,7 @@ func TestMergeQueueStatusOfSaysHowTheQueueAdvances(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			status := merge.QueueStatus{Repository: wsm.Repository{ID: "r1", Dir: "/r"}, DeployCheck: tt.deployCheck}
+			status := merge.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"}, DeployCheck: tt.deployCheck}
 			status.Queue.Paused = tt.paused
 
 			// Act
@@ -436,7 +437,7 @@ func TestGetMergeQueueStatusCountsTheQueueFromItsEntries(t *testing.T) {
 
 func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 	// Arrange
-	status := merge.QueueStatus{Repository: wsm.Repository{ID: "r1", Dir: "/r"},
+	status := merge.QueueStatus{Repository: workspacestate.Repository{ID: "r1", Dir: "/r"},
 		Deploying: &merge.QueueMember{Workspace: "ws-landed", Name: "landed", Branch: "agent/landed", Started: true, Step: footer.StepDeploying}}
 	status.Queue.Members = []merge.QueueMember{{Workspace: "ws-next", Name: "next", Branch: "agent/next"}}
 
@@ -459,7 +460,7 @@ func TestMergeQueueStatusOfListsTheMergeStillDeployingFirst(t *testing.T) {
 func TestMergeQueueStatusOfSaysWhatTheQueueDoesToAnEnteringContext(t *testing.T) {
 	// Arrange
 	queue := aQueue()
-	queue.ContextOptimization = wsm.QueueContextOptimization{Compaction: true}
+	queue.ContextOptimization = mergestate.QueueContextOptimization{Compaction: true}
 
 	// Act
 	got := mergeQueueStatusOf(queue).GetContextOptimization()

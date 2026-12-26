@@ -13,6 +13,10 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -26,7 +30,6 @@ import (
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestUnknownWorkspaceIsRefusedByArm pins that a ref naming an id the registry
@@ -193,7 +196,7 @@ func TestFinishWorkspaceMapsTheVerbsRefusalsOntoItsArms(t *testing.T) {
 			return b.GetTurnInFlight() && b.GetLiveWork() == 3 &&
 				b.GetMergeQueued() && b.GetSummary() == "2 detached agents are still live"
 		}},
-		{name: "a repository's lead", err: fmt.Errorf("finish: %w", wsm.ErrRepositoryLeadStaysOpen),
+		{name: "a repository's lead", err: fmt.Errorf("finish: %w", workspacestate.ErrRepositoryLeadStaysOpen),
 			got: func(e *zettelv1.FinishWorkspaceError) bool { return e.GetRepositoryLead() != nil }},
 		{name: "uncommitted changes", err: &workspace.Refusal{
 			Rpc: "FinishWorkspace", Arm: workspace.ArmUncommittedChanges, Reason: "the worktree holds uncommitted changes",
@@ -310,8 +313,8 @@ func TestCreateWorkspaceRefusesAnUnknownRepository(t *testing.T) {
 // registeredRepoRef registers a repository in the fixture and returns a ref to
 // it, so a create reaches the verb instead of being refused on unknown_repository.
 func registeredRepoRef(h *harness) *workspacev1.RepositoryRef {
-	repo := wsm.Repository{
-		ID: wsm.RepoID("repo-1"), Dir: "/tmp/zettel-test-repo",
+	repo := workspacestate.Repository{
+		ID: ids.RepoID("repo-1"), Dir: "/tmp/zettel-test-repo",
 		Name: "repo", DefaultBranch: "master",
 	}
 	h.DB.repositories = append(h.DB.repositories, repo)
@@ -359,7 +362,7 @@ func TestCreateWorkspaceAcksImmediatelyWhenGivenAnOpId(t *testing.T) {
 	// could never return.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Verbs.createRelease = make(chan struct{})
 
 	// Act.
@@ -382,7 +385,7 @@ func TestCreateWorkspaceStaysSynchronousWithoutAnOpId(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 	// Act.
 	resp, err := h.Client.CreateWorkspace(context.Background(),
@@ -412,7 +415,7 @@ func TestACreatesSuccessSaysWhenItsPromptIsHeldAtTheColdGate(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			if tc.cold != nil {
 				h.ColdGates = map[ids.WorkspaceID]*conversationv1.SessionCold{"ws-created": tc.cold}
 			}
@@ -444,7 +447,7 @@ func TestCreateWorkspaceRunsToCompletionUnderACancelledRequestContext(t *testing
 	h := newHarness(t)
 	s := h.Server.(*server)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Verbs.createEntered = make(chan struct{})
 	h.Verbs.createRelease = make(chan struct{})
 	stream := proveDaemonSubscription(t, h)
@@ -488,7 +491,7 @@ func TestCreateWorkspaceRelaysProgressStagesInOrder(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Verbs.createStages = []workspace.CreateStage{
 		workspace.CreateStageDerivingName,
 		workspace.CreateStageCreatingWorktree,
@@ -990,7 +993,7 @@ func TestChangeWorkspaceLinksHandsTheChangeToTheVerb(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			h.Verbs.follows = workspace.LinkFollows{Unreachable: "the Watcher is down"}
-			h.Verbs.links = []wsm.WorkspaceLink{{URL: "https://example.com/pr/1", Label: "The pull request", Shown: true}}
+			h.Verbs.links = []linkstate.WorkspaceLink{{URL: "https://example.com/pr/1", Label: "The pull request", Shown: true}}
 
 			// Act
 			resp, err := h.Client.ChangeWorkspaceLinks(context.Background(),
@@ -1108,7 +1111,7 @@ func TestChangeWorkspaceLinksMapsTheVerbsRefusals(t *testing.T) {
 // refusal, wrapped by whichever verb carried it up, answers on the rpc's own
 // shared arm.
 func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
-	parentNotOpen := &wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "ws-parent", Dir: "/w/parent"}, State: wsm.ParentBacklogged}
+	parentNotOpen := &workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "ws-parent", Dir: "/w/parent"}, State: workspacestate.ParentBacklogged}
 	tests := []struct {
 		name  string
 		setUp func(h *harness)
@@ -1131,16 +1134,20 @@ func TestFamilyRefusalsReachEveryRpcThatCarriesThem(t *testing.T) {
 			},
 		},
 		{
-			name:  "FinishWorkspace repository_lead",
-			setUp: func(h *harness) { h.Verbs.finishErr = fmt.Errorf("finish: %w", wsm.ErrRepositoryLeadStaysOpen) },
+			name: "FinishWorkspace repository_lead",
+			setUp: func(h *harness) {
+				h.Verbs.finishErr = fmt.Errorf("finish: %w", workspacestate.ErrRepositoryLeadStaysOpen)
+			},
 			call: func(h *harness) (bool, error) {
 				resp, err := h.Client.FinishWorkspace(context.Background(), connect.NewRequest(deliveredFinish(userRequester(), false)))
 				return err == nil && resp.Msg.GetError().GetRepositoryLead() != nil, err
 			},
 		},
 		{
-			name:  "SetWorkspaceBacklogged repository_lead",
-			setUp: func(h *harness) { h.Verbs.setBackloggedErr = fmt.Errorf("hide: %w", wsm.ErrRepositoryLeadStaysOpen) },
+			name: "SetWorkspaceBacklogged repository_lead",
+			setUp: func(h *harness) {
+				h.Verbs.setBackloggedErr = fmt.Errorf("hide: %w", workspacestate.ErrRepositoryLeadStaysOpen)
+			},
 			call: func(h *harness) (bool, error) {
 				resp, err := h.Client.SetWorkspaceBacklogged(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{Workspace: ref(), Visibility: hideArm()}))
 				return err == nil && resp.Msg.GetError().GetRepositoryLead() != nil, err
@@ -1227,13 +1234,13 @@ func TestRegisterRepositoryAnswersTheRegisteredRepositoryAndWorkspace(t *testing
 		registered workspace.RegisteredRepository
 	}{
 		{name: "a freshly minted repository and workspace", registered: workspace.RegisteredRepository{
-			Repository: wsm.Repository{ID: "repo-1", Dir: "/repos/one"},
-			Workspace:  wsm.Workspace{ID: "ws-main", Dir: "/repos/one"},
+			Repository: workspacestate.Repository{ID: "repo-1", Dir: "/repos/one"},
+			Workspace:  workspacestate.Workspace{ID: "ws-main", Dir: "/repos/one"},
 		}},
 		{name: "a repository and workspace already known", registered: workspace.RegisteredRepository{
-			Repository:             wsm.Repository{ID: "repo-1", Dir: "/repos/one"},
+			Repository:             workspacestate.Repository{ID: "repo-1", Dir: "/repos/one"},
 			RepositoryAlreadyKnown: true,
-			Workspace:              wsm.Workspace{ID: "ws-main", Dir: "/repos/one"},
+			Workspace:              workspacestate.Workspace{ID: "ws-main", Dir: "/repos/one"},
 			WorkspaceAlreadyKnown:  true,
 		}},
 	}
@@ -1319,7 +1326,7 @@ const parentWorkspaceID = ids.WorkspaceID("ws-parent")
 
 // withParent registers the parent workspace beside the test workspace.
 func withParent(h *harness) {
-	h.DB.workspaces[parentWorkspaceID] = wsm.Workspace{ID: parentWorkspaceID, Dir: "/tmp/zettel-parent", Name: "parent"}
+	h.DB.workspaces[parentWorkspaceID] = workspacestate.Workspace{ID: parentWorkspaceID, Dir: "/tmp/zettel-parent", Name: "parent"}
 }
 
 func childOf(ref *workspacev1.WorkspaceRef) *zettelv1.SetWorkspaceParentRequest_ChildOf {
@@ -1412,7 +1419,7 @@ func TestSetWorkspaceParentIntoASpaceIsAFiling(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.DB.workspaces[sidebar] = wsm.Workspace{ID: sidebar, Dir: "/tmp/zettel-sidebar", Name: "Sidebar", Leads: wsm.SpaceSubsection}
+			h.DB.workspaces[sidebar] = workspacestate.Workspace{ID: sidebar, Dir: "/tmp/zettel-sidebar", Name: "Sidebar", Leads: workspacestate.SpaceSubsection}
 
 			// Act
 			resp, err := h.Client.SetWorkspaceParent(context.Background(), connect.NewRequest(tt.req))
@@ -1901,13 +1908,13 @@ func TestFinishWorkspaceMapsTheRequest(t *testing.T) {
 	tests := []struct {
 		name      string
 		req       *zettelv1.FinishWorkspaceRequest
-		want      wsm.MergeSource
+		want      mergestate.MergeSource
 		wantBy    merge.Requester
 		wantAsker ids.WorkspaceID
 	}{
-		{name: "asked by the user", req: ownFinish(), want: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, wantBy: merge.RequestedByUser},
-		{name: "at the front", req: front, want: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, Front: true}, wantBy: merge.RequestedByUser},
-		{name: "asked by a workspace's agent", req: asked, want: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}, wantBy: merge.RequestedByAgent, wantAsker: testWorkspaceID},
+		{name: "asked by the user", req: ownFinish(), want: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, wantBy: merge.RequestedByUser},
+		{name: "at the front", req: front, want: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, Front: true}, wantBy: merge.RequestedByUser},
+		{name: "asked by a workspace's agent", req: asked, want: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}, wantBy: merge.RequestedByAgent, wantAsker: testWorkspaceID},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1944,16 +1951,16 @@ func TestFinishWorkspaceJoinsWhereItsCreateFixed(t *testing.T) {
 	tests := []struct {
 		name string
 		// stored is the placement the workspace's create fixed.
-		stored wsm.FinishPlacement
+		stored workspacestate.FinishPlacement
 		req    *zettelv1.FinishWorkspaceRequest
 		// wantFront is whether the finish joined at the front; wantRefused
 		// whether it was refused against the stored placement.
 		wantFront, wantRefused bool
 	}{
-		{name: "a finish naming none joins where its create fixed", stored: wsm.FinishPlacementFront, req: none, wantFront: true},
-		{name: "a finish naming the fixed placement joins there", stored: wsm.FinishPlacementFront, req: front, wantFront: true},
-		{name: "a finish naming another placement is refused", stored: wsm.FinishPlacementFront, req: back, wantRefused: true},
-		{name: "a fixed back placement joins at the back", stored: wsm.FinishPlacementBack, req: none},
+		{name: "a finish naming none joins where its create fixed", stored: workspacestate.FinishPlacementFront, req: none, wantFront: true},
+		{name: "a finish naming the fixed placement joins there", stored: workspacestate.FinishPlacementFront, req: front, wantFront: true},
+		{name: "a finish naming another placement is refused", stored: workspacestate.FinishPlacementFront, req: back, wantRefused: true},
+		{name: "a fixed back placement joins at the back", stored: workspacestate.FinishPlacementBack, req: none},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2123,7 +2130,7 @@ func TestEveryRepositoryRPCFailsAnUnreadableRegistryAsInternal(t *testing.T) {
 func swapHarness(t *testing.T) (*harness, *workspacev1.WorkspaceRef) {
 	t.Helper()
 	h := newHarness(t)
-	other := wsm.Workspace{ID: "ws-2", Dir: "/tmp/zettel-test-workspace-2"}
+	other := workspacestate.Workspace{ID: "ws-2", Dir: "/tmp/zettel-test-workspace-2"}
 	h.DB.workspaces[other.ID] = other
 	return h, &workspacev1.WorkspaceRef{Id: string(other.ID), Dir: other.Dir}
 }
@@ -2363,7 +2370,7 @@ func TestCreateWorkspaceMapsAOneShotContextToTheSpec(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 			// Act.
 			resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(oneShotCreate(repoRef, tt.about)))
@@ -2387,13 +2394,13 @@ func TestCreateWorkspaceFixesAOneShotsFinishPlacement(t *testing.T) {
 	tests := []struct {
 		name      string
 		placement *zettelv1.MergeQueuePlacement
-		want      wsm.FinishPlacement
+		want      workspacestate.FinishPlacement
 		// wantInvalid is whether the create is refused as invalid.
 		wantInvalid bool
 	}{
-		{name: "none fixed lets the finish name its own", want: wsm.FinishPlacementAsked},
-		{name: "the front is fixed", placement: frontPlacement(), want: wsm.FinishPlacementFront},
-		{name: "the back is fixed", placement: backPlacement(), want: wsm.FinishPlacementBack},
+		{name: "none fixed lets the finish name its own", want: workspacestate.FinishPlacementAsked},
+		{name: "the front is fixed", placement: frontPlacement(), want: workspacestate.FinishPlacementFront},
+		{name: "the back is fixed", placement: backPlacement(), want: workspacestate.FinishPlacementBack},
 		{name: "a placement behind a merge cannot be fixed", wantInvalid: true,
 			placement: &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Behind{Behind: &zettelv1.MergeQueuePlacementBehind{Merge: "other"}}}},
 	}
@@ -2401,7 +2408,7 @@ func TestCreateWorkspaceFixesAOneShotsFinishPlacement(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := oneShotCreate(registeredRepoRef(h), nil)
 			req.GetOneShot().FinishPlacement = tt.placement
 
@@ -2436,7 +2443,7 @@ func TestCreateWorkspaceMapsASlackOriginToTheSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := oneShotCreate(registeredRepoRef(h), nil)
 			req.SlackOrigin = tt.origin
 
@@ -2477,7 +2484,7 @@ func TestCreateWorkspaceCarriesTheContextWorkspacesSelection(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			h.Feed.finals = feedIDs("final-1")
 			h.Feed.prompts = feedIDs("prompt-1")
 			h.Feed.markdown = map[string]string{"final-1": "the answer", "prompt-1": "the ask", "interim-1": "meanwhile"}
@@ -2504,7 +2511,7 @@ func TestCreateWorkspaceCarriesNoSelectionWithoutAContextWorkspace(t *testing.T)
 	// Arrange.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Feed.finals = feedIDs("final-1")
 	h.Feed.markdown = map[string]string{"final-1": "the answer"}
 	clickRow(t, h, "final-1")
@@ -2554,14 +2561,14 @@ func TestFinishWorkspaceMapsTheVersionIncrement(t *testing.T) {
 	tests := []struct {
 		name      string
 		increment *zettelv1.MergeWorkspaceVersionIncrement
-		want      *wsm.VersionIncrement
+		want      *mergestate.VersionIncrement
 	}{
 		{name: "a minor", increment: &zettelv1.MergeWorkspaceVersionIncrement{
 			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Minor{Minor: &zettelv1.MergeWorkspaceVersionIncrementMinor{}}, ChangelogLine: "Merges record a version"},
-			want: &wsm.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}},
+			want: &mergestate.VersionIncrement{Part: semver.Minor, ChangelogLine: "Merges record a version"}},
 		{name: "a patch", increment: &zettelv1.MergeWorkspaceVersionIncrement{
 			Increment: &zettelv1.MergeWorkspaceVersionIncrement_Patch{Patch: &zettelv1.MergeWorkspaceVersionIncrementPatch{}}, ChangelogLine: "Fix the footer"},
-			want: &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}},
+			want: &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "Fix the footer"}},
 		{name: "none", increment: nil, want: nil},
 	}
 	for _, tt := range tests {
@@ -2809,7 +2816,7 @@ func TestCreateWorkspaceHoldsItsTicketUntilTheOutcomeIsPublished(t *testing.T) {
 	// Arrange: a create held open after its ack.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 	h.Verbs.createRelease = make(chan struct{})
 	if _, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(standardCreate(repoRef, "op-held"))); err != nil {
 		t.Fatalf("CreateWorkspace: %v", err)
@@ -2833,7 +2840,7 @@ func TestCreateWorkspaceReleasesASynchronousTicketWithItsAnswer(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 	// Act.
 	if _, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(standardCreate(repoRef, ""))); err != nil {
@@ -3359,7 +3366,7 @@ func TestSetWorkspaceSummaryHandsTheSummaryToTheVerb(t *testing.T) {
 	if got := resp.Msg.GetSuccess(); got.GetShortSummary() != "Fix the footer" || got.GetLongSummary() != footerLong {
 		t.Fatalf("result = %v, want success naming both parts", resp.Msg.GetResult())
 	}
-	want := []wsm.WorkspaceSummary{{Long: footerLong, Short: "Fix the footer"}}
+	want := []workspacestate.WorkspaceSummary{{Long: footerLong, Short: "Fix the footer"}}
 	if !slices.Equal(h.Verbs.summaries, want) {
 		t.Fatalf("summaries = %+v, want %+v", h.Verbs.summaries, want)
 	}
@@ -3524,7 +3531,7 @@ func TestSetWorkspaceNameHandsTheNameToTheVerb(t *testing.T) {
 // TestSetWorkspaceNameAnswersWhereTheMoveStands pins each of the verb's move
 // states reaching its arm of SetWorkspaceNameSuccess.move.
 func TestSetWorkspaceNameAnswersWhereTheMoveStands(t *testing.T) {
-	to := wsm.MoveTarget{Branch: "better-name", Dir: "/trees/better-name"}
+	to := workspacestate.MoveTarget{Branch: "better-name", Dir: "/trees/better-name"}
 	tests := []struct {
 		name    string
 		renamed workspace.Renamed
@@ -3776,7 +3783,7 @@ func TestCreateWorkspaceAcksAJoinedRequestWithTheCreateItJoined(t *testing.T) {
 	h := newHarness(t)
 	repoRef := registeredRepoRef(h)
 	h.Verbs.createJoined = "create-first"
-	h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+	h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 
 	// Act
 	resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(standardCreate(repoRef, "op-second")))
@@ -3810,7 +3817,9 @@ func TestACreatesReporterPublishesEveryStepOnItsOp(t *testing.T) {
 				return p.GetWaitingForRequesterTurn().GetCreate().GetId() == "create-1"
 			}},
 		{name: "created",
-			report: func(r workspace.CreateProgress) { r.Created(wsm.Workspace{ID: "ws-1", Dir: "/d", Name: "minted"}) },
+			report: func(r workspace.CreateProgress) {
+				r.Created(workspacestate.Workspace{ID: "ws-1", Dir: "/d", Name: "minted"})
+			},
 			check: func(p *zettelv1.WorkspaceCreateProgress) bool {
 				return p.GetSucceeded().GetName() == "minted" && p.GetSucceeded().GetWorkspace().GetId() == "ws-1"
 			}},
@@ -3867,7 +3876,7 @@ func TestRegisterWorkspacesAnswersEachDirsOutcome(t *testing.T) {
 		check  func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome)
 	}{
 		{"a registered dir answers its ref",
-			workspace.Registered{Dir: "/w/a", Record: wsm.Workspace{ID: "ws-a", Dir: "/w/a"}},
+			workspace.Registered{Dir: "/w/a", Record: workspacestate.Workspace{ID: "ws-a", Dir: "/w/a"}},
 			func(t *testing.T, outcome *zettelv1.RegisterWorkspacesOutcome) {
 				if got := outcome.GetRegistered().GetWorkspace().GetId(); got != "ws-a" {
 					t.Fatalf("registered id = %q (outcome %v), want ws-a", got, outcome)
@@ -3997,7 +4006,7 @@ func TestRegisterWorkspacesHandsEveryDirToOneBatch(t *testing.T) {
 	dirs := []string{"/w/a", "/w/b", "/w/c"}
 	for _, dir := range dirs {
 		h.Verbs.registerAllAnswers = append(h.Verbs.registerAllAnswers,
-			workspace.Registered{Dir: dir, Record: wsm.Workspace{ID: ids.WorkspaceID("id" + dir), Dir: dir}})
+			workspace.Registered{Dir: dir, Record: workspacestate.Workspace{ID: ids.WorkspaceID("id" + dir), Dir: dir}})
 	}
 
 	// Act.
@@ -4079,7 +4088,7 @@ func TestCreateWorkspaceMapsTheOriginatorToTheSpec(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := oneShotCreate(registeredRepoRef(h), nil)
 			req.Originator = tt.originator
 			req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: thread}
@@ -4148,13 +4157,13 @@ func TestCreateWorkspaceMapsBackloggedAndPlacementToTheSpec(t *testing.T) {
 			wantPlacement: &workspace.CreatePlacement{Subsection: "auth"}},
 		{name: "a new subsection with a gather", placement: &zettelv1.CreateWorkspacePlacement{
 			Target: &zettelv1.CreateWorkspacePlacement_NewSubsection{NewSubsection: &zettelv1.CreateWorkspaceNewSubsection{Name: "auth", Gather: []string{"a", "b"}}}},
-			wantPlacement: &workspace.CreatePlacement{NewSubsection: &wsm.NewSubsectionPlacement{Name: "auth", Gather: []string{"a", "b"}}}},
+			wantPlacement: &workspace.CreatePlacement{NewSubsection: &workspacestate.NewSubsectionPlacement{Name: "auth", Gather: []string{"a", "b"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := oneShotCreate(registeredRepoRef(h), nil)
 			req.Backlogged, req.Placement = tt.backlogged, tt.placement
 
@@ -4293,7 +4302,7 @@ func leadHarness(t *testing.T) *harness {
 	h := newHarness(t)
 	ws := h.DB.workspaces[testWorkspaceID]
 	ws.Repo = "repo-1"
-	ws.Leads = wsm.SpaceMergeQueue
+	ws.Leads = workspacestate.SpaceMergeQueue
 	h.DB.workspaces[testWorkspaceID] = ws
 	return h
 }
@@ -4338,7 +4347,7 @@ func TestCreateWorkspaceDoesNotRefuseTheRepositorysLead(t *testing.T) {
 	// workspaces for the user as any workspace does.
 	h := leadHarness(t)
 	ws := h.DB.workspaces[testWorkspaceID]
-	ws.Leads = wsm.SpaceRepository
+	ws.Leads = workspacestate.SpaceRepository
 	h.DB.workspaces[testWorkspaceID] = ws
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
@@ -4374,7 +4383,7 @@ func TestCreateWorkspaceFailsWhenTheRequestersStandingCannotBeRead(t *testing.T)
 	log := &recordingLogger{}
 	h := newHarness(t, logsInto(log))
 	ws := h.DB.workspaces[testWorkspaceID]
-	ws.Leads = wsm.SpaceMergeQueue
+	ws.Leads = workspacestate.SpaceMergeQueue
 	h.DB.workspaces[testWorkspaceID] = ws
 	h.DB.workspaceErrs = map[ids.WorkspaceID]error{testWorkspaceID: errors.New("database is locked")}
 	req := standardCreate(registeredRepoRef(h), "")
@@ -4402,7 +4411,7 @@ func TestCreateWorkspaceFailsWhenTheRequestersStandingCannotBeRead(t *testing.T)
 func TestCreateWorkspaceRefusesARequesterHoldingTheQueueBypassMode(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
 	req.GetStandard().StaysOpen = staysOpen("work with the user")
@@ -4426,7 +4435,7 @@ func TestCreateWorkspaceRefusesARequesterHoldingTheQueueBypassMode(t *testing.T)
 func TestCreateWorkspaceLetsTheUsersOwnCreatePassWhileTheModeIsHeld(t *testing.T) {
 	// Arrange: the user's own create names no requesting workspace.
 	h := newHarness(t)
-	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
+	h.DB.bypass = map[ids.WorkspaceID]sessionstate.QueueBypass{testWorkspaceID: {Holds: true}}
 	req := standardCreate(registeredRepoRef(h), "")
 
 	// Act
@@ -4497,7 +4506,7 @@ func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *te
 		edit        func(r *zettelv1.CreateWorkspaceRequest)
 		wantSource  string
 		wantCleanup bool
-		wantEffects *wsm.LandingEffects
+		wantEffects *mergestate.LandingEffects
 	}{
 		{name: "a standard create cut from a source branch", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.GetStandard().SourceBranch = &zettelv1.WorkspaceSourceBranch{Branch: " agent/fix "}
@@ -4513,12 +4522,12 @@ func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *te
 			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 				o.CompactRequesterAfter, o.ProfileGate = true, true
 			})
-		}, wantEffects: &wsm.LandingEffects{CompactRequester: true, ProfileGate: true}},
+		}, wantEffects: &mergestate.LandingEffects{CompactRequester: true, ProfileGate: true}},
 		{name: "a one-shot that closes another workspace once it lands", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 				o.CloseAfter = &zettelv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
 			})
-		}, wantEffects: &wsm.LandingEffects{CloseAfter: closer}},
+		}, wantEffects: &mergestate.LandingEffects{CloseAfter: closer}},
 		{name: "a one-shot with no effects", edit: func(r *zettelv1.CreateWorkspaceRequest) { r.Form = oneShotForm(nil) }},
 	}
 	for _, tt := range tests {
@@ -4526,8 +4535,8 @@ func TestCreateWorkspaceMapsTheSourceBranchAndTheLandingEffectsOntoTheSpec(t *te
 			// Arrange
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.DB.workspaces[closer] = wsm.Workspace{ID: closer, Repo: "repo-1", Dir: "/tmp/close", Name: "close"}
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.DB.workspaces[closer] = workspacestate.Workspace{ID: closer, Repo: "repo-1", Dir: "/tmp/close", Name: "close"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := validCreate(tt.edit)
 			req.Repository = repoRef
 
@@ -4573,7 +4582,7 @@ func TestCreateWorkspaceRefusesACloseAfterItCannotClose(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.DB.workspaces[closer] = wsm.Workspace{ID: closer, Repo: "repo-1", Dir: "/tmp/close", Name: "close"}
+			h.DB.workspaces[closer] = workspacestate.Workspace{ID: closer, Repo: "repo-1", Dir: "/tmp/close", Name: "close"}
 			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.Form = oneShotForm(func(o *zettelv1.CreateWorkspaceOneShot) {
 					o.CloseAfter = &zettelv1.CreateWorkspaceCloseAfter{Workspace: &workspacev1.WorkspaceRef{Id: string(closer)}}
@@ -4600,11 +4609,11 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 	spawner := ids.WorkspaceID("ws-spawner")
 	tests := []struct {
 		name     string
-		spawners map[string]wsm.Workspace
+		spawners map[string]workspacestate.Workspace
 		findErr  error
 		want     func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error)
 	}{
-		{name: "a subagent its spawner's session holds", spawners: map[string]wsm.Workspace{"a1": {ID: spawner}},
+		{name: "a subagent its spawner's session holds", spawners: map[string]workspacestate.Workspace{"a1": {ID: spawner}},
 			want: func(t *testing.T, h *harness, resp *zettelv1.CreateWorkspaceResponse, err error) {
 				if err != nil || resp.GetSuccess() == nil {
 					t.Fatalf("CreateWorkspace = %v, %v; want success", resp, err)
@@ -4633,7 +4642,7 @@ func TestCreateWorkspaceForksTheSessionThatSpawnedASubagent(t *testing.T) {
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
 			h.Makers.spawners, h.Makers.err = tt.spawners, tt.findErr
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.ContextOrigin = &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Subagent{
 					Subagent: &zettelv1.WorkspaceContextOriginSubagent{AgentId: " a1 "}}}
@@ -4687,7 +4696,7 @@ func TestCreateWorkspaceForksATranscriptByItsAbsolutePath(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			repoRef := registeredRepoRef(h)
-			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
+			h.Verbs.createRec = workspacestate.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 				r.ContextOrigin = &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Transcript{
 					Transcript: &zettelv1.WorkspaceContextOriginTranscript{Path: tt.path}}}
@@ -4786,8 +4795,8 @@ func TestForgetRepositoryRefusesAMalformedRequest(t *testing.T) {
 // reaching its verb and the success arm's projection of what was forgotten.
 func TestForgetRepositoryAnswersTheForgottenRepositories(t *testing.T) {
 	forgotten := []workspace.ForgottenRepository{
-		{Repository: wsm.Repository{ID: "repo-1", Dir: "/work/one"}, Workspaces: []wsm.Workspace{{ID: "ws-1", Dir: "/work/one"}, {ID: "ws-2", Dir: "/wt/two"}}},
-		{Repository: wsm.Repository{ID: "repo-2", Dir: "/work/two"}, Workspaces: []wsm.Workspace{{ID: "ws-3", Dir: "/work/two"}}},
+		{Repository: workspacestate.Repository{ID: "repo-1", Dir: "/work/one"}, Workspaces: []workspacestate.Workspace{{ID: "ws-1", Dir: "/work/one"}, {ID: "ws-2", Dir: "/wt/two"}}},
+		{Repository: workspacestate.Repository{ID: "repo-2", Dir: "/work/two"}, Workspaces: []workspacestate.Workspace{{ID: "ws-3", Dir: "/work/two"}}},
 	}
 	tests := []struct {
 		name     string
@@ -4842,7 +4851,7 @@ func TestForgetRepositoryAnswersTheForgottenRepositories(t *testing.T) {
 // TestForgetRepositoryAnswersTheVerbsRefusalsOnTheirArms pins each refusal the
 // verb raises reaching ForgetRepositoryError by name, with its fields.
 func TestForgetRepositoryAnswersTheVerbsRefusalsOnTheirArms(t *testing.T) {
-	pending := wsm.Workspace{ID: "ws-1", Dir: "/work/one"}
+	pending := workspacestate.Workspace{ID: "ws-1", Dir: "/work/one"}
 	tests := []struct {
 		name    string
 		refusal *workspace.Refusal
@@ -4956,23 +4965,23 @@ func TestFinishWorkspaceCarriesWhetherItDeparentsTheChildren(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.FinishWorkspaceRequest
-		got  func(h *harness) []wsm.ChildrenPolicy
-		want wsm.ChildrenPolicy
+		got  func(h *harness) []workspacestate.ChildrenPolicy
+		want workspacestate.ChildrenPolicy
 	}{
 		{name: "a delivered finish without the field holds", req: deliveredFinish(userRequester(), false),
-			got: finishedPolicies, want: wsm.ChildrenHold},
+			got: finishedPolicies, want: workspacestate.ChildrenHold},
 		{name: "an abandoned finish without the field holds", req: abandonedFinish(userRequester(), false),
-			got: finishedPolicies, want: wsm.ChildrenHold},
+			got: finishedPolicies, want: workspacestate.ChildrenHold},
 		{name: "a delivered finish de-parents", req: deparentingFinish(deliveredFinish(userRequester(), false)),
-			got: finishedPolicies, want: wsm.ChildrenDeparent},
+			got: finishedPolicies, want: workspacestate.ChildrenDeparent},
 		{name: "an abandoned finish de-parents", req: deparentingFinish(abandonedFinish(userRequester(), false)),
-			got: finishedPolicies, want: wsm.ChildrenDeparent},
+			got: finishedPolicies, want: workspacestate.ChildrenDeparent},
 		{name: "a standing finish without the field holds", req: deliveredFinish(userRequester(), true),
-			got: standingPolicies, want: wsm.ChildrenHold},
+			got: standingPolicies, want: workspacestate.ChildrenHold},
 		{name: "a standing finish de-parents", req: deparentingFinish(deliveredFinish(userRequester(), true)),
-			got: standingPolicies, want: wsm.ChildrenDeparent},
+			got: standingPolicies, want: workspacestate.ChildrenDeparent},
 		{name: "a self-finish de-parents", req: deparentingFinish(abandonedFinish(workspaceRequester(ref()), false)),
-			got: selfPolicies, want: wsm.ChildrenDeparent},
+			got: selfPolicies, want: workspacestate.ChildrenDeparent},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4986,7 +4995,7 @@ func TestFinishWorkspaceCarriesWhetherItDeparentsTheChildren(t *testing.T) {
 			if err != nil {
 				t.Fatalf("FinishWorkspace: %v", err)
 			}
-			if got := tt.got(h); !reflect.DeepEqual(got, []wsm.ChildrenPolicy{tt.want}) {
+			if got := tt.got(h); !reflect.DeepEqual(got, []workspacestate.ChildrenPolicy{tt.want}) {
 				t.Fatalf("policies = %v, want [%s]", got, tt.want)
 			}
 		})
@@ -4994,8 +5003,8 @@ func TestFinishWorkspaceCarriesWhetherItDeparentsTheChildren(t *testing.T) {
 }
 
 // finishedPolicies is the policy of every one-time finish the fake verbs saw.
-func finishedPolicies(h *harness) []wsm.ChildrenPolicy {
-	var out []wsm.ChildrenPolicy
+func finishedPolicies(h *harness) []workspacestate.ChildrenPolicy {
+	var out []workspacestate.ChildrenPolicy
 	for _, f := range h.Verbs.finishes {
 		out = append(out, f.children)
 	}
@@ -5003,8 +5012,8 @@ func finishedPolicies(h *harness) []wsm.ChildrenPolicy {
 }
 
 // standingPolicies is the policy of every standing finish the fake verbs saw.
-func standingPolicies(h *harness) []wsm.ChildrenPolicy {
-	var out []wsm.ChildrenPolicy
+func standingPolicies(h *harness) []workspacestate.ChildrenPolicy {
+	var out []workspacestate.ChildrenPolicy
 	for _, f := range h.Verbs.api.standingFinishes {
 		out = append(out, f.children)
 	}
@@ -5012,8 +5021,8 @@ func standingPolicies(h *harness) []wsm.ChildrenPolicy {
 }
 
 // selfPolicies is the policy of every self-finish the fake verbs saw.
-func selfPolicies(h *harness) []wsm.ChildrenPolicy {
-	var out []wsm.ChildrenPolicy
+func selfPolicies(h *harness) []workspacestate.ChildrenPolicy {
+	var out []workspacestate.ChildrenPolicy
 	for _, f := range h.Verbs.api.selfFinishes {
 		out = append(out, f.children)
 	}
@@ -5023,7 +5032,7 @@ func selfPolicies(h *harness) []wsm.ChildrenPolicy {
 func TestFinishWorkspaceAnswersALandingIntoAFinishedWorkspaceOnParentNotOpen(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.Merge.enqueueErr = &wsm.ParentNotOpenError{Parent: wsm.FamilyRef{ID: "ws-parent", Dir: "/tmp/parent", Name: "parent"}, State: wsm.ParentFinished}
+	h.Merge.enqueueErr = &workspacestate.ParentNotOpenError{Parent: workspacestate.FamilyRef{ID: "ws-parent", Dir: "/tmp/parent", Name: "parent"}, State: workspacestate.ParentFinished}
 
 	// Act
 	resp, err := h.Client.FinishWorkspace(context.Background(), connect.NewRequest(ownFinish()))
@@ -5052,12 +5061,12 @@ func TestFinishWorkspaceForcesTheUsersConfirmedFinish(t *testing.T) {
 	tests := []struct {
 		name string
 		req  *zettelv1.FinishWorkspaceRequest
-		want wsm.FinishOutcome
+		want workspacestate.FinishOutcome
 	}{
-		{name: "delivered", req: forcedFinishRequest(nil), want: wsm.OutcomeDelivered},
+		{name: "delivered", req: forcedFinishRequest(nil), want: workspacestate.OutcomeDelivered},
 		{name: "abandoned", req: forcedFinishRequest(func(r *zettelv1.FinishWorkspaceRequest) {
 			r.Outcome = &zettelv1.FinishWorkspaceRequest_Abandoned{Abandoned: &zettelv1.FinishWorkspaceAbandoned{Force: true}}
-		}), want: wsm.OutcomeAbandoned},
+		}), want: workspacestate.OutcomeAbandoned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

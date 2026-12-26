@@ -12,7 +12,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // batched is a chain whose repository's queue lands its merges in batches: the
@@ -45,7 +47,7 @@ func batching(t *testing.T, names ...string) *batched {
 	h.briefs[BriefBatchChooseAgain] = []string{"waiting"}
 	h.briefs[BriefBatchRepair] = []string{"merge", "worktree_dir", "merges", "repair"}
 	withLead(t, h)
-	h.registerOther("ws-fixer", wsm.MergeQueueLeadName, "merge-queue")
+	h.registerOther("ws-fixer", workspacestate.MergeQueueLeadName, "merge-queue")
 	b.git.branch("merge-queue")
 	asMergeQueueLead(h, "ws-fixer")
 	t.Cleanup(func() {
@@ -73,7 +75,7 @@ func batching(t *testing.T, names ...string) *batched {
 			return
 		}
 		h.db.mu.Lock()
-		h.db.turns[sub.WS] = []wsm.Turn{{ID: sub.Turn, Workspace: sub.WS, Origin: sub.Origin.String()}}
+		h.db.turns[sub.WS] = []promptstate.Turn{{ID: sub.Turn, Workspace: sub.WS, Origin: sub.Origin.String()}}
 		h.db.mu.Unlock()
 		brief := strings.Fields(submittedText(sub))[0]
 		if queue := b.acts[brief]; len(queue) > 0 {
@@ -86,7 +88,7 @@ func batching(t *testing.T, names ...string) *batched {
 		delete(h.db.turns, sub.WS)
 		h.db.mu.Unlock()
 	}
-	b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = true })
+	b.setMode(t, func(m *mergestate.QueueBatching) { m.Enabled = true })
 	return b
 }
 
@@ -106,13 +108,13 @@ func (b *batched) waits(t *testing.T, name string) {
 	if err := b.h.o.Enqueue(context.Background(), Request{Workspace: ws, Source: ownBranch, By: RequestedByUser}); err != nil {
 		t.Fatalf("Enqueue %s: %v", name, err)
 	}
-	b.entry(name, func(e *wsm.MergeQueueEntry) {
-		e.Source.Version = &wsm.VersionIncrement{Part: semver.Patch, ChangelogLine: "adds " + name + "."}
+	b.entry(name, func(e *mergestate.MergeQueueEntry) {
+		e.Source.Version = &mergestate.VersionIncrement{Part: semver.Patch, ChangelogLine: "adds " + name + "."}
 	})
 }
 
 // entry changes the queue entry of merge NAME.
-func (b *batched) entry(name string, change func(*wsm.MergeQueueEntry)) {
+func (b *batched) entry(name string, change func(*mergestate.MergeQueueEntry)) {
 	b.h.db.mu.Lock()
 	defer b.h.db.mu.Unlock()
 	line := b.h.db.queues[scopedKey(b.h)]
@@ -124,7 +126,7 @@ func (b *batched) entry(name string, change func(*wsm.MergeQueueEntry)) {
 }
 
 // mode reads the queue's batching mode.
-func (b *batched) mode(t *testing.T) wsm.QueueBatching {
+func (b *batched) mode(t *testing.T) mergestate.QueueBatching {
 	t.Helper()
 	mode, err := b.h.db.QueueBatchingOf(context.Background(), scopedKey(b.h))
 	if err != nil {
@@ -134,9 +136,9 @@ func (b *batched) mode(t *testing.T) wsm.QueueBatching {
 }
 
 // setMode changes the queue's batching mode.
-func (b *batched) setMode(t *testing.T, change func(*wsm.QueueBatching)) {
+func (b *batched) setMode(t *testing.T, change func(*mergestate.QueueBatching)) {
 	t.Helper()
-	if _, err := b.h.db.UpdateQueueBatching(context.Background(), scopedKey(b.h), b.h.clock(), func(m *wsm.QueueBatching) error { change(m); return nil }); err != nil {
+	if _, err := b.h.db.UpdateQueueBatching(context.Background(), scopedKey(b.h), b.h.clock(), func(m *mergestate.QueueBatching) error { change(m); return nil }); err != nil {
 		t.Fatal(err)
 	}
 }

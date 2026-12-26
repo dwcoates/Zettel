@@ -10,6 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -20,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/wsm"
 )
 
 const (
@@ -43,26 +47,26 @@ type fakePrompts struct {
 	failFor map[ids.WorkspaceID]error
 }
 
-func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, delivery promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	if err := p.failFor[ws]; err != nil {
 		return prompthandler.Outcome{}, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == wsm.DeliveryDeferred})
+	p.got = append(p.got, submission{ws: ws, text: said.GetContent().GetBlocks()[0].GetText().GetText(), origin: origin, defer_: delivery == promptstate.DeliveryDeferred})
 	return prompthandler.Outcome{Turn: ids.TurnID(fmt.Sprintf("turn-%s-%d", ws, len(p.got)))}, nil
 }
 
 type fakeSubscribers struct {
-	subs []wsm.WorkspaceSubscription
+	subs []noticestate.WorkspaceSubscription
 	err  error
 	// updated records each child whose one update was marked spent, and
 	// markErr fails the mark.
-	updated []wsm.WorkspaceID
+	updated []ids.WorkspaceID
 	markErr error
 }
 
-func (f *fakeSubscribers) MarkParentUpdated(_ context.Context, child wsm.WorkspaceID, _ time.Time) error {
+func (f *fakeSubscribers) MarkParentUpdated(_ context.Context, child ids.WorkspaceID, _ time.Time) error {
 	if f.markErr != nil {
 		return f.markErr
 	}
@@ -70,7 +74,7 @@ func (f *fakeSubscribers) MarkParentUpdated(_ context.Context, child wsm.Workspa
 	return nil
 }
 
-func (f *fakeSubscribers) WorkspaceSubscribers(context.Context, wsm.WorkspaceID) ([]wsm.WorkspaceSubscription, error) {
+func (f *fakeSubscribers) WorkspaceSubscribers(context.Context, ids.WorkspaceID) ([]noticestate.WorkspaceSubscription, error) {
 	return f.subs, f.err
 }
 
@@ -89,20 +93,20 @@ func (h *fakeHolds) Supersede(_ context.Context, _ ids.WorkspaceID, turn ids.Tur
 
 // fakeUntold is the durable untold-notice store in memory.
 type fakeUntold struct {
-	rows      map[[2]ids.WorkspaceID]wsm.UntoldWorkspaceNotice
+	rows      map[[2]ids.WorkspaceID]noticestate.UntoldWorkspaceNotice
 	readErr   error
 	recordErr error
 }
 
-func (u *fakeUntold) UntoldWorkspaceNotice(_ context.Context, subscriber, followed ids.WorkspaceID) (wsm.UntoldWorkspaceNotice, bool, error) {
+func (u *fakeUntold) UntoldWorkspaceNotice(_ context.Context, subscriber, followed ids.WorkspaceID) (noticestate.UntoldWorkspaceNotice, bool, error) {
 	if u.readErr != nil {
-		return wsm.UntoldWorkspaceNotice{}, false, u.readErr
+		return noticestate.UntoldWorkspaceNotice{}, false, u.readErr
 	}
 	n, ok := u.rows[[2]ids.WorkspaceID{subscriber, followed}]
 	return n, ok, nil
 }
 
-func (u *fakeUntold) RecordUntoldWorkspaceNotice(_ context.Context, n wsm.UntoldWorkspaceNotice) error {
+func (u *fakeUntold) RecordUntoldWorkspaceNotice(_ context.Context, n noticestate.UntoldWorkspaceNotice) error {
 	if u.recordErr != nil {
 		return u.recordErr
 	}
@@ -123,18 +127,18 @@ func (j *fakeJudging) LandingAwaitsJudgment(context.Context, ids.WorkspaceID) (b
 // fakeRecords answers every workspace's record as record, or err; a
 // workspace named in byID answers its own record instead.
 type fakeRecords struct {
-	record wsm.Workspace
+	record workspacestate.Workspace
 	err    error
-	byID   map[wsm.WorkspaceID]wsm.Workspace
-	errFor map[wsm.WorkspaceID]error
+	byID   map[ids.WorkspaceID]workspacestate.Workspace
+	errFor map[ids.WorkspaceID]error
 }
 
-func (r *fakeRecords) Workspace(_ context.Context, id wsm.WorkspaceID) (wsm.Workspace, error) {
+func (r *fakeRecords) Workspace(_ context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if err := r.errFor[id]; err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 	if r.err != nil {
-		return wsm.Workspace{}, r.err
+		return workspacestate.Workspace{}, r.err
 	}
 	if own, ok := r.byID[id]; ok {
 		return own, nil
@@ -161,7 +165,7 @@ type fixture struct {
 
 func newFixture() *fixture {
 	f := &fixture{prompts: &fakePrompts{failFor: map[ids.WorkspaceID]error{}}, subs: &fakeSubscribers{},
-		holds: &fakeHolds{retired: true}, judging: &fakeJudging{}, untold: &fakeUntold{rows: map[[2]ids.WorkspaceID]wsm.UntoldWorkspaceNotice{}},
+		holds: &fakeHolds{retired: true}, judging: &fakeJudging{}, untold: &fakeUntold{rows: map[[2]ids.WorkspaceID]noticestate.UntoldWorkspaceNotice{}},
 		status: idleStatus, logs: dlog.NewTestSurfaces(), records: &fakeRecords{}}
 	keys := 0
 	f.s = New(Deps{
@@ -220,48 +224,48 @@ func (f *fixture) deliverAll() {
 	f.s.Run(ctx, f.prompts)
 }
 
-func subscribed(subscriber ids.WorkspaceID, events ...wsm.WorkspaceEvent) wsm.WorkspaceSubscription {
-	return wsm.WorkspaceSubscription{Subscriber: subscriber, Followed: followed, Events: wsm.NewWorkspaceEvents(events...)}
+func subscribed(subscriber ids.WorkspaceID, events ...noticestate.WorkspaceEvent) noticestate.WorkspaceSubscription {
+	return noticestate.WorkspaceSubscription{Subscriber: subscriber, Followed: followed, Events: noticestate.NewWorkspaceEvents(events...)}
 }
 
 func TestEachEdgeIsToldToTheSubscribersThatAskedForIt(t *testing.T) {
 	tests := []struct {
 		name  string
 		edge  func(s *Service)
-		event wsm.WorkspaceEvent
+		event noticestate.WorkspaceEvent
 		words string
 	}{
-		{name: "a turn starting", edge: func(s *Service) { s.TurnStarted(followed) }, event: wsm.WorkspaceEventTurnStarted, words: "started a turn."},
-		{name: "a turn ending", edge: func(s *Service) { s.TurnEnded(followed) }, event: wsm.WorkspaceEventTurnEnded, words: "ended a turn."},
-		{name: "an ask opening", edge: func(s *Service) { s.NeedsInput(followed) }, event: wsm.WorkspaceEventNeedsInput, words: "is waiting on the user"},
-		{name: "a landing", edge: func(s *Service) { s.Landed(followed) }, event: wsm.WorkspaceEventDeployed, words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
-		{name: "a landed finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeLanded) }, event: wsm.WorkspaceEventFinished, words: "finished: its work landed."},
-		{name: "a delivered finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeDelivered) }, event: wsm.WorkspaceEventFinished,
+		{name: "a turn starting", edge: func(s *Service) { s.TurnStarted(followed) }, event: noticestate.WorkspaceEventTurnStarted, words: "started a turn."},
+		{name: "a turn ending", edge: func(s *Service) { s.TurnEnded(followed) }, event: noticestate.WorkspaceEventTurnEnded, words: "ended a turn."},
+		{name: "an ask opening", edge: func(s *Service) { s.NeedsInput(followed) }, event: noticestate.WorkspaceEventNeedsInput, words: "is waiting on the user"},
+		{name: "a landing", edge: func(s *Service) { s.Landed(followed) }, event: noticestate.WorkspaceEventDeployed, words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
+		{name: "a landed finish", edge: func(s *Service) { s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeLanded) }, event: noticestate.WorkspaceEventFinished, words: "finished: its work landed."},
+		{name: "a delivered finish", edge: func(s *Service) { s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeDelivered) }, event: noticestate.WorkspaceEventFinished,
 			words: "finished: its work was delivered with nothing to land."},
-		{name: "an abandoned finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeAbandoned) }, event: wsm.WorkspaceEventFinished,
+		{name: "an abandoned finish", edge: func(s *Service) { s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeAbandoned) }, event: noticestate.WorkspaceEventFinished,
 			words: "finished: its work was abandoned."},
 		{name: "a deploy that rolled out", edge: func(s *Service) {
 			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
-		}, event: wsm.WorkspaceEventDeployed,
+		}, event: noticestate.WorkspaceEventDeployed,
 			words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
 		{name: "a deploy that stopped short", edge: func(s *Service) {
 			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
-		}, event: wsm.WorkspaceEventDeployed,
+		}, event: noticestate.WorkspaceEventDeployed,
 			words: "landed, but its deploy failed (it ended as stopped short): its change is not known to be running."},
-		{name: "an eviction", edge: func(s *Service) { s.Evicted(followed, "pick failed") }, event: wsm.WorkspaceEventEvicted,
+		{name: "an eviction", edge: func(s *Service) { s.Evicted(followed, "pick failed") }, event: noticestate.WorkspaceEventEvicted,
 			words: "had its merge leave the queue without landing (pick failed)."},
-		{name: "a cold gate", edge: func(s *Service) { s.ColdGated(followed) }, event: wsm.WorkspaceEventColdGated,
+		{name: "a cold gate", edge: func(s *Service) { s.ColdGated(followed) }, event: noticestate.WorkspaceEventColdGated,
 			words: "parked at its cold gate: nothing runs there until the gate is answered."},
 		{name: "a pull request taken as its own", edge: func(s *Service) {
-			s.PullRequestOwned(followed, wsm.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7})
-		}, event: wsm.WorkspaceEventPullRequest,
+			s.PullRequestOwned(followed, linkstate.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7})
+		}, event: noticestate.WorkspaceEventPullRequest,
 			words: "owns pull request https://github.com/acme/definitions/pull/7; to be told when it merges, follow it with `zettel workspace pr-subscribe here -pr https://github.com/acme/definitions/pull/7`."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, tt.event), subscribed(watcherB, otherEvent(tt.event))}
+			f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, tt.event), subscribed(watcherB, otherEvent(tt.event))}
 
 			// Act
 			tt.edge(f.s)
@@ -297,9 +301,9 @@ func TestAParentIsToldAsTheParentAndASubscriberAsASubscriber(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			sub := subscribed(watcherA, wsm.WorkspaceEventTurnEnded)
+			sub := subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)
 			sub.ParentFollows = tt.parentFollows
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
 			f.s.TurnEnded(followed)
@@ -323,17 +327,17 @@ func TestAParentIsToldAsTheParentAndASubscriberAsASubscriber(t *testing.T) {
 }
 
 // otherEvent is an event other than E.
-func otherEvent(e wsm.WorkspaceEvent) wsm.WorkspaceEvent {
-	if e == wsm.WorkspaceEventPullRequest {
-		return wsm.WorkspaceEventDeployed
+func otherEvent(e noticestate.WorkspaceEvent) noticestate.WorkspaceEvent {
+	if e == noticestate.WorkspaceEventPullRequest {
+		return noticestate.WorkspaceEventDeployed
 	}
-	return wsm.WorkspaceEventPullRequest
+	return noticestate.WorkspaceEventPullRequest
 }
 
 func TestATurnEndNoDaemonWatchedIsToldToNobody(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnEnded)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)}
 
 	// Act
 	f.s.TurnEndedUnobserved(followed)
@@ -349,7 +353,7 @@ func TestAnEdgeNobodyAskedForReadsNoStatus(t *testing.T) {
 	// Arrange
 	f := newFixture()
 	f.statusErr = errors.New("must not be read")
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventDeployed)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventDeployed)}
 
 	// Act
 	f.s.TurnStarted(followed)
@@ -380,7 +384,7 @@ func TestAnEdgeThatCannotBeToldIsRecorded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventDeployed)}
+			f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventDeployed)}
 			tt.arrange(f)
 
 			// Act
@@ -442,7 +446,7 @@ func TestStatusWordsStatesTheStatus(t *testing.T) {
 func TestANewEdgeSupersedesTheSubscribersUntoldNoticeAndSaysItsChangesFirst(t *testing.T) {
 	// Arrange: a turn starts, and ends before its notice is told.
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnStarted, wsm.WorkspaceEventTurnEnded)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnStarted, noticestate.WorkspaceEventTurnEnded)}
 	f.s.TurnStarted(followed)
 
 	// Act
@@ -460,7 +464,7 @@ func TestANewEdgeSupersedesTheSubscribersUntoldNoticeAndSaysItsChangesFirst(t *t
 func TestTheSupersedingNoticeCarriesTheStatusAsItNowStands(t *testing.T) {
 	// Arrange: the workspace ran a turn, then closed.
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnStarted, wsm.WorkspaceEventFinished)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnStarted, noticestate.WorkspaceEventFinished)}
 	reads := 0
 	f.status = func() *zettelv1.WorkspaceStatus {
 		reads++
@@ -473,7 +477,7 @@ func TestTheSupersedingNoticeCarriesTheStatusAsItNowStands(t *testing.T) {
 	f.s.TurnStarted(followed)
 
 	// Act
-	f.s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeAbandoned)
+	f.s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeAbandoned)
 	f.deliverAll()
 
 	// Assert
@@ -486,7 +490,7 @@ func TestTheSupersedingNoticeCarriesTheStatusAsItNowStands(t *testing.T) {
 func TestTheUntoldWorkspaceNoticeSurvivesARestart(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnStarted, wsm.WorkspaceEventTurnEnded)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnStarted, noticestate.WorkspaceEventTurnEnded)}
 	f.s.TurnStarted(followed)
 	f.deliverAll()
 	restarted := New(f.s.deps)
@@ -518,7 +522,7 @@ func TestAnUntoldWorkspaceNoticeThatCannotBeReadOrRecordedIsRecorded(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventDeployed)}
+			f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventDeployed)}
 			tt.arrange(f)
 
 			// Act
@@ -537,20 +541,20 @@ func TestAnUntoldWorkspaceNoticeThatCannotBeReadOrRecordedIsRecorded(t *testing.
 }
 
 func TestEventSentencePanicsOnAPullRequestMismatchedToItsEvent(t *testing.T) {
-	pr := wsm.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
+	pr := linkstate.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
 	tests := []struct {
 		name   string
-		event  wsm.WorkspaceEvent
-		pr     wsm.PullRequestKey
+		event  noticestate.WorkspaceEvent
+		pr     linkstate.PullRequestKey
 		detail string
 	}{
-		{name: "a pull request event naming no pull request", event: wsm.WorkspaceEventPullRequest},
-		{name: "another event naming a pull request", event: wsm.WorkspaceEventTurnEnded, pr: pr},
-		{name: "an event that carries no detail told with one", event: wsm.WorkspaceEventTurnEnded, detail: "surprise"},
-		{name: "a cold gate told with a detail", event: wsm.WorkspaceEventColdGated, detail: "surprise"},
-		{name: "a close told with no how", event: wsm.WorkspaceEventFinished},
-		{name: "a close told with a how no close has", event: wsm.WorkspaceEventFinished, detail: "vanished"},
-		{name: "an eviction told with no reason", event: wsm.WorkspaceEventEvicted},
+		{name: "a pull request event naming no pull request", event: noticestate.WorkspaceEventPullRequest},
+		{name: "another event naming a pull request", event: noticestate.WorkspaceEventTurnEnded, pr: pr},
+		{name: "an event that carries no detail told with one", event: noticestate.WorkspaceEventTurnEnded, detail: "surprise"},
+		{name: "a cold gate told with a detail", event: noticestate.WorkspaceEventColdGated, detail: "surprise"},
+		{name: "a close told with no how", event: noticestate.WorkspaceEventFinished},
+		{name: "a close told with a how no close has", event: noticestate.WorkspaceEventFinished, detail: "vanished"},
+		{name: "an eviction told with no reason", event: noticestate.WorkspaceEventEvicted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -568,15 +572,15 @@ func TestEventSentencePanicsOnAPullRequestMismatchedToItsEvent(t *testing.T) {
 }
 
 func TestEveryDeclaredWorkspaceNoticeEventHasItsStoreEvent(t *testing.T) {
-	want := map[zettelv1.WorkspaceNoticeEvent]wsm.WorkspaceEvent{
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED: wsm.WorkspaceEventTurnStarted,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED:   wsm.WorkspaceEventTurnEnded,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT:  wsm.WorkspaceEventNeedsInput,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED:     wsm.WorkspaceEventFinished,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST: wsm.WorkspaceEventPullRequest,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED:     wsm.WorkspaceEventDeployed,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED:      wsm.WorkspaceEventEvicted,
-		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED:   wsm.WorkspaceEventColdGated,
+	want := map[zettelv1.WorkspaceNoticeEvent]noticestate.WorkspaceEvent{
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_STARTED: noticestate.WorkspaceEventTurnStarted,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED:   noticestate.WorkspaceEventTurnEnded,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_NEEDS_INPUT:  noticestate.WorkspaceEventNeedsInput,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_FINISHED:     noticestate.WorkspaceEventFinished,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST: noticestate.WorkspaceEventPullRequest,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED:     noticestate.WorkspaceEventDeployed,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_EVICTED:      noticestate.WorkspaceEventEvicted,
+		zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_COLD_GATED:   noticestate.WorkspaceEventColdGated,
 	}
 	for number := range zettelv1.WorkspaceNoticeEvent_name {
 		event := zettelv1.WorkspaceNoticeEvent(number)
@@ -596,7 +600,7 @@ func TestEveryDeclaredWorkspaceNoticeEventHasItsStoreEvent(t *testing.T) {
 			back := EventProto(stored)
 
 			// Assert
-			if got != wsm.NewWorkspaceEvents(stored) || back != event {
+			if got != noticestate.NewWorkspaceEvents(stored) || back != event {
 				t.Errorf("EventsOf(%s) = %s, EventProto(%s) = %s; want each the other's", event, got, stored, back)
 			}
 		})
@@ -608,18 +612,18 @@ func TestTheLifecycleBundleIsWhatASubscriptionNamingNoEventsHolds(t *testing.T) 
 		bundle = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_LIFECYCLE
 		turn   = zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_TURN_ENDED
 	)
-	lifecycle := wsm.NewWorkspaceEvents(wsm.WorkspaceEventFinished, wsm.WorkspaceEventDeployed, wsm.WorkspaceEventEvicted, wsm.WorkspaceEventColdGated)
+	lifecycle := noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventFinished, noticestate.WorkspaceEventDeployed, noticestate.WorkspaceEventEvicted, noticestate.WorkspaceEventColdGated)
 	tests := []struct {
 		name   string
 		events []zettelv1.WorkspaceNoticeEvent
-		want   wsm.WorkspaceEvents
+		want   noticestate.WorkspaceEvents
 	}{
 		{name: "no events", want: lifecycle},
 		{name: "the bundle named", events: []zettelv1.WorkspaceNoticeEvent{bundle}, want: lifecycle},
 		{name: "the bundle named twice", events: []zettelv1.WorkspaceNoticeEvent{bundle, bundle}, want: lifecycle},
 		{name: "the bundle and an event it holds", events: []zettelv1.WorkspaceNoticeEvent{bundle, zettelv1.WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_DEPLOYED}, want: lifecycle},
-		{name: "the bundle and a turn event asked for by name", events: []zettelv1.WorkspaceNoticeEvent{bundle, turn}, want: lifecycle | wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
-		{name: "a turn event alone holds no lifecycle event", events: []zettelv1.WorkspaceNoticeEvent{turn}, want: wsm.NewWorkspaceEvents(wsm.WorkspaceEventTurnEnded)},
+		{name: "the bundle and a turn event asked for by name", events: []zettelv1.WorkspaceNoticeEvent{bundle, turn}, want: lifecycle | noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventTurnEnded)},
+		{name: "a turn event alone holds no lifecycle event", events: []zettelv1.WorkspaceNoticeEvent{turn}, want: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventTurnEnded)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -636,10 +640,10 @@ func TestTheLifecycleBundleIsWhatASubscriptionNamingNoEventsHolds(t *testing.T) 
 
 func TestTheLifecycleBundleHoldsNoTurnEventNeedsInputOrPullRequest(t *testing.T) {
 	// Arrange
-	lifecycle := wsm.LifecycleWorkspaceEvents()
+	lifecycle := noticestate.LifecycleWorkspaceEvents()
 
 	// Act, Assert
-	for _, event := range []wsm.WorkspaceEvent{wsm.WorkspaceEventTurnStarted, wsm.WorkspaceEventTurnEnded, wsm.WorkspaceEventNeedsInput, wsm.WorkspaceEventPullRequest} {
+	for _, event := range []noticestate.WorkspaceEvent{noticestate.WorkspaceEventTurnStarted, noticestate.WorkspaceEventTurnEnded, noticestate.WorkspaceEventNeedsInput, noticestate.WorkspaceEventPullRequest} {
 		if lifecycle.Has(event) {
 			t.Errorf("the lifecycle bundle holds %s, which each wakes the subscriber and must be asked for by name", event)
 		}
@@ -652,22 +656,22 @@ func TestTheLifecycleBundleHoldsNoTurnEventNeedsInputOrPullRequest(t *testing.T)
 func TestANoticeHeadlineSaysHowACloseEndedAndWhetherADeployFailed(t *testing.T) {
 	tests := []struct {
 		name   string
-		event  wsm.WorkspaceEvent
+		event  noticestate.WorkspaceEvent
 		detail string
 		want   string
 	}{
-		{name: "a close", event: wsm.WorkspaceEventFinished, detail: "closed", want: "workspace `followed`: closed"},
-		{name: "a kill", event: wsm.WorkspaceEventFinished, detail: "killed", want: "workspace `followed`: killed"},
-		{name: "a nuke", event: wsm.WorkspaceEventFinished, detail: "nuked", want: "workspace `followed`: nuked"},
-		{name: "a deploy whose build runs", event: wsm.WorkspaceEventDeployed, want: "workspace `followed`: deployed"},
-		{name: "a deploy that failed", event: wsm.WorkspaceEventDeployed, detail: "the build failed", want: "workspace `followed`: deploy failed"},
-		{name: "a cold gate", event: wsm.WorkspaceEventColdGated, want: "workspace `followed`: cold gated"},
-		{name: "an eviction", event: wsm.WorkspaceEventEvicted, detail: "dequeued", want: "workspace `followed`: evicted"},
+		{name: "a close", event: noticestate.WorkspaceEventFinished, detail: "closed", want: "workspace `followed`: closed"},
+		{name: "a kill", event: noticestate.WorkspaceEventFinished, detail: "killed", want: "workspace `followed`: killed"},
+		{name: "a nuke", event: noticestate.WorkspaceEventFinished, detail: "nuked", want: "workspace `followed`: nuked"},
+		{name: "a deploy whose build runs", event: noticestate.WorkspaceEventDeployed, want: "workspace `followed`: deployed"},
+		{name: "a deploy that failed", event: noticestate.WorkspaceEventDeployed, detail: "the build failed", want: "workspace `followed`: deploy failed"},
+		{name: "a cold gate", event: noticestate.WorkspaceEventColdGated, want: "workspace `followed`: cold gated"},
+		{name: "an eviction", event: noticestate.WorkspaceEventEvicted, detail: "dequeued", want: "workspace `followed`: evicted"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NoticeValues(tt.event, tt.detail, []string{"s"}, idleStatus(), wsm.WorkspaceSubscription{})["label"]
+			got := NoticeValues(tt.event, tt.detail, []string{"s"}, idleStatus(), noticestate.WorkspaceSubscription{})["label"]
 
 			// Assert
 			if got != tt.want {
@@ -698,7 +702,7 @@ func TestEventProtoPanicsOnAnUndeclaredEvent(t *testing.T) {
 	}()
 
 	// Act
-	EventProto(wsm.WorkspaceEvent(31))
+	EventProto(noticestate.WorkspaceEvent(31))
 }
 
 func TestAParentsOneUpdateIsSpentOnceTold(t *testing.T) {
@@ -716,9 +720,9 @@ func TestAParentsOneUpdateIsSpentOnceTold(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			sub := subscribed(watcherA, wsm.WorkspaceEventTurnEnded)
+			sub := subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)
 			sub.ParentFollows = tt.parentFollows
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 			if tt.failSubmit {
 				f.prompts.failFor[watcherA] = errors.New("refused")
 			}
@@ -738,9 +742,9 @@ func TestAParentsOneUpdateIsSpentOnceTold(t *testing.T) {
 func TestAParentsUpdateThatCannotBeMarkedSpentIsRecorded(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	sub := subscribed(watcherA, wsm.WorkspaceEventTurnEnded)
+	sub := subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)
 	sub.ParentFollows = true
-	f.subs.subs = []wsm.WorkspaceSubscription{sub}
+	f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 	f.subs.markErr = errors.New("disk full")
 
 	// Act
@@ -767,9 +771,9 @@ func TestAOneShotChildsLandingIsToldItsParentInOneLine(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			sub := subscribed(watcherA, wsm.WorkspaceEventDeployed)
+			sub := subscribed(watcherA, noticestate.WorkspaceEventDeployed)
 			sub.ParentFollows = tt.parentFollows
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
 			f.s.Landed(followed)
@@ -788,28 +792,28 @@ func TestAOneShotChildsLandingIsToldItsParentInOneLine(t *testing.T) {
 
 // requested marks the fixture's landed workspace as a one-shot WATCHERA
 // requested, with EFFECTS.
-func (f *fixture) requested(effects *wsm.LandingEffects) {
+func (f *fixture) requested(effects *mergestate.LandingEffects) {
 	requester := watcherA
-	f.records.record = wsm.Workspace{OneShot: true, RequestedBy: &requester, Effects: effects}
+	f.records.record = workspacestate.Workspace{OneShot: true, RequestedBy: &requester, Effects: effects}
 }
 
 func TestALandingCompactsTheRequesterOnlyWhenItsCreatorAsked(t *testing.T) {
 	tests := []struct {
 		name    string
-		effects *wsm.LandingEffects
+		effects *mergestate.LandingEffects
 		want    bool
 	}{
-		{name: "a one-shot asked to compact its requester", effects: &wsm.LandingEffects{CompactRequester: true}, want: true},
-		{name: "a one-shot with other effects", effects: &wsm.LandingEffects{ProfileGate: true}},
+		{name: "a one-shot asked to compact its requester", effects: &mergestate.LandingEffects{CompactRequester: true}, want: true},
+		{name: "a one-shot with other effects", effects: &mergestate.LandingEffects{ProfileGate: true}},
 		{name: "a one-shot with no effects"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the requester is the parent, told the landing first.
 			f := newFixture()
-			sub := subscribed(watcherA, wsm.WorkspaceEventDeployed)
+			sub := subscribed(watcherA, noticestate.WorkspaceEventDeployed)
 			sub.ParentFollows = true
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 			f.requested(tt.effects)
 
 			// Act
@@ -842,8 +846,8 @@ func TestALandingCompactsTheRequesterOnlyWhenItsCreatorAsked(t *testing.T) {
 func TestANoticeOtherThanALandingCompactsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventTurnEnded)}
-	f.requested(&wsm.LandingEffects{CompactRequester: true})
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventTurnEnded)}
+	f.requested(&mergestate.LandingEffects{CompactRequester: true})
 
 	// Act
 	f.s.TurnEnded(followed)
@@ -872,7 +876,7 @@ func TestALandingsCompactionThatFailsIsRecordedAndSendsNothing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: nobody subscribes, so the compaction is the only send.
 			f := newFixture()
-			f.requested(&wsm.LandingEffects{CompactRequester: true})
+			f.requested(&mergestate.LandingEffects{CompactRequester: true})
 			tt.arrange(f)
 
 			// Act
@@ -894,7 +898,7 @@ func TestALandingsCompactionThatFailsIsRecordedAndSendsNothing(t *testing.T) {
 func TestALandedOneShotAskingToCompactNoRequesterPanics(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.records.record = wsm.Workspace{OneShot: true, Effects: &wsm.LandingEffects{CompactRequester: true}}
+	f.records.record = workspacestate.Workspace{OneShot: true, Effects: &mergestate.LandingEffects{CompactRequester: true}}
 	defer func() {
 		// Assert
 		if recover() == nil {
@@ -928,9 +932,9 @@ func TestAParentsLandingUpdateWaitsForTheMergeQueueLeadsVerdictOnlyForAJudgedLan
 			// Arrange
 			f := newFixture()
 			f.judging.awaits, f.judging.err = tt.awaits, tt.judgeErr
-			sub := subscribed(watcherA, wsm.WorkspaceEventDeployed)
+			sub := subscribed(watcherA, noticestate.WorkspaceEventDeployed)
 			sub.ParentFollows = true
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
 			f.s.Landed(followed)
@@ -956,7 +960,7 @@ func TestAnExplicitSubscriberToDeployedHearsAJudgedLandingOnlyAtTheVerdict(t *te
 	// Arrange
 	f := newFixture()
 	f.judging.awaits = true
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherB, wsm.WorkspaceEventDeployed)}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherB, noticestate.WorkspaceEventDeployed)}
 
 	// Act
 	f.s.Landed(followed)
@@ -974,26 +978,26 @@ func TestTheVerdictOnAJudgedLandingIsToldToWhoeverFollowsItsDeployedChange(t *te
 		deployed  bool
 		outcome   string
 		parent    bool
-		events    wsm.WorkspaceEvents
+		events    noticestate.WorkspaceEvents
 		want      string
 		wantSpent bool
 	}{
 		{name: "a build that runs is told as the one-line landing notice", deployed: true, outcome: "finished", parent: true,
-			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: "child-deployed|followed", wantSpent: true},
+			events: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventDeployed), want: "child-deployed|followed", wantSpent: true},
 		{name: "a rollout that stopped short is told as a failed deploy", outcome: "stopped_short", parent: true,
-			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deploy failed|", wantSpent: true},
+			events: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deploy failed|", wantSpent: true},
 		{name: "a parent whose update is spent is told nothing", deployed: true, outcome: "finished", parent: true},
 		{name: "an explicit subscriber to deployed is told at the deploy's end", deployed: true, outcome: "finished",
-			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deployed|"},
+			events: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deployed|"},
 		{name: "an explicit subscriber to something else is told nothing", deployed: true, outcome: "finished",
-			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventFinished)},
+			events: noticestate.NewWorkspaceEvents(noticestate.WorkspaceEventFinished)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			f := newFixture()
-			sub := wsm.WorkspaceSubscription{Subscriber: watcherA, Followed: followed, Events: tt.events, ParentFollows: tt.parent}
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			sub := noticestate.WorkspaceSubscription{Subscriber: watcherA, Followed: followed, Events: tt.events, ParentFollows: tt.parent}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
 			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: tt.deployed, Outcome: tt.outcome})
@@ -1039,10 +1043,10 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 			// Arrange
 			f := newFixture()
 			f.judging.awaits = tt.awaits
-			f.requested(&wsm.LandingEffects{CompactRequester: true})
-			sub := subscribed(watcherA, wsm.WorkspaceEventDeployed)
+			f.requested(&mergestate.LandingEffects{CompactRequester: true})
+			sub := subscribed(watcherA, noticestate.WorkspaceEventDeployed)
 			sub.ParentFollows = true
-			f.subs.subs = []wsm.WorkspaceSubscription{sub}
+			f.subs.subs = []noticestate.WorkspaceSubscription{sub}
 
 			// Act
 			tt.report(f)
@@ -1060,17 +1064,17 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 func TestANoticeSaysWhyItsSubscriberIsTold(t *testing.T) {
 	tests := []struct {
 		name    string
-		sub     wsm.WorkspaceSubscription
+		sub     noticestate.WorkspaceSubscription
 		wantWhy string
 	}{
 		{name: "a subscription", wantWhy: "A workspace you subscribed to changed."},
-		{name: "a parent's one update", sub: wsm.WorkspaceSubscription{ParentFollows: true}, wantWhy: "its conclusion"},
-		{name: "the merge queue lead's eviction notice", sub: wsm.WorkspaceSubscription{QueueLeadFollows: true}, wantWhy: "a member of the merge queue you lead, left the queue without landing"},
+		{name: "a parent's one update", sub: noticestate.WorkspaceSubscription{ParentFollows: true}, wantWhy: "its conclusion"},
+		{name: "the merge queue lead's eviction notice", sub: noticestate.WorkspaceSubscription{QueueLeadFollows: true}, wantWhy: "a member of the merge queue you lead, left the queue without landing"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := NoticeValues(wsm.WorkspaceEventEvicted, "dequeued", []string{"s"}, idleStatus(), tt.sub)["why"]
+			got := NoticeValues(noticestate.WorkspaceEventEvicted, "dequeued", []string{"s"}, idleStatus(), tt.sub)["why"]
 
 			// Assert
 			if !strings.Contains(got, tt.wantWhy) {
@@ -1083,11 +1087,11 @@ func TestANoticeSaysWhyItsSubscriberIsTold(t *testing.T) {
 func TestASubscriberWhoseFinishStandsIsToldNothing(t *testing.T) {
 	// Arrange: watcherA's delivered finish stands on the followed child.
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventFinished), subscribed(watcherB, wsm.WorkspaceEventFinished)}
-	f.records.byID = map[wsm.WorkspaceID]wsm.Workspace{watcherA: {ID: watcherA, FinishRequest: &wsm.FinishRequest{By: wsm.FinishByUser, Outcome: wsm.OutcomeDelivered}}}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventFinished), subscribed(watcherB, noticestate.WorkspaceEventFinished)}
+	f.records.byID = map[ids.WorkspaceID]workspacestate.Workspace{watcherA: {ID: watcherA, FinishRequest: &workspacestate.FinishRequest{By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeDelivered}}}
 
 	// Act
-	f.s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeDelivered)
+	f.s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeDelivered)
 	f.deliverAll()
 
 	// Assert
@@ -1102,11 +1106,11 @@ func TestASubscriberWhoseFinishStandsIsToldNothing(t *testing.T) {
 func TestASubscriberWhoseRecordCannotBeReadIsNotToldAndRecorded(t *testing.T) {
 	// Arrange
 	f := newFixture()
-	f.subs.subs = []wsm.WorkspaceSubscription{subscribed(watcherA, wsm.WorkspaceEventFinished)}
-	f.records.errFor = map[wsm.WorkspaceID]error{watcherA: errors.New("wsm: not found")}
+	f.subs.subs = []noticestate.WorkspaceSubscription{subscribed(watcherA, noticestate.WorkspaceEventFinished)}
+	f.records.errFor = map[ids.WorkspaceID]error{watcherA: errors.New("wsm: not found")}
 
 	// Act
-	f.s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeDelivered)
+	f.s.Finished(workspacestate.Workspace{ID: followed}, workspacestate.OutcomeDelivered)
 	f.deliverAll()
 
 	// Assert

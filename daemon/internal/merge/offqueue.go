@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file is the orchestrator's side of a merge OFF ITS QUEUE (owner
@@ -133,7 +134,7 @@ type OffQueueMember struct {
 
 // offQueueOf answers every merge of REPOSITORY standing off its queue,
 // oldest departure first.
-func (o *orchestrator) offQueueOf(ctx context.Context, repository wsm.Repository) ([]OffQueueMember, error) {
+func (o *orchestrator) offQueueOf(ctx context.Context, repository workspacestate.Repository) ([]OffQueueMember, error) {
 	records, err := o.deps.DB.OffQueueMerges(ctx)
 	if err != nil {
 		return nil, err
@@ -159,7 +160,7 @@ func (o *orchestrator) offQueueOf(ctx context.Context, repository wsm.Repository
 
 // requestBranch is the branch a request lands: the one it recorded, or for a
 // workspace's own branch recorded with none, the workspace's branch.
-func requestBranch(ws wsm.Workspace, source wsm.MergeSource) string {
+func requestBranch(ws workspacestate.Workspace, source mergestate.MergeSource) string {
 	if source.Branch != "" {
 		return source.Branch
 	}
@@ -278,7 +279,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 		logRefusal(log, op, logsite.Msg("refused a requeue whose branch is gone"), fields, refusal)
 		return Requeued{}, refusal
 	}
-	place := wsm.RequeuePlacement{Front: req.Front}
+	place := mergestate.RequeuePlacement{Front: req.Front}
 	if req.PlaceBehind != "" {
 		behind, err := o.placeBehind(ctx, record, Request{Workspace: ws, PlaceBehind: req.PlaceBehind})
 		if err != nil {
@@ -339,20 +340,20 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 // offQueueRecord answers RECORD's request off its queue, or the refusal that
 // says why it has none: a closed workspace (landed, or closed otherwise), a
 // merge standing in line, or no request at all.
-func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.Logger, record wsm.Workspace, fields dlog.Context) (wsm.OffQueueMerge, error) {
+func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.Logger, record workspacestate.Workspace, fields dlog.Context) (mergestate.OffQueueMerge, error) {
 	ws := record.ID
 	if record.Finished {
 		refusal := refuse(ArmWorkspaceClosed, ws, "the merge's workspace is closed, and a closed workspace holds no request")
-		if record.Finish != nil && record.Finish.By == wsm.FinishByMerge {
+		if record.Finish != nil && record.Finish.By == workspacestate.FinishByMerge {
 			refusal = refuse(ArmAlreadyLanded, ws, "the merge landed, and its landing closed its workspace")
 		}
 		logRefusal(log, op, logsite.Msg("refused a closed workspace's merge"), fields, refusal)
-		return wsm.OffQueueMerge{}, refusal
+		return mergestate.OffQueueMerge{}, refusal
 	}
 	rec, found, err := o.deps.DB.OffQueueMergeOf(ctx, ws)
 	if err != nil {
 		recordFailedUnder(ctx, log, op, logsite.Msg("could not read the merge's request off its queue"), requeueCut, fields, err)
-		return wsm.OffQueueMerge{}, err
+		return mergestate.OffQueueMerge{}, err
 	}
 	if found {
 		return rec, nil
@@ -360,17 +361,17 @@ func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.L
 	if _, err := o.queueOf(ctx, ws); err == nil {
 		refusal := refuse(ArmStillQueued, ws, "the merge stands in its queue")
 		logRefusal(log, op, logsite.Msg("refused a merge that stands in its queue"), fields, refusal)
-		return wsm.OffQueueMerge{}, refusal
+		return mergestate.OffQueueMerge{}, refusal
 	} else if _, refused := Refused(err); !refused {
 		recordFailedUnder(ctx, log, op, logsite.Msg("could not read whether the merge stands in its queue"), requeueCut, fields, err)
-		return wsm.OffQueueMerge{}, err
+		return mergestate.OffQueueMerge{}, err
 	}
 	refusal := refuse(ArmUnknownMerge, ws, "no request of this workspace's merge stands, in line or off it")
 	if record.MergedAt != nil {
 		refusal = refuse(ArmAlreadyLanded, ws, "the merge landed")
 	}
 	logRefusal(log, op, logsite.Msg("refused a workspace whose merge holds no request"), fields, refusal)
-	return wsm.OffQueueMerge{}, refusal
+	return mergestate.OffQueueMerge{}, refusal
 }
 
 // Discard ends workspace WS's request standing off its queue without
@@ -416,7 +417,7 @@ func (o *orchestrator) Discard(ctx context.Context, ws ids.WorkspaceID) error {
 // mergeOffQueueRefusal refuses a merge request from RECORD, whose own merge
 // stands off its queue for CAUSE: that request is requeued or discarded,
 // never asked for again.
-func mergeOffQueueRefusal(record wsm.Workspace, cause string) *RefusalError {
+func mergeOffQueueRefusal(record workspacestate.Workspace, cause string) *RefusalError {
 	refusal := refuse(ArmMergeOffQueue, record.ID, "the merge left its queue without landing (%s) and its request stands; requeue it with `zettel merge-queue requeue %s`, or discard it with `zettel merge-queue discard %s` before asking again", cause, record.Name, record.Name)
 	refusal.Fields = map[string]any{"cause": OffQueueCause(cause)}
 	return refusal

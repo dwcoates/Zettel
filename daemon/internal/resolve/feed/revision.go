@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -8,7 +9,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prose"
-	"zettel/daemon/internal/wsm"
 )
 
 // A FINAL RESPONSE REVISED FROM HIGHLIGHTED WORDS. The user highlighted words
@@ -121,7 +121,7 @@ func (r *resolver) applyRevision(s *wsState, agent *conversationv1.AgentId, revi
 	}
 	var pace *frontendv1.FeedResponseRevealPace
 	if live {
-		pace = r.revealPace(r.revealSourceOf(s, agent, wsm.RevealKindProse))
+		pace = r.revealPace(r.revealSourceOf(s, agent, viewstate.RevealKindProse))
 	}
 	log.Info("daemon.feed.response_revised", "a response was revised; its bubble is restated with the revised prose", dlog.Context{
 		"unit": unit, "row": fold.row.GetValue(), "live": live, "characters": len(markdown),

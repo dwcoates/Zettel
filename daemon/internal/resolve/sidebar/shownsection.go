@@ -3,17 +3,17 @@ package sidebar
 import (
 	"fmt"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE ONE SECTION HEADING (docs/protobuf-design/2026-12-05-section-heading-menu.md;
 // A6, A14, B25 of docs/PLAN-sidebar-spaces-and-leads.md): Open, Recently
 // Merged and Backlog are mutually exclusive, the heading's menu picks the one
-// shown (wsm.SidebarView.Shown), and the number keys number that section's
+// shown (viewstate.SidebarView.Shown), and the number keys number that section's
 // rows: Open's tabs, or the backlog's rows (backlogKeyNumbers), or the merged
 // rows in the section's canonical order (mergedKeyNumbers).
 
@@ -24,16 +24,16 @@ const MergedKeyTargets = 9
 // sectionMenuLabels are the menu's options in drawn order, each with its
 // label. Every ShownSection is one.
 var sectionMenuLabels = []struct {
-	section wsm.ShownSection
+	section viewstate.ShownSection
 	label   string
 }{
-	{wsm.ShowsOpen, OpenSectionLabel},
-	{wsm.ShowsRecentlyMerged, MergedSectionLabel},
-	{wsm.ShowsBacklog, BacklogSectionLabel},
+	{viewstate.ShowsOpen, OpenSectionLabel},
+	{viewstate.ShowsRecentlyMerged, MergedSectionLabel},
+	{viewstate.ShowsBacklog, BacklogSectionLabel},
 }
 
 // sectionMenu states the heading's menu with SHOWN checked.
-func sectionMenu(shown wsm.ShownSection) *frontendv1.RosterSectionMenu {
+func sectionMenu(shown viewstate.ShownSection) *frontendv1.RosterSectionMenu {
 	out := &frontendv1.RosterSectionMenu{Shown: shownSectionArm(shown)}
 	for _, option := range sectionMenuLabels {
 		drawn := &frontendv1.RosterSectionMenuOption{
@@ -50,13 +50,13 @@ func sectionMenu(shown wsm.ShownSection) *frontendv1.RosterSectionMenu {
 
 // shownSectionArm is SECTION on the wire. A section with no arm is a
 // ShownSection value no store reads back (wsm's shownSectionOf), and panics.
-func shownSectionArm(section wsm.ShownSection) *frontendv1.RosterShownSection {
+func shownSectionArm(section viewstate.ShownSection) *frontendv1.RosterShownSection {
 	switch section {
-	case wsm.ShowsOpen:
+	case viewstate.ShowsOpen:
 		return &frontendv1.RosterShownSection{Section: &frontendv1.RosterShownSection_Open{Open: &frontendv1.RosterShownSectionOpen{}}}
-	case wsm.ShowsRecentlyMerged:
+	case viewstate.ShowsRecentlyMerged:
 		return &frontendv1.RosterShownSection{Section: &frontendv1.RosterShownSection_RecentlyMerged{RecentlyMerged: &frontendv1.RosterShownSectionRecentlyMerged{}}}
-	case wsm.ShowsBacklog:
+	case viewstate.ShowsBacklog:
 		return &frontendv1.RosterShownSection{Section: &frontendv1.RosterShownSection_Backlog{Backlog: &frontendv1.RosterShownSectionBacklog{}}}
 	}
 	panic(fmt.Sprintf("sidebar: shown section %d has no arm", int(section)))
@@ -84,7 +84,7 @@ func numberBacklog(rows []*frontendv1.RosterBacklogRow) {
 // mergedKeysShown reports whether the merged rows carry their number keys:
 // Recently Merged is the section shown.
 func (r *resolver) mergedKeysShown() bool {
-	return r.state.follow.shown == wsm.ShowsRecentlyMerged
+	return r.state.follow.shown == viewstate.ShowsRecentlyMerged
 }
 
 // mergedKeyNumbers answers each merged workspace's number key while Recently

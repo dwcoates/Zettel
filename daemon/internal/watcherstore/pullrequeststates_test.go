@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // statePR is the pull request the state tests link and read.
@@ -23,7 +24,7 @@ func linkPR(t *testing.T, s *rig, ws WorkspaceID, pr PullRequestKey) {
 	t.Helper()
 	key := pr
 	url := "https://github.com/" + pr.Owner + "/" + pr.Repo + "/pull/" + strconv.FormatUint(uint64(pr.Number), 10)
-	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws, wsm.LinkSet{URL: url, Label: "The pull request at " + url, PullRequest: &key}); err != nil {
+	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws, linkstate.LinkSet{URL: url, Label: "The pull request at " + url, PullRequest: &key}); err != nil {
 		t.Fatalf("SetWorkspaceLink: %v", err)
 	}
 }
@@ -50,16 +51,18 @@ func TestRecordPullRequestStateAnswersTheWorkspacesToRedraw(t *testing.T) {
 		name  string
 		prior []PullRequestState
 		state PullRequestState
-		want  func(linking, closed, unrelated wsm.Workspace) []WorkspaceID
+		want  func(linking, closed, unrelated workspacestate.Workspace) []WorkspaceID
 	}{
 		{name: "a first read answers every open workspace linking it", state: PullRequestStateOpen,
-			want: func(linking, _, _ wsm.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
+			want: func(linking, _, _ workspacestate.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
 		{name: "a state that stands answers none", prior: []PullRequestState{PullRequestStateOpen}, state: PullRequestStateOpen,
-			want: func(wsm.Workspace, wsm.Workspace, wsm.Workspace) []WorkspaceID { return nil }},
+			want: func(workspacestate.Workspace, workspacestate.Workspace, workspacestate.Workspace) []WorkspaceID {
+				return nil
+			}},
 		{name: "a changed state answers them again", prior: []PullRequestState{PullRequestStateDraft}, state: PullRequestStateMerged,
-			want: func(linking, _, _ wsm.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
+			want: func(linking, _, _ workspacestate.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
 		{name: "a reopened pull request answers them", prior: []PullRequestState{PullRequestStateOpen, PullRequestStateClosed}, state: PullRequestStateOpen,
-			want: func(linking, _, _ wsm.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
+			want: func(linking, _, _ workspacestate.Workspace) []WorkspaceID { return []WorkspaceID{linking.ID} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -71,7 +74,7 @@ func TestRecordPullRequestStateAnswersTheWorkspacesToRedraw(t *testing.T) {
 			linkPR(t, s, linking.ID, statePR)
 			linkPR(t, s, closed.ID, statePR)
 			linkPR(t, s, unrelated.ID, other)
-			if err := s.daemon.MarkFinished(context.Background(), closed.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+			if err := s.daemon.MarkFinished(context.Background(), closed.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 				t.Fatalf("MarkFinished: %v", err)
 			}
 			for _, prior := range tt.prior {
@@ -169,10 +172,10 @@ func TestLinkedPullRequestsAreTheOnesWhoseStateCanChange(t *testing.T) {
 	}
 	linkPR(t, s, b.ID, open)
 	linkPR(t, s, gone.ID, onlyGone)
-	if _, err := s.daemon.SetWorkspaceLink(context.Background(), a.ID, wsm.LinkSet{URL: "https://example.com/doc", Label: "The design doc"}); err != nil {
+	if _, err := s.daemon.SetWorkspaceLink(context.Background(), a.ID, linkstate.LinkSet{URL: "https://example.com/doc", Label: "The design doc"}); err != nil {
 		t.Fatalf("SetWorkspaceLink: %v", err)
 	}
-	if err := s.daemon.MarkFinished(context.Background(), gone.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := s.daemon.MarkFinished(context.Background(), gone.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 	recordState(t, s, open, PullRequestStateOpen)
@@ -195,7 +198,7 @@ func TestWorkspaceLinksCarryTheirPullRequestsState(t *testing.T) {
 	unread := PullRequestKey{Owner: "ChessCom", Repo: "doom", Number: 8}
 	linkPR(t, s, ws.ID, statePR)
 	linkPR(t, s, ws.ID, unread)
-	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws.ID, wsm.LinkSet{URL: "https://example.com/doc", Label: "The design doc"}); err != nil {
+	if _, err := s.daemon.SetWorkspaceLink(context.Background(), ws.ID, linkstate.LinkSet{URL: "https://example.com/doc", Label: "The design doc"}); err != nil {
 		t.Fatalf("SetWorkspaceLink: %v", err)
 	}
 	recordState(t, s, statePR, PullRequestStateMerged)

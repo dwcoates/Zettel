@@ -7,6 +7,9 @@ import (
 	"io/fs"
 	"os"
 
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -23,20 +26,20 @@ import (
 // An empty echoed dir is NOT a mismatch: the ref's dir is a convenience for the
 // webview URL, and a client that has only the id is still naming one workspace
 // unambiguously.
-func (v *verbs) Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (wsm.Workspace, error) {
+func (v *verbs) Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (workspacestate.Workspace, error) {
 	global := v.deps.Log.Global()
 	if ref == nil {
-		return wsm.Workspace{}, refuse(global, "", ArmUnknownWorkspace, "no workspace ref was supplied", true)
+		return workspacestate.Workspace{}, refuse(global, "", ArmUnknownWorkspace, "no workspace ref was supplied", true)
 	}
 	id := ids.WorkspaceID(ref.GetId())
 	if id == "" {
-		return wsm.Workspace{}, refuse(global.With(dlog.Context{"dir": ref.GetDir()}),
+		return workspacestate.Workspace{}, refuse(global.With(dlog.Context{"dir": ref.GetDir()}),
 			"", ArmUnknownWorkspace, "the workspace ref names no id", true)
 	}
 
 	record, log, err := v.owned(ctx, "", id)
 	if err != nil {
-		return wsm.Workspace{}, err
+		return workspacestate.Workspace{}, err
 	}
 
 	echoed := ref.GetDir()
@@ -46,11 +49,11 @@ func (v *verbs) Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (wsm
 	}
 	normalized, err := normalizeDir(echoed)
 	if err != nil {
-		return wsm.Workspace{}, refuse(log, "", ArmWorkspaceRefMismatch,
+		return workspacestate.Workspace{}, refuse(log, "", ArmWorkspaceRefMismatch,
 			fmt.Sprintf("the echoed dir %q cannot be normalized: %v", echoed, err), false)
 	}
 	if normalized != record.Dir {
-		return wsm.Workspace{}, refuse(log, "", ArmWorkspaceRefMismatch,
+		return workspacestate.Workspace{}, refuse(log, "", ArmWorkspaceRefMismatch,
 			fmt.Sprintf("the echoed dir %q resolves to %q but workspace %q is registered at %q",
 				echoed, normalized, id, record.Dir), false)
 	}
@@ -63,7 +66,7 @@ func (v *verbs) Resolve(ctx context.Context, ref *workspacev1.WorkspaceRef) (wsm
 // sidebarRegistry composes the roster's durable half. It lives beside Resolve
 // because both are pure translations of WSM facts into another package's
 // vocabulary.
-func sidebarRegistry(log dlog.Logger, arrangement wsm.Arrangement, tasks []wsm.Task, sessions []wsm.Session, current *ids.WorkspaceID, view wsm.SidebarView) sidebar.Registry {
+func sidebarRegistry(log dlog.Logger, arrangement viewstate.Arrangement, tasks []workspacestate.Task, sessions []sessionstate.Session, current *ids.WorkspaceID, view viewstate.SidebarView) sidebar.Registry {
 	repositories, workspaces, subsections, sessions := withoutGoneRepositories(log, arrangement, sessions)
 	return sidebar.Registry{
 		Workspaces:   workspaces,
@@ -100,10 +103,10 @@ func sidebarRegistry(log dlog.Logger, arrangement wsm.Arrangement, tasks []wsm.T
 // Open and the boot reconciliation already apply. "Could not tell" is not an
 // answer, and dropping a repository on it would hide a whole tree behind a
 // transient filesystem error.
-func withoutGoneRepositories(log dlog.Logger, arrangement wsm.Arrangement, sessions []wsm.Session) ([]wsm.Repository, []wsm.Workspace, []wsm.Subsection, []wsm.Session) {
+func withoutGoneRepositories(log dlog.Logger, arrangement viewstate.Arrangement, sessions []sessionstate.Session) ([]workspacestate.Repository, []workspacestate.Workspace, []workspacestate.Subsection, []sessionstate.Session) {
 	repositories, workspaces, subsections := arrangement.Repositories, arrangement.RosterWorkspaces(), arrangement.Subsections
 	gone := map[ids.RepoID]bool{}
-	kept := make([]wsm.Repository, 0, len(repositories))
+	kept := make([]workspacestate.Repository, 0, len(repositories))
 	for _, repo := range repositories {
 		if _, err := os.Stat(MainWorktreeDir(repo.Dir)); errors.Is(err, fs.ErrNotExist) {
 			gone[repo.ID] = true
@@ -118,7 +121,7 @@ func withoutGoneRepositories(log dlog.Logger, arrangement wsm.Arrangement, sessi
 		return repositories, workspaces, subsections, sessions
 	}
 	dropped := map[ids.WorkspaceID]bool{}
-	keptWorkspaces := make([]wsm.Workspace, 0, len(workspaces))
+	keptWorkspaces := make([]workspacestate.Workspace, 0, len(workspaces))
 	for _, ws := range workspaces {
 		if gone[ws.Repo] {
 			dropped[ws.ID] = true
@@ -130,14 +133,14 @@ func withoutGoneRepositories(log dlog.Logger, arrangement wsm.Arrangement, sessi
 		}
 		keptWorkspaces = append(keptWorkspaces, ws)
 	}
-	keptSessions := make([]wsm.Session, 0, len(sessions))
+	keptSessions := make([]sessionstate.Session, 0, len(sessions))
 	for _, session := range sessions {
 		if dropped[session.Workspace] {
 			continue
 		}
 		keptSessions = append(keptSessions, session)
 	}
-	keptSubsections := make([]wsm.Subsection, 0, len(subsections))
+	keptSubsections := make([]workspacestate.Subsection, 0, len(subsections))
 	for _, sub := range subsections {
 		if !gone[sub.Repo] {
 			keptSubsections = append(keptSubsections, sub)
@@ -164,12 +167,12 @@ func withoutGoneRepositories(log dlog.Logger, arrangement wsm.Arrangement, sessi
 // adoption burst stretched one republish past the budget of the registrations
 // waiting on it (2026-10-24). Records of workspaces outside the list are left
 // out, and the list's order is kept.
-func sessionRecords(ctx context.Context, db wsm.DB, workspaces []wsm.Workspace) ([]wsm.Session, error) {
+func sessionRecords(ctx context.Context, db wsm.DB, workspaces []workspacestate.Workspace) ([]sessionstate.Session, error) {
 	byWorkspace, err := wsm.SessionsByWorkspace(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("read the session records: %w", err)
 	}
-	sessions := make([]wsm.Session, 0, len(workspaces))
+	sessions := make([]sessionstate.Session, 0, len(workspaces))
 	for _, ws := range workspaces {
 		if session, found := byWorkspace[ws.ID]; found {
 			sessions = append(sessions, session)

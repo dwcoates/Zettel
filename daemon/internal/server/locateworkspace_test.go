@@ -9,12 +9,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // locateHarness is findHarness's registry with a backlogged workspace the
@@ -22,7 +23,7 @@ import (
 func locateHarness(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := findHarness(t, opts...)
-	h.DB.workspaces["ws-merge"] = wsm.Workspace{ID: "ws-merge", Repo: "repo-1", Dir: "/src/merge", Name: "merge-one",
+	h.DB.workspaces["ws-merge"] = workspacestate.Workspace{ID: "ws-merge", Repo: "repo-1", Dir: "/src/merge", Name: "merge-one",
 		Backlogged: true}
 	return h
 }
@@ -163,15 +164,15 @@ func TestLocateWorkspaceNamesASpaceWithinTheRequestsRepository(t *testing.T) {
 	tests := []struct {
 		name       string
 		named      *zettelv1.LocateWorkspaceNamed
-		wantWithin *wsm.RepoID
+		wantWithin *ids.RepoID
 		want       []string
 	}{
 		{name: "a repository the daemon holds scopes the space names",
 			named:      &zettelv1.LocateWorkspaceNamed{Within: &zettelv1.LocateWorkspaceNamed_Repository{Repository: &workspacev1.RepositoryRef{Id: "repo-1"}}},
-			wantWithin: ptrTo(wsm.RepoID("repo-1")), want: []string{"ws-sidebar"}},
+			wantWithin: ptrTo(ids.RepoID("repo-1")), want: []string{"ws-sidebar"}},
 		{name: "a workspace's repository scopes the space names",
 			named:      &zettelv1.LocateWorkspaceNamed{Within: &zettelv1.LocateWorkspaceNamed_RepositoryOf{RepositoryOf: &workspacev1.WorkspaceRef{Id: "ws-open"}}},
-			wantWithin: ptrTo(wsm.RepoID("repo-1")), want: []string{"ws-sidebar"}},
+			wantWithin: ptrTo(ids.RepoID("repo-1")), want: []string{"ws-sidebar"}},
 		{name: "a repository the daemon does not hold matches no space",
 			named: &zettelv1.LocateWorkspaceNamed{Within: &zettelv1.LocateWorkspaceNamed_Repository{Repository: &workspacev1.RepositoryRef{Id: "repo-unknown"}}}},
 		{name: "a workspace the daemon does not hold matches no space",
@@ -182,7 +183,7 @@ func TestLocateWorkspaceNamesASpaceWithinTheRequestsRepository(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the subsection Sidebar's lead.
 			h := locateHarness(t)
-			h.DB.workspaces["ws-sidebar"] = wsm.Workspace{ID: "ws-sidebar", Repo: "repo-1", Dir: "/src/sidebar", Name: "Sidebar", Leads: wsm.SpaceSubsection}
+			h.DB.workspaces["ws-sidebar"] = workspacestate.Workspace{ID: "ws-sidebar", Repo: "repo-1", Dir: "/src/sidebar", Name: "Sidebar", Leads: workspacestate.SpaceSubsection}
 			tt.named.Name = "Sidebar"
 			req := &zettelv1.LocateWorkspaceRequest{By: &zettelv1.LocateWorkspaceRequest_Named{Named: tt.named}}
 

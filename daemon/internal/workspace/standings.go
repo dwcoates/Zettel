@@ -5,11 +5,12 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // A workspace's STANDINGS are what its agent says about where its work
@@ -56,7 +57,7 @@ const (
 // SetOneShot marks WS a one-shot, or unmarks it, as ASKER asks (nil for the
 // user), and answers the completion directive a marked workspace now follows
 // (empty when unmarked). The workspace itself, its owner, or the user may
-// ask (wsm.Workspace.MayAct). Any created workspace may be marked, a child
+// ask (workspacestate.Workspace.MayAct). Any created workspace may be marked, a child
 // included; the mark decides only whether it finishes unattended, since every
 // workspace may land itself.
 //
@@ -77,7 +78,7 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 	// A SPACE'S LEAD IS NEVER A ONE-SHOT: it stands for as long as its space
 	// does, and splits its work off into created workspaces. Decided before
 	// anything else about the mark; an unmark passes.
-	if oneShot && record.Leads != wsm.LeadsNothing {
+	if oneShot && record.Leads != workspacestate.LeadsNothing {
 		return "", refuse(log, rpc, ArmMainWorkspace,
 			fmt.Sprintf("workspace %q (%s) leads its repository's %s space, and a lead is never a one-shot; asked by %s", ws, record.Dir, record.Leads, optionalAsker(asker)), false)
 	}
@@ -96,7 +97,7 @@ func (v *verbs) SetOneShot(ctx context.Context, ws ids.WorkspaceID, asker *ids.W
 		}
 	}
 	err = v.deps.DB.SetOneShot(ctx, ws, oneShot)
-	if errors.Is(err, wsm.ErrNotFound) {
+	if errors.Is(err, state.ErrNotFound) {
 		return "", refuse(log, rpc, ArmNoCreationJob, "the workspace was registered rather than created, so it records no creation to mark", false)
 	}
 	if err != nil {
@@ -198,7 +199,7 @@ func (v *verbs) SetCorrespondence(ctx context.Context, ws ids.WorkspaceID, asker
 	if awaited != nil {
 		target, err := v.deps.DB.Workspace(ctx, *awaited)
 		switch {
-		case *awaited == ws, errors.Is(err, wsm.ErrNotFound):
+		case *awaited == ws, errors.Is(err, state.ErrNotFound):
 			return refuseWith(log, rpc, ArmUnknownAwaited, fmt.Sprintf("workspace %s is no other registered workspace to await", *awaited), true,
 				map[string]any{"awaited": &workspacev1.WorkspaceRef{Id: string(*awaited)}})
 		case err != nil:
@@ -218,7 +219,7 @@ func (v *verbs) SetCorrespondence(ctx context.Context, ws ids.WorkspaceID, asker
 
 // restoreAwaiting tells the footer what a registering workspace awaits, so a
 // restarted daemon draws a workspace still waiting in the background.
-func (v *verbs) restoreAwaiting(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) restoreAwaiting(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
 	if record.Awaiting == nil {
 		return nil
 	}
@@ -232,7 +233,7 @@ func (v *verbs) restoreAwaiting(ctx context.Context, log dlog.Logger, record wsm
 }
 
 // standingOpen refuses a standing on a closed workspace.
-func (v *verbs) standingOpen(log dlog.Logger, rpc string, record wsm.Workspace) error {
+func (v *verbs) standingOpen(log dlog.Logger, rpc string, record workspacestate.Workspace) error {
 	if record.Finished {
 		return refuse(log, rpc, ArmClosed, "a closed workspace runs no agent whose work could stand anywhere", false)
 	}

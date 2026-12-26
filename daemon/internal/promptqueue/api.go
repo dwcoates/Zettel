@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -353,14 +354,14 @@ type Queue interface {
 	// that has no terminal, as orphaned, and draws each one's ending in the
 	// feed. It is THE DOOR for a boot's and a teardown's close (turnclose.go):
 	// no other production code closes a turn row.
-	CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut wsm.OrphanCut) (wsm.OrphanReport, error)
+	CloseOrphans(ctx context.Context, ws ids.WorkspaceID, at time.Time, cut promptstate.OrphanCut) (promptstate.OrphanReport, error)
 	// ClaimDisplacedTurn takes a displaced turn's mark exclusively (the
 	// database arbitrates between the merge's release and the boot sweep) and
 	// reports whether this caller took it. A turn the claim closes — its
 	// capture's kill never produced a terminal — is closed as orphaned and its
 	// ending drawn, through the same door. RESUBMITTEDAS is the turn the
 	// caller puts the prompt back as, minted before the claim: a claim that
-	// takes the record records the move to it (wsm.SuccessionResubmitted) in
+	// takes the record records the move to it (promptstate.SuccessionResubmitted) in
 	// the same transaction.
 	ClaimDisplacedTurn(ctx context.Context, ws ids.WorkspaceID, turn, resubmittedAs ids.TurnID) (bool, error)
 	// ComposerEdited says the person typed in ws's composer. While a turn runs
@@ -718,7 +719,7 @@ type CacheClocks interface {
 // TurnBanners raises a turn end's desktop banner
 // (desktopnotify.TurnBanners.OnTurnEnded).
 type TurnBanners interface {
-	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how wsm.TurnClose)
+	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose)
 }
 
 // GatePasser passes a cold gate for the agents' prompts waiting at it
@@ -1030,7 +1031,7 @@ type HeldRollback interface {
 	// held while a turn runs, when nothing answering has been drawn in the
 	// root feed since it was queued: it is retired as rolled back and
 	// answered with ok true. ok is false, and nothing changes, otherwise.
-	RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (held wsm.HeldPrompt, ok bool, err error)
+	RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (held promptstate.HeldPrompt, ok bool, err error)
 }
 
 // New builds the queue.

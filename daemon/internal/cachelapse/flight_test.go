@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/visibilitystate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // holdForPark asks for the park's hold, failing the test on an error.
@@ -51,7 +51,9 @@ func TestAParkIsRefusedWhileAKeepaliveIsInFlight(t *testing.T) {
 func TestAParkIsRefusedUnderAKeepaliveSentWithinTheGrace(t *testing.T) {
 	// Arrange
 	h := dueHarness(t, sent())
-	h.hold = func(ids.WorkspaceID) wsm.ShimHold { return wsm.ShimHold{Until: now.Add(time.Hour)} }
+	h.hold = func(ids.WorkspaceID) visibilitystate.ShimHold {
+		return visibilitystate.ShimHold{Until: now.Add(time.Hour)}
+	}
 	h.keeper.beats[theWorkspace] = now
 	h.keeper.beatsDue(context.Background())
 

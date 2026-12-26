@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // The account roots the tests bind workspaces to.
@@ -28,18 +28,18 @@ const otherWS = ids.WorkspaceID("ws-2")
 // keptUsage is a sink double: every record the resolver kept, in order.
 type keptUsage struct {
 	mu      sync.Mutex
-	records []wsm.AccountUsage
+	records []accountstate.AccountUsage
 	err     error
 }
 
-func (k *keptUsage) sink(usage wsm.AccountUsage) error {
+func (k *keptUsage) sink(usage accountstate.AccountUsage) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.records = append(k.records, usage)
 	return k.err
 }
 
-func (k *keptUsage) last(t *testing.T) wsm.AccountUsage {
+func (k *keptUsage) last(t *testing.T) accountstate.AccountUsage {
 	t.Helper()
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -260,8 +260,8 @@ func TestAPlanUsageReadsSpendIsKeptForItsRoot(t *testing.T) {
 func TestARestartedResolverDrawsTheKeptMonthlySpend(t *testing.T) {
 	// Arrange
 	limit := int64(1_200_000)
-	after := newHarness(t, WithAccountUsages([]wsm.AccountUsage{{ConfigDir: workRoot, ObservedAt: instant,
-		MonthlySpend: &wsm.MonthlySpendFigures{SpentMinor: 199_396, LimitMinor: &limit, Currency: "USD"}}}))
+	after := newHarness(t, WithAccountUsages([]accountstate.AccountUsage{{ConfigDir: workRoot, ObservedAt: instant,
+		MonthlySpend: &accountstate.MonthlySpendFigures{SpentMinor: 199_396, LimitMinor: &limit, Currency: "USD"}}}))
 
 	// Act
 	connected(after)
@@ -296,7 +296,7 @@ func TestARestartedResolverDrawsTheKeptFigures(t *testing.T) {
 	connected(before)
 	before.r.SetAccount(testWS, personalRoot)
 	fileWeekly(before, 53)
-	after := newHarness(t, WithAccountUsages([]wsm.AccountUsage{kept.last(t)}))
+	after := newHarness(t, WithAccountUsages([]accountstate.AccountUsage{kept.last(t)}))
 
 	// Act
 	connected(after)
@@ -318,7 +318,7 @@ func TestARestartedResolverDrawsTheKeptModelWindowsAndVerdictScope(t *testing.T)
 	fileWeeklyWindows(before, 53, 12, 30)
 	before.r.OnSessionUpdate(testWS, withVerdict(rateLimitStatus(ratelimittest.SevenDayOpus(), 100, time.Hour), ratelimittest.Rejected))
 	record := kept.last(t)
-	after := newHarness(t, WithAccountUsages([]wsm.AccountUsage{record}))
+	after := newHarness(t, WithAccountUsages([]accountstate.AccountUsage{record}))
 
 	// Act: the restarted resolver draws after that hour has passed.
 	after.clock.Advance(2 * time.Hour)
@@ -338,9 +338,9 @@ func TestARestartedResolverDrawsTheKeptModelWindowsAndVerdictScope(t *testing.T)
 func TestAKeptFigureIsShippedWithItsResetInstantSoALapseCanBeDrawn(t *testing.T) {
 	// Arrange: a figure kept before a restart whose window has since reset.
 	lapsed := instant.Add(-time.Hour).Unix()
-	h := newHarness(t, WithAccountUsages([]wsm.AccountUsage{{
+	h := newHarness(t, WithAccountUsages([]accountstate.AccountUsage{{
 		ConfigDir: personalRoot, ObservedAt: instant.Add(-6 * time.Hour),
-		Weekly: &wsm.AllowanceFigures{Utilization: 0.97, ResetsAtS: lapsed},
+		Weekly: &accountstate.AllowanceFigures{Utilization: 0.97, ResetsAtS: lapsed},
 	}}))
 
 	// Act
@@ -355,7 +355,7 @@ func TestAKeptFigureIsShippedWithItsResetInstantSoALapseCanBeDrawn(t *testing.T)
 
 func TestNewRefusesKeptUsageForNoRoot(t *testing.T) {
 	// Arrange, Act
-	_, err := newResolver(testColors(), dlog.NewTestSurfaces(), WithAccountUsages([]wsm.AccountUsage{{}}))
+	_, err := newResolver(testColors(), dlog.NewTestSurfaces(), WithAccountUsages([]accountstate.AccountUsage{{}}))
 
 	// Assert
 	if err == nil {
@@ -386,10 +386,10 @@ func TestAnOlderKeepNeverOverwritesANewerOne(t *testing.T) {
 	// Arrange
 	kept := &keptUsage{}
 	h := newHarness(t, WithAccountUsageSink(kept.sink))
-	h.r.persistUsage(usageWrite{generation: 2, record: wsm.AccountUsage{ConfigDir: personalRoot, Weekly: &wsm.AllowanceFigures{Utilization: 0.5}}})
+	h.r.persistUsage(usageWrite{generation: 2, record: accountstate.AccountUsage{ConfigDir: personalRoot, Weekly: &accountstate.AllowanceFigures{Utilization: 0.5}}})
 
 	// Act
-	h.r.persistUsage(usageWrite{generation: 1, record: wsm.AccountUsage{ConfigDir: personalRoot}})
+	h.r.persistUsage(usageWrite{generation: 1, record: accountstate.AccountUsage{ConfigDir: personalRoot}})
 
 	// Assert
 	if len(kept.records) != 1 || kept.records[0].Weekly == nil {

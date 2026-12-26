@@ -11,6 +11,9 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -163,10 +166,10 @@ func TestPausingOneRepositoryTellsTheRosterOnlyThatQueueIsPaused(t *testing.T) {
 	// Arrange: two repositories, each with a merge on its queue.
 	h := newHarness(t)
 	enqueue(t, h)
-	other := wsm.RepoKey("/other/.git")
+	other := mergestate.RepoKey("/other/.git")
 	h.db.mu.Lock()
-	h.db.queues[other] = []wsm.MergeQueueEntry{{Repo: other, Workspace: otherWorkspace, State: wsm.MergeQueued,
-		Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}}}
+	h.db.queues[other] = []mergestate.MergeQueueEntry{{Repo: other, Workspace: otherWorkspace, State: mergestate.MergeQueued,
+		Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}}}
 	h.db.mu.Unlock()
 	h.registerRepo("target", h.targetD)
 	h.registerRepo("other", "/other")
@@ -217,7 +220,7 @@ func TestAFailedPauseWriteTellsTheRosterNothing(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	err := h.o.deps.DB.SetMergeQueuePaused(context.Background(), h.repoKey(), &wsm.MergeQueuePause{At: time.Now(), By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}})
+	err := h.o.deps.DB.SetMergeQueuePaused(context.Background(), h.repoKey(), &mergestate.MergeQueuePause{At: time.Now(), By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}})
 
 	// Assert
 	if err == nil {
@@ -235,10 +238,10 @@ func TestTheRosterQueueStatesTheLineFrontFirst(t *testing.T) {
 	h.register("ws-wait", "wait")
 	h.register("ws-asked", "asked")
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{
-		{Repo: h.repoKey(), Workspace: "ws-run", State: wsm.MergeAdmitted, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
-		{Repo: h.repoKey(), Workspace: "ws-asked", State: wsm.MergeRequested, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
-		{Repo: h.repoKey(), Workspace: "ws-wait", State: wsm.MergeQueued, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{
+		{Repo: h.repoKey(), Workspace: "ws-run", State: mergestate.MergeAdmitted, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
+		{Repo: h.repoKey(), Workspace: "ws-asked", State: mergestate.MergeRequested, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
+		{Repo: h.repoKey(), Workspace: "ws-wait", State: mergestate.MergeQueued, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
 	}
 	h.db.mu.Unlock()
 
@@ -256,17 +259,17 @@ func TestTheRosterQueueStatesTheLineFrontFirst(t *testing.T) {
 }
 
 func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
-	own := wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}
+	own := mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}
 	tests := []struct {
 		name  string
-		queue []wsm.MergeQueueEntry
+		queue []mergestate.MergeQueueEntry
 		lease bool
 		write func(h *harness, db wsm.DB) error
 		want  []ids.WorkspaceID
 	}{
 		{
 			name:  "a requested merge put in line",
-			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeQueued, Source: own}, {Workspace: "ws-b", State: wsm.MergeRequested, Source: own}},
+			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeRequested, Source: own}},
 			write: func(h *harness, db wsm.DB) error {
 				_, err := db.QueueMerge(context.Background(), h.repoKey(), "ws-b", "lease-b")
 				return err
@@ -275,16 +278,16 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		},
 		{
 			name:  "a waiting merge moved up",
-			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeQueued, Source: own}, {Workspace: "ws-b", State: wsm.MergeQueued, Source: own}},
+			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
 			write: func(h *harness, db wsm.DB) error {
-				_, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-b", wsm.MergeMoveUp)
+				_, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-b", mergestate.MergeMoveUp)
 				return err
 			},
 			want: []ids.WorkspaceID{"ws-b", "ws-a"},
 		},
 		{
 			name:  "a waiting merge put at the front",
-			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeQueued, Source: own}, {Workspace: "ws-b", State: wsm.MergeQueued, Source: own}},
+			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
 			write: func(h *harness, db wsm.DB) error {
 				_, err := db.PrioritizeMerge(context.Background(), h.repoKey(), "ws-b")
 				return err
@@ -293,7 +296,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		},
 		{
 			name:  "an admitted merge dropped",
-			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeAdmitted, Source: own}, {Workspace: "ws-b", State: wsm.MergeQueued, Source: own}},
+			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeAdmitted, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
 			lease: true,
 			write: func(h *harness, db wsm.DB) error {
 				return db.DropAdmittedMerge(context.Background(), h.repoKey(), "ws-a", "lease-a", string(CauseUserDrop))
@@ -302,7 +305,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		},
 		{
 			name:  "a waiting merge evicted",
-			queue: []wsm.MergeQueueEntry{{Workspace: "ws-a", State: wsm.MergeQueued, Source: own}, {Workspace: "ws-b", State: wsm.MergeQueued, Source: own}},
+			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
 			write: func(h *harness, db wsm.DB) error {
 				return db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), "ws-b", string(CauseUserDrop))
 			},
@@ -321,7 +324,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 			}
 			h.db.queues[h.repoKey()] = tc.queue
 			if tc.lease {
-				h.db.leases["ws-a"] = wsm.Lease{ID: "lease-a", Holder: wsm.HolderMerge}
+				h.db.leases["ws-a"] = sessionstate.Lease{ID: "lease-a", Holder: sessionstate.HolderMerge}
 			}
 			h.db.mu.Unlock()
 
@@ -347,7 +350,7 @@ func TestAMoveThatMovedNothingTellsTheRosterNothing(t *testing.T) {
 		write func(h *harness, db wsm.DB) (bool, error)
 	}{
 		{"a move up from the front", func(h *harness, db wsm.DB) (bool, error) {
-			outcome, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-a", wsm.MergeMoveUp)
+			outcome, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-a", mergestate.MergeMoveUp)
 			return outcome.Moved(), err
 		}},
 		{"a prioritize of the front", func(h *harness, db wsm.DB) (bool, error) {
@@ -360,8 +363,8 @@ func TestAMoveThatMovedNothingTellsTheRosterNothing(t *testing.T) {
 			h := newHarness(t)
 			h.register("ws-a", "a")
 			h.db.mu.Lock()
-			h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{{Repo: h.repoKey(), Workspace: "ws-a", State: wsm.MergeQueued,
-				Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}}}
+			h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeQueued,
+				Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}}}
 			h.db.mu.Unlock()
 
 			// Act
@@ -386,7 +389,7 @@ func TestAFailedLineWriteTellsTheRosterNothing(t *testing.T) {
 	h.db.mu.Unlock()
 
 	// Act
-	_, err := h.o.deps.DB.MoveMerge(context.Background(), h.repoKey(), theWorkspace, wsm.MergeMoveUp)
+	_, err := h.o.deps.DB.MoveMerge(context.Background(), h.repoKey(), theWorkspace, mergestate.MergeMoveUp)
 
 	// Assert
 	if err == nil {
@@ -402,12 +405,12 @@ func TestTheRosterLineCarriesEachMergesPlaceInLine(t *testing.T) {
 	h := newHarness(t)
 	h.register("ws-a", "a")
 	h.register("ws-b", "b")
-	clockA := wsm.MergeClock{Phase: wsm.MergeClockActive, Since: time.UnixMilli(1_000)}
-	clockB := wsm.MergeClock{Phase: wsm.MergeClockWaiting, Since: time.UnixMilli(2_000), Waited: time.Minute}
+	clockA := mergestate.MergeClock{Phase: mergestate.MergeClockActive, Since: time.UnixMilli(1_000)}
+	clockB := mergestate.MergeClock{Phase: mergestate.MergeClockWaiting, Since: time.UnixMilli(2_000), Waited: time.Minute}
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{
-		{Repo: h.repoKey(), Workspace: "ws-a", State: wsm.MergeAdmitted, Clock: clockA, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
-		{Repo: h.repoKey(), Workspace: "ws-b", State: wsm.MergeQueued, Clock: clockB, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch, Front: true}},
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{
+		{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeAdmitted, Clock: clockA, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
+		{Repo: h.repoKey(), Workspace: "ws-b", State: mergestate.MergeQueued, Clock: clockB, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch, Front: true}},
 	}
 	h.db.mu.Unlock()
 
@@ -434,12 +437,12 @@ func TestOnlyTheFrontOfTheRosterLineCarriesItsStages(t *testing.T) {
 	h.register("ws-b", "b")
 	started := time.UnixMilli(5_000)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{
-		{Repo: h.repoKey(), Workspace: "ws-a", State: wsm.MergeAdmitted, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
-		{Repo: h.repoKey(), Workspace: "ws-b", State: wsm.MergeQueued, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{
+		{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeAdmitted, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
+		{Repo: h.repoKey(), Workspace: "ws-b", State: mergestate.MergeQueued, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
 	}
-	h.db.ledger["ws-a"] = []wsm.MergeLedgerEntry{{Workspace: "ws-a", Lease: "lease-a", Intervals: []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: started}}}}
-	h.db.ledger["ws-b"] = []wsm.MergeLedgerEntry{{Workspace: "ws-b", Lease: "lease-b", Intervals: []wsm.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: started}}}}
+	h.db.ledger["ws-a"] = []mergestate.MergeLedgerEntry{{Workspace: "ws-a", Lease: "lease-a", Intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: started}}}}
+	h.db.ledger["ws-b"] = []mergestate.MergeLedgerEntry{{Workspace: "ws-b", Lease: "lease-b", Intervals: []sessionstate.TabInterval{{Round: 1, Kind: TabQueue, StartedAt: started}}}}
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
 	h.o.ledgerOf["ws-a"] = "lease-a"
@@ -466,10 +469,10 @@ func TestAHeadNotAdmittedCarriesNoStagesFromAnEarlierAttempt(t *testing.T) {
 	started := time.UnixMilli(5_000)
 	ended := started.Add(time.Second)
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{
-		{Repo: h.repoKey(), Workspace: "ws-a", State: wsm.MergeQueued, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}},
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{
+		{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeQueued, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}},
 	}
-	h.db.ledger["ws-a"] = []wsm.MergeLedgerEntry{{Workspace: "ws-a", Lease: "lease-a", Intervals: []wsm.TabInterval{
+	h.db.ledger["ws-a"] = []mergestate.MergeLedgerEntry{{Workspace: "ws-a", Lease: "lease-a", Intervals: []sessionstate.TabInterval{
 		{Round: 1, Kind: TabRebasing, StartedAt: started, EndedAt: &ended, Outcome: "succeeded"}}}}
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
@@ -491,7 +494,7 @@ func TestAnUnreadableLedgerTellsTheRosterNothingAndIsAnError(t *testing.T) {
 	h := newHarness(t)
 	h.register("ws-a", "a")
 	h.db.mu.Lock()
-	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{{Repo: h.repoKey(), Workspace: "ws-a", State: wsm.MergeAdmitted, Source: wsm.MergeSource{Kind: wsm.MergeSourceOwnBranch}}}
+	h.db.queues[h.repoKey()] = []mergestate.MergeQueueEntry{{Repo: h.repoKey(), Workspace: "ws-a", State: mergestate.MergeAdmitted, Source: mergestate.MergeSource{Kind: mergestate.MergeSourceOwnBranch}}}
 	h.db.ledgerReadErr = errors.New("database is locked")
 	h.db.mu.Unlock()
 	h.o.mu.Lock()
@@ -538,25 +541,25 @@ func TestAPauseTellsTheRosterItsRecord(t *testing.T) {
 	tests := []struct {
 		name   string
 		act    func(h *harness) error
-		wantBy wsm.MergeQueuePauser
+		wantBy mergestate.MergeQueuePauser
 		hard   bool
 	}{
 		{
 			name:   "the user's pause",
 			act:    func(h *harness) error { return h.o.Pause(context.Background(), nil, userPauser) },
-			wantBy: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser},
+			wantBy: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser},
 		},
 		{
 			name: "a workspace's pause names the workspace",
 			act: func(h *harness) error {
 				return h.o.Pause(context.Background(), nil, Pauser{By: RequestedByAgent, Asker: theWorkspace})
 			},
-			wantBy: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "ws-one", Workspace: theWorkspace},
+			wantBy: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "ws-one", Workspace: theWorkspace},
 		},
 		{
 			name:   "a hard stop",
 			act:    func(h *harness) error { return h.o.HardStop(context.Background(), nil, userPauser) },
-			wantBy: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser},
+			wantBy: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser},
 			hard:   true,
 		},
 	}
@@ -595,7 +598,7 @@ func TestAHardStopOfAPausedQueueRecordsTheHardStop(t *testing.T) {
 
 	// Assert
 	pause := h.sidebar.queueOf(h.repoKey()).Pause
-	if pause == nil || !pause.Hard || pause.By.Kind != wsm.MergeQueuePauserWorkspace {
+	if pause == nil || !pause.Hard || pause.By.Kind != mergestate.MergeQueuePauserWorkspace {
 		t.Fatalf("roster pause = %+v, want the workspace's hard stop", pause)
 	}
 }
@@ -632,7 +635,7 @@ func TestTheRosterQueueOrderIsRecordedAtInfoOnlyWhenItChanges(t *testing.T) {
 	// Act
 	h.o.publishRosterQueue(ctx, h.repoKey())
 	unchanged := countRecords(h, "info", "daemon.merge.roster_queue", message)
-	if outcome, err := h.o.deps.DB.MoveMerge(ctx, h.repoKey(), "ws-2", wsm.MergeMoveUp); err != nil || !outcome.Moved() {
+	if outcome, err := h.o.deps.DB.MoveMerge(ctx, h.repoKey(), "ws-2", mergestate.MergeMoveUp); err != nil || !outcome.Moved() {
 		t.Fatalf("MoveMerge = %v, %v; want moved", outcome, err)
 	}
 
@@ -656,13 +659,13 @@ func TestTheRosterQueueIsPausedByItsDeployCheckWhileTheCheckOrAFinishHoldsIt(t *
 	tests := []struct {
 		name   string
 		owe    bool
-		finish wsm.RemediationStep
+		finish deploystate.RemediationStep
 		want   *mergeapi.DeployCheckHold
 	}{
 		{name: "a queue nothing holds is not held for its deploy check"},
 		{name: "an owed check holds it since its chain began", owe: true, want: &mergeapi.DeployCheckHold{Since: epochPause}},
-		{name: "a finish standing with no check owed holds it since its first finish", finish: wsm.RemediationGating, want: &mergeapi.DeployCheckHold{Since: epochPause}},
-		{name: "a finish deployed holds nothing itself", finish: wsm.RemediationDeployed},
+		{name: "a finish standing with no check owed holds it since its first finish", finish: deploystate.RemediationGating, want: &mergeapi.DeployCheckHold{Since: epochPause}},
+		{name: "a finish deployed holds nothing itself", finish: deploystate.RemediationDeployed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -713,12 +716,12 @@ func TestAnUnreadableDeployCheckHoldTellsTheRosterNothingAndIsAnError(t *testing
 func TestTheRosterQueueNamesItsRepository(t *testing.T) {
 	tests := []struct {
 		name      string
-		repo      func(h *harness) wsm.RepoKey
+		repo      func(h *harness) mergestate.RepoKey
 		wantRepo  ids.RepoID
 		wantNoted bool
 	}{
 		{name: "a registered repository's queue names it", repo: scopedKey, wantRepo: theRepository},
-		{name: "a queue no registered repository keys names none and notes it at INFO", repo: func(*harness) wsm.RepoKey { return "/elsewhere/.git" }, wantNoted: true},
+		{name: "a queue no registered repository keys names none and notes it at INFO", repo: func(*harness) mergestate.RepoKey { return "/elsewhere/.git" }, wantNoted: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -766,8 +769,8 @@ func TestAFailedRegistryReadTellsTheRosterNoQueue(t *testing.T) {
 
 // landingDeployingOf is the admitted landing of theWorkspace as its teardown
 // records it still deploying.
-func landingDeployingOf(h *harness) wsm.DeployingMerge {
-	return wsm.DeployingMerge{Repo: h.repoKey(), Workspace: theWorkspace, Lease: "lease-landing", Name: "ws-one",
+func landingDeployingOf(h *harness) deploystate.DeployingMerge {
+	return deploystate.DeployingMerge{Repo: h.repoKey(), Workspace: theWorkspace, Lease: "lease-landing", Name: "ws-one",
 		TargetDir: h.targetD, ActiveSince: deployingSince.Add(-time.Minute), DeployingSince: deployingSince, Timed: true}
 }
 
@@ -856,33 +859,33 @@ func TestRosterRepairOf(t *testing.T) {
 }
 
 func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
-	alpha := wsm.QueueBatch{Mediator: "ws-mediator", Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
+	alpha := mergestate.QueueBatch{Mediator: "ws-mediator", Members: []mergestate.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
 	tests := []struct {
 		name         string
-		change       func(m *wsm.QueueBatching)
-		slot         wsm.MergeSlot
+		change       func(m *mergestate.QueueBatching)
+		slot         mergestate.MergeSlot
 		want         mergeapi.BatchStep
 		wantMediator ids.WorkspaceID
 	}{
-		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: mergeapi.BatchRunning, wantMediator: "ws-mediator"},
-		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: mergeapi.BatchFixingTests, wantMediator: "ws-mediator"},
-		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: mergeapi.BatchWaiting, wantMediator: "ws-mediator"},
-		{name: "landed, drawn in line", change: func(m *wsm.QueueBatching) {
-			m.Landed = []wsm.QueueBatch{{LandedHead: "abc", Mediator: alpha.Mediator, Members: alpha.Members}}
+		{name: "at the head", change: func(m *mergestate.QueueBatching) { m.Batch = &alpha }, want: mergeapi.BatchRunning, wantMediator: "ws-mediator"},
+		{name: "fixed out of line", change: func(m *mergestate.QueueBatching) { m.Repairing = []mergestate.QueueBatch{alpha} }, slot: mergestate.MergeSlotFixingTests, want: mergeapi.BatchFixingTests, wantMediator: "ws-mediator"},
+		{name: "fixed and waiting for the head", change: func(m *mergestate.QueueBatching) { m.Repairing = []mergestate.QueueBatch{alpha} }, want: mergeapi.BatchWaiting, wantMediator: "ws-mediator"},
+		{name: "landed, drawn in line", change: func(m *mergestate.QueueBatching) {
+			m.Landed = []mergestate.QueueBatch{{LandedHead: "abc", Mediator: alpha.Mediator, Members: alpha.Members}}
 		}, want: mergeapi.BatchLanded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: beta waits in no batch.
 			b := batching(t, "alpha", "beta")
-			if tt.slot == wsm.MergeSlotFixingTests {
-				b.entry("alpha", func(e *wsm.MergeQueueEntry) {
-					e.State, e.Aside, e.Slot = wsm.MergeRemediating, wsm.MergeAsideTests, tt.slot
+			if tt.slot == mergestate.MergeSlotFixingTests {
+				b.entry("alpha", func(e *mergestate.MergeQueueEntry) {
+					e.State, e.Aside, e.Slot = mergestate.MergeRemediating, mergestate.MergeAsideTests, tt.slot
 				})
 			}
 
 			// Act: the write itself republishes the queue.
-			_, err := b.h.o.deps.DB.UpdateQueueBatching(context.Background(), scopedKey(b.h), b.h.clock(), func(m *wsm.QueueBatching) error { tt.change(m); return nil })
+			_, err := b.h.o.deps.DB.UpdateQueueBatching(context.Background(), scopedKey(b.h), b.h.clock(), func(m *mergestate.QueueBatching) error { tt.change(m); return nil })
 
 			// Assert
 			if err != nil {

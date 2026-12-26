@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
 )
 
 // deployCheckOrchestrator records the deploy check calls it is given.
@@ -46,14 +46,14 @@ func (o *deployCheckOrchestrator) ReleaseUnchangedDeploy(_ context.Context, at t
 	return nil
 }
 
-func (o *deployCheckOrchestrator) NoteDeployEnding(_ context.Context, at time.Time, ending wsm.DeployEnding) error {
+func (o *deployCheckOrchestrator) NoteDeployEnding(_ context.Context, at time.Time, ending deploystate.DeployEnding) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.calls = append(o.calls, "ending "+string(ending)+" "+at.UTC().Format(time.RFC3339))
 	return nil
 }
 
-func (o *deployCheckOrchestrator) NoteTakenOverDeployEnding(_ context.Context, ending wsm.DeployEnding) error {
+func (o *deployCheckOrchestrator) NoteTakenOverDeployEnding(_ context.Context, ending deploystate.DeployEnding) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.calls = append(o.calls, "taken-over ending "+string(ending))
@@ -383,11 +383,11 @@ func TestADeploysEndingIsRecordedByWhereItBegan(t *testing.T) {
 func TestWsmEndingNamesEveryEnding(t *testing.T) {
 	tests := []struct {
 		ending deployprogress.Ending
-		want   wsm.DeployEnding
+		want   deploystate.DeployEnding
 	}{
-		{deployprogress.EndedFinished, wsm.DeployFinished},
-		{deployprogress.EndedUnchanged, wsm.DeployUnchanged},
-		{deployprogress.EndedStoppedShort, wsm.DeployStoppedShort},
+		{deployprogress.EndedFinished, deploystate.DeployFinished},
+		{deployprogress.EndedUnchanged, deploystate.DeployUnchanged},
+		{deployprogress.EndedStoppedShort, deploystate.DeployStoppedShort},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.want), func(t *testing.T) {
@@ -552,7 +552,7 @@ func TestACrashsEndingIsNotedWhenAChecksOwingFailed(t *testing.T) {
 	// for the ending.
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if want := []string{"ending " + string(wsm.DaemonCrashed) + " 2026-11-13T21:00:00Z"}; !slices.Equal(o.calls, want) {
+	if want := []string{"ending " + string(deploystate.DaemonCrashed) + " 2026-11-13T21:00:00Z"}; !slices.Equal(o.calls, want) {
 		t.Fatalf("calls %v, want %v", o.calls, want)
 	}
 }

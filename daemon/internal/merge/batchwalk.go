@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // A BATCH IS RUN BY THE QUEUE'S ORDINARY ADMISSION, one merge after another:
@@ -20,10 +20,10 @@ import (
 // batchWalk is how far a batch has come.
 type batchWalk struct {
 	// members are the merges the batch still holds, in landing order.
-	members []wsm.BatchMember
+	members []mergestate.BatchMember
 	// next is the member that runs next, and last whether it is the one that
 	// tests and lands the batch.
-	next wsm.BatchMember
+	next mergestate.BatchMember
 	last bool
 	// ready is whether next, the last, is rebased where it stands already: only its
 	// tests are left.
@@ -34,7 +34,7 @@ type batchWalk struct {
 
 // walkBatch answers how far MEMBERS have come on the target's tip BASE, the
 // branch of each standing at its HEADS. MEMBERS is not empty.
-func walkBatch(members []wsm.BatchMember, base string, heads map[ids.WorkspaceID]string) batchWalk {
+func walkBatch(members []mergestate.BatchMember, base string, heads map[ids.WorkspaceID]string) batchWalk {
 	out := batchWalk{members: members, base: base, onto: base}
 	for i, m := range members {
 		out.next, out.last = m, i == len(members)-1
@@ -48,7 +48,7 @@ func walkBatch(members []wsm.BatchMember, base string, heads map[ids.WorkspaceID
 }
 
 // broughtIn reports whether M is in its batch on ONTO, its branch at HEAD.
-func broughtIn(m wsm.BatchMember, onto, head string) bool {
+func broughtIn(m mergestate.BatchMember, onto, head string) bool {
 	return m.MergeCommit != "" && m.Base == onto && m.Head == head
 }
 
@@ -56,12 +56,12 @@ func broughtIn(m wsm.BatchMember, onto, head string) bool {
 // ENTRIES: those in line. A merge that cannot run (parked at its cold gate, or
 // disabled) stays only while it needs no run of its own, brought in already with
 // another after it.
-func batchMembersIn(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) []wsm.BatchMember {
-	line := map[ids.WorkspaceID]wsm.MergeQueueEntry{}
+func batchMembersIn(batch mergestate.QueueBatch, entries []mergestate.MergeQueueEntry) []mergestate.BatchMember {
+	line := map[ids.WorkspaceID]mergestate.MergeQueueEntry{}
 	for _, entry := range inLine(entries) {
 		line[entry.Workspace] = entry
 	}
-	var out []wsm.BatchMember
+	var out []mergestate.BatchMember
 	for _, m := range batch.Members {
 		// A MERGE THAT LEFT THE LINE AND JOINED IT AGAIN is a new one to choose.
 		if entry, found := line[m.Workspace]; found && entry.EnqueuedAt.Equal(m.EnqueuedAt) && (!entry.Skipped() || m.MergeCommit != "") {
@@ -75,13 +75,13 @@ func batchMembersIn(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) []wsm.B
 }
 
 // batchDir is the checkout BATCH of REPO lands in.
-func batchDir(repo wsm.RepoKey, batch wsm.QueueBatch) string {
+func batchDir(repo mergestate.RepoKey, batch mergestate.QueueBatch) string {
 	return cmp.Or(batch.Target, string(repo))
 }
 
 // walkOf walks BATCH of REPO, given the queue's stored ENTRIES. It answers false
 // for a batch that holds no merge any more.
-func (o *orchestrator) walkOf(ctx context.Context, repo wsm.RepoKey, batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) (batchWalk, bool, error) {
+func (o *orchestrator) walkOf(ctx context.Context, repo mergestate.RepoKey, batch mergestate.QueueBatch, entries []mergestate.MergeQueueEntry) (batchWalk, bool, error) {
 	members := batchMembersIn(batch, entries)
 	if len(members) == 0 {
 		return batchWalk{}, false, nil

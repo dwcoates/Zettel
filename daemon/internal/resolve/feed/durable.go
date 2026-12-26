@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -95,7 +96,7 @@ func (r *resolver) encodeDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 		return nil, false
 	}
 	s.noteRecorded(id, next)
-	row := wsm.DurableFeedRow{
+	row := viewstate.DurableFeedRow{
 		Workspace: s.id, RowID: id, Plane: int(rank.plane), OrderKey: rank.key, SettledFrom: settledFrom, Row: encoded,
 	}
 	return &durableWrite{
@@ -178,7 +179,7 @@ const (
 // judged against (what was folded, rolled back or answered, the catalog, the
 // feed's own rows) is read as it is placed, under the lock. A fault is
 // recorded there too, so it is recorded once, by the one that draws.
-func (r *resolver) readBack(stored []wsm.DurableFeedRow) []restoredRow {
+func (r *resolver) readBack(stored []viewstate.DurableFeedRow) []restoredRow {
 	rows := make([]restoredRow, len(stored))
 	for i, s := range stored {
 		row, ref, fault, err := r.readRow(s.Row)
@@ -376,7 +377,7 @@ func (r *resolver) TakeDurableRows(ws ids.WorkspaceID) {
 // installTaken draws each of ROWS whose record differs from the one this
 // daemon knew, and retires each restored row ROWS no longer holds, leaving
 // alone every row in PUBLISHED. The caller holds the lock.
-func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published map[string]bool) {
+func (r *resolver) installTaken(s *wsState, rows []viewstate.DurableFeedRow, published map[string]bool) {
 	log := r.logger(s.id)
 	held := make(map[string]bool, len(rows))
 	drawn, retired := 0, 0
@@ -388,7 +389,7 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 		}
 		// READ BACK UNDER THE LOCK, since only here is it known which rows
 		// differ, and they are few.
-		placed, _ := r.drawRecorded(s, r.readBack([]wsm.DurableFeedRow{stored}))
+		placed, _ := r.drawRecorded(s, r.readBack([]viewstate.DurableFeedRow{stored}))
 		drawn += placed
 	}
 	for id, known := range s.recorded {

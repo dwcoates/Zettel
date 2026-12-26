@@ -5,28 +5,28 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // clearForForcedFinish takes out of a forced finish's way every merge that
-// would refuse it: RECORD's own, and under wsm.ChildrenDeparent the queued and
+// would refuse it: RECORD's own, and under workspacestate.ChildrenDeparent the queued and
 // off-queue merges of the workspaces landing into it, which would deploy into
 // a removed worktree.
 //
-// THE FAMILY RULE IS READ FIRST under wsm.ChildrenHold, so a finish the user
+// THE FAMILY RULE IS READ FIRST under workspacestate.ChildrenHold, so a finish the user
 // has yet to answer the children question for changes nothing. Under
-// wsm.ChildrenDeparent it is read again afterwards, and what still stands (a
+// workspacestate.ChildrenDeparent it is read again afterwards, and what still stands (a
 // merge already deploying) refuses the finish before its session is ended.
-func (v *verbs) clearForForcedFinish(ctx context.Context, log dlog.Logger, record wsm.Workspace, children wsm.ChildrenPolicy) error {
+func (v *verbs) clearForForcedFinish(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, children workspacestate.ChildrenPolicy) error {
 	err := v.deps.DB.RefuseFamilyFinish(ctx, record.ID, children)
-	var family *wsm.HasOpenChildrenError
+	var family *workspacestate.HasOpenChildrenError
 	switch {
 	case err == nil:
-	case children == wsm.ChildrenDeparent && errors.As(err, &family):
+	case children == workspacestate.ChildrenDeparent && errors.As(err, &family):
 		for _, lander := range family.LandingInto {
 			if err := v.discardLandersMerge(ctx, log, lander.ID); err != nil {
 				return err
@@ -57,7 +57,7 @@ func (v *verbs) clearForForcedFinish(ctx context.Context, log dlog.Logger, recor
 
 // familyRefusal answers ERR, a forced finish's family read: the refusal
 // itself, recorded as every finish records it, or the read's failure.
-func (v *verbs) familyRefusal(log dlog.Logger, ws ids.WorkspaceID, children wsm.ChildrenPolicy, err error) error {
+func (v *verbs) familyRefusal(log dlog.Logger, ws ids.WorkspaceID, children workspacestate.ChildrenPolicy, err error) error {
 	if refusedByFamily(log, opFinish, err) {
 		return err
 	}

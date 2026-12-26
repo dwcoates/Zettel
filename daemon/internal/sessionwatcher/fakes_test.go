@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
 	"connectrpc.com/connect"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // waitDeadline is how long a test waits for a frame to reach a sink before it
@@ -587,7 +587,7 @@ func (s *lifecycleSink) OnTurnEnded(_ ids.WorkspaceID, turn ids.TurnID, how Turn
 // OnTurnFolded records a fold as the turn end it is, with the turn it names.
 func (s *lifecycleSink) OnTurnFolded(_ ids.WorkspaceID, turn, into ids.TurnID) {
 	ended := turn
-	s.rec.emit(event{sink: "lifecycle", method: "OnTurnEnded", turn: &ended, close: wsm.CloseFolded, into: into})
+	s.rec.emit(event{sink: "lifecycle", method: "OnTurnEnded", turn: &ended, close: promptstate.CloseFolded, into: into})
 	if s.onTurnEnded != nil {
 		s.onTurnEnded()
 	}

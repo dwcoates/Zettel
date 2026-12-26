@@ -10,6 +10,9 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -37,35 +40,35 @@ type store struct {
 
 func (s *store) err(name string) error { return s.fail[name] }
 
-func (s *store) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+func (s *store) ListWorkspaces(ctx context.Context) ([]workspacestate.Workspace, error) {
 	if err := s.err("ListWorkspaces"); err != nil {
 		return nil, err
 	}
 	return s.DB.ListWorkspaces(ctx)
 }
 
-func (s *store) PutGather(ctx context.Context, g wsm.Gather) error {
+func (s *store) PutGather(ctx context.Context, g noticestate.Gather) error {
 	if err := s.err("PutGather"); err != nil {
 		return err
 	}
 	return s.DB.PutGather(ctx, g)
 }
 
-func (s *store) GathersOutstandingOn(ctx context.Context, ws wsm.WorkspaceID) ([]wsm.Gather, error) {
+func (s *store) GathersOutstandingOn(ctx context.Context, ws ids.WorkspaceID) ([]noticestate.Gather, error) {
 	if err := s.err("GathersOutstandingOn"); err != nil {
 		return nil, err
 	}
 	return s.DB.GathersOutstandingOn(ctx, ws)
 }
 
-func (s *store) RecordTurnSuccession(ctx context.Context, m wsm.TurnSuccession) error {
+func (s *store) RecordTurnSuccession(ctx context.Context, m promptstate.TurnSuccession) error {
 	if err := s.err("RecordTurnSuccession"); err != nil {
 		return err
 	}
 	return s.DB.RecordTurnSuccession(ctx, m)
 }
 
-func (s *store) UnsettledGathers(ctx context.Context) ([]wsm.Gather, error) {
+func (s *store) UnsettledGathers(ctx context.Context) ([]noticestate.Gather, error) {
 	if err := s.err("UnsettledGathers"); err != nil {
 		return nil, err
 	}
@@ -88,7 +91,7 @@ type prompts struct {
 	took chan submitted
 }
 
-func (p *prompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (p *prompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, _ *ids.WorkspaceID, _ promptstate.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.err != nil {
@@ -119,7 +122,7 @@ type harness struct {
 	briefErr  error
 	svc       *Service
 	run       context.Context
-	caller    wsm.Workspace
+	caller    workspacestate.Workspace
 }
 
 func newHarness(t *testing.T) *harness {
@@ -157,26 +160,26 @@ func newHarness(t *testing.T) *harness {
 }
 
 // register registers an open workspace named NAME.
-func (h *harness) register(name string) wsm.Workspace {
+func (h *harness) register(name string) workspacestate.Workspace {
 	h.t.Helper()
 	// On a LINKED worktree of a repository whose main checkout is registered
 	// first and stays open: a repository's lead is never closed, and a test
 	// closes its workspaces.
-	repoDir := "/repos/" + name + "-" + string(wsm.NewTurnID())
-	if _, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, wsm.RegisterFacts{Name: "main-of-" + name, Branch: "master", ParentBranch: "master", RepoDir: repoDir}); err != nil {
+	repoDir := "/repos/" + name + "-" + string(ids.NewTurnID())
+	if _, _, err := h.db.RegisterWorkspace(context.Background(), repoDir, workspacestate.RegisterFacts{Name: "main-of-" + name, Branch: "master", ParentBranch: "master", RepoDir: repoDir}); err != nil {
 		h.t.Fatal(err)
 	}
 	dir := repoDir + "-feature"
-	w, _, err := h.db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{Name: name, Branch: "feature", ParentBranch: "master", RepoDir: repoDir})
+	w, _, err := h.db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{Name: name, Branch: "feature", ParentBranch: "master", RepoDir: repoDir})
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	return w
 }
 
-func (h *harness) close(w wsm.Workspace) {
+func (h *harness) close(w workspacestate.Workspace) {
 	h.t.Helper()
-	if err := h.db.MarkFinished(context.Background(), w.ID, wsm.Finish{At: instant, By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), w.ID, workspacestate.Finish{At: instant, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -196,7 +199,7 @@ type accepting struct {
 	calls  int
 }
 
-func (a *accepting) submit(_ context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
+func (a *accepting) submit(_ context.Context, target workspacestate.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
 	a.calls++
 	a.keys = append(a.keys, key)
 	if a.fail != nil {
@@ -214,20 +217,20 @@ func (h *harness) create(sub *accepting, names ...string) (*zettelv1.GatherWorks
 }
 
 // made makes a gather on NAMES that must succeed, answering its record.
-func (h *harness) made(names ...string) wsm.Gather {
+func (h *harness) made(names ...string) noticestate.Gather {
 	h.t.Helper()
 	resp, err := h.create(&accepting{}, names...)
 	if err != nil || resp.GetSuccess() == nil {
 		h.t.Fatalf("create = %v, %v", resp, err)
 	}
-	g, err := h.db.Gather(context.Background(), wsm.GatherID(resp.GetSuccess().GetGather().GetId()))
+	g, err := h.db.Gather(context.Background(), noticestate.GatherID(resp.GetSuccess().GetGather().GetId()))
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	return g
 }
 
-func (h *harness) gather(id wsm.GatherID) wsm.Gather {
+func (h *harness) gather(id noticestate.GatherID) noticestate.Gather {
 	h.t.Helper()
 	g, err := h.db.Gather(context.Background(), id)
 	if err != nil {
@@ -389,7 +392,7 @@ func TestCreateMakesTheGatherOfTheAcceptedTargetsAndReportsTheRest(t *testing.T)
 	if success.GetDeadlineAtUnixMs() != instant.Add(Timeout).UnixMilli() {
 		t.Fatalf("deadline = %d, want five minutes after creation", success.GetDeadlineAtUnixMs())
 	}
-	g := h.gather(wsm.GatherID(success.GetGather().GetId()))
+	g := h.gather(noticestate.GatherID(success.GetGather().GetId()))
 	if len(g.Targets) != 1 || g.Targets[0].Workspace != a.ID || g.Targets[0].Turn != "a-turn" {
 		t.Fatalf("targets = %+v, want a and the turn its prompt was minted", g.Targets)
 	}
@@ -489,7 +492,7 @@ func TestAnAnswerResolvesOnlyTheTargetWhosePromptTheTurnCarries(t *testing.T) {
 			if resolved := got.Resolution != nil; resolved != tc.wanted {
 				t.Fatalf("resolved = %v, want %v", resolved, tc.wanted)
 			}
-			if tc.wanted && (got.Resolution.Kind != wsm.GatherAnswered || got.Resolution.Text != "all green") {
+			if tc.wanted && (got.Resolution.Kind != noticestate.GatherAnswered || got.Resolution.Text != "all green") {
 				t.Fatalf("resolution = %+v, want the turn's answer", got.Resolution)
 			}
 		})
@@ -552,7 +555,7 @@ func TestACloseResolvesTheTargetClosed(t *testing.T) {
 	h.handle(closeEvent{ws: a.ID})
 
 	// Assert
-	if r := h.gather(g.ID).Targets[0].Resolution; r == nil || r.Kind != wsm.GatherClosed {
+	if r := h.gather(g.ID).Targets[0].Resolution; r == nil || r.Kind != noticestate.GatherClosed {
 		t.Fatalf("resolution = %+v, want closed", r)
 	}
 }
@@ -582,7 +585,7 @@ func TestTheLastAnswerTellsTheFirstUpdateAtOnce(t *testing.T) {
 		first.GetResolved()[0].GetTarget().GetName() != "a" || first.GetResolved()[0].GetAnswered().GetText() != "a done" {
 		t.Fatalf("first update = %v, want both answers under their names and nothing outstanding", first)
 	}
-	if told := h.gather(g.ID); told.FirstTold == nil || told.FirstTold.Trigger != wsm.GatherAllResolved || !told.Settled() {
+	if told := h.gather(g.ID); told.FirstTold == nil || told.FirstTold.Trigger != noticestate.GatherAllResolved || !told.Settled() {
 		t.Fatalf("gather = %+v, want the first update recorded told and the gather settled", told)
 	}
 }
@@ -655,25 +658,25 @@ func TestAnAnswerAfterTheFirstUpdateIsToldOnItsOwn(t *testing.T) {
 func TestATargetsOutstandingReasonIsReadAsItStands(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(h *harness, b wsm.Workspace)
+		arrange func(h *harness, b workspacestate.Workspace)
 		want    string
 	}{
-		{"its turn runs", func(*harness, wsm.Workspace) {}, "working"},
-		{"its prompt is held", func(h *harness, b wsm.Workspace) {
-			if err := h.db.PutHeldPrompt(context.Background(), wsm.HeldPrompt{Workspace: b.ID, Turn: "b-turn", Said: &conversationv1.UserSaid{}, Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: instant}); err != nil {
+		{"its turn runs", func(*harness, workspacestate.Workspace) {}, "working"},
+		{"its prompt is held", func(h *harness, b workspacestate.Workspace) {
+			if err := h.db.PutHeldPrompt(context.Background(), promptstate.HeldPrompt{Workspace: b.ID, Turn: "b-turn", Said: &conversationv1.UserSaid{}, Origin: "PROMPT_ORIGIN_USER_SENT", QueuedAt: instant}); err != nil {
 				h.t.Fatal(err)
 			}
 		}, "held"},
-		{"its cold gate", func(h *harness, b wsm.Workspace) { h.statuses[b.ID] = activity(coldGate) }, "cold_gate"},
-		{"a question waiting on the user", func(h *harness, b wsm.Workspace) { h.statuses[b.ID] = activity(needsInput) }, "needs_input"},
-		{"a fault", func(h *harness, b wsm.Workspace) { h.statuses[b.ID] = activity(faulted) }, "faulted"},
-		{"its turn ended without a response", func(h *harness, b wsm.Workspace) {
+		{"its cold gate", func(h *harness, b workspacestate.Workspace) { h.statuses[b.ID] = activity(coldGate) }, "cold_gate"},
+		{"a question waiting on the user", func(h *harness, b workspacestate.Workspace) { h.statuses[b.ID] = activity(needsInput) }, "needs_input"},
+		{"a fault", func(h *harness, b workspacestate.Workspace) { h.statuses[b.ID] = activity(faulted) }, "faulted"},
+		{"its turn ended without a response", func(h *harness, b workspacestate.Workspace) {
 			h.statuses[b.ID] = activity(idle)
 			ctx := context.Background()
-			if err := h.db.PutTurn(ctx, wsm.Turn{ID: "b-turn", Workspace: b.ID, Text: "status?", Origin: "PROMPT_ORIGIN_AGENT_SENT", SentBy: &h.caller.ID, StartedAt: instant}); err != nil {
+			if err := h.db.PutTurn(ctx, promptstate.Turn{ID: "b-turn", Workspace: b.ID, Text: "status?", Origin: "PROMPT_ORIGIN_AGENT_SENT", SentBy: &h.caller.ID, StartedAt: instant}); err != nil {
 				h.t.Fatal(err)
 			}
-			if err := h.db.CloseTurn(ctx, "b-turn", instant, wsm.CloseFailed); err != nil {
+			if err := h.db.CloseTurn(ctx, "b-turn", instant, promptstate.CloseFailed); err != nil {
 				h.t.Fatal(err)
 			}
 		}, "ended_without_response"},
@@ -757,22 +760,24 @@ func TestTellingANotice(t *testing.T) {
 func TestTheBootReArmsEveryUnsettledGather(t *testing.T) {
 	tests := []struct {
 		name     string
-		arrange  func(h *harness, a wsm.Workspace, g wsm.Gather)
+		arrange  func(h *harness, a workspacestate.Workspace, g noticestate.Gather)
 		wantSent int
 		wantKind string
 		wantArm  bool
 	}{
-		{"a target that closed while no daemon served resolves closed, closing the latch", func(h *harness, a wsm.Workspace, _ wsm.Gather) { h.close(a) },
+		{"a target that closed while no daemon served resolves closed, closing the latch", func(h *harness, a workspacestate.Workspace, _ noticestate.Gather) { h.close(a) },
 			1, "all_resolved", false},
-		{"a deadline that passed while no daemon served tells the first update", func(h *harness, _ wsm.Workspace, _ wsm.Gather) { h.clock.AdvanceTo(instant.Add(Timeout)) },
+		{"a deadline that passed while no daemon served tells the first update", func(h *harness, _ workspacestate.Workspace, _ noticestate.Gather) {
+			h.clock.AdvanceTo(instant.Add(Timeout))
+		},
 			1, "timed_out", false},
-		{"a deadline still ahead is armed", func(*harness, wsm.Workspace, wsm.Gather) {}, 0, "", true},
-		{"a later answer never told is told", func(h *harness, _ wsm.Workspace, g wsm.Gather) {
+		{"a deadline still ahead is armed", func(*harness, workspacestate.Workspace, noticestate.Gather) {}, 0, "", true},
+		{"a later answer never told is told", func(h *harness, _ workspacestate.Workspace, g noticestate.Gather) {
 			ctx := context.Background()
-			if err := h.db.MarkGatherFirstTold(ctx, g.ID, wsm.GatherFirstTold{At: instant, Trigger: wsm.GatherTimedOut}); err != nil {
+			if err := h.db.MarkGatherFirstTold(ctx, g.ID, noticestate.GatherFirstTold{At: instant, Trigger: noticestate.GatherTimedOut}); err != nil {
 				h.t.Fatal(err)
 			}
-			if _, err := h.db.ResolveGatherTarget(ctx, g.ID, g.Targets[0].Workspace, wsm.GatherResolution{Kind: wsm.GatherAnswered, At: instant, Text: "late"}); err != nil {
+			if _, err := h.db.ResolveGatherTarget(ctx, g.ID, g.Targets[0].Workspace, noticestate.GatherResolution{Kind: noticestate.GatherAnswered, At: instant, Text: "late"}); err != nil {
 				h.t.Fatal(err)
 			}
 		}, 1, "later", false},
@@ -783,7 +788,7 @@ func TestTheBootReArmsEveryUnsettledGather(t *testing.T) {
 			h := newHarness(t)
 			a := h.register("a")
 			g := h.made("a")
-			h.svc.armed = map[wsm.GatherID]bool{}
+			h.svc.armed = map[noticestate.GatherID]bool{}
 			tc.arrange(h, a, g)
 
 			// Act

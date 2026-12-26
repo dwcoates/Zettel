@@ -10,13 +10,13 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 const shimLogRollOperation = "daemon.cmd.shim_log_roll"
 
 type shimLogWorkspaceStore interface {
-	WorkspaceByDir(context.Context, string) (wsm.Workspace, error)
+	WorkspaceByDir(context.Context, string) (workspacestate.Workspace, error)
 }
 
 type shimLogRelauncher interface {

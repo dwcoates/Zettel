@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
 )
 
@@ -49,7 +50,7 @@ func TestAPauseSuspendsTheRunningMergeAndTheQueuesResumeTakesItOnAtItsStep(t *te
 	c.promote(t)
 
 	// Assert: the one run the pause left going is the one the resume read.
-	if ran := c.runner.ran(c.dirs[theWorkspace]); ran != 1 || len(queued) != 1 || queued[0].State != wsm.MergeAdmitted {
+	if ran := c.runner.ran(c.dirs[theWorkspace]); ran != 1 || len(queued) != 1 || queued[0].State != mergestate.MergeAdmitted {
 		t.Fatalf("gate ran %d, queue after the pause %v; want one run and the merge still admitted in line", ran, queued)
 	}
 	if stops := c.h.tests.stopped(); len(stops) != 0 {
@@ -136,17 +137,17 @@ func TestThePausesTakeBackRecordsThatTheMergeStaysSuspended(t *testing.T) {
 
 // otherQueueKey is a second repository's queue key, for the tests that need
 // more than the harness's one queue.
-const otherQueueKey = wsm.RepoKey("/other/checkout/.git")
+const otherQueueKey = mergestate.RepoKey("/other/checkout/.git")
 
 // seedQueue gives a repository's queue one waiting entry of the harness's
 // workspace, which an unscoped pause counts as a queue to change and its
 // redraw can name. The entry was enqueued at the harness clock, so an
 // unscoped pause can draw its tab.
-func seedQueue(h *harness, repo wsm.RepoKey, paused bool) {
+func seedQueue(h *harness, repo mergestate.RepoKey, paused bool) {
 	h.db.mu.Lock()
 	defer h.db.mu.Unlock()
-	h.db.queues[repo] = append(h.db.queues[repo], wsm.MergeQueueEntry{
-		Repo: repo, Workspace: theWorkspace, State: wsm.MergeQueued, Source: ownBranch, EnqueuedAt: h.clock(),
+	h.db.queues[repo] = append(h.db.queues[repo], mergestate.MergeQueueEntry{
+		Repo: repo, Workspace: theWorkspace, State: mergestate.MergeQueued, Source: ownBranch, EnqueuedAt: h.clock(),
 	})
 	h.db.paused[repo] = paused
 }
@@ -338,7 +339,7 @@ func TestAPauseChangeRedrawsEveryBubbleOnTheQueue(t *testing.T) {
 			}
 
 			// Assert.
-			for _, ws := range []wsm.WorkspaceID{theWorkspace, "ws-2"} {
+			for _, ws := range []ids.WorkspaceID{theWorkspace, "ws-2"} {
 				if got := lastMergeOf(t, h, ws).GetUpdate().GetPaused() != nil; got != tt.wantPaused {
 					t.Fatalf("%s's head says paused %v, want %v", ws, got, tt.wantPaused)
 				}
@@ -380,21 +381,21 @@ func TestAPauseWhoseRedrawFailsIsRecordedAndThePauseStands(t *testing.T) {
 }
 
 func TestResumeOwnPauseResumesOnlyThePauseOfTheAskingWorkspace(t *testing.T) {
-	own := &wsm.MergeQueuePause{At: epochPause, ToLand: true, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "ws-one", Workspace: theWorkspace}}
-	ownHard := &wsm.MergeQueuePause{At: epochPause, Hard: true, ToLand: true, By: own.By}
+	own := &mergestate.MergeQueuePause{At: epochPause, ToLand: true, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "ws-one", Workspace: theWorkspace}}
+	ownHard := &mergestate.MergeQueuePause{At: epochPause, Hard: true, ToLand: true, By: own.By}
 	tests := []struct {
 		name        string
-		pause       *wsm.MergeQueuePause
+		pause       *mergestate.MergeQueuePause
 		wantResumed bool
 	}{
 		{name: "its own pause to land a change", pause: own, wantResumed: true},
 		{name: "its own hard stop to land a change", pause: ownHard, wantResumed: true},
 		// 2026-11-14 20:47:10: the owner asked for this pause, to save power.
-		{name: "its own pause not made to land", pause: &wsm.MergeQueuePause{At: epochPause, By: own.By}},
-		{name: "the host's pause", pause: &wsm.MergeQueuePause{At: epochPause, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserHost, Cause: "no runner"}}},
-		{name: "the user's pause", pause: &wsm.MergeQueuePause{At: epochPause, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserUser}}},
-		{name: "another workspace's pause", pause: &wsm.MergeQueuePause{At: epochPause, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "ws-two", Workspace: otherWorkspace}}},
-		{name: "a workspace pause that names no id", pause: &wsm.MergeQueuePause{At: epochPause, By: wsm.MergeQueuePauser{Kind: wsm.MergeQueuePauserWorkspace, Name: "ws-one"}}},
+		{name: "its own pause not made to land", pause: &mergestate.MergeQueuePause{At: epochPause, By: own.By}},
+		{name: "the host's pause", pause: &mergestate.MergeQueuePause{At: epochPause, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserHost, Cause: "no runner"}}},
+		{name: "the user's pause", pause: &mergestate.MergeQueuePause{At: epochPause, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserUser}}},
+		{name: "another workspace's pause", pause: &mergestate.MergeQueuePause{At: epochPause, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "ws-two", Workspace: otherWorkspace}}},
+		{name: "a workspace pause that names no id", pause: &mergestate.MergeQueuePause{At: epochPause, By: mergestate.MergeQueuePauser{Kind: mergestate.MergeQueuePauserWorkspace, Name: "ws-one"}}},
 		{name: "a running queue"},
 	}
 	for _, tt := range tests {
@@ -479,7 +480,7 @@ var epochPause = time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 
 // scopedKey is the queue key a scope naming the harness's repository resolves
 // to (queueKeyOf).
-func scopedKey(h *harness) wsm.RepoKey { return wsm.RepoKey(h.repoRoot + "/.git") }
+func scopedKey(h *harness) mergestate.RepoKey { return mergestate.RepoKey(h.repoRoot + "/.git") }
 
 func TestAPauseRecordsWhetherItWasMadeToLand(t *testing.T) {
 	tests := []struct {

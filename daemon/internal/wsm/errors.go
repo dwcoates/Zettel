@@ -1,14 +1,8 @@
 package wsm
 
 import (
-	"errors"
 	"fmt"
 )
-
-// ErrMergeAheadReturned refuses to take a merge off its queue for its merge
-// ahead not landing (MergeLeftAheadDidNotLand) when its entry records no such
-// departure: the merge ahead was requeued, and the entry waits on it again.
-var ErrMergeAheadReturned = errors.New("wsm: the merge ahead stands in the queue again")
 
 // LayoutError refuses a database file whose layout version this build cannot
 // interpret. It is NOT the ordinary answer to a version mismatch: a file

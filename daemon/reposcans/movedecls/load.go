@@ -118,6 +118,23 @@ type listed struct {
 	Error *struct{ Err string }
 }
 
+// listArguments are the go command's arguments that build every package of a
+// module with its tests and say where each one's export data is. With PLANNED
+// the files OVERLAY names stand in for the ones on disk.
+//
+// IT COMPILES AS EVERY TEST RUN AND DEPLOY DOES, without debug information and
+// without paths, so a package that did not change comes from what they already
+// compiled. A flag of its own would put a second copy of the whole daemon in the
+// build cache on every run (2026-12-26: part of 43 GiB in 45 minutes, and the
+// cache's bound then deleted entries a merge gate was using).
+func listArguments(planned bool, overlay string) []string {
+	args := []string{"list", "-tags=integration", "-trimpath", "-gcflags=all=-dwarf=false", "-test", "-export", "-deps", "-json=ImportPath,Dir,Export,Name,ForTest,GoFiles,CgoFiles,IgnoredGoFiles,Imports,ImportMap,Module,Error"}
+	if planned {
+		args = append(args, "-overlay="+overlay)
+	}
+	return append(args, "./...")
+}
+
 // load builds the module at ROOT and type-checks the packages of it that READ
 // asks for by their path inside the module, with their tests. With PLANNED it
 // reads the tree those changes would leave, which OVERLAY names to the go
@@ -132,11 +149,7 @@ func load(root string, read func(path string) bool, planned *changes, overlay st
 		return nil, err
 	}
 	var stderr bytes.Buffer
-	args := []string{"list", "-tags=integration", "-trimpath", "-test", "-export", "-deps", "-json=ImportPath,Dir,Export,Name,ForTest,GoFiles,CgoFiles,IgnoredGoFiles,Imports,ImportMap,Module,Error"}
-	if planned != nil {
-		args = append(args, "-overlay="+overlay)
-	}
-	cmd := exec.Command("go", append(args, "./...")...)
+	cmd := exec.Command("go", listArguments(planned != nil, overlay)...)
 	cmd.Dir, cmd.Stderr = root, &stderr
 	out, err := cmd.Output()
 	if err != nil {

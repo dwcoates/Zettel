@@ -17,7 +17,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/metricsquery"
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // recentLandings is how many of the window's last landings the summary lists.
@@ -114,7 +114,7 @@ func queueState(now time.Time, f merge.SummaryFacts) []string {
 // contextWords says what a queue leaves off of the context optimization of a
 // workspace entering it, empty while it does both halves, every queue's
 // default.
-func contextWords(does wsm.QueueContextOptimization) string {
+func contextWords(does mergestate.QueueContextOptimization) string {
 	switch {
 	case does.Compaction && does.ModelSwitch:
 		return ""
@@ -181,13 +181,13 @@ func batchWords(b merge.BatchStatus, waiting string) string {
 }
 
 // pauser says who paused a queue, and why when the host did.
-func pauser(by wsm.MergeQueuePauser) string {
+func pauser(by mergestate.MergeQueuePauser) string {
 	switch by.Kind {
-	case wsm.MergeQueuePauserUser:
+	case mergestate.MergeQueuePauserUser:
 		return " by the user"
-	case wsm.MergeQueuePauserWorkspace:
+	case mergestate.MergeQueuePauserWorkspace:
 		return " by workspace " + by.Name
-	case wsm.MergeQueuePauserHost:
+	case mergestate.MergeQueuePauserHost:
 		return " by the host, which could not " + by.Cause
 	}
 	return ""
@@ -444,7 +444,7 @@ func causeWords(cause string) string {
 		return "its agent gave it up"
 	case "dropped_from_batch":
 		return "the merge queue lead took it out of its batch"
-	case wsm.MergeLeftAheadDidNotLand:
+	case mergestate.MergeLeftAheadDidNotLand:
 		return "the merge ahead of it did not land"
 	case "daemon_shutdown":
 		return "the daemon shut down under it"

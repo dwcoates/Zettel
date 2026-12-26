@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 const (
@@ -29,7 +29,7 @@ func (q *queue) HeldSince(ctx context.Context, ws ids.WorkspaceID, since time.Ti
 	return heldSince(standing, since), nil
 }
 
-func heldSince(standing []wsm.HeldPrompt, since time.Time) []ids.TurnID {
+func heldSince(standing []promptstate.HeldPrompt, since time.Time) []ids.TurnID {
 	var out []ids.TurnID
 	for _, held := range standing {
 		if holdfold.SessionAct(held) || held.QueuedAt.Before(since) {
@@ -84,7 +84,7 @@ func (q *queue) RollBack(ctx context.Context, ws ids.WorkspaceID, since time.Tim
 	if len(drop) > 0 {
 		// ALL OR NOTHING: the vendor conversation is already cut, so a partial
 		// drop would leave some queued prompts gone and others standing.
-		if err := q.retireHolds(ctx, ws, drop, wsm.Tombstone{Kind: tombstoneRolledBack, At: q.deps.Now()}); err != nil {
+		if err := q.retireHolds(ctx, ws, drop, promptstate.Tombstone{Kind: tombstoneRolledBack, At: q.deps.Now()}); err != nil {
 			log.Error(opRollBack, "the held prompts the rollback dropped could not be retired; they stay queued",
 				dlog.Context{"cause": err.Error()})
 			return fmt.Errorf("drop holds on %q: %w", ws, err)
@@ -114,10 +114,10 @@ func (q *queue) RollBack(ctx context.Context, ws ids.WorkspaceID, since time.Tim
 // being retired, and a hold a delivery call already claims is no longer
 // merely held, so it is left to that delivery. ok is false, and nothing
 // changes, when no turn runs, no such prompt stands, or output followed it.
-func (q *queue) RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (wsm.HeldPrompt, bool, error) {
+func (q *queue) RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (promptstate.HeldPrompt, bool, error) {
 	log, err := q.logger(ctx, ws)
 	if err != nil {
-		return wsm.HeldPrompt{}, false, err
+		return promptstate.HeldPrompt{}, false, err
 	}
 	d := q.lockDelivery(ws)
 	defer d.unlock()
@@ -125,30 +125,30 @@ func (q *queue) RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (wsm.HeldP
 	running, ok := q.turnInFlight(ws)
 	if !ok {
 		log.Debug(opRollBackHeld, "no turn runs, so no held prompt is taken back", nil)
-		return wsm.HeldPrompt{}, false, nil
+		return promptstate.HeldPrompt{}, false, nil
 	}
 	log = log.With(dlog.Context{"running": string(running)})
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(opRollBackHeld, "the held prompts could not be read; none was taken back", dlog.Context{"cause": err.Error()})
-		return wsm.HeldPrompt{}, false, fmt.Errorf("read the holds for %q: %w", ws, err)
+		return promptstate.HeldPrompt{}, false, fmt.Errorf("read the holds for %q: %w", ws, err)
 	}
 	held, ok := newestUserHeld(standing)
 	if !ok {
 		log.Debug(opRollBackHeld, "no prompt the user sent stands held", dlog.Context{"holds": len(standing)})
-		return wsm.HeldPrompt{}, false, nil
+		return promptstate.HeldPrompt{}, false, nil
 	}
 	log = log.With(dlog.Context{"turn": string(held.Turn), "queued_at": held.QueuedAt})
 	if q.deps.Feed.AnsweredSince(ws, held.QueuedAt) {
 		log.Info(opRollBackHeld, "agent output was drawn after the held prompt was queued, so it stays held", nil)
-		return wsm.HeldPrompt{}, false, nil
+		return promptstate.HeldPrompt{}, false, nil
 	}
 	if q.claimedByCall(ws, held.Turn) {
 		log.Info(opRollBackHeld, "the held prompt is being delivered to the shim, so it is not taken back", nil)
-		return wsm.HeldPrompt{}, false, nil
+		return promptstate.HeldPrompt{}, false, nil
 	}
 	if err := q.dropLocked(ctx, d, held, tombstoneRolledBack, opRollBackHeld, log); err != nil {
-		return wsm.HeldPrompt{}, false, err
+		return promptstate.HeldPrompt{}, false, err
 	}
 	log.Info(opRollBackHeld, "nothing answered the held prompt since it was queued, so it was taken back", nil)
 	return held, true, nil
@@ -156,14 +156,14 @@ func (q *queue) RollBackHeld(ctx context.Context, ws ids.WorkspaceID) (wsm.HeldP
 
 // newestUserHeld answers the newest of STANDING, in queue order, that is a
 // prompt the user sent.
-func newestUserHeld(standing []wsm.HeldPrompt) (wsm.HeldPrompt, bool) {
+func newestUserHeld(standing []promptstate.HeldPrompt) (promptstate.HeldPrompt, bool) {
 	for i := len(standing) - 1; i >= 0; i-- {
 		held := standing[i]
 		if !holdfold.SessionAct(held) && promptorigin.UserSent(promptorigin.Named(held.Origin)) {
 			return held, true
 		}
 	}
-	return wsm.HeldPrompt{}, false
+	return promptstate.HeldPrompt{}, false
 }
 
 func sameTurns(a, b []ids.TurnID) bool {

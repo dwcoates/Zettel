@@ -7,12 +7,13 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // ArrangeSidebar changes the repository grouping's arrangement, which the tab
@@ -39,7 +40,7 @@ func (s *server) ArrangeSidebar(
 		if done {
 			return answer(resp, refused)
 		}
-		var sub wsm.Subsection
+		var sub workspacestate.Subsection
 		if sub, err = s.deps.Verbs.CreateSubsection(ctx, repository.ID, change.CreateSubsection.GetName()); err == nil {
 			created = &zettelv1.SubsectionRef{Id: string(sub.ID)}
 		}
@@ -114,7 +115,7 @@ func (s *server) ArrangeSidebar(
 		for _, subject := range subjects[1:] {
 			members = append(members, subject.Record.ID)
 		}
-		var sub wsm.Subsection
+		var sub workspacestate.Subsection
 		if sub, err = s.deps.Verbs.CreateAgentSubsection(ctx, subjects[0].Record.ID, create.GetName(), members); err == nil {
 			created = &zettelv1.SubsectionRef{Id: string(sub.ID)}
 		}
@@ -147,16 +148,16 @@ func (s *server) moveSubsection(
 	resp *zettelv1.ArrangeSidebarResponse,
 	move *zettelv1.ArrangeMoveSubsection,
 ) (answered bool, cerr *connect.Error, err error) {
-	var to wsm.Anchor = wsm.AtEnd{}
+	var to viewstate.Anchor = viewstate.AtEnd{}
 	switch anchor := move.GetTo().(type) {
 	case *zettelv1.ArrangeMoveSubsection_Before:
-		to = wsm.BeforeSubsection{ID: ids.SubsectionID(anchor.Before.GetId())}
+		to = viewstate.BeforeSubsection{ID: ids.SubsectionID(anchor.Before.GetId())}
 	case *zettelv1.ArrangeMoveSubsection_BeforeWorkspace:
 		subjects, refused, done := s.resolveAllNaming(ctx, rpc, resp, []*workspacev1.WorkspaceRef{anchor.BeforeWorkspace})
 		if done {
 			return true, refused, nil
 		}
-		to = wsm.BeforeWorkspace{ID: subjects[0].Record.ID}
+		to = viewstate.BeforeWorkspace{ID: subjects[0].Record.ID}
 	}
 	return false, nil, s.deps.Verbs.MoveSubsection(ctx, ids.SubsectionID(move.GetSubsection().GetId()), to)
 }
@@ -273,12 +274,12 @@ func (s *server) placeWorkspaces(
 	for _, subject := range subjects[:len(refs)] {
 		placed = append(placed, subject.Record.ID)
 	}
-	var at wsm.Anchor = wsm.AtEnd{}
+	var at viewstate.Anchor = viewstate.AtEnd{}
 	switch {
 	case before != nil:
-		at = wsm.BeforeWorkspace{ID: subjects[len(refs)].Record.ID}
+		at = viewstate.BeforeWorkspace{ID: subjects[len(refs)].Record.ID}
 	case beforeSubsection != nil:
-		at = wsm.BeforeSubsection{ID: ids.SubsectionID(beforeSubsection.GetId())}
+		at = viewstate.BeforeSubsection{ID: ids.SubsectionID(beforeSubsection.GetId())}
 	}
 	var destination *ids.SubsectionID
 	if into != nil {

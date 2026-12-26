@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/audiooutput"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/zettelhome"
 )
@@ -520,11 +521,11 @@ func TestAnswerMigrationKind(t *testing.T) {
 	tests := []struct {
 		name       string
 		from       int
-		chainKind  func(int) (wsm.MigrationKind, error)
+		chainKind  func(int) (filestate.MigrationKind, error)
 		wantCode   int
 		wantStdout string
 	}{
-		{name: "an additive chain", from: wsm.LayoutVersion - 1, chainKind: func(int) (wsm.MigrationKind, error) { return wsm.MigrationAdditive, nil },
+		{name: "an additive chain", from: wsm.LayoutVersion - 1, chainKind: func(int) (filestate.MigrationKind, error) { return filestate.MigrationAdditive, nil },
 			wantCode: exitSuccess, wantStdout: "additive\n"},
 		{name: "a breaking chain", from: 5, chainKind: wsm.ChainKind, wantCode: exitSuccess, wantStdout: "breaking\n"},
 		{name: "the traffic drop alone is breaking", from: 25, chainKind: wsm.ChainKind, wantCode: exitSuccess, wantStdout: "breaking\n"},

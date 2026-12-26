@@ -9,6 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/viewstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -18,7 +22,6 @@ import (
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // standDownWindow is the window the harness wires for the stand-down.
@@ -320,7 +323,7 @@ func TestAResumeThatFailsHardRecordsTheWorkspacesOwnFault(t *testing.T) {
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
-	faults, faultErr := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+	faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 
 	// Assert
 	if err == nil {
@@ -345,7 +348,7 @@ func TestAResumeWhoseShimThisDaemonStoodDownEndsUnregistered(t *testing.T) {
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
-	faults, faultErr := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+	faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 	_, held, leaseErr := h.db.Lease(context.Background(), ws)
 
 	// Assert
@@ -372,8 +375,8 @@ func TestAnInstallOfAWorkspaceThatIsGoneEndsUnregistered(t *testing.T) {
 		claim error
 		want  string
 	}{
-		{name: "forgotten", claim: wsm.ErrNotFound, want: "the workspace was forgotten before the new shim was installed; nothing is left to relaunch"},
-		{name: "finished", claim: wsm.ErrFinished, want: "the workspace finished before the new shim was installed; a closed workspace's session is never brought back, so the bounce is dropped"},
+		{name: "forgotten", claim: state.ErrNotFound, want: "the workspace was forgotten before the new shim was installed; nothing is left to relaunch"},
+		{name: "finished", claim: workspacestate.ErrFinished, want: "the workspace finished before the new shim was installed; a closed workspace's session is never brought back, so the bounce is dropped"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -385,7 +388,7 @@ func TestAnInstallOfAWorkspaceThatIsGoneEndsUnregistered(t *testing.T) {
 
 			// Act
 			err := runRelaunch(t, h, ws, ReasonRestartVerb)
-			faults, faultErr := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+			faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 			_, held, leaseErr := h.db.Lease(context.Background(), ws)
 			h.fleet.mu.Lock()
 			fresh := h.fleet.prelaunched[ws]
@@ -575,7 +578,7 @@ func TestARelaunchOfAClosedWorkspaceIsDroppedBeforeAnythingIsSpawned(t *testing.
 	// Arrange: the workspace closed while its bounce waited.
 	h := newHarness(t)
 	ws, _ := h.linkedWorkspace(t)
-	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByMerge, Outcome: wsm.OutcomeAbandoned}); err != nil {
+	if err := h.db.MarkFinished(context.Background(), ws, workspacestate.Finish{At: instant, By: workspacestate.FinishByMerge, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 		t.Fatalf("MarkFinished: %v", err)
 	}
 
@@ -1448,7 +1451,7 @@ func TestARelaunchClosesTheFaultsWhoseLifetimeEndsThere(t *testing.T) {
 			if tt.cold {
 				h.fleet.resumeCold[ws] = &conversationv1.SessionCold{}
 			}
-			if _, err := h.db.OpenFault(context.Background(), wsm.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
+			if _, err := h.db.OpenFault(context.Background(), viewstate.Fault{Workspace: &ws, Kind: tt.kind}); err != nil {
 				t.Fatalf("OpenFault: %v", err)
 			}
 
@@ -1456,7 +1459,7 @@ func TestARelaunchClosesTheFaultsWhoseLifetimeEndsThere(t *testing.T) {
 			if err := runRelaunch(t, h, ws, ReasonRestartVerb); err != nil {
 				t.Fatalf("bounce: %v", err)
 			}
-			open, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: tt.kind})
+			open, err := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: tt.kind})
 
 			// Assert
 			if err != nil {
@@ -2011,7 +2014,7 @@ func TestABounceDeferredBehindAMergeEndsNoWork(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	if _, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderMerge, wsm.PolicyHold); err != nil {
+	if _, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderMerge, sessionstate.PolicyHold); err != nil {
 		t.Fatalf("AcquireLease: %v", err)
 	}
 	ended := false
@@ -2233,7 +2236,7 @@ func TestAHoldTheWorkspacesCloseAlreadyReleasedIsRecordedAtInfo(t *testing.T) {
 			h := newHarness(t)
 			ws, _ := h.linkedWorkspace(t)
 			ctx := context.Background()
-			lease, err := h.db.AcquireLease(ctx, ws, wsm.HolderRestart, wsm.PolicyHold)
+			lease, err := h.db.AcquireLease(ctx, ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 			if err != nil {
 				t.Fatalf("AcquireLease: %v", err)
 			}
@@ -2241,7 +2244,7 @@ func TestAHoldTheWorkspacesCloseAlreadyReleasedIsRecordedAtInfo(t *testing.T) {
 				t.Fatalf("ReleaseLease: %v", err)
 			}
 			if tt.close {
-				if err := h.db.MarkFinished(ctx, ws, wsm.Finish{At: time.Now(), By: wsm.FinishByUser, Outcome: wsm.OutcomeAbandoned}); err != nil {
+				if err := h.db.MarkFinished(ctx, ws, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned}); err != nil {
 					t.Fatalf("MarkFinished: %v", err)
 				}
 			}
@@ -2315,7 +2318,7 @@ func TestARelaunchEndedByItsContextReadsTheContextsCause(t *testing.T) {
 
 			// Act
 			err := bounceAndWait(t, h, ws, ReasonRestartVerb, false)
-			faults, faultErr := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
+			faults, faultErr := h.db.OpenFaults(context.Background(), viewstate.FaultScope{Workspace: &ws, Kind: FaultRelaunchFailed})
 
 			// Assert
 			if got := bounce.OutcomeOf(err); got != tc.wantOutcome {

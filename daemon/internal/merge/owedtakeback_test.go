@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // oweOne leaves the harness workspace's waiting merge owed: a transfer took it,
@@ -299,10 +299,10 @@ func TestATakeBackWaitsForTheRunASuspensionTook(t *testing.T) {
 }
 
 func TestHeldBack(t *testing.T) {
-	for state, want := range map[wsm.MergeQueueState]bool{wsm.MergeAdmitted: true, wsm.MergeQueued: false} {
+	for state, want := range map[mergestate.MergeQueueState]bool{mergestate.MergeAdmitted: true, mergestate.MergeQueued: false} {
 		t.Run(state.String(), func(t *testing.T) {
 			// Act
-			got := heldBack(wsm.MergeQueueEntry{State: state})
+			got := heldBack(mergestate.MergeQueueEntry{State: state})
 
 			// Assert
 			if got != want {

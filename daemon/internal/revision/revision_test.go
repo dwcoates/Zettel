@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 )
 
 // repoPromptsDir is the checkout's own briefs.
@@ -140,11 +140,11 @@ func succeeded(*shimv1.ReviseResponseRequest) (*shimv1.ReviseResponseResponse, e
 // fakeOwed records every revision owed to the agent, failing with ERR.
 type fakeOwed struct {
 	mu   sync.Mutex
-	owed []wsm.OwedRevision
+	owed []promptstate.OwedRevision
 	err  error
 }
 
-func (f *fakeOwed) OweRevision(_ context.Context, _ wsm.WorkspaceID, owed wsm.OwedRevision) error {
+func (f *fakeOwed) OweRevision(_ context.Context, _ ids.WorkspaceID, owed promptstate.OwedRevision) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -154,10 +154,10 @@ func (f *fakeOwed) OweRevision(_ context.Context, _ wsm.WorkspaceID, owed wsm.Ow
 	return nil
 }
 
-func (f *fakeOwed) recorded() []wsm.OwedRevision {
+func (f *fakeOwed) recorded() []promptstate.OwedRevision {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]wsm.OwedRevision(nil), f.owed...)
+	return append([]promptstate.OwedRevision(nil), f.owed...)
 }
 
 // revisedAt is the instant every fake revision lands at.
@@ -573,7 +573,7 @@ func TestALandedRevisionIsOwedToTheAgent(t *testing.T) {
 	h.reviseAndWait(t, ask("word", "what does this mean"))
 
 	// Assert.
-	want := []wsm.OwedRevision{{Unit: "msg_1:0", Original: "1 🔎 the original", Revised: revisedWords, OwedAtNs: revisedAt.UnixNano()}}
+	want := []promptstate.OwedRevision{{Unit: "msg_1:0", Original: "1 🔎 the original", Revised: revisedWords, OwedAtNs: revisedAt.UnixNano()}}
 	if got := h.owed.recorded(); len(got) != 1 || got[0] != want[0] {
 		t.Fatalf("owed = %+v, want %+v", got, want)
 	}

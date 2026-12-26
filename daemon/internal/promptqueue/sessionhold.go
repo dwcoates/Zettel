@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // NOTHING IS DELIVERED INTO A SESSION THAT DOES NOT SERVE IT, AND NOTHING THAT
@@ -32,13 +32,13 @@ import (
 //     watcher) serves nothing either.
 //
 // Every entry that waits on either is held under the ONE hold,
-// wsm.HoldReconnect, and released by the ONE edge that is guaranteed to come:
+// promptstate.HoldReconnect, and released by the ONE edge that is guaranteed to come:
 // the session coming up (ReleaseReconnectHolds). Which of the two it waits on
 // is not stored (gatefate.go).
 
 // sessionWait reports whether the workspace's session does not serve a
 // delivery now, whether a standing cold gate is why, and the reason in words
-// for the record. What waits is held under wsm.HoldReconnect either way.
+// for the record. What waits is held under promptstate.HoldReconnect either way.
 func (q *queue) sessionWait(ws ids.WorkspaceID) (atGate bool, why string, waiting bool) {
 	switch detail, gate := q.coldGate(ws); gate {
 	case GateStanding:
@@ -87,7 +87,7 @@ func (q *queue) sessionWaitsLocked(ws ids.WorkspaceID) map[ids.TurnID]time.Time 
 
 // noteLeftForSession notes, from now, every prompt of STANDING a lease that
 // ended left to its session, but for those already waiting for it.
-func (q *queue) noteLeftForSession(ws ids.WorkspaceID, standing []wsm.HeldPrompt) {
+func (q *queue) noteLeftForSession(ws ids.WorkspaceID, standing []promptstate.HeldPrompt) {
 	now := q.deps.Now()
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -114,7 +114,7 @@ func (q *queue) takeSessionWaits(ws ids.WorkspaceID) map[ids.TurnID]time.Time {
 // observeSessionWaits measures the wait of each RELEASED prompt WAITS holds. A
 // released prompt it does not hold waited for something else as well (a cold
 // gate, a vendor block, a daemon restart), so its wait is not a session's.
-func (q *queue) observeSessionWaits(waits map[ids.TurnID]time.Time, released []wsm.HeldPrompt) {
+func (q *queue) observeSessionWaits(waits map[ids.TurnID]time.Time, released []promptstate.HeldPrompt) {
 	for _, h := range released {
 		if at, ok := waits[h.Turn]; ok {
 			q.deps.Stages.ObservePromptStage(promptstage.SessionWait, q.deps.Now().Sub(at))
@@ -129,7 +129,7 @@ func (q *queue) observeSessionWaits(waits map[ids.TurnID]time.Time, released []w
 // the session is down rather than parked at its cold gate (ATGATE) is timed to
 // the session's coming up. It reports how many entries moved, and republishes
 // the tray when any did. The caller holds the delivery lock.
-func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind wsm.HoldKind, atGate bool, op string, log dlog.Logger) int {
+func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind promptstate.HoldKind, atGate bool, op string, log dlog.Logger) int {
 	standing, err := q.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the holds that wait on the session", dlog.Context{"cause": err.Error()})
@@ -166,7 +166,7 @@ func (q *queue) holdForSession(ctx context.Context, ws ids.WorkspaceID, kind wsm
 // on the hold that names why, so the session coming up delivers it rather than
 // leaving it standing with no hold for nothing to re-drive. The caller holds the
 // delivery lock.
-func (q *queue) reholdForSession(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, kind wsm.HoldKind, log dlog.Logger) error {
+func (q *queue) reholdForSession(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, kind promptstate.HoldKind, log dlog.Logger) error {
 	if err := q.deps.DB.UpdateHeldPromptHold(ctx, turn, &kind, ""); err != nil {
 		log.Error(opDeliver, "could not put an undelivered prompt back on the hold that waits for the session", dlog.Context{
 			"turn": string(turn), "hold": kind.String(), "cause": err.Error(),
@@ -220,7 +220,7 @@ func (q *queue) factsPending(ws ids.WorkspaceID, what string, log dlog.Logger, a
 // stranded reports whether a standing entry is a prompt nothing holds and
 // nothing has judged, on the ordinary delivery: the shape an older build left
 // behind when a delivery failed after its hold was lifted (doom, 2026-10-10).
-func stranded(h wsm.HeldPrompt) bool {
+func stranded(h promptstate.HeldPrompt) bool {
 	return h.Tombstone == nil && h.Hold == nil && h.Classification == nil &&
-		h.Delivery == wsm.DeliveryOrdinary && h.Act == nil
+		h.Delivery == promptstate.DeliveryOrdinary && h.Act == nil
 }

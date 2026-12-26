@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // openChild is an open child named NAME, waiting on the user when WAITING.
@@ -230,7 +230,7 @@ func TestAChildRowMirrorsItsOwnTopbar(t *testing.T) {
 		{name: "a catalog model and a summary", act: func(r topbar.Resolver) {
 			r.SetModelCatalog(child, []*conversationv1.ModelOption{{
 				Model: &conversationv1.AgentModel{Name: "claude-opus-5"}, DisplayName: "Opus 5"}})
-			r.SetSummary(child, wsm.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
+			r.SetSummary(child, workspacestate.WorkspaceSummary{Long: "Long.", Short: "Fix the footer."})
 		}},
 	}
 	for _, tt := range tests {

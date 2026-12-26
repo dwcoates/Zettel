@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 )
 
 func TestLoginDefaultModel(t *testing.T) {
@@ -59,7 +59,7 @@ func defaultModelFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config"}
 	f.cards.models, f.cards.hasModels = []string{"opus", "sonnet"}, true
 	return f
 }
@@ -83,7 +83,7 @@ func TestSetDefaultModelFilesAgainstTheChosenAccountRoot(t *testing.T) {
 	// Arrange: the reader switched the workspace to the work login, so the
 	// default is that login's.
 	f := defaultModelFixture(t)
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config", SelectedConfigDir: "/config-work"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", ConfigDir: "/config", SelectedConfigDir: "/config-work"}
 
 	// Act.
 	if err := f.verbs.SetDefaultModel(context.Background(), "w1", "opus"); err != nil {

@@ -11,6 +11,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
@@ -30,7 +32,6 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE ONE REFUSAL PATH. Every component states its refusal as an ARM NAME —
@@ -489,23 +490,23 @@ func setListField(armMessage protoreflect.Message, field protoreflect.FieldDescr
 	armMessage.Set(field, protoreflect.ValueOfList(list))
 }
 
-// familyRefusal maps a family rule's refusal (wsm.HasOpenChildrenError,
-// wsm.ParentNotOpenError, wsm.ErrRepositoryLeadStaysOpen) onto its shared arm (zettel.v1 family.proto),
+// familyRefusal maps a family rule's refusal (workspacestate.HasOpenChildrenError,
+// workspacestate.ParentNotOpenError, workspacestate.ErrRepositoryLeadStaysOpen) onto its shared arm (zettel.v1 family.proto),
 // reporting false for any other error.
 func familyRefusal(err error) (refusal, bool) {
-	var children *wsm.HasOpenChildrenError
+	var children *workspacestate.HasOpenChildrenError
 	if errors.As(err, &children) {
 		return refusal{Arm: "has_open_children", Reason: err.Error(), Fields: map[string]any{
 			"parent": children.Parent.Ref(), "children": familyRefs(children.Children), "landing_into": familyRefs(children.LandingInto),
 		}}, true
 	}
-	var parent *wsm.ParentNotOpenError
+	var parent *workspacestate.ParentNotOpenError
 	if errors.As(err, &parent) {
 		return refusal{Arm: "parent_not_open", Reason: err.Error(), Fields: map[string]any{
 			"parent": parent.Parent.Ref(), "state": refusalarm.Nested(parent.State.String()),
 		}}, true
 	}
-	if errors.Is(err, wsm.ErrRepositoryLeadStaysOpen) {
+	if errors.Is(err, workspacestate.ErrRepositoryLeadStaysOpen) {
 		return refusal{Arm: "repository_lead", Reason: err.Error()}, true
 	}
 	return refusal{}, false
@@ -513,7 +514,7 @@ func familyRefusal(err error) (refusal, bool) {
 
 // familyRefs is a family refusal's members as the repeated arm field carries
 // them (setListField).
-func familyRefs(members []wsm.FamilyRef) []proto.Message {
+func familyRefs(members []workspacestate.FamilyRef) []proto.Message {
 	refs := make([]proto.Message, len(members))
 	for i, member := range members {
 		refs[i] = member.Ref()
@@ -552,10 +553,10 @@ func setNestedArms(armMessage protoreflect.Message, fields map[string]any) bool 
 }
 
 // resolved is a per-workspace rpc's resolved subject: the workspace's head as
-// the registry holds it (wsm.WorkspaceHead; a handler that needs a fact the
+// the registry holds it (workspacestate.WorkspaceHead; a handler that needs a fact the
 // full row derives reads the row itself) and the workspace's own log sink.
 type resolved struct {
-	Record wsm.WorkspaceHead
+	Record workspacestate.WorkspaceHead
 	Log    dlog.Logger
 }
 
@@ -642,7 +643,7 @@ func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspa
 			fmt.Errorf("%s: workspace %q: %w", rpc, id, errServingEnded))
 	}
 	if err != nil {
-		if errors.Is(err, wsm.ErrNotFound) {
+		if errors.Is(err, state.ErrNotFound) {
 			r := s.fill(refusal{
 				Arm:      workspace.ArmUnknownWorkspace,
 				Reason:   fmt.Sprintf("no workspace %q is registered", id),
@@ -702,14 +703,14 @@ func (s *server) readRegistry(read func() error) (ended bool, err error) {
 // registryWorkspace is the ONE registry read a request's resolution makes --
 // the boundary's and resolveRegistered's alike -- run under readRegistry, so
 // neither can read a state client the exit has closed.
-func (s *server) registryWorkspace(ctx context.Context, id ids.WorkspaceID) (wsm.Workspace, bool, error) {
-	return readRegistryValue(s, func() (wsm.Workspace, error) { return s.deps.DB.Workspace(ctx, id) })
+func (s *server) registryWorkspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, bool, error) {
+	return readRegistryValue(s, func() (workspacestate.Workspace, error) { return s.deps.DB.Workspace(ctx, id) })
 }
 
 // registryHead is registryWorkspace for the workspace's head alone
-// (wsm.WorkspaceHead): the read a request's resolution makes.
-func (s *server) registryHead(ctx context.Context, id ids.WorkspaceID) (wsm.WorkspaceHead, bool, error) {
-	return readRegistryValue(s, func() (wsm.WorkspaceHead, error) { return s.deps.DB.WorkspaceHead(ctx, id) })
+// (workspacestate.WorkspaceHead): the read a request's resolution makes.
+func (s *server) registryHead(ctx context.Context, id ids.WorkspaceID) (workspacestate.WorkspaceHead, bool, error) {
+	return readRegistryValue(s, func() (workspacestate.WorkspaceHead, error) { return s.deps.DB.WorkspaceHead(ctx, id) })
 }
 
 // readRegistryValue runs READ under readRegistry and answers its value: the
@@ -724,24 +725,24 @@ func readRegistryValue[T any](s *server, read func() (T, error)) (T, bool, error
 	return out, ended, err
 }
 
-// wholeRow reads SUBJECT's whole row (wsm.Workspace), for a handler that
+// wholeRow reads SUBJECT's whole row (workspacestate.Workspace), for a handler that
 // needs a fact the head does not carry: one the row derives from other tables,
 // or a column only that handler reads. A read the daemon's shutdown ended is
 // errServingEnded.
-func (s *server) wholeRow(ctx context.Context, subject resolved) (wsm.Workspace, error) {
+func (s *server) wholeRow(ctx context.Context, subject resolved) (workspacestate.Workspace, error) {
 	record, ended, err := s.registryWorkspace(ctx, subject.Record.ID)
 	if ended {
-		return wsm.Workspace{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("workspace %q: %w", subject.Record.ID, errServingEnded))
+		return workspacestate.Workspace{}, connect.NewError(connect.CodeUnavailable, fmt.Errorf("workspace %q: %w", subject.Record.ID, errServingEnded))
 	}
 	if err != nil {
-		return wsm.Workspace{}, fmt.Errorf("read workspace %q: %w", subject.Record.ID, err)
+		return workspacestate.Workspace{}, fmt.Errorf("read workspace %q: %w", subject.Record.ID, err)
 	}
 	return record, nil
 }
 
 // resolutionHead is the head a request's resolution resolves ID by: the one
 // its boundary read and handed over (handedHead), else a fresh read.
-func (s *server) resolutionHead(ctx context.Context, id ids.WorkspaceID) (wsm.WorkspaceHead, bool, error) {
+func (s *server) resolutionHead(ctx context.Context, id ids.WorkspaceID) (workspacestate.WorkspaceHead, bool, error) {
 	if head, ok := takeHandedHead(ctx, id); ok {
 		return head, false, nil
 	}
@@ -758,7 +759,7 @@ func (s *server) resolutionHead(ctx context.Context, id ids.WorkspaceID) (wsm.Wo
 // request's start.
 type handedHead struct {
 	mu    sync.Mutex
-	head  wsm.WorkspaceHead
+	head  workspacestate.WorkspaceHead
 	taken bool
 }
 
@@ -777,15 +778,15 @@ func (b requestBoundary) handOver(ctx context.Context) context.Context {
 // takeHandedHead answers the head CTX's boundary handed over for workspace
 // ID, once; false when none was handed, it names another workspace, or it was
 // taken already.
-func takeHandedHead(ctx context.Context, id ids.WorkspaceID) (wsm.WorkspaceHead, bool) {
+func takeHandedHead(ctx context.Context, id ids.WorkspaceID) (workspacestate.WorkspaceHead, bool) {
 	handed, ok := ctx.Value(handedHeadKey{}).(*handedHead)
 	if !ok {
-		return wsm.WorkspaceHead{}, false
+		return workspacestate.WorkspaceHead{}, false
 	}
 	handed.mu.Lock()
 	defer handed.mu.Unlock()
 	if handed.taken || handed.head.ID != id {
-		return wsm.WorkspaceHead{}, false
+		return workspacestate.WorkspaceHead{}, false
 	}
 	handed.taken = true
 	return handed.head, true

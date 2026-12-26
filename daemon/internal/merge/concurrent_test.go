@@ -7,12 +7,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/state"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/wsm"
 )
 
 // The scripts the concurrent configs name: the deploy stage's pull request,
@@ -270,7 +270,7 @@ func TestADeployWaitingForItsTurnFailsWhenTheNameAheadCannotBeRead(t *testing.T)
 	err := r.awaitTurnFor(context.Background(), lifecycleconfig.StagePostDeploy)
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
+	if !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("awaitTurnFor = %v, want the name's read failure", err)
 	}
 	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.concurrent", text: "could not read a workspace's name", context: map[string]string{dlog.KeyWorkspaceID: "ws-gone"}}) {

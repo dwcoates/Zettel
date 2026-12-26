@@ -14,6 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
@@ -26,7 +30,6 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 )
 
 // mainWorktree makes a directory that looks like a repository's MAIN worktree,
@@ -45,7 +48,7 @@ func mainWorktree(t *testing.T, f *fixture) string {
 	if err != nil {
 		t.Fatalf("normalizeDir: %v", err)
 	}
-	f.db.repositories = append(f.db.repositories, wsm.Repository{
+	f.db.repositories = append(f.db.repositories, workspacestate.Repository{
 		ID:            ids.RepoID("repo-" + normalized),
 		Dir:           normalized,
 		Name:          filepath.Base(normalized),
@@ -142,7 +145,7 @@ func TestCreateASuppliedNameWinsOverThePromptInEveryForm(t *testing.T) {
 			parent := f.workspaceInRepo(t, "parent", spec.RepoDir)
 			id := parent.ID
 			spec.Parent, spec.ForkFrom = &id, &id
-			f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
+			f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
 			f.account.transcript = account.Transcript{Path: "/transcripts/vendor-1.jsonl", ConfigDir: "/roots/default"}
 		}},
 	}
@@ -367,7 +370,7 @@ func TestCreateTargetsTheParentWorktreeWhenCutFromOne(t *testing.T) {
 	parent := f.workspaceInRepo(t, "parent", spec.RepoDir)
 	id := parent.ID
 	spec.Parent, spec.ForkFrom = &id, &id
-	f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
+	f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
 	f.account.transcript = account.Transcript{Path: "/transcripts/vendor-1.jsonl", ConfigDir: "/roots/default"}
 
 	// Act.
@@ -731,13 +734,13 @@ func TestCreateRecordsTheOneShotFormInTheCreationJob(t *testing.T) {
 
 // forkFixture arranges a parent with a conversation to fork, whose recorded
 // prompts are PARENTPROMPTS, and answers the spec that forks it.
-func forkFixture(t *testing.T, parentPrompts []wsm.ConversationPrompt) (*fixture, ids.WorkspaceID, CreateSpec) {
+func forkFixture(t *testing.T, parentPrompts []promptstate.ConversationPrompt) (*fixture, ids.WorkspaceID, CreateSpec) {
 	t.Helper()
 	f := newFixture(t)
 	spec := standardSpec(t, f)
 	parent := f.workspaceInRepo(t, "parent", spec.RepoDir)
-	f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
-	f.db.conversations = map[ids.WorkspaceID][]wsm.ConversationPrompt{parent.ID: parentPrompts}
+	f.db.sessions[parent.ID] = sessionstate.Session{Workspace: parent.ID, VendorSessionID: "vendor-1"}
+	f.db.conversations = map[ids.WorkspaceID][]promptstate.ConversationPrompt{parent.ID: parentPrompts}
 	id := parent.ID
 	spec.Parent, spec.ForkFrom = &id, &id
 	return f, parent.ID, spec
@@ -757,7 +760,7 @@ func TestCreateRecordsTheForkTheWorkspaceOwes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if got := f.db.pendingForks[created.ID]; got != (wsm.PendingFork{Workspace: created.ID, Parent: parent}) {
+	if got := f.db.pendingForks[created.ID]; got != (sessionstate.PendingFork{Workspace: created.ID, Parent: parent}) {
 		t.Fatalf("pending fork = %+v, want the child owing a fork of %s", got, parent)
 	}
 	if recorded := f.db.putSessions[0].VendorSessionID; recorded != "" {
@@ -804,7 +807,7 @@ func TestCreateRecordsThePriority(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	spec := standardSpec(t, f)
-	priority := wsm.PriorityP1
+	priority := workspacestate.PriorityP1
 	spec.Priority = &priority
 
 	// Act.
@@ -815,10 +818,10 @@ func TestCreateRecordsThePriority(t *testing.T) {
 
 	// Assert: the priority rides the registration, which lands the place.
 	got := f.db.byDir[created.Dir].Priority
-	if got == nil || *got != wsm.PriorityP1 {
+	if got == nil || *got != workspacestate.PriorityP1 {
 		t.Fatalf("registered priority = %v, want P1", got)
 	}
-	if facts := f.db.registered[len(f.db.registered)-1]; facts.Priority == nil || *facts.Priority != wsm.PriorityP1 {
+	if facts := f.db.registered[len(f.db.registered)-1]; facts.Priority == nil || *facts.Priority != workspacestate.PriorityP1 {
 		t.Fatalf("registration facts priority = %v, want P1", facts.Priority)
 	}
 }
@@ -1084,7 +1087,7 @@ type recordingProgress struct {
 	// turnWaiting are the pending refs it was told wait for their
 	// requester's turn.
 	turnWaiting []PendingCreateID
-	created     []wsm.Workspace
+	created     []workspacestate.Workspace
 	failed      []error
 	ended       chan struct{}
 	// held, when set, is sent each pending ref the reporter is told waits.
@@ -1115,7 +1118,7 @@ func (r *recordingProgress) WaitingForRequesterTurn(id PendingCreateID) {
 	}
 }
 
-func (r *recordingProgress) Created(created wsm.Workspace) {
+func (r *recordingProgress) Created(created workspacestate.Workspace) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.created = append(r.created, created)
@@ -1138,10 +1141,10 @@ func (r *recordingProgress) endLocked() {
 func (r *recordingProgress) OpID() string { return r.op }
 
 // snapshot answers what the reporter has recorded so far.
-func (r *recordingProgress) snapshot() (waiting []PendingCreateID, created []wsm.Workspace, failed []error) {
+func (r *recordingProgress) snapshot() (waiting []PendingCreateID, created []workspacestate.Workspace, failed []error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return append([]PendingCreateID(nil), r.waiting...), append([]wsm.Workspace(nil), r.created...), append([]error(nil), r.failed...)
+	return append([]PendingCreateID(nil), r.waiting...), append([]workspacestate.Workspace(nil), r.created...), append([]error(nil), r.failed...)
 }
 
 // TestCreateReportsItsStageSequencePerForm pins the stages each create form
@@ -1274,9 +1277,9 @@ func TestCreateEndsItsStagesAtTheFailingStep(t *testing.T) {
 // SAID, with the fork's own prompt set to PROMPT.
 func namingForkFixture(t *testing.T, prompt string, said ...string) (*fixture, CreateSpec) {
 	t.Helper()
-	rows := make([]wsm.ConversationPrompt, 0, len(said))
+	rows := make([]promptstate.ConversationPrompt, 0, len(said))
 	for i, text := range said {
-		rows = append(rows, wsm.ConversationPrompt{
+		rows = append(rows, promptstate.ConversationPrompt{
 			Turn: ids.TurnID("turn-" + string(rune('a'+i))), Ordinal: int64(i), Text: text, Origin: "webapp",
 		})
 	}
@@ -1440,7 +1443,7 @@ func TestCreateChildDoesNotInheritItsParentsPriority(t *testing.T) {
 	f := newFixture(t)
 	spec := standardSpec(t, f)
 	parent := f.workspaceInRepo(t, "parent", spec.RepoDir)
-	p1 := wsm.PriorityP1
+	p1 := workspacestate.PriorityP1
 	record := f.db.byDir[parent.Dir]
 	record.Priority = &p1
 	f.db.with(record)
@@ -1464,7 +1467,7 @@ func TestCreateChildKeepsAPriorityItWasGiven(t *testing.T) {
 	f := newFixture(t)
 	spec := standardSpec(t, f)
 	parent := f.workspaceInRepo(t, "parent", spec.RepoDir)
-	p1, p3 := wsm.PriorityP1, wsm.PriorityP3
+	p1, p3 := workspacestate.PriorityP1, workspacestate.PriorityP3
 	record := f.db.byDir[parent.Dir]
 	record.Priority = &p1
 	f.db.with(record)
@@ -1479,7 +1482,7 @@ func TestCreateChildKeepsAPriorityItWasGiven(t *testing.T) {
 	}
 
 	// Assert.
-	if got := f.db.byDir[created.Dir].Priority; got == nil || *got != wsm.PriorityP3 {
+	if got := f.db.byDir[created.Dir].Priority; got == nil || *got != workspacestate.PriorityP3 {
 		t.Fatalf("child priority = %v, want the given P3", got)
 	}
 }
@@ -1520,7 +1523,7 @@ func firstSubmittedText(t *testing.T, f *fixture) string {
 // both holding a conversation, and a create spec in that repository. Two
 // workspaces in no subsection owe a new top-level workspace the placement
 // note, so its brief is arranged too.
-func derivationFixture(t *testing.T) (*fixture, CreateSpec, wsm.Workspace, wsm.Workspace) {
+func derivationFixture(t *testing.T) (*fixture, CreateSpec, workspacestate.Workspace, workspacestate.Workspace) {
 	t.Helper()
 	f := newFixture(t)
 	forkedElsewhereBrief(f)
@@ -1528,8 +1531,8 @@ func derivationFixture(t *testing.T) (*fixture, CreateSpec, wsm.Workspace, wsm.W
 	spec := standardSpec(t, f)
 	owner := f.workspaceInRepo(t, "owner", spec.RepoDir)
 	other := f.workspaceInRepo(t, "other", spec.RepoDir)
-	for _, ws := range []wsm.Workspace{owner, other} {
-		f.db.sessions[ws.ID] = wsm.Session{Workspace: ws.ID, VendorSessionID: "vendor-" + string(ws.ID)}
+	for _, ws := range []workspacestate.Workspace{owner, other} {
+		f.db.sessions[ws.ID] = sessionstate.Session{Workspace: ws.ID, VendorSessionID: "vendor-" + string(ws.ID)}
 	}
 	return f, spec, owner, other
 }
@@ -1562,7 +1565,7 @@ func TestCreateDerivations(t *testing.T) {
 			f, spec, owner, other := derivationFixture(t)
 			elsewhereRepo := mainWorktree(t, f)
 			elsewhere := f.workspaceInRepo(t, "elsewhere", elsewhereRepo)
-			f.db.sessions[elsewhere.ID] = wsm.Session{Workspace: elsewhere.ID, VendorSessionID: "vendor-elsewhere"}
+			f.db.sessions[elsewhere.ID] = sessionstate.Session{Workspace: elsewhere.ID, VendorSessionID: "vendor-elsewhere"}
 			byName := map[string]ids.WorkspaceID{"owner": owner.ID, "other": other.ID, "elsewhere": elsewhere.ID}
 			wantNote := strings.NewReplacer("{repo}", spec.RepoDir, "{elsewhere}", elsewhereRepo).Replace(tc.wantNote)
 			if tc.parent != "" {
@@ -1663,7 +1666,7 @@ func TestCreateAChildOfAnOwnerOfAnotherRepository(t *testing.T) {
 			// Arrange.
 			f, spec, _, _ := derivationFixture(t)
 			elsewhere := f.workspaceInRepo(t, "elsewhere", mainWorktree(t, f))
-			f.db.sessions[elsewhere.ID] = wsm.Session{Workspace: elsewhere.ID, VendorSessionID: "vendor-elsewhere"}
+			f.db.sessions[elsewhere.ID] = sessionstate.Session{Workspace: elsewhere.ID, VendorSessionID: "vendor-elsewhere"}
 			spec.Parent = &elsewhere.ID
 			if tc.fork {
 				spec.ForkFrom = &elsewhere.ID
@@ -1738,27 +1741,27 @@ func TestCreateRecordsTheRequester(t *testing.T) {
 func TestCreateRefusesADerivationItCannotBuild(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(f *fixture, spec *CreateSpec, owner, other wsm.Workspace)
+		arrange func(f *fixture, spec *CreateSpec, owner, other workspacestate.Workspace)
 		wantArm string
 	}{
 		{name: "an owner the registry does not hold", wantArm: ArmUnknownOwner,
-			arrange: func(_ *fixture, spec *CreateSpec, _, _ wsm.Workspace) {
+			arrange: func(_ *fixture, spec *CreateSpec, _, _ workspacestate.Workspace) {
 				id := ids.WorkspaceID("nope")
 				spec.Parent = &id
 			}},
 		{name: "an owner leading the merge queue, whose space no create joins", wantArm: ArmMergeQueueSpace,
-			arrange: func(f *fixture, spec *CreateSpec, owner, _ wsm.Workspace) {
-				owner.Leads = wsm.SpaceMergeQueue
+			arrange: func(f *fixture, spec *CreateSpec, owner, _ workspacestate.Workspace) {
+				owner.Leads = workspacestate.SpaceMergeQueue
 				f.db.workspaces[owner.ID] = owner
 				spec.Parent = &owner.ID
 			}},
 		{name: "a fork source the registry does not hold", wantArm: ArmUnknownForkSource,
-			arrange: func(_ *fixture, spec *CreateSpec, _, _ wsm.Workspace) {
+			arrange: func(_ *fixture, spec *CreateSpec, _, _ workspacestate.Workspace) {
 				id := ids.WorkspaceID("nope")
 				spec.ForkFrom = &id
 			}},
 		{name: "a requester the registry does not hold", wantArm: ArmUnknownRequester,
-			arrange: func(_ *fixture, spec *CreateSpec, _, _ wsm.Workspace) {
+			arrange: func(_ *fixture, spec *CreateSpec, _, _ workspacestate.Workspace) {
 				id := ids.WorkspaceID("nope")
 				spec.Requester = &id
 			}},
@@ -1862,7 +1865,7 @@ func TestDecorateWithWorkspaceNote(t *testing.T) {
 			if tt.register {
 				f.workspace(tt.subject, t.TempDir())
 			}
-			values := func(ws wsm.Workspace) map[string]string {
+			values := func(ws workspacestate.Workspace) map[string]string {
 				return map[string]string{"name": ws.Name, "branch": ws.Branch}
 			}
 
@@ -1898,7 +1901,7 @@ func TestCreateNotesShareTheWorkspaceNoteComposition(t *testing.T) {
 	// Act.
 	fork, forkErr := v.decorateForkedElsewhere(context.Background(), f.log.logger, "raw", source.ID, nil, repoDir)
 	shared, sharedErr := v.decorateWithWorkspaceNote(context.Background(), f.log.logger, "raw", BriefForkedElsewhere, source.ID,
-		func(ws wsm.Workspace) map[string]string {
+		func(ws workspacestate.Workspace) map[string]string {
 			return map[string]string{"origin": ws.Name, "source": "the primary branch"}
 		})
 
@@ -2352,7 +2355,7 @@ func fromOriginSpec(t *testing.T, f *fixture) CreateSpec {
 	f.git.defaultBranch = "main"
 	f.git.defaultOrigin = "git@example.com:org/repo.git"
 	spec := standardSpec(t, f)
-	spec.FromOrigin, spec.Landing = true, &wsm.LandingChoice{}
+	spec.FromOrigin, spec.Landing = true, &workspacestate.LandingChoice{}
 	return spec
 }
 
@@ -2710,7 +2713,7 @@ func placementBrief(f *fixture) {
 // standardSpec creates in) a subsection.
 func withSubsection(f *fixture) {
 	repo := f.db.repositories[len(f.db.repositories)-1].ID
-	f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: "sub-1", Repo: repo, Name: "later", Place: 1})
+	f.db.subsections = append(f.db.subsections, workspacestate.Subsection{ID: "sub-1", Repo: repo, Name: "later", Place: 1})
 }
 
 // sentText is the text of the fixture's first submitted prompt.
@@ -2797,7 +2800,7 @@ func TestAPromptlessCreateThatCannotOweThePlacementNoteFails(t *testing.T) {
 
 // owingPlacement registers a root workspace whose next prompt owes the
 // placement note, in the repository standardSpec creates in.
-func owingPlacement(t *testing.T, f *fixture) wsm.Workspace {
+func owingPlacement(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	spec := standardSpec(t, f)
 	ws := f.workspaceInRepo(t, "owing", spec.RepoDir)
@@ -2806,22 +2809,22 @@ func owingPlacement(t *testing.T, f *fixture) wsm.Workspace {
 }
 
 func TestTakeOwedPlacementNote(t *testing.T) {
-	sub := wsm.SubsectionID("sub-1")
+	sub := ids.SubsectionID("sub-1")
 	tests := []struct {
 		name     string
-		arrange  func(t *testing.T, f *fixture, ws wsm.Workspace)
+		arrange  func(t *testing.T, f *fixture, ws workspacestate.Workspace)
 		wantNote string
 	}{
-		{name: "a repository with a subsection asks for the note", arrange: func(t *testing.T, f *fixture, _ wsm.Workspace) {
+		{name: "a repository with a subsection asks for the note", arrange: func(t *testing.T, f *fixture, _ workspacestate.Workspace) {
 			withSubsection(f)
 		}, wantNote: prompts.Wrap("\n\nPLACE")},
-		{name: "a repository with nowhere to file it asks nothing", arrange: func(*testing.T, *fixture, wsm.Workspace) {}},
-		{name: "a workspace filed before its first prompt asks nothing", arrange: func(t *testing.T, f *fixture, ws wsm.Workspace) {
+		{name: "a repository with nowhere to file it asks nothing", arrange: func(*testing.T, *fixture, workspacestate.Workspace) {}},
+		{name: "a workspace filed before its first prompt asks nothing", arrange: func(t *testing.T, f *fixture, ws workspacestate.Workspace) {
 			withSubsection(f)
 			ws.Subsection = &sub
 			f.db.with(ws)
 		}},
-		{name: "a workspace given a parent before its first prompt asks nothing", arrange: func(t *testing.T, f *fixture, ws wsm.Workspace) {
+		{name: "a workspace given a parent before its first prompt asks nothing", arrange: func(t *testing.T, f *fixture, ws workspacestate.Workspace) {
 			withSubsection(f)
 			parent := ids.WorkspaceID("parent")
 			ws.Parent = &parent
@@ -3000,7 +3003,7 @@ func TestCreateOwesNoPlacementNoteWhereNothingCanBePlaced(t *testing.T) {
 		arrange func(t *testing.T, f *fixture, spec *CreateSpec)
 	}{
 		{name: "the repository has no subsections", arrange: func(t *testing.T, f *fixture, _ *CreateSpec) {
-			f.db.subsections = []wsm.Subsection{{ID: "sub-other", Repo: "repo-other", Name: "elsewhere", Place: 1}}
+			f.db.subsections = []workspacestate.Subsection{{ID: "sub-other", Repo: "repo-other", Name: "elsewhere", Place: 1}}
 		}},
 		{name: "the workspace is a child, which sits wherever its root does", arrange: func(t *testing.T, f *fixture, spec *CreateSpec) {
 			withSubsection(f)
@@ -3208,15 +3211,15 @@ func TestCreateAsksToGatherOnlyWithEnoughUnsectionedWorkspaces(t *testing.T) {
 		name string
 		// others are the repository's other workspaces, each shaped by its
 		// function.
-		others []func(*wsm.Workspace)
+		others []func(*workspacestate.Workspace)
 		want   bool
 	}{
-		{name: "two open unsectioned roots", others: []func(*wsm.Workspace){nil, nil}, want: true},
-		{name: "one open unsectioned root", others: []func(*wsm.Workspace){nil}, want: false},
-		{name: "a closed one does not count", others: []func(*wsm.Workspace){nil, func(w *wsm.Workspace) { w.Finished = true }}, want: false},
-		{name: "a sectioned one does not count", others: []func(*wsm.Workspace){nil, func(w *wsm.Workspace) { w.Subsection = &sub }}, want: false},
-		{name: "a child does not count", others: []func(*wsm.Workspace){nil, func(w *wsm.Workspace) { w.Parent = &parent }}, want: false},
-		{name: "a lead does not count", others: []func(*wsm.Workspace){nil, func(w *wsm.Workspace) { w.Leads = wsm.SpaceMergeQueue }}, want: false},
+		{name: "two open unsectioned roots", others: []func(*workspacestate.Workspace){nil, nil}, want: true},
+		{name: "one open unsectioned root", others: []func(*workspacestate.Workspace){nil}, want: false},
+		{name: "a closed one does not count", others: []func(*workspacestate.Workspace){nil, func(w *workspacestate.Workspace) { w.Finished = true }}, want: false},
+		{name: "a sectioned one does not count", others: []func(*workspacestate.Workspace){nil, func(w *workspacestate.Workspace) { w.Subsection = &sub }}, want: false},
+		{name: "a child does not count", others: []func(*workspacestate.Workspace){nil, func(w *workspacestate.Workspace) { w.Parent = &parent }}, want: false},
+		{name: "a lead does not count", others: []func(*workspacestate.Workspace){nil, func(w *workspacestate.Workspace) { w.Leads = workspacestate.SpaceMergeQueue }}, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3282,29 +3285,29 @@ func TestCreateLandsWhereItsLandingSays(t *testing.T) {
 	tests := []struct {
 		name string
 		// arrange shapes SPEC with the fixture's parent and other workspace.
-		arrange func(spec *CreateSpec, parent, other wsm.Workspace)
+		arrange func(spec *CreateSpec, parent, other workspacestate.Workspace)
 		// wantInto names the workspace landed into: "parent", "other", or ""
 		// for the primary branch.
 		wantInto string
 		// parentLeads is the kind of space the parent leads.
-		parentLeads wsm.SpaceKind
+		parentLeads workspacestate.SpaceKind
 	}{
-		{name: "a child lands into its parent by default", arrange: func(spec *CreateSpec, parent, _ wsm.Workspace) {
+		{name: "a child lands into its parent by default", arrange: func(spec *CreateSpec, parent, _ workspacestate.Workspace) {
 			spec.Parent = &parent.ID
 		}, wantInto: "parent"},
-		{name: "a member of a space lands on the primary branch by default", arrange: func(spec *CreateSpec, parent, _ wsm.Workspace) {
+		{name: "a member of a space lands on the primary branch by default", arrange: func(spec *CreateSpec, parent, _ workspacestate.Workspace) {
 			spec.Parent = &parent.ID
-		}, parentLeads: wsm.SpaceSubsection},
-		{name: "a child lands on the primary branch when asked", arrange: func(spec *CreateSpec, parent, _ wsm.Workspace) {
-			spec.Parent, spec.Landing = &parent.ID, &wsm.LandingChoice{}
+		}, parentLeads: workspacestate.SpaceSubsection},
+		{name: "a child lands on the primary branch when asked", arrange: func(spec *CreateSpec, parent, _ workspacestate.Workspace) {
+			spec.Parent, spec.Landing = &parent.ID, &workspacestate.LandingChoice{}
 		}},
-		{name: "a child lands into another workspace when asked", arrange: func(spec *CreateSpec, parent, other wsm.Workspace) {
-			spec.Parent, spec.Landing = &parent.ID, &wsm.LandingChoice{Into: &other.ID}
+		{name: "a child lands into another workspace when asked", arrange: func(spec *CreateSpec, parent, other workspacestate.Workspace) {
+			spec.Parent, spec.Landing = &parent.ID, &workspacestate.LandingChoice{Into: &other.ID}
 		}, wantInto: "other"},
-		{name: "a peer lands into a workspace when asked", arrange: func(spec *CreateSpec, _, other wsm.Workspace) {
-			spec.Landing = &wsm.LandingChoice{Into: &other.ID}
+		{name: "a peer lands into a workspace when asked", arrange: func(spec *CreateSpec, _, other workspacestate.Workspace) {
+			spec.Landing = &workspacestate.LandingChoice{Into: &other.ID}
 		}, wantInto: "other"},
-		{name: "a peer lands on the primary branch by default", arrange: func(*CreateSpec, wsm.Workspace, wsm.Workspace) {}},
+		{name: "a peer lands on the primary branch by default", arrange: func(*CreateSpec, workspacestate.Workspace, workspacestate.Workspace) {}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3325,7 +3328,7 @@ func TestCreateLandsWhereItsLandingSays(t *testing.T) {
 			}
 
 			// Assert: cut from what it lands into, and the record says so.
-			wantBase, wantTarget, wantInto := "main", spec.RepoDir, (*wsm.WorkspaceID)(nil)
+			wantBase, wantTarget, wantInto := "main", spec.RepoDir, (*ids.WorkspaceID)(nil)
 			switch tt.wantInto {
 			case "parent":
 				wantBase, wantTarget, wantInto = parent.Branch, parent.Dir, &parent.ID
@@ -3362,7 +3365,7 @@ func TestCreateRefusesALandingTargetItCannotLandIn(t *testing.T) {
 			f := newFixture(t)
 			spec := standardSpec(t, f)
 			into := tt.into(t, f)
-			spec.Landing = &wsm.LandingChoice{Into: &into}
+			spec.Landing = &workspacestate.LandingChoice{Into: &into}
 
 			// Act.
 			_, err := f.verbs.Create(context.Background(), spec)
@@ -3384,7 +3387,7 @@ func TestCreateRefusesALandingTargetThatIsNotOpen(t *testing.T) {
 	f := newFixture(t)
 	spec := standardSpec(t, f)
 	other := f.workspaceInRepo(t, "other", spec.RepoDir)
-	spec.Landing = &wsm.LandingChoice{Into: &other.ID}
+	spec.Landing = &workspacestate.LandingChoice{Into: &other.ID}
 	f.db.openParentErr = errParentNotOpen
 
 	// Act.
@@ -3719,7 +3722,7 @@ func TestCreateResolvesTheSourceWorktreeItsLandingCleansUp(t *testing.T) {
 	}{
 		{name: "a worktree no workspace owns", arrange: func(*fixture) {}, want: "/wt/fix"},
 		{name: "a registered workspace's worktree", arrange: func(f *fixture) {
-			f.db.with(wsm.Workspace{ID: "ws-fix", Dir: "/wt/fix", Name: "fix", Branch: "agent/fix", Repo: "repo-1"})
+			f.db.with(workspacestate.Workspace{ID: "ws-fix", Dir: "/wt/fix", Name: "fix", Branch: "agent/fix", Repo: "repo-1"})
 		}},
 		{name: "no worktree holding it", arrange: func(f *fixture) { f.git.worktrees = nil }},
 		{name: "the main worktree", arrange: func(f *fixture) {
@@ -3759,13 +3762,13 @@ func TestCreateRefusesLandingEffectsOutsideAOneShot(t *testing.T) {
 	}{
 		{name: "effects on a standard create", change: func(s *CreateSpec) {
 			s.OneShot = false
-			s.Effects = &wsm.LandingEffects{CompactRequester: true}
+			s.Effects = &mergestate.LandingEffects{CompactRequester: true}
 		}},
 		{name: "a cleanup with no source branch", change: func(s *CreateSpec) {
 			s.SourceBranch = ""
 			s.CleanupSourceWorktree = true
 		}},
-		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &wsm.LandingEffects{CleanupDir: "/wt/x"} }},
+		{name: "a supplied cleanup directory", change: func(s *CreateSpec) { s.Effects = &mergestate.LandingEffects{CleanupDir: "/wt/x"} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3859,7 +3862,7 @@ func TestACreateIsTimedStepByStep(t *testing.T) {
 		{
 			name: "one cut from origin, with a creation script",
 			arrange: func(f *fixture, spec *CreateSpec) {
-				spec.FromOrigin, spec.Landing = true, &wsm.LandingChoice{}
+				spec.FromOrigin, spec.Landing = true, &workspacestate.LandingChoice{}
 				f.creationHooks(anyTargetEntry(lifecycleconfig.ScriptHook("bin/setup.sh", 30)))
 			},
 			wantLabels: "create/ok/model/made/none",
@@ -3891,7 +3894,7 @@ func TestACreateIsTimedStepByStep(t *testing.T) {
 		{
 			name: "one refused as a fork of a parent with no conversation, before its name",
 			arrange: func(f *fixture, spec *CreateSpec) {
-				f.db.with(wsm.Workspace{ID: "parent", Dir: spec.RepoDir + "-parent", Repo: "repo-main", Name: "parent"})
+				f.db.with(workspacestate.Workspace{ID: "parent", Dir: spec.RepoDir + "-parent", Repo: "repo-main", Name: "parent"})
 				spec.ForkFrom = ptr(ids.WorkspaceID("parent"))
 			},
 			wantLabels: "create/refused/none/none/none",

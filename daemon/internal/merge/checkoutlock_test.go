@@ -12,7 +12,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // Records of a wait for the main checkout's lock.
@@ -24,7 +25,7 @@ const (
 )
 
 // writeCheckout holds the lock of REPO's main checkout as another writer does.
-func writeCheckout(t *testing.T, h *harness, repo wsm.RepoKey) *recordlock.Inheritable {
+func writeCheckout(t *testing.T, h *harness, repo mergestate.RepoKey) *recordlock.Inheritable {
 	t.Helper()
 	lock, err := recordlock.TryHoldInheritable(h.o.mainCheckoutLock(repo))
 	if err != nil || lock == nil {
@@ -35,7 +36,7 @@ func writeCheckout(t *testing.T, h *harness, repo wsm.RepoKey) *recordlock.Inher
 }
 
 // breakCheckoutLock has the main checkout's lock fail to open.
-func breakCheckoutLock(t *testing.T, h *harness, repo wsm.RepoKey) {
+func breakCheckoutLock(t *testing.T, h *harness, repo mergestate.RepoKey) {
 	t.Helper()
 	if err := os.MkdirAll(h.o.mainCheckoutLock(repo), 0o755); err != nil {
 		t.Fatal(err)
@@ -437,7 +438,7 @@ func TestALeadsWaitForTheCheckoutIsCutByWhatTakesItsFinish(t *testing.T) {
 				t.Fatal(err)
 			}
 			receiveWithin(t, done, "the finish request's end")
-			if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationLanding || f.GateRounds != 0 || len(h.hooks.ran()) != 0 {
+			if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationLanding || f.GateRounds != 0 || len(h.hooks.ran()) != 0 {
 				t.Fatalf("finish %+v after %d landings, want it at its landing with nothing run", f, len(h.hooks.ran()))
 			}
 			noErrors(t, h)
@@ -458,7 +459,7 @@ func TestALeadsLandingWhoseWaitForTheCheckoutRunsOutIsSentBackNamingTheLock(t *t
 	if err != nil {
 		t.Fatalf("FinishRemediation: %v", err)
 	}
-	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing || len(h.hooks.ran()) != 0 {
+	if f := finishOf(t, h); f == nil || f.Step != deploystate.RemediationFixing || len(h.hooks.ran()) != 0 {
 		t.Fatalf("finish %+v after %d landings, want it sent back with nothing run", f, len(h.hooks.ran()))
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: stepFailedRecord})

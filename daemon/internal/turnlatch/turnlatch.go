@@ -12,7 +12,8 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // Latches is the set of standing latches, keyed by workspace. It implements
@@ -52,7 +53,9 @@ func (l *Latches) TurnEnded(ws ids.WorkspaceID) { l.release(ws) }
 func (l *Latches) TurnEndedUnobserved(ws ids.WorkspaceID) { l.release(ws) }
 
 // Closed implements wsedges.Observer: a closed workspace ends no further turn.
-func (l *Latches) Finished(before wsm.Workspace, _ wsm.FinishOutcome) { l.release(before.ID) }
+func (l *Latches) Finished(before workspacestate.Workspace, _ workspacestate.FinishOutcome) {
+	l.release(before.ID)
+}
 
 // TurnStarted implements wsedges.Observer: no latch waits on a start.
 func (l *Latches) TurnStarted(ids.WorkspaceID) {}
@@ -64,7 +67,7 @@ func (l *Latches) NeedsInput(ids.WorkspaceID) {}
 func (l *Latches) Landed(ids.WorkspaceID) {}
 
 // PullRequestOwned implements wsedges.Observer: no latch waits on a link.
-func (l *Latches) PullRequestOwned(ids.WorkspaceID, wsm.PullRequestKey) {}
+func (l *Latches) PullRequestOwned(ids.WorkspaceID, linkstate.PullRequestKey) {}
 
 // Evicted implements wsedges.Observer: no latch waits on an eviction.
 func (l *Latches) Evicted(ids.WorkspaceID, string) {}
@@ -73,4 +76,4 @@ func (l *Latches) Evicted(ids.WorkspaceID, string) {}
 func (l *Latches) ColdGated(ids.WorkspaceID) {}
 
 // Retargeted implements wsedges.Observer: a retarget releases no latch.
-func (l *Latches) Retargeted(wsm.ParentChange) {}
+func (l *Latches) Retargeted(workspacestate.ParentChange) {}

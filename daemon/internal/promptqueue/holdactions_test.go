@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/deploystate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // heldPrompt parks one prompt behind a running turn and returns the harness.
@@ -28,8 +30,8 @@ func heldPrompt(t *testing.T, h *harness, turn string, verdict classifier.Verdic
 func TestReleaseDeliversAtOnceWhenNothingIsRunning(t *testing.T) {
 	// Arrange: the prompt was held by the drain lease, which has since lifted.
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -47,8 +49,8 @@ func TestReleaseDeliversAtOnceWhenNothingIsRunning(t *testing.T) {
 func TestReleaseRetiresTheHoldItDelivered(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -174,9 +176,9 @@ func TestReleaseOnAVendorStartedTurnDeliversAtItsRealEndExactlyOnce(t *testing.T
 	}
 	// Act: the interrupted turn really ends; a second end delivers nothing.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "t1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "t1", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
 		t.Fatalf("started = %v, want t1 delivered once", started)
@@ -237,7 +239,7 @@ func TestReleaseTheSessionRefusesIntoItsTurnIsRefusedWithThatCause(t *testing.T)
 	err := h.q.Release(context.Background(), theWorkspace, "t1")
 	// Assert
 	refusedFor(t, h, err, RefusedSessionRefused)
-	if c := verdictOf(t, h, "t1"); c.Arm != wsm.ArmHoldForTurnEnd {
+	if c := verdictOf(t, h, "t1"); c.Arm != promptstate.ArmHoldForTurnEnd {
 		t.Fatalf("verdict = %+v, want the prompt waiting for the turn's end", c)
 	}
 }
@@ -252,7 +254,7 @@ func TestReleaseRefusedForADeadVendorQueryWaitsForTheReconnect(t *testing.T) {
 	err := h.q.Release(context.Background(), theWorkspace, "t1")
 	// Assert
 	waitsOn(t, h, err, "t1", waitsForReconnect)
-	if !heldUnder(h, "t1", wsm.HoldReconnect) {
+	if !heldUnder(h, "t1", promptstate.HoldReconnect) {
 		t.Fatalf("hold = %+v, want it under the reconnect hold", h.db.hold("t1"))
 	}
 }
@@ -267,7 +269,7 @@ func TestAWaitingReleaseGoesFirstWhenItsBlockerClears(t *testing.T) {
 	waitsOn(t, h, h.q.Release(context.Background(), theWorkspace, "t2"), "t2", "the /compact running now ends")
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "cut-1", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "cut-1", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) == 0 || started[0] != "t2" {
 		t.Fatalf("started = %v, want t2 first", started)
@@ -317,7 +319,7 @@ func TestReleaseOfAHeldSessionActInterruptsTheRunningTurn(t *testing.T) {
 	// Arrange: an act runs as a turn of its own and joins nothing.
 	h := newHarness(t)
 	running(t, h, "running-turn", "the running work")
-	putHeld(t, h, wsm.HeldPrompt{Turn: "a1", Act: &wsm.HeldAct{Kind: wsm.ActModel, Value: "opus"}})
+	putHeld(t, h, promptstate.HeldPrompt{Turn: "a1", Act: &promptstate.HeldAct{Kind: promptstate.ActModel, Value: "opus"}})
 	// Act
 	if err := h.q.Release(context.Background(), theWorkspace, "a1"); err != nil {
 		t.Fatalf("Release: %v", err)
@@ -369,7 +371,7 @@ func TestAReleaseBehindAnInterjectionJoinsTheInterjectionsTurn(t *testing.T) {
 	h.watcher.standOnOpening = true
 	// Act: the interrupted turn ends, which starts the interjecting prompt.
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 	// Assert
 	if started := h.sender.started(); len(started) != 1 || started[0] != "t1" {
 		t.Fatalf("started = %v, want the interjection first", started)
@@ -408,7 +410,7 @@ func TestAReleasedHoldBehindACutInterruptsNothingAndGoesAtTheCutsEnd(t *testing.
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if len(killedAtRelease) != 0 || len(h.sender.killed()) != 0 {
@@ -422,7 +424,7 @@ func TestAReleasedHoldBehindACutInterruptsNothingAndGoesAtTheCutsEnd(t *testing.
 func TestReleaseOfAHoldWaitingOnASessionComingUpWaitsForIt(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -609,7 +611,7 @@ func TestReleasingAHibernationsHoldRevivesTheParkedSessionToDeliverIt(t *testing
 	// Arrange: the prompt is held by the hibernation lease, then the sweep
 	// releases it with the session still parked.
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "wake up")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -644,7 +646,7 @@ func TestReleasingDuringTheBringUpALeaseEndingStartedWaitsForIt(t *testing.T) {
 	// Arrange: the prompt is held by the hibernation lease, the lease is
 	// cleared with the session still parked, and the revival is pinned open.
 	h := newHarness(t)
-	h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+	h.lease(sessionstate.HolderHibernate, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "wake up")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -695,8 +697,8 @@ func TestReleaseWhileASessionActRunsWaitsForIt(t *testing.T) {
 func TestReleaseWhileACutTheWatcherHasNotYetSeenRunsWaitsForIt(t *testing.T) {
 	// Arrange: the prompt was held by the drain lease, which has since lifted.
 	h := newHarness(t)
-	h.db.schedule = &wsm.DrainSchedule{SetAt: instant}
-	h.lease(wsm.HolderDrain, wsm.PolicyHold)
+	h.db.schedule = &deploystate.DrainSchedule{SetAt: instant}
+	h.lease(sessionstate.HolderDrain, sessionstate.PolicyHold)
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
@@ -930,7 +932,7 @@ func TestAHeldActTheShimRefusesIsRetiredAndTheEntriesBehindItGo(t *testing.T) {
 
 	// Act
 	h.watcher.idle()
-	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+	h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 	// Assert
 	if attempts != 1 {
@@ -973,7 +975,7 @@ func TestAHeldActCutByAStandDownOrAGoneShimStaysHeld(t *testing.T) {
 
 			// Act
 			h.watcher.idle()
-			h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+			h.q.OnTurnEnded(theWorkspace, "running-turn", promptstate.CloseCompleted)
 
 			// Assert
 			h.db.mu.Lock()
@@ -985,7 +987,7 @@ func TestAHeldActCutByAStandDownOrAGoneShimStaysHeld(t *testing.T) {
 			h.db.mu.Lock()
 			hold := h.db.held[act].Hold
 			h.db.mu.Unlock()
-			if hold == nil || *hold != wsm.HoldReconnect {
+			if hold == nil || *hold != promptstate.HoldReconnect {
 				t.Fatalf("hold = %v, want the act re-stamped to wait for the next session", hold)
 			}
 		})
@@ -995,18 +997,18 @@ func TestAHeldActCutByAStandDownOrAGoneShimStaysHeld(t *testing.T) {
 func TestRetiredUnsent(t *testing.T) {
 	tests := []struct {
 		name string
-		tomb *wsm.Tombstone
+		tomb *promptstate.Tombstone
 		want bool
 	}{
 		{name: "a hold still standing is not retired"},
-		{name: "one delivered went to the session", tomb: &wsm.Tombstone{Kind: tombstoneDelivered}},
-		{name: "one dropped never went", tomb: &wsm.Tombstone{Kind: tombstoneDropped}, want: true},
-		{name: "one folded into another prompt never went under its own turn", tomb: &wsm.Tombstone{Kind: tombstoneCoalesced}, want: true},
+		{name: "one delivered went to the session", tomb: &promptstate.Tombstone{Kind: tombstoneDelivered}},
+		{name: "one dropped never went", tomb: &promptstate.Tombstone{Kind: tombstoneDropped}, want: true},
+		{name: "one folded into another prompt never went under its own turn", tomb: &promptstate.Tombstone{Kind: tombstoneCoalesced}, want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := RetiredUnsent(wsm.HeldPrompt{Turn: "t1", Tombstone: tt.tomb})
+			got := RetiredUnsent(promptstate.HeldPrompt{Turn: "t1", Tombstone: tt.tomb})
 
 			// Assert
 			if got != tt.want {

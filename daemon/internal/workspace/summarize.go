@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -22,7 +22,7 @@ const opSummarize = "daemon.workspace.summarize_before_start"
 // asksForSummary reports whether REQ's start needs a summary first: its
 // remediation's compaction, or the one CARRIED owes. It is exactly when
 // summarizeBeforeStart asks the shim for one.
-func asksForSummary(req *shimv1.StartSessionRequest, carried *wsm.OwedStartWork) bool {
+func asksForSummary(req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) bool {
 	return req.GetResume().GetColdRemediation().GetCompact() != nil || (carried != nil && carried.SummaryOf != "")
 }
 
@@ -42,7 +42,7 @@ func asksForSummary(req *shimv1.StartSessionRequest, carried *wsm.OwedStartWork)
 // marked as the compaction (compactionFailure), so the vendor-start run's
 // retry and fault rules apply unchanged; every retry of the start asks for
 // its summaries again.
-func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.StartSessionRequest, carried *wsm.OwedStartWork) (string, error) {
+func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.StartSessionRequest, carried *promptstate.OwedStartWork) (string, error) {
 	resume := req.GetResume()
 	compact := resume.GetColdRemediation().GetCompact()
 	// THE FOOTER LEARNS WHETHER THIS START COMPACTS BEFORE THE SHIM IS ASKED,
@@ -92,7 +92,7 @@ func (f *Fleet) summarizeBeforeStart(ctx context.Context, log dlog.Logger, ws id
 // summarizeBound, and answers its success or the labeled error its failure
 // is.
 func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, req *shimv1.SummarizeConversationRequest) (*shimv1.SummarizeConversationSuccess, error) {
-	req.SummaryId = wsm.NewSummaryID()
+	req.SummaryId = ids.NewSummaryID()
 	fields := summarizeFields(req)
 	log.Info(opSummarize, "asking the shim for the summary before the start", fields)
 	asked := f.now()

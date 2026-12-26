@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // This file resolves a request's SOURCE into what the merge works on: the
@@ -39,15 +39,15 @@ type subject struct {
 	// workspace, the repository's main worktree otherwise.
 	targetDir string
 	// closes is the workspace that closes once the branch lands, empty when
-	// none does. It and closesAlso are read from wsm.MergeSource.LandingCloses,
+	// none does. It and closesAlso are read from mergestate.MergeSource.LandingCloses,
 	// the one statement of what a merge closes, which the family rules read
 	// too.
 	closes ids.WorkspaceID
 	// closesAlso is ANOTHER workspace a one-shot closes once it lands
-	// (wsm.LandingEffects.CloseAfter), empty when it closes none.
+	// (mergestate.LandingEffects.CloseAfter), empty when it closes none.
 	closesAlso ids.WorkspaceID
 	// cleanupDir is the source worktree a one-shot removes once it lands
-	// (wsm.LandingEffects.CleanupDir), empty when it removes none.
+	// (mergestate.LandingEffects.CleanupDir), empty when it removes none.
 	cleanupDir string
 	// other is another workspace whose worktree the merge works in, empty when
 	// it works in none but the requester's.
@@ -72,7 +72,7 @@ func worktreeFor(stateDir string, lease ids.LeaseID) string {
 // branch's worktree when it has none.
 func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, error) {
 	switch r.source.Kind {
-	case wsm.MergeSourceOwnBranch:
+	case mergestate.MergeSourceOwnBranch:
 		job, err := o.layoutFor(ctx, r.ws)
 		if err != nil {
 			return subject{}, err
@@ -83,7 +83,7 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 		}
 		s := subject{branch: branch, dir: job.Layout.SourceDir, targetDir: job.Layout.TargetDir}
 		// A ONE-SHOT CARRIES THE LANDING EFFECTS ITS CREATOR ASKED FOR
-		// (wsm.LandingEffects): another workspace to close, and the source
+		// (mergestate.LandingEffects): another workspace to close, and the source
 		// branch's worktree to remove.
 		record, err := o.deps.DB.Workspace(ctx, r.ws)
 		if err != nil {
@@ -94,7 +94,7 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 			s.cleanupDir = e.CleanupDir
 		}
 		return s, nil
-	case wsm.MergeSourceWorkspace:
+	case mergestate.MergeSourceWorkspace:
 		job, err := o.layoutFor(ctx, r.source.Workspace)
 		if err != nil {
 			return subject{}, err
@@ -108,7 +108,7 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 			branch: branch, dir: job.Layout.SourceDir, targetDir: job.Layout.TargetDir,
 			closes: closes, other: r.source.Workspace,
 		}, nil
-	case wsm.MergeSourceBranch:
+	case mergestate.MergeSourceBranch:
 		return o.branchSubject(ctx, r)
 	default:
 		return subject{}, fmt.Errorf("merge: the undeclared source %s", r.source.Kind)
@@ -120,12 +120,12 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 // worktree. It is what the boot recovery resumes a merge against and what the
 // queue tab's target column names. A creation_jobs row that will not decode
 // is returned as the DecodeError it is.
-func (o *orchestrator) targetDirOf(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) (string, error) {
+func (o *orchestrator) targetDirOf(ctx context.Context, ws ids.WorkspaceID, source mergestate.MergeSource) (string, error) {
 	return o.targetDirIn(ctx, o.deps.DB, ws, source)
 }
 
 // targetDirIn is targetDirOf, reading through READS.
-func (o *orchestrator) targetDirIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source wsm.MergeSource) (string, error) {
+func (o *orchestrator) targetDirIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source mergestate.MergeSource) (string, error) {
 	if owner, recorded := layoutOwner(ws, source); recorded {
 		job, err := layoutIn(ctx, reads, owner)
 		if err != nil {
@@ -144,7 +144,7 @@ func (o *orchestrator) targetDirIn(ctx context.Context, reads sourceReads, ws id
 // recorded when it was requested (checkSource). A request recorded by an
 // earlier build carries none, and its branch is read from the worktree now,
 // by the same rule the request would have been held to.
-func (o *orchestrator) requestedBranch(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource, dir string) (string, error) {
+func (o *orchestrator) requestedBranch(ctx context.Context, ws ids.WorkspaceID, source mergestate.MergeSource, dir string) (string, error) {
 	if source.Branch != "" {
 		return source.Branch, nil
 	}
@@ -189,15 +189,15 @@ func (o *orchestrator) branchSubject(ctx context.Context, r *run) (subject, erro
 // sourceLabel is what a merge in line lands, as its bubble's head names it
 // before the merge is admitted: the same line the running merge draws. Its
 // target is targetDirOf's, the one resolution of where a source lands.
-func (o *orchestrator) sourceLabel(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) (branchLine, error) {
+func (o *orchestrator) sourceLabel(ctx context.Context, ws ids.WorkspaceID, source mergestate.MergeSource) (branchLine, error) {
 	return o.sourceLabelIn(ctx, o.deps.DB, ws, source)
 }
 
 // sourceLabelIn is sourceLabel, reading through READS.
-func (o *orchestrator) sourceLabelIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source wsm.MergeSource) (branchLine, error) {
+func (o *orchestrator) sourceLabelIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source mergestate.MergeSource) (branchLine, error) {
 	var branch string
 	switch source.Kind {
-	case wsm.MergeSourceOwnBranch, wsm.MergeSourceWorkspace:
+	case mergestate.MergeSourceOwnBranch, mergestate.MergeSourceWorkspace:
 		owner, _ := layoutOwner(ws, source)
 		job, err := layoutIn(ctx, reads, owner)
 		if err != nil {
@@ -207,7 +207,7 @@ func (o *orchestrator) sourceLabelIn(ctx context.Context, reads sourceReads, ws 
 		if err != nil {
 			return branchLine{}, err
 		}
-	case wsm.MergeSourceBranch:
+	case mergestate.MergeSourceBranch:
 		branch = source.Branch
 	default:
 		return branchLine{}, fmt.Errorf("merge: the undeclared source %s", source.Kind)

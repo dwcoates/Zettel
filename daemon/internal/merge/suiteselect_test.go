@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/state/mergestate"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/wsm"
 )
 
 // dropSuite, renameSuite and the edit beside them in the table below change
@@ -210,7 +210,7 @@ func TestASelectionTheHostCannotRunHoldsTheQueue(t *testing.T) {
 			c.h.db.mu.Lock()
 			pause := c.h.db.pauses[c.h.repoKey()]
 			c.h.db.mu.Unlock()
-			if pause == nil || pause.By.Kind != wsm.MergeQueuePauserHost {
+			if pause == nil || pause.By.Kind != mergestate.MergeQueuePauserHost {
 				t.Fatalf("pause = %+v, want the host's", pause)
 			}
 			if _, ok := c.h.recordFor("error", opSuiteSelection); !ok {

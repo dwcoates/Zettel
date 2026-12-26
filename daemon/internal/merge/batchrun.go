@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
 )
 
 // DropFromBatch implements Orchestrator: the lead, or the batch's mediator for a
@@ -24,15 +24,15 @@ func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, me
 			batches = append(batches, *mode.Batch)
 		}
 		own := slices.Contains(mode.Mediators, ws)
-		var held []wsm.BatchMember
+		var held []mergestate.BatchMember
 		for _, b := range batches {
 			if !own || b.Mediator == ws {
 				held = append(held, b.Members...)
 			}
 		}
-		at := slices.IndexFunc(held, func(m wsm.BatchMember) bool { return m.Name == merge })
+		at := slices.IndexFunc(held, func(m mergestate.BatchMember) bool { return m.Name == merge })
 		if at < 0 {
-			return refuseBatch(ws, BatchRefusal{Merges: []RefusedBatchMerge{{Name: merge, Why: "no batch holds a merge under this name", Closest: closestNames(merge, batchNames(wsm.QueueBatch{Members: held}))}}})
+			return refuseBatch(ws, BatchRefusal{Merges: []RefusedBatchMerge{{Name: merge, Why: "no batch holds a merge under this name", Closest: closestNames(merge, batchNames(mergestate.QueueBatch{Members: held}))}}})
 		}
 		if err := o.leaveBatch(ctx, held[at], why); err != nil {
 			return err
@@ -43,7 +43,7 @@ func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, me
 }
 
 // leaveBatch takes MEMBER off its queue, because WHY.
-func (o *orchestrator) leaveBatch(ctx context.Context, member wsm.BatchMember, why string) error {
+func (o *orchestrator) leaveBatch(ctx context.Context, member mergestate.BatchMember, why string) error {
 	o.mu.Lock()
 	o.batchDrops[member.Workspace] = why
 	o.mu.Unlock()

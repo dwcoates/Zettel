@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -14,7 +15,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 )
 
 const setModelOp = "daemon.server.set_workspace_model"
@@ -28,7 +28,7 @@ func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	h := newHarness(t, logsInto(log))
 	repo := registeredRepoRef(h)
 	record := h.DB.workspaces[testWorkspaceID]
-	record.Repo = wsm.RepoID(repo.GetId())
+	record.Repo = ids.RepoID(repo.GetId())
 	h.DB.workspaces[testWorkspaceID] = record
 	h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude", Known: true,
 		Options: []*conversationv1.ModelOption{modelOption("opus"), modelOption("sonnet")}}
@@ -61,7 +61,7 @@ func TestSetWorkspaceModelSetsTheModelOnlyAfterTheCompactionFinished(t *testing.
 
 	// Assert: while the compaction's end is awaited, it is submitted and the model is not yet set.
 	text := h.Prompts.lastSaid.GetContent().GetBlocks()[0].GetText().GetText()
-	if text != "/compact" || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || h.Prompts.lastDelivery != wsm.DeliveryDeferred {
+	if text != "/compact" || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || h.Prompts.lastDelivery != promptstate.DeliveryDeferred {
 		t.Fatalf("submitted %q as %s %v; want a deferred workspace compaction", text, h.Prompts.lastOrigin, h.Prompts.lastDelivery)
 	}
 	if h.Prompts.lastKey != "key-1" {
@@ -113,10 +113,10 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 			arrange: func(h *harness) { h.Prompts.err = &workspace.Refusal{Arm: "cold_gate", Reason: "cold"} },
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetColdGate() != nil }},
 		{name: "a compaction that failed", model: "opus", wantLevel: "error", wantArm: "compaction_failed",
-			arrange: func(h *harness) { h.Turns.closes = wsm.CloseFailed },
+			arrange: func(h *harness) { h.Turns.closes = promptstate.CloseFailed },
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "failed" }},
 		{name: "a compaction the user interrupted", model: "opus", wantLevel: "error", wantArm: "compaction_failed",
-			arrange: func(h *harness) { h.Turns.closes = wsm.CloseKilled },
+			arrange: func(h *harness) { h.Turns.closes = promptstate.CloseKilled },
 			got:     func(e *zettelv1.SetWorkspaceModelError) bool { return e.GetCompactionFailed().GetHow() == "killed" }},
 		{name: "a vendor refusing the change", model: "opus", wantLevel: "error", wantArm: "vendor_refused",
 			arrange: func(h *harness) {
@@ -216,13 +216,13 @@ func TestSetWorkspaceModelAnswersAHandoverUnderItsWait(t *testing.T) {
 func TestARepeatedSetWorkspaceModelTakesUpTheCompactionAlreadySubmitted(t *testing.T) {
 	tests := []struct {
 		name      string
-		closes    map[ids.TurnID]wsm.RecordedClose
+		closes    map[ids.TurnID]promptstate.RecordedClose
 		wantWaits int
 		wantSet   string
 	}{
 		{name: "one still running is awaited", wantWaits: 1, wantSet: "sonnet"},
-		{name: "one recorded as completed is not", closes: map[ids.TurnID]wsm.RecordedClose{"t-first": {How: wsm.CloseCompleted}}, wantSet: "sonnet"},
-		{name: "one recorded as failed leaves the model", closes: map[ids.TurnID]wsm.RecordedClose{"t-first": {How: wsm.CloseFailed}}},
+		{name: "one recorded as completed is not", closes: map[ids.TurnID]promptstate.RecordedClose{"t-first": {How: promptstate.CloseCompleted}}, wantSet: "sonnet"},
+		{name: "one recorded as failed leaves the model", closes: map[ids.TurnID]promptstate.RecordedClose{"t-first": {How: promptstate.CloseFailed}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

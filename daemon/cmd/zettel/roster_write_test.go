@@ -10,7 +10,8 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -25,7 +26,7 @@ func TestRosterWriteRecordsAWriteForAForgottenWorkspaceAtInfo(t *testing.T) {
 	log := dlog.NewTestLogger()
 	sink := rosterWrite(log, "daemon.cmd.test_write", logsite.Msg("could not keep the test value durable"),
 		func(context.Context, ids.WorkspaceID, int) error {
-			return fmt.Errorf("wsm: workspace ws-1: %w", wsm.ErrNotFound)
+			return fmt.Errorf("wsm: workspace ws-1: %w", state.ErrNotFound)
 		},
 		func(v int) dlog.Context { return dlog.Context{"value": v} })
 
@@ -50,7 +51,7 @@ func TestRosterWriteLeavesAWorkspaceAnotherDaemonServesToItsRecord(t *testing.T)
 	log := dlog.NewTestLogger()
 	sink := rosterWrite(log, "daemon.cmd.test_write", logsite.Msg("could not keep the test value durable"),
 		func(context.Context, ids.WorkspaceID, int) error {
-			return errors.Join(&wsm.ServingError{Workspace: "ws-1", Holder: "daemon-other", Claimant: "daemon-this"})
+			return errors.Join(&sessionstate.ServingError{Workspace: "ws-1", Holder: "daemon-other", Claimant: "daemon-this"})
 		},
 		func(v int) dlog.Context { return dlog.Context{"value": v} })
 
@@ -126,9 +127,9 @@ func TestRosterWriteTogether(t *testing.T) {
 		{name: "no change writes nothing"},
 		{name: "a change alone is written by itself", changes: map[ids.WorkspaceID]int{"ws-1": 1}, wantAlone: map[ids.WorkspaceID]int{"ws-1": 1}},
 		{name: "several are written together", changes: both, wantTogether: 1},
-		{name: "one another daemon serves fails nothing", changes: both, err: errors.Join(&wsm.ServingError{Workspace: "ws-2"}), wantTogether: 1},
-		{name: "a forgotten one has each written by itself", changes: both, err: wsm.ErrNotFound, wantTogether: 1, wantAlone: both},
-		{name: "one that then fails by itself is answered", changes: both, err: wsm.ErrNotFound, oneErr: full, wantTogether: 1, wantAlone: both, wantFailed: map[ids.WorkspaceID]error{"ws-2": full}},
+		{name: "one another daemon serves fails nothing", changes: both, err: errors.Join(&sessionstate.ServingError{Workspace: "ws-2"}), wantTogether: 1},
+		{name: "a forgotten one has each written by itself", changes: both, err: state.ErrNotFound, wantTogether: 1, wantAlone: both},
+		{name: "one that then fails by itself is answered", changes: both, err: state.ErrNotFound, oneErr: full, wantTogether: 1, wantAlone: both, wantFailed: map[ids.WorkspaceID]error{"ws-2": full}},
 		{name: "a failed write is every workspace's, recorded once", changes: both, err: full, wantTogether: 1, wantFailed: map[ids.WorkspaceID]error{"ws-1": full, "ws-2": full}, wantErrors: 1},
 	}
 	for _, tt := range tests {

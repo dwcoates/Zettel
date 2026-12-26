@@ -11,7 +11,7 @@ import (
 
 // A TRANSCRIPT FORK (zettel.v1.WorkspaceContextOriginTranscript) forks a
 // conversation no workspace holds any more, by its file. It is an OWN fork of
-// the new workspace (wsm.PendingFork.Transcript): the bring-up copies the
+// the new workspace (sessionstate.PendingFork.Transcript): the bring-up copies the
 // whole file through the vendor's fork exactly as it copies a workspace's own
 // parked conversation (Fleet.makeOwnFork), so the cwd and project remapping,
 // the compaction boundary repair and the import across account roots are the

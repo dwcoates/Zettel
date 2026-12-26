@@ -4,11 +4,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/resolve/footer"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/workspacestate"
 )
 
 // oneShotWorkspace is the test workspace, created as a one-shot.
-func oneShotWorkspace() wsm.Workspace {
+func oneShotWorkspace() workspacestate.Workspace {
 	ws := workspace(string(theWS), "one")
 	ws.OneShot = true
 	return ws
@@ -21,7 +22,7 @@ func prompt(r sidebarResolver) {
 
 // endTurn ends the turn in flight as completed.
 func endTurn(r sidebarResolver) {
-	r.SetTurnEnded(theWS, wsm.CloseCompleted)
+	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
 }
 
 // mergeFacts builds merge facts in the given state.
@@ -39,7 +40,7 @@ func mergeFacts(state string) footer.MergeFacts {
 func TestOneShotMarkIsPresentExactlyForAOneShot(t *testing.T) {
 	cases := []struct {
 		name    string
-		ws      wsm.Workspace
+		ws      workspacestate.Workspace
 		arrange func(r sidebarResolver)
 		want    bool
 	}{

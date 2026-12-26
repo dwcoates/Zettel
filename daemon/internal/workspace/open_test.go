@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
+	"zettel/daemon/internal/state/sessionstate"
+	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -22,7 +26,6 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/worktreereap"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestOpenStartsNoShim pins the owner ruling of 2026-10-28: opening a
@@ -143,7 +146,7 @@ func TestOpenTakesAOneShotBack(t *testing.T) {
 			ws.Finished = tt.closed
 			ws.OneShot = true
 			f.db.with(ws)
-			f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1", OneShot: true}
+			f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1", OneShot: true}
 			oneShotBriefs(f)
 
 			// Act
@@ -163,7 +166,7 @@ func TestOpenSurfacesAOneShotThatCannotBeTakenBack(t *testing.T) {
 	ws := f.workspace("w1", t.TempDir())
 	ws.Finished, ws.OneShot = true, true
 	f.db.with(ws)
-	f.db.jobs["w1"] = wsm.CreationJob{Workspace: "w1", OneShot: true}
+	f.db.jobs["w1"] = workspacestate.CreationJob{Workspace: "w1", OneShot: true}
 	f.db.setOneShotErr = errors.New("db gone")
 
 	// Act
@@ -237,13 +240,13 @@ func TestOpenRefusesAnUnknownWorkspace(t *testing.T) {
 // goneWorkspace arranges a workspace whose directory is gone, in a repository
 // that still exists, and answers its record. Whether its branch survives is
 // the caller's to arrange.
-func goneWorkspace(t *testing.T, f *fixture) wsm.Workspace {
+func goneWorkspace(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	return f.workspace("w1", filepath.Join(t.TempDir(), "gone"))
 }
 
 // withBranch makes the repository hold ws's branch, so a restore can find it.
-func withBranch(f *fixture, ws wsm.Workspace) {
+func withBranch(f *fixture, ws workspacestate.Workspace) {
 	f.git.existingBranches = map[string]bool{ws.Branch: true}
 }
 
@@ -556,17 +559,17 @@ func TestOpenTouchesNoGitWhenTheDirectoryIsPresent(t *testing.T) {
 func TestOpenRefusesAGoneWorkspaceWithNothingToRestoreFrom(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(t *testing.T, f *fixture, ws wsm.Workspace)
+		arrange func(t *testing.T, f *fixture, ws workspacestate.Workspace)
 		says    string
 	}{
 		{
 			name:    "the branch no longer exists",
-			arrange: func(*testing.T, *fixture, wsm.Workspace) {},
+			arrange: func(*testing.T, *fixture, workspacestate.Workspace) {},
 			says:    "no longer exists",
 		},
 		{
 			name: "no branch was recorded",
-			arrange: func(_ *testing.T, f *fixture, ws wsm.Workspace) {
+			arrange: func(_ *testing.T, f *fixture, ws workspacestate.Workspace) {
 				ws.Branch = ""
 				f.db.with(ws)
 			},
@@ -574,18 +577,18 @@ func TestOpenRefusesAGoneWorkspaceWithNothingToRestoreFrom(t *testing.T) {
 		},
 		{
 			name: "the repository is gone too",
-			arrange: func(t *testing.T, f *fixture, ws wsm.Workspace) {
+			arrange: func(t *testing.T, f *fixture, ws workspacestate.Workspace) {
 				withBranch(f, ws)
-				f.db.repositories = []wsm.Repository{{ID: "repo-1", Dir: filepath.Join(t.TempDir(), "gone-repo")}}
+				f.db.repositories = []workspacestate.Repository{{ID: "repo-1", Dir: filepath.Join(t.TempDir(), "gone-repo")}}
 			},
 			says: "so is its repository",
 		},
 		{
 			name: "a later workspace took its directory after it landed",
-			arrange: func(_ *testing.T, f *fixture, ws wsm.Workspace) {
+			arrange: func(_ *testing.T, f *fixture, ws workspacestate.Workspace) {
 				withBranch(f, ws)
 				merged := time.Unix(1_700_000_000, 0).UTC()
-				ws.MergedAt, ws.Dir = &merged, wsm.VacatedDir(ws.Dir, ws.ID)
+				ws.MergedAt, ws.Dir = &merged, workspacestate.VacatedDir(ws.Dir, ws.ID)
 				f.db.with(ws)
 			},
 			says: "a later workspace now holds its directory",
@@ -725,7 +728,7 @@ func TestCloseBlockerReportsATurnInFlight(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 
 	// Act.
@@ -808,7 +811,7 @@ func TestCloseBlockerIgnoresAHeldPrompt(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.db.held["w1"] = []wsm.HeldPrompt{{Workspace: "w1", Turn: "t2"}}
+	f.db.held["w1"] = []promptstate.HeldPrompt{{Workspace: "w1", Turn: "t2"}}
 
 	// Act.
 	blocked, err := f.verbs.(*verbs).closeBlocker(context.Background(), "w1")
@@ -825,7 +828,7 @@ func TestCloseBlockerReportsAQueuedMergeBehindALeadingBlocker(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	turn := wsm.TurnID("t1")
+	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
 	f.merge.facts["w1"] = footer.MergeFacts{State: "queued"}
 
@@ -961,12 +964,12 @@ func TestOpenReportsTheWorktreeCheckBeforeRefusingAMissingDirectory(t *testing.T
 // was written for: the daemon's fleet holds a live shim for the workspace, and
 // the durable session record still reads KILLED from a KillWorkspace nothing
 // ever retired.
-func openWithAKilledRecord(t *testing.T, terminal wsm.SessionTerminal) *fixture {
+func openWithAKilledRecord(t *testing.T, terminal sessionstate.SessionTerminal) *fixture {
 	t.Helper()
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.fleet.live["w1"] = true
-	f.db.sessions["w1"] = wsm.Session{Workspace: "w1", HostSessionID: "host-1", VendorSessionID: "vendor-1"}
+	f.db.sessions["w1"] = sessionstate.Session{Workspace: "w1", HostSessionID: "host-1", VendorSessionID: "vendor-1"}
 	if err := f.db.SetSessionTerminal(context.Background(), "w1", terminal); err != nil {
 		t.Fatalf("SetSessionTerminal: %v", err)
 	}
@@ -978,7 +981,7 @@ func TestOpenRetiresAStaleKilledSessionRecord(t *testing.T) {
 	// also why the record was never revisited — so the open answered in
 	// milliseconds and left the roster receding a workspace whose shim was
 	// serving.
-	f := openWithAKilledRecord(t, wsm.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
+	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
 
 	// Act.
 	if err := f.verbs.Open(context.Background(), "w1", nil); err != nil {
@@ -996,7 +999,7 @@ func TestOpenRepublishesARosterRowThatDoesNotRecede(t *testing.T) {
 	// only to a row that is not receded, so the record the republish carries
 	// is what decides whether the user gets a tab at all
 	// (internal/resolve/sidebar's `recedes`).
-	f := openWithAKilledRecord(t, wsm.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
+	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
 
 	// Act.
 	if err := f.verbs.Open(context.Background(), "w1", nil); err != nil {
@@ -1020,7 +1023,7 @@ func TestOpenRepublishesARosterRowThatDoesNotRecede(t *testing.T) {
 func TestOpenDoesNotResurrectADeletedSession(t *testing.T) {
 	// Arrange: a deleted session's cause of death is final; the open leaves it
 	// standing rather than reconciling it away.
-	f := openWithAKilledRecord(t, wsm.SessionTerminal{Kind: "deleted", Detail: "forget"})
+	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "deleted", Detail: "forget"})
 
 	// Act.
 	if err := f.verbs.Open(context.Background(), "w1", nil); err != nil {
@@ -1036,7 +1039,7 @@ func TestOpenDoesNotResurrectADeletedSession(t *testing.T) {
 
 func TestOpenSurfacesAFailedTerminalRetirement(t *testing.T) {
 	// Arrange.
-	f := openWithAKilledRecord(t, wsm.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
+	f := openWithAKilledRecord(t, sessionstate.SessionTerminal{Kind: "killed", Detail: "KillWorkspace"})
 	f.db.clearTerminalErr = errors.New("the store is unreadable")
 
 	// Act.
@@ -1055,18 +1058,18 @@ func TestRestoreMissingWorktreeAnswersTheBootsThreeOutcomes(t *testing.T) {
 	merged := time.Unix(1, 0)
 	tests := []struct {
 		name         string
-		arrange      func(f *fixture, ws wsm.Workspace)
+		arrange      func(f *fixture, ws workspacestate.Workspace)
 		wantRestored bool
 		wantErr      bool
 	}{
-		{name: "the branch survives", arrange: func(f *fixture, ws wsm.Workspace) { withBranch(f, ws) }, wantRestored: true},
-		{name: "the branch is gone", arrange: func(*fixture, wsm.Workspace) {}},
-		{name: "the workspace was merged", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "the branch survives", arrange: func(f *fixture, ws workspacestate.Workspace) { withBranch(f, ws) }, wantRestored: true},
+		{name: "the branch is gone", arrange: func(*fixture, workspacestate.Workspace) {}},
+		{name: "the workspace was merged", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			withBranch(f, ws)
 			ws.MergedAt = &merged
 			f.db.with(ws)
 		}},
-		{name: "git cannot add the worktree", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "git cannot add the worktree", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			withBranch(f, ws)
 			f.git.restoreErr = errors.New("git exploded")
 		}, wantErr: true},
@@ -1112,7 +1115,7 @@ func TestRestoreMissingWorktreeNeverRecreatesAMergedWorkspace(t *testing.T) {
 
 // mergedWorkspace registers w1 as the merge queue leaves a landed requester:
 // merged, closed, its worktree removed, its branch and its parent branch kept.
-func mergedWorkspace(t *testing.T, f *fixture) wsm.Workspace {
+func mergedWorkspace(t *testing.T, f *fixture) workspacestate.Workspace {
 	t.Helper()
 	ws := goneWorkspace(t, f)
 	merged := time.Unix(1, 0)
@@ -1182,20 +1185,20 @@ func TestOpenAdvancesAMergedWorkspaceOnlyFromInsideItsParent(t *testing.T) {
 func TestOpenLeavesAMergedWorkspaceTheAdvanceCannotCarryAtItsTip(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(f *fixture, ws wsm.Workspace)
+		arrange func(f *fixture, ws workspacestate.Workspace)
 		why     string
 	}{
-		{name: "no parent branch was recorded", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "no parent branch was recorded", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			ws.ParentBranch = ""
 			f.db.with(ws)
 		}, why: "no parent branch was recorded"},
-		{name: "the parent branch is gone", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "the parent branch is gone", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			delete(f.git.existingBranches, ws.ParentBranch)
 		}, why: "the parent branch no longer exists"},
-		{name: "the worktree is dirty", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the worktree is dirty", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.git.dirty = true
 		}, why: "the worktree holds uncommitted changes"},
-		{name: "the branch moved on after landing", arrange: func(f *fixture, _ wsm.Workspace) {
+		{name: "the branch moved on after landing", arrange: func(f *fixture, _ workspacestate.Workspace) {
 			f.git.offPrimary = map[string]bool{"HEAD": true}
 		}, why: "the branch holds commits its parent does not"},
 	}
@@ -1652,11 +1655,11 @@ func TestPendingMergeOf(t *testing.T) {
 		{name: "a pending merge's facts are its state", wantState: "merging", wantPending: true, arrange: func(f *fixture) {
 			f.merge.facts["w1"] = footer.MergeFacts{State: "merging"}
 		}},
-		{name: "a row on its queue with no facts stands for the merge", wantState: wsm.MergeAdmitted.String() + " on its queue", wantPending: true, arrange: func(f *fixture) {
-			f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: "w1", State: wsm.MergeAdmitted}}}
+		{name: "a row on its queue with no facts stands for the merge", wantState: mergestate.MergeAdmitted.String() + " on its queue", wantPending: true, arrange: func(f *fixture) {
+			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": {{Workspace: "w1", State: mergestate.MergeAdmitted}}}
 		}},
 		{name: "another workspace's row owes nothing", arrange: func(f *fixture) {
-			f.db.mergeQueues = map[wsm.RepoKey][]wsm.MergeQueueEntry{"/repo/.git": {{Workspace: "w2", State: wsm.MergeAdmitted}}}
+			f.db.mergeQueues = map[mergestate.RepoKey][]mergestate.MergeQueueEntry{"/repo/.git": {{Workspace: "w2", State: mergestate.MergeAdmitted}}}
 		}},
 	}
 	for _, tt := range tests {
@@ -1697,20 +1700,20 @@ func TestPendingMergeOfSurfacesAnUnreadableQueue(t *testing.T) {
 
 // TestOpenRefusesAWorkspaceWhosePurgeHasBegun covers both readings of a purge
 // under way: the record read ahead of the open, and the re-open's own
-// transaction (wsm.ErrPurgeOwed), which is the guarantee. Either answers
+// transaction (workspacestate.ErrPurgeOwed), which is the guarantee. Either answers
 // `purging` and starts nothing.
 func TestOpenRefusesAWorkspaceWhosePurgeHasBegun(t *testing.T) {
 	owed := time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name    string
-		arrange func(f *fixture, ws wsm.Workspace)
+		arrange func(f *fixture, ws workspacestate.Workspace)
 	}{
-		{name: "the record owes its purge", arrange: func(f *fixture, ws wsm.Workspace) {
+		{name: "the record owes its purge", arrange: func(f *fixture, ws workspacestate.Workspace) {
 			ws.PurgeOwedAt = &owed
 			f.db.with(ws)
 		}},
-		{name: "the re-open finds the purge owed", arrange: func(f *fixture, _ wsm.Workspace) {
-			f.db.setClosedErr = fmt.Errorf("wsm: workspace w1: %w", wsm.ErrPurgeOwed)
+		{name: "the re-open finds the purge owed", arrange: func(f *fixture, _ workspacestate.Workspace) {
+			f.db.setClosedErr = fmt.Errorf("wsm: workspace w1: %w", workspacestate.ErrPurgeOwed)
 		}},
 	}
 	for _, tt := range tests {

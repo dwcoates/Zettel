@@ -8,8 +8,10 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/mergestate"
+	"zettel/daemon/internal/state/promptstate"
 )
 
 // This file is a rebase's CONFLICT RESOLUTION.
@@ -129,7 +131,7 @@ func (r *run) resolve(ctx context.Context, p *replay, left shortfall, targetBran
 
 // promptRebase hands the rebase to the repairing session in a new conflicts
 // round, following it as it moves, and answers how the turn closed.
-func (r *run) promptRebase(ctx context.Context, p *replay, left shortfall, targetBranch string) (tabRound, wsm.TurnClose, error) {
+func (r *run) promptRebase(ctx context.Context, p *replay, left shortfall, targetBranch string) (tabRound, promptstate.TurnClose, error) {
 	p.resolving = p.commitAt()
 	p.conflicts++
 	round := r.openTab(ctx, TabConflicts)
@@ -137,20 +139,20 @@ func (r *run) promptRebase(ctx context.Context, p *replay, left shortfall, targe
 	r.drawConflict(ctx, round, p.resolving, len(left.files))
 	text, err := r.conflictBrief(p, left, targetBranch)
 	if err != nil {
-		return round, wsm.CloseFailed, err
+		return round, promptstate.CloseFailed, err
 	}
-	turn := wsm.NewTurnID()
+	turn := ids.NewTurnID()
 	// THE REBASE THE TURN RESOLVES IS THE MERGE'S OWN STATE before the turn
 	// exists (wsm.RecordResolvedRebase): whatever cuts this run, the next
 	// one continues the rebase rather than aborting it as a cut run's
 	// leftover (settleStandingRebase).
-	if err := r.o.deps.DB.RecordResolvedRebase(ctx, r.repo, r.ws, wsm.ResolvedRebase{Tip: p.tip, BranchHead: p.head, Turn: turn}); err != nil {
-		return round, wsm.CloseFailed, fmt.Errorf("merge: recording the rebase of %s onto %s that turn %s resolves: %w", r.subject.branch, short(p.tip), turn, err)
+	if err := r.o.deps.DB.RecordResolvedRebase(ctx, r.repo, r.ws, mergestate.ResolvedRebase{Tip: p.tip, BranchHead: p.head, Turn: turn}); err != nil {
+		return round, promptstate.CloseFailed, fmt.Errorf("merge: recording the rebase of %s onto %s that turn %s resolves: %w", r.subject.branch, short(p.tip), turn, err)
 	}
 	// THE HEAD RESOLVES IN PLACE, whoever waits behind it (stepsAside): the
 	// next merge starts no rebase while this one's stands.
 	done := p.done
-	close, err := r.followingRebase(ctx, p, func() (wsm.TurnClose, error) {
+	close, err := r.followingRebase(ctx, p, func() (promptstate.TurnClose, error) {
 		return r.handOff(ctx, AsideForConflicts, turn, text, func(d *progressDoc) {
 			d.Replayed, d.ConflictFiles, d.ConflictLeft, d.Turn = done, left.files, left.what, string(turn)
 		})
@@ -161,7 +163,7 @@ func (r *run) promptRebase(ctx context.Context, p *replay, left shortfall, targe
 // resolutionEnded reads what a resolution's turn, closed CLOSE in ROUND, left
 // of the rebase. It answers what the session is prompted with next, or the
 // failed outcome once its attempts are spent, or neither for a finished rebase.
-func (r *run) resolutionEnded(ctx context.Context, p *replay, round tabRound, close wsm.TurnClose, targetBranch string, resumed bool) (*shortfall, *outcome, error) {
+func (r *run) resolutionEnded(ctx context.Context, p *replay, round tabRound, close promptstate.TurnClose, targetBranch string, resumed bool) (*shortfall, *outcome, error) {
 	if err := stillWanted(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -331,7 +333,7 @@ func (r *run) lostCommits(ctx context.Context, p *replay) ([]int, error) {
 	if err != nil {
 		return nil, fmt.Errorf("merge: reading which commits of %s its conflict resolution declared dropped: %w", branch, err)
 	}
-	var declared wsm.DroppedCommits
+	var declared mergestate.DroppedCommits
 	if entry.Resolved != nil {
 		if entry.Resolved.AlreadyLanded != "" {
 			return nil, nil
@@ -453,7 +455,7 @@ func (r *run) resumeConflict(ctx context.Context, p *replay, tip, targetBranch s
 	if err != nil {
 		return nil, err
 	}
-	close, err := r.followingRebase(ctx, p, func() (wsm.TurnClose, error) { return r.reattachRepair(ctx, res, text, AsideForConflicts) })
+	close, err := r.followingRebase(ctx, p, func() (promptstate.TurnClose, error) { return r.reattachRepair(ctx, res, text, AsideForConflicts) })
 	if err != nil {
 		return nil, err
 	}
@@ -503,7 +505,7 @@ func (r *run) advance(p *replay, at int) {
 //
 // THE FOLLOW IS A DRAWING, never what the merge goes by: one that fails is
 // recorded at ERROR and leaves the count where it was until the turn ends.
-func (r *run) followingRebase(ctx context.Context, p *replay, wait func() (wsm.TurnClose, error)) (wsm.TurnClose, error) {
+func (r *run) followingRebase(ctx context.Context, p *replay, wait func() (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	// THE CLIENT ITSELF, not the run's gate, which tells one command in flight
 	// from none: a follow starts no git.
 	git, dir := r.o.deps.Git, r.subject.dir

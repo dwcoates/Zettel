@@ -5,11 +5,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // The task verbs. Tasks are daemon-global — they belong to no workspace — so
@@ -50,7 +50,7 @@ func (s *server) UpdateTask(
 		return nil, err
 	}
 	resp := &zettelv1.UpdateTaskResponse{}
-	change := wsm.TaskChange{}
+	change := workspacestate.TaskChange{}
 	switch {
 	case req.Msg.GetSetTitle() != nil:
 		title := req.Msg.GetSetTitle().GetTitle()

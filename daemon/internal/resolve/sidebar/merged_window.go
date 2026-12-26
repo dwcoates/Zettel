@@ -7,13 +7,13 @@ import (
 	"slices"
 	"time"
 
+	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // WithClock replaces the clock a status change is stamped by, the page verdicts
@@ -111,12 +111,12 @@ func (e *UnknownRepositoryError) Error() string {
 // time (OPEN BEATS MERGED: a merged workspace that was reopened is open);
 // BACKLOGGED is open but backlogged; MERGED is merged AND closed; CLOSED is closed
 // and never merged. A RETIRED
-// INTAKE WORKSPACE (closed, wsm.Workspace.Intake) is listed nowhere either:
+// INTAKE WORKSPACE (closed, workspacestate.Workspace.Intake) is listed nowhere either:
 // its worktree and branch were destroyed on purpose, so no list offers to
 // reopen it and no mention links to it. A CHAT THREAD is listed only in the
 // thread section. Caller holds mu.
 type partition struct {
-	backlogged, merged, closed, threads []wsm.Workspace
+	backlogged, merged, closed, threads []workspacestate.Workspace
 }
 
 // partition answers the registry's lists, derived once per registry install
@@ -126,7 +126,7 @@ func (r *resolver) partition() partition {
 }
 
 // partitionOf sorts WORKSPACES into their lists, as partition answers them.
-func partitionOf(workspaces []wsm.Workspace) partition {
+func partitionOf(workspaces []workspacestate.Workspace) partition {
 	var out partition
 	for _, ws := range workspaces {
 		switch listOf(ws) {
@@ -165,7 +165,7 @@ const (
 // listOf answers the one list WS is drawn in. It is the ONE reading of a
 // workspace's record that sorts it (partitionOf) and that says what a click
 // on its row does (clickOf), so the two cannot disagree.
-func listOf(ws wsm.Workspace) list {
+func listOf(ws workspacestate.Workspace) list {
 	switch {
 	case ws.IsThread():
 		return listThreads
@@ -184,7 +184,7 @@ func listOf(ws wsm.Workspace) list {
 }
 
 // mergedSetOf is the set of merged workspaces' ids, in registry order.
-func mergedSetOf(merged []wsm.Workspace) []ids.WorkspaceID {
+func mergedSetOf(merged []workspacestate.Workspace) []ids.WorkspaceID {
 	out := make([]ids.WorkspaceID, 0, len(merged))
 	for _, ws := range merged {
 		out = append(out, ws.ID)
@@ -244,7 +244,7 @@ func (r *resolver) mergedSection(token uint64, log dlog.Logger) *frontendv1.Rost
 // mergedSummary is one group's summary of NEWEST, its merges most recent
 // first: how many, the latest's instant, and every merge landed at or after
 // SINCE, each with its commits as its row's detail states them.
-func mergedSummary(newest []wsm.Workspace, since time.Time) *frontendv1.RosterMergedRepoGroupSummary {
+func mergedSummary(newest []workspacestate.Workspace, since time.Time) *frontendv1.RosterMergedRepoGroupSummary {
 	out := &frontendv1.RosterMergedRepoGroupSummary{
 		Count:  &frontendv1.RosterMergedRepoGroupCount{Merges: uint32(len(newest))},
 		Latest: &frontendv1.RosterMergedRepoGroupLatest{MergedAtMs: newest[0].MergedAt.UnixMilli()},
@@ -273,22 +273,22 @@ func (r *resolver) MergedPage(q MergedPageQuery) (MergedPage, error) {
 	}
 	// A MERGE WHOSE REPOSITORY THE REGISTRY DOES NOT CARRY is in no group of
 	// the summary (mergedSection records it), so no page lists it either.
-	merged := slices.DeleteFunc(slices.Clone(r.partition().merged), func(ws wsm.Workspace) bool {
+	merged := slices.DeleteFunc(slices.Clone(r.partition().merged), func(ws workspacestate.Workspace) bool {
 		_, ok := r.repositoryOf(ws)
 		return !ok
 	})
 	if q.Repository != nil {
-		repo, ok := wsm.RepositoryNamed(r.state.reg.Repositories, wsm.RepoID(q.Repository.GetId()), q.Repository.GetDir())
+		repo, ok := workspacestate.RepositoryNamed(r.state.reg.Repositories, ids.RepoID(q.Repository.GetId()), q.Repository.GetDir())
 		if !ok {
 			return MergedPage{}, &UnknownRepositoryError{Ref: q.Repository}
 		}
-		merged = slices.DeleteFunc(merged, func(ws wsm.Workspace) bool { return ws.Repo != repo.ID })
+		merged = slices.DeleteFunc(merged, func(ws workspacestate.Workspace) bool { return ws.Repo != repo.ID })
 	}
 	switch q.Order {
 	case MergedByMerge:
 		merged = sortMergedNewestFirst(merged)
 	case MergedByCreation:
-		merged = sortNewestFirst(merged, "merged", func(ws wsm.Workspace) *time.Time { return &ws.CreatedAt })
+		merged = sortNewestFirst(merged, "merged", func(ws workspacestate.Workspace) *time.Time { return &ws.CreatedAt })
 	default:
 		panic(fmt.Sprintf("sidebar: MergedPage was handed order %d, which names no order", q.Order))
 	}
@@ -344,7 +344,7 @@ func (r *resolver) MergedRows() ([]*frontendv1.RosterRow, *frontendv1.RosterPush
 // readRow resolves WS's row ON DEMAND, as a read: it derives no fact, so it
 // feeds no durable sink and no departure, and its status is the arm the
 // roster last derived for the workspace (row). Caller holds mu.
-func (r *resolver) readRow(ws wsm.Workspace, rc rowContext) *frontendv1.RosterRow {
+func (r *resolver) readRow(ws workspacestate.Workspace, rc rowContext) *frontendv1.RosterRow {
 	r.readOnly = true
 	defer func() { r.readOnly = false }()
 	return r.row(ws, rc, r.logFor(ws.ID))

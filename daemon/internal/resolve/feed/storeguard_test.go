@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE RESOLVER NEVER HOLDS ITS MUTEX ACROSS A STATE-DATABASE CALL, nor across
@@ -110,12 +110,12 @@ type guardedDurableRows struct {
 	inner DurableRows
 }
 
-func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) (bool, error) {
+func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row viewstate.DurableFeedRow) (bool, error) {
 	d.g.check("PutDurableFeedRow")
 	return d.inner.PutDurableFeedRow(ctx, row)
 }
 
-func (d guardedDurableRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+func (d guardedDurableRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]viewstate.DurableFeedRow, error) {
 	d.g.check("DurableFeedRows")
 	return d.inner.DurableFeedRows(ctx, id)
 }
@@ -189,7 +189,7 @@ type guardedFaults struct {
 	inner FaultRecorder
 }
 
-func (f guardedFaults) OpenFault(ctx context.Context, fault wsm.Fault) (ids.FaultID, error) {
+func (f guardedFaults) OpenFault(ctx context.Context, fault viewstate.Fault) (ids.FaultID, error) {
 	f.g.check("OpenFault")
 	return f.inner.OpenFault(ctx, fault)
 }
@@ -199,12 +199,12 @@ func (f guardedFaults) CloseFault(ctx context.Context, id ids.FaultID, at time.T
 	return f.inner.CloseFault(ctx, id, at)
 }
 
-func (f guardedFaults) OpenFaults(ctx context.Context, scope wsm.FaultScope) ([]wsm.Fault, error) {
+func (f guardedFaults) OpenFaults(ctx context.Context, scope viewstate.FaultScope) ([]viewstate.Fault, error) {
 	f.g.check("OpenFaults")
 	return f.inner.OpenFaults(ctx, scope)
 }
 
-func (f guardedFaults) FaultRecorded(ctx context.Context, m wsm.FaultMatch) (bool, error) {
+func (f guardedFaults) FaultRecorded(ctx context.Context, m viewstate.FaultMatch) (bool, error) {
 	f.g.check("FaultRecorded")
 	return f.inner.FaultRecorded(ctx, m)
 }

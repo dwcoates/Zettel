@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsm"
 )
 
 // continueText is the whole of the prompt the daemon sends after a forced
@@ -23,20 +24,20 @@ const continueText = "continue"
 //
 // A change is FORCED when the user pressed "Send now" on it: either it was
 // delivered by that press (releaseByDelivery) or the press waited and is
-// marked sent now (wsm.SentNow) when the pop delivers it. A change that waited
+// marked sent now (promptstate.SentNow) when the pop delivers it. A change that waited
 // its turn in the queue is not, and is followed by nothing.
 
 // forcedModelAct reports whether HELD is a model change the user forced
 // through the tray, with PRESSED naming whether the press delivered it itself.
-func forcedModelAct(held wsm.HeldPrompt, pressed bool) bool {
-	return held.Act != nil && held.Act.Kind == wsm.ActModel && (pressed || held.SentNow != nil)
+func forcedModelAct(held promptstate.HeldPrompt, pressed bool) bool {
+	return held.Act != nil && held.Act.Kind == promptstate.ActModel && (pressed || held.SentNow != nil)
 }
 
 // continueAfterForcedModel starts the daemon's hidden `continue` turn once a
 // forced model change HELD has been applied. It answers whether the turn
 // started: the caller must then deliver nothing behind it, since the turn is
 // running. The caller holds the delivery lock (d).
-func (q *queue) continueAfterForcedModel(ctx context.Context, d *delivery, held wsm.HeldPrompt, log dlog.Logger) (bool, error) {
+func (q *queue) continueAfterForcedModel(ctx context.Context, d *delivery, held promptstate.HeldPrompt, log dlog.Logger) (bool, error) {
 	ws := d.ws
 	sender, ok := q.deps.Client(ws)
 	if !ok {
@@ -48,7 +49,7 @@ func (q *queue) continueAfterForcedModel(ctx context.Context, d *delivery, held 
 		log.Error(opDeliver, "the forced model change was applied but the session has no watcher to continue on", dlog.Context{"cause": causeNoWatcher, "model_turn": string(held.Turn)})
 		return false, noSession(causeNoWatcher)
 	}
-	sub := underway{Submission: Submission{WS: ws, Turn: wsm.NewTurnID(), Said: textSaid(continueText),
+	sub := underway{Submission: Submission{WS: ws, Turn: ids.NewTurnID(), Said: textSaid(continueText),
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_MODEL_CHANGE_CONTINUE}}
 	disposition, err := q.deliver(ctx, d, sub, sender, watcher, log)
 	if err != nil {
