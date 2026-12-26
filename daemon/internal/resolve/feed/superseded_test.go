@@ -177,7 +177,7 @@ func TestARedrawOfASupersededThinkingFoldKeepsTheFlag(t *testing.T) {
 	}
 }
 
-func TestSupersedingRecordsTheEdgeAtInfo(t *testing.T) {
+func TestSupersedingIsStatedOnThePlacementThatSuperseded(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	h.deliverPrompt("turn-1", "do the thing")
@@ -187,8 +187,8 @@ func TestSupersedingRecordsTheEdgeAtInfo(t *testing.T) {
 	h.send(responseSuccessActivity("prose-1", "an interim note"))
 
 	// Assert.
-	if !h.hasRecord("info", "daemon.feed.thinking_superseded") {
-		t.Fatal("superseding a thinking row recorded no INFO daemon.feed.thinking_superseded")
+	if !h.hasRecordWith("info", opRowPlaced, "supersedes", h.responseRowID("think-1")) {
+		t.Fatalf("records = %+v, want the response's placement to name the thinking row it superseded", h.recordsAt("info", opRowPlaced))
 	}
 }
 

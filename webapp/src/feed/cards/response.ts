@@ -22,6 +22,10 @@
  *   - every intermediate re-push of an arriving row is DEBUG, because the daemon
  *     re-pushes the WHOLE row on every fragment and those are the fragments.
  *
+ * A ROW DRAWN WHILE A PAGE IS PLACED IS COUNTED IN THE PAGE'S RECORD instead
+ * (`RowContext.pageDraws`, src/feed/response-draws.ts), and its own is DEBUG: a
+ * page of history appearing is one event, not one per response.
+ *
  * Both carry the same fields, so one reader reads either: `characters`, the
  * prose the row drew, and `blocks`, how many prose blocks it drew — ONE, always,
  * because the daemon folds a response's fragments into a single bubble row (its
@@ -469,6 +473,13 @@ function recordDraw(
   // prose one and this is purely a correlation record, not a reader-facing one.
   if (u.thinking) {
     log.debug("drew a thinking bubble", { operation: "feed.draw-thinking", context });
+  }
+  // A PAGE'S ROWS ARE COUNTED IN THE PAGE'S ONE RECORD (response-draws.ts); the
+  // draw itself is DEBUG.
+  if (rc.pageDraws !== undefined && (first || settled)) {
+    rc.pageDraws.note(context.row, state, characters);
+    log.debug("drew a response bubble of a page being placed", { operation: "feed.draw-response", context });
+    return;
   }
   if (first || settled) {
     log.info(

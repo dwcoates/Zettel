@@ -88,7 +88,7 @@ import {
   type CenterTarget,
   type WalkHold,
 } from "../../src/scroll.js";
-import { responseCapLines } from "../../src/feed/cards/response.js";
+import { drawFeedResponse, responseCapLines } from "../../src/feed/cards/response.js";
 import { EXPANDED_CLASS } from "../../src/expand.js";
 import { selectable } from "../selectable.js";
 import { sentTo } from "./addresses.js";
@@ -4683,6 +4683,90 @@ describe("createFeedController: every row is placed by its order key", () => {
         first_key: "k0100",
         last_key: "k0600",
       }) as unknown,
+    });
+  });
+
+  describe("the responses a page draws", () => {
+    /** The feed drawing its responses through the real renderer. */
+    const drawing = (response: typeof drawFeedResponse = drawFeedResponse) =>
+      fixture(undefined, {}, { renderers: { response } });
+    const operations = (records: Awaited<ReturnType<typeof forwardedRecords>>, operation: string) =>
+      records.filter((r) => r.operation === operation);
+
+    it.each(["replace", "prepend"] as const)("are one record of a %s page, and none of their own", async (placement) => {
+      // Arrange
+      const capture = captureLogRecords();
+      const { controller } = drawing();
+      // Act
+      controller.applyPage(incidentPage(), placement);
+      // Assert
+      const records = await forwardedRecords(capture);
+      expect([
+        operations(records, "feed.page-drawn").map((r) => r.context),
+        operations(records, "feed.draw-response").length,
+      ]).toEqual([
+        [expect.objectContaining({ feed: "root", responses: 2, response_rows: ["early", "answer"] })],
+        0,
+      ]);
+    });
+
+    it("are not recorded for a page that draws none", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const { controller } = drawing();
+      // Act
+      controller.applyPage(page([userPromptRow("a", "1")]), "replace");
+      // Assert
+      expect(operations(await forwardedRecords(capture), "feed.page-drawn")).toEqual([]);
+    });
+
+    it("are counted in a resumed page's own record", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const { controller } = drawing();
+      controller.applyPage(page([userPromptRow("a", "1")]), "replace");
+      // Act
+      controller.applyResumed(
+        page([responseRow("b"), responseRow("c")]),
+        create(OpenFeedResumedSchema, { standing: [feedId("a"), feedId("b"), feedId("c")] }),
+      );
+      // Assert
+      const records = await forwardedRecords(capture);
+      expect([
+        operations(records, "feed.page-resumed").map((r) => r.context),
+        operations(records, "feed.draw-response").length,
+      ]).toEqual([[expect.objectContaining({ responses: 2, response_rows: ["b", "c"] })], 0]);
+    });
+
+    it("leave a row pushed after the page its own record", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const { controller } = drawing();
+      controller.applyPage(incidentPage(), "replace");
+      // Act
+      controller.upsert(withOrder(responseRow("pushed"), "k0700"));
+      // Assert
+      const own = operations(await forwardedRecords(capture), "feed.draw-response");
+      expect(own).toEqual([expect.objectContaining({ context: expect.objectContaining({ row: "pushed" }) as unknown })]);
+    });
+
+    it("are recorded up to the one whose draw throws, and the next push keeps its own record", async () => {
+      // Arrange
+      const capture = captureLogRecords();
+      const { controller } = drawing((u, rc) => {
+        if (rc.row.id?.value === "answer") throw new Error("the draw failed");
+        return drawFeedResponse(u, rc);
+      });
+      // Act
+      const placing = (): void => controller.applyPage(incidentPage(), "replace");
+      // Assert
+      expect(placing).toThrow("the draw failed");
+      controller.upsert(withOrder(responseRow("pushed"), "k0700"));
+      const records = await forwardedRecords(capture);
+      expect([
+        operations(records, "feed.page-drawn").map((r) => r.context),
+        operations(records, "feed.draw-response").length,
+      ]).toEqual([[expect.objectContaining({ responses: 1, response_rows: ["early"] })], 1]);
     });
   });
 

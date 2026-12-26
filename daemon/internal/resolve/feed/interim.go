@@ -73,7 +73,8 @@ func (f *feedState) proseBefore(at int, turn string) string {
 
 // interimOnPlace records what placing row ID (already in the order, not yet
 // stored) changes, and answers the EARLIER prose row it proved interim, which
-// the caller re-pushes after ID's own publication; "" when none. When ID is
+// the caller re-pushes after ID's own publication; "" when none. ID's own
+// placement record names that row (placedRow.provesInterim). When ID is
 // itself prose with a counting row of its turn already after it (a history
 // page landing above live rows), SNAPSHOT is stamped interim here.
 func (r *resolver) interimOnPlace(s *wsState, f *feedState, id string, snapshot *frontendv1.FeedRow) string {
@@ -101,9 +102,6 @@ func (r *resolver) interimOnPlace(s *wsState, f *feedState, id string, snapshot 
 		return ""
 	}
 	f.interim[earlier] = true
-	log.Info("daemon.feed.response_interim",
-		"a later row of the turn landed after a response; the response is interim and is re-pushed",
-		dlog.Context{"feed": f.key, "row": earlier, "by": id})
 	return earlier
 }
 

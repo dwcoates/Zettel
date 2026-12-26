@@ -401,7 +401,10 @@ hand any more:
   before any row changes. Every pushed placement is INFO `feed.row-placed`
   (`key`, `outcome` `inserted` | `appended` | `unloadedHistory`, `position`);
   a page is one INFO `feed.page-placed` (row count and key span) with each row
-  at DEBUG `feed.page-row-placed`. A new row landing above the viewport keeps
+  at DEBUG `feed.page-row-placed`, and the responses it draws are counted in
+  one INFO `feed.page-drawn` (a resumed page's in `feed.page-resumed`) with each
+  at DEBUG `feed.draw-response`, which stays INFO for a pushed row
+  (`src/feed/response-draws.ts`). A new row landing above the viewport keeps
   the reader still through `prependCompensation` (`feed.insert-kept-place`),
   and a following reader stays at the tail. Every fixture row carries a key
   (`test/feed-order.ts`: minted per id on first build, reset before each test;

@@ -3192,9 +3192,16 @@ not been late (`docs/investigations/2026-09-27-feed-row-order-plan.md`).
   the next page.
 - A restated row carrying another key is `daemon.feed.order_changed` at
   ERROR; a non-positive place is `daemon.feed.place_invalid` at ERROR;
-  `daemon.feed.row_placed` (INFO) records each key and how it was minted, and
+  `daemon.feed.row_placed` (INFO) records each key and how it was minted, the
+  thinking row the placement superseded (`supersedes`) and the response it
+  proved interim (`proves_interim`), and
   `daemon.feed.row_republished` records every re-push of a placed row to open
   tails (INFO, DEBUG for a live entry growing its own row).
+- The rows one entry into the resolver places (a history page, a restore, a
+  folded transcript) are ONE `row_placed` record, written as its hold of the
+  resolver's mutex ends (`internal/resolve/feed/placed.go`): `count`, what
+  every row shares stated once, and `rows` with what differs. A row placed
+  alone keeps the flat record. Find a row in either with `--match <row id>`.
 
 ## A retired entry removes what the feed drew for it
 
