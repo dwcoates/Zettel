@@ -44,7 +44,9 @@ func TestTheDaemonProgramIsLinkedToTheRunsMockedGit(t *testing.T) {
 	if err != nil || len(specs) != 1 {
 		t.Fatalf("specs = %v, %v", specs, err)
 	}
-	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git",
+	want := []string{"go", "build", "-buildvcs=false", "-ldflags=-w -X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git" +
+		" -X zettel/daemon/internal/ghclient.ghBinary=/dev/null/no-github-in-tests" +
+		" -X zettel/daemon/internal/gnsclient.gnsBinary=/dev/null/no-slack-in-tests",
 		"-o", "/w/programs/zettel", "./cmd/zettel"}
 	if !reflect.DeepEqual(specs[0].Argv, want) || specs[0].Dir != "/m/daemon" {
 		t.Fatalf("spec = %v in %s, want %v in /m/daemon", specs[0].Argv, specs[0].Dir, want)
