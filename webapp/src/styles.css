@@ -1794,7 +1794,7 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
   font-size: calc(var(--ws-mark-size) * 1.25);
 }
 /* A WORKSPACE NAME'S RESTING INK is the repository headers' (owner request,
-   2026-10-29): what a name with no status color draws in. A tinted name wears its status tone over it, a viewed one the
+   2026-10-29): what a name with no status color draws in. A tinted name wears its status tone over it, a greyed one the
    muted grey (src/sidebar/name-tint.ts decides which, below), and a cold gate
    strikes the name, in the dimmer grey once viewed (below). */
 #ws-sidebar .row .name {
@@ -1802,20 +1802,16 @@ html.sb-resizing, html.sb-resizing * { cursor: row-resize !important; }
   --name-peak: var(--fg);
   color: var(--repo-head-expanded);
 }
-/* PARTIAL display mode (frontend.v1.RosterRowViewed): the user has already
-   seen this workspace, so its NAME recedes to the secondary text colour. The
-   status dot keeps its tone (owner ruling, 2026-10-13: a viewed done workspace
-   is green like any other) -- the mode says what has been seen, never what
-   the workspace is doing. The Emacs tab-bar draws the same distinction on the
-   same message. `viewed.ts` decides which rows
-   carry the class. */
-#ws-sidebar .row .name.viewed { --name-rest: var(--muted); color: var(--muted); }
+/* A GREYED NAME draws in the secondary text colour: a viewed row's, a waiting
+   merge's, and every green row's, viewed or not (src/sidebar/name-tint.ts
+   decides which rows carry the class). */
+#ws-sidebar .row .name.greyed { --name-rest: var(--muted); color: var(--muted); }
 /* REVIVING (frontend.v1.RosterRowReviving): the daemon is bringing this
    workspace's shim up. A SUBTLE shimmer on the NAME alone (owner ruling,
    2026-09-19): one soft band of reduced ink (40%) ripples across the text and
    rests off it at either end of the pass. The band is a MASK's alpha, so the
-   name keeps whatever colour it already has, a PARTIAL (viewed) name's muted
-   tone included. The mask is 250% of the name's box and travels from 150% of
+   name keeps whatever colour it already has, a greyed name's muted tone
+   included. The mask is 250% of the name's box and travels from 150% of
    the box left of the name to the name's own left edge, which keeps it
    covering the text at every frame: a mask that left the text would mask
    glyphs out entirely.
@@ -7161,10 +7157,10 @@ bubble-body.bubble-body { display: block; }
 #ws-sidebar .ws.folded > .row > .name {
   text-decoration: line-through;
 }
-/* AN UNVIEWED ROW'S STRUCK NAME KEEPS ITS STATUS TONE (owner request,
-   2026-11-23), as every unviewed name does (src/sidebar/name-tint.ts marks it
-   tinted); viewed, it falls back to the shared rule's dimmer grey. A merge
-   queue line is never tinted. */
+/* A TINTED STRUCK NAME KEEPS ITS STATUS TONE (owner request, 2026-11-23), as
+   every tinted name does (src/sidebar/name-tint.ts marks it); greyed, it falls
+   back to the shared rule's dimmer grey. A merge queue line is never
+   tinted. */
 #ws-sidebar .ws > .row > .name.cold-gated.tinted {
   --name-rest: var(--name-tone);
   color: var(--name-tone);
@@ -7179,8 +7175,8 @@ bubble-body.bubble-body { display: block; }
 #ws-sidebar .ws.tone-turquoise, #ws-sidebar .row .name.tone-turquoise { --name-tone: var(--turquoise); }
 #ws-sidebar .ws.tone-yellow, #ws-sidebar .row .name.tone-yellow { --name-tone: var(--async); }
 #ws-sidebar .ws.tone-green, #ws-sidebar .row .name.tone-green { --name-tone: var(--ok); }
-/* A NAME NOT VIEWED IS HELD AT ITS TONE (src/sidebar/name-tint.ts), on every
-   status and with no fade; a viewed name draws at the viewed grey declared
+/* A TINTED NAME IS HELD AT ITS TONE (src/sidebar/name-tint.ts), with no
+   fade; a greyed name draws at the grey declared
    above. A breathing name's loop is declared after and wins. */
 #ws-sidebar .row .name.tinted {
   --name-rest: var(--name-tone);
@@ -7236,6 +7232,10 @@ bubble-body.bubble-body { display: block; }
    glyph of a merging or queued merge whose queue is paused, in the
    amber a paused merge bubble is framed in. */
 :is(#ws-sidebar, .feed-child-head, .footer-child-row) .st.ink-amber { color: var(--merge-paused); }
+/* A VIEWED SIDEBAR ROW'S GREEN MARK IS GREY (owner request, 2026-12-26), so
+   green says unviewed. A mark wearing an ink of its own (a failed merge's red)
+   keeps it. */
+#ws-sidebar .ws[data-viewed] > .row > .st.tone-green:not(.ink-red, .ink-orange, .ink-amber) { color: var(--muted); }
 :is(#ws-sidebar, .feed-child-head, .footer-child-row) .st[data-glyph="none"] { visibility: hidden; }
 /* ONE ANIMATION FOR THE WHOLE RAIL (owner ruling, 2026-10-13): every breath
    (bright, faded, bright) runs the same keyframes, easing and

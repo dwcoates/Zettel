@@ -3741,11 +3741,14 @@ carries, and it is drawn on the Emacs tab-bar and in the webapp sidebar alike.
 A workspace the user has interacted with since its status last changed is
 **partial**: the tab's name falls back to the bar's ground (`[N]` keeps the
 status colour) and an idle sidebar row's name greys to `--muted`. A **full**
-idle row's sidebar name wears its status colour, with no fade. A working (red)
+idle row's sidebar name wears its status colour, with no fade, except a green
+row's (owner request, 2026-12-26): its name is grey in either mode, and its
+sidebar mark says the mode, green when full and grey when partial. A working (red)
 or merging (purple) row's sidebar name holds its colour in either mode, the whole rule is
-`webapp/src/sidebar/name-tint.ts`'s. A merge's own turn (remediation) draws the dot purple and the name red, back to purple when the merge waits in line again. **The status itself never recedes**: the
-bracket and the sidebar dot keep their colour in either mode. The mode says
-what the user has acted on; the colour says what the workspace is DOING.
+`webapp/src/sidebar/name-tint.ts`'s. A merge's own turn (remediation) draws the dot purple and the name red, back to purple when the merge waits in line again. Apart from that green
+sidebar mark, **the status itself never recedes**: the bracket and the sidebar
+dot keep their colour in either mode. The mode says what the user has acted on;
+the colour says what the workspace is DOING.
 
 **THE DAEMON IS THE SINGLE SOURCE OF THIS MODE.** A roster row carrying
 `RosterRowViewed` is **partial**; a row without it is **full**. Both the Emacs

@@ -9,7 +9,7 @@
  *   resolution), the row's dot is the merge's purple and the name is the
  *   turn's red.
  * - A MERGE WAITING IN THE QUEUE DRAWS THE NAME GREY (owner request,
- *   2026-12-04): the `merge_queued` arm draws the viewed grey, whether or
+ *   2026-12-04): the `merge_queued` arm draws the grey, whether or
  *   not the row was viewed, beside its purple merge mark.
  * - AN ACTIVE MERGE DRAWS THE NAME RED (owner request, 2026-12-04): the
  *   `merging` arm, or a row whose when-column counts a sync merge
@@ -23,8 +23,12 @@
  *   context cut) draws the name in its tone, viewed or not. A background row
  *   (`frontend.v1.RosterRowStatusIdleAsync`) that runs a turn is on a red
  *   arm, so it is held red the same way.
+ * - A GREEN ROW'S NAME IS ALWAYS GREY (owner request, 2026-12-26): its status
+ *   mark alone says whether it was viewed, green until the user views it and
+ *   grey after (`src/styles.css`). A space's header draws no mark, so it still
+ *   wears its unviewed lead's green.
  * - EVERY OTHER ROW IS IDLE, and its name wears its status color until the
- *   user views it (`frontend.v1.RosterRowViewed`), then the viewed grey. A
+ *   user views it (`frontend.v1.RosterRowViewed`), then the grey. A
  *   status the vocabulary gives no color (`none`) draws the resting ink. An
  *   idle background row draws the color of the unread turn end beneath it
  *   (`frontend.v1.RosterRowIdleAsyncUnread`: green or turquoise), never the
@@ -38,18 +42,19 @@ import { rosterStatusColor, toneClass } from "../vocab.js";
 /** The class of a name held at a status tone. */
 export const NAME_STEADY_CLASS = "tinted";
 
-/** The class of a name drawn in the viewed grey. */
-export const NAME_VIEWED_CLASS = "viewed";
+/** The class of a name drawn grey. */
+export const NAME_GREY_CLASS = "greyed";
 
 /**
  * What a row's name draws: its row's tone (`steady`), a tone of its own
- * (`toned`, the tone class put on the name), the viewed grey, or the resting
- * ink.
+ * (`toned`, the tone class put on the name), grey, grey on a row whose tone
+ * stands on its status mark alone (`marked`), or the resting ink.
  */
 export type NameTint =
   | { kind: "steady" }
   | { kind: "toned"; tone: string }
-  | { kind: "viewed" }
+  | { kind: "grey" }
+  | { kind: "marked" }
   | { kind: "rest" };
 
 /** The facts of a row the name's ink is decided from. */
@@ -74,29 +79,32 @@ const HELD_TONES: ReadonlySet<string> = new Set([toneClass("red")]);
 /** The ink a row's name draws, by the rules above. */
 export function nameTint(f: NameFacts): NameTint {
   if (f.mergeTurn) return { kind: "toned", tone: toneClass("red") };
-  if (f.arm === "mergeQueued") return { kind: "viewed" };
+  if (f.arm === "mergeQueued") return { kind: "grey" };
   if (f.arm === "merging" || f.shown === "syncMerging") return { kind: "toned", tone: toneClass("red") };
   if (HELD_TONES.has(f.tone)) return { kind: "steady" };
-  if (f.viewed) return { kind: "viewed" };
+  if (f.viewed) return { kind: "grey" };
   if (f.arm === "idleAsync") {
     if (f.unreadTurnEnd === undefined) return { kind: "rest" };
     return { kind: "toned", tone: toneClass(rosterStatusColor(f.unreadTurnEnd)) };
   }
   if (f.tone === toneClass("none")) return { kind: "rest" };
+  if (f.tone === toneClass("green")) return { kind: "marked" };
   return { kind: "steady" };
 }
 
 /**
- * The tone class TINT inks a name in, or undefined for the resting and the
- * viewed ink. ROW_TONE is the row's own class, which a `steady` tint holds.
+ * The tone class TINT stands for where no status mark is drawn beside the name,
+ * or undefined for the resting and the grey ink. ROW_TONE is the row's own
+ * class, which a `steady` tint holds and a `marked` one leaves to the mark.
  */
 export function tintToneClass(tint: NameTint, rowTone: string): string | undefined {
   switch (tint.kind) {
     case "steady":
+    case "marked":
       return rowTone;
     case "toned":
       return tint.tone;
-    case "viewed":
+    case "grey":
     case "rest":
       return undefined;
   }
@@ -107,8 +115,9 @@ export function applyNameTint(label: HTMLElement, tint: NameTint): void {
   switch (tint.kind) {
     case "rest":
       return;
-    case "viewed":
-      label.classList.add(NAME_VIEWED_CLASS);
+    case "grey":
+    case "marked":
+      label.classList.add(NAME_GREY_CLASS);
       return;
     case "steady":
       label.classList.add(NAME_STEADY_CLASS);

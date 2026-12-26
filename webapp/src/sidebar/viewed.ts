@@ -11,9 +11,9 @@
  *
  * WHAT THIS DRAWS, AND WHAT IT LEAVES ALONE. In partial mode the row's NAME
  * text recedes to the muted colour, where in full mode it wears its status
- * tone (`name-tint.ts`), and nothing else changes: the status dot
- * keeps its tone (owner ruling, 2026-10-13: a viewed done workspace is green
- * like any other), and the badges, the when-column and the highlight are
+ * tone (`name-tint.ts`), and a green status mark turns grey (owner request,
+ * 2026-12-26; a green row's name is grey in either mode). Every other mark
+ * keeps its tone, and the badges, the when-column and the highlight are
  * untouched. The mode says what the user has seen; it never says what the
  * workspace is doing, and the dot is the thing that says that.
  *

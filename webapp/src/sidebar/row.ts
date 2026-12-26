@@ -199,8 +199,8 @@ function nameFactsOf(f: {
 }
 
 /**
- * The status tone class (`tone-red`, ...) the name of ROW (at PATH) is inked
- * in, or undefined while its name draws the resting or the viewed ink. A
+ * The status tone class (`tone-red`, ...) ROW (at PATH) inks a name in where no
+ * status mark is drawn beside it, or undefined for the resting or grey ink. A
  * SPACE'S HEADER DRAWS ITS LEAD'S ROW IN THIS INK (owner request, 2026-12-19,
  * `space-header.ts`), so the lead's status reads on a folded container too.
  */
@@ -346,8 +346,8 @@ export function drawRosterRow(
   label.textContent = name;
   // A COLD GATE STRIKES THE NAME, in every section (`cold-gate-name.ts`).
   if (status.case === "coldGate") markColdGatedName(label);
-  // THE DISPLAY MODE GREYS THE NAME ALONE: the dot keeps its tone. `viewed.ts`
-  // decides it, from the wire's marker alone: the daemon resolves it with the
+  // THE DISPLAY MODE GREYS THE NAME, AND A GREEN MARK (`src/styles.css`).
+  // `viewed.ts` decides it, from the wire's marker alone: the daemon resolves it with the
   // status it rides on.
   const mode = viewedMode(
     workspace.id,
@@ -375,7 +375,8 @@ export function drawRosterRow(
   if (mark.motion !== "still") label.classList.add(mark.motion);
   // THE NAME'S INK (owner rulings, 2026-11-23 and 2026-11-25, `name-tint.ts`):
   // a working or merging name holds its status color, and an idle name, an
-  // async-merging one included, wears its color until the row is viewed.
+  // async-merging one included, wears its color until the row is viewed, and a
+  // green row's name is grey either way.
   const shown = requireCase(requireMessage(u.when, `${path}.when`).shown, `${path}.when.shown`);
   applyNameTint(
     label,
