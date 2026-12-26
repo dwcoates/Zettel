@@ -3320,6 +3320,75 @@ func TestStartRevivesAWorkspaceWhoseShimWasReaped(t *testing.T) {
 	}
 }
 
+// TestStartOverADeadShimLeavesATakenGateToItsAnswer covers a start that comes
+// while an answer is re-opening the conversation and the row of a shim that died
+// still stands: dropping the taken gate with the row let the start spawn a
+// second session beside the answer's.
+func TestStartOverADeadShimLeavesATakenGateToItsAnswer(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := resumable(f)
+	f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+	f.fleet.remember(ws, &live{client: f.client})
+	f.client.reaped = true
+	if !f.fleet.TakeColdGate(ws, "vendor-1") {
+		t.Fatal("the gate was not taken")
+	}
+
+	// Act.
+	if err := f.fleet.Start(context.Background(), ws); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Assert.
+	if len(f.supervisor.spawns) != 0 {
+		t.Fatalf("spawns = %d, want none: the answer brings the session up", len(f.supervisor.spawns))
+	}
+	if _, _, answering := f.fleet.ColdGateStage(ws); !answering {
+		t.Fatal("the start dropped the gate its answer is still settling")
+	}
+}
+
+// TestRetireReapedSettlesOnlyAGateNobodyAnswers pins whose the gate over a dead
+// shim's row is: an answer's, whose failure can still stand it again, or, with
+// no answer under way, the retired row's.
+func TestRetireReapedSettlesOnlyAGateNobodyAnswers(t *testing.T) {
+	tests := []struct {
+		name       string
+		take       bool
+		wantLive   bool
+		wantReopen bool
+	}{
+		{name: "a taken gate is kept with its cold facts", take: true, wantLive: true, wantReopen: true},
+		{name: "a gate nobody answers goes with the row", take: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1").ID
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			f.fleet.remember(ws, &live{client: f.client})
+			f.client.reaped = true
+			if tt.take {
+				f.fleet.TakeColdGate(ws, "vendor-1")
+			}
+
+			// Act.
+			f.fleet.retireReaped(ws)
+
+			// Assert.
+			live := f.fleet.Live(ws)
+			if reopened := f.fleet.ReraiseColdGate(ws, "vendor-1"); live != tt.wantLive || reopened != tt.wantReopen {
+				t.Fatalf("live = %t, stands again on a failed answer = %t; want %t, %t", live, reopened, tt.wantLive, tt.wantReopen)
+			}
+			if held := f.fleet.Held(ws); held {
+				t.Fatal("the dead shim's row still stands")
+			}
+		})
+	}
+}
+
 // TestStartBoundsAnAdoptionAtTheStatedBound pins that the deadline the
 // adoption is dialed under is the fleet's stated bound and not something
 // longer.
