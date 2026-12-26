@@ -1092,7 +1092,14 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, er
 		return viewstate.Arrangement{}, err
 	}
 	held := d.heldSpaceLeads()
-	leads := append(held, workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
+	made := workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)
+	// A LEAD MADE UP HERE HAS NO ROW TO BRING VIEWS UP FROM, so each owes its
+	// worktree, a repository's lead too, and the roster's walks pass over it.
+	for i := range made {
+		owed := workspacestatetest.LeadWorktreeOwedAt
+		made[i].WorktreeOwedAt = &owed
+	}
+	leads := append(held, made...)
 	arrangement := viewstate.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()

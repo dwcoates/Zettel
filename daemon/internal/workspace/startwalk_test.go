@@ -120,7 +120,10 @@ func walkEachAlone(t *testing.T, v *verbs) {
 	if err != nil {
 		t.Fatalf("read the production standings: %v", err)
 	}
-	for _, ws := range arrangement.Workspaces {
+	for _, ws := range arrangement.RosterWorkspaces() {
+		if ws.WorktreeOwed() {
+			continue
+		}
 		if _, err := os.Stat(ws.Dir); err != nil {
 			continue
 		}
@@ -329,7 +332,8 @@ func TestTheStartReadsByKindNeverByWorkspace(t *testing.T) {
 }
 
 // variedRegistry arranges workspaces whose views differ in everything a walk
-// draws: two repositories, a lead, a thread, a queue bypass held by another, a
+// draws: two repositories, a repository's, a subsection's and the one-shots'
+// leads, a thread, a queue bypass held by another, a
 // login outside the roster, links, remote control and production checks.
 func variedRegistry(t *testing.T, f *fixture) {
 	t.Helper()
@@ -343,6 +347,8 @@ func variedRegistry(t *testing.T, f *fixture) {
 	other := worktreeDir(t)
 	f.db.repositories = append(f.db.repositories, workspacestate.Repository{ID: "repo-2", Dir: other, Name: "second"})
 	f.db.with(workspacestate.Workspace{ID: "second", Kind: workspacestate.WorkspaceKindRepository, Dir: other, Repo: "repo-2", Name: "second"})
+	f.db.with(workspacestate.Workspace{ID: "subsection", Kind: workspacestate.WorkspaceKindRepository, Dir: worktreeDir(t), Repo: "repo-1", Name: "Docs", Leads: workspacestate.SpaceSubsection})
+	f.db.with(workspacestate.Workspace{ID: "one-shots", Kind: workspacestate.WorkspaceKindRepository, Dir: worktreeDir(t), Repo: "repo-1", Name: "One-shots", Leads: workspacestate.SpaceOneShots})
 	f.db.with(workspacestate.Workspace{ID: "thread", Kind: workspacestate.WorkspaceKindThread, Dir: worktreeDir(t), Name: "a thread"})
 
 	f.pullOwners["/config"] = "owner"
@@ -386,7 +392,7 @@ func TestEveryWalkDrawsTheSameViews(t *testing.T) {
 			tc.walk(t, f.mutable(t))
 
 			// Assert.
-			if len(alone.views.Namings) != 5 || !reflect.DeepEqual(drawn.views, alone.views) {
+			if len(alone.views.Namings) != 7 || !reflect.DeepEqual(drawn.views, alone.views) {
 				t.Errorf("drawn = %+v, want %+v", drawn.views, alone.views)
 			}
 			if !reflect.DeepEqual(f.footer.dirs, footerDirs) {
@@ -462,6 +468,46 @@ func TestPublishOpeningViewsBindsOnlyWhatBindViewsDidNot(t *testing.T) {
 				t.Errorf("pull request target = %v, want the fixture's repository", got)
 			}
 		})
+	}
+}
+
+// TestBringUpMadeLead covers a lead whose owed worktree was just made: its
+// topbar holds the naming and the account it publishes on.
+func TestBringUpMadeLead(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	dir := worktreeDir(t)
+	f.workspace("w1", worktreeDir(t))
+	f.db.with(workspacestate.Workspace{ID: "docs", Kind: workspacestate.WorkspaceKindRepository, Dir: dir, Repo: "repo-1", Name: "Docs", Leads: workspacestate.SpaceSubsection})
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "docs")
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("BringUpMadeLead: %v", err)
+	}
+	if _, account := drawn.views.Account["docs"]; !account || drawn.views.Namings["docs"].Name == "" || drawn.views.Dirs["docs"] != dir {
+		t.Fatalf("drawn = %+v, want the lead's directory, naming and account", drawn.views)
+	}
+}
+
+func TestBringUpMadeLeadRecordsALeadItCannotRead(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	drawn := drawInto(t, f)
+
+	// Act.
+	err := f.verbs.BringUpMadeLead(context.Background(), "nobody")
+
+	// Assert.
+	if err == nil || len(drawn.views.Namings) != 0 {
+		t.Fatalf("BringUpMadeLead = %v drawing %+v, want a failure and nothing drawn", err, drawn.views.Namings)
+	}
+	const message = "could not read the lead whose worktree was just made; its topbar is not drawn"
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRegister, Message: message}); !ok {
+		t.Fatalf("records = %+v, want the failed read at ERROR", f.log.logger.Records())
 	}
 }
 
@@ -758,8 +804,9 @@ func TestPublishOpeningViewsIsTimedByKindOfRead(t *testing.T) {
 		"arrangement": 1, "stat": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
 		"sessions": 1, "remote_control": 1, "queue_bypass": 1, "links": 1, "summaries": 1,
 		"account_roster": 1, "default_model": 1, "effort_settings": 1,
-		// The leads are the repository's own and its merge queue's.
-		"lead_directories": 2, "directories": 2, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
+		// Four directories: the two workspaces', and the made-up repository and
+		// merge queue leads', which owe theirs and are brought up no further.
+		"directories": 4, "draw_account": 2, "draw_naming": 2, "draw_links": 2,
 		"read_again": 1, "read_again.workspaces": 1, "read_again.sessions": 1, "read_again.remote_control": 1,
 		"read_again.queue_bypass": 1, "read_again.links": 1, "read_again.summaries": 1,
 	}

@@ -1340,3 +1340,47 @@ func (h *moveHolder) TryHoldMove(ids.WorkspaceID) (rollout.HeldMove, bool, error
 	h.held++
 	return rollout.HeldMove{}, true, nil
 }
+
+// madeLeadVerbs is a workspace.Verbs whose live method is the owed worktrees'
+// maker's reach into the verbs.
+type madeLeadVerbs struct {
+	workspace.Verbs
+	leads []ids.WorkspaceID
+}
+
+func (v *madeLeadVerbs) BringUpMadeLead(_ context.Context, lead ids.WorkspaceID) error {
+	v.leads = append(v.leads, lead)
+	return nil
+}
+
+func TestVerbsForwarderBringsUpAMadeLead(t *testing.T) {
+	tests := []struct {
+		name    string
+		bind    bool
+		wantErr string
+	}{
+		{name: "verbs bound", bind: true},
+		{name: "verbs not yet bound", wantErr: "zettel: a lead's owed worktree was made before the workspace verbs existed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &verbsForwarder{}
+			target := &madeLeadVerbs{}
+			if tc.bind {
+				f.Bind(target)
+			}
+
+			// Act.
+			err := f.bringUpMadeLead(context.Background(), "docs")
+
+			// Assert.
+			if tc.wantErr == "" && (err != nil || len(target.leads) != 1 || target.leads[0] != "docs") {
+				t.Fatalf("bringUpMadeLead = %v for %v, want the lead brought up", err, target.leads)
+			}
+			if tc.wantErr != "" && (err == nil || err.Error() != tc.wantErr) {
+				t.Fatalf("bringUpMadeLead = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

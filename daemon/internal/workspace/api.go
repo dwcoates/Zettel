@@ -120,6 +120,12 @@ type Verbs interface {
 	// read of each kind of row and one of each fact the workspaces share, and
 	// without binding again what BindViews bound.
 	PublishOpeningViews(ctx context.Context) error
+	// BringUpMadeLead brings up the views of the space's lead ID, whose owed
+	// worktree was just made (internal/owedworktrees): its directory is bound and
+	// its topbar's naming and account are installed. The roster's walks pass over
+	// a lead that owes its worktree, so without it the lead's topbar would stay
+	// blank until the next walk. Every failure is recorded here.
+	BringUpMadeLead(ctx context.Context, id ids.WorkspaceID) error
 	// RepublishRoster re-reads the registry and installs the roster from it,
 	// and does nothing else: no workspace's resolvers are bound again, no
 	// naming or account is published again, and no missing directory is

@@ -698,6 +698,22 @@ func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record w
 	return v.bringUpViews(ctx, log, v.factsNow(standings), record)
 }
 
+// BringUpMadeLead implements Verbs. The row is read again, so the views state
+// the lead as it stands once its worktree is settled.
+func (v *verbs) BringUpMadeLead(ctx context.Context, id ids.WorkspaceID) error {
+	record, err := v.deps.DB.Workspace(ctx, id)
+	if err != nil {
+		v.deps.Log.Global().Error(opRegister, "could not read the lead whose worktree was just made; its topbar is not drawn", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(id)}, err))
+		return fmt.Errorf("bring up the made lead %q: %w", id, err)
+	}
+	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(id)})
+	if err := v.bringUpViewsAlone(ctx, log, record); err != nil {
+		return fmt.Errorf("bring up the made lead %q: %w", id, err)
+	}
+	log.Info(opRegister, "brought up the views of a space's lead whose worktree was just made", dlog.Context{"dir": record.Dir, "leads": string(record.Leads)})
+	return nil
+}
+
 // topbarName is the name the topbar draws for RECORD: a repository's lead and
 // its merge queue's lead, and a subsection's or the one-shots space's lead are
 // shown under workspacestate.LeadDisplayName, every other workspace under its own name. The failure is recorded here, at ERROR.
@@ -1000,7 +1016,12 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 		log.Error(opRegister, "could not read the workspaces, repositories and subsections for the opening roster", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("publish the opening roster: read the arrangement: %w", err)
 	}
-	workspaces := arrangement.Workspaces
+	// A SPACE'S LEAD IS BROUGHT UP AS EVERY MEMBER IS. The arrangement reads the
+	// leads of the subsections and the one-shots apart from its members
+	// (viewstate.Arrangement.SpaceLeads), and a walk of the members alone left
+	// every lead with no session of its own with no topbar at all: its strip
+	// waited for a naming and an account nothing else states (2026-12-26).
+	workspaces := arrangement.RosterWorkspaces()
 	// THE PRODUCTION STANDINGS ARE READ ONCE FOR THE WHOLE WALK: each
 	// repository's is the same for every workspace of it.
 	leave = steps.Enter("production_standings")
@@ -1030,20 +1051,6 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 			continue
 		}
 		if err := walk.bringUp(ctx, log, *ws); err != nil {
-			return fmt.Errorf("publish the opening roster: %w", err)
-		}
-	}
-	// A SPACE'S LEAD WHOSE DIRECTORY IS GONE IS SETTLED TOO. The leads of the
-	// subsections and the one-shots are not among the arrangement's members
-	// (viewstate.Arrangement.SpaceLeads reads them apart), so the walk above never
-	// met them, and a lead whose worktree went stayed open with no directory.
-	// Only the settle is theirs here: their views are bound where a lead's
-	// are, never by this walk.
-	for _, lead := range arrangement.SpaceLeads {
-		leave := steps.Enter("lead_directories")
-		_, err := v.settleGoneDirectory(ctx, lead)
-		leave()
-		if err != nil {
 			return fmt.Errorf("publish the opening roster: %w", err)
 		}
 	}
@@ -1082,8 +1089,8 @@ func (v *verbs) publishWalkedRoster(ctx context.Context, steps *startsteps.Recor
 // left alone, which is every merged and nuked one.
 //
 // A WORKSPACE THAT OWES ITS WORKTREE HAS NO DIRECTORY YET, and none is gone:
-// its views are bound once the owed-worktree service has made it (the
-// session start's binding).
+// its views are brought up once the owed-worktree service has made it
+// (BringUpMadeLead).
 func (v *verbs) settleGoneDirectory(ctx context.Context, ws workspacestate.Workspace) (bool, error) {
 	if ws.WorktreeOwed() {
 		return false, nil
