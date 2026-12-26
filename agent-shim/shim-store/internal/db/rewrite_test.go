@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"zettel/logging/clock/clocktest"
+	"zettel/shim-store/internal/logging"
 
 	"google.golang.org/protobuf/proto"
 
@@ -429,6 +430,33 @@ func TestAFinishedFileGoesInHoweverLittleItSaves(t *testing.T) {
 	}
 	if report.NewBytes >= report.OldBytes || report.NewBytes*3 < report.OldBytes*2 {
 		t.Fatalf("%d bytes became %d; the test wants a small saving", report.OldBytes, report.NewBytes)
+	}
+}
+
+// The second file holds the rows that arrived during its copy, so what it saved
+// is judged against a live file that holds them too.
+func TestAFileThatGrewDuringItsCopyIsMeasuredAsItIsNow(t *testing.T) {
+	// Arrange: more arrives after the copy than the rewrite takes off.
+	d, _ := bloatedStore(t)
+	began := scalar[int64](t, d, databaseBytes)
+	s := openCopy(t, d, testRewritePolicy())
+	copyAll(t, s)
+	for key := range storePlain(t, d, 80, 8<<10) {
+		setFrame(t, d, key, unshrinkable(8<<10))
+	}
+
+	// Act
+	err := d.fillSecondFile(ctx(), s, logging.Fields{Operation: RewriteOperation})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("fillSecondFile: %v", err)
+	}
+	if s.report.NewBytes <= began {
+		t.Fatalf("the second file is %d bytes and the live one began with %d: this proves nothing", s.report.NewBytes, began)
+	}
+	if live := scalar[int64](t, d, databaseBytes); s.report.OldBytes != live || s.report.NewBytes >= live {
+		t.Fatalf("%d bytes became %d, want a saving on the %d the live file has now", s.report.OldBytes, s.report.NewBytes, live)
 	}
 }
 

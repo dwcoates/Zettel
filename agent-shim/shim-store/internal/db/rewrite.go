@@ -125,8 +125,10 @@ const (
 type RewriteReport struct {
 	Outcome  RewriteOutcome
 	Duration time.Duration
-	// OldBytes and NewBytes are the two files' sizes. NewBytes is zero for a
-	// rewrite that ended before its second file was whole.
+	// OldBytes and NewBytes are the two files' sizes, both read once the second
+	// file is whole: the live one grows while it is copied, and the second file
+	// holds those rows too. For a rewrite that ended before that, OldBytes is the
+	// size it began with and NewBytes is zero.
 	OldBytes, NewBytes int64
 	Parts              int
 	// PartHeld is the longest any part held the write slot.
@@ -354,10 +356,8 @@ func (d *DB) rewrite(ctx context.Context, policy RewritePolicy, base logging.Fie
 	if err := d.markAttempt(); err != nil {
 		return err
 	}
-	// Counted in pages, as the new file is: the file on disk lacks what is still
-	// in the WAL.
-	if err := d.read.queryRow(ctx, []any{&report.OldBytes}, databaseBytes); err != nil {
-		return storagef(err, "reading the size of the live database")
+	if err := d.readLiveBytes(ctx, report); err != nil {
+		return err
 	}
 	d.log.Log(base, "the rewrite of the database began bytes={bytes}", logging.Values{"bytes": report.OldBytes})
 
@@ -405,7 +405,17 @@ func (d *DB) rewrite(ctx context.Context, policy RewritePolicy, base logging.Fie
 	return nil
 }
 
-// fillSecondFile copies, indexes and proves the second file.
+// readLiveBytes notes how large the live database is now. It is counted in
+// pages, as the new file is: the file on disk lacks what is still in the WAL.
+func (d *DB) readLiveBytes(ctx context.Context, report *RewriteReport) error {
+	if err := d.read.queryRow(ctx, []any{&report.OldBytes}, databaseBytes); err != nil {
+		return storagef(err, "reading the size of the live database")
+	}
+	return nil
+}
+
+// fillSecondFile copies, indexes and proves the second file, and notes the size
+// of both.
 func (d *DB) fillSecondFile(ctx context.Context, s *secondFile, base logging.Fields) error {
 	report, from := s.report, d.mono()
 	took := func() int64 {
@@ -437,8 +447,10 @@ func (d *DB) fillSecondFile(ctx context.Context, s *secondFile, base logging.Fie
 	d.log.Log(base, "compared every row with the live file rows={rows} rows_ms={rows_ms} left_behind={left_behind} left_behind_ms={left_behind_ms} duration_ms={duration_ms}",
 		logging.Values{"rows": report.ComparedRows, "rows_ms": report.CompareTime.Milliseconds(), "left_behind": report.LeftBehind, "left_behind_ms": report.LeftBehindTime.Milliseconds(), "duration_ms": took()})
 	var err error
-	report.NewBytes, err = s.bytes(ctx)
-	return err
+	if report.NewBytes, err = s.bytes(ctx); err != nil {
+		return err
+	}
+	return d.readLiveBytes(ctx, report)
 }
 
 // runPart is part with its count kept in the report.

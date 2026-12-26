@@ -596,7 +596,8 @@ lands after `store-ledger-numbers` has deployed. A rollback in the middle of a c
 - **A finished second file goes in however little it saved** (2026-12-26). It used to be
   deleted when it was not a third smaller, and then the same look would have led to the
   same rewrite every day. One that saved nothing at all is a failure, because the look
-  was wrong.
+  was wrong. Both files are measured once the second is whole, since the live one grows
+  while it is copied.
 - One goroutine runs it, so there are never two.
 - **Not within 24 hours of a failure**, across restarts. `events.db.rewrite-attempt` is
   written before the copy and removed on success or an orderly stop, so an attempt that
