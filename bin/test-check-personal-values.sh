@@ -183,9 +183,10 @@ test_build_caches_are_skipped() {
     local c=caches ok=0
     file $c webapp/.vite-cache/vitest-modules/abc "$FAKE_HOME/webapp/src/a.ts"
     file $c webapp/.typecheck-cache/tsbuildinfo "$FAKE_HOME"
+    file $c webapp/.lint-cache/state.json "$FAKE_HOME"
     act $c
     [ "$RUN_RC" -eq 0 ] && ok=1
-    report "vite's caches and the typecheck's state are skipped" $c $ok
+    report "vite's caches and the typecheck's and lint's state are skipped" $c $ok
 }
 
 test_build_output_is_skipped() {

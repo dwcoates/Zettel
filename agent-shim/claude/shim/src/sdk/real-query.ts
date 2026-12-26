@@ -223,7 +223,7 @@ export interface RealQuerySpec {
  * shim's own sends change nothing: the engine drops them before any other
  * reading of the message (engine/replays.ts).
  */
-export const REPLAY_USER_MESSAGES_FLAG = "replay-user-messages";
+const REPLAY_USER_MESSAGES_FLAG = "replay-user-messages";
 
 /**
  * THE CLI FLAG THAT LOADS CLAUDE IN CHROME (the `mcp__claude-in-chrome__*`
@@ -232,7 +232,7 @@ export const REPLAY_USER_MESSAGES_FLAG = "replay-user-messages";
  * SET ON AGENT SESSIONS' QUERIES ONLY. A chat session inherits nothing of the
  * user's agent setup, and the stripped-down inference query is no agent.
  */
-export const CHROME_FLAG = "chrome";
+const CHROME_FLAG = "chrome";
 
 /** How the vendor child ended. */
 export interface VendorChildExit {

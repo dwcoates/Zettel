@@ -11,8 +11,9 @@
  * This runs the real stylesheet and the real scroll module in real headless
  * WebKit (pinned-tail-page.ts).
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import type { GrowthResult } from "./pinned-tail-page";
 import { bootPage, pageAssets } from "./boot-page";
 
@@ -26,8 +27,8 @@ describe("the pinned merge bubble's growth in WebKit", () => {
   let footer: GrowthResult;
 
   beforeAll(async () => {
-    const assets = await pageAssets(new URL("./pinned-tail-page.ts", import.meta.url), "pinnedTailPage");
-    browser = await webkit.launch();
+    const assets = await pageAssets(new URL("./pinned-tail-page.ts", import.meta.url));
+    browser = await openBrowser();
     ({ page } = await bootPage(browser, { ...assets, global: "pinnedTail", viewport: { width: 900, height: 800 } }));
     await page.evaluate(() => window.pinnedTail.park());
     merge = await page.evaluate(([frames]) => window.pinnedTail.growMerge(200, frames), [FRAMES] as const);

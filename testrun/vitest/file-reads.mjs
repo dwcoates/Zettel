@@ -18,7 +18,9 @@
 // checkout's real path. What a module reads as it loads counts for the file that
 // loaded it first, so in a worker several files share, a later file's use of
 // that module is not seen. Nor is the loading of a module, which vitest's main
-// process does, nor what a child process reads.
+// process does, nor what a child process reads: a helper that has one read for a
+// test file looks each of those files up itself, for every file it serves
+// (webapp/test/webkit/bundle.ts).
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";

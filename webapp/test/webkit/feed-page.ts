@@ -5,7 +5,8 @@
  * `#feed-scroll.scroll-zone` > `main#feed`), so a feed rule keyed on any of
  * them matches here as it does in the app.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** The page's markup: the feed column, with nothing in the feed. */
@@ -26,16 +27,16 @@ export interface FeedPageOptions {
   styles?: readonly string[];
 }
 
-/** A launched browser and its one feed page; the caller closes the browser. */
+/** A browser of the file's own (`openBrowser`) and its one feed page; the caller closes the browser. */
 export interface FeedPage {
   browser: Browser;
   page: Page;
 }
 
-/** Launch WebKit and open the feed shell over the real stylesheet, then OPTS.styles. */
+/** Open the feed shell in WebKit over the real stylesheet, then OPTS.styles. */
 export async function openFeedPage(opts: FeedPageOptions): Promise<FeedPage> {
   const css = await pageStylesheet();
-  const browser = await webkit.launch();
+  const browser = await openBrowser();
   const page = await browser.newPage({
     viewport: { width: opts.width, height: opts.height },
     ...(opts.deviceScaleFactor === undefined ? {} : { deviceScaleFactor: opts.deviceScaleFactor }),

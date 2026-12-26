@@ -11,8 +11,9 @@
  * number, the status mark, the name) in real headless WebKit over the real
  * stylesheet, and measures them.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One rail row as the roster draws it, holding KIDS when it has any. */
@@ -70,7 +71,7 @@ describe("the family guide in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     await page.setContent(`<!doctype html><html><head></head><body><div id="ws-sidebar"></div></body></html>`);
     await page.addStyleTag({ content: css });

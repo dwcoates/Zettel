@@ -49,9 +49,9 @@ const log = createLogger("webapp.feed.bubble-more");
 export const HAS_MORE_CLASS = "has-more";
 
 /**
- * The attribute a capped bubble states its MORE SIGNAL on (src/bubble/draw.ts
- * `BubbleMore`), and its two values: the shared bottom fade, or the one-line
- * ellipsis. Declared HERE, beside the measurer that reads it, because
+ * The attribute a capped bubble states its MORE SIGNAL on, and its two values:
+ * the shared bottom fade, or the one-line ellipsis (what each looks like:
+ * src/bubble/draw.ts). Declared HERE, beside the measurer that reads it, because
  * draw.ts reaches this module through bubble-scroll.ts and the reverse import
  * would be a module cycle; draw.ts re-exports them.
  */

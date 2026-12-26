@@ -28,7 +28,9 @@ import (
 //
 // WHAT IT DOES NOT SEE. A module's loading is vitest's main process's, never
 // recorded: an import ImportGraph missed is refused by the profile only when no
-// file of the batch reads it. Nor is what a child process reads. And a module
+// file of the batch reads it. Nor is what a child process reads, unless the
+// helper that started it looks each file up itself, as the webkit pages' bundler
+// does for what esbuild read (webapp/test/webkit/bundle.ts). And a module
 // several files share loads once in a worker (isolate: false), so what it reads
 // as it loads is the first file's, whichever ran first: the same defect fails
 // one cut of the batch and passes another, until the read is declared.

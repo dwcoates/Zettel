@@ -527,7 +527,7 @@ func webUnits() suites.Units {
 		return sp
 	}
 	return suites.Units{
-		Atomic: []run.Spec{spec("web:typecheck"), spec("web:knip"), spec("web:integration-build")},
+		Atomic: []run.Spec{spec("web:typecheck"), spec("web:knip"), spec("web:lint"), spec("web:integration-build")},
 		Splits: []suites.Split{split("web/test/a.test.ts", "test/a.test.ts"), split("web/test/b.test.ts", "test/b.test.ts"), integration},
 	}
 }
@@ -669,7 +669,7 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	if i.Contains("web/test/integration/unimported.json") {
 		t.Error("the integration file's set places what nothing names")
 	}
-	for _, check := range []string{"typecheck", "knip"} {
+	for _, check := range []string{"typecheck", "knip", "lint"} {
 		set := byName[check].Set
 		if set == nil || !set.Contains("web/src/b.ts") || !set.Contains("web/test/integration/unimported.json") {
 			t.Errorf("the %s does not read the package's whole tree", check)
@@ -772,7 +772,7 @@ func TestDeriveVitestFailures(t *testing.T) {
 		// alone is a failure of the suite, and not of the run.
 		alone bool
 	}{
-		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("web:mystery")) }, "is no file's, typecheck's, knip's or build's", false},
+		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("web:mystery")) }, "is no file's, typecheck's, knip's, lint's or build's", false},
 		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "web" }, "is no batch group of web", false},
 		{"one file in two batches", func(_ fixture, u *suites.Units) {
 			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/again", Items: []string{"test/a.test.ts"}, Chunk: specChunk})
@@ -1281,13 +1281,13 @@ func TestARosterEditMovesOnlyTheUnitsItIsAbout(t *testing.T) {
 		edit  func(*roster.Suite)
 		moved []string
 	}{
-		// The typecheck and knip read what any of the package's files reads.
+		// The typecheck, knip and the lint read what any of the package's files reads.
 		{name: "one file's declared input", edit: func(s *roster.Suite) { s.Reuse.Units = map[string][]string{declaring: {"prompts/"}} },
-			moved: []string{declaring, "knip", "typecheck"}},
+			moved: []string{declaring, "knip", "lint", "typecheck"}},
 		{name: "the suite's batch size", edit: func(s *roster.Suite) { s.Batch = &roster.Batching{Max: 7, Min: 3} }},
 		{name: "the least number of units it is placed in", edit: func(s *roster.Suite) { s.MinUnits = 4 }},
 		{name: "a subtree every unit reads unhashed", edit: func(s *roster.Suite) { s.Reuse.Generated = []string{"web/node_modules/", "web/dist/"} },
-			moved: []string{"knip", declaring, "test/a.test.ts", "test/b.test.ts", "typecheck"}},
+			moved: []string{"knip", "lint", declaring, "test/a.test.ts", "test/b.test.ts", "typecheck"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

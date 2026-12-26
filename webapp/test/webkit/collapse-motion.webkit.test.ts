@@ -4,8 +4,9 @@
  * its own over `COLLAPSE_MS`, rather than snapping (src/bubble/collapse-motion.ts).
  * jsdom runs no animation, so this measures the real engine.
  */
-import { webkit, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import type { CollapseMotionPage } from "./collapse-motion-page";
 import { bundlePage } from "./bundle";
 
@@ -14,8 +15,8 @@ describe("the whole-to-interim easing in WebKit", () => {
   let heights: number[];
 
   beforeAll(async () => {
-    const script = await bundlePage(new URL("./collapse-motion-page.ts", import.meta.url), "collapseMotionPage");
-    browser = await webkit.launch();
+    const script = await bundlePage(new URL("./collapse-motion-page.ts", import.meta.url));
+    browser = await openBrowser();
     const page = await browser.newPage();
     await page.setContent("<!doctype html><html><head></head><body></body></html>");
     await page.addScriptTag({ content: script });

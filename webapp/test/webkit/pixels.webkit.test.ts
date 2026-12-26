@@ -2,8 +2,9 @@
  * The shared screenshot decoder (pixels.ts): every webkit suite that reads
  * painted pixels reads them through it, in device px from the clip's corner.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { screenshotPixels } from "./pixels";
 
 /** A white page with one 10x10 pure red square at (20, 30). */
@@ -16,7 +17,7 @@ describe("screenshotPixels", () => {
   let pages: Record<1 | 2, Page>;
 
   beforeAll(async () => {
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const open = async (dpr: number): Promise<Page> => {
       const page = await browser.newPage({ viewport: { width: 100, height: 100 }, deviceScaleFactor: dpr });
       await page.setContent(PAGE);

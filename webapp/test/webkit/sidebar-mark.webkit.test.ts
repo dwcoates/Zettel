@@ -11,9 +11,10 @@
  * `drawStatusMark` (src/sidebar/row.ts) shapes them, in real headless WebKit
  * over the real stylesheet, and measures them.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readGlyphPicture } from "../glyph-pictures";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One row's mark: its arm, glyph name and the picture drawn (none for a disc). */
@@ -70,7 +71,7 @@ describe("the rail's status marks in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     await page.setContent(`<!doctype html><html><head></head><body><div id="ws-sidebar"></div></body></html>`);
     await page.addStyleTag({ content: css });

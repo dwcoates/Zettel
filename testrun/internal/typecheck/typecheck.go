@@ -34,6 +34,13 @@
 // typecheck's own command may be what installs the lockfile's compiler (a
 // build's `prebuild` hook, after the lockfile changed), so what stands in
 // node_modules before it says nothing of what will write the state.
+//
+// THE LINT IS SEEDED THE SAME WAY (Lint): the webapp's lint skips the files no
+// change since its last pass can reach (webapp/bin/lint.mjs), and its state
+// carries over between worktrees because it names every file relative to the
+// package and tells it by the hash of its text. Its seed's name carries no
+// version: the state itself records the node version and the lockfile it was
+// written under, and a state under others skips nothing.
 package typecheck
 
 import (
@@ -65,9 +72,39 @@ const CompilerPackage = "typescript-native"
 // SeedsEnv overrides DefaultSeedDir, for tests.
 const SeedsEnv = "ZETTEL_TYPECHECK_SEEDS"
 
-// BuildInfoPath is package pkgDir's own incremental state.
-func BuildInfoPath(pkgDir string) string {
-	return filepath.Join(pkgDir, CacheDir, BuildInfoFile)
+// LintCacheDir and LintStateFile are where a package's lint keeps its state
+// (webapp/bin/lint.mjs, STATE_FILE), under the package's directory; git
+// ignores it.
+const (
+	LintCacheDir  = ".lint-cache"
+	LintStateFile = "state.json"
+)
+
+// Check is one incremental check of a TypeScript package: the state it keeps
+// under the package, and how the host's seed of it is named. Every check is
+// seeded and published by the same rule: a missing state is taken from the
+// host's newest passing one, and only a pass becomes the seed.
+type Check struct {
+	// Name is the check's own, which its records and errors open with.
+	Name string
+	// State is its incremental state, relative to the package.
+	State string
+	// SeedSuffix ends its seeds' file names, so no two checks share one.
+	SeedSuffix string
+	// Version answers, from the package, the tool version its seed's name
+	// carries. Nil for a check whose state records its own versions.
+	Version func(pkgDir string) (string, error)
+}
+
+// Types is the typecheck (`npm run typecheck`), Lint the lint (`npm run lint`).
+var (
+	Types = Check{Name: "typecheck", State: CacheDir + "/" + BuildInfoFile, SeedSuffix: ".tsbuildinfo", Version: CompilerVersion}
+	Lint  = Check{Name: "lint", State: LintCacheDir + "/" + LintStateFile, SeedSuffix: ".lint.json"}
+)
+
+// StatePath is package pkgDir's own incremental state of the check.
+func (c Check) StatePath(pkgDir string) string {
+	return filepath.Join(pkgDir, filepath.FromSlash(c.State))
 }
 
 // DefaultSeedDir is where the host keeps every package's seed.
@@ -113,52 +150,56 @@ func CompilerVersion(pkgDir string) (string, error) {
 var versionName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`)
 
 // SeedPath is the seed, under seedDir, of the package its suite names name,
-// as the compiler at version wrote it.
-func SeedPath(seedDir, name, version string) (string, error) {
+// as the tool at version wrote it. version is what the check's Version
+// answers, and empty for a check that names none.
+func (c Check) SeedPath(seedDir, name, version string) (string, error) {
 	if !seedName.MatchString(name) {
-		return "", fmt.Errorf("typecheck: %q is no suite name a seed can be kept under", name)
+		return "", fmt.Errorf("%s: %q is no suite name a seed can be kept under", c.Name, name)
 	}
-	return filepath.Join(seedDir, name+"-"+version+".tsbuildinfo"), nil
+	if version != "" {
+		name += "-" + version
+	}
+	return filepath.Join(seedDir, name+c.SeedSuffix), nil
 }
 
 // Seed copies seed to the package's own state when the package has none and
 // the seed exists, and answers whether it did.
-func Seed(pkgDir, seed string) (bool, error) {
-	local := BuildInfoPath(pkgDir)
+func (c Check) Seed(pkgDir, seed string) (bool, error) {
+	local := c.StatePath(pkgDir)
 	if _, err := os.Stat(local); err == nil {
 		return false, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("typecheck: read %s: %w", local, err)
+		return false, fmt.Errorf("%s: read %s: %w", c.Name, local, err)
 	}
 	if _, err := os.Stat(seed); errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
-		return false, fmt.Errorf("typecheck: read the seed %s: %w", seed, err)
+		return false, fmt.Errorf("%s: read the seed %s: %w", c.Name, seed, err)
 	}
-	if err := copyAtomic(seed, local); err != nil {
+	if err := c.copyAtomic(seed, local); err != nil {
 		return false, err
 	}
 	return true, nil
 }
 
-// Publish makes the package's own state, after a typecheck that passed, the
+// Publish makes the package's own state, after a check that passed, the
 // host's seed. Two worktrees publishing at once each replace the seed whole.
-func Publish(pkgDir, seed string) error {
-	return copyAtomic(BuildInfoPath(pkgDir), seed)
+func (c Check) Publish(pkgDir, seed string) error {
+	return c.copyAtomic(c.StatePath(pkgDir), seed)
 }
 
 // copyAtomic copies src over dst through atomicfile.Replace, so a reader sees
 // the old dst or the new one, never part of one.
-func copyAtomic(src, dst string) error {
+func (c Check) copyAtomic(src, dst string) error {
 	data, err := os.ReadFile(src)
 	if err != nil {
-		return fmt.Errorf("typecheck: read %s: %w", src, err)
+		return fmt.Errorf("%s: read %s: %w", c.Name, src, err)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return fmt.Errorf("typecheck: create %s: %w", filepath.Dir(dst), err)
+		return fmt.Errorf("%s: create %s: %w", c.Name, filepath.Dir(dst), err)
 	}
 	if err := atomicfile.Replace(dst, filepath.Base(dst)+".*", data); err != nil {
-		return fmt.Errorf("typecheck: %w", err)
+		return fmt.Errorf("%s: %w", c.Name, err)
 	}
 	return nil
 }
@@ -169,32 +210,34 @@ type Logger = interface {
 	Errorf(format string, args ...any)
 }
 
-// Run seeds the package in pkgDir, runs its typecheck (run, which answers
-// the command's error), and publishes its state when the typecheck passed.
-// A failed typecheck publishes nothing, so the seed is always a passing
-// typecheck's.
-func Run(pkgDir, name string, seedDir string, run func() error, log Logger) error {
-	version, err := CompilerVersion(pkgDir)
+// Run seeds the package in pkgDir, runs its check (run, which answers the
+// command's error), and publishes its state when the check passed. A failed
+// check publishes nothing, so the seed is always a passing check's.
+func (c Check) Run(pkgDir, name string, seedDir string, run func() error, log Logger) error {
+	var version string
+	if c.Version != nil {
+		var err error
+		if version, err = c.Version(pkgDir); err != nil {
+			return err
+		}
+	}
+	seed, err := c.SeedPath(seedDir, name, version)
 	if err != nil {
 		return err
 	}
-	seed, err := SeedPath(seedDir, name, version)
-	if err != nil {
-		return err
-	}
-	seeded, err := Seed(pkgDir, seed)
+	seeded, err := c.Seed(pkgDir, seed)
 	if err != nil {
 		return err
 	}
 	if seeded {
-		log.Infof("typecheck %s: seeded its incremental state from %s", name, seed)
+		log.Infof("%s %s: seeded its incremental state from %s", c.Name, name, seed)
 	}
 	if err := run(); err != nil {
-		return fmt.Errorf("typecheck %s: %w", name, err)
+		return fmt.Errorf("%s %s: %w", c.Name, name, err)
 	}
-	if err := Publish(pkgDir, seed); err != nil {
+	if err := c.Publish(pkgDir, seed); err != nil {
 		return err
 	}
-	log.Infof("typecheck %s: published its incremental state to %s", name, seed)
+	log.Infof("%s %s: published its incremental state to %s", c.Name, name, seed)
 	return nil
 }

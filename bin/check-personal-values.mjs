@@ -25,7 +25,7 @@
  * the check is caught too.
  *
  * WHAT IS SKIPPED. node_modules, dist, coverage,
- * .vite-cache, .typecheck-cache, .build (SwiftPM's build output, which
+ * .vite-cache, .typecheck-cache, .lint-cache, .build (SwiftPM's build output, which
  * records absolute paths) and .git (a file in a linked worktree), a session's state under
  * .claude and the merge queue's list of failing tests (SKIPPED_PATHS), binary files, and a skill's
  * `lineage_root:` line (the GNS address a skill was first published under,
@@ -58,9 +58,9 @@ import { base64Runs, pathSlug, scrubPersonal } from "../agent-shim/claude/shim/s
 import { envList, personalValuesFromHost } from "../agent-shim/claude/shim/scripts/capture/capture.mjs";
 
 // Build output, never written by hand: vite's and vitest's caches
-// (webapp/vite-cache.ts) and the incremental typecheck's state
+// (webapp/vite-cache.ts) and the incremental typecheck's and lint's state
 // (testrun/internal/typecheck), which record the paths they were built at.
-const SKIPPED_DIRS = new Set(["node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".build"]);
+const SKIPPED_DIRS = new Set(["node_modules", "dist", "coverage", ".vite-cache", ".typecheck-cache", ".lint-cache", ".build"]);
 
 // The made-up people, mail domains and Slack workspaces fixtures use. A new
 // fixture uses one of these rather than adding to them.

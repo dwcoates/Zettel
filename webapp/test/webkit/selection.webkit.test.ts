@@ -13,8 +13,9 @@
  *   - a plain click, Enter and Space each activate an enabled control once;
  *   - a disabled control activates on none of them.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
 
@@ -56,9 +57,9 @@ describe("selecting text in WebKit", () => {
   beforeAll(async () => {
     const [css, script] = await Promise.all([
       pageStylesheet(),
-      bundlePage(new URL("./selection-page.ts", import.meta.url), "selectionPage"),
+      bundlePage(new URL("./selection-page.ts", import.meta.url)),
     ]);
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage();
     await page.setContent(
       `<!doctype html><html><head><style>${css}</style></head><body><div id="host"></div></body></html>`,

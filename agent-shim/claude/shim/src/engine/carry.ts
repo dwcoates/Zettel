@@ -57,7 +57,11 @@ import type { OpenTurn, TurnEngine } from "./turn.js";
 import type { RateLimitReading, VendorErrorRetry } from "./vendor-error-retry.js";
 import { replaceFile } from "../replace-file.js";
 
-/** Raised by hand when a carried field comes to mean something else under the same type. */
+/**
+ * Raised by hand when a carried field comes to mean something else under the same type.
+ *
+ * @public read off this file's text by scripts/carry-shape.mjs, which no import shows.
+ */
 export const CARRY_MEANING = 1;
 
 /** Replaced by the bundler with this build's shape (build.mjs); undeclared when the sources run unbundled. */

@@ -39,6 +39,16 @@ describe("the temp directories tests make", () => {
   const CALL = /mkdtemp(?:Sync)?\(/;
   /** The file that MAKES the run's root, and this file, whose patterns name the call. */
   const EXEMPT = new Set([join(here, "run-tmp-root.ts"), fileURLToPath(import.meta.url)]);
+  /**
+   * Calls that are no test making a directory of its own, each by the one text
+   * it is spelled with, so any other call in those files is still held: the
+   * hosted shim's host hands a program its own mkdtemp, and the host's test
+   * runs one inside a testTempDir.
+   */
+  const FORWARDED = new Map([
+    [join(here, "integration-support", "hosted-shim.ts"), "fs.mkdtempSync(prefix)"],
+    [join(here, "integration-support", "hosted-shim.test.ts"), 'fs.mkdtempSync(DIR + "/late-")'],
+  ]);
 
   function sources(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -58,6 +68,7 @@ describe("the temp directories tests make", () => {
       readFileSync(file, "utf8")
         .split("\n")
         .map((line, index) => ({ line, at: `${relative(pkg, file)}:${String(index + 1)}` }))
+        .map(({ line, at }) => ({ line: line.replace(FORWARDED.get(file) ?? "", ""), at }))
         .filter(({ line }) => !/^\s*(\*|\/\/)/.test(line) && CALL.test(line) && !ROOTED.test(line))
         .map(({ at }) => at),
     );

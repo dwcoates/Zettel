@@ -12,9 +12,10 @@
  * shapes it (its cells are pinned in test/feed/merge/queue.test.ts) in real
  * headless WebKit over the real stylesheet, and measures the cells.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { COLOR_TOKENS, colorValue } from "../../src/vocab.js";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One queue row as `drawFeedMergeQueueEntry` shapes it. */
@@ -149,7 +150,7 @@ describe("the merge queue tab's columns in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 700, height: 400 } });
     await page.setContent(`<!doctype html><html><head></head><body><div id="host" style="width: 520px"></div></body></html>`);
     await page.addStyleTag({ content: css });

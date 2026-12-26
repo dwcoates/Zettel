@@ -11,8 +11,64 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { keyframesOf, mediaBlocksOf, selectorOf } from "./stylesheet-text.js";
-import { testCodeFiles, testDir, webappRoot } from "./files-under.js";
+import { rulesOf as rulesIn } from "../test/css-text.js";
+import { keyframesOf, mediaBlocksOf, rulesOf, selectorOf } from "./stylesheet-text.js";
+import { filesUnder, rulesDir, testCodeFiles, testDir, webappRoot } from "./files-under.js";
+
+describe("rulesOf", () => {
+  const css = ".a, .b { color: red; }\n.c { top: 0; }";
+
+  it("answers what the parser answers", () => {
+    // Act / Assert
+    expect(rulesOf(css)).toEqual(rulesIn(css));
+  });
+
+  it("parses one text once, however many cases ask", () => {
+    // Act / Assert: the very same rules, not equal ones.
+    expect(rulesOf(css)).toBe(rulesOf(css));
+  });
+
+  it("keeps each text's own rules", () => {
+    // Arrange
+    rulesOf(css);
+
+    // Act
+    const other = rulesOf(".d { left: 0; }");
+
+    // Assert
+    expect(other.map((rule) => rule.selectors)).toEqual([[".d"]]);
+  });
+
+  it("refuses a caller that would change the shared answer", () => {
+    // Arrange
+    const [first] = rulesOf(css);
+
+    // Act / Assert
+    expect([
+      () => (rulesOf(css) as unknown[]).push(first),
+      () => ((first as { declarations: string }).declarations = ""),
+      () => first?.selectors.push(".x"),
+    ].map((change) => {
+      try {
+        change();
+        return "changed it";
+      } catch (err) {
+        return err instanceof TypeError ? "refused" : "failed otherwise";
+      }
+    })).toEqual(["refused", "refused", "refused"]);
+  });
+
+  it("is the only parse a rule asks for: none calls the uncached one", () => {
+    // Arrange: this file compares the two, and the wrapper calls it.
+    const owners = new Set([path.join(rulesDir, "stylesheet-text.ts"), fileURLToPath(import.meta.url)]);
+
+    // Act
+    const uncached = filesUnder(rulesDir).filter((file) => !owners.has(file) && /import[^;]*\brulesOf\b[^;]*css-text/.test(readFileSync(file, "utf8")));
+
+    // Assert
+    expect(uncached.map((file) => path.relative(webappRoot, file))).toEqual([]);
+  });
+});
 
 describe("isOwnRule", () => {
   it("is the only place a test asks whether a rule is a selector's own", () => {

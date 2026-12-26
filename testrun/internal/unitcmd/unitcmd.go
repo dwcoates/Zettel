@@ -42,6 +42,7 @@ var Commands = map[string]Command{
 	"vet-module":  govet.ModuleCommand,
 	"vet-check":   govet.CheckCommand,
 	"typecheck":   typecheck.Command,
+	"lint":        typecheck.LintCommand,
 }
 
 // Package is the import path of the package that declares the command NAME,

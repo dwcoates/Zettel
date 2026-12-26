@@ -38,16 +38,6 @@ import { isClientFailureArm, type ClientFailureArm, type FailureSink } from "./s
 
 const log = createLogger("webapp.failure.local");
 
-export {
-  bootFailed,
-  controlPlaneFailed,
-  daemonUnreachable,
-  frameUndecodable,
-  frameUndrawable,
-  staleBundle,
-  workspaceGone,
-} from "./sink.js";
-
 export interface Handle {
   dispose(): void;
 }

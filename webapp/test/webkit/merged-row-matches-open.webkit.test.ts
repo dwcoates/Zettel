@@ -7,8 +7,9 @@
  * the lines in the shape the roster draws them over the real stylesheet and
  * measures them.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** One standard row's line, as `row.ts` draws it. */
@@ -34,7 +35,7 @@ describe("a recently merged row against an open row in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 700 } });
     await page.setContent(`<!doctype html><html><head></head><body></body></html>`);
     await page.addStyleTag({ content: css });

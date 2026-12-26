@@ -10,7 +10,7 @@ import { zettelViteServer } from "../bin/vite-server.mjs";
  * The REAL-WEBKIT suite's config (`npm run test:webkit`), separate from the
  * unit one.
  *
- * These tests launch Playwright's headless WebKit -- the engine the Emacs
+ * These tests drive Playwright's headless WebKit -- the engine the Emacs
  * webview runs -- over the real stylesheet and real modules, for behavior
  * jsdom cannot lay out: the feed's scroll anchoring
  * (test/webkit/anchoring.webkit.test.ts). They run in node, drive the browser
@@ -25,11 +25,18 @@ export default defineConfig({
     fsModuleCachePath: vitestModuleCacheDir,
     environment: "node",
     include: ["test/webkit/**/*.webkit.test.ts"],
-    // One file, one browser: nothing is gained by a second worker.
+    // One WebKit for this process; each file connects to it (browser.ts).
+    globalSetup: ["./test/webkit/browser-server.ts"],
+    // The files of a process share it, so a page module two of them drive is
+    // bundled once (bundle.ts). What a file changes lives in its own pages, which close
+    // with its connection.
+    isolate: false,
+    // The files share one browser and the unit's one core seat.
     maxWorkers: 1,
     // MEASURED, ~3x the healthy max (webapp/AGENTS.md "Wait/timeout bounds").
-    // The whole browser run -- bundle, launch, the 120-step pass -- is the
-    // `beforeAll`, observed at 29.4s at most; the tests only read its result.
+    // A file's browser work -- the bundle, the 120-step pass -- is its
+    // `beforeAll`, at most 16.7s at a load average of 26; the tests only read
+    // its result.
     hookTimeout: 90_000,
     testTimeout: 850,
   },

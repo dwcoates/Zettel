@@ -14,8 +14,9 @@
  *   - the row lands where it was dropped;
  *   - once the drag ends, a row's text selects again.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
 
@@ -61,9 +62,9 @@ describe("dragging a sidebar row in WebKit", () => {
   beforeAll(async () => {
     const [css, script] = await Promise.all([
       pageStylesheet(),
-      bundlePage(new URL("./sidebar-drag-page.ts", import.meta.url), "sidebarDragPage"),
+      bundlePage(new URL("./sidebar-drag-page.ts", import.meta.url)),
     ]);
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage();
     await page.setContent(
       `<!doctype html><html><head><style>${css}</style></head><body><div id="host"></div></body></html>`,

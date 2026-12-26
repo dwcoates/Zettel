@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { importCycles } from "../app-layers.js";
-import { sourceImportGraph } from "./import-cycles.js";
+import { modulesReached, sourceImportGraph } from "./import-cycles.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -128,5 +128,23 @@ describe("sourceImportGraph", () => {
     const cycles = importCycles(sourceImportGraph(root));
     // Assert
     expect(cycles).toEqual([["a.ts", "b.ts"]]);
+  });
+
+  it("reaches a module through another, and none that nothing imports", () => {
+    // Arrange
+    write({ "a.ts": 'import "./b.js";', "b.ts": 'import "./c.js";', "c.ts": "", "apart.ts": "" });
+    // Act
+    const reached = modulesReached(root, ["a.ts"]);
+    // Assert
+    expect(reached).toEqual(["a.ts", "b.ts", "c.ts"]);
+  });
+
+  it("reaches each module of a cycle once", () => {
+    // Arrange
+    write({ "a.ts": 'import "./b.js";', "b.ts": 'import "./a.js";' });
+    // Act
+    const reached = modulesReached(root, ["a.ts"]);
+    // Assert
+    expect(reached).toEqual(["a.ts", "b.ts"]);
   });
 });

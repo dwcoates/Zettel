@@ -3,6 +3,7 @@
  * jump, and the scroll arithmetic it exports is the one its callers share.
  */
 import { describe, expect, it } from "vitest";
+import { srcDir, textUnder } from "./files-under.js";
 import scrollSource from "../src/scroll.ts?raw";
 import selectionScrollSource from "../src/sidebar/selection-scroll.ts?raw";
 import scrollKeepSource from "../src/sidebar/scroll-keep.ts?raw";
@@ -14,11 +15,10 @@ import marginStampSource from "../src/feed/margin-stamp.ts?raw";
 describe("tailGap", () => {
   it("is the one gap arithmetic: no other source module computes the gap below the view by hand", () => {
     // Arrange
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- eslint resolves import.meta.glob through vite/client and reads the assertion as a no-op; tsc, whose program has no vite/client, does not, and rejects the raw result as `unknown` without it.
-    const sources = import.meta.glob(["../src/**/*.ts", "../src/**/*.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const sources = textUnder(srcDir);
     const gap = /scrollHeight\s*-\s*\w+\.(scrollTop\s*-\s*\w+\.clientHeight|clientHeight\s*-\s*\w+\.scrollTop)\b/;
     // Act
-    const handRolled = Object.entries(sources)
+    const handRolled = [...sources]
       .filter(([, text]) => gap.test(text.replace(/export function tailGap[\s\S]*?\n}\n/, "")))
       .map(([path]) => path);
     // Assert
@@ -42,22 +42,17 @@ describe("tailGap", () => {
  * writer.
  */
 describe("no scroll write outside scroll.ts", () => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- eslint resolves import.meta.glob through vite/client and reads the assertion as a no-op; tsc, whose program has no vite/client, does not, and rejects the raw result as `unknown` without it.
-  const sources = import.meta.glob(["../src/**/*.ts", "../src/**/*.tsx"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }) as Record<string, string>;
+  const sources = textUnder(srcDir);
 
   /** Every src module's text except scroll.ts, which IS the owner. */
-  const others = Object.entries(sources).filter(([path]) => !path.endsWith("/scroll.ts"));
-  const own = Object.entries(sources).find(([path]) => path.endsWith("/scroll.ts"))?.[1] ?? "";
+  const others = [...sources].filter(([path]) => path !== "scroll.ts");
+  const own = sources.get("scroll.ts") ?? "";
 
   /** The modules whose text matches PATTERN, by path. */
   const offending = (pattern: RegExp): string[] =>
     others.filter(([, src]) => pattern.test(src)).map(([path]) => path);
 
-  it("scans a real set of sibling modules, so an empty glob cannot pass it", () => {
+  it("scans a real set of sibling modules, so an empty walk cannot pass it", () => {
     // Arrange + Act + Assert
     expect(others.length).toBeGreaterThan(5);
   });
@@ -120,14 +115,9 @@ describe("no scroll write outside scroll.ts", () => {
 });
 
 describe("every centering jump goes through the one centering jump", () => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- as above: tsc reads import.meta.glob's raw result as `unknown` without it.
-  const sources = import.meta.glob(["../src/**/*.ts", "../src/**/*.tsx"], {
-    query: "?raw",
-    import: "default",
-    eager: true,
-  }) as Record<string, string>;
-  const own = Object.entries(sources).find(([path]) => path.endsWith("/scroll.ts"))?.[1] ?? "";
-  const others = Object.entries(sources).filter(([path]) => !path.endsWith("/scroll.ts"));
+  const sources = textUnder(srcDir);
+  const own = sources.get("scroll.ts") ?? "";
+  const others = [...sources].filter(([path]) => path !== "scroll.ts");
 
   /** The body of TailFollow's method NAME, from its signature to its closing brace. */
   function methodBody(name: string): string {

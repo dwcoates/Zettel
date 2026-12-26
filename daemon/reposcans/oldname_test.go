@@ -27,7 +27,7 @@ const oldNameExempt = "scripts/rename/"
 // oldNameSkippedDirs are directories that hold no source of the module's
 // own: fetched packages and build output.
 var oldNameSkippedDirs = map[string]bool{
-	"node_modules": true, ".git": true, ".build": true, ".typecheck-cache": true, ".vite-cache": true, "dist": true,
+	"node_modules": true, ".git": true, ".build": true, ".typecheck-cache": true, ".lint-cache": true, ".vite-cache": true, "dist": true,
 }
 
 // binaryExtensions names the files whose bytes are not text. Only these may

@@ -60,11 +60,43 @@ function endsWithAny(path: string, suffixes: readonly string[]): boolean {
   return suffixes.some((suffix) => path.endsWith(suffix));
 }
 
+/** What each directory's sources read as, by the directory asked for. */
+type Sources = ReadonlyMap<string, string>;
+const texts = new Map<string, Sources>();
+const codes = new Map<string, Sources>();
+
+/** What CACHE holds for DIR, READ once and kept. */
+function readOnce(cache: Map<string, Sources>, dir: string, read: () => Sources): Sources {
+  let sources = cache.get(dir);
+  if (sources === undefined) {
+    sources = read();
+    cache.set(dir, sources);
+  }
+  return sources;
+}
+
+/**
+ * Every source file under DIR as it is written, comments included, keyed by its
+ * path under DIR. READ ONCE PER PROCESS: some forty rules ask for all of `src/`,
+ * and nothing edits a source while the rules run. A rule reads the sources
+ * through here or `codeUnder`, never through `import.meta.glob`, which loads
+ * each file as a module of its own, and which knip reads as a use of everything
+ * the file exports unless the call spells a raw query in place.
+ */
+export function textUnder(dir: string): Sources {
+  return readOnce(texts, dir, () => new Map(filesUnder(dir).map((path) => [relative(dir, path), readFileSync(path, "utf8")])));
+}
+
+/** The page modules the WebKit suites bundle, as written, by their paths under `test/webkit`. */
+export function webkitPages(): Sources {
+  return new Map([...textUnder(join(testDir, "webkit"))].filter(([path]) => /^[^/]*-page\.tsx?$/.test(path)));
+}
+
 /**
  * Every source file under DIR as code, keyed by its path under DIR, comments
  * stripped (`codeOf`): what a scan reads when it asks which sources CALL
- * something, as opposed to which merely mention it.
+ * something, as opposed to which merely mention it. Read once, as `textUnder`.
  */
-export function codeUnder(dir: string): ReadonlyMap<string, string> {
-  return new Map(filesUnder(dir).map((path) => [relative(dir, path), codeOf(readFileSync(path, "utf8"))]));
+export function codeUnder(dir: string): Sources {
+  return readOnce(codes, dir, () => new Map([...textUnder(dir)].map(([path, text]) => [path, codeOf(text)])));
 }

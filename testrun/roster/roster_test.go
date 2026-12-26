@@ -378,6 +378,9 @@ func TestCheck(t *testing.T) {
 		{"own files that are no glob", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{}, ERTFiles: "test-[rules"},
 			`s declares ERTFiles "test-[rules", which is no glob`},
 		{"a vitest suite's own config", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"}, ""},
+		{"the package's lint on a suite with its own config", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/", Lint: true}, ""},
+		{"the package's lint on an ordinary suite", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, Lint: true},
+			"s declares Lint, but only a vitest suite with its own config runs the package's lint"},
 		{"an own config on a suite that is not vitest", Suite{Name: "s", Kind: ERT, Reuse: &Reuse{}, VitestConfig: "vitest.rules.config.ts", VitestDir: "rules/"},
 			"s declares VitestConfig or VitestDir, but only a vitest suite runs a vitest config"},
 		{"an own config without its directory", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, VitestConfig: "vitest.rules.config.ts"},
@@ -510,17 +513,18 @@ func TestTheWebappRulesAreARuleSuiteUnderTheirOwnConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("the roster has no webapp-rules suite")
 	}
-	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Rules, s.NeverReused}
-	want := []any{Vitest, "webapp", "vitest.rules.config.ts", "rules/", true, ""}
+	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Rules, s.Lint, s.NeverReused, s.Batching()}
+	want := []any{Vitest, "webapp", "vitest.rules.config.ts", "rules/", true, true, "", Batching{Max: 400, Min: 400}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("webapp-rules = %v, want %v", got, want)
 	}
 }
 
-// A WebKit test names its page and its stylesheets as URLs its import graph
-// follows, so the suite declares none of the webapp: a tree declared here
-// reruns all 44 files on any change to it.
-func TestTheWebkitSuiteDeclaresNoTreeOfTheWebapp(t *testing.T) {
+// A WebKit test names its page, its stylesheets and its pictures as URLs its
+// import graph follows, and its page imports the vocabularies it uses, so the
+// suite declares scripts alone: a tree of what the pages draw, declared here,
+// reruns every file on any change to it.
+func TestTheWebkitSuiteDeclaresNothingItsPagesDraw(t *testing.T) {
 	// Arrange
 	s, ok := Lookup("webapp-webkit")
 	if !ok {
@@ -529,7 +533,7 @@ func TestTheWebkitSuiteDeclaresNoTreeOfTheWebapp(t *testing.T) {
 
 	// Act / Assert
 	for _, in := range s.Reuse.Inputs {
-		if strings.HasPrefix(in, "webapp/") {
+		if !strings.HasPrefix(in, "bin/") {
 			t.Errorf("webapp-webkit declares %s; name what a test reads as new URL(\"./...\", import.meta.url) in the test", in)
 		}
 	}
@@ -546,8 +550,8 @@ func TestTheWebappWebKitTestsAreASuiteUnderTheirOwnConfig(t *testing.T) {
 	if !ok {
 		t.Fatal("the roster has no webapp-webkit suite")
 	}
-	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Runs, s.NeverReused}
-	want := []any{Vitest, "webapp", "vitest.webkit.config.ts", "test/webkit/", RunsAlways, ""}
+	got := []any{s.Kind, s.Path, s.VitestConfig, s.VitestDir, s.Runs, s.NeverReused, s.Batching()}
+	want := []any{Vitest, "webapp", "vitest.webkit.config.ts", "test/webkit/", RunsAlways, "", Batching{Max: 200, Min: 200}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("webapp-webkit = %v, want %v", got, want)
 	}

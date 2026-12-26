@@ -9,8 +9,9 @@
  * over the real stylesheet, and measures each folded header against its
  * rules.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** Which of the three sections are folded; Deploys is not drawn at all when `merged` is null. */
@@ -67,7 +68,7 @@ describe("a folded section's header in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     page = await browser.newPage({ viewport: { width: 400, height: 900 } });
     await page.setContent(`<!doctype html><html><head></head><body><nav id="ws-sidebar"></nav></body></html>`);
     await page.addStyleTag({ content: css });

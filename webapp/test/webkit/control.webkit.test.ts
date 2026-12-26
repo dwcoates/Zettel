@@ -10,8 +10,9 @@
  * stylesheet, and holds their boxes equal: unstyled, author-flattened, and
  * native-drawn, enabled and disabled.
  */
-import { webkit, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /**
@@ -37,7 +38,7 @@ describe("a control's box, in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage();
     const rows = CASES.map(([, cls, style, nativeOnly, disabled], i) => {
       const nativeOff = disabled ? " disabled" : "";

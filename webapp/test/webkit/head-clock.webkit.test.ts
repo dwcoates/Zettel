@@ -16,11 +16,12 @@
  * box's. A tool group's tabline clock, which closes the tabline the same way,
  * is measured against the tabline's right edge.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CLOCK_RESERVE_PROPERTY, ELAPSED_RESERVE_LABELS } from "../../src/elapsed-clock.js";
 import { FEED_TABLINE_CLASS, FEED_TABLINE_CLOCK_CLASS, FEED_TAB_STRIP_CLASS } from "../../src/feed/tabs.js";
 import { reserveLabelsCss } from "../../src/width-reserve.js";
+import { openBrowser } from "./browser";
 import { pageStylesheet } from "./stylesheets";
 
 /** A bubble's head row holding HEAD in its slot, as bubble.ts builds it. */
@@ -113,7 +114,7 @@ describe("a head's clock in WebKit", () => {
 
   beforeAll(async () => {
     const css = await pageStylesheet();
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage({ viewport: { width: 900, height: 400 } });
     await page.setContent('<!doctype html><html><head></head><body><div id="host" style="width:800px"></div></body></html>');
     await page.addStyleTag({ content: css });

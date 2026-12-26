@@ -76,12 +76,6 @@ export interface RowFamily {
 /** A row's kin: its own children and its repository blocks, as `RowFamily` carries them. */
 export type RowKin = Pick<RowFamily, "children" | "repositoryBlocks">;
 
-/** One family of a rows region, with its message path. */
-export interface PathedFamily {
-  family: RowFamily;
-  path: string;
-}
-
 /**
  * The families of a rows region ROWS at PATH, in drawn order, each with its
  * message path. ROWS are a list's rows (`RowFamily`), or an open row's

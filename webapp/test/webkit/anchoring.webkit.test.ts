@@ -18,8 +18,9 @@
  * Its browser is Playwright's WebKit build pinned by `playwright-core`
  * (package.json); `npx playwright-core install webkit` fetches it once.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import type { StepResult } from "./anchoring-page";
 import { bootPage, pageAssets } from "./boot-page";
 
@@ -98,8 +99,8 @@ describe("the feed's scroll anchoring in WebKit", () => {
   let grownRecords: string[];
 
   beforeAll(async () => {
-    const assets = await pageAssets(new URL("./anchoring-page.ts", import.meta.url), "anchoringPage");
-    browser = await webkit.launch();
+    const assets = await pageAssets(new URL("./anchoring-page.ts", import.meta.url));
+    browser = await openBrowser();
     const { page } = await bootPage(browser, { ...assets, global: "anchoring", viewport: { width: 800, height: 800 } });
     first = await scrollUpPass(page);
     firstRecords = await page.evaluate(() => window.anchoring.records());

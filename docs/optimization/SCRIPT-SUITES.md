@@ -215,12 +215,66 @@ shorter step leaves less time to restore the store before the retries run out.
 
 ### 5. `webapp-webkit-rules`: webapp-webkit, webapp-rules, knip (about 1,470 CPU-s)
 
-- One eslint run of the whole webapp costs 31 CPU-s, more than half of
-  `webapp-rules`, and repeats whenever any source changes.
-- `webapp-webkit` spends half its CPU outside tests. Each file bundles its page
-  with vite and starts a page. One bundle and one browser per run may serve all.
-- Every rule and webkit unit is keyed on all of `webapp/src/` and `webapp/test/`,
-  so one changed file reruns them all.
+Goal: from about 125 CPU-s in a gate that selects all of it to 25 or less, with
+every rule still enforced on every file and every layout fault still caught.
+
+Measured 2026-12-23. "Gates" is the mean of the 12 gates in the window. "Script" is
+one run of a standalone script between 20:35 and 21:20 on 2026-12-23, when the
+machine was overloaded: those rows are unreliable until measured again.
+
+| Cost | CPU-s | Source |
+| --- | --- | --- |
+| `webapp-webkit`, 40 files in two processes | 60 a gate | gates |
+| of it, WebKit's own processes | about 13 a gate | gates, program `other` |
+| `webapp-rules`, seven processes | 58 a gate | gates |
+| of it, the eslint case | 31 a gate | gates |
+| of it, `styles.rules.test.ts` | 5.2 a gate | gates |
+| webapp knip, shim knip | 5.0 and 3.6 a run | gates |
+| one vite bundle of a webkit page | unreliable: 1.4 to 2.6 | script, four pages |
+| eslint: the type program and what a change reaches | 4.4 of 39.7 | script, 21:45 to 21:55 |
+
+The work, ranked by what it should save:
+
+1. **eslint lints only what a change can reach.** Built. Nearly all of its cost is per
+   file, over 1,217 files. A file is linted again when its text changed or when
+   anything it imports, however far, changed in what another file can see of it.
+   TypeScript's own builder state was tried first and rejected in review: it does
+   not name a file that sees a changed type through one that only names it, so an
+   error could pass. Measured 2026-12-23 at 21:55, load 35, one run each: 39.7
+   CPU-s for every file, 4.7 with nothing changed, 5.2 after an edit to one
+   function's body. Replayed over the last 60 webapp changes on master, half
+   would lint 146 files or fewer and the mean is 285 (counts, not CPU).
+2. **Webkit pages are bundled once each, by esbuild.** Built. Vite's own
+   bundling was never the subject.
+3. **One browser serves every webkit file of a process.** Built. About 40 were
+   launched before. Each file keeps its own page. With items 2 and 4 the suite's
+   45 files cost 25.1 CPU-s in one run at load 21.
+4. **A webkit file is keyed on its own import graph**, not all of `webapp/src/`
+   and `webapp/test/`. Built. A file names what it reads as a literal `new URL`,
+   and each file a bundle was made from counts as read by the test that uses it.
+   Checked by script 2026-12-24: all 3,557 files esbuild read are in the graph.
+5. **The stylesheet is parsed once per process.** Built. `styles.rules.test.ts`
+   called `rulesOf` at 142 places, each parsing the whole sheet again.
+6. **The rules run as one batch.** Built. All 191 files pass in one process at
+   13.9 CPU-s (one run at load 40, the lint aside), against about 24 in four
+   processes. The scheduler still chooses how many processes a run takes.
+7. **vitest starts without `npx`**: `webapp-suite` is landing it for every vitest suite.
+8. **No webkit case moves to jsdom.** Judged 2026-12-23: six cases in two files
+   (`click-expand`, `merge-paused`) measure no layout, and both read the
+   computed paint of `:has()`, `var()` and pseudo-elements, which jsdom does not
+   resolve. On the shared browser each file costs one page.
+9. **knip is version 6**, built, which parses with oxc and builds no type program.
+   Measured 2026-12-23 at load 20 to 30, one run each: 1.8 CPU-s for the webapp
+   and 1.5 for the shim. Version 5 had also been missing every unused export of
+   the webapp: six rule files loaded `src/` through `import.meta.glob`, and it
+   counted a globbed file's every export as used. Version 6 does so only for a
+   glob with no raw query spelled in the call. It named 14 unused exports, now
+   gone. The rules read the sources from disk, once per process (`textUnder`,
+   `webapp/rules/files-under.ts`), and a rule refuses a module glob.
+
+Not measured yet: esbuild's and WebKit's CPU in the bundling script, which counted
+only its own process. `-profile` records no vitest worker until `webapp-suite`'s fix
+lands, so no test body is ranked from a profile here.
 
 ### 6. `ert-redundancy`: showing that an ERT test is redundant
 

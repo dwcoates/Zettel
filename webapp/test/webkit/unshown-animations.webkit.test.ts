@@ -9,8 +9,9 @@
  * changes), so this runs the real module over the real stylesheet in headless
  * WebKit, the engine the Emacs web view runs.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
 
@@ -122,7 +123,7 @@ describe("pausing a page the webhost does not show, in WebKit", () => {
   beforeAll(async () => {
     const css = `${await pageStylesheet()}\n${KEYFRAMES}`;
     const script = await bundlePage(new URL("./unshown-animations-page.ts", import.meta.url), "UnshownAnimations");
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
 
     // A running loop, held across a hidden spell.

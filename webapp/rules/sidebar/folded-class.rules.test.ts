@@ -1,14 +1,15 @@
 // The one class a folded sidebar box wears, held to the stylesheet that hides
 // it and to the sidebar sources that spell it. See src/sidebar/folded-class.ts.
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FOLDED_CLASS } from "../../src/sidebar/folded-class.js";
 import stylesheet from "../../src/styles.css?raw";
+import { srcDir, textUnder } from "../files-under.js";
 import { rulesOf } from "../stylesheet-text.js";
 
 /** Every sidebar source module, by path, as text. */
-function sidebarSources(): Record<string, string> {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- eslint resolves import.meta.glob through vite/client and reads the assertion as a no-op; tsc, whose program has no vite/client, does not, and rejects the raw result as `unknown` without it.
-  return import.meta.glob(["../../src/sidebar/*.ts", "../../src/sidebar/*.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+function sidebarSources(): ReadonlyMap<string, string> {
+  return textUnder(path.join(srcDir, "sidebar"));
 }
 
 describe("FOLDED_CLASS", () => {
@@ -22,10 +23,10 @@ describe("FOLDED_CLASS", () => {
 
   it("is the one spelling of the fold class: no sidebar module names it as a literal", () => {
     // Arrange
-    const sources = Object.entries(sidebarSources()).filter(([path]) => !path.endsWith("/folded-class.ts"));
+    const sources = [...sidebarSources()].filter(([file]) => file !== "folded-class.ts");
 
     // Act
-    const spelled = sources.filter(([, src]) => /classList\.\w+\(\s*["']folded["']/.test(src)).map(([path]) => path);
+    const spelled = sources.filter(([, src]) => /classList\.\w+\(\s*["']folded["']/.test(src)).map(([file]) => file);
 
     // Assert
     expect([sources.length > 0, spelled]).toEqual([true, []]);

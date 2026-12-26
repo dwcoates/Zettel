@@ -146,6 +146,29 @@ describe("what a hosted program has open when it exits", () => {
     await expect(once(watcher, "close")).resolves.toEqual([]);
   });
 
+  // The program opens a file and tells the handle's descriptor, which reads -1
+  // as soon as its close has begun: the exit begins it before it returns, and a
+  // handle opened after the exit is handed over with it begun.
+  const HANDLE = (then: string): string =>
+    `require("node:fs/promises").open(DIR + "/read", "r").then((h) => { ${then} tell(h.fd); });`;
+
+  it.each([
+    ["had opened before", HANDLE("process.exit(0);")],
+    ["opens after", `process.exit(0); ${HANDLE("")}`],
+  ])("a file it %s is closed", async (_when, program) => {
+    // Arrange
+    writeFileSync(path.join(dir, "read"), "x");
+    const opened = new Promise<unknown>((resolve) => {
+      vi.stubGlobal("tell", resolve);
+    });
+
+    // Act
+    host(program);
+
+    // Assert
+    await expect(opened).resolves.toBe(-1);
+  });
+
   it("a server and its connections are closed before its exit is told", async () => {
     const at = path.join(dir, "s.sock");
     const hosted = host(`tell(require("node:net").createServer().listen(DIR + "/s.sock"));`);
@@ -265,6 +288,7 @@ describe("what has no stand-in", () => {
     ["a builtin", `require("node:dgram")`, "node:dgram has no stand-in"],
     ["a member of node:fs", `fs.truncateSync(DIR)`, "node:fs.truncateSync has no stand-in"],
     ["a member of node:child_process", `require("node:child_process").fork(DIR)`, "node:child_process.fork has no stand-in"],
+    ["a member of node:fs/promises", `require("node:fs/promises").writeFile(DIR)`, "node:fs/promises.writeFile has no stand-in"],
     ["a member of process", `process.umask()`, "process.umask has no stand-in"],
   ])("%s is refused by name", (_what, program, says) => {
     expect(() => host(program)).toThrow(says);

@@ -4,8 +4,9 @@
  * Its browser is Playwright's WebKit build pinned by `playwright-core`
  * (package.json); `npx playwright-core install webkit` fetches it once.
  */
-import { webkit, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 import { rejectionOf } from "./rejection";
 
@@ -19,7 +20,7 @@ let browser: Browser;
  * `beforeAll` does the work and records what the tests read.
  */
 beforeAll(async () => {
-  browser = await webkit.launch();
+  browser = await openBrowser();
 });
 
 afterAll(async () => {
@@ -131,11 +132,11 @@ describe("pageAssets", () => {
   let assets: { script: string; css: string };
 
   beforeAll(async () => {
-    assets = await pageAssets(new URL("./page-log.ts", import.meta.url), "pageLog");
+    assets = await pageAssets(new URL("./collapse-motion-page.ts", import.meta.url));
   });
 
   it("bundles the page module beside it and reads the real stylesheet", () => {
     // Arrange + Act: the hook's bundle. Assert
-    expect([assets.script.includes("installPageLogger"), assets.css.includes("#feed-scroll")]).toEqual([true, true]);
+    expect([assets.script.includes("window.collapseMotion"), assets.css.includes("#feed-scroll")]).toEqual([true, true]);
   });
 });

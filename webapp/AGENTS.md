@@ -234,10 +234,16 @@ jsdom cannot lay out, run in Playwright's headless WebKit, the Emacs webview's
 engine. `playwright-core` is a pinned devDependency (1.48.2, whose WebKit build
 is `webkit-2083`); a machine without that build fetches it once with
 `npx playwright-core install webkit`. Each test bundles a page entry
-(`test/webkit/*-page.ts`) into one classic script with vite and loads it with
-`src/styles.css` through `setContent`, with no server and no network. The test
-names that page as `new URL("./x-page.ts", import.meta.url)`: the merge gate
-follows the URL to learn what the file reads, and reruns it only for that. It is out
+(`test/webkit/*-page.ts`) into one classic script with esbuild and loads it with
+`src/styles.css` through `setContent`, with no page server and no network. One
+WebKit serves each vitest process: a file opens its own connection with
+`openBrowser` (test/webkit/browser.ts), never `webkit.launch()`, and closing it
+closes that file's pages alone. A file names its page, stylesheet and pictures
+as `new URL("./x-page.ts", import.meta.url)`, which is how the runner knows what
+the file reads and reruns it only when one of those changed
+(rules/webkit/named-files.rules.test.ts). A page that sets its own `window`
+property is bundled with no name; a page of modules alone is given the name its
+exports are published under (test/webkit/bundle.ts). It is out
 of `npm test` because it takes seconds; a file is named to
 `zettel test run -vitest` like any other, and the merge queue's gate runs
 the suite. `anchoring.webkit.test.ts`, for one, scrolls a fresh 400-row feed up
@@ -990,7 +996,16 @@ script buys, run it by name: `zettel test run -suite
 webapp-coverage-honesty -coverage`. Under the v8 provider it fails on 66 of the
 100 files.
 
-`npm run lint` is TYPE-AWARE and is not a style pass: it reads the same program
+`npm run lint` (`bin/lint.mjs`) covers the whole package and skips only the files
+no change since the last passing lint can reach (`bin/lint-reach.mjs`): a file is
+linted again when its text changed, or when anything it imports, however far,
+changed in more than its comments and the bodies of functions with a written
+return type. So write a function's return type: an edit to its body then lints
+one file. A change to the lint's setup or to what is declared global lints
+everything, and a file edited while the lint runs fails it. Its state is
+`.lint-cache/`; delete that directory and run it to lint every file.
+
+It is TYPE-AWARE and is not a style pass: it reads the same program
 `tsc` does, and the rules it adds on top are the ones that catch what `tsc`
 cannot see — a floating promise, a `switch` with neither a missing arm's case
 nor a default, an `any` that spreads through an object literal, a `||` that
@@ -1032,8 +1047,8 @@ suite, `webapp-rules` (`vitest.rules.config.ts`), which the merge gate runs
 first, in a tests round of its own; the ordinary config excludes
 `rules/`. A behavior test that needs the real stylesheet or shell loads it
 through `test/stylesheet.ts` or `test/shell-html.ts`.
-`rules/eslint.rules.test.ts` runs the whole webapp's eslint (`npm run lint`) through
-the eslint API and fails on any error, so a lint error cannot reach master.
+The suite's `webapp-rules:lint` unit runs `npm run lint`, so a lint error cannot
+reach master.
 `rules/source-reads.test.ts` fails any file under `test/` that reads the
 webapp's source anywhere else, naming the file and the read; its
 `BEHAVIOR_READS` lists, each with its reason, the few reads that load the
@@ -1099,7 +1114,9 @@ duration actually observed, never left at a tool default. Measured against
 | `COLD_BOOT_TIMEOUT_MS` (`bootColdOnce`, `test/integration/harness.ts`) | 900ms (the hook bound) | 1800ms | 602ms at a load average of ~60 (971ms at 100-300) | a file's FIRST app boot compiles the whole app lazily, ~3-4x a warm boot; it is paid in a `beforeAll` so no test body carries it |
 | `COLD_BOOT_TIMEOUT_MS` (`beforeAll`, `test/main.test.ts`) | 5000ms (the file's test bound, paid by its first test) | 15000ms | 3.15s over 20 runs at a load average of ~112; 5.59s once on the contended host | the first `import("../src/main.js")` in a worker fetches and compiles the whole graph, ~10x a warm import; paid once before any test |
 | `BOOT_TIMEOUT_MS` (`test/main.test.ts`, each test and its `afterEach`) | 5000ms | 4500ms | 536ms at ~112; 1.45s on the contended host | each test re-evaluates the whole mocked graph (`vi.resetModules`), because `main.ts` boots at import time; `afterEach` awaits a boot still in flight so none outlives its test |
-| webkit `hookTimeout` (`vitest.webkit.config.ts`) | 10000ms (default) | 90000ms | 29.4s (bundle, launch and the 120-step pass, all in `beforeAll`) | a real browser pass; the tests only read its result, so `testTimeout` stays 850ms |
+| webkit `hookTimeout` (`vitest.webkit.config.ts`) | 10000ms (default) | 90000ms | 16.7s over three runs of the suite at a load average of 21 to 26 (`anchoring.webkit.test.ts`: its bundle and the 120-step pass, all in `beforeAll`); 29.4s on the contended host, when the hook launched its own browser too | a real browser pass; the tests only read its result, so `testTimeout` stays 850ms |
+| `LAUNCH_TIMEOUT_MS` (`test/webkit/browser-server.ts`) | 180000ms (Playwright's default) | 15000ms | 604ms over 8 launches at ~21; about 4.2s at the 7x a wait takes in a full run (`toolVersionBound`, testrun/internal/reuse/toolchain.go) | `globalSetup` has no bound of vitest's, so a hung launch would hold the unit |
+| `CONNECT_TIMEOUT_MS` (`test/webkit/browser.ts`) | none (Playwright's default) | 5000ms | 193ms over 47 connections at ~21; about 1.35s at the same 7x | a file's connection to a browser already running |
 | `SETTLE_ROUND_CAP` (`test/integration/harness.ts`) | 60 rounds | 60 rounds (unchanged) | 24 rounds (also in `refusals.integration.test.ts`) | already a ~2.5x margin; the 3x rule would ask for 72, which is looser than the current cap, so it stays — a bound is never loosened to fit a formula |
 
 **Every integration file that boots the app calls `bootColdOnce()` at its top

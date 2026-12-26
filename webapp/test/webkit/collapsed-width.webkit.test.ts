@@ -76,12 +76,12 @@ async function measure(page: Page, c: { html: string; ref: string }): Promise<Me
       feed.innerHTML = `<div class="row" id="case">${html}</div><div class="row" id="ref">${ref}</div>`;
       const api = (
         window as unknown as {
-          CollapsedWidth: {
+          BubbleMore: {
             refreshHasMore(box: HTMLElement): void;
             domClampGeometry: { firstLine(clamp: HTMLElement): { ch: string }[] };
           };
         }
-      ).CollapsedWidth;
+      ).BubbleMore;
       const bubble = document.querySelector<HTMLElement>("#case .bubble")!;
       const box = bubble.querySelector<HTMLElement>(".bubble-scroll")!;
       const body = box.querySelector<HTMLElement>(".bubble-body")!;
@@ -121,7 +121,7 @@ describe("a collapsed bubble's width in WebKit", () => {
   beforeAll(async () => {
     let page: Page;
     ({ browser, page } = await openFeedPage({ width: 1200, height: 900, deviceScaleFactor: 1 }));
-    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "CollapsedWidth") });
+    await page.addScriptTag({ content: await bundlePage(new URL("./bubble-more-page.ts", import.meta.url), "BubbleMore") });
     for (const key of Object.keys(CASES) as CaseKey[]) measured[key] = await measure(page, CASES[key]);
   });
 

@@ -14,12 +14,13 @@
  * grows to fit a taller selection without scrolling, and the load button's
  * area ends exactly at its top.
  */
-import { webkit, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DOCK_HEIGHT_PROPERTY } from "../../src/feed/gate-dock.js";
 import { GATE_BAND_PROPERTY } from "../../src/host/gate.js";
 import { HOST_ROOT_CLASS } from "../../src/host/main.js";
 import { SIDEBAR_ROOT_CLASS } from "../../src/host/sidebar-page.js";
+import { openBrowser } from "./browser";
 import { sidebarPageStylesheet, webhostStylesheet } from "./stylesheets";
 
 /** The gate band's height when one stands, in px. */
@@ -65,7 +66,7 @@ describe("Emacs's two web views in WebKit", () => {
   const gated = new Map<"short" | "tall", { gate: Box; scrolls: boolean; load: Box }>();
 
   beforeAll(async () => {
-    browser = await webkit.launch();
+    browser = await openBrowser();
     const page = await browser.newPage({ viewport: VIEWPORT });
 
     rail = await measure(page, await sidebarPageStylesheet(), `<nav id="ws-sidebar">rows</nav>`, SIDEBAR_ROOT_CLASS, "#ws-sidebar");

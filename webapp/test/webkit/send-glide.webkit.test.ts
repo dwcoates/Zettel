@@ -26,7 +26,7 @@ describe("the sent prompt's glide in WebKit", () => {
   let samples: GlideSample[];
 
   beforeAll(async () => {
-    const script = await bundlePage(new URL("./send-glide-page.ts", import.meta.url), "sendGlidePage");
+    const script = await bundlePage(new URL("./send-glide-page.ts", import.meta.url));
     const opened = await openFeedPage({ width: 600, height: 300 });
     browser = opened.browser;
     const { page } = opened;
