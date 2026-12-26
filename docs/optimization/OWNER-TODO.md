@@ -302,3 +302,19 @@ proves but says nothing of a statement that holds no fault.
 - Waits on the answer: this behavior only.
 - Goes ahead without it: the waiting checks no longer fail or hold the state database's
   larger rows.
+
+## May about 20 of the logger's own records start a new history, so that fewer tests rerun?
+
+- Raised by: area 10, `shared-packages-carry-less`, 2026-12-26
+- Why: nearly every daemon test links the logger, so each change to it reruns at least 166
+  of the 306 test packages. More than half of the changes touch only how log files are
+  written, kept and rotated, which could be a package of its own. That code writes about 20
+  records about itself, such as a failed rotation. A record is recognized over time by a
+  key made from where its code lives, so the move would give each a new key, and the
+  checks after a deploy would take it for a record never seen before.
+- Options:
+  - Recommended: leave it. It would save about 3.6 test packages of 31.6 a landing, and
+    the logging rules hold without an exception.
+  - Allow the new keys once, for these records alone, and split it.
+- Waits on the answer: splitting the logger.
+- Goes ahead without it: everything else in the decomposition.
