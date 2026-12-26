@@ -1,0 +1,4 @@
+# The two names that made the prompt contract reach the views', for
+# daemon/reposcans/movedecls -spec.
+internal/viewapi	SaidText	internal/state/promptstate
+internal/viewapi	SaidTextWithImages	internal/state/promptstate

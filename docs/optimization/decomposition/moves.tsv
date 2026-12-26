@@ -1490,3 +1490,5 @@ internal/mergeapi	StripMergeTestsRunOutput	internal/state/mergestate
 internal/workspaceapi	Originator	internal/mergeapi
 internal/workspaceapi	OriginatorEmojiAck	internal/mergeapi
 internal/workspaceapi	OriginatorUserOrWorkspace	internal/mergeapi
+internal/viewapi	SaidText	internal/state/promptstate
+internal/viewapi	SaidTextWithImages	internal/state/promptstate

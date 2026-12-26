@@ -1,4 +1,4 @@
-package viewapi
+package promptstate
 
 import (
 	conversationv1 "zettel/proto/conversation/v1"
