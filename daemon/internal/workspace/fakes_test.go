@@ -61,7 +61,6 @@ import (
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/clock/clocktest"
 )
@@ -78,7 +77,7 @@ var errFake = errors.New("workspace test: arranged failure")
 // outside that set nil-panics, which is the loud failure the test wants.
 type fakeDB struct {
 	setDisabledErr error
-	wsm.DB
+	State
 	// selections are the recorded topbar controls WorkspaceSelections answers;
 	// selectionsErr fails the read. Set before the fleet runs, never after.
 	selections    map[ids.WorkspaceID]sessionstate.Selections

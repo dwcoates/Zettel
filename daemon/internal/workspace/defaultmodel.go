@@ -7,7 +7,6 @@ import (
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 const opSetDefaultModel = "daemon.workspace.set_default_model"
@@ -28,7 +27,7 @@ func builtInDefaultModel(accounts account.Resolver, configDir string) string {
 // ONE ANSWER FOR BOTH READERS. The session start launches under it and the
 // topbar marks it, so the row drawn as the default is the model a new session
 // on that login actually gets.
-func loginDefaultModel(ctx context.Context, db wsm.DB, accounts account.Resolver, configDir string) (string, error) {
+func loginDefaultModel(ctx context.Context, db State, accounts account.Resolver, configDir string) (string, error) {
 	chosen, found, err := db.AccountDefaultModel(ctx, configDir)
 	if err != nil {
 		return "", fmt.Errorf("read the default model of login %q: %w", configDir, err)

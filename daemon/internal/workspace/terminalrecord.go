@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE LIVE-SHIM INVARIANT: A WORKSPACE WHOSE SHIM IS LIVE IN THE FLEET CARRIES
@@ -36,7 +35,7 @@ import (
 // workspace with no tab (workspace 3e2d9cadc6794e13, 2026-09-20T16:43:26).
 //
 // A store failure is recorded and returned.
-func retireTerminalRecord(ctx context.Context, log dlog.Logger, db wsm.DB, operation string, ws ids.WorkspaceID) error {
+func retireTerminalRecord(ctx context.Context, log dlog.Logger, db State, operation string, ws ids.WorkspaceID) error {
 	if err := db.ClearSessionTerminal(ctx, ws); err != nil {
 		log.Error(operation, "could not retire the session's terminal record", dlog.Context{"cause": err.Error()})
 		return fmt.Errorf("retire the terminal session record for %q: %w", ws, err)
@@ -86,7 +85,7 @@ func shimEndTerminal(reason shimlife.StandDownReason) (kind sessionstate.Termina
 // workspace with no session row has no session to end, which is an ordinary
 // outcome. Every other failure is
 // the store's, recorded at ERROR and returned.
-func recordShimEnded(ctx context.Context, log dlog.Logger, db wsm.DB, operation string, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string, at time.Time) error {
+func recordShimEnded(ctx context.Context, log dlog.Logger, db State, operation string, ws ids.WorkspaceID, kind sessionstate.TerminalKind, detail string, at time.Time) error {
 	fields := dlog.Context{"terminal": kind, "terminal_detail": detail}
 	// A PARK IS RECORDED ONLY THROUGH ParkSession, which accepts only a
 	// workspace of the ordinary lifecycle.

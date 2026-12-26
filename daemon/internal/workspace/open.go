@@ -16,7 +16,6 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/worktreereap"
-	"zettel/daemon/internal/wsm"
 )
 
 // reportOpenStage relays one stage to an Open's progress reporter, if the
@@ -306,7 +305,7 @@ func (v *verbs) pendingMergeOf(ctx context.Context, ws ids.WorkspaceID) (string,
 
 // queuedMergeOf answers the merge queue entry WS's own merge holds on any
 // repository's queue, false when it holds none.
-func queuedMergeOf(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool, error) {
+func queuedMergeOf(ctx context.Context, db State, ws ids.WorkspaceID) (mergestate.MergeQueueEntry, bool, error) {
 	queues, err := db.AllMergeQueues(ctx)
 	if err != nil {
 		return mergestate.MergeQueueEntry{}, false, err
