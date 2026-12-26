@@ -176,7 +176,7 @@ type groupKill func(pid int, killLeader func() error) error
 // killGroup is production's groupKill.
 func killGroup(pid int, killLeader func() error) error {
 	return killAndAwait(pid, killLeader, childgroup.KillGroup, func(pid int) error {
-		ctx, cancel := context.WithTimeout(context.Background(), killedExitBound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), killedExitBound)
 		defer cancel()
 		return procgroup.AwaitGone(ctx, pid)
 	})
