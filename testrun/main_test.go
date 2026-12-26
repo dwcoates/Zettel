@@ -403,11 +403,14 @@ func TestACutMeasurementLeavesNothingRunning(t *testing.T) {
 	}
 }
 
-func TestTheRunsCoreSeatsAreRefusedOnceItsContextEnds(t *testing.T) {
+func TestTheRunsCoresAreRefusedOnceItsContextEnds(t *testing.T) {
 	// Arrange
 	log, _, _ := logBuffers()
 	ctx, cancel := context.WithCancel(context.Background())
-	host := runHost(ctx, t.TempDir(), 1, 19, log)
+	host, _, err := runHost(ctx, cores.Plan{Seats: 1, Dir: t.TempDir()}, 19, log)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cancel()
 
 	// Act
@@ -415,7 +418,7 @@ func TestTheRunsCoreSeatsAreRefusedOnceItsContextEnds(t *testing.T) {
 
 	// Assert
 	if !errors.Is(err, seats.ErrCut) || release != nil {
-		t.Fatalf("Hold = %v; want ErrCut and no seat", err)
+		t.Fatalf("Hold = %v; want ErrCut and no cores", err)
 	}
 }
 

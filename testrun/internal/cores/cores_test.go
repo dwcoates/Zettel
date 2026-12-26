@@ -41,6 +41,16 @@ func (l *recLog) text() string {
 	return strings.Join(l.lines, "\n")
 }
 
+// governed says the CPU governor holds the tests.
+func governed() (InForce, error) { return InForce{Governed: true}, nil }
+
+// seatHost is a host of n core seats of its own, held by the CPU governor,
+// whose run is of rank and pid.
+func seatHost(t *testing.T, n, rank, pid int, log Logger) Host {
+	t.Helper()
+	return NewHost(Plan{Seats: n, Dir: t.TempDir()}, 16, rank, pid, governed, log)
+}
+
 // free reports whether seat i of p can be taken right now.
 func free(t *testing.T, p seats.Pool, i int) bool {
 	t.Helper()
@@ -51,36 +61,36 @@ func free(t *testing.T, p seats.Pool, i int) bool {
 	return !held
 }
 
-func TestBudget(t *testing.T) {
+func TestPoolSeats(t *testing.T) {
 	cases := []struct {
 		name string
 		cpus int
 		want int
 	}{
-		{name: "sixteen cores budget eleven, for the closed-lid target", cpus: 16, want: 11},
-		{name: "ten cores budget seven", cpus: 10, want: 7},
-		{name: "two cores budget one", cpus: 2, want: 1},
+		{name: "sixteen cores have eleven, for the closed-lid target", cpus: 16, want: 11},
+		{name: "ten cores have seven", cpus: 10, want: 7},
+		{name: "two cores have one", cpus: 2, want: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got, err := Budget(tc.cpus)
+			got, err := PoolSeats(tc.cpus)
 
 			// Assert
 			if err != nil || got != tc.want {
-				t.Fatalf("Budget(%d) = %d, %v; want %d", tc.cpus, got, err, tc.want)
+				t.Fatalf("PoolSeats(%d) = %d, %v; want %d", tc.cpus, got, err, tc.want)
 			}
 		})
 	}
 }
 
-func TestBudgetRefusesAHostWithoutOneWholeCore(t *testing.T) {
+func TestPoolSeatsRefusesAHostWithoutOneWholeCore(t *testing.T) {
 	// Act
-	got, err := Budget(1)
+	got, err := PoolSeats(1)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "not one whole core") {
-		t.Fatalf("Budget(1) = %d, %v; want it refused", got, err)
+		t.Fatalf("PoolSeats(1) = %d, %v; want it refused", got, err)
 	}
 }
 
@@ -109,7 +119,7 @@ func TestCheck(t *testing.T) {
 func TestHoldTakesTheUnitsWidthAndGivesItBack(t *testing.T) {
 	// Arrange
 	log := &recLog{}
-	h := NewHost(t.TempDir(), 3, 19, 4242, log)
+	h := seatHost(t, 3, 19, 4242, log)
 
 	// Act
 	release, err := h.Hold("u1", 2, 1)
@@ -134,7 +144,7 @@ func TestHoldTakesTheUnitsWidthAndGivesItBack(t *testing.T) {
 
 func TestHoldStatesTheUnitOnTheLedgerUntilItGivesItsSeatsBack(t *testing.T) {
 	// Arrange
-	h := NewHost(t.TempDir(), 3, 12, 4242, &recLog{})
+	h := seatHost(t, 3, 12, 4242, &recLog{})
 	before := time.Now()
 
 	// Act
@@ -152,9 +162,9 @@ func TestHoldStatesTheUnitOnTheLedgerUntilItGivesItsSeatsBack(t *testing.T) {
 	after, err := readLedger(h.Pool.Dir)
 
 	// Assert
-	if len(held) != 1 || held[0].Unit != "u1" || held[0].Rank != 12 || held[0].Width != 2 || held[0].Cores != 1.4 || held[0].Started.Before(before) ||
+	if len(held) != 1 || held[0].Unit != "u1" || held[0].Rank != 12 || held[0].Width != 2 || held[0].Cores != ExpectedCores(2, 0, false) || held[0].Started.Before(before) ||
 		held[0].Tag != UnitTag(4242, "u1") {
-		t.Fatalf("ledger while held = %+v; want u1 at rank 12, two wide, 1.4 cores, started, tagged as run 4242's", held)
+		t.Fatalf("ledger while held = %+v; want u1 at rank 12, two wide, at the default cores of its width, started, tagged as run 4242's", held)
 	}
 	if err != nil || len(after) != 0 {
 		t.Fatalf("ledger after release = %+v, %v; want it empty", after, err)
@@ -164,7 +174,7 @@ func TestHoldStatesTheUnitOnTheLedgerUntilItGivesItsSeatsBack(t *testing.T) {
 func TestHoldStatesTheUnitWhileItWaits(t *testing.T) {
 	// Arrange: another unit holds the only seat.
 	log := &recLog{waits: make(chan struct{}, 1)}
-	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	h := seatHost(t, 1, 19, 4242, log)
 	other, err := h.Hold("other", 1, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -188,12 +198,12 @@ func TestHoldStatesTheUnitWhileItWaits(t *testing.T) {
 	}
 	waiting := 0
 	for _, r := range recs {
-		if r.Unit == "u1" && r.Started.IsZero() && r.Cores == 3 {
+		if r.Unit == "u1" && r.Started.IsZero() && r.Cores == ExpectedCores(1, 0, false) {
 			waiting++
 		}
 	}
 	if waiting != 1 {
-		t.Fatalf("ledger = %+v; want u1 waiting at 3 cores", recs)
+		t.Fatalf("ledger = %+v; want u1 waiting at the default cores of its width", recs)
 	}
 	if err := other(); err != nil {
 		t.Fatal(err)
@@ -205,7 +215,7 @@ func TestHoldStatesTheUnitWhileItWaits(t *testing.T) {
 
 func TestHoldThatFailsTakesTheUnitOffTheLedger(t *testing.T) {
 	// Arrange: a unit wider than the pool.
-	h := NewHost(t.TempDir(), 1, 19, 4242, &recLog{})
+	h := seatHost(t, 1, 19, 4242, &recLog{})
 
 	// Act
 	_, err := h.Hold("wide", 2, 4)
@@ -220,7 +230,7 @@ func TestHoldThatFailsTakesTheUnitOffTheLedger(t *testing.T) {
 func TestHoldWakesTheGovernorAtEachChange(t *testing.T) {
 	// Arrange: the governor's wake FIFO, read without blocking, so each
 	// read answers every wake written before it.
-	h := NewHost(t.TempDir(), 1, 19, 4242, &recLog{})
+	h := seatHost(t, 1, 19, 4242, &recLog{})
 	path := filepath.Join(h.Pool.Dir, WakeFile)
 	if err := syscall.Mkfifo(path, 0o644); err != nil {
 		t.Fatal(err)
@@ -262,7 +272,7 @@ func TestHoldWakesTheGovernorAtEachChange(t *testing.T) {
 func TestHoldWaitsForAnotherRunsSeatAndSaysSo(t *testing.T) {
 	// Arrange: another run's unit holds the host's only seat.
 	log := &recLog{waits: make(chan struct{}, 1)}
-	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	h := seatHost(t, 1, 19, 4242, log)
 	other, err := h.Hold("other", 1, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +314,7 @@ func TestHoldWaitsForAnotherRunsSeatAndSaysSo(t *testing.T) {
 
 func TestHoldRefusesAUnitWiderThanTheHostsBudget(t *testing.T) {
 	// Arrange
-	h := NewHost(t.TempDir(), 2, 19, 4242, &recLog{})
+	h := seatHost(t, 2, 19, 4242, &recLog{})
 
 	// Act
 	release, err := h.Hold("wide", 3, 1)
@@ -351,7 +361,7 @@ func TestRank(t *testing.T) {
 // tests); what Host owns is passing the run's rank through to it.
 func TestHoldTakesSeatsAtTheRunsRank(t *testing.T) {
 	// Arrange: a rank the pool refuses, so only the rank reaching TakeN fails.
-	h := NewHost(t.TempDir(), 1, -1, 4242, &recLog{})
+	h := seatHost(t, 1, -1, 4242, &recLog{})
 
 	// Act
 	release, err := h.Hold("u1", 1, 1)
@@ -362,7 +372,7 @@ func TestHoldTakesSeatsAtTheRunsRank(t *testing.T) {
 	}
 }
 
-func TestPlanForGivesEachRunItsBudgetPoolAndGovernor(t *testing.T) {
+func TestPlanForSaysWhereEachRunHoldsItsCores(t *testing.T) {
 	tests := []struct {
 		name       string
 		ungoverned string
@@ -370,12 +380,12 @@ func TestPlanForGivesEachRunItsBudgetPoolAndGovernor(t *testing.T) {
 		want       Plan
 		wantErr    string
 	}{
-		{name: "an ordinary run shares the host's governed pool", numCPU: 16,
-			want: Plan{Budget: 16 * ClosedLidLimits.Target / 100, Dir: "/shared", Governed: true}},
-		{name: "an ungoverned run holds the whole host from its own pool, ungoverned, a seat per UngovernedSeatCores cores", ungoverned: "1", numCPU: 16,
-			want: Plan{Budget: 8, Dir: "/own"}},
-		{name: "an ungoverned run on a host of one core is refused", ungoverned: "1", numCPU: 1,
-			wantErr: "which is not one seat"},
+		{name: "an ordinary run shares the host's cores", numCPU: 16,
+			want: Plan{Seats: 11, Dir: "/shared", Shared: true}},
+		{name: "an ungoverned run holds cores no other run shares", ungoverned: "1", numCPU: 16,
+			want: Plan{Seats: 11, Dir: "/own"}},
+		{name: "a run on a host of one core is refused", numCPU: 1,
+			wantErr: "which is not one whole core"},
 		{name: "a marker that is not 1 is refused", ungoverned: "yes", numCPU: 16,
 			wantErr: `ZETTEL_TEST_UNGOVERNED="yes" is not the "1"`},
 	}
@@ -406,30 +416,6 @@ func TestPlanForGivesEachRunItsBudgetPoolAndGovernor(t *testing.T) {
 	}
 }
 
-func TestOpenSeats(t *testing.T) {
-	tests := []struct {
-		name string
-		plan Plan
-		off  bool
-		want int
-	}{
-		{"a governed run opens its whole pool", Plan{Budget: 11, Governed: true}, false, 11},
-		{"the governor off withholds the seats past OffSeats", Plan{Budget: 11, Governed: true}, true, OffSeats(16, 11)},
-		{"an ungoverned run's own pool is never withheld", Plan{Budget: 11}, true, 11},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			got := tt.plan.OpenSeats(16, tt.off)
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("OpenSeats = %d, want %d", got, tt.want)
-			}
-		})
-	}
-}
-
 // steppingClock answers T0, then each call a second later.
 func steppingClock(t0 time.Time) func() time.Time {
 	var mu sync.Mutex
@@ -446,7 +432,7 @@ func steppingClock(t0 time.Time) func() time.Time {
 func TestHoldStatesItsAskOnTheLedgerAndRecordsItsAdmission(t *testing.T) {
 	// Arrange: the host asks at t0 and is admitted at t0+1s.
 	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	h := NewHost(t.TempDir(), 2, 19, 4242, &recLog{})
+	h := seatHost(t, 2, 19, 4242, &recLog{})
 	h.Now = steppingClock(t0)
 
 	// Act
@@ -469,7 +455,7 @@ func TestHoldStatesItsAskOnTheLedgerAndRecordsItsAdmission(t *testing.T) {
 
 func TestAdmissionLeavesOutAUnitItNeverAdmitted(t *testing.T) {
 	// Arrange
-	h := NewHost(t.TempDir(), 2, 19, 4242, &recLog{})
+	h := seatHost(t, 2, 19, 4242, &recLog{})
 
 	// Act
 	rep, err := h.Admission([]Completion{{Unit: "never-started"}}, time.Time{}, time.Time{})
@@ -485,7 +471,7 @@ func TestAdmissionReadsOtherRunsAdmissionsAndTheWindowsDecisions(t *testing.T) {
 	// journal holds this run's own admission, another run's, and decisions
 	// inside and outside the window.
 	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	h := NewHost(t.TempDir(), 2, 19, 4242, &recLog{})
+	h := seatHost(t, 2, 19, 4242, &recLog{})
 	h.Now = steppingClock(t0)
 	release, err := h.Hold("u1", 1, 1)
 	if err != nil {
@@ -517,7 +503,7 @@ func TestAdmissionReadsOtherRunsAdmissionsAndTheWindowsDecisions(t *testing.T) {
 
 func TestAdmissionFailsOnAnUnreadableJournal(t *testing.T) {
 	// Arrange
-	h := NewHost(t.TempDir(), 2, 19, 4242, &recLog{})
+	h := seatHost(t, 2, 19, 4242, &recLog{})
 	writeJournal(t, h.Pool.Dir, "1-1", "not json\n")
 
 	// Act
@@ -532,7 +518,7 @@ func TestAdmissionFailsOnAnUnreadableJournal(t *testing.T) {
 func TestHoldEndsWhenTheRunIsCut(t *testing.T) {
 	// Arrange: a unit waits for the one seat another run holds.
 	log := &recLog{waits: make(chan struct{}, 1)}
-	h := NewHost(t.TempDir(), 1, 19, 4242, log)
+	h := seatHost(t, 1, 19, 4242, log)
 	other, err := h.Hold("other", 1, 1)
 	if err != nil {
 		t.Fatal(err)

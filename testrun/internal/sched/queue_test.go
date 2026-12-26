@@ -45,7 +45,7 @@ func TestNewQueueRefusesAnInvalidDAG(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := NewQueue(tt.units, 1)
+			_, err := NewQueue(tt.units, SeatPool(1))
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -93,7 +93,7 @@ func TestQueueOrder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			q, err := NewQueue(tt.units, 1)
+			q, err := NewQueue(tt.units, SeatPool(1))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -141,7 +141,7 @@ func TestQueuePriorityIsTheLeastTimeAUnitLeavesTheRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			q, err := NewQueue(tt.units, tt.slots)
+			q, err := NewQueue(tt.units, SeatPool(tt.slots))
 
 			// Assert
 			if err != nil {
@@ -154,19 +154,19 @@ func TestQueuePriorityIsTheLeastTimeAUnitLeavesTheRun(t *testing.T) {
 	}
 }
 
-func TestNewQueueRefusesARunOfNoSlots(t *testing.T) {
+func TestNewQueueRefusesARunOfNoCapacity(t *testing.T) {
 	// Act
-	_, err := NewQueue([]Unit{{ID: "a"}}, 0)
+	_, err := NewQueue([]Unit{{ID: "a"}}, SeatPool(0))
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "at least one slot, got 0") {
-		t.Fatalf("NewQueue on no slots = %v, want it refused", err)
+	if err == nil || !strings.Contains(err.Error(), "some capacity, got 0") {
+		t.Fatalf("NewQueue on none = %v, want it refused", err)
 	}
 }
 
 func TestQueueDependentIsNotReadyUntilItsDependencyFinishes(t *testing.T) {
 	// Arrange
-	q, err := NewQueue([]Unit{{ID: "build", Est: 1}, {ID: "test", Est: 1, Deps: []string{"build"}}}, 1)
+	q, err := NewQueue([]Unit{{ID: "build", Est: 1}, {ID: "test", Est: 1, Deps: []string{"build"}}}, SeatPool(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestQueueFailureCancelsEverythingDownstream(t *testing.T) {
 		{ID: "chunk", Est: 2, Deps: []string{"build"}},
 		{ID: "report", Est: 1, Deps: []string{"chunk"}},
 		{ID: "other", Est: 1},
-	}, 1)
+	}, SeatPool(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestQueueFailureCancelsEverythingDownstream(t *testing.T) {
 
 func TestQueueDoneOnAUnitThatIsNotRunningPanics(t *testing.T) {
 	// Arrange
-	q, err := NewQueue([]Unit{{ID: "a"}}, 1)
+	q, err := NewQueue([]Unit{{ID: "a"}}, SeatPool(1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestSimulate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := Simulate(tt.units, tt.slots)
+			got, err := Simulate(tt.units, SeatPool(tt.slots))
 
 			// Assert
 			if err != nil {
@@ -276,7 +276,7 @@ func TestQueueNext(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			q, err := NewQueue(tt.units, 1)
+			q, err := NewQueue(tt.units, SeatPool(1))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -326,7 +326,7 @@ func TestUnitWidth(t *testing.T) {
 
 func TestSimulateRefusesZeroSlots(t *testing.T) {
 	// Act
-	_, err := Simulate([]Unit{{ID: "a"}}, 0)
+	_, err := Simulate([]Unit{{ID: "a"}}, SeatPool(0))
 
 	// Assert
 	if err == nil {

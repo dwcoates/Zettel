@@ -14,7 +14,7 @@ import (
 func admitAll(t *testing.T, me Holder) Admission {
 	return Admission{
 		Me:      me,
-		Check:   func([]Holder) (Why, error) { return Granted, nil },
+		Check:   func([]Holder, *Holder) (Why, error) { return Granted, nil },
 		Waiting: func(w Wait) error { t.Fatalf("an admitting taker waited: %+v", w); return nil },
 		Recheck: func() <-chan time.Time { return nil },
 	}
@@ -65,7 +65,7 @@ func TestAdmitTakesAFreeSeatAtOnceAndNamesItsHolder(t *testing.T) {
 
 	// Act: the next taker's check sees the first holder, named.
 	a := admitAll(t, byHand)
-	a.Check = func(held []Holder) (Why, error) { checked = held; return Granted, nil }
+	a.Check = func(held []Holder, _ *Holder) (Why, error) { checked = held; return Granted, nil }
 	second, err := p.Admit(a)
 
 	// Assert
@@ -112,7 +112,7 @@ func TestAdmitSurfacesTheChecksFailure(t *testing.T) {
 	// Arrange
 	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
 	a := admitAll(t, runA)
-	a.Check = func([]Holder) (Why, error) { return Refused, errors.New("the memory read failed") }
+	a.Check = func([]Holder, *Holder) (Why, error) { return Refused, errors.New("the memory read failed") }
 	a.Waiting = func(Wait) error { return nil }
 
 	// Act
@@ -191,7 +191,7 @@ func TestAdmitWaitsAndWakes(t *testing.T) {
 			asked := 0
 			a := Admission{
 				Me: gate,
-				Check: func([]Holder) (Why, error) {
+				Check: func([]Holder, *Holder) (Why, error) {
 					if asked++; asked == 1 {
 						return tc.first, nil
 					}
@@ -298,7 +298,7 @@ func TestAdmitSeatsNoTakerPastTheHeadOfItsRanksLine(t *testing.T) {
 	taker := func(pid, size int, waits chan Wait) Admission {
 		return Admission{
 			Me: Holder{Pid: pid, Rank: 19, Size: size},
-			Check: func(held []Holder) (Why, error) {
+			Check: func(held []Holder, _ *Holder) (Why, error) {
 				total := size
 				for _, h := range held {
 					total += h.Size
@@ -407,7 +407,7 @@ func TestAdmitRefusesACheckAnswerNothingWouldEnd(t *testing.T) {
 			// Arrange
 			p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
 			a := admitAll(t, gate)
-			a.Check = func([]Holder) (Why, error) { return tc.answer, nil }
+			a.Check = func([]Holder, *Holder) (Why, error) { return tc.answer, nil }
 
 			// Act
 			s, err := p.Admit(a)
@@ -466,7 +466,7 @@ func TestTheLineIsLetGoOnEveryWayOut(t *testing.T) {
 			cut := make(chan struct{})
 			a := admitAll(t, gate)
 			a.Cut = cut
-			a.Check = func([]Holder) (Why, error) { return Full, nil }
+			a.Check = func([]Holder, *Holder) (Why, error) { return Full, nil }
 			a.Waiting = func(Wait) error { close(cut); return nil }
 			if _, err := p.Admit(a); !errors.Is(err, ErrCut) {
 				t.Fatalf("Admit = %v; want the cut", err)
@@ -474,7 +474,7 @@ func TestTheLineIsLetGoOnEveryWayOut(t *testing.T) {
 		}},
 		{name: "the wait for room cannot be stated", out: func(t *testing.T, p Pool) {
 			a := admitAll(t, gate)
-			a.Check = func([]Holder) (Why, error) { return Refused, nil }
+			a.Check = func([]Holder, *Holder) (Why, error) { return Refused, nil }
 			a.Waiting = func(Wait) error { return errors.New("boom") }
 			if _, err := p.Admit(a); err == nil {
 				t.Fatal("Admit passed a wait it could not state")
@@ -482,7 +482,7 @@ func TestTheLineIsLetGoOnEveryWayOut(t *testing.T) {
 		}},
 		{name: "the check fails", out: func(t *testing.T, p Pool) {
 			a := admitAll(t, gate)
-			a.Check = func([]Holder) (Why, error) { return Refused, errors.New("boom") }
+			a.Check = func([]Holder, *Holder) (Why, error) { return Refused, errors.New("boom") }
 			if _, err := p.Admit(a); err == nil {
 				t.Fatal("Admit passed a failed check")
 			}
@@ -538,6 +538,9 @@ func TestParseHolder(t *testing.T) {
 		{name: "an empty record", raw: "", wantErr: true},
 		{name: "a missing field", raw: "pid=7\nrank=10\nsize=4096\n", wantErr: true},
 		{name: "an unknown line", raw: "pid=7\nworkspace=\"a\"\nrank=10\nsize=4096\ncolor=red\n", wantErr: true},
+		{name: "a run that states its end", raw: "pid=7\nworkspace=\"\"\nrank=19\nsize=4096\nends=12\n", want: Holder{Pid: 7, Rank: 19, Size: 4096, Ends: 12}},
+		{name: "an end that does not read", raw: "pid=7\nworkspace=\"\"\nrank=19\nsize=4096\nends=soon\n", wantErr: true},
+		{name: "an end in place of a missing size", raw: "pid=7\nworkspace=\"\"\nrank=19\nends=12\n", wantErr: true},
 		{name: "a field that does not read", raw: "pid=x\nworkspace=\"a\"\nrank=10\nsize=4096\n", wantErr: true},
 	}
 	for _, tc := range cases {
@@ -592,7 +595,7 @@ func TestACutTakerStopsWaitingAndTakesNoSeat(t *testing.T) {
 			waits := make(chan Wait, 1)
 			a := Admission{
 				Me:      gate,
-				Check:   func([]Holder) (Why, error) { return tc.check, nil },
+				Check:   func([]Holder, *Holder) (Why, error) { return tc.check, nil },
 				Waiting: func(w Wait) error { waits <- w; return nil },
 				Recheck: func() <-chan time.Time { return nil },
 				Cut:     cut,
@@ -635,17 +638,58 @@ func TestAdmitTakesNoFreeSeatForACutRun(t *testing.T) {
 	}
 }
 
-func TestACutTakersFailedWatchIsToldBesideTheCut(t *testing.T) {
-	// Arrange: a watch failed as the run was cut.
-	w := newWatcher(Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"})
-	w.woke <- woken{i: 0, err: errors.New("no lock")}
+func TestAdmitWakesWhenWhatItAsksForChanged(t *testing.T) {
+	// Arrange: a refused taker, beside a held seat that stays held.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 2, What: "test"}
+	other := admitted(t, p, runA)
+	defer other.Release()
+	waits, wake := make(chan Wait), make(chan struct{})
+	asked := 0
+	a := admitAll(t, gate)
+	a.Check = func([]Holder, *Holder) (Why, error) {
+		if asked++; asked == 1 {
+			return Refused, nil
+		}
+		return Granted, nil
+	}
+	a.Waiting = func(w Wait) error { waits <- w; return nil }
+	a.Wake = wake
 
 	// Act
-	err := w.cutShort()
+	done := admitAsync(p, a)
+	<-waits
+	wake <- struct{}{}
+	got := <-done
 
 	// Assert
-	if beside := BesideCut(err); !errors.Is(err, ErrCut) || beside == nil || beside.Error() != "watch the test seat 0: no lock" {
-		t.Fatalf("cutShort = %v; want the cut and the failed watch beside it", err)
+	if got.err != nil || asked != 2 {
+		t.Fatalf("Admit after the wake = %v, having asked %d times; want the seat at the second", got.err, asked)
+	}
+	if err := got.s.Release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACheckCompletesTheTakersRecord(t *testing.T) {
+	// Arrange: a taker that learns its size and its end only as it is granted.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 2, What: "test"}
+	a := admitAll(t, Holder{Pid: 7, Rank: 19})
+	a.Check = func(_ []Holder, me *Holder) (Why, error) {
+		me.Size, me.Ends = 2500, 1798243200123
+		return Granted, nil
+	}
+
+	// Act
+	s, err := p.Admit(a)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Release()
+	want := Holder{Pid: 7, Rank: 19, Size: 2500, Ends: 1798243200123}
+	if got := surveyHeld(t, p); len(got) != 1 || got[0] != want {
+		t.Fatalf("the seat names %+v, want %+v", got, want)
 	}
 }
 
@@ -749,5 +793,110 @@ func TestReleaseRemovesTheSeatsUsedFile(t *testing.T) {
 	}
 	if _, err := os.Stat(p.usedPath(0)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("used file stat = %v, want it removed", err)
+	}
+}
+
+// placed takes a seat of p for me from place at once.
+func placed(t *testing.T, place *Place, p Pool, me Holder) *Seat {
+	t.Helper()
+	s, err := place.Admit(p, admitAll(t, me))
+	if err != nil {
+		t.Fatalf("admit %+v from its place: %v", me, err)
+	}
+	return s
+}
+
+func TestAPlaceHoldsOthersBackBetweenItsAsks(t *testing.T) {
+	cases := []struct {
+		name string
+		// other is the taker held back, why how it is, and leave what ends it.
+		other Holder
+		why   Why
+		leave func(*Place) error
+	}{
+		{name: "a worse rank, until the place leaves", other: runA, why: Outranked,
+			leave: func(l *Place) error { return errors.Join(l.LetNext(), l.Leave()) }},
+		{name: "its own rank, until it lets the next one ask", other: Holder{Pid: 404, Rank: gate.Rank}, why: InLine,
+			leave: (*Place).LetNext},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the place took a seat, and one is free.
+			p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 3, What: "test"}
+			var place Place
+			defer func() {
+				if err := place.Leave(); err != nil {
+					t.Error(err)
+				}
+			}()
+			defer placed(t, &place, p, gate).Release()
+			waits := make(chan Wait, 1)
+			a := admitAll(t, tc.other)
+			a.Waiting = func(w Wait) error { waits <- w; return nil }
+			done := admitAsync(p, a)
+			w := <-waits
+
+			// Act: the place takes another seat, then gives way.
+			again := placed(t, &place, p, gate)
+			defer again.Release()
+			if err := tc.leave(&place); err != nil {
+				t.Fatal(err)
+			}
+			got := <-done
+
+			// Assert
+			if got.err != nil || w.Why != tc.why {
+				t.Fatalf("the other taker waited %+v and took %+v, %v; want it held back as %v", w, got.s, got.err, tc.why)
+			}
+			if again.Index != 1 || got.s.Index != 2 {
+				t.Fatalf("the place took seat %d and the other %d; want the place first", again.Index, got.s.Index)
+			}
+			if err := got.s.Release(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestAPlaceCutInLineHasNoTurnToKeep(t *testing.T) {
+	// Arrange: another place of the rank has the turn, and the wait behind it
+	// is cut.
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 2, What: "test"}
+	var first, second Place
+	defer placed(t, &first, p, gate).Release()
+	cut := make(chan struct{})
+	a := admitAll(t, gate)
+	a.Cut = cut
+	a.Waiting = func(Wait) error { close(cut); return nil }
+
+	// Act
+	_, err := second.Admit(p, a)
+
+	// Assert: its next ask would stand in line again, not at its head.
+	if !errors.Is(err, ErrCut) || second.line != nil {
+		t.Fatalf("Admit = %v with the turn %+v; want the cut and no turn", err, second.line)
+	}
+	if err := errors.Join(first.Leave(), second.Leave(), second.Leave()); err != nil {
+		t.Fatalf("Leave, twice for one = %v; want it to be harmless", err)
+	}
+	if left := ticketFiles(t, p); len(left) > 0 {
+		t.Fatalf("the rank's line still holds %v", left)
+	}
+}
+
+func TestATakerOfOneSeatKeepsNoLane(t *testing.T) {
+	// Arrange
+	p := Pool{Dir: t.TempDir(), Prefix: "ram", N: 1, What: "test"}
+
+	// Act
+	s, err := p.Admit(admitAll(t, gate))
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Release()
+	if waiting, err := p.Waiting(gate.Rank); err != nil || waiting {
+		t.Fatalf("the seated taker's lane is held (%v, %v); want it let go", waiting, err)
 	}
 }

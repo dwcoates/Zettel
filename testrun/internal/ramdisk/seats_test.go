@@ -180,7 +180,7 @@ func TestAnAttachedDiskLetsTheNextRunOfItsRankAsk(t *testing.T) {
 			stop := errors.New("seen waiting")
 			_, err := seatPool(m.Registry).Admit(seats.Admission{
 				Me:      seats.Holder{Pid: 777, Rank: 19, Size: 16},
-				Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
+				Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 				Waiting: func(w seats.Wait) error { waitedInLine = w.Why == seats.InLine; return stop },
 				Recheck: func() <-chan time.Time { return nil },
 			})
@@ -284,7 +284,7 @@ func heldBy(t *testing.T, m Manager, h seats.Holder) *seats.Seat {
 	t.Helper()
 	s, err := seatPool(m.Registry).Admit(seats.Admission{
 		Me:      h,
-		Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
+		Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { return fmt.Errorf("the other run waited: %+v", w) },
 		Recheck: func() <-chan time.Time { return nil },
 	})

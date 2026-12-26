@@ -222,36 +222,40 @@ The user may turn the governor off for every run on the host (owner ruling,
 
 ```text
 zettel test governor status          whether the governor is on or off
-zettel test governor off -as-user    no unit of any run waits for the CPU; the shared seats alone bound the runs, at one per two cores
+zettel test governor off -as-user    a fixed core budget bounds every run together, whatever the host's load
 zettel test governor on -as-user     the limits above hold again
 ```
 
 NEVER switch it either way unless the user asks for that switch in the
 moment: off is how the user wants the host, not a fault to repair. The switch
 lasts until the user changes it, and a run under way follows it within a
-second. While it is off, a plain `zettel test run` needs no `-ungoverned`.
+second. While it is off, a plain `zettel test run` needs no `-ungoverned`: a
+unit starts when its expected cores fit what is left of the budget the
+machine's setup sets (`AGENTS.md`, "WHILE IT IS OFF, A FIXED CORE BUDGET HOLDS
+THE TESTS").
 
-A new or changed test or suite must do the following so the governor can
-hold it:
+A new or changed test or suite must do the following so the governor, or the
+core budget, can hold it:
 
 1. **Run only as a testrun unit.** A new suite gets a roster entry
    (`testrun/roster/roster.go`), never a script, hook or helper that runs
-   tests outside `zettel test run`. Work outside a unit holds no seat,
-   so the governor cannot count or hold it back.
+   tests outside `zettel test run`. Work outside a unit holds no cores,
+   so nothing counts it or holds it back.
 2. **Use exactly the cores its width says.** Pin it (Go: `GOMAXPROCS`, `-p`,
    `-parallel`; vitest `--maxWorkers=1`), or give the roster entry the
    measured width (`Slots`) and cap the unit to it on its own command line.
-   The run summary's "it is not
-   pinned to its width" line names a unit that uses more; fix that before
-   landing. Measured 2026-10-26: `daemon:integration` units holding 2 seats
+   While the governor is on, the run summary's "it is not pinned to its width"
+   line names a unit that uses more; fix that before landing. Its `core costs`
+   lines name, either way, the units that used other cores than their history or
+   the default gave them, which the next passing run's history corrects. Measured 2026-10-26: `daemon:integration` units holding 2 seats
    used up to 4.5 cores.
 3. **Keep all of its work inside its own process tree, and reap it.** A
    daemon, VM or worker a test starts and leaves running, or reparents
-   away, uses CPU no seat accounts for.
-4. **Runner-side work that is test load must hold a seat too.** testrun's
+   away, uses CPU nothing accounts for.
+4. **Runner-side work that is test load must hold its cores too.** testrun's
    planning `go list -deps ... -test ./...` (measured 109% CPU outside any
-   unit) holds one core seat per listing (`reuse.HeldGoList`). Adding
-   runner-side work that holds no seat is refused.
+   unit) holds the cores of each listing (`reuse.HeldGoList`). Adding
+   runner-side work that holds none is refused.
 
 A test's own timeouts are unaffected by CPU waits, since the wait happens
 before the unit starts; a harness bound that spans a whole run must allow

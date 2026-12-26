@@ -213,7 +213,7 @@ type seatLedger struct {
 }
 
 func (s *seatLedger) Hold(id string, width int, cores float64) (func() error, error) {
-	s.events = append(s.events, fmt.Sprintf("hold %s %d %.0f", id, width, cores))
+	s.events = append(s.events, fmt.Sprintf("hold %s %d %g", id, width, cores))
 	if s.holdErr != nil {
 		return nil, s.holdErr
 	}
@@ -223,7 +223,7 @@ func (s *seatLedger) Hold(id string, width int, cores float64) (func() error, er
 	}, nil
 }
 
-func TestHeldGoListListsWhileHoldingOneCoreSeat(t *testing.T) {
+func TestHeldGoListListsWhileHoldingItsCores(t *testing.T) {
 	tests := []struct {
 		name       string
 		seats      seatLedger
@@ -232,13 +232,13 @@ func TestHeldGoListListsWhileHoldingOneCoreSeat(t *testing.T) {
 		wantErr    string
 	}{
 		{name: "a listing holds a seat around it",
-			wantEvents: []string{"hold planning:go-list:/m 1 2", "list /m", "release planning:go-list:/m"}},
+			wantEvents: []string{"hold planning:go-list:/m 1 1.1", "list /m", "release planning:go-list:/m"}},
 		{name: "a failed listing still gives its seat back", listErr: errors.New("go list broke"),
-			wantEvents: []string{"hold planning:go-list:/m 1 2", "list /m", "release planning:go-list:/m"}, wantErr: "go list broke"},
+			wantEvents: []string{"hold planning:go-list:/m 1 1.1", "list /m", "release planning:go-list:/m"}, wantErr: "go list broke"},
 		{name: "a seat that cannot be held lists nothing", seats: seatLedger{holdErr: errors.New("ledger gone")},
-			wantEvents: []string{"hold planning:go-list:/m 1 2"}, wantErr: "hold a core seat to list /m: ledger gone"},
+			wantEvents: []string{"hold planning:go-list:/m 1 1.1"}, wantErr: "hold a core seat to list /m: ledger gone"},
 		{name: "a seat that cannot be given back fails the listing", seats: seatLedger{releaseErr: errors.New("lock gone")},
-			wantEvents: []string{"hold planning:go-list:/m 1 2", "list /m", "release planning:go-list:/m"}, wantErr: "give back the core seat that listed /m: lock gone"},
+			wantEvents: []string{"hold planning:go-list:/m 1 1.1", "list /m", "release planning:go-list:/m"}, wantErr: "give back the core seat that listed /m: lock gone"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,19 +14,83 @@ import (
 	"zettel/testrun/internal/run"
 )
 
-func TestAMeasurementSharesTheTestRunsSeats(t *testing.T) {
-	// Arrange
+func TestAMeasurementSharesTheTestRunsCores(t *testing.T) {
+	// Arrange: the user has turned the governor off.
+	home := t.TempDir()
+	t.Setenv(zettelhome.Env, home)
+	if err := testgovernor.For(zettelhome.At(home)).Set(true); err != nil {
+		t.Fatal(err)
+	}
 	getenv := func(name string) string { return map[string]string{cores.EnvBackground: "nice-19"}[name] }
 	dir := t.TempDir()
 	var said bytes.Buffer
 
 	// Act
-	host, err := measurementHost(getenv, 16, dir, &run.Log{Out: &said, Err: &said})
+	host, off, err := measurementHost(getenv, 16, dir, &run.Log{Out: &said, Err: &said})
 
 	// Assert
-	budget, budgetErr := cores.Budget(16)
-	if err != nil || budgetErr != nil || host.Pool.Dir != dir || host.Pool.N != budget || host.Rank != 19 {
-		t.Fatalf("pool %+v at rank %d (%v, %v); want the %d seats under %s at rank 19", host.Pool, host.Rank, err, budgetErr, budget, dir)
+	seats, seatsErr := cores.PoolSeats(16)
+	if err != nil || seatsErr != nil || host.Pool.Dir != dir || host.Pool.N != seats || host.Rank != 19 {
+		t.Fatalf("pool %+v at rank %d (%v, %v); want the %d seats under %s at rank 19", host.Pool, host.Rank, err, seatsErr, seats, dir)
+	}
+	if isOff, err := off(); err != nil || !isOff {
+		t.Fatalf("the governor off = %v, %v; want the user's switch", isOff, err)
+	}
+}
+
+func TestPlanHostReadsWhatIsInForce(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		off      bool
+		shared   bool
+		governed bool
+		budget   func(float64) bool
+	}{
+		{"a run that shares the host obeys a governor that is on", false, true, true, func(b float64) bool { return b == 0 }},
+		{"and a budget by the machine's setup while it is off", true, true, false, func(b float64) bool {
+			return b == cores.PluggedInBudget || b == cores.BatteryBudget || b == cores.LidOpenBudget
+		}},
+		{"a run told to use the whole host obeys neither", false, false, false, func(b float64) bool { return b == 16 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			home := t.TempDir()
+			t.Setenv(zettelhome.Env, home)
+			if err := testgovernor.For(zettelhome.At(home)).Set(tc.off); err != nil {
+				t.Fatal(err)
+			}
+			var said bytes.Buffer
+			plan := cores.Plan{Seats: 11, Dir: filepath.Join(t.TempDir(), "cores"), Shared: tc.shared}
+
+			// Act
+			host, off, err := planHost(plan, 16, 19, &run.Log{Out: &said, Err: &said})
+			if err != nil {
+				t.Fatal(err)
+			}
+			force, err := host.InForce()
+
+			// Assert
+			if err != nil || force.Governed != tc.governed || !tc.budget(force.Budget) || (off != nil) != tc.shared {
+				t.Fatalf("in force = %+v, %v, switch read %v; want governed %v", force, err, off != nil, tc.governed)
+			}
+		})
+	}
+}
+
+func TestPlanHostRefusesAnUngovernedRunAPoolItCannotMake(t *testing.T) {
+	// Arrange: a file stands where the run's own pool goes.
+	dir := filepath.Join(t.TempDir(), "cores")
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var said bytes.Buffer
+
+	// Act
+	_, _, err := planHost(cores.Plan{Seats: 11, Dir: dir}, 16, 19, &run.Log{Out: &said, Err: &said})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "create the ungoverned run's own core pool") {
+		t.Fatalf("err = %v, want the pool's directory named", err)
 	}
 }
 
@@ -36,7 +102,7 @@ func TestAMeasurementIsRefusedSeatsItMayNotTake(t *testing.T) {
 		want   string
 	}{
 		{"inside another run's unit", map[string]string{cores.EnvBackground: "nice-19", cores.NestedEnv: "1"}, 16, "started inside another run's unit"},
-		{"asked to run ungoverned", map[string]string{cores.EnvBackground: "nice-19", cores.UngovernedEnv: "1"}, 16, "never runs outside the seats"},
+		{"asked to run ungoverned", map[string]string{cores.EnvBackground: "nice-19", cores.UngovernedEnv: "1"}, 16, "never runs outside the cores"},
 		{"with no rank", map[string]string{cores.EnvBackground: "yes"}, 16, "is not the nice-<niceness>"},
 		{"on a host too small to share", map[string]string{cores.EnvBackground: "nice-19"}, 1, "not one whole core"},
 	}
@@ -46,7 +112,7 @@ func TestAMeasurementIsRefusedSeatsItMayNotTake(t *testing.T) {
 			var said bytes.Buffer
 
 			// Act
-			_, err := measurementHost(func(name string) string { return tc.env[name] }, tc.numCPU, t.TempDir(), &run.Log{Out: &said, Err: &said})
+			_, _, err := measurementHost(func(name string) string { return tc.env[name] }, tc.numCPU, t.TempDir(), &run.Log{Out: &said, Err: &said})
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

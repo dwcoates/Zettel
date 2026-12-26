@@ -291,7 +291,9 @@ the tests stay within their target and the host within its ceiling: 35% and
 and 90% on AC power in High Power Mode with the lid closed and sleep disabled,
 which is persistent wifi mode's closed lid (`cores.ClosedLidLimits`; owner
 rulings 2026-10-20, 2026-10-23, 2026-10-30, 2026-11-13, 2026-11-17, 2026-11-20
-and 2026-11-21). The budget is
+and 2026-11-21), or, while the user has the governor off, across the fixed core
+budget of the machine's setup ("THE USER MAY TURN THE GOVERNOR OFF" below).
+Either is
 shared by every test run on the host (below), and the whole run is at
 background priority (`bin/background.sh`), so it always yields the CPU to
 the owner's live runtime, input handling and apps. A host too small to budget one whole core is refused. The planner chooses each suite's chunk count by simulating
@@ -300,9 +302,8 @@ the run against EWMA unit timings in
 run conditions, e.g. `ramdisk-io-default`, so timings taken at another I/O
 tier never feed this one's plan), then starts first the unit with the most
 behind it: the longest remaining dependency chain, or all the work it unlocks
-spread over the slots, whichever is longer (`sched.Queue`). It plans on the seats open to the tests as the run
-starts (`cores.Plan.OpenSeats`: fewer while the user has the CPU governor
-off), costs a chunk that overlaps its tests at their span, never their sum
+spread over the cores, whichever is longer (`sched.Queue`). It plans on what is in force as the run
+starts, the core seats or the core budget (`sched.Capacity`), costs a chunk that overlaps its tests at their span, never their sum
 (`sched.Span`; its time limit stays sized from the sum), and keeps a module build's or vet's time by how many packages
 it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
 
@@ -321,12 +322,13 @@ it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
   `ZETTEL_UNIT_SLOTS`. A vitest suite's typecheck is two
   slots wide, because the native `tsc` checks in parallel, pinned to them by
   `GOMAXPROCS`.
-  The run's "not pinned to its width" line judges reaped CPU against the
-  width. It cannot see CPU spent in a VM or by an unreaped descendant, and
+  The run's `core costs` lines judge reaped CPU against the cores a unit was
+  given. They cannot see CPU spent in a VM or by an unreaped descendant, and
   the sandbox VM is exactly such a case, so a unit like that must be capped
-  by its own command line. A unit starts only when its whole
-  width is free, nothing narrower overtakes it while it waits, and a plan with
-  a unit wider than the machine's slot count is refused before anything runs.
+  by its own command line. With the governor on, a unit starts only when its
+  whole width is free, nothing narrower overtakes it while it waits, and a plan
+  with a unit wider than the machine's slot count is refused before anything
+  runs.
 
 `--suites a,b` selects a roster subset and refuses an unknown name.
 `--coverage` explicitly adds Go and vitest instrumentation and report units;
@@ -581,12 +583,37 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   - THE USER MAY TURN THE GOVERNOR OFF for the whole host (owner ruling,
     2026-12-22): `zettel test governor off -as-user`, back `on` the same way,
     and `status` reads it. The switch is a file in `$ZETTEL_HOME`
-    (`zettel/logging/testgovernor`) only the daemon writes, and the governor
-    reads it at every read. Off, no unit waits for the CPU (`cores.OffLimits`)
-    and every run on the host shares the seats one ungoverned run holds
-    (`cores.OffSeats`). No limit then depends on the power, so it is not read,
-    and a failed CPU read holds nothing back. An agent never turns it on or
-    off unasked, and the daemon refuses a workspace that tries.
+    (`zettel/logging/testgovernor`) only the daemon writes, and it is read at
+    every ask for cores and each second one waits, so a run under way follows it.
+    A unit that got its seats after the governor went off gives them back and
+    asks the budget (`Host.holdSeats`). An agent never turns it on
+    or off unasked, and the daemon refuses a workspace that tries.
+  - WHILE IT IS OFF, A FIXED CORE BUDGET HOLDS THE TESTS instead of the seats
+    (owner ruling, 2026-12-25; `cores/budget.go`). Every run on the host shares
+    it, and a unit starts when its expected cores, not its width, fit what is
+    left. The machine's setup sets it, for a host of 16 cores: 12 plugged in
+    with the lid closed under persistent Wi-Fi, 8 on battery with the lid closed
+    under persistent Wi-Fi, 6 with the lid open. The three numbers are one table
+    in that file and nowhere else in the code.
+    - It never follows the load. The setup alone changes it, read at every ask
+      and each second one waits, so unplugging or opening the lid holds for the
+      next unit; a running unit is never paused.
+    - Two runs can never take the same cores: a unit's cores stand on a budget
+      seat (`seats.Pool.Admit`), read and taken in one step under one kernel
+      lock, and dropped with the process that held it.
+    - The run weighs its ready units in that same step (`sched.Queue.Pick`): the
+      longest chain first. When that one does not fit, its cores are reserved
+      for when the running units are expected to end, and a smaller unit starts
+      meanwhile only if it does not delay it, so none starves. A unit that costs
+      more than the whole budget runs once nothing else holds any.
+    - A run keeps its place while it has a unit to ask for (`seats.Place`): a
+      worse rank gets no cores meanwhile, and no run of its rank asks while one
+      of its units has cores reserved. Runs of one rank otherwise take turns, a
+      unit each.
+    - The governor's role still reads the CPU each second and journals it, and
+      each run says how steady the use was (`core use, every run's tests
+      together`): the budget, the cores used, and the share of the time under
+      half the budget, over its planning, its tests and its recording.
   - A UNIT IS COSTED BY ITS OWN HISTORY: the cores its passing runs used
     (CPU over wall time, from the runner's per-unit accounting), kept per unit
     (per group for chunks) in the timing history (`plan.CoresKey`); a unit
@@ -615,10 +642,14 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
     when it exits. A held-back unit says so in the run log (`core seats: unit
     ... is waiting for CPU`) and on the run's events (`waiting_for_cpu`,
     `cpu_wait_ended`).
-- A UNIT'S WIDTH MUST BE THE CORES IT USES. The budget counts widths, so a unit
-  that uses more cores than it holds spends cores the budget never gave it.
-  The run's summary names every such unit (`it is not pinned to its width`);
-  the fix is pinning it or declaring its true width in the roster.
+- A UNIT'S WIDTH MUST BE THE CORES IT USES. The seats count widths, so a unit
+  that uses more cores than it holds spends cores they never gave it. The fix is
+  pinning it or declaring its true width in the roster. The core budget counts
+  the cores its history says it uses instead, so a unit that cannot be pinned
+  (a daemon integration batch) is still counted true. The run's summary names
+  the units that used other cores than they were given (`core costs`), and
+  whether their history or the default said so, and, planned on the seats, each
+  unit past its width ("it is not pinned to its width").
 - MEMORY IS SEATED, because `nice` does nothing for it and a RAM disk's memory
   is wired. A run's RAM disk holds a seat from before it is attached until it
   is released, under two rules (owner ruling 2026-11-09, "I'm fine with 20

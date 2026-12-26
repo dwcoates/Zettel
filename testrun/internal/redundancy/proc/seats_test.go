@@ -34,9 +34,9 @@ func TestEveryProcessHoldsTheSeatsOfItsCoresWhileItRuns(t *testing.T) {
 		procs, width int
 		cores        float64
 	}{
-		{"one core", 1, 1, 2},
+		{"one core", 1, 1, 1},
 		{"a seat's cores", 2, 1, 2},
-		{"more than a seat's", 3, 2, 4},
+		{"more than a seat's", 3, 2, 3},
 		{"the most one may use", WideProcs, cores.FirstUnitSeats, 4},
 	}
 	for _, tc := range cases {

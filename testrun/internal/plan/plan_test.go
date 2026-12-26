@@ -107,7 +107,7 @@ func TestBuildEstimatesAtomicUnits(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s"), atomic("b", "s")}}}, 4, false)
+			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s"), atomic("b", "s")}}}, sched.SeatPool(4), false)
 
 			// Assert
 			if err != nil {
@@ -132,7 +132,7 @@ func TestBuildChunksASplitAndBuildsEachChunksSpec(t *testing.T) {
 	}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("ert", "a", "b", "c", "d")}}}, 2, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("ert", "a", "b", "c", "d")}}}, sched.SeatPool(2), false)
 
 	// Assert
 	if err != nil {
@@ -169,7 +169,7 @@ func TestBuildStartsEnoughSplitsFromTheirSharedStart(t *testing.T) {
 	}
 
 	// Act
-	p, err := Build(estimates{}, []suites.Units{{Splits: splits}}, 2, false)
+	p, err := Build(estimates{}, []suites.Units{{Splits: splits}}, sched.SeatPool(2), false)
 
 	// Assert
 	if err != nil {
@@ -192,7 +192,7 @@ func TestBuildGivesEachChunkItsSplitsWidth(t *testing.T) {
 	sp.Slots = 2
 
 	// Act
-	p, err := Build(estimates{}, []suites.Units{{Splits: []suites.Split{sp}}}, 4, false)
+	p, err := Build(estimates{}, []suites.Units{{Splits: []suites.Split{sp}}}, sched.SeatPool(4), false)
 
 	// Assert
 	if err != nil {
@@ -213,7 +213,7 @@ func TestBuildCutsASplitIntoItsLeastChunks(t *testing.T) {
 	est := estimates{UnitKey("long"): 100}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{{Unit: sched.Unit{ID: "long", Suite: "x"}}}, Splits: []suites.Split{sp}}}, 4, false)
+	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{{Unit: sched.Unit{ID: "long", Suite: "x"}}}, Splits: []suites.Split{sp}}}, sched.SeatPool(4), false)
 
 	// Assert
 	if err != nil {
@@ -235,7 +235,7 @@ func TestBuildCapsAProvenProcessOverhead(t *testing.T) {
 	}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 4, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, sched.SeatPool(4), false)
 
 	// Assert
 	if err != nil {
@@ -257,7 +257,7 @@ func TestBuildEstimatesAnUnmeasuredItemAtItsGroupsMean(t *testing.T) {
 	est := estimates{ItemKey("g", "a"): 2, ItemKey("g", "b"): 4, OverheadKey("g"): 0}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "a", "b", "new")}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "a", "b", "new")}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -276,7 +276,7 @@ func TestBuildEstimatesAnUnmeasuredGroupAtItsSuitesMean(t *testing.T) {
 	old.Suite, fresh.Suite = "s", "s"
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{old, fresh}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{old, fresh}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -289,7 +289,7 @@ func TestBuildEstimatesAnUnmeasuredGroupAtItsSuitesMean(t *testing.T) {
 
 func TestBuildWithNothingMeasuredUsesTheUnknownItemAndOverhead(t *testing.T) {
 	// Act
-	p, err := Build(estimates{}, []suites.Units{{Splits: []suites.Split{split("g", "a", "b")}}}, 1, false)
+	p, err := Build(estimates{}, []suites.Units{{Splits: []suites.Split{split("g", "a", "b")}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -368,7 +368,7 @@ func TestBuildCostsAnOverlappedChunkAtItsSpanAndBoundsItAtItsSum(t *testing.T) {
 	sp.Overlap = 4
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -392,7 +392,7 @@ func TestBuildBoundsAnUnmeasuredOverlappedChunkAtItsSerialTime(t *testing.T) {
 	sp.Overlap = 4
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -453,7 +453,7 @@ func TestBuildEstimatesAModuleBuildByItsSize(t *testing.T) {
 			s.Packages = tt.packages
 
 			// Act
-			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, 1, false)
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, sched.SeatPool(1), false)
 
 			// Assert
 			if err != nil {
@@ -494,7 +494,7 @@ func TestBuildBoundsAModuleBuildAtTheLargestPeakOfAnySize(t *testing.T) {
 			s.Packages = tt.packages
 
 			// Act
-			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, 1, false)
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{s}}}, sched.SeatPool(1), false)
 
 			// Assert
 			if err != nil {
@@ -533,7 +533,7 @@ func TestBuildCostsEachUnitInCoresByItsOwnHistory(t *testing.T) {
 	est := estimates{CoresKey("heavy"): 6.1, CoresKey("g#00"): 1.3}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{heavy, fresh}, Splits: []suites.Split{split("g", "i", "j")}}}, 4, false)
+	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{heavy, fresh}, Splits: []suites.Split{split("g", "i", "j")}}}, sched.SeatPool(4), false)
 
 	// Assert
 	if err != nil {
@@ -608,7 +608,7 @@ func TestMeasurementsAndEstimatesShareTheirKeys(t *testing.T) {
 	est := fromSamples(Measurements(results))
 
 	// Act
-	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{atomic("u", "s")}, Splits: []suites.Split{split("g", "i")}}}, 4, false)
+	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{atomic("u", "s")}, Splits: []suites.Split{split("g", "i")}}}, sched.SeatPool(4), false)
 
 	// Assert
 	if err != nil {
@@ -641,7 +641,7 @@ func TestBuildBoundsEveryUnitAtBoundFactorTimesItsExpectedTime(t *testing.T) {
 	units := []suites.Units{{Atomic: []run.Spec{atomic("a", "s"), atomic("b", "s")}, Splits: []suites.Split{split("g", "i", "j")}}}
 
 	// Act
-	p, err := Build(est, units, 1, false)
+	p, err := Build(est, units, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -666,7 +666,7 @@ func TestBuildBoundsAChunkWithAnUnmeasuredItemAsUnmeasured(t *testing.T) {
 	}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "i", "new")}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "i", "new")}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -682,7 +682,7 @@ func TestBuildBoundsAnUnmeasuredUnitByItsOwnEstimateWhenLonger(t *testing.T) {
 	est := estimates{UnitKey("short"): 1, OverheadKey("g"): 5, ItemKey("g", "i"): 80}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "i")}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("g", "i")}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -695,7 +695,7 @@ func TestBuildBoundsAnUnmeasuredUnitByItsOwnEstimateWhenLonger(t *testing.T) {
 
 func TestBuildBoundsOnAHostThatMeasuredNothingByUnknownUnit(t *testing.T) {
 	// Act
-	p, err := Build(estimates{}, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, 1, false)
+	p, err := Build(estimates{}, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, sched.SeatPool(1), false)
 
 	// Assert
 	if err != nil {
@@ -711,7 +711,7 @@ func TestBuildRemeasureBoundsAMeasuredUnitAsUnmeasured(t *testing.T) {
 	est := peaked{estimates: estimates{UnitKey("a"): 1, UnitKey("long"): 90}, peaks: map[string]float64{UnitKey("a"): 1}}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, 1, true)
+	p, err := Build(est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, sched.SeatPool(1), true)
 
 	// Assert
 	if err != nil {
@@ -749,7 +749,7 @@ func TestBuildHoldsAUnitsExpectedTimeAboveItsFloors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{tt.spec}}}, 1, false)
+			p, err := Build(est, []suites.Units{{Atomic: []run.Spec{tt.spec}}}, sched.SeatPool(1), false)
 
 			// Assert
 			if err != nil {
@@ -774,7 +774,7 @@ func TestBuildExpectsTheCPUItsExpectedTimeAtItsExpectedCores(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, 4, false)
+			p, err := Build(tt.est, []suites.Units{{Atomic: []run.Spec{atomic("a", "s")}}}, sched.SeatPool(4), false)
 
 			// Assert
 			if err != nil {
@@ -806,7 +806,7 @@ func TestBuildSaysWhetherAUnitsCoresWereMeasured(t *testing.T) {
 			whole.ID, whole.Suite = "vet", "vet"
 
 			// Act
-			p, err := Build(tc.est, []suites.Units{{Atomic: []run.Spec{whole}, Splits: []suites.Split{split("ert", "a", "b")}}}, 1, tc.remeasure)
+			p, err := Build(tc.est, []suites.Units{{Atomic: []run.Spec{whole}, Splits: []suites.Split{split("ert", "a", "b")}}}, sched.SeatPool(1), tc.remeasure)
 
 			// Assert
 			if err != nil || len(p.Specs) < 2 {
@@ -826,7 +826,7 @@ func TestBuildExpectsAChunksCPUAsAnAtomicUnits(t *testing.T) {
 	est := estimates{CoresKey("ert"): 0.5}
 
 	// Act
-	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("ert", "a", "b")}}}, 1, false)
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{split("ert", "a", "b")}}}, sched.SeatPool(1), false)
 
 	// Assert: without it a chunk is never told from a hung one.
 	if err != nil {

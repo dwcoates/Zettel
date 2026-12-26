@@ -135,24 +135,16 @@ updated for a while.
   `.claude/` now selects every harness whose scripts come from there, which is
   what the ruling already says and the table did not do for thirteen of them.
 
-## With the governor off, may the tests use more than 8 of the 16 cores' seats?
+## Ruled: how much of the host the tests use with the governor off
 
-- Raised by: Admission, `test-admission`, 2026-12-23
-- Why: with the governor off, the tests hold at most 8 seats, one per two cores.
-  Most units use one core per seat, so a full gate would use about 7.5 of the 16
-  cores and leave the rest idle while units wait. Its units take 215s at 8 seats
-  whatever order they run in.
-- Options, with the time of a full gate's units in simulation (it leaves out how
-  much units slow each other down, so real gains will be smaller):
-  - Stay at 8 seats: 217s.
-  - Open the whole pool of 11 seats: 163s, about 10 cores busy. Recommended: it
-    is the pool size already in force, and it leaves about 6 cores for the
-    owner's own work.
-  - 16 seats, one per core: 108s, all cores busy. Not recommended: an earlier
-    run with a seat per core overloaded the host about 2.4 times, and a typecheck
-    ran past its time limit (2026-11-12).
-- Waits on the answer: only the number of seats.
-- Goes ahead without it: everything else on the Admission list.
+- Raised by: Admission, `test-admission`, 2026-12-23. Ruled 2026-12-25.
+- The ruling: units are scheduled by the cores they use, within a fixed budget
+  that depends on the setup. Plugged in with the lid closed under persistent
+  Wi-Fi is the highest, on battery with the lid closed is lower, and an open lid
+  is lower still.
+- The numbers, chosen by `Zettel Optimization` and the owner's to change: 12, 8
+  and 6 of 16 cores (the table in `testrun/internal/cores/budget.go`).
+
 ## May the old copies of Zettel's data be deleted?
 
 - Raised by: production performance, `perf-logs-and-disk`, 2026-12-24
@@ -237,3 +229,40 @@ updated for a while.
   - Keep them, unused.
 - Waits on the answer: the deletion alone.
 - Goes ahead without it: the landing, which is correct with the files in place.
+- Raised by: Admission, `test-admission`, 2026-12-23. Ruled 2026-12-25.
+- The ruling: units are scheduled by the cores they use, within a fixed budget
+  that depends on the setup. Plugged in with the lid closed under persistent
+  Wi-Fi is the highest, on battery with the lid closed is lower, and an open lid
+  is lower still.
+- The numbers, chosen by `Zettel Optimization` and the owner's to change: 12, 8
+  and 6 of 16 cores (the table in `testrun/internal/cores/budget.go`).
+
+## May the next merge be tested while the last deploy is still being checked?
+
+- Raised by: Admission, `test-admission`, 2026-12-23
+- Why: the queue does nothing while a deploy is checked. Six of 38 checks sent
+  work to the merge queue lead and held the queue about 17 minutes each. Spread
+  over the landings, that is about 278 seconds each, as much as the gates. You
+  ruled that the queue is held from a deploy's start until it is approved.
+- Options:
+  - Leave it.
+  - Test the next merge during the check, and land it only once the deploy is
+    approved. Recommended: it saves 35 to 60 seconds a landing and lands nothing
+    early. Your ruling of 2026-11-14 stays: no test starts once a fix is
+    dispatched. A test already running then goes on, so it can overlap the test
+    of the fix, and part of it is repeated after the fix lands.
+- You would see: a merge being tested while the last one still reads deploying.
+- Waits on the answer: building it.
+- Goes ahead without it: everything else on the Admission list.
+
+## May a waiting merge run the quick rule checks before its turn?
+
+- Raised by: Admission, `test-admission`, 2026-12-23
+- Why: about one merge in ten fails only these checks, and finds out at the head
+  of the queue. You ruled that a waiting merge never runs tests.
+- Options:
+  - Leave it. Recommended: a failed rule check holds the head only about 51
+    seconds, so this saves 10 to 16 seconds a landing.
+  - Run them once for each waiting branch, after the gate's own work.
+- Waits on the answer: building it.
+- Goes ahead without it: everything else on the Admission list.

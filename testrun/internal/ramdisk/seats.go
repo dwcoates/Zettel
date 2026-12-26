@@ -210,7 +210,7 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 	var told *SeatWait
 	seat, err := seatPool(m.Registry).Admit(seats.Admission{
 		Me: seats.Holder{Pid: m.Pid, Workspace: m.Workspace, Rank: m.Rank, Size: sizeMiB},
-		Check: func(held []seats.Holder) (seats.Why, error) {
+		Check: func(held []seats.Holder, _ *seats.Holder) (seats.Why, error) {
 			if !fits(ceiling, held, sizeMiB) {
 				return seats.Full, nil
 			}

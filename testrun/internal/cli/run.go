@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,7 @@ import (
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/reuse"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/selection"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
@@ -46,14 +48,14 @@ type Deps struct {
 	// GoCache keeps the Go build cache's trim out of every unit's time limit
 	// (run.Runner.GoCache).
 	GoCache run.GoCache
-	// Slots is how many slots of units may run at once: the host's core
-	// budget.
+	// Slots is how many slots of units may run at once while they hold core
+	// seats: the host's pool of them.
 	Slots int
-	// PlanSlots is how many of Slots the run is planned on: those open to the
-	// tests as it starts (cores.Plan.OpenSeats). A switch of the governor
-	// during the run changes what is open, never the plan.
-	PlanSlots int
-	// Cores is the host's core pool every run on the host shares.
+	// Plan is what the run is planned on: what holds the tests as it starts
+	// (cores.InForce.Capacity). What changes that during the run changes what
+	// starts, never the plan.
+	Plan sched.Capacity
+	// Cores is the host's cores every run on the host shares.
 	Cores run.Cores
 	// HistoryPath is the host's timing history.
 	HistoryPath string
@@ -92,6 +94,9 @@ type Deps struct {
 	// Admission measures how the CPU governor admitted the run's units
 	// (cores.Host.Admission), for the push.
 	Admission func(completed []cores.Completion, from, to time.Time) (cores.AdmissionReport, error)
+	// CoreUses reads how the tests used the host over each of spans
+	// (cores.Host.Uses), for the run's log and the push.
+	CoreUses func(spans ...cores.Span) ([]cores.Use, error)
 	// PushTimes sends the run's report, stamped AT, to TARGET (testtimes.Push).
 	PushTimes func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error
 	// HostFault answers the host shortage the run saw, if it saw one
@@ -189,6 +194,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	if ev == nil {
 		ev = events.New(io.Discard, log)
 	}
+	planning := d.Clock.Now()
 	var req *testrunv1.TestRunRequest
 	var selected []roster.Suite
 	abort := func(format string, args ...any) int {
@@ -429,7 +435,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		}
 	}
 
-	p, err := plan.Build(hist, planned, d.PlanSlots, a.Remeasure)
+	p, err := plan.Build(hist, planned, d.Plan, a.Remeasure)
 	if err != nil {
 		return abort("planning the run failed: %v", err)
 	}
@@ -438,8 +444,8 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		chunkNote = append(chunkNote, fmt.Sprintf("%s=%d", group, n))
 	}
 	sort.Strings(chunkNote)
-	log.Infof("plan: %d units on %d core slots, predicted %.1fs; chunks: %s",
-		len(p.Specs), d.PlanSlots, p.Makespan, strings.Join(chunkNote, " "))
+	log.Infof("plan: %d units on %s, predicted %.1fs; chunks: %s",
+		len(p.Specs), d.Plan, p.Makespan, strings.Join(chunkNote, " "))
 
 	// A PROFILING RUN'S UNITS ARE INSTRUMENTED BEFORE IT STATES ITS PLAN, so
 	// a run that cannot profile aborts as one that never planned. A plan-only
@@ -471,7 +477,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		ev.PlannedOnly(len(p.Specs))
 		return 0
 	}
-	runner := &run.Runner{Slots: d.Slots, PlanSlots: d.PlanSlots, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
+	runner := &run.Runner{Slots: d.Slots, Plan: d.Plan, Cores: d.Cores, Exec: d.Exec, Clock: d.Clock, At: d.At, GoCache: d.GoCache, Log: log, Ended: ev.UnitEnded, CPU: d.CPU, Used: d.Used, Pid: d.Pid}
 	start := d.Clock.Now()
 	results, suiteResults, runErr := runner.Run(ctx, p.Specs)
 	end := d.Clock.Now()
@@ -491,7 +497,7 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	code, runFailure := settleRun(ctx, d, a, settleInputs{
 		results: results, suiteResults: inRosterOrder(append(unbuilt, suiteResults...)),
 		verdicts: verdicts, mode: mode, hist: hist,
-		times:  runTimes{start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
+		times:  runTimes{planning: planning, start: start, end: end, predicted: p.Makespan, verdicts: verdicts},
 		placed: placed, unplaced: unplaced, placementErr: placementErr,
 		repo: layout.Repo, startBranch: startBranch, startCommit: startCommit,
 	})
@@ -538,18 +544,28 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 		log.Errorf("%s", detail)
 		return 1, detail
 	}
+	// The metrics go last, so they hold how long the recording took, and go
+	// whatever failed before them.
+	var failures []error
 	if err := in.hist.Record(plan.Measurements(in.results)); err != nil {
-		return fail("recording this run's timings in the host history failed: %v", err)
-	}
-	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
-		return fail("recording this run's test times in the metrics store failed: %v", err)
+		failures = append(failures, fmt.Errorf("recording this run's timings in the host history failed: %w", err))
 	}
 	if err := d.Reuse.Record(in.mode, in.verdicts, in.results); err != nil {
-		return fail("recording this run's passes failed: %v", err)
+		failures = append(failures, fmt.Errorf("recording this run's passes failed: %w", err))
+	}
+	var err error
+	if in.times.uses, err = coreUses(d, in.times.planning, in.times.start, in.times.end, d.Clock.Now()); err != nil {
+		failures = append(failures, err)
+	}
+	if err := pushTimes(ctx, d, in.results, in.suiteResults, in.times); err != nil {
+		failures = append(failures, fmt.Errorf("recording this run's test times in the metrics store failed: %w", err))
+	}
+	if len(failures) > 0 {
+		return fail("%v", errors.Join(failures...))
 	}
 	reuse.Summarize(log, in.verdicts)
 
-	printUnitSummary(log, in.results, d.PlanSlots, in.times.start, in.times.end, in.times.predicted)
+	printUnitSummary(log, in.results, d.Plan, in.times.start, in.times.end, in.times.predicted)
 	passed, failed := partition(in.suiteResults)
 	printSuiteSummaries(log, passed, failed)
 	if len(failed) > 0 {
@@ -601,19 +617,51 @@ var suiteOutcomes = map[run.Outcome]string{
 // unitOutcomes is the outcome a unit's resource use is labeled with.
 var unitOutcomes = suiteOutcomes
 
+// runTimes is what pushTimes reports of the whole run: when its units ran,
+// what its plan predicted, and how many of each suite's units it reused.
+type runTimes struct {
+	// planning is when the run began to plan.
+	planning   time.Time
+	start, end time.Time
+	predicted  float64
+	verdicts   []reuse.SuiteVerdict
+	// uses is how the tests used the host over each part of the run
+	// (coreUses).
+	uses []testtimes.CoreUse
+}
+
+// The parts of a run its use of the cores is told apart by.
+const (
+	planningPart  = "planning"
+	testsPart     = "tests"
+	recordingPart = "recording"
+	wholePart     = "whole"
+)
+
+// coreUses says how steadily the tests used the cores they might have, over the
+// run's planning (since PLANNED), its units and its recording, which ends NOW,
+// and over all of it, and answers the same for the metrics store.
+func coreUses(d Deps, planned, start, end, now time.Time) ([]testtimes.CoreUse, error) {
+	parts := []string{planningPart, testsPart, recordingPart, wholePart}
+	uses, err := d.CoreUses(cores.Span{From: planned, To: start}, cores.Span{From: start, To: end}, cores.Span{From: end, To: now}, cores.Span{From: planned, To: now})
+	if err != nil {
+		return nil, fmt.Errorf("read how the tests used the host's cores: %w", err)
+	}
+	out := make([]testtimes.CoreUse, len(parts))
+	said := make([]string, len(parts))
+	for i, u := range uses {
+		out[i] = testtimes.CoreUse{Part: parts[i], Seconds: u.To.Sub(u.From).Seconds(), Known: u.Known > 0, Budget: u.Budget, Tests: u.Tests, UnderHalf: u.UnderHalf}
+		said[i] = parts[i] + " " + u.Said()
+	}
+	d.Log.Infof("core use, every run's tests together: %s", strings.Join(said, "; "))
+	return out, nil
+}
+
 // pushTimes sends every test's and every suite's time, and every unit's
 // resource use, to the metrics store when the run was told to
 // (Deps.Metrics), stamped with the run's end. A suite's time is its slot time
 // (run.SuiteResult.UnitSeconds). A cancelled unit never ran, so it used
 // nothing and is left out.
-// runTimes is what pushTimes reports of the whole run: when its units ran,
-// what its plan predicted, and how many of each suite's units it reused.
-type runTimes struct {
-	start, end time.Time
-	predicted  float64
-	verdicts   []reuse.SuiteVerdict
-}
-
 func pushTimes(ctx context.Context, d Deps, results []run.Result, suiteResults []run.SuiteResult, rt runTimes) error {
 	if !d.Metrics.Enabled() {
 		return nil
@@ -639,7 +687,7 @@ func pushTimes(ctx context.Context, d Deps, results []run.Result, suiteResults [
 		return fmt.Errorf("measure how the CPU governor admitted the run's units: %w", err)
 	}
 	report.Decisions = decisions(admission.Decisions)
-	report.Run = &testtimes.Run{Seconds: rt.end.Sub(rt.start).Seconds(), PredictedSeconds: rt.predicted, Outcome: outcome, IdleCapacitySeconds: admission.IdleCapacity.Seconds(),
+	report.Run = &testtimes.Run{Seconds: rt.end.Sub(rt.start).Seconds(), PredictedSeconds: rt.predicted, Outcome: outcome, IdleCapacitySeconds: admission.IdleCapacity.Seconds(), CoreUses: rt.uses,
 		Merge: d.Metrics.Merge, Workspace: d.Metrics.Workspace, Gate: d.Metrics.Gate}
 	for _, v := range rt.verdicts {
 		report.SuiteUnits = append(report.SuiteUnits, testtimes.SuiteUnits{Suite: v.Suite.Name, Run: len(v.Units) - v.Reused(), Reused: v.Reused(), Batching: suiteBatching(d.Roster, v.Suite.Name)})
@@ -690,7 +738,7 @@ func decisions(entries []cores.JournalEntry) []testtimes.Decision {
 		out = append(out, testtimes.Decision{
 			At: e.At, Cause: e.Cause, Took: e.Took.Seconds(), Since: e.Since.Seconds(), HasSince: e.Since > 0,
 			Measured: e.Measured, Host: e.HostCores, Tests: e.TestsCores, Ramp: e.RampCores, Ended: e.EndedCores, Other: e.OtherCores(),
-			Limits: e.Limits, Target: e.TargetCores, Ceiling: e.CeilingCores, Waiting: e.Waiting, Admitted: e.Admitted,
+			Limits: e.Limits, Target: e.TargetCores, Ceiling: e.CeilingCores, Budget: e.BudgetCores, Waiting: e.Waiting, Admitted: e.Admitted,
 			Held: e.HeldCounts(),
 		})
 	}
@@ -744,25 +792,29 @@ func partition(rs []run.SuiteResult) (passed, failed []run.SuiteResult) {
 
 // printUnitSummary is the distribution report: how well the run used the
 // slots it was planned on, and the units that set its length.
-func printUnitSummary(log *run.Log, results []run.Result, slots int, start, end time.Time, predicted float64) {
+func printUnitSummary(log *run.Log, results []run.Result, plan sched.Capacity, start, end time.Time, predicted float64) {
 	wall := end.Sub(start).Seconds()
 	busy, cpu := 0.0, 0.0
 	for _, r := range results {
 		busy += r.Wall()
 		cpu += r.Usage.CPU
 	}
-	util := 0.0
+	average := 0.0
 	if wall > 0 {
-		util = busy / (float64(slots) * wall) * 100
+		average = cpu / wall
 	}
-	log.Infof("distribution: %.1fs wall (predicted %.1fs), %d units, %.1fs unit-seconds on %d slots = %.0f%% slot use, %.1fs cpu",
-		wall, predicted, len(results), busy, slots, util, cpu)
+	log.Infof("distribution: %.1fs wall (predicted %.1fs), %d units planned on %s, %.1fs unit-seconds, %.1fs cpu = %.1f cores on average",
+		wall, predicted, len(results), plan, busy, cpu, average)
 	log.Infof("slowest units:")
 	for i, r := range run.SortedBy(results, run.Result.Wall) {
 		if i == 10 {
 			break
 		}
 		log.Infof("  %8.3fs  %s [%s] (estimated %.1fs, cpu %.1fs)", r.Wall(), r.Spec.ID, r.Spec.Suite, r.Spec.Est, r.Usage.CPU)
+	}
+	printMiscosted(log, results)
+	if !plan.Seats {
+		return
 	}
 	for _, r := range results {
 		if line, over := overCores(r); over {
@@ -772,11 +824,11 @@ func printUnitSummary(log *run.Log, results []run.Result, slots int, start, end 
 }
 
 // overCores reports a unit whose reaped processes used more cores, on
-// average, than the slots it held: half a core past its width, over a run
-// long enough (above one second) for the average to mean something. Only
-// CPU the unit's own process tree reaped is visible here; work done in a VM
-// or by an unreaped descendant is not, which is why such a unit must be
-// capped to its width by its own command line.
+// average, than the slots it held, which is what the core seats count: half a
+// core past its width, over a run long enough (above one second) for the
+// average to mean something. Only CPU the unit's own process tree reaped is
+// visible here; work done in a VM or by an unreaped descendant is not, which is
+// why such a unit must be capped to its width by its own command line.
 func overCores(r run.Result) (string, bool) {
 	w := r.Wall()
 	width := r.Spec.Width()
@@ -785,6 +837,48 @@ func overCores(r run.Result) (string, bool) {
 	}
 	return fmt.Sprintf("unit %s used %.1f cores on average (%.1fs cpu in %.1fs) but holds %d core slot(s): it is not pinned to its width",
 		r.Spec.ID, r.Usage.CPU/w, r.Usage.CPU, w, width), true
+}
+
+// miscostedShown is how many of the units given other cores than they used are
+// named, the worst first.
+const miscostedShown = 10
+
+// printMiscosted names the units whose history told the wrong cores: what a
+// unit is given (Unit.Cost) is what the run believes it uses, so one given too
+// few overfills the host and one given too many leaves cores idle.
+func printMiscosted(log *run.Log, results []run.Result) {
+	var wrong []run.Result
+	for _, r := range results {
+		if miscosted(r) {
+			wrong = append(wrong, r)
+		}
+	}
+	if len(wrong) == 0 {
+		return
+	}
+	log.Infof("core costs: %d of %d units used other cores than they were given; the furthest off:", len(wrong), len(results))
+	off := func(r run.Result) float64 { return math.Abs(r.Usage.CPU - r.Spec.Cost()*r.Wall()) }
+	for _, r := range run.SortedBy(wrong, off)[:min(miscostedShown, len(wrong))] {
+		from := "its history"
+		if !r.Spec.CoresMeasured {
+			from = "the default, having no history"
+		}
+		log.Infof("  unit %s [%s] used %.1f cores on average (%.1fs cpu in %.1fs) and was given %.1f from %s",
+			r.Spec.ID, r.Spec.Suite, r.Usage.CPU/r.Wall(), r.Usage.CPU, r.Wall(), r.Spec.Cost(), from)
+	}
+}
+
+// miscosted is whether a unit used half a core more or less, on average, than it
+// was given, and half as much again or a third less, over a run long enough
+// (plan.MinCoresWall) for the average to be kept in its history. Only CPU the
+// unit's own process tree reaped is visible here; work done in a VM or by an
+// unreaped descendant is not.
+func miscosted(r run.Result) bool {
+	if r.Wall() <= plan.MinCoresWall {
+		return false
+	}
+	used, given := r.Usage.CPU/r.Wall(), r.Spec.Cost()
+	return math.Abs(used-given) >= 0.5 && (used > given*1.5 || used < given/1.5)
 }
 
 func printSuiteSummaries(log *run.Log, passed, failed []run.SuiteResult) {

@@ -477,12 +477,12 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	}
 }
 
-// runHost is the run's share of the host's slots core seats in dir, which
-// refuses every seat once ctx, the run's own, ends.
-func runHost(ctx context.Context, dir string, slots, rank int, log cores.Logger) cores.Host {
-	host := cores.NewHost(dir, slots, rank, os.Getpid(), log)
+// runHost is planHost for a run, whose cores are refused once ctx, the run's
+// own, ends.
+func runHost(ctx context.Context, plan cores.Plan, rank int, log cores.Logger) (cores.Host, func() (bool, error), error) {
+	host, off, err := planHost(plan, runtime.NumCPU(), rank, log)
 	host.Cut = ctx.Done()
-	return host
+	return host, off, err
 }
 
 func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, files *hostfiles.Watch, rank int) (code int) {
@@ -508,8 +508,8 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		return aborted("create the run's scratch directory: %v", err)
 	}
 	// THE HOST'S CORE BUDGET (package cores): this run and every other on
-	// the host hold their units' cores from one pool of seats, and the run
-	// plans on those open to it (planSlots). A run nested inside another's unit is
+	// the host share the cores of their units, and the run plans on what is in
+	// force as it starts (cores.InForce). A run nested inside another's unit is
 	// refused before it could wait on its own ancestor's seats, and every
 	// unit this run starts is marked so a run inside it is refused in turn.
 	if err := cores.Check(os.Getenv); err != nil {
@@ -519,30 +519,21 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err != nil {
 		return aborted("size the run: %v", err)
 	}
-	slots := plan.Budget
 	if err := os.Setenv(cores.NestedEnv, strconv.Itoa(os.Getpid())); err != nil {
 		return aborted("mark the run's units as holding core seats (%s): %v", cores.NestedEnv, err)
 	}
-	// governorOff reads whether the user has turned the CPU governor off
-	// (testgovernor.Switch.Off); nil for an ungoverned run, which has none.
-	var governorOff func() (bool, error)
-	planSlots := slots
-	if plan.Governed {
-		if governorOff, err = governorSwitch(); err != nil {
-			return aborted("%v", err)
-		}
-		off, err := governorOff()
-		if err != nil {
-			return aborted("read whether the user has turned the CPU governor off, to plan the run on the seats open to it: %v", err)
-		}
-		planSlots = plan.OpenSeats(runtime.NumCPU(), off)
-		log.Infof("core budget: up to %d seats of the host's %d cores, shared by every test run on the host through %s; the CPU governor holds %s; this run ranks %d", slots, runtime.NumCPU(), cores.DefaultDir, cores.LimitsSaid(), rank)
-	} else {
-		if err := os.MkdirAll(plan.Dir, 0o755); err != nil {
-			return aborted("create the ungoverned run's own core pool %s: %v", plan.Dir, err)
-		}
-		log.Infof("core budget: the whole host, %d seats for its %d cores at %.0f cores a seat, from this run's own pool %s, with no CPU governor: a queue bypass holder's run (%s); this run ranks %d", slots, runtime.NumCPU(), cores.UngovernedSeatCores, plan.Dir, cores.UngovernedEnv, rank)
+	// THE HOST'S CORES, held before planning: the planning's `go list` holds
+	// its own as a unit does (reuse.HeldGoList), so a cut run, whose cores are
+	// refused (cores.Host.Cut), stops planning at its next listing.
+	host, governorOff, err := runHost(ctx, plan, rank, log)
+	if err != nil {
+		return aborted("%v", err)
 	}
+	force, err := host.InForce()
+	if err != nil {
+		return aborted("plan the run on the cores the tests may hold: %v", err)
+	}
+	log.Infof("core budget: %s, of the host's %d cores, through %s; this run ranks %d", force.Said(), runtime.NumCPU(), plan.Dir, rank)
 	// THE GO BUILD CACHE every unit's go commands share, resolved in the
 	// environment the units inherit, so its trim is kept out of their time
 	// limits (gocache.Guard).
@@ -550,10 +541,6 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err != nil {
 		return aborted("%v", err)
 	}
-	// THE HOST'S CORE SEATS, taken before planning: the planning's `go list`
-	// holds one as a unit does (reuse.HeldGoList), so a cut run, whose seats
-	// are refused (cores.Host.Cut), stops planning at its next listing.
-	host := runHost(ctx, plan.Dir, slots, rank, log)
 	reuseDeps, err := reuse.HostDeps(args.Module, self, work, &host, log)
 	if err != nil {
 		return aborted("%v", err)
@@ -577,7 +564,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 			code = 1
 		}
 	}()
-	if plan.Governed {
+	if plan.Shared {
 		if err := govern(background, host.Pool, governorOff, ticker.C, log); err != nil {
 			return aborted("%v", err)
 		}
@@ -616,8 +603,8 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Clock:       run.WallClock{},
 		At:          run.AtDeadline,
 		GoCache:     &gocache.Guard{Dir: goCacheDir, Clock: run.WallClock{}, Trim: gocache.GoTrim, Bound: gocache.TrimBound, Log: log},
-		Slots:       slots,
-		PlanSlots:   planSlots,
+		Slots:       plan.Seats,
+		Plan:        force.Capacity(plan.Seats),
 		Cores:       host,
 		HistoryPath: histPath,
 		Build:       suites.Build,
@@ -632,6 +619,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Metrics:     metricsTarget,
 		Roster:      roster.Lookup,
 		Admission:   host.Admission,
+		CoreUses:    host.Uses,
 		HostFault:   files.Fault,
 		PushTimes: func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error {
 			return testtimes.Push(ctx, http.DefaultClient, target, report, at)
@@ -865,7 +853,7 @@ func planCmd(log *run.Log, argv []string) int {
 	// The plan's own notes go to stderr, so --json leaves stdout one document.
 	quiet := &run.Log{Out: os.Stderr, Err: os.Stderr}
 	// A PLAN'S LISTINGS ARE TEST LOAD as a run's are: they hold the host's
-	// core seats (reuse.HeldGoList).
+	// cores (reuse.HeldGoList).
 	rank, err := cores.Rank(os.Getenv)
 	if err != nil {
 		log.Errorf("%v", err)
@@ -876,7 +864,11 @@ func planCmd(log *run.Log, argv []string) int {
 		log.Errorf("size the plan's core seats: %v", err)
 		return 1
 	}
-	host := cores.NewHost(seatPlan.Dir, seatPlan.Budget, rank, os.Getpid(), quiet)
+	host, _, err := planHost(seatPlan, runtime.NumCPU(), rank, quiet)
+	if err != nil {
+		log.Errorf("%v", err)
+		return 1
+	}
 	d, err := reuse.HostDeps(args.Module, self, work, &host, quiet)
 	if err != nil {
 		log.Errorf("%v", err)

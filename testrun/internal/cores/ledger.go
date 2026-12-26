@@ -15,10 +15,11 @@ import (
 	"zettel/testrun/internal/atomicfile"
 )
 
-// THE LEDGER: what every governed unit on the host expects to cost. A unit
-// states itself in the pool's directory before it asks for seats (a request:
-// its rank, width and expected cores) and again once it holds them (its start),
-// and its record goes when it gives them back. The governor reads the ledger
+// THE LEDGER: what every unit on the host expects to cost. A unit of the core
+// budget states itself in the pool's directory once it has its cores, with its
+// start. A unit that asks for core seats states itself before it asks (a
+// request: its rank, width and expected cores) and again once it holds them
+// (its start). Its record goes when it gives them back. The governor reads the ledger
 // to cost the next unit by its own history rather than by a flat cost a seat,
 // and to count a just-started unit's cores until the host's reads show them.
 //
@@ -49,6 +50,9 @@ type UnitRecord struct {
 	Asked time.Time `json:"asked,omitzero"`
 	// Started is when the unit took its seats; zero while it waits for them.
 	Started time.Time `json:"started,omitzero"`
+	// Budget is whether the unit holds its cores of the core budget and no
+	// core seat (budget.go).
+	Budget bool `json:"budget,omitempty"`
 }
 
 // ledger is one run's hand in the pool's ledger.
@@ -69,19 +73,28 @@ func (l *ledger) open() error {
 			return
 		}
 		l.token = fmt.Sprintf("%d.%d", os.Getpid(), time.Now().UnixNano())
-		path := filepath.Join(l.dir, ledgerRunPrefix+l.token+".lock")
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			l.err = fmt.Errorf("open the run's ledger lock %s: %w", path, err)
-			return
-		}
-		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			l.err = errors.Join(fmt.Errorf("lock the run's ledger lock %s: %w", path, err), f.Close())
-			return
-		}
-		l.lock = f
+		l.lock, l.err = heldFile(filepath.Join(l.dir, ledgerRunPrefix+l.token+".lock"))
 	})
 	return l.err
+}
+
+// heldFile makes the lock file path, which nobody else makes, held from the
+// moment it has its name. A reader takes a lock it finds let go for a dead
+// run's, and removes it (runAlive), so the file is locked under another name
+// first.
+func heldFile(path string) (*os.File, error) {
+	making := path + ".new"
+	f, err := os.OpenFile(making, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("open the run's ledger lock %s: %w", making, err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return nil, errors.Join(fmt.Errorf("lock the run's ledger lock %s: %w", making, err), f.Close(), os.Remove(making))
+	}
+	if err := os.Rename(making, path); err != nil {
+		return nil, errors.Join(fmt.Errorf("name the run's ledger lock: %w", err), f.Close(), os.Remove(making))
+	}
+	return f, nil
 }
 
 // post states a new unit, answering its record's path.

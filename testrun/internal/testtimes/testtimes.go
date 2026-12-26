@@ -134,7 +134,8 @@ const (
 	// labeled with its part (LoadParts).
 	GovernorLoadSeriesName = "zettel_test_governor_load_cores"
 	// GovernorLimitSeriesName is the limits in force, labeled with the
-	// bound (target or ceiling) and the limits' name.
+	// bound (target or ceiling, or the core budget alone while the governor is
+	// off) and the limits' name.
 	GovernorLimitSeriesName = "zettel_test_governor_limit_cores"
 	// GovernorWaitingSeriesName is how many units waited at each decision.
 	GovernorWaitingSeriesName = "zettel_test_governor_waiting_units"
@@ -162,7 +163,9 @@ type Decision struct {
 	Host, Tests, Ramp, Ended, Other float64
 	Limits                          string
 	Target, Ceiling                 float64
-	Waiting, Admitted               int
+	// Budget is the core budget in force while the governor is off, else 0.
+	Budget            float64
+	Waiting, Admitted int
 	// Held is how many waiting units it held back, by reason.
 	Held map[string]int
 }
@@ -175,6 +178,19 @@ const RunIdleCapacitySeriesName = "zettel_test_run_idle_capacity_seconds"
 // RunCPUSeriesName is the gauge a run's CPU lands in: the sum of its units'
 // CPU, labeled as RunSeriesName.
 const RunCPUSeriesName = "zettel_test_run_cpu_seconds"
+
+// The gauges how steadily the tests used their cores lands in, one sample per
+// part of a run (Run.CoreUses), labeled as RunSeriesName with the part.
+const (
+	// RunPartSeriesName is how long the part took.
+	RunPartSeriesName = "zettel_test_run_part_seconds"
+	// RunPartCoresSeriesName is the average cores over it, of "budget", what
+	// the tests might hold, and "tests", what they used.
+	RunPartCoresSeriesName = "zettel_test_run_part_cores"
+	// RunPartUnderHalfSeriesName is the share of it, 0-1, in which the tests
+	// used less than half the budget.
+	RunPartUnderHalfSeriesName = "zettel_test_run_part_under_half_ratio"
+)
 
 // RunSeriesName is the gauge a whole run's wall time lands in, from its
 // first unit's start to its last unit's end, one sample per run;
@@ -264,10 +280,25 @@ type Run struct {
 	// IdleCapacitySeconds is how long any of the run's units waited while
 	// the tests' measured cores were under their target.
 	IdleCapacitySeconds float64
+	// CoreUses is how the tests used the host over each part of the run.
+	CoreUses []CoreUse
 	// Merge, Workspace and Gate identify the merge entry whose gate ran the
 	// run (Target's): the run-level series carry them as labels. All empty
 	// for a run no merge's gate started.
 	Merge, Workspace, Gate string
+}
+
+// CoreUse is how every test on the host used the cores the tests might have over
+// one PART of a run: planning, tests, recording, or the whole of it.
+type CoreUse struct {
+	Part    string
+	Seconds float64
+	// Known is whether the CPU governor's journal told the rest.
+	Known bool
+	// Budget and Tests are the average cores in force and used, and UnderHalf
+	// the share of the time, 0-1, the tests used less than half of what was in
+	// force.
+	Budget, Tests, UnderHalf float64
 }
 
 // SuiteUnits is how many of a suite's units a run ran and reused.
@@ -388,6 +419,16 @@ func Encode(report Report, trigger string, at time.Time) []byte {
 			}
 			fmt.Fprintf(&b, "%s{%s} %s %d\n", v.name, labels, num(v.value), ms)
 		}
+		for _, u := range r.CoreUses {
+			labels := fmt.Sprintf("part=\"%s\",outcome=\"%s\",trigger=\"%s\",batching=\"%s\"", labelValue(u.Part), r.Outcome, labelValue(trigger), batching)
+			fmt.Fprintf(&b, "%s{%s} %s %d\n", RunPartSeriesName, labels, num(u.Seconds), ms)
+			if !u.Known {
+				continue
+			}
+			fmt.Fprintf(&b, "%s{%s,of=\"budget\"} %s %d\n", RunPartCoresSeriesName, labels, num(u.Budget), ms)
+			fmt.Fprintf(&b, "%s{%s,of=\"tests\"} %s %d\n", RunPartCoresSeriesName, labels, num(u.Tests), ms)
+			fmt.Fprintf(&b, "%s{%s} %s %d\n", RunPartUnderHalfSeriesName, labels, num(u.UnderHalf), ms)
+		}
 	}
 	for _, su := range report.SuiteUnits {
 		for _, v := range []struct {
@@ -462,10 +503,15 @@ func encodeDecisions(b *bytes.Buffer, decisions []Decision, trigger string, ms i
 				fmt.Fprintf(b, "%s{part=\"%s\",trigger=\"%s\"} %s %d\n", GovernorLoadSeriesName, p.part, trigger, num(p.cores), at)
 			}
 		}
-		for _, l := range []struct {
+		type bound struct {
 			bound string
 			cores float64
-		}{{"target", d.Target}, {"ceiling", d.Ceiling}} {
+		}
+		bounds := []bound{{"target", d.Target}, {"ceiling", d.Ceiling}}
+		if d.Budget > 0 {
+			bounds = []bound{{"budget", d.Budget}}
+		}
+		for _, l := range bounds {
 			fmt.Fprintf(b, "%s{bound=\"%s\",limits=\"%s\",trigger=\"%s\"} %s %d\n", GovernorLimitSeriesName, l.bound, labelValue(d.Limits), trigger, num(l.cores), at)
 		}
 		fmt.Fprintf(b, "%s{trigger=\"%s\"} %d %d\n", GovernorWaitingSeriesName, trigger, d.Waiting, at)

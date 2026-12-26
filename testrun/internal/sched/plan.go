@@ -32,6 +32,8 @@ type Chunkable struct {
 	// little the estimates say a cut saves; more than its items or the slots
 	// allow is as many as they do. Zero is no floor.
 	MinChunks int
+	// Cores is every chunk's expected cores, as Unit.Cores.
+	Cores float64
 	// Overlap is how many of its items one chunk runs side by side
 	// (roster.Parallel.Tests): zero and one run them one after another.
 	Overlap int
@@ -62,8 +64,8 @@ func Span(sum, longest float64, overlap int) float64 {
 	return max(longest, sum/float64(max(overlap, 1)))
 }
 
-// Width is how many slots each of the group's chunks holds.
-func (c Chunkable) Width() int { return max(c.Slots, 1) }
+// chunk is what every one of the group's chunks takes of a capacity.
+func (c Chunkable) chunk() Unit { return Unit{Slots: c.Slots, Cores: c.Cores} }
 
 // Plan is the schedule's input after chunking: every unit, with group aliases
 // expanded to the concrete chunk IDs.
@@ -118,21 +120,21 @@ func packSorted(sorted []Item, k int) [][]Item {
 }
 
 // PlanRun chooses how many chunks each splittable suite gets so that the
-// simulated makespan on n slots is smallest, and returns that plan.
+// simulated makespan on capacity is smallest, and returns that plan.
 //
 // Every splittable suite is cut to one common target chunk size: a chunk much
 // longer than its peers is the one the run waits on, and a chunk much shorter
 // pays its overhead for little work. The candidate sizes are every C/k a
-// suite could produce up to the host's slot count, and each is simulated with
-// the runner's own policy. A group cannot run more chunks concurrently.
+// suite could produce up to as many as run side by side, and each is simulated
+// with the runner's own policy.
 //
 // The winner is the plan with the LEAST TOTAL WORK among those whose makespan
 // is within MakespanSlack of the best. Pure makespan would buy a 1% faster run
 // with ten extra process startups; that overhead is CPU the machine (and any
 // concurrent run on it) pays for nothing anyone would notice.
-func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
-	if n < 1 {
-		return Plan{}, fmt.Errorf("sched: plan needs at least one slot, got %d", n)
+func PlanRun(atomic []Unit, chunkables []Chunkable, capacity Capacity) (Plan, error) {
+	if capacity.Size <= 0 {
+		return Plan{}, fmt.Errorf("sched: plan needs some capacity, got %v", capacity.Size)
 	}
 	for _, c := range chunkables {
 		if len(c.Items) == 0 {
@@ -144,8 +146,8 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
 		if c.MinChunks < 0 {
 			return Plan{}, fmt.Errorf("sched: splittable group %q has a negative least chunk count %d", c.Group, c.MinChunks)
 		}
-		if c.Width() > n {
-			return Plan{}, fmt.Errorf("sched: splittable group %q's chunks need %d core slots but this host has only %d", c.Group, c.Width(), n)
+		if w := c.chunk().Width(); capacity.Seats && float64(w) > capacity.Size {
+			return Plan{}, fmt.Errorf("sched: splittable group %q's chunks need %d core slots but this host has only %d", c.Group, w, int(capacity.Size))
 		}
 	}
 	prepared := append([]Chunkable(nil), chunkables...)
@@ -167,8 +169,8 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
 	var all []scored
 	bestMakespan := math.Inf(1)
 	seen := map[string]bool{}
-	for _, size := range candidateSizes(prepared, n) {
-		counts := chunkCounts(prepared, size, n)
+	for _, size := range candidateSizes(prepared, capacity) {
+		counts := chunkCounts(prepared, size, capacity)
 		key := fmt.Sprint(counts)
 		if seen[key] {
 			continue
@@ -178,7 +180,7 @@ func PlanRun(atomic []Unit, chunkables []Chunkable, n int) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
-		p.Makespan, err = Simulate(p.Units, n)
+		p.Makespan, err = Simulate(p.Units, capacity)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -236,17 +238,17 @@ func (c Chunkable) load() float64 {
 	return sum / float64(max(c.Overlap, 1))
 }
 
-// candidateSizes is every chunk size some suite's own split could use on the
-// available slots, plus "everything in one chunk".
-func candidateSizes(chunkables []Chunkable, slots int) []float64 {
+// candidateSizes is every chunk size some suite's own split could use on
+// capacity, plus "everything in one chunk".
+func candidateSizes(chunkables []Chunkable, capacity Capacity) []float64 {
 	var sizes []float64
 	for _, c := range chunkables {
 		total := c.load()
-		// More chunks than fit in the slots at once cannot increase this
-		// group's concurrency; it only adds process overhead and candidate
-		// simulations. Other suites still sequence independently through
-		// those same slots.
-		for k := 1; k <= min(len(c.Items), slots/c.Width()); k++ {
+		// More chunks than fit at once cannot increase this group's
+		// concurrency; it only adds process overhead and candidate
+		// simulations. Other suites still sequence independently through the
+		// same capacity.
+		for k := 1; k <= min(len(c.Items), capacity.abreast(c.chunk())); k++ {
 			sizes = append(sizes, total/float64(k))
 		}
 	}
@@ -256,7 +258,7 @@ func candidateSizes(chunkables []Chunkable, slots int) []float64 {
 }
 
 // chunkCounts is each suite's chunk count for a target chunk size.
-func chunkCounts(chunkables []Chunkable, size float64, slots int) []int {
+func chunkCounts(chunkables []Chunkable, size float64, capacity Capacity) []int {
 	counts := make([]int, len(chunkables))
 	for i, c := range chunkables {
 		total := c.load()
@@ -264,7 +266,7 @@ func chunkCounts(chunkables []Chunkable, size float64, slots int) []int {
 		if !math.IsInf(size, 1) && size > 0 {
 			k = int(math.Ceil(total/size - 1e-9))
 		}
-		k = max(1, min(max(k, c.MinChunks), len(c.Items), slots/c.Width()))
+		k = max(1, min(max(k, c.MinChunks), len(c.Items), capacity.abreast(c.chunk())))
 		counts[i] = k
 	}
 	return counts
@@ -307,7 +309,7 @@ func build(atomic []Unit, chunkables []Chunkable, counts []int) (Plan, error) {
 	for _, c := range chunkables {
 		for j, chunk := range p.Chunks[c.Group] {
 			est := c.Overhead + c.Span(chunk)
-			p.Units = append(p.Units, Unit{ID: ChunkID(c.Group, j), Suite: c.Suite, Deps: expand(c.Deps), Est: est, Slots: c.Slots})
+			p.Units = append(p.Units, Unit{ID: ChunkID(c.Group, j), Suite: c.Suite, Deps: expand(c.Deps), Est: est, Slots: c.Slots, Cores: c.Cores})
 		}
 	}
 	return p, nil

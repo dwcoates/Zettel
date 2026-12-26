@@ -502,6 +502,19 @@ func TestJournalEntrySaidNamesEverythingTheDecisionCounted(t *testing.T) {
 	}
 }
 
+func TestJournalEntrySaidNamesTheBudgetWhileTheGovernorIsOff(t *testing.T) {
+	// Arrange
+	e := JournalEntry{Cause: CauseTick, Limits: "off", TargetCores: 16, CeilingCores: 16, BudgetCores: 12}
+
+	// Act
+	got := e.Said()
+
+	// Assert
+	if want := "limits off (a budget of 12.0 cores); 0 waiting"; !strings.Contains(got, want) {
+		t.Fatalf("Said = %q, want %q", got, want)
+	}
+}
+
 func TestDecisionEnd(t *testing.T) {
 	decided := []JournalEntry{held(1, HoldRamp, true), held(3, HoldRamp, true)}
 	cases := []struct {

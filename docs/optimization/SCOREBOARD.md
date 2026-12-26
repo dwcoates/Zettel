@@ -212,10 +212,15 @@ suite's inputs, cannot be told apart in so few gates.
 
 ## Admission
 
-What decides how many units run at once with the governor off: the shared seats.
-The pool holds 11 (70% of 16 cores) and the governor withholds 3, so 8 are open,
-one per two cores. A unit starts only when the planner's highest-priority ready
-unit fits.
+What decides how many units run at once with the governor off: since the owner's
+ruling of 2026-12-25, a core budget the machine's setup sets (12, 8 or 6 of 16
+cores; `AGENTS.md`, "WHILE IT IS OFF, A FIXED CORE BUDGET HOLDS THE TESTS"). A
+unit starts when the cores its history says it uses fit what is left.
+
+Everything measured below down to "The core budget" was taken before it, when the
+shared seats decided: the pool held 11 (70% of 16 cores) and the governor withheld
+3, so 8 were open, one per two cores. A unit started only when the planner's
+highest-priority ready unit fit.
 
 How the numbers were taken, 2026-12-23. "Recorded" is the log of a real gate,
 all of them with the governor on, because none had run with it off. "Simulated"
@@ -229,10 +234,65 @@ The ranked list, by wall time in one gate:
 | --- | --- | --- | --- | --- |
 | 1 | A gate that reruns the daemon side waits on one chain: `daemon:build` (73 to 95s), then `internal/wsm` as a single 103s chunk. The planner never split it, because it took overlapped tests as serial: integration chunks were planned at 153s and took 24s | 78s of 199s, simulated | test-admission | In this change |
 | 2 | No unit runs: planning before the first unit, and recording after the last | 60 to 80s in a full main gate, 20 to 27s more in its rule-suite run, recorded | test-reuse (about 55s of it), test-admission | test-reuse has the profile |
-| 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | The owner | OWNER-TODO.md |
-| 4 | Every daemon test waits for the whole module build, not for its own binary | Up to 85s of the chain in 1 | test-admission with test-builds | Next |
-| 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans twice | About 13s, recorded | test-admission | After 2 |
+| 3 | A full gate at 8 seats is bound by the seats: 1,720 seat-seconds of units take 215s however they are ordered, using about 7.5 of 16 cores | 54s at 11 seats, simulated | test-admission | Ruled 2026-12-25: the core budget |
+| 4 | Every daemon test waits for the whole module build, not for its own binary | Nothing in a typical gate: median 0.0s, mean 1.6s over 63 replayed gates | test-admission with test-builds | Closed: written, measured and dropped (branch `tests-start-when-linked`) |
+| 5 | The gate runs the runner twice, for the rule suites and for the rest, so it plans and records twice, and nothing runs in between | About 37s of the 42s average gap, over 29 gates; about 57s of 63s in gates of 600 units and more | test-admission | `one-run-per-gate`: built and reviewed, not tested yet |
 | 6 | Units that hold a seat and mostly wait: `bounce-harness`, `runtime-harness`, `persistentwifi` | About 50 seat-seconds, 6s of wall | script-suites, test-pruning | Handed over, with the means of 165 gate logs |
+| 7 | A run with free seats cuts a suite into more processes for a slightly shorter wall, and each process pays its start-up again | Nothing worth building. Taking back every process the run does not wait for changed no plan of a full, webapp, ERT or rules gate, and gave a daemon gate 2 processes fewer: 24 of 690 seat-seconds, no wall. Planned at 8 seats from the host's history, 2026-12-24 | test-admission | Closed |
+| 8 | A fault measurement (`zettel test redundancy`) runs its tests outside the shared seats, beside the gates | 3 to 4 processes of about half a core each, seen at 01:20 on 2026-12-24 | test-admission, with test-pruning | Agreed, next |
+| 9 | Passes that were never saved: from 2026-12-23 23:38 no webapp, rules, WebKit or e2e pass was recorded, since a shared npm install's record disagreed with the lock | About 535 CPU-seconds in each gate that selects them | test-builds | `node-store-record` |
+| 10 | Ordinary test runs wait for a RAM disk, and hold one through all of their planning | 98 of the last 100 waited, median 641s, nine in ten under 1,454s, up to 2026-12-23. Gates: 9 of 76 waited over 15s, 379s at worst | test-admission | Disks sized to the run landed (`1dd0a8bd75`); less planning waits in `small-runs-plan-less`; a stopped run gives its disk back in `cut-runs-stop-planning` |
+| 11 | A unit that hangs is stopped only at five times its expected time | 1,130s of one gate, 2026-12-24 01:47: a harness hung on 0.1 CPU-seconds while the other 908 units had ended | test-admission; the hang itself is script-suites' | Reviewed and its tests pass; `cut-runs-stop-planning` lands after `small-runs-plan-less` |
+
+Ten gates with the governor off that ran both parts, 2026-12-23 21:00 to
+2026-12-24 01:12, all before this area's scheduling change, with the host's
+other work using 7 to 13 cores beside them:
+
+- No unit runs for 51s on average (15 to 100s) between the last rule unit and the
+  first main one, and for 27s (4 to 55s) after the last main unit. In full gates
+  of about 900 units: 62 to 79s and 49 to 55s. That is ranks 2 and 5, and one
+  runner process for both parts (`one-run-per-gate`) is being built for the first.
+- `daemon:build` took 120s on average and `internal/wsm` 114s after it. That is
+  rank 1.
+- The two longest units of a full gate are `build-frontend-harness` (199s, 302s at
+  worst) and `requirements-harness` (140s, 189s at worst), both at 0.4 of a core.
+  They are script-suites'.
+
+Rank 4, starting each package's tests when its own binary is linked, was written
+and then measured against real gates. The archives hold 175 gate rounds from
+2026-12-21 11:02 to 2026-12-24 01:52, and 66 of them reran `daemon:build`. In 63 of
+those runs every unit's recorded wall was replayed at 8 seats, under the plan of
+rank 1 as it stands and under the plan with linked parts:
+
+| Gates | Runs | Median gain | Mean gain | Best | Worst | 10s or more |
+| --- | --- | --- | --- | --- | --- | --- |
+| Under 100 units | 10 | 0.0s | 0.1s | 0.8s | -0.3s | 0 |
+| 100 to 399 units | 24 | 0.1s | 2.2s | 25.7s | -3.3s | 1 |
+| 400 units and more | 29 | 0.1s | 1.6s | 18.2s | -5.1s | 2 |
+
+In a full gate the other suites fill the seats while the build runs, so waiting
+for the whole of it costs nothing. The gain is real only where little but the
+daemon side reruns and its build is slow (157s and 172s in the best two). When
+each binary links was not recorded anywhere, so it is modeled: the package graph,
+source sizes and the build's recorded CPU on the go command's two workers put
+`internal/wsm` at 1 to 22s into the build. The model does not decide
+the answer: with every binary linked the instant the build starts, three recent
+full gates still gain -0.7 to 2.2s.
+
+Rank 10, the wait for a RAM disk. Of 31 runs of named tests on 2026-12-24, eight
+listed 25 to 33 Go packages before their first test, for a check that only a run
+of whole suites can fail. Each listing waited for a seat while the run held its
+disk. A third, smaller disk size (about 1,280 MB, against 2,560) is not worth
+building now. Most small runs would fit: 37 of them used 27 MB at the median and
+1,057 MB at worst. But while 30 runs waited, the host was 0 to 0.4% idle with 17
+GB of its memory compressed, so more runs at once would only slow each other and
+the gates down.
+
+Rank 11, hung units. A unit is now stopped once it has used under 0.002 of a core
+for three minutes, if it is one that uses the CPU. Checked against 33,057 passed
+units of 181 gates: the idlest long one averaged 0.089 of a core over its whole
+run, 44 times that. The archives hold no unit's use minute by minute, so a pause
+of three minutes inside a working unit would not show in them.
 
 Tried in simulation and dropped: letting a narrower unit overtake a wide one that
 does not fit. At 8 seats it made a full gate 10s longer.
@@ -280,3 +340,25 @@ Goals, for gates with the governor off:
 | 9 Production performance: editor stalls (`perf-emacs`, `EDITOR.md`) | stalls 5,922 in 14 days to under 300; none over 0.1 s in use, 0.25 s at startup; reload freeze 0.9 to 9.6 s to under 0.05 s; under 5% of stall time without a name; input wait p95 0.47 s to 0.1 s | none yet | none yet |
 | 9 Production performance: editor stalls (`perf-emacs`, `EDITOR.md`) | stalls 5,922 in 14 days to under 300; none over 0.1 s in use, 0.25 s at startup; reload freeze 0.9 to 9.6 s to under 0.05 s; under 5% of stall time without a name; input wait p95 0.47 s to 0.1 s | every stall named by what held the editor (`attribute-editor-stalls`), the host's sleep taken out | before: 1,280 of 1,697 s had no true name (2026-12-15 to 2026-12-23). After: not measured until a day of use; read `bin/logs.sh --stalls --since 24h`. Cost: 1.6 to 2.2 us for each timed piece of work, from 0.6 us |
 | 5 Tier moves, `prompt-tests-to-units` | The prompt, footer, restore and concurrency tests of `daemon/integration` proven by unit tests (`tier-moves/audit-prompt-footer.tsv`, 59 tests) | 56 tests replaced; 2 stay, 1 waits for `internal/turnpath` | Top-level tests in `daemon/integration`: 275 to 219. The 56 cost 62 CPU-s in a gate that runs them all (the sum of each test's mean `zettel_test_cpu_seconds` over the 7 days to 2026-12-23), and 1,389 CPU-s over that week's gates, 17% of the 8,236 the package's tests cost. |
+
+### The core budget
+
+Before, three near-full gates of 2026-12-25 on the shared seats, one branch, about
+2,150 CPU-seconds each:
+
+| Part of the gate | Wall | Cores the tests used |
+| --- | --- | --- |
+| Planning, before the first unit | 41s | 0 |
+| The first minute of units | 60s | 10 to 12 |
+| The rest of the units | 200s | 6 to 8 |
+| Recording, after the last unit | 45s | 0 |
+| Whole gate | 367s | 6 on average, of 16 |
+
+Goals, plugged in with the lid closed: the tests within a tenth of the budget
+while units run, and under half of it for less than a tenth of the gate. Every
+run's log now states both (`core use, every run's tests together`), and so do
+`zettel_test_run_part_cores` and `zettel_test_run_part_under_half_ratio`.
+
+Simulated on the 957 units of one of those gates: at 12, 8 and 6 cores the units
+never exceed the budget, fill at least 93% of it, and spend at most 5% of the time
+under half. The first real gates are still to be read.

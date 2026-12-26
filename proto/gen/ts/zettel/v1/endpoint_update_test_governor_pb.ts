@@ -3,8 +3,8 @@
 //
 // THE SWITCH COVERS EVERY TEST RUN ON THE HOST, one under way included: the
 // governor reads it every second, so the next unit admitted follows it. Off,
-// no unit waits for the CPU, and the host's core seats alone bound how many
-// run at once; `RunTestsRequest.ungoverned` is the one-run form. DURABLE: the
+// no unit waits for the CPU's load, and the host's core budget alone bounds how
+// many run at once; `RunTestsRequest.ungoverned` is the one-run form. DURABLE: the
 // switch stands until the user changes it, through a daemon restart and a
 // restart of the host.
 

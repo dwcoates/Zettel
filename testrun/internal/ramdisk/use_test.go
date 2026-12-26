@@ -170,7 +170,7 @@ func seatedVolume(t *testing.T, answers ...func() (uint64, error)) (*Volume, *fa
 	p := seats.Pool{Dir: t.TempDir(), Prefix: "ram", N: 2, What: "RAM disk"}
 	s, err := p.Admit(seats.Admission{
 		Me:      seats.Holder{Pid: 4242, Workspace: "holder", Size: 4096},
-		Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
+		Check:   func([]seats.Holder, *seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { t.Fatalf("the holder waited: %+v", w); return nil },
 		Recheck: func() <-chan time.Time { return nil },
 	})
@@ -192,7 +192,7 @@ func heldUse(t *testing.T, p seats.Pool) int {
 	used := -1
 	s, err := p.Admit(seats.Admission{
 		Me: seats.Holder{Pid: 5353, Workspace: "next", Size: 4096},
-		Check: func(held []seats.Holder) (seats.Why, error) {
+		Check: func(held []seats.Holder, _ *seats.Holder) (seats.Why, error) {
 			used = held[0].Used
 			return seats.Granted, nil
 		},

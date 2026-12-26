@@ -140,20 +140,26 @@ func (p Pool) cutShort() error {
 
 // OnlyCut reports whether err says that the run was cut and nothing else: a
 // failure joined to the cut is still a failure.
-func OnlyCut(err error) bool {
+func OnlyCut(err error) bool { return only(err, ErrCut) }
+
+// only reports whether err says what and nothing else.
+func only(err, what error) bool {
 	switch e := err.(type) {
 	case interface{ Unwrap() []error }:
-		return !slices.ContainsFunc(e.Unwrap(), func(err error) bool { return !OnlyCut(err) })
+		return !slices.ContainsFunc(e.Unwrap(), func(err error) bool { return !only(err, what) })
 	case interface{ Unwrap() error }:
-		return OnlyCut(e.Unwrap())
+		return only(e.Unwrap(), what)
 	}
-	return err == ErrCut
+	return err == what
 }
 
 // BesideCut is what err says besides that the run was cut, nil when it says
 // nothing else (OnlyCut): a caller to whom the cut is no failure surfaces this.
-func BesideCut(err error) error {
-	if err == nil || OnlyCut(err) {
+func BesideCut(err error) error { return Beside(err, ErrCut) }
+
+// Beside is what err says besides what, nil when it says nothing else.
+func Beside(err, what error) error {
+	if err == nil || only(err, what) {
 		return nil
 	}
 	joined, ok := err.(interface{ Unwrap() []error })
@@ -162,7 +168,7 @@ func BesideCut(err error) error {
 	}
 	var beside []error
 	for _, e := range joined.Unwrap() {
-		beside = append(beside, BesideCut(e))
+		beside = append(beside, Beside(e, what))
 	}
 	return errors.Join(beside...)
 }

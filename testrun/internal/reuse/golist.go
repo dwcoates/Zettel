@@ -15,7 +15,6 @@ import (
 
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/confine"
-	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/gowork"
 	"zettel/testrun/internal/suites"
 )
@@ -319,15 +318,18 @@ type SeatHolder interface {
 // PlanningListID is the core ledger's name for a planning listing of DIR.
 func PlanningListID(dir string) string { return "planning:go-list:" + dir }
 
-// HeldGoList is l run while holding one of the host's core seats.
+// listingCores is what one planning listing uses: 109% of a core (2026-10-26).
+const listingCores = 1.1
+
+// HeldGoList is l run while holding its share of the host's cores.
 //
 // PLANNING IS TEST LOAD: a run's `go list -deps -test ./...` measured 109% of
 // a core outside every unit (2026-10-26), so the CPU governor neither held it
 // back nor, until the runner marked its children (cores.NestedEnv), counted
-// it. Each listing now waits for its seat as a unit does.
+// it. Each listing now waits for its cores as a unit does.
 func HeldGoList(seats SeatHolder, l GoLister) GoLister {
 	return func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
-		release, err := seats.Hold(PlanningListID(dir), 1, cores.ExpectedCores(1, 0, false))
+		release, err := seats.Hold(PlanningListID(dir), 1, listingCores)
 		if err != nil {
 			return nil, fmt.Errorf("reuse: hold a core seat to list %s: %w", dir, err)
 		}
