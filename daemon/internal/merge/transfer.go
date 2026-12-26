@@ -643,6 +643,14 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	// help is this daemon's own take-back of a transfer failing on those merges:
 	// the transfer's mark stands until a later take-back, and awayOf reads it.
 	defer func() {
+		// SO DID A BATCH OF ITS OWN TO REPAIR (batchEntries).
+		repo, mediates, err := o.mediates(ctx, ws)
+		if err != nil {
+			o.deps.Log.Global().Error(op, "could not read whether the workspace is a batch's mediator; the queue's next change runs its batch", dlog.Context{
+				dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
+		} else if mediates {
+			o.kick(repo)
+		}
 		for repo, entries := range queues {
 			if slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool {
 				return entry.Workspace != ws && slices.Contains(entry.Closes(), ws)

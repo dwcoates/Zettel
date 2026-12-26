@@ -324,3 +324,32 @@ func TestTheStatusSaysTheRepairTheLeadIsAt(t *testing.T) {
 		})
 	}
 }
+
+func TestABatchWaitsForAMediatorAnotherDaemonServes(t *testing.T) {
+	// Arrange: the batch's mediator is served elsewhere as the batch is chosen.
+	b := batching(t, "alpha", "beta")
+	b.acts[BriefBatchChoose] = []func(){func() {
+		b.h.standing.serve("mediator-batch-1", false)
+		b.choose(t, "alpha beta")()
+	}}
+	b.settle(t)
+	before := len(b.git.landings)
+	kicked := 0
+	b.h.o.onKick = func(wsm.RepoKey) { kicked++ }
+
+	// Act: it is taken on here.
+	b.h.standing.serve("mediator-batch-1", true)
+	if err := b.h.o.AdoptWorkspace(context.Background(), "mediator-batch-1"); err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	offered := kicked
+	b.settle(t)
+
+	// Assert
+	if offered == 0 {
+		t.Fatal("the queue was not offered again as the mediator came")
+	}
+	if before != 0 || len(b.git.landings) != 1 {
+		t.Fatalf("%d landings before its mediator came and %d after, want none, then the batch", before, len(b.git.landings))
+	}
+}

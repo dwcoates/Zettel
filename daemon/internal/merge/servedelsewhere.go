@@ -55,18 +55,31 @@ type away struct {
 // daemon's own (a restart's, a repair's) holds its merges.
 func (o *orchestrator) awayOf(entry wsm.MergeQueueEntry) (away, bool) {
 	for _, ws := range entry.Touches() {
+		if at, gone := o.servedAway(ws); gone {
+			return at, true
+		}
 		o.mu.Lock()
 		why, taken := o.takenAway[ws]
 		o.mu.Unlock()
-		daemon, here := o.deps.Standing.WhoServes(ws)
-		switch {
-		case !here:
-			return away{ws: ws, daemon: daemon}, true
-		case taken && !why.takenBack():
-			return away{ws: ws, daemon: movingAway}, true
-		case taken && ws == entry.Workspace:
+		if taken && ws == entry.Workspace {
 			return away{ws: ws, suspendedBy: why.by}, true
 		}
+	}
+	return away{}, false
+}
+
+// servedAway answers where WS is served when that is not here: by another daemon,
+// or on its way to one.
+func (o *orchestrator) servedAway(ws ids.WorkspaceID) (away, bool) {
+	o.mu.Lock()
+	why, taken := o.takenAway[ws]
+	o.mu.Unlock()
+	daemon, here := o.deps.Standing.WhoServes(ws)
+	switch {
+	case !here:
+		return away{ws: ws, daemon: daemon}, true
+	case taken && !why.takenBack():
+		return away{ws: ws, daemon: movingAway}, true
 	}
 	return away{}, false
 }

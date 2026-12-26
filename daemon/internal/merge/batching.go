@@ -193,6 +193,16 @@ func (o *orchestrator) batchEntries(ctx context.Context, repo wsm.RepoKey, mode 
 	if _, found, _ := nextInLine(ends, o.awayOf); found || mode.Batch == nil {
 		return ends, nil
 	}
+	// ITS MEDIATOR MAY BE HANDED ITS NEXT REPAIR, so none of the batch runs while
+	// another daemon serves it; taking it on here offers the queue again
+	// (adoptWorkspace).
+	if ws := mode.Batch.Mediator; ws != "" {
+		if at, gone := o.servedAway(ws); gone {
+			o.deps.Log.Global().Info(opBatching, "the batch waits for its mediator, which this daemon does not serve", dlog.Context{
+				"repo": string(repo), "mediator": string(ws), "daemon": at.daemon})
+			return nil, nil
+		}
+	}
 	walk, found, err := o.walkOf(ctx, repo, *mode.Batch, entries)
 	if err != nil || !found {
 		return nil, err
