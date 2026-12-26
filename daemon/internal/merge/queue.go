@@ -1901,6 +1901,24 @@ func (o *orchestrator) leaveAdmission() {
 	}
 }
 
+// opAdmit is the operation an admission is recorded under.
+const opAdmit = "daemon.merge.admit"
+
+// holdToAdmit is holdRepoLock for an admission, recording a lock another
+// daemon holds.
+//
+// THAT IS A HANDOVER'S ORDINARY COURSE, not a fault: an older daemon holds the
+// lock until the merge it runs has concluded. The queue is offered again when
+// that daemon hands its workspaces on, and once it has ended, which is when
+// the kernel has surely given the lock back (rollout.takeOverEnded).
+func (o *orchestrator) holdToAdmit(repo wsm.RepoKey) (bool, error) {
+	taken, err := o.holdRepoLock(repo)
+	if err == nil && !taken {
+		o.deps.Log.Global().Info(opAdmit, "another daemon holds this repository's merge queue; the queue is offered again once that daemon has let it go", dlog.Context{"repo": string(repo)})
+	}
+	return taken, err
+}
+
 // admitFront admits the repository's queue front, as ONE admission step the
 // shutdown drain waits for: every store read and the admission write happen
 // inside it. It answers the admitted workspace, or the speculative run it
@@ -1909,8 +1927,7 @@ func (o *orchestrator) leaveAdmission() {
 // daemon's lock). The repository's kernel lock is held from here
 // (holdRepoLock) for as long as any run of its chain stands.
 func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.WorkspaceID, *run, bool, error) {
-	heldElsewhere := logsite.Msg("another daemon holds this repository's merge queue")
-	const op = "daemon.merge.admit"
+	const op = opAdmit
 	// The pump loop re-enters this every iteration: a drain that began while a
 	// burst was mid-flight stops the burst here rather than after it has taken
 	// the next entry's lease.
@@ -1970,13 +1987,8 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if ws, resuming, err := resumeNext(ctx, repo); err != nil {
 		return "", nil, false, err
 	} else if resuming {
-		taken, err := o.holdRepoLock(repo)
-		if err != nil {
+		if taken, err := o.holdToAdmit(repo); err != nil || !taken {
 			return "", nil, false, err
-		}
-		if !taken {
-			o.deps.Log.Global().Log(dlog.LevelWarn, op, heldElsewhere, dlog.Context{"repo": string(repo)})
-			return "", nil, false, nil
 		}
 		return ws, nil, true, nil
 	}
@@ -2070,13 +2082,8 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 			o.dropFrontClaim(front.Workspace)
 		}
 	}()
-	taken, err := o.holdRepoLock(repo)
-	if err != nil {
+	if taken, err := o.holdToAdmit(repo); err != nil || !taken {
 		return "", nil, false, err
-	}
-	if !taken {
-		o.deps.Log.Global().Log(dlog.LevelWarn, op, heldElsewhere, dlog.Context{"repo": string(repo)})
-		return "", nil, false, nil
 	}
 	// THE LEASE GOES FIRST, THE ADMISSION AFTER, as for a merge behind the
 	// head (chain.go): an admitted entry always has a run holding a lease.

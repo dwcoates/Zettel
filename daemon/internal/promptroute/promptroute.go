@@ -37,6 +37,7 @@ import (
 	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
@@ -239,6 +240,11 @@ func (r *Router) forward(ctx context.Context, address string, ws ids.WorkspaceID
 		switch refused.GetReason().(type) {
 		case *zettelv1.SubmitPromptError_TransferringAway, *zettelv1.SubmitPromptError_NotYetAdopted:
 			return prompthandler.Outcome{}, &movedError{arm: string(protoarm.Must(refused.ProtoReflect(), "reason", op))}
+		case *zettelv1.SubmitPromptError_WorkspaceDisabled:
+			// THE REFUSAL IS THE ONE THIS DAEMON'S OWN HANDLER ANSWERS, so a
+			// caller reads it alike wherever the workspace is served
+			// (prompthandler.FailureLevel).
+			return prompthandler.Outcome{}, fmt.Errorf("submit to %q at %s: refused: %w", ws, address, promptqueue.ErrWorkspaceDisabled)
 		}
 		arm, _ := protoarm.Name(refused.ProtoReflect(), "reason")
 		return prompthandler.Outcome{}, fmt.Errorf("submit to %q at %s: refused: %s", ws, address, arm)

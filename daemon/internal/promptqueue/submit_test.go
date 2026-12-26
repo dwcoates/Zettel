@@ -461,6 +461,38 @@ func TestRevivingIsLoweredOnceTheRevivalHasDelivered(t *testing.T) {
 	}
 }
 
+// TestARevivalTellsItsEndOnceItNoLongerRevives pins the edge a stand-down the
+// revival deferred is retried on (Deps.RevivalEnded): told once, however the
+// revival ended, and only after Reviving reads false, so the retried
+// stand-down is not deferred again by the revival itself.
+func TestARevivalTellsItsEndOnceItNoLongerRevives(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+	}{
+		{name: "a revival that delivered"},
+		{name: "a revival that failed", err: errors.New("the shim did not start")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.noSession = true
+			h.reviveErr = tt.err
+			h.reviveHook = func() { h.noSession = tt.err != nil }
+
+			// Act
+			_, _ = h.q.Submit(context.Background(), submission("t1", "wake up"))
+			h.waitRevivals()
+
+			// Assert
+			if len(h.revivalEnds) != 1 || h.revivalEnds[0] {
+				t.Fatalf("revival ends (still reviving) = %v, want one, told once it no longer revived", h.revivalEnds)
+			}
+		})
+	}
+}
+
 // TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp is the rpc-shape
 // half: the minted turn comes back before the revival has run at all.
 func TestSubmitAnswersARevivalAtOnceRatherThanAwaitingTheBringUp(t *testing.T) {

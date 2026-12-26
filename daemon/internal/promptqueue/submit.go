@@ -593,6 +593,7 @@ func (q *queue) reviveInBackground(ctx context.Context, ws ids.WorkspaceID, caus
 			log.Log(dlog.LevelDebug, "daemon.promptqueue.state_transition", revivalChanged, dlog.Context{
 				"state": "reviving", "before": before, "after": false,
 			})
+			q.tellRevivalEnded(ws)
 		}()
 		stoodDown := q.deps.StandDowns(ws)
 		revived, err := q.revive(ctx, ws, cause, log)
@@ -1115,6 +1116,18 @@ func (q *queue) noteBringUp(ws ids.WorkspaceID, delta int, log dlog.Logger) {
 	log.Debug("daemon.promptqueue.state_transition", "the workspace bring-up count changed", dlog.Context{
 		"state": "bring_ups", "before": before, "after": after, "delta": delta,
 	})
+	if delta < 0 {
+		q.tellRevivalEnded(ws)
+	}
+}
+
+// tellRevivalEnded tells Deps.RevivalEnded once no revival of WS is left: a
+// background revival and the bring-up inside it end apart, and only the last
+// to end leaves Reviving false.
+func (q *queue) tellRevivalEnded(ws ids.WorkspaceID) {
+	if !q.isReviving(ws) {
+		q.deps.RevivalEnded(ws)
+	}
 }
 
 // Reviving is Queue.Reviving.

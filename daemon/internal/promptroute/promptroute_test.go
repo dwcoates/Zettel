@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
 )
@@ -276,6 +277,10 @@ func TestAPromptNoDaemonTakesIsAnError(t *testing.T) {
 		{name: "the serving daemon refused it", want: "refused: unknown_workspace", arrange: func(t *testing.T, f *fixture) {
 			f.serving.standing = rollout.StandingNotYetAdopted
 			f.row = newOther(t, refusedAnswer(&zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_UnknownWorkspace{UnknownWorkspace: &zettelv1.SubmitPromptUnknownWorkspace{}}})).address
+		}},
+		{name: "the workspace is disabled where it is served", is: promptqueue.ErrWorkspaceDisabled, want: "refused:", arrange: func(t *testing.T, f *fixture) {
+			f.serving.standing = rollout.StandingNotYetAdopted
+			f.row = newOther(t, refusedAnswer(&zettelv1.SubmitPromptError{Reason: &zettelv1.SubmitPromptError_WorkspaceDisabled{WorkspaceDisabled: &zettelv1.SubmitPromptWorkspaceDisabled{}}})).address
 		}},
 		{name: "the serving daemon's answer names no turn", want: "names no turn", arrange: func(t *testing.T, f *fixture) {
 			f.serving.standing = rollout.StandingNotYetAdopted

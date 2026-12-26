@@ -1978,19 +1978,23 @@ type harness struct {
 	// bounceEnds is told each bounce end the queue reports (Deps.BounceEnded),
 	// with whether the queue still read the workspace bouncing as it did.
 	bounceEnds *bounceEndRecorder
-	q          *queue
-	db         *fakeDB
-	sender     *fakeSender
-	watcher    *fakeWatcher
-	feed       *fakeFeed
-	footer     *fakeFooter
-	sidebar    *fakeSidebar
-	edges      *fakeEdges
-	leases     *fakeLeases
-	finishes   *fakeFinishes
-	holds      *fakeHolds
-	judge      *scriptedJudge
-	network    *fakeNetwork
+	// revivalEnds is what Reviving answered at each revival's end the queue
+	// told (Deps.RevivalEnded); read it once the revivals are joined
+	// (waitRevivals).
+	revivalEnds []bool
+	q           *queue
+	db          *fakeDB
+	sender      *fakeSender
+	watcher     *fakeWatcher
+	feed        *fakeFeed
+	footer      *fakeFooter
+	sidebar     *fakeSidebar
+	edges       *fakeEdges
+	leases      *fakeLeases
+	finishes    *fakeFinishes
+	holds       *fakeHolds
+	judge       *scriptedJudge
+	network     *fakeNetwork
 	// elapsed advances the queue's clock past instant; zero unless a test
 	// moves it (the classifier's measured latency).
 	elapsed atomic.Int64
@@ -2130,6 +2134,7 @@ func newHarness(t *testing.T) *harness {
 		BounceEnded: func(ws ids.WorkspaceID) {
 			h.bounceEnds.note(ws, h.q.Bouncing(ws))
 		},
+		RevivalEnded: func(ws ids.WorkspaceID) { h.revivalEnds = append(h.revivalEnds, h.q.Reviving(ws)) },
 		ColdGate: func(ids.WorkspaceID) (string, GateState) {
 			switch {
 			case h.coldGate != "":

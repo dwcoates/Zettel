@@ -159,6 +159,19 @@ func mqFeedRowText(row *frontendv1.FeedRow) string {
 	return ""
 }
 
+// mqPromptRows answers the DISTINCT user prompt rows of ROWS carrying TEXT, by
+// row id, each as last pushed: a prompt row is pushed again when its turn's end
+// settles it, so counting pushes would count one row twice.
+func mqPromptRows(rows []*frontendv1.FeedRow, text string) map[string]*frontendv1.FeedRow {
+	out := map[string]*frontendv1.FeedRow{}
+	for _, row := range rows {
+		if row.GetUserPrompt() != nil && mqFeedRowText(row) == text {
+			out[row.GetId().GetValue()] = row
+		}
+	}
+	return out
+}
+
 // mqFeedWatch is a root (or sub-) feed opened ONCE and tailed from that
 // point, with every row it has ever delivered (the initial page, plus
 // everything drained from the tail so far) retained in order.
@@ -297,9 +310,10 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// exactly once, below, after the boot sweep's resubmission has been
 	// observed. It has to be opened there: the shim runs in its OWN PROCESS
 	// GROUP (daemon/internal/shimclient/supervisor.go's Setpgid; "sessions
-	// and turns OUTLIVE the daemon"), so the crash does NOT end it. The same
-	// shim process, still carrying this gate's env from the first daemon, is
-	// adopted by the second daemon and serves the resubmitted turn — whose
+	// and turns OUTLIVE the daemon"), so the crash does NOT end it. That shim,
+	// adopted by the second daemon, or a revived one, when the first daemon
+	// parked the session as cold before the crash, carries this gate's env and
+	// serves the resubmitted turn — whose
 	// prompt is the displaced turn's OWN words and therefore matches the gate
 	// text exactly. Gating on text unique to the original submission is not
 	// available as an alternative: the resubmission is a verbatim replay of
@@ -376,33 +390,36 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// rebinds its fixture's `d` field after the bounce.
 	w.Daemon = d2
 	d2.AwaitRunLogOperation("daemon.merge.recover")
-	// The sweep that puts the turn back runs after that record, so wait for
-	// its own record in the workspace's log (the resubmission) before reading
-	// the feed: reading at once raced the sweep and saw only the original.
-	w.AwaitWorkspaceLogOperationCount(child.GetDir(), "daemon.merge.recover_displaced", 1)
-
 	// Assert: the boot sweep resubmitted the displaced turn EXACTLY ONCE,
 	// carrying its own words, on a turn id of its own. The merge never
 	// landed, so the workspace survived and a fresh OpenFeed is safe.
-	rootAfterBoot, _ := mqOpenFeedRows(t, w, child, nil)
-	var resubmitTurn *conversationv1.TurnId
-	matches := 0
-	for _, row := range rootAfterBoot {
-		if row.GetUserPrompt() != nil && mqFeedRowText(row) == displacedText {
-			matches++
-			if row.GetTurn().GetValue() != turn.GetValue() {
-				resubmitTurn = row.GetTurn()
-			}
-		}
+	//
+	// THE ROW IS AWAITED ON THE FEED, NEVER READ ONCE. The sweep's own record
+	// says the prompt was submitted, not that the feed draws it: the session
+	// may have been parked as cold before the crash (daemon.drain.cold_park),
+	// and the prompt is then held, its row undrawn, until the revived session
+	// has loaded.
+	afterBoot := mqOpenFeedWatch(t, w, child, nil)
+	defer afterBoot.Close()
+	const matches = 2 // the original submission, plus exactly one resubmission
+	afterBoot.AwaitRow("the original and the resubmitted row carrying the displaced turn's words", func(*frontendv1.FeedRow) bool {
+		return len(mqPromptRows(afterBoot.Rows(), displacedText)) >= matches
+	})
+	drawn := mqPromptRows(afterBoot.Rows(), displacedText)
+	if len(drawn) != matches {
+		t.Fatalf("root feed carries %d rows with the displaced turn's own words, want exactly %d (the original and one resubmission)", len(drawn), matches)
 	}
-	if matches != 2 { // the original submission, plus exactly one resubmission
-		t.Fatalf("root feed carries %d rows with the displaced turn's own words, want exactly 2 (the original and one resubmission)", matches)
+	var resubmitTurn *conversationv1.TurnId
+	for _, row := range drawn {
+		if row.GetTurn().GetValue() != turn.GetValue() {
+			resubmitTurn = row.GetTurn()
+		}
 	}
 	if resubmitTurn == nil {
 		t.Fatalf("no resubmitted turn found carrying the displaced turn's own words on a turn id of its own")
 	}
 
-	// Act: the resubmission is now observed, so OPEN THE GATE. The adopted
+	// Act: the resubmission is now observed, so OPEN THE GATE. The
 	// shim parked this replay on the very gate that held the original (see
 	// the arrangement above); releasing it lets the resubmitted turn end the
 	// ORDINARY way, which is what the assertion below is about.
@@ -460,21 +477,10 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// are what "resubmitted twice" would duplicate.
 	afterSecondBoot := mqOpenFeedWatch(t, w, child, nil)
 	defer afterSecondBoot.Close()
-	// DISTINCT ROWS: Rows() holds every push, and a replayed prompt row is
-	// pushed again when its turn's end settles it.
-	mqDisplacedRows := func(rows []*frontendv1.FeedRow) int {
-		ids := map[string]bool{}
-		for _, row := range rows {
-			if row.GetUserPrompt() != nil && mqFeedRowText(row) == displacedText {
-				ids[row.GetId().GetValue()] = true
-			}
-		}
-		return len(ids)
-	}
 	afterSecondBoot.AwaitRow("the replayed rows carrying the displaced turn's words", func(*frontendv1.FeedRow) bool {
-		return mqDisplacedRows(afterSecondBoot.Rows()) >= matches
+		return len(mqPromptRows(afterSecondBoot.Rows(), displacedText)) >= matches
 	})
-	if got := mqDisplacedRows(afterSecondBoot.Rows()); got != matches {
+	if got := len(mqPromptRows(afterSecondBoot.Rows(), displacedText)); got != matches {
 		t.Fatalf("root feed rows carrying the displaced turn's words after a second bounce = %d, want unchanged at %d (never resubmitted twice)", got, matches)
 	}
 
@@ -487,16 +493,11 @@ func testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce(t *testing.T) {
 	// how the stream happens to be drained — so counting pushes failed this
 	// test on a row the feed already held. A resubmission is a turn of its
 	// own, drawn as a row id the feed has not held.
-	seen := map[string]bool{}
-	for _, row := range afterSecondBoot.Rows() {
-		if row.GetUserPrompt() != nil && mqFeedRowText(row) == displacedText {
-			seen[row.GetId().GetValue()] = true
-		}
-	}
+	seen := mqPromptRows(afterSecondBoot.Rows(), displacedText)
 	harness.ExpectNoPushMatching(t, afterSecondBoot.stream,
 		fmt.Sprintf("a further root feed row carrying the displaced turn's words after a second bounce, want unchanged at %d (never resubmitted twice)", matches),
 		func(row *frontendv1.FeedRow) bool {
-			return row.GetUserPrompt() != nil && mqFeedRowText(row) == displacedText && !seen[row.GetId().GetValue()]
+			return row.GetUserPrompt() != nil && mqFeedRowText(row) == displacedText && seen[row.GetId().GetValue()] == nil
 		})
 }
 

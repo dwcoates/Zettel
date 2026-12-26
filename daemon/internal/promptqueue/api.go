@@ -728,6 +728,13 @@ type Deps struct {
 	// (drain.Controller.RetryWithheld): a free workspace raises no other edge,
 	// so without it that stand-down waited for good. REQUIRED.
 	BounceEnded func(ws ids.WorkspaceID)
+	// RevivalEnded is told each time a revival of WS ends, however it ends,
+	// after Reviving(WS) has turned false. A stand-down deferred because the
+	// session was being revived is asked again on it
+	// (drain.Controller.RetryWithheld): the revived prompt's turn may have
+	// ended, and raised the workspace's free edge, before the revival did.
+	// REQUIRED.
+	RevivalEnded func(ws ids.WorkspaceID)
 	// Resumptions is told what every session-up release did about the
 	// resumption a stand-down owes the workspace (restartredrive.go), so an
 	// editor's open of the workspace waits for a resumed turn to have started

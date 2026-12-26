@@ -441,11 +441,27 @@ func (c *controller) cycleDown(ctx context.Context, ws ids.WorkspaceID, beat tim
 		log.Debug(op, "the workspace is withheld; its cache's lapse stands it down", fields)
 		return withheldSettled, CycleOutcome{Why: "the workspace is withheld; its cache's lapse stands it down"}
 	}
+	// THE REVIVAL IS READ BEFORE THE SESSION IT BRINGS UP. A revival raises its
+	// flag before anything of its bring-up, so one read as over here has its
+	// session on the row read below, and one still under way is waited out:
+	// the row and the fleet then say nothing about the session to come.
+	comingUp := c.deps.Reviving(ws) || c.deps.Stand.StartUnderWay(ws)
 	session, found, err := c.deps.DB.Session(ctx, ws)
 	if err != nil {
 		readFailed(log, op, logsite.Msg("could not read the workspace's session; its stand-down is dropped"),
 			logsite.Msg("the read of the workspace's session was cut; its stand-down is dropped"), fields, err)
 		return withheldSettled, CycleOutcome{Failed: true, Why: "could not read the workspace's session; its stand-down is dropped"}
+	}
+	// A SYNC MERGE'S PARK IS ASKED FOR ONCE, so it waits for a session still
+	// coming up rather than settling on there being none: a boot resubmits the
+	// turn a merge displaced and asks for that merge's park at once, and a park
+	// settled ahead of the revived session left it up after its turn
+	// (2026-12-26, the displaced-turn landing). Every other ask has an owner
+	// that asks again.
+	if merge != nil && comingUp && (!found || session.Terminal != nil) {
+		log.Info(op, "the session is still coming up; its park waits for it", fields)
+		c.deps.Why.SetHold(ws, sessionwhy.HoldDeferredBusy)
+		return withheldPending, CycleOutcome{}
 	}
 	if !found || session.Terminal != nil {
 		read := dlog.Context{"found": found}
@@ -486,7 +502,11 @@ func (c *controller) cycleDown(ctx context.Context, ws ids.WorkspaceID, beat tim
 			dlog.Merge(fields, dlog.Context{"indefinite": hold.Indefinite, "until": hold.Until}))
 		return withheldSettled, CycleOutcome{Why: "the session's own bring-up holds it up; the stand-down is not taken"}
 	}
-	switch gate := c.gate(ws); gate {
+	gate := c.gate(ws)
+	if gate == gateNotServing && merge != nil && comingUp {
+		gate = gateReviving
+	}
+	switch gate {
 	case gateOpen:
 	case gateNotServing:
 		log.Log(settledLevel(merge), op, logsite.Msg("the workspace has no shim to address; nothing to stand down"),

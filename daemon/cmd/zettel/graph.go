@@ -1435,6 +1435,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// merge's park, a keep-alive cycle's): the workspace is free, so no
 		// turn's end will come to retry it.
 		BounceEnded: func(ws ids.WorkspaceID) { lifecycle.retryWithheld(ws, "bounce_ended") },
+		// AND ONE DEFERRED BEHIND A REVIVAL ON THE REVIVAL'S END.
+		RevivalEnded: func(ws ids.WorkspaceID) { lifecycle.retryWithheld(ws, "revival_ended") },
 		// AN OPEN WAITS FOR THE CUT TURN ITS BRING-UP RESUMES (opentabs).
 		Resumptions: func(ws ids.WorkspaceID, report promptqueue.ResumeReport) {
 			opens.Resumption(ws, opentabs.Resume{Kind: resumeKind(report.Kind), Text: report.Text})
