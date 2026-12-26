@@ -532,7 +532,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Backgrounded a comm",
-                "firstTextReceivedAtUnixMs": "1800000000008"
+                "firstTextReceivedAtUnixMs": "1800000000008",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -565,7 +566,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "and that will fail."
+                "newMarkdown": "and that will fail.",
+                "beginsAtByte": "19"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

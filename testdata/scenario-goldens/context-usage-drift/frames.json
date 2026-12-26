@@ -291,7 +291,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The context-usage answer n",
-                "firstTextReceivedAtUnixMs": "1800000000005"
+                "firstTextReceivedAtUnixMs": "1800000000005",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -324,7 +325,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ow grows with every turn."
+                "newMarkdown": "ow grows with every turn.",
+                "beginsAtByte": "26"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -48,6 +48,15 @@
  * and a turn that was stopped or failed settles it as cut
  * ({@link settleCutUnits}), carrying the prose that arrived.
  *
+ * # A piece says where it begins, and a block can be said again whole
+ *
+ * The store writes no row for a piece of streamed text: it hands the piece to
+ * whoever watches and joins it to the block's text in memory, by the byte the
+ * piece says it begins at. The shim therefore keeps an open block's text and its
+ * length ({@link UnsettledUnit}), and when the store says a piece does not
+ * follow what it holds (it was restarted since), {@link restatedStart} is the
+ * block's start with all of its text so far (store/writer.ts sends it).
+ *
  * # Usage rides ONE unit
  *
  * A response's cost is a fact about the RESPONSE, and a response yields several
@@ -126,8 +135,32 @@ export interface UnsettledUnit {
   readonly activityId: conversationv1.AgentActivityId;
   /** Prose or reasoning: which terminal settles it if its turn cuts it. */
   readonly kind: "response" | "thinking";
-  /** The prose that arrived, so a cut response still shows what was said. */
-  prose: string;
+  /** What the unit's start was written from, so it can be said again whole ({@link restatedStart}). */
+  readonly started: StartedFrom;
+  /**
+   * Every word that arrived, prose or reasoning: a cut response still shows
+   * what was said, and a store that lost a piece is given the whole.
+   */
+  text: string;
+  /**
+   * {@link text}'s length in UTF-8 bytes, which is where the next piece
+   * begins. A RUNNING COUNT: each piece adds its own, and the whole is never
+   * measured again.
+   */
+  bytes: number;
+  /** Whether its pieces say where they begin, settled as the block opened ({@link FoldContext.placesFragments}). */
+  readonly placed: boolean;
+}
+
+/** The facts of a unit's first frame that its text does not hold. */
+export interface StartedFrom {
+  /** The book the unit is filed in. */
+  readonly agentId: conversationv1.AgentId;
+  /** The stream event that opened the block. */
+  readonly vendorUuid: string;
+  readonly blockIndex: number;
+  readonly turn: conversationv1.TurnId | undefined;
+  readonly keepalive: boolean;
 }
 
 /** A unit the main stream started that its turn cut, with where it sat. */
@@ -286,6 +319,21 @@ export class StreamBlocks {
     const key = streamKeyOf(parentToolUseId);
     const state = this.#open.get(key);
     if (state !== undefined) reportUnsettled(key, state, "assistant", (open) => open >= index);
+  }
+
+  /**
+   * The unit `activityId` names while no terminal has settled it, whichever
+   * stream started it: one of a response still open, one held for the turn's
+   * end, or one a retry replaced. A settled unit answers nothing.
+   */
+  unsettledUnit(activityId: conversationv1.AgentActivityId): UnsettledUnit | undefined {
+    for (const state of this.#open.values()) {
+      for (const unit of state.unsettled.values()) {
+        if (unit.activityId.value === activityId.value) return unit;
+      }
+    }
+    return [...this.#heldForTurn, ...this.#supersededForTurn].find((u) => u.unit.activityId.value === activityId.value)
+      ?.unit;
   }
 
   /**
@@ -488,6 +536,76 @@ interface RawStreamEvent {
 }
 
 /**
+ * Join one streamed piece to its unit and answer it as it is sent: the words,
+ * and the byte of the block they begin at.
+ *
+ * THE WORDS ARE MADE WELL-FORMED FIRST. The wire writes a lone surrogate as
+ * the replacement character, so counting or keeping the vendor's own string
+ * would disagree with what the store was sent.
+ *
+ * A piece whose block's start this shim never saw states no position: it holds
+ * none of the block's text, so it cannot say where the piece begins, and the
+ * store keeps such a piece as the row it always was. So does one of a block that
+ * opened under a daemon too old to place it.
+ */
+function joinPiece(
+  unit: UnsettledUnit | undefined,
+  words: string,
+): { readonly text: string; readonly beginsAtByte: bigint | undefined } {
+  const text = words.toWellFormed();
+  if (unit === undefined) return { text, beginsAtByte: undefined };
+  const beginsAtByte = BigInt(unit.bytes);
+  unit.text += text;
+  unit.bytes += Buffer.byteLength(text, "utf8");
+  return { text, beginsAtByte: unit.placed ? beginsAtByte : undefined };
+}
+
+/** The start of a unit whose block just opened: it holds no text. */
+function firstStart(unit: UnsettledUnit): PersistEntry {
+  return startEntry(unit, `activity.${unit.kind}.start`, undefined);
+}
+
+/**
+ * The start of a block that is still open, said again with every word so far.
+ *
+ * ITS WRITE ID NAMES THE LENGTH IT CARRIES (the discriminator), so it is never
+ * read as a resend of the empty start, nor of a shorter whole sent before it.
+ */
+export function restatedStart(unit: UnsettledUnit): PersistEntry {
+  return startEntry(unit, `activity.${unit.kind}.start@${String(unit.bytes)}`, unit.text);
+}
+
+/** The one shape of a unit's start row: `text` is the block's words so far, or undefined for none. */
+function startEntry(unit: UnsettledUnit, discriminator: string, text: string | undefined): PersistEntry {
+  const { agentId, vendorUuid, blockIndex, turn, keepalive } = unit.started;
+  const item: conversationv1.AgentActivity["item"] =
+    unit.kind === "response"
+      ? {
+          case: "response",
+          value: create(conversationv1.AgentResponseSchema, {
+            result: {
+              case: "start",
+              value: create(conversationv1.AgentResponseStartSchema, text === undefined ? {} : { markdownSoFar: text }),
+            },
+          }),
+        }
+      : {
+          case: "thinking",
+          value: create(conversationv1.AgentThinkingSchema, {
+            result: {
+              case: "start",
+              value: create(conversationv1.AgentThinkingStartSchema, text === undefined ? {} : { textSoFar: text }),
+            },
+          }),
+        };
+  return activityEntry(
+    { turnId: turn, keepalive },
+    { agentId, vendorUuid, blockIndex, discriminator },
+    agentActivity(unit.activityId, item),
+  );
+}
+
+/**
  * One `stream_event`: the frames that make a bubble build.
  *
  * `signature_delta` and `input_json_delta` produce nothing: a signature is
@@ -548,44 +666,25 @@ export function convertStreamEvent(
       state.openBlockIndex = index;
       const activityId = blockActivityId(messageId, index);
       const kind = event.content_block?.type;
+      const started: StartedFrom = {
+        agentId,
+        vendorUuid: message.uuid,
+        blockIndex: index,
+        turn: context.turnId,
+        keepalive: context.keepalive,
+      };
       if (kind === "text") {
-        state.unsettled.set(index, { activityId, kind: "response", prose: "" });
+        const unit: UnsettledUnit = { activityId, kind: "response", started, text: "", bytes: 0, placed: context.placesFragments };
+        state.unsettled.set(index, unit);
         LOGGER.logVerbose({ message_id: messageId, index }, "a prose block opened");
-        return [
-          activityEntry(
-            context,
-            origin("activity.response.start", index),
-            agentActivity(activityId, {
-              case: "response",
-              value: create(conversationv1.AgentResponseSchema, {
-                result: {
-                  case: "start",
-                  value: create(conversationv1.AgentResponseStartSchema, {}),
-                },
-              }),
-            }),
-          ),
-        ];
+        return [firstStart(unit)];
       }
       if (kind === "thinking" || kind === "redacted_thinking") {
+        const unit: UnsettledUnit = { activityId, kind: "thinking", started, text: "", bytes: 0, placed: context.placesFragments };
         state.openThinking = activityId;
-        state.unsettled.set(index, { activityId, kind: "thinking", prose: "" });
+        state.unsettled.set(index, unit);
         LOGGER.logVerbose({ message_id: messageId, index, kind }, "a reasoning block opened");
-        return [
-          activityEntry(
-            context,
-            origin("activity.thinking.start", index),
-            agentActivity(activityId, {
-              case: "thinking",
-              value: create(conversationv1.AgentThinkingSchema, {
-                result: {
-                  case: "start",
-                  value: create(conversationv1.AgentThinkingStartSchema, {}),
-                },
-              }),
-            }),
-          ),
-        ];
+        return [firstStart(unit)];
       }
       LOGGER.logVerbose(
         { message_id: messageId, index, kind },
@@ -607,9 +706,7 @@ export function convertStreamEvent(
       const activityId = blockActivityId(state.messageId, index);
       const delta = event.delta;
       if (delta?.type === "text_delta" && typeof delta.text === "string") {
-        // Kept for a cut: a turn that stops mid-block settles it with this.
-        const unsettled = state.unsettled.get(index);
-        if (unsettled !== undefined) unsettled.prose += delta.text;
+        const piece = joinPiece(state.unsettled.get(index), delta.text);
         return [
           activityEntry(
             context,
@@ -619,10 +716,12 @@ export function convertStreamEvent(
               value: create(conversationv1.AgentResponseSchema, {
                 result: {
                   case: "update",
-                  // A DELTA, NEVER THE WHOLE TEXT: the accumulator is the
-                  // daemon's, and the terminal carries the whole regardless.
+                  // A PIECE, NEVER THE WHOLE TEXT: the store and the daemon
+                  // each join the pieces by where they begin, and the terminal
+                  // carries the whole regardless.
                   value: create(conversationv1.AgentResponseUpdateSchema, {
-                    newMarkdown: delta.text,
+                    newMarkdown: piece.text,
+                    ...(piece.beginsAtByte === undefined ? {} : { beginsAtByte: piece.beginsAtByte }),
                     ...(context.firstTextReceivedAtMs === undefined
                       ? {}
                       : { firstTextReceivedAtUnixMs: BigInt(context.firstTextReceivedAtMs) }),
@@ -634,6 +733,7 @@ export function convertStreamEvent(
         ];
       }
       if (delta?.type === "thinking_delta" && typeof delta.thinking === "string") {
+        const piece = joinPiece(state.unsettled.get(index), delta.thinking);
         return [
           activityEntry(
             context,
@@ -647,7 +747,8 @@ export function convertStreamEvent(
                     reasoning: {
                       case: "text",
                       value: create(conversationv1.AgentThinkingTextDeltaSchema, {
-                        newText: delta.thinking,
+                        newText: piece.text,
+                        ...(piece.beginsAtByte === undefined ? {} : { beginsAtByte: piece.beginsAtByte }),
                       }),
                     },
                   }),
@@ -848,9 +949,9 @@ function recordSettledAt(
   // `timestamp` (see synthesizedSubject, which reads the record the same way),
   // but the SDK's own union does not declare it on every arm.
   //
-  // NO START IS RESTATED: a prose or reasoning block's start arm carries no
-  // instant (AgentResponseStart and AgentThinkingStart are empty), so there is
-  // nothing for the settle to restate and no runtime a surface draws for it.
+  // NO START INSTANT IS STATED: a prose or reasoning block's start arm carries
+  // none (AgentResponseStart and AgentThinkingStart hold text alone), so there
+  // is nothing for the settle to restate and no runtime a surface draws for it.
   const ms = sdkRecordTimestampMs(message);
   return settledAt(ms ?? context.nowMs(), undefined);
 }
@@ -1213,7 +1314,7 @@ export function settleCutUnits(
           result: {
             case: "failure",
             value: create(conversationv1.AgentResponseFailureSchema, {
-              prose: prose(unit.prose),
+              prose: prose(unit.text),
               reason,
               settledAt: recordSettledAt(message, context),
             }),

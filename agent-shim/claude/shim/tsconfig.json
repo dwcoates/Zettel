@@ -3,7 +3,8 @@
     "target": "ES2022",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2022"],
+    // String.prototype.toWellFormed is ES2024 and in every node this runs on (20+).
+    "lib": ["ES2022", "ES2024.String"],
     "types": ["node"],
     "outDir": "dist",
     // rootDir spans zettel/ so the committed protobuf TS stubs at

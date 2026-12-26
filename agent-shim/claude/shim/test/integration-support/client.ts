@@ -492,6 +492,8 @@ export function watchAgentRequest(
   return create(shimv1.WatchAgentRequestSchema, {
     ...(init.target === undefined ? {} : { target: init.target }),
     opening: watchAgentOpening(init),
+    // As the daemon does.
+    placesFragments: true,
   });
 }
 

@@ -476,7 +476,8 @@
             "response": {
               "update": {
                 "newMarkdown": "I will not",
-                "firstTextReceivedAtUnixMs": "1800000000007"
+                "firstTextReceivedAtUnixMs": "1800000000007",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -509,7 +510,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " run that."
+                "newMarkdown": " run that.",
+                "beginsAtByte": "10"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

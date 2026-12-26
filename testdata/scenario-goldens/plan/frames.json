@@ -373,7 +373,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Drafting the plan with",
-                "firstTextReceivedAtUnixMs": "1800000000013"
+                "firstTextReceivedAtUnixMs": "1800000000013",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -406,7 +407,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "out touching anything."
+                "newMarkdown": "out touching anything.",
+                "beginsAtByte": "22"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -806,7 +808,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The plan "
+                "newMarkdown": "The plan ",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -839,7 +842,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "is ready."
+                "newMarkdown": "is ready.",
+                "beginsAtByte": "9"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

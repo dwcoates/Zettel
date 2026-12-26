@@ -419,7 +419,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Reading the modul"
+                "newMarkdown": "Reading the modul",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -452,7 +453,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "e's conventions."
+                "newMarkdown": "e's conventions.",
+                "beginsAtByte": "17"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -727,7 +729,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The module's test co"
+                "newMarkdown": "The module's test co",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -760,7 +763,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "mmand is `npm test`."
+                "newMarkdown": "mmand is `npm test`.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -1042,7 +1046,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The subagent r",
-                "firstTextReceivedAtUnixMs": "1800000000015"
+                "firstTextReceivedAtUnixMs": "1800000000015",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -1075,7 +1080,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "eported back."
+                "newMarkdown": "eported back.",
+                "beginsAtByte": "14"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

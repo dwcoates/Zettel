@@ -99,6 +99,8 @@ interface Harness {
   watchersEnded: number;
   /** Every store outage a `WatchAgent` reported to the session, by its detail, in order. */
   readonly watchOutages: string[];
+  /** What each watch asked for said of placing fragments. */
+  readonly placesFragments: boolean[];
   /** How many times a `WatchAgent` reported that the store served it. */
   watchesServed: number;
   /** Every `WatchBash` stream registered, and whether the engine dropped it. */
@@ -171,6 +173,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     watchers: [] as AgentPageSession[],
     watchersEnded: 0,
     watchOutages: [],
+    placesFragments: [],
     watchesServed: 0,
     bashWatches: [],
     stopCommands: [],
@@ -204,6 +207,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
         state.watchersEnded++;
       };
     },
+    watcherPlacesFragments: (places) => state.placesFragments.push(places),
     agentWatchUnserved: (detail) => state.watchOutages.push(detail),
     agentWatchServed: () => {
       state.watchesServed++;
@@ -3611,6 +3615,24 @@ describe("WatchAgent", () => {
 
     // Assert.
     expect(frames).toEqual([]);
+  });
+
+  it.each([true, false])("tells the session whether its caller places fragments: %s", async (places) => {
+    // Arrange.
+    const h = await harness();
+    const call = new AbortController();
+    call.abort();
+
+    // Act.
+    for await (const frame of h.turns.watchAgent(
+      create(shimv1.WatchAgentRequestSchema, { placesFragments: places }),
+      call.signal,
+    )) {
+      expect.unreachable(`a departed call was served ${String(frame.frame.case)}`);
+    }
+
+    // Assert.
+    expect(h.placesFragments).toEqual([places]);
   });
 
   it("records no unasked ending for a tail its departed consumer closed", async () => {

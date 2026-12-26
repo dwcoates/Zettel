@@ -319,7 +319,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The CLI restated ",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -352,7 +353,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "the token budget."
+                "newMarkdown": "the token budget.",
+                "beginsAtByte": "17"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

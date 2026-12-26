@@ -10,12 +10,16 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { create } from "@bufbuild/protobuf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backgroundTimerWait } from "../src/engine/measurements.js";
 import { logRecordsDuring, recordingLogMethod } from "./log-records.js";
 import { keepGeneratedProtosAcrossResets } from "./stateless-modules.js";
 import { LOCK_DIR_ENV, lockBinaryPath, lockDir } from "../src/locks.js";
-import { DEFAULT_RETRY_POLICY } from "../src/store/persistence.js";
+import { DEFAULT_RETRY_POLICY, type PersistenceOptions } from "../src/store/persistence.js";
+import type { createFold } from "../src/convert/fold.js";
+import { conversationv1 } from "../src/proto.js";
+import { foldContext } from "./convert/fold-harness.js";
 import {
   FAKE_STORE_BACKOFF_ENV,
   FAKE_WATCHER_CONCLUSION_BUDGET_ENV,
@@ -57,7 +61,7 @@ import type { Engine } from "../src/engine/engine.js";
 import { createFakeQuery } from "../src/fake/index.js";
 import { createRealInference, createRealQuery, denyEveryTool, type RealInferenceSpec } from "../src/sdk/real-query.js";
 import type { InferenceSpec, QuerySpec, SessionEngine } from "../src/engine/session.js";
-import type { QueryLike } from "../src/sdk/types.js";
+import type { QueryLike, SdkMessage } from "../src/sdk/types.js";
 import { zettelStateDir } from "../../../logging/ts/home.js";
 
 // EVERY `main` TEST RE-IMPORTS `main.js` AFTER A MODULE RESET, so the generated
@@ -1217,6 +1221,8 @@ describe("main", () => {
     reached: (outcome: string) => Promise<Lifecycle>;
     /** The engine deps main() built, available once createEngine has run. */
     engineDeps: () => Record<string, unknown>;
+    /** The options main() built the record plane with. */
+    persistenceOptions: () => Record<string, unknown>;
     run: () => void;
     /** Await main() itself; only the --version path ever returns. */
     runToCompletion: () => Promise<void>;
@@ -1243,6 +1249,7 @@ describe("main", () => {
     const hungUp = vi.fn(async (): Promise<void> => {});
     const close = vi.fn(async (): Promise<void> => {});
     let deps: Record<string, unknown> = {};
+    let recordPlane: Record<string, unknown> = {};
     let letServeReturn = (): void => {};
     const serveGate = new Promise<void>((resolve) => {
       letServeReturn = resolve;
@@ -1294,7 +1301,10 @@ describe("main", () => {
       },
       shimRoutes: () => (): void => {},
       createStoreClient: (() => ({})) as unknown as MainDeps["createStoreClient"],
-      createPersistence: (() => ({})) as unknown as MainDeps["createPersistence"],
+      createPersistence: ((given: Record<string, unknown>) => {
+        recordPlane = given;
+        return {};
+      }) as unknown as MainDeps["createPersistence"],
       createEngine: ((given: Record<string, unknown>) => {
         deps = given;
         return { standDown: async (): Promise<number> => 0 };
@@ -1333,6 +1343,7 @@ describe("main", () => {
           waiters.set(outcome, resolve);
         }),
       engineDeps: () => deps,
+      persistenceOptions: () => recordPlane,
       run: () => {
         void main(mainDeps);
       },
@@ -1401,6 +1412,31 @@ describe("main", () => {
 
     // Assert.
     expect(record.fields).toMatchObject({ lock_dir: dir, lock_dir_overridden: true });
+  });
+
+  it("lets the record plane ask the engine's own fold for an open block's text", async () => {
+    // Arrange: a block is streaming in the fold the engine was given.
+    const h = await harness(SERVING);
+    h.run();
+    await h.reached("startup_arguments_validated");
+    const fold = h.engineDeps()["fold"] as ReturnType<typeof createFold>;
+    for (const [uuid, event] of [
+      ["u-start", { type: "message_start", message: { id: "msg_1" } }],
+      ["u-b0", { type: "content_block_start", index: 0, content_block: { type: "text" } }],
+      ["u-d0", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "so far" } }],
+    ] as const) {
+      fold.onSdkMessage(
+        { type: "stream_event", uuid, session_id: "s", parent_tool_use_id: null, event } as unknown as SdkMessage,
+        foldContext(),
+      );
+    }
+
+    // Act.
+    const restateStart = h.persistenceOptions()["restateStart"] as PersistenceOptions["restateStart"];
+    const restated = restateStart(create(conversationv1.AgentActivityIdSchema, { value: "msg_1:0" }));
+
+    // Assert.
+    expect(restated?.source.discriminator).toBe("activity.response.start@6");
   });
 
   it("announces that it is serving only after the listener exists", async () => {

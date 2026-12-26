@@ -404,7 +404,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Loaded the inj",
-                "firstTextReceivedAtUnixMs": "1800000000008"
+                "firstTextReceivedAtUnixMs": "1800000000008",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -437,7 +438,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ected skills."
+                "newMarkdown": "ected skills.",
+                "beginsAtByte": "14"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

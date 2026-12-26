@@ -1115,6 +1115,9 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
   };
 
   const shape = carryShape();
+  // ONE FOLD, READ BY BOTH: the engine folds into it, and the record plane asks
+  // it for an open block's whole text when the store lost a piece of it.
+  const fold = createFold();
   const engine: SessionEngine = deps.createEngine({
     endProcess: (code, how) => {
       endProcess(code, how);
@@ -1123,8 +1126,9 @@ export async function main(deps: MainDeps = PRODUCTION_MAIN_DEPS): Promise<void>
       client: deps.createStoreClient(environment.storeSocket),
       nowMs: () => Date.now(),
       retry,
+      restateStart: (activityId) => fold.restateStart(activityId),
     }),
-    fold: createFold(),
+    fold,
     createQuery: queryFactory(args.fake, environment, cwd),
     createInference: inferenceFactory(args.fake, environment, cwd),
     forkVendorSession: forkFactory(args.fake, environment),

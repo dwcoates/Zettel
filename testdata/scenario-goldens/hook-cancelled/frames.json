@@ -487,7 +487,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The hook was cancelle",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -520,7 +521,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "d and the edit stood."
+                "newMarkdown": "d and the edit stood.",
+                "beginsAtByte": "21"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

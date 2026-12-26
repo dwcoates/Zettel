@@ -323,7 +323,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The CLI off",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -356,7 +357,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ered a tip."
+                "newMarkdown": "ered a tip.",
+                "beginsAtByte": "11"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -757,9 +757,11 @@ way a refusal does.
      read half's retry schedule, so a store restart under a live shim does not
      sever every consumer's tail. It is
      bounded by `UNASKED_END_BUDGET` consecutive ends that brought nothing on,
-     after which the tail throws `store_unavailable` rather than spinning. A
+     after which the tail throws `store_unavailable` rather than spinning. A line
+     the consumer already held brings nothing on: a store opens every watch by
+     saying each open block again. A
      refused token counts too, unless another end came straight before it: that
-     is one restart, met between the re-open and its watch. A line served, a write mark that moved, and a watch
+     is one restart, met between the re-open and its watch. A new line, a write mark that moved, and a watch
      that stood longer than the read schedule each give the budget back, so an
      idle session's restarts days apart never add up.
    - A watch the store ended because it OVERFLOWED (`ResourceExhausted`), and
@@ -1905,13 +1907,34 @@ through (`write`, `writeDurable`). Its invariants:
   committed is not applied: a number names one set of rows (a refused batch
   re-sent row by row takes a new number per row), and numbers rise in the order
   batches are sent (one delivery at a time).
+- **STREAMED TEXT IS RESENT AS A WHOLE BLOCK.** The store writes no row for a
+  piece of streamed text or thinking; it joins the piece to the block's text in
+  memory, by the byte the piece says it begins at (`begins_at_byte`, in UTF-8). A
+  piece that does not follow what it holds, which happens after a crash of the
+  store, is named in `WriteBatchSuccess.misplaced`, and the writer answers with
+  the block's START carrying all of its text so far:
+  - The text is the converter's. `UnsettledUnit` (`convert/stream-events.ts`)
+    gathers a block's words and their byte count, `Fold.restateStart` answers the
+    start by activity id, and the writer is handed that function
+    (`PersistenceOptions.restateStart`, joined in `main.ts`).
+  - A piece states a position only in a block that opened while the daemon's last
+    watch said it places them (`WatchAgentRequest.places_fragments`). An older daemon
+    clears its bubble at a start said again, so its blocks stay rows, never restated.
+  - The start goes to the FRONT of the buffer. It holds the pieces still queued
+    behind it, so the store finds them covered and drops them.
+  - A block whose terminal was folded answers nothing and nothing is sent. A block
+    held for the turn's end, or replaced by a retry, is still open and answers.
+  - Every piece is made well-formed (`toWellFormed`) before it is counted, kept and
+    sent, since the wire writes a lone surrogate as three bytes of its own.
 - **A WRITE ID MUST COME FROM THE FACT, NEVER FROM THE SEND.** The store remembers
   a replaced write by its id, so that a restarted shim minting it again is
   absorbed, except for progress: the `update` arm of a response, a thinking block
   or a subagent, and a tool's `progress` arm. Those ids are each the uuid of the
   one vendor message they were read from. An arm that stops being so must stop
   being progress in the store (`activityIsProgress`,
-  `agent-shim/shim-store/AGENTS.md`, "What the ledger holds").
+  `agent-shim/shim-store/AGENTS.md`, "What the ledger holds"). A start said again
+  names the bytes it carries in its id (`activity.response.start@<bytes>`), so it
+  is never absorbed as a resend of the empty one.
 - **A PAGE COMES BACK WITH THE ROWS, IN ONE CALL.** `writeDurableThenRead` is
   `writeDurable` that also states the page to open once its rows have
   committed (`store.v1.WriteBatchRequest.then_open`), so the page holds them.

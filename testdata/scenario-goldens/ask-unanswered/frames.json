@@ -491,7 +491,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Nobody answered",
-                "firstTextReceivedAtUnixMs": "1800000000008"
+                "firstTextReceivedAtUnixMs": "1800000000008",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -524,7 +525,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " the question."
+                "newMarkdown": " the question.",
+                "beginsAtByte": "15"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

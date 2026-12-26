@@ -102,6 +102,7 @@ async function seeded(
   store = started;
   const client = createStoreClient(started.socketPath);
   const plane = createPersistence({
+    restateStart: () => undefined,
     client,
     producer: PRODUCER,
     nowMs: () => 1_000,
@@ -225,6 +226,7 @@ describe("openAgentPage", () => {
     const started = await startFakeStore(socketPathForTest("prompt-entry"));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -246,6 +248,7 @@ describe("openAgentPage on a book with no rows yet", () => {
     const started = await startFakeStore(socketPathForTest(name));
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -565,6 +568,7 @@ describe("the refused-open convention", () => {
       },
     };
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: flaky,
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -1280,6 +1284,22 @@ function linePush(pointerValue: string, unitValue: string): storev1.WatchAgentSe
   });
 }
 
+/** A watch that serves one line and is then ended by the store. */
+function lineThenEnd(line: storev1.StoreLineAt): AsyncIterable<storev1.WatchAgentSessionResponse> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield create(storev1.WatchAgentSessionResponseSchema, { frame: { case: "line", value: line } });
+    },
+  };
+}
+
+/** The units a tail serves until it ends. */
+async function served(tail: AsyncIterable<AgentTailFrame>): Promise<(string | undefined)[]> {
+  const units: (string | undefined)[] = [];
+  for await (const frame of tail) units.push(unitOf(entryOf(frame)));
+  return units;
+}
+
 describe("a malformed opening page", () => {
   it("refuses a line whose pointer is the empty string, which names no position", async () => {
     // Arrange.
@@ -1708,6 +1728,68 @@ describe("the tail against a malformed or ending watch", () => {
     });
     // The opening open, plus one re-open per end the budget admitted.
     expect(opens).toBe(1 + 3);
+  });
+
+  it("gives up on a store that serves only a line the consumer holds before each end", async () => {
+    // A store opens every watch by saying each open block again, so ending
+    // every watch it opens still serves that line each time.
+    // Arrange.
+    let watches = 0;
+    const reader = readerOver({
+      openAgentSession: async () => opened(floorPage([]), WATCH),
+      watchAgentSession: () => {
+        watches += 1;
+        return lineThenEnd(storedLine("1", "unit-a"));
+      },
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert.
+    await expect(served(session.tail)).rejects.toMatchObject({ kind: "store_unavailable" });
+    // The first watch's line is news; the three after it only repeat it.
+    expect(watches).toBe(1 + 3);
+  });
+
+  it("relays a line the consumer already holds", async () => {
+    // Arrange.
+    let watches = 0;
+    const reader = readerOver({
+      openAgentSession: async () => opened(floorPage([]), WATCH),
+      watchAgentSession: () => {
+        watches += 1;
+        return watches === 1
+          ? lineThenEnd(storedLine("1", "unit-a"))
+          : standingWatch(
+              ["unit-a", "unit-b"].map((name, at) =>
+                create(storev1.WatchAgentSessionResponseSchema, {
+                  frame: { case: "line", value: storedLine(String(at + 1), name) },
+                }),
+              ),
+            );
+      },
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    session.concludeThrough(create(conversationv1.HistoryPointerSchema, { value: "2" }));
+
+    // Act, Assert.
+    await expect(served(session.tail)).resolves.toEqual(["unit-a", "unit-a", "unit-b"]);
+  });
+
+  it("starts the budget over for a line that says something new at a place already served", async () => {
+    // Arrange: every watch ends, and each says the one block again with more in it.
+    let watches = 0;
+    const reader = readerOver({
+      openAgentSession: async () => opened(floorPage([]), WATCH),
+      watchAgentSession: () => {
+        watches += 1;
+        return lineThenEnd(storedLine("1", `unit-${String(Math.min(watches, 6))}`));
+      },
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert: six ends brought news, and three more did not.
+    await expect(served(session.tail)).rejects.toMatchObject({ kind: "store_unavailable" });
+    expect(watches).toBe(6 + 3);
   });
 
   it("records giving up on a store that keeps ending the re-opened watch", async () => {
@@ -2265,6 +2347,7 @@ describe("readAgentPage against a store that misbehaves", () => {
     );
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -3966,6 +4049,7 @@ describe("the conversation place", () => {
     store = started;
     const clock = { now: 1_000 };
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => clock.now,
@@ -4056,6 +4140,7 @@ describe("the conversation place", () => {
     const { started, clock } = await clocked("place-order");
     const client = createStoreClient(started.socketPath);
     const late = createPersistence({
+      restateStart: () => undefined,
       client,
       producer: PRODUCER,
       nowMs: () => 5_000,
@@ -4065,6 +4150,7 @@ describe("the conversation place", () => {
     await late.flush();
     clock.now = 2_000;
     const early = createPersistence({
+      restateStart: () => undefined,
       client,
       producer: PRODUCER,
       nowMs: () => clock.now,
@@ -4293,6 +4379,7 @@ describe("a tail-only opening", () => {
     );
     store = started;
     const plane = createPersistence({
+      restateStart: () => undefined,
       client: createStoreClient(started.socketPath),
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -5312,6 +5399,39 @@ describe("a cut watch resumed by its write mark", () => {
         context: containing({ replayed: 1 }),
       }),
     );
+  });
+
+  it.each([
+    { name: "with nothing written meanwhile", missed: [], want: ["entry 1 text-so-far"] },
+    {
+      name: "after the replay",
+      missed: [push("line", "2", "unit-b", "m2")],
+      want: ["entry 2 unit-b", "entry 1 text-so-far"],
+    },
+  ])("holds no conclusion back once an open block's start is said again, $name", async (tt) => {
+    // The start is no write, so it states the mark the watch stands at.
+    // Arrange: the open names no newest line, so what is served must end it.
+    const { reader } = scripted(
+      [() => openedAt("m1", WATCH, [storedLine("1", "unit-a")]), () => openedAt("m1", WATCH_2)],
+      [
+        endingWatch([]),
+        standingWatch([
+          ...tt.missed,
+          push("line", "1", "text-so-far", tt.missed.length === 0 ? "m1" : "m2"),
+        ]),
+      ],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    const frames: string[] = [];
+
+    // Act. The tail ends of itself once the conclusion's line was served.
+    for await (const frame of session.tail) {
+      frames.push(named(frame));
+      if (frames.length === tt.want.length) session.concludeThrough(pointer("1"));
+    }
+
+    // Assert.
+    expect(frames).toEqual(tt.want);
   });
 
   it("does not end on the concluded line while the replay still owes others", async () => {

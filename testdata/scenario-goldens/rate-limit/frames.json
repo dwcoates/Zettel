@@ -318,7 +318,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The account is approachin",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -351,7 +352,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "g its overage threshold."
+                "newMarkdown": "g its overage threshold.",
+                "beginsAtByte": "25"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

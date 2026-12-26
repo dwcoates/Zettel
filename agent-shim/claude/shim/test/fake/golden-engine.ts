@@ -39,6 +39,7 @@ import {
   freshSession,
   startTurnRequest,
   stopAgent,
+  watchAgentRequest,
 } from "../integration-support/client.js";
 import { testTempDir } from "../temp-dir.js";
 import { FakeSkillWatchFs } from "../engine/skill-watch-fake.js";
@@ -89,6 +90,18 @@ export interface EngineDriven {
   readonly entries: readonly PersistEntry[];
   /** The mocked vendor's config root (its parent is the drive's temp root). */
   readonly configDir: string;
+}
+
+/**
+ * Ask for the main agent's watch as the daemon does before any turn, and leave
+ * it at once: what the engine keeps of it is that the daemon places fragments.
+ */
+async function watchedByTheDaemon(engine: SessionEngine): Promise<void> {
+  const left = new AbortController();
+  left.abort();
+  for await (const frame of engine.watchAgent(watchAgentRequest({ tailOnly: true }), left.signal)) {
+    throw new Error(`goldens: a watch its caller had left was served ${String(frame.frame.case)}`);
+  }
 }
 
 /**
@@ -168,6 +181,7 @@ export async function driveEngineScenario(prompt: string, policy: EnginePolicy, 
   if (started.result.case !== "success") {
     throw new Error(`goldens: StartSession for ${prompt} was refused: ${JSON.stringify(started.result)}`);
   }
+  await watchedByTheDaemon(engine);
   await engine.startTurn(startTurnRequest({ turn: GOLDEN_TURN, text: prompt }));
   await steer.done();
   // THE DRIVE'S INPUT CLOSES ONCE THE TURN HAS ENDED, as a CLI's stdin does:

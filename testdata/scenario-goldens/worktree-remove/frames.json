@@ -632,7 +632,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Removed the",
-                "firstTextReceivedAtUnixMs": "1800000000011"
+                "firstTextReceivedAtUnixMs": "1800000000011",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -665,7 +666,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " worktree."
+                "newMarkdown": " worktree.",
+                "beginsAtByte": "11"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

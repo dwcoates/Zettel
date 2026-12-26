@@ -466,7 +466,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The board rejec",
-                "firstTextReceivedAtUnixMs": "1800000000008"
+                "firstTextReceivedAtUnixMs": "1800000000008",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -499,7 +500,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "ted the update."
+                "newMarkdown": "ted the update.",
+                "beginsAtByte": "15"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

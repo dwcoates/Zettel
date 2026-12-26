@@ -211,6 +211,7 @@ describe("liveWork", () => {
   it("answers the session's open obligations", async () => {
     const { started, client, reconciler: plane } = await reconciler("live-empty");
     const writer = createPersistence({
+      restateStart: () => undefined,
       client,
       producer: PRODUCER,
       nowMs: () => 1_000,
@@ -229,6 +230,7 @@ describe("liveWork", () => {
     // Arrange: ONE store serves every session on the host.
     const { client, reconciler: plane } = await reconciler("live-other-session");
     const writer = createPersistence({
+      restateStart: () => undefined,
       client,
       producer: PRODUCER,
       nowMs: () => 1_000,

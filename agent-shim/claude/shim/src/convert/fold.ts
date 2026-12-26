@@ -120,6 +120,7 @@ import {
   convertStreamEvent,
   convertModelRefusal,
   convertThinkingTokens,
+  restatedStart,
   settleCutUnits,
   StreamBlocks,
 } from "./stream-events.js";
@@ -194,6 +195,13 @@ interface Fold {
    * session down over one bad vendor line.
    */
   onSdkMessage(message: SdkMessage, context: FoldContext): FoldOutput;
+  /**
+   * The start of a streamed block that is still open, with every word of it so
+   * far, or undefined once its terminal was folded (convert/stream-events.ts
+   * `restatedStart`). The record plane sends it when the store says a piece of
+   * the block does not follow the text it holds. A read: it records nothing.
+   */
+  restateStart(activityId: conversationv1.AgentActivityId): PersistEntry | undefined;
   /**
    * The calls in flight right now, oldest first — a snapshot, never a handle.
    *
@@ -399,6 +407,10 @@ export function createFold(): Fold {
           ],
         };
       }
+    },
+    restateStart(activityId) {
+      const unit = state.streams.unsettledUnit(activityId);
+      return unit === undefined ? undefined : restatedStart(unit);
     },
     inFlightCalls: () => state.calls.open(),
     endQuery(why) {

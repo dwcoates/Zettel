@@ -1220,10 +1220,11 @@ export function createReader(options: ReaderOptions): Reader {
     const tail: AsyncIterable<AgentTailFrame> = {
       async *[Symbol.asyncIterator]() {
         /**
-         * Consecutive ends of the store's stream that delivered nothing. Any
-         * entry served resets it, a mark that moved on does, and so does a
-         * watch that stood ({@link UNASKED_END_BUDGET}): none of them is the
-         * wedged case the budget bounds.
+         * Consecutive ends of the store's stream that delivered nothing new.
+         * Any entry the consumer did not already hold resets it, a mark that
+         * moved on does, and so does a watch that stood
+         * ({@link UNASKED_END_BUDGET}): none of them is the wedged case the
+         * budget bounds.
          */
         let barrenEnds = 0;
         /**
@@ -1306,6 +1307,7 @@ export function createReader(options: ReaderOptions): Reader {
                 at !== undefined &&
                 !resuming.seen.has(at) &&
                 served.get(at) === holds;
+              const news = at === undefined || served.get(at) !== holds;
               if (at !== undefined) {
                 resuming?.seen.add(at);
                 served.set(at, holds);
@@ -1330,7 +1332,12 @@ export function createReader(options: ReaderOptions): Reader {
                   (frame.case === "retired" && resuming?.restates === true);
                 if (!missed) servedThrough = frame.value.at;
                 yield frame;
-                barrenEnds = 0;
+                // A LINE THE CONSUMER HOLDS WORD FOR WORD IS NO NEWS. The store
+                // opens every watch by saying each open block again, at the
+                // place the block began, so a store that ends each watch it
+                // opens still serves those lines every time. They are relayed,
+                // and leave the budget as it was.
+                if (news) barrenEnds = 0;
               }
               if (push.writtenThrough !== undefined) {
                 // A mark restated is no progress; one that moved on is.

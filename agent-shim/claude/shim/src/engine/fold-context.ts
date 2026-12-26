@@ -61,6 +61,12 @@ export interface FoldContext {
    */
   readonly firstTextReceivedAtMs?: number;
   /**
+   * Whether the daemon places a fragment where it says it begins
+   * (`WatchAgentRequest.places_fragments`). A block that opens while it does not
+   * states no positions, so the record never says its start again.
+   */
+  readonly placesFragments: boolean;
+  /**
    * The ACCOUNT this session runs as: `CLAUDE_CONFIG_DIR`, a directory PATH.
    *
    * DIAGNOSTIC ONLY, and never on the wire. A vendor credential rejection or a

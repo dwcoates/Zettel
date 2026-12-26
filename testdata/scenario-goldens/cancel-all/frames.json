@@ -383,7 +383,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Working on f"
+                "newMarkdown": "Working on f",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -416,7 +417,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "an item one."
+                "newMarkdown": "an item one.",
+                "beginsAtByte": "12"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -712,7 +714,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Working on f"
+                "newMarkdown": "Working on f",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -745,7 +748,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "an item two."
+                "newMarkdown": "an item two.",
+                "beginsAtByte": "12"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -1186,7 +1190,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Three detached ",
-                "firstTextReceivedAtUnixMs": "1800000000018"
+                "firstTextReceivedAtUnixMs": "1800000000018",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -1219,7 +1224,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "items are live."
+                "newMarkdown": "items are live.",
+                "beginsAtByte": "15"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

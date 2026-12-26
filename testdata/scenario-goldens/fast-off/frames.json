@@ -291,7 +291,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Fast mode",
-                "firstTextReceivedAtUnixMs": "1800000000005"
+                "firstTextReceivedAtUnixMs": "1800000000005",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -324,7 +325,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " is off."
+                "newMarkdown": " is off.",
+                "beginsAtByte": "9"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

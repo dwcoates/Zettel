@@ -415,7 +415,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Nothing could decide w",
-                "firstTextReceivedAtUnixMs": "1800000000007"
+                "firstTextReceivedAtUnixMs": "1800000000007",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -448,7 +449,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "hether to allow that."
+                "newMarkdown": "hether to allow that.",
+                "beginsAtByte": "22"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

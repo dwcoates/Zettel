@@ -1888,6 +1888,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     return identity;
   }
 
+  /** Whether the daemon places fragments, as its last watch stated ({@link FoldContext.placesFragments}). */
+  let placesFragments = false;
+
   /**
    * What the fold holds for one message, under that message's attribution.
    *
@@ -1902,6 +1905,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       mainAgentId: requireIdentity().agentId,
       ...(turn === undefined ? {} : { turnId: turn }),
       keepalive: attribution.keepalive,
+      placesFragments,
       nowMs: deps.nowMs,
       // DIAGNOSTIC-ONLY session facts the terminal's api-failure record reads.
       // The config-dir is the ACCOUNT the failing token belonged to (a path,
@@ -9088,6 +9092,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         { turn_id: turn.value, command: command?.command.case ?? "unstated" },
         "holding the stop's command for the stopped turn's terminal",
       );
+    },
+    watcherPlacesFragments: (places) => {
+      placesFragments = places;
     },
     watcherOpened: (agent, page) => {
       let settle: () => void = () => undefined;

@@ -307,6 +307,12 @@ export interface SessionContext {
    */
   watcherOpened(agent: conversationv1.AgentId, page: AgentPageSession): () => void;
   /**
+   * Hear whether the daemon that asks for a watch places fragments
+   * (`WatchAgentRequest.places_fragments`): the last one asked for says it, since
+   * a session outlives the daemon that serves it.
+   */
+  watcherPlacesFragments(places: boolean): void;
+  /**
    * Register one open `WatchBash` stream, so the teardown can wait for it.
    *
    * A stopped run's interrupted terminal is written by the teardown itself, and
@@ -1857,6 +1863,8 @@ export class TurnEngine {
     const identity = this.session.identity();
     if (identity === undefined) throw notFound("no session has been started on this shim");
     const target = request.target ?? identity.agentId;
+    // Heard before the open, which the store may refuse for now.
+    this.session.watcherPlacesFragments(request.placesFragments);
     let opened;
     try {
       // A CALLER THAT HEARD THE AGENT ANNOUNCED VOUCHES FOR IT (`expected`):

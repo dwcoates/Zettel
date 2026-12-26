@@ -312,7 +312,8 @@
             "response": {
               "update": {
                 "newMarkdown": "One vendor message was unconvertible",
-                "firstTextReceivedAtUnixMs": "1800000000005"
+                "firstTextReceivedAtUnixMs": "1800000000005",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -345,7 +346,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "; the rest of the turn was ordinary."
+                "newMarkdown": "; the rest of the turn was ordinary.",
+                "beginsAtByte": "36"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

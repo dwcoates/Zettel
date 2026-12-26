@@ -326,7 +326,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Answered on fake-sonnet",
-                "firstTextReceivedAtUnixMs": "1800000000006"
+                "firstTextReceivedAtUnixMs": "1800000000006",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -359,7 +360,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "-5 after the fallback."
+                "newMarkdown": "-5 after the fallback.",
+                "beginsAtByte": "23"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

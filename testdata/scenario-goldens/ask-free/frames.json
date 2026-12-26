@@ -506,7 +506,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The question was ans",
-                "firstTextReceivedAtUnixMs": "1800000000008"
+                "firstTextReceivedAtUnixMs": "1800000000008",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -539,7 +540,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "wered in free text."
+                "newMarkdown": "wered in free text.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

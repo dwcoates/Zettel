@@ -455,7 +455,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The notificatio",
-                "firstTextReceivedAtUnixMs": "1800000000009"
+                "firstTextReceivedAtUnixMs": "1800000000009",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -488,7 +489,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "n was not sent."
+                "newMarkdown": "n was not sent.",
+                "beginsAtByte": "15"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

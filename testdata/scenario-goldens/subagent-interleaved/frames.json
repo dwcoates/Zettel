@@ -384,7 +384,8 @@
             "thinking": {
               "update": {
                 "text": {
-                  "newText": "Answering while "
+                  "newText": "Answering while ",
+                  "beginsAtByte": "0"
                 }
               }
             },
@@ -449,7 +450,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Sweep s"
+                "newMarkdown": "Sweep s",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -482,7 +484,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "tarted."
+                "newMarkdown": "tarted.",
+                "beginsAtByte": "7"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -573,7 +576,8 @@
             "thinking": {
               "update": {
                 "text": {
-                  "newText": "the sweep runs."
+                  "newText": "the sweep runs.",
+                  "beginsAtByte": "16"
                 }
               }
             },
@@ -692,7 +696,8 @@
             "response": {
               "update": {
                 "newMarkdown": "The sweep is running",
-                "firstTextReceivedAtUnixMs": "1800000000011"
+                "firstTextReceivedAtUnixMs": "1800000000011",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -756,7 +761,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Sweep fi"
+                "newMarkdown": "Sweep fi",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -789,7 +795,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "nished."
+                "newMarkdown": "nished.",
+                "beginsAtByte": "8"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -879,7 +886,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": " in the background."
+                "newMarkdown": " in the background.",
+                "beginsAtByte": "20"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

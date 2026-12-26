@@ -291,7 +291,8 @@
             "response": {
               "update": {
                 "newMarkdown": "Every message of th",
-                "firstTextReceivedAtUnixMs": "1800000000005"
+                "firstTextReceivedAtUnixMs": "1800000000005",
+                "beginsAtByte": "0"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
@@ -324,7 +325,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "is turn converted."
+                "newMarkdown": "is turn converted.",
+                "beginsAtByte": "19"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"
