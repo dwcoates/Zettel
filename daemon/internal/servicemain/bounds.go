@@ -36,8 +36,12 @@ const loopSteps = 6
 // ShutdownGrace bounds the orderly drain of in-flight requests, in the
 // service's own running time (WaitFor): a standing watch is one and ends with
 // the drain, and the daemon opens it again; a sweep in flight is cut by its
-// context. It is about twice drainSteps steps at StepWorst. Idle worst 0.33ms
-// over 50 drains on 2026-11-26.
+// context. h2cserver.Server.Shutdown waits for every handler in flight within
+// it and answers the context's error when one outlasts it, which the service
+// logs as an error. It is about twice drainSteps steps at StepWorst. Idle worst
+// 0.33ms over 50 drains on 2026-11-26. A request that runs long
+// (persistent-wifi's UpdateMode joins a hotspot, healthy worst 14s plus 2.3s
+// for the address) is cut by this bound.
 const ShutdownGrace = 1500 * time.Millisecond
 
 // ProbeTimeout bounds the dial that decides whether an existing socket has a
