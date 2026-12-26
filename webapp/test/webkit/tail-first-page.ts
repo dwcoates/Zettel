@@ -81,8 +81,8 @@ export interface OpeningResult {
 
 /** How the page is opened. */
 export interface OpeningCase {
-  /** Whether the reader sees the page, so it opens tail first; an unseen page is placed whole. */
-  seen: boolean;
+  /** Whether the page is placed whole, as one is in a feed with no height yet, rather than tail first. */
+  whole: boolean;
   /** How far the reader scrolls up right after the first frame, in CSS pixels. */
   scrollUp: number;
 }
@@ -137,19 +137,21 @@ function reading(): HTMLElement {
 }
 
 window.tailFirst = {
-  async open({ seen, scrollUp }) {
+  async open({ whole, scrollUp }) {
     const rows = Array.from({ length: TURNS }, (_, n) => turn(n)).flat();
     const h = harness({ openFeed: (req) => openSuccess(page(rows), tokenFor(req)) });
+    if (whole) Object.defineProperty(box, "clientHeight", { configurable: true, get: () => 0 });
     mountFeed(host, h.ctx, {
       renderers: createRowRenderers(h.ctx),
       scrollBox: box,
-      presence: { shown: () => true, seen: () => seen, onChange: () => () => undefined },
     });
     const painted = paintedFrames();
     let read: HTMLElement | null = null;
     const sample = (): PaintedOpening | null => {
       const drawn = rowElements();
       if (drawn.length === 0) return null;
+      // The rows stand, so the feed has its height back.
+      Reflect.deleteProperty(box, "clientHeight");
       read ??= reading();
       return { rows: drawn.length, readingTop: topIn(read), oldestTop: topIn(drawn[0]) };
     };

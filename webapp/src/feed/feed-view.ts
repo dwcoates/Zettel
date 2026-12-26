@@ -143,7 +143,6 @@ import { applyRevealedNode } from "./revealed-node.js";
 import { ResponseDraws } from "./response-draws.js";
 import { MARKDOWN_SLOT_ATTRIBUTE, slotTextLength } from "../bubble/body.js";
 import { errorCause } from "../error-cause.js";
-import { pagePresence, type Presence } from "../presence.js";
 import { pageDrawPace, type DrawPace } from "../draw-pace.js";
 import { OPENING_ROWS, WaitingRows, namedBy, rowsMissing, type PageRow } from "./tail-first.js";
 
@@ -220,11 +219,6 @@ export interface FeedControllerOptions {
     /** Holds the box still while an older page loads (`createWalkHold`). */
     hold: WalkHold;
   };
-  /**
-   * Whether the reader can see the page, and its changes: a page nobody sees
-   * opens whole (`opensTailFirst`). The page's own presence when omitted.
-   */
-  presence?: Pick<Presence, "seen" | "onChange">;
   /** What the rows after the first frame are drawn at: the page's own pace when omitted (draw-pace.ts). */
   pace?: Pick<DrawPace, "nextPiece">;
   /**
@@ -261,11 +255,11 @@ interface RowState {
 }
 
 /**
- * What had the rest of a page placed: the frames after its first, or at once
- * for what could not wait (the page stopped being seen, a push touched a
- * waiting row, a selection named one, a jump began, another page landed).
+ * What had the rest of a page placed: the turns after its first frame, or at
+ * once for what could not wait (a push touched a waiting row, a selection named
+ * one, a jump began, another page landed).
  */
-type RestPlacedBy = "frames" | "unseen" | "push" | "selection" | "jump" | "page";
+type RestPlacedBy = "frames" | "push" | "selection" | "jump" | "page";
 
 /**
  * THE ROWS OF AN OPENING PAGE THAT ARE NOT PLACED YET, while there are any.
@@ -284,8 +278,6 @@ interface PageRest {
   /** Resolves once no row waits: placed, given up, or the feed disposed. */
   readonly settled: Promise<void>;
   readonly settle: () => void;
-  /** Stop following the page's presence. */
-  readonly unfollow: () => void;
   /** Take back the piece asked of the page's pace. */
   takeBack: () => void;
 }
@@ -442,7 +434,6 @@ export function createFeedController(
   let pageDraws: ResponseDraws | undefined;
   // THE ROWS OF THE OPENING PAGE STILL WAITING, null while the page stands whole.
   let rest: PageRest | null = null;
-  const presence = opts.presence ?? pagePresence();
   const pace = opts.pace ?? pageDrawPace();
 
   opts.host.setAttribute(
@@ -720,19 +711,22 @@ export function createFeedController(
   // ---- the opening page -------------------------------------------------
 
   /**
-   * Whether a page replacing the feed's rows OPENS AT THE TAIL IN FRONT OF A
-   * READER, so its newest rows are drawn before the others: the feed scrolls
-   * and has a height, no selection holds another place in it, and the reader
-   * sees the page. Nothing waits for the first frame of a page nobody sees, and
-   * WebKit runs no frames there to place the rest in, so it is placed whole.
+   * Whether a page replacing the feed's rows OPENS AT THE TAIL, so its newest
+   * rows are drawn before the others: the feed scrolls and has a height, and no
+   * selection holds another place in it.
+   *
+   * A PAGE NOBODY SEES OPENS THE SAME WAY. Nothing waits for its first frame,
+   * but it shares its web process with the page the reader sees: 50 rows drawn
+   * in one block hold that page's frames up too. Its turns end by tasks where
+   * WebKit runs no frames (draw-pace.ts), so the rest is placed all the same.
    */
   function opensTailFirst(): boolean {
-    return opts.scroll !== undefined && opts.scroll.box.clientHeight > 0 && selectedRow === null && presence.seen();
+    return opts.scroll !== undefined && opts.scroll.box.clientHeight > 0 && selectedRow === null;
   }
 
   /**
    * PLACE A PAGE THAT REPLACES THE FEED'S ROWS, landing it at its tail: whole,
-   * or, when it opens in front of a reader (`opensTailFirst`), its newest rows
+   * or, when it opens at the tail (`opensTailFirst`), its newest rows
    * until they fill the view (`rowsMissing`), the rest waiting for the frames
    * after the first.
    */
@@ -783,13 +777,7 @@ export function createFeedController(
     const settled = new Promise<void>((resolve) => {
       settle = resolve;
     });
-    // A PAGE THAT STOPS BEING SEEN PLACES THE REST AT ONCE: WebKit stops its
-    // frames, and a walk or a reopen waiting for the rest would wait as long.
-    const unfollow = presence.onChange(() => {
-      if (presence.seen()) return;
-      placeWaiting("unseen");
-    });
-    return { waiting, keptOpen, draws, opening, pieces: 0, settled, settle, unfollow, takeBack: () => undefined };
+    return { waiting, keptOpen, draws, opening, pieces: 0, settled, settle, takeBack: () => undefined };
   }
 
   /**
@@ -916,7 +904,6 @@ export function createFeedController(
   /** No row of the page waits any more: the walk is offered, and whatever waited for the page goes on. */
   function endRest(of: PageRest): void {
     rest = null;
-    of.unfollow();
     of.takeBack();
     offerWalk();
     of.settle();

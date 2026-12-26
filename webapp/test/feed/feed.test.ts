@@ -1384,7 +1384,7 @@ describe("mountFeed: selectDetachedWork", () => {
     const feed = mountFeed(host, h.ctx, {
       renderers: stubRenderers(),
       scrollBox: scroll,
-      presence: { shown: () => true, seen: () => true, onChange: () => () => undefined },
+      presence: { shown: () => true, onChange: () => () => undefined },
     });
     const body = host.querySelector<HTMLElement>(`.${FEED_BODY_CLASS}`);
     if (body === null) throw new Error("the feed has no body");

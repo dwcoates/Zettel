@@ -5,7 +5,7 @@
  *
  * The verdict is counts and positions in painted frames, never a time: how long
  * a row takes to draw is the host's load. The feed it ends in is held against
- * the same page placed whole, which is how a page nobody sees is placed.
+ * the same page placed whole, as a feed with no height yet places it.
  */
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -46,8 +46,8 @@ describe("a page opening at its tail in WebKit", () => {
   let errors: string[];
 
   beforeAll(async () => {
-    const tailFirst = await open({ seen: true, scrollUp: 0 });
-    const placedWhole = await open({ seen: false, scrollUp: 0 });
+    const tailFirst = await open({ whole: false, scrollUp: 0 });
+    const placedWhole = await open({ whole: true, scrollUp: 0 });
     opened = tailFirst.result;
     whole = placedWhole.result;
     errors = [...tailFirst.errors, ...placedWhole.errors];
@@ -120,7 +120,7 @@ describe("a reader who scrolls up while the rest arrives, in WebKit", () => {
   let errors: string[];
 
   beforeAll(async () => {
-    ({ result: opened, errors } = await open({ seen: true, scrollUp: 200 }));
+    ({ result: opened, errors } = await open({ whole: false, scrollUp: 200 }));
   });
 
   it("scrolled before the rest was placed, and away from the tail", () => {

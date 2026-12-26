@@ -424,17 +424,16 @@ hand any more:
   (`test/feed-order.ts`: minted per id on first build, reset before each test;
   a test about order states its keys with `withOrder`).
 - **A PAGE THAT OPENS AT ITS TAIL IS PLACED IN PIECES, AND NOTHING ELSE MAY
-  MEET HALF OF IT** (2026-12-24). In front of a reader (`opensTailFirst`: the
-  feed scrolls, no row is selected, the page is seen) the newest rows that fill
-  the view stand in the first frame, and the rest of the same daemon page land
+  MEET HALF OF IT** (2026-12-24). Shown or not (`opensTailFirst`: the feed
+  scrolls and no row is selected), the newest rows that fill the view stand in
+  the first frame, and the rest of the same daemon page land
   above them over later frames (`PageRest` in `src/feed/feed-view.ts`; which
   rows and where a page may be cut, `src/feed/tail-first.ts`). Until then the
   waiting rows are not in the feed: not in `rows()`, not drawn, not in the
   order. So a new consumer either goes through `serializeWalk`, which waits for
   them, or places them at once first (`placeWaiting`), as a push that touches
   them (it is for one, sorts among them, names one as its container or its
-  turn's answer, or is a separation), a selection or jump naming one, and a page
-  that stops being seen do;
+  turn's answer, or is a separation) and a selection or jump naming one do;
   "load previous page" is offered only once the page stands whole. Each piece
   lands as a page of the walk does (`landAbove`), in a turn of the page's draw
   pace after its pushes (`nextPiece`, `src/draw-pace.ts`). A row holding a tree

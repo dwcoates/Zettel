@@ -73,9 +73,7 @@ import {
   userPromptRow,
   type Harness,
 } from "./harness.js";
-import { createListeners } from "../../src/listeners.js";
 import { FEED_BODY_CLASS } from "../../src/feed/row-id.js";
-import type { PresenceCause } from "../../src/presence.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import { fireIntersection } from "../intersection-observer.js";
 import { FEED_LOAD_MORE_LABEL, WALK_LOADING_ATTRIBUTE, WALK_SPINNER_CLASS } from "../../src/feed/walk-control.js";
@@ -5752,11 +5750,10 @@ describe("createFeedController: a page that opens at its tail", () => {
     vi.restoreAllMocks();
   });
 
-  /** A feed laid out `ROW_PX` a row, whose pace and presence the test moves by hand. */
+  /** A feed laid out `ROW_PX` a row, whose pace the test moves by hand. */
   function opening(
     opts: {
       viewPx?: number;
-      seen?: boolean;
       response?: NonNullable<Parameters<typeof stubRenderers>[0]>["response"];
       /** The bubble row whose head cannot be read. */
       unreadableHead?: string;
@@ -5792,8 +5789,6 @@ describe("createFeedController: a page that opens at its tail", () => {
       return scriptedRect({ top: Math.max(0, at) * ROW_PX - scrollTop, height: ROW_PX });
     });
     const tail = new TailFollow(box);
-    const presenceListeners = createListeners<[boolean, PresenceCause]>();
-    const presence = { seen: opts.seen ?? true };
     const asked: Array<(spent: () => boolean) => void> = [];
     const bubbles = new Map<string, ReturnType<typeof stubBubble>>();
     const controller = createFeedController({
@@ -5827,7 +5822,6 @@ describe("createFeedController: a page that opens at its tail", () => {
       },
       bodyContext: { ctx: h.ctx, arrival: "page", feed: "root", row: create(FeedRowSchema, {}), revealRow: async () => false },
       scroll: { box, tail, hold: inertHold() },
-      presence: { seen: () => presence.seen, onChange: (fn) => presenceListeners.add(fn) },
       pace: {
         nextPiece: (draw) => {
           asked.push(draw);
@@ -5853,17 +5847,11 @@ describe("createFeedController: a page that opens at its tail", () => {
       measured,
       layout,
       asked,
-      presenceListeners,
       turn,
       /** Let the two turns pass that place nothing, so the next one places a piece. */
       firstFrames: (): void => {
         turn();
         turn();
-      },
-      /** The page starts or stops being seen. */
-      see: (seen: boolean): void => {
-        presence.seen = seen;
-        presenceListeners.notify(seen, "host");
       },
       /** Where row ID stands in the view. */
       topOf: (id: string): number => drawnIds(host).indexOf(id) * ROW_PX - scrollTop,
@@ -5935,12 +5923,9 @@ describe("createFeedController: a page that opens at its tail", () => {
       expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(6), 0]);
     });
 
-    it.each([
-      ["nobody sees the page", { seen: false }],
-      ["the feed has no height", { viewPx: 0 }],
-    ])("holds the whole page when %s", (_why, opts) => {
+    it("holds the whole page when the feed has no height", () => {
       // Arrange
-      const feed = opening(opts);
+      const feed = opening({ viewPx: 0 });
       // Act
       feed.controller.applyPage(page(rowsUpTo(20)), "replace");
       // Assert
@@ -6018,7 +6003,7 @@ describe("createFeedController: a page that opens at its tail", () => {
       // Act
       for (let i = 0; i < 20 - FIRST; i += 1) feed.turn();
       // Assert
-      expect([drawnIds(feed.host), feed.asked.length, feed.presenceListeners.size]).toEqual([idsUpTo(20), 0, 0]);
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(20), 0]);
     });
 
     it("asks again how much it may draw once a tree has landed, since its landing draws it", () => {
@@ -6160,10 +6145,10 @@ describe("createFeedController: a page that opens at its tail", () => {
 
     it("reopens the folds the reader had open", () => {
       // Arrange
-      const feed = opening({ seen: false });
+      const feed = opening();
       feed.controller.applyPage(page(rowsUpTo(20)), "replace");
+      feed.controller.placeWaitingRows();
       feed.row("r00")?.querySelector(".tool-fold")?.classList.add(EXPANDED_CLASS);
-      feed.see(true);
       feed.controller.applyPage(page(rowsUpTo(20)), "replace");
       feed.firstFrames();
       // Act
@@ -6174,15 +6159,15 @@ describe("createFeedController: a page that opens at its tail", () => {
 
     it("reopens the merge bubble the reader had open, once", () => {
       // Arrange
-      const feed = opening({ seen: false });
+      const feed = opening();
       const rows = [withOrder(mergeRow("m"), "a"), ...rowsUpTo(20)];
       feed.controller.applyPage(page(rows), "replace");
+      feed.controller.placeWaitingRows();
       const before = feed.bubbles.get("m");
       if (before === undefined) throw new Error("the merge bubble is not drawn");
       before.element.setAttribute("data-merge-bubble", "");
       before.isExpanded = () => true;
       before.isHeldOpenByReader = () => true;
-      feed.see(true);
       feed.controller.applyPage(page(rows), "replace");
       feed.firstFrames();
       // Act
@@ -6342,26 +6327,6 @@ describe("createFeedController: a page that opens at its tail", () => {
       expect(drawnIds(feed.host)).toHaveLength(FIRST);
     });
 
-    it("stands whole once nobody sees the page", () => {
-      // Arrange
-      const feed = halfOpen();
-      feed.firstFrames();
-      feed.turn();
-      // Act
-      feed.see(false);
-      // Assert
-      expect([drawnIds(feed.host), feed.asked.length]).toEqual([idsUpTo(20), 0]);
-    });
-
-    it("leaves the rest waiting when the page's presence changes and it is still seen", () => {
-      // Arrange
-      const feed = halfOpen();
-      // Act
-      feed.see(true);
-      // Assert
-      expect(drawnIds(feed.host)).toHaveLength(FIRST);
-    });
-
     it("draws nothing more once the feed is disposed", () => {
       // Arrange
       const feed = halfOpen();
@@ -6371,7 +6336,7 @@ describe("createFeedController: a page that opens at its tail", () => {
       feed.controller.dispose();
       feed.turn();
       // Assert
-      expect([drawnIds(feed.host), feed.asked.length, feed.presenceListeners.size]).toEqual([[], 0, 0]);
+      expect([drawnIds(feed.host), feed.asked.length]).toEqual([[], 0]);
     });
 
     it("stands whole before an older page lands above it", () => {
@@ -6684,7 +6649,6 @@ describe("createFeedController: a page that opens at its tail", () => {
 
     it.each([
       ["frames", 2, (feed: ReturnType<typeof opening>) => [feed.turn(6), feed.turn(6)]],
-      ["unseen", 1, (feed: ReturnType<typeof opening>) => feed.see(false)],
       ["push", 1, (feed: ReturnType<typeof opening>) => feed.controller.upsert(finalResponseRow("r03"))],
       ["selection", 1, (feed: ReturnType<typeof opening>) => feed.controller.applySelection(selectionOf({ response: "r03" }))],
       ["jump", 1, (feed: ReturnType<typeof opening>) => feed.controller.placeWaitingRows()],
