@@ -1085,3 +1085,23 @@ func TestTheSuitesWhoseWalksMovedOutAreReusable(t *testing.T) {
 		})
 	}
 }
+
+// The density report over every system's sources is one suite and its cases,
+// which run on fixtures, another. As one suite the cases ran again on nearly
+// every landing (226 of 254 in the week to 2026-12-26).
+func TestTheDensityReportsCasesAreKeyedOnNoSystemsSources(t *testing.T) {
+	// Act
+	cases, casesOK := Lookup("logging-density-harness")
+	report, reportOK := Lookup("logging-density")
+
+	// Assert
+	if !casesOK || !reportOK {
+		t.Fatalf("the roster holds the cases: %v, the report: %v", casesOK, reportOK)
+	}
+	if len(cases.Args) != 0 || len(cases.Reuse.Inputs) != 0 {
+		t.Errorf("the cases run with %v and declare %v; they read fixtures alone", cases.Args, cases.Reuse.Inputs)
+	}
+	if cases.Path != report.Path || !slices.Equal(report.Args, []string{"repository"}) || !slices.Equal(report.Reuse.Inputs, loggingDensityInputs) {
+		t.Errorf("the report runs %s %v and declares %v; want %s repository over %v", report.Path, report.Args, report.Reuse.Inputs, cases.Path, loggingDensityInputs)
+	}
+}
