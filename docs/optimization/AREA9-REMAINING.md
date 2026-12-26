@@ -10,8 +10,8 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
-| `perf-prompt-path`, landing since 2026-12-26 10:22: four faults fixed | nothing |
-| `perf-webapp-memory`, opened again 2026-12-26: the two views that never end | nothing |
+| `perf-webapp-memory`, landing since 2026-12-26: a reload of the two standing views no longer keeps the old document | nothing |
+| `perf-daemon-state`, prompted 2026-12-26: the log-site tally, the leases of a handover, the registry checks | nothing |
 | `perf-logs-and-disk`, landing since 2026-12-26: five cuts to the records, and the staging of dead deploys | the sidecar's records |
 | `ready-made-worktrees`, opened again 2026-12-26 on the user's word: ports its twelve commits onto master and lands | nothing |
 
@@ -48,9 +48,7 @@ owns it, two workspaces at a time, in this order:
 
 1. `perf-logs-and-disk`: under way, see above.
 2. `perf-webapp-memory`: under way, see above.
-3. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
-   the oldest undecided production check. Then a handover's leases in one transaction, and the registry's
-   two checks off the writer's connection.
+3. `perf-daemon-state`: under way, see above.
 4. `perf-emacs`: the stall timer writes false records of hours when a reload meets a display that is off.
    Then a reload that loads only the modules that changed, and what is pending when input waits.
 5. `perf-shim`: remember across restarts that a backup was compared, up to 20 GB of reads in 6 hours.
@@ -106,6 +104,12 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
   against a goal of 27,000 a day. `bin/logs.sh --central --runtime sidecar --since 2h --match 'shell-run-claim' --tally`
   should show a few a restart, from about 1,350. The largest part left is what each daemon start restates.
 - Deploy staging: the six dead deploys of 2026-12-23 go in the first daily sweep after about 13:12 on 2026-12-28.
+
+- The two standing views (`perf-webapp-memory`, `STANDING-VIEWS.md`), in an Emacs started after the deploy:
+  `elisp.webview.document-load` says how=replaced, and `daemon.webfootprint` at the same age of view is below 488 MB
+  (sidebar) and 209 MB (chrome view) after 20 hours and 26 reloads. The bench expects 160 to 265 MB less together.
+- `perf-prompt-path`, deployed 2026-12-26 about 10:33: no store write by a shim reaches its 12 s limit, and the
+  slowest 5% of prompt echoes and `SubmitPrompt` calls against 0.135 and 0.96 s.
 
 ## Checked after its deploy
 
