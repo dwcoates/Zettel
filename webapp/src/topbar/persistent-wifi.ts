@@ -22,7 +22,7 @@
  * this end decides nothing: it sends the arm, states a refusal at the chip, and
  * the chip redraws from the push the change causes.
  */
-import { createControl, type Control } from "../control.js";
+import { type Control } from "../control.js";
 import { UpdatePersistentWifiModeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_persistent_wifi_mode_pb";
 import type { TopbarPersistentWifi } from "../../../proto/gen/ts/frontend/v1/topbar_pb";
 import { createLogger } from "../log.js";
@@ -30,7 +30,8 @@ import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import { sendChipToggle } from "./chip-toggle.js";
 import type { TopbarContext } from "./context.js";
-import { drawDiscGlyph, type DiscGlyph } from "./disc-glyph.js";
+import { drawDiscChip } from "./disc-chip.js";
+import { type DiscGlyph } from "./disc-glyph.js";
 
 const log = createLogger("webapp.topbar.persistent-wifi");
 
@@ -128,21 +129,16 @@ export function drawTopbarPersistentWifi(u: TopbarPersistentWifi, tc: TopbarCont
   const wifi = wifiArm(u);
   const mode = modeArm(u);
   const lid = lidArm(u);
-  const chip = document.createElement("span");
-  chip.className = "topbar-wifi";
-  chip.setAttribute("data-wifi", wifi);
-  chip.setAttribute("data-mode", mode);
-  chip.setAttribute("data-lid", lid);
-  chip.title = requireMessage(u.tooltip, "TopbarPersistentWifi.tooltip").text;
-
-  const button = createControl();
-  button.className = "topbar-wifi-button";
-  button.setAttribute("aria-label", "toggle persistent wifi mode");
-  button.append(drawDiscGlyph(WIFI_GLYPH));
+  const { chip, button } = drawDiscChip({
+    className: "topbar-wifi",
+    state: { wifi, mode, lid },
+    tooltip: requireMessage(u.tooltip, "TopbarPersistentWifi.tooltip").text,
+    label: "toggle persistent wifi mode",
+    glyph: WIFI_GLYPH,
+  });
   button.addEventListener("click", () => {
     void togglePersistentWifiMode(tc, chip, button, { wifi, mode });
   });
-  chip.append(button);
 
   log.debug("drawing the persistent-wifi chip", {
     operation: "topbar.persistent-wifi",

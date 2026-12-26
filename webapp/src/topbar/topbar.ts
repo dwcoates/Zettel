@@ -2,8 +2,8 @@
  * The topbar: one thin strip, redrawn whole on every push.
  *
  * LEFT TIGHT, RIGHT TIGHT, AND THE TITLE IN WHAT IS BETWEEN THEM — the
- * status run (the queue-bypass chip on a personal account, the remote-control
- * chip, the persistent-wifi chip, then the production-checks chip in a
+ * status run (the enablement chip, the queue-bypass chip on a personal
+ * account, the remote-control chip, the persistent-wifi chip, then the production-checks chip in a
  * repository that checks its production) at the left edge, then the account cell
  * (its connectivity glyph, then its label). The model selector, the effort
  * selector, the permission-mode picker and the context chip sit at the right
@@ -54,6 +54,7 @@ import { watchStream, type StreamHandle } from "../rpc/streams.js";
 import { drawTopbarContextChip } from "./context-chip.js";
 import type { TopbarContext } from "./context.js";
 import { drawTopbarEffortSelector } from "./effort.js";
+import { drawTopbarEnablement } from "./enablement.js";
 import { drawTopbarModelSelector } from "./model.js";
 import { drawTopbarPermissionModePicker } from "./permission-mode.js";
 import { drawTopbarPersistentWifi } from "./persistent-wifi.js";
@@ -244,7 +245,9 @@ export function drawTopbarView(u: TopbarView, tc: TopbarContext): HTMLElement {
   // 2026-11-10): the remote-control chip, IMMEDIATELY LEFT of the
   // persistent-wifi chip (owner ruling, 2026-10-31), on every strip alike.
   const status = drawChipRun("topbar-status", [
-    // THE QUEUE-BYPASS CHIP OPENS THE STRIP, on a personal account only.
+    // THE ENABLEMENT CHIP OPENS THE STRIP, on every strip alike.
+    drawTopbarEnablement(requireMessage(u.enablement, "TopbarView.enablement"), tc),
+    // THE QUEUE-BYPASS CHIP FOLLOWS IT, on a personal account only.
     ...(u.queueBypass !== undefined ? [drawTopbarQueueBypass(u.queueBypass, tc)] : []),
     drawTopbarRemoteControl(requireMessage(u.remoteControl, "TopbarView.remoteControl"), tc),
     drawTopbarPersistentWifi(requireMessage(u.persistentWifi, "TopbarView.persistentWifi"), tc),

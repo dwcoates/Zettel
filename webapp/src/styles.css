@@ -8867,6 +8867,7 @@ bubble-body.bubble-body { display: block; }
 .topbar-mode-button,
 .topbar-context-figure,
 .topbar-queue-bypass-button,
+.topbar-enablement-button,
 .topbar-remote-control-button,
 .topbar-production-checks-button,
 .topbar-wifi-button {
@@ -8900,6 +8901,7 @@ bubble-body.bubble-body { display: block; }
 .topbar-mode-button:hover,
 .topbar-context-figure:hover,
 .topbar-queue-bypass:not([data-mode="held-elsewhere"]) .topbar-queue-bypass-button:hover,
+.topbar-enablement-button:hover,
 .topbar-remote-control-button:hover,
 .topbar-production-checks-button:hover,
 .topbar-wifi-button:hover {
@@ -9790,6 +9792,7 @@ bubble-body.bubble-body { display: block; }
    square (src/topbar/disc-glyph.ts), so the svg's 16px box IS the disc and the
    glyph inside it is centered by geometry rather than by layout. */
 .topbar-queue-bypass,
+.topbar-enablement,
 .topbar-remote-control,
 .topbar-production-checks,
 .topbar-wifi {
@@ -9802,6 +9805,7 @@ bubble-body.bubble-body { display: block; }
    mode over. It takes the chips' quiet button box like its siblings,
    but keeps the chip's color, which is the glyph's black. */
 .topbar-queue-bypass-button,
+.topbar-enablement-button,
 .topbar-remote-control-button,
 .topbar-production-checks-button,
 .topbar-wifi-button {
@@ -9810,6 +9814,7 @@ bubble-body.bubble-body { display: block; }
   color: inherit;
 }
 .topbar-queue-bypass-glyph,
+.topbar-enablement-glyph,
 .topbar-remote-control-glyph,
 .topbar-production-checks-glyph,
 .topbar-wifi-glyph {
@@ -9823,6 +9828,7 @@ bubble-body.bubble-body { display: block; }
   stroke-linejoin: round;
 }
 .topbar-queue-bypass-disc,
+.topbar-enablement-disc,
 .topbar-remote-control-disc,
 .topbar-production-checks-disc,
 .topbar-wifi-disc { stroke: none; fill: var(--wifi-mode-off-disc); }
@@ -9831,6 +9837,9 @@ bubble-body.bubble-body { display: block; }
 /* THE PRODUCTION-CHECKS CHIP lights the same green while its repository's
    checks run; its arm is the standing, not a mode. */
 .topbar-production-checks[data-standing="running"] .topbar-production-checks-disc { fill: var(--wifi-mode-on-disc); }
+/* THE ENABLEMENT CHIP (src/topbar/enablement.ts) lights the same green while
+   the workspace is enabled; its arm is the state, not a mode. */
+.topbar-enablement[data-state="enabled"] .topbar-enablement-disc { fill: var(--wifi-mode-on-disc); }
 /* THE QUEUE-BYPASS CHIP (owner request, 2026-11-10): lit in the canonical
    orange while this workspace holds the mode, muted and inert while another
    workspace of the repository holds it. */
@@ -9842,6 +9851,7 @@ bubble-body.bubble-body { display: block; }
    start a shim, before the daemon answers, which takes seconds. The attribute
    is set while the call stands and removed at its answer. */
 .topbar-queue-bypass[data-settling],
+.topbar-enablement[data-settling],
 .topbar-remote-control[data-settling],
 .topbar-wifi[data-settling] {
   animation: topbar-wifi-settling 1.4s ease-in-out infinite;
@@ -9849,6 +9859,7 @@ bubble-body.bubble-body { display: block; }
 @keyframes topbar-wifi-settling { 50% { opacity: 0.55; } }
 @media (prefers-reduced-motion: reduce) {
   .topbar-queue-bypass[data-settling],
+  .topbar-enablement[data-settling],
   .topbar-remote-control[data-settling],
   .topbar-wifi[data-settling] { animation: none; opacity: 0.7; }
 }

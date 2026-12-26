@@ -2378,6 +2378,7 @@ export function topbarView(init?: TopbarInit): TopbarView {
               began: { case: init.zettelSession.began, value: {} },
             },
     },
+    enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: {
       mode: { case: "off", value: {} },
       tooltip: { text: "remote control off: this session is not reachable from claude.ai" },

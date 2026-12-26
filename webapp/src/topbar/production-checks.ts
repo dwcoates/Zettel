@@ -40,7 +40,8 @@ import { createLogger } from "../log.js";
 import type { SentenceTable } from "../rpc/refuse.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 import type { TopbarContext } from "./context.js";
-import { drawDiscGlyph, type DiscGlyph } from "./disc-glyph.js";
+import { drawDiscChip } from "./disc-chip.js";
+import { type DiscGlyph } from "./disc-glyph.js";
 import { sendPick } from "./pick.js";
 import { asAnchor } from "./strip.js";
 
@@ -109,15 +110,13 @@ export function drawTopbarProductionChecks(u: TopbarProductionChecks, tc: Topbar
   const standing = standingArm(u);
   const repository = requireMessage(u.repository, "TopbarProductionChecks.repository");
   const menu = requireMessage(u.menu, "TopbarProductionChecks.menu");
-  const chip = document.createElement("span");
-  chip.className = "topbar-production-checks";
-  chip.setAttribute("data-standing", standing);
-  chip.title = requireMessage(u.tooltip, "TopbarProductionChecks.tooltip").text;
-
-  const button = createControl();
-  button.className = "topbar-production-checks-button";
-  button.setAttribute("aria-label", "choose auto or run for the production checks");
-  button.append(drawDiscGlyph(PULSE_GLYPH));
+  const { chip, button } = drawDiscChip({
+    className: "topbar-production-checks",
+    state: { standing },
+    tooltip: requireMessage(u.tooltip, "TopbarProductionChecks.tooltip").text,
+    label: "choose auto or run for the production checks",
+    glyph: PULSE_GLYPH,
+  });
   // The chip is the control; see the model selector for the reasoning.
   asAnchor(chip, PRODUCTION_CHECKS_REVEAL);
   const body = (): HTMLElement => drawProductionChecksMenu(menu, repository, tc, chip, button);
@@ -125,7 +124,6 @@ export function drawTopbarProductionChecks(u: TopbarProductionChecks, tc: Topbar
   button.addEventListener("click", () => {
     tc.reveals.toggle(PRODUCTION_CHECKS_REVEAL, PRODUCTION_CHECKS_REVEAL, body);
   });
-  chip.append(button);
 
   log.debug("drawing the production-checks chip", {
     operation: "topbar.production-checks",

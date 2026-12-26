@@ -824,6 +824,7 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, facts viewFa
 		NamePrefix:       nameprefix.Of(record),
 		ConfigDir:        configDir,
 		RemoteControl:    remote.On,
+		Disabled:         record.Disabled(),
 		QueueBypass:      bypass,
 		ProductionChecks: production,
 	})

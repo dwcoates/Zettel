@@ -292,3 +292,24 @@ func TestStatusSaysTheWorkspaceIsDisabled(t *testing.T) {
 		t.Fatalf("Status = %v, %v; want disabled", status, err)
 	}
 }
+
+func TestSetDisabledStatesTheMarkToTheTopbar(t *testing.T) {
+	for name, disabled := range map[string]bool{"a disable": true, "an enable": false} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+
+			// Act
+			err := f.verbs.SetDisabled(context.Background(), "w1", disabled)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("SetDisabled: %v", err)
+			}
+			if !slices.Equal(f.topbarDisabledMarks, []bool{disabled}) {
+				t.Fatalf("the topbar was told %v, want %v once", f.topbarDisabledMarks, disabled)
+			}
+		})
+	}
+}

@@ -365,6 +365,7 @@ func (r *resolver) render(ws ids.WorkspaceID, s *wsState) (*frontendv1.TopbarVie
 		PermissionModePicker: r.permissionModePicker(s),
 		PersistentWifi:       persistentWifiChip(r.persistentWifi),
 		RemoteControl:        remoteControlChip(s.naming.RemoteControl),
+		Enablement:           enablementChip(s.naming.Disabled),
 		QueueBypass:          queueBypassChip(s.naming.QueueBypass),
 		ProductionChecks:     productionChecksChip(s.naming.ProductionChecks),
 	}, nil
@@ -746,7 +747,7 @@ func (r *resolver) McpPanel(ws ids.WorkspaceID) *frontendv1.McpPanelView {
 // SetNaming installs the WSM-derived workspace name and session line.
 func (r *resolver) SetNaming(ws ids.WorkspaceID, naming Naming) {
 	r.mutate(ws, "daemon.topbar.set_naming", "the topbar took the workspace naming",
-		dlog.Context{"name": naming.Name, "prefixed": naming.NamePrefix != nil, "config_dir": naming.ConfigDir, "remote_control": naming.RemoteControl},
+		dlog.Context{"name": naming.Name, "prefixed": naming.NamePrefix != nil, "config_dir": naming.ConfigDir, "remote_control": naming.RemoteControl, "disabled": naming.Disabled},
 		func(s *wsState) {
 			s.naming = naming
 			s.namingSet = true

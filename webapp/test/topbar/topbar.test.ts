@@ -32,6 +32,7 @@ function view(overrides: Partial<TopbarView> = {}): TopbarView {
       options: [{ mode: "plan", displayName: "plan" }],
     },
     context: { text: "142.3k", breakdown: { sections: [] } },
+    enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "off", value: {} }, tooltip: { text: "remote control off" } },
     persistentWifi: {
       wifi: { case: "joined", value: {} },
@@ -55,6 +56,7 @@ function sessionlessView(reason: string, context = "0"): TopbarView {
     account: { state: { case: "loggedIn", value: { email: "a@b.test" } } },
     connectivity: { tone: "none", glyph: "○", title: "no session" },
     context: { text: context, breakdown: { sections: [{ heading: { text: reason }, rows: [] }] } },
+    enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "off", value: {} }, tooltip: { text: "remote control off" } },
     persistentWifi: {
       wifi: { case: "joined", value: {} },
@@ -167,7 +169,7 @@ describe("drawTopbarView", () => {
       }),
       tc,
     );
-    expect(childClasses(row, ".topbar-status")).toEqual(["topbar-queue-bypass", "topbar-remote-control", "topbar-wifi"]);
+    expect(childClasses(row, ".topbar-status")).toEqual(["topbar-enablement", "topbar-queue-bypass", "topbar-remote-control", "topbar-wifi"]);
   });
 
   it("closes the status run with the production-checks chip, right of persistent wifi, when the repository checks its production", () => {
@@ -188,7 +190,7 @@ describe("drawTopbarView", () => {
       }),
       tc,
     );
-    expect(childClasses(row, ".topbar-status")).toEqual(["topbar-remote-control", "topbar-wifi", "topbar-production-checks"]);
+    expect(childClasses(row, ".topbar-status")).toEqual(["topbar-enablement", "topbar-remote-control", "topbar-wifi", "topbar-production-checks"]);
   });
 
   it("orders the right group model, effort, permission mode, context", () => {
@@ -208,6 +210,11 @@ describe("drawTopbarView", () => {
   it("draws the remote-control chip for a workspace with no session", () => {
     const { tc } = topbarContext();
     expect(drawTopbarView(sessionlessView("parked"), tc).querySelector(".topbar-remote-control")).not.toBeNull();
+  });
+
+  it("refuses a view with no enablement chip", () => {
+    const { tc } = topbarContext();
+    expect(() => drawTopbarView(view({ enablement: undefined }), tc)).toThrow(MalformedView);
   });
 
   it("refuses a view with no remote-control chip", () => {
