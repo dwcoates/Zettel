@@ -200,8 +200,9 @@ forever."
 ;; A fake syntax tree: a node is (TYPE START END CHILDREN...).
 
 (defun zettel-workspace-test-prompt-entries--search (node pred)
-  "The first descendant of fake NODE, NODE included, satisfying PRED."
-  (if (funcall pred node)
+  "The first descendant of fake NODE, NODE included, whose type matches PRED.
+PRED is a regexp, as `treesit-search-subtree' takes one."
+  (if (string-match-p pred (car node))
       node
     (cl-some (lambda (child) (zettel-workspace-test-prompt-entries--search child pred))
              (nthcdr 3 node))))
@@ -214,6 +215,7 @@ forever."
      (setq zettel-workspace-prompt-entries--parser 'fake-parser)
      (cl-letf (((symbol-function 'treesit-query-capture)
                 (lambda (_parser _query) (mapcar (lambda (h) (cons 'heading h)) ,headings)))
+               ((symbol-function 'treesit-query-compile) (lambda (_language query) query))
                ((symbol-function 'treesit-search-subtree)
                 (lambda (node pred &rest _) (zettel-workspace-test-prompt-entries--search node pred)))
                ((symbol-function 'treesit-node-type) #'car)
@@ -228,6 +230,12 @@ forever."
   "An entry with a separator, a pasted root with a marker, an entry without a
 separator.
 They stand over the fake tree's text: `1.1 - yes', `1 🔧 Fixed', `2.1 - no'.")
+
+(defun zettel-workspace-test-prompt-entries--marks ()
+  "Return the overlays marking the current buffer's entries, in buffer order."
+  (sort (cl-remove-if-not (lambda (ov) (overlay-get ov 'zettel-workspace-prompt-entry))
+                          (overlays-in (point-min) (point-max)))
+        (lambda (a b) (< (overlay-start a) (overlay-start b)))))
 
 (ert-deftest zettel-workspace-test-prompt-entries-entries-are-the-headings-without-a-marker ()
   "Each entry is its label and the span of its label and separator; a root with a
@@ -317,6 +325,135 @@ mark."
     (zettel-workspace-prompt-entries-mark)
     (should-not (overlays-in (point-min) (point-max)))))
 
+(ert-deftest zettel-workspace-test-prompt-entries-mark-leaves-marks-that-already-stand ()
+  "Marking again with nothing changed keeps the very overlays."
+  (zettel-workspace-test-prompt-entries--with-tree zettel-workspace-test-prompt-entries--headings
+    ;; Arrange
+    (zettel-workspace-prompt-entries-mark)
+    (let ((marks (zettel-workspace-test-prompt-entries--marks)))
+      ;; Act
+      (zettel-workspace-prompt-entries-mark)
+      ;; Assert
+      (should (= (length marks) 2))
+      (should (equal (zettel-workspace-test-prompt-entries--marks) marks)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-mark-follows-an-entry-that-moved ()
+  "An entry whose span differs from its standing mark is marked where it is."
+  (let ((headings (list (car zettel-workspace-test-prompt-entries--headings))))
+    (zettel-workspace-test-prompt-entries--with-tree headings
+      ;; Arrange
+      (zettel-workspace-prompt-entries-mark)
+      (setq headings '(("heading" 21 30 ("label" 21 24))))
+      ;; Act
+      (zettel-workspace-prompt-entries-mark)
+      ;; Assert
+      (should (equal (mapcar (lambda (ov) (cons (overlay-start ov) (overlay-end ov)))
+                             (zettel-workspace-test-prompt-entries--marks))
+                     '((21 . 24)))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-mark-redraws-a-label-that-stops-answering ()
+  "A standing mark takes the unanswered face once its label answers nothing."
+  (let ((unanswered nil))
+    (zettel-workspace-test-prompt-entries--with-tree zettel-workspace-test-prompt-entries--headings
+      (cl-letf (((symbol-function 'zettel-workspace--ws-of-composer) (lambda (_buffer) "ws-1"))
+                ((symbol-function 'zettel-workspace-host-unanswered-entries) (lambda (_ws) unanswered)))
+        ;; Arrange
+        (zettel-workspace-prompt-entries-mark)
+        (setq unanswered '("1.1"))
+        ;; Act
+        (zettel-workspace-prompt-entries-mark)
+        ;; Assert
+        (should (equal (mapcar (lambda (ov) (overlay-get ov 'face))
+                               (zettel-workspace-test-prompt-entries--marks))
+                       '(zettel-workspace-prompt-entry-unanswered
+                         zettel-workspace-prompt-entry-label)))))))
+
+(defun zettel-workspace-test-prompt-entries--capture-accessible (_parser _query)
+  "Read the fake headings lying in the accessible part of the buffer.
+A `treesit-query-capture' for a narrowed buffer, whose parse holds no more."
+  (mapcar (lambda (h) (cons 'heading h))
+          (cl-remove-if-not (lambda (h) (and (>= (nth 1 h) (point-min)) (<= (nth 2 h) (point-max))))
+                            zettel-workspace-test-prompt-entries--headings)))
+
+(ert-deftest zettel-workspace-test-prompt-entries-marks-made-while-narrowed-leave-no-stale-mark ()
+  "An entry outside a narrowing that stops being one loses its mark after it."
+  (let ((zettel-workspace-test-prompt-entries--headings zettel-workspace-test-prompt-entries--headings))
+    (zettel-workspace-test-prompt-entries--with-tree nil
+      (cl-letf (((symbol-function 'treesit-query-capture)
+                 #'zettel-workspace-test-prompt-entries--capture-accessible))
+        ;; Arrange: both entries are marked, then the first alone is, narrowed.
+        (zettel-workspace-prompt-entries-mark)
+        (should (= (length (zettel-workspace-test-prompt-entries--marks)) 2))
+        (save-restriction
+          (narrow-to-region 1 11)
+          (zettel-workspace-prompt-entries-mark))
+        (setq zettel-workspace-test-prompt-entries--headings
+              (list (car zettel-workspace-test-prompt-entries--headings)))
+        ;; Act
+        (zettel-workspace-prompt-entries-mark)
+        ;; Assert
+        (should (equal (mapcar #'overlay-start (zettel-workspace-test-prompt-entries--marks)) '(1)))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-the-first-mark-clears-what-stood-before ()
+  "A buffer's first marking removes marks an earlier life of it left."
+  (zettel-workspace-test-prompt-entries--with-tree nil
+    ;; Arrange
+    (overlay-put (make-overlay 1 4) 'zettel-workspace-prompt-entry t)
+    ;; Act
+    (zettel-workspace-prompt-entries-mark)
+    ;; Assert
+    (should-not (zettel-workspace-test-prompt-entries--marks))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-mark-of-prose-asks-nothing-of-the-workspace ()
+  "Marking a composer that holds no entry never looks its workspace up."
+  (zettel-workspace-test-prompt-entries--with-tree nil
+    (cl-letf (((symbol-function 'zettel-workspace--ws-of-composer)
+               (lambda (_buffer) (ert-fail "looked the workspace up"))))
+      (zettel-workspace-prompt-entries-mark)
+      (should-not (zettel-workspace-test-prompt-entries--marks)))))
+
+;;;; ---- Reading the parse once ----
+
+(ert-deftest zettel-workspace-test-prompt-entries-unchanged-text-is-read-once ()
+  "Entries asked for again before an edit are not read from the parse again,
+and after one they are."
+  (let ((reads 0))
+    (zettel-workspace-test-prompt-entries--with-tree
+        (progn (cl-incf reads) zettel-workspace-test-prompt-entries--headings)
+      ;; Arrange
+      (zettel-workspace-prompt-entries-mark)
+      ;; Act
+      (let ((again (zettel-workspace-prompt-entries--entries)))
+        ;; Assert
+        (should (equal again '(("1.1" 1 7) ("2.1" 21 24))))
+        (should (= reads 1)))
+      (goto-char (point-max))
+      (insert "x")
+      (zettel-workspace-prompt-entries--entries)
+      (should (= reads 2)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-entries-read-while-narrowed-are-read-again-widened ()
+  "Entries read in a narrowed buffer are not taken for the whole buffer's."
+  (zettel-workspace-test-prompt-entries--with-tree nil
+    (cl-letf (((symbol-function 'treesit-query-capture)
+               #'zettel-workspace-test-prompt-entries--capture-accessible))
+      ;; Arrange
+      (save-restriction
+        (narrow-to-region 1 11)
+        (should (equal (mapcar #'car (zettel-workspace-prompt-entries--entries)) '("1.1"))))
+      ;; Act and assert
+      (should (equal (mapcar #'car (zettel-workspace-prompt-entries--entries)) '("1.1" "2.1"))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-the-query-is-compiled-once ()
+  "Every read uses the one compiled query."
+  (let ((compiled 0))
+    (zettel-workspace-test-prompt-entries--with-tree nil
+      (cl-letf (((symbol-function 'treesit-query-compile)
+                 (lambda (_language _query) (cl-incf compiled) 'compiled)))
+        (zettel-workspace-prompt-entries-mark)
+        (zettel-workspace-prompt-entries-mark))
+      (should (= compiled 1)))))
+
 ;;;; ---- Enabling a composer ----
 
 (ert-deftest zettel-workspace-test-prompt-entries-enable-off-marks-nothing-and-says-so ()
@@ -354,6 +491,21 @@ mark."
                                #'zettel-workspace-prompt-entries--report 1)))
           (insert "x")
           (should (= marked 2)))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-enable-forgets-the-query-of-the-grammar-before ()
+  "A composer given a new parser compiles its query anew."
+  (zettel-workspace-test-prompt-entries--capturing
+    (let ((zettel-workspace-input-entry-marking t))
+      (cl-letf (((symbol-function 'zettel-workspace-prompt-entries-ensure) #'funcall)
+                ((symbol-function 'treesit-parser-create) (lambda (_language) 'parser))
+                ((symbol-function 'zettel-workspace-prompt-entries-mark) #'ignore))
+        (with-temp-buffer
+          ;; Arrange
+          (setq zettel-workspace-prompt-entries--heading-query 'compiled-before)
+          ;; Act
+          (zettel-workspace-prompt-entries-enable "ws-1")
+          ;; Assert
+          (should-not zettel-workspace-prompt-entries--heading-query))))))
 
 (ert-deftest zettel-workspace-test-prompt-entries-enable-for-a-composer-that-died-touches-nothing ()
   "A grammar loading after its composer was killed creates no parser anywhere."
@@ -406,6 +558,21 @@ of every rung."
     (should (equal (car sent) '(:workspace (:id "ws-1" :dir "/w") :labels ("1.1" "2.1")
                                :at-point (:arm :entry :value (:label "2.1")) :edits 0)))))
 
+(ert-deftest zettel-workspace-test-prompt-entries-an-edit-made-while-narrowed-hides-no-entry ()
+  "A command that narrows, edits and widens is reported with every entry."
+  (zettel-workspace-test-prompt-entries--reporting
+    (cl-letf (((symbol-function 'treesit-query-capture)
+               #'zettel-workspace-test-prompt-entries--capture-accessible))
+      ;; Arrange
+      (goto-char 2)
+      (save-restriction
+        (narrow-to-region 1 11)
+        (zettel-workspace-prompt-entries--on-change 2 3 0))
+      ;; Act
+      (zettel-workspace-prompt-entries--report)
+      ;; Assert
+      (should (equal (plist-get (car sent) :labels) '("1.1" "2.1"))))))
+
 (ert-deftest zettel-workspace-test-prompt-entries-an-edit-is-reported-though-no-entry-moved ()
   "Typing that moves neither the labels nor point's entry still sends a report,
 carrying the edit count."
@@ -421,6 +588,133 @@ carrying the edit count."
     (zettel-workspace-prompt-entries--report)
     ;; Assert
     (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 0)))))
+
+(defmacro zettel-workspace-test-prompt-entries--typing (&rest body)
+  "Run BODY in a reporting composer whose standing entries are reported.
+Binds `now', the clock an edit reads, and `pointer', where the pointer
+stands, both places BODY sets; the function `edit' makes one edit, runs
+the command's report and answers it, with success unless given another
+REPLY."
+  (declare (indent 0))
+  `(zettel-workspace-test-prompt-entries--reporting
+     (let ((now 100.0) (pointer '(5 . 5)))
+       (cl-letf (((symbol-function 'float-time) (lambda (&optional _time) now))
+                 ((symbol-function 'mouse-absolute-pixel-position) (lambda () pointer)))
+         (cl-flet ((edit (&optional reply)
+                     (let ((before (length sent)))
+                       (zettel-workspace-prompt-entries--on-change 2 3 0)
+                       (zettel-workspace-prompt-entries--report)
+                       (when (> (length sent) before)
+                         (funcall answer (or reply '(:arm :success :value nil)))))))
+           (goto-char 2)
+           (zettel-workspace-prompt-entries--report)
+           (funcall answer '(:arm :success :value nil))
+           ,@body)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-within-a-second-is-reported-by-its-first-key ()
+  "Keys typed on under a still pointer send nothing more for a second."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Act
+    (edit)
+    (setq now 100.5) (edit)
+    (setq now 100.9) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-run-longer-than-a-second-is-reported-again ()
+  "Typing that never pauses is still reported a second after its last report."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Act
+    (dolist (at '(100.0 100.4 100.8 101.2 101.6))
+      (setq now at)
+      (edit))
+    ;; Assert: the first edit and the fourth, each with every edit counted.
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(4 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-refused-report-is-made-good-within-the-run ()
+  "A report refused mid-run is not asked again at once, but by the next news."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit '(:arm :error :value (:cause (:arm :not-yet-adopted :value nil))))
+    ;; Act: the next command, and a key within the second, send nothing.
+    (zettel-workspace-prompt-entries--report)
+    (setq now 100.6) (edit)
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))
+    (setq now 101.1) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(3 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-the-clock-went-back-is-reported ()
+  "A clock set back does not silence the composer until it catches up."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    ;; Act
+    (setq now 40.0) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-a-pause-is-reported ()
+  "The first key after a pause is reported, with every edit counted."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    (setq now 100.5) (edit)
+    ;; Act
+    (setq now 101.5) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(3 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-typing-on-after-the-pointer-moved-is-reported ()
+  "A key typed after the pointer moved is reported, though typing never paused."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (edit)
+    ;; Act
+    (setq now 100.2 pointer '(9 . 5)) (edit)
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(2 1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-a-new-label-is-reported-mid-run ()
+  "A key that changes the entries is reported though typing never paused."
+  (let ((zettel-workspace-test-prompt-entries--headings (list (car zettel-workspace-test-prompt-entries--headings))))
+    (zettel-workspace-test-prompt-entries--typing
+      ;; Arrange
+      (edit)
+      (setq zettel-workspace-test-prompt-entries--headings
+            '(("heading" 1 10 ("label" 1 4)) ("heading" 21 30 ("label" 21 24))))
+      ;; Act
+      (setq now 100.2) (edit)
+      ;; Assert
+      (should (equal (mapcar (lambda (r) (plist-get r :labels)) sent)
+                     '(("1.1" "2.1") ("1.1") ("1.1")))))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-an-edit-owed-while-a-report-is-in-flight-is-sent-after ()
+  "An edit that is news, made while a report is unanswered, is reported once it
+is answered."
+  (zettel-workspace-test-prompt-entries--reporting
+    ;; Arrange
+    (goto-char 2)
+    (zettel-workspace-prompt-entries--report)
+    (zettel-workspace-prompt-entries--on-change 2 3 0)
+    (zettel-workspace-prompt-entries--report)
+    (should (= (length sent) 1))
+    ;; Act
+    (funcall answer '(:arm :success :value nil))
+    ;; Assert
+    (should (equal (mapcar (lambda (r) (plist-get r :edits)) sent) '(1 0)))))
+
+(ert-deftest zettel-workspace-test-prompt-entries-an-edit-nothing-could-carry-stays-owed ()
+  "An edit whose report found no daemon is reported by the next command."
+  (zettel-workspace-test-prompt-entries--typing
+    ;; Arrange
+    (cl-letf (((symbol-function 'zettel-workspace-host-conn-or-primary) (lambda (_ws) nil)))
+      (edit))
+    (should (= (length sent) 1))
+    ;; Act
+    (zettel-workspace-prompt-entries--report)
+    ;; Assert
+    (should (equal (plist-get (car sent) :edits) 1))))
 
 (ert-deftest zettel-workspace-test-prompt-entries-report-now-reports-outside-a-command ()
   "Report-now sends the entries a restore inserted, with no command run."

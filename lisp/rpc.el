@@ -46,6 +46,7 @@
 (require 'cl-lib)
 
 (declare-function zettel-workspace-wire-call "wire-common" (direction codec value))
+(declare-function zettel-workspace-push-cost-apply "push-cost" (decoded handler))
 (declare-function zettel-workspace--log-excerpt "core" (text &optional chars))
 (declare-function zettel-workspace--capture-log-scope "core" (scope))
 
@@ -335,7 +336,7 @@ and so needs no codec."
                     (lambda (err)
                       (zettel-workspace--error log-scope "elisp.rpc.push-invalid method={method} error={error} body={body}"
                                          :method (prin1-to-string method) :error (prin1-to-string err) :body (prin1-to-string (zettel-workspace-rpc--logged-body alist)))))))
-         (funcall on-push (car decoded))))
+         (zettel-workspace-push-cost-apply (car decoded) on-push)))
      (lambda (outcome)
        (zettel-workspace--info log-scope "elisp.rpc.stream-close method={method} outcome={outcome}" :method (prin1-to-string method) :outcome (prin1-to-string (car outcome)))
        (when on-close (funcall on-close outcome)))
@@ -964,15 +965,16 @@ compares it."
 
 (defun zettel-workspace-rpc-watch-workspace-roster (conn on-push on-close &optional on-open)
   "Subscribe to the whole workspace roster on CONN.
-The roster is the one source of Emacs's tabs and their paint; the request
-message is empty and each push is the whole view.  ON-PUSH receives the
+The roster is the one source of Emacs's tabs and their paint.  The request
+names an editor as the reader, so what only a sidebar draws is not sent and a
+change to nothing else carries nothing.  ON-PUSH receives the
 decoded roster push plist; ON-OPEN, when given, runs once the stream is
 ACCEPTED."
   (zettel-workspace-rpc--stream
    conn "WatchWorkspaceRoster"
    #'zettel-workspace-wire-encode-watch-workspace-roster-request
    #'zettel-workspace-wire-decode-watch-workspace-roster-response
-   nil
+   '(:reader (:arm :editor))
    on-push on-close on-open))
 
 (provide 'rpc)

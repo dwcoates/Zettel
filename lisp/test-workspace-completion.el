@@ -290,6 +290,31 @@ here."
     ;; Assert
     (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))))
 
+(ert-deftest zettel-workspace-test-workspace-completion-mark-two-words-joined-into-a-name ()
+  "Deleting the space between two words marks the open name they make."
+  (zettel-workspace-test-workspace-completion--marking '("parser-fix")
+    ;; Arrange
+    (insert "ask parser -fix now")
+    (should-not (zettel-workspace-test-workspace-completion--marked))
+    ;; Act
+    (delete-region 11 12)
+    ;; Assert
+    (should (equal (buffer-string) "ask parser-fix now"))
+    (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))))
+
+(ert-deftest zettel-workspace-test-workspace-completion-mark-is-removed-when-the-word-is-split ()
+  "A space typed inside a marked name unmarks both of its halves."
+  (zettel-workspace-test-workspace-completion--marking '("parser-fix")
+    ;; Arrange
+    (insert "ask parser-fix now")
+    (should (equal (zettel-workspace-test-workspace-completion--marked) '("parser-fix")))
+    ;; Act
+    (goto-char 11)
+    (insert " ")
+    ;; Assert
+    (should (equal (buffer-string) "ask parser -fix now"))
+    (should-not (zettel-workspace-test-workspace-completion--marked))))
+
 (ert-deftest zettel-workspace-test-workspace-completion-mark-is-removed-when-the-word-changes ()
   "Typing on past an open workspace's name unmarks it."
   (zettel-workspace-test-workspace-completion--marking '("parser-fix")
@@ -299,6 +324,26 @@ here."
     (insert "es")
     ;; Assert
     (should-not (zettel-workspace-test-workspace-completion--marked))))
+
+(ert-deftest zettel-workspace-test-workspace-completion-names-are-built-once-per-push ()
+  "The same targets answer the very same table, and new targets a new one."
+  (with-temp-buffer
+    ;; Arrange
+    (let* ((targets (list (list :name "a") (list :name "b")))
+           (names (zettel-workspace--workspace-completion-names targets)))
+      ;; Act and assert
+      (should (eq (zettel-workspace--workspace-completion-names targets) names))
+      (should (gethash "a" names))
+      (should (gethash "b" names))
+      (let ((next (zettel-workspace--workspace-completion-names (list (list :name "b")))))
+        (should-not (gethash "a" next))
+        (should (gethash "b" next))))))
+
+(ert-deftest zettel-workspace-test-workspace-completion-names-of-no-targets-is-nil ()
+  "With no targets there is no table, even after some were known."
+  (with-temp-buffer
+    (zettel-workspace--workspace-completion-names (list (list :name "a")))
+    (should-not (zettel-workspace--workspace-completion-names nil))))
 
 (defmacro zettel-workspace-test-workspace-completion--composer (text names &rest body)
   "Run BODY in \"ws-1\"'s one composer, holding TEXT, NAMES (a place) its targets."

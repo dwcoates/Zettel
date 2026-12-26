@@ -4815,6 +4815,40 @@ exemption has its own test."
     (should (member "elisp.panels.opened-on-arrival ws=arrived-ws reason=arrived"
                     records))))
 
+(ert-deftest zettel-workspace-test-panels-arrival-ends-the-open-s-latency ()
+  "The open is measured to the moment the arriving workspace's panels stand."
+  (zettel-workspace-test--with-arrival
+    (let ((ended nil))
+      (cl-letf (((symbol-function 'zettel-workspace-open-latency-shown)
+                 (lambda (ws id) (push (list ws id opened) ended))))
+        ;; Act
+        (zettel-workspace--panels-open-on-arrival "arrived-ws" "ws-1"))
+      ;; Assert: once, and after the panels were opened.
+      (should (equal ended '(("arrived-ws" "ws-1" "arrived-ws")))))))
+
+(ert-deftest zettel-workspace-test-panels-arrival-held-for-a-minibuffer-ends-its-latency-at-the-release ()
+  "Panels a minibuffer holds back do not stand yet, so the open is not over."
+  (let ((anchor (symbol-function 'zettel-workspace--call-in-background-workspace))
+        (typing t)
+        (ended nil))
+    (zettel-workspace-test--with-arrival
+      (let ((zettel-workspace--minibuffer-held nil))
+        (cl-letf (((symbol-function 'zettel-workspace--call-in-background-workspace) anchor)
+                  ((symbol-function 'zettel-workspace--minibuffer-active-p) (lambda () typing))
+                  ((symbol-function 'zettel-workspace--ws-all-names) (lambda () '("arrived-ws")))
+                  ((symbol-function 'zettel-workspace--ws-current-name) (lambda () "arrived-ws"))
+                  ((symbol-function 'zettel-workspace--clean-frame-foreign-windows) #'ignore)
+                  ((symbol-function 'zettel-workspace-open-latency-shown)
+                   (lambda (_ws id) (push id ended))))
+          ;; Act
+          (zettel-workspace--panels-open-on-arrival "arrived-ws" "ws-1")
+          (let ((while-held ended))
+            (setq typing nil)
+            (zettel-workspace--minibuffer-release)
+            ;; Assert
+            (should-not while-held)
+            (should (equal ended '("ws-1")))))))))
+
 (ert-deftest zettel-workspace-test-panels-arrival-is-idempotent-when-already-open ()
   "An arrival whose panels are already on screen dispatches nothing."
   ;; Arrange

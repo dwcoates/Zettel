@@ -54,7 +54,9 @@ export const file_frontend_v1_workspace_mention: GenFile = /*@__PURE__*/
  * linkable cannot differ.
  *
  * Pushed whole, and again only when the set changes, so a push is always a
- * change a page re-links its drawn bubbles for and a composer re-marks for.
+ * change a page re-links its drawn bubbles for and a composer re-marks for. A
+ * composer that is not on screen is sent its changed set once its workspace is
+ * selected (zettel.v1.WatchHostWorkspaceResponse.mention_targets).
  *
  * @generated from message frontend.v1.WorkspaceMentionTargets
  */

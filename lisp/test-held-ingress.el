@@ -57,7 +57,7 @@ Each has a project directory; ws-one has a live composer buffer."
   (zettel-workspace-test-hi--with
     ;; Act
     (let ((path (zettel-workspace-held-ingress-write
-                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")))
+                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))))
       ;; Assert
       (should (string-match-p
                (format "\\`held_[0-9]\\{8\\}T[0-9]\\{6\\}\\.[0-9]\\{9\\}_%s_k-1\\.json\\'"
@@ -69,7 +69,7 @@ Each has a project directory; ws-one has a live composer buffer."
   (zettel-workspace-test-hi--with
     ;; Act
     (let ((path (zettel-workspace-held-ingress-write
-                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")))
+                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))))
       ;; Assert
       (should (equal (file-name-directory path)
                      (file-name-as-directory
@@ -80,7 +80,7 @@ Each has a project directory; ws-one has a live composer buffer."
   (zettel-workspace-test-hi--with
     ;; Act
     (let* ((path (zettel-workspace-held-ingress-write
-                  "ws-one" (zettel-workspace-test--user-said "hello") :deferred-prompt "k-1"))
+                  "ws-one" (zettel-workspace-test--user-said "hello") :deferred-prompt "k-1" (zettel-workspace--now)))
            (body (with-temp-buffer
                    (insert-file-contents path)
                    (json-parse-buffer :object-type 'alist))))
@@ -99,7 +99,7 @@ Each has a project directory; ws-one has a live composer buffer."
   "Write one entry under DELIVERY and return its body's `delivery' member.
 Answers the symbol `absent' when the body carries no such member."
   (let* ((path (zettel-workspace-held-ingress-write
-                "ws-one" (zettel-workspace-test--user-said "hi") :deferred-prompt "k-1" delivery))
+                "ws-one" (zettel-workspace-test--user-said "hi") :deferred-prompt "k-1" (zettel-workspace--now) delivery))
          (body (with-temp-buffer
                  (insert-file-contents path)
                  (json-parse-buffer :object-type 'alist))))
@@ -141,7 +141,7 @@ Answers the symbol `absent' when the body carries no such member."
   (zettel-workspace-test-hi--with
     ;; Act
     (let* ((path (zettel-workspace-held-ingress-write
-                  "ws-one" (zettel-workspace-test--user-said "héllo ✓ 日本") :user-sent "k-1"))
+                  "ws-one" (zettel-workspace-test--user-said "héllo ✓ 日本") :user-sent "k-1" (zettel-workspace--now)))
            (body (with-temp-buffer
                    (let ((coding-system-for-read 'utf-8))
                      (insert-file-contents path))
@@ -154,7 +154,7 @@ Answers the symbol `absent' when the body carries no such member."
   "The body is renamed into place, so no dot-prefixed temp file remains."
   (zettel-workspace-test-hi--with
     ;; Act
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))
     ;; Assert
     (should (equal (length (zettel-workspace-test-hi--files)) 1))
     (should-not (seq-some (lambda (f) (string-prefix-p "." f)) (zettel-workspace-test-hi--files)))))
@@ -164,10 +164,10 @@ Answers the symbol `absent' when the body carries no such member."
   (zettel-workspace-test-hi--with
     ;; Arrange
     (let ((first (zettel-workspace-held-ingress-write
-                  "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")))
+                  "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))))
       ;; Act
       (let ((second (zettel-workspace-held-ingress-write
-                     "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")))
+                     "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))))
         ;; Assert
         (should (equal second first))
         (should (equal (zettel-workspace-held-ingress-waiting "ws-one") 1))))))
@@ -177,28 +177,28 @@ Answers the symbol `absent' when the body carries no such member."
   (zettel-workspace-test-hi--with
     ;; Act, Assert
     (should-error (zettel-workspace-held-ingress-write
-                   "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "../k"))))
+                   "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "../k" (zettel-workspace--now)))))
 
 (ert-deftest zettel-workspace-held-ingress-write-refuses-a-workspace-with-no-directory ()
   "An entry must name its workspace, so one with no directory signals."
   (zettel-workspace-test-hi--with
     ;; Act, Assert
     (should-error (zettel-workspace-held-ingress-write
-                   "ws-nowhere" (zettel-workspace-test--user-said "hi") :user-sent "k-1"))))
+                   "ws-nowhere" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now)))))
 
 (ert-deftest zettel-workspace-held-ingress-write-refuses-an-unknown-origin ()
   "The origin vocabulary is closed; an unknown one is refused before writing."
   (zettel-workspace-test-hi--with
     ;; Act, Assert
     (should-error (zettel-workspace-held-ingress-write
-                   "ws-one" (zettel-workspace-test--user-said "hi") :no-such-origin "k-1"))
+                   "ws-one" (zettel-workspace-test--user-said "hi") :no-such-origin "k-1" (zettel-workspace--now)))
     (should-not (zettel-workspace-test-hi--files))))
 
 (ert-deftest zettel-workspace-held-ingress-write-draws-the-waiting-line ()
   "A written entry shows at once in the composer's waiting line."
   (zettel-workspace-test-hi--with
     ;; Act
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))
     ;; Assert
     (should (equal (zettel-workspace-test-hi--shown "ws-one") "1 prompt waiting for the daemon"))))
 
@@ -209,9 +209,20 @@ Answers the symbol `absent' when the body carries no such member."
   (zettel-workspace-test-hi--with
     ;; Arrange
     (let ((first (zettel-workspace-held-ingress-write
-                  "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-b"))
+                  "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-b" (zettel-workspace--now)))
           (second (zettel-workspace-held-ingress-write
-                   "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-a")))
+                   "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-a" (zettel-workspace--now))))
+      ;; Act, Assert
+      (should (equal (zettel-workspace-held-ingress-entries "ws-one") (list first second))))))
+
+(ert-deftest zettel-workspace-held-ingress-entries-stand-in-the-order-they-were-sent ()
+  "An entry written first for a prompt sent second stands second."
+  (zettel-workspace-test-hi--with
+    ;; Arrange
+    (let ((second (zettel-workspace-held-ingress-write
+                   "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-a" 1700000000.5))
+          (first (zettel-workspace-held-ingress-write
+                  "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-b" 1700000000.25)))
       ;; Act, Assert
       (should (equal (zettel-workspace-held-ingress-entries "ws-one") (list first second))))))
 
@@ -219,7 +230,7 @@ Answers the symbol `absent' when the body carries no such member."
   "Another workspace's entries are not this one's waiting prompts."
   (zettel-workspace-test-hi--with
     ;; Arrange
-    (zettel-workspace-held-ingress-write "ws-two" (zettel-workspace-test--user-said "a") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-two" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))
     ;; Act, Assert
     (should (equal (zettel-workspace-held-ingress-waiting "ws-one") 0))))
 
@@ -245,8 +256,8 @@ Everything in memory is gone -- the workspace's cached hash, the composer
 and its line -- and only the files remain."
   (zettel-workspace-test-hi--with
     ;; Arrange: two prompts held by the Emacs that is about to die.
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1")
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-2")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-2" (zettel-workspace--now))
     (let ((dir (zettel-workspace--ws-get "ws-one" :project-dir))
           (reborn (generate-new-buffer " *hi-reborn*")))
       (unwind-protect
@@ -267,7 +278,7 @@ and its line -- and only the files remain."
   (zettel-workspace-test-hi--with
     ;; Arrange
     (let ((path (zettel-workspace-held-ingress-write
-                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1")))
+                 "ws-one" (zettel-workspace-test--user-said "hi") :user-sent "k-1" (zettel-workspace--now))))
       (delete-file path)
       ;; Act
       (run-hook-with-args 'zettel-workspace-host-update-functions "ws-one" nil)
@@ -308,7 +319,7 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "A written entry reaches the page as its key, its instant and its said."
   (zettel-workspace-test-hi--with-page
     ;; Act
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "sent offline") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "sent offline") :user-sent "k-1" (zettel-workspace--now))
     ;; Assert
     (let ((view (aref (cdar pushed) 0)))
       (should (equal (caar pushed) "ws-one"))
@@ -321,9 +332,9 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "A second entry hands the page both, oldest first."
   (zettel-workspace-test-hi--with-page
     ;; Arrange
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))
     ;; Act
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-2")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "b") :user-sent "k-2" (zettel-workspace--now))
     ;; Assert
     (should (equal (zettel-workspace-test-hi--keys (cdar pushed)) '("k-1" "k-2")))))
 
@@ -331,7 +342,7 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "A re-count that finds the same keys hands the page nothing."
   (zettel-workspace-test-hi--with-page
     ;; Arrange
-    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1")
+    (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))
     ;; Act
     (zettel-workspace-held-ingress-refresh "ws-one")
     ;; Assert
@@ -341,7 +352,7 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "The daemon removes the entry, then pushes; the page is handed none."
   (zettel-workspace-test-hi--with-page
     ;; Arrange
-    (let ((path (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1")))
+    (let ((path (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))))
       (delete-file path)
       ;; Act
       (run-hook-with-args 'zettel-workspace-host-update-functions "ws-one" nil)
@@ -352,7 +363,7 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "A workspace whose page was handed entries is re-counted with no composer."
   (zettel-workspace-test-hi--with-page
     ;; Arrange
-    (let ((path (zettel-workspace-held-ingress-write "ws-two" (zettel-workspace-test--user-said "a") :user-sent "k-1")))
+    (let ((path (zettel-workspace-held-ingress-write "ws-two" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now))))
       (delete-file path)
       ;; Act
       (run-hook-with-args 'zettel-workspace-host-update-functions "ws-two" nil)
@@ -363,7 +374,7 @@ PUSHED holds (WS . ENTRIES) per push, newest first."
   "An entry that is not JSON is recorded as an ERROR naming it, and not handed."
   (zettel-workspace-test-hi--with-page
     ;; Arrange
-    (let ((path (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1"))
+    (let ((path (zettel-workspace-held-ingress-write "ws-one" (zettel-workspace-test--user-said "a") :user-sent "k-1" (zettel-workspace--now)))
           (errors nil))
       (with-temp-file path (insert "not json"))
       (clrhash zettel-workspace--held-ingress-pushed)

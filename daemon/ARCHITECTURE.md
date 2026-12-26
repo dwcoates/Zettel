@@ -1071,9 +1071,10 @@ A client whose `SubmitPrompt` the daemon did not answer — no daemon, a stuck
 one, a handover refusal — never holds the prompt in its own memory. It writes
 ONE file per prompt into `$ZETTEL_STATE_DIR/held-prompts/`, under a
 dot-prefixed temporary name renamed into place, named
-`held_<UTC %Y%m%dT%H%M%S.%N>_<md5hex(dir)[:8]>_<idempotency key>.json` so
-name order is write order and a client can count a workspace's waiting prompts
-from the names alone:
+`held_<UTC %Y%m%dT%H%M%S.%N>_<md5hex(dir)[:8]>_<idempotency key>.json` whose
+instant is when the prompt was sent, so name order is the order the prompts were
+sent in and a client can count a workspace's waiting prompts from the names
+alone:
 
 ```json
 {

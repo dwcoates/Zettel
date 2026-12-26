@@ -95,6 +95,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 (require 'home)
 
 (require 'cl-lib)
@@ -103,7 +104,7 @@
 (declare-function zettel-workspace--frontend-link-refused-p "frontend" (operation))
 (declare-function zettel-workspace-popup-show "popup" (buffer))
 (defvar zettel-workspace-link-ask-daemon-gone-function)
-(declare-function zettel-workspace--with-deferred-quit "core")
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
 (declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
 (declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--logfile-path "core" ())
@@ -551,8 +552,40 @@ for as long as a handover lasted."
      (unless (process-live-p process)
        (funcall on-exit (process-exit-status process))))))
 
+(defun zettel-workspace-daemon--repeat-count-p (line)
+  "Return non-nil when LINE is a record that counts repeats of another.
+A process writes the counts it still holds as it exits, after the record that
+says why.  A LINE that is no JSON object is no count: a panic writes plain text."
+  (when-let ((record (condition-case nil
+                         (json-parse-string line :object-type 'hash-table)
+                       (json-error nil)))
+             ((hash-table-p record))
+             (context (gethash "context" record))
+             ((hash-table-p context)))
+    (cl-every (lambda (field) (gethash field context))
+              '("repeats" "first_repeat" "last_repeat"))))
+
+(defun zettel-workspace-daemon--run-log-last-line (path)
+  "Return the last line of the current buffer, PATH's text, that says something.
+Blank lines and counts of repeated records are passed over
+\(`zettel-workspace-daemon--repeat-count-p').  With no such line, a DESCRIPTION
+of what PATH holds instead."
+  (goto-char (point-max))
+  (let ((line nil) (counts 0))
+    (while (progn
+             (skip-chars-backward " \t\n\r")
+             (let ((end (point)))
+               (forward-line 0)
+               (setq line (buffer-substring-no-properties (point) end)))
+             (zettel-workspace-daemon--repeat-count-p line))
+      (setq counts (1+ counts)))
+    (cond
+     ((not (string-empty-p line)) line)
+     ((> counts 0) (format "<%s holds only counts of repeated records>" path))
+     (t (format "<%s is empty>" path)))))
+
 (defun zettel-workspace--frontend-run-log-tail ()
-  "External-boundary wrapper: the last non-blank line of `daemon.run.log\='.
+  "External-boundary wrapper: the last telling line of `daemon.run.log\='.
 Returns a DESCRIPTION when there is no line to return — an unreadable or
 empty run log is itself the diagnosis, and answering nil would hand the
 caller a blank where the reason belongs."
@@ -561,13 +594,7 @@ caller a blank where the reason belongs."
         (format "<no readable %s>" path)
       (with-temp-buffer
         (insert-file-contents path) ;; ALLOW-EXTERNAL-BOUNDARY
-        (goto-char (point-max))
-        (skip-chars-backward " \t\n\r")
-        (let ((end (point)))
-          (forward-line 0)
-          (if (= (point) end)
-              (format "<%s is empty>" path)
-            (buffer-substring-no-properties (point) end)))))))
+        (zettel-workspace-daemon--run-log-last-line path)))))
 
 (defun zettel-workspace--frontend-stdio-log-tail ()
   "External-boundary wrapper: the last non-blank line of the daemon stdio log.

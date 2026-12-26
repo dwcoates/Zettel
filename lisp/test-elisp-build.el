@@ -3,48 +3,18 @@
 ;;; Commentary:
 
 ;; Run with:
-;;   emacs -batch -Q -l ert -l lisp/test-elisp-build.el -f ert-run-tests-batch-and-exit
+;;   zettel test run -ert lisp/test-elisp-build.el
 ;;
-;; The elisp build is a CROSS-LANGUAGE contract: `proto/vocab/elisp-build.json'
-;; is the vector the daemon's Go side asserts too, so both the pure build
-;; function and the per-file hashing are held to every case in it.  The
-;; pushed reload is driven with its external boundary (the `load') and the
-;; heartbeat assertion stubbed, against a module root built in a temp dir.
+;; The pushed reload is driven with its external boundaries (the `load', the
+;; compile's child) and the heartbeat assertion stubbed, against a module root
+;; built in a temp dir.  The cache it reads is test-elisp-cache.el's.
 
 ;;; Code:
 
 (require 'ert)
 (require 'cl-lib)
-(require 'json)
 
 (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
-
-(defconst zettel-workspace-test-eb--vector-file
-  (expand-file-name "../proto/vocab/elisp-build.json"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The cross-language elisp-build vector.")
-
-(defun zettel-workspace-test-eb--cases ()
-  "Return the vector's cases, each an alist with `name', `modules' and `want'."
-  (alist-get 'cases
-             (json-parse-string
-              (with-temp-buffer
-                (insert-file-contents zettel-workspace-test-eb--vector-file)
-                (buffer-string))
-              :object-type 'alist :array-type 'list :null-object nil)))
-
-(defun zettel-workspace-test-eb--utf8-sha256 (content)
-  "Return the SHA-256 of CONTENT's UTF-8 bytes."
-  (secure-hash 'sha256 (encode-coding-string content 'utf-8)))
-
-(defun zettel-workspace-test-eb--write-bytes (file content)
-  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
-  (make-directory (file-name-directory file) t)
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert (encode-coding-string content 'utf-8))
-    (let ((coding-system-for-write 'no-conversion))
-      (write-region (point-min) (point-max) file nil 'silent))))
 
 (defmacro zettel-workspace-test-eb--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
@@ -53,17 +23,21 @@
 
 (defun zettel-workspace-test-eb--write-root (root modules &optional absent)
   "Write a module root at ROOT: loader.el naming MODULES, and their sources.
-Every module in ABSENT is named by loader.el but gets no file."
-  (zettel-workspace-test-eb--write-bytes
+Every module in ABSENT is named by loader.el but gets no file.  The root
+also gets the two files every compile of it needs."
+  (zettel-workspace-test--write-bytes
    (expand-file-name "lisp/loader.el" root)
    (concat ";;; loader.el\n"
            (mapconcat (lambda (m) (format "(zettel-workspace--load-module \"%s\")\n" m))
                       modules "")))
   (dolist (m modules)
     (unless (member m absent)
-      (zettel-workspace-test-eb--write-bytes
+      (zettel-workspace-test--write-bytes
        (expand-file-name (format "lisp/%s.el" m) root)
-       (format ";;; %s.el\n" m)))))
+       (format ";;; %s.el\n" m))))
+  (dolist (m '("home" "elisp-cache"))
+    (zettel-workspace-test--write-bytes
+     (expand-file-name (format "lisp/%s.el" m) root) (format ";;; %s.el\n" m))))
 
 ;;;; ---- Harness for the logger and the reload's boundaries ----
 
@@ -96,7 +70,17 @@ Every module in ABSENT is named by loader.el but gets no file."
        t))
 
 (defvar zettel-workspace-test-eb--compiles nil
-  "Every compile the reload scheduled, newest first, as (ROOT MODULES).")
+  "The root of every compile the finish asked for, newest first.")
+
+(defvar zettel-workspace-test-eb--idle-timers nil
+  "`run-with-idle-timer' calls captured by the harness, newest first: (SECS FN ARGS).")
+
+(defvar zettel-workspace-test-eb--children nil
+  "Every child the reload started, newest first: (DIR COMMAND CALLBACK).")
+
+(defconst zettel-workspace-test-eb--real-compile-loaded
+  (symbol-function 'zettel-workspace-elisp-compile-loaded)
+  "The real asker for the compile of what runs from source.")
 
 (defvar zettel-workspace-test-eb--reported nil
   "Every editor latency the reload reported, newest first, as (KIND SECONDS).")
@@ -148,11 +132,29 @@ a case binds it."
          (zettel-workspace-test-eb--failing-loads nil)
          (zettel-workspace-test-eb--reported nil)
          (zettel-workspace-test-eb--compiles nil)
-         (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds))
+         (zettel-workspace-test-eb--idle-timers nil)
+         (zettel-workspace-test-eb--children nil)
+         (zettel-workspace--elisp-reload nil)
+         (zettel-workspace--elisp-reloads-waiting nil)
+         (zettel-workspace--elisp-loaded-artifacts nil)
+         (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds)
+         (zettel-workspace--elisp-dropped-modules nil)
+         (zettel-workspace--timers nil)
+         (zettel-workspace--keyed-timers nil)
+         ;; No case reads the host's own cache.
+         (process-environment (cons "ZETTEL_HOME=/nowhere/zettel" process-environment)))
      (cl-letf (((symbol-function 'zettel-workspace--elisp-undefined-functions)
                 #'zettel-workspace-test-eb--confined-undefined-functions)
-               ((symbol-function 'zettel-workspace-bytecode-schedule)
-                (lambda (root modules) (push (list root modules) zettel-workspace-test-eb--compiles)))
+               ((symbol-function 'zettel-workspace-elisp-compile-loaded)
+                (lambda (root) (push root zettel-workspace-test-eb--compiles)))
+               ((symbol-function 'zettel-workspace--async-command)
+                (lambda (_label dir command callback &optional _input)
+                  (push (list dir command callback) zettel-workspace-test-eb--children)
+                  'child))
+               ((symbol-function 'run-with-idle-timer)
+                (lambda (secs _repeat fn &rest args)
+                  (push (list secs fn args) zettel-workspace-test-eb--idle-timers)
+                  (timer-create)))
                ((symbol-function 'zettel-workspace-latency-report-editor)
                 (lambda (kind seconds) (push (list kind seconds) zettel-workspace-test-eb--reported)))
                ((symbol-function 'zettel-workspace--emit-log)
@@ -161,6 +163,9 @@ a case binds it."
                ((symbol-function 'zettel-workspace--emit-info)
                 (lambda (_ws fmt &rest args)
                   (push (cons :info (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-eb--logs)))
+               ((symbol-function 'zettel-workspace--emit-warn)
+                (lambda (_ws fmt &rest args)
+                  (push (cons :warn (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-eb--logs)))
                ((symbol-function 'zettel-workspace--emit-error)
                 (lambda (_ws fmt &rest args)
                   (push (cons :error (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-eb--logs)))
@@ -181,47 +186,6 @@ a case binds it."
                   (setq zettel-workspace-test-eb--heartbeat-ran t)
                   zettel-workspace-test-eb--heartbeat)))
        ,@body)))
-
-;;;; ---- The build: the cross-language vector ----
-
-(ert-deftest zettel-workspace-test-eb-vector-pure-build ()
-  "The pure build reproduces every case of the vector."
-  (dolist (case (zettel-workspace-test-eb--cases))
-    ;; Arrange
-    (let ((entries (delq nil
-                         (mapcar (lambda (m)
-                                   (let ((content (alist-get 'content m)))
-                                     (and content
-                                          (cons (alist-get 'name m)
-                                                (zettel-workspace-test-eb--utf8-sha256 content)))))
-                                 (alist-get 'modules case)))))
-      ;; Act / Assert
-      (should (equal (list (alist-get 'name case)
-                           (zettel-workspace-elisp-build-of entries))
-                     (list (alist-get 'name case) (alist-get 'want case)))))))
-
-(ert-deftest zettel-workspace-test-eb-vector-per-file-hashing ()
-  "Hashing each case's files, written as UTF-8 bytes, reproduces the vector."
-  (dolist (case (zettel-workspace-test-eb--cases))
-    (zettel-workspace-test-eb--with-root root
-      ;; Arrange
-      (let ((names (mapcar (lambda (m) (alist-get 'name m)) (alist-get 'modules case))))
-        (dolist (m (alist-get 'modules case))
-          (when (alist-get 'content m)
-            (zettel-workspace-test-eb--write-bytes
-             (expand-file-name (format "lisp/%s.el" (alist-get 'name m)) root)
-             (alist-get 'content m))))
-        ;; Act
-        (let ((build (zettel-workspace-elisp-build-of
-                      (zettel-workspace-elisp-build-entries root names))))
-          ;; Assert
-          (should (equal (list (alist-get 'name case) build)
-                         (list (alist-get 'name case) (alist-get 'want case)))))))))
-
-(ert-deftest zettel-workspace-test-eb-vector-is-not-empty ()
-  "The vector the two suites above iterate actually carries cases."
-  ;; Arrange / Act / Assert
-  (should (>= (length (zettel-workspace-test-eb--cases)) 5)))
 
 ;;;; ---- The current build ----
 
@@ -252,46 +216,10 @@ calls are log-site macros."
 
 ;;;; ---- loader.el's module list ----
 
-(ert-deftest zettel-workspace-test-eb-config-modules-in-load-order ()
-  "The module list is loader.el's top-level load forms, in order."
-  (zettel-workspace-test-eb--with-root root
-    ;; Arrange
-    (zettel-workspace-test-eb--write-root root '("core" "wire-common" "status"))
-    ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
-                   '("core" "wire-common" "status")))))
-
-(ert-deftest zettel-workspace-test-eb-config-modules-skip-indented-mentions ()
-  "Only top-level lines count: an indented or commented mention is no module."
-  (zettel-workspace-test-eb--with-root root
-    ;; Arrange
-    (zettel-workspace-test-eb--write-bytes
-     (expand-file-name "lisp/loader.el" root)
-     (concat "(zettel-workspace--load-module \"core\")\n"
-             "  (zettel-workspace--load-module \"nested\")\n"
-             ";; (zettel-workspace--load-module \"commented\")\n"))
-    ;; Act / Assert
-    (should (equal (zettel-workspace--elisp-config-modules (expand-file-name "lisp/loader.el" root))
-                   '("core")))))
-
-(ert-deftest zettel-workspace-test-eb-loader-file-is-the-lisp-loader-when-there-is-one ()
-  "The module list is read from lisp/loader.el, else from the root's config.el."
-  (pcase-dolist (`(,name ,files ,want)
-                 '(("the loader beside a config.el" ("config.el" "lisp/loader.el") "lisp/loader.el")
-                   ("a checkout from before the move" ("config.el") "config.el")))
-    (ert-info (name)
-      (zettel-workspace-test-eb--with-root root
-        ;; Arrange
-        (dolist (file files)
-          (zettel-workspace-test-eb--write-bytes (expand-file-name file root) ";;; a loader\n"))
-        ;; Act / Assert
-        (should (equal (zettel-workspace--elisp-loader-file root) (expand-file-name want root)))))))
-
 (ert-deftest zettel-workspace-test-eb-config-modules-match-the-real-loader ()
   "The reader finds exactly the modules the batch load of loader.el recorded."
   ;; Arrange
-  (let ((config (expand-file-name "../../lisp/loader.el"
-                                  (file-name-directory zettel-workspace-test-eb--vector-file))))
+  (let ((config (expand-file-name "loader.el" zettel-workspace-test--module-dir)))
     ;; Act / Assert
     (should (equal (zettel-workspace--elisp-config-modules config)
                    (mapcar #'car zettel-workspace--elisp-module-builds)))))
@@ -340,51 +268,509 @@ calls are log-site macros."
       (should (zettel-workspace-elisp-reload-handle
                '(:module-root "/ours/zettel" :build "b1"))))))
 
+;;;; ---- The pushed reload: its steps ----
+;;
+;; These cases drive a whole reload: a push, the timers it schedules and the
+;; child it starts, over a checkout and a cache of their own.  The child is
+;; played by `zettel-workspace-test-eb--compile', which writes what it writes.
+
+(defmacro zettel-workspace-test-eb--with-checkout (names modules &rest body)
+  "Run BODY in the harness on a checkout of MODULES this Emacs runs.
+NAMES is (ROOT BUILD): the variables bound to the checkout's root and its
+elisp build.  The cache is empty."
+  (declare (indent 2))
+  `(zettel-workspace-test-eb--with-harness
+     (zettel-workspace-test-eb--with-root ,(car names)
+       (zettel-workspace-test--with-temp-dir home "zettel-workspace-eb-home"
+         (zettel-workspace-test-eb--write-root ,(car names) ,modules)
+         (let* ((process-environment (cons (concat "ZETTEL_HOME=" home) process-environment))
+                (zettel-workspace--frontend-root ,(car names))
+                (,(cadr names) (zettel-workspace-elisp-build-of
+                                (zettel-workspace-elisp-build-entries ,(car names) ,modules))))
+           (ignore ,(cadr names))
+           ,@body)))))
+
+(defun zettel-workspace-test-eb--compile (root &optional failing)
+  "Compile ROOT into the cache as the child does; return what it prints.
+Each module's compiled code records its own load.  A module of FAILING did
+not compile."
+  (let* ((named (zettel-workspace--elisp-config-modules (zettel-workspace--elisp-loader-file root)))
+         (entries (zettel-workspace-elisp-build-entries root named))
+         (build (zettel-workspace-elisp-build-of entries))
+         (manifest (zettel-elisp-cache--manifest-file (zettel-elisp-cache-environment root) build))
+         (modules nil))
+    (dolist (module named)
+      (let* ((sha (cdr (assoc module entries)))
+             (bytes (format "(push '(compiled %S) zettel-workspace-test-eb--loaded)\n" module))
+             (artifact (secure-hash 'sha256 bytes)))
+        (zettel-elisp-cache--write (zettel-elisp-cache-file 'artifacts artifact) bytes)
+        (push (append (list :module module)
+                      (cond ((null sha) '(:absent t))
+                            ((member module failing) (list :sha sha :error "it says so"))
+                            (t (list :sha sha :artifact artifact))))
+              modules)))
+    (zettel-elisp-cache--write
+     manifest (prin1-to-string (list :emacs (zettel-elisp-cache-emacs) :modules (nreverse modules))))
+    (format "%S\n" (list :build build :manifest manifest :compiled (- (length entries) (length failing))
+                                :reused 0 :failed (length failing)))))
+
+(defun zettel-workspace-test-eb--loads ()
+  "Return what was loaded, in order: (compiled MODULE) or (source MODULE) each."
+  (mapcar (lambda (load) (if (stringp load) (list 'source (file-name-base load)) load))
+          (reverse zettel-workspace-test-eb--loaded)))
+
+(defun zettel-workspace-test-eb--fire ()
+  "Run the oldest step a reload scheduled; return non-nil when there was one.
+The bound on the child is no step."
+  (when-let ((timer (car (last (seq-filter (lambda (timer) (< (car timer) 1))
+                                           zettel-workspace-test-eb--timers)))))
+    (setq zettel-workspace-test-eb--timers (delq timer zettel-workspace-test-eb--timers))
+    (apply (nth 1 timer) (nth 2 timer))
+    t))
+
+(defun zettel-workspace-test-eb--settle ()
+  "Run every step the reload schedules, until none is left."
+  (while (zettel-workspace-test-eb--fire)))
+
+(defun zettel-workspace-test-eb--push (root build done)
+  "Push a reload of ROOT's BUILD; its success goes onto DONE's car."
+  (zettel-workspace-elisp-reload-handle (list :module-root root :build build)
+                                  (lambda (ok) (push ok (car done)))))
+
+(defun zettel-workspace-test-eb--child-ends (ok output)
+  "End the child the reload started, with OK and OUTPUT, and what follows."
+  (funcall (nth 2 (pop zettel-workspace-test-eb--children)) ok output)
+  (zettel-workspace-test-eb--settle))
+
 (ert-deftest zettel-workspace-test-eb-reload-is-scheduled-out-of-the-filter ()
-  "A reload for this root runs from a zero-delay timer, never in the filter."
+  "A reload for this root begins from a zero-delay timer, never in the filter."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (should (equal (mapcar #'car zettel-workspace-test-eb--timers) '(0)))
+    (should-not zettel-workspace-test-eb--loaded)))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-a-cached-build-loads-its-compiled-code ()
+  "A build the cache holds whole loads compiled, with no child, and succeeds."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (should (equal (list (zettel-workspace-test-eb--loads) zettel-workspace-test-eb--children (car done))
+                     '(((compiled "core") (compiled "status")) nil (t)))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-records-what-runs-compiled ()
+  "After the reload the module builds and the loaded artifacts name every module."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (zettel-workspace-test-eb--compile root)
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (equal (list (zettel-workspace-elisp-build) (mapcar #'car zettel-workspace--elisp-loaded-artifacts))
+                   (list build '("core" "status"))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-reads-in-slices-and-loads-in-one-piece ()
+  "Reading yields between modules and defines nothing; one step loads them all."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status" "autosave")
+    (let ((zettel-workspace--elisp-read-slice-seconds 0)
+          (loaded-after-step nil))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build (list nil))
+      (while (zettel-workspace-test-eb--fire)
+        (push (length zettel-workspace-test-eb--loaded) loaded-after-step))
+      ;; Prepare, three slices, commit.
+      (should (equal (nreverse loaded-after-step) '(0 0 0 0 3))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-an-uncached-build-asks-a-child ()
+  "A build the cache lacks is compiled by a child, and nothing loads meanwhile."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (equal (mapcar #'butlast zettel-workspace-test-eb--children)
+                   (list (list root (zettel-elisp-cache-command root)))))
+    (should-not zettel-workspace-test-eb--loaded)))
+
+(ert-deftest zettel-workspace-test-eb-reload-loads-what-the-child-compiled ()
+  "Once the child ends, its compiled modules load, and it is recorded at INFO."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+      (should (equal (list (zettel-workspace-test-eb--loads) (car done))
+                     '(((compiled "core") (compiled "status")) (t))))
+      (should (zettel-workspace-test-eb--logged-p :info "compiled=2 reused=0 failed=0 wall-ms=")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-bounds-the-child ()
+  "The child has a time limit, which its end takes away."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (equal zettel-workspace-test-eb--timers
+                   `((,zettel-workspace--elisp-compile-seconds zettel-workspace--elisp-compile-overran (child)))))
+    (let ((cancelled 0))
+      (cl-letf (((symbol-function 'cancel-timer) (lambda (_timer) (setq cancelled (1+ cancelled)))))
+        (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root)))
+      (should (= 1 cancelled)))))
+
+(ert-deftest zettel-workspace-test-eb-reload-ends-a-child-past-its-time ()
+  "A child past its bound is told to end, at ERROR, and given a while to."
   (zettel-workspace-test-eb--with-harness
-    ;; Arrange
-    (let ((zettel-workspace--frontend-root "/ours/zettel/"))
-      ;; Act
-      (zettel-workspace-elisp-reload-handle '(:module-root "/ours/zettel/" :build "b1"))
-      ;; Assert
+    (let ((told nil))
+      (cl-letf (((symbol-function 'zettel-workspace--signal-process) (lambda (&rest args) (push args told))))
+        (zettel-workspace--elisp-compile-overran 'child))
+      (should (equal told '((child SIGTERM))))
       (should (equal zettel-workspace-test-eb--timers
-                     '((0 zettel-workspace--elisp-reload-then ("/ours/zettel/" "b1" nil)))))
-      (should (null zettel-workspace-test-eb--loaded)))))
+                     `((,zettel-workspace--elisp-compile-end-seconds zettel-workspace--elisp-compile-kill (child)))))
+      (should (zettel-workspace-test-eb--logged-p :error "compile-overran bound-seconds=")))))
 
-(ert-deftest zettel-workspace-test-eb-reload-carries-its-completion-to-the-timer ()
-  "A reload asked with ON-DONE hands it to the timer that runs the load."
+(ert-deftest zettel-workspace-test-eb-reload-kills-only-a-child-that-does-not-end ()
+  "A child still there after its while is killed, at ERROR; one that ended is not."
+  (dolist (live '(t nil))
+    (ert-info ((format "live=%s" live))
+      (zettel-workspace-test-eb--with-harness
+        (let ((killed nil))
+          (cl-letf (((symbol-function 'process-live-p) (lambda (_process) live))
+                    ((symbol-function 'delete-process) (lambda (process) (push process killed))))
+            (zettel-workspace--elisp-compile-kill 'child))
+          (should (equal (list killed (zettel-workspace-test-eb--logged-p :error "compile-killed"))
+                         (list (and live '(child)) live))))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-whose-child-does-not-start-loads-the-sources ()
+  "A child that cannot be started is a failed compile: an ERROR, and the sources."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (let ((done (list nil)))
+      (cl-letf (((symbol-function 'zettel-workspace--async-command)
+                 (lambda (&rest _) (signal 'file-missing '("Doing vfork" "No such file or directory")))))
+        (zettel-workspace-test-eb--push root build done)
+        (zettel-workspace-test-eb--settle))
+      (should (equal (list (zettel-workspace-test-eb--loads) (car done) zettel-workspace-test-eb--timers)
+                     '(((source "core")) (t) nil)))
+      (should (zettel-workspace-test-eb--logged-p :error "output=\"the compile did not start: Doing vfork")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-records-what-the-compiler-said ()
+  "What a compile printed is a WARNING, though every module compiled."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (zettel-workspace-test-eb--child-ends
+     t (concat "=== lisp/core.el\ncore.el: Warning: odd\n" (zettel-workspace-test-eb--compile root)))
+    (should (zettel-workspace-test-eb--logged-p :warn "compile-said module=core build="))
+    (should (zettel-workspace-test-eb--logged-p :warn "said=\"core.el: Warning: odd\""))))
+
+(ert-deftest zettel-workspace-test-eb-reload-with-a-silent-compiler-warns-of-nothing ()
+  "A compile that printed only its answer is no WARNING."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+    (should-not (zettel-workspace-test-eb--logged-p :warn ""))))
+
+(ert-deftest zettel-workspace-test-eb-reload-takes-its-modules-from-the-compile ()
+  "A loader.el gone since the compile changes nothing: the manifest names the modules."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (let ((output (zettel-workspace-test-eb--compile root)))
+        (delete-file (expand-file-name "lisp/loader.el" root))
+        (zettel-workspace-test-eb--child-ends t output))
+      (should (equal (list (zettel-workspace-test-eb--loads) (car done))
+                     '(((compiled "core") (compiled "status")) (t)))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-a-checkout-that-moved-on-loads-nothing ()
+  "Another build than the pushed one never loads, compiled or from source."
+  (dolist (compiled '(t nil))
+    (ert-info ((format "compiled=%s" compiled))
+      (zettel-workspace-test-eb--with-checkout (root build) '("core")
+        (let ((done (list nil))
+              (before zettel-workspace--elisp-module-builds))
+          (zettel-workspace-test-eb--push root build done)
+          (zettel-workspace-test-eb--settle)
+          (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; the next deploy's\n")
+          (if compiled
+              (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+            (zettel-workspace-test-eb--child-ends nil "died"))
+          (should (equal (list zettel-workspace-test-eb--loaded (car done)) '(nil (nil))))
+          (should (eq before zettel-workspace--elisp-module-builds))
+          (should (zettel-workspace-test-eb--logged-p :error (format "reload-moved-on pushed=%S" build))))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-hashes-a-source-as-it-loads-it ()
+  "A module that did not compile is hashed at its load, so a late edit is seen."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      ;; The child's end schedules the read; the edit lands before the load.
+      (funcall (nth 2 (pop zettel-workspace-test-eb--children)) t (zettel-workspace-test-eb--compile root '("status")))
+      (zettel-workspace-test--write-bytes (expand-file-name "lisp/status.el" root) ";; edited\n")
+      (zettel-workspace-test-eb--settle)
+      (should (equal (list zettel-workspace-test-eb--loaded (car done)) '(nil (nil)))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-whose-child-fails-loads-the-sources ()
+  "A child that fails, or answers nonsense, is an ERROR; the build still loads."
+  (dolist (end '((nil . "No space left") (t . "not an answer")))
+    (ert-info ((cdr end))
+      (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+        (let ((done (list nil)))
+          (zettel-workspace-test-eb--push root build done)
+          (zettel-workspace-test-eb--settle)
+          (zettel-workspace-test-eb--child-ends (car end) (cdr end))
+          (should (equal (list (zettel-workspace-test-eb--loads) (car done))
+                         '(((source "core") (source "status")) (t))))
+          (should (zettel-workspace-test-eb--logged-p :error (format "output=%S" (cdr end))))
+          (should (string-prefix-p "zettel: the elisp could not be compiled"
+                                   (car (last zettel-workspace-test-eb--messages)))))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-loads-a-module-that-did-not-compile-from-source ()
+  "A module that did not compile is an ERROR naming it, and loads from source."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (zettel-workspace-test-eb--child-ends
+       t (concat "=== lisp/status.el\nit says so\n" (zettel-workspace-test-eb--compile root '("status"))))
+      (should (equal (list (zettel-workspace-test-eb--loads) (car done) (mapcar #'car zettel-workspace--elisp-loaded-artifacts))
+                     '(((compiled "core") (source "status")) (t) ("core"))))
+      (should (zettel-workspace-test-eb--logged-p :error "module-compile-failed module=status error=\"it says so\""))
+      ;; Said once, by the ERROR.
+      (should-not (zettel-workspace-test-eb--logged-p :warn ""))
+      (should (equal zettel-workspace-test-eb--messages
+                     '("zettel: status.el did not compile, so it runs from source"))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-asks-again-for-a-module-that-did-not-compile ()
+  "A cached build with a failed module is compiled again, not loaded as it is."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--compile root '("core"))
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (= 1 (length zettel-workspace-test-eb--children)))))
+
+(ert-deftest zettel-workspace-test-eb-reload-loads-a-damaged-artifacts-module-from-source ()
+  "Compiled code that cannot be read is an ERROR, and that module loads from source."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (zettel-workspace-test-eb--compile root)
+    (zettel-workspace-test--write-bytes
+     (zettel-elisp-cache-file 'artifacts
+                              (secure-hash 'sha256 "(push '(compiled \"core\") zettel-workspace-test-eb--loaded)\n"))
+     "damaged")
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (equal (zettel-workspace-test-eb--loads) '((source "core") (compiled "status"))))
+    (should (zettel-workspace-test-eb--logged-p :error "artifact-unreadable module=core"))))
+
+(ert-deftest zettel-workspace-test-eb-reload-compiled-code-that-signals-is-a-failed-module ()
+  "Compiled code that signals as it runs fails its module, which is not recorded as running."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (cl-letf (((symbol-function 'zettel-elisp-cache-forms) (lambda (_artifact) '((error "Boom")))))
+        (zettel-workspace-test-eb--push root build done)
+        (zettel-workspace-test-eb--settle))
+      (should (equal (list (car done) zettel-workspace--elisp-loaded-artifacts) '((nil) nil)))
+      (should (zettel-workspace-test-eb--logged-p :error "reload-module-failed module=status")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-unreadable-cache-asks-the-child ()
+  "A cache that cannot be asked is an ERROR, and the child compiles."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (delete-file (expand-file-name "lisp/elisp-cache.el" root))
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (zettel-workspace-test-eb--logged-p :error "elisp.elisp-build.cache-unreadable"))
+    (should (= 1 (length zettel-workspace-test-eb--children)))))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-an-absent-module-is-a-failure ()
+  "A module loader.el names without a file is an ERROR among compiled ones."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core" "ghost")
+    (delete-file (expand-file-name "lisp/ghost.el" root))
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push
+       root (zettel-workspace-elisp-build-of (zettel-workspace-elisp-build-entries root '("core"))) done)
+      (zettel-workspace-test-eb--settle)
+      ;; A manifest with an absent module is not whole, so the child is asked.
+      (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+      (should (equal (list (zettel-workspace-test-eb--loads) (car done)) '(((compiled "core")) (nil))))
+      (should (zettel-workspace-test-eb--logged-p :error "reload-module-absent module=ghost")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-the-running-build-loads-nothing ()
+  "A push of the build that already runs compiled loads nothing and succeeds."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core" "status")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (setq zettel-workspace-test-eb--loaded nil
+            zettel-workspace-test-eb--heartbeat-ran nil)
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (should (equal (list zettel-workspace-test-eb--loaded zettel-workspace-test-eb--heartbeat-ran (car done))
+                     '(nil nil (t t))))
+      (should (zettel-workspace-test-eb--logged-p :info "reload-unchanged modules=2")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-that-changes-nothing-still-tells-another-build ()
+  "Nothing to load for a push whose build the checkout no longer is, is a failure."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build (list nil))
+      (zettel-workspace-test-eb--settle)
+      (zettel-workspace-test-eb--push root "another" done)
+      (zettel-workspace-test-eb--settle)
+      (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+      (should (equal (car done) '(nil)))
+      (should (zettel-workspace-test-eb--logged-p :error "reload-build-mismatch pushed=\"another\"")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-of-a-changed-comment-loads ()
+  "A source that changed without changing its compiled code still loads."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace-test-eb--compile root)
+    (zettel-workspace-test-eb--push root build (list nil))
+    (zettel-workspace-test-eb--settle)
+    (setq zettel-workspace-test-eb--loaded nil)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; another comment\n")
+    (zettel-workspace-test-eb--compile root)
+    (zettel-workspace-test-eb--push
+     root (zettel-workspace-elisp-build-of (zettel-workspace-elisp-build-entries root '("core"))) (list nil))
+    (zettel-workspace-test-eb--settle)
+    (should (equal (zettel-workspace-test-eb--loads) '((compiled "core"))))))
+
+(ert-deftest zettel-workspace-test-eb-a-push-during-a-reload-waits-for-its-end ()
+  "A second push starts nothing until the first has ended, then runs."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (let ((first (list nil)) (second (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build first)
+      (should (zettel-workspace-test-eb--push root build second))
+      (should (= 1 (length zettel-workspace-test-eb--timers)))
+      (should (zettel-workspace-test-eb--logged-p :info "reload-waits"))
+      (while (not (car first)) (zettel-workspace-test-eb--fire))
+      (should-not (car second))
+      (zettel-workspace-test-eb--settle)
+      (should (equal (list (car second) zettel-workspace--elisp-reload zettel-workspace--elisp-reloads-waiting)
+                     '((t) nil nil))))))
+
+(ert-deftest zettel-workspace-test-eb-a-step-that-signals-ends-the-reload ()
+  "A signalling step tells the asker it failed, hands on the waiting push, and
+the signal propagates."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (let ((first (list nil)) (second (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-test-eb--push root build first)
+      (zettel-workspace-test-eb--push root build second)
+      (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-read) (lambda (&rest _) (error "Boom"))))
+        (should-error (zettel-workspace-test-eb--fire)))
+      (should (equal (car first) '(nil)))
+      (zettel-workspace-test-eb--settle)
+      (should (equal (car second) '(t))))))
+
+(ert-deftest zettel-workspace-test-eb-an-asker-that-signals-keeps-no-push-waiting ()
+  "The waiting push is handed on even when the first's asker signals."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (let ((second (list nil)))
+      (zettel-workspace-test-eb--compile root)
+      (zettel-workspace-elisp-reload-handle (list :module-root root :build build) (lambda (_ok) (error "Boom")))
+      (zettel-workspace-test-eb--push root build second)
+      (should-error (zettel-workspace-test-eb--settle))
+      (zettel-workspace-test-eb--settle)
+      (should (equal (car second) '(t))))))
+
+(ert-deftest zettel-workspace-test-eb-a-step-of-an-ended-reload-does-nothing ()
+  "A timer left over from a reload that has ended runs no step."
   (zettel-workspace-test-eb--with-harness
-    ;; Arrange
-    (let ((zettel-workspace--frontend-root "/ours/zettel/")
-          (on-done #'ignore))
-      ;; Act
-      (zettel-workspace-elisp-reload-handle '(:module-root "/ours/zettel/" :build "b1") on-done)
-      ;; Assert
-      (should (equal zettel-workspace-test-eb--timers
-                     `((0 zettel-workspace--elisp-reload-then ("/ours/zettel/" "b1" ,on-done))))))))
+    (let ((ran nil))
+      (zettel-workspace--elisp-reload-step '(:build "gone") (lambda (&rest _) (setq ran t)))
+      (should-not ran))))
 
-(ert-deftest zettel-workspace-test-eb-reload-then-reports-the-load-to-on-done ()
-  "The completion is called with what the load answered."
-  ;; Arrange
-  (let (reported)
-    (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-run) (lambda (_root _build) 'loaded)))
-      ;; Act
-      (zettel-workspace--elisp-reload-then "/r/" "b1" (lambda (ok) (setq reported (list ok)))))
-    ;; Assert
-    (should (equal reported '(loaded)))))
+(ert-deftest zettel-workspace-test-eb-compiled-reload-calls-nothing-by-name-between-loads ()
+  "Compiled code that breaks every zettel function as it loads stops nothing."
+  (zettel-workspace-test-eb--with-harness
+    (let ((saved nil) (outcomes nil))
+      (unwind-protect
+          (setq outcomes
+                (zettel-workspace--elisp-load-files
+                 `((:module "a" :file "/m/lisp/a.el" :sha "aa" :artifact "x"
+                    :forms ((funcall ,(lambda () (setq saved (zettel-workspace-test-eb--break-zettel))))))
+                   (:module "b" :file "/m/lisp/b.el" :sha "bb" :artifact "y" :forms ((ignore))))))
+        (dolist (entry saved) (fset (car entry) (cdr entry)))
+        (dolist (file '("/m/lisp/a.el" "/m/lisp/b.el"))
+          (setq load-history (assoc-delete-all file load-history))))
+      (should (equal (mapcar (lambda (o) (list (plist-get o :outcome) (plist-get o :artifact))) outcomes)
+                     '((loaded "x") (loaded "y")))))))
 
-(ert-deftest zettel-workspace-test-eb-reload-then-reports-a-signalling-load-as-failed ()
-  "A load that signals still calls the completion, with nil, and the signal
-propagates."
-  ;; Arrange
-  (let (reported)
-    (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-run)
-               (lambda (_root _build) (error "boom"))))
-      ;; Act
-      (should-error (zettel-workspace--elisp-reload-then "/r/" "b1" (lambda (ok) (setq reported (list ok))))))
-    ;; Assert
-    (should (equal reported '(nil)))))
+;;;; ---- What runs from source is compiled ----
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-waits-until-the-editor-is-idle ()
+  "A module that runs from source schedules the compile on an idle timer."
+  (zettel-workspace-test-eb--with-harness
+    (setq zettel-workspace--elisp-module-builds '(("core" . "aa") ("status" . "bb"))
+          zettel-workspace--elisp-loaded-artifacts '(("core" . "x")))
+    (should (funcall zettel-workspace-test-eb--real-compile-loaded "/ours/zettel/"))
+    (should (equal zettel-workspace-test-eb--idle-timers
+                   '((1 zettel-workspace--elisp-compile-loaded-begin ("/ours/zettel/")))))))
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-does-nothing-when-all-runs-compiled ()
+  "With every module compiled nothing is scheduled, and that is recorded."
+  (zettel-workspace-test-eb--with-harness
+    (setq zettel-workspace--elisp-module-builds '(("core" . "aa"))
+          zettel-workspace--elisp-loaded-artifacts '(("core" . "x")))
+    (should-not (funcall zettel-workspace-test-eb--real-compile-loaded "/ours/zettel/"))
+    (should-not zettel-workspace-test-eb--idle-timers)
+    (should (zettel-workspace-test-eb--logged-p :info "runs-compiled modules=1"))))
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-asks-the-child-though-the-cache-answers ()
+  "It asks the child even for a cached build, whose files may be damaged."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core")
+    (setq zettel-workspace--elisp-module-builds (zettel-workspace-elisp-build-entries root '("core")))
+    (let ((output (zettel-workspace-test-eb--compile root)))
+      (zettel-workspace--elisp-compile-loaded-begin root)
+      (zettel-workspace-test-eb--settle)
+      (should (= 1 (length zettel-workspace-test-eb--children)))
+      (zettel-workspace-test-eb--child-ends t output)
+      (should (equal (zettel-workspace-test-eb--loads) '((compiled "core")))))))
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-that-fails-loads-nothing ()
+  "When the child fails, what runs from source already is not loaded again."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core")
+    (setq zettel-workspace--elisp-module-builds (zettel-workspace-elisp-build-entries root '("core")))
+    (zettel-workspace--elisp-compile-loaded-begin root)
+    (zettel-workspace-test-eb--settle)
+    (zettel-workspace-test-eb--child-ends nil "died")
+    (should (equal (list zettel-workspace-test-eb--loaded zettel-workspace--elisp-reload) '(nil nil)))
+    (should (zettel-workspace-test-eb--logged-p :error "compile-failed"))))
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-takes-no-other-build ()
+  "A checkout that changed since the start is left to its deploy, which is no ERROR."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core")
+    (setq zettel-workspace--elisp-module-builds (zettel-workspace-elisp-build-entries root '("core")))
+    (zettel-workspace--elisp-compile-loaded-begin root)
+    (zettel-workspace-test-eb--settle)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; the next deploy's\n")
+    (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+    (should (equal (list zettel-workspace-test-eb--loaded zettel-workspace--elisp-reload) '(nil nil)))
+    (should (zettel-workspace-test-eb--logged-p :info "own-build-gone"))
+    (should-not (zettel-workspace-test-eb--logged-p :error ""))))
+
+(ert-deftest zettel-workspace-test-eb-compile-loaded-leaves-a-reload-under-way ()
+  "It begins nothing while a reload is under way."
+  (zettel-workspace-test-eb--with-harness
+    (let ((zettel-workspace--elisp-reload '(:build "b1")))
+      (zettel-workspace--elisp-compile-loaded-begin "/ours/zettel/")
+      (should (equal (list zettel-workspace-test-eb--timers zettel-workspace--elisp-reload) '(nil (:build "b1")))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-has-its-sources-compiled-only-when-untried ()
+  "The finish asks for the compile when none was tried, and not after one."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (zettel-workspace--elisp-reload-run root build nil t)
+    (should (equal zettel-workspace-test-eb--compiles (list root)))
+    (zettel-workspace--elisp-reload-run root build)
+    (should (equal zettel-workspace-test-eb--compiles (list root)))))
+
+(ert-deftest zettel-workspace-test-eb-hot-load-forgets-its-files-compiled-code ()
+  "A hot-loaded file no longer runs the compiled code of the build."
+  (zettel-workspace-test-eb--with-harness
+    (setq zettel-workspace--elisp-loaded-artifacts '(("a" . "x") ("b" . "y")))
+    (zettel-workspace-elisp-hot-load '("/m/lisp/a.el"))
+    (should (equal zettel-workspace--elisp-loaded-artifacts '(("b" . "y"))))))
 
 ;;;; ---- The pushed reload: the load ----
 
@@ -401,29 +787,6 @@ propagates."
                      (mapcar (lambda (m) (expand-file-name (format "lisp/%s.el" m) root))
                              '("core" "status" "autosave")))))))
 
-(ert-deftest zettel-workspace-test-eb-reload-schedules-the-compile-of-what-it-loaded ()
-  "The reload hands bytecode.el the root and the modules it loaded, in order."
-  (zettel-workspace-test-eb--with-harness
-    (zettel-workspace-test-eb--with-root root
-      ;; Arrange
-      (zettel-workspace-test-eb--write-root root '("core" "status" "autosave"))
-      ;; Act
-      (zettel-workspace--elisp-reload-run root "any")
-      ;; Assert
-      (should (equal zettel-workspace-test-eb--compiles
-                     (list (list root '("core" "status" "autosave"))))))))
-
-(ert-deftest zettel-workspace-test-eb-reload-compiles-no-absent-module ()
-  "An absent module contributes nothing to the compile the reload schedules."
-  (zettel-workspace-test-eb--with-harness
-    (zettel-workspace-test-eb--with-root root
-      ;; Arrange
-      (zettel-workspace-test-eb--write-root root '("core" "status") '("status"))
-      ;; Act
-      (zettel-workspace--elisp-reload-run root "any")
-      ;; Assert
-      (should (equal zettel-workspace-test-eb--compiles (list (list root '("core"))))))))
-
 (ert-deftest zettel-workspace-test-eb-reload-runs-the-heartbeat-assertion ()
   "The heartbeat assertion runs after the load."
   (zettel-workspace-test-eb--with-harness
@@ -436,18 +799,39 @@ propagates."
       (should zettel-workspace-test-eb--heartbeat-ran))))
 
 (ert-deftest zettel-workspace-test-eb-reload-reports-its-span-as-an-elisp-reload ()
-  "The span from the first load to the heartbeat assertion is reported as
+  "The span of the one piece that loads the build is reported as
 `elisp_reload'."
   (zettel-workspace-test-eb--with-harness
     (zettel-workspace-test-eb--with-root root
       ;; Arrange
       (zettel-workspace-test-eb--write-root root '("core" "status"))
-      (let ((clock '(10.0 10.25)))
-        (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () (pop clock))))
+      ;; Time passes only as a module loads: the stall timing reads the clock too.
+      (zettel-workspace-test--with-clock 10.0
+        (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file)
+                   (lambda (_file)
+                     (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 0.125)))))
           ;; Act
           (zettel-workspace--elisp-reload-run root "any")))
       ;; Assert
       (should (equal zettel-workspace-test-eb--reported '((:elisp-reload 0.25)))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-under-a-clock-set-back-reports-nothing ()
+  "A reload whose clock went backwards completes, and its length is not claimed."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      ;; Arrange
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (zettel-workspace-test--with-clock 10.0
+        (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file)
+                   (lambda (_file)
+                     (setq zettel-workspace-test--clock (- zettel-workspace-test--clock 5.0)))))
+          ;; Act
+          (zettel-workspace--elisp-reload-run root "any")))
+      ;; Assert
+      (should-not zettel-workspace-test-eb--reported)
+      (should (cl-some (lambda (record)
+                         (string-match-p "reload-complete .* held-ms=nil" (cdr record)))
+                       zettel-workspace-test-eb--logs)))))
 
 (ert-deftest zettel-workspace-test-eb-reload-of-no-module-reports-nothing ()
   "A reload whose config names no module loads nothing and reports no span."
@@ -731,7 +1115,7 @@ propagates."
             (outcome nil)
             (saved nil))
         (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-run)
-                   (lambda (_root _build)
+                   (lambda (&rest _)
                      (setq saved (zettel-workspace-test-eb--break-zettel))
                      t)))
           (unwind-protect
@@ -741,6 +1125,35 @@ propagates."
               (fset (car entry) (cdr entry)))))
         ;; Assert
         (should (equal outcome "reloaded"))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-if-stale-loads-compiled-code-the-cache-has ()
+  "A stale Emacs loads the compiled code when the cache holds the build."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core" "status")
+    (setq zettel-workspace--elisp-module-builds '(("core" . "old")))
+    (zettel-workspace-test-eb--compile root)
+    (should (equal (list (zettel-workspace-elisp-reload-if-stale root) (zettel-workspace-test-eb--loads))
+                   '("reloaded" ((compiled "core") (compiled "status")))))))
+
+(ert-deftest zettel-workspace-test-eb-reload-if-stale-has-its-sources-compiled ()
+  "What a stale Emacs loaded from source is compiled afterwards."
+  (zettel-workspace-test-eb--with-checkout (root _build) '("core")
+    (setq zettel-workspace--elisp-module-builds '(("core" . "old")))
+    (zettel-workspace-elisp-reload-if-stale root)
+    (should (equal zettel-workspace-test-eb--compiles (list root)))))
+
+(ert-deftest zettel-workspace-test-eb-reload-if-stale-ends-a-reload-under-way ()
+  "A reload under way ends with the stale one's success, and its child is not
+awaited."
+  (zettel-workspace-test-eb--with-checkout (root build) '("core")
+    (setq zettel-workspace--elisp-module-builds '(("core" . "old")))
+    (let ((done (list nil)))
+      (zettel-workspace-test-eb--push root build done)
+      (zettel-workspace-test-eb--settle)
+      (zettel-workspace-elisp-reload-if-stale root)
+      (should (equal (list (car done) zettel-workspace--elisp-reload) '((t) nil)))
+      (setq zettel-workspace-test-eb--loaded nil)
+      (zettel-workspace-test-eb--child-ends t (zettel-workspace-test-eb--compile root))
+      (should-not zettel-workspace-test-eb--loaded))))
 
 ;;;; ---- A reload's changed defaults ----
 ;;
@@ -1182,7 +1595,7 @@ It answers every item loaded without loading anything."
                      '((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :skip absent)))))
       ;; Assert
       (should (equal (list outcomes zettel-workspace-test-eb--loaded)
-                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :outcome absent
+                     '(((:module "ghost" :file "/m/lisp/ghost.el" :sha nil :artifact nil :outcome absent
                          :message nil :error nil))
                        nil))))))
 
@@ -1196,13 +1609,13 @@ text."
     (let ((outcomes (zettel-workspace--elisp-load-files '((:module "a" :file "/m/lisp/a.el" :sha "aa")))))
       ;; Assert
       (should (equal outcomes
-                     '((:module "a" :file "/m/lisp/a.el" :sha "aa" :outcome failed
+                     '((:module "a" :file "/m/lisp/a.el" :sha "aa" :artifact nil :outcome failed
                         :message "Boom in a" :error "(error \"Boom in a\")")))))))
 
 ;;;; ---- The finish is the loaded build's ----
 
 (defconst zettel-workspace-test-eb--reload-finish-keys
-  '(:root :build :outcomes :defaults-snapshot :started :kinds)
+  '(:root :build :outcomes :defaults-snapshot :started :kinds :compile-tried :keyed-timers)
   "The keys `zettel-workspace--elisp-reload-finish''s docstring promises.")
 
 (defconst zettel-workspace-test-eb--hot-load-finish-keys
@@ -1258,6 +1671,21 @@ documented keys."
                                (zettel-workspace-test-eb--missing-keys (car result) zettel-workspace-test-eb--hot-load-finish-keys)
                                (mapcar (lambda (o) (plist-get o :file)) (plist-get (car result) :outcomes)))
                          '(new-finish nil ("/m/lisp/a.el")))))))))
+
+;;;; ---- A finished reload redraws the tab bar ----
+
+(ert-deftest zettel-workspace-test-eb-a-finished-reload-redraws-the-tab-bar ()
+  "A reload may change only a function the bar is drawn with, so its end asks for
+one redraw."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      ;; Arrange
+      (zettel-workspace-test-eb--write-root root '("core" "status"))
+      (let ((zettel-workspace--tab-bar-redraws 0))
+        ;; Act
+        (zettel-workspace--elisp-reload-run root "b1")
+        ;; Assert
+        (should (= zettel-workspace--tab-bar-redraws 1))))))
 
 ;;;; ---- A symbol whose kind the load changed ----
 
@@ -1446,7 +1874,7 @@ stay."
     (zettel-workspace-test-eb--with-retirable '(zettel-workspace-test-eb--file-defined)
       ;; Arrange
       (let ((file (expand-file-name "defines.el" root)))
-        (zettel-workspace-test-eb--write-bytes
+        (zettel-workspace-test--write-bytes
          file ";;; -*- lexical-binding: t; -*-\n(defun zettel-workspace-test-eb--file-defined () 'defined)\n")
         (unwind-protect
             (progn
@@ -1483,7 +1911,7 @@ stay."
         ;; Assert
         (should (equal (list (fboundp 'zettel-workspace-test-eb--orphan)
                              (zettel-workspace-test-eb--logged :info "elisp.elisp-build.retired"))
-                       '(nil ((:info . "elisp.elisp-build.retired count=1 functions=(zettel-workspace-test-eb--orphan) hooks=nil timers=nil")))))))))
+                       '(nil ((:info . "elisp.elisp-build.retired count=1 functions=(zettel-workspace-test-eb--orphan) hooks=nil watchers=nil timers=nil")))))))))
 
 (ert-deftest zettel-workspace-test-eb-reload-with-a-failed-module-retires-nothing ()
   "A reload in which a module failed to load leaves the leftover defined."
@@ -1532,6 +1960,104 @@ INFO."
                              (zettel-workspace-test-eb--logged :info "elisp.elisp-build.retire"))
                        '(((:log . "elisp.elisp-build.retired-none reason=every Zettel function is defined by a loaded file"))
                          nil)))))))
+
+;;;; ---- Modules and timers the new build dropped ----
+
+(ert-deftest zettel-workspace-test-eb-reload-retires-a-dropped-modules-functions ()
+  "A module the new loader.el does not name leaves nothing of its own running."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--with-retirable '(zettel-workspace-test-eb--dropped)
+        (zettel-workspace-test-eb--write-root root '("core"))
+        (let ((file (expand-file-name "lisp/gone.el" root)))
+          (unwind-protect
+              (progn
+                (zettel-elisp-cache-apply file '((defalias 'zettel-workspace-test-eb--dropped #'ignore)))
+                (setq zettel-workspace--elisp-module-builds '(("core" . "aa") ("gone" . "bb")))
+                (zettel-workspace--elisp-reload-run root "any")
+                (should-not (fboundp 'zettel-workspace-test-eb--dropped))
+                (should (zettel-workspace-test-eb--logged-p :info "modules-dropped modules=(\"gone\")")))
+            (setq load-history (assoc-delete-all file load-history))))))))
+
+(ert-deftest zettel-workspace-test-eb-dropped-modules-wait-for-a-reload-without-a-failure ()
+  "What a reload with a failure could not forget, the next clean one does.
+The module that failed is not dropped: the clean reload loads it."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--write-root root '("core" "status"))
+      (setq zettel-workspace--elisp-module-builds '(("core" . "aa") ("gone" . "bb") ("status" . "cc"))
+            zettel-workspace-test-eb--failing-loads '("status"))
+      (zettel-workspace--elisp-reload-run root "any")
+      (should-not (zettel-workspace-test-eb--logged-p :info "modules-dropped"))
+      (setq zettel-workspace-test-eb--failing-loads nil)
+      (zettel-workspace--elisp-reload-run root "any")
+      (should (zettel-workspace-test-eb--logged-p :info "modules-dropped modules=(\"gone\")"))
+      (should-not zettel-workspace--elisp-dropped-modules))))
+
+(ert-deftest zettel-workspace-test-eb-a-module-named-again-is-not-dropped ()
+  "A dropped module that a later build has again is forgotten by nobody."
+  (let ((zettel-workspace--elisp-dropped-modules '("back" "gone")))
+    (zettel-workspace--elisp-note-dropped-modules '(("core" . "aa") ("gone" . "bb")) '(("back" . "cc") ("core" . "aa")))
+    (should (equal zettel-workspace--elisp-dropped-modules '("gone")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-with-a-failed-module-drops-nothing ()
+  "While a module failed to load, dropped modules and timers are kept."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (setq zettel-workspace-test-eb--failing-loads '("core")
+            zettel-workspace--elisp-module-builds '(("core" . "aa") ("gone" . "bb"))
+            zettel-workspace--keyed-timers (list (cons :job (timer-create))))
+      (timer-set-time (cdar zettel-workspace--keyed-timers) (current-time) 60)
+      (zettel-workspace--elisp-reload-run root "any")
+      (should (assq :job zettel-workspace--keyed-timers))
+      (should-not (zettel-workspace-test-eb--logged-p :info "dropped")))))
+
+(ert-deftest zettel-workspace-test-eb-reload-cancels-only-the-repeating-timers-no-load-armed ()
+  "A repeating job the loads armed again stays, as does a one-shot; the rest end."
+  (zettel-workspace-test-eb--with-harness
+    (zettel-workspace-test-eb--with-root root
+      (zettel-workspace-test-eb--write-root root '("core"))
+      (let ((arm (lambda (key repeat)
+                   (let ((timer (timer-create)))
+                     (timer-set-time timer (current-time) repeat)
+                     (setf (alist-get key zettel-workspace--keyed-timers) timer)))))
+        (funcall arm :renamed 60)
+        (funcall arm :kept 60)
+        (funcall arm :one-shot nil)
+        (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file) (lambda (_file) (funcall arm :kept 60))))
+          (zettel-workspace--elisp-reload-run root "any"))
+        (should (equal (sort (mapcar #'car zettel-workspace--keyed-timers) #'string<) '(:kept :one-shot)))
+        (should (zettel-workspace-test-eb--logged-p :info "timers-dropped keys=(:renamed)"))))))
+
+(ert-deftest zettel-workspace-test-eb-retire-removes-its-variable-watchers-keeping-the-others ()
+  "A retired function leaves every variable it watched; other watchers stay."
+  (zettel-workspace-test-eb--with-retirable '(zettel-workspace-test-eb--orphan)
+    (zettel-workspace-test-eb--define-orphan 'zettel-workspace-test-eb--orphan)
+    (add-variable-watcher 'zettel-workspace-test-eb--hook 'zettel-workspace-test-eb--orphan)
+    (add-variable-watcher 'zettel-workspace-test-eb--hook #'ignore)
+    (unwind-protect
+        (let ((result (zettel-workspace--elisp-retire-undefined)))
+          (should (equal (list (get-variable-watchers 'zettel-workspace-test-eb--hook) (plist-get result :watchers))
+                         '((ignore) ((zettel-workspace-test-eb--hook . zettel-workspace-test-eb--orphan))))))
+      (remove-variable-watcher 'zettel-workspace-test-eb--hook 'zettel-workspace-test-eb--orphan)
+      (remove-variable-watcher 'zettel-workspace-test-eb--hook #'ignore))))
+
+(ert-deftest zettel-workspace-test-eb-undefined-functions-keeps-symbol-files-rule ()
+  "A function, a macro and an autoload are defined; one no file defines is not."
+  (unwind-protect
+      (progn
+        (zettel-workspace-test-eb--define-orphan 'zettel-workspace-test-eb--orphan)
+        (autoload 'zettel-workspace-test-eb--autoloaded "nowhere")
+        (let ((undefined (funcall zettel-workspace-test-eb--real-undefined-functions))
+              (symbols '(zettel-workspace-elisp-build zettel-workspace--log
+                         zettel-workspace-test-eb--autoloaded zettel-workspace-test-eb--orphan)))
+          (dolist (symbol symbols)
+            (ert-info ((symbol-name symbol))
+              (should (eq (null (symbol-file symbol 'defun)) (and (memq symbol undefined) t)))))
+          (should (memq 'zettel-workspace-test-eb--orphan undefined))))
+    (fmakunbound 'zettel-workspace-test-eb--orphan)
+    (fmakunbound 'zettel-workspace-test-eb--autoloaded)))
 
 (provide 'test-elisp-build)
 

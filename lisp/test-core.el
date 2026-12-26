@@ -207,46 +207,6 @@ When t, it should call `message'."
   "Package should provide 'zettel-workspace feature."
   (should (featurep 'zettel-workspace)))
 
-;;;; ---- Tests: cancel-all-timers ----
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-empty-list ()
-  "Cancelling timers with an empty list should be a no-op."
-  (let ((zettel-workspace--timers nil))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-mix-valid-and-nil ()
-  "Cancelling timers with mix of valid timers and nil entries should not error."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1 nil nil)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-already-cancelled ()
-  "Cancelling already-cancelled timers should not error."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore)))
-    (cancel-timer timer1)
-    (let ((zettel-workspace--timers (list timer1)))
-      (zettel-workspace--cancel-all-timers)
-      (should (null zettel-workspace--timers)))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-sets-nil ()
-  "After cancellation, `zettel-workspace--timers' should be nil."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (timer2 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1 timer2)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-idempotent ()
-  "Calling cancel-all-timers twice should be safe."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
 ;;;; ---- Tests: log-format ----
 
 (ert-deftest zettel-workspace-test-log-format-empty-string ()
@@ -4785,7 +4745,7 @@ survives into the rest of the batch run."
   `(let ((zettel-workspace--timers nil)
          (zettel-workspace--keyed-timers nil))
      (unwind-protect (progn ,@body)
-       (zettel-workspace--cancel-all-timers))))
+       (zettel-workspace-test--cancel-all-timers))))
 
 (defun zettel-workspace-test--armed-timer ()
   "Return a genuinely scheduled timer that will not fire during the run."
@@ -4816,32 +4776,6 @@ survives into the rest of the batch run."
         (should (equal 1 (length zettel-workspace--keyed-timers)))
         (should (eq second (cdr (assq :test-key zettel-workspace--keyed-timers))))
         (should-not (memq first timer-list))))))
-
-(ert-deftest zettel-workspace-test-cancel-all-then-one-arm-per-key-yields-one-each ()
-  "Cancel-all followed by a single arm per key leaves exactly one timer per key."
-  ;; Arrange
-  (zettel-workspace-test--with-timer-registry
-    (zettel-workspace--register-timer :key-a (zettel-workspace-test--armed-timer))
-    (zettel-workspace--register-timer :key-b (zettel-workspace-test--armed-timer))
-    (zettel-workspace--cancel-all-timers)
-    ;; Act
-    (zettel-workspace--register-timer :key-a (zettel-workspace-test--armed-timer))
-    (zettel-workspace--register-timer :key-b (zettel-workspace-test--armed-timer))
-    ;; Assert
-    (should (equal 2 (length zettel-workspace--timers)))
-    (should (equal 2 (length zettel-workspace--keyed-timers)))
-    (should (zettel-workspace--timer-armed-p :key-a))
-    (should (zettel-workspace--timer-armed-p :key-b))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-clears-the-keyed-registry ()
-  "Cancel-all empties the keyed registry, not just the flat timer list."
-  ;; Arrange
-  (zettel-workspace-test--with-timer-registry
-    (zettel-workspace--register-timer :test-key (zettel-workspace-test--armed-timer))
-    ;; Act
-    (zettel-workspace--cancel-all-timers)
-    ;; Assert
-    (should (null zettel-workspace--keyed-timers))))
 
 (ert-deftest zettel-workspace-test-cancel-timer-key-deregisters-only-that-key ()
   "Cancelling one key leaves every other key's timer armed."
@@ -5916,68 +5850,6 @@ entry per tick for the whole bring-up."
 (ert-deftest zettel-workspace-test-latch-claim-rejects-a-non-latch ()
   "Claiming something that is not a latch signals."
   (should-error (zettel-workspace--latch-claim 'not-a-latch)))
-;;;; ---- Tests: deferred quit around asynchronous critical sections ----
-
-(ert-deftest zettel-workspace-test-deferred-quit-inhibits-quitting-inside-the-body ()
-  "The guarded body observes `inhibit-quit' bound, so a C-g cannot land in it."
-  ;; Arrange
-  (let ((observed 'unset))
-    ;; Act
-    (zettel-workspace--with-deferred-quit "test"
-      (setq observed inhibit-quit))
-    ;; Assert
-    (should (eq observed t))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-returns-the-body-value ()
-  "The guard is transparent to the body's value."
-  ;; Act
-  (let ((value (zettel-workspace--with-deferred-quit "test" 41 (1+ 41))))
-    ;; Assert
-    (should (equal value 42))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-re-arms-a-quit-for-the-command-loop ()
-  "A C-g raised inside the body survives in `quit-flag' after the guard exits."
-  ;; Act / Assert -- the helper makes the observation the command loop would.
-  (should (zettel-workspace-test--quit-deferred-p
-            (zettel-workspace--with-deferred-quit "test"
-              ;; What Emacs itself does when C-g arrives under `inhibit-quit'.
-              (setq quit-flag t)))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-records-the-deferral ()
-  "A deferred quit is explainable from the canonical log alone."
-  ;; Arrange
-  (let ((logged nil))
-    (cl-letf (((symbol-function 'zettel-workspace--emit-log)
-               (zettel-workspace-test--record-into logged)))
-      ;; Act
-      (zettel-workspace-test--quit-deferred-p
-        (zettel-workspace--with-deferred-quit "uds-filter"
-          (setq quit-flag t))))
-    ;; Assert
-    (should (seq-find (lambda (line)
-                        (and (string-match-p "deferred-quit" line)
-                             (string-match-p "uds-filter" line)))
-                      logged))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-stays-silent-without-a-quit ()
-  "No quit means no deferral record — the guard is quiet on the ordinary path."
-  ;; Arrange
-  (let ((quit-flag nil)
-        (logged nil))
-    (cl-letf (((symbol-function 'zettel-workspace--emit-log)
-               (zettel-workspace-test--record-into logged)))
-      ;; Act
-      (zettel-workspace--with-deferred-quit "uds-filter" t))
-    ;; Assert
-    (should-not (seq-find (lambda (line) (string-match-p "deferred-quit" line))
-                          logged))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-propagates-an-error-from-the-body ()
-  "The guard defers quits only; a signalled error still reaches the caller."
-  ;; Act / Assert
-  (should-error (zettel-workspace--with-deferred-quit "test"
-                  (error "boom"))
-                :type 'error))
 
 ;;;; ---- Tests: a deferred quit is AUDITED, and NEVER taken down ----------
 ;;
@@ -5988,31 +5860,6 @@ entry per tick for the whole bring-up."
 ;; `timer-event-handler' reduced to a message.  The quit was dropped.  The
 ;; invariant is that nothing armed out of a guarded section may write the
 ;; flag at all.
-
-(ert-deftest zettel-workspace-test-deferred-quit-arms-an-audit-for-the-command-loop ()
-  "A quit deferred out of a guarded section arms an audit naming it."
-  ;; Arrange
-  (let ((armed nil))
-    (cl-letf (((symbol-function 'zettel-workspace--deferred-quit-arm-audit)
-               (lambda (context) (push context armed))))
-      ;; Act
-      (zettel-workspace-test--quit-deferred-p
-        (zettel-workspace--with-deferred-quit "uds-filter"
-          (setq quit-flag t))))
-    ;; Assert
-    (should (equal armed '("uds-filter")))))
-
-(ert-deftest zettel-workspace-test-deferred-quit-arms-no-audit-without-a-quit ()
-  "No quit means no audit -- the guard is inert on the ordinary path."
-  ;; Arrange
-  (let ((quit-flag nil)
-        (armed nil))
-    (cl-letf (((symbol-function 'zettel-workspace--deferred-quit-arm-audit)
-               (lambda (context) (push context armed))))
-      ;; Act
-      (zettel-workspace--with-deferred-quit "uds-filter" t))
-    ;; Assert
-    (should-not armed)))
 
 (ert-deftest zettel-workspace-test-deferred-quit-audit-is-armed-on-a-zero-delay-timer ()
   "The audit goes through a timer: the first Lisp context after the section."
@@ -7082,6 +6929,27 @@ name."
         (delete-file target)
         (delete-directory workspace t)))))
 
+(ert-deftest zettel-workspace-test-log-links-are-checked-once-per-roster-walk ()
+  "A push that kept the roster's walk names no new directory, so none is checked;
+a new walk is checked."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (let ((zettel-workspace--dangling-log-links-walk nil)
+          (walk (list 'an-entry))
+          (checks 0))
+      (cl-letf (((symbol-function 'zettel-workspace-roster-walk) (lambda (_roster) walk))
+                ((symbol-function 'zettel-workspace--roster-workspace-dirs) #'ignore)
+                ((symbol-function 'zettel-workspace--retire-dangling-emacs-log-links-in)
+                 (lambda (_dirs) (cl-incf checks)))
+                ((symbol-function 'zettel-workspace--retire-dangling-merged-log-links) #'ignore))
+        ;; Act
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster)
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster)
+        (setq walk (list 'an-entry))
+        (zettel-workspace--retire-dangling-emacs-log-links 'roster))
+      ;; Assert
+      (should (= checks 2)))))
+
 (ert-deftest zettel-workspace-test-a-dangling-foreign-log-link-is-kept ()
   "A link naming a file this module could not have minted is the workspace's."
   (zettel-workspace-test--with-clean-state
@@ -8012,6 +7880,25 @@ route it."
       (should (string-match-p re "emacs.central.warn.log.2"))
       (should (string-match-p re "zettel-0123456789abcdef-emacs-Ab12Cd.warn.log"))
       (should-not (string-match-p re "zettel-0123456789abcdef-daemon-1.warn.log")))))
+
+(ert-deftest zettel-workspace-test-emacs-log-file-re-matches-a-target-of-a-former-name ()
+  "A workspace target is Emacs's by its shape, whatever the product was called.
+Nothing else ages one minted before a rename (144 stood on 2026-12-24)."
+  (let ((re (zettel-workspace--emacs-log-file-re)))
+    (dolist (mine '("zettel-0123456789abcdef-emacs-Ab12Cd.log"
+                    "zettel-01234567-emacs-Ab12Cd.log"
+                    "zettel-01234567-emacs-Ab12Cd.warn.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.warn.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.log.3"))
+      (should (string-match-p re mine)))
+    (dolist (other '("former-name-0123456789abcdef-daemon-1.log"
+                     "former-name-0123456789abcdef-webapp-12.log"
+                     "former-name-0123-emacs-Ab12Cd.log"
+                     "0123456789abcdef-emacs-Ab12Cd.log"
+                     "former-name-0123456789abcdef-emacs-Ab12Cd.log.gz"
+                     "notes-emacs-Ab12Cd.log"))
+      (should-not (string-match-p re other)))))
 
 (ert-deftest zettel-workspace-test-log-workspace-warning-lands-in-the-linked-warnings-file ()
   "A workspace's warning goes to its target's warnings file, which `emacs.warn.log'

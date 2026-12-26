@@ -157,7 +157,7 @@ updated for a while.
 
 - Raised by: production performance, `perf-logs-and-disk`, 2026-12-24
 - What they are:
-  - `~/.cache/zettel`, 11.0 GB: the home Zettel used before the move of
+  - The `zettel` folder of `~/.cache`, 11.0 GB: the home Zettel used before the move of
     2026-12-23. One thing still runs from it: the program Chrome starts for the
     Claude extension, out of its `node-store` (0.9 GB). Chrome's settings already
     name the new home, so restarting Chrome ends that.
@@ -171,9 +171,23 @@ updated for a while.
   and at most 20.8.
 - Options:
   - Recommended: delete nothing yet. When the program ends, delete both archive
-    folders. Delete `~/.cache/zettel` after a restart of Chrome, once a check of
+    folders. Delete the `zettel` folder of `~/.cache` after a restart of Chrome, once a check of
     open files finds nothing in it.
   - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records.
   - Keep all three until the program ends.
 - Waits on the answer: only the deletion. No agent deletes any of it unasked.
 - Goes ahead without it: all other work on logs and disk space.
+## May we patch our Emacs so its CPU sampler is safe to run in the live editor?
+- Raised by: area 9, `attribute-editor-stalls`, 2026-12-23
+- Why: a stall is now named by the command, timer or other work that held the
+  editor, but not by the Lisp function inside it. A CPU sampler running all the
+  time would say. Emacs has one, and on 2026-10-25 it crashed the live editor: its
+  signal reached a thread of the web view that held a lock.
+- Options:
+  - Recommended: a small patch to our Emacs fork that sends the signal to the main
+    thread only. It removes the cause of the crash. It means a push to the fork,
+    a rebuilt Emacs and one relaunch.
+  - Leave it. Stalls keep their present names, and a slow function is found by
+    reading the code of the work named.
+- Waits on the answer: the Lisp function inside each stall
+- Goes ahead without it: everything else in `EDITOR.md`

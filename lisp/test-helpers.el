@@ -952,6 +952,9 @@ re-routes their frontend resolution instead."
          ;; whether a LATER test's arrival opens panels at all.
          (zettel-workspace--panels-arrivals-armed nil)
          (zettel-workspace--panels-arrival-reasons (make-hash-table :test 'equal))
+         ;; The opens still waited for (open-latency.el): one a test left
+         ;; under way must not be measured by the next one's arrival.
+         (zettel-workspace-open-latency--started nil)
          ;; The opens (open-tabs.el) are process-wide and hold every tab
          ;; until the daemon answers it open: a test reconciling a roster
          ;; runs with the startup OVER and every open answered ready at once
@@ -963,6 +966,15 @@ re-routes their frontend resolution instead."
          (zettel-workspace-open-tabs--reattached-while-asked (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--page-waits (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--rows nil)
+         ;; The pieces a push leaves for later turns (pieces.el): each runs as
+         ;; it is queued, so a test reads what a push came to; a test of the
+         ;; turns themselves stages its own arm function.
+         (zettel-workspace-pieces--waiting nil)
+         ;; The dials whose request is not written yet (connect.el).
+         (zettel-workspace-connect--dials nil)
+         ;; What the minute's pushes cost, by kind (push-cost.el).
+         (zettel-workspace-push-cost--tally nil)
+         (zettel-workspace-pieces-arm-function #'zettel-workspace-pieces--run-turn)
          (zettel-workspace-open-tabs--startup 'done)
          (zettel-workspace-open-tabs--startup-selected nil)
          (zettel-workspace-open-tabs-sender #'zettel-workspace-test--open-tabs-answer-ready)
@@ -1327,6 +1339,21 @@ BODY exits.  THE ONE temporary-directory fixture every suite uses
      (unwind-protect (progn ,@body)
        (delete-directory ,var t))))
 
+(defun zettel-workspace-test--cancel-all-timers ()
+  "Cancel every registered timer and empty both timer registries."
+  (mapc #'cancel-timer zettel-workspace--timers)
+  (setq zettel-workspace--timers nil
+        zettel-workspace--keyed-timers nil))
+
+(defun zettel-workspace-test--write-bytes (file content)
+  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
+  (make-directory (file-name-directory file) t)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert (encode-coding-string content 'utf-8))
+    (let ((coding-system-for-write 'no-conversion))
+      (write-region (point-min) (point-max) file nil 'silent))))
+
 (defun zettel-workspace-test--module-sources ()
   "Every module source in `lisp/', suites (`test-*.el') aside.
 THE ONE list every source scan reads (test-rules-suites.el holds the scans
@@ -1334,6 +1361,34 @@ to it).  Suites are out of scope by design: a suite declares and uses its
 own batch-only scaffolding, which no rule about module code governs."
   (cl-remove-if (lambda (file) (string-prefix-p "test-" (file-name-nondirectory file)))
                 (directory-files zettel-workspace-test--module-dir t "\\`[^.].*\\.el\\'")))
+
+(defun zettel-workspace-test--compile-as-worker (module files &optional foreign)
+  "Compile MODULE in this process, as a worker of the elisp cache does.
+FILES, ((FILE-NAME . CONTENT) ...), is all the compile is given, and FOREIGN
+the macros it refuses.  Returns (STATUS . BYTES), BYTES nil when nothing was
+written."
+  ;; So the bindings of its variables below are dynamic.
+  (require 'bytecomp)
+  (zettel-workspace-test--with-temp-dir root "zettel-workspace-worker"
+    (let* ((output (expand-file-name "compiled" root))
+           (command-line-args-left (list (directory-file-name root) module output (prin1-to-string foreign)))
+           (load-path load-path) (load-prefer-newer load-prefer-newer)
+           (enable-dir-local-variables t)
+           (inhibit-automatic-native-compilation t)
+           (byte-compile-dest-file-function nil) (byte-compile-dynamic-docstrings t)
+           (inhibit-message t)
+           ;; The worker's own Emacs ends with its refusals; this one goes on.
+           (refused (mapcar (lambda (macro)
+                              (let ((name (intern (car macro)))) (cons name (symbol-function name))))
+                            foreign)))
+      (dolist (file files)
+        (zettel-workspace-test--write-bytes (expand-file-name (car file) root) (cdr file)))
+      (unwind-protect
+          (let ((status (catch 'exit
+                          (cl-letf (((symbol-function 'kill-emacs) (lambda (status) (throw 'exit status))))
+                            (zettel-elisp-cache-worker)))))
+            (cons status (and (file-exists-p output) (zettel-elisp-cache--file-bytes output))))
+        (pcase-dolist (`(,name . ,definition) refused) (fset name definition))))))
 
 (defun zettel-workspace-test--file-forms (file)
   "Every top-level form of FILE, read as data, in order.

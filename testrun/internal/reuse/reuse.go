@@ -136,10 +136,8 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	set := confine.NewInputSet()
 	switch s.Kind {
 	case roster.ElispCompile:
-		for _, p := range []string{s.Path, elispCompilePrelude} {
-			if err := placeRosterPath(d, set, p, false); err != nil {
-				return nil, err
-			}
+		if err := placeRosterPath(d, set, s.Path, false); err != nil {
+			return nil, err
 		}
 		for _, dir := range elispSourceDirs {
 			if err := addSuiteTree(d, set, dir); err != nil {

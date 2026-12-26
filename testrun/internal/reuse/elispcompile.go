@@ -17,8 +17,8 @@ import (
 )
 
 // ELISP COMPILE. Each source is its own unit, compiled in its own Emacs, named
-// by its path. It reads the script, itself, and what its compile loads: the
-// prelude and sources of lisp/ (elispCompileReads). Until
+// by its path. It reads the script, itself, and what its compile loads:
+// sources of lisp/ (elispCompileReads). Until
 // 2026-12-24 the suite was one unit over lisp/ and emacs/ whole, so a change to
 // any test file compiled all 96 sources, 0.2 CPU-seconds each, nearly all of it
 // Emacs starting.
@@ -29,9 +29,6 @@ var elispSourceDirs = []string{"lisp", "emacs"}
 // elispLibraryDir is the one of them the compile searches for what a source
 // requires, after Emacs's own libraries (bin/byte-compile.sh).
 const elispLibraryDir = "lisp"
-
-// elispCompilePrelude is what every compile loads first (bin/byte-compile.sh).
-const elispCompilePrelude = "bin/compile-prelude.el"
 
 // dirLocals are the files whose settings Emacs applies to every file at or
 // below their directory.
@@ -48,9 +45,17 @@ var unreadableRequire = regexp.MustCompile(`(?m)^\(require\s+[^'\s].*$`)
 // loadPattern finds the load of a sibling by its file name, loader.el's way.
 var loadPattern = regexp.MustCompile(`\(load\s+\(expand-file-name\s+"([^"/]+\.el)"`)
 
+// loadListPattern finds a quoted list of siblings' file names, and
+// siblingPattern each name in one: the files loader.el loads in a loop, whose
+// load names no file.
+var (
+	loadListPattern = regexp.MustCompile(`'\((?:\s*"[^"/]+\.el")+\s*\)`)
+	siblingPattern  = regexp.MustCompile(`"([^"/]+\.el)"`)
+)
+
 // elispCompileReads is every file of the checkout the compile of file
-// (repository-relative) reads, sorted: itself, the prelude, each source of lisp/
-// either requires or loads, itself or through one that does, and the directory
+// (repository-relative) reads, sorted: itself, each source of lisp/ it
+// requires or loads, itself or through one that does, and the directory
 // settings that apply to it.
 //
 // WHAT THE SCAN MISSES THE COMPILE CANNOT READ: each source runs in a sandbox
@@ -64,7 +69,7 @@ var loadPattern = regexp.MustCompile(`\(load\s+\(expand-file-name\s+"([^"/]+\.el
 // such a file never takes a library's place in a compile that this scan did not
 // see.
 func elispCompileReads(repo, file string) ([]string, error) {
-	out, seen := []string{file, elispCompilePrelude}, map[string]bool{file: true, elispCompilePrelude: true}
+	out, seen := []string{file}, map[string]bool{file: true}
 	add := func(p string) error {
 		if seen[p] {
 			return nil
@@ -94,7 +99,11 @@ func elispCompileReads(repo, file string) ([]string, error) {
 				return nil, err
 			}
 		}
-		for _, m := range loadPattern.FindAllSubmatch(src, -1) {
+		siblings := loadPattern.FindAllSubmatch(src, -1)
+		for _, list := range loadListPattern.FindAll(src, -1) {
+			siblings = append(siblings, siblingPattern.FindAllSubmatch(list, -1)...)
+		}
+		for _, m := range siblings {
 			if err := add(path.Join(path.Dir(out[i]), string(m[1]))); err != nil {
 				return nil, err
 			}

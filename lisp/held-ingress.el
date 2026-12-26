@@ -25,8 +25,11 @@
 ;;
 ;; THE FILE NAME IS
 ;;   held_<UTC %Y%m%dT%H%M%S.%N>_<workspace dir hash>_<idempotency key>.json
-;; so name order is write order (the daemon ingests in name order) and the
-;; composer can count a workspace's waiting prompts from the names alone.
+;; whose instant is when the prompt was SENT, never when its failure was
+;; handled: Emacs reports the failures of two sends in no fixed order.  So
+;; name order is the order the prompts were sent in (the daemon ingests in
+;; name order), and the composer can count a workspace's waiting prompts from
+;; the names alone.
 ;;
 ;; THE WAITING LINE.  While a workspace has entries on disk its composer
 ;; records "N prompts waiting for the daemon"; the page draws the prompts
@@ -194,8 +197,10 @@ byte."
        `((delivery . ,(zettel-workspace-wire-call 'encode #'zettel-workspace-wire-encode-submit-prompt-delivery delivery))))))
    'utf-8))
 
-(defun zettel-workspace-held-ingress-write (ws said origin key &optional delivery)
+(defun zettel-workspace-held-ingress-write (ws said origin key sent-at &optional delivery)
   "Write SAID, submitted for WS under ORIGIN and KEY, into the ingress.
+SENT-AT is when it was submitted, in float seconds, and names the entry, so
+the entries stand in the order they were sent.
 DELIVERY is the attempt's `SubmitPromptDelivery' keyword, nil for the
 ordinary delivery (see `zettel-workspace-held-ingress--body').
 Returns the entry's path.  An entry already written under KEY for WS is
@@ -215,7 +220,7 @@ owns telling the user their words were not saved."
                             :ws ws :key key :file existing)
           existing)
       (let* ((name (format "held_%s_%s_%s.json"
-                           (format-time-string "%Y%m%dT%H%M%S.%N" nil t) hash key))
+                           (format-time-string "%Y%m%dT%H%M%S.%N" sent-at t) hash key))
              (path (expand-file-name name dir)))
         (zettel-workspace--write-file-atomically
          path (zettel-workspace-held-ingress--body ws said origin key delivery))

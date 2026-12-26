@@ -13,12 +13,13 @@ type vocabLatency struct {
 	Name       string    `json:"name"`
 	ReportedAs *string   `json:"reported_as"`
 	Buckets    []float64 `json:"buckets_seconds"`
+	FloorMS    float64   `json:"detection_floor_ms"`
 }
 
 // TestTheKindTablesMatchTheVocabulary pins the daemon's kind tables to
 // proto/vocab/latencies.json: every live-reported entry is in exactly one
-// table under its wire name, with the vocabulary's name and buckets, and the
-// tables hold nothing the vocabulary does not.
+// table under its wire name, with the vocabulary's name, buckets and detection
+// floor, and the tables hold nothing the vocabulary does not.
 func TestTheKindTablesMatchTheVocabulary(t *testing.T) {
 	// Arrange
 	raw, err := os.ReadFile(latencyVocabPath)
@@ -57,8 +58,8 @@ func TestTheKindTablesMatchTheVocabulary(t *testing.T) {
 			t.Errorf("%s is reported as %s, which no daemon table holds", l.Name, *l.ReportedAs)
 			continue
 		}
-		if kind.Name != l.Name || !slices.Equal(kind.Buckets, l.Buckets) {
-			t.Errorf("%s: the daemon holds %+v, the vocabulary name %s buckets %v", *l.ReportedAs, kind, l.Name, l.Buckets)
+		if kind.Name != l.Name || !slices.Equal(kind.Buckets, l.Buckets) || kind.Floor*1000 != l.FloorMS {
+			t.Errorf("%s: the daemon holds %+v, the vocabulary name %s buckets %v detection floor %vms", *l.ReportedAs, kind, l.Name, l.Buckets, l.FloorMS)
 		}
 	}
 	if reported != len(tables) {

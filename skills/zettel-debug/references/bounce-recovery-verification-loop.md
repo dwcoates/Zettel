@@ -112,8 +112,11 @@ verb returns. Read its record
 component the deploy has not yet put into service.
 
 The elisp reload is pushed to the Emacs that reported older elisp and is
-loaded there (the whole module set in `lisp/loader.el`'s order, then the heartbeat
-assertion). Verify a new symbol is actually bound
+loaded there: a child Emacs compiles what changed (under 1s, 5s when
+everything must be compiled again, several times that on a loaded host), then
+the whole module set loads in `lisp/loader.el`'s order, with the heartbeat
+assertion. The records are
+`elisp.elisp-build.compiled` and `elisp.elisp-build.reload-complete`. Verify a new symbol is actually bound
 (`"/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient" -e '(bound-and-true-p <new-var>)'`)
 before believing any result.
 
@@ -383,8 +386,8 @@ them as written; this runbook adds only the verdict.
   `reload_pushed`; the load itself, and any refusal (a reload naming another
   checkout's root), is Emacs's own record. A measurement taken against stale
   elisp looks like the fix failing: verify a new symbol is bound before
-  believing any result. Note `load` does not unbind variables the change
-  DELETED, so a stale binding lingering is not proof of stale code.
+  believing any result. Note the reload unbinds the FUNCTIONS the change
+  deleted (`elisp.elisp-build.retired`) but not the variables, so a stale binding lingering is not proof of stale code.
 
 - **`emacsclient` is not on PATH.** Use
   `/Applications/Zettel Emacs.app/Contents/MacOS/bin/emacsclient`, or

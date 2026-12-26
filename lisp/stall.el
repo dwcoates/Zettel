@@ -13,17 +13,31 @@
 ;; `zettel-workspace-stall-floor' long (the vocabulary's detection_floor_ms of
 ;; `editor_stall', proto/vocab/latencies.json) is reported through
 ;; latency-report.el with the work that held the loop longest meanwhile
-;; (stall-culprit.el), and recorded at INFO by that work's name; anything
+;; (stall-culprit.el), and recorded at INFO by that work's name, with the
+;; processor time used and every unit that ran; anything
 ;; shorter is a healthy loop and sends nothing.
 ;; A stall that begins between two runs is measured from the earlier run's
 ;; due instant onward, so a measured stall is at most one interval short of
 ;; the real one, never longer.
 ;;
-;; A GAP PAST `zettel-workspace-stall-unclassified' IS NOT A STALL.  The wall clock
-;; keeps running while the host sleeps, and the timer runs again only when it
-;; wakes; Emacs has no clock that stops with the host to tell the two apart.
-;; No editor work holds the loop that long, so such a gap is recorded at INFO
-;; and reported as nothing.
+;; A HOST ASLEEP LOOKS THE SAME AS A STALL HERE.  The wall clock keeps running
+;; while the host sleeps, the timer runs again only when it wakes, and Emacs
+;; has no clock that stops with the host to tell the two apart.  The daemon
+;; has one.  So every gap is reported with the instant it ended, whatever its
+;; length, and the daemon records only the part the host was awake for and
+;; answers how much it slept (latency-report.el records that, and
+;; `bin/logs.sh --stalls' takes it out of its ranking).
+;;
+;; A RELOAD OF THIS FILE IS PART OF THE STALL IT CAUSES.  The editor runs
+;; nothing else while it reloads Zettel's elisp, and loading this file arms
+;; the sampler anew.  Armed inside a reload it keeps the last run and the
+;; window, so its next run measures the whole reload and names it; armed
+;; anywhere else it starts afresh.
+;;
+;; THE SAMPLER'S OWN STEPS ARE UNITS OF THEIR OWN: asking whether input is
+;; pending reads every event queued for Emacs's windows, and writing a record
+;; and queueing a report each touch more than the loop.  They run after the
+;; window they belong to closed, so a slow one is named by the next run.
 ;;
 ;; INPUT CAN WAIT WITHOUT A STALL.  Process filters and timers run between
 ;; the sampler's runs, so a burst of them (a deploy's handover pushes the
@@ -36,8 +50,8 @@
 ;;
 ;; The timer is owned here and armed through the timer registry
 ;; (`zettel-workspace--register-timer'), so a hot reload of this file replaces it
-;; rather than adding a second, and the heartbeat assertion re-arms it when a
-;; reload of core.el stranded it.
+;; rather than adding a second, and the heartbeat assertion re-arms it if it
+;; ever finds it missing.
 ;;
 ;; BREAKING A STALL WITH SIGUSR2 MUST NOT LEAVE THE DEBUGGER ARMED.  SIGUSR2
 ;; is `debug-on-event', the documented way to break into a stalled editor,
@@ -62,9 +76,13 @@
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--register-timer "core" (key timer))
 (declare-function zettel-workspace-latency-report-editor "latency-report" (kind seconds))
-(declare-function zettel-workspace-latency-report-stall "latency-report" (seconds culprit))
-(declare-function zettel-workspace-stall-culprit-reset "stall-culprit" (now))
-(declare-function zettel-workspace-stall-culprit-take "stall-culprit" (now stall))
+(declare-function zettel-workspace-latency-report-stall "latency-report" (seconds culprit ended-at-ms))
+(declare-function zettel-workspace-stall-culprit-mark "stall-culprit" ())
+(declare-function zettel-workspace-stall-culprit-reset "stall-culprit" ())
+(declare-function zettel-workspace-stall-culprit-take "stall-culprit" (stall))
+(declare-function zettel-workspace-stall-culprit-run "stall-culprit" (key fn &rest args))
+(declare-function zettel-workspace-stall-culprit-reloading-p "stall-culprit" ())
+(declare-function zettel-workspace-stall-culprit-units-text "stall-culprit" (units))
 
 (defconst zettel-workspace-stall--central
   '(:zettel-workspace-central "the editor's command loop spans every workspace")
@@ -76,8 +94,8 @@
 (defconst zettel-workspace-stall-floor 0.05
   "The shortest stall reported, in seconds: `editor_stall''s detection floor.")
 
-(defconst zettel-workspace-stall-unclassified 60.0
-  "The longest gap measured as a stall, in seconds; a longer one is a host sleep.")
+(defconst zettel-workspace-stall-processes-named 12
+  "How many live processes the record of a stall by process output names.")
 
 (defvar zettel-workspace-stall--last nil
   "The `float-time' of the sampler's previous run, or nil before its first.")
@@ -97,7 +115,7 @@ A wait seen by one run alone is shorter than an interval and is no wait;
 one seen by two runs or more is reported from its first run to NOW."
   (let ((wait zettel-workspace-stall--input))
     (cond
-     ((zettel-workspace-stall--input-pending-p)
+     ((zettel-workspace-stall-culprit-run '(input-probe) #'zettel-workspace-stall--input-pending-p)
       (setq zettel-workspace-stall--input (cons (or (car wait) now) (1+ (or (cdr wait) 0)))))
      (wait
       (setq zettel-workspace-stall--input nil)
@@ -107,48 +125,70 @@ one seen by two runs or more is reported from its first run to NOW."
 (defun zettel-workspace-stall-sample ()
   "One run of the sampler: report a stall since the last run, then any input wait.
 Every run closes the culprit window (stall-culprit.el) it measured over."
-  (let* ((now (zettel-workspace--now))
+  (let* ((now (zettel-workspace-stall-culprit-mark))
          (last zettel-workspace-stall--last)
          (stall (and last (- now last zettel-workspace-stall-interval))))
     (setq zettel-workspace-stall--last now)
-    (cond
-     ((or (null stall) (< stall zettel-workspace-stall-floor))
-      (zettel-workspace-stall-culprit-reset now))
-     ((> stall zettel-workspace-stall-unclassified)
-      ;; The host slept: whatever input was pending before it says nothing
-      ;; about the loop.
-      (setq zettel-workspace-stall--input nil)
-      (zettel-workspace-stall-culprit-reset now)
-      (zettel-workspace--info zettel-workspace-stall--central
-                        "elisp.stall.unclassified gap={gap} reason=longer-than-any-stall"
-                        :gap (format "%.3f" (+ stall zettel-workspace-stall-interval))))
-     (t
-      (zettel-workspace-stall--report now stall)))
+    (if (or (null stall) (< stall zettel-workspace-stall-floor))
+        (zettel-workspace-stall-culprit-reset)
+      (zettel-workspace-stall--report now stall))
     (zettel-workspace-stall--sample-input now)))
+
+(defun zettel-workspace-stall--processes ()
+  "Answer the live processes that are no daemon connection's, for a record.
+Emacs does not say which process a handler ran for, so a stall by process
+output names those still there when it is recorded; one that ended in the
+stall may be gone."
+  (let (names)
+    (dolist (process (process-list))
+      (let ((name (process-name process)))
+        (unless (string-prefix-p "zettel-workspace-connect" name)
+          (push name names))))
+    (string-join (seq-take (nreverse names) zettel-workspace-stall-processes-named) ",")))
+
+(defun zettel-workspace-stall--record (stall taken ended-at-ms)
+  "Record at INFO a STALL seconds long that ended at ENDED-AT-MS.
+TAKEN is what `zettel-workspace-stall-culprit-take' answered for it."
+  (let ((culprit (plist-get taken :culprit))
+        (seconds (lambda (key) (format "%.3f" (plist-get taken key)))))
+    (zettel-workspace--info zettel-workspace-stall--central
+                      "elisp.stall.culprit seconds={seconds} source={source} function={function} ran={ran} timed={timed} gc={gc} native={native} blocked={blocked} cpu={cpu} ended-at={ended_at} units={units} processes={processes}"
+                      :seconds (format "%.3f" stall)
+                      :source (symbol-name (plist-get culprit :source))
+                      :function (format "%s" (or (plist-get culprit :function) (plist-get culprit :method) ""))
+                      :ran (funcall seconds :ran)
+                      :timed (funcall seconds :timed)
+                      :gc (funcall seconds :gc)
+                      :native (funcall seconds :native)
+                      :blocked (funcall seconds :blocked)
+                      :cpu (funcall seconds :cpu)
+                      :ended_at ended-at-ms
+                      :units (zettel-workspace-stall-culprit-units-text (plist-get taken :units))
+                      :processes (if (eq (plist-get culprit :source) 'process-output)
+                                     (zettel-workspace-stall--processes)
+                                   ""))))
 
 (defun zettel-workspace-stall--report (now stall)
   "Report a STALL seconds long ending at NOW, with the work that held the loop.
 The record names the culprit by its own function or rpc method, whatever
 its namespace; the daemon's metric folds a foreign function into `other'."
-  (let* ((taken (zettel-workspace-stall-culprit-take now stall))
-         (culprit (plist-get taken :culprit)))
-    (zettel-workspace--info zettel-workspace-stall--central
-                      "elisp.stall.culprit seconds={seconds} source={source} function={function} ran={ran} timed={timed} gc={gc}"
-                      :seconds (format "%.3f" stall)
-                      :source (symbol-name (plist-get culprit :source))
-                      :function (format "%s" (or (plist-get culprit :function) (plist-get culprit :method) ""))
-                      :ran (format "%.3f" (plist-get taken :ran))
-                      :timed (format "%.3f" (plist-get taken :timed))
-                      :gc (format "%.3f" (plist-get taken :gc)))
-    (zettel-workspace-latency-report-stall stall culprit)))
+  (let* ((taken (zettel-workspace-stall-culprit-take stall))
+         (ended-at-ms (truncate (* 1000 now))))
+    (zettel-workspace-stall-culprit-run '(stall-record) #'zettel-workspace-stall--record
+                                        stall taken ended-at-ms)
+    (zettel-workspace-stall-culprit-run '(stall-report) #'zettel-workspace-latency-report-stall
+                                        stall (plist-get taken :culprit) ended-at-ms)))
 
 (defun zettel-workspace--arm-stall-sampler ()
   "Arm the stall sampler under `:stall-sampler', replacing any held timer.
-The first run after arming measures nothing: the gap before it is the
-arming's, not the loop's."
-  (setq zettel-workspace-stall--last nil
-        zettel-workspace-stall--input nil)
-  (zettel-workspace-stall-culprit-reset (zettel-workspace--now))
+The first run after arming measures nothing, since the gap before it is the
+arming's and not the loop's, unless a reload of Zettel's elisp armed it:
+that gap is the reload's own stall."
+  (unless (zettel-workspace-stall-culprit-reloading-p)
+    (setq zettel-workspace-stall--last nil
+          zettel-workspace-stall--input nil)
+    (zettel-workspace-stall-culprit-mark)
+    (zettel-workspace-stall-culprit-reset))
   (zettel-workspace--register-timer
    :stall-sampler
    (run-at-time zettel-workspace-stall-interval zettel-workspace-stall-interval

@@ -67,7 +67,8 @@
 ;; roster key "subscribed" on it rather than on a spawn or a first frame.
 ;;
 ;; EVERY socket in this file is opened through the single boundary wrapper
-;; `zettel-workspace-connect--open-socket', registered in
+;; `zettel-workspace-connect--open-socket', which never waits for the
+;; connection and writes the request when it opens, registered in
 ;; `zettel-workspace--external-boundary-functions' (core.el) so batch tests are
 ;; guarded against reaching a real listener.  The request bytes it is
 ;; handed are built by the pure `zettel-workspace-connect--request-bytes'.
@@ -83,6 +84,7 @@
 
 (declare-function zettel-workspace--capture-log-scope "core" (scope))
 (declare-function zettel-workspace-stall-culprit-wrap "stall-culprit" (source method fn))
+(declare-function zettel-workspace-push-cost-measure "push-cost" (method bytes fn))
 (declare-function zettel-workspace--global-state-file "core" (relative))
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--log-excerpt "core" (text &optional chars))
@@ -224,11 +226,14 @@ ADDRESS is the daemon a refused stream names
 
 (defun zettel-workspace-connect--undelivered-failure (method address proc event)
   "Return the `:transport' failure of METHOD at ADDRESS that got no HTTP answer.
-PROC is the socket's process and EVENT its sentinel event.  A nil PROC is
-a dial that never connected: the kernel refused it, so NO DAEMON LISTENS
-at ADDRESS, and the failure says so with `:unreached t'
+PROC and EVENT are what its sentinel was handed
+\(`zettel-workspace-connect--open-socket').  A nil PROC is
+a dial the kernel refused, so NO DAEMON LISTENS at
+ADDRESS, and the failure says so with `:unreached t'
 \=(`zettel-workspace-connect-failure-unreached-p').  A socket that connected and
-then ended unanswered carries no such mark: a daemon was there.  THE ONE
+then ended unanswered carries no such mark, since a daemon was there, nor
+does one that could not be made or did not connect in time, since a daemon
+may be.  THE ONE
 SPELLING for both the unary and the streaming sentinel."
   (let ((detail (zettel-workspace-connect--failure
                  :transport
@@ -251,7 +256,7 @@ caller retrying onto that daemon has nobody left to retry onto."
   "Parse STRING as protojson using the transport's fixed options.
 Returns an alist keyed by symbols spelled exactly as on the wire.  The
 options are fixed repository-wide (fanout spec §2) so every consumer sees
-one representation.  Signals `json-parse-error' on invalid input; callers
+one representation.  Signals a `json-error' on invalid input; callers
 classify."
   (json-parse-string string
                      :object-type 'alist
@@ -280,16 +285,79 @@ the raw body rides along as the message so nothing is swallowed."
       :http (format "HTTP %s: %s" status (string-trim body))
       :status status))))
 
+;;;; ---- Bytes received and not yet consumed (pure) ----
+
+(cl-defstruct (zettel-workspace-connect--pending
+               (:constructor zettel-workspace-connect--pending-create)
+               (:copier nil))
+  "The bytes a parser received and has not consumed yet.
+BUFFER is them joined.  While OWED, the byte count its parser cannot move
+without, has not all arrived, a new read only waits on PARTS, newest first
+and HELD bytes long, so a message arriving over many reads is joined ONCE,
+when it is whole: joining it again at every read allocated ten times each
+push (measured 2026-12-23: 404 KB for a 37 KB push)."
+  (buffer "" :type string)
+  (parts nil)
+  (held 0)
+  (owed 0))
+
+(defun zettel-workspace-connect--pending-add (pending bytes)
+  "Add BYTES to PENDING; non-nil when its parser can read BUFFER again.
+Nil means the bytes PENDING owes its parser have not all arrived."
+  (let* ((buffer (zettel-workspace-connect--pending-buffer pending))
+         (parts (cons bytes (zettel-workspace-connect--pending-parts pending)))
+         (held (+ (zettel-workspace-connect--pending-held pending) (length bytes)))
+         (whole (>= (+ (length buffer) held) (zettel-workspace-connect--pending-owed pending))))
+    (if (not whole)
+        (setf (zettel-workspace-connect--pending-parts pending) parts
+              (zettel-workspace-connect--pending-held pending) held)
+      (setf (zettel-workspace-connect--pending-parts pending) nil
+            (zettel-workspace-connect--pending-held pending) 0
+            (zettel-workspace-connect--pending-owed pending) 0
+            (zettel-workspace-connect--pending-buffer pending)
+            (if (and (string-empty-p buffer) (null (cdr parts)))
+                bytes
+              (apply #'concat buffer (nreverse parts)))))
+    whole))
+
+(defun zettel-workspace-connect--pending-consume (pending end owed)
+  "Drop BUFFER's first END bytes from PENDING, whose parser now needs OWED more.
+OWED counts from the new start of BUFFER; 0 when one more read may be enough."
+  (let ((buffer (zettel-workspace-connect--pending-buffer pending)))
+    (setf (zettel-workspace-connect--pending-buffer pending)
+          (cond ((zerop end) buffer)
+                ((= end (length buffer)) "")
+                (t (substring buffer end)))
+          (zettel-workspace-connect--pending-owed pending) owed)))
+
+(defun zettel-workspace-connect--pending-from (held)
+  "Return HELD, what a parser\='s record keeps its bytes in, as pending bytes.
+A STREAM OUTLIVES THE CODE THAT OPENED IT: a reload replaces these functions
+under every standing stream, whose records were made, and are still read, by
+the code before it.  So a reader\='s and a parser\='s slots never move (a new
+one goes last), and bytes found held as the string they once were are taken
+up as pending bytes on the first read after the reload."
+  (if (stringp held)
+      (zettel-workspace-connect--pending-create :buffer held)
+    held))
+
 ;;;; ---- Envelope codec (pure) ----
 
 (cl-defstruct (zettel-workspace-connect-envelope-parser
                (:constructor zettel-workspace-connect-envelope-parser-create)
                (:copier nil))
   "Incremental Connect envelope parser.
-BUFFER holds the bytes received so far that do not yet form a whole
+PENDING holds the bytes received so far that do not yet form a whole
 envelope; a frame split across any number of process-filter chunks is
-reassembled here."
-  (buffer "" :type string))
+reassembled there.  Read it through
+`zettel-workspace-connect--envelope-parser-bytes'."
+  (pending (zettel-workspace-connect--pending-create)))
+
+(defun zettel-workspace-connect--envelope-parser-bytes (parser)
+  "Return PARSER\='s pending bytes (`zettel-workspace-connect--pending-from')."
+  (setf (zettel-workspace-connect-envelope-parser-pending parser)
+        (zettel-workspace-connect--pending-from
+         (zettel-workspace-connect-envelope-parser-pending parser))))
 
 (defun zettel-workspace-connect-envelope-encode (flags payload)
   "Return the Connect envelope carrying PAYLOAD under FLAGS as a unibyte string.
@@ -305,12 +373,15 @@ is what the 4-byte big-endian length field carries."
                             (logand len #xff))
             bytes)))
 
-(defun zettel-workspace-connect--envelope-length (buffer)
-  "Return the big-endian payload length encoded at bytes 1..4 of BUFFER."
-  (logior (ash (aref buffer 1) 24)
-          (ash (aref buffer 2) 16)
-          (ash (aref buffer 3) 8)
-          (aref buffer 4)))
+(defconst zettel-workspace-connect--envelope-prefix-bytes 5
+  "The bytes in front of an envelope's payload: its flags, then its length.")
+
+(defun zettel-workspace-connect--envelope-length (buffer at)
+  "Return the big-endian payload length of the envelope at byte AT of BUFFER."
+  (logior (ash (aref buffer (+ at 1)) 24)
+          (ash (aref buffer (+ at 2)) 16)
+          (ash (aref buffer (+ at 3)) 8)
+          (aref buffer (+ at 4))))
 
 (defun zettel-workspace-connect-envelope-feed (parser bytes)
   "Feed BYTES into PARSER and return every WHOLE frame it now yields.
@@ -318,23 +389,28 @@ Each frame is a cons `(FLAGS . PAYLOAD-STRING)', PAYLOAD-STRING decoded
 from UTF-8.  Partial trailing input stays in PARSER for the next call, so
 frames split across chunks and several frames merged into one chunk are
 both handled.  Frames come back in arrival order."
-  (setf (zettel-workspace-connect-envelope-parser-buffer parser)
-        (concat (zettel-workspace-connect-envelope-parser-buffer parser) bytes))
-  (let ((frames nil)
-        (done nil))
-    (while (not done)
-      (let ((buffer (zettel-workspace-connect-envelope-parser-buffer parser)))
-        (if (< (length buffer) 5)
-            (setq done t)
-          (let ((len (zettel-workspace-connect--envelope-length buffer)))
-            (if (< (length buffer) (+ 5 len))
-                (setq done t)
-              (push (cons (aref buffer 0)
-                          (decode-coding-string (substring buffer 5 (+ 5 len)) 'utf-8))
+  (let ((pending (zettel-workspace-connect--envelope-parser-bytes parser)))
+    (when (zettel-workspace-connect--pending-add pending bytes)
+      (let* ((buffer (zettel-workspace-connect--pending-buffer pending))
+             (end (length buffer))
+             (prefix zettel-workspace-connect--envelope-prefix-bytes)
+             (at 0)
+             (owed nil)
+             (frames nil))
+        (while (not owed)
+          (let ((next (+ at prefix)))
+            (when (<= next end)
+              (cl-incf next (zettel-workspace-connect--envelope-length buffer at)))
+            (if (< end next)
+                (setq owed (- next at))
+              ;; The substring is this call's own, so an all-ASCII payload needs
+              ;; no second copy of itself to be decoded.
+              (push (cons (aref buffer at)
+                          (decode-coding-string (substring buffer (+ at prefix) next) 'utf-8 t))
                     frames)
-              (setf (zettel-workspace-connect-envelope-parser-buffer parser)
-                    (substring buffer (+ 5 len))))))))
-    (nreverse frames)))
+              (setq at next))))
+        (zettel-workspace-connect--pending-consume pending at owed)
+        (nreverse frames)))))
 
 (defun zettel-workspace-connect-envelope-end-frame-p (flags)
   "Return non-nil when FLAGS marks the terminal EndStreamResponse frame."
@@ -349,8 +425,9 @@ both handled.  Frames come back in arrival order."
 PHASE is `:headers' until the blank line separating the header block from
 the body has been seen, `:body' while the body is arriving, and `:done'
 once the body is whole.  PENDING holds the bytes received that do not yet
-form anything deliverable.  STATUS is the parsed HTTP status integer, nil
-while it is still unknown.
+form anything deliverable, read through
+`zettel-workspace-connect--reader-bytes'.  STATUS is the parsed HTTP status
+integer, nil while it is still unknown.
 
 FRAMING is how the server said the body ends — `:length' (a
 `Content-Length'), `:chunked' (a `Transfer-Encoding: chunked'), or
@@ -361,12 +438,17 @@ teardown.  BREACH holds the text of a framing violation — a chunk header
 that is not a hexadecimal length — so the exchange fails loudly with its
 own reason instead of decoding garbage."
   (phase :headers)
-  (pending "")
+  (pending (zettel-workspace-connect--pending-create))
   (status nil)
   (framing nil)
   (remaining nil)
   (complete-p nil)
   (breach nil))
+
+(defun zettel-workspace-connect--reader-bytes (reader)
+  "Return READER\='s pending bytes (`zettel-workspace-connect--pending-from')."
+  (setf (zettel-workspace-connect--reader-pending reader)
+        (zettel-workspace-connect--pending-from (zettel-workspace-connect--reader-pending reader))))
 
 (defun zettel-workspace-connect--parse-status-line (block)
   "Return the HTTP status integer of header BLOCK, or nil when unparsable."
@@ -394,61 +476,63 @@ no length looks like."
    (t (setf (zettel-workspace-connect--reader-framing reader) :until-close))))
 
 (defun zettel-workspace-connect--reader-dechunk (reader)
-  "Consume every whole chunk in READER's pending bytes and return their payload.
-A partial chunk stays pending for the next feed.  The terminal `0' chunk
-ends the body; its trailers, which this protocol never sends, are
-discarded with it.  A chunk header that is not a hexadecimal length is
-recorded as a BREACH rather than guessed at."
-  (let ((out "")
-        (done nil))
-    (while (not done)
-      (let* ((pending (zettel-workspace-connect--reader-pending reader))
-             (eol (string-search "\r\n" pending)))
+  "Consume every whole chunk in READER's pending bytes; return their payloads.
+They come back as a list in arrival order, one string a chunk.  A partial
+chunk stays pending for the next feed.  The terminal `0' chunk ends the
+body; its trailers, which this protocol never sends, are discarded with it.
+A chunk header that is not a hexadecimal length is recorded as a BREACH
+rather than guessed at."
+  (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+         (pending (zettel-workspace-connect--pending-buffer bytes))
+         (end (length pending))
+         (at 0)
+         (owed nil)
+         (payloads nil))
+    (while (not owed)
+      (let ((eol (string-search "\r\n" pending at)))
         (if (null eol)
-            (setq done t)
-          (let* ((header (substring pending 0 eol))
+            (setq owed 0)
+          (let* ((header (substring pending at eol))
                  (semicolon (string-search ";" header))
-                 (size-text (if semicolon (substring header 0 semicolon) header)))
+                 (size-text (if semicolon (substring header 0 semicolon) header))
+                 (size (and (string-match-p "\\`[0-9A-Fa-f]+\\'" size-text)
+                            (string-to-number size-text 16)))
+                 (start (+ eol 2)))
             (cond
-             ((not (string-match-p "\\`[0-9A-Fa-f]+\\'" size-text))
+             ((null size)
               (setf (zettel-workspace-connect--reader-breach reader)
                     (format "unreadable chunk header %S" size-text)
-                    (zettel-workspace-connect--reader-phase reader) :done
-                    (zettel-workspace-connect--reader-pending reader) "")
-              (setq done t))
-             ((zerop (string-to-number size-text 16))
-              (setf (zettel-workspace-connect--reader-pending reader) ""
-                    (zettel-workspace-connect--reader-complete-p reader) t
                     (zettel-workspace-connect--reader-phase reader) :done)
-              (setq done t))
+              (setq at end owed 0))
+             ((zerop size)
+              (setf (zettel-workspace-connect--reader-complete-p reader) t
+                    (zettel-workspace-connect--reader-phase reader) :done)
+              (setq at end owed 0))
+             ((< end (+ start size 2))
+              (setq owed (- (+ start size 2) at)))
              (t
-              (let ((size (string-to-number size-text 16)))
-                (if (< (length pending) (+ eol 2 size 2))
-                    (setq done t)
-                  (setq out (concat out (substring pending (+ eol 2) (+ eol 2 size))))
-                  (setf (zettel-workspace-connect--reader-pending reader)
-                        (substring pending (+ eol 2 size 2)))))))))))
-    out))
+              (push (substring pending start (+ start size)) payloads)
+              (setq at (+ start size 2))))))))
+    (zettel-workspace-connect--pending-consume bytes at owed)
+    (nreverse payloads)))
 
 (defun zettel-workspace-connect--reader-decode (reader)
-  "Return the body bytes READER's framing lets it release from PENDING now."
-  (pcase (zettel-workspace-connect--reader-framing reader)
-    (:chunked (zettel-workspace-connect--reader-dechunk reader))
-    (:length
-     (let* ((pending (zettel-workspace-connect--reader-pending reader))
-            (take (min (length pending) (zettel-workspace-connect--reader-remaining reader)))
-            (out (substring pending 0 take)))
-       (setf (zettel-workspace-connect--reader-pending reader) (substring pending take)
-             (zettel-workspace-connect--reader-remaining reader)
-             (- (zettel-workspace-connect--reader-remaining reader) take))
-       (when (zerop (zettel-workspace-connect--reader-remaining reader))
-         (setf (zettel-workspace-connect--reader-complete-p reader) t
-               (zettel-workspace-connect--reader-phase reader) :done))
-       out))
-    (_
-     (let ((out (zettel-workspace-connect--reader-pending reader)))
-       (setf (zettel-workspace-connect--reader-pending reader) "")
-       out))))
+  "Return the body strings READER's framing lets it release from PENDING now."
+  (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+         (pending (zettel-workspace-connect--pending-buffer bytes)))
+    (pcase (zettel-workspace-connect--reader-framing reader)
+      (:chunked (zettel-workspace-connect--reader-dechunk reader))
+      (:length
+       (let ((take (min (length pending) (zettel-workspace-connect--reader-remaining reader))))
+         (zettel-workspace-connect--pending-consume bytes (length pending) 0)
+         (cl-decf (zettel-workspace-connect--reader-remaining reader) take)
+         (when (zerop (zettel-workspace-connect--reader-remaining reader))
+           (setf (zettel-workspace-connect--reader-complete-p reader) t
+                 (zettel-workspace-connect--reader-phase reader) :done))
+         (list (if (= take (length pending)) pending (substring pending 0 take)))))
+      (_
+       (zettel-workspace-connect--pending-consume bytes (length pending) 0)
+       (list pending)))))
 
 (defun zettel-workspace-connect--reader-truncated-p (reader)
   "Return non-nil when READER's body was cut short by an end-of-file.
@@ -457,34 +541,37 @@ delimited by the close ends exactly when the close arrives."
   (and (memq (zettel-workspace-connect--reader-framing reader) '(:length :chunked))
        (not (zettel-workspace-connect--reader-complete-p reader))))
 
+(defun zettel-workspace-connect--reader-read (reader chunk)
+  "Feed CHUNK into READER; return the BODY strings it newly exposes, in order.
+While the header block is still arriving this returns nil and records
+nothing but progress; the call that completes the block reads the status
+line and the framing, and returns whatever the framing lets it release from
+the same chunk.  Bytes arriving after a whole body are not part of it and
+are dropped."
+  (pcase (zettel-workspace-connect--reader-phase reader)
+    (:done nil)
+    (:body
+     (when (zettel-workspace-connect--pending-add (zettel-workspace-connect--reader-bytes reader) chunk)
+       (zettel-workspace-connect--reader-decode reader)))
+    (_
+     (let* ((bytes (zettel-workspace-connect--reader-bytes reader))
+            (pending (progn (zettel-workspace-connect--pending-add bytes chunk)
+                            (zettel-workspace-connect--pending-buffer bytes)))
+            (separator (when (or (string-match "\r\n\r\n" pending)
+                                 (string-match "\n\n" pending))
+                         (match-end 0))))
+       (when separator
+         (setf (zettel-workspace-connect--reader-phase reader) :body)
+         (zettel-workspace-connect--pending-consume bytes separator 0)
+         (zettel-workspace-connect--reader-read-head reader (substring pending 0 separator))
+         (unless (eq (zettel-workspace-connect--reader-phase reader) :done)
+           (zettel-workspace-connect--reader-decode reader)))))))
+
 (defun zettel-workspace-connect--reader-feed (reader chunk)
   "Feed CHUNK into READER and return the BODY bytes it newly exposes.
-While the header block is still arriving this returns the empty string and
-records nothing but progress; the call that completes the block reads the
-status line and the framing, and returns whatever body bytes the framing
-lets it release from the same chunk.  Bytes arriving after a whole body
-are not part of it and are dropped."
-  (pcase (zettel-workspace-connect--reader-phase reader)
-    (:done "")
-    (:body
-     (setf (zettel-workspace-connect--reader-pending reader)
-           (concat (zettel-workspace-connect--reader-pending reader) chunk))
-     (zettel-workspace-connect--reader-decode reader))
-    (_
-     (let ((pending (concat (zettel-workspace-connect--reader-pending reader) chunk)))
-       (setf (zettel-workspace-connect--reader-pending reader) pending)
-       (let ((separator (cond ((string-match "\r\n\r\n" pending) (match-end 0))
-                              ((string-match "\n\n" pending) (match-end 0)))))
-         (if (not separator)
-             ""
-           (let ((block (substring pending 0 separator)))
-             (setf (zettel-workspace-connect--reader-pending reader)
-                   (substring pending separator)
-                   (zettel-workspace-connect--reader-phase reader) :body)
-             (zettel-workspace-connect--reader-read-head reader block)
-             (if (eq (zettel-workspace-connect--reader-phase reader) :done)
-                 ""
-               (zettel-workspace-connect--reader-decode reader)))))))))
+They are what `zettel-workspace-connect--reader-read' answers, as one string."
+  (let ((body (zettel-workspace-connect--reader-read reader chunk)))
+    (if (cdr body) (apply #'concat body) (or (car body) ""))))
 
 ;;;; ---- The request (pure) and the ONE socket boundary ----
 
@@ -604,72 +691,6 @@ exchange\='s own."
                        :name (prin1-to-string name) :error (prin1-to-string message))
     message))
 
-(defun zettel-workspace-connect--open-socket (name host port request filter sentinel log-scope)
-  "Open a socket to HOST:PORT as process NAME and send REQUEST on it.
-FILTER receives raw response bytes and SENTINEL every status change.
-Returns the process, or nil when the connect never happened at all.
-
-This IS the one external-boundary wrapper of connect.el: every Connect
-exchange, unary or streaming, dials here and nowhere else.  Registered in
-`zettel-workspace--external-boundary-functions' (core.el) so the batch
-harness's guard fails any test that reaches a real listener.
-
-THE CONNECT IS BLOCKING, AND THAT IS THE POINT.  The peer is the daemon's
-own loopback listener: connecting to it costs a fraction of a
-millisecond, and it either lands or is refused on the spot -- there is no
-network in between to stall on.  What a non-blocking connect costs
-instead is not latency but RE-ENTRANCY, and that is a correctness
-problem, not a tuning one.  A `:nowait' dial has to wait for the
-connection somewhere before it can write, and every way of waiting --
-`accept-process-output', or the 20ms retry Emacs itself does when the
-write gets EAGAIN -- runs the event loop.  These dials happen INSIDE
-PROCESS FILTERS: daemon-link attaches a successor from the `WatchDaemon'
-filter.  Running the event loop from inside a filter cost the handover
-its `transferred' pushes outright -- the outgoing daemon pushed them, the
-sockets were open, and Emacs never delivered a byte of them, so no
-workspace was ever adopted and the successor was never promoted.
-
-THE REQUEST IS WRITTEN IN CALLER ORDER, before this returns, so two
-exchanges started one after the other reach the daemon in that order --
-which is what a prompt queue replaying its held prompts oldest first
-depends on.
-
-A connect the kernel refuses, and a write that cannot be issued, are NOT
-swallowed: each is logged at ERROR here and handed to SENTINEL as the
-death it is.
-
-THEY ARE HANDED OVER ASYNCHRONOUSLY, THOUGH, and deliberately.  A caller
-told its exchange had already failed before this function returned would
-be answered before the stream it is opening exists to be closed, and out
-of the middle of its own constructor.  A death is delivered on the next
-turn of the event loop instead, exactly where every other death arrives
-from."
-  (let ((process nil)
-        (refusal nil))
-    (condition-case err
-        (setq process
-              (make-network-process ;; ALLOW-EXTERNAL-BOUNDARY
-               :name name
-               :host host
-               :service port
-               :coding 'binary
-               :noquery t
-               :filter filter
-               :sentinel #'ignore))
-      (error
-       (setq refusal (zettel-workspace-connect--record-dial-failed log-scope name host port err))))
-    (when process
-      (condition-case err
-          (process-send-string process request)
-        (error
-         (setq refusal (zettel-workspace-connect--record-send-failed log-scope name err))
-         (zettel-workspace-connect--close-socket process))))
-    (if (process-live-p process)
-        (set-process-sentinel process sentinel)
-      (let ((event (or refusal (format "%s" (and process (process-status process))))))
-        (run-at-time 0 nil (lambda () (funcall sentinel process event)))))
-    process))
-
 (defun zettel-workspace-connect--detach-sentinel (process)
   "Detach PROCESS's sentinel so a teardown cannot re-deliver into it.
 
@@ -688,6 +709,350 @@ nothing left to hear from its process."
   (when (processp process)
     (set-process-sentinel process #'ignore)))
 
+(defconst zettel-workspace-connect--dial-timeout-seconds 2.5
+  "Seconds a dial may take to connect, and then to write its request.
+Nothing is held while a dial waits, so this bounds only how long an
+exchange learns nothing.  Measured 2026-12-23 on loopback at a host load
+near 32: 1,500 dials to a listener that accepts took 0.3ms at the median
+and 11ms at worst, but one that met a full listen queue, drained after
+0.5s, connected 0.58s after it was made, because the kernel tries again
+about once a second.  Such a dial is healthy and must connect, so the
+bound is two and a half times that second.  A listener that never drains
+makes the kernel itself give up only after about 7.5s.
+
+A write is over at once unless the request is larger than the socket takes,
+some 700KB.  One of 6MB took 0.07s at the median and 0.1s at worst to a
+reader that reads (60 of them, the same day), so the bound leaves
+room for a daemon that pauses.")
+
+(defconst zettel-workspace-connect--dial-timeout-step 0.5
+  "The seconds one wait of a dial's bound counts
+\(`zettel-workspace-connect--dial-waited').")
+
+(defconst zettel-workspace-connect--dial-late-seconds 0.05
+  "How late a wait of a dial's bound may end and still count.
+A later one spans time the editor's loop did not run, in which it could
+not have seen the connection open.")
+
+(cl-defstruct (zettel-workspace-connect--dial
+               (:constructor zettel-workspace-connect--dial-create)
+               (:copier nil))
+  "One exchange whose request is not written yet.
+NAME, METHOD, HOST, PORT, REQUEST, SENTINEL and LOG-SCOPE are
+`zettel-workspace-connect--open-socket's own, and STARTED is when it was
+dialed.  PROCESS is its socket, TIMER the wait of its bound that runs now,
+if any.  OPENED-P is non-nil once it connected, WRITING-P while its request
+is being written, and ENDED-P once its exchange was handed its end."
+  (name nil) (method nil) (host nil) (port nil) (request nil) (sentinel nil)
+  (log-scope nil) (started nil) (process nil) (timer nil)
+  (opened-p nil) (writing-p nil) (ended-p nil))
+
+(defvar zettel-workspace-connect--dials nil
+  "The dials whose request is not written yet, by the address they dial.
+An alist of `(HOST . PORT)' to its `zettel-workspace-connect--dial's, oldest
+first, which is the order their requests are written in.")
+
+(defun zettel-workspace-connect--dial-address (dial)
+  "Answer the key of `zettel-workspace-connect--dials' DIAL waits under."
+  (cons (zettel-workspace-connect--dial-host dial)
+        (zettel-workspace-connect--dial-port dial)))
+
+(defconst zettel-workspace-connect--refused-codes '(61 111)
+  "The codes of a connection the kernel refused, on macOS and on Linux.
+A refusal alone proves that nothing listens at the address.")
+
+(defun zettel-workspace-connect--dial-unbound (dial)
+  "End the wait of DIAL\='s bound that runs now, if any."
+  (when (zettel-workspace-connect--dial-timer dial)
+    (cancel-timer (zettel-workspace-connect--dial-timer dial))
+    (setf (zettel-workspace-connect--dial-timer dial) nil)))
+
+(defun zettel-workspace-connect--dial-forget (dial)
+  "Take DIAL, whose request was written or never will be, out of its order.
+Its bound ends with it."
+  (let ((address (zettel-workspace-connect--dial-address dial)))
+    (zettel-workspace-connect--dial-unbound dial)
+    (setf (alist-get address zettel-workspace-connect--dials nil t #'equal)
+          (delq dial (alist-get address zettel-workspace-connect--dials nil nil #'equal)))))
+
+(defun zettel-workspace-connect--open-socket (name method host port request filter sentinel log-scope)
+  "Dial HOST:PORT as process NAME and send REQUEST, METHOD's, once it connects.
+FILTER receives raw response bytes and SENTINEL the end of the exchange.
+Returns the process, still connecting, or nil when the dial failed on the
+spot.  This never waits: the connection opens, and the request is written,
+on a later turn of the event loop.
+
+This IS the one external-boundary wrapper of connect.el: every Connect
+exchange, unary or streaming, dials here and nowhere else.  Registered in
+`zettel-workspace--external-boundary-functions' (core.el) so the batch
+harness's guard fails any test that reaches a real listener.
+
+NO DAEMON THAT DOES NOT ACCEPT CAN HOLD THE EDITOR.  A connect that
+blocks is over in a fraction of a millisecond while the daemon accepts, but
+when the daemon has stopped accepting its listen queue fills, and the kernel
+then neither connects nor refuses: it holds the caller for about 7.5s.  On
+2026-12-23 that froze the editor for ten minutes, one dial after another, in
+pieces of up to 47s.  What can still hold it is a write to a daemon that accepts
+and does not read: a request of more than the socket's buffers take, some
+700KB on macOS, is written until the daemon reads it or the bound of a dial
+has run once more (`zettel-workspace-connect--dial-write').
+
+NOTHING HERE RUNS THE EVENT LOOP EITHER.  These dials happen INSIDE
+PROCESS FILTERS: daemon-link attaches a successor from the `WatchDaemon'
+filter.  Waiting there for the connection, or writing to a socket that is
+still connecting (Emacs then waits in the loop itself), once cost the
+handover its `transferred' pushes outright: the outgoing daemon pushed
+them and Emacs never delivered a byte of them.  So the request is written
+from the socket's own `open' event, which Emacs reports when it is back
+in its loop (`zettel-workspace-connect--dial-changed').  THE COST is that a
+request leaves when the command, timer or filter that made it returns,
+not inside it: 4ms later at the median for a workspace switch, 37ms at
+the 95th percentile.
+
+REQUESTS ARE WRITTEN IN CALLER ORDER, which is what a prompt queue
+replaying its held prompts oldest first depends on.  Connections open in
+any order, so each address keeps its dials in the order they were made
+\(`zettel-workspace-connect--dials'), and one is written only once every
+earlier one was written or failed.
+
+A DIAL THAT DOES NOT CONNECT IS NEVER SWALLOWED: one the kernel refuses,
+one not connected within `zettel-workspace-connect--dial-timeout-seconds',
+and a write that cannot be issued are each logged at ERROR once and handed
+to SENTINEL as the death they are, never before this has returned.  A
+caller told its exchange had failed earlier would be answered
+out of the middle of its own constructor, before the stream it is opening
+exists to be closed.  SENTINEL is handed nil for a dial the kernel refused,
+since nothing listens there, `:unmade' for one that could not be made, which
+says nothing about who listens, and the process otherwise.
+
+WAITING DIALS CANNOT PILE UP WITHOUT END while a daemon accepts nothing:
+each holds one descriptor for at most its bound
+\(`zettel-workspace-connect--dial-timeout-seconds'), so at most the dials made
+in one bound stand, and none of them stalls the editor into making more."
+  ;; No quit may come between a socket and its place in the order: it would
+  ;; stand with nothing to write to it, bound it or close it.
+  (let* ((inhibit-quit t)
+         (dial (zettel-workspace-connect--dial-create
+                :name name :method method :host host :port port :request request
+                :sentinel sentinel :log-scope log-scope
+                :started (zettel-workspace--now)))
+         (process (zettel-workspace-connect--dial-start dial filter)))
+    (when process
+      (setf (zettel-workspace-connect--dial-process dial) process)
+      (setf (alist-get (cons host port) zettel-workspace-connect--dials nil nil #'equal)
+            (append (alist-get (cons host port) zettel-workspace-connect--dials nil nil #'equal)
+                    (list dial)))
+      (zettel-workspace-connect--dial-wait
+       dial zettel-workspace-connect--dial-timeout-seconds))
+    process))
+
+(defun zettel-workspace-connect--dial-start (dial filter)
+  "Start DIAL connecting, its bytes going to FILTER, and answer its process.
+Answers nil when it failed on the spot, which is then recorded and handed
+over on the next turn of the loop.  macOS reports a refusal later, through
+the sentinel; a kernel that refuses at once has Emacs return a process that
+already failed AND RUN NO SENTINEL, so that is read here.  Emacs then gives
+the kernel's words and not its code, so they are asked for in English."
+  (let* ((refusal nil)
+         (process
+          (condition-case err
+              (let ((system-messages-locale "C"))
+                (make-network-process ;; ALLOW-EXTERNAL-BOUNDARY
+                 :name (zettel-workspace-connect--dial-name dial)
+                 :host (zettel-workspace-connect--dial-host dial)
+                 :service (zettel-workspace-connect--dial-port dial)
+                 :nowait t
+                 :coding 'binary
+                 :noquery t
+                 :filter filter
+                 :sentinel (zettel-workspace-stall-culprit-wrap
+                            'process-sentinel (zettel-workspace-connect--dial-method dial)
+                            (lambda (process event)
+                              (zettel-workspace-connect--dial-changed dial process event)))))
+            (error (setq refusal err) nil))))
+    (when (and process (eq (process-status process) 'failed))
+      (setq refusal (process-exit-status process))
+      (zettel-workspace-connect--dial-delete process)
+      (setq process nil))
+    (when refusal
+      (run-at-time 0 nil (zettel-workspace-connect--dial-sentinel dial)
+                   (unless (and (consp refusal) (member "Connection refused" refusal)) :unmade)
+                   (zettel-workspace-connect--dial-refused dial refusal)))
+    process))
+
+(defun zettel-workspace-connect--dial-delete (process)
+  "Delete PROCESS, a dial's socket, which reports nothing more.
+Emacs deletes a socket that closed by itself, and never one that failed.
+A FAILED ONE IS DELETED ON THE NEXT TURN OF THE LOOP: a delete runs the
+sentinel of every other process whose end is not reported yet, so the dials
+one dead daemon refuses together would each end inside the one before, and
+past about 175 of them Lisp ran out of depth and the rest were never told
+\(2026-12-23).  Its descriptor is closed already."
+  (zettel-workspace-connect--detach-sentinel process)
+  (pcase (process-status process)
+    ('closed nil)
+    ('failed (run-at-time 0 nil #'delete-process process))
+    (_ (delete-process process))))
+
+(defun zettel-workspace-connect--dial-refused (dial err)
+  "Record that DIAL ended with ERR before it connected; answer ERR\='s message."
+  (zettel-workspace-connect--record-dial-failed
+   (zettel-workspace-connect--dial-log-scope dial)
+   (zettel-workspace-connect--dial-name dial)
+   (zettel-workspace-connect--dial-host dial)
+   (zettel-workspace-connect--dial-port dial)
+   err))
+
+(defun zettel-workspace-connect--dial-changed (dial process event)
+  "Act on DIAL\='s PROCESS reporting EVENT before its request was written.
+A connection that opened is written as soon as its turn comes, and its
+bound stops while it waits for that.  One that ended, even while its
+request was being written, lets the dials behind it go on, and its exchange
+is handed the end: with no process when the kernel refused it, with PROCESS
+when it ended in any other way."
+  (cond
+   ((process-live-p process)
+    (setf (zettel-workspace-connect--dial-opened-p dial) t)
+    (zettel-workspace-connect--dial-unbound dial)
+    (zettel-workspace-connect--dials-write (zettel-workspace-connect--dial-address dial)))
+   ((and (not (zettel-workspace-connect--dial-opened-p dial))
+         (eq (process-status process) 'failed))
+    (zettel-workspace-connect--dial-end
+     dial (unless (memql (process-exit-status process) zettel-workspace-connect--refused-codes)
+            process)
+     (zettel-workspace-connect--dial-refused
+      dial (list 'file-error "make client process failed" (string-trim event)))))
+   (t (zettel-workspace-connect--dial-end dial process event))))
+
+(defun zettel-workspace-connect--dial-end (dial process event)
+  "End DIAL unwritten, and hand its exchange PROCESS and EVENT.
+The dials it was in front of go on first, so what its exchange
+does about the end cannot delay them.  A throw out of the write of one of
+them does not keep the end from DIAL's exchange."
+  (zettel-workspace-connect--dial-drop dial)
+  (unwind-protect
+      (zettel-workspace-connect--dials-write (zettel-workspace-connect--dial-address dial))
+    (funcall (zettel-workspace-connect--dial-sentinel dial) process event)))
+
+(defun zettel-workspace-connect--dial-drop (dial)
+  "Delete DIAL\='s socket and take DIAL out of its order, for good."
+  (setf (zettel-workspace-connect--dial-ended-p dial) t)
+  (zettel-workspace-connect--dial-delete (zettel-workspace-connect--dial-process dial))
+  (zettel-workspace-connect--dial-forget dial))
+
+(defun zettel-workspace-connect--dials-write (address)
+  "Write the request of every dial to ADDRESS whose turn has come, in order.
+A dial that has not connected yet, or whose request is being written,
+stops it: whatever ends that dial calls this again."
+  (let (dial)
+    (while (and (setq dial (car (alist-get address zettel-workspace-connect--dials nil nil #'equal)))
+                (zettel-workspace-connect--dial-opened-p dial)
+                (not (zettel-workspace-connect--dial-writing-p dial)))
+      (zettel-workspace-connect--dial-write dial))))
+
+(defun zettel-workspace-connect--dial-write (dial)
+  "Write DIAL\='s request and make its socket its exchange\='s own.
+A request larger than the socket takes at once has Emacs run its loop
+inside the write until the daemon has read enough, so three things hold
+while it runs.  DIAL keeps its place in the order until the whole request
+is out.  Its bound runs again, so a daemon that reads nothing ends it.  And
+DIAL may end under the write (its bound, its exchange closing it, the
+daemon hanging up), which then has nothing left to do.
+
+HOWEVER THE WRITE ENDS, DIAL LEAVES THE ORDER: a timer or filter that runs
+inside it may throw past it, and a dial left behind there would hold every
+later request to its address for ever."
+  (let ((process (zettel-workspace-connect--dial-process dial))
+        (failure (list 'error "the write was abandoned"))
+        (written nil))
+    (zettel-workspace--log (zettel-workspace-connect--dial-log-scope dial)
+                     "elisp.connect.dial-opened name={name} waited-ms={waited_ms}"
+                     :name (prin1-to-string (zettel-workspace-connect--dial-name dial))
+                     :waited_ms (round (* 1000 (- (zettel-workspace--now)
+                                                  (zettel-workspace-connect--dial-started dial)))))
+    (setf (zettel-workspace-connect--dial-writing-p dial) t)
+    (zettel-workspace-connect--dial-wait dial zettel-workspace-connect--dial-timeout-seconds)
+    (unwind-protect
+        (condition-case err
+            (progn
+              (process-send-string process (zettel-workspace-connect--dial-request dial))
+              (setq written t))
+          (error (setq failure err)))
+      (cond
+       ((zettel-workspace-connect--dial-ended-p dial))
+       (written
+        (zettel-workspace-connect--dial-forget dial)
+        (set-process-sentinel process (zettel-workspace-connect--dial-sentinel dial)))
+       (t (zettel-workspace-connect--dial-unwritten dial failure))))))
+
+(defun zettel-workspace-connect--dial-unwritten (dial err)
+  "End DIAL, whose request could not be written because of ERR.
+Its exchange is handed the end, and the dials behind it go on, on the next
+turn of the loop: this may run while a throw unwinds the write."
+  (let ((message (zettel-workspace-connect--record-send-failed
+                  (zettel-workspace-connect--dial-log-scope dial)
+                  (zettel-workspace-connect--dial-name dial) err)))
+    (zettel-workspace-connect--dial-drop dial)
+    (run-at-time 0 nil (zettel-workspace-connect--dial-sentinel dial)
+                 (zettel-workspace-connect--dial-process dial) message)
+    (run-at-time 0 nil #'zettel-workspace-connect--dials-write
+                 (zettel-workspace-connect--dial-address dial))))
+
+(defun zettel-workspace-connect--dial-wait (dial left)
+  "Arm the next wait of DIAL\='s bound, of which LEFT seconds remain."
+  (let ((wait (min left zettel-workspace-connect--dial-timeout-step)))
+    (setf (zettel-workspace-connect--dial-timer dial)
+          (run-at-time wait nil #'zettel-workspace-connect--dial-waited
+                       dial left wait (+ (zettel-workspace--now) wait)))))
+
+(defun zettel-workspace-connect--dial-waited (dial left wait due)
+  "Count the WAIT that DIAL\='s bound was due to end at DUE, of LEFT seconds.
+A wait that ended late counts nothing: the loop was held, or the host
+slept, and Emacs runs the timer before it looks at the socket, which may
+have connected meanwhile.  So a held editor never fails a dial the kernel
+has already connected.  For the same reason a socket may have ended with
+its sentinel not run yet, and that end is acted on here.  Only a socket
+whose sentinel was taken off, by whoever closed it and wants to hear
+nothing, just stops holding its place."
+  (setf (zettel-workspace-connect--dial-timer dial) nil)
+  (cond
+   ((zettel-workspace-connect--dial-ended-p dial))
+   ((not (process-live-p (zettel-workspace-connect--dial-process dial)))
+    (let ((process (zettel-workspace-connect--dial-process dial)))
+      (if (eq (process-sentinel process) #'ignore)
+          (progn
+            (zettel-workspace-connect--dial-drop dial)
+            (zettel-workspace-connect--dials-write (zettel-workspace-connect--dial-address dial)))
+        (zettel-workspace-connect--dial-changed
+         dial process
+         (if (eq (process-status process) 'failed)
+             (format "failed with code %s\n" (process-exit-status process))
+           "connection broken by remote peer\n")))))
+   (t
+    (let ((left (if (> (- (zettel-workspace--now) due) zettel-workspace-connect--dial-late-seconds)
+                    left
+                  (- left wait))))
+      (if (> left 0)
+          (zettel-workspace-connect--dial-wait dial left)
+        (zettel-workspace-connect--dial-expire dial))))))
+
+(defun zettel-workspace-connect--dial-expire (dial)
+  "Fail DIAL, not connected or not written in time, recording it once.
+Its exchange is handed the process: a daemon that does not accept may
+still be there, so this is no `zettel-workspace-connect-failure-unreached-p'
+and a caller that retries goes on doing so."
+  (zettel-workspace-connect--dial-end
+   dial (zettel-workspace-connect--dial-process dial)
+   (if (zettel-workspace-connect--dial-writing-p dial)
+       (zettel-workspace-connect--record-send-failed
+        (zettel-workspace-connect--dial-log-scope dial)
+        (zettel-workspace-connect--dial-name dial)
+        (list 'error (format "the request was not read within %ss"
+                             zettel-workspace-connect--dial-timeout-seconds)))
+     (zettel-workspace-connect--dial-refused
+      dial (list 'file-error "make client process failed"
+                 (format "no connection within %ss"
+                         zettel-workspace-connect--dial-timeout-seconds))))))
 
 ;;;; ---- Connection ----
 
@@ -800,13 +1165,14 @@ the call is idempotent.  Returns the socket process."
                    (encode-coding-string json-string 'utf-8 t)
                    request-id))
          (reader (zettel-workspace-connect--reader-create))
-         (body "")
+         (parts nil)
          (settled nil)
          (timed-out nil)
          (timer nil)
          (process nil))
     (cl-labels
-        ((settle (kind value)
+        ((body () (apply #'concat (reverse parts)))
+         (settle (kind value)
            (unless settled
              (setq settled t)
              (when timer (cancel-timer timer) (setq timer nil))
@@ -824,12 +1190,12 @@ the call is idempotent.  Returns the socket process."
                        :method (prin1-to-string method) :address (prin1-to-string address) :bytes (string-bytes json-string) :request_id (prin1-to-string request-id))
       (setq process
             (zettel-workspace-connect--open-socket
-             (format "zettel-workspace-connect-%s" method)
+             (format "zettel-workspace-connect-%s" method) method
              (car host-port) (cdr host-port) request
              (zettel-workspace-stall-culprit-wrap
               'process-filter method
               (lambda (proc chunk)
-               (setq body (concat body (zettel-workspace-connect--reader-feed reader chunk)))
+               (push (zettel-workspace-connect--reader-feed reader chunk) parts)
                ;; A WHOLE BODY IS THE ANSWER.  The framing said how long the
                ;; body is, so the exchange need not wait on the peer's close
                ;; to hand it over; a framing breach ends it here just as
@@ -874,7 +1240,7 @@ the call is idempotent.  Returns the socket process."
                               :status status)))
                     ((= status 200)
                      (let ((parsed (condition-case err
-                                       (list :ok (zettel-workspace-connect--parse-json body))
+                                       (list :ok (zettel-workspace-connect--parse-json (body)))
                                      (error (list :bad err)))))
                        (if (eq (car parsed) :ok)
                            (settle :response (cadr parsed))
@@ -885,11 +1251,9 @@ the call is idempotent.  Returns the socket process."
                                   :status status)))))
                     (t
                      (settle :failure
-                             (zettel-workspace-connect--connect-error-detail status body))))))))
+                             (zettel-workspace-connect--connect-error-detail status (body)))))))))
              log-scope))
-      ;; A REFUSED CONNECT CAN ANSWER BEFORE THE DIAL RETURNS -- the kernel
-      ;; refuses on the spot and the sentinel runs from inside the write.  An
-      ;; exchange already settled must not arm a timer nothing will cancel.
+      ;; An exchange already settled must not arm a timer nothing will cancel.
       (when (eq timeout :none)
         (zettel-workspace--log log-scope "elisp.connect.unary-untimed method={method} address={address}"
                          :method (prin1-to-string method) :address (prin1-to-string address)))
@@ -925,7 +1289,7 @@ the call is idempotent.  Returns the socket process."
                  (zettel-workspace--warn log-scope "elisp.connect.unary-timeout method={method} address={address} status={status} received={received} request-id={request_id}"
                                    :method (prin1-to-string method) :address (prin1-to-string address)
                                    :status (prin1-to-string (zettel-workspace-connect--reader-status reader))
-                                   :received (string-bytes body)
+                                   :received (string-bytes (body))
                                    :request_id (prin1-to-string request-id))
                  (delete-process process))))
           (arm (or timeout zettel-workspace-connect-unary-timeout-seconds))))
@@ -1072,16 +1436,20 @@ the payload in context and THE STREAM STAYS OPEN, because one bad reaction
 must not tear down a standing subscription."
   (let ((method (zettel-workspace-connect-stream-method stream))
         (log-scope (zettel-workspace-connect-stream-log-scope stream)))
-    (condition-case err
-        (let ((parsed (zettel-workspace-connect--parse-json payload)))
-          (condition-case push-err
-              (funcall (zettel-workspace-connect-stream-on-push stream) parsed)
-            (error
-             (zettel-workspace--error log-scope "elisp.connect.push-handler-error method={method} error={error} payload={payload}"
-                                :method (prin1-to-string method) :error (prin1-to-string push-err) :payload (prin1-to-string payload)))))
-      (error
-       (zettel-workspace--error log-scope "elisp.connect.push-unparsable method={method} error={error} payload={payload}"
-                          :method (prin1-to-string method) :error (prin1-to-string err) :payload (prin1-to-string payload))))))
+    ;; What the push costs is tallied by its kind (push-cost.el).
+    (zettel-workspace-push-cost-measure
+     method (string-bytes payload)
+     (lambda ()
+       (condition-case err
+           (let ((parsed (zettel-workspace-connect--parse-json payload)))
+             (condition-case push-err
+                 (funcall (zettel-workspace-connect-stream-on-push stream) parsed)
+               (error
+                (zettel-workspace--error log-scope "elisp.connect.push-handler-error method={method} error={error} payload={payload}"
+                                   :method (prin1-to-string method) :error (prin1-to-string push-err) :payload (prin1-to-string payload)))))
+         (error
+          (zettel-workspace--error log-scope "elisp.connect.push-unparsable method={method} error={error} payload={payload}"
+                             :method (prin1-to-string method) :error (prin1-to-string err) :payload (prin1-to-string payload))))))))
 
 (defun zettel-workspace-connect--deliver-frames (stream frames)
   "Hand FRAMES, read off STREAM's socket in order, to STREAM one at a time.
@@ -1287,18 +1655,17 @@ nothing.  Returns the stream object."
                   :method method :conn conn :on-push on-push :on-close on-close
                   :on-open on-open :log-scope log-scope)))
     (zettel-workspace--info log-scope "elisp.connect.stream-open method={method} address={address}" :method (prin1-to-string method) :address (prin1-to-string address))
-    ;; REGISTERED BEFORE IT IS DIALED.  A refused connect answers from inside
-    ;; the dial, so a stream registered afterwards would be pushed onto the
-    ;; connection by a call whose own close had already taken it off.
+    ;; REGISTERED BEFORE IT IS DIALED, so no close of the stream, whenever it
+    ;; comes, can run before the connection holds the stream it takes off.
     (push stream (zettel-workspace-connect-connection-streams conn))
     (setf (zettel-workspace-connect-stream-process stream)
           (zettel-workspace-connect--open-socket
-           (format "zettel-workspace-connect-stream-%s" method)
+           (format "zettel-workspace-connect-stream-%s" method) method
            (car host-port) (cdr host-port) request
            (zettel-workspace-stall-culprit-wrap
             'process-filter method
             (lambda (proc chunk)
-             (let ((bytes (zettel-workspace-connect--reader-feed reader chunk))
+             (let ((body (zettel-workspace-connect--reader-read reader chunk))
                    (status (zettel-workspace-connect--reader-status reader)))
                (cond
                 ;; A FRAMING BREACH IS NOT A STREAM.  Decoding past an
@@ -1308,13 +1675,14 @@ nothing.  Returns the stream object."
                  (zettel-workspace-connect--close-socket proc))
                 ((null status) nil)
                 ((/= status 200)
-                 (setq error-body (concat error-body bytes))
+                 (setq error-body (apply #'concat error-body body))
                  (when (zettel-workspace-connect--reader-complete-p reader)
                    (zettel-workspace-connect--close-socket proc)))
                 (t
                  (zettel-workspace-connect--dispatch-open stream)
                  (zettel-workspace-connect--deliver-frames
-                  stream (zettel-workspace-connect-envelope-feed parser bytes))
+                  stream (cl-loop for bytes in body
+                                  nconc (zettel-workspace-connect-envelope-feed parser bytes)))
                  ;; A body the framing declared WHOLE ends the response even
                  ;; when no end frame came with it; the sentinel below calls
                  ;; that what it is.

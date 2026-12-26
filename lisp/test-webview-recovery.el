@@ -31,12 +31,15 @@
          ,@body))))
 
 (defmacro zettel-workspace-test-wr--eligible (names &rest body)
-  "Run BODY with exactly NAMES answering the pre-creation eligibility test."
+  "Run BODY with exactly NAMES answering the pre-creation eligibility test.
+Each is registered under the ref id id-NAME."
   (declare (indent 1))
   `(cl-letf (((symbol-function 'zettel-workspace--frontend-precreate-refusal)
               (lambda (ws) (if (member ws ,names) nil :not-live)))
              ((symbol-function 'zettel-workspace--live-ws-names)
               (lambda () ,names)))
+     (dolist (ws ,names)
+       (zettel-workspace--ws-put ws :ref (list :id (concat "id-" ws))))
      ,@body))
 
 (defmacro zettel-workspace-test-wr--logging (logged &rest body)
@@ -174,7 +177,7 @@
   ;; Arrange
   (zettel-workspace-test-wr--with-pass
     (cl-letf (((symbol-function 'zettel-workspace--webview-precreate-pass)
-               (lambda () (setq quit-flag t) 0)))
+               (lambda (_owed) (setq quit-flag t) 0)))
       ;; Act / Assert
       (should (zettel-workspace-test--quit-deferred-p
                 (zettel-workspace-webview-precreate-all))))))
@@ -233,6 +236,41 @@ but unfocused Emacs with no host yet still makes every owed page."
       (zettel-workspace--webview-precreate-on-roster-update 'roster)
       ;; Assert
       (should (equal (reverse zettel-workspace-test-wr--mounted) '("alpha" "beta"))))))
+
+(ert-deftest zettel-workspace-test-wr-a-roster-push-makes-no-page-in-its-own-filter ()
+  "A roster push queues one piece per owed workspace and mounts none itself."
+  (zettel-workspace-test-wr--with-pass
+    (zettel-workspace-test-wr--eligible '("alpha" "beta")
+      (let ((zettel-workspace-pieces-arm-function #'ignore))
+        ;; Act
+        (zettel-workspace--webview-precreate-on-roster-update nil)
+        ;; Assert
+        (should (equal (list zettel-workspace-test-wr--mounted
+                             (mapcar (lambda (piece) (plist-get piece :id)) zettel-workspace-pieces--waiting))
+                       '(nil ("id-alpha" "id-beta"))))))))
+
+(ert-deftest zettel-workspace-test-wr-a-piece-whose-page-was-made-meanwhile-makes-nothing ()
+  "What is owed is asked again when the piece runs."
+  (zettel-workspace-test-wr--with-pass
+    (zettel-workspace-test-wr--eligible '("alpha")
+      (let ((zettel-workspace-pieces-arm-function #'ignore))
+        ;; Arrange
+        (zettel-workspace--webview-precreate-on-roster-update nil)
+        (cl-letf (((symbol-function 'zettel-workspace--frontend-precreate-refusal)
+                   (lambda (_ws) :already-mounted)))
+          ;; Act
+          (zettel-workspace-pieces--run-turn))
+        ;; Assert
+        (should-not zettel-workspace-test-wr--mounted)))))
+
+(ert-deftest zettel-workspace-test-wr-a-piece-of-a-closed-workspace-makes-nothing ()
+  "A workspace closed while its piece waited is owed no page."
+  (zettel-workspace-test-wr--with-pass
+    (zettel-workspace-test-wr--eligible '("alpha")
+      ;; Act
+      (zettel-workspace--webview-precreate-piece nil)
+      ;; Assert
+      (should-not zettel-workspace-test-wr--mounted))))
 
 (ert-deftest zettel-workspace-test-wr-roster-update-skips-an-already-mounted-workspace ()
   "A workspace whose page is made is refused, so the push never makes it again."

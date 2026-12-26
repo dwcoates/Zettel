@@ -91,6 +91,7 @@
 (declare-function evil-force-normal-state "ext:evil-commands" ())
 (declare-function evil-normal-state "evil-states" (&optional arg))
 (declare-function evil-declare-abort-repeat "evil-common" (command))
+(declare-function zettel-workspace--now "zettel-workspace-core" ())
 (declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
 (declare-function zettel-workspace--user-message "zettel-workspace-core" (ws fmt args &key detail))
 (declare-function zettel-workspace-count-noun "zettel-workspace-core" (n one &optional many))
@@ -160,7 +161,7 @@
 (declare-function zettel-workspace-host-handle-refusal "zettel-workspace-host" (ws arm-plist))
 (declare-function zettel-workspace-host-route-handover "zettel-workspace-host" (ws arm slug))
 (declare-function zettel-workspace-interrupt-turn "zettel-workspace-verbs" (&optional ws))
-(declare-function zettel-workspace-held-ingress-write "held-ingress" (ws said origin key &optional delivery))
+(declare-function zettel-workspace-held-ingress-write "held-ingress" (ws said origin key sent-at &optional delivery))
 (declare-function zettel-workspace--kickoff-prompt-summary "zettel-workspace-prompt-summary" (ws raw))
 (declare-function evil-insert-state "evil" (&optional arg))
 (declare-function zettel-workspace-window--panel-window "window" (kind &optional ws frame))
@@ -898,7 +899,8 @@ send, so `RET' only rolls back."
     (unless (and (string-empty-p (string-trim raw)) (null images))
       (zettel-workspace--input-refuse-missing-images ws parts)
       (let ((said (zettel-workspace--input-said (zettel-workspace--prepare-input-parts ws parts nil))))
-        (list :raw raw :said said :key (zettel-workspace--uuid) :origin :user-sent
+        (list :raw raw :said said :key (zettel-workspace--uuid)
+              :sent-at (zettel-workspace--now) :origin :user-sent
               :edit (list :arm :whole :value (list :said said)))))))
 
 (with-eval-after-load 'evil
@@ -1347,7 +1349,7 @@ request carried a resend, so the answer must."
        (message "rollback: done, the prompt was sent again"))
       (:error
        (zettel-workspace--input-on-error ws (plist-get resend :said) origin raw (plist-get answer :value)
-                                   (plist-get resend :key) snapshot))
+                                   (plist-get resend :key) (plist-get resend :sent-at) snapshot))
       (other
        (zettel-workspace--input-restore ws snapshot)
        (zettel-workspace--error ws "elisp.input.rollback-resend-unanswered ws={ws} key={key} arm={arm}"
@@ -2217,7 +2219,7 @@ SubmitPrompt is one.  A lagging client self-heals from the refusal, so
 telling the user their submission was refused would be reporting a fault
 during the one rollout that is supposed to be invisible.")
 
-(defun zettel-workspace--input-on-handover-refusal (ws said origin raw arm key &optional delivery)
+(defun zettel-workspace--input-on-handover-refusal (ws said origin raw arm key sent-at &optional delivery)
   "Route ARM, a handover refusal of WS's submission, and HOLD the prompt.
 Two acts, both required.  host.el walks the handover -- the redial, the
 adopt, the webview -- because the refusal is the same fact its own pushes
@@ -2230,11 +2232,12 @@ workspace once the handover ends ingests it.
 The composer KEEPS its text: nothing here says the prompt landed, and the
 user is left able to see exactly what they wrote.  DELIVERY is the
 attempt's own `SubmitPromptDelivery' keyword (nil for the ordinary one),
-held with it so the re-drive asks for the same delivery."
+held with it so the re-drive asks for the same delivery.  SENT-AT is when
+it was sent (`zettel-workspace--input-hold')."
   (zettel-workspace--info ws "elisp.input.handover-refusal ws={ws} origin={origin} arm={arm} key={key} delivery={delivery}"
                     :ws ws :origin (prin1-to-string origin) :arm (prin1-to-string (plist-get arm :arm)) :key key :delivery (prin1-to-string delivery))
   (zettel-workspace-host-handle-refusal ws arm)
-  (zettel-workspace--input-hold ws said origin raw key delivery))
+  (zettel-workspace--input-hold ws said origin raw key sent-at delivery))
 
 (defconst zettel-workspace--input-deferred-held-arms '(:merging :cold-gate :no-session)
   "Refusal arms a DEFERRED submission is HELD through rather than refused by.
@@ -2246,16 +2249,16 @@ delivery, whose retry holds it until the condition clears, instead of
 being drawn as a refusal the user must resubmit (owner ruling, 2026-09-28:
 a cold gate and a merge still hold deferred prompts).")
 
-(defun zettel-workspace--input-on-deferred-refusal (ws said origin raw arm key)
+(defun zettel-workspace--input-on-deferred-refusal (ws said origin raw arm key sent-at)
   "Hold WS's DEFERRED submission, which the daemon answered ARM, on disk.
 ARM is one of `zettel-workspace--input-deferred-held-arms'.  It is an ANSWER
 about a standing condition, not a fault, so it is recorded at INFO; the
 prompt is written to the held-prompt ingress under KEY with its deferred
 delivery, and the daemon's ingress re-drives it until the condition
-clears."
+clears.  SENT-AT is when it was sent (`zettel-workspace--input-hold')."
   (zettel-workspace--info ws "elisp.input.deferred-held ws={ws} origin={origin} arm={arm} key={key}"
                     :ws ws :origin (prin1-to-string origin) :arm (prin1-to-string arm) :key key)
-  (zettel-workspace--input-hold ws said origin raw key :deferred))
+  (zettel-workspace--input-hold ws said origin raw key sent-at :deferred))
 
 (defconst zettel-workspace--input-bubble-refusal-labels
   '((:not-deliverable . "no route to that agent")
@@ -2350,7 +2353,7 @@ itself, so no arm words its echo differently from its flash."
   (message "zettel: %s%s" flash
            (if (or (null detail) (string-empty-p detail)) "" (format " (%s)" detail))))
 
-(defun zettel-workspace--input-on-error (ws said origin raw error key &optional snapshot delivery)
+(defun zettel-workspace--input-on-error (ws said origin raw error key sent-at &optional snapshot delivery)
   "Handle a `SubmitPromptError' for WS.
 EVERY arm here is the daemon saying the prompt did NOT land, so the FIRST
 thing this does is hand SNAPSHOT to `zettel-workspace--input-restore=': a
@@ -2380,12 +2383,12 @@ SAID, RAW and KEY are the submission='s own, carried so a handover
 refusal can re-drive the very prompt that was refused.  DELIVERY is its
 `SubmitPromptDelivery' keyword: a DEFERRED submission is HELD through the
 arms in `zettel-workspace--input-deferred-held-arms' rather than refused by
-them."
+them.  SENT-AT is when it was sent (`zettel-workspace--input-hold')."
   (zettel-workspace--input-restore ws snapshot)
   (let* ((reason (plist-get error :reason))
          (arm (plist-get reason :arm)))
     (if (and (eq delivery :deferred) (memq arm zettel-workspace--input-deferred-held-arms))
-        (zettel-workspace--input-on-deferred-refusal ws said origin raw arm key)
+        (zettel-workspace--input-on-deferred-refusal ws said origin raw arm key sent-at)
       (pcase arm
         (:merging
          (zettel-workspace--warn ws "elisp.input.refused-merging ws={ws} origin={origin}" :ws ws :origin (prin1-to-string origin))
@@ -2490,7 +2493,7 @@ them."
          ;; never switched on.
          (zettel-workspace--input-on-bubble-refusal ws origin (plist-get reason :value)))
         ((pred (lambda (a) (memq a zettel-workspace--input-handover-arms)))
-         (zettel-workspace--input-on-handover-refusal ws said origin raw reason key delivery))
+         (zettel-workspace--input-on-handover-refusal ws said origin raw reason key sent-at delivery))
         (_
          (zettel-workspace--error ws "elisp.input.unknown-error-arm ws={ws} arm={arm}" :ws ws :arm (prin1-to-string arm))
          (message "zettel: submission refused (%S)" arm))))))
@@ -2507,7 +2510,7 @@ person is told, so they send the update again once the daemon answers."
   (zettel-workspace--input-flash ws "update failed -- send it again")
   (message "zettel: the daemon did not answer the update; it was not held (input history keeps: %s)" raw))
 
-(defun zettel-workspace--input-on-failure (ws said origin raw detail key &optional delivery)
+(defun zettel-workspace--input-on-failure (ws said origin raw detail key sent-at &optional delivery)
   "Handle a TRANSPORT failure for WS's submission.
 The daemon never answered, so nothing is known about whether the prompt
 landed.  The full SAID is written to the durable held-prompt ingress
@@ -2520,17 +2523,20 @@ restore of the composer.
 KEY is THIS attempt\='s idempotency key and rides into the entry: the
 re-drive is a RETRY of this submission, not a second turn, so the daemon
 answers an attempt that did land as a duplicate and delivers it once.
-DELIVERY rides with it, so a deferred prompt is re-driven deferred."
+DELIVERY rides with it, so a deferred prompt is re-driven deferred.
+SENT-AT is when it was sent (`zettel-workspace--input-hold')."
   (if (eq delivery :update-response)
       (zettel-workspace--input-on-update-response-failure ws origin raw detail key)
     (zettel-workspace--error ws "elisp.input.transport-failure ws={ws} origin={origin} key={key} detail={detail}"
                        :ws ws :origin (prin1-to-string origin) :key key :detail (prin1-to-string detail))
-    (when (zettel-workspace--input-hold ws said origin raw key delivery)
+    (when (zettel-workspace--input-hold ws said origin raw key sent-at delivery)
       (zettel-workspace--input-flash ws "send failed -- held until the daemon is back")
       (message "zettel: the daemon did not answer; the prompt is held"))))
 
-(defun zettel-workspace--input-hold (ws said origin raw key &optional delivery)
+(defun zettel-workspace--input-hold (ws said origin raw key sent-at &optional delivery)
   "Hold SAID for WS in the durable ingress under ORIGIN, KEY and DELIVERY.
+SENT-AT is when it was submitted (`zettel-workspace--now'): the daemon takes
+held prompts in that order, whatever order their failures were reported in.
 DELIVERY is the attempt's `SubmitPromptDelivery' keyword, nil for the
 ordinary delivery.
 THE ONE PATH a prompt the daemon did not take goes down: it is written to
@@ -2541,7 +2547,7 @@ entry's path, or nil when it could not be written -- then the failure is
 an ERROR record and a message naming RAW, which the history ring also
 still holds, so the words are never lost silently."
   (condition-case err
-      (zettel-workspace-held-ingress-write ws said origin key delivery)
+      (zettel-workspace-held-ingress-write ws said origin key sent-at delivery)
     (error
      (zettel-workspace--error ws "elisp.input.hold-failed ws={ws} origin={origin} key={key} cause={cause}"
                         :ws ws :origin (prin1-to-string origin) :key key :cause (prin1-to-string err))
@@ -2578,7 +2584,10 @@ value Emacs constructs from a path."
   (let ((ref (zettel-workspace-host-ref ws))
         (conn (zettel-workspace-host-conn-or-primary ws))
         (first-attempt (null key))
-        (key (or key (zettel-workspace--uuid))))
+        (key (or key (zettel-workspace--uuid)))
+        ;; Taken before anything is dialed: the failures of two sends may be
+        ;; reported in either order, and a hold keeps the order of the sends.
+        (sent-at (zettel-workspace--now)))
     (zettel-workspace--with-log-context
      ws key
      (lambda ()
@@ -2592,7 +2601,7 @@ value Emacs constructs from a path."
        (unless conn
          (zettel-workspace--warn ws "elisp.input.submit-no-conn ws={ws} origin={origin}" :ws ws :origin (prin1-to-string origin))
          (zettel-workspace--input-on-failure
-          ws said origin raw (list :kind :transport :message "no daemon connection") key delivery)
+          ws said origin raw (list :kind :transport :message "no daemon connection") key sent-at delivery)
          (cl-return-from zettel-workspace--input-submit key))
        (zettel-workspace--info ws "elisp.input.submit ws={ws} origin={origin} key={key} blocks={blocks} selection={selection} delivery={delivery}"
                          :ws ws :origin (prin1-to-string origin) :key key :blocks (length (plist-get (plist-get said :content) :blocks))
@@ -2617,7 +2626,7 @@ value Emacs constructs from a path."
                (:success (zettel-workspace--input-on-success
                           ws raw origin (plist-get response :value) from-buffer))
                (:error (zettel-workspace--input-on-error
-                        ws said origin raw (plist-get response :value) key snapshot delivery))
+                        ws said origin raw (plist-get response :value) key sent-at snapshot delivery))
                (arm
                 (zettel-workspace--error ws "elisp.input.unknown-response-arm ws={ws} arm={arm}"
                                    :ws ws :arm (prin1-to-string arm)))))))
@@ -2626,7 +2635,7 @@ value Emacs constructs from a path."
           (zettel-workspace--with-log-context
            ws key
            (lambda ()
-             (zettel-workspace--input-on-failure ws said origin raw detail key delivery)))))
+             (zettel-workspace--input-on-failure ws said origin raw detail key sent-at delivery)))))
        key))))
 
 ;;;; ---- The send pipeline ------------------------------------------------

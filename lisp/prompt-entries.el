@@ -186,10 +186,58 @@ and nothing waiting is called."
 (defvar-local zettel-workspace-prompt-entries--parser nil
   "This composer's parser of the prompt grammar, or nil before it loads.")
 
+(defvar-local zettel-workspace-prompt-entries--heading-query nil
+  "The compiled query capturing every heading, or nil before the first read.
+Compiled once for each parser: a query given as a list is compiled again by
+every capture.  Forgotten where the parser is made
+\(`zettel-workspace-prompt-entries-enable'), so a grammar built anew never meets
+a query compiled for the one before it.")
+
 (defvar-local zettel-workspace-prompt-entries--edits 0
   "How many text edits this composer has had, only ever rising.
 Reported with the entries, so the webapp and the daemon can tell the
 person typed.")
+
+;; AN EDIT IS REPORTED WHEN IT CAN BE NEWS, NEVER EVERY EDIT.  The webapp reads
+;; the count for one thing: typing takes down the box under the pointer, which
+;; then stays down until the pointer moves (branch-hover.ts).  So an edit is
+;; news once the pointer has moved, and once a second besides: a report the
+;; daemon refused, or a page or a daemon replaced in the middle of a run of
+;; typing, is made good by the run's next key that is news.  THE SECOND IS
+;; COUNTED FROM THE LAST EDIT THAT WAS NEWS, never from the last edit, or
+;; steady typing would put its next report off for as long as it went on.
+;; Reporting every key cost the editor about 35 KB and a call a key
+;; (2026-12-24), and the daemon and the page a push of the feed's highlight
+;; each.
+
+(defconst zettel-workspace-prompt-entries--news-interval 1.0
+  "Seconds after an edit that was news when the next edit is news again.")
+
+(defvar-local zettel-workspace-prompt-entries--news-at nil
+  "When the last edit that was news was made, as a float time, or nil.")
+
+(defvar-local zettel-workspace-prompt-entries--edit-pointer nil
+  "Where the pointer stood at the last edit that was news.")
+
+(defvar-local zettel-workspace-prompt-entries--edit-owed nil
+  "Non-nil when an edit that is news has not been reported yet.")
+
+(defun zettel-workspace-prompt-entries--note-edit ()
+  "Count an edit of the current composer, and owe its report when it is news.
+It is news when `zettel-workspace-prompt-entries--news-interval' has passed, or
+the pointer has moved, since the last edit that was.  A clock set back by
+more than the interval makes it news too, or none would be until the clock
+caught up."
+  (cl-incf zettel-workspace-prompt-entries--edits)
+  (let ((now (float-time))
+        (pointer (mouse-absolute-pixel-position)))
+    (when (or (null zettel-workspace-prompt-entries--news-at)
+              (>= (abs (- now zettel-workspace-prompt-entries--news-at))
+                  zettel-workspace-prompt-entries--news-interval)
+              (not (equal pointer zettel-workspace-prompt-entries--edit-pointer)))
+      (setq zettel-workspace-prompt-entries--edit-owed t
+            zettel-workspace-prompt-entries--news-at now
+            zettel-workspace-prompt-entries--edit-pointer pointer))))
 
 (defun zettel-workspace-prompt-entries--ws ()
   "The workspace the current composer is, or nil when no live one owns it.
@@ -216,6 +264,7 @@ and so does reporting them to the daemon after each command
            (with-current-buffer buf
              (setq zettel-workspace-prompt-entries--parser
                    (treesit-parser-create zettel-workspace-prompt-entries--language)
+                   zettel-workspace-prompt-entries--heading-query nil
                    zettel-workspace-prompt-entries--serial (zettel-workspace-serial-create))
              (add-hook 'after-change-functions #'zettel-workspace-prompt-entries--on-change nil t)
              (add-hook 'post-command-hook #'zettel-workspace-prompt-entries--report nil t)
@@ -225,31 +274,62 @@ and so does reporting them to the daemon after each command
 (defun zettel-workspace-prompt-entries--on-change (_beg _end _len)
   "Re-mark the composer's entries after an edit.
 The composer's `after-change-functions' entry; unlogged, as it runs per
-keystroke.  A whole-buffer pass: an edit can move where every later entry
-begins, and a composer is short.  Counts the edit, which the next report
-carries."
-  (cl-incf zettel-workspace-prompt-entries--edits)
+keystroke.  The whole parse is read: an edit that opens or closes a fence
+can make or unmake every later entry.  The parse is incremental, so that
+read took 0.02 ms of a 10,000-character composer and 0.15 ms of a
+100,000-character one (2026-12-24).  Counts the edit
+\(`zettel-workspace-prompt-entries--note-edit')."
+  (zettel-workspace-prompt-entries--note-edit)
   (zettel-workspace-prompt-entries-mark))
+
+(defvar-local zettel-workspace-prompt-entries--read nil
+  "This composer's last read, (STATE . ENTRIES), or nil before the first.
+STATE is the `zettel-workspace-prompt-entries--read-state' ENTRIES were read in.")
+
+(defun zettel-workspace-prompt-entries--read-state ()
+  "Return what a read of the current buffer's entries depends on.
+Its text, and the part of it that is accessible: the parse of a narrowed
+buffer holds only that part, so entries read while a command narrows are not
+the composer's once it widens again."
+  (list (buffer-chars-modified-tick) (point-min) (point-max)))
 
 (defun zettel-workspace-prompt-entries--entries ()
   "Every entry of the current buffer, in order, as (LABEL BEG END).
-LABEL is the label as written; BEG and END span the label and its
-separator.  A heading carrying a marker is a pasted tree's root and is left
-out.  THE ONE READ of the composer's entries: marking, reporting and
-opening a line beside an entry all go through it."
+Read from the parse only when what it holds changed since the last read
+\(`zettel-workspace-prompt-entries--read-entries'), so marking a key's edit and
+reporting it read the parse once."
+  (if (equal (car zettel-workspace-prompt-entries--read) (zettel-workspace-prompt-entries--read-state))
+      (cdr zettel-workspace-prompt-entries--read)
+    (zettel-workspace-prompt-entries--read-entries)))
+
+(defun zettel-workspace-prompt-entries--read-entries ()
+  "Read every entry of the current buffer from its parse, and remember them.
+In order, each (LABEL BEG END): LABEL is the label as written; BEG and END
+span the label and its separator.  A heading carrying a marker is a pasted
+tree's root and is left out.  THE ONE READ of the composer's entries:
+marking, reporting and opening a line beside an entry all go through it."
   (let (entries)
-    (dolist (capture (treesit-query-capture zettel-workspace-prompt-entries--parser
-                                            '((heading) @heading)))
+    (dolist (capture (treesit-query-capture
+                      zettel-workspace-prompt-entries--parser
+                      (or zettel-workspace-prompt-entries--heading-query
+                          (setq zettel-workspace-prompt-entries--heading-query
+                                (treesit-query-compile zettel-workspace-prompt-entries--language
+                                                       '((heading) @heading))))))
       (let* ((heading (cdr capture))
-             (marker (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "marker")) nil nil 1))
-             (label (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "label")) nil nil 1))
-             (separator (treesit-search-subtree heading (lambda (n) (equal (treesit-node-type n) "separator")) nil nil 1)))
+             ;; A node's type is matched by a regexp, which makes no node object
+             ;; of the ones it passes: a function made one of each, and twenty
+             ;; entries cost 20 KB a key to read against 5 (2026-12-24).
+             (marker (treesit-search-subtree heading "\\`marker\\'" nil nil 1))
+             (label (treesit-search-subtree heading "\\`label\\'" nil nil 1))
+             (separator (treesit-search-subtree heading "\\`separator\\'" nil nil 1)))
         (when (and label (null marker))
           (push (list (string-trim (buffer-substring-no-properties (treesit-node-start label) (treesit-node-end label)))
                       (treesit-node-start label)
                       (treesit-node-end (or separator label)))
                 entries))))
-    (nreverse entries)))
+    (setq entries (nreverse entries)
+          zettel-workspace-prompt-entries--read (cons (zettel-workspace-prompt-entries--read-state) entries))
+    entries))
 
 (defun zettel-workspace-prompt-entries--entry-at-point (entries)
   "The label of the entry among ENTRIES whose line point is on, or nil."
@@ -262,22 +342,54 @@ opening a line beside an entry all go through it."
 No response the entry targets holds its label."
   :group 'zettel-workspace)
 
+(defvar-local zettel-workspace-prompt-entries--marks 'unmarked
+  "The overlays marking this composer's entries, in order.
+The symbol `unmarked' when others may stand beside them: before the first
+marking, when an earlier life of the buffer may have left some, and after one
+made while the buffer was narrowed, which reached only the accessible part.")
+
+(defun zettel-workspace-prompt-entries--mark-face (entry unanswered)
+  "Return the face marking ENTRY, whose label may be among UNANSWERED."
+  (if (member (nth 0 entry) unanswered)
+      'zettel-workspace-prompt-entry-unanswered
+    'zettel-workspace-prompt-entry-label))
+
+(defun zettel-workspace-prompt-entries--marked-p (entries unanswered)
+  "Return non-nil when the standing marks are already those of ENTRIES.
+UNANSWERED are the labels that answer nothing."
+  (let ((marks zettel-workspace-prompt-entries--marks))
+    (and (listp marks)
+         (= (length marks) (length entries))
+         (cl-every (lambda (mark entry)
+                     (and (eql (overlay-start mark) (nth 1 entry))
+                          (eql (overlay-end mark) (nth 2 entry))
+                          (eq (overlay-get mark 'face)
+                              (zettel-workspace-prompt-entries--mark-face entry unanswered))))
+                   marks entries))))
+
 (defun zettel-workspace-prompt-entries-mark ()
-  "Restate the overlays marking the current composer's entry labels.
+  "Make the overlays mark the current composer's entry labels as they stand.
 A label the daemon says answers nothing
-(`zettel-workspace-host-unanswered-entries')
-wears `zettel-workspace-prompt-entry-unanswered'; every other label
-`zettel-workspace-prompt-entry-label'."
+\(`zettel-workspace-host-unanswered-entries') wears
+`zettel-workspace-prompt-entry-unanswered'; every other label
+`zettel-workspace-prompt-entry-label'.  Marks that already say so are left
+alone, and a composer holding no entry asks nothing of its workspace, so a
+key typed into prose changes nothing here."
   (when zettel-workspace-prompt-entries--parser
-    (let ((unanswered (when-let* ((ws (zettel-workspace-prompt-entries--ws)))
-                         (zettel-workspace-host-unanswered-entries ws))))
-      (remove-overlays (point-min) (point-max) 'zettel-workspace-prompt-entry t)
-      (dolist (entry (zettel-workspace-prompt-entries--entries))
-        (let ((ov (make-overlay (nth 1 entry) (nth 2 entry))))
-          (overlay-put ov 'zettel-workspace-prompt-entry t)
-          (overlay-put ov 'face (if (member (nth 0 entry) unanswered)
-                                    'zettel-workspace-prompt-entry-unanswered
-                                  'zettel-workspace-prompt-entry-label)))))))
+    (let* ((entries (zettel-workspace-prompt-entries--read-entries))
+           (ws (and entries (zettel-workspace-prompt-entries--ws)))
+           (unanswered (and ws (zettel-workspace-host-unanswered-entries ws))))
+      (unless (zettel-workspace-prompt-entries--marked-p entries unanswered)
+        (remove-overlays (point-min) (point-max) 'zettel-workspace-prompt-entry t)
+        (let ((marks (mapcar (lambda (entry)
+                               (let ((ov (make-overlay (nth 1 entry) (nth 2 entry))))
+                                 (overlay-put ov 'zettel-workspace-prompt-entry t)
+                                 (overlay-put ov 'face (zettel-workspace-prompt-entries--mark-face
+                                                        entry unanswered))
+                                 ov))
+                             entries)))
+          (setq zettel-workspace-prompt-entries--marks
+                (if (buffer-narrowed-p) 'unmarked marks)))))))
 
 (defun zettel-workspace-prompt-entries--host-updated (ws _host)
   "Re-mark WS's composer after a host push, which may move what answers nothing.
@@ -293,7 +405,8 @@ A `zettel-workspace-host-update-functions' entry."
 ;;
 ;; THE DAEMON IS TOLD WHAT THE COMPOSER HOLDS, after every command that moves
 ;; it: the label of every entry, and the one point is on
-;; (ReportComposerEntries).  It answers with state: the node that entry
+;; (ReportComposerEntries), and that the person typed
+;; (`zettel-workspace-prompt-entries--note-edit').  It answers with state: the node that entry
 ;; answers, highlighted in the feed, and the labels that answer nothing,
 ;; marked here.  ONE REPORT IS IN FLIGHT AT A TIME, the latest one owed once
 ;; it is answered (`zettel-workspace-serial-send'): two reports racing could land
@@ -302,15 +415,25 @@ A `zettel-workspace-host-update-functions' entry."
 (defvar-local zettel-workspace-prompt-entries--reported nil
   "The (LABELS AT EDITS) last sent from this composer, or nil.")
 
+(defun zettel-workspace-prompt-entries--reported-p (state)
+  "Return non-nil when a report of STATE, (LABELS AT EDITS), would say nothing new.
+Its labels and entry at point are the last ones sent, and no edit is owed."
+  (let ((reported zettel-workspace-prompt-entries--reported))
+    (and reported
+         (not zettel-workspace-prompt-entries--edit-owed)
+         (equal (nth 0 state) (nth 0 reported))
+         (equal (nth 1 state) (nth 1 reported)))))
+
 (defun zettel-workspace-prompt-entries--report ()
   "Report the composer's entries to the daemon when they moved since last sent.
 The composer's `post-command-hook' entry.  While a report is in flight the
 new one is owed, and sent once that one is answered."
-  (when (and zettel-workspace-prompt-entries--parser (zettel-workspace-prompt-entries--ws))
+  (when zettel-workspace-prompt-entries--parser
     (let* ((entries (zettel-workspace-prompt-entries--entries))
            (state (list (mapcar #'car entries) (zettel-workspace-prompt-entries--entry-at-point entries)
                         zettel-workspace-prompt-entries--edits)))
-      (unless (equal state zettel-workspace-prompt-entries--reported)
+      (when (and (not (zettel-workspace-prompt-entries--reported-p state))
+                 (zettel-workspace-prompt-entries--ws))
         (let ((buf (current-buffer)))
           (zettel-workspace-serial-send
            zettel-workspace-prompt-entries--serial
@@ -337,7 +460,8 @@ marked reported, so the next command tries again."
         (progn
           (zettel-workspace--log ws "elisp.prompt-entries.report-skipped ws={ws} ref={ref} conn={conn}" :ws ws :ref (and ref t) :conn (and conn t))
           (funcall done))
-      (setq zettel-workspace-prompt-entries--reported state)
+      (setq zettel-workspace-prompt-entries--reported state
+            zettel-workspace-prompt-entries--edit-owed nil)
       (zettel-workspace--log ws "elisp.prompt-entries.report ws={ws} labels={labels} at={at}" :ws ws :labels (prin1-to-string (car state)) :at (prin1-to-string (cadr state)))
       (zettel-workspace-rpc-report-composer-entries
        conn (list :workspace ref :labels (car state)

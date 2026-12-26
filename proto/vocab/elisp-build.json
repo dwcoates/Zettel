@@ -4,7 +4,7 @@
     "Emacs computes it from the bytes it loaded (lisp/loader.el's zettel-workspace--load-module); the daemon computes it from the checkout.",
     "Each case lists the modules in lisp/loader.el's load order; a null content is a module the loader names whose file is absent.",
     "Contents are written as UTF-8 bytes. want = sha256 hex of the lines '<name>\\t<sha256 hex of the file bytes>\\n' in order.",
-    "Asserted by daemon/internal/buildid (Go) and lisp/test-elisp-build.el (ERT)."
+    "Asserted by daemon/internal/buildid (Go) and lisp/test-elisp-cache.el (ERT)."
   ],
   "cases": [
     {

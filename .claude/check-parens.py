@@ -14,9 +14,15 @@ def check_parens(path):
     depth = 0
     form_start_line = 1
     errors = []
+    line_no = 1
+    previous = ''
 
-    for i, c in enumerate(text):
-        line_no = text[:i].count('\n') + 1
+    for c in text:
+        # Counted as it goes: recounting from the top at every character is
+        # quadratic, over 20s on a file the size of lisp/test-verbs.el.
+        if previous == '\n':
+            line_no += 1
+        previous = c
 
         if in_comment:
             if c == '\n':

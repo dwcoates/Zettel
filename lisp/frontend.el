@@ -47,6 +47,7 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
@@ -67,11 +68,11 @@
 (require 'url-util)
 (require 'url-parse)
 
-(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
 (declare-function zettel-workspace-link-held-p "daemon-link" ())
 (declare-function zettel-workspace-link-teardown "daemon-link" ())
-(declare-function zettel-workspace--deferred-quit-arm-audit "zettel-workspace-core" (context))
-(declare-function zettel-workspace--deferred-quit-hand-off "zettel-workspace-core" (context))
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
+(declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
+(declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--ws-live-p "zettel-workspace-workspace" (ws))
 (declare-function zettel-workspace--ws-gui-frontend-p "zettel-workspace-frontends" (ws))
 (declare-function zettel-workspace--agent-view-buffer-p "zettel-workspace-core" (&optional buf))
@@ -1421,12 +1422,16 @@ disagree about which workspaces are owed a page.
 Refusals, all preconditions rather than failures:
 
   - `:not-live'          a dead or killed workspace;
+  - `:already-mounted'   a live webview buffer already exists (this is
+                         what makes pre-creation idempotent).  Asked
+                         before the frontend is resolved, because it is
+                         the answer for every open workspace of every
+                         roster push, and resolving allocated 33 KB of
+                         a push (67 workspaces, 2026-12-23);
   - `:not-gui'           a workspace whose frontend is not the web gui;
   - `:no-ref'            no `WorkspaceRef' yet, so no URL exists to
                          mount — the roster has not reached this
                          workspace, and a guessed URL is not an option;
-  - `:already-mounted'   a live webview buffer already exists (this is
-                         what makes pre-creation idempotent);
   - `:no-xwidget'        an Emacs with no xwidget support has no webview
                          to make;
   - `:no-page-views'     an Emacs without zettel-emacs's page view
@@ -1438,9 +1443,9 @@ Refusals, all preconditions rather than failures:
                          page (webview-recovery.el)."
   (cond
    ((not (zettel-workspace--ws-live-p ws)) :not-live)
+   ((buffer-live-p (zettel-workspace--ws-get ws :frontend-buffer)) :already-mounted)
    ((not (zettel-workspace--ws-gui-frontend-p ws)) :not-gui)
    ((null (and (fboundp 'zettel-workspace-host-ref) (zettel-workspace-host-ref ws))) :no-ref)
-   ((buffer-live-p (zettel-workspace--ws-get ws :frontend-buffer)) :already-mounted)
    ((not (zettel-workspace--frontend-xwidget-available-p)) :no-xwidget)
    ((not (zettel-workspace--frontend-page-views-available-p)) :no-page-views)
    ((null (and (fboundp 'zettel-workspace-host-page-conn) (zettel-workspace-host-page-conn ws)))
@@ -1964,6 +1969,36 @@ that window is the selected one).  Records the view for the next call."
           :xwidgets (length xws)
           :view verdict
           :selected (and win (eq win (selected-window)) t))))
+
+;;;; ---- Emacs's own log of web view events -------------------------------
+
+;; EMACS WRITES EVERY WEB VIEW EVENT INTO A BUFFER AND NEVER TAKES ONE OUT:
+;; `xwidget-log' prints the event whole, the page's message in it, into
+;; ` *xwidget-log*'.  With Zettel's pages that was 4 MB after six hours
+;; (2026-12-24), in an editor meant to run for weeks.  The newest are kept,
+;; since they are what a broken page is looked into with.
+
+(defconst zettel-workspace--frontend-event-log-bound 200000
+  "The characters Emacs's web view event log holds before older ones go.
+A newest event longer than half of this is kept whole, so the log can pass it
+by that event.")
+
+(defun zettel-workspace--frontend-bound-event-log (&rest _)
+  "Drop the older half of Emacs's web view event log once it is past its bound.
+Half, so the text is moved once in many events and not at every one.  The cut
+is at the start of a line, so the newest event keeps its beginning, which
+names its type and its web view.  Runs after `xwidget-log', which hands it
+what it wrote."
+  (when-let* ((log (get-buffer " *xwidget-log*")))
+    (with-current-buffer log
+      (when (> (buffer-size) zettel-workspace--frontend-event-log-bound)
+        (delete-region (point-min)
+                       (save-excursion
+                         (goto-char (- (point-max) (/ zettel-workspace--frontend-event-log-bound 2)))
+                         (line-beginning-position)))))))
+
+;; By its name, so a function defined only once a page is made is covered too.
+(advice-add 'xwidget-log :after #'zettel-workspace--frontend-bound-event-log)
 
 ;; THE STARTUP RECORDS WHAT THIS EMACS LACKS TO HOST THE GUI at once, loudly
 ;; (`zettel-workspace--frontend-check-editor'); a batch test run has no pages.

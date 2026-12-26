@@ -683,8 +683,9 @@ func receiveHostMentionTargets(
 }
 
 // TestTheHostStreamPushesOnlyAChangedSetOfMentionTargets pins the composer's
-// feed end to end: the first roster's set arrives, a roster that changes no
-// target pushes nothing, and the next change arrives as the next set.
+// feed end to end for the selected workspace: the first roster's set arrives,
+// a roster that changes no target pushes nothing, and the next change arrives
+// as the next set.
 func TestTheHostStreamPushesOnlyAChangedSetOfMentionTargets(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
@@ -693,7 +694,7 @@ func TestTheHostStreamPushesOnlyAChangedSetOfMentionTargets(t *testing.T) {
 	viewer := string(testWorkspaceID)
 	first := mentionRoster([]*frontendv1.RosterOpenRow{mentionRow(viewer, "viewer"), mentionRow("a", "alpha")})
 	sameTargets := mentionRoster([]*frontendv1.RosterOpenRow{mentionRow(viewer, "viewer"), mentionRow("a", "alpha")})
-	changed := mentionRoster([]*frontendv1.RosterOpenRow{mentionRow("a", "alpha"), mentionRow("b", "beta")})
+	changed := selectedIn(viewer, mentionRoster([]*frontendv1.RosterOpenRow{mentionRow("a", "alpha"), mentionRow("b", "beta")}))
 	h.Sidebar.topic.Publish(pushWith(first, 1))
 	stream := dialHostStream(t, h, ctx)
 

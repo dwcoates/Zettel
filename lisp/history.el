@@ -738,15 +738,18 @@ Updates `zettel-workspace--history-index' and replaces the buffer contents."
       (zettel-workspace--log ws "history-next: no-op at-draft ws={ws} history-count={history_count}" :ws ws :history_count (length zettel-workspace--input-history)))))
 
 (defun zettel-workspace--history-on-change (&rest _)
-  "Reset history browsing when the user edits the buffer directly."
-  (let* ((ws (zettel-workspace--buffer-owner (current-buffer)))
-         (index zettel-workspace--history-index)
-         (reset-p (and (not zettel-workspace--history-navigating) (>= index 0))))
-    (when reset-p
-      (zettel-workspace--log ws "history-on-change resetting from index={index}" :index index)
-      (zettel-workspace--history-reset))
-    ;; This hook runs for every user edit, so skipped branches remain verbose.
-    (zettel-workspace--log-verbose ws "history-on-change: navigating={navigating} index={index} reset={reset}" :navigating zettel-workspace--history-navigating :index index :reset reset-p)))
+  "Reset history browsing when the user edits the buffer directly.
+An edit while no history entry is shown has nothing to reset, and writes no
+record: that is every key typed into a prompt, and a record below the log's
+level still costs its routing."
+  (when (>= zettel-workspace--history-index 0)
+    (let* ((ws (zettel-workspace--buffer-owner (current-buffer)))
+           (index zettel-workspace--history-index)
+           (reset-p (not zettel-workspace--history-navigating)))
+      (when reset-p
+        (zettel-workspace--log ws "history-on-change resetting from index={index}" :index index)
+        (zettel-workspace--history-reset))
+      (zettel-workspace--log-verbose ws "history-on-change: navigating={navigating} index={index} reset={reset}" :navigating zettel-workspace--history-navigating :index index :reset reset-p))))
 
 ;;;; History search (completing-read)
 

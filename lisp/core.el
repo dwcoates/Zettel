@@ -16,6 +16,7 @@
 ;; macros must exist when this file is expanded: loader.el loads log-site.el
 ;; before this file, and a standalone compile requires it here.
 (require 'log-site)
+(require 'deferred-quit)
 (require 'home)
 
 ;; Special variables owned by other sources in this module, declared here
@@ -51,43 +52,37 @@ to ask."
 ;; IDEMPOTENT: re-arming a key cancels and replaces the timer already held
 ;; under it instead of stacking a second one beside it.
 ;;
-;; The landmine this exists to disarm has two halves, both reachable by an
-;; ordinary hot-reload of a subset of the module's files:
-;;
-;;   (a) loading core.el WITHOUT its timer owners ran `--cancel-all-timers'
-;;       and nothing re-armed, leaving zero timers — a dead 1Hz heartbeat
-;;       and a frozen tab bar; and
-;;   (b) re-loading an owner file WITHOUT a preceding cancel-all pushed a
-;;       SECOND timer for the same job, so the heartbeat ran at 2Hz, 3Hz, …
-;;
-;; (b) is now structurally impossible: arming goes through the key, and a
-;; key holds at most one timer.  (a) is caught by
-;; `zettel-workspace--assert-heartbeat-armed' at the bottom of this file.
+;; LOADING THIS FILE TOUCHES NO TIMER, so any part of the modules can be loaded
+;; into a running Emacs.  A load of an owner file replaces its own timer,
+;; through the key, and leaves every other running; a timer whose function the
+;; new build dropped is cancelled as that function is retired
+;; (`zettel-workspace--elisp-retire-undefined').  Until 2026-12-23 loading this
+;; file cancelled them all, so loading it without the owners left a dead
+;; heartbeat and a frozen tab bar, and a reload had to load every module.
+;; `zettel-workspace--assert-heartbeat-armed', at the bottom of this file,
+;; still checks that each required timer runs.
 
 (defvar zettel-workspace--timers nil
   "List of active timers created by Zettel.
-Cancelled and reset whenever this file is re-evaluated.  Every entry is
-also reachable by key through `zettel-workspace--keyed-timers'.")
+Every entry is also reachable by key through `zettel-workspace--keyed-timers'.")
 
 (defvar zettel-workspace--keyed-timers nil
   "Alist of (KEY . TIMER) for every timer armed via
 `zettel-workspace--register-timer'.
 KEY is a keyword naming the JOB, not the timer object, so re-arming the
-same job replaces its timer rather than adding one.  Reset alongside
-`zettel-workspace--timers' by `zettel-workspace--cancel-all-timers'.")
+same job replaces its timer rather than adding one.")
 
 (defconst zettel-workspace--required-timer-keys
-  '((:state-poll    . zettel-workspace--arm-state-poll-timer)
-    (:autosave      . zettel-workspace--arm-autosave-timer)
+  '((:autosave      . zettel-workspace--arm-autosave-timer)
     (:stall-sampler . zettel-workspace--arm-stall-sampler))
   "Alist of (KEY . ARM-FUNCTION) for every timer the module must keep armed.
 
 This is the contract `zettel-workspace--assert-heartbeat-armed' enforces: each
 KEY names a job that must have exactly one live timer once the module is
 loaded, and ARM-FUNCTION is the owner file's entry point for (re-)arming
-it.  The owners are `status.el' (:state-poll, the heartbeat that repaints
-the tab bar), `autosave.el' (:autosave) and `stall.el' (:stall-sampler, the
-command loop's stall measurement).
+it.  The owners are `autosave.el' (:autosave) and `stall.el'
+\(:stall-sampler, the command loop's stall measurement).  The tab bar has
+none: it is redrawn by the writers of what it draws (status.el).
 
 EVERY KEY HERE MUST HAVE A LIVE OWNER.  Two did not: `:readiness-poll' and
 `:workspace-status-export' outlived `readiness.el' and
@@ -173,29 +168,6 @@ Returns non-nil when a timer was actually cancelled."
       (zettel-workspace--log '(:zettel-workspace-central "process-wide logging and utility state") "cancel-timer-key: key={key} cancelled=t keyed-count={keyed_count}"
                        :key key :keyed_count (length zettel-workspace--keyed-timers)))
     cancelled))
-
-(defun zettel-workspace--cancel-all-timers ()
-  "Cancel every timer in `zettel-workspace--timers' and reset both registries.
-
-THE ONLY TIMERS LEFT ARE REGISTERED ONES.  The workspace-state update
-chain this used to tear down separately — one-shot `run-at-time'
-continuations outside the registry — died with the local state machine:
-the roster pushes every workspace's state, so nothing polls and there is
-no unregistered chain to leave armed across a reload."
-  (let ((count (length zettel-workspace--timers))
-        (keyed-count (length zettel-workspace--keyed-timers)))
-    (dolist (timer zettel-workspace--timers)
-      (when (timerp timer)
-        (cancel-timer timer)))
-    (setq zettel-workspace--timers nil)
-    (setq zettel-workspace--keyed-timers nil)
-    ;; Guard: this function is called at load time (line below), before
-    ;; zettel-workspace--log is defined.  Only log when logging is available.
-    (when (fboundp 'zettel-workspace--emit-log-record)
-      (zettel-workspace--log '(:zettel-workspace-central "process-wide logging and utility state") "cancel-all-timers: cancelled={cancelled} keyed-cleared={keyed_cleared}"
-                       :cancelled count :keyed_cleared keyed-count))))
-
-(zettel-workspace--cancel-all-timers)
 
 ;;;; ---- Asking again after a refusal ----
 ;;
@@ -1423,7 +1395,6 @@ and logging its own resolution would recurse through the same boundary."
     ("  " . "indented module-load diagnostics are process-wide")
     ("cold-start:" . "module startup policy is process-wide")
     ("register-timer:" . "the timer registry is process-wide")
-    ("cancel-all-timers:" . "module reload clears the process-wide timer registry")
     ("assert-heartbeat-armed:" . "the process-wide heartbeat owns all workspaces")
     ("cancel-timer-key:" . "the timer registry is process-wide")
     ("data-dir:" . "the process data directory is shared")
@@ -2373,13 +2344,18 @@ unlinks files there would hold the frame off screen to tidy a directory."
   "Return the regexp matching a basename only Emacs writes, generations included.
 Three shapes: a target minted into the OS temporary root before the durable
 directory (`zettel-emacs-*'), a durable workspace target
-\(`zettel-<id>-emacs-*'), and the central sink and its warnings file,
-under whatever name `zettel-workspace-log-file-name' gives it.  A target's
-warnings file (`zettel-workspace--log-warnings-path') matches its target's
-shape.  The daemon's targets share the durable directory and NEVER match:
-the daemon ages its own."
+\(`<product>-<id>-emacs-*'), and the central sink and its warnings file,
+under whatever name `zettel-workspace-log-file-name' gives it.  The product's
+own name is not looked at in a target, only its shape: the targets minted
+under a name it had before are Emacs's to age as well, and nothing else would.
+<id> is the workspace's 16 digits, or its directory's shorter hash in a target
+minted before the workspace had an id.  A target\='s warnings file
+\(`zettel-workspace--log-warnings-path') matches its target's shape.  The
+daemon's targets share the durable directory and NEVER match: the daemon ages
+its own."
   (concat "\\`\\(" (regexp-quote zettel-workspace--emacs-log-target-prefix) ".*\\.log"
-          "\\|zettel-[0-9a-f]+-emacs-.*\\.log"
+          "\\|[a-z]+\\(?:-[a-z]+\\)*-[0-9a-f]\\{16\\}-emacs-[^-.]+\\(?:\\.warn\\)?\\.log"
+          "\\|zettel-[0-9a-f]+-emacs-[^-.]+\\(?:\\.warn\\)?\\.log"
           "\\|" (regexp-quote (file-name-nondirectory
                                (expand-file-name zettel-workspace-log-file-name)))
           "\\|" (regexp-quote (file-name-nondirectory
@@ -2547,6 +2523,11 @@ asked and the token is left, so the next push asks."
          (zettel-workspace--info '(:zettel-workspace-central "the roster names workspaces this runtime may hold no sink for")
                            "elisp.core.merged-log-dirs-retry-next-push: token={token} failure={failure}" :token token :failure (prin1-to-string failure)))))))
 
+(defvar zettel-workspace--dangling-log-links-walk nil
+  "The roster walk whose directories were last checked, or nil.
+A push that changed rows of the held roster keeps its walk, and a row whose
+directory moved is never such a push, so the same walk names nothing new.")
+
 (defun zettel-workspace--retire-dangling-emacs-log-links (roster)
   "Remove every roster workspace's canonical `emacs.log' link that names no file.
 A link whose target is gone names records that no longer exist anywhere, and
@@ -2561,7 +2542,10 @@ the
 one place a FINISHED workspace's directory is still named.  A MERGED
 workspace='s is named on the merged pages, read when ROSTER='s merged set
 changes (`zettel-workspace--retire-dangling-merged-log-links')."
-  (zettel-workspace--retire-dangling-emacs-log-links-in (zettel-workspace--roster-workspace-dirs))
+  (let ((walk (and roster (zettel-workspace-roster-walk roster))))
+    (unless (and walk (eq walk zettel-workspace--dangling-log-links-walk))
+      (setq zettel-workspace--dangling-log-links-walk walk)
+      (zettel-workspace--retire-dangling-emacs-log-links-in (zettel-workspace--roster-workspace-dirs))))
   (zettel-workspace--retire-dangling-merged-log-links roster))
 
 (defun zettel-workspace--retire-dangling-emacs-log-links-in (dirs)
@@ -3357,166 +3341,9 @@ Affects the FILE only.  The per-workspace log buffers follow
 
 ;;;; ---- Quit deferral around asynchronous critical sections ----------------
 ;;
-;; A process filter, a process sentinel and a timer callback all run at
-;; whatever moment the event loop chooses, INCLUDING the moment the user is
-;; holding `C-g'.  Emacs runs them with quitting ENABLED, so the quit lands
-;; wherever the callback happens to be — halfway through draining a batch of
-;; UDS frames, between registering a pending command and writing its frame,
-;; between spawning a build and recording the request that owns it.  The
-;; observed symptom is the `error in process filter: Quit' line in
-;; *Messages*; the observed damage is the half-mutated bookkeeping the
-;; callback was in the middle of writing.
-;;
-;; The fix is the standard one and it is STRUCTURAL rather than probabilistic:
-;; the critical section runs under `inhibit-quit', so a `C-g' arriving inside
-;; it cannot interrupt it at all.  Emacs records the request in `quit-flag'
-;; and leaves it there; the flag survives the binding and the command loop
-;; acts on it at its next quit checkpoint.  So the user's quit is DEFERRED to
-;; a boundary where nothing is half-written, and never LOST.
-;;
-;; This is deliberately NOT a swallowed quit: `zettel-workspace--with-deferred-quit'
-;; never clears `quit-flag', and it records the deferral through the module's
-;; canonical log so a quit that looks ignored is explainable from the log
-;; alone.
-;;
-;; WHAT THIS GUARD IS FOR, AND WHAT IT IS NOT FOR.  An earlier revision of this
-;; commentary blamed the 2026-09-12 sweep's "a real `C-g' did not dismiss the
-;; prompt" finding on this deferral, on the reasoning that `handle_interrupt'
-;; throws into `read_char' when Emacs is idle and can only arm `quit-flag' when
-;; it is busy, so a quit armed inside one of this module's callbacks is taken
-;; INSIDE that callback and never reaches the standing minibuffer.  That
-;; reasoning is wrong on this platform, and reading Emacs 30.2's own source is
-;; what settles it:
-;;
-;;   - `handle_interrupt' (src/keyboard.c) guards its call to
-;;     `quit_throw_to_read_char' with `#ifndef HAVE_NS'.  On the macOS build
-;;     this module runs on it NEVER throws into the read.  Busy or idle, all a
-;;     `C-g' ever does at first is arm `quit-flag'.
-;;
-;;   - The flag is then taken by `kbd_buffer_get_event''s own wait loop, which
-;;     throws to `read_char', and `read_char' RETURNS the quit character as an
-;;     event and records it.  So on this build a `C-g' that reaches Emacs while
-;;     a prompt stands is dispatched as the `C-g' key and shows up in
-;;     `(recent-keys)'.
-;;
-;;   - Emacs already binds `inhibit-quit' to t around process filters
-;;     (`read_and_dispose_of_process_output'), process sentinels
-;;     (`exec_sentinel') and timer callbacks (`timer_check_2') — the three
-;;     contexts named above.  An armed flag is therefore not consumed inside
-;;     them, and the `error in process filter: Quit' line this section opens
-;;     with is not something a quit arriving during a filter can produce.
-;;
-;; The 2026-09-12 sweep was read as key DELIVERY -- a synthetic `C-g' that
-;; never entered Emacs's input at all, on the evidence that the same runs lost
-;; other posted keys (`(recent-keys)' came back missing a `<tab>' and several
-;; `<escape>'s).  That reading did not survive 2026-09-13.  The harness fixed
-;; its own probe interference and the failure persisted UNCHANGED, while
-;; ordinary keys posted the identical way arrived 5 of 5; and the four prompts
-;; that refused were all in runs carrying a pending pre-creation, i.e. runs
-;; where the focus edge that precedes every keypress ran a GUARDED section.
-;; What was eating the chord was this module's own delivery timer -- see THE
-;; DELIVERY HALF IS GONE below, which carries the Emacs source that proves the
-;; abort it attempted could not take.  e2e/realtest/minibuffer.go carries the
-;; sweep evidence.
-;;
-;; So this guard earns its place on ATOMICITY, not on quit delivery: a section
-;; that must not be left half-written runs whole, the quit is left armed for
-;; the command loop, and the deferral is recorded so a quit that looks ignored
-;; is explainable from the log alone.
-;;
-;; THE DELIVERY HALF IS GONE, and its removal is the 2026-09-13 fix.  An
-;; earlier revision handed a still-armed flag to a zero-delay timer that
-;; CLEARED `quit-flag' and then aborted the standing minibuffer itself.  Both
-;; halves of that are wrong on this build, and Emacs's own source is what
-;; settles it:
-;;
-;;   - `abort-minibuffers' (src/minibuf.c) reads `this_minibuffer_depth' of
-;;     the CURRENT BUFFER and signals `error "Not in a minibuffer"' when the
-;;     current buffer is not one.  A timer callback's current buffer is
-;;     whatever `timer-event-handler' preserved with `save-current-buffer' --
-;;     the workspace buffer the user was in, never the minibuffer -- so the
-;;     abort could not take.
-;;
-;;   - `timer-event-handler' runs the callback inside
-;;     `condition-case-unless-debug ... (error (message ...))', so that
-;;     `error' became a *Messages* line nobody reads rather than a failure.
-;;
-;; The flag had already been taken down before either of those.  Net effect:
-;; the user's `C-g' was DROPPED -- not honoured, not re-armed, and not even
-;; recorded in `(recent-keys)', because our timer consumed the flag before
-;; `kbd_buffer_get_event' could turn it into the `C-g' EVENT a standing
-;; prompt is bound to abort on.  That is exactly the realtest 5-8 finding:
-;; two posted quits in a row against "Initial prompt: ", "Add project
-;; directory: ", "Priority: " and "Open workspace: ", prompt still up, chord
-;; absent from `(recent-keys)', every time -- and it only happened in runs
-;; where a freshly created workspace left a pre-creation PENDING, so the
-;; focus edge that precedes every keypress ran the guarded drain tick.
-;;
-;; THE INVARIANT, stated once and enforced in one place: A QUIT THE USER
-;; PRESSED DURING A DEFERRED-QUIT SECTION IS DEFERRED, NEVER DROPPED.  It is
-;; the hand-off at the END of the section that has to honour it, and the
-;; right hand-off depends on whether a prompt is standing.
-;;
-;; LEAVING THE FLAG ARMED IS NOT ENOUGH WHEN A MINIBUFFER IS UP, and the
-;; 2026-09-13 sweep after the delivery half came out is what proves it.  Three
-;; of the four prompts still lost the chord; the one that did NOT -- "Open
-;; workspace: ", pressed right after a close, with no pre-creation pending and
-;; therefore no guarded section on the focus edge -- arrived and was recorded.
-;; The reason is that a guarded section on the focus-in path does not return
-;; to `read_char'.  It returns into MORE LISP: the rest of the focus hook
-;; runner, the timer that follows, whatever else the edge set off.  The first
-;; QUIT check in any of that takes the armed flag and signals `quit' THERE.
-;; Inside a standing minibuffer's recursive command loop that quit is caught
-;; and printed as a plain `Quit' -- the prompt stays up, and no `C-g' EVENT is
-;; ever recorded, because the flag never survived to `read_char''s idle wait.
-;;
-;; SO A QUIT OWED TO A STANDING PROMPT IS REQUEUED AS THE KEY IT WAS.  The
-;; flag comes down and the terminal's quit character (read from
-;; `current-input-mode', never hardcoded) goes onto `unread-command-events'.
-;; The minibuffer's own binding then reads it as an ordinary key: it is
-;; recorded in `(recent-keys)', `abort-minibuffers' runs from the minibuffer
-;; itself where its `this_minibuffer_depth' check passes, and the prompt is
-;; dismissed exactly as a natively read `C-g' dismisses it.  This is a
-;; TRANSLATION of the quit, not a delivery of it: the same user intent, put
-;; back into the input stream at the one place that can act on it.
-;;
-;; WITH NO MINIBUFFER STANDING the flag stays armed, unchanged.  There is no
-;; recursive command loop to swallow it, the ordinary command loop is exactly
-;; who should take it, and `unread-command-events' would only guess at which
-;; keymap ought to see a `C-g' the user aimed at nothing in particular.
-;;
-;; A deferral also arms an AUDIT: a zero-delay timer that re-reads the flag.
-;; It records which hand-off was taken, and if it finds a quit STILL owed with
-;; a prompt standing -- a prompt that went up between the section ending and
-;; the timer firing -- it requeues it on the same terms.  It never drops one.
-
-(defmacro zettel-workspace--with-deferred-quit (context &rest body)
-  "Run BODY with quitting inhibited, deferring any `C-g' that arrives.
-CONTEXT is a string naming the critical section, used only for the
-canonical log records written when a quit was in fact deferred.
-
-Returns BODY's value.  A quit requested while BODY ran is handed off as
-BODY returns, by `zettel-workspace--deferred-quit-hand-off': REQUEUED as the
-quit character on `unread-command-events' when a minibuffer is standing,
-so the prompt's own binding dismisses it and records the key; left armed
-in `quit-flag' for the command loop when none is.  Either way the quit is
-honoured somewhere the user can see, and an audit is armed so the
-deferral and its outcome are both on the record.  See the commentary
-above for why the armed flag alone is not enough at a prompt.
-
-Intended for process filters, process sentinels and timer callbacks,
-whose run moments the user cannot see and therefore cannot avoid quitting
-into.  It is NOT a general error guard: an error signalled by BODY
-propagates exactly as it did before."
-  (declare (indent 1) (debug (form body)))
-  (let ((result (make-symbol "result")))
-    `(let ((inhibit-quit t))
-       (let ((,result (progn ,@body)))
-         (when quit-flag
-           (zettel-workspace--deferred-quit-arrived ,context)
-           (zettel-workspace--deferred-quit-hand-off ,context)
-           (zettel-workspace--deferred-quit-arm-audit ,context))
-         ,result))))
+;; What the expansion of `zettel-workspace--with-deferred-quit' calls.  The
+;; macro, and why a quit is deferred and handed on as it is here, are
+;; deferred-quit.el's.
 
 (defun zettel-workspace--deferred-quit-arrived (context)
   "Record that a quit arrived inside CONTEXT and is being handed off.
@@ -4368,6 +4195,7 @@ introducing a sibling raw `make-process' site."
     zettel-workspace--frontend-run-log-tail
     zettel-workspace--frontend-stdio-log-tail
     zettel-workspace--elisp-reload-load-file
+    zettel-elisp-cache--spawn-worker
     zettel-workspace--frontend-make-webview-buffer
     zettel-workspace--frontend-webview-execute-script-value
     zettel-workspace--frontend-webview-live-widget
@@ -4813,30 +4641,24 @@ would abort the remaining reactions for that edge."
 
 ;;;; ---- Heartbeat assertion ----
 ;;
-;; `--cancel-all-timers' runs at the TOP of this file, and the timers it
-;; clears are re-armed only by their owner files.  A hot-load of a set that
-;; contains core.el but not all four owners therefore leaves the module with
-;; no heartbeat at all: the 1Hz `zettel-workspace--update-all-workspace-states'
-;; tick that repaints the tab bar is gone, and the tabs freeze.
-;;
-;; The assertion below closes that hole from the core side, so even a BARE
-;; core.el load self-heals.  It is deliberately loud: a re-arm here means
-;; something upstream stranded a timer, and that is worth a WARNING on the
-;; record even though the state is repaired.
+;; A required timer is armed by its owner file as that loads, and no load
+;; cancels another's.  The assertion below checks that they do run, at every
+;; load of this file and after every reload, and arms again one that does not.
+;; It is loud: a re-arm means something stranded a timer, and that is worth
+;; its record even though the state is repaired.
 
 (defvar zettel-workspace--heartbeat-assert-deferral-timer nil
   "Idle timer holding a deferred `zettel-workspace--assert-heartbeat-armed' run, or
 nil.
 Set by `zettel-workspace--assert-heartbeat-armed-when-owners-load' when the
-owner files have not been loaded yet.  Held OUTSIDE `zettel-workspace--timers'
-on purpose: it must survive the very `--cancel-all-timers' whose fallout
-it exists to check for.")
+owner files have not been loaded yet.  Held OUTSIDE `zettel-workspace--timers',
+since it checks the timers held there.")
 
 (defcustom zettel-workspace-heartbeat-assert-defer-delay 1.0
   "Idle seconds to wait before re-checking the timer contract on a cold load.
 Only used when core.el is loaded before its timer owners, which is the
-normal cold-boot order: loader.el loads core.el first, then status.el
-and autosave.el."
+normal cold-boot order: loader.el loads core.el first, then autosave.el
+and stall.el."
   :type 'number
   :group 'zettel-workspace)
 
@@ -4916,8 +4738,8 @@ log line."
 
 (defun zettel-workspace--heartbeat-arm-functions-available-p ()
   "Return non-nil when every owner's arm function is defined.
-False during a COLD load, where core.el is evaluated before the four
-owner files that define the arm functions."
+False during a COLD load, where core.el is evaluated before the owner
+files that define the arm functions."
   (let ((all t))
     (dolist (entry zettel-workspace--required-timer-keys)
       (unless (fboundp (cdr entry))
@@ -4931,12 +4753,10 @@ This is core.el's load-time entry point.  Two cases, and the distinction
 is the whole point:
 
 - Every arm function is already defined, which is what a hot-load of
-  core.el into a RUNNING Emacs looks like.  The check runs immediately, so
-  the bare core.el load repairs the heartbeat its own `--cancel-all-timers'
-  just cleared.
+  core.el into a RUNNING Emacs looks like.  The check runs immediately.
 - Some arm function is undefined, which is what a COLD load looks like:
   loader.el loads core.el first and the owners afterwards.  Asserting now
-  would report four bogus strands, so the check is deferred onto an idle
+  would report a false strand for each, so the check is deferred onto an idle
   timer that fires once the load has settled.  Under `noninteractive' the
   idle timer never fires, which is correct — a batch run has no heartbeat
   to keep alive.

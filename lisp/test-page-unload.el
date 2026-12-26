@@ -70,6 +70,7 @@
              (dolist (ws ,names)
                (let ((buf (generate-new-buffer (format " *test-pu-%s*" ws))))
                  (push buf buffers)
+                 (zettel-workspace--ws-put ws :ref (list :id (concat "id-" ws)))
                  (zettel-workspace--ws-put ws :frontend-buffer buf)))
              (cl-letf (((symbol-function 'zettel-workspace--live-ws-names) (lambda () ,names))
                        ((symbol-function 'zettel-workspace-roster-status-for-ws)
@@ -486,6 +487,40 @@ announced."
         (setq zettel-workspace-test-pu--pages '("beta"))
         (zettel-workspace-page-unload-on-roster-update)
         (should (equal loads '(("alpha" allocated))))))))
+
+(ert-deftest zettel-workspace-test-pu-a-push-loads-no-off-screen-page-in-its-own-filter ()
+  "A page the verdict holds off screen loads in a piece of its own."
+  (zettel-workspace-test-pu--with '("alpha")
+    (setq zettel-workspace-test-pu--pages nil)
+    (let* ((zettel-workspace-pieces-arm-function #'ignore)
+           ;; Act
+           (loads (zettel-workspace-page-unload-on-roster-update nil)))
+      ;; Assert
+      (should (equal (list loads zettel-workspace-test-pu--pages
+                           (mapcar (lambda (piece) (plist-get piece :id)) zettel-workspace-pieces--waiting))
+                     '(1 nil ("id-alpha")))))))
+
+(ert-deftest zettel-workspace-test-pu-a-piece-whose-page-the-verdict-let-go-loads-nothing ()
+  "The verdict is asked again when the piece runs."
+  (zettel-workspace-test-pu--with '("alpha")
+    (setq zettel-workspace-test-pu--pages nil)
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-page-unload-on-roster-update nil)
+      (setq zettel-workspace-test-pu--let-go '("alpha"))
+      ;; Act
+      (zettel-workspace-pieces--run-turn)
+      ;; Assert
+      (should-not zettel-workspace-test-pu--pages))))
+
+(ert-deftest zettel-workspace-test-pu-a-piece-of-a-closed-workspace-loads-nothing ()
+  "A workspace closed while its load waited has no page to load."
+  (zettel-workspace-test-pu--with '("alpha")
+    (setq zettel-workspace-test-pu--pages nil)
+    ;; Act
+    (zettel-workspace-page-unload--load-allocated nil)
+    ;; Assert
+    (should-not zettel-workspace-test-pu--pages)))
 
 (ert-deftest zettel-workspace-test-pu-a-gated-page-the-verdict-holds-off-screen-loads-nothing ()
   "A cold-gated page stays held back off screen, whatever the verdict says."

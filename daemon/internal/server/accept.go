@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -48,10 +49,22 @@ type acceptWriter struct {
 	frames  *streamFrames
 	counter *frameCounter
 	tag     string
+	// afterAnswer is run once the handler's answer is on the wire
+	// (runAfterAnswer), in the order added.
+	afterAnswer []func()
 }
 
-// Write counts the frames of an accepted stream as they are written.
+// Write counts the frames of an accepted stream as they are written. AN ANSWER
+// THAT WORK WAITS ON STATES ITS LENGTH, so the client has the whole of it at
+// the flush in front of that work: with no length it would be whole only at
+// the chunk that ends it, which the server writes after the work. connect-go
+// writes a unary answer in one Write, and a second one would overrun the
+// stated length, which net/http refuses with an error.
 func (w *acceptWriter) Write(p []byte) (int, error) {
+	if len(w.afterAnswer) > 0 && !w.wroteHeader {
+		w.Header().Set("Content-Length", strconv.Itoa(len(p)))
+		w.WriteHeader(http.StatusOK)
+	}
 	n, err := w.ResponseWriter.Write(p)
 	if w.counter != nil {
 		w.counter.observe(p[:n])
@@ -113,7 +126,16 @@ func withAcceptWriter(next http.Handler, frames *streamFrames) http.Handler {
 		wrapped := &acceptWriter{ResponseWriter: w, frames: frames, tag: r.Header.Get(StreamTagHeader)}
 		ctx := context.WithValue(r.Context(), acceptWriterKey{}, wrapped)
 		ctx = context.WithValue(ctx, streamContentTypeKey{}, r.Header.Get("Content-Type"))
+		// Deferred, so a handler that panicked still releases what waits on it.
+		defer func() {
+			for _, fn := range wrapped.afterAnswer {
+				fn()
+			}
+		}()
 		next.ServeHTTP(wrapped, r.WithContext(ctx))
+		if len(wrapped.afterAnswer) > 0 {
+			wrapped.Flush()
+		}
 		if wrapped.counter != nil {
 			frames.forget(wrapped.tag)
 		}
@@ -125,6 +147,21 @@ func withAcceptWriter(next http.Handler, frames *streamFrames) http.Handler {
 func acceptWriterFrom(ctx context.Context) *acceptWriter {
 	writer, _ := ctx.Value(acceptWriterKey{}).(*acceptWriter)
 	return writer
+}
+
+// runAfterAnswer runs FN once the unary call CTX serves has sent its answer,
+// the whole of it for a 200 over HTTP/1.1 as the editor reads one, for work
+// that must not reach the client in front of it. An error answer, or one over
+// HTTP/2, is sent before FN too, but marked as ended only after. A request
+// that did not travel through the mux (which only a test can arrange) has no
+// such moment, so FN runs at once.
+func runAfterAnswer(ctx context.Context, fn func()) {
+	writer := acceptWriterFrom(ctx)
+	if writer == nil {
+		fn()
+		return
+	}
+	writer.afterAnswer = append(writer.afterAnswer, fn)
 }
 
 // streamContentTypeFrom answers the request's content type.

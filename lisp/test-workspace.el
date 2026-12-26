@@ -536,6 +536,7 @@ skip `--ws-put'."
 ;;;; ---- Tests: the perspective kill record ----
 
 (defvar persp-before-kill-functions)
+(defvar persp-names-cache-changed-functions)
 
 (defun zettel-workspace-test-ws--kill-caller (persp)
   "Run the kill record for PERSP the way persp-mode's kill does."
@@ -595,6 +596,7 @@ scratch-bound and the feature withdrawn afterwards."
   ;; Arrange
   (let ((persp-before-kill-functions nil)
         (persp-activated-functions nil)
+        (persp-names-cache-changed-functions nil)
         (persp-before-deactivate-functions nil)
         (already (featurep 'persp-mode)))
     (unwind-protect
@@ -666,6 +668,7 @@ SPC j x."
   ;; Arrange
   (let ((persp-before-kill-functions nil)
         (persp-activated-functions nil)
+        (persp-names-cache-changed-functions nil)
         (persp-before-deactivate-functions nil)
         (already (featurep 'persp-mode)))
     (unwind-protect
@@ -674,6 +677,66 @@ SPC j x."
           (unless already (provide 'persp-mode))
           ;; Assert
           (should (memq #'zettel-workspace--ws-refuse-unasked-persp-kill persp-before-kill-functions)))
+      (unless already (setq features (delq 'persp-mode features))))))
+
+;;;; ---- Tests: what the tab bar reads of an entry redraws it ----
+
+(defmacro zettel-workspace-test-ws--redraws-of (&rest body)
+  "Return how many redraws of the tab bar BODY asks for."
+  (declare (indent 0))
+  `(let ((zettel-workspace--tab-bar-redraws 0))
+     ,@body
+     zettel-workspace--tab-bar-redraws))
+
+(ert-deftest zettel-workspace-test-ws-a-write-the-bar-draws-asks-for-its-redraw ()
+  "Every write of an entry the tab bar reads asks for a redraw, by itself."
+  (pcase-dolist (`(,name . ,act)
+                 (list (cons "a new entry" (lambda () (zettel-workspace--ws-put "new" :project-dir "/w/new")))
+                       (cons "a ref taken" (lambda () (zettel-workspace--ws-put "a" :ref '(:id "w-2" :dir "/w/a"))))
+                       (cons "a tombstone" (lambda () (zettel-workspace--ws-put "a" :killed-at '(1 2))))
+                       (cons "a revive" (lambda () (zettel-workspace--ws-revive "dead")))
+                       (cons "a rename" (lambda () (zettel-workspace--ws-rename-state "a" "b" "/w/b")))
+                       (cons "an entry forgotten" (lambda () (zettel-workspace--ws-forget "dead")))))
+    (ert-info (name :prefix "write: ")
+      ;; Arrange
+      (zettel-workspace-test--with-clean-state
+        (zettel-workspace--ws-put "a" :project-dir "/w/a")
+        (zettel-workspace--ws-put "a" :ref '(:id "w-1" :dir "/w/a"))
+        (zettel-workspace--ws-put "dead" :project-dir "/w/dead")
+        (zettel-workspace--ws-del "dead")
+        ;; Act / Assert
+        (should (> (zettel-workspace-test-ws--redraws-of (funcall act)) 0))))))
+
+(ert-deftest zettel-workspace-test-ws-a-write-the-bar-does-not-draw-asks-for-nothing ()
+  "An unread key, or the ref already held, redraws nothing: a roster push writes
+every row's ref again."
+  (pcase-dolist (`(,key . ,val) '((:priority . "p1") (:ref . (:id "w-1" :dir "/w/a")) (:killed-at . nil)))
+    (ert-info ((symbol-name key) :prefix "key: ")
+      ;; Arrange
+      (zettel-workspace-test--with-clean-state
+        (zettel-workspace--ws-put "a" :project-dir "/w/a")
+        (zettel-workspace--ws-put "a" :ref (list :id "w-1" :dir "/w/a"))
+        ;; Act / Assert
+        (should (= 0 (zettel-workspace-test-ws--redraws-of (zettel-workspace--ws-put "a" key val))))))))
+
+(ert-deftest zettel-workspace-test-ws-no-bar-to-redraw-before-status-is-loaded ()
+  "An entry written before status.el is loaded has no bar to redraw."
+  (zettel-workspace-test--with-clean-state
+    (cl-letf (((symbol-function 'zettel-workspace--force-tab-bar-redraw) nil))
+      (should-not (zettel-workspace--ws-redraw-tab-bar)))))
+
+(ert-deftest zettel-workspace-test-ws-add-names-changed-hook-registers-with-persp-mode ()
+  "The names-change boundary adds its function once persp-mode is loaded."
+  ;; Arrange
+  (let ((persp-names-cache-changed-functions nil)
+        (already (featurep 'persp-mode)))
+    (zettel-workspace--ws-add-names-changed-hook 'a-names-watcher)
+    (unwind-protect
+        (progn
+          ;; Act
+          (unless already (provide 'persp-mode))
+          ;; Assert
+          (should (memq 'a-names-watcher persp-names-cache-changed-functions)))
       (unless already (setq features (delq 'persp-mode features))))))
 
 ;;;; ---- Tests: ws-forget (hard removal of a tombstone) ----
@@ -1313,6 +1376,44 @@ kill-tombstoned."
         ;; on the unbound state.
         (setq persp-names-cache nil)))))
 
+;;;; ---- Tests: --ws-some-listed -----------------------------------------
+
+(ert-deftest zettel-workspace-test-ws-some-listed-asks-the-listed-names-in-order ()
+  "The predicate is asked of exactly the names the list holds, in its order."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (zettel-workspace--ws-put "b" :project-dir "/tmp/b")
+    (zettel-workspace--ws-put "a" :project-dir "/tmp/a")
+    (let ((zettel-perspectives-main-name "main")
+          (persp-names-cache '("main" "b" "unknown" "a"))
+          (asked nil))
+      ;; Act
+      (should-not (zettel-workspace--ws-some-listed (lambda (name) (push name asked) nil)))
+      ;; Assert
+      (should (equal (nreverse asked) (zettel-workspace--ws-list-names))))))
+
+(ert-deftest zettel-workspace-test-ws-some-listed-stops-at-the-first-answer ()
+  "The first non-nil answer is returned, and no later name is asked."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (zettel-workspace--ws-put "a" :project-dir "/tmp/a")
+    (zettel-workspace--ws-put "b" :project-dir "/tmp/b")
+    (let ((persp-names-cache '("a" "b")) (asked nil))
+      ;; Act
+      (let ((answer (zettel-workspace--ws-some-listed (lambda (name) (push name asked) (list name)))))
+        ;; Assert
+        (should (equal answer '("a")))
+        (should (equal asked '("a")))))))
+
+(ert-deftest zettel-workspace-test-ws-some-listed-is-nil-when-cache-unbound ()
+  "Nil rather than an error when persp-names-cache is unbound."
+  (zettel-workspace-test--with-clean-state
+    (let (persp-names-cache)
+      (makunbound 'persp-names-cache)
+      (unwind-protect
+          (should-not (zettel-workspace--ws-some-listed #'identity))
+        (setq persp-names-cache nil)))))
+
 ;;;; ---- Tests: --ws-list-names ------------------------------------------
 
 (ert-deftest zettel-workspace-test-ws-list-names-intersects-cache-and-known ()
@@ -1518,6 +1619,41 @@ keyword."
                  (lambda (&rest args) (setq captured-args args))))
         (zettel-workspace--ws-switch "my-ws" t)
         (should (equal captured-args '("my-ws" t)))))))
+
+(defmacro zettel-workspace-test--with-an-owed-page (events &rest body)
+  "Run BODY with workspace my-ws owed one piece, whose run is recorded in EVENTS.
+Each perspective switch is recorded there too, oldest first; no turn runs."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-clean-state
+     (let ((zettel-workspace-pieces-arm-function #'ignore))
+       (zettel-workspace--ws-put "my-ws" :ref '(:id "id-my-ws"))
+       (zettel-workspace-pieces-add
+        'page "id-my-ws" (lambda (ws) (setq ,events (append ,events (list (list 'page ws))))))
+       (cl-letf (((symbol-function 'persp-frame-switch) #'ignore)
+                 ((symbol-function 'zettel-perspectives-switch)
+                  (lambda (ws &rest _) (setq ,events (append ,events (list (list 'shown ws)))))))
+         ,@body))))
+
+(ert-deftest zettel-workspace-test-ws-switch-makes-a-queued-page-before-it-shows ()
+  "A switch to a workspace whose page still waits loads it in the switch itself,
+before the frame shows it, and the page's own turn then does nothing."
+  (let ((events nil))
+    (zettel-workspace-test--with-an-owed-page events
+      ;; Act
+      (zettel-workspace--ws-switch "my-ws")
+      (zettel-workspace-pieces--run-turn))
+    ;; Assert
+    (should (equal events '((page "my-ws") (shown "my-ws"))))))
+
+(ert-deftest zettel-workspace-test-ws-switch-for-a-background-build-finishes-nothing ()
+  "A background activation shows the workspace to nobody, so its page waits."
+  (let ((events nil))
+    (zettel-workspace-test--with-an-owed-page events
+      (let ((zettel-workspace--eager-open-in-progress t))
+        ;; Act
+        (zettel-workspace--ws-switch "my-ws")))
+    ;; Assert
+    (should (equal events '((shown "my-ws"))))))
 
 (ert-deftest zettel-workspace-test-ws-switch-noop-when-unbound ()
   "ws-switch is a no-op before persp-mode has loaded."
@@ -3829,6 +3965,47 @@ resolving an identity that would raise."
             (should (= 0 (hash-table-count zettel-workspace--workspace-log-targets))))
         (delete-directory project t)))))
 
+(ert-deftest zettel-workspace-test-ws-forget-log-target-matches-a-linked-directory ()
+  "A workspace registered through a symlink still forgets its directory's target."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let* ((root (make-temp-file "zettel-workspace-forget-linked-" t))
+           (real (expand-file-name "real" root))
+           (link (expand-file-name "link" root))
+           (zettel-workspace--workspace-log-targets (make-hash-table :test #'equal)))
+      (unwind-protect
+          (progn
+            (make-directory real)
+            (make-symbolic-link real link)
+            (zettel-workspace--ws-put "linked" :project-dir link)
+            (zettel-workspace--workspace-emacs-log-target "linked")
+            (cl-letf (((symbol-function 'zettel-workspace--emit-log) #'ignore))
+              ;; Act
+              (zettel-workspace--ws-forget-emacs-log-target "linked" "probe"))
+            ;; Assert
+            (should (= 0 (hash-table-count zettel-workspace--workspace-log-targets))))
+        (delete-directory root t)))))
+
+(ert-deftest zettel-workspace-test-ws-forget-log-target-resolves-one-directory ()
+  "However many workspaces are open, only the closed one's path is resolved."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace--workspace-log-targets (make-hash-table :test #'equal))
+          (resolved nil))
+      (dotimes (i 5)
+        (puthash (format "key-%d" i) (list :target "/t" :project-dir (format "/w/%d" i))
+                 zettel-workspace--workspace-log-targets))
+      (zettel-workspace--ws-put "closing" :project-dir "/w/3")
+      (cl-letf (((symbol-function 'zettel-workspace--emit-log) #'ignore)
+                ((symbol-function 'zettel-workspace--path-canonical)
+                 (lambda (path) (push path resolved) path)))
+        ;; Act
+        (zettel-workspace--ws-forget-emacs-log-target "closing" "probe"))
+      ;; Assert
+      (should (equal resolved '("/w/3")))
+      (should-not (gethash "key-3" zettel-workspace--workspace-log-targets))
+      (should (= 4 (hash-table-count zettel-workspace--workspace-log-targets))))))
+
 ;;;; ---- R-LOGFORGET: the teardown forgets its sink LAST ----
 ;;
 ;; `zettel-workspace--ws-del' used to forget WS's owned log target FIRST, then go
@@ -4273,6 +4450,70 @@ recorded."
         ;; Assert
         (should seen)
         (should-not zettel-workspace--eager-open-in-progress)))))
+
+(defmacro zettel-workspace-test-ws--with-anchor (current &rest body)
+  "Run BODY with CURRENT, a string, as the workspace on screen until a switch."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-clean-state
+     (let ((current ,current))
+       (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () current))
+                 ((symbol-function 'zettel-workspace--ws-switch)
+                  (lambda (ws &rest _) (setq current ws)))
+                 ((symbol-function 'zettel-workspace--clean-frame-foreign-windows) #'ignore))
+         ,@body))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-nothing-meanwhile ()
+  "The frame is not drawn while it holds another workspace's windows."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws" (lambda () (setq seen inhibit-redisplay)))
+      ;; Assert
+      (should (eq seen t)))))
+
+(ert-deftest zettel-workspace-test-call-in-background-switches-in-undrawn ()
+  "The switch-in itself is covered: it is what puts the other windows there."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen nil))
+      (cl-letf (((symbol-function 'zettel-workspace--ws-switch)
+                 (lambda (ws &rest _) (push inhibit-redisplay seen) (setq current ws))))
+        ;; Act
+        (zettel-workspace--call-in-background-workspace "target-ws" #'ignore)
+        ;; Assert: in, and back.
+        (should (equal seen '(t t)))))))
+
+(ert-deftest zettel-workspace-test-call-in-background-an-inner-anchor-stays-undrawn ()
+  "An anchor inside another finds its workspace current, and still draws nothing."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws"
+       (lambda ()
+         (zettel-workspace--call-in-background-workspace
+          "target-ws" (lambda () (setq seen inhibit-redisplay)))))
+      ;; Assert
+      (should (eq seen t)))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-the-workspace-on-screen ()
+  "A build in the workspace the user is on may redisplay: it is what they see."
+  (zettel-workspace-test-ws--with-anchor "target-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws" (lambda () (setq seen inhibit-redisplay)))
+      ;; Assert
+      (should-not seen))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-again-after-a-signal ()
+  "A build that fails leaves the editor drawing."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    ;; Act
+    (should-error (zettel-workspace--call-in-background-workspace
+                   "target-ws" (lambda () (error "boom"))))
+    ;; Assert
+    (should-not inhibit-redisplay)))
 
 (ert-deftest zettel-workspace-test-restore-focus-reselects-the-original-window ()
   "A live original window is selected again even when the body moved away."

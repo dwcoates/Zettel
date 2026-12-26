@@ -324,6 +324,7 @@ reset the index."
   ;; Arrange.
   (zettel-workspace-test--with-temp-buffer " *test-hist-owner*"
     (setq-local zettel-workspace--owning-workspace "owner-ws")
+    (setq-local zettel-workspace--history-index 0)
     (let (logged-workspace)
       (cl-letf (((symbol-function 'zettel-workspace--emit-log-verbose)
                  (lambda (ws &rest _args) (setq logged-workspace ws))))
@@ -331,6 +332,17 @@ reset the index."
         (zettel-workspace--history-on-change)
         ;; Assert.
         (should (equal logged-workspace "owner-ws"))))))
+
+(ert-deftest zettel-workspace-test-history-on-change-while-not-browsing-writes-no-record ()
+  "A key typed with no history entry shown writes nothing to the log."
+  (zettel-workspace-test--with-temp-buffer " *test-hist-quiet*"
+    (setq-local zettel-workspace--history-index -1)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-log-verbose)
+               (lambda (&rest _args) (ert-fail "wrote a verbose record")))
+              ((symbol-function 'zettel-workspace--emit-log)
+               (lambda (&rest _args) (ert-fail "wrote a debug record"))))
+      (zettel-workspace--history-on-change)
+      (should (= zettel-workspace--history-index -1)))))
 
 ;;;; ---- Tests: history edge cases ----
 

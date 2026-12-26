@@ -686,6 +686,8 @@ type fakeVerbs struct {
 	updateTaskErr error
 
 	selectErr error
+	// selecting, when set, runs inside Select, as its render does.
+	selecting func(ids.WorkspaceID)
 	// selectEntered, when set, is closed as Select begins; Select then waits
 	// for its caller to leave, answers that, and closes selectLeft.
 	selectEntered chan struct{}
@@ -1147,6 +1149,9 @@ func (f *fakeVerbs) Select(ctx context.Context, ws ids.WorkspaceID, sw workspace
 	f.selected = append(f.selected, ws)
 	f.lastSelectStartedAt = sw.StartedAt
 	f.selectedMu.Unlock()
+	if f.selecting != nil {
+		f.selecting(ws)
+	}
 	if f.selectEntered != nil {
 		close(f.selectEntered)
 		<-ctx.Done()
@@ -3188,6 +3193,8 @@ type harness struct {
 	LogSites  *fakeLogSites
 	// Latencies records what ReportLatencies accepts.
 	Latencies *fakeLatencies
+	// HostSleep is when the host slept, as ReportLatencies asks.
+	HostSleep *fakeHostSleep
 	// HeldPages is the held-page table ReportPageState writes, counting
 	// through PageCounts.
 	HeldPages  *pageheld.Table
@@ -3363,6 +3370,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		BackloggedKeepalives: &fakeBackloggedKeepalives{},
 		KeepLives:            &fakeKeepLives{},
 		Latencies:            &fakeLatencies{enabled: true},
+		HostSleep:            &fakeHostSleep{},
 		PageCounts:           &fakePageCounts{},
 		VendorSpend:          &fakeVendorSpend{enabled: true},
 		RPCs:                 &fakeRPCs{},
@@ -3483,6 +3491,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		ImageOrigin:          http.NotFoundHandler(),
 		ChessBoards:          h.ChessBoards,
 		Latencies:            h.Latencies,
+		HostSleep:            h.HostSleep,
 		HeldPages:            h.HeldPages,
 		PopupRelay:           h.PopupRelay,
 		VendorSpend:          h.VendorSpend,
@@ -4129,6 +4138,20 @@ type observedEditorStall struct {
 }
 
 func (f *fakeLatencies) Enabled() bool { return f.enabled }
+
+// fakeHostSleep is a host that slept once, from its from to its to; the zero
+// value is one that never slept.
+type fakeHostSleep struct{ from, to time.Time }
+
+func (f *fakeHostSleep) Slept(from, to time.Time) time.Duration {
+	if from.Before(f.from) {
+		from = f.from
+	}
+	if to.After(f.to) {
+		to = f.to
+	}
+	return max(0, to.Sub(from))
+}
 
 func (f *fakeLatencies) ObserveEditorStall(kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64) {
 	f.mu.Lock()

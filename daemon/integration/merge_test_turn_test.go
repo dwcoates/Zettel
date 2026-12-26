@@ -14,6 +14,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/integration/harness"
+	"zettel/testrun/roster"
 
 	"connectrpc.com/connect"
 )
@@ -40,7 +41,8 @@ type turnGate struct {
 // THE GATE RUNS THE RULE SUITES IN A RUN OF THEIR OWN FIRST (merge.gatePhases),
 // so a selection holding both kinds invokes this script twice. A run naming
 // only the rule suites passes at once, without taking part in the turn; the
-// turn is held by the run of the rest, which is the run this test sees.
+// turn is held by the run of the rest, which is the run this test sees. The
+// rule suites are the roster's own (roster.RuleSuites), never a list kept here.
 const turnGateScript = `#!/bin/bash
 ctl=%q
 suites=""
@@ -51,7 +53,7 @@ done
 if [ -n "$suites" ]; then
   onlyrules=1
   for suite in ${suites//,/ }; do
-    case "$suite" in repo-scans|byte-compile|shellcheck|ert-rules|webapp-rules) ;; *) onlyrules=0 ;; esac
+    case "$suite" in %s) ;; *) onlyrules=0 ;; esac
   done
   if [ "$onlyrules" = 1 ]; then echo "daemon: passed in 1s"; exit 0; fi
 fi
@@ -73,7 +75,7 @@ func newTurnGate(t *testing.T, repo *harness.Repo) *turnGate {
 		}
 	}
 	g := &turnGate{t: t, dir: dir, starts: make(chan string, 16)}
-	g.path = repo.WriteTestAllScript(fmt.Sprintf(turnGateScript, dir))
+	g.path = repo.WriteTestAllScript(fmt.Sprintf(turnGateScript, dir, strings.Join(roster.RuleSuites(), "|")))
 	go g.follow()
 	t.Cleanup(g.stop)
 	return g

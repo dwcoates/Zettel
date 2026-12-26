@@ -15,11 +15,12 @@
 
 (declare-function +doom-dashboard--center "ext:doom-dashboard" (len s))
 (declare-function +doom-dashboard-reload "ext:doom-dashboard" (&optional force))
-(declare-function doom-run-hooks "ext:doom-lib" (&rest hooks))
+(declare-function doom-run-hook "ext:doom-lib" (hook))
 (declare-function zettel-workspace-splash-banner-lines "splash" ())
 (declare-function zettel-workspace-splash-banner-width "splash" ())
 (declare-function zettel-workspace-splash-settings-button "splash" ())
 (declare-function zettel-workspace-splash-title "splash" ())
+(declare-function zettel-workspace-startup-idle-next "startup" (function))
 (defvar +doom-dashboard-ascii-banner-fn)
 (defvar +doom-dashboard-menu-sections)
 (defvar +doom-dashboard-functions)
@@ -165,7 +166,7 @@ An `:eval', so the release appears once the roster brings it."
 ;; to nil (doom.el `doom-run-hook-on').  The editor's first open (open-tabs.el)
 ;; never makes a switch Doom counts, so the user's first tab switch ran ~450 ms
 ;; of global modes (flycheck, its popup tip, ...) inside its redisplay.  Both
-;; hooks run here, file first, in the order Doom's own
+;; hooks run here, a function a turn, file first, in the order Doom's own
 ;; `doom-run-first-hooks-if-files-open-h' runs them when Emacs starts with
 ;; files open.  A switch or visit that comes first runs its hook through Doom's
 ;; own path, and finds nil here.
@@ -178,32 +179,45 @@ An `:eval', so the release appears once the roster brings it."
   (cl-remove-if-not (lambda (hook) (and (boundp hook) (symbol-value hook)))
                     +zettel-first-hooks))
 
+(defun +zettel-first-hooks--take (hook)
+  "Take the first function off HOOK and return it, or nil when it holds none.
+HOOK is left holding the functions still owed, so Doom's own path, should a
+switch or a visit come between two turns, runs exactly those."
+  (let* ((value (symbol-value hook))
+         ;; A hook may hold one bare function; t stands for the global value,
+         ;; which this already is.
+         (functions (remq t (if (or (functionp value) (nlistp value)) (list value) value))))
+    (set hook (cdr functions))
+    (car functions)))
+
 (defun +zettel-first-hooks-run ()
-  "Run every one of Doom's one-time hooks still pending, exactly as Doom would.
-Each runs through `doom-run-hooks' and is set to nil after, as
-`doom-run-hook-on' does, so neither Doom's path nor this one runs it twice.
-A hook that signals is still cleared -- a half-run hook is never left for
-Doom's path to run again -- and the failure is recorded and re-signalled."
-  (let ((hooks (+zettel-first-hooks-pending)))
-    (if (null hooks)
+  "Run ONE function of Doom's one-time hooks still pending, exactly as Doom would.
+The rest have a turn of the idle run each (`zettel-workspace-startup-idle-next'):
+all of them in one went to 1.8 s without an answer to a key.  A function is off
+its hook before it runs, so neither Doom's path nor this one runs it twice,
+also when it signals or visits a file itself.  A failure is recorded and
+re-signalled, and does not stop the functions after it."
+  (let* ((hook (car (+zettel-first-hooks-pending)))
+         (function (and hook (+zettel-first-hooks--take hook))))
+    (when (+zettel-first-hooks-pending)
+      (zettel-workspace-startup-idle-next #'+zettel-first-hooks-run))
+    (if (null function)
         (zettel-workspace--log zettel-workspace-startup--central
                          "elisp.startup.first-hooks-idle ran=none (Doom's own path ran them first)")
       (let ((start (float-time))
             ;; As Doom's switch path binds it around the same hooks.
             (gc-cons-threshold most-positive-fixnum))
-        (dolist (hook hooks)
-          (unwind-protect
-              (condition-case err
-                  (doom-run-hooks hook)
-                (error
-                 (zettel-workspace--error zettel-workspace-startup--central
-                                    "elisp.startup.first-hooks-idle hook={hook} failed: {failed}"
-                                    :hook hook :failed (prin1-to-string err))
-                 (signal (car err) (cdr err))))
-            (set hook nil)))
+        (condition-case err
+            (doom-run-hook function)
+          (error
+           (zettel-workspace--error zettel-workspace-startup--central
+                              "elisp.startup.first-hooks-idle hook={hook} function={function} failed: {failed}"
+                              :hook hook :function (prin1-to-string function)
+                              :failed (prin1-to-string err))
+           (signal (car err) (cdr err))))
         (zettel-workspace--info zettel-workspace-startup--central
-                          "elisp.startup.first-hooks-idle ran={ran} ms={ms}"
-                          :ran (mapconcat #'symbol-name hooks ",")
+                          "elisp.startup.first-hooks-idle hook={hook} ran={ran} ms={ms}"
+                          :hook hook :ran (prin1-to-string function)
                           :ms (round (* 1000 (- (float-time) start))))))))
 
 (add-hook 'zettel-startup-idle-hook #'+zettel-first-hooks-run)

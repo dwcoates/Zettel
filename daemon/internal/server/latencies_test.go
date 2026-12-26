@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"math"
+	"strings"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/runtimemetrics"
 
@@ -11,6 +13,8 @@ import (
 
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -560,5 +564,151 @@ func TestReportLatenciesRecordsNothingOfABatchWithAMalformedPageStall(t *testing
 				t.Fatalf("a malformed batch recorded %+v and %+v", h.Latencies.all(), h.Latencies.pageStalls())
 			}
 		})
+	}
+}
+
+func TestReportLatenciesTakesTheHostsSleepOutOfAnEditorStall(t *testing.T) {
+	// The host slept from 1000s to 1300s.
+	const wokeMS = 1300_000
+	tests := []struct {
+		name      string
+		seconds   float64
+		endedAtMS *int64
+		wantAwake float64 // 0: nothing is recorded
+		wantSlept float64 // 0: the answer names no slept stall
+	}{
+		{name: "a stall across the sleep records only its awake part", seconds: 301, endedAtMS: proto.Int64(wokeMS + 500), wantAwake: 1, wantSlept: 300},
+		{name: "a stall that was all sleep records nothing", seconds: 200, endedAtMS: proto.Int64(wokeMS), wantSlept: 200},
+		{name: "an awake part under the detection floor records nothing", seconds: 300.03125, endedAtMS: proto.Int64(wokeMS + 31), wantSlept: 300},
+		{name: "a stall after the sleep is recorded whole", seconds: 0.25, endedAtMS: proto.Int64(wokeMS + 1000), wantAwake: 0.25},
+		{name: "a stall that does not say when it ended is recorded whole", seconds: 301, wantAwake: 301},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.HostSleep.from, h.HostSleep.to = time.UnixMilli(1000_000), time.UnixMilli(wokeMS)
+			stall := timerStall("zettel-x", tt.seconds)
+			stall.EndedAtMs = tt.endedAtMS
+
+			// Act
+			resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{EditorStalls: []*zettelv1.ReportedEditorStall{stall}})
+
+			// Assert
+			if err != nil || resp.GetSuccess().GetRecorded() == nil {
+				t.Fatalf("ReportLatencies = %v, %v; want recorded", resp, err)
+			}
+			got := h.Latencies.editorStalls()
+			if tt.wantAwake == 0 && len(got) != 0 {
+				t.Fatalf("recorded %+v, want nothing", got)
+			}
+			if tt.wantAwake != 0 && (len(got) != 1 || math.Abs(got[0].seconds-tt.wantAwake) > 1e-9) {
+				t.Fatalf("recorded %+v, want one stall of %v seconds", got, tt.wantAwake)
+			}
+			slept := resp.GetSuccess().GetSleptStalls()
+			if tt.wantSlept == 0 && len(slept) != 0 {
+				t.Fatalf("slept stalls = %v, want none", slept)
+			}
+			if tt.wantSlept != 0 && (len(slept) != 1 || slept[0].GetEndedAtMs() != *tt.endedAtMS || math.Abs(slept[0].GetSleptSeconds()-tt.wantSlept) > 1e-9) {
+				t.Fatalf("slept stalls = %v, want one of %v seconds ended at %d", slept, tt.wantSlept, *tt.endedAtMS)
+			}
+		})
+	}
+}
+
+func TestReportLatenciesLogsTheSleepItTookOutOfAStall(t *testing.T) {
+	// Arrange
+	log := &recordingLogger{}
+	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log} })
+	h.HostSleep.from, h.HostSleep.to = time.UnixMilli(1000_000), time.UnixMilli(1300_000)
+	stall := timerStall("zettel-x", 301)
+	stall.EndedAtMs = proto.Int64(1300_500)
+
+	// Act
+	_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{EditorStalls: []*zettelv1.ReportedEditorStall{stall}})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("ReportLatencies: %v", err)
+	}
+	for _, rec := range log.at("INFO") {
+		if strings.Contains(rec.Message, "the host slept through part of an editor stall") {
+			if rec.Context["slept_seconds"] != 300.0 || rec.Context["ended_at_ms"] != int64(1300_500) || rec.Context["source"] != "timer" {
+				t.Fatalf("context = %v, want the stall and its sleep", rec.Context)
+			}
+			return
+		}
+	}
+	t.Fatalf("records = %+v, want the sleep named", log.records())
+}
+
+func TestReportLatenciesNamesASleptStallWhenTheMetricsSurfaceIsOff(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.Latencies.enabled = false
+	h.HostSleep.from, h.HostSleep.to = time.UnixMilli(1000_000), time.UnixMilli(1300_000)
+	stall := timerStall("zettel-x", 301)
+	stall.EndedAtMs = proto.Int64(1300_500)
+
+	// Act
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{EditorStalls: []*zettelv1.ReportedEditorStall{stall}})
+
+	// Assert
+	if err != nil || resp.GetSuccess().GetMetricsOff() == nil || len(resp.GetSuccess().GetSleptStalls()) != 1 {
+		t.Fatalf("ReportLatencies = %v, %v; want metrics_off naming the slept stall", resp, err)
+	}
+}
+
+func TestReportLatenciesTakesTheHostsSleepOutOfAnEditorLatency(t *testing.T) {
+	const wokeMS = 1300_000
+	inputWait := zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT
+	reload := zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD
+	tests := []struct {
+		name      string
+		latency   *zettelv1.ReportedEditorLatency
+		wantAwake float64 // 0: nothing is recorded
+	}{
+		{name: "an input wait across the sleep records its awake part", latency: &zettelv1.ReportedEditorLatency{Kind: inputWait, Seconds: 301, EndedAtMs: proto.Int64(wokeMS + 500)}, wantAwake: 1},
+		{name: "an input wait awake for less than its floor records nothing", latency: &zettelv1.ReportedEditorLatency{Kind: inputWait, Seconds: 300.0625, EndedAtMs: proto.Int64(wokeMS + 62)}},
+		{name: "a reload that was all sleep records nothing", latency: &zettelv1.ReportedEditorLatency{Kind: reload, Seconds: 10, EndedAtMs: proto.Int64(wokeMS)}},
+		{name: "a latency that does not say when it ended is recorded whole", latency: &zettelv1.ReportedEditorLatency{Kind: inputWait, Seconds: 301}, wantAwake: 301},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.HostSleep.from, h.HostSleep.to = time.UnixMilli(1000_000), time.UnixMilli(wokeMS)
+
+			// Act
+			_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{EditorLatencies: []*zettelv1.ReportedEditorLatency{tt.latency}})
+
+			// Assert
+			if err != nil {
+				t.Fatalf("ReportLatencies: %v", err)
+			}
+			got := h.Latencies.editorLatencies()
+			if tt.wantAwake == 0 && len(got) != 0 {
+				t.Fatalf("recorded %+v, want nothing", got)
+			}
+			if tt.wantAwake != 0 && (len(got) != 1 || math.Abs(got[0].seconds-tt.wantAwake) > 1e-9) {
+				t.Fatalf("recorded %+v, want one latency of %v seconds", got, tt.wantAwake)
+			}
+		})
+	}
+}
+
+func TestReportLatenciesMeasuresAnAbsurdlyLongStallWithoutOverflow(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.HostSleep.from, h.HostSleep.to = time.UnixMilli(1000_000), time.UnixMilli(1300_000)
+	stall := timerStall("zettel-x", 1e300)
+	stall.EndedAtMs = proto.Int64(1300_000)
+
+	// Act
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{EditorStalls: []*zettelv1.ReportedEditorStall{stall}})
+
+	// Assert
+	if slept := resp.GetSuccess().GetSleptStalls(); err != nil || len(slept) != 1 || slept[0].GetSleptSeconds() != 300 {
+		t.Fatalf("ReportLatencies = %v, %v; want 300 seconds slept", resp, err)
 	}
 }

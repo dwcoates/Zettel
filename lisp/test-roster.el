@@ -155,6 +155,7 @@ whose calls are the observation."
            (zettel-workspace-test-roster--killed nil)
            (zettel-workspace-test-roster--current-name nil)
            (zettel-workspace-roster-view nil)
+           (zettel-workspace-roster--held-walk nil)
            (zettel-workspace-roster--streams nil)
            (zettel-workspace-roster--tab-order nil)
            (zettel-workspace-roster--hidden-tabs nil)
@@ -1154,7 +1155,8 @@ on."
       (cl-letf (((symbol-function 'zettel-workspace-roster-last-interacted-ms)
                  (lambda (ws) (cdr (assoc ws instants))))
                 ((symbol-function 'zettel-workspace-roster-viewed-for-ws) (lambda (_ws) viewed))
-                ((symbol-function 'zettel-workspace--ws-list-names) (lambda () '("w" "x"))))
+                ((symbol-function 'zettel-workspace--ws-some-listed)
+                 (lambda (predicate) (cl-some predicate '("w" "x")))))
         (should (eq (and (zettel-workspace-roster-interaction-standing-p "w") t)
                     (plist-get case :want)))))))
 
@@ -4029,6 +4031,48 @@ and `:backlogged'."
       ;; Assert
       (should (equal seen '(("one" "a")))))))
 
+(ert-deftest zettel-workspace-test-roster-a-birth-opens-no-panels-in-its-own-filter ()
+  "A tab born after startup leaves its panels to a piece of its own."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace--panels-arrivals-armed t)
+          (zettel-workspace-pieces-arm-function #'ignore)
+          seen queued)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        ;; Act
+        (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+        (setq queued (copy-sequence seen))
+        (zettel-workspace-pieces--run-turn))
+      ;; Assert
+      (should (equal (list queued seen) '(nil (("fix-login" "a"))))))))
+
+(ert-deftest zettel-workspace-test-roster-a-startup-birth-asks-its-arrival-at-once ()
+  "Before the startup roster is delivered, whether a birth is an arrival is asked
+in the birth itself."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace-pieces-arm-function #'ignore)
+          seen)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        ;; Act
+        (zettel-workspace-roster--open-panels-on-arrival "one" "a"))
+      ;; Assert
+      (should (equal seen '(("one" "a")))))))
+
+(ert-deftest zettel-workspace-test-roster-panels-of-a-tab-closed-meanwhile-are-not-opened ()
+  "A workspace closed before its panels' turn opens none."
+  ;; Arrange
+  (zettel-workspace-test-roster--with-editor
+    (let ((zettel-workspace--panels-arrivals-armed t)
+          (zettel-workspace-pieces-arm-function #'ignore)
+          seen)
+      (zettel-workspace-test-roster--recording-arrivals seen
+        (zettel-workspace-roster--open-panels-on-arrival "never-registered" "gone")
+        ;; Act
+        (zettel-workspace-pieces--run-turn))
+      ;; Assert
+      (should-not seen))))
+
 (ert-deftest zettel-workspace-test-roster-a-steady-state-push-opens-no-panels ()
   "A push whose rows are already tabbed — a plain switch — touches no panels."
   ;; Arrange
@@ -4648,6 +4692,89 @@ closes up."
       (zettel-workspace-roster-note-row stale 5)
       ;; Assert
       (should (eq (gethash "a" zettel-workspace-roster--rows-by-id) held)))))
+
+;;;; ---- What a push changes reaches the tab bar ----
+
+(defmacro zettel-workspace-test-roster--reaching-the-bar (&rest body)
+  "Run BODY with tabs \"one\" and \"two\" pushed, thinking, and the bar drawn once.
+`redrawn' is non-nil once a redraw was asked for since that drawing, and
+`draw' renders the row anew.  THE BAR SHOWS A CHANGE WHEN BOTH HOLD: Emacs
+runs the formatter only when asked, and draws its answer only when that is
+not `equal' to the last."
+  (declare (indent 0))
+  `(zettel-workspace-test-roster--with-editor
+     (let ((persp-names-cache '("one" "two"))
+           (zettel-workspace--tab-bar-redraws 0)
+           (zettel-workspace--tabline-render-identities (make-hash-table :test 'eq)))
+       (cl-letf (((symbol-function 'frame-width) (lambda (&rest _) 80)))
+         (cl-flet ((draw () (zettel-workspace--tabline-render-key
+                             (zettel-workspace--tabline-row
+                              (zettel-workspace--tabline-rendered-entries) '(1 2) 79))))
+           (zettel-workspace-roster-apply-push
+            (zettel-workspace-test-roster--push
+             (zettel-workspace-test-roster--one-section
+              (zettel-workspace-test-roster--row "a" "one" :thinking)
+              (zettel-workspace-test-roster--row "b" "two" :thinking))
+             4)
+            zettel-workspace-roster--stream)
+           (let ((drawn (draw))
+                 (asked zettel-workspace--tab-bar-redraws))
+             (cl-flet ((redrawn () (> zettel-workspace--tab-bar-redraws asked)))
+               ,@body)))))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-row-reaches-the-bar ()
+  "A push that changes one row's status asks for the redraw, and what is then
+drawn differs from what the bar held."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Act
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :done))
+     zettel-workspace-roster--stream)
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-row-reaches-the-bar-past-a-failing-reader ()
+  "A function on the update hook that signals does not keep the row off the bar."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Arrange
+    (add-hook 'zettel-workspace-roster-update-functions (lambda (_) (error "A failing reader")))
+    ;; Act
+    (should-error
+     (zettel-workspace-roster-apply-push
+      (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :done))
+      zettel-workspace-roster--stream))
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-an-unchanged-row-draws-the-same-bar ()
+  "A row pushed again as it was leaves the drawn row `equal' to the last."
+  (zettel-workspace-test-roster--reaching-the-bar
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :thinking))
+     zettel-workspace-roster--stream)
+    (should (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-an-answered-row-reaches-the-bar ()
+  "A row an OpenTabs answer carried asks for the redraw that draws it."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Act
+    (should (zettel-workspace-roster-note-row (zettel-workspace-test-roster--row "a" "one" :done) 6))
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
+
+(ert-deftest zettel-workspace-test-roster-a-changed-order-reaches-the-bar ()
+  "The order is redrawn where it is set, which an answered tab moves too."
+  (zettel-workspace-test-roster--reaching-the-bar
+    ;; Arrange
+    (setq zettel-workspace-roster--walked (reverse zettel-workspace-roster--walked))
+    ;; Act
+    (zettel-workspace-roster-refresh-order)
+    ;; Assert
+    (should (redrawn))
+    (should-not (equal drawn (draw)))))
 
 ;;;; ---- A fresh tab is held until the daemon answers it open ----
 
@@ -5542,6 +5669,104 @@ reconcile."
                               (zettel-workspace-roster-reconcile . 0)
                               (zettel-workspace-roster--index . 1)))))))
 
+(ert-deftest zettel-workspace-test-roster-an-apply-walks-its-roster-once ()
+  "The reconcile, the edges and every hook read the one walk of the push."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (add-hook 'zettel-workspace-roster-update-functions #'zettel-workspace-roster-walk)
+    ;; Act
+    (let ((counts (zettel-workspace-test-roster--counting-calls (zettel-workspace-roster--derive-walk)
+                    (zettel-workspace-roster-apply-push
+                     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4)))))
+      ;; Assert
+      (should (equal counts '((zettel-workspace-roster--derive-walk . 1)))))))
+
+(ert-deftest zettel-workspace-test-roster-another-roster-is-walked-afresh ()
+  "The held walk answers for the view it was taken of and for no other roster."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+    ;; Act / Assert
+    (should (equal (zettel-workspace-test-roster--walked-ids (zettel-workspace-test-roster--two-tabs-with :ready))
+                   '("lead-repo" "a" "b")))))
+
+(ert-deftest zettel-workspace-test-roster-a-row-changes-hooks-run-once ()
+  "A push that changed a row runs the update hooks, once, with the view."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((views nil))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (view) (push view views)))
+      ;; Act
+      (zettel-workspace-roster-apply-push
+       (zettel-workspace-test-roster--change 5 4 (zettel-workspace-test-roster--row "a" "one" :thinking)))
+      ;; Assert
+      (should (equal (list (length views) (eq (car views) zettel-workspace-roster-view)) '(1 t))))))
+
+(ert-deftest zettel-workspace-test-roster-an-empty-change-moves-the-revision-and-runs-no-hook ()
+  "A change that carries nothing this reader is sent has nothing to draw, so no
+hook runs and no redraw of the tab bar is asked for."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((runs 0)
+          (zettel-workspace--tab-bar-redraws 0))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (_view) (cl-incf runs)))
+      ;; Act
+      (zettel-workspace-roster-apply-push (zettel-workspace-test-roster--change 5 4))
+      ;; Assert
+      (should (equal (list (plist-get zettel-workspace-roster-view :revision) runs zettel-workspace--tab-bar-redraws)
+                     '(5 0 0))))))
+
+(ert-deftest zettel-workspace-test-roster-a-change-of-the-recently-merged-alone-asks-for-no-redraw ()
+  "The tab bar draws none of the recently merged, so a change that carries them
+alone is applied, runs the update hooks and asks for no redraw of the bar."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply-push
+     (zettel-workspace-test-roster--push (zettel-workspace-test-roster--two-tabs-with :ready) 4))
+    (let ((runs 0)
+          (merged '(:header (:label (:text "Recently Merged"))))
+          (zettel-workspace--tab-bar-redraws 0))
+      (add-hook 'zettel-workspace-roster-update-functions (lambda (_view) (cl-incf runs)))
+      ;; Act
+      (zettel-workspace-roster-apply-push
+       (append (zettel-workspace-test-roster--change 5 4) (list :recently-merged merged)))
+      ;; Assert
+      (should (equal (list (plist-get zettel-workspace-roster-view :recently-merged) runs zettel-workspace--tab-bar-redraws)
+                     (list merged 1 0))))))
+
+(ert-deftest zettel-workspace-test-roster-a-push-that-moved-no-arm-has-no-transition ()
+  "Rows whose arm stands give no transition, and the registry is not scanned."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--one-row :ready))
+    ;; Act
+    (let* ((transitions 'unasked)
+           (counts (zettel-workspace-test-roster--counting-calls (zettel-workspace--ws-ref-id-table)
+                     (setq transitions (zettel-workspace-roster--status-transitions
+                                        (zettel-workspace-roster-walk zettel-workspace-roster-view))))))
+      ;; Assert
+      (should (equal (list transitions counts) '(nil ((zettel-workspace--ws-ref-id-table . 0))))))))
+
+(ert-deftest zettel-workspace-test-roster-transitions-keep-the-rows-order ()
+  "The rows whose arm moved are answered in walk order, each from its last arm."
+  (zettel-workspace-test-roster--with-editor
+    ;; Arrange
+    (zettel-workspace-roster-apply (zettel-workspace-test-roster--two-tabs-with :ready))
+    (puthash "a" :thinking zettel-workspace-roster--status-by-id)
+    (puthash "b" :failed zettel-workspace-roster--status-by-id)
+    ;; Act
+    (let ((transitions (zettel-workspace-roster--status-transitions
+                        (zettel-workspace-roster-walk zettel-workspace-roster-view))))
+      ;; Assert
+      (should (equal (mapcar (lambda (move) (list (plist-get move :ws) (plist-get move :previous)
+                                                  (plist-get move :current)))
+                             transitions)
+                     '(("one" :thinking :ready) ("two" :failed :ready)))))))
+
 (ert-deftest zettel-workspace-test-roster-a-row-change-runs-the-status-edge-for-that-row-alone ()
   "The status-change hook fires for the changed row, from the arm the push before
 it carried."
@@ -6398,6 +6623,17 @@ included."
       ;; Assert
       (should (equal (zettel-workspace-test-roster--record-text infos "elisp.roster.tab-birth-cost: ws=one")
                      "elisp.roster.tab-birth-cost: ws=one elapsed-ms=6.5 allocated-kb=42")))))
+
+(ert-deftest zettel-workspace-test-roster-a-new-tab-is-never-a-stub ()
+  "A new workspace's directory is its first fact, so no entry is made without one."
+  (zettel-workspace-test-roster--with-editor
+    (let ((infos nil))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-info) (zettel-workspace-test--record-into infos)))
+        ;; Act
+        (zettel-workspace-roster-apply (plist-put (zettel-workspace-test-roster--fold-roster nil) :revision 1)))
+      ;; Assert
+      (should (zettel-workspace-test-roster--record-text infos "elisp.roster.tab-open: ws=one"))
+      (should-not (seq-filter (lambda (text) (string-match-p "STUB-CREATE" text)) infos)))))
 
 (ert-deftest zettel-workspace-test-roster-a-tab-open-records-its-start-before-its-birth ()
   "The open's start record is made inside the measured birth, ahead of its closing

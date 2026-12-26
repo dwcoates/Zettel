@@ -557,10 +557,22 @@ how many calls of METHOD DAEMON has recorded by then, this one included
       (error "zettel-workspace-itest: the %s call ended before it was severed" method))
     (delete-process exchange)))
 
+(defun zettel-workspace-itest--await-written (daemon)
+  "Block until every request production has made of DAEMON has been written.
+A call returns before its request leaves (connect.el, `--open-socket'), so a
+read of what DAEMON received would otherwise overtake one just made, and an
+assertion that nothing was sent would pass with a call on its way."
+  (let ((address (zettel-workspace-connect--split-address
+                  (zettel-workspace-itest-daemon-address daemon))))
+    (zettel-workspace-itest--wait-until
+     (lambda () (null (assoc address zettel-workspace-connect--dials))) nil
+     "every request made so far to be written")))
+
 (defun zettel-workspace-itest--calls (daemon &optional method)
   "Return DAEMON's recorded requests in order, optionally only METHOD's.
-Each entry is an alist with `method' and `body' (the request's protojson,
+Every request made before this is written first.  Each entry is an alist with `method' and `body' (the request's protojson,
 already parsed) — so an assertion reads the wire as the fake saw it."
+  (zettel-workspace-itest--await-written daemon)
   (let ((calls (zettel-workspace-itest--control-ok daemon "/_fake/calls")))
     (if method
         (seq-filter (lambda (call) (equal (alist-get 'method call) method)) calls)
@@ -583,7 +595,9 @@ contract requires for `force\=', `self_certified\=' and
 
 (defun zettel-workspace-itest--subscribers (daemon &optional stream workspace-id)
   "Return DAEMON's open stream subscribers, optionally filtered.
-STREAM filters by stream name and WORKSPACE-ID by workspace."
+STREAM filters by stream name and WORKSPACE-ID by workspace.  Every
+subscription made before this is written first."
+  (zettel-workspace-itest--await-written daemon)
   (let ((subs (zettel-workspace-itest--control-ok daemon "/_fake/subscribers")))
     (seq-filter
      (lambda (sub)
@@ -1152,12 +1166,21 @@ signals."
                 (zettel-workspace-open-tabs--state (make-hash-table :test 'equal))
                 (zettel-workspace-open-tabs--page-waits (make-hash-table :test 'equal))
                 (zettel-workspace-open-tabs--rows nil)
+                ;; The pieces still waiting for a turn (pieces.el) are
+                ;; process-wide: one scenario's must not run in the next.
+                (zettel-workspace-pieces--waiting nil)
+                ;; A dial one scenario reaped before it connected holds its
+                ;; place in its address's order (connect.el), and the fake
+                ;; daemon's address is every scenario's.
+                (zettel-workspace-connect--dials nil)
+                (zettel-workspace-push-cost--tally nil)
                 (zettel-workspace-open-tabs--startup 'done)
                 (zettel-workspace-open-tabs--startup-selected nil)
                 (zettel-workspace-open-tabs-sender #'zettel-workspace-open-tabs--send-to-daemon)
                 ;; The roster's tab order is process-wide too: a scenario's
                 ;; order must not be read by the next one.
                 (zettel-workspace-roster--tab-order nil)
+                (zettel-workspace-roster--held-walk nil)
                 (zettel-workspace-roster--hidden-tabs nil)
                 (zettel-workspace-roster--walked nil)
                 (zettel-workspace-roster--walked-hidden nil)
@@ -1219,7 +1242,7 @@ signals."
            ;; than on the way out is deliberate — a scenario that dies mid-way
            ;; still cannot poison its successor.
            (zettel-workspace-itest--teardown-link)
-           (zettel-workspace--cancel-all-timers))))))
+           (zettel-workspace-test--cancel-all-timers))))))
 
 (defmacro zettel-workspace-itest--with-second-daemon (primary var &rest body)
   "Run BODY with VAR bound to a SECOND fake daemon sharing PRIMARY's state dir.

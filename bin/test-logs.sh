@@ -1425,6 +1425,66 @@ test_a_selector_without_a_window_is_refused() {
     done
 }
 
+# stalls_central writes the central logs a --stalls read ranks and answers the
+# root to read them under: two stalls, one with the host asleep for most of
+# it, and the deploy between them; with a record of neither kind malformed.
+stalls_central() {
+    local root="$TMP/stalls" emacs="$TMP/stalls/emacs.log"
+    mkdir -p "$root/state/logs"
+    cat >"$root/state/logs/daemon.run.log" <<'EOF'
+{"timestamp":"2026-09-10T10:01:00Z","runtime":"daemon","pid":30,"level":"info","verbosity":"normal","operation":"daemon.deployed_version","message":"the deployed version is resolved","context":{"version":"0.9.1"}}
+{"timestamp":"2026-09-10T10:01:01Z","runtime":"daemon","message":"unrelated, and cut sho
+EOF
+    cat >"$emacs" <<'EOF'
+{"timestamp":"2026-09-10T10:00:30Z","runtime":"emacs","pid":50,"level":"info","verbosity":"normal","operation":"zettel.elisp-stall-culprit","message":"elisp.stall.culprit seconds=0.500 source=timer function=tick ended-at=1","context":{"seconds":"0.500","source":"timer","function":"tick","ended_at":"1"}}
+{"timestamp":"2026-09-10T10:02:00Z","runtime":"emacs","pid":50,"level":"info","verbosity":"normal","operation":"zettel.elisp-stall-culprit","message":"elisp.stall.culprit seconds=30.000 source=blocked function= ended-at=2","context":{"seconds":"30.000","source":"blocked","function":"","ended_at":"2"}}
+{"timestamp":"2026-09-10T10:02:05Z","runtime":"emacs","pid":50,"level":"info","verbosity":"normal","operation":"zettel.elisp-stall-slept","message":"elisp.stall.slept ended-at=2 slept=29.000","context":{"slept":"29.000","ended_at":"2"}}
+EOF
+    printf '%s\n' "$root"
+}
+
+test_stalls_ranks_the_editors_stalls() {
+    local root out rc=0
+    root="$(stalls_central)"
+    out="$(state="$root/state" ZETTEL_EMACS_GLOBAL_LOG_OVERRIDE="$root/emacs.log" run_logs_unwindowed \
+        --stalls --since 2026-09-10T10:00:00Z --until 2026-09-10T10:02:01Z 2>/dev/null | tr -s ' ')" || rc=$?
+    if [ "$rc" -eq 0 ] &&
+        grep_in "$out" -q "^2 stalls held the editor 1.5 s. The host's sleep, 29.0 s in 1 stalls, is taken out.$" &&
+        grep_in "$out" -q '^1.0 66.7% 1 1.00 blocked$' &&
+        grep_in "$out" -q '^0.5 33.3% 1 0.50 timer:tick$' &&
+        grep_in "$out" -q '^unknown 2026-09-10 10:00 0.0 0.5 1 0.50 timer:tick$' &&
+        grep_in "$out" -q '^0.9.1 2026-09-10 10:01 0.0 1.0 1 1.00 blocked$'; then
+        pass "--stalls ranks the stalls by culprit and by version, less the host's sleep"
+    else
+        fail "--stalls ranks the stalls by culprit and by version, less the host's sleep" "rc=$rc $out"
+    fi
+}
+
+test_stalls_refuses_what_it_does_not_combine_with() {
+    local case rc err
+    for case in --central "--level warn" "--runtime emacs" "--match x" --follow --json --tally "--sample 1" \
+        "--fields message" --timeline "--width 9" "--messages $messages_file"; do
+        rc=0
+        # shellcheck disable=SC2086 # an option and its value are two words
+        err="$(run_logs_unwindowed --stalls --since "$fixture_since" $case 2>&1 >/dev/null)" || rc=$?
+        if [ "$rc" -eq 2 ] && grep_in "$err" -qE -- '--stalls (selects the central logs itself|combines only with --since and --until)'; then
+            pass "--stalls refuses ${case%% *}"
+        else
+            fail "--stalls refuses ${case%% *}" "rc=$rc $err"
+        fi
+    done
+}
+
+test_stalls_without_a_window_is_refused() {
+    local rc=0 err
+    err="$(run_logs_unwindowed --stalls 2>&1 >/dev/null)" || rc=$?
+    if [ "$rc" -eq 2 ] && grep_in "$err" -q -- '--stalls reads only a window: add --since'; then
+        pass "--stalls without --since is refused"
+    else
+        fail "--stalls without --since is refused" "rc=$rc $err"
+    fi
+}
+
 test_a_messages_snapshot_alone_needs_no_window() {
     local out rc=0
     out="$(run_logs_unwindowed --messages "$messages_file" --fields operation,level 2>/dev/null)" || rc=$?
@@ -1673,6 +1733,9 @@ test_a_runtime_that_never_warned_reads_as_an_empty_sink
 test_an_absent_central_warnings_file_is_no_finding
 test_a_gone_workspaces_warnings_targets_are_read_by_its_id
 test_a_selector_without_a_window_is_refused
+test_stalls_ranks_the_editors_stalls
+test_stalls_refuses_what_it_does_not_combine_with
+test_stalls_without_a_window_is_refused
 test_a_messages_snapshot_alone_needs_no_window
 test_match_keeps_only_matching_lines
 test_match_passes_over_a_malformed_line_it_does_not_match

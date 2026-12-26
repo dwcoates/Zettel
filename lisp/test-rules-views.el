@@ -25,13 +25,13 @@
   "This suite's directory, where the composer's mark kinds' sources live.")
 
 (ert-deftest zettel-workspace-test-composer-mark-every-kind-marks-through-the-helper ()
-  "Every composer mark function calls `zettel-workspace-composer-mark-lines', none
+  "Every composer mark function calls `zettel-workspace-composer-mark-words', none
 hand-rolls one."
   (let ((dir zettel-workspace-test-composer-mark--dir))
-    (dolist (file '("command-completion.el" "workspace-completion.el"))
+    (dolist (file '("command-completion.el" "slack-channel-completion.el" "workspace-completion.el"))
       (with-temp-buffer
         (insert-file-contents (expand-file-name file dir))
-        (should (search-forward "(zettel-workspace-composer-mark-lines" nil t))
+        (should (search-forward "(zettel-workspace-composer-mark-words" nil t))
         (goto-char (point-min))
         (should-not (search-forward "(make-overlay" nil t))))))
 
@@ -672,7 +672,7 @@ itself, so the two cannot drift apart."
   "The walks over every roster row read one table per push, never one
 registry scan per row (`zettel-workspace--ws-ref-id-table')."
   (dolist (spec '(("status.el" . "zettel-workspace-status-sync-attention")
-                  ("roster.el" . "zettel-workspace-roster--walk-status-transitions")))
+                  ("roster.el" . "zettel-workspace-roster--status-transitions")))
     (with-temp-buffer
       ;; Arrange
       (insert-file-contents (expand-file-name (car spec) zettel-workspace-test--module-dir))

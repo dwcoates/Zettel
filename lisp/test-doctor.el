@@ -87,6 +87,15 @@ Every doctor log record lands in `zettel-workspace-test-doctor--doctor-records'.
     (should (seq-some (lambda (r) (string-prefix-p "doctor: requirements unparseable error=" r))
                       zettel-workspace-test-doctor--doctor-records))))
 
+(ert-deftest zettel-workspace-test-doctor-cut-off-requirements-report-is-an-error ()
+  "A runner that answered nothing, or only the start of its report, is an error
+too, and never signals out of the doctor."
+  (dolist (output '("" "[{\"id\":"))
+    (zettel-workspace-test-doctor--with-requirements 0 output
+      (should (equal (zettel-workspace--doctor-requirements-issues)
+                     `((error . ,(concat "zettel: bin/requirements.sh check answered no report (exit 0): "
+                                         output))))))))
+
 (ert-deftest zettel-workspace-test-doctor-runs-the-module-runner-check-json ()
   "The doctor runs the module's own runner with check --json."
   (zettel-workspace-test-doctor--with-doctor
@@ -149,6 +158,14 @@ Every doctor log record lands in `zettel-workspace-test-doctor--doctor-records'.
   (zettel-workspace-test-doctor--with-workspace-list 1 "no daemon\n"
     (should (equal (zettel-workspace--doctor-spotlight-issues)
                    '((warn . "zettel: the Spotlight check could not list the workspaces (exit 1): no daemon"))))))
+
+(ert-deftest zettel-workspace-test-doctor-spotlight-reports-a-list-holding-a-line-that-is-no-row ()
+  "A list with a line that is no row is a warning naming the line."
+  (dolist (line '("a notice" "{\"workspace\":"))
+    (zettel-workspace-test-doctor--with-workspace-list 0 (concat zettel-workspace-test-doctor--workspace-list line)
+      (should (equal (zettel-workspace--doctor-spotlight-issues)
+                     `((warn . ,(concat "zettel: the Spotlight check could not list the workspaces (exit 0): "
+                                        line))))))))
 
 (ert-deftest zettel-workspace-test-doctor-loading-it-runs-no-check ()
   "Loading doctor.el starts no process."

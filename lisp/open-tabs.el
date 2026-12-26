@@ -9,8 +9,9 @@
 ;; that page drawn.  This file is the editor's half:
 ;;
 ;;   - every roster row that has no open answered for it is asked for with
-;;     ONE `OpenTabs' call per roster walk, its web page loaded at that same
-;;     moment (`zettel-workspace-open-tabs-reconcile');
+;;     ONE `OpenTabs' call per roster walk (`zettel-workspace-open-tabs-reconcile'),
+;;     sent once each visible one's web page is made, in a short turn of its
+;;     own (pieces.el);
 ;;   - its tab stays out of the bar until its `opened' frame arrives
 ;;     (`zettel-workspace-open-tabs-holds-p'), and is then drawn at its place in
 ;;     the registry's tab order, never waiting on any other workspace;
@@ -59,6 +60,7 @@
 (declare-function zettel-workspace--ensure-input-buffer "panels" (ws))
 (declare-function zettel-workspace--frontend-precreate-webview "frontend" (ws))
 (declare-function zettel-workspace--frontend-detach-webview "frontend" (ws buf))
+(declare-function zettel-workspace-pieces-add "pieces" (key id fn))
 (declare-function zettel-workspace-webhost-has-page-p "webhost" (ws))
 (declare-function zettel-workspace-webhost-load-for-open "webhost" (ws))
 (declare-function zettel-workspace-page-drop-announced "page-unload" (ws still-p drop on-kept))
@@ -111,6 +113,8 @@ name them all again.  Half the first wait, so no wait is cut by more.")
 
 (defvar zettel-workspace-open-tabs--state (make-hash-table :test 'equal)
   "Ref id -> where its open stands.
+`queued' while its page waits to be made in a piece of its own (pieces.el);
+`paged' once that is done and it waits for the rest of its request;
 `in-flight' while an `OpenTabs' names it and has not answered it; `open'
 once answered ready or failed while visible (its tab is drawn); `dormant'
 while it is hidden, or was answered hidden (asked for again when shown);
@@ -279,43 +283,102 @@ connection, and otherwise a function that cancels the request's stream."
       (let ((stream (zettel-workspace-rpc-open-tabs conn workspaces on-frame on-close)))
         (lambda () (zettel-workspace-connect-stream-cancel stream))))))
 
-(defun zettel-workspace-open-tabs--page (name hidden)
-  "Make workspace NAME's slot unless it is HIDDEN; return the page arm.
-`:loading' when NAME's page is held now (made here, or already
-standing, and loaded if a reload deferred it), `:none' when it is
-HIDDEN or holds no page: a slot is made with a page wherever one is
-wanted (`zettel-workspace-page-unload-wanted-p': every workspace held
-here but a cold-gated one, whose show holds it back).  A page that
-FAILS to load is recorded at ERROR and asked `:none', so the workspace
-still opens (its tab shows no page) and no other row's open is
-lost."
-  (unless hidden
-    (condition-case err
-        (progn
-          (zettel-workspace--ensure-input-buffer name)
-          (zettel-workspace--frontend-precreate-webview name)
-          ;; A STANDING SLOT'S PAGE MAY BE DEFERRED, and this open waits on it.
-          (zettel-workspace-webhost-load-for-open name))
-      (error
-       (zettel-workspace--error name "elisp.open-tabs.page-failed ws={ws} error={error}"
-                          :ws name :error (error-message-string err)))))
+(defun zettel-workspace-open-tabs--page (name)
+  "Make workspace NAME's slot, with its page wherever one is wanted.
+One is wanted (`zettel-workspace-page-unload-wanted-p') for every workspace held
+here but a cold-gated one, whose show holds it back.
+A page that FAILS to load is recorded at ERROR, so the workspace still opens
+\(its tab shows no page) and no other row's open is lost."
+  (condition-case err
+      (progn
+        (zettel-workspace--ensure-input-buffer name)
+        (zettel-workspace--frontend-precreate-webview name))
+    (error
+     (zettel-workspace--error name "elisp.open-tabs.page-failed ws={ws} error={error}"
+                        :ws name :error (error-message-string err)))))
+
+(defun zettel-workspace-open-tabs--load-page (name)
+  "Load workspace NAME's page when a reload deferred it: its open is asked now.
+Done by the ask itself, for a reload may come between a row's page and the ask
+\(their turns differ), and until it is asked no open waits on the page, so
+that reload defers it.  A page that fails to load is recorded at ERROR and no
+other row's open is lost."
+  (condition-case err
+      (zettel-workspace-webhost-load-for-open name)
+    (error
+     (zettel-workspace--error name "elisp.open-tabs.page-load-failed ws={ws} error={error}"
+                        :ws name :error (error-message-string err)))))
+
+(defun zettel-workspace-open-tabs--page-arm (name hidden)
+  "Return the page arm workspace NAME is asked open with.
+`:loading' while NAME's page is held, `:none' when it is HIDDEN or holds no
+page."
   (list :arm (if (and (not hidden) (zettel-workspace-webhost-has-page-p name))
                  :loading
                :none)))
 
+(defun zettel-workspace-open-tabs--open (rows)
+  "Have every one of ROWS opened: each visible one's page first, then one ask.
+EACH PAGE IS A PIECE OF ITS OWN (pieces.el): making one is a native view, and
+the walk that asks for them runs in the roster push's filter, so a push that
+brought several workspaces held the editor for all of their pages.  THEY ARE
+STILL ASKED FOR IN ONE REQUEST, once no row waits for its page
+\(`zettel-workspace-open-tabs--ask-paged').  A hidden row is owed no page."
+  (dolist (row rows)
+    (puthash (plist-get row :id) (if (plist-get row :backlogged) 'paged 'queued)
+             zettel-workspace-open-tabs--state))
+  (dolist (row rows)
+    (let ((id (plist-get row :id)))
+      ;; A piece that waits already, of a row forgotten and listed again,
+      ;; serves this row: whoever runs it finds the row queued.
+      (unless (plist-get row :backlogged)
+        (zettel-workspace-pieces-add 'open-tabs id
+                               (lambda (_ws) (zettel-workspace-open-tabs--page-turn id))))))
+  (zettel-workspace-open-tabs--ask-paged))
+
+(defun zettel-workspace-open-tabs--page-turn (id)
+  "Make the page of the row whose ref id is ID, then ask when it was the last.
+A row forgotten or answered since is no longer queued and is owed nothing; a
+row the user hid meanwhile gets no page.  THE ASK IS ALWAYS WEIGHED: the rows
+already paged wait on this very turn, whatever became of its own row."
+  (when (eq (gethash id zettel-workspace-open-tabs--state) 'queued)
+    (let ((row (zettel-workspace-open-tabs--row id)))
+      (when (and row (not (plist-get row :backlogged)))
+        (zettel-workspace-open-tabs--page (plist-get row :name)))
+      ;; Making a page runs hooks, and one may have forgotten the row.
+      (when (eq (gethash id zettel-workspace-open-tabs--state) 'queued)
+        (puthash id 'paged zettel-workspace-open-tabs--state))))
+  (zettel-workspace-open-tabs--ask-paged))
+
+(defun zettel-workspace-open-tabs--ask-paged ()
+  "Ask for every row whose page is made, unless a row still waits for its own.
+A row that still waits has a piece, whose turn weighs this again."
+  (unless (cl-find-if (lambda (row) (eq (gethash (plist-get row :id) zettel-workspace-open-tabs--state)
+                                        'queued))
+                      zettel-workspace-open-tabs--rows)
+    (let ((paged (cl-remove-if-not
+                  (lambda (row) (eq (gethash (plist-get row :id) zettel-workspace-open-tabs--state)
+                                    'paged))
+                  zettel-workspace-open-tabs--rows)))
+      (when paged
+        (zettel-workspace-open-tabs--ask paged)))))
+
 (defun zettel-workspace-open-tabs--ask (rows &optional conn)
-  "Ask the daemon to open ROWS, loading each visible one's page first.
+  "Ask the daemon to open ROWS, each with the page it holds.
 CONN, when given, is the daemon serving ROWS other than the roster's.
 Every row is marked in flight; when the request cannot be sent they are
 left unasked, and the next link-up or roster walk asks again."
+  (dolist (row rows)
+    (unless (plist-get row :backlogged)
+      (zettel-workspace-open-tabs--load-page (plist-get row :name))))
   (let* ((startup (eq zettel-workspace-open-tabs--startup 'expected))
          (ids (mapcar (lambda (row) (plist-get row :id)) rows))
          (request (zettel-workspace-open-tabs--request-make))
          (workspaces
           (mapcar (lambda (row)
                     (list :workspace (plist-get row :ref)
-                          :page (zettel-workspace-open-tabs--page (plist-get row :name)
-                                                            (plist-get row :backlogged))))
+                          :page (zettel-workspace-open-tabs--page-arm (plist-get row :name)
+                                                                (plist-get row :backlogged))))
                   rows)))
     (dolist (id ids) (puthash id 'in-flight zettel-workspace-open-tabs--state))
     ;; THE PAGE WAITS ARE NOTED BEFORE THE SEND: a sender may answer before
@@ -465,7 +528,7 @@ workspace's row is not."
       (zettel-workspace-open-tabs--withdraw row)))
   (let ((owed (cl-remove-if-not #'zettel-workspace-open-tabs--owed-p rows)))
     (cond
-     (owed (zettel-workspace-open-tabs--ask owed))
+     (owed (zettel-workspace-open-tabs--open owed))
      ;; NOTHING TO OPEN AT ALL: an empty registry still ends the startup.
      ((and (null rows) (eq zettel-workspace-open-tabs--startup 'expected))
       (zettel-workspace-open-tabs--end-startup "no-workspaces")))))
@@ -510,7 +573,7 @@ first one."
                      (and conn (zettel-workspace-open-tabs--waiting-p row))))
                zettel-workspace-open-tabs--rows)))
     (when owed
-      (zettel-workspace-open-tabs--ask owed))))
+      (zettel-workspace-open-tabs--open owed))))
 
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-open-tabs--ask-owed)
 
@@ -731,18 +794,22 @@ none."
   (zettel-workspace--info (plist-get row :name) "elisp.open-tabs.handover-ask-again ws={ws} id={id} why={why}"
                     :ws (plist-get row :name) :id (plist-get row :id) :why why)
   (remhash (plist-get row :id) zettel-workspace-open-tabs--state)
+  (unless (plist-get row :backlogged)
+    (zettel-workspace-open-tabs--page (plist-get row :name)))
   (zettel-workspace-open-tabs--ask (list row) (zettel-workspace-open-tabs--serving-conn (plist-get row :name))))
 
 (defun zettel-workspace-open-tabs--on-reattached (ws)
   "Workspace WS was re-attached to the daemon that serves it.
 Held by a handover refusal, it is asked for again now; with its open in
-flight, the refusal that may still come is asked for again on arrival."
+flight, or still waiting for its page's turn or the ask, the refusal that may
+still come is asked for again on arrival."
   (let* ((row (zettel-workspace-open-tabs--ws-row ws))
          (id (plist-get row :id)))
     (when id (remhash id zettel-workspace-open-tabs--waits))
     (pcase (and row (gethash id zettel-workspace-open-tabs--state))
       ((or 'handover 'waiting) (zettel-workspace-open-tabs--ask-again row "reattached"))
-      ('in-flight (puthash id t zettel-workspace-open-tabs--reattached-while-asked)))))
+      ((or 'queued 'paged 'in-flight)
+       (puthash id t zettel-workspace-open-tabs--reattached-while-asked)))))
 
 (add-hook 'zettel-workspace-host-reattached-functions #'zettel-workspace-open-tabs--on-reattached)
 

@@ -609,8 +609,8 @@ none."
       (should (equal encoded (list :workspace ref :editor "emacs-1")))
       (should (eq (plist-get encoded :workspace) ref)))))
 
-(ert-deftest zettel-workspace-test-rpc-roster-stream-sends-an-empty-request ()
-  "The roster subscription carries no request fields at all."
+(ert-deftest zettel-workspace-test-rpc-roster-stream-names-its-reader-an-editor ()
+  "The roster subscription says an editor reads it, and names no workspace."
   ;; Arrange
   (zettel-workspace-test-rpc--with-logs
     (let ((requests nil))
@@ -623,7 +623,7 @@ none."
         ;; Act
         (zettel-workspace-rpc-watch-workspace-roster nil #'ignore #'ignore))
       ;; Assert
-      (should (equal requests '(nil))))))
+      (should (equal requests '((:reader (:arm :editor))))))))
 
 (ert-deftest zettel-workspace-test-rpc-daemon-stream-names-emacs-its-elisp-build-and-focus ()
   "Every WatchDaemon Emacs opens names it as `emacs' with its elisp, focus and pid."
@@ -724,6 +724,27 @@ none."
         (funcall transport-push '((atMs . 17))))
       ;; Assert
       (should (equal seen '((:arm :drain-scheduled :value 17)))))))
+
+(ert-deftest zettel-workspace-test-rpc-applies-a-push-under-the-cost-tally ()
+  "The decoded push reaches its handler through the cost tally, which times it."
+  ;; Arrange
+  (zettel-workspace-test-rpc--with-logs
+    (let ((transport-push nil)
+          (applied nil)
+          (handler (lambda (_push) nil)))
+      (cl-letf (((symbol-function 'zettel-workspace-connect-stream)
+                 (lambda (_conn _method _json on-push _on-close &optional _on-open)
+                   (setq transport-push on-push) nil))
+                ((symbol-function 'zettel-workspace-wire-encode-watch-daemon-request) (lambda (_r) nil))
+                ((symbol-function 'zettel-workspace-wire-decode-watch-daemon-response)
+                 (lambda (_alist) '(:arm :drain-cancelled :value nil)))
+                ((symbol-function 'zettel-workspace-push-cost-apply)
+                 (lambda (decoded fn) (push (list decoded fn) applied))))
+        (zettel-workspace-rpc-watch-daemon nil handler #'ignore)
+        ;; Act
+        (funcall transport-push '((drainCancelled . nil))))
+      ;; Assert
+      (should (equal applied (list (list '(:arm :drain-cancelled :value nil) handler)))))))
 
 (ert-deftest zettel-workspace-test-rpc-drops-an-undecodable-push ()
   "A push the codec refuses is dropped; the next sound push still arrives."

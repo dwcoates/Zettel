@@ -12,7 +12,7 @@
 
 (defvar zettel-workspace-test-stall--reported nil
   "Every measurement reported, newest first, as (KIND SECONDS), a stall as (:stall
-SECONDS CULPRIT).")
+SECONDS CULPRIT ENDED-AT-MS).")
 (defvar zettel-workspace-test-stall--records nil "Every info record, newest first.")
 (defvar zettel-workspace-test-stall--pending nil "What the stubbed input check answers.")
 
@@ -24,18 +24,25 @@ SECONDS CULPRIT).")
          (zettel-workspace-stall-culprit--current nil)
          (zettel-workspace-stall-culprit--since 0.0)
          (zettel-workspace-stall-culprit--window nil)
-         (zettel-workspace-stall-culprit--gc-at gc-elapsed)
+         (zettel-workspace-stall-culprit--gc-at 0.0)
+         (zettel-workspace-stall-culprit--gc-charged 0.0)
+         (zettel-workspace-stall-culprit--cpu-charged 0.0)
+         (zettel-workspace-stall-culprit--cpu nil)
+         (zettel-workspace-stall-culprit--cpu-untimed 0.0)
          (zettel-workspace-stall-culprit--allocations nil)
          (zettel-workspace-test-stall--pending nil)
          (zettel-workspace-test-stall--reported nil)
          (zettel-workspace-test-stall--records nil))
      (zettel-workspace-test--with-clock 100.0
-       (cl-letf (((symbol-function 'zettel-workspace-stall--input-pending-p)
+       (cl-letf (((symbol-function 'zettel-workspace-stall-culprit--gc-seconds) (lambda () 0.0))
+                 ((symbol-function 'zettel-workspace-stall-culprit--cpu-seconds) (lambda () 0.0))
+                 ((symbol-function 'zettel-workspace-stall--input-pending-p)
                   (lambda () zettel-workspace-test-stall--pending))
                  ((symbol-function 'zettel-workspace-latency-report-editor)
                   (lambda (kind seconds) (push (list kind seconds) zettel-workspace-test-stall--reported)))
                  ((symbol-function 'zettel-workspace-latency-report-stall)
-                  (lambda (seconds culprit) (push (list :stall seconds culprit) zettel-workspace-test-stall--reported)))
+                  (lambda (seconds culprit ended-at-ms)
+                    (push (list :stall seconds culprit ended-at-ms) zettel-workspace-test-stall--reported)))
                  ((symbol-function 'zettel-workspace--emit-info)
                   (zettel-workspace-test--record-into zettel-workspace-test-stall--records)))
          ,@body))))
@@ -134,7 +141,7 @@ SECONDS CULPRIT).")
     (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
     ;; Assert
     (should (string-match-p
-             "elisp.stall.culprit seconds=0.500 source=process-filter function=WatchHostWorkspace ran=0.500 timed=0.500 gc="
+             "elisp.stall.culprit seconds=0.500 source=process-filter function=WatchHostWorkspace ran=0.500 timed=0.500 gc=0.000 native=0.000 blocked=0.000 cpu=0.000 ended-at=100600 units=process-filter:WatchHostWorkspace=0.500/0.000[^ ]* processes=\\'"
              (car zettel-workspace-test-stall--records)))))
 
 (ert-deftest zettel-workspace-test-stall-a-healthy-run-opens-a-new-culprit-window ()
@@ -145,19 +152,100 @@ SECONDS CULPRIT).")
     (zettel-workspace-test-stall--held-by '(timer . zettel-workspace-early) 0.01)
     ;; Act
     (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval)
-    ;; Assert
-    (should-not zettel-workspace-stall-culprit--window)))
+    ;; Assert: only the run's own input check, made after the window opened.
+    (should (equal zettel-workspace-stall-culprit--window '(((input-probe) . 0.0))))))
 
-(ert-deftest zettel-workspace-test-stall-a-gap-past-any-stall-is-recorded-not-reported ()
-  "A gap longer than any stall (a host sleep) is recorded at INFO and not reported."
+(ert-deftest zettel-workspace-test-stall-a-gap-of-any-length-is-reported-with-its-end ()
+  "An hour's gap is reported with the instant it ended, for the daemon to judge."
   (zettel-workspace-test-stall--with
     ;; Arrange
     (zettel-workspace-stall-sample)
     ;; Act
     (zettel-workspace-test-stall--run-after 3600.0)
     ;; Assert
-    (should-not zettel-workspace-test-stall--reported)
-    (should (string-match-p "elisp.stall.unclassified gap=3600.000" (car zettel-workspace-test-stall--records)))))
+    (pcase-let ((`(,kind ,seconds ,culprit ,ended-at-ms) (car zettel-workspace-test-stall--reported)))
+      (should (eq kind :stall))
+      (should (< (abs (- seconds (- 3600.0 zettel-workspace-stall-interval))) 1e-9))
+      (should (equal culprit '(:source blocked)))
+      (should (= ended-at-ms 3700000)))))
+
+(ert-deftest zettel-workspace-test-stall-each-step-of-the-sampler-is-a-unit ()
+  "The input check, the record and the report are each timed apart, for the next
+run to name."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (let ((slow (lambda (seconds)
+                  (lambda (&rest _) (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock seconds)) nil))))
+      (cl-letf (((symbol-function 'zettel-workspace-stall--input-pending-p) (funcall slow 0.5))
+                ((symbol-function 'zettel-workspace-stall--record) (funcall slow 0.25))
+                ((symbol-function 'zettel-workspace-latency-report-stall) (funcall slow 0.125)))
+        ;; Act
+        (zettel-workspace-test-stall--run-after 1.0)))
+    ;; Assert
+    (should (equal (mapcar (lambda (key) (cdr (assoc key zettel-workspace-stall-culprit--window)))
+                           '((input-probe) (stall-record) (stall-report)))
+                   '(0.5 0.25 0.125)))))
+
+(ert-deftest zettel-workspace-test-stall-a-slow-input-check-is-the-next-stalls-culprit ()
+  "A check that held the loop is named by the run after it."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (cl-letf (((symbol-function 'zettel-workspace-stall--input-pending-p)
+               (lambda () (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 0.5)) nil)))
+      (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval))
+    ;; Act
+    (zettel-workspace-stall-sample)
+    ;; Assert
+    (should (equal (nth 2 (car zettel-workspace-test-stall--reported)) '(:source input-probe)))))
+
+(ert-deftest zettel-workspace-test-stall-a-stall-by-process-output-records-the-processes ()
+  "The record of a stall by a foreign process names those alive, no connection's."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (zettel-workspace-test-stall--held-by '(process-output) 0.5)
+    (cl-letf (((symbol-function 'process-list) (lambda () '(shell stream unary lsp)))
+              ((symbol-function 'process-name)
+               (lambda (process)
+                 (pcase process
+                   ('shell "shell") ('lsp "gopls")
+                   ('stream "zettel-workspace-connect-stream-WatchHost")
+                   ('unary "zettel-workspace-connect-ReportLatencies")))))
+      ;; Act
+      (zettel-workspace-test-stall--run-after zettel-workspace-stall-interval))
+    ;; Assert
+    (should (string-match-p " source=process-output .* processes=shell,gopls\\'"
+                            (car zettel-workspace-test-stall--records)))))
+
+(ert-deftest zettel-workspace-test-stall-the-processes-named-are-bounded ()
+  "A record names at most `zettel-workspace-stall-processes-named' processes."
+  (cl-letf (((symbol-function 'process-list)
+             (lambda () (make-list (1+ zettel-workspace-stall-processes-named) 'p)))
+            ((symbol-function 'process-name) (lambda (_) "p")))
+    (should (= (length (split-string (zettel-workspace-stall--processes) ","))
+               zettel-workspace-stall-processes-named))))
+
+(ert-deftest zettel-workspace-test-stall-a-reload-that-arms-the-sampler-is-measured ()
+  "Armed inside an elisp reload, the sampler's next run names the whole reload."
+  (zettel-workspace-test-stall--with
+    ;; Arrange
+    (zettel-workspace-stall-sample)
+    (cl-letf (((symbol-function 'zettel-workspace--register-timer) (lambda (_key timer) timer))
+              ((symbol-function 'run-at-time) #'ignore))
+      ;; Act
+      (zettel-workspace-stall-culprit-run
+       '(elisp-reload)
+       (lambda ()
+         (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 0.5))
+         (zettel-workspace--arm-stall-sampler)
+         (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock 0.25)))))
+    (zettel-workspace-stall-sample)
+    ;; Assert
+    (pcase-let ((`(,_ ,seconds ,culprit ,_) (car zettel-workspace-test-stall--reported)))
+      (should (< (abs (- seconds 0.65)) 1e-9))
+      (should (equal culprit '(:source elisp-reload))))))
 
 (ert-deftest zettel-workspace-test-stall-arming-registers-the-sampler-key-and-forgets-the-last-run ()
   "Arming goes through the timer registry under `:stall-sampler' and starts
@@ -246,8 +334,8 @@ found none."
                            zettel-workspace-test-stall--reported)
                    '(0.3 0.2)))))
 
-(ert-deftest zettel-workspace-test-stall-a-host-sleep-drops-an-input-wait ()
-  "Input pending across a host sleep is not reported as a wait."
+(ert-deftest zettel-workspace-test-stall-an-input-wait-across-a-long-gap-is-reported ()
+  "Input pending across a gap of any length is a wait, for the daemon to judge."
   (zettel-workspace-test-stall--with
     ;; Arrange
     (zettel-workspace-stall-sample)
@@ -256,7 +344,7 @@ found none."
     (setq zettel-workspace-test-stall--pending nil)
     (zettel-workspace-test-stall--run-after 3600.0)
     ;; Assert
-    (should-not zettel-workspace-test-stall--reported)))
+    (should (assq :input-wait zettel-workspace-test-stall--reported))))
 
 (ert-deftest zettel-workspace-test-stall-the-sampler-is-a-required-timer ()
   "The heartbeat assertion re-arms the sampler, through this file's arm function."

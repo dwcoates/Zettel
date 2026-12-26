@@ -346,10 +346,10 @@ rejected). **Open question (Q5).**
 
 **No.** `CreateWorkspace` is a unary rpc and Emacs waits for the answer:
 `zettel-workspace-verb-create` passes an `:on-success` that messages
-`zettel: workspace requested` and claims the minted workspace's arrival. The transport dial itself is a blocking
-loopback connect by design (`zettel-workspace-connect--open-socket`; module
-`AGENTS.md`, "ITS CONNECT BLOCKS, AND THAT IS NOT A TUNING CHOICE"), and the
-answer is what carries the minted `WorkspaceRef` the selection stands on.
+`zettel: workspace requested` and claims the minted workspace's arrival. The
+editor is not held meanwhile (`zettel-workspace-connect--open-socket` waits for
+nothing), but the answer is what carries the minted `WorkspaceRef` the
+selection stands on.
 
 So a naming call inside `Create` is added directly to the user's wait between
 pressing `SPC TAB n` and the workspace becoming current. It is not hidden by

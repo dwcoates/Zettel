@@ -16,6 +16,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
+
+	"google.golang.org/protobuf/proto"
 )
 
 func openSurface(t *testing.T) (*Surface, *dlog.TestLogger) {
@@ -120,6 +122,30 @@ func TestAnObservedLatencyIsServedInItsBuckets(t *testing.T) {
 	)
 }
 
+func TestRecordsAwake(t *testing.T) {
+	stall := EditorKinds[zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL]
+	reload := EditorKinds[zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD]
+	tests := []struct {
+		name  string
+		kind  LatencyKind
+		awake float64
+		want  bool
+	}{
+		{name: "at the kind's floor", kind: stall, awake: 0.05, want: true},
+		{name: "under the kind's floor", kind: stall, awake: 0.049},
+		{name: "any time awake of a kind without a floor", kind: reload, awake: 0.001, want: true},
+		{name: "no time awake of a kind without a floor", kind: reload, awake: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act / Assert
+			if got := tt.kind.RecordsAwake(tt.awake); got != tt.want {
+				t.Fatalf("RecordsAwake(%v) = %v, want %v", tt.awake, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestValidateEditorLatency(t *testing.T) {
 	stall := zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL
 	tests := []struct {
@@ -131,10 +157,13 @@ func TestValidateEditorLatency(t *testing.T) {
 		{name: "an elisp reload", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, Seconds: 0.2}, want: "elisp_reload"},
 		{name: "an input wait", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT, Seconds: 0.2}, want: "editor_input_wait"},
 		{name: "a viewed reattach", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH, Seconds: 0.2}, want: "viewed_reattach"},
+		{name: "a workspace open shown", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN, Seconds: 0.2}, want: "workspace_open_shown"},
 		{name: "an unspecified kind", latency: &zettelv1.ReportedEditorLatency{Seconds: 0.2}},
 		{name: "a negative duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: -1}},
 		{name: "a NaN duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: math.NaN()}},
 		{name: "an infinite duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: math.Inf(1)}},
+		{name: "a stall that says when it ended", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: 0.2, EndedAtMs: proto.Int64(1)}, want: "editor_stall"},
+		{name: "an end at the epoch", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: 0.2, EndedAtMs: proto.Int64(0)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -7,8 +7,9 @@
 ;; push, when its tab is created -- and its page, a web view of its own
 ;; (webhost.el), only when the page is wanted: on screen, or working
 ;; (page-unload.el, owner ruling 2026-10-29).  Any other slot's page loads at
-;; its show.  A slot is a buffer and a page is one view to make, so every
-;; owed slot is made in one immediate pass; nothing is staggered or queued.
+;; its show.  The link-up makes every owed slot in one immediate pass; a
+;; roster push queues each one as a piece (pieces.el), since the push is read
+;; on the command loop and a page is one native view to make.
 ;;
 ;; A PAGE IS MADE REGARDLESS OF FOCUS (owner ruling, 2026-10-12): a page
 ;; is loaded when its workspace is asked open, whether or not Emacs is the
@@ -25,13 +26,18 @@
 ;; Every log call is a log-site macro (log-site.el), needed where this
 ;; file is expanded; loader.el loads it first.
 (require 'log-site)
+(require 'deferred-quit)
 
 
 (require 'cl-lib)
 
 (declare-function zettel-workspace--panels-mount-awaited-view "panels" (ws))
-(declare-function zettel-workspace--with-deferred-quit "zettel-workspace-core")
+(declare-function zettel-workspace--deferred-quit-arrived "core" (context))
+(declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
+(declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
 (declare-function zettel-workspace--live-ws-names "zettel-workspace-workspace" ())
+(declare-function zettel-workspace--ws-get "workspace" (ws key))
+(declare-function zettel-workspace-pieces-add "pieces" (key id fn))
 (declare-function zettel-workspace--frontend-precreate-refusal "zettel-workspace-frontend" (ws))
 
 (defvar zettel-workspace-link-up-functions)
@@ -53,13 +59,14 @@ mount would refuse, nor skip one it would accept."
   (cl-remove-if-not #'zettel-workspace--webview-precreate-needed-p
                     (zettel-workspace--live-ws-names)))
 
-(defun zettel-workspace--webview-precreate-pass ()
-  "Make every owed workspace's slot and page now; return how many were made.
-The body of `zettel-workspace-webview-precreate-all'.  A workspace whose mount
-signals is warned about and the pass goes on: one workspace's failure must
-not cost the rest their pages."
+(defun zettel-workspace--webview-precreate-pass (owed)
+  "Make the slot and page of every workspace of OWED; return how many were made.
+The body of `zettel-workspace-webview-precreate-all' and of one workspace's
+piece.
+A workspace whose mount signals is warned about and the pass goes on: one
+workspace's failure must not cost the rest their pages."
   (let ((made 0))
-    (dolist (ws (zettel-workspace--webview-precreate-missing))
+    (dolist (ws owed)
       (condition-case err
           (progn
             ;; The workspace the user stands on may have declined its
@@ -72,6 +79,14 @@ not cost the rest their pages."
                                  :ws ws :err (prin1-to-string err)))))
     made))
 
+(defun zettel-workspace--webview-precreate-piece (ws)
+  "Make WS's slot and page in a piece of its own, when it is still owed them.
+WS is nil when the workspace closed while the piece waited.  A quit is held
+off as the whole pass holds it (`zettel-workspace-webview-precreate-all')."
+  (when (and ws (zettel-workspace--webview-precreate-needed-p ws))
+    (zettel-workspace--with-deferred-quit "webview-precreate-pass"
+      (zettel-workspace--webview-precreate-pass (list ws)))))
+
 (defun zettel-workspace-webview-precreate-all ()
   "Make every live workspace's owed slot and page, returning how many were made.
 
@@ -83,7 +98,7 @@ minibuffer's own recursive edit.  So the pass runs under
 `zettel-workspace--with-deferred-quit', which holds the quit off and LEAVES IT
 ARMED for Emacs's own input wait to turn into the `C-g' the read aborts on."
   (let ((made (zettel-workspace--with-deferred-quit "webview-precreate-pass"
-                (zettel-workspace--webview-precreate-pass))))
+                (zettel-workspace--webview-precreate-pass (zettel-workspace--webview-precreate-missing)))))
     (when (> made 0)
       (zettel-workspace--info zettel-workspace--webview-precreate-central
                         "elisp.webview-recovery.precreate-all: made={made}" :made made))
@@ -105,8 +120,11 @@ workspaces registered at link-up -- their `WorkspaceRef's arrive on the
 first roster push, and until then every workspace refuses with `:no-ref'
 -- so this edge is the first moment a cold workspace is buildable.  A
 workspace that already has its page is not owed one, so running on both
-hooks makes nothing twice."
-  (zettel-workspace-webview-precreate-all))
+hooks makes nothing twice.  Each is a piece of its own (pieces.el), and one
+whose open made the page meanwhile (open-tabs.el) finds nothing owed."
+  (dolist (ws (zettel-workspace--webview-precreate-missing))
+    (zettel-workspace-pieces-add 'webview (plist-get (zettel-workspace--ws-get ws :ref) :id)
+                           #'zettel-workspace--webview-precreate-piece)))
 
 (add-hook 'zettel-workspace-roster-update-functions #'zettel-workspace--webview-precreate-on-roster-update)
 

@@ -230,7 +230,12 @@ and centering pads to the width as Doom's does."
 
 (defvar zettel-doom-test--file-hook nil "Stands in for `doom-first-file-hook'.")
 (defvar zettel-doom-test--buffer-hook nil "Stands in for `doom-first-buffer-hook'.")
-(defvar zettel-doom-test--ran nil "Every hook the stubbed `doom-run-hooks' ran, in order.")
+(defvar zettel-doom-test--ran nil "Every function the stubbed `doom-run-hook' ran, in order.")
+(defvar zettel-doom-test--next nil "Every function given the idle run's next turn.")
+
+(defun zettel-doom-test--one () "Stand in for a first-use function.")
+(defun zettel-doom-test--two () "Stand in for a first-use function.")
+(defun zettel-doom-test--three () "Stand in for a first-use function.")
 
 (defmacro zettel-doom-test--with-first-hooks (&rest body)
   "Run BODY with stand-in first hooks, empty at first, and a stubbed Doom runner."
@@ -240,12 +245,14 @@ and centering pads to the width as Doom's does."
      (let ((+zettel-first-hooks '(zettel-doom-test--file-hook zettel-doom-test--buffer-hook))
            (zettel-doom-test--file-hook nil)
            (zettel-doom-test--buffer-hook nil)
+           (zettel-doom-test--next nil)
            (zettel-doom-test--ran nil))
-       (cl-letf (((symbol-function 'doom-run-hooks)
-                  (lambda (&rest hooks)
-                    (dolist (hook hooks)
-                      (setq zettel-doom-test--ran (append zettel-doom-test--ran (list hook)))
-                      (run-hooks hook)))))
+       (cl-letf (((symbol-function 'doom-run-hook)
+                  (lambda (function)
+                    (setq zettel-doom-test--ran (append zettel-doom-test--ran (list function)))
+                    (funcall function)))
+                 ((symbol-function 'zettel-workspace-startup-idle-next)
+                  (lambda (function) (push function zettel-doom-test--next))))
          ,@body))))
 
 (ert-deftest zettel-doom-test-first-hooks-are-doom-s-file-then-buffer ()
@@ -254,55 +261,89 @@ and centering pads to the width as Doom's does."
     (zettel-doom-test--load)
     (should (equal +zettel-first-hooks '(doom-first-file-hook doom-first-buffer-hook)))))
 
-(ert-deftest zettel-doom-test-first-hooks-run-once-in-order-and-are-cleared ()
-  "Both pending hooks run through Doom's runner, file first, once each."
+(ert-deftest zettel-doom-test-first-hooks-run-one-function-a-turn ()
+  "Each run runs one function, file hook first, and leaves the rest on the hooks."
   (zettel-doom-test--with-first-hooks
-    (setq zettel-doom-test--file-hook (list #'ignore)
-          zettel-doom-test--buffer-hook (list #'ignore))
+    (setq zettel-doom-test--file-hook '(zettel-doom-test--one zettel-doom-test--two)
+          zettel-doom-test--buffer-hook '(zettel-doom-test--three))
     (+zettel-first-hooks-run)
+    (should (equal zettel-doom-test--ran '(zettel-doom-test--one)))
+    (should (equal zettel-doom-test--file-hook '(zettel-doom-test--two)))
     (+zettel-first-hooks-run)
-    (should (equal zettel-doom-test--ran '(zettel-doom-test--file-hook zettel-doom-test--buffer-hook)))
     (should-not zettel-doom-test--file-hook)
+    (+zettel-first-hooks-run)
+    (should (equal zettel-doom-test--ran
+                   '(zettel-doom-test--one zettel-doom-test--two zettel-doom-test--three)))
     (should-not zettel-doom-test--buffer-hook)))
 
-(ert-deftest zettel-doom-test-first-hooks-leave-a-run-hook-alone ()
-  "A hook Doom's own path already ran (nil) is not run here."
+(ert-deftest zettel-doom-test-first-hooks-ask-for-a-turn-only-while-any-is-owed ()
+  "A run asks for the next turn while a function is still owed, and not after the last."
   (zettel-doom-test--with-first-hooks
-    (setq zettel-doom-test--buffer-hook (list #'ignore))
+    (setq zettel-doom-test--file-hook '(zettel-doom-test--one)
+          zettel-doom-test--buffer-hook '(zettel-doom-test--two))
     (+zettel-first-hooks-run)
-    (should (equal zettel-doom-test--ran '(zettel-doom-test--buffer-hook)))))
+    (should (equal zettel-doom-test--next '(+zettel-first-hooks-run)))
+    (+zettel-first-hooks-run)
+    (should (equal zettel-doom-test--next '(+zettel-first-hooks-run)))))
 
-(ert-deftest zettel-doom-test-first-hooks-failure-is-cleared-recorded-and-signalled ()
-  "A hook that signals is cleared, recorded by name, and signalled on."
+(ert-deftest zettel-doom-test-first-hooks-take-every-form-a-hook-can-have ()
+  "A bare function is one function, and t, the global value's mark, is none."
+  (dolist (case '((zettel-doom-test--one . (zettel-doom-test--one))
+                  ((lambda () nil) . ((lambda () nil)))
+                  ((t zettel-doom-test--one) . (zettel-doom-test--one))
+                  ((t) . nil)))
+    (zettel-doom-test--with-first-hooks
+      (setq zettel-doom-test--file-hook (car case))
+      (+zettel-first-hooks-run)
+      (should (equal zettel-doom-test--ran (cdr case)))
+      (should-not zettel-doom-test--file-hook))))
+
+(ert-deftest zettel-doom-test-first-hooks-never-run-a-function-twice ()
+  "A function that sets Doom's own path off finds itself off the hook already."
   (zettel-doom-test--with-first-hooks
-    (setq zettel-doom-test--buffer-hook (list (lambda () (error "Boom"))))
+    (let* ((seen 'unset)
+           (function (lambda () (setq seen zettel-doom-test--file-hook))))
+      (setq zettel-doom-test--file-hook (list function 'zettel-doom-test--one))
+      (+zettel-first-hooks-run)
+      (should (equal seen '(zettel-doom-test--one))))))
+
+(ert-deftest zettel-doom-test-first-hooks-failure-is-recorded-and-the-rest-are-owed ()
+  "A function that signals is off its hook, recorded by name and signalled on.
+The function after it still has its turn."
+  (zettel-doom-test--with-first-hooks
+    (setq zettel-doom-test--file-hook '(zettel-doom-test--boom zettel-doom-test--one))
     (let ((errors nil))
-      (cl-letf (((symbol-function 'zettel-workspace--emit-error)
+      (cl-letf (((symbol-function 'zettel-doom-test--boom) (lambda () (error "Boom")))
+                ((symbol-function 'zettel-workspace--emit-error)
                  (zettel-workspace-test--record-into errors)))
         (should-error (+zettel-first-hooks-run)))
-      (should-not zettel-doom-test--buffer-hook)
-      (should (string-match-p "hook=zettel-doom-test--buffer-hook failed" (car errors))))))
+      (should (equal zettel-doom-test--file-hook '(zettel-doom-test--one)))
+      (should (equal zettel-doom-test--next '(+zettel-first-hooks-run)))
+      (should (string-match-p
+               "hook=zettel-doom-test--file-hook function=zettel-doom-test--boom failed"
+               (car errors))))))
 
 (ert-deftest zettel-doom-test-first-hooks-log-one-info-record ()
-  "A run records one INFO line naming the hooks it ran and the milliseconds."
+  "A run records one INFO line: the hook, the function and the milliseconds."
   (zettel-doom-test--with-first-hooks
-    (setq zettel-doom-test--buffer-hook (list #'ignore))
+    (setq zettel-doom-test--buffer-hook '(zettel-doom-test--one))
     (let ((infos nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info)
                  (zettel-workspace-test--record-into infos)))
         (+zettel-first-hooks-run))
       (should (= (length infos) 1))
       (should (string-match-p
-               "\\`elisp.startup.first-hooks-idle ran=zettel-doom-test--buffer-hook ms=[0-9]+\\'"
+               "\\`elisp.startup.first-hooks-idle hook=zettel-doom-test--buffer-hook ran=zettel-doom-test--one ms=[0-9]+\\'"
                (car infos))))))
 
 (ert-deftest zettel-doom-test-first-hooks-log-when-there-is-nothing-to-run ()
-  "A run that finds every hook already run says so."
+  "A run that finds every hook already run says so, and asks for no further turn."
   (zettel-doom-test--with-first-hooks
     (let ((logged nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-log)
                  (zettel-workspace-test--record-into logged)))
         (+zettel-first-hooks-run))
+      (should-not zettel-doom-test--next)
       (should (string-prefix-p "elisp.startup.first-hooks-idle ran=none" (car logged))))))
 
 ;;;; ---- `doom doctor' ----

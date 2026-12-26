@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"google.golang.org/protobuf/proto"
 )
 
 func named(symbol string) *zettelv1.EditorStallFunction {
@@ -24,6 +26,9 @@ func TestValidateEditorStall(t *testing.T) {
 	timer := func(f *zettelv1.EditorStallFunction) *zettelv1.EditorStallCulprit {
 		return &zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Timer{Timer: &zettelv1.EditorStallTimer{Function: f}}}
 	}
+	hooks := func(f *zettelv1.EditorStallFunction) *zettelv1.EditorStallCulprit {
+		return &zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_CommandHooks{CommandHooks: &zettelv1.EditorStallCommandHooks{Command: f}}}
+	}
 	tests := []struct {
 		name  string
 		stall *zettelv1.ReportedEditorStall
@@ -37,6 +42,17 @@ func TestValidateEditorStall(t *testing.T) {
 		{name: "a sentinel is labeled by its rpc method", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessSentinel{ProcessSentinel: &zettelv1.EditorStallProcessSentinel{RpcMethod: "ReportLatencies"}}}), want: StallCulprit{Source: "process_sentinel", Function: "ReportLatencies"}},
 		{name: "garbage collection", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_GarbageCollection{GarbageCollection: &zettelv1.EditorStallGarbageCollection{}}}), want: StallCulprit{Source: "garbage_collection"}},
 		{name: "unattributed", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Unattributed{Unattributed: &zettelv1.EditorStallUnattributed{}}}), want: StallCulprit{Source: "unattributed"}},
+		{name: "a redisplay", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Redisplay{Redisplay: &zettelv1.EditorStallRedisplay{}}}), want: StallCulprit{Source: "redisplay"}},
+		{name: "a foreign process's output", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessOutput{ProcessOutput: &zettelv1.EditorStallProcessOutput{}}}), want: StallCulprit{Source: "process_output"}},
+		{name: "native work", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Native{Native: &zettelv1.EditorStallNative{}}}), want: StallCulprit{Source: "native"}},
+		{name: "a blocked editor", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_Blocked{Blocked: &zettelv1.EditorStallBlocked{}}}), want: StallCulprit{Source: "blocked"}},
+		{name: "the input probe", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_InputProbe{InputProbe: &zettelv1.EditorStallInputProbe{}}}), want: StallCulprit{Source: "input_probe"}},
+		{name: "the stall's log record", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_StallRecord{StallRecord: &zettelv1.EditorStallRecord{}}}), want: StallCulprit{Source: "stall_record"}},
+		{name: "the stall's report", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_StallReport{StallReport: &zettelv1.EditorStallReport{}}}), want: StallCulprit{Source: "stall_report"}},
+		{name: "the elisp reload", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ElispReload{ElispReload: &zettelv1.EditorStallElispReload{}}}), want: StallCulprit{Source: "elisp_reload"}},
+		{name: "a Zettel command's hooks are labeled by the command", stall: stallOf(hooks(named("zettel-workspace-switch"))), want: StallCulprit{Source: "command_hooks", Function: "zettel-workspace-switch"}},
+		{name: "a foreign command's hooks are labeled other", stall: stallOf(hooks(named("self-insert-command"))), want: StallCulprit{Source: "command_hooks", Function: "other"}},
+		{name: "a stall that says when it ended", stall: &zettelv1.ReportedEditorStall{Seconds: 0.2, Culprit: timer(anonymous()), EndedAtMs: proto.Int64(1)}, want: StallCulprit{Source: "timer", Function: "anonymous"}},
 		{name: "a set but unassigned culprit is unknown", stall: stallOf(&zettelv1.EditorStallCulprit{}), want: StallCulprit{Source: "unknown"}},
 	}
 	for _, tt := range tests {
@@ -64,6 +80,9 @@ func TestValidateEditorStallRefusesAMalformedStall(t *testing.T) {
 		{name: "a negative duration", stall: &zettelv1.ReportedEditorStall{Seconds: -1, Culprit: timer(anonymous())}},
 		{name: "a NaN duration", stall: &zettelv1.ReportedEditorStall{Seconds: math.NaN(), Culprit: timer(anonymous())}},
 		{name: "an empty symbol", stall: stallOf(timer(named("")))},
+		{name: "a command's hooks without the command", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_CommandHooks{CommandHooks: &zettelv1.EditorStallCommandHooks{}}})},
+		{name: "an end at the epoch", stall: &zettelv1.ReportedEditorStall{Seconds: 0.2, Culprit: timer(anonymous()), EndedAtMs: proto.Int64(0)}},
+		{name: "an end before the epoch", stall: &zettelv1.ReportedEditorStall{Seconds: 0.2, Culprit: timer(anonymous()), EndedAtMs: proto.Int64(-5)}},
 		{name: "a function neither named nor anonymous", stall: stallOf(timer(&zettelv1.EditorStallFunction{}))},
 		{name: "a filter of no Zettel method", stall: stallOf(&zettelv1.EditorStallCulprit{Work: &zettelv1.EditorStallCulprit_ProcessFilter{ProcessFilter: &zettelv1.EditorStallProcessFilter{RpcMethod: "NoSuchMethod"}}})},
 	}
@@ -75,6 +94,29 @@ func TestValidateEditorStallRefusesAMalformedStall(t *testing.T) {
 			// Assert
 			if !errors.Is(err, ErrInvalidLatency) {
 				t.Fatalf("err = %v, want ErrInvalidLatency", err)
+			}
+		})
+	}
+}
+
+// TestEveryWorkArmHasItsOwnSource fails when the contract gains a kind of
+// work the metric does not name.
+func TestEveryWorkArmHasItsOwnSource(t *testing.T) {
+	// Arrange
+	arms := (&zettelv1.EditorStallCulprit{}).ProtoReflect().Descriptor().Oneofs().ByName("work").Fields()
+	for i := range arms.Len() {
+		arm := arms.Get(i)
+		t.Run(string(arm.Name()), func(t *testing.T) {
+			c := &zettelv1.EditorStallCulprit{}
+			c.ProtoReflect().Mutable(arm)
+
+			// Act: an arm with a function or method is refused without one, but
+			// under its own source either way.
+			got, _ := stallCulprit(c)
+
+			// Assert
+			if got.Source != string(arm.Name()) {
+				t.Fatalf("source = %q, want %q", got.Source, arm.Name())
 			}
 		})
 	}

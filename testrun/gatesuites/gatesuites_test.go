@@ -49,19 +49,24 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"ert", "ert-rules"},
 		},
 		{
-			name:  "lisp/ selects ert, the byte-compile gate and the repo scans, which read its wire decoders",
+			name:  "lisp/ selects ert, both suites of the byte-compile gate and the repo scans, which read its wire decoders",
 			paths: []string{"lisp/core.el"},
-			want:  []string{"ert", "ert-rules", "byte-compile", "repo-scans", "requirements-manifests-harness"},
+			want:  []string{"ert", "ert-rules", "byte-compile", "compiled-modules", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
-			name:  "the byte-compile gate selects itself, the script harnesses and the scans",
+			name:  "the byte-compile gate selects its two suites, the script harnesses and the scans",
 			paths: []string{"bin/byte-compile.sh"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
+			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "compiled-modules", "repo-scans"),
 		},
 		{
-			name:  "the byte-compile prelude selects the gate, the script harnesses and the scans",
-			paths: []string{"bin/compile-prelude.el"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
+			name:  "the compiled modules' gate selects its suite, the script harnesses and the scans",
+			paths: []string{"bin/compiled-modules.sh"},
+			want:  append(append([]string(nil), scriptHarnessSuites...), "compiled-modules", "repo-scans"),
+		},
+		{
+			name:  "what compiles the modules selects lisp/'s suites and the byte-compile gate's harness, which runs it",
+			paths: []string{"lisp/elisp-cache.el", "lisp/home.el"},
+			want:  []string{"ert", "ert-rules", "byte-compile", "compiled-modules", "byte-compile-harness", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
 			name:  "the vite server every vite config imports selects the webapp's and the shim's suites besides bin/'s",
@@ -114,12 +119,12 @@ func TestSelectNarrowsByBlastRadius(t *testing.T) {
 			want:  []string{"store", "e2e", "repo-scans", "requirements-manifests-harness"},
 		},
 		{
-			name:  "the committed metaprompt selects the shim suite that reads it back, and the end-to-end suites",
+			name:  "the committed metaprompt selects the shim suite that reads it back, the end-to-end suites, and the suite that loads the elisp which reads it",
 			paths: []string{"metaprompt.md"},
-			want:  []string{"shim", "sidecar", "e2e"},
+			want:  []string{"shim", "sidecar", "e2e", "compiled-modules"},
 		},
 		{
-			name:  "a role's metaprompt selects what the committed one does",
+			name:  "a role's metaprompt selects what the committed one does, but for the elisp's suite",
 			paths: []string{"metaprompt-lead.md"},
 			want:  []string{"shim", "sidecar", "e2e"},
 		},
@@ -518,7 +523,7 @@ func TestSelectReportsInRosterOrder(t *testing.T) {
 	got := Select(paths)
 
 	// Assert.
-	if strings.Join(got.Suites, ",") != "build-frontend-harness,requirements-manifests-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,e2e-kit,e2e" {
+	if strings.Join(got.Suites, ",") != "build-frontend-harness,requirements-manifests-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,compiled-modules,e2e-kit,e2e" {
 		t.Fatalf("selection order is %v, want the roster's own order", got.Suites)
 	}
 }

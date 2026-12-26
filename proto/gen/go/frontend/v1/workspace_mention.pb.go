@@ -61,7 +61,9 @@ const (
 // linkable cannot differ.
 //
 // Pushed whole, and again only when the set changes, so a push is always a
-// change a page re-links its drawn bubbles for and a composer re-marks for.
+// change a page re-links its drawn bubbles for and a composer re-marks for. A
+// composer that is not on screen is sent its changed set once its workspace is
+// selected (zettel.v1.WatchHostWorkspaceResponse.mention_targets).
 type WorkspaceMentionTargets struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The targets: the Open section's in its drawn order, then the backlog's

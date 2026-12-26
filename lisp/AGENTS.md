@@ -309,12 +309,24 @@ zettel test run -harness bin/byte-compile.sh=lisp/core.el,lisp/link.el
 ```
 
 The merge gate compiles a source again only when it, a source it requires, or
-what every compile goes through (the prelude, the script, the tools) changed.
+what every compile goes through (the script, the tools) changed.
 It finds the sources by reading `require` forms, and compiles in a sandbox
 where nothing else of the checkout is there. So a `require` names its feature
 literally (`(require 'log-site)`), and code that runs at compile time reads no
 other file. A named run like the one above has no sandbox: what breaks this
 passes there and fails at the gate.
+
+A module is compiled in an Emacs that sees only the module and the files it
+requires, as the editor's own compile does (`lisp/elisp-cache.el`). So a module
+requires every file whose macro, inline function or struct it uses, declares
+every other function and variable it names, and needs no macro of an installed
+package: `magit.el` expands Magit's section macro as it runs. A module that uses
+a macro of `lisp/` it does not require fails its compile; never hide the call
+behind a `declare-function`.
+
+A second suite, `compiled-modules`, compiles what `lisp/loader.el` loads
+through that cache and loads the compiled code in its order
+(`bin/compiled-modules.sh`). The bare command above does both.
 
 Every changed source has its matching `test-<source>.el` suite. Tests are
 table-driven where cases share a contract, use Arrange/Act/Assert structure,
@@ -362,7 +374,18 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - What a garbage collection costs hardly depends on how much garbage there is, up to 64MB of it (23ms with 5MB, 28ms with 64MB, over a 104MB heap, 2026-12-24), so what is felt is how many there are: 3,434 and 222s of standing still on 2026-12-21 from 10:00 to 20:00, one for each 6MB. `collect.el` holds one limit of 64MB and collects early in a pause; no other file sets `gc-cons-threshold` for longer than a `let`.
+- A stream's filter runs on the command loop, so a push must cost only what it changed, and work the frame does not show belongs in a piece (`pieces.el`), never in the filter.
+  - A roster hook (`zettel-workspace-roster-update-functions`) reads the push's one walk through `zettel-workspace-roster-walk` and does nothing for a push that moved nothing it draws. Measured 2026-12-23: a one-row push allocated about 106 KB, most of it in hooks that rebuilt a table for every row; about 14 KB after.
+  - Work owed to a workspace a push brings (panels, a page) is queued with `zettel-workspace-pieces-add`. `zettel-workspace--ws-switch` finishes a workspace's pieces before it shows it, so a switch never lands on one half made.
+  - What each kind of push costs is in the `elisp.push.minute` and `elisp.push.slow` records (`push-cost.el`); read them before and after a change to a decoder, an apply or a hook.
+- Work for a workspace that is not on screen draws nothing while it runs. `zettel-workspace--call-in-background-workspace` inhibits redisplay for as long as the frame holds the other workspace's windows, so nothing called inside it may count on a redraw.
+  - The open placeholder's forced redisplay painted the arriving workspace over the one on screen, and was half of a tab's birth: over 19 births with panels on 2026-12-23, 61ms at the median between the tab's record and its slot, where a batch Emacs, which never redisplays, takes under 1ms.
+- A step of one workspace's birth or teardown resolves no other workspace's path. Forgetting a closed workspace's log target still reads the whole table of targets, whose directories are canonical already, but it resolved each of them again: with 90 workspaces open, a teardown fell from 7.2 to 2.1ms of CPU at the median once it resolved only its own (batch Emacs, 2026-12-24).
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
+- The elisp the editor runs is compiled by a child Emacs, never in the editor, and loads from a cache whose names cover all the compiled code depends on (`lisp/elisp-cache.el`, `lisp/elisp-build.el`; 2026-12-23, `precompiled-elisp-reload`). Before, a deploy's reload loaded every source and then compiled about 4,400 functions in the editor: 44 reloads in 8 days held it 0.9 to 9.6s each. Measured in an isolated batch Emacs, before and after a minute apart: the piece that holds the editor went from 880ms, 203MB and 7 collections (and 480ms of compiling after it) to 17 to 23ms, 1.7MB and none; a push that changes nothing, from the same 880ms to 2ms; a start's module load, from 860ms of CPU and 205MB to 214ms and 30MB. The full compile of 89 modules, which only another Emacs or a change to `log-site.el`, `home.el` or `elisp-cache.el` asks for, takes the child 5s.
+- One `symbol-file` per function reads the whole `load-history` each time: 290ms for every Zettel function. One pass into a table answers them all in 5ms (`zettel-workspace--elisp-defined-functions`).
+- Work done on every key of the composer is done on what the key touched, never on its line: a prompt's line is a paragraph. Measured 2026-12-24 in a batch Emacs: a key on a 10,000-character line took 2.5 ms and 167 KB while three hooks re-marked every word of the line, and 0.2 ms and 10 KB once they re-marked only the words the edit touched (`zettel-workspace-composer-mark-words`) and that day's other savings in the composer were in.
+- A key builds no list and no regexp of what the daemon pushed. A table built once per push answers each word with one lookup (`zettel-workspace--workspace-completion-names`). Measured 2026-12-24 in a batch Emacs: comparing each word of a 2,000-character paste with every workspace's name took 3.2 to 3.5 ms; looking it up in the table, 0.6 to 0.7 ms.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).
 - Tests: a suite `require`s `test-helpers.el` and never `load`s it. Loading it loads every module, 0.70s of CPU at the median, and 109 files each did so: 83s of a full run's 162s (2026-12-23). A process loads all its files before it runs any test, so a file's top level never redefines what the harness or a module defined: it would hold for every other file's tests.
 - Tests: stubbing a built-in function costs a native trampoline compile, 0.24s to 0.34s, the first time any Emacs of the build does it, and 0.002s after. The ERT driver keeps them in `$ZETTEL_HOME/test-eln-cache` (`testrun/ert/driver.el`); it used to throw them away with every process.

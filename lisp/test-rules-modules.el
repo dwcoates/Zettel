@@ -78,10 +78,47 @@ reset must be a top-level `setq' that precedes the first module load."
         (end-of-file nil))
       (nreverse acc))))
 
+(defun zettel-workspace-config-test--hand-loaded ()
+  "Return the file names loader.el loads by hand, before its first module."
+  (let ((form (seq-find (lambda (form) (eq (car-safe form) 'eval-and-compile))
+                        (zettel-workspace-config-test--top-level-forms))))
+    (pcase-exhaustive form
+      (`(eval-and-compile (dolist (file (quote ,names)) . ,_)) names))))
+
+(ert-deftest zettel-workspace-config-test-a-start-compiles-only-in-an-editor ()
+  "loader.el asks for the compile with `noninteractive', after a clean load only.
+A batch run, which every suite is, must start no child."
+  (let ((report (seq-find (lambda (form) (and (eq (car-safe form) 'if)
+                                              (eq (nth 1 form) 'zettel-workspace--load-errors)))
+                          (zettel-workspace-config-test--top-level-forms))))
+    (should (member '(zettel-workspace--elisp-compile-after-start zettel-workspace--checkout-root noninteractive)
+                    (nthcdr 3 report)))))
+
+(ert-deftest zettel-workspace-config-test-every-required-module-is-one-the-loader-names ()
+  "A module another requires is named by loader.el too.
+One only required would be in no elisp build, so its change would reload
+nothing, and a reload would take it for a dropped module and retire its
+functions under the module that requires it."
+  (let ((named (zettel-workspace--elisp-config-modules
+                (expand-file-name "lisp/loader.el" zettel-workspace-test--module-root)))
+        (unnamed nil))
+    (should named)
+    (dolist (module named)
+      (with-temp-buffer
+        (insert-file-contents (zettel-workspace--elisp-module-file zettel-workspace-test--module-root module))
+        (while (re-search-forward "^[^;\n]*(require '\\([^ )]+\\)" nil t)
+          (let ((required (match-string 1)))
+            (when (and (not (member required named))
+                       (file-exists-p (zettel-workspace--elisp-module-file
+                                       zettel-workspace-test--module-root required)))
+              (push (cons module required) unnamed))))))
+    (should-not unnamed)))
+
 (ert-deftest zettel-workspace-config-test-every-load-in-config-names-its-source-with-no-suffix-search ()
   "Every `load' form in loader.el names a `.el' file and passes NOSUFFIX.
-The loader macro and the hand load of log-site.el both load a module
-source; a `load' of a bare name would prefer a stray `.elc' beside it."
+The module loader and the hand load of the files loader.el itself uses both
+load a module source; a `load' of a bare name would prefer a stray `.elc'
+beside it."
   ;; Arrange
   (let ((loads nil))
     (with-temp-buffer
@@ -99,12 +136,15 @@ source; a `load' of a bare name would prefer a stray `.elc' beside it."
                         (let ((file (nth 1 form)))
                           (or (and (consp file) (memq (car file) '(zettel-workspace--elisp-module-file)))
                               (and (consp file) (eq (car file) 'expand-file-name)
-                                   (stringp (nth 1 file))
-                                   (string-suffix-p ".el" (nth 1 file)))))))
+                                   (eq (nth 1 file) 'file))))))
                  loads)))
       ;; Assert
       (should (= (length loads) 2))
-      (should-not bare))))
+      (should-not bare)
+      ;; What the hand load's `file' stands for, each a source by its name.
+      (let ((by-hand (zettel-workspace-config-test--hand-loaded)))
+        (should (member "log-site.el" by-hand))
+        (should-not (seq-remove (lambda (name) (string-suffix-p ".el" name)) by-hand))))))
 
 (ert-deftest zettel-workspace-config-test-lifecycle-is-registered-before-load-errors-signal ()
   "loader.el registers the lifecycle hooks BEFORE it reports the load errors.
@@ -147,6 +187,94 @@ module, so this is the cheapest place to catch a stale load line."
     (dolist (name '("merge-handlers" "workspace-create-client"))
       (should-not (string-match-p (format "(zettel-workspace--load-module \"%s\")" name)
                                   text)))))
+
+;;;; ---- What each module's compile sees ----
+
+(defun zettel-workspace-test-modules--calls-in (forms names)
+  "Return the symbols of NAMES that stand first in a list anywhere in FORMS."
+  (let ((found nil) (pending (list forms)))
+    (while pending
+      (let ((form (pop pending)))
+        (while (consp form)
+          (let ((head (car form)))
+            (when (consp head)
+              (when (memq (car head) names) (cl-pushnew (car head) found))
+              (push head pending)))
+          (setq form (cdr form)))))
+    found))
+
+(defun zettel-workspace-test-modules--unseen-macro-calls (sources)
+  "Return (FILE MACRO DEFINED-IN) for each macro of SOURCES used unrequired.
+SOURCES is `zettel-elisp-cache--sources''s table, and what a file requires is
+what the elisp cache compiles it with."
+  (let* ((macros (zettel-elisp-cache--macros sources))
+         (mentions (zettel-elisp-cache--mentions macros sources))
+         (unseen nil))
+    (maphash (lambda (file source)
+               (when-let* ((foreign (zettel-elisp-cache--foreign-macros
+                                     (zettel-elisp-cache--closure file sources) macros mentions))
+                           (forms (car (read-from-string
+                                        (concat "(" (decode-coding-string (car source) 'utf-8) "\n)")))))
+                 (dolist (macro (zettel-workspace-test-modules--calls-in
+                                 (list forms) (mapcar (lambda (each) (intern (car each))) foreign)))
+                   (push (list file macro (cdr (assoc (symbol-name macro) foreign))) unseen))))
+             sources)
+    unseen))
+
+(ert-deftest zettel-workspace-test-modules-every-macro-used-is-required ()
+  "A file that uses a macro of lisp/ requires the file that defines it.
+Compiled without it, the call is a function's: its body runs as an argument
+and `invalid-function' follows, and a load from source shows nothing
+\(2026-12-24, five modules' quit guard and window-sizes.el's records).
+loader.el loads what it uses by hand and is never compiled by the cache."
+  (let ((sources (zettel-elisp-cache--sources zettel-workspace-test--module-root)))
+    (should (gethash "deferred-quit" sources))
+    (remhash "loader" sources)
+    (should-not (zettel-workspace-test-modules--unseen-macro-calls sources))))
+
+(ert-deftest zettel-workspace-test-modules-the-macro-rule-catches-an-unrequired-one ()
+  "The rule sees a call at any depth, and no mention in a comment."
+  (let ((sources (make-hash-table :test #'equal)))
+    (pcase-dolist (`(,file . ,source)
+                   '(("macros" . "(defmacro m (x) x)") ("sees" . "(require 'macros)\n(defun f () (m 1))")
+                     ("mentions" . ";; (m 1)\n(defun g () \"(m 1)\")") ("calls" . "(defun h () (let ((a 1)) (m a)))")))
+      (puthash file (cons source nil) sources))
+    (should (equal (zettel-workspace-test-modules--unseen-macro-calls sources) '(("calls" m "macros"))))))
+
+(ert-deftest zettel-workspace-test-modules-the-cache-knows-every-macro ()
+  "Each macro the loaded modules define is one the elisp cache reads off them.
+What `zettel-elisp-cache--macro-regexp' misses, no compile can refuse."
+  (let ((known (zettel-elisp-cache--macros (zettel-elisp-cache--sources zettel-workspace-test--module-root)))
+        (defined 0)
+        (missed nil))
+    (mapatoms
+     (lambda (symbol)
+       (when-let* (((macrop symbol))
+                   (file (symbol-file symbol 'defun))
+                   ;; Emacs's own files answer a bare name, of no directory.
+                   ((file-name-absolute-p file))
+                   ((file-in-directory-p file zettel-workspace-test--module-dir))
+                   ((not (string-prefix-p "test-" (file-name-nondirectory file)))))
+         (setq defined (1+ defined))
+         (unless (member (cons (symbol-name symbol) (file-name-base file)) known)
+           (push (cons symbol file) missed)))))
+    (should (> defined 20))
+    (should-not missed)))
+
+(ert-deftest zettel-workspace-test-modules-pieces-compiles-with-its-guard-expanded ()
+  "Compiled as the elisp cache compiles it, pieces.el holds the guard's code.
+A call of the macro left in it ran a piece unguarded and then signaled."
+  (let* ((sources (zettel-elisp-cache--sources zettel-workspace-test--module-root))
+         (closure (zettel-elisp-cache--closure "pieces" sources))
+         (macros (zettel-elisp-cache--macros sources))
+         (compiled (zettel-workspace-test--compile-as-worker
+                    "pieces"
+                    (mapcar (lambda (file) (cons (concat file ".el") (car (gethash file sources)))) closure)
+                    (zettel-elisp-cache--foreign-macros
+                     closure macros (zettel-elisp-cache--mentions macros sources)))))
+    (should (equal 0 (car compiled)))
+    (should (string-search "zettel-workspace--deferred-quit-hand-off" (cdr compiled)))
+    (should-not (string-search "zettel-workspace--with-deferred-quit" (cdr compiled)))))
 
 ;;;; ---- The root's config.el ----
 
@@ -269,6 +397,58 @@ module loaded, about jobs nothing owns any more."
     ;; loaded files a cold start would not have reached yet.
     (dolist (entry zettel-workspace--required-timer-keys)
       (should (memq (cdr entry) defined)))))
+
+(defconst zettel-workspace-test-modules--fast-timers '(zettel-workspace-stall-sample)
+  "The functions a timer may run more than once every ten seconds.
+`zettel-workspace-stall-sample' measures the command loop's stalls, and only
+a timer that is due can show that the loop was held.")
+
+(defun zettel-workspace-test-modules--repeating-timers ()
+  "Every repeating timer the production sources arm, as (FUNCTION . SECONDS).
+An idle timer is left out: it runs once each time the editor goes idle.
+It reads the calls as they are written, so it CANNOT SEE a one-shot timer
+whose function arms it again, nor a timer armed through `apply' or `funcall'."
+  (let ((found nil))
+    (dolist (file (zettel-workspace-test--production-lisp-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (emacs-lisp-mode)
+        (goto-char (point-min))
+        (while (re-search-forward "(\\(?:run-with-timer\\|run-at-time\\)\\_>" nil t)
+          (goto-char (match-beginning 0))
+          (unless (nth 8 (syntax-ppss))
+            (pcase-let ((`(,_ ,_ ,repeat ,function . ,_) (save-excursion (read (current-buffer)))))
+              (when repeat
+                (push (cons (if (eq (car-safe function) 'function) (cadr function) function)
+                            (eval repeat t))
+                      found))))
+          (forward-char 1))))
+    (nreverse found)))
+
+(ert-deftest zettel-workspace-test-no-timer-runs-often-in-an-idle-editor ()
+  "An editor in which nothing happens does nothing: no timer repeats more than
+once every ten seconds but the measurement that needs it.  What the screen
+shows is redrawn by the writers of what it draws (status.el), never by a clock.
+A one-shot timer that arms itself again, and one armed through `apply' or
+`funcall', are not seen (`zettel-workspace-test-modules--repeating-timers')."
+  (let ((timers (zettel-workspace-test-modules--repeating-timers)))
+    ;; The scan sees the timers it is about.
+    (should (assq 'zettel-workspace-stall-sample timers))
+    (should-not (cl-remove-if (lambda (timer)
+                                (or (memq (car timer) zettel-workspace-test-modules--fast-timers)
+                                    (>= (cdr timer) 10)))
+                              timers))))
+
+(ert-deftest zettel-workspace-test-core-loading-it-touches-no-timer ()
+  "No top-level form of core.el cancels a timer, so it loads into a running Emacs.
+Loading it once cancelled every module's timers, so whoever loaded core.el
+alone stopped the heartbeat."
+  (let ((offenders nil))
+    (dolist (form (zettel-workspace-test--file-forms (expand-file-name "core.el" zettel-workspace-test--module-dir)))
+      (unless (memq (car-safe form) '(defun defmacro cl-defun cl-defmacro defsubst defvar defconst defcustom))
+        (when (string-match-p "(cancel-timer\\|--cancel-" (prin1-to-string form))
+          (push form offenders))))
+    (should-not offenders)))
 
 (defun zettel-workspace-test-modules--config-order ()
   "Every module loader.el loads, in its load order."
@@ -411,6 +591,17 @@ A module with a PATH lookup of its own is a boundary the harness cannot guard."
             (push (file-name-nondirectory file) offenders)))))
     ;; Assert
     (should (equal offenders nil))))
+
+(ert-deftest zettel-workspace-test-modules-no-handler-catches-only-a-json-parse-error ()
+  "A handler of text that is no JSON names `json-error', never `json-parse-error'.
+webhost.el loads json.el, which defines `json-end-of-file' anew as no
+`json-parse-error', so a handler of that one let an empty or cut-off text
+signal through it (2026-12-24)."
+  (let ((offenders nil))
+    (dolist (file (zettel-workspace-test--production-lisp-files))
+      (when (memq 'json-parse-error (flatten-tree (zettel-workspace-test--file-forms file)))
+        (push (file-name-nondirectory file) offenders)))
+    (should-not offenders)))
 
 (ert-deftest zettel-workspace-test-core-every-vocab-file-is-read-through-the-reader ()
   "No source outside core.el resolves a proto/vocab path by hand."

@@ -66,6 +66,7 @@
 (declare-function zettel-workspace--log-forget-file "core" (path))
 (declare-function zettel-workspace--git-string-quiet "core")
 (declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace-pieces-finish "pieces" (ws))
 (declare-function zettel-workspace--kill-cause-str "core")
 (declare-function zettel-workspace--pseudo-workspace-name-p "core")
 (declare-function zettel-workspace-roster-selection-recency-order "roster" (names))
@@ -208,15 +209,19 @@ future workspace reusing WS establish a fresh runtime-owned target."
   ;; must not be abortable by a diagnostic sink.  A WS with nothing to match
   ;; simply removes nothing, which is the correct outcome, not a swallowed
   ;; failure.
+  ;;
+  ;; AN ENTRY'S DIRECTORY IS CANONICAL ALREADY
+  ;; (`zettel-workspace--workspace-log-identity'), so only WS's own is resolved.
+  ;; Resolving every entry's walked each path component of every open
+  ;; workspace's directory, half of a teardown's CPU with 90 of them open
+  ;; (batch Emacs, 2026-12-24).
   (let* ((dir (zettel-workspace--ws-get ws :project-dir))
          (canonical (and (stringp dir) (zettel-workspace--path-canonical dir)))
          (stale nil))
     (when canonical
       (maphash (lambda (key entry)
-                 (let ((owned (plist-get entry :project-dir)))
-                   (when (and (stringp owned)
-                              (equal canonical (zettel-workspace--path-canonical owned)))
-                     (push key stale))))
+                 (when (equal canonical (plist-get entry :project-dir))
+                   (push key stale)))
                zettel-workspace--workspace-log-targets))
     (when stale
       ;; Emit before forgetting so this lifecycle record remains in the
@@ -320,6 +325,7 @@ violations signal `user-error'."
       (setq zettel-workspace--recency-walk-origin new-ws))
     (when (equal zettel-workspace--recency-walk-landing old-ws)
       (setq zettel-workspace--recency-walk-landing new-ws))
+    (zettel-workspace--ws-redraw-tab-bar)
     new-ws))
 
 ;; A WORKSPACE'S DIRECTORY MAY MOVE UNDER THE SAME ID: a rename moves its
@@ -509,6 +515,16 @@ REFUSED — see the body."
                          "<trace-failed>"))
     (zettel-workspace--ws-put-1 ws key val)))
 
+(declare-function zettel-workspace--force-tab-bar-redraw "status" ())
+
+(defun zettel-workspace--ws-redraw-tab-bar ()
+  "Have the tab bar drawn anew: something it reads was just written.
+Every writer outside status.el of what the bar draws calls this at its
+write, since no clock repaints the bar (status.el, \"What makes the tab bar
+repaint\").  Before status.el is loaded there is no bar to redraw."
+  (when (fboundp 'zettel-workspace--force-tab-bar-redraw)
+    (zettel-workspace--force-tab-bar-redraw)))
+
 (defun zettel-workspace--ws-put-1 (ws key val)
   "Commit KEY to VAL for WS.  See `zettel-workspace--ws-put', the only caller."
   (let* ((existing (gethash ws zettel-workspace--workspaces))
@@ -540,7 +556,12 @@ REFUSED — see the body."
         (zettel-workspace--info
          '(:zettel-workspace-central "a stub entry owns no :project-dir, so no workspace sink")
          "ws-put: STUB-CREATE ws={ws} key={key} val={val} — entry created without :project-dir (non-workspace stub; filtered out of workspace renders). caller-trace={caller_trace}"
-         :ws ws :key key :val (prin1-to-string val) :caller_trace trace)))))
+         :ws ws :key key :val (prin1-to-string val) :caller_trace trace)))
+    ;; What the tab bar reads of an entry: that it exists, the ref its row is
+    ;; found by, and its tombstone.
+    (when (or (null existing)
+              (and (memq key '(:ref :killed-at)) (not (equal old-value val))))
+      (zettel-workspace--ws-redraw-tab-bar))))
 
 (defconst zettel-workspace--ws-runtime-keys
   '(:agent-state :repl-state :input-buffer
@@ -749,6 +770,7 @@ its workspace's identity itself, so nothing can revive the tombstone."
     (zettel-workspace--log ws "ws-forget: REJECT ws={ws} reason=live" :ws (prin1-to-string ws))
     (error "zettel: ws-forget: refusing to forget live workspace %S" ws))
   (remhash ws zettel-workspace--workspaces)
+  (zettel-workspace--ws-redraw-tab-bar)
   (zettel-workspace--log ws "ws-forget: ws={ws} removed=t" :ws ws))
 
 ;;;; ---- Membership predicates -------------------------------------------
@@ -852,6 +874,22 @@ when `persp-names-cache' is unbound (vanilla Emacs / pre-persp init)."
        (member ws persp-names-cache)
        t))
 
+(defun zettel-workspace--ws-listed-p (name)
+  "Return non-nil when NAME, a perspective's, is a workspace of the tab-bar.
+Zettel registered it, and it is none of persp-mode's own perspectives
+\(`zettel-workspace--pseudo-workspace-name-p')."
+  (and (not (zettel-workspace--pseudo-workspace-name-p name))
+       (zettel-workspace--ws-known-p name)))
+
+(defun zettel-workspace--ws-some-listed (predicate)
+  "Return PREDICATE's first non-nil answer for a listed workspace's name, or nil.
+Asked of the names `zettel-workspace--ws-list-names' returns, in its order,
+without building that list: for a question asked on every key."
+  (and (boundp 'persp-names-cache)
+       (cl-loop for name in persp-names-cache
+                thereis (and (zettel-workspace--ws-listed-p name)
+                             (funcall predicate name)))))
+
 (defun zettel-workspace--ws-list-names ()
   "Return the list of workspace names visible in the tab-bar.
 Intersection of `persp-names-cache' membership and
@@ -879,8 +917,7 @@ zettel UI and should reflect Zettel's worldview.
 Returns nil when `persp-names-cache' is unbound."
   (when (boundp 'persp-names-cache)
     (cl-loop for name in persp-names-cache
-             when (and (not (zettel-workspace--pseudo-workspace-name-p name))
-                       (zettel-workspace--ws-known-p name))
+             when (zettel-workspace--ws-listed-p name)
              collect name)))
 
 (defun zettel-workspace--ws-all-names ()
@@ -1549,8 +1586,16 @@ tab-bar flash that `zettel-perspectives-switch' normally triggers).
 
 This is the persp-mode navigation boundary owned by `workspace.el'.
 Callers must use this function instead of calling `zettel-perspectives-switch'
-directly or wrapping it themselves with `fboundp'."
+directly or wrapping it themselves with `fboundp'.
+
+WHAT WS IS STILL OWED IS MADE BEFORE IT IS SHOWN, here
+\(`zettel-workspace-pieces-finish'), so no caller can show a workspace whose
+panels or page still wait for their turn.  A background build's activation
+shows WS to nobody
+\(`zettel-workspace--eager-open-in-progress'), so it finishes nothing."
   (when (fboundp 'persp-frame-switch)
+    (unless zettel-workspace--eager-open-in-progress
+      (zettel-workspace-pieces-finish ws))
     (apply 'zettel-perspectives-switch ws args)))
 
 ;;;; ---- Transient activation of a background workspace --------------------
@@ -1791,6 +1836,15 @@ runs before FN — even when WS was already current, since the invariant
 FN depends on is about the FRAME's contents, not about whether a switch
 happened.
 
+NOTHING IS DRAWN MEANWHILE when WS is not the one on screen: the frame
+holds WS's windows between the switch-in and the switch back, and a
+redisplay there paints another workspace over the one the user is looking
+at.  The open placeholder forces one (`zettel-workspace--open-progress-start\='),
+which flashed on every arrival and was half of a tab's birth: of 19 births
+on 2026-12-23, 52 ms at the least and 61 ms at the median lay between the
+tab's record and its slot, where a batch Emacs, which never redisplays,
+takes under 1 ms.
+
 A MINIBUFFER HOLDS THE CALL (`zettel-workspace--when-minibuffer-free\='): the
 switch-in and the build select windows, which would take the user out of
 the prompt they are typing in.  A held call answers `:held\=' and runs FN
@@ -1802,9 +1856,13 @@ leaves nothing to build into and is recorded rather than switched to."
      (if (and released (not (member ws (zettel-workspace--ws-all-names))))
          (zettel-workspace--info '(:zettel-workspace-central "a closed workspace owns no sink")
                            "elisp.workspace.background-build-dropped ws={ws} reason=workspace-gone" :ws ws)
-       (let ((zettel-workspace--eager-open-in-progress t))
+       (let* ((zettel-workspace--eager-open-in-progress t)
+              (foreign (not (equal ws (zettel-workspace--ws-current-name))))
+              ;; An anchor inside another finds WS current, and must not let
+              ;; the frame draw again before the outer one has switched back.
+              (inhibit-redisplay (or foreign inhibit-redisplay)))
          (zettel-workspace--with-preserved-focus
-           (unless (equal ws (zettel-workspace--ws-current-name))
+           (when foreign
              (zettel-workspace--ws-switch ws))
            (zettel-workspace--clean-frame-foreign-windows ws)
            (funcall fn)))))))
@@ -2545,6 +2603,18 @@ Callers must use this function instead of touching `persp-activated-functions'
 or `with-eval-after-load' on persp-mode directly."
   (with-eval-after-load 'persp-mode
     (add-hook 'persp-activated-functions fn)))
+
+(defun zettel-workspace--ws-add-names-changed-hook (fn)
+  "Register FN to run when a perspective is made, killed or renamed.
+Adds FN to `persp-names-cache-changed-functions' once persp-mode loads; FN
+is called with the old and the new list of names, after the change.
+
+This is the persp-mode names-change boundary owned by `workspace.el'.
+Callers must use this function instead of touching
+`persp-names-cache-changed-functions' or `with-eval-after-load' on
+persp-mode directly."
+  (with-eval-after-load 'persp-mode
+    (add-hook 'persp-names-cache-changed-functions fn)))
 
 (defun zettel-workspace--ws-add-before-deactivate-hook (fn)
   "Register FN to run before a perspective is deactivated.

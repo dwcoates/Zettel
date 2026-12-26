@@ -6579,21 +6579,48 @@ the seconds a finite, non-negative number since the process start."
   '((:stall . "EDITOR_LATENCY_KIND_STALL")
     (:elisp-reload . "EDITOR_LATENCY_KIND_ELISP_RELOAD")
     (:input-wait . "EDITOR_LATENCY_KIND_INPUT_WAIT")
-    (:viewed-reattach . "EDITOR_LATENCY_KIND_VIEWED_REATTACH"))
+    (:viewed-reattach . "EDITOR_LATENCY_KIND_VIEWED_REATTACH")
+    (:workspace-open-shown . "EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN"))
   "The EditorLatencyKind vocabulary Emacs sends, keyword to wire name.
 UNSPECIFIED is deliberately ABSENT, as for the startup milestones.")
 
+(defun zettel-workspace-wire-verbs--encode-ended-at (message entry)
+  "Encode when the editor measurement ENTRY ended, as MESSAGE's `ended_at_ms'.
+Answers a list to append to MESSAGE's fields, nil for an ENTRY that does
+not say (one queued by an older latency-report.el).  THE ONE check of the
+instant, which is a positive integer."
+  (let ((ended-at-ms (plist-get entry :ended-at-ms)))
+    (when ended-at-ms
+      (unless (and (integerp ended-at-ms) (> ended-at-ms 0))
+        (zettel-workspace-wire-verbs--fail message "ended_at_ms" "not a positive integer"))
+      (list (cons 'endedAtMs ended-at-ms)))))
+
 (defun zettel-workspace-wire-encode-reported-editor-latency (latency)
   "Encode one ReportedEditorLatency from plist LATENCY.
-LATENCY is (:kind KEYWORD :seconds NUMBER), each required: the kind from
-its closed vocabulary, the seconds a finite, non-negative number."
+LATENCY is (:kind KEYWORD :seconds NUMBER :ended-at-ms INTEGER): the kind,
+from its closed vocabulary, and the seconds, a finite, non-negative number,
+each required; the end a positive integer when given."
   (let* ((message "ReportedEditorLatency")
          (name (cdr (assq (plist-get latency :kind) zettel-workspace-wire-editor-latency-kinds)))
          (seconds (zettel-workspace-wire-verbs--editor-seconds message "seconds" (plist-get latency :seconds))))
     (unless name
       (zettel-workspace-wire-verbs--fail message "kind" "unknown kind"))
-    (list (cons 'kind name)
-          (cons 'seconds seconds))))
+    (append (list (cons 'kind name)
+                  (cons 'seconds seconds))
+            (zettel-workspace-wire-verbs--encode-ended-at message latency))))
+
+(defconst zettel-workspace-wire-editor-stall-bare-sources
+  '((garbage-collection . garbageCollection)
+    (redisplay . redisplay)
+    (process-output . processOutput)
+    (native . native)
+    (blocked . blocked)
+    (input-probe . inputProbe)
+    (stall-record . stallRecord)
+    (stall-report . stallReport)
+    (elisp-reload . elispReload)
+    (unattributed . unattributed))
+  "The culprit sources that name nothing more, source to its `work' arm.")
 
 (defun zettel-workspace-wire-encode-editor-stall-function (fn)
   "Encode the EditorStallFunction FN: a function symbol, or `:anonymous'."
@@ -6604,10 +6631,10 @@ its closed vocabulary, the seconds a finite, non-negative number."
 
 (defun zettel-workspace-wire-encode-editor-stall-culprit (culprit)
   "Encode the EditorStallCulprit from plist CULPRIT.
-CULPRIT is (:source SOURCE ...): `timer' or `command' with `:function', a
-symbol or `:anonymous'; `process-filter' or `process-sentinel' with
-`:method', a Zettel rpc method's name; `garbage-collection' or
-`unattributed' alone."
+CULPRIT is (:source SOURCE ...): `timer', `command' or `command-hooks' with
+`:function', a symbol or `:anonymous'; `process-filter' or
+`process-sentinel' with `:method', a Zettel rpc method's name; one of
+`zettel-workspace-wire-editor-stall-bare-sources' alone."
   (let ((message "EditorStallCulprit")
         (fn (plist-get culprit :function))
         (method (plist-get culprit :method)))
@@ -6616,25 +6643,31 @@ symbol or `:anonymous'; `process-filter' or `process-sentinel' with
        (list (cons 'timer (list (cons 'function (zettel-workspace-wire-encode-editor-stall-function fn))))))
       ('command
        (list (cons 'command (list (cons 'function (zettel-workspace-wire-encode-editor-stall-function fn))))))
+      ('command-hooks
+       (list (cons 'commandHooks (list (cons 'command (zettel-workspace-wire-encode-editor-stall-function fn))))))
       ((and (or 'process-filter 'process-sentinel) source)
        (unless (and (stringp method) (not (string-empty-p method)))
          (zettel-workspace-wire-verbs--fail message "rpc_method" "not a method name"))
        (list (cons (if (eq source 'process-filter) 'processFilter 'processSentinel)
                    (list (cons 'rpcMethod method)))))
-      ('garbage-collection (list (cons 'garbageCollection nil)))
-      ('unattributed (list (cons 'unattributed nil)))
-      (source (zettel-workspace-wire-verbs--fail message "work" (format "unknown source %S" source))))))
+      (source
+       (let ((arm (cdr (assq source zettel-workspace-wire-editor-stall-bare-sources))))
+         (unless arm
+           (zettel-workspace-wire-verbs--fail message "work" (format "unknown source %S" source)))
+         (list (cons arm nil)))))))
 
 (defun zettel-workspace-wire-encode-reported-editor-stall (stall)
   "Encode one ReportedEditorStall from plist STALL.
-STALL is (:seconds NUMBER :culprit PLIST), each required: the seconds a
-finite, non-negative number, the culprit one for
-`zettel-workspace-wire-encode-editor-stall-culprit'."
+STALL is (:seconds NUMBER :culprit PLIST :ended-at-ms INTEGER): the
+seconds, a finite, non-negative number, and the culprit, one for
+`zettel-workspace-wire-encode-editor-stall-culprit', each required; the end
+a positive integer when given."
   (let ((message "ReportedEditorStall"))
     (unless (plist-get stall :culprit)
       (zettel-workspace-wire-verbs--fail message "culprit" "missing"))
-    (list (cons 'seconds (zettel-workspace-wire-verbs--editor-seconds message "seconds" (plist-get stall :seconds)))
-          (cons 'culprit (zettel-workspace-wire-encode-editor-stall-culprit (plist-get stall :culprit))))))
+    (append (list (cons 'seconds (zettel-workspace-wire-verbs--editor-seconds message "seconds" (plist-get stall :seconds)))
+                  (cons 'culprit (zettel-workspace-wire-encode-editor-stall-culprit (plist-get stall :culprit))))
+            (zettel-workspace-wire-verbs--encode-ended-at message stall))))
 
 (defun zettel-workspace-wire-encode-reported-editor-memory (window)
   "Encode one ReportedEditorMemory from plist WINDOW.
@@ -6702,16 +6735,33 @@ Emacs reports no workspace's latency, so `latencies' is never spelled."
   "Decode the empty ReportLatenciesMetricsOff from JSON."
   (zettel-workspace-wire-verbs--decode-empty "ReportLatenciesMetricsOff" json))
 
+(defun zettel-workspace-wire-decode-report-latencies-slept-stall (json)
+  "Decode ReportLatenciesSleptStall from JSON.
+Answers (:ended-at-ms INTEGER :slept-seconds NUMBER)."
+  (let ((message "ReportLatenciesSleptStall"))
+    (zettel-workspace-wire-verbs--check-keys message json '(endedAtMs sleptSeconds))
+    (list :ended-at-ms (zettel-workspace-wire--decode-int64 message 'endedAtMs json)
+          :slept-seconds (zettel-workspace-wire--decode-double message 'sleptSeconds json))))
+
 (defun zettel-workspace-wire-decode-report-latencies-success (json)
-  "Decode ReportLatenciesSuccess from JSON into (:arm ARM :value V).
-Every arm is an answer to a valid report, so every arm ends the batch."
-  (let ((message "ReportLatenciesSuccess"))
-    (zettel-workspace-wire-verbs--check-keys message json '(recorded partlyRecorded metricsOff))
-    (zettel-workspace-wire-verbs--decode-oneof
-     message "outcome" json
-     (list (list 'recorded :recorded #'zettel-workspace-wire-decode-report-latencies-recorded)
-           (list 'partlyRecorded :partly-recorded #'zettel-workspace-wire-decode-report-latencies-partly-recorded)
-           (list 'metricsOff :metrics-off #'zettel-workspace-wire-decode-report-latencies-metrics-off)))))
+  "Decode ReportLatenciesSuccess from JSON.
+Answers (:arm ARM :value V :slept-stalls S).  Every arm is an answer to a
+valid report, so every arm ends the batch.  S is the reported stalls the
+host slept through, each one's plist from
+`zettel-workspace-wire-decode-report-latencies-slept-stall', and is left out
+when there are none."
+  (let* ((message "ReportLatenciesSuccess")
+         (slept (zettel-workspace-wire--decode-repeated
+                 message 'sleptStalls json
+                 #'zettel-workspace-wire-decode-report-latencies-slept-stall)))
+    (zettel-workspace-wire-verbs--check-keys message json '(recorded partlyRecorded metricsOff sleptStalls))
+    (append
+     (zettel-workspace-wire-verbs--decode-oneof
+      message "outcome" json
+      (list (list 'recorded :recorded #'zettel-workspace-wire-decode-report-latencies-recorded)
+            (list 'partlyRecorded :partly-recorded #'zettel-workspace-wire-decode-report-latencies-partly-recorded)
+            (list 'metricsOff :metrics-off #'zettel-workspace-wire-decode-report-latencies-metrics-off)))
+     (when slept (list :slept-stalls slept)))))
 
 (defun zettel-workspace-wire-decode-report-latencies-workspace-ref-mismatch (json)
   "Decode ReportLatenciesWorkspaceRefMismatch from JSON."

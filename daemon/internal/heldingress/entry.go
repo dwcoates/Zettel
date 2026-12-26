@@ -39,8 +39,8 @@ const FormatVersion = 1
 //
 // One file holds one prompt, so a file is removed exactly when its one prompt
 // was accepted. Files are ingested in NAME order, and a producer names them
-// `held_<UTC timestamp>_<...>.json` so name order is the order they were
-// written.
+// `held_<UTC timestamp>_<...>.json` by when each prompt was sent, so name
+// order is the order they were sent in.
 type Entry struct {
 	// Version is FormatVersion.
 	Version int `json:"version"`

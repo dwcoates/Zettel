@@ -190,6 +190,7 @@ Nothing is really scheduled, and only the idle run's own timers are recorded
   `(let ((zettel-startup-idle-hook ,functions)
          (zettel-workspace-startup--idle-timer nil)
          (zettel-workspace-startup--idle-ran nil)
+         (zettel-workspace-startup--idle-owed nil)
          (zettel-workspace-test-startup--runs nil)
          (zettel-workspace-test-startup--armed nil))
      (cl-letf (((symbol-function 'current-idle-time)
@@ -206,25 +207,90 @@ Nothing is really scheduled, and only the idle run's own timers are recorded
                     'idle-timer))))
        ,@body)))
 
-(ert-deftest zettel-workspace-test-startup-idle-run-runs-each-function-once-in-order ()
-  "The hook's functions run in order, and a second run runs none of them."
+(ert-deftest zettel-workspace-test-startup-idle-run-gives-each-function-a-turn ()
+  "The hook's functions run in order, one a turn, and a turn past the last runs none."
+  (zettel-workspace-test-startup--with-idle-hook 30
+      '(zettel-workspace-test-startup--one zettel-workspace-test-startup--two)
+    (let ((after-each nil))
+      ;; Act
+      (dotimes (_ 3)
+        (zettel-workspace-startup--idle-run)
+        (push zettel-workspace-test-startup--runs after-each))
+      ;; Assert
+      (should (equal (nreverse after-each) '((one) (one two) (one two)))))))
+
+(ert-deftest zettel-workspace-test-startup-idle-run-arms-the-next-turn-at-once-while-idle ()
+  "While Emacs still sits idle, the next function's turn is due almost at once.
+Not at once: a timer always due would keep the daemon's messages unread."
+  (zettel-workspace-test-startup--with-idle-hook 30
+      '(zettel-workspace-test-startup--one zettel-workspace-test-startup--two)
+    ;; Act
+    (zettel-workspace-startup--idle-run)
+    ;; Assert
+    (should (equal zettel-workspace-test-startup--armed
+                   (list (list 'clock zettel-workspace-startup--idle-between
+                               #'zettel-workspace-startup--idle-arm-or-run))))
+    (should (< 0 zettel-workspace-startup--idle-between 0.05))))
+
+(ert-deftest zettel-workspace-test-startup-idle-run-waits-for-idle-after-a-key ()
+  "Once a key broke the idle stretch, the next function waits for a new one."
   (zettel-workspace-test-startup--with-idle-hook nil
       '(zettel-workspace-test-startup--one zettel-workspace-test-startup--two)
     ;; Act
     (zettel-workspace-startup--idle-run)
+    ;; Assert
+    (should (equal zettel-workspace-test-startup--armed
+                   (list (list 'idle zettel-workspace-startup--idle-delay
+                               #'zettel-workspace-startup--idle-run))))))
+
+(ert-deftest zettel-workspace-test-startup-idle-run-arms-nothing-after-the-last ()
+  "The last function's turn arms no further one."
+  (zettel-workspace-test-startup--with-idle-hook 30 '(zettel-workspace-test-startup--one)
+    ;; Act
     (zettel-workspace-startup--idle-run)
     ;; Assert
-    (should (equal zettel-workspace-test-startup--runs '(one two)))))
+    (should (null zettel-workspace-test-startup--armed))))
+
+(defun zettel-workspace-test-startup--in-two ()
+  "Record a run and ask for a second turn."
+  (zettel-workspace-test-startup--one)
+  (zettel-workspace-startup-idle-next #'zettel-workspace-test-startup--again))
+
+(defun zettel-workspace-test-startup--again () "Record a run."
+  (setq zettel-workspace-test-startup--runs (append zettel-workspace-test-startup--runs '(again))))
+
+(ert-deftest zettel-workspace-test-startup-idle-next-goes-before-the-owed ()
+  "A function's further job has the next turn, before the functions after it."
+  (zettel-workspace-test-startup--with-idle-hook 30
+      '(zettel-workspace-test-startup--in-two zettel-workspace-test-startup--two)
+    ;; Act
+    (dotimes (_ 3) (zettel-workspace-startup--idle-run))
+    ;; Assert
+    (should (equal zettel-workspace-test-startup--runs '(one again two)))))
+
+(ert-deftest zettel-workspace-test-startup-idle-next-outside-a-turn-signals ()
+  "Asked for outside a turn, a next turn is refused, recorded, and nothing is owed."
+  (zettel-workspace-test-startup--with-idle-hook 30 nil
+    (let ((errors nil))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-error)
+                 (zettel-workspace-test--record-into errors)))
+        ;; Act
+        (should-error (zettel-workspace-startup-idle-next #'ignore)))
+      ;; Assert
+      (should (string-match-p "idle-next function=ignore failed" (car errors)))
+      (should (null zettel-workspace-startup--idle-owed)))))
 
 (defun zettel-workspace-test-startup--boom () "Signal." (error "Boom"))
 
 (ert-deftest zettel-workspace-test-startup-idle-run-goes-on-past-a-failure ()
-  "A function that signals does not stop the one after it."
-  (zettel-workspace-test-startup--with-idle-hook nil
+  "A function that signals does not stop the one after it, whose turn is armed."
+  (zettel-workspace-test-startup--with-idle-hook 30
       '(zettel-workspace-test-startup--boom zettel-workspace-test-startup--two)
     (cl-letf (((symbol-function 'zettel-workspace--emit-error) #'ignore))
       ;; Act
-      (ignore-errors (zettel-workspace-startup--idle-run)))
+      (ignore-errors (zettel-workspace-startup--idle-run))
+      (should (= (length zettel-workspace-test-startup--armed) 1))
+      (zettel-workspace-startup--idle-run))
     ;; Assert
     (should (equal zettel-workspace-test-startup--runs '(two)))))
 
@@ -256,7 +322,7 @@ Nothing is really scheduled, and only the idle run's own timers are recorded
                               (car errors))))))
 
 (ert-deftest zettel-workspace-test-startup-idle-run-logs-one-info-record ()
-  "A run records one INFO line naming the functions and the milliseconds."
+  "A turn records one INFO line: its function, the milliseconds and what is owed."
   (zettel-workspace-test-startup--with-idle-hook nil '(zettel-workspace-test-startup--one)
     (let ((infos nil))
       (cl-letf (((symbol-function 'zettel-workspace--emit-info)
@@ -266,7 +332,7 @@ Nothing is really scheduled, and only the idle run's own timers are recorded
       ;; Assert
       (should (= (length infos) 1))
       (should (string-match-p
-               "\\`elisp.startup.idle-hook ran=(zettel-workspace-test-startup--one) ms=[0-9]+\\'"
+               "\\`elisp.startup.idle-hook ran=zettel-workspace-test-startup--one ms=[0-9]+ owed=0\\'"
                (car infos))))))
 
 (ert-deftest zettel-workspace-test-startup-idle-arm-uses-an-idle-timer-when-busy ()
@@ -335,6 +401,30 @@ hook."
     ;; Assert
     (should (null zettel-workspace-test-startup--runs))
     (should (equal (car (car zettel-workspace-test-startup--armed)) 'idle))))
+
+(ert-deftest zettel-workspace-test-startup-idle-arm-or-run-waits-between-turns ()
+  "A key between two turns leaves the rest armed for the next idle stretch."
+  (zettel-workspace-test-startup--with-idle-hook 0.1 nil
+    ;; Arrange
+    (setq zettel-workspace-startup--idle-ran t
+          zettel-workspace-startup--idle-owed '(zettel-workspace-test-startup--two))
+    ;; Act
+    (zettel-workspace-startup--idle-arm-or-run)
+    ;; Assert
+    (should (null zettel-workspace-test-startup--runs))
+    (should (equal zettel-workspace-test-startup--armed
+                   (list (list 'idle zettel-workspace-startup--idle-delay
+                               #'zettel-workspace-startup--idle-run))))))
+
+(ert-deftest zettel-workspace-test-startup-idle-run-goes-on-past-a-quit ()
+  "A function left by a quit, which is no error, still has the next turn armed."
+  (zettel-workspace-test-startup--with-idle-hook 30
+      (list (lambda () (signal 'quit nil)) #'zettel-workspace-test-startup--two)
+    ;; Act
+    (should (eq (condition-case nil (zettel-workspace-startup--idle-run) (quit 'quit)) 'quit))
+    ;; Assert
+    (should (= (length zettel-workspace-test-startup--armed) 1))
+    (should (equal zettel-workspace-startup--idle-owed '(zettel-workspace-test-startup--two)))))
 
 (provide 'test-startup)
 ;;; test-startup.el ends here

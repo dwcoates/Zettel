@@ -1927,3 +1927,9 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-25 repair-followed-through-a-move(daemon/internal/merge/{repairwait,remediate,batchplace,transfer,standingchecks}.go): a handover or restart that takes the merge queue lead's workspace no longer ends the wait on the merge it is repairing: the wait stands by until the lead is back and follows its turn again, where the merge went back in line with its repair still running and an ERROR recorded.
 - 2026-12-25 holder-words-read-to-their-end(agent-shim/claude/shim/src/sdk/held-child.ts): a holder that dies before it holds the vendor child is reported once its stderr has ended, not at its exit, so its own words are always in the record.
 - 2026-12-25 deploy-mediator (landed in queue bypass mode): A deploy that moves the merge queue lead no longer sends the merge it is repairing back in line, and a vendor child holder that dies always has its own words in the log
+- 2026-12-24 workspace-open-latency: A workspace that opens in the background no longer flashes over the one on screen, and Emacs no longer stops about 50 ms to draw it.
+- 2026-12-24 workspace-open-latency: Closing a workspace no longer resolves the directory of every open one: 2.1 ms of CPU at the median with 90 open, from 7.2.
+- 2026-12-24 workspace-open-latency: A new tab is no longer recorded as a `STUB-CREATE`, an entry without a directory, with a backtrace.
+- 2026-12-24 workspace-open-latency: A reload of the elisp that ran while the clock was set back reports no length, where it reported the best one there is, 0 seconds.
+- 2026-12-24 workspace-open-latency: Opening or killing a workspace with no daemon to send to no longer leaves its progress registration behind.
+- 2026-12-24 quiet-idle-editor (lisp/status.el, roster.el, workspace.el): The tab bar is redrawn when something it shows changes instead of every two seconds, so an idle editor does no work for it and a change shows at once.

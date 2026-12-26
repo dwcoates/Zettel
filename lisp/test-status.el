@@ -1344,12 +1344,12 @@ state."
 ;;;; ---- Tests: tabline-advice edge cases ----
 
 (ert-deftest zettel-workspace-test-tabline-advice-empty-names ()
-  "tabline-advice with an empty names list should return an empty string."
+  "tabline-advice with an empty names list shows nothing."
   (zettel-workspace-test--with-clean-state
-    (let ((zettel-workspace--tabline-space-toggle nil))
+    (let ((zettel-workspace--tab-bar-redraws 0))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1")))
         (let ((result (zettel-workspace--tabline '())))
-          (should (equal result "")))))))
+          (should (equal (zettel-workspace-test-status--visible result) "")))))))
 
 (ert-deftest zettel-workspace-test-tabline-rendered-entries-paint-the-daemons-numbers ()
   "Each tab is painted the daemon's number, so a tab held for its open leaves a
@@ -1385,21 +1385,39 @@ gap."
                                         " ws1")
                                 result))))))
 
-;;;; ---- Tests: tabline space toggle ----
+(defvar persp-activated-functions)
+(defvar persp-names-cache-changed-functions)
+
+;;;; ---- Tests: the cache-buster ----
 
 (ert-deftest zettel-workspace-test-tabline-cache-buster-is-invisible ()
-  "The toggled cache-buster is a single `invisible'-propertized space.
+  "The cache-buster differs for every redraw asked for, and is all `invisible'.
 It must change the string's CONTENTS (the repaint cache compares with
 `equal', which ignores text properties) while contributing zero
-rendered width — a visible-width tick can push the tabline across a
+rendered width: a change of visible width can push the tabline across a
 row-wrap threshold and set off the tab-bar-height/frame-resize
 livelock."
-  (let ((zettel-workspace--tabline-space-toggle t))
-    (let ((buster (zettel-workspace--tabline-cache-buster)))
-      (should (equal buster " "))
-      (should (get-text-property 0 'invisible buster))))
-  (let ((zettel-workspace--tabline-space-toggle nil))
-    (should (equal (zettel-workspace--tabline-cache-buster) ""))))
+  (let ((runs (mapcar (lambda (redraws)
+                        (let ((zettel-workspace--tab-bar-redraws redraws))
+                          (zettel-workspace--tabline-cache-buster)))
+                      '(0 1 9 10))))
+    (should (= 4 (length (delete-dups (mapcar #'substring-no-properties runs)))))
+    (dolist (run runs)
+      (should (> (length run) 0))
+      (should-not (text-property-not-all 0 (length run) 'invisible t run)))))
+
+(ert-deftest zettel-workspace-test-status-redraws-asked-for-together-still-change-the-bar ()
+  "However many redraws are asked for before the next display, the bar differs.
+A flag that flipped with each ask came back to where it was after two."
+  ;; Arrange
+  (let ((zettel-workspace--tab-bar-redraws 0))
+    (cl-letf (((symbol-function 'zettel-workspace--emit-log-verbose) #'ignore))
+      (dolist (asks '(1 2 3 4))
+        (let ((drawn (zettel-workspace-current-workspace-name-segment)))
+          ;; Act
+          (dotimes (_ asks) (zettel-workspace--force-tab-bar-redraw))
+          ;; Assert
+          (should-not (equal drawn (zettel-workspace-current-workspace-name-segment))))))))
 
 (ert-deftest zettel-workspace-test-force-tab-bar-redraw-preserves-fixed-height ()
   "A repaint invalidates tab data without invoking Emacs's line recalculator.
@@ -1407,7 +1425,7 @@ On Emacs 30.2 `tab-bar--update-tab-bar-lines' sets every frame and the
 future-frame default to one line when `tab-bar-show' is t.  The fixed
 line-count contract therefore requires the redraw path never to call it."
   ;; Arrange
-  (let ((zettel-workspace--tabline-space-toggle nil)
+  (let ((zettel-workspace--tab-bar-redraws 0)
         (zettel-workspace--tabbar-observation-states
          (make-hash-table :test #'eq))
         (zettel-workspace--tabbar-diagnostic-until nil)
@@ -1437,50 +1455,46 @@ line-count contract therefore requires the redraw path never to call it."
       ;; Act
       (zettel-workspace--force-tab-bar-redraw)
       ;; Assert
-      (should zettel-workspace--tabline-space-toggle)
+      (should (= 1 zettel-workspace--tab-bar-redraws))
       (should (equal tabs-set '((current-tabs))))
       (should mode-line-forced))))
 
 ;;;; ---- Tests: workspace-tabline-formatted (extracted from the personal config) ----
 
-(ert-deftest zettel-workspace-test-workspace-tabline-formatted-alternates-across-toggle ()
-  "Consecutive renders with opposite toggle values produce different strings.
-This is the core cache-bust property of the alternating-space hack — Emacs's
-tab-bar caches on string equality, so the format function must return strings
-that differ each tick or no repaint happens."
+(ert-deftest zettel-workspace-test-workspace-tabline-formatted-differs-after-a-redraw-was-asked-for ()
+  "Renders either side of an asked-for redraw are different strings.
+This is the core property of the cache-buster: Emacs's tab-bar caches on
+string equality, so the format function must return a string that differs or
+no repaint happens."
   (zettel-workspace-test--with-clean-state
     (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1" "ws2")))
               ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
-      (let* ((zettel-workspace--tabline-space-toggle nil)
+      (let* ((zettel-workspace--tab-bar-redraws 0)
              (r-off (zettel-workspace-workspace-tabline-formatted))
-             (zettel-workspace--tabline-space-toggle t)
+             (zettel-workspace--tab-bar-redraws 1)
              (r-on (zettel-workspace-workspace-tabline-formatted)))
         (should (stringp r-off))
         (should (stringp r-on))
         (should-not (equal r-off r-on))
-        ;; Toggle-on is exactly one space longer than toggle-off — the
-        ;; only delta is the trailing-space append, not anything else.
-        (should (= (1+ (length r-off)) (length r-on)))))))
+        ;; What the bar SHOWS is the same: the only delta is unseen.
+        (should (equal-including-properties
+                 (zettel-workspace-test-status--visible r-off)
+                 (zettel-workspace-test-status--visible r-on)))))))
 
-(ert-deftest zettel-workspace-test-workspace-tabline-formatted-toggle-on-appends-one-extra-trailing-space ()
-  "When the toggle is non-nil, the result has one MORE trailing space than
-when the toggle is nil; rendering and join already contribute some trailing
-whitespace from the unfaced terminators in `zettel-workspace--render-tab' and
-`zettel-workspace--join-tabline-rows', and the toggle layers exactly one more."
+(ert-deftest zettel-workspace-test-workspace-tabline-formatted-ends-with-the-cache-buster ()
+  "The render ends with exactly the cache-buster, after the row's own characters."
   (zettel-workspace-test--with-clean-state
     (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1")))
               ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
-      (let* ((zettel-workspace--tabline-space-toggle nil)
-             (off (zettel-workspace-workspace-tabline-formatted))
-             (zettel-workspace--tabline-space-toggle t)
-             (on (zettel-workspace-workspace-tabline-formatted)))
-        (should (string-suffix-p " " on))
-        (should (string-suffix-p (concat off " ") on))
-        ;; The extra space is the zero-width cache-buster, not a
-        ;; visible-width tick that could re-wrap the row.
-        (should (get-text-property (1- (length on)) 'invisible on))))))
+      (let* ((zettel-workspace--tab-bar-redraws 7)
+             (seven (zettel-workspace-workspace-tabline-formatted))
+             (zettel-workspace--tab-bar-redraws 8)
+             (eight (zettel-workspace-workspace-tabline-formatted)))
+        (should (equal (concat (substring seven 0 -1) "8") eight))
+        ;; Zero-width, not a visible-width change that could re-wrap the row.
+        (should (get-text-property (1- (length eight)) 'invisible eight))))))
 
 (defmacro zettel-workspace-test--with-eight-registered-workspaces (&rest body)
   "Run BODY with ws-one..ws-eight registered and ws-five current.
@@ -1519,7 +1533,7 @@ the tab-bar's pixel height constant."
     (cl-letf (((symbol-function 'zettel-perspectives-names) (lambda () '("ws1" "ws2")))
               ((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
               ((symbol-function 'frame-width) (lambda () 80)))
-      (let ((zettel-workspace--tabline-space-toggle nil))
+      (let ((zettel-workspace--tab-bar-redraws 0))
         (should (= 0 (cl-count ?\n (zettel-workspace-workspace-tabline-formatted))))))))
 
 (ert-deftest zettel-workspace-test-workspace-tabline-formatted-pads-an-empty-row ()
@@ -1530,7 +1544,7 @@ A zero-length line would not occupy the pixel row the pinned
     (cl-letf (((symbol-function 'zettel-workspace--ws-tabline-names) (lambda () nil))
               ((symbol-function 'zettel-perspectives-current-name) (lambda () nil))
               ((symbol-function 'frame-width) (lambda () 80)))
-      (let* ((zettel-workspace--tabline-space-toggle nil)
+      (let* ((zettel-workspace--tab-bar-redraws 0)
              (line (zettel-workspace-test-status--visible
                     (zettel-workspace-workspace-tabline-formatted))))
         ;; 79 pad columns plus the join's unfaced terminator.
@@ -1552,7 +1566,7 @@ started or ended, drawn in the bar's order behind a trailing count."
                  (lambda (ns) (number-sequence 1 (length ns))))
                 ((symbol-function 'zettel-workspace-roster-last-turn-boundary-ms)
                  (lambda (ws) (cdr (assoc ws ranks)))))
-        (let ((zettel-workspace--tabline-space-toggle nil))
+        (let ((zettel-workspace--tab-bar-redraws 0))
           ;; Act
           (let ((visible (string-trim (zettel-workspace-test-status--visible
                                        (zettel-workspace-workspace-tabline-formatted)))))
@@ -1560,6 +1574,67 @@ started or ended, drawn in the bar's order behind a trailing count."
             (should (string-match-p "bravo .*delta .*\\+[0-9]+\\'" visible))
             (dolist (omitted '("alpha" "charlie" "echo"))
               (should-not (string-search omitted visible)))))))))
+
+;;;; ---- Tests: the looks one render shares ----
+
+(ert-deftest zettel-workspace-test-status-one-render-chooses-each-ink-once ()
+  "However many tabs a render draws, the ink against one ground is chosen once."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((grounds nil)
+          (measure (symbol-function 'zettel-workspace-color-contrast-ratio)))
+      (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "a"))
+                ((symbol-function 'zettel-workspace-color-contrast-ratio)
+                 (lambda (ink ground)
+                   (push (cons ink ground) grounds)
+                   (funcall measure ink ground))))
+        ;; Act
+        (zettel-workspace--tabline-rendered-entries '("a" "b" "c" "d"))
+        ;; Assert
+        (should grounds)
+        (should (= (length grounds) (length (delete-dups (copy-sequence grounds)))))))))
+
+(ert-deftest zettel-workspace-test-status-a-shared-look-draws-the-same-tabs ()
+  "A tab drawn among others is the tab drawn alone, faces included."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () "a"))
+              ((symbol-function 'zettel-workspace-roster-drawn-tab-numbers)
+               (lambda (names) (number-sequence 1 (length names)))))
+      ;; Act
+      (let ((together (zettel-workspace--tabline-rendered-entries '("a" "b")))
+            (alone (list (zettel-workspace--render-tab-entry "a" "a" 1)
+                         (zettel-workspace--render-tab-entry "b" "a" 2))))
+        ;; Assert
+        (should (cl-every #'equal-including-properties together alone))))))
+
+(ert-deftest zettel-workspace-test-status-the-next-render-reads-the-looks-again ()
+  "A look lives no longer than its render, so a theme change shows at the next."
+  ;; Arrange
+  (let ((ground "#ffffff"))
+    (cl-letf (((symbol-function 'face-background) (lambda (&rest _) ground)))
+      (let ((before (zettel-workspace--with-tab-looks (zettel-workspace--tab-unarmed-face))))
+        ;; Act
+        (setq ground "#000000")
+        (let ((after (zettel-workspace--with-tab-looks (zettel-workspace--tab-unarmed-face))))
+          ;; Assert
+          (should (equal (plist-get (car before) :background) "#ffffff"))
+          (should (equal (plist-get (car after) :background) "#000000"))
+          (should-not (equal (plist-get (car before) :foreground)
+                             (plist-get (car after) :foreground))))))))
+
+(ert-deftest zettel-workspace-test-status-a-look-outside-a-render-is-never-kept ()
+  "Outside a render every ask resolves the look again."
+  (let ((resolved 0))
+    (dotimes (_ 2)
+      (zettel-workspace--tab-look 'a-look (cl-incf resolved)))
+    (should (= resolved 2))))
+
+(ert-deftest zettel-workspace-test-status-a-look-that-signals-is-not-kept ()
+  "A look that could not be resolved signals, and the next ask resolves it."
+  (zettel-workspace--with-tab-looks
+    (should-error (zettel-workspace--tab-look 'a-look (error "No ground")))
+    (should (equal (zettel-workspace--tab-look 'a-look 'found) 'found))))
 
 ;;;; ---- Tests: the render key (structural repaint identity) ----
 
@@ -1610,9 +1685,9 @@ differently do not thrash each other's identity."
 
 (ert-deftest zettel-workspace-test-workspace-tabline-formatted-changes-content-when-the-arm-changes ()
   "The drawn string differs by CONTENT, not only by face, across an arm change.
-Same workspaces, same toggle, same selection; only the roster arm moved.
-If the two strings were `equal' the tab bar would keep painting the old
-arm until the repaint heartbeat's next tick.
+Same workspaces, same redraw count, same selection; only the roster arm
+moved.  If the two strings were `equal' the tab bar would keep painting the
+old arm.
 
 \"ws1\" is deliberately UNSELECTED here (current name is a different,
 absent workspace): a SELECTED tab now paints the owner's selection grey
@@ -1623,7 +1698,7 @@ exercised on the selected tab instead."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((persp-names-cache '("ws1"))
-          (zettel-workspace--tabline-space-toggle nil)
+          (zettel-workspace--tab-bar-redraws 0)
           (arm :thinking))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "current-ws"))
                 ((symbol-function 'frame-width) (lambda () 80))
@@ -1648,7 +1723,7 @@ standing in still says when its status moves."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((persp-names-cache '("ws1"))
-          (zettel-workspace--tabline-space-toggle nil)
+          (zettel-workspace--tab-bar-redraws 0)
           (arm :thinking))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'frame-width) (lambda () 80))
@@ -1667,7 +1742,7 @@ standing in still says when its status moves."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "ws1" :project-dir "/tmp/ws1")
     (let ((persp-names-cache '("ws1"))
-          (zettel-workspace--tabline-space-toggle nil))
+          (zettel-workspace--tab-bar-redraws 0))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "ws1"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
@@ -1677,25 +1752,70 @@ standing in still says when its status moves."
         (should (equal (zettel-workspace-workspace-tabline-formatted)
                        (zettel-workspace-workspace-tabline-formatted)))))))
 
-(ert-deftest zettel-workspace-test-roster-push-repaints-the-tab-bar ()
-  "A roster push drives the tab-bar repaint itself, not the heartbeat."
-  ;; Arrange
-  (let ((redraws 0))
-    (cl-letf (((symbol-function 'zettel-workspace--force-tab-bar-redraw)
-               (lambda () (cl-incf redraws))))
+;;;; ---- A format the tab bar draws reaches it when it is set ----
+
+(ert-deftest zettel-workspace-test-status-setting-a-tab-format-redraws-the-bar ()
+  "Each format the tabs are drawn with, set through Custom, is stored and asks
+for one redraw."
+  (dolist (option '(zettel-workspace-tab-bracket-format zettel-workspace-tab-name-padding))
+    (cl-progv (list option) (list "old %s")
+      (let ((zettel-workspace--tab-bar-redraws 0))
+        ;; Act
+        (funcall (get option 'custom-set) option "new %s")
+        ;; Assert
+        (should (equal (list option (symbol-value option) zettel-workspace--tab-bar-redraws)
+                       (list option "new %s" 1)))))))
+
+(defmacro zettel-workspace-test-status--with-persp-hooks (&rest body)
+  "Run BODY with persp-mode's hooks bound empty and its load forms run for them.
+What the modules asked, as they loaded, to have registered once persp-mode
+loads is on the scratch hooks by the time BODY runs.  THE MACRO REGISTERS
+NOTHING ITSELF, so a registration missing from a module is missing here.
+`provide' runs the waiting forms whether or not the feature is held already."
+  (declare (indent 0))
+  `(let ((persp-activated-functions nil)
+         (persp-names-cache-changed-functions nil)
+         (persp-before-kill-functions nil)
+         (persp-before-deactivate-functions nil)
+         (already (featurep 'persp-mode)))
+     (unwind-protect
+         ;; The bar's installer waits for persp-mode too, and writes globals.
+         (cl-letf (((symbol-function 'zettel-workspace--install-fixed-height-tab-bar) #'ignore))
+           (provide 'persp-mode)
+           ,@body)
+       (unless already (setq features (delq 'persp-mode features))))))
+
+(ert-deftest zettel-workspace-test-status-a-perspective-made-or-killed-redraws-the-bar ()
+  "The bar draws the workspaces that have a perspective, so their names' change
+asks for a redraw."
+  (zettel-workspace-test-status--with-persp-hooks
+    (let ((zettel-workspace--tab-bar-redraws 0)
+          (persp-names-cache-changed-functions
+           (seq-filter (lambda (fn) (eq fn #'zettel-workspace--redraw-tab-bar-on-tabs-changed))
+                       persp-names-cache-changed-functions)))
       ;; Act
-      (run-hook-with-args 'zettel-workspace-roster-update-functions 'roster)
+      (run-hook-with-args 'persp-names-cache-changed-functions '("a") '("a" "b"))
       ;; Assert
-      (should (memq #'zettel-workspace-status-repaint-on-roster-push
-                    zettel-workspace-roster-update-functions))
-      (should (= 1 redraws)))))
+      (should (= zettel-workspace--tab-bar-redraws 1)))))
+
+(ert-deftest zettel-workspace-test-status-standing-on-another-perspective-redraws-the-bar ()
+  "The bar marks the current workspace, so a switch asks for a redraw itself."
+  (zettel-workspace-test-status--with-persp-hooks
+    (let ((zettel-workspace--tab-bar-redraws 0)
+          (persp-activated-functions
+           (seq-filter (lambda (fn) (eq fn #'zettel-workspace--redraw-tab-bar-on-tabs-changed))
+                       persp-activated-functions)))
+      ;; Act
+      (run-hook-with-args 'persp-activated-functions 'frame)
+      ;; Assert
+      (should (= zettel-workspace--tab-bar-redraws 1)))))
 
 (ert-deftest zettel-workspace-test-workspace-tabline-formatted-one-workspace-one-tab ()
   "One registered workspace is drawn as exactly one tab."
   (zettel-workspace-test--with-clean-state
     (zettel-workspace--ws-put "solo" :project-dir "/tmp/solo")
     (let ((persp-names-cache '("solo"))
-          (zettel-workspace--tabline-space-toggle nil))
+          (zettel-workspace--tab-bar-redraws 0))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "solo"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
@@ -1711,7 +1831,7 @@ standing in still says when its status moves."
     (zettel-workspace--ws-put "first" :project-dir "/tmp/first")
     (zettel-workspace--ws-put "second" :project-dir "/tmp/second")
     (let ((persp-names-cache '("first" "second"))
-          (zettel-workspace--tabline-space-toggle nil))
+          (zettel-workspace--tab-bar-redraws 0))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "second"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ;; Before the roster's first push the registered names are drawn.
@@ -1854,7 +1974,7 @@ back to echoing its caption (the whole bar) in the echo area."
     (zettel-workspace--ws-put "first" :project-dir "/tmp/first")
     (zettel-workspace--ws-put "second" :project-dir "/tmp/second")
     (let ((persp-names-cache '("first" "second"))
-          (zettel-workspace--tabline-space-toggle nil))
+          (zettel-workspace--tab-bar-redraws 0))
       (cl-letf (((symbol-function 'zettel-perspectives-current-name) (lambda () "second"))
                 ((symbol-function 'frame-width) (lambda () 80))
                 ((symbol-function 'zettel-workspace-roster-drawn-tab-order) (lambda () nil)))
@@ -1877,22 +1997,21 @@ back to echoing its caption (the whole bar) in the echo area."
 
 (ert-deftest zettel-workspace-test-current-workspace-name-segment-is-invisible ()
   "The right-aligned current-workspace segment carries `invisible t' so its only
-purpose is the alternating-space cache-bust."
+purpose is the cache-bust."
   (zettel-workspace-test--with-clean-state
     (cl-letf (((symbol-function 'safe-persp-name) (lambda (_p) "ws1"))
               ((symbol-function 'get-current-persp) (lambda () nil)))
       (let ((result (zettel-workspace-current-workspace-name-segment)))
         (should (get-text-property 0 'invisible result))))))
 
-(ert-deftest zettel-workspace-test-current-workspace-name-segment-alternates-across-toggle ()
-  "Consecutive renders with opposite toggle values produce different segment
-strings."
+(ert-deftest zettel-workspace-test-current-workspace-name-segment-differs-after-a-redraw-was-asked-for ()
+  "The segments either side of an asked-for redraw are different strings."
   (zettel-workspace-test--with-clean-state
     (cl-letf (((symbol-function 'safe-persp-name) (lambda (_p) "ws1"))
               ((symbol-function 'get-current-persp) (lambda () nil)))
-      (let* ((zettel-workspace--tabline-space-toggle nil)
+      (let* ((zettel-workspace--tab-bar-redraws 0)
              (r-off (zettel-workspace-current-workspace-name-segment))
-             (zettel-workspace--tabline-space-toggle t)
+             (zettel-workspace--tab-bar-redraws 1)
              (r-on (zettel-workspace-current-workspace-name-segment)))
         (should-not (equal r-off r-on))))))
 
@@ -2678,8 +2797,6 @@ row source is `<= W + 1' chars total -- with the caller passing
       (should (plist-get result :hook-present))
       (should-not pre-redisplay-function))))
 
-(defvar persp-activated-functions)
-
 (defmacro zettel-workspace-test-status--with-tabbar-install (frames &rest body)
   "Run BODY around `zettel-workspace--install-fixed-height-tab-bar' in isolation.
 FRAMES is evaluated to the graphical frame list the installer sees.  Every
@@ -2890,6 +3007,16 @@ but nothing stops Emacs's own line recalculation from moving it."
       (should (equal pinned '((frame-a 0))))
       (should (= zettel-workspace--tabline-row-count
                  (alist-get 'tab-bar-lines default-frame-alist))))))
+
+(ert-deftest zettel-workspace-test-status-loading-redraws-the-bar ()
+  "Every load of status.el runs the installer, which redraws the bar: a load may
+have changed any color or format the bar is drawn from."
+  (zettel-workspace-test-status--with-tabbar-install nil
+    (let ((zettel-workspace--tab-bar-redraws 0))
+      ;; Act
+      (zettel-workspace--install-fixed-height-tab-bar)
+      ;; Assert
+      (should (> zettel-workspace--tab-bar-redraws 0)))))
 
 (ert-deftest zettel-workspace-test-tabbar-install-macro-leaks-no-hook ()
   "The install harness restores every hook the installer appends to."
@@ -4055,6 +4182,71 @@ between the arming and the 0 ms step cannot restart the blink."
       ;; Assert
       (should-not (zettel-workspace-status-attention-visible-p "alpha")))))
 
+(ert-deftest zettel-workspace-test-status-a-marker-whose-row-is-gone-is-forgotten ()
+  "A marker under a name no row resolves to, its workspace torn down or renamed,
+leaves with the next push, so the table empties."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal)))
+      (puthash "alpha" t zettel-workspace-status--marker-on)
+      (puthash "gone" t zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention t
+        ;; Act
+        (zettel-workspace-status-sync-attention 'roster))
+      ;; Assert
+      (should (equal (hash-table-keys zettel-workspace-status--marker-on) '("alpha"))))))
+
+(ert-deftest zettel-workspace-test-status-a-push-with-no-marker-scans-and-cancels-nothing ()
+  "No marker on a row and none standing: no registry scan, no cancelled blink."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (touched nil))
+      (zettel-workspace-test-status--syncing-attention nil
+        (cl-letf (((symbol-function 'zettel-workspace--ws-ref-id-table)
+                   (lambda () (push 'scan touched) (make-hash-table :test 'equal)))
+                  ((symbol-function 'zettel-workspace--cancel-timer-key)
+                   (lambda (_key) (push 'cancel touched))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should-not touched))))
+
+(ert-deftest zettel-workspace-test-status-a-push-in-a-blinks-off-step-does-not-re-blink ()
+  "A marker that stands undrawn for one step of its blink has not arrived again."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (blinked nil))
+      (puthash "alpha" nil zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention t
+        (cl-letf (((symbol-function 'zettel-workspace-status-blink-tab)
+                   (lambda (ws) (push ws blinked))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should-not blinked))))
+
+(ert-deftest zettel-workspace-test-status-a-marker-departed-in-an-off-step-is-forgotten ()
+  "A marker retracted while undrawn leaves no key, cancels its blink and
+redraws nothing."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal))
+          (cancelled 0)
+          (redraws 0))
+      (puthash "alpha" nil zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention nil
+        (cl-letf (((symbol-function 'zettel-workspace--cancel-timer-key)
+                   (lambda (_key) (cl-incf cancelled)))
+                  ((symbol-function 'zettel-workspace--force-tab-bar-redraw)
+                   (lambda (&rest _) (cl-incf redraws))))
+          ;; Act
+          (zettel-workspace-status-sync-attention 'roster)))
+      ;; Assert
+      (should (equal (list (hash-table-count zettel-workspace-status--marker-on) cancelled redraws)
+                     (list 0 (length zettel-workspace-status-blink-schedule) 0))))))
+
 ;;;; ---- The paint -------------------------------------------------------
 
 (ert-deftest zettel-workspace-test-status-display-state-is-the-arm-with-panels-open ()
@@ -4244,19 +4436,7 @@ bracket-only paint, which is the blessed treatment."
       (should-error (zettel-workspace-status--priority-file "p1"))
       (should (string-match-p "elisp.status.priority-file: priority \"p1\" has no picture" (car logged))))))
 
-;;;; ---- The heartbeat ---------------------------------------------------
-
-(ert-deftest zettel-workspace-test-status-the-dwell-tick-repaints ()
-  "The whole heartbeat: repaint.  Nothing is polled and nothing is written."
-  ;; Arrange
-  (zettel-workspace-test--with-clean-state
-    (let ((repainted 0))
-      (cl-letf (((symbol-function 'zettel-workspace--force-tab-bar-redraw)
-                 (lambda () (cl-incf repainted))))
-        ;; Act
-        (zettel-workspace--status-dwell-tick)
-        ;; Assert
-        (should (equal repainted 1))))))
+;;;; ---- Frame focus -----------------------------------------------------
 
 (ert-deftest zettel-workspace-test-status-frame-focus-repaints-and-polls-nothing ()
   "Regaining focus draws what already arrived on the roster stream."

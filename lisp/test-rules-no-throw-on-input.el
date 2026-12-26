@@ -10,7 +10,7 @@
 ;; emission, GLib's emission list keeps naming the dead stack frame, and the
 ;; next `notify' signal anywhere in the process segfaults walking it.  The
 ;; e2e sandbox's Emacs died that way in most merge gates from 2026-10-25,
-;; when bytecode.el's compile slices ran under `while-no-input'.
+;; when compile slices in the editor ran under `while-no-input'.
 ;;
 ;; So no module may use it, nor bind `throw-on-input' by hand: this suite
 ;; reads every `lisp/*.el' source (tests aside) form by form and refuses

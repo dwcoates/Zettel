@@ -74,6 +74,8 @@ type renderOptions struct {
 	// names maps a daemon workspace ID to the workspace's name, so every
 	// renderer names a workspace and never shows only its ID.
 	names map[string]string
+	// since and until are the window a stalls read ranks.
+	since, until time.Time
 }
 
 // ordered answers whether the mode prints every record in time order, so the
@@ -212,7 +214,7 @@ func main() {
 
 func run() error {
 	var opts options
-	flag.StringVar(&opts.mode, "mode", "human", "output mode: human, json, or harvest")
+	flag.StringVar(&opts.mode, "mode", "human", "output mode: human, json, timeline, fields, tally, sample, stalls, or harvest")
 	flag.StringVar(&opts.since, "since", "", "inclusive lower time bound")
 	flag.StringVar(&opts.until, "until", "", "inclusive upper time bound")
 	flag.StringVar(&opts.minLevel, "level", "debug", "minimum level")
@@ -269,11 +271,11 @@ func run() error {
 		return errors.New("no log paths were selected")
 	}
 	switch opts.mode {
-	case "human", "json", "harvest", "tally", "sample", "timeline", "fields":
+	case "human", "json", "harvest", "tally", "sample", "stalls", "timeline", "fields":
 	default:
 		return fmt.Errorf("unknown output mode %q", opts.mode)
 	}
-	if opts.follow && (opts.mode == "harvest" || opts.mode == "tally" || opts.mode == "sample") {
+	if opts.follow && (opts.mode == "harvest" || opts.mode == "tally" || opts.mode == "sample" || opts.mode == "stalls") {
 		return fmt.Errorf("%s cannot follow", opts.mode)
 	}
 	if opts.width <= 0 {
@@ -299,6 +301,19 @@ func run() error {
 	filter, err := makeFilters(opts, now)
 	if err != nil {
 		return err
+	}
+	if opts.mode == "stalls" {
+		if filter.since == nil {
+			return errors.New("stalls mode requires --since")
+		}
+		filter.match = stallLines
+		render.since, render.until = *filter.since, now
+		// THE WINDOW'S END IS THE RENDERER'S TO APPLY: the record of the
+		// sleep in a stall is written seconds after the stall's own, so the
+		// one for the window's last stall may lie past its end.
+		if filter.until != nil {
+			render.until, filter.until = *filter.until, nil
+		}
 	}
 
 	if opts.orderedLimit <= 0 {
@@ -1228,6 +1243,8 @@ func newRenderer(render renderOptions, out io.Writer) renderer {
 		}}
 	case "harvest":
 		return &harvestRenderer{out: out, counts: make(map[harvestKey]int)}
+	case "stalls":
+		return &stallsRenderer{out: out, since: render.since, until: render.until, slept: make(map[stallEnd]float64)}
 	case "tally", "sample":
 		return &groupRenderer{out: out, table: render.mode == "tally", sampleN: render.sampleN, width: render.width,
 			counts: make(map[groupKey]int), samples: make(map[groupKey][]record)}
@@ -1430,6 +1447,215 @@ func (r *groupRenderer) finish([]sinkFinding) error {
 		}
 	}
 	return nil
+}
+
+// stallLines matches every line a stalls read ranks, as it is written: the
+// editor's record of a stall (lisp/stall.el), its record of a stall the host
+// slept through (lisp/latency-report.el), and the daemon's of the version
+// deployed.
+var stallLines = regexp.MustCompile(`"message":"elisp\.stall\.(culprit|slept) |"operation":"daemon\.deployed_version"`)
+
+// stallFloor is the shortest stall there is, in seconds: the daemon's floor
+// for the metric (runtimemetrics, KindEditorStall). What is left of a stall
+// under it once the host's sleep is taken out was no stall.
+const stallFloor = 0.05
+
+// unknownVersion names the time no record says the version of.
+const unknownVersion = "unknown"
+
+// stallEnd names one stall by the Emacs that had it and the instant it ended,
+// which its record and the record of the host's sleep in it both carry.
+type stallEnd struct {
+	pid     int64
+	endedAt string
+}
+
+type stall struct {
+	instant time.Time
+	seconds float64
+	culprit string
+	end     stallEnd
+}
+
+type deployed struct {
+	version string
+	at      time.Time
+}
+
+// stallsRenderer is --stalls: the editor's stalls ranked by what held it, and
+// counted by the version that was deployed.
+//
+// THE HOST'S SLEEP IS TAKEN OUT of each stall it was part of, as the metric
+// takes it out. The editor learns of it from the daemon's answer to its
+// report, so it is a record of its own, joined here.
+type stallsRenderer struct {
+	out          io.Writer
+	since, until time.Time
+	stalls       []stall
+	slept        map[stallEnd]float64
+	versions     []deployed
+}
+
+func (r *stallsRenderer) add(rec record) error {
+	switch {
+	case rec.Runtime == "emacs" && strings.HasPrefix(rec.Message, "elisp.stall.slept "):
+		seconds, err := secondsField(rec, "slept")
+		if err != nil {
+			return err
+		}
+		r.slept[stallEndOf(rec)] += seconds
+	case rec.instant.After(r.until):
+	case rec.Runtime == "daemon" && rec.Operation == "daemon.deployed_version" && rec.Level == "error":
+		// The daemon could not tell the version, and withdrew the last one.
+		r.versions = append(r.versions, deployed{version: unknownVersion, at: rec.instant})
+	case rec.Runtime == "daemon" && rec.Operation == "daemon.deployed_version":
+		version := fieldValue(rec, "version")
+		if version == "" {
+			return fmt.Errorf("the deployed version recorded at %s has no version", rec.Timestamp)
+		}
+		r.versions = append(r.versions, deployed{version: version, at: rec.instant})
+	case rec.Runtime == "emacs" && strings.HasPrefix(rec.Message, "elisp.stall.culprit "):
+		seconds, err := secondsField(rec, "seconds")
+		if err != nil {
+			return err
+		}
+		culprit := fieldValue(rec, "source")
+		if culprit == "" {
+			return fmt.Errorf("the stall recorded at %s has no source", rec.Timestamp)
+		}
+		if function := fieldValue(rec, "function"); function != "" {
+			culprit += ":" + function
+		}
+		r.stalls = append(r.stalls, stall{instant: rec.instant, seconds: seconds, culprit: culprit, end: stallEndOf(rec)})
+	}
+	return nil
+}
+
+func stallEndOf(rec record) stallEnd {
+	end := stallEnd{endedAt: fieldValue(rec, "ended_at")}
+	if rec.PID != nil {
+		end.pid = *rec.PID
+	}
+	return end
+}
+
+func secondsField(rec record, name string) (float64, error) {
+	seconds, err := strconv.ParseFloat(fieldValue(rec, name), 64)
+	if err != nil {
+		return 0, fmt.Errorf("the stall record at %s has no %s in seconds: %w", rec.Timestamp, name, err)
+	}
+	return seconds, nil
+}
+
+// stallTotal is what one culprit, or one version, held the editor for.
+type stallTotal struct {
+	name    string
+	at      time.Time
+	count   int
+	seconds float64
+	longest float64
+	// byCulprit is each culprit's seconds within a version.
+	byCulprit map[string]float64
+}
+
+func (t *stallTotal) take(s stall) {
+	t.count++
+	t.seconds += s.seconds
+	t.longest = max(t.longest, s.seconds)
+	if t.byCulprit == nil {
+		t.byCulprit = make(map[string]float64)
+	}
+	t.byCulprit[s.culprit] += s.seconds
+}
+
+// worst names the culprit that held the editor longest in all, the
+// alphabet's first among equals.
+func (t *stallTotal) worst() string {
+	worst := ""
+	for culprit, seconds := range t.byCulprit {
+		if worst == "" || seconds > t.byCulprit[worst] || (seconds == t.byCulprit[worst] && culprit < worst) {
+			worst = culprit
+		}
+	}
+	return worst
+}
+
+// awakeStalls answers the stalls less the host's sleep, how many of them it
+// was part of, and how long it was in all.
+func (r *stallsRenderer) awakeStalls() (awake []stall, touched int, slept float64) {
+	for _, s := range r.stalls {
+		if asleep := min(r.slept[s.end], s.seconds); s.end.endedAt != "" && asleep > 0 {
+			touched++
+			slept += asleep
+			s.seconds -= asleep
+		}
+		if s.seconds >= stallFloor {
+			awake = append(awake, s)
+		}
+	}
+	return awake, touched, slept
+}
+
+// periods answers each version's time in the window, oldest first, a version
+// recorded again while it stands being the same one. What comes before the
+// first record is a period of its own, whose version the window does not say.
+func (r *stallsRenderer) periods() []*stallTotal {
+	sort.SliceStable(r.versions, func(i, j int) bool { return r.versions[i].at.Before(r.versions[j].at) })
+	periods := []*stallTotal{{name: unknownVersion, at: r.since}}
+	for _, version := range r.versions {
+		if periods[len(periods)-1].name != version.version {
+			periods = append(periods, &stallTotal{name: version.version, at: version.at})
+		}
+	}
+	return periods
+}
+
+func (r *stallsRenderer) finish([]sinkFinding) error {
+	stalls, touched, slept := r.awakeStalls()
+	culprits := make(map[string]*stallTotal)
+	all := &stallTotal{}
+	periods := r.periods()
+	for _, s := range stalls {
+		all.take(s)
+		if culprits[s.culprit] == nil {
+			culprits[s.culprit] = &stallTotal{name: s.culprit}
+		}
+		culprits[s.culprit].take(s)
+		after := sort.Search(len(periods), func(i int) bool { return periods[i].at.After(s.instant) })
+		periods[max(after-1, 0)].take(s)
+	}
+	ranked := make([]*stallTotal, 0, len(culprits))
+	for _, total := range culprits {
+		ranked = append(ranked, total)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].seconds != ranked[j].seconds {
+			return ranked[i].seconds > ranked[j].seconds
+		}
+		return ranked[i].name < ranked[j].name
+	})
+
+	writer := tabwriter.NewWriter(r.out, 0, 4, 2, ' ', 0)
+	fmt.Fprintf(writer, "%d stalls held the editor %.1f s. The host's sleep, %.1f s in %d stalls, is taken out.\n\n",
+		all.count, all.seconds, slept, touched)
+	fmt.Fprintln(writer, "SECONDS\tSHARE\tSTALLS\tLONGEST\tCULPRIT")
+	for _, total := range ranked {
+		fmt.Fprintf(writer, "%.1f\t%.1f%%\t%d\t%.2f\t%s\n",
+			total.seconds, 100*total.seconds/all.seconds, total.count, total.longest, total.name)
+	}
+	fmt.Fprintln(writer, "\nVERSION\tDEPLOYED\tHOURS\tSECONDS\tSTALLS\tLONGEST\tWORST CULPRIT")
+	for index, period := range periods {
+		end := r.until
+		if index+1 < len(periods) {
+			end = periods[index+1].at
+		}
+		if period.count == 0 {
+			continue
+		}
+		fmt.Fprintf(writer, "%s\t%s\t%.1f\t%.1f\t%d\t%.2f\t%s\n", period.name, period.at.Local().Format("2006-01-02 15:04"),
+			end.Sub(period.at).Hours(), period.seconds, period.count, period.longest, period.worst())
+	}
+	return writer.Flush()
 }
 
 // sortedGroupKeys orders groups by count descending — the cheapest way to

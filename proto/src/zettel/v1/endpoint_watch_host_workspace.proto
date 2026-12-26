@@ -145,10 +145,18 @@ message WatchHostWorkspaceResponse {
     HostWorkspaceMentions mentions = 21;
     // THE NAMES THIS WORKSPACE'S COMPOSER COMPLETES: the same mention targets
     // this workspace's page links (frontend.v1.WorkspaceMentionTargets, the
-    // daemon's one resolve for this viewer), whole-replaced whenever the set
-    // changes. Emacs completes and marks exactly these names, so a name the
-    // composer offers is always a link in the feed. State, not an event: a
-    // late subscriber is sent the set in force first.
+    // daemon's one resolve for this viewer), whole-replaced. Emacs completes
+    // and marks exactly these names, so a name the composer offers is always a
+    // link in the feed. State, not an event: a late subscriber is sent the set
+    // in force first.
+    //
+    // A LATER SET IS SENT ONLY WHILE THE WORKSPACE IS THE SELECTED ONE
+    // (frontend.v1.WorkspaceRoster.current), because only its composer is on
+    // screen: a new workspace changes every workspace's set, and pushing each
+    // one cost the editor a whole set per open workspace. The set of a
+    // workspace that is not selected may therefore be an old one, and the set
+    // in force follows once the workspace is selected, after that selection's
+    // answer, when it differs from the last one this stream sent.
     frontend.v1.WorkspaceMentionTargets mention_targets = 22;
     // THE COMPOSER COMPLETIONS THE READER TOOK, whole-replaced on every
     // change: Emacs's standing record of them, which orders the composer's

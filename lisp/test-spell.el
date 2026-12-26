@@ -203,6 +203,16 @@ logged."
   "Prose resumes after an inline code span closes on the same line."
   (should (zettel-workspace-test-spell--prose-p "run `git` and re|cieve")))
 
+(ert-deftest zettel-workspace-test-spell-prose-after-the-last-lines-backtick ()
+  "A backtick left open on an earlier line opens no code on this one."
+  (should (zettel-workspace-test-spell--prose-p "an odd ` here\nthen re|cieve")))
+
+(ert-deftest zettel-workspace-test-spell-prose-a-code-token-needs-no-scan-of-the-text ()
+  "A word whose own token is code is decided without looking for a fence."
+  (cl-letf (((symbol-function 'zettel-workspace--spell-in-fence-p)
+             (lambda (_pos) (ert-fail "scanned the text for fences"))))
+    (should-not (zettel-workspace-test-spell--prose-p "call foo_ba|r here"))))
+
 (ert-deftest zettel-workspace-test-spell-prose-not-a-path ()
   "A path is code."
   (should-not (zettel-workspace-test-spell--prose-p "open ~/src/foo|bar/baz")))
@@ -357,6 +367,10 @@ dictionary, then flyspell starts."
             (should (equal ispell-program-name "/opt/bin/hunspell"))
             (should (equal (getenv "DICPATH") dir))
             (should (local-variable-p 'ispell-local-dictionary))
+            (should (local-variable-p 'zettel-workspace--spell-dictionary-files))
+            (should (equal (sort (copy-sequence zettel-workspace--spell-dictionary-files) #'string<)
+                           (list (expand-file-name "en_US-scowl80.aff" dir)
+                                 (expand-file-name "en_US-scowl80.dic" dir))))
             (should (equal ispell-local-dictionary "en_US-scowl80"))
             (should (eq flyspell-generic-check-word-predicate #'zettel-workspace--spell-check-word-p))
             (should (assq 'flyspell-mode minor-mode-overriding-map-alist))
@@ -447,6 +461,7 @@ The global queue is bound afresh, and a timer it arms is cancelled after."
   (declare (indent 0))
   `(let ((ran nil)
          (zettel-workspace--spell-pending-buffers nil)
+         (zettel-workspace--spell-correct-words nil)
          (zettel-workspace--spell-check-timer nil))
      (cl-letf (((symbol-function 'zettel-workspace--spell-run-hunspell)
                 (lambda (input callback) (setq ran (append ran (list (cons input callback)))))))
@@ -732,6 +747,182 @@ Binds `answer' to the sent check's callback, `span' to its markers, and
       (kill-buffer buf)
       (funcall (cdr (car ran)) t "& wrold 1 2: world\n\n")
       (should-not (marker-buffer (car span))))))
+
+;; THE WORDS HUNSPELL CALLED CORRECT
+
+(defun zettel-workspace-test-spell--check-again ()
+  "Queue the whole buffer and check it, as finishing its last word would."
+  (zettel-workspace--spell-queue (point-min) (point-max))
+  (zettel-workspace--spell-check-pending-buffers))
+
+(ert-deftest zettel-workspace-test-spell-a-word-called-correct-is-not-asked-again ()
+  "A correct word checked again starts no hunspell, and its span is released."
+  (zettel-workspace-test-spell--answering "world"
+    ;; Arrange
+    (funcall answer t "@(#) banner\n\n")
+    ;; Act
+    (zettel-workspace--spell-queue (point-min) (point-max))
+    (let ((again zettel-workspace--spell-pending))
+      (zettel-workspace--spell-check-pending-buffers)
+      ;; Assert
+      (should (= (length ran) 1))
+      (should-not (marker-buffer (car again))))))
+
+(ert-deftest zettel-workspace-test-spell-a-known-correct-word-loses-its-mark ()
+  "A mark standing on a word known to be correct is cleared without hunspell."
+  (zettel-workspace-test-spell--answering "world"
+    ;; Arrange
+    (funcall answer t "@(#) banner\n\n")
+    (flyspell-highlight-incorrect-region 1 6 nil)
+    (should (equal (funcall marks) '("world")))
+    ;; Act
+    (zettel-workspace-test-spell--check-again)
+    ;; Assert
+    (should-not (funcall marks))
+    (should (= (length ran) 1))))
+
+(ert-deftest zettel-workspace-test-spell-a-misspelled-word-is-asked-every-time ()
+  "A misspelling is never remembered: it may be in the person's dictionary by
+now."
+  (zettel-workspace-test-spell--answering "wrold"
+    (funcall answer t "& wrold 1 0: world\n\n")
+    (zettel-workspace-test-spell--check-again)
+    (should (= (length ran) 2))))
+
+(ert-deftest zettel-workspace-test-spell-a-failed-check-remembers-nothing ()
+  "A word whose check failed is asked about again."
+  (zettel-workspace-test-spell--answering "world"
+    (cl-letf (((symbol-function 'zettel-workspace--emit-warn) #'ignore))
+      (funcall answer nil "no dictionary"))
+    (zettel-workspace-test-spell--check-again)
+    (should (= (length ran) 2))))
+
+(ert-deftest zettel-workspace-test-spell-several-words-are-not-remembered-as-one ()
+  "Text of more than one word is asked about every time."
+  (zettel-workspace-test-spell--answering "hello world"
+    (funcall answer t "@(#) banner\n\n")
+    (zettel-workspace-test-spell--check-again)
+    (should (= (length ran) 2))))
+
+(ert-deftest zettel-workspace-test-spell-a-word-is-correct-in-its-own-dictionary-only ()
+  "A word one dictionary holds is asked about again under another."
+  (zettel-workspace-test-spell--answering "world"
+    ;; Arrange
+    (funcall answer t "@(#) banner\n\n")
+    ;; Act
+    (setq-local ispell-local-dictionary "other")
+    (zettel-workspace-test-spell--check-again)
+    ;; Assert
+    (should (= (length ran) 2))))
+
+(ert-deftest zettel-workspace-test-spell-remembered-words-are-bounded ()
+  "Past the bound every remembered word is forgotten, and the new one kept."
+  (let ((known (make-hash-table :test 'equal)))
+    (cl-letf (((symbol-value 'zettel-workspace--spell-correct-words-bound) 2))
+      (dolist (word '("one" "two" "three"))
+        (zettel-workspace--spell-remember-correct word known)))
+    (should (= (hash-table-count known) 1))
+    (should (gethash "three" known))))
+
+(defmacro zettel-workspace-test-spell--with-word-lists (dir &rest body)
+  "Run BODY with the composers' dictionary files in DIR, a fresh directory.
+DIR is the home directory too, holding no personal word list."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-temp-dir ,dir "zettel-workspace-test-spell-lists-"
+     (let ((process-environment
+            (append (list (concat "HOME=" ,dir) "WORDLIST") process-environment))
+           (zettel-workspace--spell-dictionary-files
+            (mapcar (lambda (name) (expand-file-name name ,dir))
+                    '("en_US-scowl80.aff" "en_US-scowl80.dic"))))
+       (dolist (file zettel-workspace--spell-dictionary-files)
+         (write-region "" nil file nil 'silent))
+       ,@body)))
+
+(defun zettel-workspace-test-spell--asked-around (change)
+  "Return how often a correct word is asked about, checked before and after CHANGE.
+CHANGE is called with the directory of
+`zettel-workspace-test-spell--with-word-lists'."
+  (let ((asked nil))
+    (zettel-workspace-test-spell--with-word-lists dir
+      (zettel-workspace-test-spell--answering "world"
+        (funcall answer t "@(#) banner\n\n")
+        (funcall change dir)
+        (zettel-workspace-test-spell--check-again)
+        (setq asked (length ran))))
+    asked))
+
+(ert-deftest zettel-workspace-test-spell-unchanged-word-lists-keep-the-words ()
+  "A correct word is not asked about again while no word list changed."
+  (should (= (zettel-workspace-test-spell--asked-around #'ignore) 1)))
+
+(ert-deftest zettel-workspace-test-spell-a-changed-dic-forgets-the-words ()
+  "A correct word is asked about again once the dictionary's words changed."
+  (should (= (zettel-workspace-test-spell--asked-around
+              (lambda (dir) (set-file-times (expand-file-name "en_US-scowl80.dic" dir) 1)))
+             2)))
+
+(ert-deftest zettel-workspace-test-spell-a-changed-aff-forgets-the-words ()
+  "A correct word is asked about again once the dictionary's affixes changed."
+  (should (= (zettel-workspace-test-spell--asked-around
+              (lambda (dir) (set-file-times (expand-file-name "en_US-scowl80.aff" dir) 1)))
+             2)))
+
+(ert-deftest zettel-workspace-test-spell-a-new-personal-list-forgets-the-words ()
+  "A correct word is asked about again once a personal word list appears."
+  (should (= (zettel-workspace-test-spell--asked-around
+              (lambda (dir)
+                (write-region "" nil (expand-file-name ".hunspell_en_US-scowl80" dir) nil 'silent)))
+             2)))
+
+(ert-deftest zettel-workspace-test-spell-an-answer-from-the-lists-before-is-not-remembered ()
+  "A word called correct by a check sent before a change is asked about again."
+  (zettel-workspace-test-spell--with-word-lists dir
+    (zettel-workspace-test-spell--answering "world"
+      ;; Arrange: the first check is still out when the dictionary changes.
+      (set-file-times (expand-file-name "en_US-scowl80.dic" dir) 1)
+      (zettel-workspace-test-spell--check-again)
+      (should (= (length ran) 2))
+      ;; Act
+      (funcall answer t "@(#) banner\n\n")
+      (zettel-workspace-test-spell--check-again)
+      ;; Assert
+      (should (= (length ran) 3)))))
+
+(ert-deftest zettel-workspace-test-spell-forgetting-the-words-is-recorded ()
+  "Forgetting the words of changed lists is recorded, and the first table is not."
+  (zettel-workspace-test-spell--with-logging
+    (cl-flet ((forgotten ()
+                (seq-filter (lambda (args) (string-match-p "elisp.spell.words-forgotten" (nth 1 args)))
+                            (zettel-workspace-test-spell--records 'log))))
+      (zettel-workspace-test-spell--with-word-lists dir
+        (zettel-workspace-test-spell--answering "world"
+          (should-not (forgotten))
+          ;; Act
+          (set-file-times (expand-file-name "en_US-scowl80.dic" dir) 1)
+          (zettel-workspace-test-spell--check-again)
+          ;; Assert
+          (should (= (length (forgotten)) 1)))))))
+
+(ert-deftest zettel-workspace-test-spell-personal-lists-are-the-dictionarys-own ()
+  "With no `WORDLIST' the lists are the dictionary's, at home and where it runs."
+  (let ((process-environment (append '("HOME=/home/x" "WORDLIST") process-environment))
+        (temporary-file-directory "/tmp/x/"))
+    (should (equal (zettel-workspace--spell-personal-lists "d")
+                   '("/home/x/.hunspell_d" "/tmp/x/.hunspell_d")))))
+
+(ert-deftest zettel-workspace-test-spell-personal-lists-add-the-one-wordlist-names ()
+  "The file `WORDLIST' names joins the dictionary's own lists, listed once."
+  (let ((process-environment (append '("HOME=/home/x" "WORDLIST=/lists/mine") process-environment))
+        (temporary-file-directory "/tmp/x/"))
+    (should (equal (zettel-workspace--spell-personal-lists "d")
+                   '("/home/x/.hunspell_d" "/lists/mine" "/tmp/x/.hunspell_d")))))
+
+(ert-deftest zettel-workspace-test-spell-an-empty-wordlist-names-no-file ()
+  "An empty `WORDLIST' never makes a directory pass for a word list."
+  (let ((process-environment (append '("HOME=/home/x" "WORDLIST=") process-environment))
+        (temporary-file-directory "/tmp/x/"))
+    (should (equal (zettel-workspace--spell-personal-lists "d")
+                   '("/home/x/.hunspell_d" "/tmp/x/.hunspell_d")))))
 
 (ert-deftest zettel-workspace-test-spell-a-failed-check-warns-and-marks-nothing ()
   "A hunspell that failed is recorded at WARN with what it said; nothing is marked."

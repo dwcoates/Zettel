@@ -390,8 +390,8 @@ unit".
   integration build compiles the bundle it spawns from (the roster's
   `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
   loads, what the file loads, and the generated Go files it reads as text
-  (`ertloads.go`); an elisp source's compile, that source, the compiler's
-  prelude and script, every source it requires or loads, and the directory
+  (`ertloads.go`); an elisp source's compile, that source, the script,
+  every source it requires or loads, and the directory
   settings over it (`elispcompile.go`); a script suite's script.
   Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
   `Units["<unit>"]` for one). Its toolchain (each tool
@@ -1259,16 +1259,18 @@ what the suite costs to run.
   3.1/3.1s -> 2.1/2.2s, machine 3.8/3.9s -> 3.0/3.1s, verbs 3.8/4.3s ->
   2.8/2.8s, connect 1.5/1.5s -> 0.90/0.90s.
 
-  ITS CONNECT BLOCKS, AND THAT IS NOT A TUNING CHOICE. The peer is a
-  loopback listener that answers in a fraction of a millisecond or refuses
-  on the spot. A `:nowait` dial would have to wait for the connection
-  before it could write, and every way of waiting -- an explicit
-  `accept-process-output`, or the 20ms retry Emacs performs on the write's
-  own EAGAIN -- runs the event loop. These dials happen INSIDE PROCESS
-  FILTERS (daemon-link attaches a successor from the `WatchDaemon` filter),
-  and running the event loop from inside a filter cost the e2e handover its
-  `transferred` pushes outright: sockets open, daemon pushing, Emacs
-  delivering nothing, no workspace adopted, no promotion.
+  ITS CONNECT NEVER WAITS, AND ITS REQUEST LEAVES ON A LATER TURN. A
+  blocking connect to a daemon that has stopped accepting holds the editor
+  about 7.5s a dial, which froze it for ten minutes on 2026-12-23. Waiting
+  for a `:nowait` connect is no better: every way of waiting (an explicit
+  `accept-process-output`, or Emacs's own retry when a write meets a socket
+  still connecting) runs the event loop, and these dials happen INSIDE
+  PROCESS FILTERS (daemon-link attaches a successor from the `WatchDaemon`
+  filter), where that once cost the e2e handover its `transferred` pushes
+  outright. So the dial returns at once and the request is written from the
+  socket's `open` event, in the order the calls were made. A scenario that
+  asserts what the daemon received therefore waits for it, since nothing has
+  been sent when the call returns.
 
   THE RESPONSE DECODING IS SHARED, NOT COPIED. `zettel-workspace-connect--reader` —
   status line, then a body under a `Content-Length`, `Transfer-Encoding:
@@ -1780,7 +1782,7 @@ like an improvement still needs that conversation. Code:
     as in a test run.
 
 - **The gate runs the rule suites first** (owner ruling, 2026-12-01). The roster's rule suites (`Rules: true`,
-  `roster.RuleSuites`: `repo-scans`, `byte-compile`, `shellcheck`,
+  `roster.RuleSuites`: `repo-scans`, `byte-compile`, `compiled-modules`, `shellcheck`,
   `ert-rules`, `webapp-rules`) are the checks that read the module's sources
   and hold them to a structural rule, which no workspace's targeted run ever
   names; they failed 44 of the 93 failed gates between 2026-11-22 and
@@ -2249,8 +2251,12 @@ How the daemon puts each component into service:
      coalesce into TWO stages, replacement then transfer, and never one in
      place of the other (daemon/AGENTS.md, "A coalesced bounce runs every
      kind it was asked");
-   - a stale Emacs is pushed `reload_elisp` (the whole module set in
-     `lisp/loader.el`'s order, then the heartbeat and timer re-arm check). A
+   - a stale Emacs is pushed `reload_elisp`. A child Emacs compiles the
+     modules that changed into the cache of compiled modules
+     (`lisp/elisp-cache.el`) while the editor runs on; then the whole module
+     set loads compiled in one short piece, in `lisp/loader.el`'s order, with
+     the heartbeat and timer re-arm check (`lisp/elisp-build.el`). A push of
+     the build that already runs compiled loads nothing. A
      deploy that moves the daemon pushes none: its successor decides each
      Emacs `WatchDaemon` stream AS IT CONNECTS
      (`deploy.Deployer.ElispVerdict`), and the stream's first frame is the
@@ -3161,18 +3167,19 @@ authoritative.
   order, so they hold each matching record's place until the read ends.
   - Past a million records they fail before printing anything: narrow the
     read, or count it with `--tally`.
-  - `--tally`, `--sample` and `--harvest` hold only their groups, at any size.
+  - `--tally`, `--sample` and `--harvest` hold only their groups, at any size,
+    and `--stalls` only the stalls and deploys of its window.
 
 ### Querying compactly — read this before dumping raw records
 
 Every record is already structured JSONL, and `--json` dumps it verbatim, but
 `--json`/no-flag output is expensive for a limited context budget: a session
 that reads a window by eyeballing raw records burns tens of thousands of
-tokens on records that answer nothing. `bin/logs.sh` answers the four
+tokens on records that answer nothing. `bin/logs.sh` answers the five
 questions that come up over and over as COMPACT, first-class modes instead.
 **Prefer `--tally` first to see what happened; then drill in with
 `--sample`/`--fields`/`--timeline`; reach for `--json` only when a whole
-record's every field is genuinely needed.** All four compose with the
+record's every field is genuinely needed.** The first four compose with the
 existing selectors (`--workspace`/`--central`/`--all`, `--since`/`--until`,
 `--level`, comma-separated `--runtime`) exactly like `--json` and the default
 format do; `--sample` composes with `--tally`, and `--follow` works with
@@ -3205,6 +3212,14 @@ has nothing incremental to append to).
    ```sh
    bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
      --match '"operation":"shim\.turn\.' --fields operation,message,cause
+   ```
+
+5. "What froze the editor, and since which version?" — `--stalls`, the
+   editor's stalls ranked by what held it and then counted by the version
+   deployed, the host's sleep taken out. It selects its own logs and takes only
+   a window:
+   ```sh
+   bin/logs.sh --stalls --since 24h
    ```
 
 A service's `.err.log` (raw stderr — `shim-store.err.log`,

@@ -22,6 +22,7 @@
 (declare-function zettel-workspace-status-flash-switched-tab "status" (ws))
 (declare-function zettel-workspace--buffer-name "core")
 (declare-function zettel-workspace--call-in-background-workspace "workspace")
+(declare-function zettel-workspace-open-latency-shown "open-latency" (ws id))
 (declare-function zettel-workspace--buffer-owner "core")
 (declare-function zettel-workspace--create-buffer "core")
 (declare-function zettel-workspace--foreign-owned-buffer-p "core")
@@ -1733,6 +1734,9 @@ perspective, and the caller\='s focus restored afterwards."
          (if (zettel-workspace--panels-any-visible-p)
              (zettel-workspace--log ws "elisp.panels.open-on-arrival: ws={ws} branch=already-open" :ws ws)
            (zettel-workspace--panels-show-or-open ws))
+         ;; IN HERE, not after the call: a call held for a minibuffer returns
+         ;; before anything is built.
+         (zettel-workspace-open-latency-shown ws id)
          (zettel-workspace--info ws "elisp.panels.opened-on-arrival ws={ws} reason={reason}" :ws ws :reason reason)))))))
 
 (defun zettel-workspace--settle-placeholder (ws outcome)

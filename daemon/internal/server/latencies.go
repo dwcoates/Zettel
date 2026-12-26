@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -39,6 +40,30 @@ type LatencyRecorder interface {
 	restarttiming.Recorder
 }
 
+// HostSleep answers how much of a span of the wall clock the host slept
+// (hoststall.Monitor). An editor's one clock runs on through a sleep, so what
+// it measured across one is mostly the sleep's.
+type HostSleep interface {
+	Slept(from, to time.Time) time.Duration
+}
+
+// longestMeasured is the longest span a sleep is looked for in, well past
+// what the monitor remembers: a longer one is measured over its last year, so
+// no reported duration overflows a time.Duration.
+const longestMeasured = 365 * 24 * time.Hour
+
+// sleptWithin answers how many of the SECONDS an editor measurement that
+// ended at ENDEDATMS covers were the host's sleep, and 0 for one that does
+// not say when it ended.
+func (s *server) sleptWithin(seconds float64, endedAtMS *int64) float64 {
+	if endedAtMS == nil {
+		return 0
+	}
+	span := time.Duration(min(seconds, longestMeasured.Seconds()) * float64(time.Second))
+	to := time.UnixMilli(*endedAtMS)
+	return min(seconds, s.deps.HostSleep.Slept(to.Add(-span), to).Seconds())
+}
+
 // ReportLatencies records a client's finished interaction latencies, a page's
 // attributed stalls, and the editor's startup milestones, editor-wide
 // latencies, attributed stalls and memory windows, in the always-on metrics
@@ -50,6 +75,11 @@ type LatencyRecorder interface {
 // half-recorded batch would hide it. A workspace the registry no longer holds
 // is an ordinary schedule (it closed while the report was in flight): its
 // latencies and page stalls are dropped and counted, the rest recorded.
+//
+// THE HOST'S SLEEP IS NO LATENCY OF THE EDITOR'S. What an editor latency or a
+// stall slept is taken out of it before it is recorded, and what is left
+// under its kind's detection floor is not recorded at all. Each stall that
+// slept is named in the answer, whatever else the answer says.
 func (s *server) ReportLatencies(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReportLatenciesRequest],
@@ -113,10 +143,21 @@ func (s *server) ReportLatencies(
 		}
 		memory[i] = window
 	}
+	stallSlept := make([]float64, len(req.Msg.GetEditorStalls()))
+	var sleptStalls []*zettelv1.ReportLatenciesSleptStall
+	for i, st := range req.Msg.GetEditorStalls() {
+		if stallSlept[i] = s.sleptWithin(st.GetSeconds(), st.EndedAtMs); stallSlept[i] > 0 {
+			sleptStalls = append(sleptStalls, &zettelv1.ReportLatenciesSleptStall{EndedAtMs: st.GetEndedAtMs(), SleptSeconds: stallSlept[i]})
+			s.log.Info(rpc, "the host slept through part of an editor stall; only the rest is recorded", dlog.Context{
+				"ended_at_ms": st.GetEndedAtMs(), "seconds": st.GetSeconds(), "slept_seconds": stallSlept[i], "source": stallCulprits[i].Source,
+			})
+		}
+	}
 	resp := &zettelv1.ReportLatenciesResponse{}
 	if !s.deps.Latencies.Enabled() {
 		resp.Result = &zettelv1.ReportLatenciesResponse_Success{Success: &zettelv1.ReportLatenciesSuccess{
-			Outcome: &zettelv1.ReportLatenciesSuccess_MetricsOff{MetricsOff: &zettelv1.ReportLatenciesMetricsOff{}},
+			Outcome:     &zettelv1.ReportLatenciesSuccess_MetricsOff{MetricsOff: &zettelv1.ReportLatenciesMetricsOff{}},
+			SleptStalls: sleptStalls,
 		}}
 		return connect.NewResponse(resp), nil
 	}
@@ -186,15 +227,20 @@ func (s *server) ReportLatencies(
 	}
 	// AN EDITOR LATENCY NAMES NO WORKSPACE either, so none is ever dropped.
 	for i, l := range req.Msg.GetEditorLatencies() {
-		s.deps.Latencies.ObserveEditorLatency(editorKinds[i], l.GetSeconds())
+		slept := s.sleptWithin(l.GetSeconds(), l.EndedAtMs)
+		if awake := l.GetSeconds() - slept; slept == 0 || editorKinds[i].RecordsAwake(awake) {
+			s.deps.Latencies.ObserveEditorLatency(editorKinds[i], awake)
+		}
 	}
 	for i, st := range req.Msg.GetEditorStalls() {
-		s.deps.Latencies.ObserveEditorStall(stallKinds[i], stallCulprits[i], st.GetSeconds())
+		if awake := st.GetSeconds() - stallSlept[i]; stallSlept[i] == 0 || stallKinds[i].RecordsAwake(awake) {
+			s.deps.Latencies.ObserveEditorStall(stallKinds[i], stallCulprits[i], awake)
+		}
 	}
 	for _, window := range memory {
 		s.deps.Latencies.ObserveEditorMemory(window)
 	}
-	success := &zettelv1.ReportLatenciesSuccess{}
+	success := &zettelv1.ReportLatenciesSuccess{SleptStalls: sleptStalls}
 	if dropped == 0 {
 		success.Outcome = &zettelv1.ReportLatenciesSuccess_Recorded{Recorded: &zettelv1.ReportLatenciesRecorded{Recorded: recorded}}
 	} else {

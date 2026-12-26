@@ -38,6 +38,7 @@
                 (lambda (secs _repeat fn &rest _args)
                   (push (list secs fn) zettel-workspace-test-latency-report--timers)
                   'timer))
+               ((symbol-function 'zettel-workspace--now-unix-ms) (lambda () 1700000000000))
                ((symbol-function 'zettel-workspace--emit-log) #'ignore)
                ((symbol-function 'zettel-workspace--emit-info)
                 (lambda (_ws fmt &rest args) (push (list 'info (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-latency-report--records)))
@@ -61,6 +62,29 @@
 (defconst zettel-workspace-test-latency-report--milestone
   '(:milestone :all-tabs :daemon :running :seconds 4.0)
   "One startup milestone as startup.el queues it.")
+
+(ert-deftest zettel-workspace-test-latency-report-since-queues-the-time-passed ()
+  "A latency given by its start is queued with the seconds since, and answers them."
+  (zettel-workspace-test-latency-report--with
+    (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () 101.5)))
+      ;; Act
+      (let ((seconds (zettel-workspace-latency-report-editor-since :elisp-reload 100.0)))
+        ;; Assert
+        (should (equal seconds 1.5))
+        (should (equal zettel-workspace-latency-report--editor
+                       '((:kind :elisp-reload :seconds 1.5 :ended-at-ms 1700000000000))))))))
+
+(ert-deftest zettel-workspace-test-latency-report-since-a-clock-set-back-queues-nothing ()
+  "A clock set back leaves the length unknown, which is recorded and not reported."
+  (zettel-workspace-test-latency-report--with
+    (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () 95.0)))
+      ;; Act
+      (let ((seconds (zettel-workspace-latency-report-editor-since :elisp-reload 100.0)))
+        ;; Assert
+        (should-not seconds)
+        (should-not zettel-workspace-latency-report--editor)
+        (should (zettel-workspace-test-latency-report--recorded-p
+                 'info "clock-set-back kind=:elisp-reload seconds=-5\\.000: not reported"))))))
 
 (ert-deftest zettel-workspace-test-latency-report-startup-milestones-are-sent-at-once ()
   "Queued startup milestones go out immediately, and the acknowledgment clears
@@ -95,7 +119,7 @@ them."
     (zettel-workspace-latency-report--scheduled)
     ;; Assert
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
-                   '((:kind :stall :seconds 0.2) (:kind :elisp-reload :seconds 0.3))))
+                   '((:kind :stall :seconds 0.2 :ended-at-ms 1700000000000) (:kind :elisp-reload :seconds 0.3 :ended-at-ms 1700000000000))))
     (should-not zettel-workspace-latency-report--editor)
     (should-not zettel-workspace-latency-report--timer)))
 
@@ -105,14 +129,40 @@ and sent after the delay."
   (zettel-workspace-test-latency-report--with
     ;; Arrange
     (zettel-workspace-latency-report-editor :elisp-reload 0.3)
-    (zettel-workspace-latency-report-stall 0.2 '(:source unattributed))
+    (zettel-workspace-latency-report-stall 0.2 '(:source blocked) 1700000000500)
     ;; Act
     (zettel-workspace-latency-report--scheduled)
     ;; Assert
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
-                   '((:kind :elisp-reload :seconds 0.3)
-                     (:kind :attributed-stall :seconds 0.2 :culprit (:source unattributed)))))
+                   '((:kind :elisp-reload :seconds 0.3 :ended-at-ms 1700000000000)
+                     (:kind :attributed-stall :seconds 0.2 :culprit (:source blocked)
+                            :ended-at-ms 1700000000500))))
     (should-not zettel-workspace-latency-report--editor)))
+
+(ert-deftest zettel-workspace-test-latency-report-records-each-stall-the-host-slept-through ()
+  "Each stall the daemon says was sleep is recorded by the instant it ended."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (setq zettel-workspace-test-latency-report--answer
+          '(:response (:arm :success :value (:arm :metrics-off :value nil
+                                             :slept-stalls ((:ended-at-ms 1700000000500 :slept-seconds 30.25)
+                                                            (:ended-at-ms 1700000009000 :slept-seconds 2.0))))))
+    (zettel-workspace-latency-report-stall 31.0 '(:source blocked) 1700000000500)
+    ;; Act
+    (zettel-workspace-latency-report--scheduled)
+    ;; Assert
+    (should (zettel-workspace-test-latency-report--recorded-p 'info "elisp.stall.slept ended-at=1700000000500 slept=30.250"))
+    (should (zettel-workspace-test-latency-report--recorded-p 'info "elisp.stall.slept ended-at=1700000009000 slept=2.000"))))
+
+(ert-deftest zettel-workspace-test-latency-report-an-awake-host-records-no-sleep ()
+  "A success that names no slept stall records none."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (zettel-workspace-latency-report-stall 0.2 '(:source blocked) 1700000000500)
+    ;; Act
+    (zettel-workspace-latency-report--scheduled)
+    ;; Assert
+    (should-not (zettel-workspace-test-latency-report--recorded-p 'info "elisp.stall.slept"))))
 
 (ert-deftest zettel-workspace-test-latency-report-a-memory-window-rides-the-editor-queue ()
   "A memory window is queued in order beside the editor latencies, with its
@@ -125,7 +175,7 @@ figures, and sent after the delay."
     (zettel-workspace-latency-report--scheduled)
     ;; Assert
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
-                   '((:kind :elisp-reload :seconds 0.3)
+                   '((:kind :elisp-reload :seconds 0.3 :ended-at-ms 1700000000000)
                      (:kind :memory :collections 7 :collection-seconds 1.5 :allocated-bytes 4096))))
     (should-not zettel-workspace-latency-report--editor)))
 
@@ -159,6 +209,28 @@ resent."
     (should (= (length zettel-workspace-test-latency-report--sent) 1))
     (should-not zettel-workspace-latency-report--startup)
     (should (zettel-workspace-test-latency-report--recorded-p 'error "elisp.latency-report.refused milestones=1 latencies=0"))))
+
+(ert-deftest zettel-workspace-test-latency-report-a-malformed-report-is-dropped-and-the-next-one-sent ()
+  "A batch the daemon found malformed is recorded at ERROR and never sent again,
+and what was queued while it was out goes next."
+  (zettel-workspace-test-latency-report--with
+    ;; Arrange
+    (let (fail)
+      (cl-letf (((symbol-function 'zettel-workspace-rpc-report-latencies)
+                 (lambda (_conn request &rest keys)
+                   (push request zettel-workspace-test-latency-report--sent)
+                   (unless fail (setq fail (plist-get keys :on-failure))))))
+        (zettel-workspace-latency-report-startup (list (copy-sequence zettel-workspace-test-latency-report--milestone)))
+        (zettel-workspace-latency-report-editor :stall 0.4)
+        ;; Act
+        (funcall fail '(:kind :http :code "invalid_argument" :message "not a method"))))
+    ;; Assert
+    (should (= (length zettel-workspace-test-latency-report--sent) 2))
+    (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
+                   '((:kind :stall :seconds 0.4 :ended-at-ms 1700000000000))))
+    (should-not zettel-workspace-latency-report--startup)
+    (should (zettel-workspace-test-latency-report--recorded-p
+             'error "elisp.latency-report.malformed milestones=1 latencies=0 detail=.*not a method"))))
 
 (ert-deftest zettel-workspace-test-latency-report-an-unknown-answer-arm-is-an-error ()
   "An answer with neither arm is recorded at ERROR and the batch dropped."
@@ -198,7 +270,7 @@ resent."
     ;; Assert
     (should (= (length zettel-workspace-test-latency-report--sent) 2))
     (should (equal (plist-get (car zettel-workspace-test-latency-report--sent) :editor-latencies)
-                   '((:kind :stall :seconds 0.4))))
+                   '((:kind :stall :seconds 0.4 :ended-at-ms 1700000000000))))
     (should-not (plist-get (car zettel-workspace-test-latency-report--sent) :editor-startup))))
 
 (ert-deftest zettel-workspace-test-latency-report-no-link-keeps-the-queue ()
@@ -230,7 +302,7 @@ resent."
       (zettel-workspace-latency-report-editor :stall (float i)))
     ;; Assert
     (should (= (length zettel-workspace-latency-report--editor) zettel-workspace-latency-report-max-held))
-    (should (equal (car zettel-workspace-latency-report--editor) '(:kind :stall :seconds 2.0)))
+    (should (equal (car zettel-workspace-latency-report--editor) '(:kind :stall :seconds 2.0 :ended-at-ms 1700000000000)))
     (should (= zettel-workspace-latency-report--dropped 2))
     (should (zettel-workspace-test-latency-report--recorded-p 'warn "elisp.latency-report.overflow dropped=2"))))
 

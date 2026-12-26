@@ -132,6 +132,9 @@
 (declare-function zettel-workspace-mutation-progress-new-op-id "mutation-progress" ())
 (declare-function zettel-workspace-mutation-progress-register "mutation-progress" (op-id &rest callbacks))
 (declare-function zettel-workspace-mutation-progress-forget "mutation-progress" (op-id))
+(declare-function zettel-workspace-open-latency-start "open-latency" (id))
+(declare-function zettel-workspace-open-latency-forget "open-latency" (token outcome))
+(declare-function zettel-workspace-connect-failure-unreached-p "connect" (detail))
 (declare-function zettel-workspace-workspace-progress-report "mutation-progress" (kind phase &rest details))
 (declare-function zettel-workspace-rpc-register-repository "zettel-workspace-rpc" (conn request &rest keys))
 (declare-function zettel-workspace-rpc-forget-repository "zettel-workspace-rpc" (conn request &rest keys))
@@ -855,8 +858,11 @@ moment it has refused nothing, and stops the session in the background;
 the stop\='s end arrives on the progress channel, where a failure is
 recorded at ERROR and echoed.  The tab is never torn down: WS stays open,
 and its next prompt resumes the session."
-  (let ((ref (zettel-workspace-verbs--ref ws))
-        (op-id (zettel-workspace-mutation-progress-new-op-id)))
+  (let* ((ref (zettel-workspace-verbs--ref ws))
+         ;; Before the registration: with no daemon it signals, and nothing
+         ;; would ever retire the op.
+         (conn (zettel-workspace-verbs--conn ws))
+         (op-id (zettel-workspace-mutation-progress-new-op-id)))
     (zettel-workspace-mutation-progress-register
      op-id
      :on-succeeded
@@ -869,7 +875,7 @@ and its next prompt resumes the session."
        (message "zettel: kill of %s FAILED: %s"
                 ws (zettel-workspace-verbs--kill-failure-sentence arm value))))
     (zettel-workspace-verbs--send-op
-     op-id #'zettel-workspace-rpc-kill-workspace (zettel-workspace-verbs--conn ws)
+     op-id #'zettel-workspace-rpc-kill-workspace conn
      (list :workspace ref :op-id op-id)
      :ws ws :op "kill"
      :on-accepted (lambda (_)
@@ -900,27 +906,41 @@ the open\='s stages back on the daemon-level stream keyed on it
 THE OP IS FORGOTTEN ON EVERY TERMINAL PATH, because unlike a create the
 open\='s outcome arrives on THIS rpc rather than on the progress channel:
 nothing on the stream would ever retire the registration."
-  (let ((op-id (zettel-workspace-mutation-progress-new-op-id))
-        (name (or (plist-get ref :dir) "the workspace")))
+  (let* (;; Before the registration: with no daemon it signals, and nothing
+         ;; would ever retire the op.
+         (conn (zettel-workspace-verbs--conn))
+         (op-id (zettel-workspace-mutation-progress-new-op-id))
+         (name (or (plist-get ref :dir) "the workspace")))
     ;; Registered BEFORE the send, so a stage push cannot outrun its handler.
     (zettel-workspace-mutation-progress-register
      op-id
      :on-stage (lambda (stage) (zettel-workspace-workspace-progress-report :open stage)))
     (zettel-workspace-workspace-progress-report :open :requested name)
-    ;; No ON-ERROR: the arm is NOT claimed, so the daemon-authored refusal is
-    ;; worded by the shared dispatcher, and the op is retired by
-    ;; `zettel-workspace-verbs--send-op' on every path, an unanswered open's included.
-    (zettel-workspace-verbs--send-op
-     op-id #'zettel-workspace-rpc-open-workspace (zettel-workspace-verbs--conn)
-     (list :workspace ref :op-id op-id)
-     :op "open"
-     :on-success (lambda (_)
-                   ;; The tab arrives on the roster push, and when it does it
-                   ;; opens its panels as a re-open (owner ruling,
-                   ;; 2026-09-13, item 6).
-                   (zettel-workspace--panels-note-arrival-reason
-                    (plist-get ref :id) "reopened")
-                   (zettel-workspace-workspace-progress-report :open :completed name)))))
+    ;; The wait the user feels starts here, before the send: the tab may
+    ;; arrive ahead of the answer.
+    (let ((waited (zettel-workspace-open-latency-start (plist-get ref :id))))
+      ;; ON-ERROR answers nil, so the arm is NOT claimed: the daemon-authored
+      ;; refusal is worded by the shared dispatcher, and the op is retired by
+      ;; `zettel-workspace-verbs--send-op' on every path, an unanswered open's included.
+      (zettel-workspace-verbs--send-op
+       op-id #'zettel-workspace-rpc-open-workspace conn
+       (list :workspace ref :op-id op-id)
+       :op "open"
+       :on-success (lambda (_)
+                     ;; The tab arrives on the roster push, and when it does it
+                     ;; opens its panels as a re-open (owner ruling,
+                     ;; 2026-09-13, item 6).
+                     (zettel-workspace--panels-note-arrival-reason
+                      (plist-get ref :id) "reopened")
+                     (zettel-workspace-workspace-progress-report :open :completed name))
+       :on-error (lambda (_)
+                   (zettel-workspace-open-latency-forget waited "refused")
+                   nil)
+       ;; Only an open no daemon received is over.  One that timed out, or lost
+       ;; its connection, may still bring its tab, and is then a slow open.
+       :on-transport-failure (lambda (detail)
+                               (when (zettel-workspace-connect-failure-unreached-p detail)
+                                 (zettel-workspace-open-latency-forget waited "unreached")))))))
 
 (defun zettel-workspace-verb-land (ws)
   "Enqueue the deploy of WS\='s work, run in WS: a finish whose outcome is LANDED.

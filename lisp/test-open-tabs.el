@@ -322,6 +322,122 @@ collapsed section, `untabbed' for a space's lead that takes no tab: all are
                          (zettel-workspace-test-open-tabs--page-arm "a"))
                    '(("a") :loading)))))
 
+(ert-deftest zettel-workspace-test-open-tabs-a-walk-makes-no-page-in-its-own-filter ()
+  "A walk queues each visible row's page and asks for nothing until they are made."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Act
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                       (zettel-workspace-test-open-tabs--row "b"))
+      ;; Assert
+      (should (equal (list zettel-workspace-test-open-tabs--paged zettel-workspace-test-open-tabs--requests
+                           (mapcar (lambda (piece) (plist-get piece :id)) zettel-workspace-pieces--waiting))
+                     '(nil nil ("a" "b")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-row-waiting-for-its-page-is-held ()
+  "A tab is kept off the bar from the walk that lists it, its page made or not."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Act
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      ;; Assert
+      (should (zettel-workspace-open-tabs-holds-p "a")))))
+
+(ert-deftest zettel-workspace-test-open-tabs-the-last-page-made-asks-for-every-row ()
+  "Rows whose pages are made wait for the walk's last page, then all are asked at
+once."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore)
+          asked-after-one)
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                       (zettel-workspace-test-open-tabs--row "b"))
+      ;; Act
+      (zettel-workspace-pieces-finish "a")
+      (setq asked-after-one (length zettel-workspace-test-open-tabs--requests))
+      (zettel-workspace-pieces-finish "b")
+      ;; Assert
+      (should (equal (list asked-after-one (length zettel-workspace-test-open-tabs--requests)
+                           (zettel-workspace-test-open-tabs--asked))
+                     '(0 1 ("a" "b")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-the-ask-loads-a-page-deferred-since-it-was-made ()
+  "A page a reload deferred while its row waited for the ask is loaded by the
+ask, before it is sent; a hidden row's is not."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore)
+          (loaded nil))
+      (cl-letf (((symbol-function 'zettel-workspace-webhost-load-for-open)
+                 (lambda (ws) (push (list ws (length zettel-workspace-test-open-tabs--requests)) loaded))))
+        ;; Arrange
+        (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                         (zettel-workspace-test-open-tabs--row "b")
+                                         (zettel-workspace-test-open-tabs--row "c" 'backlogged))
+        (zettel-workspace-pieces-finish "a")
+        (setq loaded nil)
+        ;; Act
+        (zettel-workspace-pieces-finish "b"))
+      ;; Assert
+      (should (equal (list (nreverse loaded) (zettel-workspace-test-open-tabs--asked))
+                     '((("a" 0) ("b" 0)) ("a" "b" "c")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-deferred-page-that-fails-to-load-costs-no-row ()
+  "Its failure is an ERROR record, and every row is still asked for."
+  (zettel-workspace-test-open-tabs--with
+    (let (errors)
+      (cl-letf (((symbol-function 'zettel-workspace-webhost-load-for-open)
+                 (lambda (ws) (when (equal ws "a") (error "the host is gone"))))
+                ((symbol-function 'zettel-workspace--emit-error)
+                 (zettel-workspace-test--record-into errors)))
+        ;; Act
+        (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                         (zettel-workspace-test-open-tabs--row "b")))
+      ;; Assert
+      (should (equal (list errors (zettel-workspace-test-open-tabs--asked))
+                     '(("elisp.open-tabs.page-load-failed ws=a error=the host is gone") ("a" "b")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-row-gone-before-its-page-strands-no-other ()
+  "The turn of a row that left the walk makes no page, and still asks for the rows
+that waited on it."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                       (zettel-workspace-test-open-tabs--row "b"))
+      (zettel-workspace-pieces-finish "a")
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      ;; Act
+      (zettel-workspace-pieces--run-turn)
+      ;; Assert
+      (should (equal (list zettel-workspace-test-open-tabs--paged (zettel-workspace-test-open-tabs--asked))
+                     '(("a") ("a")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-row-hidden-before-its-page-gets-none ()
+  "A row the user hid while its page waited is asked for with no page."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a" 'backlogged))
+      ;; Act
+      (zettel-workspace-pieces--run-turn)
+      ;; Assert
+      (should (equal (list zettel-workspace-test-open-tabs--paged (zettel-workspace-test-open-tabs--page-arm "a"))
+                     '(nil :none))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-second-walk-queues-no-second-page ()
+  "A push that lists a row still waiting for its page neither queues nor asks it
+again."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      ;; Act
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      ;; Assert
+      (should (equal (list (length zettel-workspace-pieces--waiting) zettel-workspace-test-open-tabs--requests)
+                     '(1 nil))))))
+
 (ert-deftest zettel-workspace-test-open-tabs-asks-a-slot-made-with-no-page-none ()
   "A row whose slot is made with no page, its page not wanted, is asked `none'."
   (zettel-workspace-test-open-tabs--with
@@ -522,14 +638,30 @@ at once."
                      (list later nil))))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-sender-answering-no-cancel-is-fatal ()
-  "A sender that says it sent but answers no cancel breaks its contract."
+  "A sender that says it sent but answers no cancel breaks its contract.
+The row is hidden, so the walk itself asks: it waits for no page."
   (zettel-workspace-test-open-tabs--with
     (let (fatals
           (zettel-workspace-open-tabs-sender (lambda (&rest _) t)))
       (cl-letf (((symbol-function 'zettel-workspace--emit-fatal) (zettel-workspace-test--fatal-into fatals)))
         ;; Act / Assert
-        (should-error (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")))
+        (should-error (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a" 'backlogged)))
         (should (equal fatals '("elisp.open-tabs.sender-answered-no-cancel answer=t")))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-sender-answering-no-cancel-to-a-piece-is-recorded ()
+  "A visible row is asked from its page's piece, where the broken contract is
+recorded as fatal and the piece's failure at ERROR."
+  (zettel-workspace-test-open-tabs--with
+    (let (fatals errors
+          (zettel-workspace-open-tabs-sender (lambda (&rest _) t)))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-fatal) (zettel-workspace-test--fatal-into fatals))
+                ((symbol-function 'zettel-workspace--emit-error) (zettel-workspace-test--record-into errors)))
+        ;; Act
+        (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")))
+      ;; Assert
+      (should (equal fatals '("elisp.open-tabs.sender-answered-no-cancel answer=t")))
+      (should (equal (mapcar (lambda (said) (string-prefix-p "elisp.pieces.failed key=open-tabs" said)) errors)
+                     '(t))))))
 
 (ert-deftest zettel-workspace-test-open-tabs-every-page-the-host-drops-is-heard ()
   "The host's page drops reach the opens: the hook carries the handler."
@@ -1525,6 +1657,52 @@ once."
     (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a"))
     ;; Assert
     (should (equal (zettel-workspace-test-open-tabs--asked 1) '("a")))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-reattach-before-the-page-is-made-asks-again ()
+  "A reattach while the row waits for its page is remembered: the refusal of the
+ask that follows asks again at once."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+      (zettel-workspace-open-tabs--on-reattached "a")
+      (zettel-workspace-pieces-finish "a")
+      ;; Act
+      (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a"))
+      ;; Assert
+      (should (equal (zettel-workspace-test-open-tabs--asked 1) '("a"))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-reattach-before-the-ask-asks-again ()
+  "A reattach once the page is made, with another row's still to make, is
+remembered the same way."
+  (zettel-workspace-test-open-tabs--with
+    (let ((zettel-workspace-pieces-arm-function #'ignore))
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                       (zettel-workspace-test-open-tabs--row "b"))
+      (zettel-workspace-pieces-finish "a")
+      (zettel-workspace-open-tabs--on-reattached "a")
+      (zettel-workspace-pieces-finish "b")
+      ;; Act
+      (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a"))
+      ;; Assert
+      (should (equal (zettel-workspace-test-open-tabs--asked 1) '("a"))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-asking-again-for-a-hidden-row-makes-no-page ()
+  "A row the user hid while its handover was refused is asked for with no page."
+  (zettel-workspace-test-open-tabs--with
+    ;; Arrange
+    (setq zettel-workspace-test-open-tabs--no-page '("a"))
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a"))
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a"))
+    (setq zettel-workspace-test-open-tabs--no-page nil)
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a" 'backlogged))
+    ;; Act
+    (zettel-workspace-open-tabs--on-reattached "a")
+    ;; Assert
+    (should (equal (list zettel-workspace-test-open-tabs--paged (zettel-workspace-test-open-tabs--asked)
+                         (zettel-workspace-test-open-tabs--page-arm "a"))
+                   '(nil ("a") :none)))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-reattach-while-asked-is-forgotten-once-answered ()
   "A reattach during an open that answered ready does not carry over to a later
