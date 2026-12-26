@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"strings"
 
+	"zettel/daemon/internal/edgegate"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/mergestate"
@@ -267,6 +268,20 @@ type Reporter struct {
 	db  EdgeStore
 	hub *Hub
 	log dlog.Logger
+	// finishes is held from before a finish is stored until it is told.
+	finishes edgegate.Gate
+}
+
+// ToldStanding answers workspace ID's record as it stands. When it is finished,
+// every observer already holds that finish's edge, so whoever reads one and then
+// finds no edge of the workspace waiting has been told of the finish.
+func (d *Reporter) ToldStanding(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
+	record, err := d.db.Workspace(ctx, id)
+	if err != nil {
+		return workspacestate.Workspace{}, fmt.Errorf("wsedges: read how %s stands: %w", id, err)
+	}
+	d.finishes.Settle()
+	return record, nil
 }
 
 func (d *Reporter) MarkFinished(ctx context.Context, id ids.WorkspaceID, finish workspacestate.Finish) error {
@@ -276,6 +291,7 @@ func (d *Reporter) MarkFinished(ctx context.Context, id ids.WorkspaceID, finish 
 			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_by": string(finish.By)}, err))
 		return fmt.Errorf("wsedges: read %s before its finish: %w", id, err)
 	}
+	defer d.finishes.Telling()()
 	if err := d.db.MarkFinished(ctx, id, finish); err != nil {
 		return err
 	}
