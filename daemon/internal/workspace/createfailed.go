@@ -130,6 +130,8 @@ var createRefusalArms = map[string]bool{
 	ArmRequestedByMergeQueueLead: true,
 	// A workspace holding the queue bypass mode asked: it does its own work.
 	ArmRequestedWhileBypassingQueue: true,
+	// A workspace asked for no one-shot and gave no reason to stay open.
+	ArmStaysOpenUnstated: true,
 	// A fault of the daemon, the repository or the machine.
 	ArmBriefMissing:            false,
 	ArmUnknownRepository:       false,

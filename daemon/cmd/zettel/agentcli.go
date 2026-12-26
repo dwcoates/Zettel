@@ -210,7 +210,7 @@ type cliCommand struct {
 // cliNouns are every noun's subcommands.
 var cliNouns = map[string]map[string]cliCommand{
 	workspaceNoun: {
-		"create":                 {usage: "create -repository here|DIR -relationship child|peer [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-origin-master] [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS] [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate]] [-prompt TEXT] [-name NAME] [-model M] [-effort low|medium|high|xhigh|max] [-priority p05|p1|p2|p3] [-pre-deploy-prompt TEXT] [-pre-deploy-script PATH:SECONDS] [-post-deploy-prompt TEXT] [-post-deploy-script PATH:SECONDS] [-slack-thread URL [-slack-subscribe " + slackModes + "]] [-originator emoji-ack|user-or-workspace] [-as-user]", run: workspaceCreate},
+		"create":                 {usage: "create -repository here|DIR -relationship child|peer [-parent SPACE|WS [-new-subsection]] [-lands-into WS|main] [-origin-master] [-source-branch BRANCH] -context fresh|fork|subagent|transcript [-fork WS] [-subagent ID] [-transcript PATH] [-one-shot [-close-after WS] [-cleanup-source-worktree] [-compact-requester-after] [-profile-gate] | -stays-open REASON] [-prompt TEXT] [-name NAME] [-model M] [-effort low|medium|high|xhigh|max] [-priority p05|p1|p2|p3] [-pre-deploy-prompt TEXT] [-pre-deploy-script PATH:SECONDS] [-post-deploy-prompt TEXT] [-post-deploy-script PATH:SECONDS] [-slack-thread URL [-slack-subscribe " + slackModes + "]] [-originator emoji-ack|user-or-workspace] [-as-user]", run: workspaceCreate},
 		"prompt":                 {usage: "prompt [-as-user] [-slack-forward URL] WS TEXT", run: workspacePrompt},
 		"gather":                 {usage: "gather -workspaces A,B,C -prompt TEXT [-as-user]", run: workspaceGather},
 		"gather-status":          {usage: "gather-status GATHER", run: workspaceGatherStatus},
@@ -891,7 +891,8 @@ func workspaceCreate(c *cliCall, args []string) int {
 	fork := fs.String("fork", "", "the workspace whose conversation is forked")
 	subagent := fs.String("subagent", "", "the subagent whose own conversation is forked")
 	transcript := fs.String("transcript", "", "the vendor transcript file whose conversation is forked; relative to the working directory")
-	oneShot := fs.Bool("one-shot", false, "a one-shot, which lands itself when done")
+	oneShot := fs.Bool("one-shot", false, "a one-shot, which does one task and lands it itself when done; a workspace's create names this or -stays-open")
+	staysOpen := fs.String("stays-open", "", "why the workspace is no one-shot: what makes its work open-ended, or coordinating several pieces")
 	closeAfter := fs.String("close-after", "", "a one-shot's other workspace, closed once the one-shot lands")
 	cleanupSource := fs.Bool("cleanup-source-worktree", false, "remove the -source-branch's worktree once the one-shot lands")
 	compactRequester := fs.Bool("compact-requester-after", false, "compact the calling workspace once the one-shot lands")
@@ -915,6 +916,9 @@ func workspaceCreate(c *cliCall, args []string) int {
 	}
 	if len(positionals) != 0 || *repository == "" || *relationship == "" || *contextOrigin == "" {
 		return c.usageFailed("-repository, -relationship and -context are required, and nothing is positional")
+	}
+	if *oneShot && flagSet(fs, "stays-open") {
+		return c.usageFailed("a one-shot lands its task and finishes, so it never stays open; name -one-shot for a task that lands as one branch, or -stays-open for open-ended or coordinating work, not both")
 	}
 	if *originMaster && *landsInto != landsIntoMain {
 		return c.usageFailed("-origin-master cuts a workspace landing on main, so it goes with -lands-into main")
@@ -1044,6 +1048,11 @@ func workspaceCreate(c *cliCall, args []string) int {
 		standard := &zettelv1.CreateWorkspaceStandard{InitialPrompt: optionalSaid(*prompt), Relationship: kind, LandingTarget: landing, DeployHooks: deployHooks(pre, post), SourceBranch: source}
 		if *name != "" {
 			standard.Name = name
+		}
+		// THE DAEMON JUDGES THE REASON, a missing or blank one included, so the
+		// rule holds for every client and its refusal is logged there.
+		if flagSet(fs, "stays-open") {
+			standard.StaysOpen = &zettelv1.CreateWorkspaceStaysOpen{Reason: *staysOpen}
 		}
 		req.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: standard}
 	}

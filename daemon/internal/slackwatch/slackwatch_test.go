@@ -1203,6 +1203,8 @@ func TestForkCommand(t *testing.T) {
 		{name: "announced", b: ackBinding, want: base + " -slack-thread " + link + " -originator emoji-ack"},
 		{name: "subscribed one-shot with a priority", b: watcherstore.SlackReactionBinding{Emoji: "p2-one-shot", Thread: watcherstore.SlackReactionSubscribed, Mode: watcherstore.SlackThreadModeRespond, OneShot: true, Priority: &p2},
 			want: base + " -priority p2 -slack-thread " + link + " -slack-subscribe respond -one-shot"},
+		{name: "subscribed and staying open, with its reason", b: watcherstore.SlackReactionBinding{Emoji: "listen", Thread: watcherstore.SlackReactionSubscribed, Mode: watcherstore.SlackThreadModeListen},
+			want: base + " -slack-thread " + link + " -slack-subscribe listen -stays-open 'works with the user in its Slack thread'"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

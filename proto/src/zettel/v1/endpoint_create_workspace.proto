@@ -269,6 +269,24 @@ message CreateWorkspaceStandard {
   // target's tip (WorkspaceSourceBranch). UNSET: cut from the landing
   // target's tip.
   optional WorkspaceSourceBranch source_branch = 10;
+  // Why the workspace stays open rather than landing itself as a one-shot.
+  // OWED BY EVERY STANDARD CREATE A WORKSPACE ASKS FOR, with a prompt or
+  // without one and whatever it lands into: a task that lands as one branch is
+  // a one-shot, so a workspace that asks for another kind says what makes its
+  // work open-ended or coordinating. Unset, or with a blank reason, such a
+  // create is refused `stays_open_unstated`. Not owed, and then usually
+  // unset, by a create the user asked for or one the Slack emoji-ack system
+  // originated. It lives on this form alone, so a create that is both a
+  // one-shot and staying open cannot be spelled.
+  optional CreateWorkspaceStaysOpen stays_open = 11;
+}
+
+// The creator's statement that the work has no single branch to land, so its
+// workspace stays open.
+message CreateWorkspaceStaysOpen {
+  // What makes the work open-ended or coordinating, in the creator's own
+  // words. Recorded in the create's log record, and shown nowhere.
+  string reason = 1;
 }
 
 // A one-shot: repo-pinned, off the repo's default branch, named by the caller or the daemon —
@@ -711,7 +729,22 @@ message CreateWorkspaceError {
     // known, so the level cannot be checked. Nothing was named or built; the
     // same create without an effort runs at the login's own level.
     CreateWorkspaceEffortCapabilitiesUnknown effort_capabilities_unknown = 76;
+    // A workspace asked for a standard create without saying why the new
+    // workspace stays open (CreateWorkspaceStandard.stays_open), or said it
+    // with a blank reason. Nothing was named or built; the caller asks again
+    // as a one-shot, or states the reason.
+    CreateWorkspaceStaysOpenUnstated stays_open_unstated = 77;
   }
+}
+// A standard create a workspace asked for that does not say why the new
+// workspace stays open.
+message CreateWorkspaceStaysOpenUnstated {
+  // The workspace that asked.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // Which kind of create the work calls for, as a sentence the requester's
+  // agent reads: a task landing as one branch is a one-shot, and a workspace
+  // that stays open is for open-ended or coordinating work.
+  string detail = 2;
 }
 // A requested effort the workspace's model does not accept.
 message CreateWorkspaceEffortNotSupported {

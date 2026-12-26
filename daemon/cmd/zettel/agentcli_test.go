@@ -697,6 +697,60 @@ func TestCreateSendsNoNameItWasNotGiven(t *testing.T) {
 	}
 }
 
+func TestCreateSendsTheReasonToStayOpenItWasGiven(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want *zettelv1.CreateWorkspaceStaysOpen
+	}{
+		{name: "a reason", args: []string{"-stays-open", "coordinates the rollout"}, want: &zettelv1.CreateWorkspaceStaysOpen{Reason: "coordinates the rollout"}},
+		{name: "an empty reason, for the daemon to refuse", args: []string{"-stays-open", ""}, want: &zettelv1.CreateWorkspaceStaysOpen{}},
+		{name: "no reason named, for the daemon to refuse"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(workspaceNoun, append([]string{"create", "-repository", "here", "-relationship", "peer", "-context", "fresh"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			if got := only[*zettelv1.CreateWorkspaceRequest](t, f).GetStandard().StaysOpen; !proto.Equal(got, tt.want) {
+				t.Fatalf("stays_open = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAOneShotNamingAReasonToStayOpenIsRefusedBeforeAnythingIsSent(t *testing.T) {
+	tests := []struct {
+		name   string
+		reason string
+	}{
+		{name: "a reason", reason: "coordinates the rollout"},
+		{name: "an empty reason", reason: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(workspaceNoun, "create", "-repository", "here", "-relationship", "peer", "-context", "fresh",
+				"-one-shot", "-prompt", "fix the parser", "-stays-open", tt.reason)
+
+			// Assert
+			if code != exitFailure || len(f.client.requests) != 0 || !strings.Contains(f.errOut.String(), "not both") {
+				t.Fatalf("exit %d, requests %v, stderr %q; want the pair refused and nothing sent", code, f.client.requests, f.errOut.String())
+			}
+		})
+	}
+}
+
 func TestCreateSendsAPriorityItNames(t *testing.T) {
 	// Arrange
 	f := newCLIFixture()

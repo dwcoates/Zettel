@@ -764,7 +764,8 @@ func opIDsOf(rs []CreateProgress) []string {
 // repository, the topology (owner, cut from origin), the context
 // and fork sources, one-shot, the name, the model, the effort, the priority, the
 // permission mode and its consent, the deploy hooks, and the initial prompt
-// after whitespace trimming. Who asked is not one of them.
+// after whitespace trimming. Who asked is not one of them, nor is the reason
+// given for the workspace staying open: neither shapes what is built.
 func createKey(spec CreateSpec) string {
 	priority := ""
 	if spec.Priority != nil {
@@ -866,10 +867,13 @@ type heldSpec struct {
 	// InitialImages are the prompt's images, each its ImageBlock's
 	// deterministic wire encoding in hex; a row written before creation
 	// prompts carried images has none, which is what its create meant.
-	InitialImages    []string `json:"initial_images,omitempty"`
-	OneShot          bool     `json:"one_shot,omitempty"`
-	FromOrigin       bool     `json:"from_origin,omitempty"`
-	ContextWorkspace string   `json:"context_workspace,omitempty"`
+	InitialImages []string `json:"initial_images,omitempty"`
+	OneShot       bool     `json:"one_shot,omitempty"`
+	// StaysOpen is the creator's reason the workspace stays open; a row
+	// written before it existed has none.
+	StaysOpen        string `json:"stays_open,omitempty"`
+	FromOrigin       bool   `json:"from_origin,omitempty"`
+	ContextWorkspace string `json:"context_workspace,omitempty"`
 	// ContextSelection is the context workspace's selected bubble, absent
 	// when nothing was selected.
 	ContextSelection *heldSelection `json:"context_selection,omitempty"`
@@ -1016,6 +1020,7 @@ func (h *heldEffects) effects() *wsm.LandingEffects {
 func encodeHeldSpec(spec CreateSpec) (string, error) {
 	held := heldSpec{
 		RepoDir: spec.RepoDir, InitialPrompt: spec.InitialPrompt, OneShot: spec.OneShot, FromOrigin: spec.FromOrigin,
+		StaysOpen:        spec.StaysOpen,
 		InitialImages:    protoHexes("an initial image", spec.InitialImages),
 		ContextWorkspace: ids.Optional(spec.ContextWorkspace), ContextSelection: heldSelectionOf(spec.ContextSelection),
 		SourceBranch: spec.SourceBranch, Parent: ids.Optional(spec.Parent),
@@ -1073,6 +1078,7 @@ func decodeHeldSpec(encoded string) (CreateSpec, error) {
 	spec := NewCreateSpec(originator)
 	spec.Effort = effort
 	spec.RepoDir, spec.InitialPrompt, spec.OneShot, spec.FromOrigin = held.RepoDir, held.InitialPrompt, held.OneShot, held.FromOrigin
+	spec.StaysOpen = held.StaysOpen
 	spec.InitialImages = images
 	spec.ContextWorkspace, spec.ContextSelection = optionalID(held.ContextWorkspace), contextSelectionOf(held.ContextSelection)
 	spec.SourceBranch, spec.Parent = held.SourceBranch, optionalID(held.Parent)

@@ -142,6 +142,9 @@ func (s *server) CreateWorkspace(
 	if refused, done := s.refuseBypassingCreate(ctx, rpc, resp, req.Msg.GetRequester()); done {
 		return answer(resp, refused)
 	}
+	if refused, done := s.refuseUnstatedStaysOpen(rpc, resp, req.Msg); done {
+		return answer(resp, refused)
+	}
 	if origin := req.Msg.GetSlackOrigin(); origin != nil {
 		// A WORKSPACE MADE FOR A SLACK MESSAGE lives in Slack: its thread is
 		// followed and told of its lifecycle, which the Slack features serve.
@@ -173,6 +176,7 @@ func (s *server) CreateWorkspace(
 	if standard := req.Msg.GetStandard(); standard != nil {
 		spec.InitialPrompt, spec.InitialImages = saidParts(standard.GetInitialPrompt())
 		spec.Name = standard.GetName()
+		spec.StaysOpen = strings.TrimSpace(standard.GetStaysOpen().GetReason())
 		spec.DeployHooks = deployHooksOf(standard.GetDeployHooks())
 		spec.Parent = relationshipParent(standard.GetRelationship())
 		spec.Landing, spec.FromOrigin = landingChoice(standard.LandingTarget)

@@ -453,6 +453,7 @@ func TestDistinctRequestsAreDistinctCreates(t *testing.T) {
 	}{
 		{name: "the same prompt after whitespace trimming joins", change: func(s *CreateSpec) { s.InitialPrompt = "\tfix the login bug  " }, wantJoined: true},
 		{name: "another requester joins", change: func(s *CreateSpec) { s.Requester = ptr(ids.WorkspaceID("asker")) }, wantJoined: true},
+		{name: "another reason to stay open joins", change: func(s *CreateSpec) { s.StaysOpen = "coordinates the rollout" }, wantJoined: true},
 		{name: "a distinct prompt does not", change: func(s *CreateSpec) { s.InitialPrompt = "fix the logout bug" }},
 		{name: "another repository does not", change: func(s *CreateSpec) { s.RepoDir = "/other" }},
 		{name: "an owner does not", change: func(s *CreateSpec) { s.Parent = ptr(ids.WorkspaceID("owner")) }},
@@ -522,6 +523,23 @@ func TestAHeldRequestSurvivesItsEncoding(t *testing.T) {
 	if createKey(decoded) != createKey(spec) || *decoded.Requester != *spec.Requester || *decoded.Priority != p2 || decoded.Landing == nil || decoded.Landing.Into != nil ||
 		decoded.ContextSelection == nil || *decoded.ContextSelection != *spec.ContextSelection || decoded.SlackSubscribe != wsm.SlackThreadModeInteract || decoded.Effort != effortHigh {
 		t.Fatalf("decoded %+v, want the request encoded", decoded)
+	}
+}
+
+func TestAHeldRequestKeepsItsReasonToStayOpen(t *testing.T) {
+	// Arrange
+	spec := CreateSpec{originator: lifecycleconfig.OriginatorUserOrWorkspace, RepoDir: "/r", InitialPrompt: "fix it", StaysOpen: "coordinates the rollout"}
+
+	// Act
+	encoded, err := encodeHeldSpec(spec)
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	decoded, err := decodeHeldSpec(encoded)
+
+	// Assert
+	if err != nil || decoded.StaysOpen != spec.StaysOpen {
+		t.Fatalf("decoded reason %q, %v; want %q", decoded.StaysOpen, err, spec.StaysOpen)
 	}
 }
 

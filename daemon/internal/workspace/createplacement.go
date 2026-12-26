@@ -22,6 +22,9 @@ const (
 	// holds its repository's queue bypass mode, which does its own work
 	// (owner ruling, 2026-12-21).
 	ArmRequestedWhileBypassingQueue = "requested_while_bypassing_queue"
+	// ArmStaysOpenUnstated is a create a workspace asked for that is no
+	// one-shot and does not say why its workspace stays open.
+	ArmStaysOpenUnstated = "stays_open_unstated"
 	// ArmPlacementRequiresWorkspace is a placement asked by the user.
 	ArmPlacementRequiresWorkspace = "placement_requires_workspace"
 	// ArmUnknownPlacementSubsection names a subsection the repository lacks.

@@ -713,7 +713,17 @@ type CreateWorkspaceStandard struct {
 	// The existing branch the workspace is cut from, in place of its landing
 	// target's tip (WorkspaceSourceBranch). UNSET: cut from the landing
 	// target's tip.
-	SourceBranch  *WorkspaceSourceBranch `protobuf:"bytes,10,opt,name=source_branch,json=sourceBranch,proto3,oneof" json:"source_branch,omitempty"`
+	SourceBranch *WorkspaceSourceBranch `protobuf:"bytes,10,opt,name=source_branch,json=sourceBranch,proto3,oneof" json:"source_branch,omitempty"`
+	// Why the workspace stays open rather than landing itself as a one-shot.
+	// OWED BY EVERY STANDARD CREATE A WORKSPACE ASKS FOR, with a prompt or
+	// without one and whatever it lands into: a task that lands as one branch is
+	// a one-shot, so a workspace that asks for another kind says what makes its
+	// work open-ended or coordinating. Unset, or with a blank reason, such a
+	// create is refused `stays_open_unstated`. Not owed, and then usually
+	// unset, by a create the user asked for or one the Slack emoji-ack system
+	// originated. It lives on this form alone, so a create that is both a
+	// one-shot and staying open cannot be spelled.
+	StaysOpen     *CreateWorkspaceStaysOpen `protobuf:"bytes,11,opt,name=stays_open,json=staysOpen,proto3,oneof" json:"stays_open,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -788,6 +798,61 @@ func (x *CreateWorkspaceStandard) GetSourceBranch() *WorkspaceSourceBranch {
 		return x.SourceBranch
 	}
 	return nil
+}
+
+func (x *CreateWorkspaceStandard) GetStaysOpen() *CreateWorkspaceStaysOpen {
+	if x != nil {
+		return x.StaysOpen
+	}
+	return nil
+}
+
+// The creator's statement that the work has no single branch to land, so its
+// workspace stays open.
+type CreateWorkspaceStaysOpen struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// What makes the work open-ended or coordinating, in the creator's own
+	// words. Recorded in the create's log record, and shown nowhere.
+	Reason        string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateWorkspaceStaysOpen) Reset() {
+	*x = CreateWorkspaceStaysOpen{}
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateWorkspaceStaysOpen) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateWorkspaceStaysOpen) ProtoMessage() {}
+
+func (x *CreateWorkspaceStaysOpen) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateWorkspaceStaysOpen.ProtoReflect.Descriptor instead.
+func (*CreateWorkspaceStaysOpen) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *CreateWorkspaceStaysOpen) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
 }
 
 // A one-shot: repo-pinned, off the repo's default branch, named by the caller or the daemon —
@@ -881,7 +946,7 @@ type CreateWorkspaceOneShot struct {
 
 func (x *CreateWorkspaceOneShot) Reset() {
 	*x = CreateWorkspaceOneShot{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -893,7 +958,7 @@ func (x *CreateWorkspaceOneShot) String() string {
 func (*CreateWorkspaceOneShot) ProtoMessage() {}
 
 func (x *CreateWorkspaceOneShot) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[8]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -906,7 +971,7 @@ func (x *CreateWorkspaceOneShot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceOneShot.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceOneShot) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{8}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CreateWorkspaceOneShot) GetPrompt() *v11.UserSaid {
@@ -1004,7 +1069,7 @@ type CreateWorkspaceCloseAfter struct {
 
 func (x *CreateWorkspaceCloseAfter) Reset() {
 	*x = CreateWorkspaceCloseAfter{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1016,7 +1081,7 @@ func (x *CreateWorkspaceCloseAfter) String() string {
 func (*CreateWorkspaceCloseAfter) ProtoMessage() {}
 
 func (x *CreateWorkspaceCloseAfter) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[9]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1029,7 +1094,7 @@ func (x *CreateWorkspaceCloseAfter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceCloseAfter.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceCloseAfter) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{9}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateWorkspaceCloseAfter) GetWorkspace() *v1.WorkspaceRef {
@@ -1053,7 +1118,7 @@ type CreateWorkspaceOneShotContext struct {
 
 func (x *CreateWorkspaceOneShotContext) Reset() {
 	*x = CreateWorkspaceOneShotContext{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1065,7 +1130,7 @@ func (x *CreateWorkspaceOneShotContext) String() string {
 func (*CreateWorkspaceOneShotContext) ProtoMessage() {}
 
 func (x *CreateWorkspaceOneShotContext) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1078,7 +1143,7 @@ func (x *CreateWorkspaceOneShotContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceOneShotContext.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceOneShotContext) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CreateWorkspaceOneShotContext) GetWorkspace() *v1.WorkspaceRef {
@@ -1097,7 +1162,7 @@ type CreateWorkspaceUngatedConsent struct {
 
 func (x *CreateWorkspaceUngatedConsent) Reset() {
 	*x = CreateWorkspaceUngatedConsent{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1109,7 +1174,7 @@ func (x *CreateWorkspaceUngatedConsent) String() string {
 func (*CreateWorkspaceUngatedConsent) ProtoMessage() {}
 
 func (x *CreateWorkspaceUngatedConsent) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[11]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1122,7 +1187,7 @@ func (x *CreateWorkspaceUngatedConsent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUngatedConsent.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUngatedConsent) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{11}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{12}
 }
 
 // Deploy hooks a request supplies. A stage given here REPLACES the
@@ -1146,7 +1211,7 @@ type CreateWorkspaceDeployHooks struct {
 
 func (x *CreateWorkspaceDeployHooks) Reset() {
 	*x = CreateWorkspaceDeployHooks{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1158,7 +1223,7 @@ func (x *CreateWorkspaceDeployHooks) String() string {
 func (*CreateWorkspaceDeployHooks) ProtoMessage() {}
 
 func (x *CreateWorkspaceDeployHooks) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[12]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1171,7 +1236,7 @@ func (x *CreateWorkspaceDeployHooks) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceDeployHooks.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceDeployHooks) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{12}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateWorkspaceDeployHooks) GetPreDeploy() []*v12.Hook {
@@ -1205,7 +1270,7 @@ type CreateWorkspaceResponse struct {
 
 func (x *CreateWorkspaceResponse) Reset() {
 	*x = CreateWorkspaceResponse{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1217,7 +1282,7 @@ func (x *CreateWorkspaceResponse) String() string {
 func (*CreateWorkspaceResponse) ProtoMessage() {}
 
 func (x *CreateWorkspaceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[13]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1230,7 +1295,7 @@ func (x *CreateWorkspaceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceResponse.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{13}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CreateWorkspaceResponse) GetResult() isCreateWorkspaceResponse_Result {
@@ -1353,7 +1418,7 @@ type CreateWorkspaceWaitingForRequesterTurn struct {
 
 func (x *CreateWorkspaceWaitingForRequesterTurn) Reset() {
 	*x = CreateWorkspaceWaitingForRequesterTurn{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1365,7 +1430,7 @@ func (x *CreateWorkspaceWaitingForRequesterTurn) String() string {
 func (*CreateWorkspaceWaitingForRequesterTurn) ProtoMessage() {}
 
 func (x *CreateWorkspaceWaitingForRequesterTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[14]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1378,7 +1443,7 @@ func (x *CreateWorkspaceWaitingForRequesterTurn) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CreateWorkspaceWaitingForRequesterTurn.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceWaitingForRequesterTurn) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{14}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateWorkspaceWaitingForRequesterTurn) GetCreate() *PendingCreateRef {
@@ -1403,7 +1468,7 @@ type PendingCreateRef struct {
 
 func (x *PendingCreateRef) Reset() {
 	*x = PendingCreateRef{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1415,7 +1480,7 @@ func (x *PendingCreateRef) String() string {
 func (*PendingCreateRef) ProtoMessage() {}
 
 func (x *PendingCreateRef) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[15]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1428,7 +1493,7 @@ func (x *PendingCreateRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PendingCreateRef.ProtoReflect.Descriptor instead.
 func (*PendingCreateRef) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{15}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *PendingCreateRef) GetId() string {
@@ -1452,7 +1517,7 @@ type CreateWorkspaceWaitingForNetwork struct {
 
 func (x *CreateWorkspaceWaitingForNetwork) Reset() {
 	*x = CreateWorkspaceWaitingForNetwork{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1529,7 @@ func (x *CreateWorkspaceWaitingForNetwork) String() string {
 func (*CreateWorkspaceWaitingForNetwork) ProtoMessage() {}
 
 func (x *CreateWorkspaceWaitingForNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[16]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1542,7 @@ func (x *CreateWorkspaceWaitingForNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceWaitingForNetwork.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceWaitingForNetwork) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{16}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateWorkspaceWaitingForNetwork) GetCreate() *PendingCreateRef {
@@ -1501,7 +1566,7 @@ type CreateWorkspaceJoined struct {
 
 func (x *CreateWorkspaceJoined) Reset() {
 	*x = CreateWorkspaceJoined{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1513,7 +1578,7 @@ func (x *CreateWorkspaceJoined) String() string {
 func (*CreateWorkspaceJoined) ProtoMessage() {}
 
 func (x *CreateWorkspaceJoined) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[17]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1526,7 +1591,7 @@ func (x *CreateWorkspaceJoined) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceJoined.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceJoined) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{17}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CreateWorkspaceJoined) GetCreate() *PendingCreateRef {
@@ -1555,7 +1620,7 @@ type CreateWorkspaceAccepted struct {
 
 func (x *CreateWorkspaceAccepted) Reset() {
 	*x = CreateWorkspaceAccepted{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +1632,7 @@ func (x *CreateWorkspaceAccepted) String() string {
 func (*CreateWorkspaceAccepted) ProtoMessage() {}
 
 func (x *CreateWorkspaceAccepted) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[18]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +1645,7 @@ func (x *CreateWorkspaceAccepted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceAccepted.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceAccepted) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{18}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CreateWorkspaceAccepted) GetOpId() string {
@@ -1614,7 +1679,7 @@ type CreateWorkspaceSuccess struct {
 
 func (x *CreateWorkspaceSuccess) Reset() {
 	*x = CreateWorkspaceSuccess{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1626,7 +1691,7 @@ func (x *CreateWorkspaceSuccess) String() string {
 func (*CreateWorkspaceSuccess) ProtoMessage() {}
 
 func (x *CreateWorkspaceSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1639,7 +1704,7 @@ func (x *CreateWorkspaceSuccess) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceSuccess.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceSuccess) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateWorkspaceSuccess) GetWorkspace() *v1.WorkspaceRef {
@@ -1668,7 +1733,7 @@ type CreateWorkspaceHeldAtColdGate struct {
 
 func (x *CreateWorkspaceHeldAtColdGate) Reset() {
 	*x = CreateWorkspaceHeldAtColdGate{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1680,7 +1745,7 @@ func (x *CreateWorkspaceHeldAtColdGate) String() string {
 func (*CreateWorkspaceHeldAtColdGate) ProtoMessage() {}
 
 func (x *CreateWorkspaceHeldAtColdGate) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1693,7 +1758,7 @@ func (x *CreateWorkspaceHeldAtColdGate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceHeldAtColdGate.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceHeldAtColdGate) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CreateWorkspaceHeldAtColdGate) GetContextTokens() uint64 {
@@ -1755,6 +1820,7 @@ type CreateWorkspaceError struct {
 	//	*CreateWorkspaceError_RequestedWhileBypassingQueue
 	//	*CreateWorkspaceError_EffortNotSupported
 	//	*CreateWorkspaceError_EffortCapabilitiesUnknown
+	//	*CreateWorkspaceError_StaysOpenUnstated
 	Cause         isCreateWorkspaceError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1762,7 +1828,7 @@ type CreateWorkspaceError struct {
 
 func (x *CreateWorkspaceError) Reset() {
 	*x = CreateWorkspaceError{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1774,7 +1840,7 @@ func (x *CreateWorkspaceError) String() string {
 func (*CreateWorkspaceError) ProtoMessage() {}
 
 func (x *CreateWorkspaceError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1787,7 +1853,7 @@ func (x *CreateWorkspaceError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceError.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateWorkspaceError) GetCause() isCreateWorkspaceError_Cause {
@@ -2211,6 +2277,15 @@ func (x *CreateWorkspaceError) GetEffortCapabilitiesUnknown() *CreateWorkspaceEf
 	return nil
 }
 
+func (x *CreateWorkspaceError) GetStaysOpenUnstated() *CreateWorkspaceStaysOpenUnstated {
+	if x != nil {
+		if x, ok := x.Cause.(*CreateWorkspaceError_StaysOpenUnstated); ok {
+			return x.StaysOpenUnstated
+		}
+	}
+	return nil
+}
+
 type isCreateWorkspaceError_Cause interface {
 	isCreateWorkspaceError_Cause()
 }
@@ -2516,6 +2591,14 @@ type CreateWorkspaceError_EffortCapabilitiesUnknown struct {
 	EffortCapabilitiesUnknown *CreateWorkspaceEffortCapabilitiesUnknown `protobuf:"bytes,76,opt,name=effort_capabilities_unknown,json=effortCapabilitiesUnknown,proto3,oneof"`
 }
 
+type CreateWorkspaceError_StaysOpenUnstated struct {
+	// A workspace asked for a standard create without saying why the new
+	// workspace stays open (CreateWorkspaceStandard.stays_open), or said it
+	// with a blank reason. Nothing was named or built; the caller asks again
+	// as a one-shot, or states the reason.
+	StaysOpenUnstated *CreateWorkspaceStaysOpenUnstated `protobuf:"bytes,77,opt,name=stays_open_unstated,json=staysOpenUnstated,proto3,oneof"`
+}
+
 func (*CreateWorkspaceError_UngatedWithoutConsent) isCreateWorkspaceError_Cause() {}
 
 func (*CreateWorkspaceError_NoSlug) isCreateWorkspaceError_Cause() {}
@@ -2608,6 +2691,66 @@ func (*CreateWorkspaceError_EffortNotSupported) isCreateWorkspaceError_Cause() {
 
 func (*CreateWorkspaceError_EffortCapabilitiesUnknown) isCreateWorkspaceError_Cause() {}
 
+func (*CreateWorkspaceError_StaysOpenUnstated) isCreateWorkspaceError_Cause() {}
+
+// A standard create a workspace asked for that does not say why the new
+// workspace stays open.
+type CreateWorkspaceStaysOpenUnstated struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The workspace that asked.
+	Workspace *v1.WorkspaceRef `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	// Which kind of create the work calls for, as a sentence the requester's
+	// agent reads: a task landing as one branch is a one-shot, and a workspace
+	// that stays open is for open-ended or coordinating work.
+	Detail        string `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateWorkspaceStaysOpenUnstated) Reset() {
+	*x = CreateWorkspaceStaysOpenUnstated{}
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateWorkspaceStaysOpenUnstated) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateWorkspaceStaysOpenUnstated) ProtoMessage() {}
+
+func (x *CreateWorkspaceStaysOpenUnstated) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateWorkspaceStaysOpenUnstated.ProtoReflect.Descriptor instead.
+func (*CreateWorkspaceStaysOpenUnstated) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *CreateWorkspaceStaysOpenUnstated) GetWorkspace() *v1.WorkspaceRef {
+	if x != nil {
+		return x.Workspace
+	}
+	return nil
+}
+
+func (x *CreateWorkspaceStaysOpenUnstated) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
 // A requested effort the workspace's model does not accept.
 type CreateWorkspaceEffortNotSupported struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2627,7 +2770,7 @@ type CreateWorkspaceEffortNotSupported struct {
 
 func (x *CreateWorkspaceEffortNotSupported) Reset() {
 	*x = CreateWorkspaceEffortNotSupported{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2639,7 +2782,7 @@ func (x *CreateWorkspaceEffortNotSupported) String() string {
 func (*CreateWorkspaceEffortNotSupported) ProtoMessage() {}
 
 func (x *CreateWorkspaceEffortNotSupported) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2652,7 +2795,7 @@ func (x *CreateWorkspaceEffortNotSupported) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreateWorkspaceEffortNotSupported.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceEffortNotSupported) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CreateWorkspaceEffortNotSupported) GetEffort() v11.AgentEffortLevel {
@@ -2702,7 +2845,7 @@ type CreateWorkspaceEffortCapabilitiesUnknown struct {
 
 func (x *CreateWorkspaceEffortCapabilitiesUnknown) Reset() {
 	*x = CreateWorkspaceEffortCapabilitiesUnknown{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2714,7 +2857,7 @@ func (x *CreateWorkspaceEffortCapabilitiesUnknown) String() string {
 func (*CreateWorkspaceEffortCapabilitiesUnknown) ProtoMessage() {}
 
 func (x *CreateWorkspaceEffortCapabilitiesUnknown) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2727,7 +2870,7 @@ func (x *CreateWorkspaceEffortCapabilitiesUnknown) ProtoReflect() protoreflect.M
 
 // Deprecated: Use CreateWorkspaceEffortCapabilitiesUnknown.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceEffortCapabilitiesUnknown) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CreateWorkspaceEffortCapabilitiesUnknown) GetEffort() v11.AgentEffortLevel {
@@ -2761,7 +2904,7 @@ type CreateWorkspaceMergeQueueSpace struct {
 
 func (x *CreateWorkspaceMergeQueueSpace) Reset() {
 	*x = CreateWorkspaceMergeQueueSpace{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2773,7 +2916,7 @@ func (x *CreateWorkspaceMergeQueueSpace) String() string {
 func (*CreateWorkspaceMergeQueueSpace) ProtoMessage() {}
 
 func (x *CreateWorkspaceMergeQueueSpace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2786,7 +2929,7 @@ func (x *CreateWorkspaceMergeQueueSpace) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceMergeQueueSpace.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceMergeQueueSpace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{26}
 }
 
 // A placement on a child workspace.
@@ -2800,7 +2943,7 @@ type CreateWorkspacePlacementOnChild struct {
 
 func (x *CreateWorkspacePlacementOnChild) Reset() {
 	*x = CreateWorkspacePlacementOnChild{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2812,7 +2955,7 @@ func (x *CreateWorkspacePlacementOnChild) String() string {
 func (*CreateWorkspacePlacementOnChild) ProtoMessage() {}
 
 func (x *CreateWorkspacePlacementOnChild) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[25]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2825,7 +2968,7 @@ func (x *CreateWorkspacePlacementOnChild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspacePlacementOnChild.ProtoReflect.Descriptor instead.
 func (*CreateWorkspacePlacementOnChild) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{25}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateWorkspacePlacementOnChild) GetDetail() string {
@@ -2845,7 +2988,7 @@ type CreateWorkspacePlacementRequiresWorkspace struct {
 
 func (x *CreateWorkspacePlacementRequiresWorkspace) Reset() {
 	*x = CreateWorkspacePlacementRequiresWorkspace{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2857,7 +3000,7 @@ func (x *CreateWorkspacePlacementRequiresWorkspace) String() string {
 func (*CreateWorkspacePlacementRequiresWorkspace) ProtoMessage() {}
 
 func (x *CreateWorkspacePlacementRequiresWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[26]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2870,7 +3013,7 @@ func (x *CreateWorkspacePlacementRequiresWorkspace) ProtoReflect() protoreflect.
 
 // Deprecated: Use CreateWorkspacePlacementRequiresWorkspace.ProtoReflect.Descriptor instead.
 func (*CreateWorkspacePlacementRequiresWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{26}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CreateWorkspacePlacementRequiresWorkspace) GetDetail() string {
@@ -2891,7 +3034,7 @@ type CreateWorkspaceUnknownPlacementSubsection struct {
 
 func (x *CreateWorkspaceUnknownPlacementSubsection) Reset() {
 	*x = CreateWorkspaceUnknownPlacementSubsection{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2903,7 +3046,7 @@ func (x *CreateWorkspaceUnknownPlacementSubsection) String() string {
 func (*CreateWorkspaceUnknownPlacementSubsection) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownPlacementSubsection) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[27]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2916,7 +3059,7 @@ func (x *CreateWorkspaceUnknownPlacementSubsection) ProtoReflect() protoreflect.
 
 // Deprecated: Use CreateWorkspaceUnknownPlacementSubsection.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownPlacementSubsection) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{27}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CreateWorkspaceUnknownPlacementSubsection) GetName() string {
@@ -2936,7 +3079,7 @@ type CreateWorkspaceBlankPlacementSubsectionName struct {
 
 func (x *CreateWorkspaceBlankPlacementSubsectionName) Reset() {
 	*x = CreateWorkspaceBlankPlacementSubsectionName{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2948,7 +3091,7 @@ func (x *CreateWorkspaceBlankPlacementSubsectionName) String() string {
 func (*CreateWorkspaceBlankPlacementSubsectionName) ProtoMessage() {}
 
 func (x *CreateWorkspaceBlankPlacementSubsectionName) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[28]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2961,7 +3104,7 @@ func (x *CreateWorkspaceBlankPlacementSubsectionName) ProtoReflect() protoreflec
 
 // Deprecated: Use CreateWorkspaceBlankPlacementSubsectionName.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceBlankPlacementSubsectionName) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{28}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CreateWorkspaceBlankPlacementSubsectionName) GetDetail() string {
@@ -2982,7 +3125,7 @@ type CreateWorkspaceGatherUnknownWorkspace struct {
 
 func (x *CreateWorkspaceGatherUnknownWorkspace) Reset() {
 	*x = CreateWorkspaceGatherUnknownWorkspace{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2994,7 +3137,7 @@ func (x *CreateWorkspaceGatherUnknownWorkspace) String() string {
 func (*CreateWorkspaceGatherUnknownWorkspace) ProtoMessage() {}
 
 func (x *CreateWorkspaceGatherUnknownWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[29]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3007,7 +3150,7 @@ func (x *CreateWorkspaceGatherUnknownWorkspace) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CreateWorkspaceGatherUnknownWorkspace.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceGatherUnknownWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{29}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CreateWorkspaceGatherUnknownWorkspace) GetName() string {
@@ -3030,7 +3173,7 @@ type CreateWorkspaceGatherNotGatherable struct {
 
 func (x *CreateWorkspaceGatherNotGatherable) Reset() {
 	*x = CreateWorkspaceGatherNotGatherable{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3042,7 +3185,7 @@ func (x *CreateWorkspaceGatherNotGatherable) String() string {
 func (*CreateWorkspaceGatherNotGatherable) ProtoMessage() {}
 
 func (x *CreateWorkspaceGatherNotGatherable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[30]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3055,7 +3198,7 @@ func (x *CreateWorkspaceGatherNotGatherable) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateWorkspaceGatherNotGatherable.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceGatherNotGatherable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{30}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CreateWorkspaceGatherNotGatherable) GetWorkspace() *v1.WorkspaceRef {
@@ -3092,7 +3235,7 @@ type CreateWorkspaceRequestedWhileBypassingQueue struct {
 
 func (x *CreateWorkspaceRequestedWhileBypassingQueue) Reset() {
 	*x = CreateWorkspaceRequestedWhileBypassingQueue{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3104,7 +3247,7 @@ func (x *CreateWorkspaceRequestedWhileBypassingQueue) String() string {
 func (*CreateWorkspaceRequestedWhileBypassingQueue) ProtoMessage() {}
 
 func (x *CreateWorkspaceRequestedWhileBypassingQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[31]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3117,7 +3260,7 @@ func (x *CreateWorkspaceRequestedWhileBypassingQueue) ProtoReflect() protoreflec
 
 // Deprecated: Use CreateWorkspaceRequestedWhileBypassingQueue.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceRequestedWhileBypassingQueue) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{31}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CreateWorkspaceRequestedWhileBypassingQueue) GetWorkspace() *v1.WorkspaceRef {
@@ -3147,7 +3290,7 @@ type CreateWorkspaceRequestedByMergeQueueLead struct {
 
 func (x *CreateWorkspaceRequestedByMergeQueueLead) Reset() {
 	*x = CreateWorkspaceRequestedByMergeQueueLead{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3159,7 +3302,7 @@ func (x *CreateWorkspaceRequestedByMergeQueueLead) String() string {
 func (*CreateWorkspaceRequestedByMergeQueueLead) ProtoMessage() {}
 
 func (x *CreateWorkspaceRequestedByMergeQueueLead) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[32]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3172,7 +3315,7 @@ func (x *CreateWorkspaceRequestedByMergeQueueLead) ProtoReflect() protoreflect.M
 
 // Deprecated: Use CreateWorkspaceRequestedByMergeQueueLead.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceRequestedByMergeQueueLead) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{32}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CreateWorkspaceRequestedByMergeQueueLead) GetWorkspace() *v1.WorkspaceRef {
@@ -3204,7 +3347,7 @@ type CreateWorkspaceModelNotInCatalog struct {
 
 func (x *CreateWorkspaceModelNotInCatalog) Reset() {
 	*x = CreateWorkspaceModelNotInCatalog{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3216,7 +3359,7 @@ func (x *CreateWorkspaceModelNotInCatalog) String() string {
 func (*CreateWorkspaceModelNotInCatalog) ProtoMessage() {}
 
 func (x *CreateWorkspaceModelNotInCatalog) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[33]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3229,7 +3372,7 @@ func (x *CreateWorkspaceModelNotInCatalog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceModelNotInCatalog.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceModelNotInCatalog) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{33}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CreateWorkspaceModelNotInCatalog) GetModel() string {
@@ -3266,7 +3409,7 @@ type CreateWorkspaceModelCatalogUnknown struct {
 
 func (x *CreateWorkspaceModelCatalogUnknown) Reset() {
 	*x = CreateWorkspaceModelCatalogUnknown{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[34]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3278,7 +3421,7 @@ func (x *CreateWorkspaceModelCatalogUnknown) String() string {
 func (*CreateWorkspaceModelCatalogUnknown) ProtoMessage() {}
 
 func (x *CreateWorkspaceModelCatalogUnknown) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[34]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3291,7 +3434,7 @@ func (x *CreateWorkspaceModelCatalogUnknown) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateWorkspaceModelCatalogUnknown.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceModelCatalogUnknown) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{34}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CreateWorkspaceModelCatalogUnknown) GetModel() string {
@@ -3321,7 +3464,7 @@ type CreateWorkspaceTransferringAway struct {
 
 func (x *CreateWorkspaceTransferringAway) Reset() {
 	*x = CreateWorkspaceTransferringAway{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[35]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3333,7 +3476,7 @@ func (x *CreateWorkspaceTransferringAway) String() string {
 func (*CreateWorkspaceTransferringAway) ProtoMessage() {}
 
 func (x *CreateWorkspaceTransferringAway) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[35]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3346,7 +3489,7 @@ func (x *CreateWorkspaceTransferringAway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceTransferringAway.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceTransferringAway) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{35}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CreateWorkspaceTransferringAway) GetAddress() string {
@@ -3366,7 +3509,7 @@ type CreateWorkspaceStandingDown struct {
 
 func (x *CreateWorkspaceStandingDown) Reset() {
 	*x = CreateWorkspaceStandingDown{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[36]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3378,7 +3521,7 @@ func (x *CreateWorkspaceStandingDown) String() string {
 func (*CreateWorkspaceStandingDown) ProtoMessage() {}
 
 func (x *CreateWorkspaceStandingDown) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[36]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3391,7 +3534,7 @@ func (x *CreateWorkspaceStandingDown) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceStandingDown.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceStandingDown) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{36}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{38}
 }
 
 type CreateWorkspaceUngatedWithoutConsent struct {
@@ -3402,7 +3545,7 @@ type CreateWorkspaceUngatedWithoutConsent struct {
 
 func (x *CreateWorkspaceUngatedWithoutConsent) Reset() {
 	*x = CreateWorkspaceUngatedWithoutConsent{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[37]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3414,7 +3557,7 @@ func (x *CreateWorkspaceUngatedWithoutConsent) String() string {
 func (*CreateWorkspaceUngatedWithoutConsent) ProtoMessage() {}
 
 func (x *CreateWorkspaceUngatedWithoutConsent) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[37]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3427,7 +3570,7 @@ func (x *CreateWorkspaceUngatedWithoutConsent) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CreateWorkspaceUngatedWithoutConsent.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUngatedWithoutConsent) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{37}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{39}
 }
 
 type CreateWorkspaceNoSlug struct {
@@ -3438,7 +3581,7 @@ type CreateWorkspaceNoSlug struct {
 
 func (x *CreateWorkspaceNoSlug) Reset() {
 	*x = CreateWorkspaceNoSlug{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[38]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3450,7 +3593,7 @@ func (x *CreateWorkspaceNoSlug) String() string {
 func (*CreateWorkspaceNoSlug) ProtoMessage() {}
 
 func (x *CreateWorkspaceNoSlug) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[38]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3463,7 +3606,7 @@ func (x *CreateWorkspaceNoSlug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNoSlug.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNoSlug) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{38}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{40}
 }
 
 type CreateWorkspaceBriefMissing struct {
@@ -3476,7 +3619,7 @@ type CreateWorkspaceBriefMissing struct {
 
 func (x *CreateWorkspaceBriefMissing) Reset() {
 	*x = CreateWorkspaceBriefMissing{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[39]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3488,7 +3631,7 @@ func (x *CreateWorkspaceBriefMissing) String() string {
 func (*CreateWorkspaceBriefMissing) ProtoMessage() {}
 
 func (x *CreateWorkspaceBriefMissing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[39]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3501,7 +3644,7 @@ func (x *CreateWorkspaceBriefMissing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceBriefMissing.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceBriefMissing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{39}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CreateWorkspaceBriefMissing) GetName() string {
@@ -3519,7 +3662,7 @@ type CreateWorkspaceUnknownRepository struct {
 
 func (x *CreateWorkspaceUnknownRepository) Reset() {
 	*x = CreateWorkspaceUnknownRepository{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[40]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3531,7 +3674,7 @@ func (x *CreateWorkspaceUnknownRepository) String() string {
 func (*CreateWorkspaceUnknownRepository) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[40]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3544,7 +3687,7 @@ func (x *CreateWorkspaceUnknownRepository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownRepository.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownRepository) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{40}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{42}
 }
 
 // The directory lies inside a temporary directory (owner ruling,
@@ -3564,7 +3707,7 @@ type CreateWorkspaceInsideTemporaryDirectory struct {
 
 func (x *CreateWorkspaceInsideTemporaryDirectory) Reset() {
 	*x = CreateWorkspaceInsideTemporaryDirectory{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[41]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3576,7 +3719,7 @@ func (x *CreateWorkspaceInsideTemporaryDirectory) String() string {
 func (*CreateWorkspaceInsideTemporaryDirectory) ProtoMessage() {}
 
 func (x *CreateWorkspaceInsideTemporaryDirectory) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[41]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3589,7 +3732,7 @@ func (x *CreateWorkspaceInsideTemporaryDirectory) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use CreateWorkspaceInsideTemporaryDirectory.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceInsideTemporaryDirectory) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{41}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CreateWorkspaceInsideTemporaryDirectory) GetDir() string {
@@ -3616,7 +3759,7 @@ type CreateWorkspaceUnknownForkSource struct {
 
 func (x *CreateWorkspaceUnknownForkSource) Reset() {
 	*x = CreateWorkspaceUnknownForkSource{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[42]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3628,7 +3771,7 @@ func (x *CreateWorkspaceUnknownForkSource) String() string {
 func (*CreateWorkspaceUnknownForkSource) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownForkSource) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[42]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3641,7 +3784,7 @@ func (x *CreateWorkspaceUnknownForkSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownForkSource.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownForkSource) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{42}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CreateWorkspaceUnknownForkSource) GetWorkspace() *v1.WorkspaceRef {
@@ -3661,7 +3804,7 @@ type CreateWorkspaceForkSourceHasNoConversation struct {
 
 func (x *CreateWorkspaceForkSourceHasNoConversation) Reset() {
 	*x = CreateWorkspaceForkSourceHasNoConversation{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[43]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3673,7 +3816,7 @@ func (x *CreateWorkspaceForkSourceHasNoConversation) String() string {
 func (*CreateWorkspaceForkSourceHasNoConversation) ProtoMessage() {}
 
 func (x *CreateWorkspaceForkSourceHasNoConversation) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[43]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3686,7 +3829,7 @@ func (x *CreateWorkspaceForkSourceHasNoConversation) ProtoReflect() protoreflect
 
 // Deprecated: Use CreateWorkspaceForkSourceHasNoConversation.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceForkSourceHasNoConversation) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{43}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CreateWorkspaceForkSourceHasNoConversation) GetWorkspace() *v1.WorkspaceRef {
@@ -3707,7 +3850,7 @@ type CreateWorkspaceForkSourceHasNoFinishedTurn struct {
 
 func (x *CreateWorkspaceForkSourceHasNoFinishedTurn) Reset() {
 	*x = CreateWorkspaceForkSourceHasNoFinishedTurn{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[44]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3719,7 +3862,7 @@ func (x *CreateWorkspaceForkSourceHasNoFinishedTurn) String() string {
 func (*CreateWorkspaceForkSourceHasNoFinishedTurn) ProtoMessage() {}
 
 func (x *CreateWorkspaceForkSourceHasNoFinishedTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[44]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3732,7 +3875,7 @@ func (x *CreateWorkspaceForkSourceHasNoFinishedTurn) ProtoReflect() protoreflect
 
 // Deprecated: Use CreateWorkspaceForkSourceHasNoFinishedTurn.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceForkSourceHasNoFinishedTurn) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{44}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CreateWorkspaceForkSourceHasNoFinishedTurn) GetWorkspace() *v1.WorkspaceRef {
@@ -3754,7 +3897,7 @@ type CreateWorkspaceUnknownContextWorkspace struct {
 
 func (x *CreateWorkspaceUnknownContextWorkspace) Reset() {
 	*x = CreateWorkspaceUnknownContextWorkspace{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[45]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3766,7 +3909,7 @@ func (x *CreateWorkspaceUnknownContextWorkspace) String() string {
 func (*CreateWorkspaceUnknownContextWorkspace) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownContextWorkspace) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[45]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3779,7 +3922,7 @@ func (x *CreateWorkspaceUnknownContextWorkspace) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CreateWorkspaceUnknownContextWorkspace.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownContextWorkspace) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{45}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *CreateWorkspaceUnknownContextWorkspace) GetWorkspace() *v1.WorkspaceRef {
@@ -3809,7 +3952,7 @@ type CreateWorkspaceNameHeld struct {
 
 func (x *CreateWorkspaceNameHeld) Reset() {
 	*x = CreateWorkspaceNameHeld{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[46]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3821,7 +3964,7 @@ func (x *CreateWorkspaceNameHeld) String() string {
 func (*CreateWorkspaceNameHeld) ProtoMessage() {}
 
 func (x *CreateWorkspaceNameHeld) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[46]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3834,7 +3977,7 @@ func (x *CreateWorkspaceNameHeld) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNameHeld.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNameHeld) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{46}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CreateWorkspaceNameHeld) GetBranch() string {
@@ -3888,7 +4031,7 @@ type CreateWorkspaceNameBranchExists struct {
 
 func (x *CreateWorkspaceNameBranchExists) Reset() {
 	*x = CreateWorkspaceNameBranchExists{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[47]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3900,7 +4043,7 @@ func (x *CreateWorkspaceNameBranchExists) String() string {
 func (*CreateWorkspaceNameBranchExists) ProtoMessage() {}
 
 func (x *CreateWorkspaceNameBranchExists) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[47]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3913,7 +4056,7 @@ func (x *CreateWorkspaceNameBranchExists) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNameBranchExists.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNameBranchExists) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{47}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CreateWorkspaceNameBranchExists) GetBranch() string {
@@ -3973,7 +4116,7 @@ type CreateWorkspaceInvalidName struct {
 
 func (x *CreateWorkspaceInvalidName) Reset() {
 	*x = CreateWorkspaceInvalidName{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[48]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3985,7 +4128,7 @@ func (x *CreateWorkspaceInvalidName) String() string {
 func (*CreateWorkspaceInvalidName) ProtoMessage() {}
 
 func (x *CreateWorkspaceInvalidName) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[48]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3998,7 +4141,7 @@ func (x *CreateWorkspaceInvalidName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceInvalidName.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceInvalidName) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{48}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CreateWorkspaceInvalidName) GetName() string {
@@ -4085,7 +4228,7 @@ type CreateWorkspaceInvalidNameSlug struct {
 
 func (x *CreateWorkspaceInvalidNameSlug) Reset() {
 	*x = CreateWorkspaceInvalidNameSlug{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[49]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4097,7 +4240,7 @@ func (x *CreateWorkspaceInvalidNameSlug) String() string {
 func (*CreateWorkspaceInvalidNameSlug) ProtoMessage() {}
 
 func (x *CreateWorkspaceInvalidNameSlug) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[49]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4110,7 +4253,7 @@ func (x *CreateWorkspaceInvalidNameSlug) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceInvalidNameSlug.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceInvalidNameSlug) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{49}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{51}
 }
 
 // A prefix component of the name is empty, or is not ASCII letters and digits
@@ -4123,7 +4266,7 @@ type CreateWorkspaceInvalidNamePrefix struct {
 
 func (x *CreateWorkspaceInvalidNamePrefix) Reset() {
 	*x = CreateWorkspaceInvalidNamePrefix{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[50]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4135,7 +4278,7 @@ func (x *CreateWorkspaceInvalidNamePrefix) String() string {
 func (*CreateWorkspaceInvalidNamePrefix) ProtoMessage() {}
 
 func (x *CreateWorkspaceInvalidNamePrefix) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[50]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4148,7 +4291,7 @@ func (x *CreateWorkspaceInvalidNamePrefix) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceInvalidNamePrefix.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceInvalidNamePrefix) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{50}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{52}
 }
 
 // The name's last component is a standing workspace's name, one the daemon
@@ -4165,7 +4308,7 @@ type CreateWorkspaceInvalidNameReserved struct {
 
 func (x *CreateWorkspaceInvalidNameReserved) Reset() {
 	*x = CreateWorkspaceInvalidNameReserved{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[51]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4177,7 +4320,7 @@ func (x *CreateWorkspaceInvalidNameReserved) String() string {
 func (*CreateWorkspaceInvalidNameReserved) ProtoMessage() {}
 
 func (x *CreateWorkspaceInvalidNameReserved) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[51]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4190,7 +4333,7 @@ func (x *CreateWorkspaceInvalidNameReserved) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateWorkspaceInvalidNameReserved.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceInvalidNameReserved) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{51}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{53}
 }
 
 // Names the parent the registry does not hold.
@@ -4204,7 +4347,7 @@ type CreateWorkspaceUnknownOwner struct {
 
 func (x *CreateWorkspaceUnknownOwner) Reset() {
 	*x = CreateWorkspaceUnknownOwner{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[52]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4216,7 +4359,7 @@ func (x *CreateWorkspaceUnknownOwner) String() string {
 func (*CreateWorkspaceUnknownOwner) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownOwner) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[52]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4229,7 +4372,7 @@ func (x *CreateWorkspaceUnknownOwner) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownOwner.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownOwner) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{52}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *CreateWorkspaceUnknownOwner) GetOwner() *v1.WorkspaceRef {
@@ -4251,7 +4394,7 @@ type CreateWorkspaceUnknownLandingTarget struct {
 
 func (x *CreateWorkspaceUnknownLandingTarget) Reset() {
 	*x = CreateWorkspaceUnknownLandingTarget{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[53]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4263,7 +4406,7 @@ func (x *CreateWorkspaceUnknownLandingTarget) String() string {
 func (*CreateWorkspaceUnknownLandingTarget) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownLandingTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[53]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4276,7 +4419,7 @@ func (x *CreateWorkspaceUnknownLandingTarget) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CreateWorkspaceUnknownLandingTarget.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownLandingTarget) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{53}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CreateWorkspaceUnknownLandingTarget) GetWorkspace() *v1.WorkspaceRef {
@@ -4297,7 +4440,7 @@ type CreateWorkspaceNameReserved struct {
 
 func (x *CreateWorkspaceNameReserved) Reset() {
 	*x = CreateWorkspaceNameReserved{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[54]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4309,7 +4452,7 @@ func (x *CreateWorkspaceNameReserved) String() string {
 func (*CreateWorkspaceNameReserved) ProtoMessage() {}
 
 func (x *CreateWorkspaceNameReserved) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[54]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4322,7 +4465,7 @@ func (x *CreateWorkspaceNameReserved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNameReserved.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNameReserved) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{54}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *CreateWorkspaceNameReserved) GetBranch() string {
@@ -4343,7 +4486,7 @@ type CreateWorkspaceUnknownSourceBranch struct {
 
 func (x *CreateWorkspaceUnknownSourceBranch) Reset() {
 	*x = CreateWorkspaceUnknownSourceBranch{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[55]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4355,7 +4498,7 @@ func (x *CreateWorkspaceUnknownSourceBranch) String() string {
 func (*CreateWorkspaceUnknownSourceBranch) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownSourceBranch) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[55]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4368,7 +4511,7 @@ func (x *CreateWorkspaceUnknownSourceBranch) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateWorkspaceUnknownSourceBranch.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownSourceBranch) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{55}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *CreateWorkspaceUnknownSourceBranch) GetBranch() string {
@@ -4389,7 +4532,7 @@ type CreateWorkspaceUnknownSubagent struct {
 
 func (x *CreateWorkspaceUnknownSubagent) Reset() {
 	*x = CreateWorkspaceUnknownSubagent{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[56]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4401,7 +4544,7 @@ func (x *CreateWorkspaceUnknownSubagent) String() string {
 func (*CreateWorkspaceUnknownSubagent) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownSubagent) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[56]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4414,7 +4557,7 @@ func (x *CreateWorkspaceUnknownSubagent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownSubagent.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownSubagent) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{56}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *CreateWorkspaceUnknownSubagent) GetAgentId() string {
@@ -4435,7 +4578,7 @@ type CreateWorkspaceTranscriptMissing struct {
 
 func (x *CreateWorkspaceTranscriptMissing) Reset() {
 	*x = CreateWorkspaceTranscriptMissing{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[57]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4447,7 +4590,7 @@ func (x *CreateWorkspaceTranscriptMissing) String() string {
 func (*CreateWorkspaceTranscriptMissing) ProtoMessage() {}
 
 func (x *CreateWorkspaceTranscriptMissing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[57]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4460,7 +4603,7 @@ func (x *CreateWorkspaceTranscriptMissing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceTranscriptMissing.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceTranscriptMissing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{57}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *CreateWorkspaceTranscriptMissing) GetPath() string {
@@ -4483,7 +4626,7 @@ type CreateWorkspaceTranscriptUnreadable struct {
 
 func (x *CreateWorkspaceTranscriptUnreadable) Reset() {
 	*x = CreateWorkspaceTranscriptUnreadable{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[58]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4495,7 +4638,7 @@ func (x *CreateWorkspaceTranscriptUnreadable) String() string {
 func (*CreateWorkspaceTranscriptUnreadable) ProtoMessage() {}
 
 func (x *CreateWorkspaceTranscriptUnreadable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[58]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4508,7 +4651,7 @@ func (x *CreateWorkspaceTranscriptUnreadable) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CreateWorkspaceTranscriptUnreadable.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceTranscriptUnreadable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{58}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *CreateWorkspaceTranscriptUnreadable) GetPath() string {
@@ -4539,7 +4682,7 @@ type CreateWorkspaceNotATranscript struct {
 
 func (x *CreateWorkspaceNotATranscript) Reset() {
 	*x = CreateWorkspaceNotATranscript{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[59]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4551,7 +4694,7 @@ func (x *CreateWorkspaceNotATranscript) String() string {
 func (*CreateWorkspaceNotATranscript) ProtoMessage() {}
 
 func (x *CreateWorkspaceNotATranscript) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[59]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4564,7 +4707,7 @@ func (x *CreateWorkspaceNotATranscript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNotATranscript.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNotATranscript) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{59}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *CreateWorkspaceNotATranscript) GetPath() string {
@@ -4592,7 +4735,7 @@ type CreateWorkspaceUnknownCloseAfter struct {
 
 func (x *CreateWorkspaceUnknownCloseAfter) Reset() {
 	*x = CreateWorkspaceUnknownCloseAfter{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[60]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4604,7 +4747,7 @@ func (x *CreateWorkspaceUnknownCloseAfter) String() string {
 func (*CreateWorkspaceUnknownCloseAfter) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownCloseAfter) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[60]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4617,7 +4760,7 @@ func (x *CreateWorkspaceUnknownCloseAfter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownCloseAfter.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownCloseAfter) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{60}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *CreateWorkspaceUnknownCloseAfter) GetWorkspace() *v1.WorkspaceRef {
@@ -4638,7 +4781,7 @@ type CreateWorkspaceUnknownRequester struct {
 
 func (x *CreateWorkspaceUnknownRequester) Reset() {
 	*x = CreateWorkspaceUnknownRequester{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[61]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4650,7 +4793,7 @@ func (x *CreateWorkspaceUnknownRequester) String() string {
 func (*CreateWorkspaceUnknownRequester) ProtoMessage() {}
 
 func (x *CreateWorkspaceUnknownRequester) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[61]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4663,7 +4806,7 @@ func (x *CreateWorkspaceUnknownRequester) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceUnknownRequester.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceUnknownRequester) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{61}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *CreateWorkspaceUnknownRequester) GetWorkspace() *v1.WorkspaceRef {
@@ -4683,7 +4826,7 @@ type CreateWorkspaceWorktreeCreationFailed struct {
 
 func (x *CreateWorkspaceWorktreeCreationFailed) Reset() {
 	*x = CreateWorkspaceWorktreeCreationFailed{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[62]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4695,7 +4838,7 @@ func (x *CreateWorkspaceWorktreeCreationFailed) String() string {
 func (*CreateWorkspaceWorktreeCreationFailed) ProtoMessage() {}
 
 func (x *CreateWorkspaceWorktreeCreationFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[62]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4708,7 +4851,7 @@ func (x *CreateWorkspaceWorktreeCreationFailed) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CreateWorkspaceWorktreeCreationFailed.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceWorktreeCreationFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{62}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CreateWorkspaceWorktreeCreationFailed) GetDetail() string {
@@ -4732,7 +4875,7 @@ type CreateWorkspaceSpawnFailed struct {
 
 func (x *CreateWorkspaceSpawnFailed) Reset() {
 	*x = CreateWorkspaceSpawnFailed{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[63]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4744,7 +4887,7 @@ func (x *CreateWorkspaceSpawnFailed) String() string {
 func (*CreateWorkspaceSpawnFailed) ProtoMessage() {}
 
 func (x *CreateWorkspaceSpawnFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[63]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4757,7 +4900,7 @@ func (x *CreateWorkspaceSpawnFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceSpawnFailed.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceSpawnFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{63}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *CreateWorkspaceSpawnFailed) GetDetail() string {
@@ -4792,7 +4935,7 @@ type CreateWorkspaceOneShotPolicyMissing struct {
 
 func (x *CreateWorkspaceOneShotPolicyMissing) Reset() {
 	*x = CreateWorkspaceOneShotPolicyMissing{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[64]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4804,7 +4947,7 @@ func (x *CreateWorkspaceOneShotPolicyMissing) String() string {
 func (*CreateWorkspaceOneShotPolicyMissing) ProtoMessage() {}
 
 func (x *CreateWorkspaceOneShotPolicyMissing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[64]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4817,7 +4960,7 @@ func (x *CreateWorkspaceOneShotPolicyMissing) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CreateWorkspaceOneShotPolicyMissing.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceOneShotPolicyMissing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{64}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *CreateWorkspaceOneShotPolicyMissing) GetRepositoryRoot() string {
@@ -4865,7 +5008,7 @@ type CreateWorkspaceNamingFailed struct {
 
 func (x *CreateWorkspaceNamingFailed) Reset() {
 	*x = CreateWorkspaceNamingFailed{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[65]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4877,7 +5020,7 @@ func (x *CreateWorkspaceNamingFailed) String() string {
 func (*CreateWorkspaceNamingFailed) ProtoMessage() {}
 
 func (x *CreateWorkspaceNamingFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[65]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4890,7 +5033,7 @@ func (x *CreateWorkspaceNamingFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceNamingFailed.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceNamingFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{65}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *CreateWorkspaceNamingFailed) GetModel() string {
@@ -4934,7 +5077,7 @@ type CreateWorkspaceOriginRemoteMissing struct {
 
 func (x *CreateWorkspaceOriginRemoteMissing) Reset() {
 	*x = CreateWorkspaceOriginRemoteMissing{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[66]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4946,7 +5089,7 @@ func (x *CreateWorkspaceOriginRemoteMissing) String() string {
 func (*CreateWorkspaceOriginRemoteMissing) ProtoMessage() {}
 
 func (x *CreateWorkspaceOriginRemoteMissing) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[66]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4959,7 +5102,7 @@ func (x *CreateWorkspaceOriginRemoteMissing) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CreateWorkspaceOriginRemoteMissing.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceOriginRemoteMissing) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{66}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *CreateWorkspaceOriginRemoteMissing) GetRepoDir() string {
@@ -4987,7 +5130,7 @@ type CreateWorkspaceOriginFetchFailed struct {
 
 func (x *CreateWorkspaceOriginFetchFailed) Reset() {
 	*x = CreateWorkspaceOriginFetchFailed{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[67]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4999,7 +5142,7 @@ func (x *CreateWorkspaceOriginFetchFailed) String() string {
 func (*CreateWorkspaceOriginFetchFailed) ProtoMessage() {}
 
 func (x *CreateWorkspaceOriginFetchFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[67]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5012,7 +5155,7 @@ func (x *CreateWorkspaceOriginFetchFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceOriginFetchFailed.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceOriginFetchFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{67}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *CreateWorkspaceOriginFetchFailed) GetDetail() string {
@@ -5042,7 +5185,7 @@ type CreateWorkspaceCreationHookFailed struct {
 
 func (x *CreateWorkspaceCreationHookFailed) Reset() {
 	*x = CreateWorkspaceCreationHookFailed{}
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[68]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5054,7 +5197,7 @@ func (x *CreateWorkspaceCreationHookFailed) String() string {
 func (*CreateWorkspaceCreationHookFailed) ProtoMessage() {}
 
 func (x *CreateWorkspaceCreationHookFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[68]
+	mi := &file_zettel_v1_endpoint_create_workspace_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5067,7 +5210,7 @@ func (x *CreateWorkspaceCreationHookFailed) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CreateWorkspaceCreationHookFailed.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceCreationHookFailed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{68}
+	return file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *CreateWorkspaceCreationHookFailed) GetPath() string {
@@ -5150,7 +5293,7 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"thread_url\x18\x01 \x01(\tR\tthreadUrl\x12=\n" +
 	"\tsubscribe\x18\x02 \x01(\v2\x1a.zettel.v1.SlackThreadModeH\x00R\tsubscribe\x88\x01\x01B\f\n" +
 	"\n" +
-	"_subscribe\"\xc4\x04\n" +
+	"_subscribe\"\x9c\x05\n" +
 	"\x17CreateWorkspaceStandard\x12E\n" +
 	"\x0einitial_prompt\x18\x01 \x01(\v2\x19.conversation.v1.UserSaidH\x00R\rinitialPrompt\x88\x01\x01\x12D\n" +
 	"\frelationship\x18\a \x01(\v2 .zettel.v1.WorkspaceRelationshipR\frelationship\x12M\n" +
@@ -5158,13 +5301,18 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tH\x02R\x04name\x88\x01\x01\x12M\n" +
 	"\fdeploy_hooks\x18\x06 \x01(\v2%.zettel.v1.CreateWorkspaceDeployHooksH\x03R\vdeployHooks\x88\x01\x01\x12J\n" +
 	"\rsource_branch\x18\n" +
-	" \x01(\v2 .zettel.v1.WorkspaceSourceBranchH\x04R\fsourceBranch\x88\x01\x01B\x11\n" +
+	" \x01(\v2 .zettel.v1.WorkspaceSourceBranchH\x04R\fsourceBranch\x88\x01\x01\x12G\n" +
+	"\n" +
+	"stays_open\x18\v \x01(\v2#.zettel.v1.CreateWorkspaceStaysOpenH\x05R\tstaysOpen\x88\x01\x01B\x11\n" +
 	"\x0f_initial_promptB\x11\n" +
 	"\x0f_landing_targetB\a\n" +
 	"\x05_nameB\x0f\n" +
 	"\r_deploy_hooksB\x10\n" +
-	"\x0e_source_branchJ\x04\b\t\x10\n" +
-	"J\x04\b\x05\x10\x06J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\fowner_noticeR\btopologyR\bbase_refR\rmerge_actions\"\xad\a\n" +
+	"\x0e_source_branchB\r\n" +
+	"\v_stays_openJ\x04\b\t\x10\n" +
+	"J\x04\b\x05\x10\x06J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05R\fowner_noticeR\btopologyR\bbase_refR\rmerge_actions\"2\n" +
+	"\x18CreateWorkspaceStaysOpen\x12\x16\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"\xad\a\n" +
 	"\x16CreateWorkspaceOneShot\x121\n" +
 	"\x06prompt\x18\x01 \x01(\v2\x19.conversation.v1.UserSaidR\x06prompt\x12D\n" +
 	"\frelationship\x18\x06 \x01(\v2 .zettel.v1.WorkspaceRelationshipR\frelationship\x12M\n" +
@@ -5222,7 +5370,7 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12S\n" +
 	"\x11held_at_cold_gate\x18\x02 \x01(\v2(.zettel.v1.CreateWorkspaceHeldAtColdGateR\x0eheldAtColdGate\"F\n" +
 	"\x1dCreateWorkspaceHeldAtColdGate\x12%\n" +
-	"\x0econtext_tokens\x18\x01 \x01(\x04R\rcontextTokens\"\xb3+\n" +
+	"\x0econtext_tokens\x18\x01 \x01(\x04R\rcontextTokens\"\x92,\n" +
 	"\x14CreateWorkspaceError\x12i\n" +
 	"\x17ungated_without_consent\x18\x01 \x01(\v2/.zettel.v1.CreateWorkspaceUngatedWithoutConsentH\x00R\x15ungatedWithoutConsent\x12;\n" +
 	"\ano_slug\x18\x02 \x01(\v2 .zettel.v1.CreateWorkspaceNoSlugH\x00R\x06noSlug\x12M\n" +
@@ -5270,9 +5418,13 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"\x11merge_queue_space\x18H \x01(\v2).zettel.v1.CreateWorkspaceMergeQueueSpaceH\x00R\x0fmergeQueueSpace\x12\x7f\n" +
 	"\x1frequested_while_bypassing_queue\x18J \x01(\v26.zettel.v1.CreateWorkspaceRequestedWhileBypassingQueueH\x00R\x1crequestedWhileBypassingQueue\x12`\n" +
 	"\x14effort_not_supported\x18K \x01(\v2,.zettel.v1.CreateWorkspaceEffortNotSupportedH\x00R\x12effortNotSupported\x12u\n" +
-	"\x1beffort_capabilities_unknown\x18L \x01(\v23.zettel.v1.CreateWorkspaceEffortCapabilitiesUnknownH\x00R\x19effortCapabilitiesUnknownB\a\n" +
+	"\x1beffort_capabilities_unknown\x18L \x01(\v23.zettel.v1.CreateWorkspaceEffortCapabilitiesUnknownH\x00R\x19effortCapabilitiesUnknown\x12]\n" +
+	"\x13stays_open_unstated\x18M \x01(\v2+.zettel.v1.CreateWorkspaceStaysOpenUnstatedH\x00R\x11staysOpenUnstatedB\a\n" +
 	"\x05causeJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\b\x10\tJ\x04\b\t\x10\n" +
-	"J\x04\b\x0f\x10\x10J\x04\b\x16\x10\x17J\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x1a\x10\x1bJ\x04\b\x1b\x10\x1cJ\x04\b\x1c\x10\x1dJ\x04\b\x1d\x10\x1eJ\x04\b\x1e\x10\x1fJ\x04\b\x1f\x10 J\x04\b \x10!J\x04\b!\x10\"J\x04\b\"\x10#J\x04\b#\x10$J\x04\b$\x10%J\x04\b%\x10&J\x04\b&\x10'J\x04\b(\x10)J\x04\b)\x10*J\x04\b-\x10.J\x04\b6\x107J\x04\b8\x109J\x04\b>\x10?J\x04\b@\x10AJ\x04\bA\x10BR\x0ffinish_requiredR\x13finish_not_one_shotR\x1ffork_parent_has_no_conversationR\x0eunknown_parentR\x13base_ref_unresolvedR\x1bbase_ref_off_primary_branchR\x14one_shot_owner_landsR\x15owner_notice_requiredR\x17owner_notice_unexpectedR\x18async_merge_branch_ownedR\x1casync_merge_requester_queuedR\x19requester_bypassing_queueR\x1aasync_merge_unknown_branchR\x1casync_merge_unknown_subagentR\x19async_merge_unknown_makerR\x1dasync_merge_context_not_makerR\x16async_merge_name_takenR\x1fasync_merge_unknown_close_afterR\x16op_id_with_async_mergeR\x1aversion_increment_requiredR\x1cversion_increment_unexpectedR\x1dasync_merge_requester_mergingR%async_merge_requester_session_deletedR\x1casync_merge_no_deploy_configR!async_merge_deploy_config_invalidR\x1cplacement_behind_not_in_lineR\x1cplacement_on_merge_workspaceR\x1aasync_merge_name_off_queueR\x1easync_merge_rule_checks_failedR requested_by_production_mediator\"\xd2\x01\n" +
+	"J\x04\b\x0f\x10\x10J\x04\b\x16\x10\x17J\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x1a\x10\x1bJ\x04\b\x1b\x10\x1cJ\x04\b\x1c\x10\x1dJ\x04\b\x1d\x10\x1eJ\x04\b\x1e\x10\x1fJ\x04\b\x1f\x10 J\x04\b \x10!J\x04\b!\x10\"J\x04\b\"\x10#J\x04\b#\x10$J\x04\b$\x10%J\x04\b%\x10&J\x04\b&\x10'J\x04\b(\x10)J\x04\b)\x10*J\x04\b-\x10.J\x04\b6\x107J\x04\b8\x109J\x04\b>\x10?J\x04\b@\x10AJ\x04\bA\x10BR\x0ffinish_requiredR\x13finish_not_one_shotR\x1ffork_parent_has_no_conversationR\x0eunknown_parentR\x13base_ref_unresolvedR\x1bbase_ref_off_primary_branchR\x14one_shot_owner_landsR\x15owner_notice_requiredR\x17owner_notice_unexpectedR\x18async_merge_branch_ownedR\x1casync_merge_requester_queuedR\x19requester_bypassing_queueR\x1aasync_merge_unknown_branchR\x1casync_merge_unknown_subagentR\x19async_merge_unknown_makerR\x1dasync_merge_context_not_makerR\x16async_merge_name_takenR\x1fasync_merge_unknown_close_afterR\x16op_id_with_async_mergeR\x1aversion_increment_requiredR\x1cversion_increment_unexpectedR\x1dasync_merge_requester_mergingR%async_merge_requester_session_deletedR\x1casync_merge_no_deploy_configR!async_merge_deploy_config_invalidR\x1cplacement_behind_not_in_lineR\x1cplacement_on_merge_workspaceR\x1aasync_merge_name_off_queueR\x1easync_merge_rule_checks_failedR requested_by_production_mediator\"t\n" +
+	" CreateWorkspaceStaysOpenUnstated\x128\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12\x16\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xd2\x01\n" +
 	"!CreateWorkspaceEffortNotSupported\x129\n" +
 	"\x06effort\x18\x01 \x01(\x0e2!.conversation.v1.AgentEffortLevelR\x06effort\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12\x1d\n" +
@@ -5409,7 +5561,7 @@ func file_zettel_v1_endpoint_create_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_create_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_create_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
+var file_zettel_v1_endpoint_create_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
 var file_zettel_v1_endpoint_create_workspace_proto_goTypes = []any{
 	(*CreateWorkspaceRequest)(nil),                      // 0: zettel.v1.CreateWorkspaceRequest
 	(*CreateWorkspacePlacement)(nil),                    // 1: zettel.v1.CreateWorkspacePlacement
@@ -5419,199 +5571,204 @@ var file_zettel_v1_endpoint_create_workspace_proto_goTypes = []any{
 	(*WorkspaceOriginatorUserOrWorkspace)(nil),          // 5: zettel.v1.WorkspaceOriginatorUserOrWorkspace
 	(*CreateWorkspaceSlackOrigin)(nil),                  // 6: zettel.v1.CreateWorkspaceSlackOrigin
 	(*CreateWorkspaceStandard)(nil),                     // 7: zettel.v1.CreateWorkspaceStandard
-	(*CreateWorkspaceOneShot)(nil),                      // 8: zettel.v1.CreateWorkspaceOneShot
-	(*CreateWorkspaceCloseAfter)(nil),                   // 9: zettel.v1.CreateWorkspaceCloseAfter
-	(*CreateWorkspaceOneShotContext)(nil),               // 10: zettel.v1.CreateWorkspaceOneShotContext
-	(*CreateWorkspaceUngatedConsent)(nil),               // 11: zettel.v1.CreateWorkspaceUngatedConsent
-	(*CreateWorkspaceDeployHooks)(nil),                  // 12: zettel.v1.CreateWorkspaceDeployHooks
-	(*CreateWorkspaceResponse)(nil),                     // 13: zettel.v1.CreateWorkspaceResponse
-	(*CreateWorkspaceWaitingForRequesterTurn)(nil),      // 14: zettel.v1.CreateWorkspaceWaitingForRequesterTurn
-	(*PendingCreateRef)(nil),                            // 15: zettel.v1.PendingCreateRef
-	(*CreateWorkspaceWaitingForNetwork)(nil),            // 16: zettel.v1.CreateWorkspaceWaitingForNetwork
-	(*CreateWorkspaceJoined)(nil),                       // 17: zettel.v1.CreateWorkspaceJoined
-	(*CreateWorkspaceAccepted)(nil),                     // 18: zettel.v1.CreateWorkspaceAccepted
-	(*CreateWorkspaceSuccess)(nil),                      // 19: zettel.v1.CreateWorkspaceSuccess
-	(*CreateWorkspaceHeldAtColdGate)(nil),               // 20: zettel.v1.CreateWorkspaceHeldAtColdGate
-	(*CreateWorkspaceError)(nil),                        // 21: zettel.v1.CreateWorkspaceError
-	(*CreateWorkspaceEffortNotSupported)(nil),           // 22: zettel.v1.CreateWorkspaceEffortNotSupported
-	(*CreateWorkspaceEffortCapabilitiesUnknown)(nil),    // 23: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
-	(*CreateWorkspaceMergeQueueSpace)(nil),              // 24: zettel.v1.CreateWorkspaceMergeQueueSpace
-	(*CreateWorkspacePlacementOnChild)(nil),             // 25: zettel.v1.CreateWorkspacePlacementOnChild
-	(*CreateWorkspacePlacementRequiresWorkspace)(nil),   // 26: zettel.v1.CreateWorkspacePlacementRequiresWorkspace
-	(*CreateWorkspaceUnknownPlacementSubsection)(nil),   // 27: zettel.v1.CreateWorkspaceUnknownPlacementSubsection
-	(*CreateWorkspaceBlankPlacementSubsectionName)(nil), // 28: zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
-	(*CreateWorkspaceGatherUnknownWorkspace)(nil),       // 29: zettel.v1.CreateWorkspaceGatherUnknownWorkspace
-	(*CreateWorkspaceGatherNotGatherable)(nil),          // 30: zettel.v1.CreateWorkspaceGatherNotGatherable
-	(*CreateWorkspaceRequestedWhileBypassingQueue)(nil), // 31: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
-	(*CreateWorkspaceRequestedByMergeQueueLead)(nil),    // 32: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
-	(*CreateWorkspaceModelNotInCatalog)(nil),            // 33: zettel.v1.CreateWorkspaceModelNotInCatalog
-	(*CreateWorkspaceModelCatalogUnknown)(nil),          // 34: zettel.v1.CreateWorkspaceModelCatalogUnknown
-	(*CreateWorkspaceTransferringAway)(nil),             // 35: zettel.v1.CreateWorkspaceTransferringAway
-	(*CreateWorkspaceStandingDown)(nil),                 // 36: zettel.v1.CreateWorkspaceStandingDown
-	(*CreateWorkspaceUngatedWithoutConsent)(nil),        // 37: zettel.v1.CreateWorkspaceUngatedWithoutConsent
-	(*CreateWorkspaceNoSlug)(nil),                       // 38: zettel.v1.CreateWorkspaceNoSlug
-	(*CreateWorkspaceBriefMissing)(nil),                 // 39: zettel.v1.CreateWorkspaceBriefMissing
-	(*CreateWorkspaceUnknownRepository)(nil),            // 40: zettel.v1.CreateWorkspaceUnknownRepository
-	(*CreateWorkspaceInsideTemporaryDirectory)(nil),     // 41: zettel.v1.CreateWorkspaceInsideTemporaryDirectory
-	(*CreateWorkspaceUnknownForkSource)(nil),            // 42: zettel.v1.CreateWorkspaceUnknownForkSource
-	(*CreateWorkspaceForkSourceHasNoConversation)(nil),  // 43: zettel.v1.CreateWorkspaceForkSourceHasNoConversation
-	(*CreateWorkspaceForkSourceHasNoFinishedTurn)(nil),  // 44: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
-	(*CreateWorkspaceUnknownContextWorkspace)(nil),      // 45: zettel.v1.CreateWorkspaceUnknownContextWorkspace
-	(*CreateWorkspaceNameHeld)(nil),                     // 46: zettel.v1.CreateWorkspaceNameHeld
-	(*CreateWorkspaceNameBranchExists)(nil),             // 47: zettel.v1.CreateWorkspaceNameBranchExists
-	(*CreateWorkspaceInvalidName)(nil),                  // 48: zettel.v1.CreateWorkspaceInvalidName
-	(*CreateWorkspaceInvalidNameSlug)(nil),              // 49: zettel.v1.CreateWorkspaceInvalidNameSlug
-	(*CreateWorkspaceInvalidNamePrefix)(nil),            // 50: zettel.v1.CreateWorkspaceInvalidNamePrefix
-	(*CreateWorkspaceInvalidNameReserved)(nil),          // 51: zettel.v1.CreateWorkspaceInvalidNameReserved
-	(*CreateWorkspaceUnknownOwner)(nil),                 // 52: zettel.v1.CreateWorkspaceUnknownOwner
-	(*CreateWorkspaceUnknownLandingTarget)(nil),         // 53: zettel.v1.CreateWorkspaceUnknownLandingTarget
-	(*CreateWorkspaceNameReserved)(nil),                 // 54: zettel.v1.CreateWorkspaceNameReserved
-	(*CreateWorkspaceUnknownSourceBranch)(nil),          // 55: zettel.v1.CreateWorkspaceUnknownSourceBranch
-	(*CreateWorkspaceUnknownSubagent)(nil),              // 56: zettel.v1.CreateWorkspaceUnknownSubagent
-	(*CreateWorkspaceTranscriptMissing)(nil),            // 57: zettel.v1.CreateWorkspaceTranscriptMissing
-	(*CreateWorkspaceTranscriptUnreadable)(nil),         // 58: zettel.v1.CreateWorkspaceTranscriptUnreadable
-	(*CreateWorkspaceNotATranscript)(nil),               // 59: zettel.v1.CreateWorkspaceNotATranscript
-	(*CreateWorkspaceUnknownCloseAfter)(nil),            // 60: zettel.v1.CreateWorkspaceUnknownCloseAfter
-	(*CreateWorkspaceUnknownRequester)(nil),             // 61: zettel.v1.CreateWorkspaceUnknownRequester
-	(*CreateWorkspaceWorktreeCreationFailed)(nil),       // 62: zettel.v1.CreateWorkspaceWorktreeCreationFailed
-	(*CreateWorkspaceSpawnFailed)(nil),                  // 63: zettel.v1.CreateWorkspaceSpawnFailed
-	(*CreateWorkspaceOneShotPolicyMissing)(nil),         // 64: zettel.v1.CreateWorkspaceOneShotPolicyMissing
-	(*CreateWorkspaceNamingFailed)(nil),                 // 65: zettel.v1.CreateWorkspaceNamingFailed
-	(*CreateWorkspaceOriginRemoteMissing)(nil),          // 66: zettel.v1.CreateWorkspaceOriginRemoteMissing
-	(*CreateWorkspaceOriginFetchFailed)(nil),            // 67: zettel.v1.CreateWorkspaceOriginFetchFailed
-	(*CreateWorkspaceCreationHookFailed)(nil),           // 68: zettel.v1.CreateWorkspaceCreationHookFailed
-	(*v1.RepositoryRef)(nil),                            // 69: workspace.v1.RepositoryRef
-	(*WorkspaceRequester)(nil),                          // 70: zettel.v1.WorkspaceRequester
-	(*WorkspaceContextOrigin)(nil),                      // 71: zettel.v1.WorkspaceContextOrigin
-	(*WorkspacePriority)(nil),                           // 72: zettel.v1.WorkspacePriority
-	(v11.AgentEffortLevel)(0),                           // 73: conversation.v1.AgentEffortLevel
-	(*SlackThreadMode)(nil),                             // 74: zettel.v1.SlackThreadMode
-	(*v11.UserSaid)(nil),                                // 75: conversation.v1.UserSaid
-	(*WorkspaceRelationship)(nil),                       // 76: zettel.v1.WorkspaceRelationship
-	(*WorkspaceLandingTarget)(nil),                      // 77: zettel.v1.WorkspaceLandingTarget
-	(*WorkspaceSourceBranch)(nil),                       // 78: zettel.v1.WorkspaceSourceBranch
-	(*MergeQueuePlacement)(nil),                         // 79: zettel.v1.MergeQueuePlacement
-	(*v1.WorkspaceRef)(nil),                             // 80: workspace.v1.WorkspaceRef
-	(*v12.Hook)(nil),                                    // 81: repoconfig.v1.Hook
-	(*WorkspaceParentNotOpen)(nil),                      // 82: zettel.v1.WorkspaceParentNotOpen
-	(*LifecycleConfigInvalid)(nil),                      // 83: zettel.v1.LifecycleConfigInvalid
-	(*v11.ModelOption)(nil),                             // 84: conversation.v1.ModelOption
+	(*CreateWorkspaceStaysOpen)(nil),                    // 8: zettel.v1.CreateWorkspaceStaysOpen
+	(*CreateWorkspaceOneShot)(nil),                      // 9: zettel.v1.CreateWorkspaceOneShot
+	(*CreateWorkspaceCloseAfter)(nil),                   // 10: zettel.v1.CreateWorkspaceCloseAfter
+	(*CreateWorkspaceOneShotContext)(nil),               // 11: zettel.v1.CreateWorkspaceOneShotContext
+	(*CreateWorkspaceUngatedConsent)(nil),               // 12: zettel.v1.CreateWorkspaceUngatedConsent
+	(*CreateWorkspaceDeployHooks)(nil),                  // 13: zettel.v1.CreateWorkspaceDeployHooks
+	(*CreateWorkspaceResponse)(nil),                     // 14: zettel.v1.CreateWorkspaceResponse
+	(*CreateWorkspaceWaitingForRequesterTurn)(nil),      // 15: zettel.v1.CreateWorkspaceWaitingForRequesterTurn
+	(*PendingCreateRef)(nil),                            // 16: zettel.v1.PendingCreateRef
+	(*CreateWorkspaceWaitingForNetwork)(nil),            // 17: zettel.v1.CreateWorkspaceWaitingForNetwork
+	(*CreateWorkspaceJoined)(nil),                       // 18: zettel.v1.CreateWorkspaceJoined
+	(*CreateWorkspaceAccepted)(nil),                     // 19: zettel.v1.CreateWorkspaceAccepted
+	(*CreateWorkspaceSuccess)(nil),                      // 20: zettel.v1.CreateWorkspaceSuccess
+	(*CreateWorkspaceHeldAtColdGate)(nil),               // 21: zettel.v1.CreateWorkspaceHeldAtColdGate
+	(*CreateWorkspaceError)(nil),                        // 22: zettel.v1.CreateWorkspaceError
+	(*CreateWorkspaceStaysOpenUnstated)(nil),            // 23: zettel.v1.CreateWorkspaceStaysOpenUnstated
+	(*CreateWorkspaceEffortNotSupported)(nil),           // 24: zettel.v1.CreateWorkspaceEffortNotSupported
+	(*CreateWorkspaceEffortCapabilitiesUnknown)(nil),    // 25: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
+	(*CreateWorkspaceMergeQueueSpace)(nil),              // 26: zettel.v1.CreateWorkspaceMergeQueueSpace
+	(*CreateWorkspacePlacementOnChild)(nil),             // 27: zettel.v1.CreateWorkspacePlacementOnChild
+	(*CreateWorkspacePlacementRequiresWorkspace)(nil),   // 28: zettel.v1.CreateWorkspacePlacementRequiresWorkspace
+	(*CreateWorkspaceUnknownPlacementSubsection)(nil),   // 29: zettel.v1.CreateWorkspaceUnknownPlacementSubsection
+	(*CreateWorkspaceBlankPlacementSubsectionName)(nil), // 30: zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
+	(*CreateWorkspaceGatherUnknownWorkspace)(nil),       // 31: zettel.v1.CreateWorkspaceGatherUnknownWorkspace
+	(*CreateWorkspaceGatherNotGatherable)(nil),          // 32: zettel.v1.CreateWorkspaceGatherNotGatherable
+	(*CreateWorkspaceRequestedWhileBypassingQueue)(nil), // 33: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
+	(*CreateWorkspaceRequestedByMergeQueueLead)(nil),    // 34: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
+	(*CreateWorkspaceModelNotInCatalog)(nil),            // 35: zettel.v1.CreateWorkspaceModelNotInCatalog
+	(*CreateWorkspaceModelCatalogUnknown)(nil),          // 36: zettel.v1.CreateWorkspaceModelCatalogUnknown
+	(*CreateWorkspaceTransferringAway)(nil),             // 37: zettel.v1.CreateWorkspaceTransferringAway
+	(*CreateWorkspaceStandingDown)(nil),                 // 38: zettel.v1.CreateWorkspaceStandingDown
+	(*CreateWorkspaceUngatedWithoutConsent)(nil),        // 39: zettel.v1.CreateWorkspaceUngatedWithoutConsent
+	(*CreateWorkspaceNoSlug)(nil),                       // 40: zettel.v1.CreateWorkspaceNoSlug
+	(*CreateWorkspaceBriefMissing)(nil),                 // 41: zettel.v1.CreateWorkspaceBriefMissing
+	(*CreateWorkspaceUnknownRepository)(nil),            // 42: zettel.v1.CreateWorkspaceUnknownRepository
+	(*CreateWorkspaceInsideTemporaryDirectory)(nil),     // 43: zettel.v1.CreateWorkspaceInsideTemporaryDirectory
+	(*CreateWorkspaceUnknownForkSource)(nil),            // 44: zettel.v1.CreateWorkspaceUnknownForkSource
+	(*CreateWorkspaceForkSourceHasNoConversation)(nil),  // 45: zettel.v1.CreateWorkspaceForkSourceHasNoConversation
+	(*CreateWorkspaceForkSourceHasNoFinishedTurn)(nil),  // 46: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
+	(*CreateWorkspaceUnknownContextWorkspace)(nil),      // 47: zettel.v1.CreateWorkspaceUnknownContextWorkspace
+	(*CreateWorkspaceNameHeld)(nil),                     // 48: zettel.v1.CreateWorkspaceNameHeld
+	(*CreateWorkspaceNameBranchExists)(nil),             // 49: zettel.v1.CreateWorkspaceNameBranchExists
+	(*CreateWorkspaceInvalidName)(nil),                  // 50: zettel.v1.CreateWorkspaceInvalidName
+	(*CreateWorkspaceInvalidNameSlug)(nil),              // 51: zettel.v1.CreateWorkspaceInvalidNameSlug
+	(*CreateWorkspaceInvalidNamePrefix)(nil),            // 52: zettel.v1.CreateWorkspaceInvalidNamePrefix
+	(*CreateWorkspaceInvalidNameReserved)(nil),          // 53: zettel.v1.CreateWorkspaceInvalidNameReserved
+	(*CreateWorkspaceUnknownOwner)(nil),                 // 54: zettel.v1.CreateWorkspaceUnknownOwner
+	(*CreateWorkspaceUnknownLandingTarget)(nil),         // 55: zettel.v1.CreateWorkspaceUnknownLandingTarget
+	(*CreateWorkspaceNameReserved)(nil),                 // 56: zettel.v1.CreateWorkspaceNameReserved
+	(*CreateWorkspaceUnknownSourceBranch)(nil),          // 57: zettel.v1.CreateWorkspaceUnknownSourceBranch
+	(*CreateWorkspaceUnknownSubagent)(nil),              // 58: zettel.v1.CreateWorkspaceUnknownSubagent
+	(*CreateWorkspaceTranscriptMissing)(nil),            // 59: zettel.v1.CreateWorkspaceTranscriptMissing
+	(*CreateWorkspaceTranscriptUnreadable)(nil),         // 60: zettel.v1.CreateWorkspaceTranscriptUnreadable
+	(*CreateWorkspaceNotATranscript)(nil),               // 61: zettel.v1.CreateWorkspaceNotATranscript
+	(*CreateWorkspaceUnknownCloseAfter)(nil),            // 62: zettel.v1.CreateWorkspaceUnknownCloseAfter
+	(*CreateWorkspaceUnknownRequester)(nil),             // 63: zettel.v1.CreateWorkspaceUnknownRequester
+	(*CreateWorkspaceWorktreeCreationFailed)(nil),       // 64: zettel.v1.CreateWorkspaceWorktreeCreationFailed
+	(*CreateWorkspaceSpawnFailed)(nil),                  // 65: zettel.v1.CreateWorkspaceSpawnFailed
+	(*CreateWorkspaceOneShotPolicyMissing)(nil),         // 66: zettel.v1.CreateWorkspaceOneShotPolicyMissing
+	(*CreateWorkspaceNamingFailed)(nil),                 // 67: zettel.v1.CreateWorkspaceNamingFailed
+	(*CreateWorkspaceOriginRemoteMissing)(nil),          // 68: zettel.v1.CreateWorkspaceOriginRemoteMissing
+	(*CreateWorkspaceOriginFetchFailed)(nil),            // 69: zettel.v1.CreateWorkspaceOriginFetchFailed
+	(*CreateWorkspaceCreationHookFailed)(nil),           // 70: zettel.v1.CreateWorkspaceCreationHookFailed
+	(*v1.RepositoryRef)(nil),                            // 71: workspace.v1.RepositoryRef
+	(*WorkspaceRequester)(nil),                          // 72: zettel.v1.WorkspaceRequester
+	(*WorkspaceContextOrigin)(nil),                      // 73: zettel.v1.WorkspaceContextOrigin
+	(*WorkspacePriority)(nil),                           // 74: zettel.v1.WorkspacePriority
+	(v11.AgentEffortLevel)(0),                           // 75: conversation.v1.AgentEffortLevel
+	(*SlackThreadMode)(nil),                             // 76: zettel.v1.SlackThreadMode
+	(*v11.UserSaid)(nil),                                // 77: conversation.v1.UserSaid
+	(*WorkspaceRelationship)(nil),                       // 78: zettel.v1.WorkspaceRelationship
+	(*WorkspaceLandingTarget)(nil),                      // 79: zettel.v1.WorkspaceLandingTarget
+	(*WorkspaceSourceBranch)(nil),                       // 80: zettel.v1.WorkspaceSourceBranch
+	(*MergeQueuePlacement)(nil),                         // 81: zettel.v1.MergeQueuePlacement
+	(*v1.WorkspaceRef)(nil),                             // 82: workspace.v1.WorkspaceRef
+	(*v12.Hook)(nil),                                    // 83: repoconfig.v1.Hook
+	(*WorkspaceParentNotOpen)(nil),                      // 84: zettel.v1.WorkspaceParentNotOpen
+	(*LifecycleConfigInvalid)(nil),                      // 85: zettel.v1.LifecycleConfigInvalid
+	(*v11.ModelOption)(nil),                             // 86: conversation.v1.ModelOption
 }
 var file_zettel_v1_endpoint_create_workspace_proto_depIdxs = []int32{
-	69,  // 0: zettel.v1.CreateWorkspaceRequest.repository:type_name -> workspace.v1.RepositoryRef
+	71,  // 0: zettel.v1.CreateWorkspaceRequest.repository:type_name -> workspace.v1.RepositoryRef
 	7,   // 1: zettel.v1.CreateWorkspaceRequest.standard:type_name -> zettel.v1.CreateWorkspaceStandard
-	8,   // 2: zettel.v1.CreateWorkspaceRequest.one_shot:type_name -> zettel.v1.CreateWorkspaceOneShot
-	70,  // 3: zettel.v1.CreateWorkspaceRequest.requester:type_name -> zettel.v1.WorkspaceRequester
-	71,  // 4: zettel.v1.CreateWorkspaceRequest.context_origin:type_name -> zettel.v1.WorkspaceContextOrigin
-	72,  // 5: zettel.v1.CreateWorkspaceRequest.priority:type_name -> zettel.v1.WorkspacePriority
-	11,  // 6: zettel.v1.CreateWorkspaceRequest.allow_ungated:type_name -> zettel.v1.CreateWorkspaceUngatedConsent
+	9,   // 2: zettel.v1.CreateWorkspaceRequest.one_shot:type_name -> zettel.v1.CreateWorkspaceOneShot
+	72,  // 3: zettel.v1.CreateWorkspaceRequest.requester:type_name -> zettel.v1.WorkspaceRequester
+	73,  // 4: zettel.v1.CreateWorkspaceRequest.context_origin:type_name -> zettel.v1.WorkspaceContextOrigin
+	74,  // 5: zettel.v1.CreateWorkspaceRequest.priority:type_name -> zettel.v1.WorkspacePriority
+	12,  // 6: zettel.v1.CreateWorkspaceRequest.allow_ungated:type_name -> zettel.v1.CreateWorkspaceUngatedConsent
 	6,   // 7: zettel.v1.CreateWorkspaceRequest.slack_origin:type_name -> zettel.v1.CreateWorkspaceSlackOrigin
 	3,   // 8: zettel.v1.CreateWorkspaceRequest.originator:type_name -> zettel.v1.WorkspaceOriginator
 	1,   // 9: zettel.v1.CreateWorkspaceRequest.placement:type_name -> zettel.v1.CreateWorkspacePlacement
-	73,  // 10: zettel.v1.CreateWorkspaceRequest.effort:type_name -> conversation.v1.AgentEffortLevel
+	75,  // 10: zettel.v1.CreateWorkspaceRequest.effort:type_name -> conversation.v1.AgentEffortLevel
 	2,   // 11: zettel.v1.CreateWorkspacePlacement.new_subsection:type_name -> zettel.v1.CreateWorkspaceNewSubsection
 	4,   // 12: zettel.v1.WorkspaceOriginator.emoji_ack:type_name -> zettel.v1.WorkspaceOriginatorEmojiAck
 	5,   // 13: zettel.v1.WorkspaceOriginator.user_or_workspace:type_name -> zettel.v1.WorkspaceOriginatorUserOrWorkspace
-	74,  // 14: zettel.v1.CreateWorkspaceSlackOrigin.subscribe:type_name -> zettel.v1.SlackThreadMode
-	75,  // 15: zettel.v1.CreateWorkspaceStandard.initial_prompt:type_name -> conversation.v1.UserSaid
-	76,  // 16: zettel.v1.CreateWorkspaceStandard.relationship:type_name -> zettel.v1.WorkspaceRelationship
-	77,  // 17: zettel.v1.CreateWorkspaceStandard.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
-	12,  // 18: zettel.v1.CreateWorkspaceStandard.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
-	78,  // 19: zettel.v1.CreateWorkspaceStandard.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
-	75,  // 20: zettel.v1.CreateWorkspaceOneShot.prompt:type_name -> conversation.v1.UserSaid
-	76,  // 21: zettel.v1.CreateWorkspaceOneShot.relationship:type_name -> zettel.v1.WorkspaceRelationship
-	77,  // 22: zettel.v1.CreateWorkspaceOneShot.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
-	10,  // 23: zettel.v1.CreateWorkspaceOneShot.context:type_name -> zettel.v1.CreateWorkspaceOneShotContext
-	79,  // 24: zettel.v1.CreateWorkspaceOneShot.finish_placement:type_name -> zettel.v1.MergeQueuePlacement
-	78,  // 25: zettel.v1.CreateWorkspaceOneShot.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
-	9,   // 26: zettel.v1.CreateWorkspaceOneShot.close_after:type_name -> zettel.v1.CreateWorkspaceCloseAfter
-	12,  // 27: zettel.v1.CreateWorkspaceOneShot.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
-	80,  // 28: zettel.v1.CreateWorkspaceCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 29: zettel.v1.CreateWorkspaceOneShotContext.workspace:type_name -> workspace.v1.WorkspaceRef
-	81,  // 30: zettel.v1.CreateWorkspaceDeployHooks.pre_deploy:type_name -> repoconfig.v1.Hook
-	81,  // 31: zettel.v1.CreateWorkspaceDeployHooks.post_deploy:type_name -> repoconfig.v1.Hook
-	19,  // 32: zettel.v1.CreateWorkspaceResponse.success:type_name -> zettel.v1.CreateWorkspaceSuccess
-	21,  // 33: zettel.v1.CreateWorkspaceResponse.error:type_name -> zettel.v1.CreateWorkspaceError
-	18,  // 34: zettel.v1.CreateWorkspaceResponse.accepted:type_name -> zettel.v1.CreateWorkspaceAccepted
-	16,  // 35: zettel.v1.CreateWorkspaceResponse.waiting_for_network:type_name -> zettel.v1.CreateWorkspaceWaitingForNetwork
-	14,  // 36: zettel.v1.CreateWorkspaceResponse.waiting_for_requester_turn:type_name -> zettel.v1.CreateWorkspaceWaitingForRequesterTurn
-	15,  // 37: zettel.v1.CreateWorkspaceWaitingForRequesterTurn.create:type_name -> zettel.v1.PendingCreateRef
-	15,  // 38: zettel.v1.CreateWorkspaceWaitingForNetwork.create:type_name -> zettel.v1.PendingCreateRef
-	15,  // 39: zettel.v1.CreateWorkspaceJoined.create:type_name -> zettel.v1.PendingCreateRef
-	17,  // 40: zettel.v1.CreateWorkspaceAccepted.joined:type_name -> zettel.v1.CreateWorkspaceJoined
-	80,  // 41: zettel.v1.CreateWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
-	20,  // 42: zettel.v1.CreateWorkspaceSuccess.held_at_cold_gate:type_name -> zettel.v1.CreateWorkspaceHeldAtColdGate
-	37,  // 43: zettel.v1.CreateWorkspaceError.ungated_without_consent:type_name -> zettel.v1.CreateWorkspaceUngatedWithoutConsent
-	38,  // 44: zettel.v1.CreateWorkspaceError.no_slug:type_name -> zettel.v1.CreateWorkspaceNoSlug
-	39,  // 45: zettel.v1.CreateWorkspaceError.brief_missing:type_name -> zettel.v1.CreateWorkspaceBriefMissing
-	40,  // 46: zettel.v1.CreateWorkspaceError.unknown_repository:type_name -> zettel.v1.CreateWorkspaceUnknownRepository
-	62,  // 47: zettel.v1.CreateWorkspaceError.worktree_creation_failed:type_name -> zettel.v1.CreateWorkspaceWorktreeCreationFailed
-	63,  // 48: zettel.v1.CreateWorkspaceError.spawn_failed:type_name -> zettel.v1.CreateWorkspaceSpawnFailed
-	64,  // 49: zettel.v1.CreateWorkspaceError.one_shot_policy_missing:type_name -> zettel.v1.CreateWorkspaceOneShotPolicyMissing
-	65,  // 50: zettel.v1.CreateWorkspaceError.naming_failed:type_name -> zettel.v1.CreateWorkspaceNamingFailed
-	41,  // 51: zettel.v1.CreateWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.CreateWorkspaceInsideTemporaryDirectory
-	42,  // 52: zettel.v1.CreateWorkspaceError.unknown_fork_source:type_name -> zettel.v1.CreateWorkspaceUnknownForkSource
-	43,  // 53: zettel.v1.CreateWorkspaceError.fork_source_has_no_conversation:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoConversation
-	44,  // 54: zettel.v1.CreateWorkspaceError.fork_source_has_no_finished_turn:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
-	54,  // 55: zettel.v1.CreateWorkspaceError.name_reserved:type_name -> zettel.v1.CreateWorkspaceNameReserved
-	46,  // 56: zettel.v1.CreateWorkspaceError.name_held:type_name -> zettel.v1.CreateWorkspaceNameHeld
-	47,  // 57: zettel.v1.CreateWorkspaceError.name_branch_exists:type_name -> zettel.v1.CreateWorkspaceNameBranchExists
-	48,  // 58: zettel.v1.CreateWorkspaceError.invalid_name:type_name -> zettel.v1.CreateWorkspaceInvalidName
-	45,  // 59: zettel.v1.CreateWorkspaceError.unknown_context_workspace:type_name -> zettel.v1.CreateWorkspaceUnknownContextWorkspace
-	82,  // 60: zettel.v1.CreateWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
-	52,  // 61: zettel.v1.CreateWorkspaceError.unknown_owner:type_name -> zettel.v1.CreateWorkspaceUnknownOwner
-	53,  // 62: zettel.v1.CreateWorkspaceError.unknown_landing_target:type_name -> zettel.v1.CreateWorkspaceUnknownLandingTarget
-	61,  // 63: zettel.v1.CreateWorkspaceError.unknown_requester:type_name -> zettel.v1.CreateWorkspaceUnknownRequester
-	55,  // 64: zettel.v1.CreateWorkspaceError.unknown_source_branch:type_name -> zettel.v1.CreateWorkspaceUnknownSourceBranch
-	56,  // 65: zettel.v1.CreateWorkspaceError.unknown_subagent:type_name -> zettel.v1.CreateWorkspaceUnknownSubagent
-	60,  // 66: zettel.v1.CreateWorkspaceError.unknown_close_after:type_name -> zettel.v1.CreateWorkspaceUnknownCloseAfter
-	57,  // 67: zettel.v1.CreateWorkspaceError.transcript_missing:type_name -> zettel.v1.CreateWorkspaceTranscriptMissing
-	58,  // 68: zettel.v1.CreateWorkspaceError.transcript_unreadable:type_name -> zettel.v1.CreateWorkspaceTranscriptUnreadable
-	59,  // 69: zettel.v1.CreateWorkspaceError.not_a_transcript:type_name -> zettel.v1.CreateWorkspaceNotATranscript
-	67,  // 70: zettel.v1.CreateWorkspaceError.origin_fetch_failed:type_name -> zettel.v1.CreateWorkspaceOriginFetchFailed
-	66,  // 71: zettel.v1.CreateWorkspaceError.origin_remote_missing:type_name -> zettel.v1.CreateWorkspaceOriginRemoteMissing
-	35,  // 72: zettel.v1.CreateWorkspaceError.transferring_away:type_name -> zettel.v1.CreateWorkspaceTransferringAway
-	36,  // 73: zettel.v1.CreateWorkspaceError.standing_down:type_name -> zettel.v1.CreateWorkspaceStandingDown
-	33,  // 74: zettel.v1.CreateWorkspaceError.model_not_in_catalog:type_name -> zettel.v1.CreateWorkspaceModelNotInCatalog
-	34,  // 75: zettel.v1.CreateWorkspaceError.model_catalog_unknown:type_name -> zettel.v1.CreateWorkspaceModelCatalogUnknown
-	83,  // 76: zettel.v1.CreateWorkspaceError.lifecycle_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
-	68,  // 77: zettel.v1.CreateWorkspaceError.creation_hook_failed:type_name -> zettel.v1.CreateWorkspaceCreationHookFailed
-	25,  // 78: zettel.v1.CreateWorkspaceError.placement_on_child:type_name -> zettel.v1.CreateWorkspacePlacementOnChild
-	26,  // 79: zettel.v1.CreateWorkspaceError.placement_requires_workspace:type_name -> zettel.v1.CreateWorkspacePlacementRequiresWorkspace
-	27,  // 80: zettel.v1.CreateWorkspaceError.unknown_placement_subsection:type_name -> zettel.v1.CreateWorkspaceUnknownPlacementSubsection
-	28,  // 81: zettel.v1.CreateWorkspaceError.blank_placement_subsection_name:type_name -> zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
-	29,  // 82: zettel.v1.CreateWorkspaceError.gather_unknown_workspace:type_name -> zettel.v1.CreateWorkspaceGatherUnknownWorkspace
-	30,  // 83: zettel.v1.CreateWorkspaceError.gather_not_gatherable:type_name -> zettel.v1.CreateWorkspaceGatherNotGatherable
-	32,  // 84: zettel.v1.CreateWorkspaceError.requested_by_merge_queue_lead:type_name -> zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
-	24,  // 85: zettel.v1.CreateWorkspaceError.merge_queue_space:type_name -> zettel.v1.CreateWorkspaceMergeQueueSpace
-	31,  // 86: zettel.v1.CreateWorkspaceError.requested_while_bypassing_queue:type_name -> zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
-	22,  // 87: zettel.v1.CreateWorkspaceError.effort_not_supported:type_name -> zettel.v1.CreateWorkspaceEffortNotSupported
-	23,  // 88: zettel.v1.CreateWorkspaceError.effort_capabilities_unknown:type_name -> zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
-	73,  // 89: zettel.v1.CreateWorkspaceEffortNotSupported.effort:type_name -> conversation.v1.AgentEffortLevel
-	73,  // 90: zettel.v1.CreateWorkspaceEffortNotSupported.accepted:type_name -> conversation.v1.AgentEffortLevel
-	73,  // 91: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown.effort:type_name -> conversation.v1.AgentEffortLevel
-	80,  // 92: zettel.v1.CreateWorkspaceGatherNotGatherable.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 93: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 94: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead.workspace:type_name -> workspace.v1.WorkspaceRef
-	84,  // 95: zettel.v1.CreateWorkspaceModelNotInCatalog.options:type_name -> conversation.v1.ModelOption
-	80,  // 96: zettel.v1.CreateWorkspaceUnknownForkSource.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 97: zettel.v1.CreateWorkspaceForkSourceHasNoConversation.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 98: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 99: zettel.v1.CreateWorkspaceUnknownContextWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 100: zettel.v1.CreateWorkspaceNameHeld.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 101: zettel.v1.CreateWorkspaceNameBranchExists.landed_workspace:type_name -> workspace.v1.WorkspaceRef
-	49,  // 102: zettel.v1.CreateWorkspaceInvalidName.slug:type_name -> zettel.v1.CreateWorkspaceInvalidNameSlug
-	50,  // 103: zettel.v1.CreateWorkspaceInvalidName.prefix:type_name -> zettel.v1.CreateWorkspaceInvalidNamePrefix
-	51,  // 104: zettel.v1.CreateWorkspaceInvalidName.reserved:type_name -> zettel.v1.CreateWorkspaceInvalidNameReserved
-	80,  // 105: zettel.v1.CreateWorkspaceUnknownOwner.owner:type_name -> workspace.v1.WorkspaceRef
-	80,  // 106: zettel.v1.CreateWorkspaceUnknownLandingTarget.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 107: zettel.v1.CreateWorkspaceUnknownCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
-	80,  // 108: zettel.v1.CreateWorkspaceUnknownRequester.workspace:type_name -> workspace.v1.WorkspaceRef
-	109, // [109:109] is the sub-list for method output_type
-	109, // [109:109] is the sub-list for method input_type
-	109, // [109:109] is the sub-list for extension type_name
-	109, // [109:109] is the sub-list for extension extendee
-	0,   // [0:109] is the sub-list for field type_name
+	76,  // 14: zettel.v1.CreateWorkspaceSlackOrigin.subscribe:type_name -> zettel.v1.SlackThreadMode
+	77,  // 15: zettel.v1.CreateWorkspaceStandard.initial_prompt:type_name -> conversation.v1.UserSaid
+	78,  // 16: zettel.v1.CreateWorkspaceStandard.relationship:type_name -> zettel.v1.WorkspaceRelationship
+	79,  // 17: zettel.v1.CreateWorkspaceStandard.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
+	13,  // 18: zettel.v1.CreateWorkspaceStandard.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
+	80,  // 19: zettel.v1.CreateWorkspaceStandard.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
+	8,   // 20: zettel.v1.CreateWorkspaceStandard.stays_open:type_name -> zettel.v1.CreateWorkspaceStaysOpen
+	77,  // 21: zettel.v1.CreateWorkspaceOneShot.prompt:type_name -> conversation.v1.UserSaid
+	78,  // 22: zettel.v1.CreateWorkspaceOneShot.relationship:type_name -> zettel.v1.WorkspaceRelationship
+	79,  // 23: zettel.v1.CreateWorkspaceOneShot.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
+	11,  // 24: zettel.v1.CreateWorkspaceOneShot.context:type_name -> zettel.v1.CreateWorkspaceOneShotContext
+	81,  // 25: zettel.v1.CreateWorkspaceOneShot.finish_placement:type_name -> zettel.v1.MergeQueuePlacement
+	80,  // 26: zettel.v1.CreateWorkspaceOneShot.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
+	10,  // 27: zettel.v1.CreateWorkspaceOneShot.close_after:type_name -> zettel.v1.CreateWorkspaceCloseAfter
+	13,  // 28: zettel.v1.CreateWorkspaceOneShot.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
+	82,  // 29: zettel.v1.CreateWorkspaceCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 30: zettel.v1.CreateWorkspaceOneShotContext.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 31: zettel.v1.CreateWorkspaceDeployHooks.pre_deploy:type_name -> repoconfig.v1.Hook
+	83,  // 32: zettel.v1.CreateWorkspaceDeployHooks.post_deploy:type_name -> repoconfig.v1.Hook
+	20,  // 33: zettel.v1.CreateWorkspaceResponse.success:type_name -> zettel.v1.CreateWorkspaceSuccess
+	22,  // 34: zettel.v1.CreateWorkspaceResponse.error:type_name -> zettel.v1.CreateWorkspaceError
+	19,  // 35: zettel.v1.CreateWorkspaceResponse.accepted:type_name -> zettel.v1.CreateWorkspaceAccepted
+	17,  // 36: zettel.v1.CreateWorkspaceResponse.waiting_for_network:type_name -> zettel.v1.CreateWorkspaceWaitingForNetwork
+	15,  // 37: zettel.v1.CreateWorkspaceResponse.waiting_for_requester_turn:type_name -> zettel.v1.CreateWorkspaceWaitingForRequesterTurn
+	16,  // 38: zettel.v1.CreateWorkspaceWaitingForRequesterTurn.create:type_name -> zettel.v1.PendingCreateRef
+	16,  // 39: zettel.v1.CreateWorkspaceWaitingForNetwork.create:type_name -> zettel.v1.PendingCreateRef
+	16,  // 40: zettel.v1.CreateWorkspaceJoined.create:type_name -> zettel.v1.PendingCreateRef
+	18,  // 41: zettel.v1.CreateWorkspaceAccepted.joined:type_name -> zettel.v1.CreateWorkspaceJoined
+	82,  // 42: zettel.v1.CreateWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
+	21,  // 43: zettel.v1.CreateWorkspaceSuccess.held_at_cold_gate:type_name -> zettel.v1.CreateWorkspaceHeldAtColdGate
+	39,  // 44: zettel.v1.CreateWorkspaceError.ungated_without_consent:type_name -> zettel.v1.CreateWorkspaceUngatedWithoutConsent
+	40,  // 45: zettel.v1.CreateWorkspaceError.no_slug:type_name -> zettel.v1.CreateWorkspaceNoSlug
+	41,  // 46: zettel.v1.CreateWorkspaceError.brief_missing:type_name -> zettel.v1.CreateWorkspaceBriefMissing
+	42,  // 47: zettel.v1.CreateWorkspaceError.unknown_repository:type_name -> zettel.v1.CreateWorkspaceUnknownRepository
+	64,  // 48: zettel.v1.CreateWorkspaceError.worktree_creation_failed:type_name -> zettel.v1.CreateWorkspaceWorktreeCreationFailed
+	65,  // 49: zettel.v1.CreateWorkspaceError.spawn_failed:type_name -> zettel.v1.CreateWorkspaceSpawnFailed
+	66,  // 50: zettel.v1.CreateWorkspaceError.one_shot_policy_missing:type_name -> zettel.v1.CreateWorkspaceOneShotPolicyMissing
+	67,  // 51: zettel.v1.CreateWorkspaceError.naming_failed:type_name -> zettel.v1.CreateWorkspaceNamingFailed
+	43,  // 52: zettel.v1.CreateWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.CreateWorkspaceInsideTemporaryDirectory
+	44,  // 53: zettel.v1.CreateWorkspaceError.unknown_fork_source:type_name -> zettel.v1.CreateWorkspaceUnknownForkSource
+	45,  // 54: zettel.v1.CreateWorkspaceError.fork_source_has_no_conversation:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoConversation
+	46,  // 55: zettel.v1.CreateWorkspaceError.fork_source_has_no_finished_turn:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
+	56,  // 56: zettel.v1.CreateWorkspaceError.name_reserved:type_name -> zettel.v1.CreateWorkspaceNameReserved
+	48,  // 57: zettel.v1.CreateWorkspaceError.name_held:type_name -> zettel.v1.CreateWorkspaceNameHeld
+	49,  // 58: zettel.v1.CreateWorkspaceError.name_branch_exists:type_name -> zettel.v1.CreateWorkspaceNameBranchExists
+	50,  // 59: zettel.v1.CreateWorkspaceError.invalid_name:type_name -> zettel.v1.CreateWorkspaceInvalidName
+	47,  // 60: zettel.v1.CreateWorkspaceError.unknown_context_workspace:type_name -> zettel.v1.CreateWorkspaceUnknownContextWorkspace
+	84,  // 61: zettel.v1.CreateWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
+	54,  // 62: zettel.v1.CreateWorkspaceError.unknown_owner:type_name -> zettel.v1.CreateWorkspaceUnknownOwner
+	55,  // 63: zettel.v1.CreateWorkspaceError.unknown_landing_target:type_name -> zettel.v1.CreateWorkspaceUnknownLandingTarget
+	63,  // 64: zettel.v1.CreateWorkspaceError.unknown_requester:type_name -> zettel.v1.CreateWorkspaceUnknownRequester
+	57,  // 65: zettel.v1.CreateWorkspaceError.unknown_source_branch:type_name -> zettel.v1.CreateWorkspaceUnknownSourceBranch
+	58,  // 66: zettel.v1.CreateWorkspaceError.unknown_subagent:type_name -> zettel.v1.CreateWorkspaceUnknownSubagent
+	62,  // 67: zettel.v1.CreateWorkspaceError.unknown_close_after:type_name -> zettel.v1.CreateWorkspaceUnknownCloseAfter
+	59,  // 68: zettel.v1.CreateWorkspaceError.transcript_missing:type_name -> zettel.v1.CreateWorkspaceTranscriptMissing
+	60,  // 69: zettel.v1.CreateWorkspaceError.transcript_unreadable:type_name -> zettel.v1.CreateWorkspaceTranscriptUnreadable
+	61,  // 70: zettel.v1.CreateWorkspaceError.not_a_transcript:type_name -> zettel.v1.CreateWorkspaceNotATranscript
+	69,  // 71: zettel.v1.CreateWorkspaceError.origin_fetch_failed:type_name -> zettel.v1.CreateWorkspaceOriginFetchFailed
+	68,  // 72: zettel.v1.CreateWorkspaceError.origin_remote_missing:type_name -> zettel.v1.CreateWorkspaceOriginRemoteMissing
+	37,  // 73: zettel.v1.CreateWorkspaceError.transferring_away:type_name -> zettel.v1.CreateWorkspaceTransferringAway
+	38,  // 74: zettel.v1.CreateWorkspaceError.standing_down:type_name -> zettel.v1.CreateWorkspaceStandingDown
+	35,  // 75: zettel.v1.CreateWorkspaceError.model_not_in_catalog:type_name -> zettel.v1.CreateWorkspaceModelNotInCatalog
+	36,  // 76: zettel.v1.CreateWorkspaceError.model_catalog_unknown:type_name -> zettel.v1.CreateWorkspaceModelCatalogUnknown
+	85,  // 77: zettel.v1.CreateWorkspaceError.lifecycle_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
+	70,  // 78: zettel.v1.CreateWorkspaceError.creation_hook_failed:type_name -> zettel.v1.CreateWorkspaceCreationHookFailed
+	27,  // 79: zettel.v1.CreateWorkspaceError.placement_on_child:type_name -> zettel.v1.CreateWorkspacePlacementOnChild
+	28,  // 80: zettel.v1.CreateWorkspaceError.placement_requires_workspace:type_name -> zettel.v1.CreateWorkspacePlacementRequiresWorkspace
+	29,  // 81: zettel.v1.CreateWorkspaceError.unknown_placement_subsection:type_name -> zettel.v1.CreateWorkspaceUnknownPlacementSubsection
+	30,  // 82: zettel.v1.CreateWorkspaceError.blank_placement_subsection_name:type_name -> zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
+	31,  // 83: zettel.v1.CreateWorkspaceError.gather_unknown_workspace:type_name -> zettel.v1.CreateWorkspaceGatherUnknownWorkspace
+	32,  // 84: zettel.v1.CreateWorkspaceError.gather_not_gatherable:type_name -> zettel.v1.CreateWorkspaceGatherNotGatherable
+	34,  // 85: zettel.v1.CreateWorkspaceError.requested_by_merge_queue_lead:type_name -> zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
+	26,  // 86: zettel.v1.CreateWorkspaceError.merge_queue_space:type_name -> zettel.v1.CreateWorkspaceMergeQueueSpace
+	33,  // 87: zettel.v1.CreateWorkspaceError.requested_while_bypassing_queue:type_name -> zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
+	24,  // 88: zettel.v1.CreateWorkspaceError.effort_not_supported:type_name -> zettel.v1.CreateWorkspaceEffortNotSupported
+	25,  // 89: zettel.v1.CreateWorkspaceError.effort_capabilities_unknown:type_name -> zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
+	23,  // 90: zettel.v1.CreateWorkspaceError.stays_open_unstated:type_name -> zettel.v1.CreateWorkspaceStaysOpenUnstated
+	82,  // 91: zettel.v1.CreateWorkspaceStaysOpenUnstated.workspace:type_name -> workspace.v1.WorkspaceRef
+	75,  // 92: zettel.v1.CreateWorkspaceEffortNotSupported.effort:type_name -> conversation.v1.AgentEffortLevel
+	75,  // 93: zettel.v1.CreateWorkspaceEffortNotSupported.accepted:type_name -> conversation.v1.AgentEffortLevel
+	75,  // 94: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown.effort:type_name -> conversation.v1.AgentEffortLevel
+	82,  // 95: zettel.v1.CreateWorkspaceGatherNotGatherable.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 96: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 97: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead.workspace:type_name -> workspace.v1.WorkspaceRef
+	86,  // 98: zettel.v1.CreateWorkspaceModelNotInCatalog.options:type_name -> conversation.v1.ModelOption
+	82,  // 99: zettel.v1.CreateWorkspaceUnknownForkSource.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 100: zettel.v1.CreateWorkspaceForkSourceHasNoConversation.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 101: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 102: zettel.v1.CreateWorkspaceUnknownContextWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 103: zettel.v1.CreateWorkspaceNameHeld.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 104: zettel.v1.CreateWorkspaceNameBranchExists.landed_workspace:type_name -> workspace.v1.WorkspaceRef
+	51,  // 105: zettel.v1.CreateWorkspaceInvalidName.slug:type_name -> zettel.v1.CreateWorkspaceInvalidNameSlug
+	52,  // 106: zettel.v1.CreateWorkspaceInvalidName.prefix:type_name -> zettel.v1.CreateWorkspaceInvalidNamePrefix
+	53,  // 107: zettel.v1.CreateWorkspaceInvalidName.reserved:type_name -> zettel.v1.CreateWorkspaceInvalidNameReserved
+	82,  // 108: zettel.v1.CreateWorkspaceUnknownOwner.owner:type_name -> workspace.v1.WorkspaceRef
+	82,  // 109: zettel.v1.CreateWorkspaceUnknownLandingTarget.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 110: zettel.v1.CreateWorkspaceUnknownCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
+	82,  // 111: zettel.v1.CreateWorkspaceUnknownRequester.workspace:type_name -> workspace.v1.WorkspaceRef
+	112, // [112:112] is the sub-list for method output_type
+	112, // [112:112] is the sub-list for method input_type
+	112, // [112:112] is the sub-list for extension type_name
+	112, // [112:112] is the sub-list for extension extendee
+	0,   // [0:112] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_create_workspace_proto_init() }
@@ -5638,16 +5795,16 @@ func file_zettel_v1_endpoint_create_workspace_proto_init() {
 	}
 	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[6].OneofWrappers = []any{}
 	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[7].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[8].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[13].OneofWrappers = []any{
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[9].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[14].OneofWrappers = []any{
 		(*CreateWorkspaceResponse_Success)(nil),
 		(*CreateWorkspaceResponse_Error)(nil),
 		(*CreateWorkspaceResponse_Accepted)(nil),
 		(*CreateWorkspaceResponse_WaitingForNetwork)(nil),
 		(*CreateWorkspaceResponse_WaitingForRequesterTurn)(nil),
 	}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[18].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[21].OneofWrappers = []any{
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[19].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[22].OneofWrappers = []any{
 		(*CreateWorkspaceError_UngatedWithoutConsent)(nil),
 		(*CreateWorkspaceError_NoSlug)(nil),
 		(*CreateWorkspaceError_BriefMissing)(nil),
@@ -5694,9 +5851,10 @@ func file_zettel_v1_endpoint_create_workspace_proto_init() {
 		(*CreateWorkspaceError_RequestedWhileBypassingQueue)(nil),
 		(*CreateWorkspaceError_EffortNotSupported)(nil),
 		(*CreateWorkspaceError_EffortCapabilitiesUnknown)(nil),
+		(*CreateWorkspaceError_StaysOpenUnstated)(nil),
 	}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[23].OneofWrappers = []any{}
-	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[48].OneofWrappers = []any{
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[25].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_create_workspace_proto_msgTypes[50].OneofWrappers = []any{
 		(*CreateWorkspaceInvalidName_Slug)(nil),
 		(*CreateWorkspaceInvalidName_Prefix)(nil),
 		(*CreateWorkspaceInvalidName_Reserved)(nil),
@@ -5707,7 +5865,7 @@ func file_zettel_v1_endpoint_create_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_create_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_create_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   69,
+			NumMessages:   71,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

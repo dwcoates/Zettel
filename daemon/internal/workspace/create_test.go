@@ -2550,6 +2550,25 @@ func TestCreateRecordsBothEdgesOfTheWorktreeStep(t *testing.T) {
 	}
 }
 
+func TestCreateRecordsItsReasonToStayOpen(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	spec := standardSpec(t, f)
+	spec.StaysOpen = "coordinates the rollout"
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), spec)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opCreate, Message: "created the workspace"})
+	if !ok || record.Context["stays_open"] != spec.StaysOpen {
+		t.Fatalf("record = %+v (found %v), want stays_open %q", record, ok, spec.StaysOpen)
+	}
+}
+
 func TestAFailedWorktreeStepIsRecordedWithItsDurationAndNoEnd(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

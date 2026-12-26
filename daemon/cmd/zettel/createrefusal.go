@@ -130,6 +130,8 @@ func describeCreateRefusal(e *zettelv1.CreateWorkspaceError) (string, error) {
 	case *zettelv1.CreateWorkspaceError_RequestedWhileBypassingQueue:
 		return fmt.Sprintf("the requester at %s holds its repository's queue bypass mode, which creates no workspace: %s",
 			r.RequestedWhileBypassingQueue.GetWorkspace().GetDir(), r.RequestedWhileBypassingQueue.GetDetail()), nil
+	case *zettelv1.CreateWorkspaceError_StaysOpenUnstated:
+		return "the create does not say whether the workspace lands one task or stays open: " + r.StaysOpenUnstated.GetDetail(), nil
 	case *zettelv1.CreateWorkspaceError_MergeQueueSpace:
 		return "a workspace joins the merge queue's space only by joining the queue, never by a create", nil
 	}

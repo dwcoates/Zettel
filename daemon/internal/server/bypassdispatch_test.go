@@ -37,7 +37,7 @@ func bypassOneShotCreate(h *harness) *zettelv1.CreateWorkspaceRequest {
 func bypassStandardCreate(h *harness, relationship *zettelv1.WorkspaceRelationship) *zettelv1.CreateWorkspaceRequest {
 	req := validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
 		r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
-			InitialPrompt: workspace.SaidText("fix the feed"), Relationship: relationship}}
+			InitialPrompt: workspace.SaidText("fix the feed"), Relationship: relationship, StaysOpen: staysOpen("work with the user")}}
 		r.Requester = workspaceRequester(ref())
 	})
 	req.Repository = registeredRepoRef(h)

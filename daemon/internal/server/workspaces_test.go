@@ -4128,6 +4128,7 @@ func TestCreateWorkspaceRefusesEveryFormTheMergeQueueLeadRequests(t *testing.T) 
 		{name: "a standard create", req: func(h *harness) *zettelv1.CreateWorkspaceRequest {
 			req := standardCreate(registeredRepoRef(h), "")
 			req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+			req.GetStandard().StaysOpen = staysOpen("work with the user")
 			return req
 		}},
 	}
@@ -4163,6 +4164,7 @@ func TestCreateWorkspaceDoesNotRefuseTheRepositorysLead(t *testing.T) {
 	h.DB.workspaces[testWorkspaceID] = ws
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	resp, _ := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4178,6 +4180,7 @@ func TestCreateWorkspaceDoesNotRefuseAnOrdinaryRequesterAsTheMergeQueueLead(t *t
 	h := newHarness(t)
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	resp, _ := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4198,6 +4201,7 @@ func TestCreateWorkspaceFailsWhenTheRequestersStandingCannotBeRead(t *testing.T)
 	h.DB.workspaceErrs = map[ids.WorkspaceID]error{testWorkspaceID: errors.New("database is locked")}
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4223,6 +4227,7 @@ func TestCreateWorkspaceRefusesARequesterHoldingTheQueueBypassMode(t *testing.T)
 	h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{testWorkspaceID: {Holds: true}}
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4260,6 +4265,7 @@ func TestCreateWorkspaceDoesNotRefuseARequesterThatHoldsNoBypassMode(t *testing.
 	h := newHarness(t)
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	resp, _ := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4277,6 +4283,7 @@ func TestCreateWorkspaceFailsWhenTheRequestersBypassStandingCannotBeRead(t *test
 	h.DB.bypassErr = errors.New("database is locked")
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(&workspacev1.WorkspaceRef{Id: string(testWorkspaceID)})
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 
 	// Act
 	_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
@@ -4736,6 +4743,7 @@ func TestCreateWorkspaceForASlackMessageIsRefusedWhileTheSlackFeaturesAreOff(t *
 	h := newHarness(t, func(d *Deps) { d.Features = features.Set{Chesscom: true} })
 	req := standardCreate(registeredRepoRef(h), "")
 	req.Requester = workspaceRequester(ref())
+	req.GetStandard().StaysOpen = staysOpen("work with the user")
 	req.SlackOrigin = &zettelv1.CreateWorkspaceSlackOrigin{ThreadUrl: "https://acme.slack.com/archives/C1/p1730000000123456"}
 
 	// Act.
