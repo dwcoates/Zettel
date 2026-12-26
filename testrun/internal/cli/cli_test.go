@@ -2075,7 +2075,7 @@ func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
 	}
 }
 
-func TestAbortOfACutRunIsOnlyLogged(t *testing.T) {
+func TestAbortOfACutRunStatesTheCut(t *testing.T) {
 	// Arrange
 	var stream, errs bytes.Buffer
 	log := &run.Log{Out: io.Discard, Err: &errs}
@@ -2086,8 +2086,10 @@ func TestAbortOfACutRunIsOnlyLogged(t *testing.T) {
 	code := Abort(ctx, log, events.New(&stream, log), Args{}, "make %s: %v", "the root", errors.New("no such directory"))
 
 	// Assert
-	if code != 1 || stream.Len() != 0 || !strings.Contains(errs.String(), "make the root: no such directory") {
-		t.Fatalf("exit = %d, %d bytes stated, errors = %q; want 1, nothing stated and the failure logged", code, stream.Len(), errs.String())
+	want := "the run was interrupted before it was planned: context canceled: make the root: no such directory"
+	evs := eventsOf(t, &stream)
+	if code != 130 || len(evs) != 1 || evs[0].GetAborted().GetDetail() != want || !strings.Contains(errs.String(), want) {
+		t.Fatalf("exit = %d, events = %v, errors = %q; want 130, and the cut stated and logged", code, evs, errs.String())
 	}
 }
 
@@ -2427,6 +2429,22 @@ func TestTheRunsIgnoredListReachesEverySuitesLayout(t *testing.T) {
 	}
 }
 
+// cuttingReuser cuts the run at one step of deciding its units.
+type cuttingReuser struct {
+	*fakeReuser
+	atDecide, atPlacement func()
+}
+
+func (c cuttingReuser) Decide(s roster.Suite, u suites.Units, mode reuse.Mode, err error) (reuse.SuiteVerdict, error) {
+	c.atDecide()
+	return c.fakeReuser.Decide(s, u, mode, err)
+}
+
+func (c cuttingReuser) Unplaced(verdicts []reuse.SuiteVerdict) ([]string, error) {
+	c.atPlacement()
+	return c.fakeReuser.Unplaced(verdicts)
+}
+
 // undecided fails the test when a suite's reuse is decided.
 type undecided struct {
 	*fakeReuser
@@ -2446,6 +2464,8 @@ func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
 		wantDetail string
 		// wantLog is what the run's log holds besides.
 		wantLog string
+		// planOnly is whether the run was asked for its plan alone.
+		planOnly bool
 	}{
 		{name: "before a suite's units are built", arrange: func(t *testing.T, h *harness, cancel func()) {
 			h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
@@ -2453,7 +2473,7 @@ func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
 				return suites.Units{}, nil
 			}
 			cancel()
-		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further"},
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further"},
 		{name: "once a suite's units are built", arrange: func(t *testing.T, h *harness, cancel func()) {
 			build := h.deps.Build
 			h.deps.Build = func(l suites.Layout, s roster.Suite) (suites.Units, error) {
@@ -2461,20 +2481,26 @@ func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
 				return build(l, s)
 			}
 			h.deps.Reuse = undecided{h.reuser, t}
-		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further"},
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further"},
 		{name: "while a suite's units are built", arrange: func(_ *testing.T, h *harness, cancel func()) {
 			h.deps.Build = func(suites.Layout, roster.Suite) (suites.Units, error) {
 				cancel()
 				return suites.Units{}, fmt.Errorf("list the module: %w", seats.ErrCut)
 			}
-		}, wantDetail: "the run was interrupted while it was planned: context canceled: its suites are not planned further",
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further",
 			wantLog: "what the suites' planning answered when the run was stopped: list the module: "},
+		{name: "while a suite's units are decided", arrange: func(_ *testing.T, h *harness, cancel func()) {
+			h.deps.Reuse = cuttingReuser{fakeReuser: h.reuser, atDecide: cancel, atPlacement: func() {}}
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further"},
+		{name: "once its suites are decided, with only a plan asked for", arrange: func(_ *testing.T, h *harness, cancel func()) {
+			h.deps.Reuse = cuttingReuser{fakeReuser: h.reuser, atDecide: func() {}, atPlacement: cancel}
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: its suites are not planned further", planOnly: true},
 		{name: "at a step that then fails", arrange: func(t *testing.T, h *harness, cancel func()) {
 			if err := os.WriteFile(filepath.Join(h.module, "test_time.csv"), []byte("not the header\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			cancel()
-		}, wantDetail: "the run was interrupted while it was planned: context canceled: "},
+		}, wantDetail: "the run was interrupted before it was planned: context canceled: "},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2489,6 +2515,7 @@ func TestARunCutWhileItIsPlannedStopsPlanning(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			a.PlanOnly = tc.planOnly
 
 			// Act
 			code := Run(ctx, h.deps, a)

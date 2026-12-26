@@ -153,8 +153,8 @@ func TestARerunCutWhileItsCasesAreListedIsAbortedAsInterrupted(t *testing.T) {
 		err  error
 		want string
 	}{
-		{name: "the listing answers", want: "the run was interrupted while it was planned: context canceled: the rerun's cases were listed, and none is planned"},
-		{name: "the listing fails", err: errors.New("no seat"), want: "the run was interrupted while it was planned: context canceled: the rerun could not list the cases the tree holds: "},
+		{name: "the listing answers", want: "the run was interrupted before it was planned: context canceled: the rerun's cases were listed, and none is planned"},
+		{name: "the listing fails", err: errors.New("no seat"), want: "the run was interrupted before it was planned: context canceled: the rerun could not list the cases the tree holds: "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange

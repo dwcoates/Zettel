@@ -424,9 +424,11 @@ func TestASignalCutsTheRunBeforeItIsPlanned(t *testing.T) {
 		t.Run(sig.String(), func(t *testing.T) {
 			// Arrange
 			log, _, errs := logBuffers()
-			ctx, stop := cutOnSignal(context.Background())
+			ctx, _, stop := cutContext()
 			defer stop()
-			if _, cut := cutBeforePlanning(ctx, log); cut {
+			var stream bytes.Buffer
+			ev := events.New(&stream, log)
+			if _, cut := cutBeforePlanning(ctx, log, ev, cli.Args{}); cut {
 				t.Fatal("a run nothing interrupted was cut")
 			}
 
@@ -435,11 +437,15 @@ func TestASignalCutsTheRunBeforeItIsPlanned(t *testing.T) {
 				t.Fatal(err)
 			}
 			<-ctx.Done()
-			code, cut := cutBeforePlanning(ctx, log)
+			code, cut := cutBeforePlanning(ctx, log, ev, cli.Args{})
 
 			// Assert
-			if want := "ERROR: the run was interrupted before it was planned: "; code != 130 || !cut || !strings.Contains(errs.String(), want) {
+			want := "the run was interrupted before it was planned: "
+			if code != 130 || !cut || !strings.Contains(errs.String(), "ERROR: "+want) {
 				t.Fatalf("answered %d, %v, logged %q; want 130, cut, %q", code, cut, errs, want)
+			}
+			if got, err := events.Read(bufio.NewReader(&stream)); err != nil || !strings.HasPrefix(got.GetAborted().GetDetail(), want) {
+				t.Fatalf("stated %v, %v; want an aborted saying %q", got, err, want)
 			}
 		})
 	}
