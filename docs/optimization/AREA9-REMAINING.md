@@ -11,7 +11,8 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-prompt-path`, prompted 2026-12-26: the faults its document leaves open, on the user's request | nothing |
-| `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
+| `perf-webapp-memory`, 2026-12-26: assesses its goals and lands its documents, then closes | nothing |
+| `perf-logs-and-disk`, prompted 2026-12-26: the records written most, and the deploy staging directories | the sidecar's records |
 
 ## Free to start
 
@@ -44,8 +45,7 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 The verdicts are in `SCOREBOARD.md`, "Area 9, assessed on the live system". Each goes to the lead that
 owns it, two workspaces at a time, in this order:
 
-1. `perf-logs-and-disk`: the records written most. `shell-run-claim` alone is about 9,200 an hour. Say
-   each thing once in a record (about 22% of the volume), and prune the deploy staging directories.
+1. `perf-logs-and-disk`: under way, see above.
 2. `perf-daemon-state`: the log-site tally keeps 43 deploys for the 3 it should, because pruning stops at
    the oldest undecided production check. Then a handover's leases in one transaction, and the registry's
    two checks off the writer's connection.
@@ -111,6 +111,8 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## Measured, and not worth a change
 
+- Hidden pages out of their window (`perf-webapp-memory`, 2026-12-26, `HIDDEN-PAGES.md`): it saves about 36 MB
+  a page, but the switch back rises from 62 to 73 ms at the median and stops the editor for up to 254 ms.
 - The walk over every workspace after a landed merge. A landing is now its only caller while a
   daemon serves (`daemon/cmd/zettel/graph.go`): recounts, parks and lapses publish the roster
   without it. It runs a few times an hour, off anyone's path, and reads each origin once.
