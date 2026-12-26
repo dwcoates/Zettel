@@ -205,12 +205,12 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 	// A CREATE MADE FOR A SERVICE'S REQUEST IS MADE AGAIN UNTIL IT SUCCEEDS, so
 	// it is reported once per request rather than once per try.
 	if req := spec.Request; req != nil {
-		fresh, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCreateFailureReported, req.Service+":"+req.ID, target.ID)
+		_, reported, err := v.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceCreateFailureReported, reportedRequest(*req))
 		if err != nil {
-			log.Error(opCreateFailedReport, "could not record that a request's failed create is reported; it is not reported", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
+			log.Error(opCreateFailedReport, "could not read whether a request's failed create was reported before; it is not reported", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
 			return
 		}
-		if !fresh {
+		if reported {
 			log.Info(opCreateFailedReport, "an earlier failure of the same request's create was reported; this one is recorded here alone", dlog.Context{"service": req.Service, "request": req.ID})
 			return
 		}
@@ -239,7 +239,18 @@ func (v *verbs) deliverCreateFailure(ctx context.Context, log dlog.Logger, spec 
 		return
 	}
 	log.Info(opCreateFailedReport, "asked the repository's main-worktree workspace why a create failed", dlog.Context{"turn": string(turn)})
+	// RECORDED ONLY ONCE THE REPORT IS QUEUED, so one that could not be made is
+	// made at the next failure. A request's tries never overlap, so none is
+	// reported twice but by a daemon that dies right here.
+	if req := spec.Request; req != nil {
+		if _, err := v.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceCreateFailureReported, reportedRequest(*req), target.ID); err != nil {
+			log.Error(opCreateFailedReport, "a request's failed create was reported but that could not be recorded; its next failure is reported again", dlog.WithCause(dlog.Context{"service": req.Service, "request": req.ID}, err))
+		}
+	}
 }
+
+// reportedRequest names REQ among the requests whose failed create was reported.
+func reportedRequest(req wsm.ServiceRequest) string { return req.Service + ":" + req.ID }
 
 // describeCreateRequest words what a failed create asked for, one fact per
 // line, so the agent analyzing it can tell the request apart from its cause.

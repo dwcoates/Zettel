@@ -145,6 +145,57 @@ func TestARequestsFailedCreateIsReportedOnceHoweverOftenItIsTried(t *testing.T) 
 	}
 }
 
+func TestARequestsReportThatDidNotHoldIsMadeAgain(t *testing.T) {
+	cases := []struct {
+		name string
+		// fail makes the first report fall short, and mend ends that.
+		fail, mend func(f *fixture)
+		message    string
+		want       int
+	}{
+		{
+			name:    "the report could not be queued",
+			fail:    func(f *fixture) { f.queue.submitErr = errors.New("the queue is closed") },
+			mend:    func(f *fixture) { f.queue.submitErr = nil },
+			message: "the main-worktree workspace's queue did not accept the failed create's report",
+			want:    1,
+		},
+		{
+			name:    "the report could not be recorded",
+			fail:    func(f *fixture) { f.db.putRequestErr = errors.New("sql: database is locked") },
+			mend:    func(f *fixture) { f.db.putRequestErr = nil },
+			message: "a request's failed create was reported but that could not be recorded; its next failure is reported again",
+			want:    2,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			spec := failingCreate(t, f, false)
+			spec.Request = &intakeRequest
+			f.fleet.live[mainWorkspaceID] = true
+			v := f.verbs.(*verbs)
+			tc.fail(f)
+			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
+			v.createFailureReports.Wait()
+			tc.mend(f)
+
+			// Act
+			v.reportCreateFailure(context.Background(), spec, errors.New("fatal: worktree add failed"))
+			v.createFailureReports.Wait()
+
+			// Assert
+			if got := len(f.queue.submissions); got != tc.want {
+				t.Fatalf("reports = %d, want %d", got, tc.want)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opCreateFailedReport, Message: tc.message}); !ok {
+				t.Fatalf("records = %+v, want the first report's failure", f.log.logger.Records())
+			}
+		})
+	}
+}
+
 func TestASucceededCreateReportsNothing(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
@@ -456,10 +507,10 @@ func TestAFailedCreatesReportThatCannotBeDeliveredIsAnError(t *testing.T) {
 			wantReopened: true,
 		},
 		{
-			name:    "a request's report cannot be recorded",
+			name:    "whether a request was reported cannot be read",
 			request: &intakeRequest,
-			arrange: func(f *fixture) { f.db.putRequestErr = errors.New("sql: database is locked") },
-			message: "could not record that a request's failed create is reported; it is not reported",
+			arrange: func(f *fixture) { f.db.serviceRequestErr = map[string]error{wsm.ServiceCreateFailureReported: errors.New("sql: database is locked")} },
+			message: "could not read whether a request's failed create was reported before; it is not reported",
 		},
 		{
 			name:    "the brief is missing",
