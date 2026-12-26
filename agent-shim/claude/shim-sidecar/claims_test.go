@@ -305,18 +305,23 @@ func TestAStoppedShellNoLaunchNamesEndsOnTheStoresClaim(t *testing.T) {
 	}
 }
 
-func TestAMissingClaimIsAskedForOnce(t *testing.T) {
-	// Arrange: the store holds no claim of the task, as for a monitor's.
+func TestAMissingClaimIsAskedForAgain(t *testing.T) {
+	// Arrange: the shim writes the claim only after the first question, as when the
+	// store has just come back.
 	store := &fakeStore{}
 	h := notifiedElsewhere(t, store)
+	h.sc.rescan()
+	if len(store.claimsAsked) != 1 {
+		t.Fatalf("precondition: claims asked = %v, want one question", store.claimsAsked)
+	}
+	store.claims = []*storev1.ShellRunClaimed{shellClaim("sess-1")}
 
 	// Act.
 	h.sc.rescan()
-	h.sc.rescan()
 
 	// Assert.
-	if len(store.claimsAsked) != 1 {
-		t.Fatalf("claims asked = %v, want one question", store.claimsAsked)
+	if got := terminalsFor(store.writes, "call-1"); len(got) != 1 {
+		t.Fatalf("terminals = %v, want the notification's: %s", got, h.logText())
 	}
 }
 

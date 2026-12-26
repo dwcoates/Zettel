@@ -288,9 +288,12 @@ type sidecar struct {
 	// which are read before the batch that stated it is written
 	// (readOwedSpools). Cycle-scoped, as the watches are.
 	owedSpools map[string]bool
-	// scannedInCycle says a full scan has completed since production last began,
-	// so a run nothing names a spool for has none.
-	scannedInCycle bool
+	// scansBegun counts the full scans begun, and scanOver is the count at which the
+	// last one to complete in this cycle began, 0 while none has. A run whose end was
+	// read when the count was lower, and that nothing names a spool for, has none
+	// (applyFact).
+	scansBegun uint64
+	scanOver   uint64
 	// endInterrupted says the shutdown withdrew a stopped or notified run's
 	// question or its terminal. A batch being converted then may be the one that
 	// stated the fact, and must not be written: past its cursor the next boot
@@ -395,10 +398,6 @@ type sidecar struct {
 	// claim it, by task id, so the wait is stated at INFO when it begins or
 	// changes and only verbosely while it stands (claims.go).
 	claimWaits map[string]string
-	// claimsMissing holds the stopped or notified tasks the store answered no
-	// claim for. A claim is written at the launch, long before the run ends, so
-	// each is asked for once (claims.go).
-	claimsMissing map[string]bool
 
 	nextAttemptAt  time.Time
 	attempting     bool
@@ -483,7 +482,6 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		concluded:          map[string]struct{}{},
 		notified:           map[string]statedEnd{},
 		owedSpools:         map[string]bool{},
-		claimsMissing:      map[string]bool{},
 		preBoot:            map[string]preBootHold{},
 		parked:             map[string]bool{},
 		residueWithheld:    map[string]map[string]int{},
@@ -745,7 +743,7 @@ func (s *sidecar) suspend(operation string, cause error) {
 	// rebuilds the watcher and asks the store again.
 	s.trackPending = map[string]stale.Work{}
 	s.owedSpools = map[string]bool{}
-	s.scannedInCycle = false
+	s.scanOver = 0
 	// EVERY TAILER GOES WITH THE CURSORS. A tailer that outlived its cycle would
 	// resume from a position the NEXT cycle's store never handed us, which is
 	// the one thing the invariant forbids.
@@ -949,6 +947,7 @@ func (s *sidecar) rescan() {
 	if !s.readReported() {
 		return
 	}
+	s.scansBegun++
 	scanned := s.disc.Scan()
 	unseen := s.disc.NoteScanned(scanned)
 	s.pruneDormant(scanned)
@@ -963,10 +962,12 @@ func (s *sidecar) rescan() {
 		}
 	}
 	s.fullScans++
-	s.scannedInCycle = true
+	s.scanOver = s.scansBegun
 	s.retireDrained()
 	s.reportRescan()
 	s.checkReports(unseen)
+	// THIS SCAN MAY BE THE ONE A STATED END WAITED FOR, to say its run has no spool.
+	s.applyOwedEnds()
 }
 
 // readReported reads the watched files the kernel has reported by now, and
@@ -1644,8 +1645,7 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		s.pollFailed(path, w, err, nowMs)
 		return false, s.cursors == nil
 	}
-	s.readOwedSpools(path)
-	if s.cursors == nil || s.endInterrupted {
+	if s.readOwedSpools(path) || s.cursors == nil || s.endInterrupted {
 		// A RECORD OF THE BATCH ENDED ANOTHER RUN, and the store could not say
 		// whether that run already ended, or refused its terminal: production was
 		// suspended, or the process is going away. The batch goes with its cycle:

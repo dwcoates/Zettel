@@ -14,8 +14,9 @@
 package main
 
 import (
+	"maps"
 	"os"
-	"sort"
+	"slices"
 
 	"zettel/logging/logsite"
 	storev1 "zettel/proto/store/v1"
@@ -91,8 +92,7 @@ func (s *sidecar) TaskSpawned(taskID, toolUseID, ownerAgentID, outputPath string
 	// on the spawning call. A run that is over writes nothing more, so on a reader
 	// that learned of its end before its launch (a restart catching up on a large
 	// transcript) no batch of its spool would ever apply the fact.
-	s.applyStated(s.stopFact(), taskID)
-	s.applyStated(s.notificationFact(), taskID)
+	s.applyStated(taskID)
 	// A SHELL FROM BEFORE THIS BOOT WHOSE SPOOL IS GONE can be concluded by
 	// nothing that reads files (preboot.go).
 	s.holdPreBoot(taskID, toolUseID, ownerAgentID, normalizedOutput, backgrounded, launch)
@@ -112,10 +112,10 @@ func (s *sidecar) TaskStopped(taskID string) {
 			Log("task stop reported with no task id; it names no run and cannot be attributed", nil)
 		return
 	}
-	s.stopped[taskID] = statedEnd{atMs: s.now().UnixMilli()}
+	s.stopped[taskID] = statedEnd{atMs: s.now().UnixMilli(), scansAt: s.scansBegun}
 	s.log.With(logging.Context{Operation: "task-stopped", TaskID: taskID}).
 		Log("task stop recorded; the run's terminal is minted by its spool's reader", nil)
-	s.applyStated(s.stopFact(), taskID)
+	s.applyStated(taskID)
 }
 
 // TaskConcluded records that a transcript settled a backgrounded agent run
@@ -497,6 +497,8 @@ type statedEnd struct {
 	// unsaid is why the run's spool could last not be looked for, so that it is
 	// stated once and not at every attempt.
 	unsaid string
+	// scansAt is how many full scans had begun when the fact was read (scansBegun).
+	scansAt uint64
 	// refused says the store can never accept the terminal this fact mints, so
 	// this reader mints it no more. Reading the fact again, which a new watch of
 	// its transcript does, tries it once more.
@@ -504,7 +506,7 @@ type statedEnd struct {
 }
 
 // statedFact is what tells a stop and a notification apart. EVERYTHING ELSE ABOUT
-// THEM IS ONE PATH (applyStated, applyAtSpool, commitStated): whichever of the two
+// THEM IS ONE PATH (applyFact, applyAtSpool, commitStated): whichever of the two
 // ends a run, its spool is read to the end first, its terminal carries what the
 // whole spool said, and the record is asked whether the run already ended.
 type statedFact struct {
@@ -597,13 +599,30 @@ func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 			LogVerbose("the notified task is a {kind}, not a shell run; this reader writes no terminal from its notification", logging.Values{"kind": kind.String()})
 		return
 	}
-	s.notified[taskID] = statedEnd{status: status, atMs: atMs}
+	s.notified[taskID] = statedEnd{status: status, atMs: atMs, scansAt: s.scansBegun}
 	s.log.With(logging.Context{Operation: "shell-concluded", TaskID: taskID}).
 		Log("the shell run's task notification was recorded (status={status}); its terminal is written once its spool is read to its end", logging.Values{"status": status})
-	s.applyStated(s.notificationFact(), taskID)
+	s.applyStated(taskID)
 }
 
-// applyStated ends a run on a fact a transcript stated of it, at once when that can
+// eachStated applies the facts stated of a run, the STOP FIRST: it says who ended the
+// run, which the notification that follows it does not. A stop that is still owed
+// after its turn keeps the notification waiting behind it, since a notification that
+// ended the run first would leave the stop nothing to say.
+func (s *sidecar) eachStated(taskID string, apply func(f statedFact)) {
+	stop := s.stopFact()
+	apply(stop)
+	if !stop.owes(taskID) {
+		apply(s.notificationFact())
+	}
+}
+
+// applyStated ends a run on what a transcript stated of it (applyFact).
+func (s *sidecar) applyStated(taskID string) {
+	s.eachStated(taskID, func(f statedFact) { s.applyFact(f, taskID) })
+}
+
+// applyFact ends a run on one fact a transcript stated of it, at once when that can
 // be done, and leaves the fact pending otherwise.
 //
 // THE SPOOL COMES FIRST. A run whose spool is being read ends at that spool's end
@@ -612,13 +631,14 @@ func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 // is read once more for it, before the batch that stated the fact is written
 // (readOwedSpools). A spool that exists and is not read yet is waited for.
 //
-// WITH NO SPOOL TO READ THE FACT IS THE RUN'S WHOLE ACCOUNT: the vendor named
-// none, or named one that does not exist, and it writes the spool before it says
-// the run is over.
+// WITH NO SPOOL TO READ THE FACT IS THE RUN'S WHOLE ACCOUNT: the launch named one
+// that does not exist, or none that a scan finds. The vendor writes the spool before
+// it says the run is over, so ONLY A SCAN THAT BEGAN AFTER THE FACT WAS READ settles
+// that: the last one may have been over before the run was launched.
 //
 // WITH PRODUCTION SUSPENDED IT DECIDES NOTHING. Every watch is gone then, so a
 // spool that is being read would look like one that never will be.
-func (s *sidecar) applyStated(f statedFact, taskID string) {
+func (s *sidecar) applyFact(f statedFact, taskID string) {
 	end, pending := f.pending[taskID]
 	if !pending || end.refused {
 		return
@@ -651,8 +671,8 @@ func (s *sidecar) applyStated(f statedFact, taskID string) {
 		return
 	}
 	spools := s.unwatchedSpools(taskID)
-	if len(spools) == 0 && !s.scannedInCycle {
-		bound.LogVerbose("nothing names the run's spool, and this cycle's first scan, which could find it, is not over; the {fact} is held until then", logging.Values{"fact": f.name})
+	if len(spools) == 0 && s.scanOver <= end.scansAt {
+		bound.LogVerbose("nothing names the run's spool, and no scan that began since the {fact} was read, which would find it, is over; the {fact} is held until one is", logging.Values{"fact": f.name})
 		return
 	}
 	for _, spool := range spools {
@@ -694,35 +714,32 @@ func (s *sidecar) readToEnd(path string) bool {
 // may be the one that stated the fact: past its cursor a later process reads the
 // fact again only while the transcript's turn is still in progress. A spool being
 // re-derived is left to healStep, and OWN is the file being polled.
-func (s *sidecar) readOwedSpools(own string) {
+//
+// It answers whether the caller must abandon its batch: a spool's read was cut off by
+// a shutdown or a suspension, so what the batch stated is not applied.
+func (s *sidecar) readOwedSpools(own string) (abandon bool) {
 	if len(s.owedSpools) == 0 {
-		return
+		return false
 	}
-	paths := make([]string, 0, len(s.owedSpools))
-	for path := range s.owedSpools {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	paths := slices.Sorted(maps.Keys(s.owedSpools))
 	s.owedSpools = map[string]bool{}
 	for _, path := range paths {
 		if w := s.watchers[path]; path == own || w == nil || w.heal != nil {
 			continue
 		}
 		for more := true; more; {
-			var abandon bool
 			if more, abandon = s.readFile(path); abandon {
-				return
+				return true
 			}
 		}
 	}
+	return false
 }
 
 // applyStatedAtSpool ends TASKID's run on what its transcript stated of it, now that
-// its spool at PATH will say no more. The stop comes first: it says who ended the
-// run, which the notification that follows it does not.
+// its spool at PATH will say no more.
 func (s *sidecar) applyStatedAtSpool(taskID, path string) {
-	s.applyAtSpool(s.stopFact(), taskID, path)
-	s.applyAtSpool(s.notificationFact(), taskID, path)
+	s.eachStated(taskID, func(f statedFact) { s.applyAtSpool(f, taskID, path) })
 }
 
 // applyAtSpool writes the terminal a pending fact mints for a run whose WATCHED
@@ -801,19 +818,25 @@ func (s *sidecar) resumeOutput(bound *logging.Bound, w *watched, run string) boo
 //
 // THE TRANSCRIPT CANNOT BE COUNTED ON TO SAY IT AGAIN. It is read again from its
 // turn in progress, and there the launch may be of an earlier turn.
+//
+// WITH NO WATCHED SPOOL, ONLY A SHELL'S. A workflow's fact waits for its spool to be
+// read, which applies it.
 func (s *sidecar) applyOwedEnds() {
+	owed := map[string]bool{}
 	for _, f := range []statedFact{s.stopFact(), s.notificationFact()} {
-		tasks := make([]string, 0, len(f.pending))
 		for taskID := range f.pending {
-			if path, watched := s.spoolForTask(taskID); (watched && !s.parked[path]) || s.owners.activityFor(taskID) == "" {
+			if s.owners.activityFor(taskID) == "" {
 				continue
 			}
-			tasks = append(tasks, taskID)
+			kind, _ := discover.TaskKind(taskID)
+			path, watched := s.spoolForTask(taskID)
+			if (!watched && kind == tail.KindShellSpool) || s.parked[path] {
+				owed[taskID] = true
+			}
 		}
-		sort.Strings(tasks)
-		for _, taskID := range tasks {
-			s.applyStated(f, taskID)
-		}
+	}
+	for _, taskID := range slices.Sorted(maps.Keys(owed)) {
+		s.applyStated(taskID)
 	}
 }
 

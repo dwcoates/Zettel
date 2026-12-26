@@ -785,9 +785,9 @@ lands in another run's card.
   stayed open in the store and held a daemon restart for minutes.
 - A PENDING STOP OR NOTIFICATION ASKS FOR ITS SHELL'S CLAIM TOO (`claimsOwed`),
   when no launch names the run: read again after a restart, the fact may be of a
-  launch in an earlier turn, and its spool may be gone. It is asked once a full
-  scan is over, and once for each task the store holds no claim of
-  (`claimsMissing`); a store that could not answer is asked again.
+  launch in an earlier turn, and its spool may be gone. It is asked at each pass
+  once a full scan is over, until a claim names the run: the shim may write the
+  claim after the first question, as when the store has just come back.
 - A RENAMED CLAIMED SPOOL IS FOLLOWED by its `dev:inode` identity
   (`followRename`), never by its name: the same identity as the watched old
   path re-points the claim, anything else is resolved as a new spool.
@@ -1161,12 +1161,16 @@ record MEANS.
     - The spool is read to its end before the batch that stated the fact is
       written (`readOwedSpools`). Past that batch's cursor a later process may
       never read the fact again.
-    - A stop is applied before a notification: it says who ended the run.
-    - A run whose spool will never be read (none on disk, once a full scan of
-      this cycle is over) ends on the fact at once. So does one whose spool is
-      parked, with what was read of it.
+    - A stop is applied before a notification, which waits behind a stop that is
+      still held (`eachStated`): the stop says who ended the run.
+    - A run whose spool will never be read ends on the fact alone. That is a run
+      whose launch named a spool that is not on disk, or one no scan finds a
+      spool for. The scan must have BEGUN after the fact was read (`scansAt`,
+      `scanOver`): a real shell's launch names no spool, and the last scan may
+      have listed the files before the run was launched.
+    - A run whose spool is parked ends at once, with what was read of it.
     - A fact that could not be applied, or whose spool vanished while it waited,
-      is applied by a later sweep (`applyOwedEnds`). One whose terminal the store
+      is applied by a later sweep or at the end of a full scan (`applyOwedEnds`). One whose terminal the store
       refuses as an `invalid_request` is stated once (`producer-defect`) and
       minted no more, as R-S2 asks.
     - The store is asked first, and the fact adds nothing to a run it holds as
@@ -2237,7 +2241,8 @@ cursor and never one holding a re-read batch twice. The tail row's write
 identity is digested from where the window ENDS, so a re-read mints the same
 identity and the same bytes. A reseed that cannot read the file WITHHOLDS the
 batch's tail (ERROR) and the next batch reseeds; a window missing the prefix
-would state wrong omitted counts for the rest of the run.
+would state wrong omitted counts for the rest of the run. A terminator in such a
+batch still ends the run, with its output `not_observed`.
 
 The bound firing is recorded ONCE PER RUN at INFO (`run-output-bound`).
 
@@ -2282,8 +2287,11 @@ whose spool cannot be read now (`stale.Tracker.HoldWhile`, `holdLost`), and that
 stated once at ERROR. A spool that is gone is not waited for.
 
 A GAP REMAINS. The facts not yet applied are held in memory. A process that dies
-with one pending for a spool it could not read loses it when the transcript has
-moved on to its next turn, and the run is then concluded LOST.
+with one pending, for a spool it could not read or for a run no scan has yet found a
+spool of, loses it when the transcript has moved on to its next turn. The run is
+then concluded LOST by the next process if that one finds its spool. With no spool
+left to find, it stays live until the shim reconciles its session or the machine
+reboots (`preboot.go`).
 
 Every terminal takes the run's one row (`bash:<run>:terminal`). The LOST one and the
 notification's have write identities of their own (discriminators `bash_lost` and

@@ -28,7 +28,8 @@
 package main
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/handler"
@@ -91,7 +92,8 @@ func (s *sidecar) claimWait(bound *logging.Bound, taskID, reason string) *loggin
 // claimsOwed is every task whose claim is to be asked for: each held shell spool's,
 // and each stopped or notified shell's whose spawning call is not known. The
 // latter wait for the first full scan, which reads the launches of the turns in
-// progress.
+// progress. One the store holds no claim of is asked for again at the next pass: the
+// shim may not have written it yet, as when the store has just come back.
 func (s *sidecar) claimsOwed() []string {
 	owed := map[string]bool{}
 	for id := range s.unclaimedShells {
@@ -100,18 +102,13 @@ func (s *sidecar) claimsOwed() []string {
 	if s.fullScans > 0 {
 		for _, f := range []statedFact{s.stopFact(), s.notificationFact()} {
 			for id := range f.pending {
-				if kind, _ := discover.TaskKind(id); kind == tail.KindShellSpool && !s.claimsMissing[id] && s.owners.activityFor(id) == "" {
+				if kind, _ := discover.TaskKind(id); kind == tail.KindShellSpool && s.owners.activityFor(id) == "" {
 					owed[id] = true
 				}
 			}
 		}
 	}
-	ids := make([]string, 0, len(owed))
-	for id := range owed {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
+	return slices.Sorted(maps.Keys(owed))
 }
 
 // claimHeldShells asks the store for the claims owed (claimsOwed) and
@@ -129,14 +126,6 @@ func (s *sidecar) claimHeldShells() {
 		// storeclient owns the causal record with its rpc and refusal detail.
 		s.noteStoreErr("shell-run-claims", err)
 		return
-	}
-	for _, id := range ids {
-		if _, held := s.unclaimedShells[id]; !held {
-			s.claimsMissing[id] = true
-		}
-	}
-	for _, claimed := range claims {
-		delete(s.claimsMissing, claimed.GetClaim().GetVendorTaskId())
 	}
 	for _, claimed := range claims {
 		taskID := claimed.GetClaim().GetVendorTaskId()
