@@ -51,7 +51,6 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/clock"
 )
@@ -1101,7 +1100,7 @@ type Deps struct {
 	// handover hands over: without a claim the outgoing daemon serves nothing
 	// as far as the durable record is concerned, and transfers nothing.
 	Instance ids.InstanceID
-	DB       wsm.DB
+	DB       State
 	// FlushRoster returns once every fact the roster derived of a workspace
 	// before it is written, or with why one could not be, as the rollout's does
 	// (rollout.Deps.FlushRoster).

@@ -8,13 +8,11 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // closingDB is the slice of a state client ObserveClosures wraps: the
 // writes it observes.
 type closingDB struct {
-	wsm.DB
 	err   error
 	wrote []string
 }
@@ -36,13 +34,13 @@ func (c *closureEdges) ClosureChanged(ws ids.WorkspaceID) { c.told = append(c.to
 func TestObserveClosures(t *testing.T) {
 	writes := []struct {
 		name  string
-		write func(wsm.DB) error
+		write func(ClosureStore) error
 		wrote string
 	}{
-		{name: "a close", write: func(db wsm.DB) error {
+		{name: "a close", write: func(db ClosureStore) error {
 			return db.MarkFinished(context.Background(), theWorkspace, workspacestate.Finish{At: now, By: workspacestate.FinishByUser, Outcome: workspacestate.OutcomeAbandoned})
 		}, wrote: "close " + string(theWorkspace)},
-		{name: "a reopen", write: func(db wsm.DB) error {
+		{name: "a reopen", write: func(db ClosureStore) error {
 			return db.Reopen(context.Background(), theWorkspace, "instance-a")
 		}, wrote: "reopen " + string(theWorkspace)},
 	}

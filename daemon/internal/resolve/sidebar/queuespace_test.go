@@ -20,7 +20,7 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -41,7 +41,7 @@ type queueFixture struct {
 // queue lead's own fix.
 func newQueueFixture() queueFixture {
 	parent := placed(workspace("w-parent", "parent"), 1)
-	lead := wsmtest.MergeQueueLeadID(repo.ID)
+	lead := workspacestatetest.MergeQueueLeadID(repo.ID)
 	fix := placed(workspace("w-fix", "fix"), 2)
 	fix.Parent, fix.ParentFollows = &lead, true
 	member := func(id string, place int64) workspacestate.Workspace {
@@ -79,7 +79,7 @@ func queueAllHeld(r sidebar.Resolver, pause *mergestate.MergeQueuePause, check *
 // queueSpaceOf is the merge queue space's header row in ROSTER.
 func queueSpaceOf(t *testing.T, roster *frontendv1.WorkspaceRoster) *frontendv1.RosterOpenRow {
 	t.Helper()
-	return openRowOf(t, roster, wsmtest.MergeQueueLeadID(repo.ID))
+	return openRowOf(t, roster, workspacestatetest.MergeQueueLeadID(repo.ID))
 }
 
 func TestAQueuesMembersAreDrawnInItsSpaceInTheQueuesOrder(t *testing.T) {
@@ -240,7 +240,7 @@ func TestABatchIsItsMediatorsRowOverItsMerges(t *testing.T) {
 			if got := childrenOf(t, r, "w-mediator"); !equal(got, []string{"w-wait-1", "w-testing"}) {
 				t.Errorf("beneath the mediator = %v, want its batch's two merges", got)
 			}
-			if got := childrenOf(t, r, wsmtest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-mediator", "w-wait-2"}) {
+			if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-mediator", "w-wait-2"}) {
 				t.Errorf("the queue draws %v, want the lead's fix, the batch and the merge waiting in none", got)
 			}
 			for ws, want := range map[ids.WorkspaceID]string{"w-mediator": tt.wantMediator, "w-wait-1": tt.wantMember, "w-testing": tt.wantMember, "w-wait-2": "waiting:1"} {
@@ -261,7 +261,7 @@ func TestABatchWhoseMediatorIsNotOpenDrawsItsMergesInTheQueue(t *testing.T) {
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{mediated("w-wait-1", sidebar.BatchRunning)}})
 
 	// Assert
-	if got := childrenOf(t, r, wsmtest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-wait-1"}) {
+	if got := childrenOf(t, r, workspacestatetest.MergeQueueLeadID(repo.ID)); !equal(got, []string{"w-fix", "w-wait-1"}) {
 		t.Fatalf("the queue draws %v, want the merge drawn though its mediator is not", got)
 	}
 }

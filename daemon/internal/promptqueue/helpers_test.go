@@ -34,7 +34,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 )
 
 // This file holds the prompt queue's fakes. No test spawns a process, calls
@@ -48,14 +47,14 @@ var instant = time.Date(2026, 9, 1, 9, 0, 0, 0, time.UTC)
 // theWorkspace is the workspace every subject acts on.
 const theWorkspace ids.WorkspaceID = "ws-1"
 
-// fakeDB is the durable state, in memory. It embeds wsm.DB so the fake declares
+// fakeDB is the durable state, in memory. It embeds State so the fake declares
 // only what the queue actually calls: anything else panics loudly rather than
 // quietly answering a zero value.
 type fakeDB struct {
 	// unaccepted are the turns whose submission the store holds an unaccepted
 	// claim for: CloseOrphans leaves them orphaned and owes them nothing.
 	unaccepted map[ids.TurnID]bool
-	wsm.DB
+	State
 
 	mu sync.Mutex
 

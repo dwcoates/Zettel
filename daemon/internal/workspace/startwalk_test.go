@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 )
 
@@ -148,7 +147,7 @@ func startWalks(t *testing.T, v Verbs) {
 // countedDB counts every query a walk makes. Its embedded store is nil, so a
 // read this does not name panics rather than go uncounted.
 type countedDB struct {
-	wsm.DB
+	State
 	held  *fakeDB
 	reads map[string]int
 }

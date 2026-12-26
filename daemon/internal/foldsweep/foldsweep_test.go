@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 var now = time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
@@ -74,7 +74,7 @@ func world() viewstate.Arrangement {
 			{ID: "main", Repo: "repo", Leads: workspacestate.SpaceRepository},
 		},
 	}
-	arr.SpaceLeads = wsmtest.SpaceLeads(arr.Workspaces, arr.Repositories, arr.Subsections)
+	arr.SpaceLeads = workspacestatetest.SpaceLeads(arr.Workspaces, arr.Repositories, arr.Subsections)
 	return arr
 }
 

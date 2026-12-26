@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestRecoverReEnqueuesWaitingMergesInOrder covers the durable queue's whole
@@ -607,7 +606,7 @@ func TestADisplacedTurnThatCannotBeJudgedHoldsUpNoOther(t *testing.T) {
 	h := newHarness(t)
 	h.displaceTurn("carry on with the refactor")
 	deadMergeOf(t, h, h.displaced.Turn, true, func(d *progressDoc) { d.Version = progressVersion + 1 })
-	h.o.deps.DB = orderedTurnsDB{DB: h.o.deps.DB, turns: []promptstate.Turn{
+	h.o.deps.DB = orderedTurnsDB{State: h.o.deps.DB, turns: []promptstate.Turn{
 		{ID: h.displaced.Turn, Workspace: theWorkspace, Text: "carry on with the refactor", Displaced: true},
 		{ID: "other-turn", Workspace: "other-workspace", Text: "and the tests", Displaced: true},
 	}}
@@ -629,7 +628,7 @@ func TestADisplacedTurnThatCannotBeJudgedHoldsUpNoOther(t *testing.T) {
 
 // orderedTurnsDB answers the displaced turns in the order given.
 type orderedTurnsDB struct {
-	wsm.DB
+	State
 	turns []promptstate.Turn
 }
 
@@ -640,13 +639,13 @@ func (d orderedTurnsDB) AllDisplacedTurns(context.Context) ([]promptstate.Turn, 
 // judgedDB is a state database that says when the recovery reads whose lease
 // holds a displaced turn's workspace.
 type judgedDB struct {
-	wsm.DB
+	State
 	judging func()
 }
 
 func (d judgedDB) Lease(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	d.judging()
-	return d.DB.Lease(ctx, ws)
+	return d.State.Lease(ctx, ws)
 }
 
 // A RUN'S CAPTURE OF A TURN AND THE RECOVERY'S JUDGMENT OF IT NEVER OVERLAP: the
@@ -672,7 +671,7 @@ func TestACaptureAndTheJudgmentOfWhoseATurnIsTakeTurns(t *testing.T) {
 			}
 		}},
 		{name: "the judgment", act: func(t *testing.T, h *harness, during func()) {
-			h.o.deps.DB = judgedDB{DB: h.o.deps.DB, judging: during}
+			h.o.deps.DB = judgedDB{State: h.o.deps.DB, judging: during}
 			h.o.RecoverDisplaced(context.Background(), provenLast(t))
 		}},
 	}

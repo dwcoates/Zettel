@@ -15,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // Reporter answers the two health verbs and records faults.
@@ -39,7 +38,7 @@ type Reporter interface {
 // Deps are the reporter's collaborators.
 type Deps struct {
 	// DB holds the fault records.
-	DB wsm.DB
+	DB State
 	// Live reports whether a workspace currently has a live session and its
 	// link state, injected so health does not own the fleet.
 	Live LiveFunc

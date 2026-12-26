@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/wsm"
 )
 
 // opTransferSuspension is the operation a transfer's suspension records under.
@@ -215,7 +214,7 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 // parkedWrites is a store whose writes of a gate's verdict, and the one that
 // sends a finish back, each wait on the hook set for them first.
 type parkedWrites struct {
-	wsm.DB
+	State
 	passing, recordingCases, sendingBack func()
 }
 
@@ -223,21 +222,21 @@ func (p *parkedWrites) SendRemediationBack(ctx context.Context, ws ids.Workspace
 	if p.sendingBack != nil {
 		p.sendingBack()
 	}
-	return p.DB.SendRemediationBack(ctx, ws, from, turn, at)
+	return p.State.SendRemediationBack(ctx, ws, from, turn, at)
 }
 
 func (p *parkedWrites) PassRemediationGate(ctx context.Context, ws ids.WorkspaceID, head string, at time.Time) (bool, error) {
 	if p.passing != nil {
 		p.passing()
 	}
-	return p.DB.PassRemediationGate(ctx, ws, head, at)
+	return p.State.PassRemediationGate(ctx, ws, head, at)
 }
 
 func (p *parkedWrites) RecordTestCases(ctx context.Context, ws ids.WorkspaceID, cases []*testrunv1.TestSelection, at int64) error {
 	if p.recordingCases != nil {
 		p.recordingCases()
 	}
-	return p.DB.RecordTestCases(ctx, ws, cases, at)
+	return p.State.RecordTestCases(ctx, ws, cases, at)
 }
 
 func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
@@ -250,7 +249,7 @@ func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 	holdWrite := func(park func(p *parkedWrites, wait func())) func(h *harness) (<-chan struct{}, func()) {
 		return func(h *harness) (<-chan struct{}, func()) {
 			began, let := make(chan struct{}), make(chan struct{})
-			parked := &parkedWrites{DB: h.o.deps.DB}
+			parked := &parkedWrites{State: h.o.deps.DB}
 			park(parked, func() { close(began); <-let })
 			h.o.deps.DB = parked
 			return began, func() { close(let) }

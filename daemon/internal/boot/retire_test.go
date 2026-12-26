@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 const opRetire = "daemon.boot.retire_gone_repository"
@@ -21,7 +20,7 @@ const opRetire = "daemon.boot.retire_gone_repository"
 // failingRetire is a state client whose repository retirement fails for a
 // reason that is not the store refusing it.
 type failingRetire struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -220,7 +219,7 @@ func TestAGoneRepositoryIsRetiredOrKept(t *testing.T) {
 func TestARetirementTheStoreCannotWriteFailsTheBoot(t *testing.T) {
 	// Arrange.
 	errBoom := errors.New("disk on fire")
-	h := newHarness(t, func(d *Deps, h *harness) { d.DB = failingRetire{DB: h.db, err: errBoom} })
+	h := newHarness(t, func(d *Deps, h *harness) { d.DB = failingRetire{State: h.db, err: errBoom} })
 	repoDir := t.TempDir()
 	h.registerMain(t, repoDir)
 	mustRemove(t, repoDir)

@@ -1,6 +1,7 @@
-// Package wsmtest holds test fixtures of the workspace store's invariants, so
-// every package's fake store holds them the one way.
-package wsmtest
+// Package workspacestatetest holds test fixtures of the workspace store's
+// invariants, so every package's fake store holds them the one way. It imports
+// no store, so a test that takes one is not rerun for the store's changes.
+package workspacestatetest
 
 import (
 	"time"

@@ -9,13 +9,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // leaseMoves is a state client that records which leases were handed off to a
 // successor and which were taken back.
 type leaseMoves struct {
-	wsm.DB
+	State
 	mu                sync.Mutex
 	handedOff, backed []ids.LeaseID
 }
@@ -24,14 +23,14 @@ func (l *leaseMoves) HandOffLease(id ids.LeaseID) {
 	l.mu.Lock()
 	l.handedOff = append(l.handedOff, id)
 	l.mu.Unlock()
-	l.DB.HandOffLease(id)
+	l.State.HandOffLease(id)
 }
 
 func (l *leaseMoves) TakeBackLease(id ids.LeaseID) {
 	l.mu.Lock()
 	l.backed = append(l.backed, id)
 	l.mu.Unlock()
-	l.DB.TakeBackLease(id)
+	l.State.TakeBackLease(id)
 }
 
 func (l *leaseMoves) moves() (handedOff, backed []ids.LeaseID) {
@@ -44,7 +43,7 @@ func newLeaseMovesHarness(t *testing.T) (*harness, *leaseMoves) {
 	t.Helper()
 	db := &leaseMoves{}
 	h := newHarness(t, func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 	})
 	return h, db

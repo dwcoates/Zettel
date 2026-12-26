@@ -18,7 +18,6 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
 )
 
@@ -185,11 +184,12 @@ func (v *verbs) readOwnRows(ctx context.Context, steps *startsteps.Recorder, rec
 		return fmt.Errorf("read the workspaces' %s: %w", kind, err)
 	}
 	leave := steps.Enter("sessions")
-	sessions, err := wsm.SessionsByWorkspace(ctx, v.deps.DB)
+	recorded, err := v.deps.DB.Sessions(ctx)
 	leave()
 	if err != nil {
 		return nil, failed("session records", err)
 	}
+	sessions := sessionstate.ByWorkspace(recorded)
 	leave = steps.Enter("remote_control")
 	remote, err := v.deps.DB.RemoteControlsOf(ctx, workspaces)
 	leave()

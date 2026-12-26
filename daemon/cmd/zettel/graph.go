@@ -513,7 +513,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Clock:   clock.System{},
 		Log:     p.Surfaces,
 	})
-	edges, reportingDB, err := wsedges.New(p.DB, wsedges.Observers{
+	edges, reportingDB, err := reportEdges(p.DB, wsedges.Observers{
 		DerivedNotices:    derivedNotices,
 		FollowNotices:     followNotices,
 		IntakeRetirements: intakeRetirements,
@@ -1054,16 +1054,16 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// EVERY CLOSE AND FORGET LETS GO OF THE WORKSPACE'S HELD BANNER
 		// (desktopnotify.DropBannersOnEnd), so a later focus gain never claims a
 		// banner for a workspace that is gone.
-		p.DB = desktopnotify.DropBannersOnEnd(p.DB, notifier)
+		p.DB = dropBannersOnEnd(p.DB, notifier)
 		// EVERY CLOSE AND REOPEN RECONCILES THE CADENCE (cachelapse.ObserveClosures):
 		// a closed workspace's session gets one last keep-alive round and is then
 		// left to lapse. Every component built from here on writes through it; the
 		// ones built above never close or reopen a workspace.
-		p.DB = cachelapse.ObserveClosures(p.DB, cacheKeeper)
+		p.DB = observeClosures(p.DB, cacheKeeper)
 		// EVERY MERGE LEAVING ITS QUEUE REACHES THE KEEPER TOO
 		// (cachelapse.ObserveMergeQueues): a hidden merge workspace whose merge
 		// left every queue runs nothing, and its session is stood down.
-		p.DB = cachelapse.ObserveMergeQueues(p.DB, cacheKeeper)
+		p.DB = observeMergeQueues(p.DB, cacheKeeper)
 		return turnpath.Observers{
 			Summaries:     summaries,
 			CacheKeeper:   cacheKeeper,
@@ -1202,13 +1202,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return turnpath.Sessions{}, fmt.Errorf("zettel: %w", err)
 		}
 		if err := p.Metrics.RegisterPages(heldPages, sessionsCensus, func(ctx context.Context) (map[ids.WorkspaceID]bool, error) {
-			sessions, err := wsm.SessionsByWorkspace(ctx, p.DB)
+			sessions, err := p.DB.Sessions(ctx)
 			if err != nil {
 				return nil, err
 			}
 			recorded := make(map[ids.WorkspaceID]bool, len(sessions))
-			for ws := range sessions {
-				recorded[ws] = true
+			for _, session := range sessions {
+				recorded[session.Workspace] = true
 			}
 			return recorded, nil
 		}); err != nil {
@@ -1474,22 +1474,25 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Instance:                p.Instance,
 		StateDir:                p.Layout.Dir(),
 		IntentManifest:          p.Layout.IntentManifest(),
-		DB:                      p.DB,
-		Spawner:                 rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log), log),
-		Announcer:               pushes,
-		Pusher:                  pushes,
-		Participants:            pushes,
-		Quiesce:                 intake.Quiesce,
-		DrainIntake:             intake.DrainIntake,
-		LeaseChanged:            queue.OnLeaseChanged,
-		Bounces:                 queue,
-		Freeness:                fleet.Freeness(),
-		Shims:                   fleet,
-		LockProbe:               fleet.ProbeLock,
-		StartSession:            fleet.Start,
-		BringingUp:              path.BringingUp,
-		Replacing:               path.Replacing,
-		TakeFeedRows:            feedResolver.TakeDurableRows,
+		StateAlone: func(ctx context.Context, last lastdaemon.Last, operation string, fields dlog.Context) {
+			wsm.StateAlone(ctx, p.DB, last, log, operation, fields)
+		},
+		DB:           p.DB,
+		Spawner:      rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log), log),
+		Announcer:    pushes,
+		Pusher:       pushes,
+		Participants: pushes,
+		Quiesce:      intake.Quiesce,
+		DrainIntake:  intake.DrainIntake,
+		LeaseChanged: queue.OnLeaseChanged,
+		Bounces:      queue,
+		Freeness:     fleet.Freeness(),
+		Shims:        fleet,
+		LockProbe:    fleet.ProbeLock,
+		StartSession: fleet.Start,
+		BringingUp:   path.BringingUp,
+		Replacing:    path.Replacing,
+		TakeFeedRows: feedResolver.TakeDurableRows,
 		ReleaseWorkspace: releaseInOrder(fleet.ReleaseWorkspace, pushes.ReleaseWorkspace,
 			footerResolver.ReleaseWorkspace, topbarResolver.ReleaseWorkspace, chatService.ReleaseWorkspace, feedResolver.ReleaseWorkspace),
 		FactsSettled:  factsSettled,
@@ -1739,6 +1742,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		PublishRegistry: verbsRef.publishRegistry("a merge landed"),
 		Asks:            mergeAsks,
 		DB:              p.DB,
+		DecodeStoredRow: wsm.DecodeDurableFeedRow,
 		Git:             git,
 		Queue:           queue,
 		Feed:            feedResolver,

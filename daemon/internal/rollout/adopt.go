@@ -32,7 +32,6 @@ import (
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/standdown"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -1815,7 +1814,7 @@ func (c *controller) lastDaemonsDuties(last lastdaemon.Last, promoted bool, wg *
 	// APART FROM THE CONTRACT STEPS: a file that owes none, or whose step
 	// failed, is this daemon's alone all the same.
 	if promoted {
-		wsm.StateAlone(c.lifetime(context.Background()), c.deps.DB, last, c.log, opAdopt, fields)
+		c.deps.StateAlone(c.lifetime(context.Background()), last, opAdopt, fields)
 		// MARKED BEFORE THE RELEASE AND THE ORPHAN PASS'S LOOK, so an adoption
 		// that either comes too early for finds the mark (settleFinishedAlone).
 		c.mu.Lock()

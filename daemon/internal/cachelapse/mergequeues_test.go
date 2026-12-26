@@ -9,13 +9,11 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // queueingDB is the slice of a state client ObserveMergeQueues wraps: the
 // entry and the three removals it observes.
 type queueingDB struct {
-	wsm.DB
 	err   error
 	wrote []string
 }
@@ -50,22 +48,22 @@ func (q *queueEdges) MergeLeftQueue(ws ids.WorkspaceID) { q.told = append(q.told
 func TestObserveMergeQueues(t *testing.T) {
 	writes := []struct {
 		name  string
-		write func(wsm.DB) error
+		write func(MergeQueueStore) error
 		wrote string
 		edge  string
 	}{
-		{name: "an entry", write: func(db wsm.DB) error {
+		{name: "an entry", write: func(db MergeQueueStore) error {
 			_, err := db.QueueMerge(context.Background(), "/repo/.git", theWorkspace, "lease")
 			return err
 		}, wrote: "queue " + string(theWorkspace), edge: "entered " + string(theWorkspace)},
-		{name: "a removal", write: func(db wsm.DB) error {
+		{name: "a removal", write: func(db MergeQueueStore) error {
 			return db.RemoveMergeQueueEntry(context.Background(), "/repo/.git", theWorkspace, "failed")
 		}, wrote: "remove " + string(theWorkspace), edge: "left " + string(theWorkspace)},
-		{name: "a landing leaving its line deploying", write: func(db wsm.DB) error {
+		{name: "a landing leaving its line deploying", write: func(db MergeQueueStore) error {
 			_, err := db.LeaveQueueDeploying(context.Background(), deploystate.DeployingMerge{Repo: "/repo/.git", Workspace: theWorkspace}, mergestate.MergeLeftLanded)
 			return err
 		}, wrote: "leave deploying " + string(theWorkspace), edge: "left " + string(theWorkspace)},
-		{name: "a dropped admitted merge", write: func(db wsm.DB) error {
+		{name: "a dropped admitted merge", write: func(db MergeQueueStore) error {
 			return db.DropAdmittedMerge(context.Background(), "/repo/.git", theWorkspace, "lease", "evicted")
 		}, wrote: "drop " + string(theWorkspace), edge: "left " + string(theWorkspace)},
 	}

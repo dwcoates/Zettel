@@ -14,7 +14,6 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestTheOrchestratorWritesThroughTheRosterQueueDB(t *testing.T) {
@@ -264,13 +263,13 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		name  string
 		queue []mergestate.MergeQueueEntry
 		lease bool
-		write func(h *harness, db wsm.DB) error
+		write func(h *harness, db State) error
 		want  []ids.WorkspaceID
 	}{
 		{
 			name:  "a requested merge put in line",
 			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeRequested, Source: own}},
-			write: func(h *harness, db wsm.DB) error {
+			write: func(h *harness, db State) error {
 				_, err := db.QueueMerge(context.Background(), h.repoKey(), "ws-b", "lease-b")
 				return err
 			},
@@ -279,7 +278,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		{
 			name:  "a waiting merge moved up",
 			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
-			write: func(h *harness, db wsm.DB) error {
+			write: func(h *harness, db State) error {
 				_, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-b", mergestate.MergeMoveUp)
 				return err
 			},
@@ -288,7 +287,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		{
 			name:  "a waiting merge put at the front",
 			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
-			write: func(h *harness, db wsm.DB) error {
+			write: func(h *harness, db State) error {
 				_, err := db.PrioritizeMerge(context.Background(), h.repoKey(), "ws-b")
 				return err
 			},
@@ -298,7 +297,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 			name:  "an admitted merge dropped",
 			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeAdmitted, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
 			lease: true,
-			write: func(h *harness, db wsm.DB) error {
+			write: func(h *harness, db State) error {
 				return db.DropAdmittedMerge(context.Background(), h.repoKey(), "ws-a", "lease-a", string(CauseUserDrop))
 			},
 			want: []ids.WorkspaceID{"ws-b"},
@@ -306,7 +305,7 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 		{
 			name:  "a waiting merge evicted",
 			queue: []mergestate.MergeQueueEntry{{Workspace: "ws-a", State: mergestate.MergeQueued, Source: own}, {Workspace: "ws-b", State: mergestate.MergeQueued, Source: own}},
-			write: func(h *harness, db wsm.DB) error {
+			write: func(h *harness, db State) error {
 				return db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), "ws-b", string(CauseUserDrop))
 			},
 			want: []ids.WorkspaceID{"ws-a"},
@@ -347,13 +346,13 @@ func TestEveryWriteThatChangesTheLineRepublishesTheRosterQueue(t *testing.T) {
 func TestAMoveThatMovedNothingTellsTheRosterNothing(t *testing.T) {
 	tests := []struct {
 		name  string
-		write func(h *harness, db wsm.DB) (bool, error)
+		write func(h *harness, db State) (bool, error)
 	}{
-		{"a move up from the front", func(h *harness, db wsm.DB) (bool, error) {
+		{"a move up from the front", func(h *harness, db State) (bool, error) {
 			outcome, err := db.MoveMerge(context.Background(), h.repoKey(), "ws-a", mergestate.MergeMoveUp)
 			return outcome.Moved(), err
 		}},
-		{"a prioritize of the front", func(h *harness, db wsm.DB) (bool, error) {
+		{"a prioritize of the front", func(h *harness, db State) (bool, error) {
 			return db.PrioritizeMerge(context.Background(), h.repoKey(), "ws-a")
 		}},
 	}

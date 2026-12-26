@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/wsm"
 )
 
 func TestTheReconciliationMatrixNamesEachDisposition(t *testing.T) {
@@ -125,13 +124,13 @@ func TestARolledSessionsRecordIsAlreadyResolved(t *testing.T) {
 // recordingDB remembers every fault id the reconciliation opened, so a test
 // can read a record back after it was resolved.
 type recordingDB struct {
-	wsm.DB
+	State
 	mu     sync.Mutex
 	opened []ids.FaultID
 }
 
 func (d *recordingDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
-	id, err := d.DB.OpenFault(ctx, f)
+	id, err := d.State.OpenFault(ctx, f)
 	if err == nil {
 		d.mu.Lock()
 		d.opened = append(d.opened, id)
@@ -145,7 +144,7 @@ func (d *recordingDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.Fau
 func diedRecord(t *testing.T) viewstate.Fault {
 	t.Helper()
 	h := newHarness(t)
-	recorder := &recordingDB{DB: h.c.deps.DB}
+	recorder := &recordingDB{State: h.c.deps.DB}
 	h.c.deps.DB = recorder
 	reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
 	if len(recorder.opened) != 1 {
@@ -408,7 +407,7 @@ func TestNoManifestRecordNamesTheAdoptedShimPID(t *testing.T) {
 func TestACrashLoopWritesNoFaultForTheSessionsItAdopts(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	recorder := &recordingDB{DB: h.c.deps.DB}
+	recorder := &recordingDB{State: h.c.deps.DB}
 	h.c.deps.DB = recorder
 	ws, _ := h.workspace(t)
 	survivors := Survivors{Adopted: []AdoptedSession{{Workspace: ws, ShimPID: 4242}}}
@@ -453,7 +452,7 @@ func TestAnUndeterminedBounceStandsOncePerWorkspace(t *testing.T) {
 }
 
 // unreadableFaultsDB is a state client whose open faults cannot be read.
-type unreadableFaultsDB struct{ wsm.DB }
+type unreadableFaultsDB struct{ State }
 
 func (unreadableFaultsDB) OpenFaults(context.Context, viewstate.FaultScope) ([]viewstate.Fault, error) {
 	return nil, errors.New("disk I/O error")
@@ -463,7 +462,7 @@ func TestAnUndeterminedBounceIsRecordedWhenWhatStandsCannotBeRead(t *testing.T) 
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.c.deps.DB = unreadableFaultsDB{DB: h.c.deps.DB}
+	h.c.deps.DB = unreadableFaultsDB{State: h.c.deps.DB}
 
 	// Act
 	if _, err := h.c.Reconcile(context.Background(), Survivors{Unadopted: []UnadoptedSession{{Workspace: ws, Lock: sessionlock.StateHeld}}}); err != nil {
@@ -603,7 +602,7 @@ func TestWriteManifestRefusesWithNoConfiguredPath(t *testing.T) {
 // toggleReadOnlyDB is a state handle that answers read-only until it is
 // promoted, which is exactly the joining successor's handle.
 type toggleReadOnlyDB struct {
-	wsm.DB
+	State
 	mu       sync.Mutex
 	readOnly bool
 }
@@ -618,14 +617,14 @@ func (d *toggleReadOnlyDB) Promote(ctx context.Context) error {
 	d.mu.Lock()
 	d.readOnly = false
 	d.mu.Unlock()
-	return d.DB.Promote(ctx)
+	return d.State.Promote(ctx)
 }
 
 func (d *toggleReadOnlyDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
 	if d.ReadOnly() {
 		return "", state.ErrReadOnly
 	}
-	return d.DB.OpenFault(ctx, f)
+	return d.State.OpenFault(ctx, f)
 }
 
 // TestABounceDispositionIsDeferredWhileTheHandleIsReadOnly covers the joining
@@ -636,7 +635,7 @@ func (d *toggleReadOnlyDB) OpenFault(ctx context.Context, f viewstate.Fault) (id
 func TestABounceDispositionIsDeferredWhileTheHandleIsReadOnly(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	handle := &toggleReadOnlyDB{DB: h.c.deps.DB, readOnly: true}
+	handle := &toggleReadOnlyDB{State: h.c.deps.DB, readOnly: true}
 	h.c.deps.DB = handle
 
 	// Act
@@ -660,8 +659,8 @@ func TestABounceDispositionIsDeferredWhileTheHandleIsReadOnly(t *testing.T) {
 func TestTheDeferredBounceDispositionsAreWrittenAtThePromotion(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	recorder := &recordingDB{DB: h.c.deps.DB}
-	handle := &toggleReadOnlyDB{DB: recorder, readOnly: true}
+	recorder := &recordingDB{State: h.c.deps.DB}
+	handle := &toggleReadOnlyDB{State: recorder, readOnly: true}
 	h.c.deps.DB = handle
 	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateFree)
 
@@ -768,7 +767,7 @@ func TestASecondBootFindsNoManifestToAccountFor(t *testing.T) {
 func TestAManifestWhoseAccountingWasDeferredIsKept(t *testing.T) {
 	// Arrange: the joining successor's read-only handle defers every record.
 	h := newHarness(t)
-	h.c.deps.DB = &toggleReadOnlyDB{DB: h.c.deps.DB, readOnly: true}
+	h.c.deps.DB = &toggleReadOnlyDB{State: h.c.deps.DB, readOnly: true}
 
 	// Act
 	reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
@@ -782,7 +781,7 @@ func TestAManifestWhoseAccountingWasDeferredIsKept(t *testing.T) {
 func TestWritingTheDeferredDispositionsRetiresTheManifest(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	handle := &toggleReadOnlyDB{DB: h.c.deps.DB, readOnly: true}
+	handle := &toggleReadOnlyDB{State: h.c.deps.DB, readOnly: true}
 	h.c.deps.DB = handle
 	ws, _ := reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
 	if err := handle.Promote(context.Background()); err != nil {
@@ -802,8 +801,8 @@ func TestWritingTheDeferredDispositionsRetiresTheManifest(t *testing.T) {
 // handle, then promotes it, so both dispositions stand deferred.
 func reconcileTwoReadOnly(t *testing.T, h *harness) (first, second ids.WorkspaceID, recorder *recordingDB) {
 	t.Helper()
-	recorder = &recordingDB{DB: h.c.deps.DB}
-	handle := &toggleReadOnlyDB{DB: recorder, readOnly: true}
+	recorder = &recordingDB{State: h.c.deps.DB}
+	handle := &toggleReadOnlyDB{State: recorder, readOnly: true}
 	h.c.deps.DB = handle
 	first, firstDir := h.workspace(t)
 	second, secondDir := h.workspace(t)
@@ -879,7 +878,7 @@ func TestTheLastAdoptionsDeferredDispositionsRetireTheManifest(t *testing.T) {
 }
 
 // refusingFaultsDB refuses every fault write, as a failing state client would.
-type refusingFaultsDB struct{ wsm.DB }
+type refusingFaultsDB struct{ State }
 
 func (refusingFaultsDB) OpenFault(context.Context, viewstate.Fault) (ids.FaultID, error) {
 	return "", errors.New("disk I/O error")
@@ -888,7 +887,7 @@ func (refusingFaultsDB) OpenFault(context.Context, viewstate.Fault) (ids.FaultID
 func TestAManifestWhoseRecordFailedIsKept(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.c.deps.DB = refusingFaultsDB{DB: h.c.deps.DB}
+	h.c.deps.DB = refusingFaultsDB{State: h.c.deps.DB}
 
 	// Act
 	reconcileOne(t, h, IntentPreserve, sessionlock.StateHeld)
@@ -903,7 +902,7 @@ func TestAManifestWhoseRecordFailedIsKept(t *testing.T) {
 // serve, recording which faults the reconciliation opened.
 func reconcileGone(t *testing.T, h *harness, ws ids.WorkspaceID, dir string) *recordingDB {
 	t.Helper()
-	recorder := &recordingDB{DB: h.c.deps.DB}
+	recorder := &recordingDB{State: h.c.deps.DB}
 	h.c.deps.DB = recorder
 	if err := h.c.writeManifest(context.Background(), Manifest{
 		Daemon: previousInstance, WrittenAt: instant,

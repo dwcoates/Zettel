@@ -12,7 +12,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -80,7 +79,7 @@ func (o *orchestrator) storedLiveHeads(ctx context.Context, scope []ids.Workspac
 	}
 	out := map[ids.LeaseID]ids.WorkspaceID{}
 	for _, stored := range rows {
-		row, err := decodeStored(stored)
+		row, err := o.decodeStored(stored)
 		if err != nil {
 			return nil, err
 		}
@@ -190,7 +189,7 @@ func (o *orchestrator) endOffQueue(ctx context.Context, ledger ids.LeaseID, feed
 	var head *frontendv1.FeedRow
 	var tabs []*frontendv1.FeedRow
 	for _, stored := range rows {
-		row, err := decodeStored(stored)
+		row, err := o.decodeStored(stored)
 		if err != nil {
 			o.deps.Log.Global().Error(opLiveBubbles, "a live bubble whose merge is in no queue has a row that cannot be read; it is not ended", dlog.WithCause(withField(fields, "row", stored.RowID), err))
 			return err
@@ -297,8 +296,8 @@ func runningBadge(field protoreflect.FieldDescriptor) bool {
 	return false
 }
 
-// decodeStored decodes one durable row (wsm.DecodeDurableFeedRow).
-func decodeStored(stored viewstate.DurableFeedRow) (*frontendv1.FeedRow, error) {
-	row, _, err := wsm.DecodeDurableFeedRow(stored.Row)
+// decodeStored decodes one durable row (Deps.DecodeStoredRow).
+func (o *orchestrator) decodeStored(stored viewstate.DurableFeedRow) (*frontendv1.FeedRow, error) {
+	row, _, err := o.deps.DecodeStoredRow(stored.Row)
 	return row, err
 }

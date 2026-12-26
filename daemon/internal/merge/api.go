@@ -26,6 +26,7 @@ import (
 	"context"
 	"fmt"
 	"time"
+	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
@@ -45,7 +46,6 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/testsclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -775,7 +775,12 @@ type RepositoryScope struct {
 type Deps struct {
 	// DB holds the creation job's layout facts, the lease, the durable per-repo
 	// queue and the ledger.
-	DB wsm.DB
+	DB State
+	// DecodeStoredRow decodes the bytes of one durable feed row, and answers
+	// the row beside the bytes it decoded: the store's own reader
+	// (wsm.DecodeDurableFeedRow), which reads a shape since retired as
+	// today's. Required.
+	DecodeStoredRow func(stored []byte) (*frontendv1.FeedRow, []byte, error)
 	// Git is the merge itself.
 	Git gitclient.Git
 	// Queue delivers the briefs and the resubmitted displaced turn.

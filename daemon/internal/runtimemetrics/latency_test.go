@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -409,7 +408,6 @@ func TestAValidFrameAfterARefusalIsRecordedAsRecovered(t *testing.T) {
 
 // forgettingDB is a registry whose Forget succeeds or fails on demand.
 type forgettingDB struct {
-	wsm.DB
 	err error
 }
 
@@ -436,17 +434,17 @@ func (d forgettingDB) repository() (workspacestate.RetireReport, error) {
 func TestObserveForgets(t *testing.T) {
 	forgets := []struct {
 		name   string
-		forget func(wsm.DB) error
+		forget func(ForgetStore) error
 	}{
-		{name: "workspace", forget: func(db wsm.DB) error { _, err := db.Forget(context.Background(), "ws1"); return err }},
-		{name: "retired repository", forget: func(db wsm.DB) error { _, err := db.RetireRepository(context.Background(), "repo1"); return err }},
-		{name: "forgotten repository", forget: func(db wsm.DB) error { _, err := db.ForgetRepository(context.Background(), "repo1"); return err }},
+		{name: "workspace", forget: func(db ForgetStore) error { _, err := db.Forget(context.Background(), "ws1"); return err }},
+		{name: "retired repository", forget: func(db ForgetStore) error { _, err := db.RetireRepository(context.Background(), "repo1"); return err }},
+		{name: "forgotten repository", forget: func(db ForgetStore) error { _, err := db.ForgetRepository(context.Background(), "repo1"); return err }},
 	}
 	type observeCase struct {
 		name      string
 		forgetErr error
 		wantGone  bool
-		forget    func(wsm.DB) error
+		forget    func(ForgetStore) error
 	}
 	var tests []observeCase
 	for _, f := range forgets {
@@ -479,21 +477,21 @@ func TestObserveForgets(t *testing.T) {
 	}
 }
 
-func TestTheOffSurfaceObservesNothingAndWrapsNothing(t *testing.T) {
+func TestTheOffSurfaceObservesNothingAndForwardsEveryForget(t *testing.T) {
 	// Arrange
 	var s *Surface
 	db := forgettingDB{}
 
 	// Act
-	wrapped := s.ObserveForgets(db)
+	report, err := s.ObserveForgets(db).RetireRepository(context.Background(), "repo1")
 	s.ObserveLatency("ws1", LatencyKind{}, 1)
 	s.ObserveEditorLatency(LatencyKind{}, 1)
 	s.FoldShimMeasurements("ws1", frame(1, 1, 1, nil, 0, 0))
 	s.ForgetWorkspace("ws1")
 
 	// Assert
-	if wrapped != wsm.DB(db) || s.Enabled() {
-		t.Fatalf("the off surface wrapped the registry or reports itself enabled")
+	if err != nil || len(report.Workspaces) != 1 || s.Enabled() {
+		t.Fatalf("RetireRepository = %+v, %v, enabled %v; want the store's own answer from a surface that is off", report, err, s.Enabled())
 	}
 }
 

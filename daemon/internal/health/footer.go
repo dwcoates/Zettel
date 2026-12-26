@@ -2,13 +2,13 @@ package health
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE FAULT PARTITION — where every recorded fault kind lands on the footer.
@@ -310,11 +310,10 @@ type FaultSink interface {
 	FaultClosed(ws ids.WorkspaceID, id ids.FaultID)
 }
 
-// observedDB is the wsm.DB every fault write passes through, so that opening
-// or closing a fault ANYWHERE reaches the sink. It decorates rather than
-// replaces: every other method is the wrapped store's.
-type observedDB struct {
-	wsm.DB
+// FaultObserver is the FaultRecorder every fault write passes through, so that
+// opening or closing a fault ANYWHERE reaches the sink.
+type FaultObserver struct {
+	db   FaultRecorder
 	sink FaultSink
 	log  dlog.Surfaces
 
@@ -324,18 +323,20 @@ type observedDB struct {
 	opened map[ids.FaultID]ids.WorkspaceID
 }
 
-// ObserveFaults wraps a state client so every fault it opens and closes is
-// reported to the sink. Nothing else about the client changes.
-func ObserveFaults(db wsm.DB, sink FaultSink, log dlog.Surfaces) wsm.DB {
+// ObserveFaults answers the writes that open and close a fault, each made
+// through DB and then reported to the sink. The composition puts them in front
+// of the whole state client's own (wsm.Beneath). A missing part is refused: an
+// observer without one would record faults no surface shows.
+func ObserveFaults(db FaultRecorder, sink FaultSink, log dlog.Surfaces) (*FaultObserver, error) {
 	if db == nil || sink == nil || log == nil {
-		return db
+		return nil, fmt.Errorf("health: observe the faults: the recorder, the sink and the log are all required (given: recorder %t, sink %t, log %t)", db != nil, sink != nil, log != nil)
 	}
-	return &observedDB{DB: db, sink: sink, log: log, opened: map[ids.FaultID]ids.WorkspaceID{}}
+	return &FaultObserver{db: db, sink: sink, log: log, opened: map[ids.FaultID]ids.WorkspaceID{}}, nil
 }
 
 // OpenFault records the fault and tells the sink where it lands.
-func (o *observedDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
-	id, err := o.DB.OpenFault(ctx, f)
+func (o *FaultObserver) OpenFault(ctx context.Context, f viewstate.Fault) (ids.FaultID, error) {
+	id, err := o.db.OpenFault(ctx, f)
 	if err != nil {
 		return id, err
 	}
@@ -365,8 +366,8 @@ func (o *observedDB) OpenFault(ctx context.Context, f viewstate.Fault) (ids.Faul
 }
 
 // CloseFault closes the fault and retracts it from the sink.
-func (o *observedDB) CloseFault(ctx context.Context, id ids.FaultID, at time.Time) error {
-	if err := o.DB.CloseFault(ctx, id, at); err != nil {
+func (o *FaultObserver) CloseFault(ctx context.Context, id ids.FaultID, at time.Time) error {
+	if err := o.db.CloseFault(ctx, id, at); err != nil {
 		return err
 	}
 	o.mu.Lock()

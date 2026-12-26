@@ -559,13 +559,14 @@ func rowIDs(rows []*frontendv1.FeedRow) []string {
 // reads.
 func requiredDeps(log *dlog.TestLogger) Deps {
 	return Deps{
-		Instance:      testInstance,
-		Log:           &fakeSurfaces{log: log},
-		WorkspaceDir:  func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
-		TurnAddresses: noAddresses,
-		EntryPlaced:   func(ids.WorkspaceID, string, *frontendv1.FeedId) {},
-		Faults:        &fakeFaults{},
-		WorkspaceName: func(ws ids.WorkspaceID) (string, error) { return "name-of-" + string(ws), nil },
+		Instance:        testInstance,
+		Log:             &fakeSurfaces{log: log},
+		WorkspaceDir:    func(ids.WorkspaceID) (string, error) { return "/tmp/ws", nil },
+		TurnAddresses:   noAddresses,
+		EntryPlaced:     func(ids.WorkspaceID, string, *frontendv1.FeedId) {},
+		Faults:          &fakeFaults{},
+		DecodeStoredRow: decodeAsStored,
+		WorkspaceName:   func(ws ids.WorkspaceID) (string, error) { return "name-of-" + string(ws), nil },
 	}
 }
 
@@ -585,6 +586,7 @@ func TestNewRefusesEachMissingDependency(t *testing.T) {
 		{"Deps.EntryPlaced", func(d *Deps) { d.EntryPlaced = nil }},
 		{"Deps.Faults", func(d *Deps) { d.Faults = nil }},
 		{"Deps.WorkspaceName", func(d *Deps) { d.WorkspaceName = nil }},
+		{"Deps.DecodeStoredRow", func(d *Deps) { d.DurableRows, d.DecodeStoredRow = newFakeDurableRows(), nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.field, func(t *testing.T) {

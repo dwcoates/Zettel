@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // sessionlessRecord reads a registered workspace's record for a direct call.
@@ -30,7 +29,7 @@ func TestBringUpSessionlessStartsEachPendingWorkspace(t *testing.T) {
 	second, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{first, second}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{first, second}}
 	pending := []workspacestate.Workspace{sessionlessRecord(t, h, first), sessionlessRecord(t, h, second)}
 
 	// Act
@@ -52,7 +51,7 @@ func TestBringUpSessionlessRaisesNoMarkerForAWorkspaceAtItsGate(t *testing.T) {
 	ws, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23), and its start runs no shim.
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 	h.mu.Lock()
 	h.startErr[ws] = errFake
 	h.mu.Unlock()
@@ -73,7 +72,7 @@ func TestBringUpSessionlessOnlyLowersTheMarkerOfAGatedStart(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
 	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
@@ -107,7 +106,7 @@ func TestBringUpSessionlessRecordsAFailedStartAtError(t *testing.T) {
 	ws, _ := h.workspace(t)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 	h.mu.Lock()
 	h.startErr[ws] = errFake
 	h.mu.Unlock()
@@ -130,7 +129,7 @@ func TestBringUpSessionlessGoesThroughTheSharedBringUp(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
 	h.c.bringUpSessionless([]workspacestate.Workspace{sessionlessRecord(t, h, ws)}, nil)
@@ -347,7 +346,7 @@ func TestTheTakeoverRecordsTheStartOfAColdGate(t *testing.T) {
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
 	gated := sessionlessRecord(t, h, ws)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 
 	// Act
 	h.c.bringUpSessionless([]workspacestate.Workspace{gated}, nil)
@@ -368,7 +367,7 @@ func TestATakeoverThatCannotReadTheSessionsStartsNoneAtError(t *testing.T) {
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
 	record := sessionlessRecord(t, h, ws)
-	h.c.deps.DB = coldGatedDB{DB: h.db, sessionsErr: errFake}
+	h.c.deps.DB = coldGatedDB{State: h.db, sessionsErr: errFake}
 
 	// Act
 	left, ok := h.c.bringUpSessionless([]workspacestate.Workspace{record}, nil)
@@ -389,14 +388,14 @@ func TestATakeoverThatCannotReadTheSessionsStartsNoneAtError(t *testing.T) {
 // coldGatedDB is the harness's store with its recorded cold gates and its
 // session read arranged.
 type coldGatedDB struct {
-	wsm.DB
+	State
 	gated       []ids.WorkspaceID
 	sessionsErr error
 }
 
 func (d coldGatedDB) ColdGateWorkspaces(ctx context.Context) ([]ids.WorkspaceID, error) {
 	if d.gated == nil {
-		return d.DB.ColdGateWorkspaces(ctx)
+		return d.State.ColdGateWorkspaces(ctx)
 	}
 	return d.gated, nil
 }
@@ -405,7 +404,7 @@ func (d coldGatedDB) Sessions(ctx context.Context) ([]sessionstate.Session, erro
 	if d.sessionsErr != nil {
 		return nil, d.sessionsErr
 	}
-	return d.DB.Sessions(ctx)
+	return d.State.Sessions(ctx)
 }
 
 func TestBringUpSessionlessDoesNotStartAShimThatWasNotUp(t *testing.T) {

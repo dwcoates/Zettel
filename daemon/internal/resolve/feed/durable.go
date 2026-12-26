@@ -17,7 +17,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
 )
 
 // The operation this file's records carry.
@@ -196,7 +195,7 @@ func (r *resolver) readRow(stored []byte) (*frontendv1.FeedRow, feedid.Ref, rest
 	// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
 	// will rewrite it, so a head the layout step has not yet reached
 	// is drawn rather than refused.
-	row, raw, err := wsm.DecodeDurableFeedRow(stored)
+	row, raw, err := r.deps.DecodeStoredRow(stored)
 	if err != nil {
 		return nil, feedid.Ref{}, faultUndecodable, err
 	}

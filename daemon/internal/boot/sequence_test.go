@@ -32,7 +32,6 @@ import (
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
-	"zettel/daemon/internal/wsm"
 )
 
 // TestAdoptsASurvivingShimRatherThanRespawningIt pins the adoption path: a held
@@ -463,7 +462,7 @@ func TestACorruptHoldStoreRefusesTheBoot(t *testing.T) {
 // record that cannot be read back is a refused load, never a zero.
 func TestACorruptHoldReadRefusesTheBoot(t *testing.T) {
 	// Arrange.
-	h := newHarness(t, func(d *Deps, h *harness) { d.DB = failingHolds{DB: h.db, err: errBoom} })
+	h := newHarness(t, func(d *Deps, h *harness) { d.DB = failingHolds{State: h.db, err: errBoom} })
 
 	// Act.
 	_, err := h.seq.Run(context.Background())
@@ -777,7 +776,7 @@ func TestTheOrphanCloseIsStampedWithTheInjectedInstant(t *testing.T) {
 func TestRunRefusesWhenTheWorkspaceRegistryCannotBeRead(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, func(d *Deps, h *harness) {
-		d.DB = failingList{DB: h.db, err: errBoom}
+		d.DB = failingList{State: h.db, err: errBoom}
 	})
 
 	// Act.
@@ -827,8 +826,8 @@ func TestRunRefusesWhenAStaleSocketCannotBeCleared(t *testing.T) {
 func TestRunRefusesWhenAClientLessWorkspacesTurnsCannotBeClosed(t *testing.T) {
 	// Arrange.
 	var ws workspacestate.Workspace
-	h := newHarness(t, func(d *Deps, h *harness) {
-		d.DB = failingCloseOrphans{DB: h.db, only: &ws.ID, err: errBoom}
+	h := newHarness(t, func(_ *Deps, h *harness) {
+		h.queue.orphans = failingCloseOrphans{orphanCloser: h.db, only: &ws.ID, err: errBoom}
 	})
 	ws = h.register(t, t.TempDir(), sessionlock.StateFree)
 	h.registerMain(t, h.repoDir)
@@ -852,7 +851,7 @@ func TestRunRefusesWhenAWorkspacesLeaseCannotBeRead(t *testing.T) {
 	// Arrange.
 	var only ids.WorkspaceID
 	h := newHarness(t, func(d *Deps, h *harness) {
-		d.DB = failingLease{DB: h.db, err: errBoom, only: &only}
+		d.DB = failingLease{State: h.db, err: errBoom, only: &only}
 	})
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
 	only = ws.ID
@@ -876,7 +875,7 @@ func TestRunDoesNotRecoverMergesAfterAnUnreadableLease(t *testing.T) {
 	// Arrange.
 	var only ids.WorkspaceID
 	h := newHarness(t, func(d *Deps, h *harness) {
-		d.DB = failingLease{DB: h.db, err: errBoom, only: &only}
+		d.DB = failingLease{State: h.db, err: errBoom, only: &only}
 	})
 	only = h.register(t, t.TempDir(), sessionlock.StateFree).ID
 
@@ -1321,7 +1320,7 @@ func TestAGoneDirectorysWorkspaceLeftOpenIsReportedAsLeft(t *testing.T) {
 // settledRowUnreadable is a state client whose workspace reads fail once a gone
 // directory has been settled.
 type settledRowUnreadable struct {
-	wsm.DB
+	State
 	h *harness
 }
 
@@ -1329,12 +1328,12 @@ func (d settledRowUnreadable) Workspace(ctx context.Context, id ids.WorkspaceID)
 	if len(d.h.settleAsked) != 0 {
 		return workspacestate.Workspace{}, errBoom
 	}
-	return d.DB.Workspace(ctx, id)
+	return d.State.Workspace(ctx, id)
 }
 
 func TestASettledRowThatCannotBeReadFailsTheBoot(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, h *harness) { d.DB = settledRowUnreadable{DB: d.DB, h: h} })
+	h := newHarness(t, func(d *Deps, h *harness) { d.DB = settledRowUnreadable{State: d.DB, h: h} })
 	dir := t.TempDir()
 	h.register(t, dir, sessionlock.StateFree)
 	mustRemove(t, dir)
@@ -2849,7 +2848,7 @@ func TestAJoiningBootReleasesNoLease(t *testing.T) {
 
 func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 	// Arrange
-	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{DB: d.DB, err: errBoom} })
+	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{State: d.DB, err: errBoom} })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
 	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
@@ -2864,7 +2863,7 @@ func TestTheBootFailsWhenAnOrphanLeaseCannotBeReleased(t *testing.T) {
 
 func TestABootReportsNoLeaseTheStoreDidNotRelease(t *testing.T) {
 	// Arrange
-	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{DB: d.DB} })
+	h := newFileHarness(t, func(d *Deps, _ *harness) { d.DB = failingRelease{State: d.DB} })
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
 	h.previousProcessLease(t, ws.ID, sessionstate.HolderRestart)
 
@@ -2956,7 +2955,7 @@ func TestAJoiningBootReleasesNoServingRow(t *testing.T) {
 func TestTheBootFailsWhenTheGoneDaemonsServingRowsCannotBeReleased(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
-	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingOthersServing{DB: d.DB, err: errBoom} })
+	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingOthersServing{State: d.DB, err: errBoom} })
 	ws := h.registerNeverStarted(t, t.TempDir(), sessionlock.StateFree)
 	gone := ids.NewInstanceID()
 	if err := h.db.ClaimServing(ctx, ws.ID, gone); err != nil {
@@ -2982,7 +2981,7 @@ func TestTheBootFailsWhenTheGoneDaemonsServingRowsCannotBeReleased(t *testing.T)
 
 func TestTheBootFailsWhenTheLeasesCannotBeRead(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingForeign{DB: d.DB, err: errBoom} })
+	h := newHarness(t, func(d *Deps, _ *harness) { d.DB = failingForeign{State: d.DB, err: errBoom} })
 
 	// Act
 	_, err := h.seq.Run(context.Background())

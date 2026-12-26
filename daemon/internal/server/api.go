@@ -60,7 +60,6 @@ import (
 	"zettel/daemon/internal/retarget"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -97,7 +96,7 @@ type Deps struct {
 	TestServiceEnv []string
 	// DB is the durable state, for the ownership check and the registry
 	// answers.
-	DB wsm.DB
+	DB State
 
 	// Prompts is SubmitPrompt's body.
 	Prompts prompthandler.Handler

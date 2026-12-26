@@ -11,7 +11,6 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 const ws = ids.WorkspaceID("ws-1")
@@ -61,8 +60,8 @@ func everyObserver(r Observer) Observers {
 func hubOf(r Observer) *Hub { return &Hub{observers: []Observer{r}} }
 
 // reporting is INNER as the client that tells R alone the edges its writes make.
-func reporting(inner wsm.DB, r Observer, log dlog.Logger) wsm.DB {
-	return reportingDB{DB: inner, hub: hubOf(r), log: log}
+func reporting(inner EdgeStore, r Observer, log dlog.Logger) *Reporter {
+	return &Reporter{db: inner, hub: hubOf(r), log: log}
 }
 
 func TestNewConnectsEveryObserverToTheClientsWrites(t *testing.T) {
@@ -232,7 +231,7 @@ func TestAMergeLeavingTheQueueUnlandedIsItsSubjectsEviction(t *testing.T) {
 
 // closesDB is a registry whose MarkFinished is recorded and may fail.
 type closesDB struct {
-	wsm.DB
+	EdgeStore
 	ws       workspacestate.Workspace
 	readErr  error
 	closeErr error
@@ -320,7 +319,7 @@ func TestTheReportingClientCloseFails(t *testing.T) {
 
 // linksDB is a registry whose SetWorkspaceLink is recorded and may fail.
 type linksDB struct {
-	wsm.DB
+	EdgeStore
 	err  error
 	sets []linkstate.LinkSet
 	// owner is the pull request's owner PullRequestOwnerOf answers, nil for
@@ -421,7 +420,7 @@ var retarget = workspacestate.ParentChange{Workspace: ws, Before: workspacestate
 
 // parentsDB is a registry whose retargets answer CHANGE, STALE or ERR.
 type parentsDB struct {
-	wsm.DB
+	EdgeStore
 	change workspacestate.ParentChange
 	stale  bool
 	err    error
@@ -439,26 +438,26 @@ func TestTheReportingClientTellsEveryRetarget(t *testing.T) {
 	tests := []struct {
 		name  string
 		inner *parentsDB
-		act   func(db wsm.DB) error
+		act   func(db *Reporter) error
 		want  []string
 	}{
 		{name: "a retarget is told as it changed",
 			inner: &parentsDB{change: retarget},
-			act: func(db wsm.DB) error {
+			act: func(db *Reporter) error {
 				_, err := db.SetParent(context.Background(), ws, workspacestate.Retarget{})
 				return err
 			},
 			want: []string{"retargeted:ws-1:parent-a->top"}},
 		{name: "a restore is told as the reverse of the retarget it undid",
 			inner: &parentsDB{},
-			act: func(db wsm.DB) error {
+			act: func(db *Reporter) error {
 				_, err := db.RestoreParent(context.Background(), retarget)
 				return err
 			},
 			want: []string{"retargeted:ws-1:top->parent-a"}},
 		{name: "a stale restore changed nothing and tells nothing",
 			inner: &parentsDB{stale: true},
-			act: func(db wsm.DB) error {
+			act: func(db *Reporter) error {
 				_, err := db.RestoreParent(context.Background(), retarget)
 				return err
 			}},
@@ -483,13 +482,13 @@ func TestTheReportingClientTellsEveryRetarget(t *testing.T) {
 func TestTheReportingClientTellsNothingOfARetargetThatFailed(t *testing.T) {
 	tests := []struct {
 		name string
-		act  func(db wsm.DB) error
+		act  func(db *Reporter) error
 	}{
-		{name: "a refused retarget", act: func(db wsm.DB) error {
+		{name: "a refused retarget", act: func(db *Reporter) error {
 			_, err := db.SetParent(context.Background(), ws, workspacestate.Retarget{})
 			return err
 		}},
-		{name: "a failed restore", act: func(db wsm.DB) error {
+		{name: "a failed restore", act: func(db *Reporter) error {
 			_, err := db.RestoreParent(context.Background(), retarget)
 			return err
 		}},

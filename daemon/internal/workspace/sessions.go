@@ -53,7 +53,6 @@ import (
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/startslots"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -85,7 +84,7 @@ func (r recordedSession) hasConversation() bool {
 }
 
 // readRecordedSession reads WS's session for hasConversation.
-func readRecordedSession(ctx context.Context, db wsm.DB, ws ids.WorkspaceID) (recordedSession, error) {
+func readRecordedSession(ctx context.Context, db State, ws ids.WorkspaceID) (recordedSession, error) {
 	session, recorded, err := db.Session(ctx, ws)
 	if err != nil {
 		return recordedSession{}, err
@@ -177,7 +176,7 @@ type FleetDeps struct {
 	StartSlots *startslots.Pool
 	// DB holds the session record the fresh-versus-resume decision is made
 	// from.
-	DB wsm.DB
+	DB State
 	// Instance identifies this daemon process for serving ownership. Every
 	// client the fleet begins holding claims the workspace for it; see
 	// claimServing. Required: a fleet that cannot claim serves sessions its

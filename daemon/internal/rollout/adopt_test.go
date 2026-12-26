@@ -32,7 +32,6 @@ import (
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsm"
 )
 
 // writeHandoverManifest writes the incumbent's intent manifest naming one
@@ -644,7 +643,7 @@ func TestAdoptionClaimsServingBeforeDialingTheShim(t *testing.T) {
 // servingBlindDB answers every serving read as released, so an adoption
 // passes its wait for the incumbent's release while the row itself names the
 // incumbent: the instant between that wait and the claim, frozen.
-type servingBlindDB struct{ wsm.DB }
+type servingBlindDB struct{ State }
 
 func (servingBlindDB) Serving(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) {
 	return nil, nil
@@ -661,7 +660,7 @@ func (servingBlindDB) ServingOf(_ context.Context, workspaces []ids.WorkspaceID)
 func TestAnAdoptionTheIncumbentTookBackDialsNothing(t *testing.T) {
 	// Arrange: the incumbent took the workspace back after the adoption saw
 	// it released.
-	h := newHarness(t, func(d *Deps) { d.DB = servingBlindDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = servingBlindDB{State: d.DB} })
 	ws, _ := h.workspace(t)
 	if err := h.db.ClaimServing(context.Background(), ws, previousInstance); err != nil {
 		t.Fatalf("ClaimServing(incumbent): %v", err)
@@ -685,7 +684,7 @@ func TestAnAdoptionTheIncumbentTookBackDialsNothing(t *testing.T) {
 // claimFailingDB fails every unowned-serving claim with one error, leaving the
 // rest of the store as it is.
 type claimFailingDB struct {
-	wsm.DB
+	State
 	err error
 }
 
@@ -695,7 +694,7 @@ func (d claimFailingDB) ClaimUnownedServing(context.Context, ids.WorkspaceID, id
 
 func TestAnAdoptionWhoseServingClaimFailsDialsNothing(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{DB: d.DB, err: errFake} })
+	h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{State: d.DB, err: errFake} })
 	ws, _ := h.workspace(t)
 	releaseServing(t, h, ws)
 
@@ -2507,7 +2506,7 @@ func freeLockAdoptionOf(t *testing.T, h *harness, ws ids.WorkspaceID, dir string
 func gatedFreeLockAdoption(t *testing.T, h *harness) ids.WorkspaceID {
 	t.Helper()
 	ws := freeLockAdoption(t, h)
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 	return ws
 }
 
@@ -3435,7 +3434,7 @@ func TestASettledTakeoverTellsServingSettledAfterItsLatch(t *testing.T) {
 // contractsDB records each ApplyContracts and RecordAlone the takeover asks,
 // failing them with err and aloneErr when set.
 type contractsDB struct {
-	wsm.DB
+	State
 	mu       sync.Mutex
 	applied  int
 	err      error
@@ -3474,7 +3473,7 @@ func TestTheTakeoverAppliesTheContractStepsTheJoinLeft(t *testing.T) {
 	// Arrange
 	var db *contractsDB
 	h := newHarness(t, func(d *Deps) {
-		db = &contractsDB{DB: d.DB}
+		db = &contractsDB{State: d.DB}
 		d.DB = db
 	})
 
@@ -3492,7 +3491,7 @@ func TestTheTakeoverAppliesTheContractStepsTheJoinLeft(t *testing.T) {
 func TestATakeoverWhoseContractStepsFailSaysSoAndGoesOn(t *testing.T) {
 	// Arrange
 	h := newHarness(t, func(d *Deps) {
-		d.DB = &contractsDB{DB: d.DB, err: errors.New("a contract step was rolled back")}
+		d.DB = &contractsDB{State: d.DB, err: errors.New("a contract step was rolled back")}
 	})
 
 	// Act
@@ -3561,7 +3560,7 @@ func TestATakeoverWithAnElderRunningDefersWhatOnlyTheLastDaemonMayDo(t *testing.
 	release := make(chan struct{})
 	var db *contractsDB
 	h := newHarness(t, withElder(t, release), func(d *Deps) {
-		db = &contractsDB{DB: d.DB}
+		db = &contractsDB{State: d.DB}
 		d.DB = db
 	})
 
@@ -3651,7 +3650,7 @@ func TestATakeoverWhoseEldersCannotBeReadLeavesTheLastDaemonsWork(t *testing.T) 
 	t.Cleanup(end)
 	db := &contractsDB{}
 	h := newHarness(t, withLocks(t, locks), func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 		d.Lifetime = lifetime
 	})
@@ -3717,7 +3716,7 @@ func TestATakeoverStatesItIsAloneOnlyOnceTheOlderDaemonsAreKnownToHaveEnded(t *t
 			// Arrange
 			db := &contractsDB{err: tt.contractErr}
 			h := newHarness(t, tt.elder, func(d *Deps) {
-				db.DB = d.DB
+				db.State = d.DB
 				d.DB = db
 			})
 
@@ -3737,7 +3736,7 @@ func TestATakeoverBesideARunningElderDoesNotStateItIsAlone(t *testing.T) {
 	release := make(chan struct{})
 	db := &contractsDB{}
 	h := newHarness(t, withElder(t, release), func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 	})
 
@@ -3757,7 +3756,7 @@ func TestAFailedWaitForTheOlderDaemonsDoesNotStateItIsAlone(t *testing.T) {
 	// Arrange
 	db := &contractsDB{}
 	h := newHarness(t, func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 	})
 
@@ -3773,7 +3772,7 @@ func TestAFailedWaitForTheOlderDaemonsDoesNotStateItIsAlone(t *testing.T) {
 func TestATakeoverThatCannotStateItIsAloneSaysSoAndGoesOn(t *testing.T) {
 	// Arrange
 	h := newHarness(t, func(d *Deps) {
-		d.DB = &contractsDB{DB: d.DB, aloneErr: errors.New("database is locked")}
+		d.DB = &contractsDB{State: d.DB, aloneErr: errors.New("database is locked")}
 	})
 
 	// Act
@@ -3820,7 +3819,7 @@ func TestADaemonEndingAsItsEldersDoRecordsNoFailure(t *testing.T) {
 			defer cancel()
 			h := newHarness(t, func(d *Deps) {
 				d.Lifetime = lifetime
-				d.DB = &contractsDB{DB: d.DB, err: context.Canceled, aloneErr: context.Canceled}
+				d.DB = &contractsDB{State: d.DB, err: context.Canceled, aloneErr: context.Canceled}
 			})
 
 			// Act
@@ -3843,7 +3842,7 @@ func TestATakeoverThatDidNotPromoteItsHandleDoesNotStateItIsAlone(t *testing.T) 
 	// Arrange
 	db := &contractsDB{}
 	h := newHarness(t, func(d *Deps) {
-		db.DB = d.DB
+		db.State = d.DB
 		d.DB = db
 	})
 
@@ -4035,13 +4034,13 @@ func recordWith(log interface{ Records() []dlog.Record }, operation, message str
 // promoteProbeDB answers what PROBE reads at the takeover's promotion of the
 // state handle: the first step after joining mode ends.
 type promoteProbeDB struct {
-	wsm.DB
+	State
 	probe func()
 }
 
 func (d *promoteProbeDB) Promote(ctx context.Context) error {
 	d.probe()
-	return d.DB.Promote(ctx)
+	return d.State.Promote(ctx)
 }
 
 func TestTheIncumbentIsNamedAtEveryMomentOfATakeoverAnElderOutlives(t *testing.T) {
@@ -4061,7 +4060,7 @@ func TestTheIncumbentIsNamedAtEveryMomentOfATakeoverAnElderOutlives(t *testing.T
 			var atPromotion string
 			h = newHarness(t, tc.elders, func(d *Deps) {
 				d.IncumbentAddress = "127.0.0.1:7788"
-				d.DB = &promoteProbeDB{DB: d.DB, probe: func() { atPromotion = h.c.IncumbentAddress() }}
+				d.DB = &promoteProbeDB{State: d.DB, probe: func() { atPromotion = h.c.IncumbentAddress() }}
 			})
 
 			// Act
@@ -4356,7 +4355,7 @@ func (h *harness) park(t *testing.T, ws ids.WorkspaceID) {
 
 // failingServingDB fails every serving read once told to.
 type failingServingDB struct {
-	wsm.DB
+	State
 	fail atomic.Bool
 }
 
@@ -4364,7 +4363,7 @@ func (d *failingServingDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*id
 	if d.fail.Load() {
 		return nil, errors.New("disk gone")
 	}
-	return d.DB.Serving(ctx, ws)
+	return d.State.Serving(ctx, ws)
 }
 
 // TestACallAfterADeferredTransferIsAnsweredByWhoServes covers a participant's
@@ -4390,7 +4389,7 @@ func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: the daemon's own adoption was refused mid-work.
 			db := &failingServingDB{}
-			h := newHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = db })
+			h := newHarness(t, func(d *Deps) { db.State = d.DB; d.DB = db })
 			ws, _ := h.workspace(t)
 			setAdoptErr(h.fleet, ws, fmt.Errorf("rollout: adopt %q: %w", ws, ErrMidWorkRefused))
 			writeHeadlessManifest(t, h, ws)
@@ -4824,13 +4823,13 @@ func TestAFinishedWorkspaceTakenUpByTheLastDaemonIsSettledAtOnce(t *testing.T) {
 
 // releaseSeenDB runs SEEN as the finished workspaces' rows are released.
 type releaseSeenDB struct {
-	wsm.DB
+	State
 	seen func()
 }
 
 func (d releaseSeenDB) ReleaseFinishedServing(ctx context.Context, instance ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	d.seen()
-	return d.DB.ReleaseFinishedServing(ctx, instance)
+	return d.State.ReleaseFinishedServing(ctx, instance)
 }
 
 // TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows: an adoption that
@@ -4839,7 +4838,7 @@ func TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	var marked []bool
-	h.c.deps.DB = releaseSeenDB{DB: h.c.deps.DB, seen: func() {
+	h.c.deps.DB = releaseSeenDB{State: h.c.deps.DB, seen: func() {
 		h.c.mu.Lock()
 		defer h.c.mu.Unlock()
 		marked = append(marked, h.c.noElders)
@@ -4855,7 +4854,7 @@ func TestTheLastDaemonIsMarkedAloneBeforeItReleasesFinishedRows(t *testing.T) {
 }
 
 // failingFinishedReleaseDB fails the release of the finished workspaces' rows.
-type failingFinishedReleaseDB struct{ wsm.DB }
+type failingFinishedReleaseDB struct{ State }
 
 func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	return nil, errFake
@@ -4863,7 +4862,7 @@ func (failingFinishedReleaseDB) ReleaseFinishedServing(context.Context, ids.Inst
 
 func TestAFailedReleaseOfFinishedServingRowsIsRecorded(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = failingFinishedReleaseDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = failingFinishedReleaseDB{State: d.DB} })
 	ws := orphan(t, h)
 
 	// Act

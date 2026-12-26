@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sync"
 	"testing"
 	"time"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
-	"zettel/daemon/internal/wsm/wsmtest"
 
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
@@ -24,7 +21,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm"
 )
 
 // fakeQueue records the lease re-evaluations the intake asked for.
@@ -46,32 +42,69 @@ func (q *fakeQueue) calls() []ids.WorkspaceID {
 	return append([]ids.WorkspaceID(nil), q.notified...)
 }
 
-// newIntake arranges an intake over a real state client with one registered
-// workspace: the lease row is what the behavior is made of.
-func newIntake(t *testing.T) (*Intake, *fakeQueue, wsm.DB, ids.WorkspaceID) {
+// leaseStore is the daemon's leases in memory: one lease a workspace at most,
+// each under an id of its own, and none that starts or ends the session of a
+// finished workspace, as the state client answers them.
+type leaseStore struct {
+	IntakeStore
+	mu       sync.Mutex
+	taken    int
+	leases   map[ids.WorkspaceID]sessionstate.Lease
+	finished map[ids.WorkspaceID]bool
+}
+
+func (s *leaseStore) AcquireLease(_ context.Context, ws ids.WorkspaceID, holder sessionstate.LeaseHolder, policy sessionstate.LeasePolicy) (sessionstate.Lease, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.finished[ws] && holder.OccupiesOpenOnly() {
+		return sessionstate.Lease{}, workspacestate.ErrFinished
+	}
+	if standing, held := s.leases[ws]; held {
+		return sessionstate.Lease{}, &sessionstate.LeaseHeldError{Workspace: ws, Lease: standing.ID, Holder: standing.Holder, Policy: standing.Policy}
+	}
+	s.taken++
+	lease := sessionstate.Lease{ID: ids.LeaseID(fmt.Sprintf("lease-%d", s.taken)), Workspace: ws, Holder: holder, Policy: policy}
+	s.leases[ws] = lease
+	return lease, nil
+}
+
+func (s *leaseStore) ReleaseLease(_ context.Context, id ids.LeaseID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for ws, lease := range s.leases {
+		if lease.ID == id {
+			delete(s.leases, ws)
+			return nil
+		}
+	}
+	return fmt.Errorf("lease %s: %w", id, state.ErrNotFound)
+}
+
+func (s *leaseStore) Lease(_ context.Context, ws ids.WorkspaceID) (sessionstate.Lease, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lease, held := s.leases[ws]
+	return lease, held, nil
+}
+
+// newIntake arranges an intake over a leaseStore, and one workspace.
+func newIntake(t *testing.T) (*Intake, *fakeQueue, *leaseStore, ids.WorkspaceID) {
 	t.Helper()
 	intake, queue, db, ws, _ := newIntakeLogged(t)
 	return intake, queue, db, ws
 }
 
 // newIntakeLogged is newIntake with the logger its records land on.
-func newIntakeLogged(t *testing.T) (*Intake, *fakeQueue, wsm.DB, ids.WorkspaceID, *dlog.TestLogger) {
+func newIntakeLogged(t *testing.T) (*Intake, *fakeQueue, *leaseStore, ids.WorkspaceID, *dlog.TestLogger) {
 	t.Helper()
-	log := dlog.NewTestSurfaces()
-	db := wsmtest.OpenMemory(t, wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	dir := t.TempDir()
-	ws, _, err := db.RegisterWorkspace(context.Background(), dir, workspacestate.RegisterFacts{
-		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
-	})
-	if err != nil {
-		t.Fatalf("RegisterWorkspace: %v", err)
-	}
+	log := dlog.NewTestLogger()
+	db := &leaseStore{leases: map[ids.WorkspaceID]sessionstate.Lease{}, finished: map[ids.WorkspaceID]bool{}}
 	queue := &fakeQueue{}
-	intake, err := NewIntake(db, queue, log.Global())
+	intake, err := NewIntake(db, queue, log)
 	if err != nil {
 		t.Fatalf("NewIntake: %v", err)
 	}
-	return intake, queue, db, ws.ID, log.Global().(*dlog.TestLogger)
+	return intake, queue, db, "ws-1", log
 }
 
 // TestQuiesceTakesTheHold covers the outgoing half: from the transfer notice
@@ -198,7 +231,7 @@ func TestQuiesceOverAMergesHoldSucceeds(t *testing.T) {
 // quiesce and whose acquire answers acquireErr: a held answer stands for a
 // merge that took the lease the moment before.
 type raceDB struct {
-	wsm.DB
+	IntakeStore
 	t          *testing.T
 	acquireErr error
 }
@@ -212,16 +245,16 @@ func (d *raceDB) AcquireLease(context.Context, ids.WorkspaceID, sessionstate.Lea
 	return sessionstate.Lease{}, d.acquireErr
 }
 
-// newRaceIntake arranges an intake over a raceDB wrapping a real state client.
+// newRaceIntake arranges an intake over a raceDB.
 func newRaceIntake(t *testing.T, acquireErr error) (*Intake, *fakeQueue, ids.WorkspaceID, *dlog.TestLogger) {
 	t.Helper()
-	_, _, db, ws, log := newIntakeLogged(t)
+	log := dlog.NewTestLogger()
 	queue := &fakeQueue{}
-	intake, err := NewIntake(&raceDB{DB: db, t: t, acquireErr: acquireErr}, queue, log)
+	intake, err := NewIntake(&raceDB{t: t, acquireErr: acquireErr}, queue, log)
 	if err != nil {
 		t.Fatalf("NewIntake: %v", err)
 	}
-	return intake, queue, ws, log
+	return intake, queue, "ws-1", log
 }
 
 // TestQuiesceSeesAHeldLeaseThroughTheAcquire pins that the race is gone by
@@ -279,31 +312,19 @@ func TestQuiesceFailsOnAnAcquireErrorOtherThanHeld(t *testing.T) {
 // transfer acts on: the store holds nothing of a finished workspace, and that is
 // recorded at INFO, never as a failed hold.
 func TestQuiesceOfAFinishedWorkspaceIsRefusedWithoutAnError(t *testing.T) {
-	// Arrange: a linked worktree's workspace, since a repository's lead never finishes.
-	intake, queue, db, lead, log := newIntakeLogged(t)
+	// Arrange
+	intake, queue, db, ws, log := newIntakeLogged(t)
 	ctx := context.Background()
-	repository, err := db.Workspace(ctx, lead)
-	if err != nil {
-		t.Fatalf("Workspace: %v", err)
-	}
-	ws, _, err := db.RegisterWorkspace(ctx, t.TempDir(), workspacestate.RegisterFacts{
-		Name: "finished", Branch: "finished", ParentBranch: "master", RepoDir: repository.Dir,
-	})
-	if err != nil {
-		t.Fatalf("RegisterWorkspace: %v", err)
-	}
-	if err := db.MarkFinished(ctx, ws.ID, workspacestate.Finish{At: time.Now(), By: workspacestate.FinishByAgent, Outcome: workspacestate.OutcomeLanded}); err != nil {
-		t.Fatalf("MarkFinished: %v", err)
-	}
+	db.finished[ws] = true
 
 	// Act
-	taken, err := intake.Quiesce(ctx, ws.ID)
+	taken, err := intake.Quiesce(ctx, ws)
 
 	// Assert
 	if !errors.Is(err, workspacestate.ErrFinished) || taken != "" {
-		t.Fatalf("Quiesce = (%q, %v), want wsm.ErrFinished and no lease", taken, err)
+		t.Fatalf("Quiesce = (%q, %v), want workspacestate.ErrFinished and no lease", taken, err)
 	}
-	if _, held, err := db.Lease(ctx, ws.ID); err != nil || held {
+	if _, held, err := db.Lease(ctx, ws); err != nil || held {
 		t.Fatalf("Lease = (held %v, %v), want nothing held", held, err)
 	}
 	if got := queue.calls(); len(got) != 0 {

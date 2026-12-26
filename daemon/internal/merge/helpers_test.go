@@ -63,7 +63,7 @@ import (
 // gate is a scripted runner rather than the repository's own suite. No test
 // creates a repository, and none spawns a process.
 
-// fakeDB is the durable state, in memory. It embeds wsm.DB so the fake declares
+// fakeDB is the durable state, in memory. It embeds State so the fake declares
 // only what the orchestrator actually calls: anything else would panic loudly
 // rather than quietly answering a zero value.
 type fakeDB struct {
@@ -116,7 +116,7 @@ type fakeDB struct {
 	// progressHistory is every progress record written, in order.
 	progressHistory []mergestate.MergeProgress
 
-	wsm.DB
+	State
 
 	// restoreModels are the models each workspace returns to when its merge
 	// ends without landing (HoldMergeRestoreModel).
@@ -5454,6 +5454,10 @@ func (h *harness) outlived(ds ...time.Duration) {
 
 func (h *harness) deps() Deps {
 	return Deps{
+		DecodeStoredRow: func(stored []byte) (*frontendv1.FeedRow, []byte, error) {
+			row := &frontendv1.FeedRow{}
+			return row, stored, proto.Unmarshal(stored, row)
+		},
 		Meter:       h.meter,
 		QueueEvents: h.events,
 		Judgments:   h.judged,

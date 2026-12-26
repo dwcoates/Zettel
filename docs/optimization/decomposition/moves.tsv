@@ -792,3 +792,8 @@ internal/wsm	StripMergeTestsRunOutput	internal/mergeapi
 internal/wsm	TestNoteRebasedForgetsTheOldestNothingWasLeftOutFor	internal/state/mergestate
 internal/wsm	migrationUnmarked	internal/state/filestate
 internal/wsm	rebasedKept	internal/state/mergestate
+internal/wsm/wsmtest	RepositoryLeadID	internal/state/workspacestate/workspacestatetest
+internal/wsm/wsmtest	MergeQueueLeadID	internal/state/workspacestate/workspacestatetest
+internal/wsm/wsmtest	LeadWorktreeOwedAt	internal/state/workspacestate/workspacestatetest
+internal/wsm/wsmtest	SpaceLeads	internal/state/workspacestate/workspacestatetest
+internal/wsm/wsmtest	owedAt	internal/state/workspacestate/workspacestatetest

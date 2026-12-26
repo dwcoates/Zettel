@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
 
 // foldRepository folds repository REPO's space through FoldSpace, naming its
@@ -42,9 +42,9 @@ func spaceLead(f *fixture, id ids.WorkspaceID, repo ids.RepoID, kind workspacest
 	if _, ok := f.db.workspaces[id]; !ok {
 		lead := workspacestate.Workspace{ID: id, Repo: repo, Leads: kind}
 		// A lead made with its space that the fixture makes no worktree for
-		// owes it, as the store holds one (wsmtest.SpaceLeads).
+		// owes it, as the store holds one (workspacestatetest.SpaceLeads).
 		if kind.MadeWithItsSpace() {
-			owed := wsmtest.LeadWorktreeOwedAt
+			owed := workspacestatetest.LeadWorktreeOwedAt
 			lead.WorktreeOwedAt = &owed
 		}
 		f.db.workspaces[id] = lead

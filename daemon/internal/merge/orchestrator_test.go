@@ -26,6 +26,7 @@ func TestNewRefusesAnIncompleteDependencySet(t *testing.T) {
 		want string
 	}{
 		{name: "no store", drop: func(d *Deps) { d.DB = nil }, want: "DB"},
+		{name: "no reader of a stored row", drop: func(d *Deps) { d.DecodeStoredRow = nil }, want: "DecodeStoredRow"},
 		{name: "no git", drop: func(d *Deps) { d.Git = nil }, want: "Git"},
 		{name: "no queue", drop: func(d *Deps) { d.Queue = nil }, want: "Queue"},
 		{name: "no banners", drop: func(d *Deps) { d.Banners = nil }, want: "Banners"},

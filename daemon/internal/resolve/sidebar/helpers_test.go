@@ -24,8 +24,8 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/vocab"
-	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // epoch is the instant every test's timestamps are relative to, so no
@@ -151,13 +151,13 @@ func (f *fanned) SetRegistrySelected(reg sidebar.Registry, ws ids.WorkspaceID, s
 }
 
 // withSpaceLeads answers REG holding every space's lead, as the store always
-// does (wsmtest.SpaceLeads), each fixture lead of a repository folded as its
+// does (workspacestatetest.SpaceLeads), each fixture lead of a repository folded as its
 // repository is, since a case may fold a repository after building its
 // registry.
 func withSpaceLeads(reg sidebar.Registry) sidebar.Registry {
 	folded := map[ids.WorkspaceID]bool{}
 	for _, r := range reg.Repositories {
-		folded[wsmtest.RepositoryLeadID(r.ID)] = r.Folded
+		folded[workspacestatetest.RepositoryLeadID(r.ID)] = r.Folded
 	}
 	workspaces := slices.Clone(reg.Workspaces)
 	for i, ws := range workspaces {
@@ -165,7 +165,7 @@ func withSpaceLeads(reg sidebar.Registry) sidebar.Registry {
 			workspaces[i].ChildrenFolded = f
 		}
 	}
-	reg.Workspaces = append(workspaces, wsmtest.SpaceLeads(workspaces, reg.Repositories, reg.Subsections)...)
+	reg.Workspaces = append(workspaces, workspacestatetest.SpaceLeads(workspaces, reg.Repositories, reg.Subsections)...)
 	return reg
 }
 
@@ -177,9 +177,9 @@ func renderAgain(r interface {
 	r.DeployedVersion(nil)
 }
 
-// repositoryLeadID is the id of REPO's fixture lead (wsmtest.SpaceLeads).
+// repositoryLeadID is the id of REPO's fixture lead (workspacestatetest.SpaceLeads).
 func repositoryLeadID(r workspacestate.Repository) ids.WorkspaceID {
-	return wsmtest.RepositoryLeadID(r.ID)
+	return workspacestatetest.RepositoryLeadID(r.ID)
 }
 
 // bindFooter binds one workspace's directory on the footer once, as its

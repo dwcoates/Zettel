@@ -121,7 +121,7 @@ now by CPU, not by who imports the store:
 | Before a | 182 | 87 |
 | a. Merge, deploy and rollout link no view, prompt queue or drain. Done, see below | 158 | 87 |
 | b. Every package names the rows' own packages, not `wsm.X`. Done, see below | 181 | 74 |
-| c. Tests that open the store leave the packages, and none names `wsm.DB` | 172 | 69 |
+| c. Tests that open the store leave the packages, and none names `wsm.DB`. Its production half is done, see below | 172 | 69 |
 | a, b and c together | 142 | 69 |
 
 The rows are simulated (`blast_radius.py --cut`, and `--costliest` for the
@@ -178,6 +178,63 @@ among them. That is step c. Five packages are tied by less: `internal/deploy` an
 What moved first is in `state-rows-2.tsv`: the plain values that alone still tied a
 package to the store. Those about the database's file are in
 `internal/state/filestate`, a package of its own.
+
+**Step c's production half is done (2026-12-26).** No package but the composition
+imports the store in production: `cmd/zettel`, `cmd/zettel-wsm-probe`,
+`internal/turnpath` and the test helpers that open it. Each other package declares
+the methods it calls in a `state.go` of its own, and an observer of the store's
+writes answers only the writes it watches, which the composition puts in front of
+the whole client (`wsm.Beneath`). Both layouts replayed over the same 421 commits
+(`blast_radius.py --window 1d --costliest 6 --until a3cd4c0ca7`):
+
+| | Before | After |
+| --- | --- | --- |
+| Test packages a commit, mean | 43.0 | 41.0 |
+| The same, median | 34 | 32 |
+| The same, 90th percentile | 75 | 77 |
+| Unit CPU-seconds a commit, mean | 134.6 | 131.8 |
+| The same, median | 109 | 109 |
+| Commits that rerun `internal/deploy` | 53% | 44% |
+| Commits that rerun `internal/server` | 93% | 90% |
+| Packages that import the store outside their tests | 24 | 7 |
+
+The 90th percentile rose because two packages gained tests, which the widest
+commits rerun. The step saves far less than its row in the table above, and than
+the 15 packages at the median and 47 at the 90th percentile it was started for.
+Those came from `--cut`, which drops every import that *reaches* the store, so
+naming many packages at once also cuts the components from each other.
+`--cut-edge` drops only the import of the store itself. What reruns most packages
+is that the components still link one another, not the store.
+
+Thirteen packages' tests still open the store. Cutting every one of them would
+save 1.7 packages and 6.5 CPU-seconds a commit (39.3 and 125.3 remain), and they
+were left, each tie with its number from `--cut-edge`:
+
+| Tests of | CPU-seconds a commit | Test packages a commit |
+| --- | --- | --- |
+| `internal/merge` | 4.3 | 0.1 |
+| `internal/rollout` | 1.0 | 0.1 |
+| `internal/prwatch`, `internal/slackwatch`, `internal/watcherserver`, `internal/watcherstore`, through `watcherstoretest` | 0.7 | 0.9 |
+| `internal/boot`, `internal/drain`, `internal/gather`, `internal/logsites`, `internal/promptqueue`, `internal/workspace`, `internal/wsrecord` | 0.4 | 0.7 |
+
+- `internal/merge`'s fake hands the deploy checks and the remediation finishes to
+  the real store, so that its tests keep the store's own rules: 70 methods, which
+  782 of its tests write through. Another version of those rules in a fake would
+  drift from the first. Its tie is the only one worth cutting, and it goes when the
+  deploy checks leave `internal/merge` for a package of their own, whose tests then
+  hold it.
+- `internal/rollout`, `internal/boot` and `internal/drain` run every test on the
+  store's leases and serving claims, which are what those tests are about, and
+  some on two handles of one file.
+- A small package's tests are not worth a package of their own: that package
+  reruns in place of the first one, so the count stays, and there is one more
+  binary to link.
+
+`components.json` names all thirteen (`closedButForTests`): nine for the store
+itself, and the four Watcher packages for `watcherstoretest`, which is closed like
+the store. So no other package's tests join them, and none of theirs brings the
+store back into production. `moved.go` stays: branches
+cut before the repoint are still open, and the store's own code uses its names.
 
 Two steps below were weighed again the same day and do not go ahead as planned:
 
@@ -287,10 +344,10 @@ The moved names are listed in `moves.tsv`, which keeps the replay comparable
 across layouts. The commit after the first split adds them, so no branch that makes
 that split has to; the second list's are added by its own run (`-moves`). The replay improves with the second kind of step, not the first.
 
-Tests link what they open. 20 packages open the real state store in a test, so
-those tests go to a package of their own beside the unit tests, or the unit tests
-rerun with every change to the store. Left where they are, the median commit
-reruns 10 packages instead of 9, and 75 CPU-seconds on average instead of 72.
+Tests link what they open. The packages that still open the real state store in a
+test, and what each costs, are in step c above. A test of a package that is dear to
+rerun goes to a package of its own beside the unit tests, or its unit tests rerun
+with every change to the store.
 
 ## 5. Goals
 

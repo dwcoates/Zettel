@@ -41,6 +41,10 @@ type componentMap struct {
 	// Closed names, for each package whose importers are limited, every
 	// package that may import it.
 	Closed map[string][]string `json:"closed"`
+	// ClosedButForTests names, for a closed package, the packages whose tests
+	// alone may import it too: each a tie that costs less than what would
+	// replace it, which its production files may still not make.
+	ClosedButForTests map[string][]string `json:"closedButForTests"`
 	// Apart names packages that may not reach others, however far down.
 	Apart []apartRule `json:"apart"`
 	// Contracts are the packages components meet through: the types,
@@ -135,10 +139,22 @@ func contractViolations(m componentMap, imports packageImports, io packageIO) []
 	return found
 }
 
+// importersOf names who may import the closed package IMPORTED.
+func importersOf(m componentMap, imported string) []string {
+	importers := slices.Clone(m.Closed[imported])
+	for _, pkg := range m.ClosedButForTests[imported] {
+		importers = append(importers, "the tests of "+pkg)
+	}
+	return importers
+}
+
 // componentViolations answers every way IMPORTS breaks MAP: a package in two
 // components or in none that exists, an import out of the foundation, and an
-// import of a closed package by one its list does not name.
-func componentViolations(m componentMap, imports packageImports) []string {
+// import of a closed package by one its lists do not name, or name for its tests
+// alone. A test's tie that no test needs is answered too, so the list only
+// shrinks.
+func componentViolations(m componentMap, module moduleImports) []string {
+	imports := module.all
 	var found []string
 	home := map[string]string{}
 	for _, component := range slices.Sorted(maps.Keys(m.Components)) {
@@ -157,13 +173,32 @@ func componentViolations(m componentMap, imports packageImports) []string {
 			found = append(found, fmt.Sprintf("closed package %s is no package any more: remove it from the map", closed))
 		}
 	}
+	for _, closed := range slices.Sorted(maps.Keys(m.ClosedButForTests)) {
+		if _, isClosed := m.Closed[closed]; !isClosed {
+			found = append(found, fmt.Sprintf("%s has tests that may import it and is not closed: close it, or remove it from closedButForTests", closed))
+		}
+		for _, pkg := range slices.Sorted(slices.Values(m.ClosedButForTests[closed])) {
+			if slices.Contains(m.Closed[closed], pkg) {
+				found = append(found, fmt.Sprintf("%s may import %s whole and in its tests alone: remove it from one of closed and closedButForTests", pkg, closed))
+			}
+			if !slices.Contains(imports[pkg], closed) {
+				found = append(found, fmt.Sprintf("the tests of %s no longer import %s: remove it from closedButForTests", pkg, closed))
+			}
+		}
+	}
 	for _, pkg := range slices.Sorted(maps.Keys(imports)) {
 		for _, imported := range imports[pkg] {
 			if home[pkg] == foundationComponent && home[imported] != foundationComponent {
 				found = append(found, fmt.Sprintf("%s is in the foundation and imports %s, which is not: move the code that needs it out of the foundation, or add %s to the foundation if it imports no component itself", pkg, imported, imported))
 			}
 			if allowed, closed := m.Closed[imported]; closed && pkg != imported && !slices.Contains(allowed, pkg) {
-				found = append(found, fmt.Sprintf("%s imports %s, which only %s may import: take what it needs from the component's contract package, or through an interface it declares itself", pkg, imported, strings.Join(allowed, " and ")))
+				if slices.Contains(m.ClosedButForTests[imported], pkg) {
+					if slices.Contains(module.production[pkg], imported) {
+						found = append(found, fmt.Sprintf("%s imports %s, which only its tests may: take what it needs from a contract package, or through an interface it declares itself", pkg, imported))
+					}
+					continue
+				}
+				found = append(found, fmt.Sprintf("%s imports %s, which only %s may import: take what it needs from the component's contract package, or through an interface it declares itself", pkg, imported, strings.Join(importersOf(m, imported), " and ")))
 			}
 		}
 	}
@@ -322,7 +357,7 @@ func TestTheDaemonsComponentBoundariesHold(t *testing.T) {
 	}
 
 	// Act
-	violations := slices.Concat(componentViolations(m, imports.all), contractViolations(m, imports.all, imports.io), apartViolations(m, imports))
+	violations := slices.Concat(componentViolations(m, imports), contractViolations(m, imports.all, imports.io), apartViolations(m, imports))
 
 	// Assert
 	if len(m.Components[foundationComponent].Packages) == 0 || len(m.Closed) == 0 || len(m.Contracts) == 0 || len(m.Apart) == 0 {
@@ -349,11 +384,16 @@ func TestComponentViolations(t *testing.T) {
 			Closed: map[string][]string{"internal/merge": {"cmd/zettel"}},
 		}
 	}
+	testsMay := func(pkg string) func(*componentMap) {
+		return func(m *componentMap) { m.ClosedButForTests = map[string][]string{"internal/merge": {pkg}} }
+	}
 	cases := []struct {
 		name    string
 		change  func(*componentMap)
 		imports packageImports
-		want    []string
+		// production is IMPORTS less what tests alone import; nil is the same.
+		production packageImports
+		want       []string
 	}{
 		{
 			name:    "a downward import and a permitted importer pass",
@@ -400,6 +440,53 @@ func TestComponentViolations(t *testing.T) {
 			imports: packageImports{"internal/ids": nil, "internal/merge": nil},
 			want:    []string{"closed package internal/gone is no package any more"},
 		},
+		{
+			name:       "a test the map lets open a closed package passes",
+			change:     testsMay("internal/chat"),
+			imports:    packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}},
+			production: packageImports{},
+		},
+		{
+			name:    "a production import where the map lets tests alone fails",
+			change:  testsMay("internal/chat"),
+			imports: packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}},
+			want:    []string{"internal/chat imports internal/merge, which only its tests may"},
+		},
+		{
+			name:       "another package's test fails",
+			change:     testsMay("internal/chat"),
+			imports:    packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}, "internal/feed": {"internal/merge"}},
+			production: packageImports{},
+			want:       []string{"internal/feed imports internal/merge, which only cmd/zettel and the tests of internal/chat may import"},
+		},
+		{
+			name:    "a test that no longer opens it fails",
+			change:  testsMay("internal/chat"),
+			imports: packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": nil},
+			want:    []string{"the tests of internal/chat no longer import internal/merge"},
+		},
+		{
+			name:    "a package named both to import a closed one and to in its tests fails",
+			change:  testsMay("cmd/zettel"),
+			imports: packageImports{"internal/ids": nil, "internal/merge": nil, "cmd/zettel": {"internal/merge"}},
+			want:    []string{"cmd/zettel may import internal/merge whole and in its tests alone"},
+		},
+		{
+			name: "a package no production file may import says whose tests may",
+			change: func(m *componentMap) {
+				m.Closed["internal/merge"] = nil
+				m.ClosedButForTests = map[string][]string{"internal/merge": {"internal/chat"}}
+			},
+			imports:    packageImports{"internal/ids": nil, "internal/merge": nil, "internal/chat": {"internal/merge"}, "internal/feed": {"internal/merge"}},
+			production: packageImports{},
+			want:       []string{"internal/feed imports internal/merge, which only the tests of internal/chat may import"},
+		},
+		{
+			name:    "a package tests may import that is not closed fails",
+			change:  func(m *componentMap) { m.ClosedButForTests = map[string][]string{"internal/ids": nil} },
+			imports: packageImports{"internal/ids": nil, "internal/merge": nil},
+			want:    []string{"internal/ids has tests that may import it and is not closed"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -409,8 +496,13 @@ func TestComponentViolations(t *testing.T) {
 				tc.change(&m)
 			}
 
+			production := tc.production
+			if production == nil {
+				production = tc.imports
+			}
+
 			// Act
-			got := componentViolations(m, tc.imports)
+			got := componentViolations(m, moduleImports{all: tc.imports, production: production})
 
 			// Assert
 			assertViolations(t, got, tc.want)

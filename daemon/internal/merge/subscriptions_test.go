@@ -63,8 +63,8 @@ func TestTheOrchestratorWritesThroughTheQueueEventsDB(t *testing.T) {
 	if !ok {
 		t.Fatalf("the orchestrator's DB is %T, want rosterQueueDB", h.o.deps.DB)
 	}
-	if _, ok := roster.DB.(queueEventsDB); !ok {
-		t.Fatalf("the roster queue's DB is %T, want queueEventsDB", roster.DB)
+	if _, ok := roster.State.(queueEventsDB); !ok {
+		t.Fatalf("the roster queue's DB is %T, want queueEventsDB", roster.State)
 	}
 }
 

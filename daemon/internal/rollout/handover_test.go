@@ -936,7 +936,7 @@ func TestATransferWhoseShimWillNotDetachReleasesItsHold(t *testing.T) {
 func TestATransferWhoseServingReleaseFailsTakesTheWorkspaceBack(t *testing.T) {
 	// Arrange
 	fail := &atomic.Bool{}
-	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: fail} })
+	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{State: d.DB, fail: fail} })
 	ws, _ := h.workspace(t)
 	fail.Store(true)
 
@@ -963,7 +963,7 @@ func TestATransferWhoseServingReleaseFailsTakesTheWorkspaceBack(t *testing.T) {
 func TestATransferTakenBackGivesTheFleetItsWorkspaceBack(t *testing.T) {
 	// Arrange: the release fails after HandOver, so the transfer is taken back.
 	fail := &atomic.Bool{}
-	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: fail} })
+	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{State: d.DB, fail: fail} })
 	ws, _ := h.workspace(t)
 	fail.Store(true)
 
@@ -1076,7 +1076,7 @@ func TestReleaseServingReleasesTheFactsOfARowItNoLongerHolds(t *testing.T) {
 func TestAFailedReleaseKeepsTheWorkspacesFactsHere(t *testing.T) {
 	// Arrange
 	fail := &atomic.Bool{}
-	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{DB: d.DB, fail: fail} })
+	h := newHarness(t, func(d *Deps) { d.DB = releaseFailingDB{State: d.DB, fail: fail} })
 	ws, _ := h.workspace(t)
 	fail.Store(true)
 
@@ -1187,7 +1187,7 @@ func TestATakenBackWorkspacesFactsAreSettledAgain(t *testing.T) {
 
 // releaseFailingDB refuses ReleaseServing while fail is set.
 type releaseFailingDB struct {
-	wsm.DB
+	State
 	fail *atomic.Bool
 }
 
@@ -1195,7 +1195,7 @@ func (d releaseFailingDB) ReleaseServing(ctx context.Context, ws ids.WorkspaceID
 	if d.fail.Load() {
 		return errFake
 	}
-	return d.DB.ReleaseServing(ctx, ws, instance)
+	return d.State.ReleaseServing(ctx, ws, instance)
 }
 
 func TestAnAdoptionThatLandedRecordsNoFault(t *testing.T) {
@@ -1237,10 +1237,10 @@ func TestTheIncumbentDoesNotExitBeforeTheSuccessorDrainsTheHandedHold(t *testing
 	probe := &servingProbeDB{looks: make(chan struct{}, 64)}
 	heldAtExit := make(chan bool, 1)
 	h := newHarness(t, func(d *Deps) {
-		probe.DB = d.DB
+		probe.State = d.DB
 		d.DB = probe
 		d.Exit = func(ctx context.Context) error {
-			_, held, err := probe.DB.Lease(ctx, ws)
+			_, held, err := probe.State.Lease(ctx, ws)
 			if err != nil {
 				t.Errorf("Lease at the exit: %v", err)
 			}
@@ -1298,7 +1298,7 @@ func TestAnAdoptionCommittedAsTheWindowFirstLooksStillEndsIt(t *testing.T) {
 	// first look, after the look has read the row unclaimed.
 	probe := &adoptDuringLookDB{successor: ids.InstanceID("daemon-successor")}
 	h := newHarness(t, func(d *Deps) {
-		probe.DB = d.DB
+		probe.State = d.DB
 		d.DB = probe
 	})
 	h.workspace(t)
@@ -1320,24 +1320,24 @@ func TestAnAdoptionCommittedAsTheWindowFirstLooksStillEndsIt(t *testing.T) {
 // row released with the hold still standing: the adoption window's first
 // look. The read still answers what it found before the commit.
 type adoptDuringLookDB struct {
-	wsm.DB
+	State
 	successor ids.InstanceID
 	adopted   atomic.Bool
 }
 
 func (d *adoptDuringLookDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
-	owner, err := d.DB.Serving(ctx, ws)
+	owner, err := d.State.Serving(ctx, ws)
 	if err != nil || owner != nil || d.adopted.Load() {
 		return owner, err
 	}
-	hold, held, err := d.DB.Lease(ctx, ws)
+	hold, held, err := d.State.Lease(ctx, ws)
 	if err != nil || !held {
 		return owner, err
 	}
-	if err := d.DB.ReleaseLease(ctx, hold.ID); err != nil {
+	if err := d.State.ReleaseLease(ctx, hold.ID); err != nil {
 		return nil, err
 	}
-	if err := d.DB.ClaimServing(ctx, ws, d.successor); err != nil {
+	if err := d.State.ClaimServing(ctx, ws, d.successor); err != nil {
 		return nil, err
 	}
 	d.adopted.Store(true)
@@ -1347,13 +1347,13 @@ func (d *adoptDuringLookDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*i
 // servingProbeDB signals every serving-ownership read once armed, so a test
 // knows the adoption window has looked at a claim it made.
 type servingProbeDB struct {
-	wsm.DB
+	State
 	armed atomic.Bool
 	looks chan struct{}
 }
 
 func (d *servingProbeDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
-	owner, err := d.DB.Serving(ctx, ws)
+	owner, err := d.State.Serving(ctx, ws)
 	if d.armed.Load() {
 		select {
 		case d.looks <- struct{}{}:
@@ -1886,7 +1886,7 @@ func (h *harness) DrainedHolds() []*ids.LeaseID {
 // listFailingDB is the state client with its workspace listing refusable, so
 // the handover's `served` step fails AFTER the successor is up.
 type listFailingDB struct {
-	wsm.DB
+	State
 	fail *atomic.Bool
 }
 
@@ -1894,7 +1894,7 @@ func (d listFailingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.Wor
 	if d.fail.Load() {
 		return nil, errFake
 	}
-	return d.DB.ListWorkspaces(ctx)
+	return d.State.ListWorkspaces(ctx)
 }
 
 // failureAfterSpawn is one way a handover fails once its successor exists:
@@ -1943,7 +1943,7 @@ func failuresAfterSpawn() []failureAfterSpawn {
 		{
 			name: "listing what is served failed",
 			deps: func(_ *testing.T, fail *atomic.Bool) func(*Deps) {
-				return func(d *Deps) { d.DB = listFailingDB{DB: d.DB, fail: fail} }
+				return func(d *Deps) { d.DB = listFailingDB{State: d.DB, fail: fail} }
 			},
 			arm:    func(_ *testing.T, _ *harness, fail *atomic.Bool) { fail.Store(true) },
 			heal:   func(_ *testing.T, _ *harness, fail *atomic.Bool) { fail.Store(false) },
@@ -2246,19 +2246,19 @@ func finishWhileSuspended(t *testing.T, h *harness) {
 // build's store refuses every claim that would write one. FAIL refuses the
 // release, and ONRELEASE, when set, is told of one that is made.
 type staleRowDB struct {
-	wsm.DB
+	State
 	fail      atomic.Bool
 	released  atomic.Bool
 	onRelease func()
 }
 
 func (d *staleRowDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids.InstanceID, error) {
-	record, err := d.DB.Workspace(ctx, ws)
+	record, err := d.State.Workspace(ctx, ws)
 	if err != nil {
 		return nil, err
 	}
 	if !record.Finished || d.released.Load() {
-		return d.DB.Serving(ctx, ws)
+		return d.State.Serving(ctx, ws)
 	}
 	self := ids.InstanceID(selfInstance)
 	return &self, nil
@@ -2277,16 +2277,11 @@ func (d *staleRowDB) ReleaseServing(ctx context.Context, ws ids.WorkspaceID, ins
 
 // finishBeforeTheHold makes the workspace finish after the handover listed it
 // and before its transfer holds its intake, which the store then refuses.
-func finishBeforeTheHold(t *testing.T) func(*Deps) {
+func finishBeforeTheHold(t *testing.T, h *harness) *harness {
 	t.Helper()
-	return func(d *Deps) {
-		var once sync.Once
-		db, quiesce := d.DB, d.Quiesce
-		d.Quiesce = func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
-			once.Do(func() { markLanded(t, db, ws) })
-			return quiesce(ctx, ws)
-		}
-	}
+	var once sync.Once
+	h.beforeQuiesce = func(ws ids.WorkspaceID) { once.Do(func() { markLanded(t, h.db, ws) }) }
+	return h
 }
 
 // finishMoments are the two moments a workspace the handover listed can finish
@@ -2295,7 +2290,7 @@ var finishMoments = []struct {
 	name string
 	make func(*testing.T) *harness
 }{
-	{name: "before its intake is held", make: func(t *testing.T) *harness { return newHarness(t, finishBeforeTheHold(t)) }},
+	{name: "before its intake is held", make: func(t *testing.T) *harness { return finishBeforeTheHold(t, newHarness(t)) }},
 	{name: "while its transfer waits for its merge", make: func(t *testing.T) *harness {
 		h := newHarness(t)
 		finishWhileSuspended(t, h)
@@ -2391,7 +2386,7 @@ func reopenWhileSuspended(t *testing.T, h *harness, reopened func(*harness, ids.
 // merge (reopenWhileSuspended).
 func reopenedInItsTransfer(t *testing.T, reopened func(*harness, ids.WorkspaceID)) (*harness, ids.WorkspaceID) {
 	t.Helper()
-	h := newHarness(t, finishBeforeTheHold(t))
+	h := finishBeforeTheHold(t, newHarness(t))
 	ws, _ := h.linkedWorkspace(t)
 	reopenWhileSuspended(t, h, reopened)
 	return h, ws
@@ -2460,13 +2455,8 @@ func TestAWorkspaceReopenedOnTheSuccessorTakesNoHoldHere(t *testing.T) {
 // reopens, and finishes once more just before its hold, which is no failure.
 func TestAWorkspaceFinishedAgainDuringItsTransferIsNotHandedOver(t *testing.T) {
 	// Arrange: the harness's Quiesce finishes the workspace before both holds.
-	h := newHarness(t, func(d *Deps) {
-		db, quiesce := d.DB, d.Quiesce
-		d.Quiesce = func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error) {
-			markLanded(t, db, ws)
-			return quiesce(ctx, ws)
-		}
-	})
+	h := newHarness(t)
+	h.beforeQuiesce = func(ws ids.WorkspaceID) { markLanded(t, h.db, ws) }
 	ws, _ := h.linkedWorkspace(t)
 	shim := h.fleet.live[ws]
 	reopenWhileSuspended(t, h, nil)
@@ -2490,7 +2480,7 @@ func TestAWorkspaceFinishedAgainDuringItsTransferIsNotHandedOver(t *testing.T) {
 
 // servingFailingDB refuses the next Serving read once fail is set.
 type servingFailingDB struct {
-	wsm.DB
+	State
 	fail *atomic.Bool
 }
 
@@ -2498,7 +2488,7 @@ func (d servingFailingDB) Serving(ctx context.Context, ws ids.WorkspaceID) (*ids
 	if d.fail.CompareAndSwap(true, false) {
 		return nil, errFake
 	}
-	return d.DB.Serving(ctx, ws)
+	return d.State.Serving(ctx, ws)
 }
 
 // TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack: it is
@@ -2528,7 +2518,7 @@ func TestAWorkspaceReopenedDuringItsTransferThatCannotBeHeldIsTakenBack(t *testi
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			serving := &atomic.Bool{}
-			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: serving} }, finishBeforeTheHold(t))
+			h := finishBeforeTheHold(t, newHarness(t, func(d *Deps) { d.DB = servingFailingDB{State: d.DB, fail: serving} }))
 			ws, _ := h.linkedWorkspace(t)
 			shim := h.fleet.live[ws]
 			reopenWhileSuspended(t, h, func(h *harness, _ ids.WorkspaceID) { tt.fail(h, serving) })
@@ -2586,7 +2576,7 @@ func TestAFinishedWorkspacesTransferAnswersTheReplacementsItCarried(t *testing.T
 func TestAFinishedWorkspacesTransferFreesARowThatNamesThisDaemon(t *testing.T) {
 	// Arrange
 	db := &staleRowDB{}
-	h := newHarness(t, func(d *Deps) { db.DB, d.DB = d.DB, db })
+	h := newHarness(t, func(d *Deps) { db.State, d.DB = d.DB, db })
 	h.linkedWorkspace(t)
 	finishWhileSuspended(t, h)
 
@@ -2639,7 +2629,7 @@ func TestAFinishedWorkspacesShimIsStoodDownBeforeItsRowIsFreed(t *testing.T) {
 	// Arrange: the row still names this daemon, its shim live.
 	var h *harness
 	h = newHarness(t, func(d *Deps) {
-		d.DB = &staleRowDB{DB: d.DB, onRelease: func() { h.order.record("release_serving") }}
+		d.DB = &staleRowDB{State: d.DB, onRelease: func() { h.order.record("release_serving") }}
 	})
 	ws, _ := h.linkedWorkspace(t)
 	shim := h.fleet.live[ws]
@@ -2769,7 +2759,7 @@ func TestAFinishedWorkspacesTransferThatCannotEndIsTakenBack(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			db := &staleRowDB{}
-			h := newHarness(t, func(d *Deps) { db.DB, d.DB = d.DB, db })
+			h := newHarness(t, func(d *Deps) { db.State, d.DB = d.DB, db })
 			ws, _ := h.linkedWorkspace(t)
 			finishWhileSuspended(t, h)
 
@@ -2873,7 +2863,7 @@ func TestATakeBackBeforeTheDetachReattachesNothing(t *testing.T) {
 // failingDB refuses ReleaseLease while failRelease is set, and the next
 // Workspace read once failRead is.
 type failingDB struct {
-	wsm.DB
+	State
 	failRelease, failRead *atomic.Bool
 }
 
@@ -2881,21 +2871,21 @@ func (d failingDB) ReleaseLease(ctx context.Context, lease ids.LeaseID) error {
 	if d.failRelease.Load() {
 		return errFake
 	}
-	return d.DB.ReleaseLease(ctx, lease)
+	return d.State.ReleaseLease(ctx, lease)
 }
 
 func (d failingDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.failRead.CompareAndSwap(true, false) {
 		return workspacestate.Workspace{}, errFake
 	}
-	return d.DB.Workspace(ctx, ws)
+	return d.State.Workspace(ctx, ws)
 }
 
 // newFailingHarness is a harness over a failingDB, with its two switches.
 func newFailingHarness(t *testing.T) (h *harness, failRelease, failRead *atomic.Bool) {
 	t.Helper()
 	failRelease, failRead = &atomic.Bool{}, &atomic.Bool{}
-	h = newHarness(t, func(d *Deps) { d.DB = failingDB{DB: d.DB, failRelease: failRelease, failRead: failRead} })
+	h = newHarness(t, func(d *Deps) { d.DB = failingDB{State: d.DB, failRelease: failRelease, failRead: failRead} })
 	return h, failRelease, failRead
 }
 
@@ -3299,14 +3289,14 @@ func TestRendezvousClosed(t *testing.T) {
 // manifestSessionsDB counts the manifest's session reads and can fail the bulk
 // one.
 type manifestSessionsDB struct {
-	wsm.DB
+	State
 	single, bulk *int
 	err          error
 }
 
 func (d manifestSessionsDB) Session(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	*d.single++
-	return d.DB.Session(ctx, ws)
+	return d.State.Session(ctx, ws)
 }
 
 func (d manifestSessionsDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
@@ -3314,7 +3304,7 @@ func (d manifestSessionsDB) Sessions(ctx context.Context) ([]sessionstate.Sessio
 	if d.err != nil {
 		return nil, d.err
 	}
-	return d.DB.Sessions(ctx)
+	return d.State.Sessions(ctx)
 }
 
 // TestTheManifestReadsEverySessionAtOnce pins the manifest onto the shared
@@ -3324,7 +3314,7 @@ func TestTheManifestReadsEverySessionAtOnce(t *testing.T) {
 	// Arrange
 	var single, bulk int
 	h := newHarness(t)
-	h.c.deps.DB = manifestSessionsDB{DB: h.c.deps.DB, single: &single, bulk: &bulk}
+	h.c.deps.DB = manifestSessionsDB{State: h.c.deps.DB, single: &single, bulk: &bulk}
 	var workspaces []workspacestate.Workspace
 	for range 3 {
 		ws, dir := h.workspace(t)
@@ -3352,7 +3342,7 @@ func TestAManifestWhoseSessionReadFailsRecordsItOnce(t *testing.T) {
 	// Arrange
 	var single, bulk int
 	h := newHarness(t)
-	h.c.deps.DB = manifestSessionsDB{DB: h.c.deps.DB, single: &single, bulk: &bulk, err: errFake}
+	h.c.deps.DB = manifestSessionsDB{State: h.c.deps.DB, single: &single, bulk: &bulk, err: errFake}
 	var workspaces []workspacestate.Workspace
 	for range 2 {
 		ws, dir := h.workspace(t)
@@ -3436,7 +3426,7 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 		// arrange sets up what the suspension or a later step meets.
 		arrange func(t *testing.T, h *harness, fail *atomic.Bool)
 		// wrap, when set, is the store a step fails in once fail is set.
-		wrap func(wsm.DB, *atomic.Bool) wsm.DB
+		wrap func(State, *atomic.Bool) State
 		// kept is whether the workspace stays this daemon's, its merges taken
 		// back; stoodDown whether its session was; fault whether its adoption
 		// is recorded as failed.
@@ -3448,14 +3438,14 @@ func TestASurrenderStopsTheMergeFirst(t *testing.T) {
 		{name: "its merge would not let go", kept: true, level: dlog.LevelError, message: wouldNotLetGo,
 			arrange: func(_ *testing.T, h *harness, _ *atomic.Bool) { h.merges.suspendErr = errFake }},
 		{name: "it cannot be read again", kept: true, level: dlog.LevelError, message: notReadAgain,
-			wrap: func(db wsm.DB, fail *atomic.Bool) wsm.DB {
-				return failingDB{DB: db, failRelease: &atomic.Bool{}, failRead: fail}
+			wrap: func(db State, fail *atomic.Bool) State {
+				return failingDB{State: db, failRelease: &atomic.Bool{}, failRead: fail}
 			},
 			arrange: func(_ *testing.T, h *harness, fail *atomic.Bool) {
 				h.merges.suspended = func(ids.WorkspaceID) { fail.Store(true) }
 			}},
 		{name: "its row cannot be released", kept: true, stoodDown: true, fault: true, level: dlog.LevelError, message: rowKept,
-			wrap:    func(db wsm.DB, fail *atomic.Bool) wsm.DB { return releaseFailingDB{DB: db, fail: fail} },
+			wrap:    func(db State, fail *atomic.Bool) State { return releaseFailingDB{State: db, fail: fail} },
 			arrange: func(_ *testing.T, _ *harness, fail *atomic.Bool) { fail.Store(true) }},
 		{name: "the landing waited out finished it", stoodDown: true, level: dlog.LevelInfo, message: nothingToHandOver,
 			arrange: func(t *testing.T, h *harness, _ *atomic.Bool) {
@@ -4251,7 +4241,7 @@ func TestATakeBackWhoseClaimFails(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{DB: d.DB, err: errFake} })
+			h := newHarness(t, func(d *Deps) { d.DB = claimFailingDB{State: d.DB, err: errFake} })
 			ws, _ := h.workspace(t)
 			hold, err := h.db.AcquireLease(context.Background(), ws, sessionstate.HolderRestart, sessionstate.PolicyHold)
 			if err != nil {
@@ -4304,7 +4294,7 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
 				if tt.claimErr != nil {
-					d.DB = claimFailingDB{DB: d.DB, err: tt.claimErr}
+					d.DB = claimFailingDB{State: d.DB, err: tt.claimErr}
 				}
 			})
 			ws, _ := h.workspace(t)
@@ -4514,7 +4504,7 @@ func TestAWorkspaceTheSuccessorServesIsNeverHeldHere(t *testing.T) {
 func TestATransferThatCannotReadWhoServesHoldsNothing(t *testing.T) {
 	// Arrange
 	fail := &atomic.Bool{}
-	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{State: d.DB, fail: fail} })
 	ws, _ := h.workspace(t)
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
@@ -4610,7 +4600,7 @@ func TestAFinishedWorkspaceReopenedOnTheSuccessorKeepsItsShim(t *testing.T) {
 func TestAFinishedWorkspaceWhoseServingCannotBeReadIsTakenBack(t *testing.T) {
 	// Arrange
 	fail := &atomic.Bool{}
-	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+	h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{State: d.DB, fail: fail} })
 	ws, dir := h.workspace(t)
 	shim := h.fleet.live[ws]
 	fail.Store(true)
@@ -4646,7 +4636,7 @@ func TestATakeBackThatIsNotMadeAnswersTheCarriedReplacements(t *testing.T) {
 			// Arrange
 			h := newHarness(t, func(d *Deps) {
 				if tt.claimErr != nil {
-					d.DB = claimFailingDB{DB: d.DB, err: tt.claimErr}
+					d.DB = claimFailingDB{State: d.DB, err: tt.claimErr}
 				}
 			})
 			ws, _ := h.workspace(t)
@@ -4707,7 +4697,7 @@ func TestTheExitStopsNoShimAnotherDaemonServes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			fail := &atomic.Bool{}
-			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{State: d.DB, fail: fail} })
 			ws, dir := h.workspace(t)
 			shim := h.fleet.live[ws]
 			tt.arrange(t, h, ws, fail)
@@ -4744,7 +4734,7 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			fail := &atomic.Bool{}
-			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{DB: d.DB, fail: fail} })
+			h := newHarness(t, func(d *Deps) { d.DB = servingFailingDB{State: d.DB, fail: fail} })
 			ws, dir := h.workspace(t)
 			shim := h.fleet.live[ws]
 			serveOnSuccessor(t, h, ws)
@@ -4779,7 +4769,7 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 // refused, which abandons no handover.
 func TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown(t *testing.T) {
 	// Arrange: the row names nobody and the claim meets the finish.
-	h := newHarness(t, func(d *Deps) { d.DB = finishedClaimDB{DB: d.DB} })
+	h := newHarness(t, func(d *Deps) { d.DB = finishedClaimDB{State: d.DB} })
 	ws, _ := h.workspace(t)
 	releaseServing(t, h, ws)
 
@@ -4796,7 +4786,7 @@ func TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown(t *testing.T)
 }
 
 // finishedClaimDB refuses every unconditional claim as a finished workspace's.
-type finishedClaimDB struct{ wsm.DB }
+type finishedClaimDB struct{ State }
 
 func (finishedClaimDB) ClaimServing(context.Context, ids.WorkspaceID, ids.InstanceID) error {
 	return fmt.Errorf("wsm: %w", workspacestate.ErrFinished)

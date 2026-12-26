@@ -159,7 +159,7 @@ func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.Workspa
 	}
 	for _, stored := range rows {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(stored.Workspace), "row": stored.RowID}
-		row, err := decodeStored(stored)
+		row, err := o.decodeStored(stored)
 		if err != nil {
 			o.deps.Log.Global().Error(opLiveBubbles, "a stored landing bubble could not be decoded", dlog.WithCause(fields, err))
 			return err

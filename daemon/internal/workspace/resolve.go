@@ -15,7 +15,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/wsm"
 )
 
 // Resolve turns a client's echoed WorkspaceRef into a workspace. It keys on
@@ -167,11 +166,12 @@ func withoutGoneRepositories(log dlog.Logger, arrangement viewstate.Arrangement,
 // adoption burst stretched one republish past the budget of the registrations
 // waiting on it (2026-10-24). Records of workspaces outside the list are left
 // out, and the list's order is kept.
-func sessionRecords(ctx context.Context, db wsm.DB, workspaces []workspacestate.Workspace) ([]sessionstate.Session, error) {
-	byWorkspace, err := wsm.SessionsByWorkspace(ctx, db)
+func sessionRecords(ctx context.Context, db State, workspaces []workspacestate.Workspace) ([]sessionstate.Session, error) {
+	recorded, err := db.Sessions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the session records: %w", err)
 	}
+	byWorkspace := sessionstate.ByWorkspace(recorded)
 	sessions := make([]sessionstate.Session, 0, len(workspaces))
 	for _, ws := range workspaces {
 		if session, found := byWorkspace[ws.ID]; found {

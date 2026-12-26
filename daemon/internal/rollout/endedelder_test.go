@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // anotherElder is the older daemon that outlives elderInstance.
@@ -26,7 +25,7 @@ const tookEndedMerges = "took the merges of what a daemon that has ended still s
 // leftDB is a state database whose reads and writes of what an ended daemon
 // left can fail.
 type leftDB struct {
-	wsm.DB
+	State
 	releaseErr, othersErr, foreignErr, servingOfErr error
 	workspaceErr, leaseErr, strandedErr             error
 	// foreign, when set, are the leases other daemons left.
@@ -50,7 +49,7 @@ func (d *leftDB) AllMergeQueues(ctx context.Context) (map[mergestate.RepoKey][]m
 	if d.queuesErr != nil || d.queues != nil {
 		return d.queues, d.queuesErr
 	}
-	return d.DB.AllMergeQueues(ctx)
+	return d.State.AllMergeQueues(ctx)
 }
 
 func (d *leftDB) ReleaseForeignLease(_ context.Context, lease sessionstate.Lease, proof lastdaemon.Departed) (bool, error) {
@@ -83,14 +82,14 @@ func (d *leftDB) ReleaseEndedServing(ctx context.Context, ended lastdaemon.Ended
 	if d.releaseErr != nil {
 		return nil, d.releaseErr
 	}
-	return d.DB.ReleaseEndedServing(ctx, ended)
+	return d.State.ReleaseEndedServing(ctx, ended)
 }
 
 func (d *leftDB) ServedByOthers(ctx context.Context, self ids.InstanceID) ([]sessionstate.ServingRelease, error) {
 	if d.othersErr != nil {
 		return nil, d.othersErr
 	}
-	return d.DB.ServedByOthers(ctx, self)
+	return d.State.ServedByOthers(ctx, self)
 }
 
 func (d *leftDB) ForeignLeases(ctx context.Context) ([]sessionstate.Lease, error) {
@@ -100,41 +99,41 @@ func (d *leftDB) ForeignLeases(ctx context.Context) ([]sessionstate.Lease, error
 	if d.foreign != nil {
 		return slices.Clone(d.foreign), nil
 	}
-	return d.DB.ForeignLeases(ctx)
+	return d.State.ForeignLeases(ctx)
 }
 
 func (d *leftDB) Lease(ctx context.Context, ws ids.WorkspaceID) (sessionstate.Lease, bool, error) {
 	if d.leaseErr != nil {
 		return sessionstate.Lease{}, false, d.leaseErr
 	}
-	return d.DB.Lease(ctx, ws)
+	return d.State.Lease(ctx, ws)
 }
 
 func (d *leftDB) ReleaseStrandedHold(ctx context.Context, hold ids.LeaseID, daemon ids.InstanceID, gone lastdaemon.Departed) (bool, error) {
 	if d.strandedErr != nil {
 		return false, d.strandedErr
 	}
-	return d.DB.ReleaseStrandedHold(ctx, hold, daemon, gone)
+	return d.State.ReleaseStrandedHold(ctx, hold, daemon, gone)
 }
 
 func (d *leftDB) ServingOf(ctx context.Context, all []ids.WorkspaceID) (map[ids.WorkspaceID]*ids.InstanceID, error) {
 	if d.servingOfErr != nil {
 		return nil, d.servingOfErr
 	}
-	return d.DB.ServingOf(ctx, all)
+	return d.State.ServingOf(ctx, all)
 }
 
 func (d *leftDB) Workspace(ctx context.Context, ws ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.workspaceErr != nil {
 		return workspacestate.Workspace{}, d.workspaceErr
 	}
-	return d.DB.Workspace(ctx, ws)
+	return d.State.Workspace(ctx, ws)
 }
 
 // newLeft is a harness over a state database whose leavings DB arranges.
 func newLeft(t *testing.T, db *leftDB, adjust ...func(*Deps)) *harness {
 	t.Helper()
-	return newHarness(t, append([]func(*Deps){func(d *Deps) { db.DB = d.DB; d.DB = db }}, adjust...)...)
+	return newHarness(t, append([]func(*Deps){func(d *Deps) { db.State = d.DB; d.DB = db }}, adjust...)...)
 }
 
 // besideAnother runs elderInstance until END is called and anotherElder until
@@ -143,7 +142,7 @@ func besideAnother(t *testing.T, db *leftDB) (h *harness, end func()) {
 	t.Helper()
 	another, ended := make(chan struct{}), make(chan struct{})
 	end = sync.OnceFunc(func() { close(ended) })
-	h = newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = db }, withLocks(t, lastdaemontest.Locks{
+	h = newFileHarness(t, func(d *Deps) { db.State = d.DB; d.DB = db }, withLocks(t, lastdaemontest.Locks{
 		LivingFunc: func() ([]string, error) { return []string{string(anotherElder), string(elderInstance)}, nil },
 		AwaitFunc: func(ctx context.Context, elders []string) error {
 			gone := another
@@ -526,7 +525,7 @@ func TestAnEndedDaemonsMergesAreLeftOutOfAReviewWhileTheyAreTaken(t *testing.T) 
 // older daemon's end.
 func TestAnEndedDaemonsMergesAreLeftToTheLaterReviewWhenItsRowsStand(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = &leftDB{DB: d.DB, releaseErr: errFake} })
+	h := newHarness(t, func(d *Deps) { d.DB = &leftDB{State: d.DB, releaseErr: errFake} })
 	left := servedBy(t, h, elderInstance)
 	h.c.mu.Lock()
 	h.c.markRecoveringLocked(left, elderInstance)
@@ -685,7 +684,7 @@ func TestAnEndedDaemonsLeasesThatCannotBeJudgedAreRecorded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			db := tt.db
-			h := newFileHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = &db })
+			h := newFileHarness(t, func(d *Deps) { db.State = d.DB; d.DB = &db })
 			ws, _ := h.workspace(t)
 			hold := leaveHold(t, h, ws, sessionstate.HolderHibernate)
 

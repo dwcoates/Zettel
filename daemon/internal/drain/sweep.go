@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -50,12 +49,13 @@ func (c *controller) Sweep(ctx context.Context, now time.Time) ([]ids.WorkspaceI
 	}
 	// EVERY SESSION IN ONE READ: a read per workspace queued each behind every
 	// other reader on the one connection the store then had, every pass.
-	sessions, err := wsm.SessionsByWorkspace(ctx, c.deps.DB)
+	recorded, err := c.deps.DB.Sessions(ctx)
 	if err != nil {
 		readFailed(c.log, opSweep, logsite.Msg("could not read the workspaces' sessions"),
 			logsite.Msg("the session read ended when the drain loop's context was cancelled"), nil, err)
 		return nil, fmt.Errorf("drain: sweep: %w", err)
 	}
+	sessions := sessionstate.ByWorkspace(recorded)
 	var parked []ids.WorkspaceID
 	for _, ws := range workspaces {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "cutoff": c.deps.IdleCutoff.String()}

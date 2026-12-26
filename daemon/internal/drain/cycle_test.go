@@ -10,13 +10,13 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // beatAfter is a keep-alive asked an hour after the harness's engagement
@@ -426,7 +426,7 @@ func TestAClosedWorkspaceWithAMergeQueuedIsStoodDown(t *testing.T) {
 
 func TestAClosedWorkspaceWhoseQueuesCannotBeReadIsNotStoodDown(t *testing.T) {
 	// Arrange
-	h := newHarness(t, func(d *Deps) { d.DB = sweepReadErrDB{DB: d.DB, read: "queues", err: errFake} })
+	h := newHarness(t, func(d *Deps) { d.DB = sweepReadErrDB{State: d.DB, read: "queues", err: errFake} })
 	ws := h.sectionable(t, instant)
 	h.closedAt(t, ws)
 
@@ -1070,22 +1070,16 @@ func TestAPendingMergeQueuedParkAndAnUnscopedAsk(t *testing.T) {
 // mergeParkErrDB fails the one read a sync merge's park makes that READ
 // names.
 type mergeParkErrDB struct {
-	wsm.DB
-	read string
+	State
+	standings lifecycle.Standings
+	read      string
 }
 
 func (d mergeParkErrDB) Workspace(ctx context.Context, id ids.WorkspaceID) (workspacestate.Workspace, error) {
 	if d.read == "workspace" {
 		return workspacestate.Workspace{}, errFake
 	}
-	return d.DB.Workspace(ctx, id)
-}
-
-func (d mergeParkErrDB) RemoteControl(ctx context.Context, id ids.WorkspaceID) (sessionstate.RemoteControl, error) {
-	if d.read == "remote" {
-		return sessionstate.RemoteControl{}, errFake
-	}
-	return d.DB.RemoteControl(ctx, id)
+	return d.State.Workspace(ctx, id)
 }
 
 // Standing is the lifecycle registry's read of the remote-control mode.
@@ -1093,21 +1087,21 @@ func (d mergeParkErrDB) Standing(ctx context.Context, id ids.WorkspaceID) (sessi
 	if d.read == "remote" {
 		return nil, errFake
 	}
-	return d.DB.Standing(ctx, id)
+	return d.standings.Standing(ctx, id)
 }
 
 func (d mergeParkErrDB) Session(ctx context.Context, id ids.WorkspaceID) (sessionstate.Session, bool, error) {
 	if d.read == "session" {
 		return sessionstate.Session{}, false, errFake
 	}
-	return d.DB.Session(ctx, id)
+	return d.State.Session(ctx, id)
 }
 
 func (d mergeParkErrDB) MergeQueue(ctx context.Context, repo mergestate.RepoKey) ([]mergestate.MergeQueueEntry, error) {
 	if d.read == "queue" {
 		return nil, errFake
 	}
-	return d.DB.MergeQueue(ctx, repo)
+	return d.State.MergeQueue(ctx, repo)
 }
 
 func TestAMergeQueuedParkThatFailsIsDroppedAndRecorded(t *testing.T) {
@@ -1129,8 +1123,9 @@ func TestAMergeQueuedParkThatFailsIsDroppedAndRecorded(t *testing.T) {
 			h := newHarness(t)
 			ws := h.workspace(t, instant)
 			m := queuedAt(t, h, ws, instant)
-			h.c.deps.DB = mergeParkErrDB{DB: h.c.deps.DB, read: tt.read}
-			h.c.deps.Lifecycles = testLifecycles(h.c.deps.DB, h.log.Global())
+			failing := mergeParkErrDB{State: h.c.deps.DB, standings: h.db, read: tt.read}
+			h.c.deps.DB = failing
+			h.c.deps.Lifecycles = testLifecycles(failing, h.log.Global())
 			if tt.hibern {
 				h.stand.hibernateErr[ws] = errFake
 			}
@@ -1400,7 +1395,7 @@ func TestACycleJudgesTheFoldByTheRosterAndReadsTheQueuesOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			reads := &readCountingDB{}
-			h := newHarness(t, func(d *Deps) { reads.DB = d.DB; d.DB = reads })
+			h := newHarness(t, func(d *Deps) { reads.State = d.DB; d.DB = reads })
 			ws := h.sectionable(t, instant)
 			tt.withhold(t, h, ws)
 			var got []CycleOutcome
@@ -1458,7 +1453,7 @@ func TestACycleStandDownsReadIsLevelledByItsCause(t *testing.T) {
 			if tt.merge {
 				m = queuedAt(t, h, ws, instant)
 			}
-			h.c.deps.DB = sweepReadErrDB{DB: h.c.deps.DB, read: tt.read, err: tt.err}
+			h.c.deps.DB = sweepReadErrDB{State: h.c.deps.DB, read: tt.read, err: tt.err}
 			op := opCycle
 
 			// Act
@@ -1625,7 +1620,7 @@ func TestAColdGateParkIsTakenWhileAMergeIsRequested(t *testing.T) {
 }
 
 // unreadableRequest is a state client whose read of a requested merge fails.
-type unreadableRequest struct{ wsm.DB }
+type unreadableRequest struct{ State }
 
 func (unreadableRequest) MergeRequestedOf(context.Context, ids.WorkspaceID) (bool, error) {
 	return false, errors.New("disk on fire")

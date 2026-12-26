@@ -47,7 +47,6 @@ import (
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/wsm"
 	"zettel/logging/clock"
 )
 
@@ -468,7 +467,11 @@ type Deps struct {
 	IntentManifest string
 	// DB holds the lease, serving ownership, the session facts the manifest is
 	// built from, and the fault records the accounting writes.
-	DB wsm.DB
+	DB State
+	// StateAlone has the state database say that this daemon is the only one
+	// on it, which LAST proves (wsm.StateAlone). A statement that fails is
+	// recorded under OPERATION with FIELDS and changes nothing else. Required.
+	StateAlone func(ctx context.Context, last lastdaemon.Last, operation string, fields dlog.Context)
 	// Spawner starts the successor and waits for it to report its address.
 	Spawner SuccessorSpawner
 	// Announcer publishes the WatchDaemon shutdown announcement.
@@ -1142,6 +1145,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.DB == nil {
 		return nil, errors.New("rollout: a state client is required")
+	}
+	if deps.StateAlone == nil {
+		return nil, errors.New("rollout: the statement that this daemon is alone on the state database is required; stored data would keep the forms older builds read")
 	}
 	if deps.LeaseChanged == nil {
 		return nil, errors.New("rollout: a lease-changed hook is required; a bounce that releases the restart hold without it leaves the intake held")

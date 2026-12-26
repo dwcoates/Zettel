@@ -203,11 +203,14 @@ def replay(commits: list[Commit], packages: dict[str, Package], moves: dict[tupl
             yield production, tests
 
 
-def cut(packages: dict[str, Package], spec: str) -> None:
+def cut(packages: dict[str, Package], spec: str, edges_only: bool = False) -> None:
     """Drops the imports a layout still to be made would not have.
 
     SPEC is `packages:prefixes`, both separated by commas: each of the packages
     loses every direct import that reaches a package under one of the prefixes.
+    That cuts its ties to whatever else lies on the way too, so naming many
+    packages at once cuts the components from each other as well. With EDGES_ONLY
+    a package loses only its own import of a package under a prefix.
     """
     names, _, prefixes = spec.partition(":")
     under = tuple(prefixes.split(","))
@@ -217,7 +220,7 @@ def cut(packages: dict[str, Package], spec: str) -> None:
         package = packages[name]
         reaching = {
             d for d in (package.imports | package.test_imports) & packages.keys()
-            if d != name and any(p.startswith(under) and p != name for p in closure({d}, packages))
+            if d != name and any(p.startswith(under) and p != name for p in ({d} if edges_only else closure({d}, packages)))
         }
         package.imports -= reaching
         package.test_imports -= reaching
@@ -232,6 +235,8 @@ def main() -> None:
     parser.add_argument("--without-cpu", action="store_true", help="count packages alone, asking the metrics store nothing")
     parser.add_argument("--cut", action="append", default=[], metavar="PACKAGES:PREFIXES",
                         help="replay as if these packages imported nothing that reaches a package under these prefixes")
+    parser.add_argument("--cut-edge", action="append", default=[], metavar="PACKAGES:PREFIXES",
+                        help="replay as if these packages did not themselves import a package under these prefixes")
     parser.add_argument("--costliest", type=int, default=0, metavar="N",
                         help="name the N packages whose unit tests cost the most CPU a commit")
     args = parser.parse_args()
@@ -239,6 +244,8 @@ def main() -> None:
     packages = read_packages("")
     for spec in args.cut:
         cut(packages, spec)
+    for spec in args.cut_edge:
+        cut(packages, spec, edges_only=True)
     tested = {name for name, package in packages.items() if package.tested}
     reads = {name: closure({name} | (packages[name].test_imports & packages.keys()), packages) for name in tested}
     daemon = closure({name for name in packages if name.startswith(("cmd/", INTEGRATION))}, packages)

@@ -56,12 +56,11 @@ import (
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
+	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/wsm"
-	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/clock/clocktest"
 )
@@ -73,12 +72,12 @@ var fixedNow = time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 // which one.
 var errFake = errors.New("workspace test: arranged failure")
 
-// fakeDB is a wsm.DB whose unused methods panic on use. Embedding the interface
+// fakeDB is a State whose unused methods panic on use. Embedding the interface
 // keeps each test's arrangement to exactly the calls it cares about; a call
 // outside that set nil-panics, which is the loud failure the test wants.
 type fakeDB struct {
 	setDisabledErr error
-	wsm.DB
+	State
 	// selections are the recorded topbar controls WorkspaceSelections answers;
 	// selectionsErr fails the read. Set before the fleet runs, never after.
 	selections    map[ids.WorkspaceID]sessionstate.Selections
@@ -1092,7 +1091,7 @@ func (d *fakeDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, er
 		return viewstate.Arrangement{}, err
 	}
 	held := d.heldSpaceLeads()
-	leads := append(held, wsmtest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
+	leads := append(held, workspacestatetest.SpaceLeads(append(slices.Clone(workspaces), held...), repositories, d.subsections)...)
 	arrangement := viewstate.Arrangement{Revision: revision, Workspaces: workspaces, Repositories: repositories, Subsections: d.subsections, SpaceLeads: leads}
 	if d.afterReadArrangement != nil {
 		d.afterReadArrangement()

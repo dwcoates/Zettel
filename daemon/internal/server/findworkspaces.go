@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacefind"
-	"zettel/daemon/internal/wsm"
 )
 
 // FindWorkspaces answers the registry's agent workspaces, open or closed,
@@ -131,10 +131,11 @@ func (s *server) FindWorkspaces(
 	if err != nil {
 		return nil, fail(s.log, rpc, fmt.Errorf("list the vendor titles: %w", err))
 	}
-	sessions, err := wsm.SessionsByWorkspace(ctx, s.deps.DB)
+	recorded, err := s.deps.DB.Sessions(ctx)
 	if err != nil {
 		return nil, fail(s.log, rpc, fmt.Errorf("list the sessions: %w", err))
 	}
+	sessions := sessionstate.ByWorkspace(recorded)
 	turns, err := s.deps.DB.TurnStarts(ctx)
 	if err != nil {
 		return nil, fail(s.log, rpc, fmt.Errorf("list the turn starts: %w", err))

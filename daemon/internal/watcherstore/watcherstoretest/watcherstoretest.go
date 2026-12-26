@@ -52,9 +52,13 @@ func Guard(t testing.TB, dir string) tempdirs.Guard {
 	return guard
 }
 
+// DaemonDB is the daemon's own state client, whose file the Watcher attaches.
+// The Watcher's tests name it here, so the store is linked by this helper alone.
+type DaemonDB = wsm.DB
+
 // Daemon opens a fresh daemon store in DIR that attaches the
 // Watcher's file beside it, and answers its path.
-func Daemon(t testing.TB, dir string) (wsm.DB, string) {
+func Daemon(t testing.TB, dir string) (DaemonDB, string) {
 	t.Helper()
 	path := filepath.Join(dir, "wsm.db")
 	wsmtest.FreshFile(t, path)
@@ -70,7 +74,7 @@ type Opener[S io.Closer] func(ctx context.Context, path, daemonPath string, log 
 
 // Open opens a fresh Watcher store with OPEN over a fresh daemon store in a
 // temporary directory, logging to LOG, and answers the directory.
-func Open[S io.Closer](t testing.TB, log dlog.Logger, open Opener[S]) (S, wsm.DB, string) {
+func Open[S io.Closer](t testing.TB, log dlog.Logger, open Opener[S]) (S, DaemonDB, string) {
 	t.Helper()
 	dir := t.TempDir()
 	daemon, daemonPath := Daemon(t, dir)
@@ -86,7 +90,7 @@ func Open[S io.Closer](t testing.TB, log dlog.Logger, open Opener[S]) (S, wsm.DB
 // under the test's temporary directory of a repository whose main checkout is
 // registered first and stays open. A repository's lead is never backlogged or
 // closed, so a test that closes its workspace needs one that is not the lead.
-func Workspace(t testing.TB, daemon wsm.DB, name string) workspacestate.Workspace {
+func Workspace(t testing.TB, daemon DaemonDB, name string) workspacestate.Workspace {
 	t.Helper()
 	repoDir := t.TempDir()
 	if _, _, err := daemon.RegisterWorkspace(context.Background(), repoDir, workspacestate.RegisterFacts{Name: "main-of-" + name, Branch: "master", ParentBranch: "master", RepoDir: repoDir}); err != nil {

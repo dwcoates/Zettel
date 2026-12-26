@@ -60,7 +60,6 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/children"
-	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/opentabs"
@@ -225,6 +224,13 @@ func New(deps Deps) (*Path, error) {
 	// must never wait on the roster's render (sidebar combine.go).
 	topbarResolver.BindContextFill(sidebarResolver.Posting().SetContextFill)
 	faultSurfaces := newFaultSurfaces(footerResolver, sidebarResolver, deps.LoudFaults)
+	// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
+	// opening and closing is what says the network is down and restored
+	// (netstate), beside the daemon's own evidence.
+	faultsReported, err := observeFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: observe the faults: %w", err)
+	}
 	status := Status{
 		Footer: footerResolver, Topbar: topbarResolver, Sidebar: sidebarResolver,
 		// ONE BRING-UP, ONE CALL, BOTH SURFACES. The roster draws a bring-up as
@@ -236,10 +242,7 @@ func New(deps Deps) (*Path, error) {
 		// draws no fault for the stood-down link, and the roster, which projects
 		// the footer, keeps the session live.
 		Replacing: onBothStatusSurfaces(footerResolver.SetReplacing, sidebarResolver.SetReplacing),
-		// THE NETWORK'S STATE HANGS OFF THE SAME DOOR: a shim's network fault
-		// opening and closing is what says the network is down and restored
-		// (netstate), beside the daemon's own evidence.
-		State: health.ObserveFaults(deps.State, faultSinks{faultSurfaces, deps.Network}, deps.Log),
+		State:     faultsReported,
 	}
 
 	// ---- the feed ----
@@ -292,8 +295,9 @@ func New(deps Deps) (*Path, error) {
 		// A TURN AN EARLIER DAEMON OPENED is drawn live from its record.
 		OpenTurns: state.OpenTurns,
 		// A MERGE'S BUBBLE is drawn again by a new daemon from this record.
-		DurableRows: state,
-		Faults:      state,
+		DurableRows:     state,
+		DecodeStoredRow: wsm.DecodeDurableFeedRow,
+		Faults:          state,
 		// A ROLLED-BACK TURN STAYS ROLLED BACK across a restart.
 		RolledBack: state,
 		SignedIn:   state,

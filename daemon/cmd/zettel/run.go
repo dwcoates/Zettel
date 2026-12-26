@@ -683,7 +683,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	// A FORGOTTEN WORKSPACE TAKES ITS SERIES WITH IT: every way a workspace
 	// leaves the registry is this client's Forget.
-	db = metricsSurface.ObserveForgets(db)
+	db = observeForgets(db, metricsSurface)
 	if err := metricsSurface.RegisterState(layout.LogsDir(), layout.DB(), db); err != nil {
 		log.Error(runtimemetrics.Operation, "the state collector was refused", dlog.Context{"error": err.Error()})
 		return fmt.Errorf("zettel: %w", err)

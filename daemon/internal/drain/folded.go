@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
 )
 
@@ -96,12 +96,13 @@ func (c *controller) ResumeFolded(ctx context.Context) {
 			logsite.Msg("the folds' read for the folds' stand-downs ended with this daemon's context; none is resumed"), nil, err)
 		return
 	}
-	sessions, err := wsm.SessionsByWorkspace(ctx, c.deps.DB)
+	recorded, err := c.deps.DB.Sessions(ctx)
 	if err != nil {
 		readFailed(log, opFolded, logsite.Msg("could not read the sessions to resume the folds' stand-downs; none is resumed"),
 			logsite.Msg("the sessions' read for the folds' stand-downs ended with this daemon's context; none is resumed"), nil, err)
 		return
 	}
+	sessions := sessionstate.ByWorkspace(recorded)
 	resumed, spared := []string{}, map[string]string{}
 	for _, ws := range workspaces {
 		session, found := sessions[ws.ID]

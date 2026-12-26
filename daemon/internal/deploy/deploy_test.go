@@ -1276,6 +1276,21 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 }
 
+func TestNewRefusesWithoutTheLayoutThisDaemonWrites(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	deps := h.d.deps
+	deps.RunningLayout = 0
+
+	// Act
+	_, err := New(deps)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "the state layout this daemon writes is required") {
+		t.Fatalf("New = %v, want the missing layout refused", err)
+	}
+}
+
 func TestNewRefusesNoDeclaredHolders(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

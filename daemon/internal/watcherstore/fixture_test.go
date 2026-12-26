@@ -8,7 +8,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/watcherstore/watcherstoretest"
-	"zettel/daemon/internal/wsm"
 )
 
 // THE DAEMON'S SIDE OF EVERY CASE IS THE REAL STATE STORE
@@ -19,7 +18,7 @@ import (
 // through its attach.
 type rig struct {
 	*Store
-	daemon wsm.DB
+	daemon watcherstoretest.DaemonDB
 	dir    string
 }
 

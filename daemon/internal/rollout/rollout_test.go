@@ -316,7 +316,7 @@ func TestAHandoverWaitsForTheTakeoversOwnBringUp(t *testing.T) {
 	ws := orphan(t, h)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)
@@ -378,7 +378,7 @@ func TestAHandoverWhoseCallerLeavesBeforeTheTakeoverSettlesStartsNothing(t *test
 	ws := orphan(t, h)
 	// THE ONE SESSION-LESS WORKSPACE A HANDOVER STARTS stands at a recorded
 	// cold gate (owner ruling, 2026-11-23).
-	h.c.deps.DB = coldGatedDB{DB: h.db, gated: []ids.WorkspaceID{ws}}
+	h.c.deps.DB = coldGatedDB{State: h.db, gated: []ids.WorkspaceID{ws}}
 	record, err := h.db.Workspace(context.Background(), ws)
 	if err != nil {
 		t.Fatalf("Workspace: %v", err)

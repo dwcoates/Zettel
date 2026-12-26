@@ -13,7 +13,6 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/wsm"
 )
 
 // foldedHarness is a harness whose detached work runs on goroutines a test
@@ -304,7 +303,7 @@ func (h *harness) inCollapsedSubsection(t *testing.T, ws ids.WorkspaceID) {
 
 // resumeFailingDB fails one of the reads ResumeFolded makes.
 type resumeFailingDB struct {
-	wsm.DB
+	State
 	list, arrangement, sessions error
 }
 
@@ -312,21 +311,21 @@ func (d resumeFailingDB) ListWorkspaces(ctx context.Context) ([]workspacestate.W
 	if d.list != nil {
 		return nil, d.list
 	}
-	return d.DB.ListWorkspaces(ctx)
+	return d.State.ListWorkspaces(ctx)
 }
 
 func (d resumeFailingDB) ReadArrangement(ctx context.Context) (viewstate.Arrangement, error) {
 	if d.arrangement != nil {
 		return viewstate.Arrangement{}, d.arrangement
 	}
-	return d.DB.ReadArrangement(ctx)
+	return d.State.ReadArrangement(ctx)
 }
 
 func (d resumeFailingDB) Sessions(ctx context.Context) ([]sessionstate.Session, error) {
 	if d.sessions != nil {
 		return nil, d.sessions
 	}
-	return d.DB.Sessions(ctx)
+	return d.State.Sessions(ctx)
 }
 
 func TestResumeFoldedWaitsTheDelayForEveryRunningSessionAFoldWithholds(t *testing.T) {
@@ -454,22 +453,22 @@ func TestResumeFoldedResumesNothingForAFoldedWorkspaceOfTopPriority(t *testing.T
 func TestResumeFoldedRecordsAFailedReadAndResumesNothing(t *testing.T) {
 	cases := []struct {
 		name    string
-		db      func(wsm.DB) wsm.DB
+		db      func(State) State
 		message string
 	}{
 		{
 			name:    "the workspaces cannot be listed",
-			db:      func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, list: errors.New("list failed")} },
+			db:      func(db State) State { return resumeFailingDB{State: db, list: errors.New("list failed")} },
 			message: "could not list the workspaces to resume the folds' stand-downs; none is resumed",
 		},
 		{
 			name:    "the folds cannot be read",
-			db:      func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, arrangement: errors.New("arrangement failed")} },
+			db:      func(db State) State { return resumeFailingDB{State: db, arrangement: errors.New("arrangement failed")} },
 			message: "could not read the folds to resume their stand-downs; none is resumed",
 		},
 		{
 			name:    "the sessions cannot be read",
-			db:      func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, sessions: errors.New("sessions failed")} },
+			db:      func(db State) State { return resumeFailingDB{State: db, sessions: errors.New("sessions failed")} },
 			message: "could not read the sessions to resume the folds' stand-downs; none is resumed",
 		},
 	}
@@ -501,14 +500,14 @@ func TestResumeFoldedRecordsAFailedReadAndResumesNothing(t *testing.T) {
 func TestResumeFoldedCutByTheDaemonsExitIsRecordedAtDebug(t *testing.T) {
 	cases := []struct {
 		name    string
-		db      func(wsm.DB) wsm.DB
+		db      func(State) State
 		message string
 	}{
-		{name: "the workspaces' list", db: func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, list: context.Canceled} },
+		{name: "the workspaces' list", db: func(db State) State { return resumeFailingDB{State: db, list: context.Canceled} },
 			message: "the workspaces' list for the folds' stand-downs ended with this daemon's context; none is resumed"},
-		{name: "the folds' read", db: func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, arrangement: context.Canceled} },
+		{name: "the folds' read", db: func(db State) State { return resumeFailingDB{State: db, arrangement: context.Canceled} },
 			message: "the folds' read for the folds' stand-downs ended with this daemon's context; none is resumed"},
-		{name: "the sessions' read", db: func(db wsm.DB) wsm.DB { return resumeFailingDB{DB: db, sessions: context.Canceled} },
+		{name: "the sessions' read", db: func(db State) State { return resumeFailingDB{State: db, sessions: context.Canceled} },
 			message: "the sessions' read for the folds' stand-downs ended with this daemon's context; none is resumed"},
 	}
 	for _, tc := range cases {
