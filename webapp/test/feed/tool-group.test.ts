@@ -364,6 +364,73 @@ describe("the tabline's measured height", () => {
     expect(group.style.getPropertyValue(TABLINE_HEIGHT_PROPERTY)).toBe("36px");
   });
 
+  /** Lay ELEMENT out HEIGHT tall, telling READ each time it is asked (jsdom performs no layout). */
+  function layOut(element: HTMLElement, height: number, read: () => void = () => undefined): void {
+    Object.defineProperty(element, "offsetHeight", {
+      configurable: true,
+      get: () => {
+        read();
+        return height;
+      },
+    });
+  }
+
+  it("carries a placed group's height without waiting for a resize", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const { group, strip } = partsOf(store.arrange(groupKey("tool:Bash", "a"), "tool:Bash", [member("a"), member("b")]));
+    layOut(strip, 18);
+    // Act
+    store.fitPlaced();
+    // Assert
+    expect(group.style.getPropertyValue(TABLINE_HEIGHT_PROPERTY)).toBe("18px");
+  });
+
+  it("carries nothing for a group that is not laid out", () => {
+    // Arrange
+    const store = createToolGroupStore(createTicker());
+    const { group, strip } = partsOf(store.arrange(groupKey("tool:Bash", "a"), "tool:Bash", [member("a"), member("b")]));
+    layOut(strip, 0);
+    // Act
+    store.fitPlaced();
+    // Assert
+    expect(group.style.getPropertyValue(TABLINE_HEIGHT_PROPERTY)).toBe("");
+  });
+
+  it.each([
+    { change: "stand as they were", ids: ["a", "b"], reads: 0 },
+    { change: "gain one", ids: ["a", "b", "c"], reads: 1 },
+    { change: "lose one", ids: ["a"], reads: 1 },
+  ])("measures a group again $reads times when its tabs $change", ({ ids, reads }) => {
+    // Arrange: a group already carrying its height.
+    const store = createToolGroupStore(createTicker());
+    const key = groupKey("tool:Bash", "a");
+    const { strip } = partsOf(store.arrange(key, "tool:Bash", [member("a"), member("b")]));
+    layOut(strip, 18);
+    store.fitPlaced();
+    let asked = 0;
+    layOut(strip, 18, () => (asked += 1));
+    // Act
+    store.arrange(key, "tool:Bash", ids.map((id) => member(id)));
+    store.fitPlaced();
+    // Assert
+    expect(asked).toBe(reads);
+  });
+
+  it("reads every group's height before it carries any", () => {
+    // Arrange: two groups, each noting whether the other already carries its height as it is read.
+    const store = createToolGroupStore(createTicker());
+    const parts = ["a", "c"].map((id) => partsOf(store.arrange(groupKey("tool:Bash", id), "tool:Bash", [member(id), member(`${id}2`)])));
+    const carriedAsRead: string[] = [];
+    for (const { strip } of parts) {
+      layOut(strip, 18, () => carriedAsRead.push(...parts.map(({ group }) => group.style.getPropertyValue(TABLINE_HEIGHT_PROPERTY))));
+    }
+    // Act
+    store.fitPlaced();
+    // Assert
+    expect(carriedAsRead).toEqual(["", "", "", ""]);
+  });
+
   it("stops watching the tabline once the group is disposed", () => {
     // Arrange: a group dropped by a pass that did not place it.
     const store = createToolGroupStore(createTicker());

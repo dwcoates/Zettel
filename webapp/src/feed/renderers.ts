@@ -393,6 +393,7 @@ export function arrangeSubfeedRows(
   // been placed.
   let moved = placeChildren(host, top);
   for (const [slot, children] of nests) moved += placeChildren(slot, children);
+  groups?.fitPlaced();
   log.debug("arranged {length} rows, moving {moved}", {
     operation: "feed.arrange",
     context: { rows: rows.length },

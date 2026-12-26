@@ -29,9 +29,9 @@
  * is no outer bubble: the group draws no chrome of its own, and the tabline
  * (the strip and the clock slot after it, tabs.ts) is laid over the top of the
  * shown member's `.tool-card`, whose top padding grows by the tabline's
- * measured height (`--feed-group-tabline-h`, kept current by a
- * `ResizeObserver` on the tabline). The tabline is NOT a child of the card: the
- * card belongs to its renderer, and a redraw that keeps a scrolled box morphs
+ * measured height (`--feed-group-tabline-h`, taken as the group is placed and
+ * kept current by a `ResizeObserver` on the tabline). The tabline is NOT a child
+ * of the card: the card belongs to its renderer, and a redraw that keeps a scrolled box morphs
  * the card's children by index (keep-scroll.ts), which a foreign first child
  * would throw off. So the group owns the tabline and the stylesheet places it.
  *
@@ -260,6 +260,10 @@ interface ToolGroup {
   readonly wrapper: HTMLElement;
   /** Re-lay the strip and panel for the run's current members. */
   update(members: readonly GroupMember[]): void;
+  /** The tabline's height when its tabs changed since it was last carried, or null when nothing is owed or it is not laid out. */
+  owedHeight(): number | null;
+  /** Carry HEIGHT, the tabline's, onto the group. */
+  carryHeight(height: number): void;
   /** Drop the group: detach it and forget its activation hook. */
   dispose(): void;
 }
@@ -280,6 +284,18 @@ export interface ToolGroupStore {
    * wrapper to place at the top level.
    */
   arrange(key: string, kind: string, members: readonly GroupMember[]): HTMLElement;
+  /**
+   * Give each group whose tabs changed the height its tabline takes, once the
+   * pass has placed them all: every height is read before any is written, so
+   * the feed is laid out once for them.
+   *
+   * THE GROUP STANDS AT ITS OWN HEIGHT BEFORE THE FRAME'S RESIZE REPORTS. Left
+   * to the tabline's observer, each new group grew the feed inside those
+   * reports, after the feed's own size had been told, so whoever follows it
+   * (the tail, a reader's kept place) heard of the growth a frame late and the
+   * page threw "ResizeObserver loop completed" (2026-12-26).
+   */
+  fitPlaced(): void;
   /** Dispose every group not `arrange`d since the previous prune. */
   prune(): void;
 }
@@ -297,6 +313,14 @@ export function createToolGroupStore(ticker: Ticker): ToolGroupStore {
       const group = groups.use(key, () => createToolGroup(kind, ticker));
       group.update(members);
       return group.wrapper;
+    },
+    fitPlaced() {
+      const owed: { group: ToolGroup; height: number }[] = [];
+      for (const group of groups.values()) {
+        const height = group.owedHeight();
+        if (height !== null) owed.push({ group, height });
+      }
+      for (const { group, height } of owed) group.carryHeight(height);
     },
     prune: groups.prune,
   };
@@ -336,10 +360,14 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
 
   // THE TABLINE'S HEIGHT IS MEASURED, NOT ASSUMED: the tabs wrap onto more rows
   // as the run grows, and the member card's top padding must follow so the
-  // tabline never covers the card's head.
-  const tablineSize = new ResizeObserver(asWork("observer", "tool-group-tabline", () => {
-    group.style.setProperty(TABLINE_HEIGHT_PROPERTY, `${String(tabline.offsetHeight)}px`);
-  }));
+  // tabline never covers the card's head. The pass that changes the tabs takes
+  // it (`fitPlaced`); the observer follows a width that wraps them again.
+  let heightOwed = true;
+  const carryHeight = (height: number): void => {
+    heightOwed = false;
+    group.style.setProperty(TABLINE_HEIGHT_PROPERTY, `${String(height)}px`);
+  };
+  const tablineSize = new ResizeObserver(asWork("observer", "tool-group-tabline", () => carryHeight(tabline.offsetHeight)));
   tablineSize.observe(tabline);
 
   activators.set(group, (id) => {
@@ -361,7 +389,9 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
     // (2026-12-24: 3,610 tabs for 360 pushes).
     const inRun = new Set(ids);
     for (const id of tabs.keys()) if (!inRun.has(id)) tabs.delete(id);
-    placeChildren(strip, members.map((member, index) => tab(member, index, activeId)));
+    const held = strip.childElementCount;
+    const moved = placeChildren(strip, members.map((member, index) => tab(member, index, activeId)));
+    if (moved > 0 || strip.childElementCount !== held) heightOwed = true;
     // Only a member out of place is moved (`placeChildren`): re-appending one
     // already in place would re-attach it, and a re-attached element loses the
     // reader's scroll position inside it (owner rule, 2026-09-23).
@@ -437,6 +467,14 @@ function createToolGroup(kind: string, ticker: Ticker): ToolGroup {
   return {
     wrapper,
     update: layout,
+    owedHeight(): number | null {
+      if (!heightOwed) return null;
+      // A tabline that is not laid out (a sub-feed drawn before it is shown)
+      // has no height yet; its observer reports it once it has one.
+      const height = tabline.offsetHeight;
+      return height > 0 ? height : null;
+    },
+    carryHeight,
     dispose(): void {
       activators.delete(group);
       tablineSize.disconnect();

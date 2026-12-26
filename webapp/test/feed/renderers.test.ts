@@ -28,7 +28,9 @@ import {
   userPromptRow,
 } from "./harness.js";
 import {
+  FEED_GROUP_CLASS,
   GROUP_TAB_MEMBER_ATTRIBUTE,
+  TABLINE_HEIGHT_PROPERTY,
   createToolGroupStore,
 } from "../../src/feed/tool-group.js";
 import { createResponseRunStore } from "../../src/feed/response-run.js";
@@ -158,6 +160,19 @@ describe("arrangedFrom", () => {
 });
 
 describe("arrangeSubfeedRows", () => {
+  it("leaves each group it places at its tabline's own height", () => {
+    // Arrange: every element laid out 18px tall (jsdom performs no layout).
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(18);
+    const host = document.createElement("div");
+    const rows = [toolCallRow("a", "returned"), toolCallRow("b", "returned")];
+    // Act
+    arrangeSubfeedRows(host, viewOf(rows), createToolGroupStore(createTicker()));
+    height.mockRestore();
+    // Assert
+    const group = host.querySelector<HTMLElement>(`.${FEED_GROUP_CLASS}`);
+    expect(group?.style.getPropertyValue(TABLINE_HEIGHT_PROPERTY)).toBe("18px");
+  });
+
   it("lays the rows out in the feed's own order", () => {
     const host = document.createElement("div");
     arrangeSubfeedRows(host, viewOf([userPromptRow("a", "1"), responseRow("b")]));
