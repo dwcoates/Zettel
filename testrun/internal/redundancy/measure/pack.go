@@ -35,6 +35,8 @@ type Traced struct {
 
 // search is how this package reaches its verdicts, whatever the language. RAISE
 // IT WHEN THAT CHANGES, so that no adapter takes up what was reached another way.
+// Asking for further processes needs no raise: a journal holds how processes
+// ended, whatever they were asked for, and a matrix that proposes less is as sound.
 const search = 2
 
 // inputs names all p's measurement depends on, "" where that cannot be listed.
@@ -126,13 +128,15 @@ func (m *Measurer) pin(p *Pack) error {
 }
 
 // note records what a measured package's kept tests were proved to catch. Its
-// passes under other tags are asked again: each keeps tests of its own.
+// passes under other tags are asked again: each keeps tests of its own. A fault
+// only several catch together is asked of the packages after it, one of whose
+// tests may catch it alone.
 func (m *Measurer) note(x *Matrix) {
 	if m.Caught == nil {
 		m.Caught = map[int]string{}
 	}
 	for _, f := range x.Faults {
-		if f.Proof != nil && !f.Proof.Weak && m.Caught[f.ID] == "" {
+		if f.Proof != nil && f.Proof.Test != several && !f.Proof.Weak && m.Caught[f.ID] == "" {
 			m.Caught[f.ID] = x.Package
 		}
 	}

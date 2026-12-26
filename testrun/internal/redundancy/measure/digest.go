@@ -22,6 +22,8 @@ const (
 	// usedShared is how many removed tests may share a fault of another package
 	// for it to be shown: past that it is machinery they all run through.
 	usedShared = 3
+	// namesShown are the tests named of those that catch a fault together.
+	namesShown = 5
 )
 
 // rank orders faults, by index, by how much each says of a removed test: those
@@ -44,10 +46,24 @@ func (x *Matrix) doubt(f *FaultResult) string {
 	switch {
 	case f.Proof == nil:
 		return "never caught twice"
+	case f.Proof.Test == several:
+		return "only by kept tests together: " + x.tests(f.Proof.Together)
 	case f.Proof.Weak:
 		return fmt.Sprintf("only where the fence refused, by `%s`", x.by(f.Proof))
 	}
 	return ""
+}
+
+// tests names the first few tests, and counts them where there are more.
+func (x *Matrix) tests(all []int) string {
+	var names []string
+	for _, t := range all[:min(namesShown, len(all))] {
+		names = append(names, "`"+x.Tests[t].Name+"`")
+	}
+	if n := len(all) - len(names); n > 0 {
+		names = append(names, fmt.Sprintf("and %d more", n))
+	}
+	return strings.Join(names, ", ")
 }
 
 // digest writes what each removed test is about, for whoever judges it. EVERY

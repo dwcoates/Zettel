@@ -44,6 +44,8 @@ const (
 	haunts
 	// follows fails where a test ran before it, and passes else.
 	follows
+	// jams hangs beside another test, and passes alone.
+	jams
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -59,6 +61,9 @@ type binary struct {
 	bounds []time.Duration
 	// cut is how many runs it makes before it fails to start, 0 for no end.
 	cut int
+	// refused is a fault under which the fence refuses something to any process
+	// of several tests, "" for none.
+	refused string
 }
 
 func (b *binary) Test(leaf string) string {
@@ -97,7 +102,7 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		}
 		return d
 	}
-	e := Ending{Failed: map[string][]string{}}
+	e := Ending{Failed: map[string][]string{}, Refused: len(names) > 1 && slices.Contains(ids, b.refused)}
 	if slices.ContainsFunc(names, func(n string) bool { return does(n) == vanishes }) {
 		e.Left = names
 		return e, nil
@@ -120,6 +125,11 @@ func (b *binary) Run(_ context.Context, faults []int, names []string, timeout ti
 		if d == strays {
 			if d = 0; len(names) > 1 {
 				d = leaves
+			}
+		}
+		if d == jams {
+			if d = 0; len(names) > 1 {
+				d = hangs
 			}
 		}
 		if d == follows {

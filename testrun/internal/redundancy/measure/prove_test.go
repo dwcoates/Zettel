@@ -255,6 +255,148 @@ func TestProveKeepsWhatFailsOnlyTogether(t *testing.T) {
 	}
 }
 
+// A FAULT ONLY SEVERAL KEPT TESTS CATCH, in one process, brings nobody back:
+// that process fails the merge gate. Whatever leaves it in doubt whether it
+// would, brings back all who may have caught it.
+func TestTheKeptTestsTogetherProveAFault(t *testing.T) {
+	loop := map[string]behavior{"TestA": jams, "TestB": jams, "TestC": jams, "TestD": jams, "TestE": jams}
+	cases := []struct {
+		name  string
+		does  map[string]behavior // under fault 1
+		seen  []int               // tests that failed under it, none for a hang of A
+		edit  func(b *binary)
+		all   bool // every fault is reached
+		proof *Proof
+	}{
+		{"they hang", loop, nil, nil, false, &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestA"}}},
+		{"one fails after the other", map[string]behavior{"TestB": follows, "TestD": follows}, []int{0}, nil, false, &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestB"}}},
+		{"they do so whatever is broken", loop, nil, func(b *binary) { b.does["4"] = map[string]behavior{"TestA": jams} }, false, nil},
+		{"they never start with nothing broken", loop, nil, func(b *binary) { b.does["4"] = map[string]behavior{"TestA": vanishes} }, false, nil},
+		{"nothing can show whether they do", loop, nil, nil, true, nil},
+		// A runs under it once alone, then twice beside B.
+		{"they do so once", map[string]behavior{"TestA": jams, "TestC": jams, "TestD": jams}, nil, func(b *binary) { b.lasts = map[string]int{"1 TestA": 2} }, false, nil},
+		{"the fence refused them something", loop, nil, func(b *binary) { b.refused = "1" }, false, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: A and B are kept, each for a fault of its own.
+			b := &binary{does: map[string]map[string]behavior{"1": tc.does, "2": {"TestA": fails}, "3": {"TestB": fails}}}
+			if tc.edit != nil {
+				tc.edit(b)
+			}
+			m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC", "TestD", "TestE")
+			if !tc.all {
+				blind(p, 4)
+			}
+			if x.Faults[0].Killers = tc.seen; tc.seen == nil {
+				x.Faults[0].Hung = []int{0}
+			}
+			x.Faults[1].Killers, x.Faults[2].Killers = []int{0}, []int{1}
+
+			// Act
+			chosen(t, b, x, m, p)
+
+			// Assert
+			want := "TestA TestB"
+			if tc.proof == nil {
+				want = "TestA TestB TestC TestD TestE"
+			}
+			if f := x.Faults[0]; x.kept() != want || !reflect.DeepEqual(f.Proof, tc.proof) || f.Unrepeated != (tc.proof == nil) {
+				t.Fatalf("keeps %q, fault %+v proved by %+v after %q", x.kept(), f, f.Proof, b.runs)
+			}
+		})
+	}
+}
+
+// THE KEPT TESTS ARE ASKED TOGETHER ONCE NONE IS STILL TO COME BACK for a fault
+// it catches alone.
+func TestTheKeptTestsAreAskedTogetherLast(t *testing.T) {
+	// Arrange: fault 1 needs A and B, and B is back only for fault 2, which A
+	// was said to catch.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": follows}, "2": {"TestB": fails}, "3": {"TestA": fails}}}
+	m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC")
+	blind(p, 4)
+	for i := range 3 {
+		x.Faults[i].Killers = []int{0}
+	}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if f := x.Faults[0]; x.kept() != "TestA TestB" || f.Proof == nil || !slices.Equal(f.Proof.Together, []int{0, 1}) {
+		t.Fatalf("keeps %q, fault %+v proved by %+v after %q", x.kept(), f, f.Proof, b.runs)
+	}
+}
+
+// A PROOF BY SEVERAL FALLS WITH ANY OF THEM, and is sought again without it.
+func TestAProofBySeveralFallsWithOneOfThem(t *testing.T) {
+	// Arrange: B fails after A, and C whatever is broken.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": follows}, "4": {"TestC": fails}}}
+	m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB", "TestC")
+	blind(p, 4)
+	x.Faults[0].Killers, x.Faults[0].Proof = []int{1}, &Proof{Test: several, Together: []int{0, 1, 2}}
+	c := newChoice(m, p, x, []bool{true, true, true})
+
+	// Act
+	err := c.steady(context.Background())
+
+	// Assert
+	if f := x.Faults[0]; err != nil || f.Proof == nil || !slices.Equal(f.Proof.Together, []int{0, 1}) || x.Tests[2].Pinned == "" {
+		t.Fatalf("proved by %+v (%v) after %q", f.Proof, err, b.runs)
+	}
+}
+
+// SEVERAL OF WHICH ONE IS UNSTEADY must catch the fault every time.
+func TestAnUnsteadyTestsCompanyMustCatchEveryTime(t *testing.T) {
+	// Arrange: beside A, B fails twice more and then no longer.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": follows}}, lasts: map[string]int{"1 TestB": 2}}
+	m, p, x := bench(t, b, 4, time.Millisecond, "TestA", "TestB")
+	blind(p, 4)
+	x.Faults[0].Killers, x.Faults[0].Proof = []int{1}, &Proof{Test: several, Together: []int{0, 1}}
+	c := newChoice(m, p, x, []bool{true, true})
+	c.slips[1] = maxSlips
+
+	// Act
+	err := c.steady(context.Background())
+
+	// Assert
+	if f := x.Faults[0]; err != nil || f.Proof != nil || !f.Unrepeated || !c.barred[catch{1, several}] {
+		t.Fatalf("fault %+v proved by %+v (%v) after %q", f, f.Proof, err, b.runs)
+	}
+}
+
+func TestTestsThatCannotRunTogetherEndTheMeasurement(t *testing.T) {
+	proof := func(c *choice, p *Pack, f *FaultResult) error {
+		_, err := c.jointly(context.Background(), p, f, []int{0, 1}, 2)
+		return err
+	}
+	for name, tc := range map[string]struct {
+		cut int
+		do  func(c *choice, p *Pack, f *FaultResult) error
+	}{
+		"to catch it":            {1, proof},
+		"with nothing broken":    {2, proof},
+		"to catch it once again": {1, func(c *choice, _ *Pack, f *FaultResult) error { return c.repeat(context.Background(), f) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Arrange
+			b := &binary{does: map[string]map[string]behavior{"1": {"TestA": jams}}, cut: tc.cut}
+			m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+			blind(p, 2)
+			x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}}
+
+			// Act
+			err := tc.do(newChoice(m, p, x, []bool{true, true}), p, &x.Faults[0])
+
+			// Assert
+			if err == nil || err.Error() != "cut" {
+				t.Fatalf("ended with %v after %q", err, b.runs)
+			}
+		})
+	}
+}
+
 // blind makes no test of p reach the last of its faults.
 func blind(p *Pack, faults int) {
 	for _, c := range p.Tests {

@@ -8,7 +8,8 @@ are in `SCOREBOARD.md`; whether the measure can be trusted is in
 
 1. `zettel test redundancy go` measures its package and proposes a kept set that
    still catches every fault and reaches every line the whole set did, each
-   caught fault shown a second time by one kept test alone.
+   caught fault shown a second time by one kept test alone, or by the kept tests
+   together ([below](#what-only-several-tests-catch)).
 2. An Opus 5.6 agent at high effort reads each proposed test and the tests that
    catch its faults instead, named in `digest.md`. It keeps a test that proves an ordering, a race, a
    scenario of several steps, or an input no fault models.
@@ -119,6 +120,39 @@ nothing. Its reviewer kept finding ways to fool it (a local only one row uses,
 data that leaves the loop without a call), and each would have deleted a row
 that was needed. A real deletion cannot be fooled that way: a wrong guess about
 the source costs a saving, never coverage.
+
+### What only several tests catch
+
+Some faults fail no test alone. In `sidebar`, two that make the page loop
+(`page.go:493:80` and `page.go:495:25`, `value -> zero`) end a process of many
+tests at its timeout, and no test run by itself. The measure used to put back every
+test that had shared such a process: 51 tests, 1,339 lines.
+
+Now, once every fault one test catches has its proof, the kept tests whose run such
+a fault changes run together in one process, as the merge gate runs them:
+
+1. That process must fail or hang twice, never refused anything by the fence.
+2. The same tests must then pass together under a fault none of them reaches. Tests
+   that fail beside each other whatever is broken would seem to catch every fault.
+   Where every fault is reached there is no such run, and so no such proof.
+3. Only tests still trusted count. One found later to fail for no fault's sake
+   voids the proof, which is then sought again without it. Where one of them is
+   unsteady, they must catch the fault three times more.
+4. Where any of that fails, the old rule stands: every test that may have caught the
+   fault stays.
+
+The proof names each test it rests on. A kept test never goes afterwards, so tests
+put back later take nothing from it. The tables among them are narrowed like any
+other, and then all of them together must catch the fault again twice, in a binary
+that holds exactly the rows that will stay. If they do not, each keeps every row.
+
+A test that a fault never let run stays whatever the others catch together, because
+nothing is known of it. A fault only several tests catch is still asked of the
+packages that use this one.
+
+An unfinished measurement's journal stays valid: it holds how processes ended, and
+the new proof only asks for more of them. A finished one is read back as it is,
+which is as sound but may keep more. To measure it again, remove its `matrix.json`.
 
 ### What a reader is given
 

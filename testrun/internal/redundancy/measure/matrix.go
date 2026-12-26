@@ -45,23 +45,39 @@ type FaultResult struct {
 	// Grouped says it was cleared only beside other faults, one of which
 	// may have hidden it.
 	Grouped bool `json:",omitempty"`
-	// Proof is the kept test seen to catch it twice, the second time alone.
+	// Proof is the kept test seen to catch it twice, the second time alone, or
+	// the kept tests seen to catch it twice together.
 	Proof *Proof `json:",omitempty"`
 	// Unrepeated says a test failed under it once and none did again.
 	Unrepeated bool `json:",omitempty"`
 }
 
-// Proof is a fault caught by a kept test running alone.
+// Proof is a fault caught by a kept test running alone, or by several in one
+// process where none does alone.
 type Proof struct {
+	// Test is that test, or several for a proof by Together.
 	Test int
+	// Together are the tests of a proof by several, nil for one's.
+	Together []int `json:",omitempty"`
 	// Hang says a hang would do, since no test fails under the fault.
 	Hang bool `json:",omitempty"`
 	// Weak says the fence refused that run something, which may be all the
 	// test noticed, and that no test catches the fault otherwise.
 	Weak bool `json:",omitempty"`
 	// Leaves are the subtests that failed, itself where it holds none, and
-	// none for a hang.
+	// none for a hang. Of several tests, those a timeout found running too.
 	Leaves []string `json:",omitempty"`
+}
+
+// several is the Test of a proof by more than one: no index of any.
+const several = -1
+
+// tests are those the proof rests on.
+func (p *Proof) tests() []int {
+	if p.Test == several {
+		return p.Together
+	}
+	return []int{p.Test}
 }
 
 // TestResult is one test and what became of it.
@@ -279,6 +295,9 @@ func (x *Matrix) instead(faults []int) []string {
 
 // by names what the proof rests on.
 func (x *Matrix) by(p *Proof) string {
+	if p.Test == several {
+		return fmt.Sprintf("%d kept tests together", len(p.Together))
+	}
 	return x.Tests[p.Test].Name
 }
 
@@ -299,7 +318,8 @@ func (x *Matrix) holdOuts(p *Pack) []HoldOut {
 		keep := redundancy.Cover(x.weights(), x.needs(p, func(f redundancy.Fault) bool { return !held(f) }))
 		h := HoldOut{Kind: kind}
 		for _, f := range x.Faults {
-			if len(f.Killers) == 0 || f.Unrepeated || !held(f.Fault) {
+			// Of a fault no one test catches, the killers are only suspects.
+			if len(f.Killers) == 0 || f.Unrepeated || f.Proof != nil && f.Proof.Test == several || !held(f.Fault) {
 				continue
 			}
 			h.Caught++
@@ -467,7 +487,7 @@ func (x *Matrix) report(w io.Writer) {
 	fmt.Fprintf(w, "- Test time: %s, removable: %s\n", total.Round(time.Millisecond), saved.Round(time.Millisecond))
 	status := map[Status]int{}
 	unrun, used, usedCaught, weak, grouped := 0, 0, 0, 0, 0
-	var unrepeated []string
+	var unrepeated, together []string
 	for _, f := range x.Faults {
 		if f.Pkg == x.Package {
 			status[f.Status]++
@@ -479,6 +499,9 @@ func (x *Matrix) report(w io.Writer) {
 		}
 		if f.Proof != nil && f.Proof.Weak {
 			weak++
+		}
+		if f.Proof != nil && f.Proof.Test == several {
+			together = append(together, fmt.Sprintf("`%s`: %s", f.Key(), x.tests(f.Proof.Together)))
 		}
 		if f.Grouped {
 			grouped++
@@ -492,6 +515,7 @@ func (x *Matrix) report(w io.Writer) {
 	}
 	fmt.Fprintf(w, "- Faults of the packages it uses that their own kept tests miss: %d, caught here: %d\n", used, usedCaught)
 	fmt.Fprintf(w, "- Faults some test never ran under: %d; caught only where the fence refused the run something: %d\n", unrun, weak)
+	fmt.Fprintf(w, "- Faults no test catches alone, caught twice by the kept tests together in one process: %d\n", len(together))
 	fmt.Fprintf(w, "- Faults cleared only beside others, one of which may have hidden them: %d\n", grouped)
 	fmt.Fprintf(w, "- Cost: %s\n\n", x.took())
 	fmt.Fprint(w, "## What the measure misses\n\nTests chosen without one kind of fault, and how many caught faults of that kind the choice loses.\n\n| Kind | Caught | Lost |\n|---|---|---|\n")
@@ -513,6 +537,10 @@ func (x *Matrix) report(w io.Writer) {
 		if t.PutBack != "" {
 			fmt.Fprintf(w, "- `%s`: put back for `%s`\n", t.Name, t.PutBack)
 		}
+	}
+	fmt.Fprintf(w, "\n## Caught only by kept tests together: %d\n\n", len(together))
+	for _, k := range together {
+		fmt.Fprintf(w, "- %s\n", k)
 	}
 	fmt.Fprintf(w, "\n## Caught once and never again: %d\n\n", len(unrepeated))
 	for _, k := range unrepeated {

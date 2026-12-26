@@ -221,7 +221,7 @@ func TestNote(t *testing.T) {
 
 	// Act
 	m.note(&Matrix{Package: "p", Faults: []FaultResult{
-		proved(1, nil), proved(2, &Proof{}), proved(3, &Proof{Weak: true}), proved(4, &Proof{}),
+		proved(1, nil), proved(2, &Proof{}), proved(3, &Proof{Weak: true}), proved(4, &Proof{}), proved(5, &Proof{Test: several, Together: []int{0, 1}}),
 	}})
 
 	// Assert

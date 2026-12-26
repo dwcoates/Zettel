@@ -21,12 +21,15 @@ is one of those that do, and often not the best: look for a better one yourself.
 
 It opens with the faults to look at first, numbered, and each test names by number
 those it may be the one to catch. The first of the list change most tests' runs, so
-they say nothing of one test unless it states that very rule. There are two kinds:
+they say nothing of one test unless it states that very rule. There are three kinds:
 
 - "Never caught twice": some test caught it once and none did again. Keep the test
   if it states the rule that fault breaks.
 - "Only where the fence refused": the stand-in may have noticed the refusal and not
   the fault. Keep the test unless the stand-in plainly checks it.
+- "Only by kept tests together": the merge gate would fail, but no kept test does so
+  alone, so its failure may not say what broke. Keep the test if it states the rule
+  that fault breaks.
 
 Keep the test when it is the only one to prove any of these:
 

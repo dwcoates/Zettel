@@ -31,7 +31,7 @@ func TestTheDigest(t *testing.T) {
 	changes(p, 3, 1, 5)
 	changes(p, 4, 1, 4, 5, 7)
 	x.Faults[0].Proof, x.Faults[1].Proof, x.Faults[5].Proof = &Proof{Test: 0}, &Proof{Test: 1}, &Proof{Test: 0}
-	x.Faults[2].Unrepeated, x.Faults[3].Proof, x.Faults[4].Unrepeated = true, &Proof{Test: 0, Weak: true}, true
+	x.Faults[2].Proof, x.Faults[3].Proof, x.Faults[4].Unrepeated = &Proof{Test: several, Together: []int{0, 1}}, &Proof{Test: 0, Weak: true}, true
 
 	// Act
 	x.settle(p, []bool{true, true, false, false, false})
@@ -42,7 +42,7 @@ func TestTheDigest(t *testing.T) {
 		"Faults no kept test was seen to catch alone for sure. Each test names, by number, all those that change something in its run. The first ones change most tests' runs, and say little of any one.\n\n" +
 		"1. `a.go:5:0:negate` in `f`, shared by 3: never caught twice\n" +
 		"2. `a.go:4:0:negate` in `f`, shared by 2: only where the fence refused, by `TestA`\n" +
-		"3. `a.go:3:0:negate` in `f`, shared by 1: never caught twice\n" +
+		"3. `a.go:3:0:negate` in `f`, shared by 1: only by kept tests together: `TestA`, `TestB`\n" +
 		"\n## 0_test.go\n" +
 		"\n### `TestD` (0_test.go:0, 10 lines): 1 faults here, 0 elsewhere\n\n" +
 		"- Look at first: 1\n" +
@@ -59,12 +59,12 @@ func TestTheDigest(t *testing.T) {
 	if got != want {
 		t.Errorf("digest:\n%s\nwant:\n%s", got, want)
 	}
-	// The report's table names them in the same order.
-	if want := []string{"TestB (1)", "TestA (3)"}; !slices.Equal(x.Tests[2].Instead, want) {
+	// The report's table names them in the same order, the group among them.
+	if want := []string{"TestB (1)", "2 kept tests together (1)", "TestA (3)"}; !slices.Equal(x.Tests[2].Instead, want) {
 		t.Errorf("caught by %q, want %q", x.Tests[2].Instead, want)
 	}
-	if x.Tests[2].Faults != 4 {
-		t.Errorf("%d caught faults change its run, want 4", x.Tests[2].Faults)
+	if x.Tests[2].Faults != 5 {
+		t.Errorf("%d caught faults change its run, want 5", x.Tests[2].Faults)
 	}
 }
 
@@ -94,6 +94,27 @@ func TestTheDigestIsBounded(t *testing.T) {
 	of, _, _ = strings.Cut(of, "\n### ")
 	if n := strings.Count(of, " -> "); n != ownShown+usedShown || strings.Contains(of, "a.go:11:") || !strings.Contains(of, "10 faults here, 5 elsewhere") {
 		t.Errorf("it shows %d:\n%s", n, of)
+	}
+}
+
+func TestTheReportNamesWhatOnlySeveralCatch(t *testing.T) {
+	// Arrange
+	names := []string{"TestA", "TestB", "TestC", "TestD", "TestE", "TestF", "TestG"}
+	_, _, x := bench(t, &binary{}, 1, time.Millisecond, names...)
+	x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1, 2, 3, 4, 5, 6}}
+	var b strings.Builder
+
+	// Act
+	x.report(&b)
+
+	// Assert
+	for _, want := range []string{
+		"- Faults no test catches alone, caught twice by the kept tests together in one process: 1\n",
+		"## Caught only by kept tests together: 1\n\n- `a.go:1:0:negate`: `TestA`, `TestB`, `TestC`, `TestD`, `TestE`, and 2 more\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("the report lacks %q:\n%s", want, b.String())
+		}
 	}
 }
 

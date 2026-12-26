@@ -324,6 +324,113 @@ func TestATableThatMayHaveFailedBesideAnotherStaysWhole(t *testing.T) {
 	}
 }
 
+// WHAT ONLY SEVERAL TABLES CATCH TOGETHER they still do as they will stand, or
+// each keeps every row.
+func TestTablesThatCatchAFaultTogetherAreNarrowedTogether(t *testing.T) {
+	const lost = "the rows the kept tests need do not together catch a.go:1:0:negate"
+	has := func(ran []string, rows ...string) bool {
+		return !slices.ContainsFunc(rows, func(r string) bool { return !slices.Contains(ran, r) })
+	}
+	cases := []struct {
+		name string
+		// joint says the two catch fault 1, by a row of the second, and alone
+		// that the first catches its own.
+		joint, alone func(ran []string) bool
+		// second is what becomes of the second build.
+		second       func(r *rowed)
+		goneA, goneB []string
+		whole        string // the second's
+		builds       int
+		fails        string
+	}{
+		{name: "the row seen to fail stays", joint: func(ran []string) bool { return has(ran, "TestB/c") }, goneA: []string{"TestA/b", "TestA/c"}, goneB: []string{"TestB/b"}, builds: 1},
+		{name: "a row nobody saw matter brings them all back", joint: func(ran []string) bool { return has(ran, "TestA/c", "TestB/c") }, whole: lost, builds: 1},
+		{name: "one that turned whole is asked as it stands", joint: func(ran []string) bool { return has(ran, "TestA/b", "TestA/c", "TestB/c") }, alone: func(ran []string) bool { return has(ran, "TestA/a", "TestA/b") },
+			goneB: []string{"TestB/b"}, builds: 2},
+		{name: "one the next build cannot narrow stays whole", joint: func(ran []string) bool { return has(ran, "TestB/c") }, alone: func(ran []string) bool { return has(ran, "TestA/a", "TestA/b") },
+			second: func(r *rowed) { r.unbuilt["TestB"] = "it does not build" }, whole: "it does not build", builds: 2},
+		{name: "a next build that fails ends it", joint: func(ran []string) bool { return has(ran, "TestB/c") }, alone: func(ran []string) bool { return has(ran, "TestA/a", "TestA/b") },
+			second: func(r *rowed) { r.buildErr = errors.New("no compiler") }, builds: 2, fails: "no compiler"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: each also catches a fault of its own by its first row.
+			builds := 0
+			r := &rowed{traces: -1, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b", "TestA/c"}, "TestB": {"TestB/a", "TestB/b", "TestB/c"}}, unbuilt: map[string]string{}}
+			r.lines = lined(r.rows)
+			r.under = func(id int, ran []string) ([]string, Ending) {
+				switch {
+				case id == 1 && tc.joint(ran) && has(ran, "TestA/a"):
+					return []string{"TestB/c"}, Ending{}
+				case id == 2 && (tc.alone == nil || tc.alone(ran)):
+					return []string{"TestA/a"}, Ending{}
+				case id == 3:
+					return []string{"TestB/a"}, Ending{}
+				}
+				return nil, Ending{}
+			}
+			r.deleted = func(*rowed) {
+				if builds++; builds == 2 && tc.second != nil {
+					tc.second(r)
+				}
+			}
+			m, p, x := tabled(t, r, 4, "TestA", "TestB")
+			blind(p, 4)
+			x.Faults[3].Killers = nil
+			x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestB/c"}}
+			x.Faults[1].Proof, x.Faults[2].Proof = &Proof{Leaves: []string{"TestA/a"}}, &Proof{Test: 1, Leaves: []string{"TestB/a"}}
+
+			// Act
+			err := newChoice(m, p, x, []bool{true, true}).narrow(context.Background())
+
+			// Assert
+			if tc.fails != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.fails) {
+					t.Fatalf("ended with %v, want %q", err, tc.fails)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a, b := x.Tests[0].Rows, x.Tests[1].Rows; !slices.Equal(a.Gone, tc.goneA) || !slices.Equal(b.Gone, tc.goneB) || b.Whole != tc.whole || builds != tc.builds {
+				t.Fatalf("rows %+v and %+v after %d builds", a, b, builds)
+			}
+		})
+	}
+}
+
+// AN UNSTEADY TEST'S COMPANY catches the fault as often narrowed as whole.
+func TestAnUnsteadyTablesCompanyRepeatsItsCatch(t *testing.T) {
+	// Arrange: the narrowed tests catch the fault as often as steady ones must,
+	// and no more.
+	runs := 0
+	r := &rowed{traces: -1, rows: map[string][]string{"TestA": {"TestA/a", "TestA/b"}}}
+	r.lines = lined(r.rows)
+	r.under = func(id int, ran []string) ([]string, Ending) {
+		if id == 1 {
+			if runs++; runs <= 2 {
+				return []string{"TestA/a"}, Ending{}
+			}
+		}
+		return nil, Ending{}
+	}
+	m, p, x := tabled(t, r, 2, "TestA", "TestB")
+	blind(p, 2)
+	x.Faults[1].Killers = nil
+	x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}, Leaves: []string{"TestA/a"}}
+	c := newChoice(m, p, x, []bool{true, true})
+	c.slips[1] = maxSlips
+
+	// Act
+	err := c.narrow(context.Background())
+
+	// Assert
+	if got := x.Tests[0].Rows; err != nil || got.Whole == "" || runs != 3 {
+		t.Fatalf("rows %+v (%v) after %d runs", got, err, runs)
+	}
+}
+
 // ONE FAILURE MAY BE LOAD'S, so rows nothing saw fail must do it again, and an
 // unsteady test's as often as its proofs did.
 func TestTheRowsRepeatADoubtfulCatch(t *testing.T) {

@@ -118,6 +118,11 @@ func TestAHoldOutCountsWhatTheChoiceMissesOfItsKind(t *testing.T) {
 
 	// Assert
 	want := []HoldOut{{"queries", 1, 1}, {"statements", 1, 1}, {"the adapter's own", 1, 1}}
+	// One caught only by several has no killer to look for.
+	x.Faults[0].Proof = &Proof{Test: several, Together: []int{0, 1}}
+	if h := x.holdOuts(p)[0]; h.Caught != 0 {
+		t.Errorf("of a fault no test catches alone it says %+v", h)
+	}
 	if len(got) != 4 || !slices.Equal(got[:3], want) || got[3].Caught != 2 {
 		t.Fatalf("checks %+v, want %+v and one of whole functions", got, want)
 	}
