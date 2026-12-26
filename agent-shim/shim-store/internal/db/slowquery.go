@@ -314,8 +314,14 @@ func (d *DB) observeBudget(statement string, over bool) (int, int) {
 // the term that distinguishes a slow statement from a QUEUED one. The caller
 // that can measure a wait sets it before the observation runs; a statement with
 // no wait to measure reports zero, which is a fact rather than an omission.
+//
+// A caller whose budget depends on more than its rows sets `fields.Threshold`
+// (observePass); every other statement gets budgetFor's.
 func (d *DB) observeQuery(statement, table string, fields logging.Fields, started time.Time, rows int64) {
-	threshold := d.budgetFor(statement, rows)
+	threshold := fields.Threshold
+	if threshold == 0 {
+		threshold = d.budgetFor(statement, rows)
+	}
 	if threshold <= 0 {
 		return
 	}

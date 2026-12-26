@@ -504,7 +504,15 @@ func TestStatementFamilyEmitsTheQueryTimingGroup(t *testing.T) {
 				Operation: "store.db.slow-query", Level: "warn",
 				Statement: "cursor", Duration: 300 * time.Millisecond, Rows: 0, Threshold: 250 * time.Millisecond,
 			},
-			want: map[string]any{"statement": "cursor", "rows": float64(0)},
+			want: map[string]any{"statement": "cursor", "rows": float64(0), "unsynced_pages": nil},
+		},
+		{
+			name: "a checkpoint carries the pages it had to sync for others",
+			fields: Fields{
+				Operation: "store.db.slow-query", Level: "info",
+				Statement: "wal_checkpoint", Duration: 2 * time.Second, Rows: 85, Threshold: 1858 * time.Millisecond, UnsyncedPages: 16000,
+			},
+			want: map[string]any{"rows": float64(85), "unsynced_pages": float64(16000)},
 		},
 	}
 	for _, tc := range tests {

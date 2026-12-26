@@ -177,6 +177,10 @@ type Fields struct {
 	Exec      time.Duration
 	Rows      int64
 	Threshold time.Duration
+	// UnsyncedPages is how many pages earlier checkpoints had copied into the
+	// database file and left for a later one to sync, on a slow checkpoint's
+	// record: they are why a pass of a few rows took long. Omitted when zero.
+	UnsyncedPages int64
 	// OverBudget and BudgetWindow are how many of this statement family's last
 	// BudgetWindow observations exceeded their budget, and they are what
 	// separates a DEFECT from a spike: a lost index or a reintroduced scan
@@ -476,6 +480,9 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 		context["threshold_ms"] = merged.Threshold.Milliseconds()
 		if merged.WriteClass != "" {
 			context["exec_ms"] = merged.Exec.Milliseconds()
+		}
+		if merged.UnsyncedPages != 0 {
+			context["unsynced_pages"] = merged.UnsyncedPages
 		}
 		if merged.BudgetWindow != 0 {
 			context["over_budget_recent"] = merged.OverBudget
@@ -779,6 +786,9 @@ func merge(base, extra Fields) Fields {
 	}
 	if extra.Threshold != 0 {
 		base.Threshold = extra.Threshold
+	}
+	if extra.UnsyncedPages != 0 {
+		base.UnsyncedPages = extra.UnsyncedPages
 	}
 	if extra.BudgetWindow != 0 {
 		base.OverBudget = extra.OverBudget

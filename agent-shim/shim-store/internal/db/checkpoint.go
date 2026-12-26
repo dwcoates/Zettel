@@ -119,6 +119,28 @@ const CheckpointOperation = "store.db.wal-checkpoint"
 // StatementWALCheckpoint is the statement family a checkpoint is timed as.
 const StatementWALCheckpoint = "wal_checkpoint"
 
+// StatementWALCheckpointHeld is the family of the copy at the log's bound, timed
+// from when it had the writer. Writes wait for that copy, so its budget is a point
+// query's (DefaultSlowQuery), whatever it copied.
+const StatementWALCheckpointHeld = "wal_checkpoint_held"
+
+// CheckpointPerPage is the budget, on top of the point query's, for each page a
+// pass copies or leaves on disk: 1,850ms for a pass of the default growth trigger.
+//
+// MEASURED on the owner's store on 2026-12-26 from 06:00 to 13:12 EST, 73 growth
+// passes of 16,000 to 16,059 pages: 306ms at the median, 860ms at the 90th
+// percentile and 3,300ms at the worst. The 90th is 54us a page, and this is about
+// twice that. A fixed 250ms was passed by 47 of the 73, though no write waits for
+// such a pass.
+//
+// PAGES EARLIER PASSES LEFT UNSYNCED COUNT TOO. SQLite syncs the database file
+// after a pass only when no commit landed while it copied. So the short copy that
+// follows a growth pass often syncs that pass's 16,000 pages beside its own few.
+// In the same hours all 25 of the short copies past 250ms (7 to 350 pages, 308 to
+// 1,389ms) came straight after a growth pass, and none of the third ones took more
+// than 24ms.
+const CheckpointPerPage = 100 * time.Microsecond
+
 // DefaultCheckpointPages is the growth trigger: how many WAL frames may be
 // appended since the last checkpoint before the job runs, about 64 MB of 4 KiB
 // pages. A page logged many times between two checkpoints is copied once, and
@@ -220,7 +242,7 @@ type CheckpointResult struct {
 
 // restarted says a producer's commit began the log again during the pass, which
 // it can only do once every frame is copied.
-func (r CheckpointResult) restarted() bool { return r.after.salt != r.before.salt }
+func (r CheckpointResult) restarted() bool { return !r.after.sameLog(r.before) }
 
 // waiting is how many frames of the log the pass saw are still to be copied:
 // those a reader pins, and those that arrived while the pass ran. A log that
@@ -250,6 +272,9 @@ type walIndex struct {
 	// same log.
 	salt [2]uint32
 }
+
+// sameLog says the log has not restarted between two readings of it.
+func (w walIndex) sameLog(other walIndex) bool { return w.salt == other.salt }
 
 // pending is how many frames are waiting to be checkpointed.
 func (w walIndex) pending() int64 { return int64(w.frames) - int64(w.backfilled) }
@@ -461,25 +486,13 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 		return result, nil
 	}
 	result.WALFrames, result.Checkpointed = pass.frames, pass.checkpointed
-	// A LOG THAT RESTARTED WAS COPIED WHOLE. The pass reports the backfill
-	// mark it reads once it is done, and a producer's commit may restart the
-	// log in between, putting the mark back to zero. A restart needs every
-	// frame of the log copied, and one checkpoint runs at a time, so a new
-	// salt means this pass copied every frame it saw. Without a restart the
-	// mark can only have moved by this pass, so it is exact.
-	if result.restarted() {
-		result.Checkpointed = result.WALFrames
-	}
-	// COPIED IS THIS RUN'S WORK. The log cannot have restarted between the
-	// first reading and the pass: a restart needs every frame copied, the
-	// first reading found frames waiting, and the checkpoints' lock is held.
-	copied := result.Checkpointed - int64(pass.before.backfilled)
+	copied := pass.copied()
 	result.Copied = copied
 	fields := base
 	fields.Statement = StatementWALCheckpoint
 	fields.LockWait = pass.lockWait
 	fields.Rows = copied
-	d.observeQuery(StatementWALCheckpoint, "", fields, started, copied)
+	d.observePass(fields, started, pass)
 	fields.Duration = d.mono().Sub(started)
 	fields.Exec = fields.Duration - pass.lockWait
 	if copied <= 0 {
@@ -510,6 +523,31 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	return result, nil
 }
 
+// observePass reports a pass that was slow for what it did. FIELDS are its
+// checkpoint record's, and STARTED is when it began to queue for the writer.
+func (d *DB) observePass(fields logging.Fields, started time.Time, pass walPass) {
+	if pass.holding {
+		// Its queueing is on its checkpoint record. What writes waited for is the
+		// time from here.
+		fields.LockWait = 0
+		d.observeQuery(StatementWALCheckpointHeld, "", fields, pass.taken, fields.Rows)
+		return
+	}
+	fields.UnsyncedPages = pass.unsynced
+	fields.Threshold = d.checkpointBudget(fields.Rows + pass.unsynced)
+	d.observeQuery(StatementWALCheckpoint, "", fields, started, fields.Rows)
+}
+
+// checkpointBudget is how long a pass beside the writer may take when PAGES is
+// what it copied and what earlier passes left for it to sync. Like budgetFor's, it
+// is zero when reporting is disabled.
+func (d *DB) checkpointBudget(pages int64) time.Duration {
+	if d.slowQuery <= 0 {
+		return 0
+	}
+	return d.slowQuery + time.Duration(pages)*CheckpointPerPage
+}
+
 // lockCheckpoints makes its holder the only one that checkpoints, or that puts
 // another file under the checkpoint connection, until the release it answers.
 //
@@ -536,6 +574,38 @@ type walPass struct {
 	// lockWait is how long the pass queued for the writer, and held how long
 	// it then kept it: zero unless it held the writer throughout.
 	lockWait, held time.Duration
+	// taken is when a pass that holds the writer throughout had it.
+	taken time.Time
+	// unsynced is how many pages earlier passes had left to sync when this one
+	// began (DB.unsyncedPages).
+	unsynced int64
+}
+
+// copied is how many frames the pass moved.
+//
+// The log cannot have restarted between the first reading and the pass: a restart
+// needs every frame copied, the first reading found frames waiting, and the
+// checkpoints' lock is held.
+func (p walPass) copied() int64 {
+	if p.skipped || p.collided {
+		return 0
+	}
+	return p.checkpointed - int64(p.before.backfilled)
+}
+
+// leavesUnsynced is how many copied pages the database file still has to sync
+// after the pass.
+//
+// SQLite syncs the file at the end of a pass that copied something, when the log
+// ends where the pass did. A log that has restarted since did end there. A commit
+// that lands between the sync and the second reading reads as one that kept the
+// sync from running, which gives the next pass a larger budget and nothing else.
+func (p walPass) leavesUnsynced() int64 {
+	copied := p.copied()
+	if copied > 0 && (!p.after.sameLog(p.before) || p.after.pending() <= 0) {
+		return 0
+	}
+	return p.unsynced + copied
 }
 
 // copyWAL reads the WAL-index, runs the checkpoint statement when frames wait,
@@ -543,6 +613,7 @@ type walPass struct {
 // unless holdWriter keeps the writer from before the first to after the second.
 // It records nothing; its caller does. THE CALLER HOLDS THE CHECKPOINTS' LOCK.
 func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter bool) (pass walPass, err error) {
+	pass.unsynced = d.unsyncedPages
 	read := d.readWALUnderWriter
 	if holdWriter {
 		queued := d.mono()
@@ -552,7 +623,7 @@ func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter 
 		if err != nil {
 			return pass, walReadingFailure(err, "taking the writer for the %s-triggered checkpoint", trigger)
 		}
-		pass.holding = true
+		pass.holding, pass.taken = true, taken
 		// The scheduler's own release, as readWALUnderWriter's is.
 		defer func() {
 			pass.held = d.mono().Sub(taken)
@@ -589,6 +660,16 @@ func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter 
 	if err != nil {
 		return pass, walReadingFailure(err, "reading the WAL-index after the %s-triggered checkpoint", trigger)
 	}
+	// A LOG THAT RESTARTED WAS COPIED WHOLE. The pass reports the backfill
+	// mark it reads once it is done, and a producer's commit may restart the
+	// log in between, putting the mark back to zero. A restart needs every
+	// frame of the log copied, and one checkpoint runs at a time, so a new
+	// salt means this pass copied every frame it saw. Without a restart the
+	// mark can only have moved by this pass, so it is exact.
+	if !pass.after.sameLog(pass.before) {
+		pass.checkpointed = pass.frames
+	}
+	d.unsyncedPages = pass.leavesUnsynced()
 	return pass, nil
 }
 
@@ -635,6 +716,7 @@ func (d *DB) copyWaiting(ctx context.Context) error {
 	if err := d.syncDatabaseFile(); err != nil {
 		return storagef(err, "syncing the database file for a rewrite")
 	}
+	d.unsyncedPages = 0
 	return nil
 }
 
@@ -670,6 +752,7 @@ func (d *DB) syncBeforeHold() error {
 	if err := syncFile(); err != nil {
 		return d.refuse(fields, storagef(err, "syncing the database file before the checkpoint at the log's bound, so the writer is not taken for it"))
 	}
+	d.unsyncedPages = 0
 	fields.Duration = d.mono().Sub(started)
 	d.log.Log(fields, "database file synced beside the writer before the checkpoint at the log's bound duration_ms={duration_ms}",
 		logging.Values{"duration_ms": fields.Duration.Milliseconds()})

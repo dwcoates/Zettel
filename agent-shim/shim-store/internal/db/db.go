@@ -256,6 +256,10 @@ type DB struct {
 	// dbFile is the descriptor the database file is synced through, opened at the
 	// open of the file that has the live name (openDatabaseFile).
 	dbFile *os.File
+	// unsyncedPages is how many pages checkpoints have copied into the database
+	// file since it was last synced, which the next pass to sync it pays for
+	// (CheckpointPerPage). Guarded by the checkpoints' lock (lockCheckpoints).
+	unsyncedPages int64
 	// syncDatabase, when set, replaces that sync. It is the seam a test uses to
 	// make it fail and to see when it runs. Nil in production.
 	syncDatabase func() error

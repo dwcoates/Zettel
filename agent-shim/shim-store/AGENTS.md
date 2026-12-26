@@ -1680,7 +1680,14 @@ arms are derived from, and each one is logged once with `refusal_site`.
   floored at the interactive threshold, so a healthy large batch on a large
   database does not warn while a pathological per-row cost (a reintroduced scan,
   a lost index) still does; `threshold_ms` on the record is the budget actually
-  applied. `statement` is a FAMILY NAME, never rendered SQL and never bound
+  applied. A `wal_checkpoint` holds no writer, so its budget is the interactive
+  threshold plus `CheckpointPerPage` (100us) for each page it copies and each page
+  earlier passes left for it to sync, which its record carries as
+  `unsynced_pages`: SQLite syncs the database file only after a pass during which
+  no commit landed, so a pass of a few rows can pay for the 16,000 pages before
+  it. The one copy that does hold the writer is the family `wal_checkpoint_held`,
+  timed from when it had the writer against the interactive threshold alone.
+  `statement` is a FAMILY NAME, never rendered SQL and never bound
   values — the payloads are opaque to the store, and quoting a parameterized
   statement would put session content into the global log. A malformed
   threshold or bulk-budget value aborts `db.Open`; a zero base is allowed
