@@ -396,6 +396,29 @@ func TestARestatedCutIsAnEdgeOnlyWhenMadeInThisWatchersTime(t *testing.T) {
 	}
 }
 
+// TestAHarnessIsHandedOverWithItsStartOpensInstalled covers what every test
+// that reads a watch's own stream stands on: the start's opens are joined, not
+// only seen made.
+func TestAHarnessIsHandedOverWithItsStartOpensInstalled(t *testing.T) {
+	// Arrange.
+	h := startHarness(t, Session{Started: sessionStarted("")}, nil)
+	join, joined := h.client.Settle, false
+	h.client.Settle = func() { join(); joined = true }
+
+	// Act.
+	h.takeStartOpens()
+
+	// Assert.
+	if !joined {
+		t.Fatal("the start's opens were taken without joining them, want them installed first")
+	}
+	h.w.mu.Lock()
+	defer h.w.mu.Unlock()
+	if h.w.main.stream == nil {
+		t.Fatal("the main agent's watch has no stream, want the start's own installed")
+	}
+}
+
 // TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed covers a workspace first
 // looked at while its watch is down: the cut its page draws was served to no
 // watch, and the next catch-up brings it.

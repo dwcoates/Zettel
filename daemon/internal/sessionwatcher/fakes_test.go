@@ -737,10 +737,20 @@ type harness struct {
 func newHarness(t *testing.T, session Session) *harness {
 	t.Helper()
 	h := startHarness(t, session, nil)
-	h.session = h.client.NextSessionOpen(t)
-	open := h.client.NextAgentOpenFor(t, "")
-	h.main, h.mainReq = open.Stream, open.Req
+	h.takeStartOpens()
 	return h
+}
+
+// takeStartOpens takes the session and main agent watches the start opened, and
+// returns once the watcher has INSTALLED them. The fake hands an open over as it
+// is made, which is before the watcher takes its lock to install the stream, so
+// a test reading the watcher's own state would otherwise race that install.
+func (h *harness) takeStartOpens() {
+	h.t.Helper()
+	h.session = h.client.NextSessionOpen(h.t)
+	open := h.client.NextAgentOpenFor(h.t, "")
+	h.main, h.mainReq = open.Stream, open.Req
+	h.client.SettleOpens()
 }
 
 // newHarnessAttachingPurely starts a watcher opened with NO session facts: the
@@ -795,9 +805,7 @@ func startHarnessWatched(t *testing.T, session Session, prep func(*watchtest.Cli
 func newHarnessWithMerge(t *testing.T, session Session) *harness {
 	t.Helper()
 	h := startHarnessSinks(t, session, nil, nil, &mergeSink{})
-	h.session = h.client.NextSessionOpen(t)
-	open := h.client.NextAgentOpenFor(t, "")
-	h.main, h.mainReq = open.Stream, open.Req
+	h.takeStartOpens()
 	return h
 }
 
