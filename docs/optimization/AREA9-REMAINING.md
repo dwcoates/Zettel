@@ -17,7 +17,7 @@ with its own.
 | `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `store-file-rewrite`, prompted 2026-12-26, at its cold gate until the user answers it | nothing |
 | `store-live-fragments`, the same | nothing |
-| `gate-pass-awaits-adoption`, begun 2026-12-26: why those two prompts stand at their gates | nothing |
+| `gate-pass-awaits-adoption`, queued 2026-12-26: why those two prompts stand at their gates | nothing |
 | `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
