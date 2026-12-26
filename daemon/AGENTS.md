@@ -279,19 +279,12 @@ mechanics (`integration/shareddaemon_test.go`).
 - **A case that changes state the whole daemon owns joins its group**:
   `newInGroup(t, group)` or `newRegisteredInGroup(t, group)`, one daemon per
   `daemonGroup`, its cases running one at a time. The groups are
-  `groupShutdownSchedule` (a shutdown schedule holds every workspace's
-  intake), `groupBrowserLauncher` (a case makes the one launcher stub fail)
-  and `groupAccountUsage` (a rate-limit event moves the one account's usage,
-  and a refusal blocks it), `groupUnservedCatalog` (a workspace with no shim draws the
-  catalog its login last served; no case of it starts a session) and
-  `groupBackloggedKeepalives` (SendBackloggedKeepalives asks every backlogged shim of
-  the daemon), `groupTabOrder` (tab numbers run across every repository,
-  and the arrangement lists them all), `groupDesktopBanner` (a banner
-  turns on the one editor's focus, and a focus gain claims the newest held
-  banner of any workspace), `groupLoginTerminal` (one login terminal per
-  account root), `groupSignInRequest` (a turn ending on a failure a sign-in
-  cures asks every strip of the one login to sign in), `groupDefaultModel` (the one login's default model) and
-  `groupEditorSession` (a new editor begins Zettel's one session) and
+  `groupAccountUsage` (a rate-limit event moves the one account's usage,
+  and a refusal blocks it), `groupBackloggedKeepalives`
+  (SendBackloggedKeepalives asks every backlogged shim of the daemon),
+  `groupLoginTerminal` (one login terminal per account root),
+  `groupSignInRequest` (a turn ending on a failure a sign-in cures asks
+  every strip of the one login to sign in) and
   `groupDerived` (a case creating a child or a fork, whose notice reaches its
   source after the case: `newDerivingDaemon`, `newDerivingOpened`). A new
   precondition is a new `daemonGroup`
@@ -346,8 +339,8 @@ in-memory logger's (owner ruling, 2026-11-20).
 
 - **One drive loop, two drivers.** `scenariogolden.Drive` serves a scenario
   through a `scenariogolden.Driver`. The in-process driver carries every
-  scenario; `integration/scenariogoldens_test.go` drives one or two through a
-  real daemon (`endToEndScenarios`) to prove the seam the projection cannot:
+  scenario; `integration/scenariogoldens_test.go` drives one through a real
+  daemon (`endToEndScenario`) to prove the seam the projection cannot:
   frames over the shim socket, routed by the daemon's watcher into its feed
   and read back over its API. A new scenario needs nothing but its golden.
 - **Rewriting a golden** is `ZETTEL_SCENARIO_GOLDENS_WRITE=1` on the
@@ -399,7 +392,6 @@ environment. Every flag is optional.
 | `--idle-cutoff <duration>` | park a session idle this long (the idle sweep) | the keep-alive idle cutoff |
 | `--pprof <unix path or 127.0.0.1:port>` | opt-in local profiling surface, opened BEFORE any dependency; a wildcard or routable bind is refused, not opened | off |
 | `--no-browser` | this daemon has NO external browser: `OpenExternal` answers `no_browser_configured` and nothing is launched. Without it the browser is still absent on a host where neither `$ZETTEL_BROWSER_CMD` nor the pinned default launcher exists | off |
-| `--feed-tail-retention <rows>` | how many published rows one feed retains for a tail's replay, which is what makes WatchFeed's `token_expired` refusal reachable | `$ZETTEL_FEED_TAIL_RETENTION`, else the resolver's `DefaultTailRetention` (4096) |
 | `--footer-momentary-dwell <duration>` | how long a MOMENTARY footer status (`interrupted`, `loading`) stands before the daemon's own successor push retires it | `$ZETTEL_FOOTER_MOMENTARY_DWELL`, else the resolver's `DefaultMomentaryDwell` (1.5s) |
 | `--layout-version` | print the state layout this binary writes (`wsm.LayoutVersion`) and exit, opening nothing; a deploy asks it of the STAGED binary | off |
 | `--migration-kind-from=N` | print whether the migration steps from layout N to this binary's own are `additive` or `breaking` (`wsm.ChainKind`) and exit, opening nothing; exit 1 with the reason on stderr when no chain reaches this layout; a deploy asks it of the STAGED binary | unset |
@@ -685,7 +677,6 @@ ending row, live and on replay.
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
 | `ZETTEL_TEST_HOLD_FIRST_WATCHER_START` | test only | an absolute unix socket path: the daemon dials it before starting its FIRST session watcher, after the bring-up marked the session started, and holds that start until the test closes the connection (`internal/workspace/watcherhold.go`). It pins open the window a prompt was once refused `no_session` in; the integration harness serves it as `harness.HoldFirstWatcherStart`. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, or relative, it is a BOOT REFUSAL. An unreachable hold, or one that ends in anything but the test's close, fails that watcher start at ERROR `daemon.workspace.watcher_hold` |
 | `ZETTEL_HIBERNATE_IDLE_CUTOFF_MS` | test only | compresses the idle cutoff (the name predates the one park and is kept so an existing setting still holds) |
-| `ZETTEL_FEED_TAIL_RETENTION` | test only | compresses the feed's tail retention (a whole number of rows). It BEATS `--feed-tail-retention`. A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
 | `ZETTEL_HOLDOUT_WARN_EVERY` | test only | compresses the rollout's never-free holdout warning cadence (a Go duration; the default is ten minutes). A malformed or non-positive value is a BOOT REFUSAL, never a fall-through to the default |
 | `ZETTEL_HANDOVER_FACTS_BOUND` | test only | bounds a successor's wait, on a mid-work adoption, for the adopted shim to re-announce its session facts (a Go duration; the default is 10s). A malformed or non-positive value is a BOOT REFUSAL |
 | `ZETTEL_WORKTREE_REAP_IDLE` | operator | read by the Resource Manager service, not the daemon (`cmd/zettel-resources/reaper.go`), as are the other `ZETTEL_WORKTREE_REAP_*` knobs: the landed-worktree reaper's idle threshold (a Go duration; default `24h`): a worktree with any sign of activity newer than this is never judged. A malformed or non-positive value is a BOOT REFUSAL. See "The landed-worktree reaper" |

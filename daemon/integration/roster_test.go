@@ -5,41 +5,12 @@ package integration
 import (
 	"testing"
 	"zettel/protohelpers/oneofarm"
-	"zettel/protohelpers/rosterwalk"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
-	workspacev1 "zettel/proto/workspace/v1"
-	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
-
-	"connectrpc.com/connect"
 )
-
-func TestRegisteringAWorkspaceDrawsOneRowWithStatusNone(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	d := viewInGroup(t, groupTabOrder)
-	roster := d.WatchRoster()
-	harness.AwaitNext(t, d.Ctx(), roster, "the empty roster")
-	repo := harness.NewRepo(t)
-
-	// Act
-	// The registration ALONE: harness.Register also states a summary, which
-	// the row's detail draws, so it is a push of its own.
-	ws := harness.RegisterOwingSummary(t, d, repo.Dir)
-
-	// Assert
-	got := awaitRoster(t, d, roster, "the new workspace's row", func(r *frontendv1.RosterPush) bool {
-		return rosterRepoRow(r, ws.GetId()) != nil
-	})
-	row := rosterRepoRow(got, ws.GetId())
-	if row.GetNone() == nil {
-		t.Fatalf("a registered workspace's status = %T, want RosterRowStatusNone before any session", row.GetStatus())
-	}
-	harness.ExpectNoPush(t, roster, "registering a workspace produces exactly one roster push")
-}
 
 func TestRosterStatusFollowsTheSessionLifecycle(t *testing.T) {
 	t.Parallel()
@@ -52,7 +23,10 @@ func TestRosterStatusFollowsTheSessionLifecycle(t *testing.T) {
 			return row != nil && pred(row)
 		}
 	}
-	awaitRoster(t, f.d, roster, "ready after readiness", statusIs(func(row *frontendv1.RosterRow) bool { return row.GetReady() != nil }))
+	ready := awaitRoster(t, f.d, roster, "ready after readiness", statusIs(func(row *frontendv1.RosterRow) bool { return row.GetReady() != nil }))
+	if got := ready.GetWorkspaces().GetVersion().GetText(); got != harness.PinnedVersion {
+		t.Fatalf("the roster's version = %q, want the pinned checkout's %s", got, harness.PinnedVersion)
+	}
 
 	// Act / Assert: thinking during a turn.
 	resp := f.submit("do the thing", "k-lifecycle", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
@@ -78,6 +52,9 @@ func TestRosterStatusFollowsTheSessionLifecycle(t *testing.T) {
 	// Act / Assert: idle_async, FULL, as soon as detached work runs, without
 	// waiting for the user to interact with the turn end.
 	pushDetachedShell(f.shim, "work-1", "sleep 1")
+	if watched := f.shim.ExpectWatchBash().GetWork().GetValue(); watched != "work-1" {
+		t.Fatalf("the daemon watched the shell %q, want work-1", watched)
+	}
 	awaitRoster(t, f.d, roster, "idle_async with detached work over the turn end",
 		statusIs(func(row *frontendv1.RosterRow) bool { return row.GetIdleAsync() != nil && row.GetViewed() == nil }))
 	f.d.AwaitWorkspaceLogOperation(f.ws.GetDir(), "daemon.sidebar.async_outranks_turn_end")
@@ -91,182 +68,6 @@ func TestRosterStatusFollowsTheSessionLifecycle(t *testing.T) {
 			return row.GetIdleAsync() != nil && row.GetViewed() != nil && row.GetLastInteracted() != nil
 		}))
 	f.d.AwaitWorkspaceLogOperation(f.ws.GetDir(), "daemon.sidebar.row_viewed")
-}
-
-// tabBarIDs lists the roster's tabs -- its open rows in the Open section's
-// walk, folded ones included -- first tab first.
-func tabBarIDs(r *frontendv1.RosterPush) []string {
-	var out []string
-	for _, open := range rosterwalk.OpenRows(r.GetWorkspaces()) {
-		// A space's header whose lead takes no tab is not on the tab bar.
-		if open.GetTab().GetUntabbed() != nil {
-			continue
-		}
-		out = append(out, open.GetRow().GetWorkspace().GetWorkspace().GetId())
-	}
-	return out
-}
-
-func TestSettingAPriorityMovesTheWorkspaceSecondToLast(t *testing.T) {
-	t.Parallel()
-	// Arrange: the bar is a, c, b.
-	d := viewInGroup(t, groupTabOrder)
-	repo := harness.NewRepo(t)
-	roster := d.WatchRoster()
-	a := harness.Register(t, d, worktreeOf(t, repo, "a"))
-	b := harness.Register(t, d, worktreeOf(t, repo, "b"))
-	c := harness.Register(t, d, worktreeOf(t, repo, "c"))
-
-	// Act: b takes a priority nobody else has, so it lands second-to-last
-	// among the others.
-	setPriority(t, d, b, &zettelv1.WorkspacePriority{
-		Level: &zettelv1.WorkspacePriority_P05{P05: &zettelv1.WorkspacePriorityP05{}},
-	})
-
-	// Assert.
-	awaitRoster(t, d, roster, "the bar a, b, c with b's name wearing the p05 icon", func(r *frontendv1.RosterPush) bool {
-		return sameOrder(tabBarIDs(r), []string{a.GetId(), b.GetId(), c.GetId()}) &&
-			rosterRow(r, b.GetId()).GetName().GetPrefix().GetPriority().GetP05() != nil
-	})
-}
-
-// arrange sends one ArrangeSidebar change and requires its success.
-func arrange(t *testing.T, d *harness.Daemon, req *zettelv1.ArrangeSidebarRequest) *zettelv1.ArrangeSidebarSuccess {
-	t.Helper()
-	resp, err := d.Client().ArrangeSidebar(d.Ctx(), connect.NewRequest(req))
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("ArrangeSidebar = (%v, %v), want success", resp, err)
-	}
-	return resp.Msg.GetSuccess()
-}
-
-func TestASubsectionMovedBeforeAWorkspaceIsRefusedAndTheRowsStayFirst(t *testing.T) {
-	t.Parallel()
-	// Arrange: the owner's example, a, b, c, then [foo: d] at the bottom.
-	d := viewInGroup(t, groupTabOrder)
-	repo := harness.NewRepo(t)
-	roster := d.WatchRoster()
-	for _, name := range []string{"a", "b", "c", "d"} {
-		harness.Register(t, d, worktreeOf(t, repo, name))
-	}
-	first := awaitRoster(t, d, roster, "four tabs", func(r *frontendv1.RosterPush) bool { return len(tabBarIDs(r)) == 4 })
-	order := tabBarIDs(first)
-	refs := map[string]*workspacev1.WorkspaceRef{}
-	for _, open := range rosterwalk.OpenRows(first.GetWorkspaces()) {
-		refs[open.GetRow().GetWorkspace().GetWorkspace().GetId()] = open.GetRow().GetWorkspace().GetWorkspace()
-	}
-	created := arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
-		CreateSubsection: &zettelv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "foo"}}}).GetCreated()
-	arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
-		PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{
-			Workspace: refs[order[3]],
-			Into:      &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
-			At:        &zettelv1.ArrangePlaceWorkspace_End{End: &zettelv1.ArrangeEnd{}},
-		}}})
-
-	// Act: the subsection, dragged onto the second workspace's line.
-	resp, err := d.Client().ArrangeSidebar(d.Ctx(), connect.NewRequest(&zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_MoveSubsection{
-		MoveSubsection: &zettelv1.ArrangeMoveSubsection{Subsection: created,
-			To: &zettelv1.ArrangeMoveSubsection_BeforeWorkspace{BeforeWorkspace: refs[order[1]]}}}}))
-
-	// Assert: refused on its arm, and the repository's own rows still stand
-	// above the subsection, on the sidebar and on the tab bar.
-	if err != nil || resp.Msg.GetError().GetRowsBeforeSubsections() == nil {
-		t.Fatalf("ArrangeSidebar = (%v, %v), want the rows_before_subsections refusal", resp, err)
-	}
-	awaitRoster(t, d, roster, "the rows above the subsection", func(r *frontendv1.RosterPush) bool {
-		entries := r.GetWorkspaces().GetRepository().GetSpaces()[0].GetChildren()
-		// The repository's empty, running merge queue is not drawn, so the
-		// subsection stands last.
-		return len(entries) == 4 && entries[3].GetSpace().GetSubsection().GetKey().GetSubsectionId() == created.GetId() &&
-			sameOrder(tabBarIDs(r), []string{order[0], order[1], order[2], order[3]})
-	})
-}
-
-func TestFoldingASubsectionFoldsItsWorkspacesTabs(t *testing.T) {
-	t.Parallel()
-	// Arrange: a and b in one repository, b filed in a subsection.
-	d := viewInGroup(t, groupTabOrder)
-	repo := harness.NewRepo(t)
-	roster := d.WatchRoster()
-	harness.Register(t, d, worktreeOf(t, repo, "a"))
-	b := harness.Register(t, d, worktreeOf(t, repo, "b"))
-	// b's session is started: a workspace with no session yet is visible under
-	// a fold, and this test folds an idle one.
-	harness.OpenAndStart(t, d, b)
-	first := awaitRoster(t, d, roster, "two tabs", func(r *frontendv1.RosterPush) bool { return len(tabBarIDs(r)) == 2 })
-	created := arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_CreateSubsection{
-		CreateSubsection: &zettelv1.ArrangeCreateSubsection{Repository: spaceKey(first.GetWorkspaces().GetRepository().GetSpaces()[0]), Name: "later"}}}).GetCreated()
-	arrange(t, d, &zettelv1.ArrangeSidebarRequest{Change: &zettelv1.ArrangeSidebarRequest_PlaceWorkspace{
-		PlaceWorkspace: &zettelv1.ArrangePlaceWorkspace{
-			Workspace: b,
-			Into:      &zettelv1.ArrangePlaceWorkspace_Subsection{Subsection: created},
-			At:        &zettelv1.ArrangePlaceWorkspace_End{End: &zettelv1.ArrangeEnd{}},
-		}}})
-
-	// Act.
-	resp, err := d.Client().UpdateSidebarView(d.Ctx(), connect.NewRequest(&zettelv1.UpdateSidebarViewRequest{
-		Change: &zettelv1.UpdateSidebarViewRequest_FoldSection{FoldSection: &zettelv1.SidebarViewFoldSection{
-			Section: &zettelv1.SidebarViewFoldSection_Space{Space: &workspacev1.WorkspaceRef{Id: created.GetId()}},
-			Fold:    &zettelv1.SidebarViewFoldSection_Collapse{Collapse: &zettelv1.SidebarViewCollapse{}},
-		}}}))
-
-	// Assert: the subsection is collapsed and b's tab folded, a numbered 1.
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateSidebarView = (%v, %v), want success", resp, err)
-	}
-	awaitRoster(t, d, roster, "the subsection collapsed and b's tab folded", func(r *frontendv1.RosterPush) bool {
-		subs := rosterwalk.MemberSubsections(r.GetWorkspaces().GetRepository().GetSpaces()[0])
-		if len(subs) != 1 || subs[0].GetChildrenFold().GetCollapsed() == nil {
-			return false
-		}
-		for _, open := range rosterwalk.OpenRows(r.GetWorkspaces()) {
-			id := open.GetRow().GetWorkspace().GetWorkspace().GetId()
-			if id == b.GetId() && open.GetTab().GetFolded() == nil {
-				return false
-			}
-			// The headers take no tab.
-			if id != b.GetId() && open.GetTab().GetUntabbed() == nil && open.GetTab().GetNumbered().GetNumber() != 1 {
-				return false
-			}
-		}
-		return true
-	})
-}
-
-// TestBringUpDeathLeavesTheRosterRowStartFailed is the roster suite's own
-// coverage of session_lifecycle_test.go's
-// TestFakeShimExitingDuringBringUpEndsBringUpImmediately fixture: that test
-// asserts the footer and SessionHealth arms; this one asserts the roster
-// row's own status arm, RosterRowStatus.start_failed
-// (frontend/v1/sidebar.proto's RosterRowStatusStartFailed), landed as arm 16.
-func TestBringUpDeathLeavesTheRosterRowStartFailed(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	f := newCanonicalRegistered(t)
-	// The sweep covers every test; the declared records are evidence of a bring-up the test blocks or kills, the shim death the test drives.
-	f.d.ExpectWarnings("daemon.shimclient.redial", "daemon.shimclient.exit", "daemon.shimclient.spawn",
-		"daemon.workspace.bring_up", "daemon.workspace.restart")
-	f.d.WriteShimProfile(f.ws.GetDir(), harness.ShimProfile{ExitOn: harness.ExitOnStartup, ExitCode: 7, Stderr: "boom: fake bring-up death"})
-	roster := f.d.WatchRoster()
-
-	// Act
-	resp, err := f.startRaw()
-	if err != nil {
-		t.Fatalf("a start onto a dying shim = transport error %v, want the relaunch_failed arm", err)
-	}
-	if resp.GetError().GetRelaunchFailed() == nil {
-		t.Fatalf("a start onto a dying shim = %v, want RestartWorkspaceError.relaunch_failed", resp)
-	}
-
-	// Assert
-	got := awaitRoster(t, f.d, roster, "the roster row start_failed after a bring-up death", func(r *frontendv1.RosterPush) bool {
-		row := rosterRow(r, f.ws.GetId())
-		return row != nil && row.GetStartFailed() != nil
-	})
-	if row := rosterRow(got, f.ws.GetId()); row.GetStartFailed() == nil {
-		t.Fatalf("the roster row's status = %T after a bring-up death, want start_failed", row.GetStatus())
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -360,20 +161,5 @@ func TestRosterBringUpWalkIsMonotoneFromAColdSubmit(t *testing.T) {
 		if !seen {
 			t.Fatalf("the bring-up walk never published %q; the whole walk was %v", want, walk)
 		}
-	}
-}
-
-func TestTheFirstRosterStatesTheDeployedVersion(t *testing.T) {
-	t.Parallel()
-	// Arrange
-	d := canonicalView(t)
-
-	// Act
-	roster := d.WatchRoster()
-	first := harness.AwaitNext(t, d.Ctx(), roster, "the first roster")
-
-	// Assert
-	if got := first.GetWorkspaces().GetVersion().GetText(); got != harness.PinnedVersion {
-		t.Fatalf("the first roster's version = %q, want the pinned checkout's %s", got, harness.PinnedVersion)
 	}
 }

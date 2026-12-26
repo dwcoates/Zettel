@@ -1,7 +1,6 @@
 package daemonrules
 
 import (
-	"bytes"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -993,16 +992,14 @@ var (
 // one function hands to another is named apart from any arming of it.
 func armedWaits(t *testing.T, file sourcescan.File) []string {
 	t.Helper()
-	file.Source = bytes.ReplaceAll(file.Source, []byte("clock.Timer"), []byte("handedTimer"))
-	return placesOf(t, file, armsAWait)
+	return placesOf(t, file.Replaced("clock.Timer", "handedTimer"), armsAWait)
 }
 
 // boundsWaitedByHand answers where FILE uses a timer's channel (placesOf)
 // other than as the bound it hands drainStep.
 func boundsWaitedByHand(t *testing.T, file sourcescan.File) []string {
 	t.Helper()
-	file.Source = bytes.ReplaceAll(file.Source, []byte(drainStepCall), []byte("drainStep(ctx, log, op, nil,"))
-	return placesOf(t, file, timerChannel)
+	return placesOf(t, file.Replaced(drainStepCall, "drainStep(ctx, log, op, nil,"), timerChannel)
 }
 
 // placesOf answers where RE matches in FILE: one "file.go:function" per

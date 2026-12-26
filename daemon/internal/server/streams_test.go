@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,88 +47,171 @@ func footerMark(view *frontendv1.FooterView) int64 {
 	return view.GetStrip().GetClock().GetTurnStartedAtMs()
 }
 
-// TestStandingStreamFlushesHeadersOnAccept pins the acceptance rule: a watch
-// with NOTHING published yet is still an accepted watch, and the client learns
-// that from the response headers before any frame.
-func TestStandingStreamFlushesHeadersOnAccept(t *testing.T) {
-	// Arrange: no view has ever been published for this workspace.
-	h := newHarness(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+// flushBound is how long a test waits on a stream's response headers or its
+// first views: a small multiple of a loopback round trip.
+const flushBound = 5 * time.Second
 
-	// Act.
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
-		Workspace: ref(),
-	}))
-	if dialErr != nil {
-		t.Fatalf("open the stream: %v", dialErr)
+// responseHeader opens a stream and answers its response headers, which
+// ResponseHeader blocks for.
+func responseHeader[Req, Resp any](
+	open func(context.Context, *connect.Request[Req]) (*connect.ServerStreamForClient[Resp], error),
+	ctx context.Context,
+	req *Req,
+) (http.Header, error) {
+	stream, err := open(ctx, connect.NewRequest(req))
+	if err != nil {
+		return nil, err
 	}
 	// A standing watch is ended by CANCELLING its context, never by Close:
 	// ServerStreamForClient.Close drains the body and blocks forever on a
 	// stream that never ends (ARCHITECTURE.md "Standing-stream mechanics").
-	header := stream.ResponseHeader()
+	return stream.ResponseHeader(), nil
+}
 
-	// Assert: CallServerStream returns once headers arrive, so a non-empty
-	// content type proves acceptance was observable before the first view.
-	if header.Get("Content-Type") == "" {
-		t.Fatal("the stream's response headers were not flushed on acceptance")
+// TestStandingStreamFlushesHeadersOnAccept pins the acceptance rule: a watch
+// with NOTHING published yet is still an accepted watch, and the client learns
+// that from the response headers before any frame. The two per-workspace
+// streams that send a frame on open (WatchHostWorkspace, WatchWebWorkspace)
+// flush with that frame, so no case here could fail for them.
+func TestStandingStreamFlushesHeadersOnAccept(t *testing.T) {
+	tests := []struct {
+		name string
+		open func(h *harness, ctx context.Context) (http.Header, error)
+	}{
+		{name: "WatchFooter", open: func(h *harness, ctx context.Context) (http.Header, error) {
+			return responseHeader(h.Client.WatchFooter, ctx, &zettelv1.WatchFooterRequest{Workspace: ref()})
+		}},
+		{name: "WatchTopbar", open: func(h *harness, ctx context.Context) (http.Header, error) {
+			return responseHeader(h.Client.WatchTopbar, ctx, &zettelv1.WatchTopbarRequest{Workspace: ref()})
+		}},
+		{name: "WatchWorkspaceRoster", open: func(h *harness, ctx context.Context) (http.Header, error) {
+			return responseHeader(h.Client.WatchWorkspaceRoster, ctx, &zettelv1.WatchWorkspaceRosterRequest{})
+		}},
+		{name: "WatchDaemon from a webview", open: func(h *harness, ctx context.Context) (http.Header, error) {
+			return responseHeader(h.Client.WatchDaemon, ctx, webviewDaemonRequest)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: no view has ever been published.
+			h := newHarness(t)
+			ctx, cancel := context.WithTimeout(context.Background(), flushBound)
+			defer cancel()
+
+			// Act.
+			header, err := tc.open(h, ctx)
+
+			// Assert: headers with a content type prove acceptance was
+			// observable before the first view.
+			if err != nil {
+				t.Fatalf("open the stream: %v", err)
+			}
+			if header.Get("Content-Type") == "" {
+				t.Fatal("the stream's response headers were not flushed on acceptance")
+			}
+		})
+	}
+}
+
+// markedWatch is a per-workspace view stream whose views a test marks with a
+// number, so it can tell two publications apart.
+type markedWatch struct {
+	rpc string
+	// publish publishes a view carrying mark.
+	publish func(h *harness, mark int64)
+	// open opens the stream, answering the read of its next view's mark.
+	open func(t *testing.T, h *harness, ctx context.Context) (next func() int64)
+}
+
+// nextMark reads stream's next view and answers mark's reading of it.
+func nextMark[Resp any](t *testing.T, stream *connect.ServerStreamForClient[Resp], err error, mark func(*Resp) int64) func() int64 {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("open the stream: %v", err)
+	}
+	return func() int64 {
+		t.Helper()
+		if !stream.Receive() {
+			t.Fatalf("receive a view: %v", stream.Err())
+		}
+		return mark(stream.Msg())
+	}
+}
+
+// markedWatches is every stream serveTopic serves from a resolver's topic.
+func markedWatches() []markedWatch {
+	return []markedWatch{
+		{
+			rpc:     "WatchFooter",
+			publish: func(h *harness, mark int64) { h.Footer.topic.Publish(footerView(mark)) },
+			open: func(t *testing.T, h *harness, ctx context.Context) func() int64 {
+				stream, err := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{Workspace: ref()}))
+				return nextMark(t, stream, err, func(r *zettelv1.WatchFooterResponse) int64 { return footerMark(r.GetFooter()) })
+			},
+		},
+		{
+			rpc: "WatchTopbar",
+			publish: func(h *harness, mark int64) {
+				h.Topbar.topic.Publish(&frontendv1.TopbarView{Title: &frontendv1.TopbarTitle{Text: strconv.FormatInt(mark, 10)}})
+			},
+			open: func(t *testing.T, h *harness, ctx context.Context) func() int64 {
+				stream, err := h.Client.WatchTopbar(ctx, connect.NewRequest(&zettelv1.WatchTopbarRequest{Workspace: ref()}))
+				return nextMark(t, stream, err, func(r *zettelv1.WatchTopbarResponse) int64 {
+					mark, err := strconv.ParseInt(r.GetTopbar().GetTitle().GetText(), 10, 64)
+					if err != nil {
+						t.Fatalf("the topbar's title carries no mark: %v", err)
+					}
+					return mark
+				})
+			},
+		},
 	}
 }
 
 // TestStandingStreamSendsLatestViewFirst pins the first half of the
 // subscription invariant: the most recently published view arrives first.
 func TestStandingStreamSendsLatestViewFirst(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	h.Footer.topic.Publish(footerView(11))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	for _, watch := range markedWatches() {
+		t.Run(watch.rpc, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			watch.publish(h, 10)
+			watch.publish(h, 11)
+			ctx, cancel := context.WithTimeout(context.Background(), flushBound)
+			defer cancel()
 
-	// Act.
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
-		Workspace: ref(),
-	}))
-	if dialErr != nil {
-		t.Fatalf("open the stream: %v", dialErr)
-	}
-	if !stream.Receive() {
-		t.Fatalf("receive the latest view: %v", stream.Err())
-	}
+			// Act.
+			got := watch.open(t, h, ctx)()
 
-	// Assert.
-	if got := footerMark(stream.Msg().GetFooter()); got != 11 {
-		t.Fatalf("first view = %d, want the latest published one", got)
+			// Assert.
+			if got != 11 {
+				t.Fatalf("first view = %d, want the latest published one", got)
+			}
+		})
 	}
 }
 
 // TestStandingStreamSendsLaterViewsInOrder pins the second half: every later
 // view follows in publication order, skipping none.
 func TestStandingStreamSendsLaterViewsInOrder(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	stream, dialErr := h.Client.WatchFooter(ctx, connect.NewRequest(&zettelv1.WatchFooterRequest{
-		Workspace: ref(),
-	}))
-	if dialErr != nil {
-		t.Fatalf("open the stream: %v", dialErr)
-	}
+	for _, watch := range markedWatches() {
+		t.Run(watch.rpc, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			ctx, cancel := context.WithTimeout(context.Background(), flushBound)
+			defer cancel()
+			next := watch.open(t, h, ctx)
 
-	// Act.
-	h.Footer.topic.Publish(footerView(1))
-	h.Footer.topic.Publish(footerView(2))
-	var got []int64
-	for range 2 {
-		if !stream.Receive() {
-			t.Fatalf("receive a view: %v", stream.Err())
-		}
-		got = append(got, footerMark(stream.Msg().GetFooter()))
-	}
+			// Act.
+			watch.publish(h, 1)
+			watch.publish(h, 2)
+			got := []int64{next(), next()}
 
-	// Assert.
-	if got[0] != 1 || got[1] != 2 {
-		t.Fatalf("views = %v, want [1 2] in publication order", got)
+			// Assert.
+			if got[0] != 1 || got[1] != 2 {
+				t.Fatalf("views = %v, want [1 2] in publication order", got)
+			}
+		})
 	}
 }
 
@@ -1153,7 +1237,7 @@ func TestAPerWorkspaceWatchOnARefTheRegistryRefusesIsTransportClosed(t *testing.
 				// Arrange.
 				log := &recordingLogger{}
 				h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
-				ctx, cancel := context.WithCancel(context.Background())
+				ctx, cancel := context.WithTimeout(context.Background(), flushBound)
 				defer cancel()
 
 				// Act.

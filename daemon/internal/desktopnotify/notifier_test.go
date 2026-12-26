@@ -234,6 +234,26 @@ func TestNotifierPostsNothingWhenEmacsIsFocused(t *testing.T) {
 	}
 }
 
+// TestTheNotifiersOwnFocusDecidesItsBanners: the focus the notifier hands the
+// server is the one it decides on, so a focus reported there silences it.
+func TestTheNotifiersOwnFocusDecidesItsBanners(t *testing.T) {
+	// Arrange
+	f := newNotifierFixture(t, named)
+	f.notifier.Focus().Attach(false)
+	if _, err := f.notifier.Focus().Report(true); err != nil {
+		t.Fatalf("Report: %v", err)
+	}
+
+	// Act
+	f.notifier.Post("ws1", "turn_ended", func(context.Context, string) Banner { return Banner{Title: "t"} })
+	f.notifier.wg.Wait()
+
+	// Assert
+	if got := f.backend.banners(); len(got) != 0 {
+		t.Fatalf("posted %d banners after the notifier's own focus was reported gained, want none", len(got))
+	}
+}
+
 func TestNotifierRechecksFocusAfterComposing(t *testing.T) {
 	// Arrange
 	f := newNotifierFixture(t, named)

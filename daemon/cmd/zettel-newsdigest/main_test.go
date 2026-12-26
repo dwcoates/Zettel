@@ -57,6 +57,33 @@ func TestBuildRefusesARefusedKnobAndRecordsIt(t *testing.T) {
 	}
 }
 
+// seedDaemonDigest writes the daemon's own database holding one finished run
+// whose standing digest is these bytes.
+func seedDaemonDigest(t *testing.T, layout stateroot.Layout, standing []byte) {
+	t.Helper()
+	daemonDB, err := sql.Open("sqlite", layout.DB())
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	end := strconv.FormatInt(time.Now().UnixNano(), 10)
+	for _, stmt := range []string{
+		`CREATE TABLE news_digest (id INTEGER PRIMARY KEY CHECK (id = 1), last_run_end INTEGER NOT NULL, baseline INTEGER, latest_digest_id TEXT, standing BLOB, latest_overlay BLOB, latest_made_at INTEGER, history_since INTEGER)`,
+		`CREATE TABLE news_digest_sources (source_key TEXT PRIMARY KEY, snapshot TEXT NOT NULL)`,
+		`CREATE TABLE news_digest_items (run_end INTEGER NOT NULL, position INTEGER NOT NULL, item BLOB NOT NULL, risk TEXT, PRIMARY KEY (run_end, position))`,
+	} {
+		if _, err := daemonDB.Exec(stmt); err != nil {
+			t.Fatalf("seed %q: %v", stmt, err)
+		}
+	}
+	if _, err := daemonDB.Exec(`INSERT INTO news_digest (id, last_run_end, latest_digest_id, standing) VALUES (1, `+end+`, 'kept', ?)`, standing); err != nil {
+		t.Fatalf("seed the digest: %v", err)
+	}
+	_ = daemonDB.Close()
+	if err := os.MkdirAll(layout.LogsDir(), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+}
+
 // TestTheFirstStartStandsTheDigestTheDaemonKept seeds the daemon's own
 // database with a digest nobody dismissed, starts the service's build over that
 // state root, and reads the standing it serves: the boot recovery.
@@ -79,27 +106,7 @@ func TestTheFirstStartStandsTheDigestTheDaemonKept(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	daemonDB, err := sql.Open("sqlite", layout.DB())
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	end := strconv.FormatInt(time.Now().UnixNano(), 10)
-	for _, stmt := range []string{
-		`CREATE TABLE news_digest (id INTEGER PRIMARY KEY CHECK (id = 1), last_run_end INTEGER NOT NULL, baseline INTEGER, latest_digest_id TEXT, standing BLOB, latest_overlay BLOB, latest_made_at INTEGER, history_since INTEGER)`,
-		`CREATE TABLE news_digest_sources (source_key TEXT PRIMARY KEY, snapshot TEXT NOT NULL)`,
-		`CREATE TABLE news_digest_items (run_end INTEGER NOT NULL, position INTEGER NOT NULL, item BLOB NOT NULL, risk TEXT, PRIMARY KEY (run_end, position))`,
-	} {
-		if _, err := daemonDB.Exec(stmt); err != nil {
-			t.Fatalf("seed %q: %v", stmt, err)
-		}
-	}
-	if _, err := daemonDB.Exec(`INSERT INTO news_digest (id, last_run_end, latest_digest_id, standing) VALUES (1, `+end+`, 'kept', ?)`, overlay); err != nil {
-		t.Fatalf("seed the digest: %v", err)
-	}
-	_ = daemonDB.Close()
-	if err := os.MkdirAll(layout.LogsDir(), 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
-	}
+	seedDaemonDigest(t, layout, overlay)
 	log := dlog.NewTestLogger()
 	ctx := context.Background()
 
@@ -109,9 +116,6 @@ func TestTheFirstStartStandsTheDigestTheDaemonKept(t *testing.T) {
 		t.Fatalf("build: %v", err)
 	}
 	defer closeStore()
-	if err := digest.Republish(ctx); err != nil {
-		t.Fatalf("Republish: %v", err)
-	}
 
 	// Assert
 	standing, ok := digest.Topic().Latest()
@@ -120,5 +124,46 @@ func TestTheFirstStartStandsTheDigestTheDaemonKept(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(layout.Dir(), stateFileName)); err != nil {
 		t.Fatalf("the service's own state file is missing: %v", err)
+	}
+}
+
+// TestAStartWithNoDigestStandsNone builds the service over a state root no
+// digest was ever kept in: its first standing says there is none, rather than
+// leaving a watch with nothing.
+func TestAStartWithNoDigestStandsNone(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+
+	// Act
+	digest, closeStore, err := build(context.Background(), options{layout: layoutIn(t), promptsDir: t.TempDir()}, log)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	defer closeStore()
+
+	// Assert
+	standing, ok := digest.Topic().Latest()
+	if !ok || standing.GetNone() == nil {
+		t.Fatalf("standing = (%v, %v), want none published", standing, ok)
+	}
+}
+
+// TestBuildRefusesAStandingDigestThatDoesNotDecode pins that a standing nobody
+// can read ends the start, recorded, rather than serving no standing.
+func TestBuildRefusesAStandingDigestThatDoesNotDecode(t *testing.T) {
+	// Arrange
+	layout := layoutIn(t)
+	seedDaemonDigest(t, layout, []byte{0xff})
+	log := dlog.NewTestLogger()
+
+	// Act
+	digest, _, err := build(context.Background(), options{layout: layout, promptsDir: t.TempDir()}, log)
+
+	// Assert
+	if err == nil || digest != nil {
+		t.Fatalf("build = (%v, %v), want a refusal", digest, err)
+	}
+	if got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(got) != 1 || got[0].Context["digest"] != "kept" || got[0].Context["cause"] == nil {
+		t.Fatalf("records = %v, want one ERROR naming the digest and the cause", log.Records())
 	}
 }

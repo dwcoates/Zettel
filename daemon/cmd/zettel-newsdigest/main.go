@@ -153,12 +153,6 @@ func run(o options) (err error) {
 	}
 	srv := newsdigestrpc.NewServer(digest, log)
 
-	// THE STANDING IS READ BEFORE ANYTHING IS SERVED, so the first message any
-	// watch sends is a standing somebody read.
-	if err := digest.Republish(ctx); err != nil {
-		return fmt.Errorf("zettel-newsdigest: read the standing digest: %w", err)
-	}
-
 	// THE RUN IN FLIGHT ENDS WITH ITS CONTEXT at the stop, and records
 	// nothing: the cadence stays where it was, so the next start runs it again.
 	// A refresh in flight is a request too, and a model call outlives any bound
@@ -169,8 +163,9 @@ func run(o options) (err error) {
 }
 
 // build opens the service's own state file (importing the daemon's copy on
-// the first start) and builds the digest from the schedule's knobs. A refused
-// knob or sources file is a boot failure, recorded here.
+// the first start), builds the digest from the schedule's knobs and publishes
+// the standing digest the state file holds. A refused knob or sources file is
+// a boot failure, recorded here.
 func build(ctx context.Context, o options, log dlog.Logger) (*newsdigest.Digester, func(), error) {
 	const op = "daemon.newsdigest.service.build"
 	windows, err := newsdigest.WindowsFromEnv(os.Getenv)
@@ -219,6 +214,13 @@ func build(ctx context.Context, o options, log dlog.Logger) (*newsdigest.Digeste
 		_ = state.Close()
 		log.Error(op, "the news digest could not be built", dlog.Context{"cause": err.Error()})
 		return nil, nil, fmt.Errorf("zettel-newsdigest: build the news digest: %w", err)
+	}
+	// THE STANDING IS READ BEFORE ANYTHING IS SERVED, so the first message any
+	// watch sends is a standing somebody read. Republish records its own
+	// failure.
+	if err := digest.Republish(ctx); err != nil {
+		_ = state.Close()
+		return nil, nil, fmt.Errorf("zettel-newsdigest: read the standing digest: %w", err)
 	}
 	log.Info(op, "the news digest is built", dlog.Context{
 		"sources": len(sources), "sources_file": sourcesFile, "vendor_bin": runner.Bin(),

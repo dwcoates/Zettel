@@ -10,8 +10,12 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
+	workspacev1 "zettel/proto/workspace/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
+
+	"connectrpc.com/connect"
 )
 
 // A BACKLOGGED WORKSPACE'S CACHE IS KEPT UNTIL IT LAPSES (owner request,
@@ -49,6 +53,24 @@ func backloggedAndHeld(t *testing.T) *fixture {
 	f.d.AwaitShimLoggedRequest(f.ws.GetDir(), harness.RPCStartSession, &shimv1.StartSessionRequest{})
 	hide(t, f.d, f.ws)
 	return f
+}
+
+// standDownWarnings are the records a stand-down's KillSession leaves, which
+// the fake shim answers by exiting (as the idle sweep's own tests declare).
+var standDownWarnings = []string{
+	"daemon.shimclient.redial", "daemon.sessionwatcher.reopen", "daemon.health.open_fault", "daemon.sessionwatcher.link_fault",
+	"daemon.sessionwatcher.watch_agent", "daemon.sessionwatcher.watch_session",
+	"daemon.shimclient.exit", "daemon.shimclient.kill_session", "daemon.workspace.bring_up",
+}
+
+// hide moves a workspace into the backlog.
+func hide(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef) {
+	t.Helper()
+	if _, err := d.Client().SetWorkspaceBacklogged(d.Ctx(), connect.NewRequest(&zettelv1.SetWorkspaceBackloggedRequest{
+		Workspace: ws, Visibility: &zettelv1.SetWorkspaceBackloggedRequest_Hide{Hide: &zettelv1.SetWorkspaceBackloggedHide{}},
+	})); err != nil {
+		t.Fatalf("SetWorkspaceBacklogged(hide) = error %v", err)
+	}
 }
 
 func TestABackloggedWorkspaceIsStoodDownAndStruckThroughWhenItsGatedCacheLapses(t *testing.T) {

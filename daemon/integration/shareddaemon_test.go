@@ -97,30 +97,14 @@ func newCanonicalRegistered(t *testing.T) *fixture {
 type daemonGroup string
 
 const (
-	// groupShutdownSchedule is the daemon whose shutdown schedule a case
-	// sets or cancels: a schedule holds every workspace's intake.
-	groupShutdownSchedule daemonGroup = "the shutdown schedule"
 	// groupAccountUsage is the daemon whose account usage a case moves with
 	// a rate-limit event: every workspace spends as the daemon's one
 	// account, whose allowances (and a refusal's block) are the account's.
 	groupAccountUsage daemonGroup = "the account's usage"
-	// groupUnservedCatalog is the daemon whose login has never served a model
-	// catalog: a workspace with no shim draws the catalog its login last
-	// served, and every case's workspace signs in as the daemon's one login.
-	// No case of the group starts a session.
-	groupUnservedCatalog daemonGroup = "a login that never served a model catalog"
 	// groupBackloggedKeepalives is the daemon whose backlogged workspaces a case
 	// keeps alive: SendBackloggedKeepalives asks every backlogged shim of the
 	// daemon, so one case's send reaches every other's.
 	groupBackloggedKeepalives daemonGroup = "the backlogged workspaces' keep-alives"
-	// groupTabOrder is the daemon whose sidebar a case arranges or reads
-	// whole: tab numbers run across every repository the daemon holds, and
-	// the arrangement lists every one of them.
-	groupTabOrder daemonGroup = "the sidebar's tab order"
-	// groupDesktopBanner is the daemon whose desktop banners a case raises or
-	// reads: whether a banner shows turns on the one editor's focus, and a
-	// focus gain claims the newest banner held for any workspace.
-	groupDesktopBanner daemonGroup = "the desktop banner"
 	// groupLoginTerminal is the daemon whose login terminal a case opens:
 	// there is one per account root, and every case's workspace signs in as
 	// the same default account.
@@ -132,10 +116,6 @@ const (
 	// workspace signs in as the daemon's one default account, so one case's
 	// refusal republishes every other case's topbar.
 	groupSignInRequest daemonGroup = "the account's sign-in request"
-	// groupDaemonStream is the daemon whose daemon-wide stream a case reads
-	// whole and then waits on for quiet: the barrier that wait takes is the
-	// daemon's, so no other case may be submitting on it.
-	groupDaemonStream daemonGroup = "a daemon-wide stream read for quiet"
 	// groupDerived is the daemon a case creates a child or a fork on: the
 	// derived workspace's notice reaches its source after the case is
 	// answered (newDerivingDaemon).

@@ -764,9 +764,6 @@ func NewFakePowerSource(t testing.TB, dir string) *FakePowerSource {
 // Unplug moves the machine onto its battery.
 func (p *FakePowerSource) Unplug() { p.set("battery") }
 
-// PlugIn moves the machine onto AC power.
-func (p *FakePowerSource) PlugIn() { p.set("ac") }
-
 // NewFakeHostTools writes the persistent-wifi host tools into dir
 // (ZETTEL_PERSISTENT_WIFI_TOOLS_DIR) and answers it. The machine they
 // describe starts joined to FakeHostNetwork with the mode off.

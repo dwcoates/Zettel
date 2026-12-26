@@ -18,12 +18,11 @@ const (
 )
 
 var (
-	DefaultCatalog                = shimfacts.DefaultCatalog
-	HealthyDiagnostics            = shimfacts.HealthyDiagnostics
-	UnhealthyDiagnostics          = shimfacts.UnhealthyDiagnostics
-	NetworkUnreachableDiagnostics = shimfacts.NetworkUnreachableDiagnostics
-	DefaultContextUsage           = shimfacts.DefaultContextUsage
-	EmptyFloorPage                = shimfacts.EmptyFloorPage
+	DefaultCatalog       = shimfacts.DefaultCatalog
+	HealthyDiagnostics   = shimfacts.HealthyDiagnostics
+	UnhealthyDiagnostics = shimfacts.UnhealthyDiagnostics
+	DefaultContextUsage  = shimfacts.DefaultContextUsage
+	EmptyFloorPage       = shimfacts.EmptyFloorPage
 )
 
 // mintID produces a fresh vendor session id.

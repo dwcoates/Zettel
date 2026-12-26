@@ -2,7 +2,7 @@
 //
 // The hook steps (blocked, failed) are retired: the shim's frames are asserted in
 // agent-shim/claude/shim/test/integration/scenario-frames.test.ts and the cards the
-// daemon draws from them in daemon/integration/feed_hooks_test.go.
+// daemon draws from them in daemon/internal/resolve/feed/bubbles_test.go.
 package e2e
 
 import (

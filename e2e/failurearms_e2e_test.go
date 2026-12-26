@@ -3,7 +3,7 @@
 // Under the owner's ruling (a) of 2026-10-14 every failure arm is pinned by
 // its two halves: the shim's scenario golden (testdata/scenario-goldens,
 // frames.json) and the daemon's projection of it (feed.json, checked by
-// daemon/integration/scenariogoldens_test.go). What stays here is the one
+// daemon/internal/scenariogolden/inprocess_test.go). What stays here is the one
 // test that wires the seam end to end -- a real prompt through SubmitPrompt,
 // answered by the real (--fake) shim against a named fake-SDK scenario --
 // and asserts what the feed and the footer draw for a failure Zettel

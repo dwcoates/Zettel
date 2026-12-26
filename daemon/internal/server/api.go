@@ -30,7 +30,6 @@ import (
 	"zettel/daemon/internal/chessboardrpc"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/deploy"
-	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/features"
@@ -256,15 +255,14 @@ type Deps struct {
 	// state every Emacs WatchDaemon stream subscribes to (a webview's never
 	// does: its topbar and footer views carry the same faults).
 	LoudFaults *publish.Topic[*zettelv1.DaemonFaultsStanding]
-	// Focus is Emacs's desktop focus: an Emacs WatchDaemon stream attaches it
-	// for the stream's lifetime, and ReportEditorFocus moves it.
-	Focus *desktopnotify.Focus
 	// Emacs measures the Emacs whose WatchDaemon stream stands, for as long
 	// as the stream does (runtimemetrics.Surface.AttachEmacs).
 	Emacs EmacsMeasure
 	// Banners is claimed by ReportEditorFocus's focus gain, and SelectWorkspace
 	// lets every held banner go: a workspace the user chose outranks any
-	// banner made before.
+	// banner made before. It also holds Emacs's desktop focus, which an Emacs
+	// WatchDaemon stream attaches for the stream's lifetime and
+	// ReportEditorFocus moves.
 	Banners Banners
 	// PersistentWifi backs UpdatePersistentWifiMode, and its topic is the
 	// `persistent_wifi` state every Emacs WatchDaemon stream subscribes to (a
@@ -808,8 +806,6 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the response reviser")
 	case deps.LoudFaults == nil:
 		return nil, missing("the standing loud faults")
-	case deps.Focus == nil:
-		return nil, missing("Emacs's focus")
 	case deps.Emacs == nil:
 		return nil, missing("the Emacs measure")
 	case deps.Latencies == nil:

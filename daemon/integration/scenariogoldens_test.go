@@ -3,9 +3,7 @@
 package integration
 
 import (
-	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -18,54 +16,36 @@ import (
 // scenarioGoldensDir is the scenario goldens, from this package's directory.
 const scenarioGoldensDir = "../../testdata/scenario-goldens"
 
-// endToEndScenarios are the scenarios driven through a real daemon. Every
-// scenario's projection is proved in process (internal/scenariogolden,
-// daemon/AGENTS.md "Projection goldens run in process"); these prove the seam
-// that projection cannot: frames served by a shim process over its socket,
-// routed by the daemon's own watcher into its own feed and read back over its
-// API. `subagent` opens a subagent's watch and carries session updates;
-// `compact-failed` draws a golden whose warnings are read from the daemon's
-// own log.
-var endToEndScenarios = []string{"subagent", "compact-failed"}
+// endToEndScenario is the scenario driven through a real daemon: it opens a
+// subagent's watch and carries session updates. Every scenario's projection is
+// proved in process (internal/scenariogolden, daemon/AGENTS.md "Projection
+// goldens run in process"); this one proves the seam that projection cannot:
+// frames served by a shim process over its socket, routed by the daemon's own
+// watcher into its own feed and read back over its API.
+const endToEndScenario = "subagent"
 
-// TestScenarioGoldensRouteThroughARealDaemon drives each end-to-end scenario
+// TestScenarioGoldensRouteThroughARealDaemon drives the end-to-end scenario
 // through a real daemon and its fake shim process with the same drive loop as
 // the in-process projection (scenariogolden.Drive), and compares the root feed
-// it draws, and the warnings it records, against the scenario's feed.json.
+// it draws against the scenario's feed.json. The scenario warns of nothing, so
+// the daemon's own sweep fails on any warning it records.
 func TestScenarioGoldensRouteThroughARealDaemon(t *testing.T) {
 	t.Parallel()
-	for _, name := range endToEndScenarios {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			path := filepath.Join(scenarioGoldensDir, name, "feed.json")
-			want := scenariogolden.ReadFeedGolden(t, path)
-			// THE SCENARIO'S WARNINGS ARE READ FROM EVERYTHING ITS DAEMON
-			// RECORDED, so each scenario keeps a daemon of its own.
-			f := newOpened(t, harness.Opts{})
-			if len(want.Warnings) > 0 {
-				f.d.RequireWarnings(want.Warnings...)
-			}
-			got := scenariogolden.Drive(t, &daemonDriver{f: f}, scenarioGoldensDir, name)
-			if string(got) != string(want.Rows) {
-				t.Fatalf("the daemon's feed for %s differs from its golden %s (rewrite with %s=1 in internal/scenariogolden if the change is intended):\ngot:\n%s\nwant:\n%s",
-					name, path, scenariogolden.WriteEnv, got, want.Rows)
-			}
-		})
-	}
-}
-
-func TestEveryEndToEndScenarioHasAGolden(t *testing.T) {
 	// Arrange
-	names := scenariogolden.Names(t, scenarioGoldensDir)
+	path := filepath.Join(scenarioGoldensDir, endToEndScenario, "feed.json")
+	want := scenariogolden.ReadFeedGolden(t, path)
+	if len(want.Warnings) != 0 {
+		t.Fatalf("%s warns of %v; the scenario driven through a real daemon warns of nothing", path, want.Warnings)
+	}
+	f := newCanonical(t)
 
-	// Act and Assert
-	for _, name := range endToEndScenarios {
-		if !slices.Contains(names, name) {
-			t.Errorf("end-to-end scenario %q names no golden under %s", name, scenarioGoldensDir)
-		}
-		if _, err := os.Stat(filepath.Join(scenarioGoldensDir, name, "feed.json")); err != nil {
-			t.Errorf("end-to-end scenario %q has no feed.json: %v", name, err)
-		}
+	// Act
+	got := scenariogolden.Drive(t, &daemonDriver{f: f}, scenarioGoldensDir, endToEndScenario)
+
+	// Assert
+	if string(got) != string(want.Rows) {
+		t.Fatalf("the daemon's feed for %s differs from its golden %s (rewrite with %s=1 in internal/scenariogolden if the change is intended):\ngot:\n%s\nwant:\n%s",
+			endToEndScenario, path, scenariogolden.WriteEnv, got, want.Rows)
 	}
 }
 

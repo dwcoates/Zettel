@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -71,7 +72,7 @@ func servicePathViolations(root string, entries []serviceEntry, list closureList
 func TestEveryServiceThatRunsAUsersProgramIsGivenThePath(t *testing.T) {
 	// Arrange
 	root := sourcescan.DaemonRoot(t)
-	raw, err := os.ReadFile(filepath.Join(root, "requirements.json"))
+	raw, err := repofiles.ReadFile(filepath.Join(root, "requirements.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

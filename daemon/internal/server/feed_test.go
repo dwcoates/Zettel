@@ -332,6 +332,61 @@ func TestWatchFeedRefusesATokenAnotherDaemonMinted(t *testing.T) {
 	}
 }
 
+// TestWatchFeedRecordsARefusedToken pins the two refusals of a token nothing
+// can be tailed from: transport-closed with its cause, recorded once at INFO,
+// and never warned. An expired pin's workspace is known, so its record is the
+// workspace's; a token this daemon never minted names none.
+func TestWatchFeedRecordsARefusedToken(t *testing.T) {
+	tests := []struct {
+		name      string
+		token     string
+		wantCause string
+		inGlobal  bool
+	}{
+		{name: "the pinned start is gone", token: "ft-1", wantCause: "token_expired"},
+		{name: "the token was never minted", token: "ft-never", wantCause: "unknown_token", inGlobal: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: one minted token, whose pin the feed no longer holds.
+			global, workspace := &recordingLogger{}, &recordingLogger{}
+			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: global, workspace: workspace} })
+			h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+			h.Feed.tailErr = feed.ErrTokenExpired
+			if _, err := h.Client.OpenFeed(context.Background(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref()})); err != nil {
+				t.Fatalf("OpenFeed: %v", err)
+			}
+
+			// Act.
+			stream, err := h.Client.WatchFeed(context.Background(), connect.NewRequest(&zettelv1.WatchFeedRequest{
+				Watch: &zettelv1.FeedWatchToken{Value: tc.token, Instance: string(testInstance)},
+			}))
+			err = firstStreamErr(stream, err)
+
+			// Assert.
+			if err == nil || !strings.Contains(err.Error(), "WatchFeed closed the stream: "+tc.wantCause) {
+				t.Fatalf("error = %v, want the transport-closed %s cause", err, tc.wantCause)
+			}
+			log := workspace
+			if tc.inGlobal {
+				log = global
+			}
+			var closed []map[string]any
+			for _, rec := range log.at("INFO") {
+				if rec.Operation == "daemon.refusal.transport_closed" {
+					closed = append(closed, rec.Context)
+				}
+			}
+			if len(closed) != 1 || closed[0]["rpc"] != "WatchFeed" || closed[0]["cause"] != tc.wantCause {
+				t.Fatalf("transport-closed records = %v, want one naming WatchFeed and %s", closed, tc.wantCause)
+			}
+			for _, rec := range append(global.at("WARN"), workspace.at("WARN")...) {
+				t.Fatalf("a refused token was warned: %+v", rec)
+			}
+		})
+	}
+}
+
 // TestWatchFeedTailsFromTheMintedToken pins that a token OpenFeed minted opens
 // its feed's tail and delivers the rows.
 func TestWatchFeedTailsFromTheMintedToken(t *testing.T) {

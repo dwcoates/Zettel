@@ -143,6 +143,35 @@ func TestAFileWrittenByHandParsesItsOwnSource(t *testing.T) {
 	}
 }
 
+// TestAReplacedFileParsesTheTextItHolds drives a file read from a path whose
+// text was then changed: its tree's positions index the changed text.
+func TestAReplacedFileParsesTheTextItHolds(t *testing.T) {
+	// Arrange
+	dir := fixturePackage(t, map[string]string{"a.go": "package p\n\nvar long = 1\n\nfunc F() {}\n"})
+	source, err := os.ReadFile(filepath.Join(dir, "a.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := File{Name: "a.go", Source: source, path: filepath.Join(dir, "a.go")}
+
+	// Act
+	replaced := read.Replaced("long", "l")
+	file, err := replaced.Parse()
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := file.Decls[1]
+	start, end := Files().Position(f.Pos()).Offset, Files().Position(f.End()).Offset
+	if got := string(replaced.Source[start:end]); got != "func F() {}" {
+		t.Errorf("F's positions hold %q in the changed text, want %q", got, "func F() {}")
+	}
+	if string(read.Source) != string(source) {
+		t.Errorf("the file replaced from now holds %q, want it unchanged", read.Source)
+	}
+}
+
 func TestOwnReads(t *testing.T) {
 	tests := []struct {
 		name, call string

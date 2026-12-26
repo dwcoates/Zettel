@@ -206,11 +206,12 @@ type Units struct {
 // planned, its chunks waiting on program units nothing had planned).
 func (u Units) join(o Units) Units {
 	return Units{
-		Atomic:   slices.Concat(u.Atomic, o.Atomic),
-		Splits:   slices.Concat(u.Splits, o.Splits),
-		Programs: slices.Concat(u.Programs, o.Programs),
-		GoBuilds: slices.Concat(u.GoBuilds, o.GoBuilds),
-		GoVets:   slices.Concat(u.GoVets, o.GoVets),
+		Atomic:      slices.Concat(u.Atomic, o.Atomic),
+		Splits:      slices.Concat(u.Splits, o.Splits),
+		Programs:    slices.Concat(u.Programs, o.Programs),
+		GoBuilds:    slices.Concat(u.GoBuilds, o.GoBuilds),
+		GoVets:      slices.Concat(u.GoVets, o.GoVets),
+		Invocations: u.Invocations.join(o.Invocations),
 	}
 }
 

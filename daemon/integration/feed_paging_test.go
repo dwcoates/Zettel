@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"strconv"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -49,7 +50,7 @@ func pagedFeedRows(t *testing.T) (*fixture, map[string]*frontendv1.FeedRow) {
 	awaitRow(t, f, tail, "the last pushed row", func(r *frontendv1.FeedRow) bool {
 		md := r.GetActivity().GetResponse().GetSuccess().GetProse().GetProse().GetSource().GetMarkdown()
 		rows[md] = r
-		return md == "row "+itoa(pagingRows-1)
+		return md == "row "+strconv.Itoa(pagingRows-1)
 	})
 	if rows["row 0"] == nil {
 		t.Fatal("the tail never carried the oldest response row")

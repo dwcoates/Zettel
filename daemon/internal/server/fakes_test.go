@@ -3151,8 +3151,6 @@ type harness struct {
 	Memory   *fakeMemory
 	// LoudFaults is the standing loud faults every Emacs stream is told.
 	LoudFaults publish.Topic[*zettelv1.DaemonFaultsStanding]
-	// Focus is Emacs's desktop focus, attached by an Emacs WatchDaemon stream.
-	Focus *desktopnotify.Focus
 	// Emacs records every Emacs pid a stream attached and every release.
 	Emacs *fakeEmacsMeasure
 	// Banners is the desktop banners a ReportEditorFocus gain claims.
@@ -3224,6 +3222,9 @@ type harness struct {
 // fakeBanners answers one scripted claim and one scripted notify decision, and
 // records every claim, forget and notify.
 type fakeBanners struct {
+	// focus is Emacs's desktop focus, attached by an Emacs WatchDaemon stream.
+	focus *desktopnotify.Focus
+
 	mu      sync.Mutex
 	claim   desktopnotify.Claim
 	claims  int
@@ -3242,6 +3243,8 @@ type fakeNotify struct {
 	ws      ids.WorkspaceID
 	message string
 }
+
+func (b *fakeBanners) Focus() *desktopnotify.Focus { return b.focus }
 
 func (b *fakeBanners) Notify(ws ids.WorkspaceID, message string) desktopnotify.Decision {
 	b.mu.Lock()
@@ -3351,9 +3354,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Chat:         &fakeChat{},
 		Gathers:      &fakeGathers{},
 		Surfaces:     &fakeSurfaces{},
-		Focus:        desktopnotify.NewFocus(dlog.NewTestLogger()),
 		Emacs:        &fakeEmacsMeasure{},
-		Banners:      &fakeBanners{},
+		Banners:      &fakeBanners{focus: desktopnotify.NewFocus(dlog.NewTestLogger())},
 		WebappDist:   dist,
 
 		PersistentWifi:       &fakePersistentWifi{},
@@ -3459,7 +3461,6 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Chat:           h.Chat,
 		Gathers:        h.Gathers,
 		LoudFaults:     &h.LoudFaults,
-		Focus:          h.Focus,
 		Emacs:          h.Emacs,
 		Banners:        h.Banners,
 		PersistentWifi: h.PersistentWifi,

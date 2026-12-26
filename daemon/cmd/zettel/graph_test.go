@@ -353,6 +353,77 @@ func TestANetworkFaultBeforeTheFeedIsAttachedFailsHard(t *testing.T) {
 	sink.FaultOpened("ws-1", networkLine("f-1"))
 }
 
+// TestAGraphWithoutTheFeedOnItsFaultSurfacesFailsHard pins the two refusals
+// that keep a network fault from ever missing the feed.
+func TestAGraphWithoutTheFeedOnItsFaultSurfacesFailsHard(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func()
+	}{
+		{name: "the surfaces are attached to no feed", act: func() {
+			newFaultSurfaces(&recordingFooter{}, &recordingSidebar{}, health.NewLoudFaults(dlog.NewTestLogger())).attachFeed(nil)
+		}},
+		{name: "the health reporter is bound with no feed attached", act: func() {
+			(&healthForwarder{}).bind(&fakeReporter{}, feedAttached{})
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				// Assert
+				if recover() == nil {
+					t.Fatal("the miswired graph did not panic")
+				}
+			}()
+
+			// Act
+			tc.act()
+		})
+	}
+}
+
+// faultStore is a state client that opens and closes one fault.
+type faultStore struct{ wsm.DB }
+
+func (faultStore) OpenFault(context.Context, wsm.Fault) (ids.FaultID, error) { return "f-1", nil }
+
+func (faultStore) CloseFault(context.Context, ids.FaultID, time.Time) error { return nil }
+
+// TestAFaultWrittenThroughTheObservedStoreReachesEverySink pins the graph's
+// one fault hook: a network fault opened and closed through the wrapped state
+// client is told to the footer, the roster, the feed and the network's state.
+func TestAFaultWrittenThroughTheObservedStoreReachesEverySink(t *testing.T) {
+	// Arrange
+	strip, roster, feed, network := &recordingFooter{}, &recordingSidebar{}, &recordingFeed{}, &recordingSink{}
+	db, surfaces := observeFaults(faultStore{}, strip, roster, health.NewLoudFaults(dlog.NewTestLogger()), network, dlog.NewTestSurfaces())
+	surfaces.attachFeed(feed)
+	ws := ids.WorkspaceID("ws-1")
+
+	// Act
+	id, err := db.OpenFault(context.Background(), wsm.Fault{Kind: health.KindNetworkUnreachable, Workspace: &ws})
+	if err != nil {
+		t.Fatalf("OpenFault: %v", err)
+	}
+	if err := db.CloseFault(context.Background(), id, time.Time{}); err != nil {
+		t.Fatalf("CloseFault: %v", err)
+	}
+
+	// Assert
+	want := []string{"f-1"}
+	for sink, got := range map[string][2][]string{
+		"the footer": {strip.opened, strip.closed},
+		"the roster": {roster.opened, roster.closed},
+		"the feed":   {feed.opened, feed.closed},
+	} {
+		if !slices.Equal(got[0], want) || !slices.Equal(got[1], want) {
+			t.Errorf("%s was told opened %v and closed %v, want both %v", sink, got[0], got[1], want)
+		}
+	}
+	if wantEdges := []string{"open ws-1 f-1", "close ws-1 f-1"}; !slices.Equal(network.events, wantEdges) {
+		t.Errorf("the network's state was told %v, want %v", network.events, wantEdges)
+	}
+}
+
 func TestTheFaultSinkStandsOnlyANetworkFaultOnTheRoster(t *testing.T) {
 	tests := []struct {
 		name string

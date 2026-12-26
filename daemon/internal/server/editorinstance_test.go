@@ -53,7 +53,7 @@ func TestAFailedRedisplayLeavesTheEmacsStreamServing(t *testing.T) {
 	emacsDaemonStream(t, h, ctx, focusedEditor())
 
 	// Assert
-	if !h.Focus.Focused() {
+	if !h.Banners.focus.Focused() {
 		t.Fatal("the stream did not serve after a failed redisplay")
 	}
 }

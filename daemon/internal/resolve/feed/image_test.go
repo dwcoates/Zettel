@@ -130,28 +130,40 @@ func TestPathArmSurfacesARegistrarRefusal(t *testing.T) {
 	}
 }
 
-// TestURLArmIsAnsweredVerbatim covers the vendor-supplied url: the daemon has
-// no reason to put itself in the middle of that fetch.
+// TestURLArmIsAnsweredVerbatim covers the url a block states: the daemon has
+// no reason to put itself in the middle of that fetch, and a pasted image's
+// url is the image itself.
 func TestURLArmIsAnsweredVerbatim(t *testing.T) {
-	// Arrange.
-	var seen []string
-	resolve, err := PathImageResolver(registrarReturning("/feed-images/abc", &seen), dlog.NewTestLogger())
-	if err != nil {
-		t.Fatalf("build the resolver: %v", err)
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{name: "a vendor-supplied url", url: "https://example.invalid/a.png"},
+		{name: "a pasted image's data url", url: "data:image/png;base64,aGk="},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			var seen []string
+			resolve, err := PathImageResolver(registrarReturning("/feed-images/abc", &seen), dlog.NewTestLogger())
+			if err != nil {
+				t.Fatalf("build the resolver: %v", err)
+			}
 
-	// Act.
-	src, _, err := resolve(urlBlock("https://example.invalid/a.png"))
+			// Act.
+			src, _, err := resolve(urlBlock(tc.url))
 
-	// Assert.
-	if err != nil {
-		t.Fatalf("resolve a url arm: %v", err)
-	}
-	if src != "https://example.invalid/a.png" {
-		t.Errorf("the src is %q, want the url verbatim", src)
-	}
-	if len(seen) != 0 {
-		t.Errorf("the registrar was called %v for a url arm, want not at all", seen)
+			// Assert.
+			if err != nil {
+				t.Fatalf("resolve a url arm: %v", err)
+			}
+			if src != tc.url {
+				t.Errorf("the src is %q, want the url verbatim", src)
+			}
+			if len(seen) != 0 {
+				t.Errorf("the registrar was called %v for a url arm, want not at all", seen)
+			}
+		})
 	}
 }
 

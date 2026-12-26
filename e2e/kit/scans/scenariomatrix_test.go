@@ -1156,7 +1156,7 @@ func tsCallArgs(text string) []tsArgSpan {
 //   - frames.json, what the shim's fold produces for the scenario
 //     (agent-shim/claude/shim/test/fake/goldens.test.ts keeps it fresh);
 //   - feed.json, what the daemon's root feed draws from those frames
-//     (daemon/integration/scenariogoldens_test.go keeps it fresh);
+//     (daemon/internal/scenariogolden/inprocess_test.go keeps it fresh);
 //   - meta.json's `seam`, the family whose wiring test joins the two.
 //
 // The wiring test of a family says so in its doc comment, on a line of its
@@ -1986,11 +1986,18 @@ func liveStep(t *testing.T) func(string) bool {
 // or a scenario's step by its path (Scenario/Xxx).
 var goTestNameInCell = regexp.MustCompile(`\bTest[A-Z]\w*(?:/[A-Z]\w*)?`)
 
-// unresolvedCellTests is every Go test CELL names that EXISTS does not know,
-// in the order the cell names them.
-func unresolvedCellTests(cell string, exists func(name string) bool) []string {
+// unresolvedCellTests is every Go test CELL names that is not there: first
+// each pin (`-go DIR=TestName`) whose package, as PINNED reads it, declares no
+// such test, then each bare name EXISTS does not know, in the order the cell
+// names them.
+func unresolvedCellTests(cell string, pinned func(pin retiredPin) bool, exists func(name string) bool) []string {
 	var missing []string
-	for _, name := range goTestNameInCell.FindAllString(cell, -1) {
+	for _, m := range retiredPinForm.FindAllStringSubmatch(cell, -1) {
+		if pin := (retiredPin{flag: m[1], path: m[2], name: m[3]}); pin.flag == "-go" && !pinned(pin) {
+			missing = append(missing, pin.String())
+		}
+	}
+	for _, name := range goTestNameInCell.FindAllString(retiredPinForm.ReplaceAllString(cell, ""), -1) {
 		if !exists(name) {
 			missing = append(missing, name)
 		}
@@ -2000,8 +2007,9 @@ func unresolvedCellTests(cell string, exists func(name string) bool) []string {
 
 // TestEveryGoTestAMatrixCellNamesExists holds table (a)'s hand-written
 // `Strongest assertion` cells to the Go tests they name: a top-level test or a
-// scenario step of the e2e package, or a top-level test of the daemon's
-// integration tier (where a retired step's replacement lives). Cells once
+// scenario step of the e2e package, a top-level test of the daemon's
+// integration tier, or a pin naming its own package (`-go DIR=TestName`, where
+// a retired step's replacement lives). Cells once
 // named tests consolidated away (TestQuestionFreeText among them), and a
 // reader planning e2e work from them followed a name to nothing.
 func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
@@ -2020,19 +2028,22 @@ func TestEveryGoTestAMatrixCellNamesExists(t *testing.T) {
 		return !strings.Contains(name, "/") && goTestExists(integration, name) == nil
 	}
 
+	pinned := func(pin retiredPin) bool { return pinnedTestExists(repo.repoDir, pin) == nil }
+
 	for _, row := range doc.rows {
 		// Act
-		missing := unresolvedCellTests(row.assertion, exists)
+		missing := unresolvedCellTests(row.assertion, pinned, exists)
 
 		// Assert
 		if len(missing) > 0 {
-			t.Errorf("%s's row in %s names %v, which no e2e test or step and no daemon integration test is; name the test that proves it now", row.scenario, matrixPath, missing)
+			t.Errorf("%s's row in %s names %v, which no e2e test or step and no daemon integration test is, nor a test of the package a pin names; name the test that proves it now", row.scenario, matrixPath, missing)
 		}
 	}
 }
 
 func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 	known := map[string]bool{"TestTurns/SkillInvocation": true, "TestFaults": true}
+	pinned := map[retiredPin]bool{{flag: "-go", path: "daemon/internal/x", name: "TestX"}: true}
 	tests := []struct {
 		name string
 		cell string
@@ -2043,12 +2054,16 @@ func TestUnresolvedCellTestsNamesOnlyTheUnknown(t *testing.T) {
 		{name: "an unknown step path is named whole", cell: "Go: TestTurns/Gone asserts it.", want: []string{"TestTurns/Gone"}},
 		{name: "every unknown name is named, in order", cell: "TestB and TestA", want: []string{"TestB", "TestA"}},
 		{name: "a word merely starting with Test is no test", cell: "Testing shows Tests pass.", want: nil},
+		{name: "a pin resolves in the package it names", cell: "Proven by `-go daemon/internal/x=TestX`."},
+		{name: "a pin whose package has no such test is named whole", cell: "Proven by `-go daemon/internal/y=TestX`.", want: []string{"`-go daemon/internal/y=TestX`"}},
+		{name: "a known bare name is no excuse for a pin elsewhere", cell: "Proven by `-go daemon/internal/x=TestFaults`.", want: []string{"`-go daemon/internal/x=TestFaults`"}},
+		{name: "a vitest pin is not a Go test's", cell: "Proven by `-vitest a.test.ts=a TestB case`."},
 		{name: "a cell naming no test resolves", cell: "Web: cards.layer asserts [data-state] present."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got := unresolvedCellTests(tt.cell, func(name string) bool { return known[name] })
+			got := unresolvedCellTests(tt.cell, func(pin retiredPin) bool { return pinned[pin] }, func(name string) bool { return known[name] })
 
 			// Assert
 			if !slices.Equal(got, tt.want) {

@@ -20,6 +20,9 @@ const opEditorFocus = "daemon.server.report_editor_focus"
 // claim a focus gain makes among them, the selection that lets every held
 // banner go, and the banner an agent asks for on behalf of a workspace.
 type Banners interface {
+	// Focus is Emacs's desktop focus, the one every banner is decided on. The
+	// server is handed no other, so the focus it moves is the banners' own.
+	Focus() *desktopnotify.Focus
 	// Claim answers the newest held banner and lets go of every banner held.
 	Claim() desktopnotify.Claim
 	// Forget lets go of every held banner, for reason.
@@ -72,7 +75,7 @@ func (s *server) ReportEditorFocus(
 // reportFocus moves the standing editor's focus here, answering whether that
 // was a gain and whether an editor stands to move at all.
 func (s *server) reportFocus(focused bool) (gained, stands bool) {
-	gained, err := s.deps.Focus.Report(focused)
+	gained, err := s.deps.Banners.Focus().Report(focused)
 	if err == nil {
 		return gained, true
 	}

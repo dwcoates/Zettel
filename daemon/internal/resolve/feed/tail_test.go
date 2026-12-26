@@ -53,7 +53,7 @@ func TestTailReplaysRowsPublishedBetweenThePageAndTheWatch(t *testing.T) {
 	h.deliverPrompt("turn-3", "also after the page")
 
 	// Act.
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), tailWait)
 	defer cancel()
 	tail, err := h.resolver.Tail(ctx, testWorkspace, rootFeed(), token)
 	if err != nil {
@@ -103,7 +103,7 @@ func TestTailDeliversEachRowExactlyOnce(t *testing.T) {
 	h := newHarness(t)
 	_, token := h.openPage(rootFeed(), "reader-1")
 	h.deliverPrompt("turn-1", "before the watch")
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), tailWait)
 	defer cancel()
 	tail, err := h.resolver.Tail(ctx, testWorkspace, rootFeed(), token)
 	if err != nil {

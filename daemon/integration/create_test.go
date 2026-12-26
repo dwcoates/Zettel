@@ -230,7 +230,7 @@ func TestCreateWorkspaceUnderTheVendorGuardAloneStartsTheSession(t *testing.T) {
 // gap the workspace realtests left behind, now closed: CreateWorkspaceError
 // carries `spawn_failed` as of 2026-09-12, so a create whose bring-up cannot
 // start a shim states its refusal IN BAND, as its OpenWorkspace twin
-// (roster_test.go) always could.
+// always could.
 //
 // The refusal itself never changed — `workspace.ArmSpawnFailed`, renamed onto
 // the rpc that raised it — and no daemon change followed the arm: `server.fill`
