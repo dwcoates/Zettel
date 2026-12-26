@@ -604,19 +604,21 @@ func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID,
 	if placed.Lease != "" {
 		o.deps.Queue.OnLeaseChanged(ws)
 	}
-	o.mu.Lock()
-	delete(o.remediating, ws)
-	o.mu.Unlock()
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "position": placed.Position, "behind": string(placed.Behind),
 		"lease_released": string(placed.Lease)}
 	o.log(ctx, ws).Info(opRemediate, "the merge's repair ended; it is back in line at the first waiting place, next after the merges being worked on, with no hold on that place, and its repair slot passes on", fields)
 	if rem != nil && !rem.waiting {
 		o.drawBackInLine(ctx, ws, repo, rem.doc)
 	}
+	// IT STANDS OUT OF LINE FOR A REDRAW until its bubble is back in line, and
+	// counts as moved from there: a redraw that read the queue meanwhile knew
+	// it as an ordinary waiting merge, whose queue tab it would draw live.
+	o.mu.Lock()
+	delete(o.remediating, ws)
+	o.noteMoveLocked(ws)
+	o.mu.Unlock()
 	o.armRepairs(ctx, repo)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		return err
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return nil
 }

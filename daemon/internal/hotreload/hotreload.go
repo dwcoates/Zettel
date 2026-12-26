@@ -153,7 +153,7 @@ const buildEverything = "build"
 
 // Publisher draws the card's row. The feed resolver is the production one.
 type Publisher interface {
-	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow)
+	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 }
 
 // Deps are a Tracker's collaborators.

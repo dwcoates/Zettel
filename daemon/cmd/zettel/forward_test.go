@@ -1233,8 +1233,9 @@ func TestFoldSweepForwarderSweepingBeforeItIsBoundIsAnError(t *testing.T) {
 // childRowsFeed records every row upserted into a feed, for the children forwarder.
 type childRowsFeed struct{ rows []*frontendv1.FeedRow }
 
-func (f *childRowsFeed) UpsertDurableAt(_ ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow, _ time.Time) {
+func (f *childRowsFeed) UpsertDurableAt(_ ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow, _ time.Time) bool {
 	f.rows = append(f.rows, row)
+	return true
 }
 
 type discardOpenChildren struct{}

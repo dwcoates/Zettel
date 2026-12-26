@@ -299,9 +299,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		return waiting
 	}
 	log.Info(opColdGate, "the session parked at its cold gate; its merge keeps its place in line and is skipped until the gate is passed", fields)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		log.Error(opColdGate, "could not republish the queue of a merge kept at its cold gate", withField(fields, "error", err.Error()))
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return waiting
 }
@@ -609,9 +607,7 @@ func (o *orchestrator) unmarkColdGated(ctx context.Context, repo wsm.RepoKey, ws
 		return
 	}
 	log.With(fields).Info(opColdGate, "the merge resumes at its place in line: {why}", dlog.Context{"why": why})
-	if err := o.republishQueue(ctx, repo); err != nil {
-		log.Error(opColdGate, "could not republish the queue of a merge resumed past its cold gate", withField(fields, "error", err.Error()))
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 }
 

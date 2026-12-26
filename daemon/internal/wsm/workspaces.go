@@ -855,6 +855,12 @@ func updateWorkspaceColumns(ctx context.Context, tx *sql.Tx, id WorkspaceID, col
 	assignments := make([]string, len(columns))
 	args := make([]any, 0, len(columns)+1)
 	for i, column := range columns {
+		switch column.name {
+		case "dir":
+			noteDirsMoved(ctx)
+		case servingColumn:
+			noteServing(ctx, id, column.value != nil)
+		}
 		assignments[i] = column.name + " = ?"
 		args = append(args, column.value)
 	}
@@ -1010,6 +1016,7 @@ func markFinishedInTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, finish Fi
 	// The record is written only by the finish that ends the row's open life:
 	// SQLite reads every right-hand side off the row as it stood BEFORE this
 	// update, so `closed = 0` is the old flag.
+	noteServing(ctx, id, false)
 	res, err := tx.ExecContext(ctx, `UPDATE workspaces SET closed = 1, serving_instance = NULL, spawned_shim_pid = NULL, spawned_shim_start = NULL, close_requested_at = NULL, close_requested_by = NULL, finish_requested_outcome = NULL, finish_requested_deparent_at = NULL, awaiting_correspondence = NULL, `+
 		`closure_at = CASE WHEN closed = 0 THEN ? ELSE closure_at END, `+
 		`closure_by = CASE WHEN closed = 0 THEN ? ELSE closure_by END, `+
@@ -1147,7 +1154,7 @@ func (s *store) Reopen(ctx context.Context, id WorkspaceID, serving InstanceID) 
 			{name: "closure_by", value: nil},
 			{name: "closure_how", value: nil},
 			{name: "finish_outcome", value: nil},
-			{name: "serving_instance", value: string(serving)},
+			{name: servingColumn, value: string(serving)},
 		}
 		// A REOPEN STARTS A NEW LIFE: every follow the Watcher held for the
 		// workspace's last one stays ended (watcherservice.go).
@@ -1794,7 +1801,7 @@ func (s *store) Forget(ctx context.Context, id WorkspaceID) (ForgetReport, error
 			// A space's lead holding no member is structure the repository
 			// carries, not another workspace: it goes with the repository's
 			// own lead.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE repo_id = ? AND leads IN ('subsection', 'one_shots', 'merge_queue')
+			if _, err := deleteWorkspaceRows(ctx, tx, `repo_id = ? AND leads IN ('subsection', 'one_shots', 'merge_queue')
 				AND NOT EXISTS (SELECT 1 FROM workspaces m WHERE m.parent_id = workspaces.id OR m.queue_parent_id = workspaces.id)`, repo); err != nil {
 				return err
 			}
@@ -1821,12 +1828,12 @@ func (s *store) Forget(ctx context.Context, id WorkspaceID) (ForgetReport, error
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `DELETE FROM workspaces WHERE id = ?`, id)
+		deleted, err := deleteWorkspaceRows(ctx, tx, `id = ?`, id)
 		if err != nil {
 			return err
 		}
-		if err := requireOneRow(res, fmt.Sprintf("wsm: workspace %s", id)); err != nil {
-			return err
+		if deleted == 0 {
+			return fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
 		}
 		for _, key := range queues {
 			if err := restampMergeSlots(ctx, tx, key, s.now()); err != nil {

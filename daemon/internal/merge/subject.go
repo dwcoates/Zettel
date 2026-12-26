@@ -121,26 +121,23 @@ func (o *orchestrator) resolveSubject(ctx context.Context, r *run) (subject, err
 // queue tab's target column names. A creation_jobs row that will not decode
 // is returned as the DecodeError it is.
 func (o *orchestrator) targetDirOf(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) (string, error) {
-	switch source.Kind {
-	case wsm.MergeSourceOwnBranch:
-		job, err := o.layoutFor(ctx, ws)
+	return o.targetDirIn(ctx, o.deps.DB, ws, source)
+}
+
+// targetDirIn is targetDirOf, reading through READS.
+func (o *orchestrator) targetDirIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source wsm.MergeSource) (string, error) {
+	if owner, recorded := layoutOwner(ws, source); recorded {
+		job, err := layoutIn(ctx, reads, owner)
 		if err != nil {
 			return "", err
 		}
 		return job.Layout.TargetDir, nil
-	case wsm.MergeSourceWorkspace:
-		job, err := o.layoutFor(ctx, source.Workspace)
-		if err != nil {
-			return "", err
-		}
-		return job.Layout.TargetDir, nil
-	default:
-		record, err := o.deps.DB.Workspace(ctx, ws)
-		if err != nil {
-			return "", err
-		}
-		return o.deps.Git.MainWorktree(ctx, record.Dir)
 	}
+	dir, err := reads.WorkspaceDir(ctx, ws)
+	if err != nil {
+		return "", err
+	}
+	return o.deps.Git.MainWorktree(ctx, dir)
 }
 
 // requestedBranch answers the workspace branch a request merges: the one
@@ -193,14 +190,16 @@ func (o *orchestrator) branchSubject(ctx context.Context, r *run) (subject, erro
 // before the merge is admitted: the same line the running merge draws. Its
 // target is targetDirOf's, the one resolution of where a source lands.
 func (o *orchestrator) sourceLabel(ctx context.Context, ws ids.WorkspaceID, source wsm.MergeSource) (branchLine, error) {
+	return o.sourceLabelIn(ctx, o.deps.DB, ws, source)
+}
+
+// sourceLabelIn is sourceLabel, reading through READS.
+func (o *orchestrator) sourceLabelIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID, source wsm.MergeSource) (branchLine, error) {
 	var branch string
 	switch source.Kind {
 	case wsm.MergeSourceOwnBranch, wsm.MergeSourceWorkspace:
-		owner := ws
-		if source.Kind == wsm.MergeSourceWorkspace {
-			owner = source.Workspace
-		}
-		job, err := o.layoutFor(ctx, owner)
+		owner, _ := layoutOwner(ws, source)
+		job, err := layoutIn(ctx, reads, owner)
 		if err != nil {
 			return branchLine{}, err
 		}
@@ -213,7 +212,7 @@ func (o *orchestrator) sourceLabel(ctx context.Context, ws ids.WorkspaceID, sour
 	default:
 		return branchLine{}, fmt.Errorf("merge: the undeclared source %s", source.Kind)
 	}
-	target, err := o.targetDirOf(ctx, ws, source)
+	target, err := o.targetDirIn(ctx, reads, ws, source)
 	if err != nil {
 		return branchLine{}, err
 	}

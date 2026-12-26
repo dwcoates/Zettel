@@ -1055,6 +1055,11 @@ type Meter interface {
 	// CountQueueChange records one change to a queue's line, by its
 	// QueueChangeKind spelling and, for a merge leaving, its cause.
 	CountQueueChange(repository, change, cause string)
+	// ObserveQueueRedraw records one redraw of a merge queue's bubbles: how
+	// long it took, how many rows of the merges in line (each one's head and
+	// its queue tab) it wrote because they changed, and how many the record
+	// already held as drawn (skipped).
+	ObserveQueueRedraw(repository string, took time.Duration, drawn, skipped int)
 	// ObserveMergeHead records one stay of a merge at its queue's head, from
 	// taking the head to leaving it, by how it left (the HeadExit values, or
 	// an AbandonCause's spelling for a merge abandoned at the head).

@@ -1607,11 +1607,26 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   it (`cause`). `integration/merge_placement_test.go`
   pins the invariant; design record
   `docs/protobuf-design/merge-bubble-tail.md` (repository root).
+- **A QUEUE'S REDRAW IS NOBODY'S STEP** (`redraw.go`). A queue change asks
+  `redrawQueue`, which runs one redraw per repository at a time on its own
+  goroutine and folds every request made meanwhile into one more, which reads
+  the queue afresh (`coalescer`). Its failure is its own ERROR
+  `daemon.merge.redraw`, never the caller's. Whoever needs a drawing to stand
+  first waits on the channel `redrawQueue` answers (`run.place`). A redraw judges each row, under the head book's lock,
+  against what stood before it read the queue (`lineSight`): a merge that moved
+  on is left to the next redraw (its state, its step, its head or its run
+  changed; progress within a step is no move), and one leaving its queue,
+  handed to another daemon or whose bubble ended is never drawn again. A
+  bubble's hold moves and its tabs are drawn under the same lock (`moveHold`),
+  as a merge's move between its own bubble and its batch's is (`drawBubbleIn`).
+  Every read is one query for the whole line (`readLine`). `Drain` cuts the
+  redraws and waits for them to let go of the state client (`stopRedraws`); the
+  next daemon draws the queue.
 - **A BUBBLE IS LIVE EXACTLY WHILE ITS MERGE IS IN A QUEUE** (owner ruling,
   2026-11-21; `livebubbles.go`). The stored queue is the one fact a bubble's
   life is read from. The head book knows every live bubble: those this daemon
   drew, and those the durable store holds live, seeded at boot (`Recover`)
-  and at adoption (`seedLiveBubbles`). Every queue publication
+  and at adoption (`seedLiveBubbles`). Every redraw of a queue
   (`republishQueue`), the boot and an adoption end each live bubble whose
   ledger no stored queue entry names (`endBubblesOffQueue`): its head on the
   abandoned terminal, settled, and every running tab settled failed. An exit
@@ -1655,7 +1670,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
     closed orphaned, or its agent dead while the merge was suspended:
     `cutByRestart`) is prompted again as the same attempt;
   - every exit settles the leaving merge's own queue tab and redraws every
-    merge still in line (`settleLeavingQueueTab`, `republishQueue`);
+    merge still in line (`settleLeavingQueueTab`, `redrawQueue`);
   - every gate edge is INFO `daemon.merge.tests`, timed.
 - **THE TARGET IS NEVER A WORKING TREE FOR A MERGE.** The target moves only by
   `gitclient.FastForward`, the ONE git carrying `gitclient.MergeQueueMarker`
@@ -4326,6 +4341,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
 - A fresh state database replayed 216 layout steps, 279 `ALTER TABLE` statements among them, each re-parsing the whole schema: 298 ms of CPU per file, 64% of the samples of a profiled fresh boot. It is created from its generated final statements now (`internal/wsm/freshschema.sql`): 8.7 ms, `Open` included (2026-12-23, /zettel-tests pitfall 27, "Adding a layout step").
 - A query per item held the state database's one connection: `wsm.PromoteRaces` ran two for each of a run's 10,000 to 59,000 passes in one write transaction, 934ms on average and 2.8s at most over the 89 holds past budget of 2026-12-21 to 2026-12-23. It now reads the candidates in one statement, matches the passes in memory, and opens a transaction only for a match: 35,000 passes against 3,079 candidates went from 945ms held to 2.4ms (from 889ms to 10.2ms with 45 matches). Read the small side whole and match off the connection, never query per item of the large side.
+- A merge queue's redraw ran on the path of every merge step and read the store merge by merge: seven calls per merge in line on the store's one connection, 504 for a line of 70, and an adoption redrew the whole line once per adopted workspace (2026-12-24, counted from the code). It now runs off that path, one at a time per repository, with each kind of row read once for the line (19 calls whatever its length, two of them the queue's batches, and a few more for each batch being worked on), and a row that stands as drawn is not written (`internal/merge/redraw.go`, `linereads.go`). Open item: every merge's row still stores the whole line, so a changed line of N writes N rows of N entries.
 - Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
 
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood

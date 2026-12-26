@@ -35,8 +35,9 @@ type upsert struct {
 
 type fakeFeed struct{ upserts []upsert }
 
-func (f *fakeFeed) UpsertDurableAt(ws ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow, at time.Time) {
+func (f *fakeFeed) UpsertDurableAt(ws ids.WorkspaceID, _ feedid.Feed, row *frontendv1.FeedRow, at time.Time) bool {
 	f.upserts = append(f.upserts, upsert{ws: ws, row: row, at: at})
+	return true
 }
 
 // bubble is the last bubble drawn for CHILD, nil when none was.

@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -120,5 +121,48 @@ func TestForgettingANativeMergeLeavesTheDeploymentDrawn(t *testing.T) {
 	// Assert
 	if got := h.footer.last(); got.Step != footer.StepGithubMergeQueue || got.GithubPlace != 1 {
 		t.Fatalf("footer facts = %+v, want the GitHub standing", got)
+	}
+}
+
+// heldFooter holds its first SetMerge until release is closed.
+type heldFooter struct {
+	*fakeFooter
+	once             sync.Once
+	entered, release chan struct{}
+}
+
+func (f *heldFooter) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
+	f.once.Do(func() {
+		close(f.entered)
+		<-f.release
+	})
+	f.fakeFooter.SetMerge(ws, facts)
+}
+
+func TestTheLastFactsComposedAreTheLastTheSurfacesAreTold(t *testing.T) {
+	// Arrange: an older composition held on its way to the footer.
+	h := newHarness(t)
+	held := &heldFooter{fakeFooter: h.footer, entered: make(chan struct{}), release: make(chan struct{})}
+	h.o.deps.Footer = held
+	at := time.UnixMilli(5)
+	var told sync.WaitGroup
+	told.Add(2)
+	go func() {
+		defer told.Done()
+		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: footer.StepEnqueued, QueuedAt: at, QueuePlace: 2})
+	}()
+	receiveWithin(t, held.entered, "the older facts reaching the footer")
+
+	// Act
+	go func() {
+		defer told.Done()
+		h.o.publish(h.repoKey(), theWorkspace, MergeFacts{State: StateQueued, Step: footer.StepEnqueued, QueuedAt: at, QueuePlace: 1})
+	}()
+	close(held.release)
+	told.Wait()
+
+	// Assert
+	if got := h.footer.last().QueuePlace; got != 1 {
+		t.Fatalf("the footer was last told place %d, want the newer facts' 1", got)
 	}
 }

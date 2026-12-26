@@ -189,6 +189,21 @@ func (s *store) WorkspaceLinks(ctx context.Context, id WorkspaceID) ([]Workspace
 	return out, err
 }
 
+// WorkspaceLinksOf answers what WorkspaceLinks answers for each of IDS, by
+// workspace, in ONE read. A workspace that holds no link is absent.
+func (s *store) WorkspaceLinksOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID][]WorkspaceLink, error) {
+	if len(ids) == 0 {
+		return map[WorkspaceID][]WorkspaceLink{}, nil
+	}
+	var out map[WorkspaceID][]WorkspaceLink
+	err := s.read(ctx, "daemon.wsm.workspace_links_of", dlog.Context{"workspaces": len(ids)}, func(ctx context.Context) error {
+		var err error
+		out, err = linksOfAll(ctx, s.q(ctx), ids)
+		return err
+	})
+	return out, err
+}
+
 // SetWorkspaceLink stores SET's url under its label and ownership, or
 // relabels it when ID already holds it, making it the most recently set
 // either way. A label another link of ID carries is a *DuplicateLabelError,
@@ -710,50 +725,64 @@ func endOwnedFollowsInTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, where 
 	return err
 }
 
-// linksOf reads ID's links, most recently set first, each pull request with
-// its recorded state and the workspace's subscription to it.
+// linksOf is linksOfAll for one workspace.
 func linksOf(ctx context.Context, q sqlrows.Querier, id WorkspaceID) ([]WorkspaceLink, error) {
-	links, err := sqlrows.ListRows(ctx, q, `SELECT l.url, l.label, l.shown, l.owned, l.pr_owner, l.pr_repo, l.pr_number, l.announces, p.state, p.title
+	links, err := linksOfAll(ctx, q, []WorkspaceID{id})
+	return links[id], err
+}
+
+// linksOfAll reads the links of IDS, which names at least one workspace, by
+// workspace, most recently set first, each pull request with its recorded
+// state and the workspace's subscription to it.
+func linksOfAll(ctx context.Context, q sqlrows.Querier, ids []WorkspaceID) (map[WorkspaceID][]WorkspaceLink, error) {
+	type row struct {
+		workspace WorkspaceID
+		link      WorkspaceLink
+	}
+	list, args := inList(ids)
+	rows, err := sqlrows.ListRows(ctx, q, `SELECT l.workspace_id, l.url, l.label, l.shown, l.owned, l.pr_owner, l.pr_repo, l.pr_number, l.announces, p.state, p.title
 		FROM workspace_links AS l
 		LEFT JOIN watcher_pull_request_states AS p ON p.owner = l.pr_owner AND p.repo = l.pr_repo AND p.number = l.pr_number
-		WHERE l.workspace_id = ? ORDER BY l.set_seq DESC`,
-		func(row interface{ Scan(...any) error }) (WorkspaceLink, error) {
+		WHERE l.workspace_id IN `+list+` ORDER BY l.workspace_id, l.set_seq DESC`,
+		func(r interface{ Scan(...any) error }) (row, error) {
 			var (
-				link                                 WorkspaceLink
+				out                                  row
 				owner, repo, announces, state, title sql.NullString
 				number                               sql.NullInt64
 			)
-			err := row.Scan(&link.URL, &link.Label, &link.Shown, &link.Owned, &owner, &repo, &number, &announces, &state, &title)
+			link := &out.link
+			err := r.Scan(&out.workspace, &link.URL, &link.Label, &link.Shown, &link.Owned, &owner, &repo, &number, &announces, &state, &title)
 			link.Announces = announces.String
 			link.State = PullRequestState(state.String)
 			link.Title = title.String
 			if number.Valid {
 				link.PullRequest = &PullRequestKey{Owner: owner.String, Repo: repo.String, Number: uint32(number.Int64)}
 			}
-			return link, err
-		}, id)
+			return out, err
+		}, args...)
 	if err != nil {
 		return nil, err
 	}
-	slackThreads, err := slackThreadLinksOf(ctx, q, id)
+	slackThreads, err := slackThreadLinksOf(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
-	follows, err := followsOf(ctx, q, id)
+	follows, err := followsOf(ctx, q, ids)
 	if err != nil {
 		return nil, err
 	}
-	for i := range links {
-		links[i].SlackSubscribed = slackThreadSubscribed(slackThreads, links[i].URL)
-		pr := links[i].PullRequest
-		if pr == nil {
-			continue
+	out := make(map[WorkspaceID][]WorkspaceLink, len(ids))
+	for _, r := range rows {
+		link := r.link
+		link.SlackSubscribed = slackThreadSubscribed(slackThreads[r.workspace], link.URL)
+		if link.PullRequest != nil {
+			if follow, held := follows[r.workspace][*link.PullRequest]; held {
+				link.Follow = &follow
+			}
 		}
-		if follow, held := follows[*pr]; held {
-			links[i].Follow = &follow
-		}
+		out[r.workspace] = append(out[r.workspace], link)
 	}
-	return links, nil
+	return out, nil
 }
 
 // slackThreadSubscribed reports whether SUBS hold a subscription to the

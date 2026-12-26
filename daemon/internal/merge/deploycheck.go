@@ -1542,12 +1542,10 @@ func (o *orchestrator) rosterFixingUnowed(ctx context.Context, repo wsm.RepoKey,
 }
 
 // republishDeployCheck tells the roster and the queue's subscribers a change
-// of REPO's check; a republication that fails is recorded.
+// of REPO's check.
 func (o *orchestrator) republishDeployCheck(ctx context.Context, repo wsm.RepoKey) {
 	o.surfaceFinish(ctx, repo)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		o.deps.Log.Global().Error(opDeployCheck, "could not republish the queue whose check changed", dlog.Context{"repo": string(repo), "error": err.Error()})
-	}
+	o.redrawQueue(ctx, repo)
 }
 
 // recordUnreadWindow records the window of check M of queue Q, whose brief

@@ -204,20 +204,22 @@ type LinkFollow struct {
 	Ended *PullRequestEnd
 }
 
-// followsOf reads ID's follow of each pull request through the attached
-// Watcher views, keyed by pull request.
-func followsOf(ctx context.Context, q sqlrows.Querier, id WorkspaceID) (map[PullRequestKey]LinkFollow, error) {
+// followsOf reads the follow of each pull request each of IDS holds through
+// the attached Watcher views, keyed by workspace and pull request.
+func followsOf(ctx context.Context, q sqlrows.Querier, ids []WorkspaceID) (map[WorkspaceID]map[PullRequestKey]LinkFollow, error) {
 	type row struct {
-		pr     PullRequestKey
-		follow LinkFollow
+		subscriber WorkspaceID
+		pr         PullRequestKey
+		follow     LinkFollow
 	}
-	rows, err := sqlrows.ListRows(ctx, q, `SELECT owner, repo, number, ended, ended_merge_sha FROM watcher_pull_request_follows WHERE subscriber = ?`,
+	list, args := inList(ids)
+	rows, err := sqlrows.ListRows(ctx, q, `SELECT subscriber, owner, repo, number, ended, ended_merge_sha FROM watcher_pull_request_follows WHERE subscriber IN `+list,
 		func(r interface{ Scan(...any) error }) (row, error) {
 			var (
 				out             row
 				ended, mergeSHA sql.NullString
 			)
-			if err := r.Scan(&out.pr.Owner, &out.pr.Repo, &out.pr.Number, &ended, &mergeSHA); err != nil {
+			if err := r.Scan(&out.subscriber, &out.pr.Owner, &out.pr.Repo, &out.pr.Number, &ended, &mergeSHA); err != nil {
 				return out, err
 			}
 			switch {
@@ -227,29 +229,41 @@ func followsOf(ctx context.Context, q sqlrows.Querier, id WorkspaceID) (map[Pull
 			case ended.String == "closed":
 				out.follow.Ended = &PullRequestEnd{}
 			default:
-				return out, fmt.Errorf("wsm: the Watcher's follow of %s by %s holds undeclared end %q", out.pr, id, ended.String)
+				return out, fmt.Errorf("wsm: the Watcher's follow of %s by %s holds undeclared end %q", out.pr, out.subscriber, ended.String)
 			}
 			return out, nil
-		}, id)
+		}, args...)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[PullRequestKey]LinkFollow, len(rows))
+	out := make(map[WorkspaceID]map[PullRequestKey]LinkFollow, len(ids))
 	for _, r := range rows {
-		out[r.pr] = r.follow
+		if out[r.subscriber] == nil {
+			out[r.subscriber] = map[PullRequestKey]LinkFollow{}
+		}
+		out[r.subscriber][r.pr] = r.follow
 	}
 	return out, nil
 }
 
-// slackThreadLinksOf reads the Slack threads ID follows through the attached
-// Watcher views.
-func slackThreadLinksOf(ctx context.Context, q sqlrows.Querier, id WorkspaceID) ([]SlackThreadSubscription, error) {
-	return sqlrows.ListRows(ctx, q, `SELECT channel, thread_ts, thread_url FROM watcher_slack_thread_subscriptions WHERE subscriber = ?`,
+// slackThreadLinksOf reads the Slack threads each of IDS follows through the
+// attached Watcher views, by workspace.
+func slackThreadLinksOf(ctx context.Context, q sqlrows.Querier, ids []WorkspaceID) (map[WorkspaceID][]SlackThreadSubscription, error) {
+	list, args := inList(ids)
+	subs, err := sqlrows.ListRows(ctx, q, `SELECT subscriber, channel, thread_ts, thread_url FROM watcher_slack_thread_subscriptions WHERE subscriber IN `+list,
 		func(r interface{ Scan(...any) error }) (SlackThreadSubscription, error) {
-			sub := SlackThreadSubscription{Subscriber: id}
-			err := r.Scan(&sub.Thread.Channel, &sub.Thread.ThreadTS, &sub.URL)
+			var sub SlackThreadSubscription
+			err := r.Scan(&sub.Subscriber, &sub.Thread.Channel, &sub.Thread.ThreadTS, &sub.URL)
 			return sub, err
-		}, id)
+		}, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[WorkspaceID][]SlackThreadSubscription, len(ids))
+	for _, sub := range subs {
+		out[sub.Subscriber] = append(out[sub.Subscriber], sub)
+	}
+	return out, nil
 }
 
 // refusePullRequestOwnedElsewhereInTx answers a *PullRequestOwnedElsewhereError

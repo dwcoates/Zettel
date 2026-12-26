@@ -245,14 +245,18 @@ type Resolver interface {
 	// A workspace's recorded rows are drawn again, each where it stood, the
 	// moment that workspace's feed is first touched; a bind's reset forgets
 	// them with every other row.
-	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow)
+	//
+	// It answers whether the row had to be written. FALSE is a row that
+	// stands recorded exactly as it was drawn: nothing was published and
+	// nothing was written (recordDurable).
+	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// UpsertDurableAt is UpsertDurable for a row whose place is A MOMENT OF
 	// ITS OWN, never when it was first drawn: a row first drawn here, and
 	// recorded nowhere, is keyed as a row made at AT (a child's bubble, at
 	// its child's creation), so it stands where it belongs in the
 	// conversation whichever daemon draws it first and however late. A row
 	// already drawn, or recorded, keeps its key.
-	UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time)
+	UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time) bool
 	// UpsertDurablePinned is UpsertDurable for a row PINNED to its feed's
 	// bottom (frontend.v1 FeedRowOrder.pinned): drawn below every placed row
 	// for as long as it is published through this method. Its next
@@ -260,7 +264,7 @@ type Resolver interface {
 	// after the feed's newest placed row, where it stood — once and for good.
 	// A row already placed is never pinned again: the call is refused at
 	// ERROR and the row keeps its place.
-	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow)
+	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// TakeDurableRows reads the workspace's durable rows again and draws what
 	// another daemon added, changed or dropped since this one first read them.
 	// It is called as this daemon claims a workspace another one served: a
@@ -778,10 +782,16 @@ type Topic = publish.Topic[*frontendv1.FeedRow]
 // DurableRows is the record UpsertDurable writes through to: wsm.DB's durable
 // feed rows.
 type DurableRows interface {
-	PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) error
+	// PutDurableFeedRow answers whether the row is IN THE RECORD: false is a
+	// row a read-only handle holds until its promotion writes it.
+	PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) (bool, error)
 	DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error)
 	ClearDurableFeedRows(ctx context.Context, id ids.WorkspaceID) error
 	// DurableFeedRowRank answers the plane and order key one durable row is
 	// recorded at, found false for a row never recorded.
 	DurableFeedRowRank(ctx context.Context, id ids.WorkspaceID, rowID string) (plane int, key string, found bool, err error)
+	// ServingClaim answers the number of this daemon's unbroken claim on the
+	// workspace, zero for none. It is read from memory, so it is asked under
+	// the feed's lock.
+	ServingClaim(id ids.WorkspaceID) uint64
 }

@@ -197,8 +197,9 @@ type wsState struct {
 	// no matter which of the two arrives first.
 	plane rowPlane
 	// recorded is each durable row's record as this daemon last knew it, by
-	// row id, which TakeDurableRows compares the store's answer with.
-	recorded map[string]recordedRow
+	// row id (durable.go): a draw that changes nothing is not written again, and
+	// TakeDurableRows compares the store's answer with it.
+	recorded map[string]*recordedRow
 	// taking, non-nil while TakeDurableRows reads the store, is every durable
 	// row this daemon published meanwhile.
 	taking map[string]bool
@@ -900,7 +901,7 @@ func newWSState(ws ids.WorkspaceID, born time.Time) *wsState {
 
 		contextReadings: map[string]contextReading{},
 
-		recorded: map[string]recordedRow{},
+		recorded: map[string]*recordedRow{},
 
 		plane: planeLive,
 	}
@@ -1586,6 +1587,7 @@ func (r *resolver) retireAs(s *wsState, addr feedid.Feed, id string, removed *fr
 	retiredCounted := countsAfter(f.rows[id], retiredTurn)
 	key := f.rank[id].key
 	delete(f.rows, id)
+	s.writeNextDraw(id)
 	delete(f.nonDurable, id)
 	delete(f.rank, id)
 	delete(f.superseded, id)
@@ -1720,7 +1722,7 @@ func (r *resolver) UpsertSynthesized(ws ids.WorkspaceID, feed feedid.Feed, row *
 // daemon. The record is written UNDER THE FEED'S LOCK, in publication order, so
 // two publications of one row can never be recorded out of the order they
 // were published in.
-func (r *resolver) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
+func (r *resolver) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) (written bool) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1728,12 +1730,13 @@ func (r *resolver) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *fron
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinSettle}, row)
+	r.upsertDurable(s, placement{feed: feed, pin: pinSettle}, row, &written)
+	return
 }
 
 // UpsertDurableAt is UpsertDurable for a row keyed at AT at its first draw
 // (api.go).
-func (r *resolver) UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time) {
+func (r *resolver) UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, at time.Time) (written bool) {
 	r.prime(ws)
 	if at.IsZero() {
 		panic("feed: UpsertDurableAt requires the moment its row is keyed at")
@@ -1744,14 +1747,15 @@ func (r *resolver) UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *fr
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted at a moment of its own",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue(), "at_ms": at.UnixMilli()})
-	r.upsertDurable(s, placement{feed: feed, moment: at}, row)
+	r.upsertDurable(s, placement{feed: feed, moment: at}, row, &written)
+	return
 }
 
 // UpsertDurablePinned is UpsertDurable for a row PINNED to its feed's bottom
 // (frontend.v1 FeedRowOrder.pinned): it is drawn below every placed row, and
 // stays there on every publication through this method. Its next publication
 // through UpsertDurable settles it where it stands, once and for good.
-func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
+func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) (written bool) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1759,7 +1763,8 @@ func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted pinned",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinDraw}, row)
+	r.upsertDurable(s, placement{feed: feed, pin: pinDraw}, row, &written)
+	return
 }
 
 // upsertDurable is the one durable write: the row is published, then recorded
@@ -1771,10 +1776,14 @@ func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row
 // store's rank is read off the lock (storework.go): the row is drawn once
 // the lock is released, after the read, by the same caller before it
 // returns. Every caller draws it last in its hold.
-func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedRow) {
+//
+// WRITTEN is told whether the row had to be written (recordDurable). It is
+// set by the time the caller's hold is released and its queued work has run,
+// so a caller hands its own named result and returns it bare.
+func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedRow, written *bool) {
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
 	if _, seen := f.rank[id]; seen || r.deps.DurableRows == nil || at.inherit != nil {
-		r.drawDurable(s, at, row)
+		*written = r.drawDurable(s, at, row)
 		return
 	}
 	ws := s.id
@@ -1787,14 +1796,14 @@ func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedR
 			if _, seen := r.feed(s, at.feed).rank[id]; !seen {
 				placed = r.recordedRank(s, r.feed(s, at.feed), id, at, read)
 			}
-			r.drawDurable(s, placed, row)
+			*written = r.drawDurable(s, placed, row)
 		})
 	})
 }
 
-// drawDurable publishes durable ROW at AT and records it. Called with r.mu
-// held.
-func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) {
+// drawDurable publishes durable ROW at AT and records it, answering whether it
+// had to be written (recordDurable). Called with r.mu held.
+func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) bool {
 	// A MERGE HEAD'S FOLD IS SETTLED HERE, AND ONLY IN mergefold.go.
 	r.settleMergeFold(s, at.feed, row)
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
@@ -1805,7 +1814,7 @@ func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow
 	if seen && feedorder.IsPin(prior.key) && f.rank[id].key != prior.key {
 		settledFrom = prior.key
 	}
-	r.recordDurable(s, at.feed, id, settledFrom)
+	return r.recordDurable(s, at.feed, id, settledFrom)
 }
 
 // UpsertCommandPanel mints a NON-DURABLE root-feed row carrying a recognized

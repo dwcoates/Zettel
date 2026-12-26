@@ -303,18 +303,14 @@ func deployingView(view mergeView) mergeView {
 }
 
 // deployingTabEntry is M as every merge's queue tab draws it, ahead of the
-// line: merging, on its deploy tab since its deploying step began.
-func (o *orchestrator) deployingTabEntry(ctx context.Context, m wsm.DeployingMerge) (*frontendv1.FeedMergeQueueEntry, error) {
-	record, err := o.deps.DB.Workspace(ctx, m.Workspace)
-	if err != nil {
-		return nil, err
-	}
-	out := &frontendv1.FeedMergeQueueEntry{
-		Workspace: &frontendv1.FeedMergeQueueWorkspace{Ref: &workspacev1.WorkspaceRef{Id: string(m.Workspace), Dir: record.Dir}},
+// line: merging, on its deploy tab since its deploying step began. DIR is its
+// workspace's directory.
+func deployingTabEntry(m wsm.DeployingMerge, dir string) *frontendv1.FeedMergeQueueEntry {
+	return &frontendv1.FeedMergeQueueEntry{
+		Workspace: &frontendv1.FeedMergeQueueWorkspace{Ref: &workspacev1.WorkspaceRef{Id: string(m.Workspace), Dir: dir}},
 		Label:     &frontendv1.FeedMergeQueueLabel{Text: m.Name},
 		Status: &frontendv1.FeedMergeQueueEntry_Merging{Merging: &frontendv1.FeedMergeQueueMerging{
 			ActiveTab: tabLabel(TabDeploy, 1), StageEnteredAtMs: m.DeployingSince.UnixMilli()}},
 		Target: queueTarget(m.TargetDir),
 	}
-	return out, nil
 }

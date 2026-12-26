@@ -116,10 +116,7 @@ func (r *run) resumeRun(ctx context.Context) error {
 	// step speaks.
 	r.head(headMerging)
 	o.publish(r.repo, ws, r.factsNow())
-	if err := o.republishQueue(ctx, r.repo); err != nil {
-		r.end(ctx, fmt.Errorf("could not publish the queue: %w", err))
-		return err
-	}
+	o.redrawQueue(ctx, r.repo)
 	o.log(ctx, ws).Info(op, "resumed a merge a restart interrupted, at the step it recorded", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "lease": string(r.lease.ID), "step": r.resume.Step,
 		"round": r.resume.Active.N, "turn": r.resume.Turn, "branch": r.subject.branch, "target": r.subject.targetDir})

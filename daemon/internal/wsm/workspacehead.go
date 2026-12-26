@@ -108,6 +108,27 @@ func (s *store) WorkspaceHead(ctx context.Context, id WorkspaceID) (WorkspaceHea
 	return out, err
 }
 
+// WorkspaceHeadsOf loads the heads of IDS, by id, in ONE read: what a drawing
+// of many workspaces asks, where a read per workspace queued every other
+// operation of the daemon behind each. A workspace the record does not hold is
+// absent from the answer, and each caller judges its own.
+func (s *store) WorkspaceHeadsOf(ctx context.Context, ids []WorkspaceID) (map[WorkspaceID]WorkspaceHead, error) {
+	out := make(map[WorkspaceID]WorkspaceHead, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list, args := inList(ids)
+	heads, err := s.workspaceHeads(ctx, "daemon.wsm.workspace_heads_of", dlog.Context{"workspaces": len(ids)},
+		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE id IN `+list, args...)
+	if err != nil {
+		return nil, err
+	}
+	for _, head := range heads {
+		out[head.ID] = head
+	}
+	return out, nil
+}
+
 // WorkspaceHeadsAt loads the heads of the workspaces whose worktree is one of
 // DIRS, compared as given, in registry order (created_at, id). No dirs is no
 // heads, with nothing read.
@@ -123,13 +144,9 @@ func (s *store) WorkspaceHeadsAt(ctx context.Context, dirs []string) ([]Workspac
 	if len(dirs) == 0 {
 		return nil, nil
 	}
-	args := make([]any, len(dirs))
-	for i, dir := range dirs {
-		args[i] = dir
-	}
-	marks := placeholders(len(dirs))
+	list, args := inList(dirs)
 	return s.workspaceHeads(ctx, "daemon.wsm.workspace_heads_at", dlog.Context{"dirs": dirs},
-		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE dir IN (`+marks+`) ORDER BY created_at, id`, args...)
+		`SELECT `+workspaceHeadColumns+` FROM workspaces WHERE dir IN `+list+` ORDER BY created_at, id`, args...)
 }
 
 // WorkspaceHeadsNamed loads the heads of every workspace named NAME, in

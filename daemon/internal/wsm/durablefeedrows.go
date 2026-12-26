@@ -96,24 +96,29 @@ func (r DurableFeedRow) validate() error {
 // tracker and feed draw rows while the incumbent is still the writer
 // (2026-11-26: every child's bubble, drawn as the roster installed the
 // registry, was refused at ERROR on the read-only handle, and the feed logged
-// each as a row a new daemon would not draw).
-func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) error {
+// each as a row a new daemon would not draw). The answer is then FALSE: the row
+// is not in the record, and its promotion's write can still fail, so a caller
+// that skips what is recorded must not count it.
+func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) (bool, error) {
 	const op = "daemon.wsm.put_durable_feed_row"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
 	row, err := row.prepare()
 	if err != nil {
 		s.log.Error(op, "refused a durable feed row that could not be drawn again", withError(fields, err))
-		return err
+		return false, err
 	}
 	s.mu.RLock()
 	if s.ReadOnly() {
 		s.holdDurableRowLocked(row)
 		s.mu.RUnlock()
 		s.log.Debug(op, "held the durable feed row until this handle writes; the incumbent is still the writer", fields)
-		return nil
+		return false, nil
 	}
 	s.mu.RUnlock()
-	return s.writeDurableFeedRow(ctx, op, fields, row, false)
+	if err := s.writeDurableFeedRow(ctx, op, fields, row, false); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // heldRowKey names one held durable feed row: its workspace and its row.
@@ -270,10 +275,8 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 	err := s.read(ctx, "daemon.wsm.match_durable_feed_rows", fields, func(ctx context.Context) error {
 		query, args := `SELECT workspace_id, row_id FROM durable_feed_rows`, []any{}
 		if len(scope) > 0 {
-			query += ` WHERE workspace_id IN (` + placeholders(len(scope)) + `)`
-			for _, ws := range scope {
-				args = append(args, ws)
-			}
+			list, scoped := inList(scope)
+			query, args = query+` WHERE workspace_id IN `+list, scoped
 		}
 		rows, err := s.q(ctx).QueryContext(ctx, query+` ORDER BY workspace_id, order_key, row_id`, args...)
 		if err != nil {

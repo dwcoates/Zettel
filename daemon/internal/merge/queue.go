@@ -186,13 +186,14 @@ func (o *orchestrator) pauseRepos(ctx context.Context, op string, repos []wsm.Re
 	o.deps.Log.Global().Info(op, "changed the merge queue's pause state", pauseFields(pause, dlog.Context{"paused": paused, "repos": len(changed), "scoped": scoped}))
 	if paused {
 		suspended := o.suspendHeld(ctx, repos, suspendPause)
-		return errors.Join(suspended, o.redrawPaused(ctx, op, changed))
+		o.redrawPaused(ctx, changed)
+		return suspended
 	}
-	redrawn := o.redrawPaused(ctx, op, changed)
+	o.redrawPaused(ctx, changed)
 	for _, repo := range repos {
 		o.kick(repo)
 	}
-	return redrawn
+	return nil
 }
 
 // holdForHostFault pauses REPO's queue in the host's name, naming CAUSE: a
@@ -374,19 +375,11 @@ func (o *orchestrator) interruptFor(ctx context.Context, op string, ws ids.Works
 // redrawPaused redraws every bubble on each of REPOS' queues once its pause
 // changed, so each head's paused badge and each queue tab's banner follow the
 // pause at once (frontend.v1.FeedMergeUpdate.paused,
-// frontend.v1.FeedMergeQueue.paused). A queue that cannot be redrawn is
-// recorded under OP and the rest are still redrawn; the errors are answered
-// joined.
-func (o *orchestrator) redrawPaused(ctx context.Context, op string, repos []wsm.RepoKey) error {
-	var errs []error
+// frontend.v1.FeedMergeQueue.paused).
+func (o *orchestrator) redrawPaused(ctx context.Context, repos []wsm.RepoKey) {
 	for _, repo := range repos {
-		if err := o.republishQueue(ctx, repo); err != nil {
-			o.deps.Log.Global().Error(op, "could not redraw the merge queue's bubbles after its pause changed", dlog.Context{
-				"repo": string(repo), "error": err.Error()})
-			errs = append(errs, err)
-		}
+		o.redrawQueue(ctx, repo)
 	}
-	return errors.Join(errs...)
 }
 
 // pauseScope resolves WHICH queues one pause or resume addresses: every
@@ -894,7 +887,8 @@ func (o *orchestrator) reorder(ctx context.Context, ws ids.WorkspaceID, r reorde
 		return false, nil
 	}
 	log.Log(dlog.LevelInfo, r.op, r.moved, fields)
-	return true, o.republishQueue(ctx, repo)
+	o.redrawQueue(ctx, repo)
+	return true, nil
 }
 
 // reorderFailed records a reordering that did not run and answers ERR: a
@@ -1064,9 +1058,7 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	log.Info(op, "dropped a merge a restart took back before it resumed: its entry, its lease and its progress record together", fields)
 	o.publishAbandonedWith(ctx, ws, lease, entry, cause, summary)
 	o.clearOffer(ws)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		return err
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return nil
 }
@@ -1100,9 +1092,7 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	fields = withField(fields, "gated", gated)
 	log.Info(op, "put a merge a restart took back before it resumed back at its place in line: its lease and progress record go, its entry waits", withField(fields, "ledger", string(ledger)))
 	o.endAbandonedBubble(ctx, ws, lease, entry, cause, o.abandonedSentence(ws, cause, true))
-	if err := o.republishQueue(ctx, repo); err != nil {
-		return err
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return nil
 }
@@ -1152,9 +1142,7 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 	o.publishAbandonedWith(ctx, ws, ledger, entry, cause, o.queuedSentence(ws, cause, entry))
 	o.clearOffer(ws)
 	o.returnSession(ctx, ws, repo, entry.Source, cause)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		return err
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return nil
 }
@@ -1228,7 +1216,8 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
 		return wsm.MergeQueueEntry{}, err
 	}
-	if ledger, ok := o.leaseOf(ws); ok {
+	ledger, keyed := o.leaseOf(ws)
+	if keyed {
 		if err := o.settleLeavingQueueTab(ctx, repo, ws, ledger, string(cause)); err != nil {
 			log.Error(op, "could not settle a dropped merge's queue tab", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
 		}
@@ -1236,6 +1225,9 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 	err = o.deps.DB.RemoveMergeQueueEntry(ctx, repo, ws, string(cause))
 	if errors.Is(err, wsm.ErrNotFound) {
 		return wsm.MergeQueueEntry{}, &entryGone{found: err}
+	}
+	if err != nil && keyed {
+		o.stayInQueue(ctx, repo, ledger)
 	}
 	if errors.Is(err, wsm.ErrMergeAheadReturned) {
 		return wsm.MergeQueueEntry{}, err
@@ -1341,7 +1333,7 @@ func (o *orchestrator) queueOf(ctx context.Context, ws ids.WorkspaceID) (wsm.Rep
 	return "", refuse(ArmNoSuchQueuedMerge, ws, "no merge of this workspace is on any queue")
 }
 
-// redrawQueue redraws the queue tab of every bubble on one repository's
+// republishQueue redraws the queue tab of every bubble on one repository's
 // queue, and every WAITING merge's facts. The snapshot is replaced whole on
 // every queue change and on every step change of the merge being worked on, so
 // a waiting user always sees the current order and what the merge ahead is
@@ -1350,29 +1342,34 @@ func (o *orchestrator) queueOf(ctx context.Context, ws ids.WorkspaceID) (wsm.Rep
 // A REQUESTED MERGE IS IN NOBODY'S LINE: its requesting turn has not ended, so
 // it is on no snapshot and has no facts.
 //
-// It is the work of one shared redraw; every caller asks for it through
-// republishQueue (redraws.go).
-func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error {
+// It is one redraw's body, which nothing but redraw runs (redraw.go), and it
+// answers what it drew. ITS STORE CALLS DO NOT GROW WITH THE LINE: everything
+// it reads of the merges in line it reads once, for all of them (readLine).
+// The rows are judged against what stood before the queue was read
+// (lineSight), so nothing drawn since is drawn over.
+func (o *orchestrator) republishQueue(ctx context.Context, repo wsm.RepoKey) (redrawn, error) {
 	noQueuedTime := logsite.Msg("a queued merge carries no queued time; the queue is not drawn")
+	var did redrawn
 	o.publishRosterQueue(ctx, repo)
+	sight := o.sightLine()
 	stored, err := o.deps.DB.MergeQueue(ctx, repo)
 	if err != nil {
-		return err
+		return did, err
 	}
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	if err != nil {
-		return err
+		return did, err
 	}
 	batches, err := o.placeBubbles(ctx, repo, mode, stored)
 	if err != nil {
-		return err
+		return did, err
 	}
 	entries := inLine(stored)
 	view, err := o.viewQueue(ctx, repo, entries)
 	if err != nil {
-		return err
+		return did, err
 	}
-	o.drawBatchHeads(ctx, mode, stored, batches, view.paused)
+	o.drawBatchHeads(ctx, mode, stored, batches, view.paused, &did)
 	o.mu.Lock()
 	front := o.running[repo]
 	o.mu.Unlock()
@@ -1396,10 +1393,10 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 	place := 0
 	var drawn, unledgered []string
 	for _, entry := range entries {
-		// A REDRAW WHOSE CONTEXT ENDED STOPS AT THE MERGE IT REACHED, so the
-		// daemon's exit never waits for the rest of a long line.
-		if err := ctx.Err(); err != nil {
-			return err
+		// A REDRAW CUT SHORT DRAWS NO FURTHER ROW: the daemon is exiting, and
+		// its exit never waits for the rest of a long line.
+		if ctx.Err() != nil {
+			return did, fmt.Errorf("merge: redraw the queue of %s: %w", repo, context.Cause(ctx))
 		}
 		// EVERY MERGE IN LINE HAS A BUBBLE, from the moment it is queued, PINNED
 		// to the feed's bottom until it resolves (owner ruling, 2026-10-10;
@@ -1413,27 +1410,30 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 			if err != nil {
 				o.deps.Log.Global().Log(dlog.LevelError, "daemon.merge.queue", noQueuedTime,
 					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
-				return err
+				return did, err
 			}
-			o.publishHead(entry.Workspace, lease, o.bubbleLabel(ctx, entry), queuedMS, headWaiting.onPaused(view.paused), headQueue)
+			head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), queuedMS, headWaiting.onPaused(view.paused))
+			o.drawInLine(ctx, sight, entry.Workspace, &did, func() bool { return o.drawHead(entry.Workspace, head, headQueue, view.reads) })
 		} else if ok {
 			clock, stage, clocked, err := o.headClockMS(entry)
 			if err != nil {
 				o.deps.Log.Global().Log(dlog.LevelError, "daemon.merge.queue", noQueuedTime,
 					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
-				return err
+				return did, err
 			}
 			if clocked {
-				o.publishHead(entry.Workspace, lease, o.bubbleLabel(ctx, entry), clock, stage.onPaused(view.paused), headQueue)
+				head := o.headArgsOf(lease, o.bubbleLabel(ctx, view.reads, entry), clock, stage.onPaused(view.paused))
+				o.drawInLine(ctx, sight, entry.Workspace, &did, func() bool { return o.drawHead(entry.Workspace, head, headQueue, view.reads) })
 			}
 			state, shown, err := o.queueTabState(entry)
 			if err != nil {
 				o.deps.Log.Global().Error("daemon.merge.queue", "could not resolve when a queued merge's queue tab began; the queue is not drawn",
 					dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "error": err.Error()})
-				return err
+				return did, err
 			}
 			if shown {
-				o.publishRoundTab(entry.Workspace, lease, TabQueue, 1, queueTab(view.snapshot(entries, entry.Workspace), state))
+				tab := queueTab(view.snapshot(entries, entry.Workspace), state)
+				o.drawInLine(ctx, sight, entry.Workspace, &did, func() bool { return o.publishRoundTab(entry.Workspace, lease, TabQueue, 1, tab) })
 				drawn = append(drawn, string(entry.Workspace))
 			} else {
 				o.log(ctx, entry.Workspace).Debug("daemon.merge.queue", "an admitted merge's run is not registered yet; its admission draws its queue tab",
@@ -1451,28 +1451,30 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 		// ENQUEUED k/n COUNTS ONLY THE WAITING: the merge being worked on is
 		// not counted, so 1 means next and there is never a 0.
 		place++
-		o.publish(repo, entry.Workspace, MergeFacts{
+		o.standInLine(sight, repo, entry.Workspace, MergeFacts{
 			State: StateQueued, QueuedAt: entry.EnqueuedAt, Step: footer.StepEnqueued, QueuePlace: place, QueueWaiting: waiting,
 			Line: ahead, LineAt: aheadAt,
-		})
+		}, &did)
 	}
 	if len(unledgered) > 0 {
 		o.deps.Log.Global().Info("daemon.merge.queue", "merges in line have no bubble identity in this daemon; their queue tabs are not redrawn",
 			dlog.Context{"repo": string(repo), "workspaces": strings.Join(unledgered, ",")})
 	}
 	o.deps.Log.Global().Debug("daemon.merge.queue", "redrew the queue tab of every merge in line", dlog.Context{
-		"repo": string(repo), "in_line": len(entries), "drawn": strings.Join(drawn, ",")})
+		"repo": string(repo), "in_line": len(entries), "drawn": strings.Join(drawn, ","), "rows_drawn": did.drawn, "rows_skipped": did.skipped, "moved_on": did.stale})
 	// A BUBBLE IS LIVE EXACTLY WHILE ITS MERGE IS IN A QUEUE (livebubbles.go):
 	// every publication of a queue ends the live bubbles no queue holds.
-	return o.endBubblesOffQueue(ctx, "queue")
+	return did, o.endBubblesOffQueue(ctx, "queue")
 }
 
 // queueView is what every drawing of one repository's queue reads: whether
 // the queue is paused, each in-line workspace's name and directory, the
 // worktree its merge lands in, and each entry's standing, all keyed by the
-// entry's own workspace.
+// entry's own workspace, and the rows they were read from, which the heads are
+// drawn from too.
 type queueView struct {
 	paused    bool
+	reads     lineReads
 	names     map[ids.WorkspaceID]string
 	dirs      map[ids.WorkspaceID]string
 	targets   map[ids.WorkspaceID]string
@@ -1488,20 +1490,29 @@ func (o *orchestrator) viewQueue(ctx context.Context, repo wsm.RepoKey, entries 
 	if err != nil {
 		return queueView{}, fmt.Errorf("merge: read whether the queue of %s is paused: %w", repo, err)
 	}
+	deploying, err := o.deps.DB.DeployingMergeOf(ctx, repo)
+	if err != nil {
+		return queueView{}, fmt.Errorf("merge: read the merge still deploying in %s: %w", repo, err)
+	}
+	reads, err := o.readLine(ctx, entries, deploying)
+	if err != nil {
+		return queueView{}, err
+	}
 	view := queueView{
 		paused:  paused,
+		reads:   reads,
 		names:   map[ids.WorkspaceID]string{},
 		dirs:    map[ids.WorkspaceID]string{},
 		targets: map[ids.WorkspaceID]string{},
 	}
 	for _, entry := range entries {
-		record, err := o.deps.DB.Workspace(ctx, entry.Workspace)
+		head, err := reads.headOf(entry.Workspace)
 		if err != nil {
 			return queueView{}, err
 		}
-		view.names[entry.Workspace] = record.Name
-		view.dirs[entry.Workspace] = record.Dir
-		target, err := o.targetDirOf(ctx, entry.Workspace, entry.Source)
+		view.names[entry.Workspace] = head.Name
+		view.dirs[entry.Workspace] = head.Dir
+		target, err := o.targetDirIn(ctx, reads, entry.Workspace, entry.Source)
 		if err != nil {
 			return queueView{}, fmt.Errorf("merge: resolve the worktree the merge of %s lands in: %w", entry.Workspace, err)
 		}
@@ -1514,14 +1525,12 @@ func (o *orchestrator) viewQueue(ctx context.Context, repo wsm.RepoKey, entries 
 		return queueView{}, err
 	}
 	view.standings = standings
-	deploying, err := o.deps.DB.DeployingMergeOf(ctx, repo)
-	if err != nil {
-		return queueView{}, fmt.Errorf("merge: read the merge still deploying in %s: %w", repo, err)
-	}
 	if deploying != nil {
-		if view.deploying, err = o.deployingTabEntry(ctx, *deploying); err != nil {
+		head, err := reads.headOf(deploying.Workspace)
+		if err != nil {
 			return queueView{}, fmt.Errorf("merge: resolve the merge still deploying in %s: %w", repo, err)
 		}
+		view.deploying = deployingTabEntry(*deploying, head.Dir)
 	}
 	return view, nil
 }
@@ -1538,7 +1547,9 @@ func (v queueView) snapshot(entries []wsm.MergeQueueEntry, self ids.WorkspaceID)
 // the queue it would show no longer holds it; every merge still in line is
 // redrawn by the republish that follows the removal (owner ruling,
 // 2026-10-12; AGENTS.md, "The merge queue's test gate and remediation
-// contract").
+// contract"). A redraw that read the queue before the removal draws it no more
+// either: the drawing and LEDGER's mark as leaving are one step (drawInLine).
+// A merge that stays in its queue after all is unmarked (stayInQueue).
 //
 // A merge only REQUESTED has no bubble and draws nothing.
 func (o *orchestrator) settleLeavingQueueTab(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, ledger ids.LeaseID, why string) error {
@@ -1573,10 +1584,25 @@ func (o *orchestrator) settleLeavingQueueTab(ctx context.Context, repo wsm.RepoK
 			state.startedMS = queued
 		}
 	}
+	o.heads.mu.Lock()
+	o.mu.Lock()
+	o.leaving[ledger] = true
+	o.mu.Unlock()
 	o.publishRoundTab(ws, ledger, TabQueue, 1, queueTab(view.snapshot(entries, ws), state))
+	o.heads.mu.Unlock()
 	o.log(ctx, ws).Info(op, "settled the leaving merge's queue tab on the queue as it stood when it left", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "ledger": string(ledger), "why": why, "in_line": len(entries)})
 	return nil
+}
+
+// stayInQueue unmarks LEDGER's merge as leaving REPO's queue
+// (settleLeavingQueueTab), which it stays in after all, and has its queue tab
+// drawn in line again.
+func (o *orchestrator) stayInQueue(ctx context.Context, repo wsm.RepoKey, ledger ids.LeaseID) {
+	o.mu.Lock()
+	delete(o.leaving, ledger)
+	o.mu.Unlock()
+	o.redrawQueue(ctx, repo)
 }
 
 // inLine answers a repository's stored queue less its REQUESTED merges and the
@@ -1623,14 +1649,15 @@ func outOfLine(stored []wsm.MergeQueueEntry) []wsm.MergeQueueEntry {
 	return out
 }
 
-// bubbleLabel is a queued merge's head line, read off what it merges. A label
+// bubbleLabel is a queued merge's head line, read off what it merges, through
+// READS. A label
 // that cannot be read is recorded and the workspace's own id stands in: a
 // label must not stop the queue from being drawn.
-func (o *orchestrator) bubbleLabel(ctx context.Context, entry wsm.MergeQueueEntry) branchLine {
+func (o *orchestrator) bubbleLabel(ctx context.Context, reads sourceReads, entry wsm.MergeQueueEntry) branchLine {
 	if r, running := o.runFor(entry.Workspace); running {
 		return r.label()
 	}
-	label, err := o.sourceLabel(ctx, entry.Workspace, entry.Source)
+	label, err := o.sourceLabelIn(ctx, reads, entry.Workspace, entry.Source)
 	if err != nil {
 		// A READ THAT ENDED WITH ITS CONTEXT says nothing about the merge or
 		// its branch: the publish it served was cut short (a shutdown, a
@@ -1715,7 +1742,7 @@ func (o *orchestrator) kick(repo wsm.RepoKey) {
 		// record carries it. THE RECORD IS THE END OF THE WHOLE MERGE, not of
 		// its terminal row: the terminal is published partway through `finish`,
 		// and the landing's durable stamps, the lease release, the queue
-		// entry's removal and every synchronous republish they trigger all
+		// entry's removal and the roster's republish they trigger all
 		// follow it INSIDE pumpOnce, with this pump the last thing holding
 		// them. Nothing else names that moment, so an observer that must not
 		// disturb a merge in flight has nowhere else to wait; a burst that
@@ -2175,21 +2202,15 @@ func (o *orchestrator) Relabel(ctx context.Context, ws ids.WorkspaceID) error {
 			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return fmt.Errorf("merge: relabel %s: read the queues: %w", ws, err)
 	}
-	var errs []error
 	for repo, entries := range queues {
 		if !slices.ContainsFunc(entries, func(entry wsm.MergeQueueEntry) bool { return entry.Workspace == ws }) {
 			continue
 		}
-		if err := o.republishQueue(ctx, repo); err != nil {
-			o.deps.Log.Global().Error(op, "could not republish the merge queue a renamed workspace stands in", dlog.Context{
-				dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
-			errs = append(errs, fmt.Errorf("merge: relabel %s in %s: %w", ws, repo, err))
-			continue
-		}
-		o.deps.Log.Global().Info(op, "republished the merge queue a renamed workspace stands in", dlog.Context{
+		o.redrawQueue(ctx, repo)
+		o.deps.Log.Global().Info(op, "asked for the redraw of the merge queue a renamed workspace stands in", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 // resumeIn answers the merge of one repository the boot recovery handed the
@@ -2471,11 +2492,9 @@ func (o *orchestrator) failBehind(ctx context.Context, repo wsm.RepoKey, entry w
 	err := o.dropQueued(ctx, entry.Workspace, CauseAheadDidNotLand)
 	if errors.Is(err, wsm.ErrMergeAheadReturned) {
 		// REQUEUED SINCE THE PUMP READ THE QUEUE: the store kept the entry, so
-		// its queue tab, settled for the drop, is drawn in line again.
+		// its queue tab, settled for the drop, is drawn in line again
+		// (stayInQueue).
 		o.log(ctx, entry.Workspace).Info(op, "the merge this one was placed behind was requeued before this one failed; this merge keeps its place and waits on it again", fields)
-		if err := o.republishQueue(ctx, repo); err != nil {
-			o.log(ctx, entry.Workspace).Error(op, "could not republish the queue of a merge kept behind its requeued merge ahead", withField(fields, "error", err.Error()))
-		}
 		o.kick(repo)
 		return
 	}

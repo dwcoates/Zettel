@@ -11,6 +11,10 @@ import (
 	"zettel/logging/logsite"
 )
 
+// servingColumn is the column naming the daemon instance that serves a
+// workspace.
+const servingColumn = "serving_instance"
+
 // errEmptyInstance is the refusal of a serving write that names no daemon
 // instance.
 var errEmptyInstance = errors.New("wsm: empty daemon instance id")
@@ -39,8 +43,11 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 		if err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &previous); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE workspaces SET serving_instance = ? WHERE id = ?`, string(daemon), id)
-		return err
+		if err := updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn, value: string(daemon)}); err != nil {
+			return err
+		}
+		noteServingClaimedFrom(ctx, id, previous, daemon)
+		return nil
 	})
 	if err != nil {
 		return err
@@ -88,11 +95,13 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 		}
 		if instance.Valid && instance.String != "" && InstanceID(instance.String) != daemon {
 			holder = InstanceID(instance.String)
+			noteServing(ctx, id, false)
 			return nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET serving_instance = ? WHERE id = ?`, string(daemon), id); err != nil {
+		if err := updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn, value: string(daemon)}); err != nil {
 			return err
 		}
+		noteServingClaimedFrom(ctx, id, instance, daemon)
 		claimed = true
 		return nil
 	})
@@ -140,12 +149,8 @@ func (s *store) servingOf(ctx context.Context, op string, fields dlog.Context, i
 		return out, nil
 	}
 	err := s.read(ctx, op, fields, func(ctx context.Context) error {
-		args := make([]any, len(ids))
-		for i, id := range ids {
-			args[i] = id
-		}
-		rows, err := s.q(ctx).QueryContext(ctx,
-			`SELECT id, serving_instance FROM workspaces WHERE id IN (`+placeholders(len(ids))+`)`, args...)
+		list, args := inList(ids)
+		rows, err := s.q(ctx).QueryContext(ctx, `SELECT id, serving_instance FROM workspaces WHERE id IN `+list, args...)
 		if err != nil {
 			return err
 		}
@@ -175,6 +180,9 @@ func (s *store) servingOf(ctx context.Context, op string, fields dlog.Context, i
 func (s *store) ReleaseServing(ctx context.Context, id WorkspaceID, daemon InstanceID) error {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	return s.write(ctx, "daemon.wsm.release_serving", fields, func(ctx context.Context, tx *sql.Tx) error {
+		// Said first, so a refusal gives the claim up too: a refused release
+		// means another daemon's row.
+		noteServing(ctx, id, false)
 		var instance sql.NullString
 		err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &instance)
 		if err != nil {
@@ -187,8 +195,7 @@ func (s *store) ReleaseServing(ctx context.Context, id WorkspaceID, daemon Insta
 		if holder != daemon {
 			return &ServingError{Workspace: id, Holder: holder, Claimant: daemon}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE workspaces SET serving_instance = NULL WHERE id = ?`, id)
-		return err
+		return updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: servingColumn})
 	})
 }
 
@@ -248,6 +255,9 @@ func (s *store) releaseServingWhere(ctx context.Context, op string, fields dlog.
 		var err error
 		if released, err = servingWhere(ctx, tx, where, instance); err != nil {
 			return err
+		}
+		for _, release := range released {
+			noteServing(ctx, release.Workspace, false)
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE workspaces SET serving_instance = NULL WHERE `+where, string(instance))
 		return err

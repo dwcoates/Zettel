@@ -220,6 +220,14 @@ func TestAHeadsReadThatBreaksIsAnError(t *testing.T) {
 			read: func(s *store) ([]WorkspaceHead, error) {
 				return s.WorkspaceHeadsAt(context.Background(), []string{"/wt/one"})
 			}},
+		{name: "of workspaces", operation: "daemon.wsm.workspace_heads_of",
+			read: func(s *store) ([]WorkspaceHead, error) {
+				heads, err := s.WorkspaceHeadsOf(context.Background(), []WorkspaceID{"one"})
+				if heads != nil {
+					return []WorkspaceHead{}, err
+				}
+				return nil, err
+			}},
 		{name: "named", operation: "daemon.wsm.workspace_heads_named",
 			read: func(s *store) ([]WorkspaceHead, error) { return s.WorkspaceHeadsNamed(context.Background(), "one") }},
 	}
@@ -378,5 +386,27 @@ func TestWorkspaceHeadsNamedNeverMatchesTheLeadOfASpaceByItsName(t *testing.T) {
 	// Assert
 	if err != nil || len(got) != 0 {
 		t.Fatalf("WorkspaceHeadsNamed = (%+v, %v), want no subsection's lead", got, err)
+	}
+}
+
+func TestWorkspaceHeadsOfAnswersEachWorkspaceTheRecordHolds(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	one, two, left := testWorkspaceNamed(t, s, "one"), testWorkspaceNamed(t, s, "two"), testWorkspaceNamed(t, s, "left out")
+	want := map[WorkspaceID]WorkspaceHead{}
+	for _, ws := range []Workspace{one, two} {
+		head, err := s.WorkspaceHead(context.Background(), ws.ID)
+		if err != nil {
+			t.Fatalf("WorkspaceHead: %v", err)
+		}
+		want[ws.ID] = head
+	}
+
+	// Act
+	got, err := s.WorkspaceHeadsOf(context.Background(), []WorkspaceID{two.ID, "absent", one.ID})
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("WorkspaceHeadsOf = %+v, %v; want %+v, without %s", got, err, want, left.ID)
 	}
 }

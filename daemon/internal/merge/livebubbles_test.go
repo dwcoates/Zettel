@@ -85,7 +85,7 @@ func TestEndBubblesOffQueueEndsABubbleWhoseMergeLeftTheQueue(t *testing.T) {
 	}
 
 	// Act
-	err := h.o.republishQueue(context.Background(), h.repoKey())
+	_, err := h.o.republishQueue(context.Background(), h.repoKey())
 
 	// Assert
 	if err != nil {
@@ -113,7 +113,7 @@ func TestEndBubblesOffQueueRefusesALaterLiveHead(t *testing.T) {
 	if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, causeRestartFailed); err != nil {
 		t.Fatalf("removing the entry: %v", err)
 	}
-	if err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
+	if _, err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
 		t.Fatalf("republishQueue: %v", err)
 	}
 	before := len(headPushesOf(h, ledger))
@@ -136,7 +136,7 @@ func TestEndBubblesOffQueueLeavesAQueuedBubbleLive(t *testing.T) {
 	ledger, _ := h.o.leaseOf(theWorkspace)
 
 	// Act
-	err := h.o.republishQueue(context.Background(), h.repoKey())
+	_, err := h.o.republishQueue(context.Background(), h.repoKey())
 
 	// Assert
 	if err != nil {

@@ -178,7 +178,7 @@ func TestALiveBatchsBubblesReadTheSame(t *testing.T) {
 // redrawNow redraws REPO's queue on the caller's goroutine.
 func (o *orchestrator) redrawNow(t *testing.T, repo wsm.RepoKey) {
 	t.Helper()
-	if err := o.redrawQueue(context.Background(), repo); err != nil {
+	if _, err := o.republishQueue(context.Background(), repo); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -251,6 +251,59 @@ func TestAMergeThatLeavesTheQueueHasItsOwnBubbleAgain(t *testing.T) {
 	heads := b.h.feed.headsOf("ws-alpha")
 	if last := heads[len(heads)-1]; last.GetError().GetAbandoned() == nil || last.GetHead().GetSharedBubble() != nil {
 		t.Fatalf("the dropped merge's last head is %v, want it ended and opening its own bubble", last)
+	}
+}
+
+func TestAMergeMovesAndSettlesWhatItLeavesUnderTheHeadBooksLock(t *testing.T) {
+	// Arrange: beta draws a live conflict in its batch's bubble.
+	b, release := repairing(t)
+	lease, ok := b.h.o.leaseOf("ws-beta")
+	if !ok {
+		t.Fatal("beta holds no ledger identity")
+	}
+	drew, unlocked := false, false
+	onNextUpsert(b.h, func() {
+		drew = true
+		if b.h.o.heads.mu.TryLock() {
+			unlocked = true
+			b.h.o.heads.mu.Unlock()
+		}
+	})
+
+	// Act
+	b.h.o.drawBubbleIn(context.Background(), scopedKey(b.h), "ws-beta", lease, nil)
+
+	// Assert
+	if !drew || unlocked {
+		t.Errorf("drew %v, unlocked %v; want what it left settled under the lock", drew, unlocked)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestACutRedrawMovesNoMergeAndLeavesItToTheNext(t *testing.T) {
+	// Arrange
+	b, release := repairing(t)
+	lease, ok := b.h.o.leaseOf("ws-beta")
+	if !ok {
+		t.Fatal("beta holds no ledger identity")
+	}
+	cut, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	b.h.o.drawBubbleIn(cut, scopedKey(b.h), "ws-beta", lease, nil)
+	afterCut := b.h.o.tabHome("ws-beta", lease, resolutionKey(1, 0)).WS
+	b.h.o.drawBubbleIn(context.Background(), scopedKey(b.h), "ws-beta", lease, nil)
+	afterNext := b.h.o.tabHome("ws-beta", lease, resolutionKey(1, 0)).WS
+
+	// Assert
+	if afterCut != mediatorOne || afterNext != "ws-beta" {
+		t.Errorf("beta draws at %s after the cut redraw and at %s after the next, want its batch's bubble and then its own", afterCut, afterNext)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
 	}
 }
 

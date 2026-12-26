@@ -388,11 +388,7 @@ var readWorkspaceRows = []readStep{
 		return err
 	})},
 	{"ServingOf", func(ctx context.Context, db DB, s *probeScope) error {
-		ids := make([]WorkspaceID, 0, len(s.workspaces))
-		for _, ws := range s.workspaces {
-			ids = append(ids, ws.ID)
-		}
-		_, err := db.ServingOf(ctx, ids)
+		_, err := db.ServingOf(ctx, s.workspaceIDs())
 		return err
 	}},
 	{"ServedByOthers", func(ctx context.Context, db DB, _ *probeScope) error {
@@ -407,6 +403,14 @@ var readWorkspaceRows = []readStep{
 		_, _, err := db.CreationJob(ctx, ws.ID)
 		return err
 	})},
+	{"CreationJobsOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.CreationJobsOf(ctx, s.workspaceIDs())
+		return err
+	}},
+	{"WorkspaceLinksOf", func(ctx context.Context, db DB, s *probeScope) error {
+		_, err := db.WorkspaceLinksOf(ctx, s.workspaceIDs())
+		return err
+	}},
 	{"QueuedCreates", func(ctx context.Context, db DB, _ *probeScope) error {
 		_, err := db.QueuedCreates(ctx)
 		return err

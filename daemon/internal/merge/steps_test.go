@@ -104,7 +104,7 @@ func TestPromptLinesCarryTheFirstLineOfThePrompt(t *testing.T) {
 	}
 }
 
-func TestAStepsRepublishLevelsTheQueueReadByItsCause(t *testing.T) {
+func TestAStepsRedrawLevelsTheQueueReadByItsCause(t *testing.T) {
 	tests := []struct {
 		name      string
 		readErr   error
@@ -126,9 +126,9 @@ func TestAStepsRepublishLevelsTheQueueReadByItsCause(t *testing.T) {
 			r.setStep(context.Background(), footer.StepTesting, nil)
 
 			// Assert.
-			rec, ok := h.recordFor(tt.wantLevel, "daemon.merge.step")
-			if !ok || rec.Context["step"] != string(footer.StepTesting) || rec.Context["error"] != tt.readErr.Error() {
-				t.Fatalf("record %+v (found %v), want the step's republish at %s with the step and the cause", rec, ok, tt.wantLevel)
+			rec, ok := h.recordFor(tt.wantLevel, opRedraw)
+			if !ok || rec.Context["repo"] != string(h.repoKey()) || rec.Context["error"] != tt.readErr.Error() {
+				t.Fatalf("record %+v (found %v), want the step's redraw at %s with the queue and the cause", rec, ok, tt.wantLevel)
 			}
 		})
 	}

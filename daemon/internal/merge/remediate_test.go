@@ -251,7 +251,7 @@ func TestARemediatingMergeReturnsOnceItsFixingTurnEnded(t *testing.T) {
 func TestTheRosterIsToldTheMergeRemediatingOutOfLine(t *testing.T) {
 	// Arrange + Act
 	c := stepAsideScenario(t)
-	if err := c.h.o.republishQueue(context.Background(), c.h.repoKey()); err != nil {
+	if _, err := c.h.o.republishQueue(context.Background(), c.h.repoKey()); err != nil {
 		t.Fatalf("republishQueue: %v", err)
 	}
 
@@ -900,7 +900,7 @@ func TestAConflictStepAsideIsShownAsRemediatingItsConflicts(t *testing.T) {
 	// Act
 	snapshot, err := c.h.o.readQueue(context.Background(), c.h.o.deps.DB, c.h.repoKey())
 	if err == nil {
-		err = c.h.o.republishQueue(context.Background(), c.h.repoKey())
+		_, err = c.h.o.republishQueue(context.Background(), c.h.repoKey())
 	}
 
 	// Assert

@@ -158,6 +158,7 @@ func (s *store) respell(ctx context.Context, row spelledRow, canonical string) e
 	const op = "daemon.wsm.open"
 	fields := dlog.Context{"path": s.path, dlog.KeyWorkspaceID: string(row.id), "dir": row.dir, "canonical_dir": canonical}
 	err := s.write(ctx, "daemon.wsm.dir_spelling", fields, func(ctx context.Context, tx *sql.Tx) error {
+		noteDirsMoved(ctx)
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET dir = ? WHERE id = ? AND dir = ?`, canonical, row.id, row.dir)
 		if err != nil {
 			return err

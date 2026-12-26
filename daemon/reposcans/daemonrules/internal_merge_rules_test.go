@@ -1281,12 +1281,39 @@ func baseName(file sourcescan.File) string {
 	return file.Name[strings.LastIndex(file.Name, "/")+1:]
 }
 
+// A QUEUE'S REDRAW IS NOBODY'S STEP: every caller asks redrawQueue, which runs
+// one redraw of a repository at a time off the caller's path, so no merge can
+// wait on, or fail with, the drawing of the whole line.
+func TestAQueueIsRedrawnOnlyThroughRedrawQueue(t *testing.T) {
+	sourcescan.InPackage(t, internalMergeDir)
+	tests := []struct {
+		needle string
+		want   []string
+	}{
+		{needle: "o.republishQueue(", want: []string{"redraw.go:redraw"}},
+		{needle: "o.redraw(", want: []string{"redraw.go:redrawQueue"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.needle, func(t *testing.T) {
+			// Act
+			got := callersOf(t, tt.needle)
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("functions calling %q = %v, want only %v", tt.needle, got, tt.want)
+			}
+		})
+	}
+}
+
 // THE MERGE'S VIEW IS DRAWN THROUGH ONE PATH (owner ruling, 2026-11-16): a
-// tab row is written only by upsertTab, which only publishTab (each step's
-// tab, drawn under the bubble's hold), republishBubbles (the redraw when
-// the hold moves) and drawBubbleIn (settling what still ran in the bubble a merge
-// leaves for its batch's, or its batch's for its own) call; a roster stage is built only by rosterStages, from
-// the view; and a step's hold is set only by publish, from the bubble's.
+// tab row is written only by upsertTab, which only drawTab and drawBubbleIn
+// (settling what still ran in the bubble a merge leaves for its batch's, or its
+// batch's for its own) call; drawTab is asked only by publishTab (each step's
+// tab, drawn under the bubble's hold) and moveHold (the redraw when the hold
+// moves); a roster stage is built only by rosterStages, from the view; and a
+// step's hold is set only where facts are installed (install, and a redraw's
+// standInLine), from the bubble's.
 // A site that drew any of them its own way would be a second source.
 func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
@@ -1295,12 +1322,16 @@ func TestTheMergesViewIsDrawnThroughOnePath(t *testing.T) {
 		want   []string
 	}{
 		{needle: "tabRow(ws, lease, key, tab)", want: []string{"tabs.go:upsertTab"}},
-		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "bubbleview.go:republishBubbles", "tabs.go:publishTab"}},
-		{needle: "renderTab(", want: []string{"bubbleview.go:republishBubbles", "tabs.go:publishTab"}},
+		{needle: "o.upsertTab(", want: []string{"batchbubble.go:drawBubbleIn", "tabs.go:drawTab"}},
+		{needle: "o.drawTab(", want: []string{"bubbleview.go:moveHold", "tabs.go:publishTab", "tabs.go:drawTab"}},
+		{needle: "renderTab(", want: []string{"tabs.go:drawTab"}},
 		{needle: "RosterRowDetailMergeStage{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "RosterRowDetailMergeStage_Held{", want: []string{"rosterstages.go:rosterStages"}},
 		{needle: "FeedMergeTabHeld{", want: []string{"bubbleview.go:renderTab"}},
-		{needle: "facts.Held =", want: []string{"orchestrator.go:publish"}},
+		{needle: "facts.Held =", want: []string{"orchestrator.go:install", "redraw.go:standInLine"}},
+		{needle: "o.bubbleTabs.forget(", want: []string{"bubbleview.go:forgetBubble", "livebubbles.go:endOffQueue", "transfer.go:forgetMoved"}},
+		{needle: "o.bubbleTabs.moved(", want: []string{"bubbleview.go:moveHold"}},
+		{needle: "o.facts[ws] =", want: []string{"orchestrator.go:install"}},
 		{needle: "viewOf(", want: []string{"rosterstages.go:stagesOf"}},
 		{needle: "o.heldByQueue(", want: []string{"bubbleview.go:republishBubbles", "rosterqueue.go:rosterLine"}},
 		{needle: "feedid.Encode(headRef(", want: []string{"tabs.go:headFeedID"}},

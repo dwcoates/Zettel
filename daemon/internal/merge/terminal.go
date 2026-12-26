@@ -208,7 +208,7 @@ func (r *run) failedTerminal(ctx context.Context, summary string, area footer.Me
 func (o *orchestrator) ended(ctx context.Context, ws ids.WorkspaceID, out Ending) {
 	// THE BUBBLE'S HOLD IS NO LONGER REDRAWN: its merge is out of the queue.
 	if lease, ok := o.leaseOf(ws); ok {
-		o.bubbleTabs.forget(lease)
+		o.forgetBubble(lease)
 	}
 	o.log(ctx, ws).Debug("daemon.merge.ended", "a merge left the queue for good; handing it back and raising its resolved banner", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String()})
@@ -552,6 +552,9 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 		log.Error(op, "could not settle the finished merge's queue tab", dlog.Context{
 			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "error": err.Error()})
 	}
+	// THE QUEUE TAB WAS THE BUBBLE'S LAST, whatever ended the run, so nothing
+	// is kept of its tabs from here.
+	r.o.forgetBubble(r.lease.ID)
 	// THE RUN LEAVES ITS LINE BEFORE ITS CHAIN (leaveLine). The exit keeps
 	// the request off the queue unless the merge landed or its workspace is
 	// closed (wsm.leaveQueueInTx): the terminal above already closed an async
@@ -630,9 +633,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// using goes, then the repository's slot and lock.
 	r.dropTree(ctx)
 	r.o.releaseSlot(ctx, r)
-	if err := r.o.republishQueue(ctx, r.repo); err != nil {
-		log.Error(op, "could not republish the queue", dlog.Context{"repo": string(r.repo), "error": err.Error()})
-	}
+	r.o.redrawQueue(ctx, r.repo)
 	r.selfReload(ctx, out)
 	// A LANDING MOVED MASTER: a merge off its queue whose work it carries
 	// leaves the roster (offqueuelanded.go).
@@ -768,12 +769,13 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 //
 // THE BOUND IS A LARGE MULTIPLE OF THE WORK IT COVERS. Everything it waits for
 // is local: two SQLite writes (merged_at, closed), the roster republish, the
-// lease release, the queue entry's removal and the synchronous republishes
-// they trigger — tens of milliseconds on a healthy machine, and a worktree
-// removal on top of that for a landing. Two seconds is that with more than an
-// order of magnitude of headroom, and it is deliberately the same order as
-// shutdownGrace so the whole orderly exit stays a predictable few seconds
-// rather than an unbounded wait on work a boot recovery can redo anyway.
+// lease release and the queue entry's removal — tens of milliseconds on a
+// healthy machine, and a worktree removal on top of that for a landing — then
+// the redraws under way, which the drain cuts (stopRedraws), so each is one row
+// and one read at most. Two seconds is deliberately the same order as
+// shutdownGrace, so the whole orderly exit stays a predictable few seconds
+// rather than an unbounded wait on work the next boot does anyway: it redraws
+// every queue (Recover).
 const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown
@@ -918,20 +920,12 @@ func (o *orchestrator) Drain(ctx context.Context) {
 	log := o.deps.Log.Global()
 	bound := o.terminalDrainBound()
 	expired, goesOn := o.drainRuns(ctx, log, op, bound)
-	// THE REDRAWS IN FLIGHT FINISH LAST, whatever asked for them, and none
-	// starts after this (sharedRedraws.stop): a run's terminal asks for one.
-	drawn := o.redraws.stop()
-	if !goesOn {
-		return
+	// THE REDRAWS STOP LAST, on every way out of the drain: what it waits for
+	// changes the queues, and each change asks for its redraw.
+	o.stopRedraws(ctx, log, op, expired, bound, goesOn)
+	if goesOn {
+		expired.Stop()
 	}
-	defer expired.Stop()
-	if drawn == nil {
-		return
-	}
-	drainStep(ctx, log, op, expired.C, drawn,
-		logsite.Msg("a redraw of a queue outlived the drain's bound; the state client closes under it"),
-		logsite.Msg("the drain was cancelled while a queue was being redrawn; the state client closes under it"),
-		dlog.Context{"bound": bound.String()})
 }
 
 // drainRuns is Drain up to the redraws: it suspends the runs mid-step and waits
@@ -998,7 +992,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 	// THE OFF-QUEUE JUDGEMENT IN FLIGHT FINISHES TOO, and none starts after
 	// this: it reads the state client, which closes once the drain returns
 	// (2026-11-13: a judgement kicked during an exit read a closed database).
-	if judged := o.stopOffQueueLanded(); judged != nil {
+	for _, judged := range o.stopOffQueueLanded() {
 		if !drainStep(ctx, log, op, expired.C, judged,
 			logsite.Msg("the judgement of the merges off their queues outlived the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while the merges off their queues were being judged; the state client closes under it"),
@@ -1068,7 +1062,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 }
 
 // drainStep waits for one step of the drain, DONE, within the drain's one
-// bound (EXPIRED fires once it is spent) and CTX, and answers whether the
+// bound (EXPIRED yields once it is spent) and CTX, and answers whether the
 // drain goes on. A step that outlives the bound is recorded at ERROR as
 // OVERRAN, and one the drain's cancellation cut as CANCELLED: either way the
 // state client closes under it, so the drain returns.
@@ -1659,7 +1653,8 @@ func (r *run) closeOpenRounds(ctx context.Context, outcome string) {
 	}
 }
 
-// closeReleasedBubble closes the bubble of a merge the user or the operator
+// closeReleasedBubble drops what is kept of an abandoned merge's bubble, whose
+// head was just ended, and closes the bubble of a merge the user or the operator
 // RELEASED from the queue (owner ruling, 2026-10-12), exactly as the reader's
 // own close does: the reader's fold, recorded on the durable head, so it holds
 // across every push, reload and restart and the reader can open it again. The
@@ -1669,6 +1664,7 @@ func (r *run) closeOpenRounds(ctx context.Context, outcome string) {
 // keeps its bubble open, as every non-success end does.
 func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, cause AbandonCause) {
 	const op = "daemon.merge.abandoned"
+	o.forgetBubble(lease)
 	// A BUBBLE A MERGE PUT BACK IN LINE LEFT BEHIND is closed as a released
 	// one: its merge goes on under a new bubble.
 	if !cause.releases() && !cause.requeues() {

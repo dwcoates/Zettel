@@ -50,6 +50,13 @@ const (
 	// MergeHeadName is each stay of a merge at its queue's head, from taking
 	// the head to leaving it, by how it left.
 	MergeHeadName = "zettel_merge_head_seconds"
+	// QueueRedrawName is how long each redraw of a merge queue's bubbles
+	// took.
+	QueueRedrawName = "zettel_merge_queue_redraw_seconds"
+	// QueueRedrawRowsName counts the rows each redraw went over (the head and
+	// the queue tab of each merge in line), by outcome: it changed and was
+	// written (drawn), or the record already held it as drawn (skipped).
+	QueueRedrawRowsName = "zettel_merge_queue_redraw_rows_total"
 	// LeadTurnTokensName is the tokens each turn of a merge queue lead
 	// spent, by the phase of its run the turn ended in and the kind of
 	// token. Its count per phase and kind is how many turns ended in it.
@@ -97,6 +104,16 @@ var roundCountBuckets = []float64{0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20}
 // mergeBuckets span a merge stage from an instant step to a long test gate.
 var mergeBuckets = []float64{0.1, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1200, 2400, 3600}
 
+// redrawBuckets span a redraw of a short line that changed nothing to one
+// that waited out the state database under a long line.
+var redrawBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120}
+
+// The outcomes QueueRedrawRowsName counts by.
+const (
+	redrawRowDrawn   = "drawn"
+	redrawRowSkipped = "skipped"
+)
+
 // merges holds the merge queue's histograms; each observation is
 // client_golang's own atomic add.
 type merges struct {
@@ -111,6 +128,8 @@ type merges struct {
 	leadRuns                                                                    *prometheus.CounterVec
 	productionChecks, productionChildren                                        *prometheus.CounterVec
 	raceFindings                                                                *prometheus.CounterVec
+	redraws                                                                     *prometheus.HistogramVec
+	redrawRows                                                                  *prometheus.CounterVec
 }
 
 func newMerges() merges {
@@ -148,6 +167,12 @@ func newMerges() merges {
 		heads: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: MergeHeadName, Help: "Each stay of a merge at its queue's head, by how it left the head.", Buckets: mergeBuckets,
 		}, []string{"repository", "exit"}),
+		redraws: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Name: QueueRedrawName, Help: "How long a redraw of a merge queue's bubbles took.", Buckets: redrawBuckets,
+		}, []string{"repository"}),
+		redrawRows: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: QueueRedrawRowsName, Help: "Rows a merge queue's redraws went over, by whether the row changed and was written (drawn) or the record already held it (skipped).",
+		}, []string{"repository", "outcome"}),
 		changes: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: QueueChangesName, Help: "Changes to a merge queue's line, by kind and, for a merge leaving, its cause.",
 		}, []string{"repository", "change", "cause"}),
@@ -270,6 +295,16 @@ func (s *Surface) ObserveMergeHead(repository, exit string, took time.Duration) 
 		return
 	}
 	s.merges.heads.WithLabelValues(repository, exit).Observe(took.Seconds())
+}
+
+// ObserveQueueRedraw implements merge.Meter. The off surface records nothing.
+func (s *Surface) ObserveQueueRedraw(repository string, took time.Duration, drawn, skipped int) {
+	if s == nil {
+		return
+	}
+	s.merges.redraws.WithLabelValues(repository).Observe(took.Seconds())
+	s.merges.redrawRows.WithLabelValues(repository, redrawRowDrawn).Add(float64(drawn))
+	s.merges.redrawRows.WithLabelValues(repository, redrawRowSkipped).Add(float64(skipped))
 }
 
 // CountQueueChange implements merge.Meter. The off surface records nothing.

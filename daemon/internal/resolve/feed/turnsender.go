@@ -166,5 +166,6 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	r.logger(sender).Debug("daemon.feed.sent_prompt",
 		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
 		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
-	r.upsertDurable(s, placement{feed: root, pin: pinSettle}, row)
+	var written bool
+	r.upsertDurable(s, placement{feed: root, pin: pinSettle}, row, &written)
 }

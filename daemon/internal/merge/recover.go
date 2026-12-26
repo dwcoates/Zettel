@@ -84,9 +84,7 @@ func (o *orchestrator) Recover(ctx context.Context) error {
 		}
 	}
 	for _, repo := range repos {
-		if err := o.republishQueue(ctx, repo); err != nil {
-			return err
-		}
+		o.redrawQueue(ctx, repo)
 		o.kick(repo)
 	}
 	// THE MERGES OFF THEIR QUEUES ARE DRAWN FROM BOOT, a repository with no

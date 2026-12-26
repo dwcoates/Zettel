@@ -210,7 +210,17 @@ func batchBegun(batch wsm.QueueBatch, entries []wsm.MergeQueueEntry) bool {
 
 // drawBubbleIn has WS's merge under LEASE draw in BATCH from here on, nil for its own
 // bubble, settling what still runs where it drew before.
+//
+// THE MOVE AND THE SETTLING ARE ONE STEP under the head book's lock, as a move of the
+// bubble's hold is (moveHold), so no hold's redraw draws a tab it copied from the one
+// bubble into the other. CTX's end is read under that lock and before the move, so a
+// cut redraw writes no tab and the next one still finds the merge to move.
 func (o *orchestrator) drawBubbleIn(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, batch *batchBubble) {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
+	if ctx.Err() != nil {
+		return
+	}
 	from, left := o.bubbleTabs.drawIn(ws, lease, batch)
 	settled := 0
 	for _, t := range left {
@@ -245,8 +255,9 @@ func (o *orchestrator) placeBubbleOf(ctx context.Context, repo wsm.RepoKey, ws i
 
 // drawBatchHeads draws the live head of each STANDING batch's bubble. ENTRIES is the
 // queue's stored line, which says what the batch lands on. One whose mediator this
-// daemon does not serve is left to the daemon that does.
-func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool) {
+// daemon does not serve is left to the daemon that does. It is part of a redraw, which
+// draws no row once CTX ended (stopRedraws), and DID counts what it drew.
+func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool, did *redrawn) {
 	for ws, bubble := range standing {
 		if _, elsewhere := o.servedAway(ws); elsewhere {
 			continue
@@ -258,10 +269,15 @@ func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatchin
 		if at < 0 {
 			continue
 		}
-		line := o.bubbleLabel(ctx, entries[at])
+		line := o.bubbleLabel(ctx, o.deps.DB, entries[at])
 		line.source = bubble.name
 		live := liveHead{stage: bubble.stage()}
-		o.publishHead(ws, bubble.ledger(), line, bubble.startedMS, live.onPaused(paused), headQueue)
+		head := headArgs{lease: bubble.ledger(), line: line, startedMS: bubble.startedMS, result: live.onPaused(paused)}
+		o.heads.mu.Lock()
+		if ctx.Err() == nil {
+			did.count(o.drawHead(ws, head, headQueue, o.deps.DB))
+		}
+		o.heads.mu.Unlock()
 	}
 }
 

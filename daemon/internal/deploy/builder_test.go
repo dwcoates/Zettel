@@ -621,7 +621,7 @@ func TestTheBuildStagesTheHolders(t *testing.T) {
 // discardFeed is a hot reload card's feed that draws nowhere.
 type discardFeed struct{}
 
-func (discardFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) {}
+func (discardFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) bool { return true }
 
 // TestEveryBuildStepIsATrackedTarget holds the builder's steps and the hot
 // reload card's build targets in step: a step the card does not know panics

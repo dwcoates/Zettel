@@ -102,7 +102,7 @@ type guardedDurableRows struct {
 	inner DurableRows
 }
 
-func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) error {
+func (d guardedDurableRows) PutDurableFeedRow(ctx context.Context, row wsm.DurableFeedRow) (bool, error) {
 	d.g.check("PutDurableFeedRow")
 	return d.inner.PutDurableFeedRow(ctx, row)
 }
@@ -121,6 +121,9 @@ func (d guardedDurableRows) DurableFeedRowRank(ctx context.Context, id ids.Works
 	d.g.check("DurableFeedRowRank")
 	return d.inner.DurableFeedRowRank(ctx, id, rowID)
 }
+
+// ServingClaim is answered from memory, so it may be asked under the lock.
+func (d guardedDurableRows) ServingClaim(id ids.WorkspaceID) uint64 { return d.inner.ServingClaim(id) }
 
 type guardedTurnSet struct {
 	g      storeGuard

@@ -311,7 +311,8 @@ const (
 	// headRun is a run drawing its own head: live as it steps, then its
 	// outcome.
 	headRun headCause = "run"
-	// headQueue is the queue's redraw of every merge in line (republishQueue).
+	// headQueue is the queue's redraw of every merge in line (republishQueue),
+	// the one cause that says nothing about the merge itself.
 	headQueue headCause = "queue"
 	// headPick is an async merge's pick, live or failed.
 	headPick headCause = "pick"
@@ -357,9 +358,15 @@ type headArgs struct {
 func (o *orchestrator) publishHead(ws ids.WorkspaceID, lease ids.LeaseID, line branchLine, startedMS int64, result any, cause headCause) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
+	o.drawHead(ws, o.headArgsOf(lease, line, startedMS, result), cause, o.deps.DB)
+}
+
+// headArgsOf is the head LEASE's merge draws of its own LINE, clock and RESULT.
+//
+// A MERGE OF A BATCH READS AS ITS BATCH DOES, its clock and its stage, until it
+// leaves the queue without its batch: its bubble is then its own again.
+func (o *orchestrator) headArgsOf(lease ids.LeaseID, line branchLine, startedMS int64, result any) headArgs {
 	head := headArgs{lease: lease, line: line, startedMS: startedMS, result: result, batch: o.bubbleTabs.batchOf(lease)}
-	// A MERGE OF A BATCH READS AS ITS BATCH DOES, its clock and its stage, until it
-	// leaves the queue without its batch: its bubble is then its own again.
 	if failed, isError := result.(*frontendv1.FeedMergeError); isError && failed.GetAbandoned() != nil {
 		head.batch = nil
 	}
@@ -370,7 +377,7 @@ func (o *orchestrator) publishHead(ws ids.WorkspaceID, lease ids.LeaseID, line b
 			head.result = live
 		}
 	}
-	o.drawHead(ws, head, cause)
+	return head
 }
 
 // restateHead draws WS's merge head again as it was last drawn, so a change
@@ -380,7 +387,7 @@ func (o *orchestrator) restateHead(ws ids.WorkspaceID, cause headCause) {
 	o.heads.mu.Lock()
 	defer o.heads.mu.Unlock()
 	if head, drawn := o.heads.last[ws]; drawn {
-		o.drawHead(ws, head, cause)
+		o.drawHead(ws, head, cause, o.deps.DB)
 	}
 }
 
@@ -397,17 +404,25 @@ func (o *orchestrator) restateLiveHead(ws ids.WorkspaceID, cause headCause, mark
 		return drawn, false
 	}
 	mark()
-	o.drawHead(ws, head, cause)
+	o.drawHead(ws, head, cause, o.deps.DB)
 	return true, true
 }
 
-// drawHead decides and upserts one head publication. The caller holds the
-// head book's lock.
-func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCause) {
+// drawHead decides and upserts one head publication, reading the merge's links
+// through LINKS, and answers whether the feed wrote it: false for one not
+// drawn, or drawn exactly as the record holds it. Every cause but a queue's
+// redraw is the merge itself moving, which a redraw under way draws nothing
+// over (noteMoveLocked). The caller holds the head book's lock.
+func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCause, links linkReads) bool {
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "ledger": string(head.lease), "cause": string(cause), "resolved": !headIsLive(head.result)}
 	if headIsLive(head.result) && o.heads.resolved[head.lease] {
 		o.log(context.Background(), ws).Debug("daemon.merge.head", "a live head publication came after its ledger resolved; the resolved head stands and the live one is not drawn", fields)
-		return
+		return false
+	}
+	if cause != headQueue {
+		o.mu.Lock()
+		o.noteMoveLocked(ws)
+		o.mu.Unlock()
 	}
 	o.heads.last[ws] = head
 	if headIsLive(head.result) {
@@ -416,13 +431,14 @@ func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCau
 		o.heads.resolved[head.lease] = true
 		delete(o.heads.live, head.lease)
 	}
-	row := headRow(ws, head.lease, head.line, o.headPullRequest(ws, head.line), head.startedMS, head.result)
+	row := headRow(ws, head.lease, head.line, o.headPullRequest(ws, head.line, links), head.startedMS, head.result)
 	if head.batch != nil {
 		row.GetActivity().GetMerge().GetHead().SharedBubble = head.batch.shared()
 		fields["shared_bubble"] = string(head.batch.ledger())
 	}
 	pinned := headIsLive(head.result)
 	fields["pinned"] = pinned
+	var written bool
 	if pinned {
 		o.mu.Lock()
 		offered := o.offers[ws]
@@ -430,34 +446,59 @@ func (o *orchestrator) drawHead(ws ids.WorkspaceID, head headArgs, cause headCau
 		if offered {
 			row.GetActivity().GetMerge().QueueOffer = queueOffer()
 		}
-		o.deps.Feed.UpsertDurablePinned(ws, feedid.Feed{Root: true}, row)
+		written = o.deps.Feed.UpsertDurablePinned(ws, feedid.Feed{Root: true}, row)
 	} else {
-		o.deps.Feed.UpsertDurable(ws, feedid.Feed{Root: true}, row)
+		written = o.deps.Feed.UpsertDurable(ws, feedid.Feed{Root: true}, row)
 	}
+	fields["written"] = written
 	o.log(context.Background(), ws).Debug("daemon.merge.head", "published the merge head", fields)
+	return written
 }
 
 // publishRoundTab publishes one top-level tab round in the bubble's feed,
-// labelled for its round.
-func (o *orchestrator) publishRoundTab(ws ids.WorkspaceID, lease ids.LeaseID, kind string, round int, tab *frontendv1.FeedMergeTab) {
+// labelled for its round, and answers whether the feed wrote it.
+func (o *orchestrator) publishRoundTab(ws ids.WorkspaceID, lease ids.LeaseID, kind string, round int, tab *frontendv1.FeedMergeTab) bool {
 	tab.Label = tabLabel(kind, round)
-	o.publishTab(ws, lease, roundTabKey(kind, round), tab)
+	return o.publishTab(ws, lease, roundTabKey(kind, round), tab)
 }
 
 // publishTab publishes one labelled tab row, under KEY, in the bubble's feed,
 // drawn under the bubble's hold (renderTab) and kept for the republish that
-// redraws it when the hold moves (republishBubbles).
-func (o *orchestrator) publishTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) {
-	hold := o.bubbleTabs.keep(ws, lease, key, tab)
-	o.upsertTab(o.bubbleTabs.batchOf(lease), ws, lease, key, renderTab(tab, hold))
+// redraws it when the hold moves (republishBubbles). It answers whether the
+// feed wrote it: false when the record holds the row exactly as drawn.
+func (o *orchestrator) publishTab(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
+	kept, hold := o.bubbleTabs.keep(ws, lease, key, tab)
+	// A LATER PUBLICATION OF THE SAME TAB is its own publisher's to draw;
+	// only a hold that moved meanwhile is drawn again here.
+	return o.drawTab(ws, lease, kept, hold, func(now publishedTab, nowHold bubbleHold) bool { return nowHold == hold })
+}
+
+// drawTab writes KEPT, a tab of LEASE's bubble, as HOLD draws it, and draws
+// the tab again as it then stands for as long as SETTLED denies that what
+// stands is drawn: the publisher of a tab and the republish of its bubble's
+// hold draw at once, and whichever wrote last has checked that nothing newer
+// stands. A bubble forgotten meanwhile ended, and is not drawn again.
+func (o *orchestrator) drawTab(ws ids.WorkspaceID, lease ids.LeaseID, kept publishedTab, hold bubbleHold, settled func(publishedTab, bubbleHold) bool) bool {
+	written := o.upsertTab(o.bubbleTabs.batchOf(lease), ws, lease, kept.key, renderTab(kept.tab, hold))
+	now, nowHold, standing := o.bubbleTabs.standing(lease, kept.key)
+	if !standing || settled(now, nowHold) {
+		return written
+	}
+	return o.drawTab(ws, lease, now, nowHold, drawnAs(now, nowHold)) || written
+}
+
+// drawnAs settles a tab drawn as KEPT under HOLD: nothing newer of either
+// stands.
+func drawnAs(kept publishedTab, hold bubbleHold) func(publishedTab, bubbleHold) bool {
+	return func(now publishedTab, nowHold bubbleHold) bool { return now.version == kept.version && nowHold == hold }
 }
 
 // upsertTab writes one drawn tab row, under KEY, in the bubble's feed, BATCH's when
-// that is not nil (batchbubble.go): the one writer of a tab row, which only
-// publishTab, the republish and a merge's move to another bubble call.
-func (o *orchestrator) upsertTab(batch *batchBubble, ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) {
+// that is not nil (batchbubble.go): the one writer of a tab row, which only drawTab
+// and a merge's move to another bubble call.
+func (o *orchestrator) upsertTab(batch *batchBubble, ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bool {
 	ws, lease, key, tab = batch.placed(ws, lease, key, tab)
-	o.deps.Feed.UpsertDurable(ws, mergeFeed(lease), tabRow(ws, lease, key, tab))
+	return o.deps.Feed.UpsertDurable(ws, mergeFeed(lease), tabRow(ws, lease, key, tab))
 }
 
 // branchLine is the head's branch line: what is merged, and where to
@@ -482,16 +523,6 @@ func branchLineOf(source, target string) branchLine {
 // the workspace's own id, and no target.
 func unreadLine(ws ids.WorkspaceID) branchLine {
 	return branchLine{source: string(ws)}
-}
-
-// text is the line as one string, the way the queued banner names it: the
-// source, an arrow, then the target ("fix-flaky → master"), or the source
-// alone for a line with no target.
-func (l branchLine) text() string {
-	if l.target == "" {
-		return l.source
-	}
-	return l.source + " → " + l.target
 }
 
 // view draws the line, its target opening PULLREQUEST when that is not empty.

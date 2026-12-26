@@ -366,6 +366,11 @@ type fakeDB struct {
 	// copy, outside the fake's lock, so a test can change the world between
 	// the read and whatever its reader does with the answer.
 	onQueueRead func()
+	// headsErr, when set, fails every read of a line's workspaces, and
+	// onHeadsRead, when set, runs once such a read has taken its answer, which
+	// is between a redraw reading its queue and drawing the first row of it.
+	headsErr    error
+	onHeadsRead func()
 	// beforeRemove, when set, runs under the fake's lock as a queue entry's
 	// removal begins.
 	beforeRemove func(id ids.WorkspaceID)
@@ -1246,6 +1251,60 @@ func (f *fakeDB) Workspace(_ context.Context, id ids.WorkspaceID) (wsm.Workspace
 		return wsm.Workspace{}, fmt.Errorf("no workspace %s: %w", id, wsm.ErrNotFound)
 	}
 	return ws, nil
+}
+
+func (f *fakeDB) WorkspaceDir(ctx context.Context, id ids.WorkspaceID) (string, error) {
+	ws, err := f.Workspace(ctx, id)
+	return ws.Dir, err
+}
+
+func (f *fakeDB) WorkspaceHeadsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.WorkspaceHead, error) {
+	f.mu.Lock()
+	err, hook := errors.Join(f.workspaceErr, f.headsErr), f.onHeadsRead
+	heads := map[ids.WorkspaceID]wsm.WorkspaceHead{}
+	for _, id := range of {
+		if ws, ok := f.workspaces[id]; ok {
+			heads[id] = ws.Head()
+		}
+	}
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if hook != nil {
+		hook()
+	}
+	return heads, nil
+}
+
+func (f *fakeDB) CreationJobsOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID]wsm.CreationJob, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	jobs := map[ids.WorkspaceID]wsm.CreationJob{}
+	for _, id := range of {
+		if err, corrupt := f.jobDecodeErrs[id]; corrupt {
+			return nil, err
+		}
+		if job, ok := f.jobs[id]; ok {
+			jobs[id] = job
+		}
+	}
+	return jobs, nil
+}
+
+func (f *fakeDB) WorkspaceLinksOf(_ context.Context, of []ids.WorkspaceID) (map[ids.WorkspaceID][]wsm.WorkspaceLink, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.linksErr != nil {
+		return nil, f.linksErr
+	}
+	links := map[ids.WorkspaceID][]wsm.WorkspaceLink{}
+	for _, id := range of {
+		if owned, ok := f.links[id]; ok {
+			links[id] = owned
+		}
+	}
+	return links, nil
 }
 
 func (f *fakeDB) ListWorkspaces(context.Context) ([]wsm.Workspace, error) {
@@ -3960,6 +4019,10 @@ type fakeFeed struct {
 	// db, when set, records every publication as the resolver's durable
 	// record does, so the store holds what the feed drew.
 	db *fakeDB
+	// held, when not nil, makes the feed leave a row the record holds exactly
+	// as drawn, as the resolver does: each row's last drawing, by workspace,
+	// id and pin.
+	held map[string]*frontendv1.FeedRow
 }
 
 // synthesized is one published row with the feed it landed on and when it was
@@ -3978,8 +4041,8 @@ type synthesized struct {
 // row is drawn again by a new daemon. The fake declares no UpsertSynthesized,
 // so a merge row published any other way panics on the embedded nil
 // interface rather than passing unrecorded.
-func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
-	f.record(ws, feed, row, false)
+func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
+	return f.record(ws, feed, row, false)
 }
 
 // foldCall is one SetMergeFold the merge made.
@@ -4018,22 +4081,34 @@ func (f *fakeFeed) foldsOf(ws ids.WorkspaceID) []foldCall {
 
 // UpsertDurablePinned is UpsertDurable for a row pinned to its feed's bottom:
 // a merge head while the merge is in flight.
-func (f *fakeFeed) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) {
-	f.record(ws, feed, row, true)
+func (f *fakeFeed) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
+	return f.record(ws, feed, row, true)
 }
 
 // record appends one published row in the harness's shared sequence.
-func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, pinned bool) {
+func (f *fakeFeed) record(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow, pinned bool) bool {
 	at := f.seq()
 	if f.onUpsert != nil {
 		f.onUpsert(row)
 	}
 	f.mu.Lock()
+	if f.held != nil {
+		key := string(ws) + "/" + row.GetId().GetValue()
+		if pinned {
+			key += "/pinned"
+		}
+		if proto.Equal(f.held[key], row) {
+			f.mu.Unlock()
+			return false
+		}
+		f.held[key] = proto.Clone(row).(*frontendv1.FeedRow)
+	}
 	f.rows = append(f.rows, synthesized{WS: ws, Feed: feed, Row: row, At: at, Pinned: pinned})
 	f.mu.Unlock()
 	if f.db != nil {
 		f.db.putDurable(ws, row, pinned)
 	}
+	return true
 }
 
 func (f *fakeFeed) SetOutputAddress(ws ids.WorkspaceID, addr *wsm.OutputAddress) {
@@ -5425,6 +5500,15 @@ func (h *harness) registerRepo(id ids.RepoID, dir string) {
 // repoKey is the queue key the harness's target resolves to.
 func (h *harness) repoKey() wsm.RepoKey { return wsm.RepoKey(h.targetD + "/.git") }
 
+// keyRegisteredRepo makes the registered repository the one whose queue the
+// harness's merges are in, as it is in production: newHarness registers it at a
+// directory of its own, which no queue is keyed by.
+func (h *harness) keyRegisteredRepo() {
+	h.git.mu.Lock()
+	defer h.git.mu.Unlock()
+	h.git.commonDirs[h.repoRoot] = string(h.repoKey())
+}
+
 // landsCleanly scripts a clean no-ff merge producing one commit.
 func (h *harness) landsCleanly(sha string) {
 	h.git.outcomes = append(h.git.outcomes, gitclient.MergeOutcome{Landed: &gitclient.Commit{SHA: sha}})
@@ -5964,6 +6048,27 @@ type fakeMeter struct {
 	// holdTook each deploy hold's.
 	activityTook []time.Duration
 	holdTook     []time.Duration
+	// redraws is each recorded redraw of a queue, in order.
+	redraws []queueRedraw
+}
+
+// queueRedraw is one redraw a fakeMeter recorded.
+type queueRedraw struct {
+	repository     string
+	drawn, skipped int
+}
+
+func (f *fakeMeter) ObserveQueueRedraw(repository string, _ time.Duration, drawn, skipped int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.redraws = append(f.redraws, queueRedraw{repository: repository, drawn: drawn, skipped: skipped})
+}
+
+// redrawn answers the redraws recorded, in order.
+func (f *fakeMeter) redrawn() []queueRedraw {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.redraws)
 }
 
 func (f *fakeMeter) ObserveProductionCheck(outcome string, children int) {

@@ -222,3 +222,212 @@ func TestAQueuesHoldSparesAMergeWhoseTurnStillRuns(t *testing.T) {
 		})
 	}
 }
+
+// aLiveTab is a merge in line with a bubble of its own, for the tests of two
+// drawings of one tab at once.
+func aLiveTab(t *testing.T) (*harness, ids.LeaseID, tabKey) {
+	t.Helper()
+	h := newHarness(t)
+	return h, "lease-bubble", roundTabKey(TabCommitting, 1)
+}
+
+// onNextUpsert runs ACT inside the feed's next write, before it is recorded.
+func onNextUpsert(h *harness, act func()) {
+	h.feed.onUpsert = func(*frontendv1.FeedRow) {
+		h.feed.onUpsert = nil
+		act()
+	}
+}
+
+func TestATabPublishedWhileItsBubblesHoldMovesIsDrawnUnderTheNewHold(t *testing.T) {
+	// Arrange: the hold moves while the tab's first drawing is being written.
+	h, lease, key := aLiveTab(t)
+	onNextUpsert(h, func() { h.o.bubbleTabs.moved(theWorkspace, lease, bubbleHold{held: true}) })
+
+	// Act
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+
+	// Assert
+	rows := tabRowsOf(h, lease)
+	if len(rows) != 2 || stateArm(rows[0]) != "live" || stateArm(rows[1]) != "on_hold" {
+		t.Fatalf("tab rows = %v, want the tab drawn again on hold", rows)
+	}
+}
+
+func TestATabRedrawnForItsHoldNeverCoversANewerPublication(t *testing.T) {
+	// Arrange: the tab's step publishes it anew while its hold's redraw of the
+	// older one is being written.
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "older"))
+	hold := bubbleHold{held: true}
+	_, tabs := h.o.bubbleTabs.moved(theWorkspace, lease, hold)
+	onNextUpsert(h, func() {
+		h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 20}, "newer"))
+	})
+
+	// Act
+	h.o.drawTab(theWorkspace, lease, tabs[0], hold, drawnAs(tabs[0], hold))
+
+	// Assert
+	rows := tabRowsOf(h, lease)
+	if got := committingOrRebasing(rows[len(rows)-1]).GetStartedAtMs(); got != 20 {
+		t.Fatalf("the last drawing began at %d, want the newer publication's 20", got)
+	}
+}
+
+func TestATabOfABubbleForgottenMeanwhileIsNotDrawnAgain(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	onNextUpsert(h, func() { h.o.bubbleTabs.forget(lease) })
+
+	// Act
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+
+	// Assert
+	if rows := tabRowsOf(h, lease); len(rows) != 1 {
+		t.Fatalf("tab rows = %v, want the one drawing", rows)
+	}
+}
+
+// A BUBBLE'S HOLD MOVES AND ITS TABS ARE DRAWN IN ONE STEP under the lock every
+// end of a bubble takes, so no copied tab is drawn into an ended bubble.
+func TestAHoldsRedrawIsDrawnUnderTheHeadBooksLock(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+	drew, unlocked := false, false
+	onNextUpsert(h, func() {
+		drew = true
+		if h.o.heads.mu.TryLock() {
+			unlocked = true
+			h.o.heads.mu.Unlock()
+		}
+	})
+
+	// Act
+	moved := h.o.moveHold(context.Background(), theWorkspace, lease, bubbleHold{held: true})
+
+	// Assert
+	if !moved || !drew || unlocked {
+		t.Fatalf("moved %v, drew %v, unlocked %v; want the tab drawn on hold under the lock", moved, drew, unlocked)
+	}
+}
+
+func TestACutRedrawMovesNoHoldAndLeavesItToTheNext(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+	hold := bubbleHold{held: true, heldMS: 50}
+	cut, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	movedCut := h.o.moveHold(cut, theWorkspace, lease, hold)
+	rowsCut := len(tabRowsOf(h, lease))
+	movedNext := h.o.moveHold(context.Background(), theWorkspace, lease, hold)
+
+	// Assert
+	if movedCut || rowsCut != 1 {
+		t.Fatalf("the cut redraw moved the hold: %v, with %d tab rows; want it left with the one drawing", movedCut, rowsCut)
+	}
+	rows := tabRowsOf(h, lease)
+	if !movedNext || len(rows) != 2 || stateArm(rows[1]) != "on_hold" {
+		t.Fatalf("moved %v, tab rows = %v; want the next redraw to draw the tab on hold", movedNext, rows)
+	}
+}
+
+// EVERY END OF A BUBBLE KEEPS A LATER HOLD OUT OF IT: the head that ends it,
+// whether or not the merge's own end follows (a merge put back in line at its
+// cold gate has none), and the merge's end.
+func TestAnEndedBubblesTabsAreNotDrawnByALaterHold(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(h *harness, ledger ids.LeaseID)
+	}{
+		{name: "its head ended", end: func(h *harness, ledger ids.LeaseID) {
+			h.o.publishHead(theWorkspace, ledger, branchLineOf("feature", "master"), 1, failedHead(), headRun)
+		}},
+		{name: "its merge ended", end: func(h *harness, _ ids.LeaseID) {
+			h.o.ended(context.Background(), theWorkspace, Ending{Kind: EndingFailed, Summary: "it failed"})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a live tab in the bubble.
+			h := newHarness(t)
+			enqueue(t, h)
+			ledger, _ := h.o.leaseOf(theWorkspace)
+			h.o.publishTab(theWorkspace, ledger, roundTabKey(TabCommitting, 1), committingTab(tabState{startedMS: 10}, "s"))
+			tt.end(h, ledger)
+			rows := len(tabRowsOf(h, ledger))
+
+			// Act
+			h.o.moveHold(context.Background(), theWorkspace, ledger, bubbleHold{held: true})
+
+			// Assert
+			if got := len(tabRowsOf(h, ledger)); got != rows {
+				t.Fatalf("the hold drew %d tabs into the ended bubble, want none", got-rows)
+			}
+		})
+	}
+}
+
+func TestAHoldRedrawsTheFactsOnlyOfTheMergeItsBubbleIsKeyedBy(t *testing.T) {
+	tests := []struct {
+		name     string
+		since    func(h *harness)
+		wantTold int
+	}{
+		{name: "the merge still stands under the bubble", since: func(*harness) {}, wantTold: 1},
+		{name: "it was handed to another daemon since", since: func(h *harness) { h.o.forgetMoved(theWorkspace) }},
+		{name: "it stands under another bubble since", since: func(h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.ledgerOf[theWorkspace] = "lease-later"
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			ledger, _ := h.o.leaseOf(theWorkspace)
+			tt.since(h)
+			told := factsTold(h)
+
+			// Act
+			h.o.redrawHeldFacts(h.repoKey(), theWorkspace, ledger)
+
+			// Assert
+			if got := factsTold(h) - told; got != tt.wantTold {
+				t.Fatalf("%d facts told, want %d", got, tt.wantTold)
+			}
+		})
+	}
+}
+
+func TestALandedMergeLeavesNoTabsKept(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	enqueue(t, h)
+	ledger, _ := h.o.leaseOf(theWorkspace)
+	key := roundTabKey(TabQueue, 1)
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, key); !standing {
+		t.Fatal("the merge in line keeps no queue tab")
+	}
+
+	// Act
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("admit: %v", err)
+	}
+
+	// Assert: its queue tab, settled as it left, was its bubble's last.
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want the merge landed", got)
+	}
+	if _, _, standing := h.o.bubbleTabs.standing(ledger, key); standing {
+		t.Fatal("the landed merge's tabs are still kept")
+	}
+}

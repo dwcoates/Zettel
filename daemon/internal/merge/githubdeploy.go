@@ -136,8 +136,11 @@ func (o *orchestrator) surfaceFacts(ws ids.WorkspaceID) MergeFacts {
 }
 
 // surface installs WS's composed facts on every surface that draws them. The
-// footer and the roster read the SAME value, so they can never disagree.
+// footer and the roster read the SAME value, so they can never disagree. One
+// composition of WS is handed over at a time, so the last one handed over is
+// the last one composed.
 func (o *orchestrator) surface(ws ids.WorkspaceID) {
+	defer o.surfacing.Lock(ws)()
 	facts := o.surfaceFacts(ws)
 	o.footerSetMerge(ws, facts)
 	o.deps.Sidebar.SetMerge(ws, facts)

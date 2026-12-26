@@ -148,10 +148,7 @@ func (o *orchestrator) workspaceEnabled(ctx context.Context, ws ids.WorkspaceID)
 // REPO's queue and has it looked at.
 func (o *orchestrator) redrawAndKick(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
 	o.armRepairs(ctx, repo)
-	if err := o.republishQueue(ctx, repo); err != nil {
-		o.log(ctx, ws).Error(opDisabled, "could not republish the queue of a workspace disabled or enabled", dlog.Context{
-			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 }
 

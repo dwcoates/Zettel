@@ -30,23 +30,39 @@ type fakeDurableRows struct {
 	// putErr, readErr and clearErr fail their call when set.
 	putErr, readErr, clearErr error
 	cleared                   []ids.WorkspaceID
+	// holds answers every put as a read-only handle does: held, not recorded.
+	holds bool
+	// puts counts the puts asked for, refused and held ones included.
+	puts int
+	// claim is the claim every workspace is served under, zero for none.
+	claim uint64
+}
+
+func (f *fakeDurableRows) ServingClaim(ids.WorkspaceID) uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.claim
 }
 
 func newFakeDurableRows() *fakeDurableRows {
-	return &fakeDurableRows{rows: map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}}
+	return &fakeDurableRows{claim: 1, rows: map[ids.WorkspaceID]map[string]wsm.DurableFeedRow{}}
 }
 
-func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row wsm.DurableFeedRow) error {
+func (f *fakeDurableRows) PutDurableFeedRow(_ context.Context, row wsm.DurableFeedRow) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.puts++
 	if f.putErr != nil {
-		return f.putErr
+		return false, f.putErr
+	}
+	if f.holds {
+		return false, nil
 	}
 	if f.rows[row.Workspace] == nil {
 		f.rows[row.Workspace] = map[string]wsm.DurableFeedRow{}
 	}
 	f.rows[row.Workspace][row.RowID] = row
-	return nil
+	return true, nil
 }
 
 func (f *fakeDurableRows) DurableFeedRows(_ context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
@@ -331,6 +347,118 @@ func TestAFailedRecordIsAnErrorAndTheRowStillStands(t *testing.T) {
 	}
 }
 
+func TestADurableRowIsWrittenOnlyWhenTheRecordDoesNotHoldItAsDrawn(t *testing.T) {
+	// Each case draws the head, sets the store as `between` says, and draws
+	// the head again.
+	tests := []struct {
+		name string
+		// firstPut answers the first draw's write.
+		firstPut func(*fakeDurableRows)
+		between  func(*resolver, *fakeDurableRows)
+		redraw   string
+		// want is whether the second draw is written.
+		want bool
+	}{
+		{name: "an unchanged row is not written again", redraw: "running", want: false},
+		{name: "a changed row is written", redraw: "landed", want: true},
+		{
+			name:     "a row whose write failed is written by its next draw",
+			firstPut: func(f *fakeDurableRows) { f.putErr = errors.New("disk I/O error") },
+			between:  func(_ *resolver, f *fakeDurableRows) { f.putErr = nil },
+			redraw:   "running", want: true,
+		},
+		{
+			name:     "a row a read-only handle held is written by its next draw",
+			firstPut: func(f *fakeDurableRows) { f.holds = true },
+			between:  func(_ *resolver, f *fakeDurableRows) { f.holds = false },
+			redraw:   "running", want: true,
+		},
+		{
+			name: "a row whose later write failed is not judged by the earlier one",
+			between: func(r *resolver, f *fakeDurableRows) {
+				f.putErr = errors.New("disk I/O error")
+				r.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
+				f.putErr = nil
+			},
+			redraw: "running", want: true,
+		},
+		{
+			name:    "a row written under an earlier claim on the workspace is written again",
+			between: func(_ *resolver, f *fakeDurableRows) { f.claim++ },
+			redraw:  "running", want: true,
+		},
+		{
+			name:     "a row of a workspace this daemon does not serve is always written",
+			firstPut: func(f *fakeDurableRows) { f.claim = 0 },
+			redraw:   "running", want: true,
+		},
+		{
+			name:    "a row a reset forgot is written again",
+			between: func(r *resolver, _ *fakeDurableRows) { r.ResetWorkspace(testWorkspace, "a test") },
+			redraw:  "running", want: true,
+		},
+		{
+			name: "a retired row is written again",
+			between: func(r *resolver, _ *fakeDurableRows) {
+				r.RetireRow(testWorkspace, rootFeed(), mergeHeadRow("").GetId())
+			},
+			redraw: "running", want: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := newFakeDurableRows()
+			r, _ := daemonOver(t, store)
+			if tt.firstPut != nil {
+				tt.firstPut(store)
+			}
+			if !r.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("running")) {
+				t.Fatal("the row's first draw was answered as already recorded")
+			}
+			if tt.between != nil {
+				tt.between(r, store)
+			}
+			before := store.puts
+
+			// Act
+			written := r.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow(tt.redraw))
+
+			// Assert
+			if written != tt.want || (store.puts != before) != tt.want {
+				t.Fatalf("written = %v with %d puts, want written = %v", written, store.puts-before, tt.want)
+			}
+			recorded, ok := store.recorded(testWorkspace, mergeHeadRow("").GetId().GetValue())
+			decoded := &frontendv1.FeedRow{}
+			if err := proto.Unmarshal(recorded.Row, decoded); err != nil || !ok {
+				t.Fatalf("the record holds %v (found %v), want the row as last drawn", err, ok)
+			}
+			if labelOf(decoded) != tt.redraw {
+				t.Fatalf("the record holds %q, want %q as last drawn", labelOf(decoded), tt.redraw)
+			}
+		})
+	}
+}
+
+func TestSettlingAPinnedRowIsAlwaysWritten(t *testing.T) {
+	// Arrange: a pinned head, recorded, and drawn pinned again unchanged.
+	store := newFakeDurableRows()
+	r, _ := daemonOver(t, store)
+	r.UpsertDurablePinned(testWorkspace, rootFeed(), mergeHeadRow("running"))
+	if r.UpsertDurablePinned(testWorkspace, rootFeed(), mergeHeadRow("running")) {
+		t.Fatal("an unchanged pinned row was written again")
+	}
+
+	// Act
+	written := r.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("running"))
+
+	// Assert
+	recorded, _ := store.recorded(testWorkspace, mergeHeadRow("").GetId().GetValue())
+	if !written || recorded.SettledFrom == "" {
+		t.Fatalf("written = %v, settled from %q; want the settle recorded", written, recorded.SettledFrom)
+	}
+}
+
 func TestAnUnreadableRecordIsAnErrorAndDrawsNothing(t *testing.T) {
 	// Arrange
 	store := newFakeDurableRows()
@@ -356,7 +484,7 @@ func TestAnUndecodableRowIsAnErrorAndTheOthersAreStillDrawn(t *testing.T) {
 	store := newFakeDurableRows()
 	first, _ := daemonOver(t, store)
 	first.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
-	if err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|garbage", Plane: int(planeLive), OrderKey: "2zzzz", Row: []byte{0xff, 0xff, 0xff},
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -390,7 +518,7 @@ func TestARedrawnMergeTabOfARetiredKindIsNotDrawn(t *testing.T) {
 		t.Fatalf("Marshal: %v", err)
 	}
 	retired = append(retired, protowireRetiredConflictsArm()...)
-	if err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|retired", Plane: int(planeLive), OrderKey: "2zzzz", Row: retired,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -433,7 +561,7 @@ func TestARedrawnMergeHeadWithItsRetiredLabelIsDrawnWithItsBranchLine(t *testing
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	if err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
 		Workspace: testWorkspace, RowID: recorded.RowID, Plane: recorded.Plane, OrderKey: recorded.OrderKey, Row: raw,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -470,7 +598,7 @@ func TestARedrawnRowCarryingAFieldThisBuildCannotDescribeIsAnErrorAndDrawsNothin
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
-	if err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
 		Workspace: testWorkspace, RowID: "row|unknown", Plane: int(planeLive), OrderKey: "2zzzz", Row: unknown,
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -794,7 +922,7 @@ func TestARowKeyedAtAMomentKeepsItsStoredRank(t *testing.T) {
 	r, _ := daemonOver(t, store)
 	_ = feedRows(r, rootFeed())
 	recorded := feedorder.Follower(feedorder.EntryBase(feedorder.ClassOwn, 5_000, 0), 3)
-	if err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
+	if _, err := store.PutDurableFeedRow(context.Background(), wsm.DurableFeedRow{
 		Workspace: testWorkspace, RowID: childRow("ws-child").GetId().GetValue(), Plane: int(planeLive), OrderKey: recorded, Row: []byte{},
 	}); err != nil {
 		t.Fatalf("PutDurableFeedRow: %v", err)
@@ -987,5 +1115,68 @@ func TestTakeDurableRowsThatCannotBeReadIsAnErrorAndTheRowsStand(t *testing.T) {
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDurable, Message: "the durable rows another daemon recorded could not be read; the rows it drew since this daemon's first read are not drawn"}); !ok {
 		t.Fatalf("records = %+v, want the failed read at ERROR", log.Records())
+	}
+}
+
+// TestARowAnotherDaemonMayHaveWrittenIsWrittenAgain pins that a row this daemon
+// recorded is skipped only while the record is known to hold it: what another
+// daemon did to it is learned by TakeDurableRows, and a draw while that read
+// runs is always written.
+func TestARowAnotherDaemonMayHaveWrittenIsWrittenAgain(t *testing.T) {
+	unchanged := func(r *resolver) bool {
+		return r.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("running"))
+	}
+	tests := []struct {
+		name  string
+		other func(other *resolver)
+		// during draws the row inside the read rather than after it.
+		during bool
+		want   bool
+	}{
+		{name: "nothing was written meanwhile", want: false},
+		{name: "the other daemon changed it", want: true, other: func(other *resolver) {
+			other.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("other"))
+		}},
+		{name: "the other daemon's reset dropped it", want: true, other: func(other *resolver) {
+			other.ResetWorkspace(testWorkspace, "a new conversation was bound")
+		}},
+		{name: "it is drawn while the read runs", during: true, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := &readHookRows{fakeDurableRows: newFakeDurableRows()}
+			r, _ := daemonOver(t, store)
+			unchanged(r)
+			if tt.other != nil {
+				other, _ := daemonOver(t, store.fakeDurableRows)
+				_ = feedRows(other, rootFeed())
+				tt.other(other)
+			}
+			var written bool
+			if tt.during {
+				store.reading = func() {
+					storeHold{r: r}.settle(func() {
+						written = r.drawDurable(r.state(testWorkspace), placement{feed: rootFeed()}, mergeHeadRow("running"))
+					})
+				}
+			}
+
+			// Act
+			r.TakeDurableRows(testWorkspace)
+			if !tt.during {
+				written = unchanged(r)
+			}
+
+			// Assert
+			if written != tt.want {
+				t.Fatalf("written = %v, want %v", written, tt.want)
+			}
+			recorded, ok := store.recorded(testWorkspace, mergeHeadRow("").GetId().GetValue())
+			decoded := &frontendv1.FeedRow{}
+			if err := proto.Unmarshal(recorded.Row, decoded); err != nil || !ok || labelOf(decoded) != "running" {
+				t.Fatalf("the record holds %q (found %v, %v), want the row as last drawn", labelOf(decoded), ok, err)
+			}
+		})
 	}
 }

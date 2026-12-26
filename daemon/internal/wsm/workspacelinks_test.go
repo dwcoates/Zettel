@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -1029,6 +1030,66 @@ func TestRelabelInTx(t *testing.T) {
 			}
 			if got := linksNow(t, s, ws.ID); got[0].Label != tt.wantLabel {
 				t.Fatalf("label = %q, want %q", got[0].Label, tt.wantLabel)
+			}
+		})
+	}
+}
+
+// TestWorkspaceLinksOfAnswersWhatWorkspaceLinksAnswers pins the batch read to
+// the single one, each workspace with its own links, order and subscriptions.
+func TestWorkspaceLinksOfAnswersWhatWorkspaceLinksAnswers(t *testing.T) {
+	// Arrange
+	const thread = "https://acme.slack.com/archives/C0123ABCDEF/p1784225803782699"
+	r := withWatcher(t)
+	s, ctx := r.store, context.Background()
+	one, two, none := testWorkspaceNamed(t, s, "one"), testWorkspaceNamed(t, s, "two"), testWorkspaceNamed(t, s, "none")
+	r.subscribeSlack(t, one.ID)
+	applyLinkSteps(t, s, one.ID, []linkStep{setLink(thread, "the thread"), setLink(linkURL(1), "one's own")})
+	applyLinkSteps(t, s, two.ID, []linkStep{setLink(thread, "the same thread"), setOwnedLink("https://github.com/acme/app/pull/7", "two's pull request")})
+	want := map[WorkspaceID][]WorkspaceLink{}
+	for _, id := range []WorkspaceID{one.ID, two.ID} {
+		links, err := s.WorkspaceLinks(ctx, id)
+		if err != nil || len(links) != 2 {
+			t.Fatalf("WorkspaceLinks = %+v, %v; want two links", links, err)
+		}
+		want[id] = links
+	}
+
+	// Act
+	got, err := s.WorkspaceLinksOf(ctx, []WorkspaceID{two.ID, none.ID, one.ID})
+
+	// Assert
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("WorkspaceLinksOf = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestWorkspaceLinksOfReadFailures(t *testing.T) {
+	tests := []struct {
+		name    string
+		ids     []WorkspaceID
+		wantErr bool
+	}{
+		{name: "no workspaces reads nothing"},
+		{name: "a broken read is an error", ids: []WorkspaceID{"one"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, log := testStore(t)
+			if err := s.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+
+			// Act
+			got, err := s.WorkspaceLinksOf(context.Background(), tt.ids)
+
+			// Assert
+			if (err != nil) != tt.wantErr || len(got) != 0 {
+				t.Fatalf("WorkspaceLinksOf = %+v, %v; want an error: %v", got, err, tt.wantErr)
+			}
+			if loggedOperation(log, "daemon.wsm.workspace_links_of", "error") != tt.wantErr {
+				t.Fatalf("records = %v, want an ERROR: %v", log.Records(), tt.wantErr)
 			}
 		})
 	}

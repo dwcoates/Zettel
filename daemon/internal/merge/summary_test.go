@@ -204,9 +204,7 @@ func TestSummaryOfAnUnpausedQueueHasNoPause(t *testing.T) {
 func TestSummaryOfAnEmptyQueue(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	h.git.mu.Lock()
-	h.git.commonDirs[h.repoRoot] = string(h.repoKey())
-	h.git.mu.Unlock()
+	h.keyRegisteredRepo()
 
 	// Act
 	got := summaryOf(t, h)

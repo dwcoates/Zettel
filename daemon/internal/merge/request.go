@@ -542,7 +542,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 	}
 	// THE BUBBLE EXISTS FROM HERE: the ledger identity it is addressed by is
 	// minted as the merge takes its place, and written on its row with that
-	// place, so republishQueue can draw it -- and the next daemon to serve the
+	// place, so a redraw can draw it -- and the next daemon to serve the
 	// workspace draws the same bubble.
 	ledger := o.mintLedger(ws)
 	position, gated := 0, false
@@ -570,9 +570,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 	o.parkQueued(ctx, op, repo, entry.Source, ws, ledger)
 	// A merge put in line raises no banner: only its end does (ended), and
 	// desktopnotify.MergeBanners raises one only when it did not land.
-	if err := o.republishQueue(ctx, repo); err != nil {
-		return 0, false, false, err
-	}
+	o.redrawQueue(ctx, repo)
 	o.kick(repo)
 	return position, true, gated, nil
 }
