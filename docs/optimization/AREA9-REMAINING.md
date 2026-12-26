@@ -27,6 +27,9 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
+| Write large frames compressed, and compress the old rows in the file rewrite. The reader has been on master since 2026-12-26 05:55, so a rollback can read them | `store-file-rewrite` and `store-live-fragments`: it changes the writer and the rewrite both |
+| Fewer index pages, and keep-alive offsets | the same two |
+| The spare page, and hidden pages out of their window | `feed-page-tail-first` and `app-open-timing` |
 
 `perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
 and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
@@ -57,8 +60,8 @@ The sidecar's shutdown defect that `test-reuse` reported on 2026-12-26 is fixed 
 
 ## Planned, not begun
 
-- Store and sidecar: compressed large frames, fewer index pages, the daemon's half of the
-  missed update after a cut watch, keep-alive offsets.
+- Store and sidecar: compressed large frames, fewer index pages, keep-alive offsets. The daemon's
+  half of the missed update after a cut watch is built (`store-outage-feed-recovery`, landed).
 - Daemon: the queue tabs' memory. The daemon's footprint was 443 MB on 2026-12-26. What the
   tabs hold of it needs a heap profile of the live daemon, which `Zettel Optimization` allows first.
 - Pages: the spare page for a first switch (`SPARE-PAGE.md` on `perf-switching`). Measured
