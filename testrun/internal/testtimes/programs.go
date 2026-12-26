@@ -43,7 +43,9 @@ var programs = map[string]string{
 	"zettel-newsdigest": ProgramDaemon,
 	// So is the Resource Manager, which was the daemon's own CPU before it
 	// became a service.
-	"zettel-resources":    ProgramDaemon,
+	"zettel-resources": ProgramDaemon,
+	// And the Watcher, whose polls and notices were the daemon's.
+	"zettel-watcher":      ProgramDaemon,
 	"fakeshim":            ProgramFakeShim,
 	"git":                 ProgramGit,
 	"covdata":             ProgramCovdata,

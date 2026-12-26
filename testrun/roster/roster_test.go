@@ -244,6 +244,44 @@ func TestCoverageSystemsAreGoOrVitestSuites(t *testing.T) {
 	}
 }
 
+func TestEveryProgramLinkNamesOneTarget(t *testing.T) {
+	for _, p := range Programs {
+		for _, l := range p.Links {
+			t.Run(p.Name+" "+l.Var, func(t *testing.T) {
+				// Assert
+				if (l.Program == "") == (l.Value == "") {
+					t.Errorf("link %+v names both a program and a value, or neither", l)
+				}
+				if _, ok := LookupProgram(l.Program); l.Program != "" && !ok {
+					t.Errorf("link %+v names a program the roster does not hold", l)
+				}
+			})
+		}
+	}
+}
+
+func TestProgramLinkFlag(t *testing.T) {
+	tests := []struct {
+		name string
+		link ProgramLink
+		want string
+	}{
+		{"a program is its path in the run's programs", ProgramLink{Var: "a/b.c", Program: "git"}, "-X a/b.c=/programs/git"},
+		{"a value is taken as it stands", ProgramLink{Var: "a/b.c", Value: "stand-in"}, "-X a/b.c=stand-in"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.link.Flag("/programs")
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("Flag = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAProgramBuiltFromAnIntegrationDirectoryIsAFake(t *testing.T) {
 	// The fakes live beside the integration suites that run them; a system
 	// under test never does. Either way round, a mismatch would instrument a

@@ -197,8 +197,8 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 			[]string{"go", "build", "-buildvcs=false", "-ldflags=-w", "-o", "/w/programs/shim-store", "."}},
 		{"a program without links keeps DWARF on request, with no -ldflags", "shim-store", true,
 			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-o", "/w/programs/shim-store", "."}},
-		{"a linked program keeps its links and DWARF on request", "zettel", true,
-			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel", "./cmd/zettel"}},
+		{"a linked program keeps its links and DWARF on request", "zettel-resources", true,
+			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel-resources", "./cmd/zettel-resources"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,7 +227,7 @@ func TestEveryLinkInARunTakesItsFlagsFromLinkFlags(t *testing.T) {
 			// Arrange
 			var links []string
 			for _, link := range p.Links {
-				links = append(links, "-X "+link.Var+"=/w/programs/"+link.Program)
+				links = append(links, link.Flag("/w/programs"))
 			}
 
 			// Act
