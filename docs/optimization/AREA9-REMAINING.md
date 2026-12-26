@@ -14,7 +14,7 @@ with its own.
 | `name-from-ready-process`, queued 2026-12-25 | `short-chats-skip-summary` |
 | `store-fewer-checkpoints`, queued 2026-12-25 | `store-ledger-numbers`, and these documents |
 | `unanswered-keep-alives`, queued 2026-12-25 | nothing |
-| `exit-finishes-landing` | nothing |
+| `exit-finishes-landing`, queued 2026-12-25 | nothing |
 | `last-daemon-proof` | nothing |
 
 ## Free to start, in this order
