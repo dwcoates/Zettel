@@ -789,11 +789,9 @@ var Suites = []Suite{
 			// The world's layout is the e2e package's, and it checks each
 			// system's tree is where it says (a file in each stands for its
 			// directory).
-			"stack": {"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
-				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod", "requirements.json",
-				// The World its helpers' tests share starts a daemon, which reads the
-				// prompts.
-				"prompts/"},
+			// The World its helpers' tests share boots a daemon.
+			"stack": append([]string{"e2e/", "agent-shim/claude/shim/package.json", "agent-shim/shim-store/go.mod",
+				"agent-shim/claude/shim-sidecar/go.mod", "daemon/go.mod"}, bootedDaemonInputs...),
 			// The scans read the e2e package's sources, and the scenario matrix
 			// the mocked vendor's scenarios, their goldens and the webapp
 			// layer's areas it summarizes.
@@ -1038,15 +1036,22 @@ var daemonUnitInputs = map[string][]string{
 	"internal/prose": {"tree-sitter-tldr/tldr/test/golden/golden.json", "webapp/test/fixtures/"},
 	// The integration pass's sources are the files its test binary and its
 	// programs are compiled from (reuse.AddGoCompiled), so no other daemon
-	// file is an input of it. It boots the daemon on the briefs, the vocabulary
-	// and the repository's lifecycle config, and the daemon half of every
+	// file is an input of it. It boots daemons, and the daemon half of every
 	// mocked-vendor scenario (integration/scenariogoldens_test.go) reads the
-	// shim's goldens and keeps its own feed.json beside them. Every daemon it
-	// boots reads the module's requirements manifest (requireManifest), which
-	// the pinned checkout links in.
-	"integration[integration]": {"daemon/internal/wsm/testdata/layout3.sql", "prompts/", "proto/vocab/", "skills/", "bin/zettel",
-		".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
-		"bin/push-release.sh", "bin/hooks/", "testdata/scenario-goldens/", "requirements.json"},
+	// shim's goldens and keeps its own feed.json beside them.
+	"integration[integration]": append([]string{"daemon/internal/wsm/testdata/layout3.sql", "testdata/scenario-goldens/"},
+		bootedDaemonInputs...),
+}
+
+// bootedDaemonInputs is what a daemon that daemon/integration/harness boots
+// reads of the checkout, and the harness for it: the briefs, the vocabulary,
+// the skills, the repository's lifecycle config with the scripts and the hook
+// it names, the service label's rule (bin/lib-home.sh), and the module's
+// requirements manifest (requireManifest), which the pinned checkout links in.
+var bootedDaemonInputs = []string{
+	"prompts/", "proto/vocab/", "skills/", "bin/zettel",
+	".githooks/reference-transaction", ".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/lib-home.sh",
+	"bin/push-release.sh", "bin/hooks/", "requirements.json",
 }
 
 // e2eInputs is what the e2e suite's worlds read beyond its build graphs and
