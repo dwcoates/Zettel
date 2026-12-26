@@ -116,6 +116,8 @@ type fakeDB struct {
 	// putTurnErr fails every turn-row write, and turnErr every one-turn read.
 	putTurnErr error
 	turnErr    error
+	// takeBackErr fails every take-back of a turn no session took.
+	takeBackErr error
 	// orphansErr fails CloseOrphans, and claimErr ClaimDisplacedTurn.
 	orphansErr error
 	claimErr   error
@@ -598,6 +600,19 @@ func (d *fakeDB) CloseTurn(_ context.Context, turn ids.TurnID, _ time.Time, how 
 	d.closedTurns[turn] = how
 	if t, ok := d.turns[turn]; ok {
 		t.Close = &how
+	}
+	return nil
+}
+
+// TakeBackTurn deletes an open turn's row, as the real store does.
+func (d *fakeDB) TakeBackTurn(_ context.Context, id ids.WorkspaceID, turn ids.TurnID) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.takeBackErr != nil {
+		return d.takeBackErr
+	}
+	if t, ok := d.turns[turn]; ok && t.Workspace == id && t.Close == nil {
+		delete(d.turns, turn)
 	}
 	return nil
 }

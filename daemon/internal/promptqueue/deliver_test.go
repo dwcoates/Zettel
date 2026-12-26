@@ -957,6 +957,71 @@ func TestADeliveryRefusedForADeadVendorQueryHoldsThePrompt(t *testing.T) {
 	})
 }
 
+// A PROMPT HELD SINCE NO SESSION TOOK IT IS NO TURN CUT: a daemon that dies
+// while it is held leaves the prompt itself, and no "continue" beside it.
+func TestADaemonDeadWhileARefusedPromptIsHeldOwesNoResumption(t *testing.T) {
+	tests := []struct {
+		name string
+		// refuse has no session take T1, by the path it names.
+		refuse func(t *testing.T, h *harness)
+	}{
+		{"a prompt just sent", submitT1},
+		{"a prompt delivered from its hold", func(t *testing.T, h *harness) {
+			queuedBehind(t, h, "t1")
+			turnEnds(h)
+		}},
+		{"a prompt delivered on arrival", func(t *testing.T, h *harness) {
+			if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
+				t.Fatalf("Submit: %v", err)
+			}
+		}},
+		{"a prompt sent to join the running turn", func(t *testing.T, h *harness) {
+			sentToJoin(t, h)
+			turnEnds(h)
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.sender.startErr = errShimQueryDead
+			h.sender.joinErr = errShimQueryDead
+			tc.refuse(t, h)
+
+			// Act: the next daemon's boot closes what this one left open.
+			report, err := h.q.CloseOrphans(context.Background(), theWorkspace, instant, promptstate.ResumeCut)
+
+			// Assert
+			if err != nil || slices.Contains(report.Turns, "t1") {
+				t.Fatalf("CloseOrphans = (%+v, %v), want t1's turn not closed as cut", report, err)
+			}
+			if owed, err := h.db.OwedTurns(context.Background(), theWorkspace); err != nil || slices.Contains(owed, "t1") {
+				t.Fatalf("owed = (%v, %v), want no resumption owed beside the held prompt", owed, err)
+			}
+		})
+	}
+}
+
+func TestATurnThatCannotBeTakenBackIsRecordedAndItsPromptStillHeld(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.sender.startErr = errShimQueryDead
+	h.db.takeBackErr = errors.New("disk gone")
+
+	// Act
+	got, err := h.q.Submit(context.Background(), submission("t1", "hello"))
+
+	// Assert
+	if err != nil || got.Held == nil || *got.Held != promptstate.HoldReconnect {
+		t.Fatalf("Submit = (%+v, %v), want the prompt held under the reconnect hold", got, err)
+	}
+	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opDeliver,
+		Message: "could not take back the record of a turn no session took; it reads as running until the prompt runs or is retired"})
+	if !ok || record.Context["turn"] != "t1" || record.Context["cause"] != "disk gone" {
+		t.Fatalf("records = %+v, want the failed take-back at error naming t1 and its cause", h.log.Records())
+	}
+}
+
 func TestAQueryDeadRefusalOfAShimBeingStoodDownIsRecordedAsTheStandDown(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

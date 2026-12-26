@@ -223,10 +223,12 @@ func TestTheDoorLeavesARunningCutWhenAnotherTurnCloses(t *testing.T) {
 	}
 }
 
-// refusedStart leaves T1 held after a start no session took, its row open.
+// refusedStart leaves T1 held after a start no session took, its row open since
+// it could not be taken back.
 func refusedStart(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
+	h.db.takeBackErr = errors.New("disk gone")
 	h.sender.startErr = errShimQueryDead
 	submitT1(t, h)
 	return h
@@ -272,6 +274,7 @@ func TestDroppingAPromptNeverStartedClosesNoTurn(t *testing.T) {
 func TestSupersedingANoticeNoSessionTookClosesItsTurn(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
+	h.db.takeBackErr = errors.New("disk gone")
 	h.sender.startErr = errShimQueryDead
 	if _, err := h.q.Submit(context.Background(), notice("t1")); err != nil {
 		t.Fatalf("Submit: %v", err)

@@ -427,6 +427,69 @@ func TestCloseOrphansOwesEveryCutTurnItsResumption(t *testing.T) {
 	}
 }
 
+func TestTakeBackTurn(t *testing.T) {
+	tests := []struct {
+		name string
+		// act prepares TURN of WS and names the workspace the take-back asks of.
+		of       func(t *testing.T, s *store, ws WorkspaceID, turn TurnID) WorkspaceID
+		wantKept bool
+	}{
+		{name: "an open turn's record is gone", of: func(_ *testing.T, _ *store, ws WorkspaceID, _ TurnID) WorkspaceID { return ws }},
+		{name: "a closed turn's record stays", wantKept: true, of: func(t *testing.T, s *store, ws WorkspaceID, turn TurnID) WorkspaceID {
+			if err := s.CloseTurn(context.Background(), turn, instant, CloseCompleted); err != nil {
+				t.Fatalf("CloseTurn: %v", err)
+			}
+			return ws
+		}},
+		{name: "another workspace's turn stays", wantKept: true, of: func(t *testing.T, s *store, _ WorkspaceID, _ TurnID) WorkspaceID {
+			return testWorkspace(t, s).ID
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s)
+			turn := openTurn(t, s, ws.ID)
+			asked := tt.of(t, s, ws.ID, turn)
+
+			// Act
+			err := s.TakeBackTurn(context.Background(), asked, turn)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("TakeBackTurn: %v", err)
+			}
+			if kept := scalar[int](t, s, `SELECT count(*) FROM turns WHERE id = ?`, turn) == 1; kept != tt.wantKept {
+				t.Fatalf("record kept = %v, want %v", kept, tt.wantKept)
+			}
+		})
+	}
+}
+
+func TestATurnTakenBackIsRecordedAgainWhenItRuns(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	turn := openTurn(t, s, ws.ID)
+	record, err := s.Turn(context.Background(), ws.ID, turn)
+	if err != nil {
+		t.Fatalf("Turn: %v", err)
+	}
+	if err := s.TakeBackTurn(context.Background(), ws.ID, turn); err != nil {
+		t.Fatalf("TakeBackTurn: %v", err)
+	}
+
+	// Act
+	err = s.PutTurn(context.Background(), record)
+
+	// Assert
+	open, readErr := s.OpenTurns(context.Background(), ws.ID)
+	if err != nil || readErr != nil || len(open) != 1 || open[0].ID != turn {
+		t.Fatalf("PutTurn = %v; open turns = (%+v, %v), want %s open again", err, open, readErr, turn)
+	}
+}
+
 func TestCloseOrphansTheUserOrderedOwesNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
