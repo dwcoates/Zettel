@@ -64,7 +64,7 @@ type Store interface {
 	TallyLogSites(ctx context.Context, c deploystate.LogSiteChunk) (bool, error)
 	ForgetLogSiteCursors(ctx context.Context, live []string) (int64, error)
 	LogSiteRows(ctx context.Context, from, to time.Time, levels []string) ([]deploystate.LogSiteRow, error)
-	OldestLogSiteHour(ctx context.Context) (time.Time, bool, error)
+	LogSitesKeptFrom(ctx context.Context, keep int, levels []string) (time.Time, bool, error)
 	LogSiteEdgeAt(ctx context.Context, at time.Time) (deploystate.LogSiteEdge, error)
 }
 
@@ -72,8 +72,8 @@ const (
 	// KeepDeploys is how many deploys of rows the store keeps: the deploy
 	// serving now and the two before it, so a check can compare what fired
 	// since the last deploy with the deploy before (ListLogSites keeps at
-	// least three). Rows an undecided production span needs are never
-	// pruned, however many deploys ago its span began
+	// least three). The warnings and errors an undecided production check
+	// reads are never pruned, however many deploys ago its span began
 	// (wsm.DB.PruneLogSiteDeploys).
 	KeepDeploys = 3
 	// ChunkBytes bounds how much of one file one transaction tallies, so a

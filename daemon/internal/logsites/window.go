@@ -34,8 +34,8 @@ type Answer struct {
 	// edge where the tally splits its rows there, and the edge widened to its
 	// whole hour where it does not (Widened).
 	From, To time.Time
-	// Partial reports that the window began before the oldest kept row, so
-	// the answer covers only from that row's bucket on.
+	// Partial reports that the window began before what is kept at its
+	// levels, so the answer covers only from there on.
 	Partial bool
 	// Widened reports that an edge of the window splits no tally row, so the
 	// answer read that edge's whole hour: a row all of whose records lie
@@ -45,11 +45,11 @@ type Answer struct {
 	Widened bool
 }
 
-// UnrecordedWindowError refuses a window that lies wholly before the oldest
-// kept row: what fired in it is no longer known.
+// UnrecordedWindowError refuses a window that lies wholly before what is kept
+// at its levels: what fired in it is no longer known.
 type UnrecordedWindowError struct {
-	// Oldest is the oldest kept row's hour: the earliest window start the
-	// store can answer.
+	// Oldest is the earliest window start the store can answer at those
+	// levels.
 	Oldest time.Time
 }
 
@@ -104,7 +104,16 @@ func (t *Tallier) Window(ctx context.Context, since, until time.Time, minimum st
 	if toEdge == deploystate.LogSiteEdgeNone {
 		answer.To, answer.Widened = until.Truncate(time.Hour).Add(time.Hour), true
 	}
-	oldest, found, err := t.store.OldestLogSiteHour(ctx)
+	var wanted []string
+	for _, l := range deploystate.LogSiteLevels {
+		if levelRank[l] >= floor {
+			wanted = append(wanted, l)
+		}
+	}
+	// How far back the tally reads turns on the levels asked: an undecided
+	// production check keeps warnings and errors of deploys whose other rows
+	// went, and a window that asked for those too would read as whole.
+	oldest, found, err := t.store.LogSitesKeptFrom(ctx, KeepDeploys, wanted)
 	if err != nil {
 		return Answer{}, err
 	}
@@ -114,12 +123,6 @@ func (t *Tallier) Window(ctx context.Context, since, until time.Time, minimum st
 		}
 		if answer.From.Before(oldest) {
 			answer.From, answer.Partial, fromEdge = oldest, true, deploystate.LogSiteEdgeMark
-		}
-	}
-	var wanted []string
-	for _, l := range deploystate.LogSiteLevels {
-		if levelRank[l] >= floor {
-			wanted = append(wanted, l)
 		}
 	}
 	// Every record in [From, To) is in a bucket starting at or after From's

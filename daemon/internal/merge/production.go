@@ -652,7 +652,7 @@ type RefiredSite struct {
 // (ProductionSites.Unrecorded), recorded at WARN: failing it would leave it
 // due forever, and every span after it waiting.
 func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c deploystate.ProductionCheck) (ProductionSites, error) {
-	span, err := o.deps.LogSites.Window(ctx, c.Since, c.Until, "warn")
+	span, err := o.deps.LogSites.Window(ctx, c.Since, c.Until, deploystate.LogSiteCheckLevel)
 	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
 		o.deps.Log.Global().Warn(opProduction, "the span's log sites were pruned before its lead read them; it is told to read the span from the raw logs", dlog.Context{
 			"repo":        string(q.key),
@@ -672,7 +672,7 @@ func (o *orchestrator) productionSites(ctx context.Context, q checkedQueue, c de
 		return ProductionSites{}, fmt.Errorf("merge: read the span before: %w", err)
 	}
 	if found {
-		answer, err := o.deps.LogSites.Window(ctx, prev.Since, prev.Until, "warn")
+		answer, err := o.deps.LogSites.Window(ctx, prev.Since, prev.Until, deploystate.LogSiteCheckLevel)
 		var unrecorded *logsites.UnrecordedWindowError
 		switch {
 		case errors.As(err, &unrecorded):

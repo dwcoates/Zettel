@@ -642,9 +642,13 @@ var readChecksAndNotices = []readStep{
 		}
 		return nil
 	}},
-	{"OldestLogSiteHour", func(ctx context.Context, db DB, _ *probeScope) error {
-		_, _, err := db.OldestLogSiteHour(ctx)
-		return err
+	{"LogSitesKeptFrom", func(ctx context.Context, db DB, _ *probeScope) error {
+		for _, levels := range [][]string{LogSiteLevels, LogSiteLevels[2:]} {
+			if _, _, err := db.LogSitesKeptFrom(ctx, 3, levels); err != nil {
+				return err
+			}
+		}
+		return nil
 	}},
 	{"LogSiteCursor", func(ctx context.Context, db DB, _ *probeScope) error {
 		_, _, err := db.LogSiteCursor(ctx, checksLogFile)

@@ -376,7 +376,7 @@ func (o *orchestrator) writeDigest(repo mergestate.RepoKey, window []LogRecord, 
 // site, recorded at INFO: every group then stands as new.
 func (o *orchestrator) sitesBefore(ctx context.Context, since, through time.Time) ([]logsites.Site, error) {
 	from := since.Add(-through.Sub(since))
-	answer, err := o.deps.LogSites.Window(ctx, from, since, "warn")
+	answer, err := o.deps.LogSites.Window(ctx, from, since, deploystate.LogSiteCheckLevel)
 	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
 		o.deps.Log.Global().Info(opDeployCheck, "the log-site tally keeps no row of the span before the window; every group of the window stands as new",
 			dlog.Context{"since": from.UTC().Format(time.RFC3339Nano), "until": since.UTC().Format(time.RFC3339Nano), "oldest_kept": unrecorded.Oldest.UTC().Format(time.RFC3339Nano)})
@@ -391,7 +391,7 @@ func (o *orchestrator) sitesBefore(ctx context.Context, since, through time.Time
 // readWindow reads the deploy's window, SINCE through THROUGH, from the raw
 // logs, sized by how many records the log-site tally counts in it.
 func (o *orchestrator) readWindow(ctx context.Context, repoDir string, since, through time.Time) ([]LogRecord, error) {
-	tallied, err := o.deps.LogSites.Window(ctx, since, through, "warn")
+	tallied, err := o.deps.LogSites.Window(ctx, since, through, deploystate.LogSiteCheckLevel)
 	if err != nil {
 		return nil, fmt.Errorf("merge: count the deploy's window: %w", err)
 	}
