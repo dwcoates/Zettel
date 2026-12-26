@@ -103,6 +103,11 @@ func run(o options) (err error) {
 			log.Info(op, "the login service is exiting cleanly", nil)
 		}
 	}()
+	stopProfile, err := service.ProfileLife(log, os.Getenv)
+	if err != nil {
+		return err
+	}
+	defer stopProfile()
 	service.AnnounceBuild(log, os.Getenv)
 
 	sigc := make(chan os.Signal, 1)

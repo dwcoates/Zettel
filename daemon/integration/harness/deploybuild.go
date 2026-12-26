@@ -28,14 +28,16 @@ import (
 // from the daemon's own pid (which is alive), and the deploy never reaches
 // launchd. A world that runs the REAL services names their binaries
 // (Opts.ServiceBinaries, DeploySources.Store/Sidecar): the staged cache-bin
-// then carries hard links to them, and the processes' own reports are the ones
+// then carries links to them, and the processes' own reports are the ones
 // the deploy reads. Every real binary the staging names (the daemon, the
 // services) is LINKED, never copied: a deploy reads the staged files and
 // copies them into place, never writes them, and copying a binary per staged
 // deploy filled a coverage run's RAM disk (2026-11-25, `cp ... zettel-tests:
-// No space left on device` at 3770 of 4096 MiB). A link across volumes fails
-// the build loudly, naming the two paths. No world runs a real learn, so learn is a placeholder
-// in every world, and its report is always the harness's to state.
+// No space left on device` at 3770 of 4096 MiB). The links are SYMBOLIC: a hard
+// link moves the shared binary's change time, and every process started from it
+// then hashes it again (installServices). No world runs a real learn, so learn
+// is a placeholder in every world, and its report is always the harness's to
+// state.
 //
 // A test that needs a deploy to CHANGE something — a handover, a webview
 // reload — or to FAIL stages it with Daemon.StageDeployBuild (or
@@ -97,7 +99,7 @@ type DeploySources struct {
 	Store, Sidecar string
 	// Tests, when set, is the test service binary the world really runs
 	// (TestServiceBinary): every harness daemon runs one, which reports its
-	// own build into the lock dir, so the staged cache-bin carries a copy of
+	// own build into the lock dir, so the staged cache-bin carries a link to
 	// it and a deploy judges it up to date. Unset, the staged test service
 	// is a placeholder whose report the harness states itself.
 	Tests string
@@ -126,39 +128,32 @@ type DeploySources struct {
 	Watcher string
 }
 
-// realServices reports whether the staged services are real binaries.
-func (s DeploySources) realServices() bool { return s.Store != "" }
+// binaries are the real binaries the staged services link to, by service.
+func (s DeploySources) binaries() map[string]string {
+	return map[string]string{
+		buildreport.ServiceStore: s.Store, buildreport.ServiceSidecar: s.Sidecar,
+		buildreport.ServiceTests: s.Tests, buildreport.ServicePersistentWifi: s.Wifi,
+		buildreport.ServiceLogin: s.Login, buildreport.ServiceChessboard: s.Chessboard,
+		buildreport.ServiceNewsDigest: s.NewsDigest, buildreport.ServiceResources: s.Resources,
+		buildreport.ServiceWatcher: s.Watcher,
+	}
+}
 
 // placeholderServices are the cache-bin services this build stages as
 // placeholder bytes, whose reports the harness states itself
-// (Daemon.StateServiceBuilds): learn always, the store and the sidecar when the
-// world runs no real ones, and every other service when it runs none.
+// (Daemon.StateServiceBuilds): those the world runs no real binary of
+// (binaries). Learn always is, since no test daemon's world runs it.
 func (s DeploySources) placeholderServices() []string {
+	binaries := s.binaries()
 	var out []string
-	if !s.realServices() {
-		out = append(out, buildreport.ServiceStore, buildreport.ServiceSidecar)
-	}
-	out = append(out, buildreport.ServiceLearn)
-	if s.Watcher == "" {
-		out = append(out, buildreport.ServiceWatcher)
-	}
-	if s.Tests == "" {
-		out = append(out, buildreport.ServiceTests)
-	}
-	if s.Wifi == "" {
-		out = append(out, buildreport.ServicePersistentWifi)
-	}
-	if s.Login == "" {
-		out = append(out, buildreport.ServiceLogin)
-	}
-	if s.Chessboard == "" {
-		out = append(out, buildreport.ServiceChessboard)
-	}
-	if s.NewsDigest == "" {
-		out = append(out, buildreport.ServiceNewsDigest)
-	}
-	if s.Resources == "" {
-		out = append(out, buildreport.ServiceResources)
+	for _, service := range []string{
+		buildreport.ServiceStore, buildreport.ServiceSidecar, buildreport.ServiceLearn, buildreport.ServiceWatcher,
+		buildreport.ServiceTests, buildreport.ServicePersistentWifi, buildreport.ServiceLogin,
+		buildreport.ServiceChessboard, buildreport.ServiceNewsDigest, buildreport.ServiceResources,
+	} {
+		if binaries[service] == "" {
+			out = append(out, service)
+		}
 	}
 	return out
 }
@@ -189,7 +184,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
 		if real == "" {
 			return `printf 'harness %s\n' ` + shellword.Quote(name) + ` > "$out/cache-bin/` + name + `"`
 		}
-		return `ln ` + shellword.Quote(real) + ` "$out/cache-bin/` + name + `"`
+		return `ln -s ` + shellword.Quote(real) + ` "$out/cache-bin/` + name + `"`
 	}
 	// The staging arm runs AFTER the invocation is recorded and BEFORE the
 	// scripted exit, so a staged build still counts as one invocation.
@@ -210,7 +205,7 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
     printf '#!/bin/sh\n# a harness daemon build on the next layout, by a breaking step\ncase "$1" in -migration-kind-from=*) echo breaking ;; *) echo ` + strconv.Itoa(wsm.LayoutVersion+1) + ` ;; esac\n' > "$out/daemon/bin/zettel"
     chmod +x "$out/daemon/bin/zettel"
   else
-    ln ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/zettel"
+    ln -s ` + shellword.Quote(daemonBinary) + ` "$out/daemon/bin/zettel"
   fi
   if [ "$mode" = "` + string(DeployStaleWebapp) + `" ]; then
     printf '<html><script src="/assets/index-` + stagedWebappEntry + `.js"></script></html>' > "$out/webapp/dist/index.html"

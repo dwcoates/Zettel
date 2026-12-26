@@ -195,3 +195,32 @@ func TestAFeedTailsRowsAreItsRowFramesAndItsHeldFramesRows(t *testing.T) {
 		})
 	}
 }
+
+func TestTheNewestFocusGenerationIsReadFromTheAttachmentsAlone(t *testing.T) {
+	attached := func(generation float64) LogRecord {
+		return LogRecord{Operation: "daemon.desktopnotify.focus", Message: "an Emacs stream attached its focus",
+			Context: map[string]any{"focused": false, "generation": generation}}
+	}
+	ended := LogRecord{Operation: "daemon.desktopnotify.focus", Message: "a superseded Emacs stream ended; the current stream's focus stands",
+		Context: map[string]any{"generation": 9.0}}
+	tests := []struct {
+		name    string
+		records []LogRecord
+		want    float64
+	}{
+		{"no stream attached yet", nil, -1},
+		{"another record of the operation is no attachment", []LogRecord{ended}, -1},
+		{"the newest attachment stands, whatever the order", []LogRecord{attached(1), attached(3), attached(2), ended}, 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := newestFocusGeneration(tt.records)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("newestFocusGeneration = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

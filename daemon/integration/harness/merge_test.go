@@ -20,7 +20,9 @@ func TestFinishRequestNamesTheWorkspace(t *testing.T) {
 func TestFinishRequestIsTheUsersAtTheBackUnlessEdited(t *testing.T) {
 	// Act
 	plain := FinishRequest(&workspacev1.WorkspaceRef{Id: "ws"})
-	front := FinishRequest(&workspacev1.WorkspaceRef{Id: "ws"}, AtFront())
+	front := FinishRequest(&workspacev1.WorkspaceRef{Id: "ws"}, func(req *zettelv1.FinishWorkspaceRequest) {
+		req.GetLand().Placement = &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Front{Front: &zettelv1.MergeQueuePlacementFront{}}}
+	})
 
 	// Assert
 	if plain.GetRequester().GetUser() == nil || plain.GetLand().GetPlacement().GetBack() == nil || front.GetLand().GetPlacement().GetFront() == nil {
@@ -60,16 +62,12 @@ func TestIsLandingDeployedRecognizesOnlyTheLandingsDoneRecord(t *testing.T) {
 	}
 }
 
-func TestPreAndPostDeployPromptsFillTheirOwnStage(t *testing.T) {
+func TestPreDeployPromptsFillThePreDeployStageAlone(t *testing.T) {
 	// Act
 	pre := PreDeployPrompts("lint", "check")
-	post := PostDeployPrompts("announce")
 
 	// Assert
 	if len(pre.GetPreDeploy()) != 2 || pre.GetPreDeploy()[1].GetPrompt().GetText() != "check" || len(pre.GetPostDeploy()) != 0 {
 		t.Fatalf("PreDeployPrompts = %v, want both prompts in order, pre-deploy alone", pre)
-	}
-	if len(post.GetPostDeploy()) != 1 || post.GetPostDeploy()[0].GetPrompt().GetText() != "announce" || len(post.GetPreDeploy()) != 0 {
-		t.Fatalf("PostDeployPrompts = %v, want the prompt, post-deploy alone", post)
 	}
 }

@@ -500,13 +500,38 @@ func (d *Daemon) WatchWebviewDaemonStream() *Stream[*zettelv1.WatchDaemonRespons
 // after it returns is decided on it.
 func (d *Daemon) WatchEmacsDaemonStream(focus *zettelv1.EditorFocus) *Stream[*zettelv1.WatchDaemonResponse] {
 	d.t.Helper()
+	// A shared daemon's log holds the attachments of the cases before this
+	// one, so only a later generation is this stream's.
+	before := newestFocusGeneration(d.RunLog())
 	stream := d.watchEmacsDaemonStream(d.Client(), focus)
 	want := focus.GetFocused() != nil
 	d.AwaitUnscopedRunLogRecord("the Emacs stream's focus attached", func(r LogRecord) bool {
-		return r.Operation == "daemon.desktopnotify.focus" && r.Message == "an Emacs stream attached its focus" &&
-			r.Context["focused"] == want
+		generation, attached := focusGeneration(r)
+		return attached && generation > before && r.Context["focused"] == want
 	})
 	return stream
+}
+
+// focusGeneration answers the generation a record of an Emacs stream attaching
+// its focus carries, which each later stream raises, and whether R is one.
+func focusGeneration(r LogRecord) (float64, bool) {
+	if r.Operation != "daemon.desktopnotify.focus" || r.Message != "an Emacs stream attached its focus" {
+		return 0, false
+	}
+	generation, ok := r.Context["generation"].(float64)
+	return generation, ok
+}
+
+// newestFocusGeneration is the newest generation RECORDS say a stream attached
+// its focus under, -1 when none did.
+func newestFocusGeneration(records []LogRecord) float64 {
+	newest := -1.0
+	for _, r := range records {
+		if generation, attached := focusGeneration(r); attached {
+			newest = max(newest, generation)
+		}
+	}
+	return newest
 }
 
 // watchEmacsDaemonStream opens an Emacs daemon stream on client.

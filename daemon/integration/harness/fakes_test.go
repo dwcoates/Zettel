@@ -218,46 +218,6 @@ func TestRemovingLinkedPromptsLeavesTheSharedCopy(t *testing.T) {
 	}
 }
 
-func TestOwnPromptsGivesADirectoryItsOwnFiles(t *testing.T) {
-	// Arrange
-	dst := LinkPrompts(t, filepath.Join(t.TempDir(), "prompts"))
-	shipped, _ := os.ReadDir(dst)
-	made := filepath.Join(dst, "made.md")
-
-	// Act: twice, with a file of the test's own between.
-	OwnPrompts(t, dst)
-	writeFile(t, made, "mine")
-	OwnPrompts(t, dst)
-
-	// Assert
-	own, _ := os.ReadDir(dst)
-	if len(own) != len(shipped)+1 {
-		t.Fatalf("the directory holds %d files, want the shipped %d and the test's own", len(own), len(shipped))
-	}
-	if body, err := os.ReadFile(made); err != nil || string(body) != "mine" {
-		t.Fatalf("the test's own file = %q, %v, want it kept", body, err)
-	}
-}
-
-func TestReplacePromptChangesOnlyItsOwnDirectory(t *testing.T) {
-	// Arrange
-	mine := LinkPrompts(t, filepath.Join(t.TempDir(), "mine"))
-	theirs := LinkPrompts(t, filepath.Join(t.TempDir(), "theirs"))
-	entries, _ := os.ReadDir(mine)
-	name := entries[0].Name()
-	before, _ := os.ReadFile(filepath.Join(theirs, name))
-
-	// Act
-	ReplacePrompt(t, filepath.Join(mine, name), "a brief of this test's own")
-
-	// Assert
-	got, _ := os.ReadFile(filepath.Join(mine, name))
-	after, _ := os.ReadFile(filepath.Join(theirs, name))
-	if string(got) != "a brief of this test's own" || string(after) != string(before) {
-		t.Fatalf("mine = %q, theirs changed = %v; want only mine replaced", got, string(after) != string(before))
-	}
-}
-
 func TestFakeSpeechProgramsSpeakNothingAndReadNoPrivateDevice(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -298,6 +258,57 @@ func TestFakeAudioOutputIsADeviceTheDaemonReads(t *testing.T) {
 	}
 	if device.Transport != audiooutput.TransportBuiltIn || device.DataSource != audiooutput.DataSourceInternalSpeakers {
 		t.Fatalf("FakeAudioOutput = %+v, want the built-in speakers", device)
+	}
+}
+
+// TestFakeHostToolsReadBackWhatWasWrittenWithNoHelperProgram runs the tools
+// that keep state with an empty PATH, so one that starts a helper program
+// (`dirname`, `cat`) fails here.
+func TestFakeHostToolsReadBackWhatWasWrittenWithNoHelperProgram(t *testing.T) {
+	settings := func(sleepDisabled, mode string) string {
+		return "System-wide power settings:\n SleepDisabled\t\t" + sleepDisabled +
+			"\nCurrently in use:\n standby 1\n powermode            " + mode + "\n"
+	}
+	cases := []struct {
+		name  string
+		tool  string
+		write []string
+		read  []string
+		want  string
+	}{
+		{name: "pmset before anything is written", tool: "pmset", read: []string{"-g"}, want: settings("0", FakeEnergyMode)},
+		{name: "pmset after disablesleep", tool: "pmset", write: []string{"-a", "disablesleep", "1"}, read: []string{"-g"}, want: settings("1", FakeEnergyMode)},
+		{name: "pmset after powermode", tool: "pmset", write: []string{"-a", "powermode", "1"}, read: []string{"-g"}, want: settings("0", "1")},
+		{name: "mac-brightness before anything is written", tool: "mac-brightness", want: FakeBrightness + "\n"},
+		{name: "mac-brightness after a level is set", tool: "mac-brightness", write: []string{"0.25"}, want: "0.25\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			tool := filepath.Join(t.TempDir(), tc.tool)
+			writeExecutable(t, tool, fakeHostTools[tc.tool])
+			run := func(args ...string) string {
+				t.Helper()
+				cmd := exec.Command(tool, args...)
+				cmd.Env = []string{"PATH="}
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s %v = %v:\n%s", tc.tool, args, err, out)
+				}
+				return string(out)
+			}
+			if tc.write != nil {
+				run(tc.write...)
+			}
+
+			// Act
+			got := run(tc.read...)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("%s %v = %q, want %q", tc.tool, tc.read, got, tc.want)
+			}
+		})
 	}
 }
 

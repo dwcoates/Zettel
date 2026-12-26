@@ -49,14 +49,6 @@ func (r *Repo) WriteDeployConfig(body string) {
 	writeFile(r.t, lifecycleconfig.Path(r.Dir), body)
 }
 
-// RemoveDeployConfig leaves the repository stating no deploy.
-func (r *Repo) RemoveDeployConfig() {
-	r.t.Helper()
-	if err := os.Remove(lifecycleconfig.Path(r.Dir)); err != nil {
-		r.t.Fatalf("harness: remove %s: %v", lifecycleconfig.Path(r.Dir), err)
-	}
-}
-
 // DeploysAsZettel makes the repository deploy as Zettel's own does
 // (ZettelDeploy), with Zettel's REAL deploy hook, bin/deploy-landing.sh,
 // copied in verbatim: the front door it execs is linked to the daemon binary

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/testenv"
 )
@@ -54,15 +55,21 @@ func Apply(specs []run.Spec, dir string, getenv func(string) string) ([]run.Spec
 		}
 		s.Argv = append([]string(nil), s.Argv...)
 		s.Env = append(append([]string(nil), s.Env...), testenv.ProfileDir+"="+unitDir)
+		set := []string{testenv.ProfileDir}
 		switch s.Profiler {
 		case run.NoProfiler:
 		case run.GoTestProfiler:
 			s.Argv = append(s.Argv, "-test.cpuprofile="+filepath.Join(unitDir, GoProfile))
 		case run.NodeProfiler:
 			s.Env = append(s.Env, "NODE_OPTIONS="+nodeOptions(s.Env, getenv, unitDir))
+			set = append(set, "NODE_OPTIONS")
 		default:
 			panic(fmt.Sprintf("profile: unit %s has a Profiler the runner does not define: %d", s.ID, s.Profiler))
 		}
+		// A confined unit is scrubbed of every variable its confine line does
+		// not name, and that line was written before this: a profiled run's
+		// daemons, shims and services left no profile at all (2026-12-26).
+		s.Argv = confine.Keeping(s.Argv, set...)
 		out[i] = s
 	}
 	return out, nil

@@ -34,7 +34,7 @@ const newsDigestIpoAnswer = `{\"anthropic\":{\"estimate\":\"Q2 2027\",\"basis\":
 // newsDigestIpoAnswer.
 // The schedule is held off (a day's start delay), so only RefreshNewsDigest
 // runs a digest.
-func newsDigestEnv(t *testing.T) []string {
+func newsDigestEnv(t testing.TB) []string {
 	t.Helper()
 	feed := fmt.Sprintf(`<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>v9</id><title>v9</title>`+
 		`<updated>%s</updated><link href="https://fixture.test/releases/v9"/>`+
@@ -59,7 +59,7 @@ func newsDigestEnv(t *testing.T) []string {
 }
 
 // writeTestFile writes content at path.
-func writeTestFile(t *testing.T, path, content string) {
+func writeTestFile(t testing.TB, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
@@ -90,10 +90,13 @@ func awaitShown(t *testing.T, d *harness.Daemon, stream *harness.Stream[*zettelv
 	}).GetNewsDigest().GetShown()
 }
 
+// TestARefreshedNewsDigestStandsInEveryWebview asks for the host's one digest,
+// so it takes groupHostState, whose daemon's digest service reads
+// newsDigestEnv. It is the one case that refreshes the digest.
 func TestARefreshedNewsDigestStandsInEveryWebview(t *testing.T) {
 	t.Parallel()
 	// Arrange.
-	d := newDaemon(t, harness.Opts{ExtraEnv: newsDigestEnv(t)})
+	d := viewInGroup(t, groupHostState)
 	first, second := d.WatchWebviewDaemonStream(), d.WatchWebviewDaemonStream()
 
 	// Act.

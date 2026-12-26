@@ -190,6 +190,21 @@ func ConfineCommand(self, profile string, unitEnv []string, argv []string) []str
 	return append(out, argv...)
 }
 
+// Keeping is ARGV with NAMES kept too when it is a ConfineCommand line, and ARGV
+// itself when it is any other command. A variable set for a unit after its
+// confine line was written is scrubbed before the unit reads it, so whoever sets
+// one names it here.
+func Keeping(argv []string, names ...string) []string {
+	if len(argv) < 7 || argv[1] != "confine" || argv[4] != "--keep" || argv[6] != "--" {
+		return argv
+	}
+	kept := slices.DeleteFunc(append(strings.Split(argv[5], ","), names...), func(n string) bool { return n == "" })
+	slices.Sort(kept)
+	out := slices.Clone(argv)
+	out[5] = strings.Join(slices.Compact(kept), ",")
+	return out
+}
+
 // ConfineArgs is a parsed `testrun confine` line.
 type ConfineArgs struct {
 	Profile string

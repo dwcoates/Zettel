@@ -279,16 +279,28 @@ mechanics (`integration/shareddaemon_test.go`).
   no other case touches that state and the case restores it before it ends.**
   Today that is the account root's one login terminal:
   `TestOpenLoginSpawnsThePtyAndReplaysItsScrollback` alone opens it, and ends
-  it with `CloseLogin`. When a second case needs such a state, or a case cannot
-  restore it, the cases that need it leave the canonical daemon for one
-  `sharedDaemon` of their own and run one at a time on it; none starts a daemon
-  for itself.
+  it with `CloseLogin`.
+- **Every other case that changes such state joins the group daemon**:
+  `newInGroup(t, group)` or `viewInGroup(t, group)`, one daemon per group, its
+  cases running one at a time. The one group is `groupHostState`, for what the
+  host holds once: the editor's focus, the machine's wifi mode, lid and power
+  source, and the news digest. A case that moves the machine puts it back
+  before it ends, also when it fails. A new case joins it, and only a
+  precondition its cases would read off one another is a new group, never a
+  daemon for one case. A group is a `sharedDaemon` of `shareddaemon_test.go`,
+  with what its daemon boots with, and
+  `TestTheSuitesSharedDaemonsAreTheDeclaredOnes` names every one there is.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
-  (`harness.Opts` other than the default). Its fixture line says so.
+  (`harness.Opts` other than the default). Its fixture line says so, and
+  `freshDaemonTests` (`reposcans/daemonrules/integration_freshdaemon_rules_test.go`)
+  names the test with its reason: a test that starts a daemon and is not on
+  that list fails the rule, and so does a listed one that starts none. A method
+  starts none (`sharedDaemon.owner` alone does), since the rule cannot follow a
+  call through a value.
 - **A case reads the run log through its own records**
-  (`Daemon.AwaitOwnRunLogRecord`, `Daemon.OwnRunLog`): a view owns a record
+  (`Daemon.AwaitOwnRunLogRecord`): a view owns a record
   naming a workspace it registered, by `workspace_dir` or, for a central
   record stamped with the id alone, `workspace_id`; another case's record
   never ends its wait. A shared stub's runs are read by what names the
@@ -718,7 +730,7 @@ ending row, live and on replay.
 | `ZETTEL_OWNED=1` | contract | propagated into every shim so vendor hooks recognize our processes |
 | (shim spawn env) | contract | the daemon's OWN environment passed through, with CLAUDE_CONFIG_DIR, ZETTEL_OWNED, ZETTEL_STATE_DIR, SHIM_BUILD_SHA, ZETTEL_SESSION_ID (the HostSessionId, log correlation only), ZETTEL_WORKSPACE_DIR (the workspace `here` names from a nested foreign worktree), MallocSpaceEfficient (the shim's own, which it takes off its environment) set/overridden; the store socket rides argv — never a curated allowlist |
 | `ZETTEL_STORE_SOCKET` | contract | the store socket (a flag beats it) |
-| `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is finished as `daemon-<pid>.cpu.pprof` when the daemon stops, or at a SIGWINCH, which the harness sends before it kills the daemon's group and waits on the finished file (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started`, then `exit_stopped` or `exit_taken`). Until then it is `daemon-<pid>.cpu.pprof.unfinished`. Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
+| `ZETTEL_EXIT_PROFILE_DIR` | test only | a directory the daemon profiles its WHOLE LIFE into: a CPU profile starts at boot and is finished as `daemon-<pid>.cpu.pprof` when the daemon stops, or at a SIGWINCH, which the harness sends before it kills the daemon's group and waits on the finished file (`zettel/logging/profiling`, `Arm`; `daemon.profiling.exit_started`, then `exit_stopped` or `exit_taken`). Until then it is `daemon-<pid>.cpu.pprof.unfinished`. Every shim it spawns inherits it and writes `shim-<pid>.cpuprofile`. An auxiliary service started with it does the same as `zettel-<service>-<pid>.cpu.pprof` (`servicemain.Service.ProfileLife`). A daemon started with it arms no profiling session. A profiling test run sets it on every daemon a test starts (`integration/harness/profile.go`); see "Profiler labels" |
 | `MULTI_REPO_ROOT` | contract | a workspace whose main repo is under it uses the multi-repo account root |
 | `ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT` | test only | the ONE directory beneath which a test-run daemon may register directories inside a temporary root, which the registry otherwise refuses (owner ruling 2026-10-06, `internal/tempdirs`: `os.TempDir()`, `/tmp`, `/var/tmp`, `/var/folders`, canonicalized). It must lie strictly beneath a temporary root and not be one. It is honored ONLY with `ZETTEL_FORBID_VENDOR_CALLS` set; set without it, it is a BOOT REFUSAL. The integration harness names its run root and moves the daemon's `TMPDIR` to `<run root>/daemon-tmp`; unit-test binaries that open a real registry run through `tempdirstest.Main`. A test-run daemon that refuses a temporary folder with NO test root records ERROR `daemon.refusal.temporary_seam_missing`, so a launcher that forgot the seam fails its warning sweep instead of passing silently |
 | `ZETTEL_TEST_TIMER_CENSUS_OUT` | test only | the file `clock.System` counts every timer that runs out into (`zettel/logging/clock/census`): the test runner names one per Go unit, and every daemon, store and sidecar the unit starts inherits it. Unset, nothing is counted; a file that cannot be opened ends the process as it starts |
@@ -3477,7 +3489,7 @@ it. The frame carries the entry as last served, at its own pointer.
   Forgetting a known turn would turn a later terminal naming it into ERROR
   `terminal_turn_unknown` against a healthy session.
 
-The integration fake pushes one with `push_retired` (`ShimControl.PushRetired`).
+The integration fake pushes one with its `push_retired` control op.
 
 ## Conventions
 

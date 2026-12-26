@@ -3,6 +3,8 @@ package servicemain
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -16,6 +18,7 @@ import (
 
 	"zettel/logging/buildreport"
 	"zettel/logging/logsite"
+	"zettel/logging/profiling"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -162,6 +165,85 @@ func TestListenFailsAndRecordsWhenTheHolderIsAbsent(t *testing.T) {
 	}
 	if r := records(log, dlog.LevelError, "test.service.listen"); len(r) != 1 {
 		t.Fatalf("ERROR records = %+v, want the one failed take", r)
+	}
+}
+
+func TestProfileLifeDoesNothingOutsideAProfilingRun(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+
+	// Act
+	stop, err := testService.ProfileLife(log, func(string) string { return "" })
+
+	// Assert
+	if err != nil {
+		t.Fatalf("ProfileLife() = %v, want no error", err)
+	}
+	stop()
+	if r := log.Records(); len(r) != 0 {
+		t.Fatalf("records = %+v, want none", r)
+	}
+}
+
+func TestProfileLifeWritesTheServicesProfileAtItsStop(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	log := dlog.NewTestLogger()
+
+	// Act
+	stop, err := testService.profileLife(log, &heldProfile{}, exitProfileInto(dir))
+	if err != nil {
+		t.Fatalf("ProfileLife() = %v, want no error", err)
+	}
+	stop()
+
+	// Assert
+	path := filepath.Join(dir, fmt.Sprintf("%s-%d.cpu.pprof", testService.Program, os.Getpid()))
+	if raw, err := os.ReadFile(path); err != nil || len(raw) == 0 {
+		t.Fatalf("the profile %s = %d bytes, %v; want a written profile", path, len(raw), err)
+	}
+	for _, op := range []string{"test.service.profiling.exit_started", "test.service.profiling.exit_stopped"} {
+		if r := records(log, dlog.LevelInfo, op); len(r) != 1 {
+			t.Fatalf("INFO records of %s = %+v, want one", op, r)
+		}
+	}
+}
+
+func TestProfileLifeRefusesAndRecordsAProfileItCannotStart(t *testing.T) {
+	// Arrange: the profiles directory is a file.
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	log := dlog.NewTestLogger()
+
+	// Act
+	stop, err := testService.profileLife(log, &heldProfile{}, exitProfileInto(file))
+
+	// Assert
+	if err == nil || stop != nil || !strings.HasPrefix(err.Error(), testService.Program+": ") {
+		t.Fatalf("ProfileLife() = stop set %v, %v; want no stop and an error naming %s", stop != nil, err, testService.Program)
+	}
+	if r := records(log, dlog.LevelError, "test.service.profiling.failed"); len(r) != 1 {
+		t.Fatalf("ERROR records = %+v, want the one failed start", r)
+	}
+}
+
+// heldProfile is a CPU profile that costs nothing: it writes its whole content
+// as it stops, as the runtime's does without the 200 ms that one sleeps.
+type heldProfile struct{ into io.Writer }
+
+func (p *heldProfile) Start(w io.Writer) error { p.into = w; return nil }
+func (p *heldProfile) Stop()                   { _, _ = io.WriteString(p.into, "a cpu profile") }
+
+// exitProfileInto is the environment of a profiling run whose profiles go into
+// DIR.
+func exitProfileInto(dir string) func(string) string {
+	return func(k string) string {
+		if k == profiling.ExitProfileEnvironment {
+			return dir
+		}
+		return ""
 	}
 }
 

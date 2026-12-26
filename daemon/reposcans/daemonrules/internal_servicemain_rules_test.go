@@ -8,7 +8,7 @@ import (
 
 // TestEveryServiceCommandListensReportsAndRecordsThroughServicemain pins every
 // service command to the shared steps (internal/servicemain): one that took
-// its listener, wrote its build report, recorded its metrics surface's
+// its listener, profiled its life for a test run, wrote its build report, recorded its metrics surface's
 // decisions, or ran and stopped its loops and server by hand would drift from
 // the others' records and refusals.
 func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testing.T) {
@@ -23,7 +23,7 @@ func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testin
 		t.Run(dir, func(t *testing.T) {
 			// Act
 			shared := map[string]int{}
-			for _, call := range []string{".Listen(servicemain.Listener{", ".AnnounceBuild(", ".MetricsRecord(", ".Serve(servicemain.Run{"} {
+			for _, call := range []string{".Listen(servicemain.Listener{", ".ProfileLife(", ".AnnounceBuild(", ".MetricsRecord(", ".Serve(servicemain.Run{"} {
 				shared[call] = sourcescan.Count(t, dir, call)
 			}
 			byHand := map[string]int{}

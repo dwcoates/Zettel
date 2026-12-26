@@ -158,9 +158,11 @@ test code and in the production code its tests run. Off by default.
 - What it profiles:
   - every Go test binary, through `-test.cpuprofile`;
   - every node process of a vitest unit, workers included, through `--cpu-prof`;
-  - every daemon, shim, store and sidecar a test starts: each profiles its
-    whole life and writes the profile when it stops, and the harness asks a
-    daemon it is about to kill for its profile first
+  - every daemon, shim, store and sidecar a test starts, and the auxiliary
+    services of a daemon integration test (login, news digest, persistent wifi,
+    chess board, Resource Manager, Watcher): each profiles its whole life and writes the
+    profile when it stops, and the harness asks a daemon it is about to kill
+    for its profile first
     (`daemon/integration/harness/profile.go`), so a daemon killed keeps its
     profile too; a daemon that was stopped with SIGSTOP can write none, which
     the test's log says;
@@ -176,7 +178,7 @@ test code and in the production code its tests run. Off by default.
       function), readable without Emacs.
   - Inside it, one directory per test that started production processes,
     named by the test the same way.
-    - `daemon-<pid>.cpu.pprof`, `store-<pid>.cpu.pprof` and
+    - `daemon-<pid>.cpu.pprof`, `zettel-<service>-<pid>.cpu.pprof`, `store-<pid>.cpu.pprof` and
       `sidecar-<pid>.cpu.pprof` are the Go services.
     - `shim-<pid>.cpuprofile` is each shim.
     - `workspaces.tsv` maps each workspace id the test registered to the
@@ -432,7 +434,7 @@ Each suite's entry names how a new test takes the shared process; its AGENTS.md
 section holds the rest.
 
 - **Daemon integration (`daemon/integration`)**: a case takes the canonical daemon with `newCanonical(t)`, `newCanonicalRegistered(t)` or `canonicalView(t)`; its slice is its own repository and workspace, and an id it mints (a turn id, a URL a stub records) carries its workspace id, since a turn id is unique across the daemon.
-  - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise the cases that need it share one `sharedDaemon` of their own, one at a time. Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
+  - A case uses daemon-wide state there only if no other case touches that state and the case restores it; otherwise it joins the group daemon, whose cases run one at a time (`newInGroup(t, groupHostState)`, `viewInGroup`). Only a case whose subject is the daemon's own lifecycle starts a fresh daemon; a view's idle barrier (`ExpectNoPush`, `ExpectFileUnchanged`) waits only for its own workspaces' work.
   - The rest: `daemon/AGENTS.md`, "The integration suite's canonical daemon".
 - **webapp integration** (`webapp/test/integration/`): `const shared = sharedMount(options)` at a file's top, then `harness = await shared()` in a case; a case's slice is its own turn (its rows, removed at its end), its own fake-daemon script and calls, and its handed panels.
   - The mount is per FILE, not per worker, because the setup resets the page before each file; chrome (footer, topbar, rail) is pushed onto it, and what a case opens through a control is undone by the file's `endCase`.
@@ -725,7 +727,7 @@ coverage impact (always none).
       - a wait holds one follow until it ends (`harness.awaitChange`), and one process's warnings are read once for every test that shares it (`harness.recordLatch`), from its warnings files alone;
       - a log's decoded records belong to the file, so a read with nothing appended costs one `stat` (`daemon/integration/harness/logreader.go`);
       - every open bound of a test process shares one ticker and one reading of its process tree, whose members report their own forks and exits (`daemon/integration/grantedclock/beat.go`, `tree.go`);
-      - the prompts are one symlink to one read-only copy, and a test that replaces a prompt takes its own files first (`harness.OwnPrompts`).
+      - the prompts are one symlink to one read-only copy (`harness.LinkPrompts`).
     - General form: what a wait costs must grow with what CHANGED, never with what is followed, how many tests share the process, or how long the wait is.
     - Coverage impact: none; every wait still sees every change, a write through the shared prompts still fails, and no assertion changed.
 

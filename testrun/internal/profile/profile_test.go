@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/testenv"
@@ -189,6 +190,45 @@ func TestApplyProfilesATerminatedVitestProcess(t *testing.T) {
 			profiles, err := filepath.Glob(filepath.Join(dir, "w", "*.cpuprofile"))
 			if err != nil || len(profiles) != tt.wantProfiles {
 				t.Fatalf("profiles = %q, %v; want %d", profiles, err, tt.wantProfiles)
+			}
+		})
+	}
+}
+
+// A confined unit reads only what its confine line keeps, which was written
+// before the profiling variables were set.
+func TestApplyHasAConfinedUnitKeepWhatProfilingSets(t *testing.T) {
+	tests := []struct {
+		name     string
+		profiler run.Profiler
+		want     []string
+	}{
+		{name: "a script", profiler: run.NoProfiler, want: []string{testenv.ProfileDir}},
+		{name: "a Go test binary", profiler: run.GoTestProfiler, want: []string{testenv.ProfileDir}},
+		{name: "a node process", profiler: run.NodeProfiler, want: []string{testenv.ProfileDir, "NODE_OPTIONS"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			spec := unit("u", tt.profiler, "OWN=1")
+			spec.Argv = confine.ConfineCommand("/bin/testrun", "/w/u.sb", spec.Env, spec.Argv)
+
+			// Act
+			got, err := Apply([]run.Spec{spec}, t.TempDir(), func(string) string { return "" })
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert
+			line, err := confine.ParseConfine(got[0].Argv[2:])
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen := confine.ConfinedEnv(got[0].Env, line.Keep)
+			for _, name := range append(tt.want, "OWN") {
+				if !slices.ContainsFunc(seen, func(kv string) bool { return strings.HasPrefix(kv, name+"=") }) {
+					t.Errorf("the confined unit's environment %q lacks %s", seen, name)
+				}
 			}
 		})
 	}

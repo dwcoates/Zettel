@@ -135,7 +135,7 @@ func TestFakeDeployBuilderStagesTheServicesTheWorldRuns(t *testing.T) {
 }
 
 // TestFakeDeployBuilderLinksEveryRealBinaryItStages pins that the staging
-// hard-links the real binaries it names rather than copying them: a copy per
+// links the real binaries it names rather than copying them: a copy per
 // staged deploy filled a coverage run's RAM disk (2026-11-25).
 //
 // Not parallel: it points the package's daemon binary at a stand-in.
@@ -194,6 +194,11 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 		}
 		if !os.SameFile(a, r) {
 			t.Errorf("staged %s is not a link to %s", staged, real)
+		}
+		// A hard link would move the shared binary's change time, and every
+		// process started from it would hash it again.
+		if link, err := os.Lstat(staged); err != nil || link.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("staged %s is %v, %v, want a symbolic link", staged, link, err)
 		}
 	}
 }

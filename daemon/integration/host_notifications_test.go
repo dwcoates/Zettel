@@ -70,11 +70,11 @@ func bannerCarrying(argvs [][]string, words ...string) bool {
 // On macOS the banner is handed to the launcher, which reports its click with
 // the banner's own token, and the Emacs daemon stream carries
 // notification_clicked naming the banner's workspace. The case stands an Emacs
-// daemon stream, whose focus is daemon-wide, so it takes its own daemon.
+// daemon stream, whose focus is daemon-wide, so it takes groupHostState.
 func TestACompletedTurnRaisesTheCompletedBanner(t *testing.T) {
 	t.Parallel()
 	// Arrange
-	f := newOpened(t, harness.Opts{})
+	f := newInGroup(t, groupHostState)
 	editor := f.d.WatchEmacsDaemonStream(harness.UnfocusedEditor())
 	f.submit("go", "k-turn-banner", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
 

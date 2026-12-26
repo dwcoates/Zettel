@@ -30,10 +30,14 @@ func awaitPowerSource(d *harness.Daemon, source string) {
 // TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver also closes the lid
 // on the mode it turned on: the quiet state is the service's, and the stream
 // and the daemon's held-page count both hear it over the service's socket.
+//
+// The machine is the daemon's one, so the case takes groupHostState and puts
+// the machine back as it booted: lid open, mode off, on AC power.
 func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 	t.Parallel()
 	// Arrange.
-	d := harness.StartDaemon(t, harness.Opts{})
+	d := viewInGroup(t, groupHostState)
+	t.Cleanup(func() { restoreMachine(t, d) })
 	stream := d.WatchEmacsDaemonStream(harness.UnfocusedEditor())
 	// EACH WAIT TAKES ITS OWN BOUND (harness.Daemon.WaitCtx): the toggle
 	// spent whatever the boot standing's wait had left, and under a
@@ -93,8 +97,35 @@ func TestAnEmacsStreamIsToldTheStandingAndAToggleTurnsItOver(t *testing.T) {
 		s := r.GetPersistentWifi()
 		return s.GetLidClosed() != nil && s.GetQuiet().GetDisplayAsleep() != nil
 	})
-	d.AwaitLogRecord(d.RunLogPath(), "the held-page table heard the quiet state", func(r harness.LogRecord) bool {
+	d.AwaitUnscopedRunLogRecord("the held-page table heard the quiet state", func(r harness.LogRecord) bool {
 		return r.Operation == "daemon.pageheld.views" &&
 			r.Message == "the lid-closed quiet state began; the count follows Emacs's report and nothing is compared"
+	})
+}
+
+// restoreMachine puts the shared daemon's machine back as it booted (the lid
+// open, no quiet state, the stored mode off under AC power) and returns once the
+// daemon says so, wherever the case that moved it stopped.
+//
+// IT READS NOTHING THE CASE HELD: the lid and the power source are set first,
+// which cannot fail, off is asked for whatever stands, and the standing is read
+// on a stream of its own, whose first push is the machine as it is.
+func restoreMachine(t *testing.T, d *harness.Daemon) {
+	t.Helper()
+	d.Lid.Open()
+	d.PowerSource.PlugIn()
+	off, cancelOff := d.WaitCtx()
+	defer cancelOff()
+	resp, err := d.Client().UpdatePersistentWifiMode(off, connect.NewRequest(&zettelv1.UpdatePersistentWifiModeRequest{
+		Action: &zettelv1.UpdatePersistentWifiModeRequest_Off{Off: &zettelv1.UpdatePersistentWifiModeOff{}},
+	}))
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("turning the mode back off = (%v, %v), want a success", resp, err)
+	}
+	restored, cancelRestored := d.WaitCtx()
+	defer cancelRestored()
+	harness.AwaitView(t, restored, d.WatchEmacsDaemonStream(harness.UnfocusedEditor()), "the machine back with its lid open, on AC power over a stored off", func(r *zettelv1.WatchDaemonResponse) bool {
+		s := r.GetPersistentWifi()
+		return s.GetLidOpen() != nil && s.GetQuiet() == nil && s.GetAcHold() != nil && !s.GetAcHold().GetStoredOn()
 	})
 }

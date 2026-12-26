@@ -16,12 +16,13 @@ import (
 	"zettel/logging/sockethold"
 
 	"zettel/logging"
-	workspacev1 "zettel/proto/workspace/v1"
 	"zettel/testrun/testenv"
 
 	"zettel/daemon/integration/grantedclock"
 
 	"google.golang.org/protobuf/proto"
+
+	workspacev1 "zettel/proto/workspace/v1"
 )
 
 // LogRecord is one JSONL record from a daemon log sink, per
@@ -59,12 +60,6 @@ type LogRecord struct {
 // RunLogPath is the size-rotated run log shared across process restarts.
 func (d *Daemon) RunLogPath() string {
 	return filepath.Join(d.StateDir, "logs", "daemon.run.log")
-}
-
-// ChessboardRunLogPath is the chess board service's run log, under the state
-// root.
-func (d *Daemon) ChessboardRunLogPath() string {
-	return filepath.Join(d.StateDir, "logs", "chessboard.run.log")
 }
 
 // WifiRunLogPath is the persistent-wifi service's run log, under the state
@@ -396,19 +391,6 @@ func (d *Daemon) AwaitOwnRunLogRecord(what string, pred func(LogRecord) bool) Lo
 	return d.awaitLogRecordIn(d.RunLogPath(), what, func(r LogRecord) bool { return d.Owns(r) && pred(r) })
 }
 
-// OwnRunLog is every run-log record of this process this Daemon answers for
-// (Owns).
-func (d *Daemon) OwnRunLog() []LogRecord {
-	d.t.Helper()
-	var out []LogRecord
-	for _, r := range d.RunLog() {
-		if d.Owns(r) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
-
 // AwaitWorkspaceLogOperation waits for a workspace-log record by operation.
 func (d *Daemon) AwaitWorkspaceLogOperation(workspaceDir, operation string) LogRecord {
 	d.t.Helper()
@@ -673,18 +655,6 @@ func (d *Daemon) WorkspaceLogTargets() []string {
 	return matches
 }
 
-// WorkspaceLogRecords is every record THIS daemon wrote to a per-workspace
-// daemon sink.
-//
-// The pid filter is what keeps one state root's targets attributable: a
-// restart, a successor and an incumbent share the root and each mints its own
-// targets, and a successor must not be failed for the records its predecessor
-// wrote (whose ExpectWarnings were declared on a different Daemon).
-func (d *Daemon) WorkspaceLogRecords() []LogRecord {
-	d.t.Helper()
-	return d.recordsOf(d.WorkspaceLogTargets())
-}
-
 // sweptTargets are the per-workspace sinks this Daemon's sweep reads: every
 // one, but of a workspace another sweeper claimed the warnings alone. That
 // sweeper answers for the sink's records by the directory each names; a warning
@@ -752,11 +722,6 @@ func ShimLoggedRequest(t testing.TB, workspaceDir, rpc string, into proto.Messag
 		found = true
 	}
 	return found
-}
-
-// ClientLogPath is the sink ClientLog persists a webview's records to.
-func ClientLogPath(ws *workspacev1.WorkspaceRef) string {
-	return WorkspaceLogPath(ws.GetDir(), "webapp")
 }
 
 // AwaitWorkspaceLogRecord waits for a record satisfying the predicate in one
@@ -870,98 +835,6 @@ func ReadCumulativeWorkspaceLog(t testing.TB, workspaceDir, sink string) []LogRe
 	return out
 }
 
-// CumulativeWorkspaceLogOperationCount answers how many records a workspace's
-// daemon sink holds under an operation across every runtime that wrote it.
-func (d *Daemon) CumulativeWorkspaceLogOperationCount(workspaceDir, operation string) int {
-	d.t.Helper()
-	seen := 0
-	for _, r := range ReadCumulativeWorkspaceLog(d.t, workspaceDir, "daemon") {
-		if r.Operation == operation {
-			seen++
-		}
-	}
-	return seen
-}
-
-// AwaitCumulativeWorkspaceLogOperationCount waits until a workspace's daemon
-// sink holds at least `n` records under `operation` across every runtime that
-// wrote it — the cross-restart counterpart of
-// AwaitWorkspaceLogOperationCount, for a test that crashes a daemon and cold
-// boots its successor.
-//
-// USE AwaitCumulativeWorkspaceLogMessageCount INSTEAD whenever the assertion
-// that follows is about a PARTICULAR record. Most operations are written by
-// several different messages, so this returns on whichever lands first and the
-// assertion then reads a log its own record has not reached — a race that read
-// as a real cardinality failure twice in eight runs. This one is right only
-// when the count of the operation IS the subject.
-func (d *Daemon) AwaitCumulativeWorkspaceLogOperationCount(workspaceDir, operation string, n int) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	seen := 0
-	check := func() bool {
-		seen = d.CumulativeWorkspaceLogOperationCount(workspaceDir, operation)
-		return seen >= n
-	}
-	if !awaitChange(d.t, wait, check, d.cumulativeLogFiles(workspaceDir, "daemon")) {
-		d.t.Fatalf("waiting for %d cumulative records under %s for workspace %s (saw %d): %v", n, operation, workspaceDir, seen, grantedclock.Explain(wait))
-	}
-}
-
-// cumulativeLogFiles answers what a wait on a workspace sink across every
-// runtime follows: the sink's link, every file each of its state-root targets
-// is read from, and their directory.
-func (d *Daemon) cumulativeLogFiles(workspaceDir, sink string) func() []string {
-	return func() []string {
-		files := []string{WorkspaceLogPath(workspaceDir, sink)}
-		for _, target := range WorkspaceLogTargets(d.t, workspaceDir, sink) {
-			files = append(files, logFiles(target)...)
-		}
-		return followFiles(files...)()
-	}
-}
-
-// CumulativeWorkspaceLogMessageCount answers how many records a workspace's
-// daemon sink holds under an operation whose message contains substr, across
-// every runtime that wrote it.
-func (d *Daemon) CumulativeWorkspaceLogMessageCount(workspaceDir, operation, substr string) int {
-	d.t.Helper()
-	seen := 0
-	for _, r := range ReadCumulativeWorkspaceLog(d.t, workspaceDir, "daemon") {
-		if r.Operation == operation && strings.Contains(r.Message, substr) {
-			seen++
-		}
-	}
-	return seen
-}
-
-// AwaitCumulativeWorkspaceLogMessageCount waits for `n` records under
-// `operation` whose message contains substr.
-//
-// WAIT FOR THE RECORD YOU ARE ABOUT TO ASSERT ON, not for a count its
-// NEIGHBOURS also satisfy. An operation is written by several distinct
-// messages — `daemon.sessionwatcher.watch_session` carries "session watch
-// opened", "took the session facts..." and "ignored a re-announced..." alike —
-// so a wait on the operation's count returns as soon as the FIRST of them
-// lands and the assertion then reads a log the record it wants has not reached.
-// That is what failed TestSessionStartedReAnnouncedOnEveryNewWatch twice in
-// eight in-container runs: the successor's "session watch opened" satisfied the
-// count, and "took the session facts" was still on its way.
-func (d *Daemon) AwaitCumulativeWorkspaceLogMessageCount(workspaceDir, operation, substr string, n int) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	seen := 0
-	check := func() bool {
-		seen = d.CumulativeWorkspaceLogMessageCount(workspaceDir, operation, substr)
-		return seen >= n
-	}
-	if !awaitChange(d.t, wait, check, d.cumulativeLogFiles(workspaceDir, "daemon")) {
-		d.t.Fatalf("waiting for %d cumulative %q records under %s for workspace %s (saw %d): %v", n, substr, operation, workspaceDir, seen, grantedclock.Explain(wait))
-	}
-}
-
 // OpTurnOpened is the record the session watcher writes once a turn is OPEN on
 // it — the point after which that turn's terminal frame will be attributed.
 const OpTurnOpened = "daemon.sessionwatcher.turn_opened"
@@ -998,40 +871,6 @@ func ShimVerbOrder(t testing.TB, workspaceDir string) []string {
 		}
 	}
 	return out
-}
-
-// AwaitShimVerbOrder waits until a workspace's shim sink holds both verbs and
-// answers their order, failing if the second never arrives.
-func (d *Daemon) AwaitShimVerbOrder(workspaceDir string, verbs ...string) []string {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	var order []string
-	check := func() bool {
-		order = ShimVerbOrder(d.t, workspaceDir)
-		return containsAll(order, verbs)
-	}
-	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
-		d.t.Fatalf("waiting for the shim to receive %v (saw %v): %v", verbs, order, grantedclock.Explain(wait))
-	}
-	return order
-}
-
-// containsAll reports whether every verb appears at least once in the order.
-func containsAll(order []string, verbs []string) bool {
-	for _, want := range verbs {
-		found := false
-		for _, got := range order {
-			if got == want {
-				found = true
-				break
-			}
-		}
-		if !found {
-			return false
-		}
-	}
-	return true
 }
 
 // contextSuffix renders a record's own structured context onto the sweep's
@@ -1101,4 +940,9 @@ func (d *Daemon) reportHolderTakes() {
 	if takes := holderTakes(d.sweptRecords()); len(takes) > 0 {
 		d.t.Logf("harness: holder takes %v ms (bound %d ms, sized from a measured %d ms)", takes, sockethold.TakeBound.Milliseconds(), sockethold.TakeMeasured.Milliseconds())
 	}
+}
+
+// ClientLogPath is the sink ClientLog persists a webview's records to.
+func ClientLogPath(ws *workspacev1.WorkspaceRef) string {
+	return WorkspaceLogPath(ws.GetDir(), "webapp")
 }
