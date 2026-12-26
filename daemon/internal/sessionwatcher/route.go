@@ -574,7 +574,7 @@ func (w *watcher) routeOpeningPageLocked(a *agentWatch, page *conversationv1.His
 func (w *watcher) knowPagePromptsLocked(page *conversationv1.HistoryPage) {
 	for _, entry := range page.GetEntries() {
 		if turn := entry.GetEntry().GetUserPrompt().GetId().GetValue(); turn != "" {
-			w.knownTurns[ids.TurnID(turn)] = struct{}{}
+			w.takeTurnLocked(ids.TurnID(turn))
 		}
 	}
 }
@@ -967,7 +967,7 @@ func (w *watcher) routePromptLocked(a *agentWatch, prompt *conversationv1.AgentP
 		w.foldJoinLocked(ids.TurnID(prompt.GetId().GetValue()), ids.TurnID(joined))
 	}
 	if turn := prompt.GetId().GetValue(); turn != "" {
-		w.knownTurns[ids.TurnID(turn)] = struct{}{}
+		w.takeTurnLocked(ids.TurnID(turn))
 	}
 	w.log.Debug("daemon.sessionwatcher.prompt", "prompt routed to the feed", dlog.Context{
 		"agent_id": prompt.GetAgent().GetValue(), "turn_id": prompt.GetId().GetValue(),

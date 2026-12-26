@@ -362,6 +362,11 @@ type watcher struct {
 	// a turn is judged against what the daemon actually knows
 	// (terminalTurnLocked). One id per turn, never evicted.
 	knownTurns map[ids.TurnID]struct{}
+	// refusedTurns is every known turn whose start failed and which nothing
+	// has named since: this watcher no longer has it in hand (hadTurnLocked),
+	// though it stays known. takeTurnLocked, the one writer of knownTurns,
+	// clears it.
+	refusedTurns map[ids.TurnID]struct{}
 	// unstampedTerminalSeen records that the once-per-watcher INFO for a turn
 	// terminal with no stamp has been written.
 	unstampedTerminalSeen bool
@@ -616,11 +621,12 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		pending:   map[string]*conversationv1.DetachedWorkId{},
 		served:    map[string]map[string]struct{}{},
 
-		turnWaiters: map[ids.TurnID][]chan turnEnd{},
-		retryChains: map[ids.TurnID]*retryLink{},
-		closedTurns: map[ids.TurnID]TurnClose{},
-		knownTurns:  map[ids.TurnID]struct{}{},
-		facts:       map[string]*activityFact{},
+		turnWaiters:  map[ids.TurnID][]chan turnEnd{},
+		retryChains:  map[ids.TurnID]*retryLink{},
+		closedTurns:  map[ids.TurnID]TurnClose{},
+		knownTurns:   map[ids.TurnID]struct{}{},
+		refusedTurns: map[ids.TurnID]struct{}{},
+		facts:        map[string]*activityFact{},
 
 		seenClosings:   map[string]struct{}{},
 		disagreedTurns: map[ids.TurnID]struct{}{},
@@ -982,7 +988,7 @@ func (w *watcher) OnTurnJoining(ws ids.WorkspaceID, turn ids.TurnID) bool {
 		return false
 	}
 	w.waiting = append(w.waiting, waitingTurn{turn: turn, joined: true})
-	w.knownTurns[turn] = struct{}{}
+	w.takeTurnLocked(turn)
 	w.log.Info("daemon.sessionwatcher.turn_joining", "a turn is going to the shim to join the turn in flight; it waits behind it", dlog.Context{
 		"turn_id": string(turn), "turn_in_flight": string(*w.turn),
 	})
@@ -1097,7 +1103,7 @@ func (w *watcher) waitBehindAdoptedLocked(turn ids.TurnID, accepted bool) bool {
 		return false
 	}
 	w.waiting = append(w.waiting, waitingTurn{turn: turn, accepted: accepted})
-	w.knownTurns[turn] = struct{}{}
+	w.takeTurnLocked(turn)
 	w.log.Info("daemon.sessionwatcher.turn_waiting", "a turn of the daemon's own waits behind the vendor-started turn in flight", dlog.Context{
 		"turn_id": string(turn), "turn_in_flight": string(*w.turn), "accepted": accepted,
 	})
@@ -1132,7 +1138,7 @@ func (w *watcher) standTurnLocked(turn ids.TurnID, operation string, message log
 	if w.adopted != nil && *w.adopted != turn {
 		w.adopted = nil
 	}
-	w.knownTurns[turn] = struct{}{}
+	w.takeTurnLocked(turn)
 	w.log.Log(dlog.LevelDebug, operation, message, dlog.Context{
 		"turn_id": string(turn), "state": "turn_in_flight", "before": before, "after": string(turn),
 	})
@@ -1145,9 +1151,18 @@ func (w *watcher) standTurnLocked(turn ids.TurnID, operation string, message log
 	return true
 }
 
-// OnTurnOpenFailed retires a turn the shim refused. It clears the record only
-// when that turn is still the one in flight: a terminal that already ended it
-// wins, and so does a later turn.
+// takeTurnLocked records that this watcher has TURN in hand: it is the one
+// writer of knownTurns. A turn refused before and named again is in hand again.
+func (w *watcher) takeTurnLocked(turn ids.TurnID) {
+	w.knownTurns[turn] = struct{}{}
+	delete(w.refusedTurns, turn)
+}
+
+// OnTurnOpenFailed retires a turn the shim refused. The turn is no longer in
+// this watcher's hand: a wait on it that the watcher's close ends is told the
+// turn never reached it, so the wait goes on to the watcher of the session
+// that does run it. It clears the record only when that turn is still the one
+// in flight: a terminal that already ended it wins, and so does a later turn.
 func (w *watcher) OnTurnOpenFailed(ws ids.WorkspaceID, turn ids.TurnID) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -1155,6 +1170,7 @@ func (w *watcher) OnTurnOpenFailed(ws ids.WorkspaceID, turn ids.TurnID) {
 		return
 	}
 	if w.dropWaitingLocked(turn, logsite.Msg("the shim refused a turn waiting behind the adopted turn")) {
+		w.refusedTurns[turn] = struct{}{}
 		w.flushHeldTerminalLocked()
 		w.signalFreenessLocked()
 		return
@@ -1164,6 +1180,7 @@ func (w *watcher) OnTurnOpenFailed(ws ids.WorkspaceID, turn ids.TurnID) {
 	}
 	before := ids.Optional(w.turn)
 	w.setTurnLocked(nil)
+	w.refusedTurns[turn] = struct{}{}
 	w.log.Debug("daemon.sessionwatcher.turn_open_failed", "the shim refused a turn; it no longer stands in flight", dlog.Context{
 		"turn_id": string(turn), "state": "turn_in_flight", "before": before, "after": "",
 	})
@@ -2859,7 +2876,7 @@ func (w *watcher) restoreJoiningLocked(ahead ids.TurnID, joining []*conversation
 			continue
 		}
 		w.waiting = append(w.waiting, waitingTurn{turn: turn, accepted: true, joined: true})
-		w.knownTurns[turn] = struct{}{}
+		w.takeTurnLocked(turn)
 		w.pendingJoinsRestored = append(w.pendingJoinsRestored, restoredJoin{turn: turn, into: ahead})
 		w.log.Info("daemon.sessionwatcher.turn_joining_restored", "the session's facts name a turn sent to join the turn in flight; it waits as that join", fields)
 	}

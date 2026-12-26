@@ -443,11 +443,39 @@ func TestACloseAnswersATurnWaitByWhetherTheWatcherHadTheTurn(t *testing.T) {
 			turn: "turn-2",
 		},
 		{
-			name: "a known turn no longer in flight",
+			// Its prompt is held, and the session's next watcher may run it: a
+			// merge awaiting its repair prompt goes on to that watcher.
+			name: "a turn whose start failed",
 			start: func(t *testing.T) *harness {
 				h := newHarness(t, Session{Started: sessionStarted("")})
 				h.w.OnTurnOpening("ws-1", "turn-2")
 				h.w.OnTurnOpenFailed("ws-1", "turn-2")
+				return h
+			},
+			turn:       "turn-2",
+			wantBefore: true,
+		},
+		{
+			name: "a turn refused while it waited to join",
+			start: func(t *testing.T) *harness {
+				h := newHarness(t, Session{Started: sessionStarted("")})
+				h.w.OnTurnOpening("ws-1", "turn-1")
+				if !h.w.OnTurnJoining("ws-1", "turn-2") {
+					t.Fatal("OnTurnJoining refused a join behind a turn of the daemon's")
+				}
+				h.w.OnTurnOpenFailed("ws-1", "turn-2")
+				return h
+			},
+			turn:       "turn-2",
+			wantBefore: true,
+		},
+		{
+			name: "a turn started again after its start failed",
+			start: func(t *testing.T) *harness {
+				h := newHarness(t, Session{Started: sessionStarted("")})
+				h.w.OnTurnOpening("ws-1", "turn-2")
+				h.w.OnTurnOpenFailed("ws-1", "turn-2")
+				h.w.OnTurnOpening("ws-1", "turn-2")
 				return h
 			},
 			turn: "turn-2",
