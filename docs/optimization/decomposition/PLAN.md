@@ -277,6 +277,23 @@ The ties left, each with what cutting it alone would save (`--cut`):
 | `internal/lifecycleconfig` | 0.1 |
 | `internal/chat`, which reads `internal/resolve/viewbind` | under 0.1 |
 
+**Step e, next: no component links another's implementation.** Replayed on the
+tree of `server-links-less`, dropping only the imports of the packages named
+(2026-12-26, 431 commits). Each row adds to the one above it:
+
+| Imported by the composition alone | Packages, mean | Median | Unit CPU-seconds, mean |
+| --- | --- | --- | --- |
+| Nothing more than now | 37.7 | 25 | 119.4 |
+| `merge` | 35.8 | 24 | 118.0 |
+| the sidebar, feed, footer and topbar | 32.0 | 21 | 115.0 |
+| `promptqueue`, `prompthandler`, `heldsubmit` | 30.7 | 17 | 114.4 |
+| `workspace`, `deploy`, `rollout` | 29.1 | 13 | 112.5 |
+| `sessionwatcher`, `drain`, `shimclient`, `bringup` | 28.2 | 10 | 109.6 |
+
+The 90th percentile stays at 77: what the widest commits edit is the contracts
+themselves, `state/workspacestate` first (28 commits, 53 importers), and the
+logger. Splitting the rows of the workspace by subject is the step after e.
+
 Three steps were weighed again the same day and do not go ahead as planned:
 
 - **Component suites (step 3) are dropped.** `test-tier-moves` left about 45
