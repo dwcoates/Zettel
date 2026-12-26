@@ -1,7 +1,134 @@
 # The daemon's state database: what is slow, and the order of the work
 
-Team `perf-daemon-state`, of area 9. It owns `daemon/internal/wsm`. Every number
-was read on 2026-12-23: from the daemon's `daemon.wsm.conn_hold` records of the
+Team `perf-daemon-state`, of area 9. It owns `daemon/internal/wsm`. All eight items
+below are live. "Where it stands" says what they gained and what is left; the rest is
+the record of how each was found and measured.
+
+## Where it stands on 2026-12-26
+
+Read from the live metrics, before from 12-25 16:45 to 12-26 06:45 and after from 08:29
+to 09:59 on 12-26. After was the busier window: 12 daemon processes ran in its 90
+minutes, and Zettel used 8.1 cores against 6.1.
+
+| What | Before | After | Goal | Met |
+| --- | --- | --- | --- | --- |
+| Writes that held the connection over 50 ms | 627 of 489,063 | 26 of 51,615 | none | no |
+| The same over 250 ms | 69 | 0, the longest on record 231 ms | none | yes |
+| Reads that waited over 50 ms | 27,072 of 5.6 million | 262 of 826,000 | none | no |
+| The same over 250 ms | 2,760 | 1 | none | no |
+| Writes that waited over 250 ms | 910 | 2 | | |
+| Writes that waited over 50 ms | 0.94% | 1.07% | | |
+| The file | 3,355 MB | 169 MB at 08:26, 187 MB at 09:58 | under 100 MB | no |
+| Free space in the file | 3.2 GB | 8 KB | | |
+
+- Reading the open faults and promoting races together held the connection 0.8 s in
+  the 90 minutes. One promotion alone had taken 934 ms on average.
+- The compaction ran once, on 12-26 at about 08:26, and held writes for 2.7 s.
+- The largest tables afterward were test output (49 MB), the log-site tally (31 MB and
+  about 4 MB of index), feed rows (30 MB), turns (18 MB) and gate failures (15 MB).
+
+### How to read each gain live
+
+Metrics are read with `~/.claude/skills/zettel-metrics/run.sh --query '<query>'`.
+
+| Gain | What to read |
+| --- | --- |
+| Writes that hold the connection | `sum by (le) (increase_pure(zettel_state_hold_seconds_bucket[1h]))` |
+| Reads and writes that wait | `sum by (kind, le) (increase_pure(zettel_state_wait_seconds_bucket[1h]))` |
+| Which operations hold it most | `topk(10, sum by (operation) (increase_pure(zettel_state_operation_held_seconds_total[1h])))` |
+| Which operations wait most | the same over `zettel_state_operation_waited_seconds_total` |
+| How often each runs | the same over `zettel_state_operations_total` |
+| The file and its free space | `max(zettel_db_bytes{db="wsm"})` and `max(zettel_db_free_bytes{db="wsm"})` |
+| One slow hold, with what it was | `bin/logs.sh --central --since 1h --match daemon.wsm.conn_hold` |
+
+- `zettel_db_bytes` has a series for each daemon process, so a sum counts the file twice
+  while two daemons run. Take the largest.
+- The tally's own size needs the file: `log_site_tally` in a read-only
+  `SELECT name, sum(pgsize) FROM dbstat GROUP BY name`.
+
+### The log-site tally kept 43 deploys
+
+- **Why.** Pruning stopped at the oldest production check still undecided, and none had
+  been decided since 01:16 on 12-26. The checks go to the repository's lead one at a
+  time, and the lead was disabled. The first brief was refused, every later pass failed
+  the same way (79 errors in nine hours), and 37 landings were waiting by 10:41. All of
+  them can be decided once the lead is enabled, so none was beyond deciding.
+- **What was wrong.** A brief was sent to a workspace that takes none, and one waiting
+  check kept every row of every later deploy, though a check reads warnings and errors
+  alone. Those were 217 of 74,823 rows.
+- **Now.** A disabled lead's checks wait, untold and without an error, and are told once
+  it is enabled. Rows below a warning go after three deploys whatever waits. Warnings and
+  errors stay from the deploy that ran when the span before the oldest waiting check
+  began, because a check compares its span with the one before it. The old rule could
+  drop that one.
+- Expected: about 32 MB less within three deploys of this landing.
+
+### A handover's leases
+
+About 52 workspaces hold their intake at the same moment in one handover, each by a
+lease of its own, and each lease was a transaction of its own. In three hours of
+2026-12-26 that was 1,642 transactions that held the connection 4.1 s and waited 100 s.
+
+Measured the same day through the daemon's own store, on the live file's disk, with 160
+workspaces, 12 rounds in one process, nothing else writing:
+
+| What | Median | At most |
+| --- | --- | --- |
+| One lease in a transaction of its own | 0.10 ms | 2.26 ms |
+| 52 leases, one transaction after another | 5.1 ms | 8.1 ms |
+| 52 leases in one transaction | 0.34 ms | 0.66 ms |
+
+- One transaction for all does not hold the writer longer than the longest of the many,
+  so it was built (`daemon/internal/wsm/leaseline.go`).
+- **How.** Taking every lease at the handover's start would hold the intake of a
+  workspace still finishing its work. So each still asks when it is ready, and whatever
+  has been asked for by the time a transaction has the connection is taken in it.
+- **What stays as it was.** A lease held already is refused, by this daemon or another. A
+  refused one keeps none of the others from being taken. A failed transaction takes
+  none of them, and each is told so.
+- **Not measured.** The same beside a second process that writes without a pause: the
+  run ended on a locked file before it had a figure.
+- Read it live as the runs and the held seconds of `daemon.wsm.acquire_lease` over one
+  handover: a few runs where there were about 52.
+
+### The registry's stamp stays on the writer's connection
+
+`RegistryStamp` (`daemon/internal/wsm/registryrevision.go`) reads `PRAGMA data_version`
+to tell that another daemon wrote. SQLite moves that number on a connection when any
+*other* connection commits. On the writer's connection only another daemon's commit can
+move it. On a read connection every write of this daemon would move it too, and each
+would pass for another daemon's, so the sidebar's registry would be read again after
+every write. The answer does not stay right, so the read stays where it is. It costs
+little: 42,242 stamps in 90 minutes, about 50 microseconds each, and 19 waited over
+50 ms. The separate data version check is gone from master.
+
+### The merges' test output
+
+`merge_tests_run_outputs` holds 228 runs in 52.5 MB, 230 kB on average, already
+compressed: compressing it again saves nothing.
+
+| Runs of | Runs | Size |
+| --- | --- | --- |
+| Open workspaces (6) | 13 | 3.4 MB |
+| Workspaces finished within a day (72) | 159 | 33.4 MB |
+| Workspaces finished one to three days ago (40) | 56 | 15.7 MB |
+| Older | 0 | 0 |
+
+- **What an age limit would drop.** The purge three days after a finish already deletes
+  the output with its workspace. A limit of one day after the finish would drop 15.7 MB
+  more at this rate of landings, and one of two days a part of that.
+- **Who reads it.** Only a person who opens the tests of a merge in a workspace's feed
+  (`ReadMergeTestsRunOutput`). No such read was found on record in the day before.
+  No agent, check or repair reads it: a failed gate's repair is given its failures from
+  `merge_gate_failures`.
+- **Recommendation: no limit of its own.** The purge bounds it, and a merge whose
+  workspace can still be opened would show its tests with nothing in them. The goal of
+  100 MB is what has to give: with three days of output the file settles near 150 MB
+  once the tally has shrunk.
+
+## How the numbers below were taken
+
+Every number was read on 2026-12-23: from the daemon's `daemon.wsm.conn_hold` records of the
 48 hours before 20:32, from the live file opened read-only, or from a private
 copy of it that was deleted afterward. The copy was timed at 20:36, while the
 machine was overloaded, so those times are discarded and are to be taken again.
@@ -14,7 +141,7 @@ Its sizes and row counts stand.
   cost is not known yet.
 - 89 of the 120 were `promote_races`: 934 ms on average, 2,801 ms at most.
 - 20 were `open_faults`, up to 534 ms. It scans all 81,565 faults to find the open
-  ones, and one is open. It runs on every turn start and when a workspace's page
+  ones, and one is open. It ran on every turn start and when a workspace's page
   is opened. `perf-prompt-path` found the same scan in its slowest handoffs.
 - The file is 3,355 MB, of which 2,957 MB is free pages. It grew by about 1.2 GB
   from 2026-11-24 to 2026-12-15 and has not grown since.
@@ -43,7 +170,7 @@ kernel's counters for the serving daemon, and one 102 s CPU profile that
   and each of those reads the open faults, scanning 29 MB. The queue grew to about 70
   that evening. That the machine's tests also push the file out of the system's cache is
   likely and not proven: the scan costs the disk nothing while it is cached.
-- Item 1 removes the scan. It is queued with `tests-output-on-demand`.
+- Item 1 removed the scan.
 - **Writes: 15.5 GB in the day.** In 100 s the serving daemon wrote 46 MB. The database's
   log took 11.7 MB of it, in at least 910 commits. Copying that log into the file writes
   at most as much again. The daemon's own log files grew by 1.6 MB. So the database is
@@ -64,26 +191,16 @@ old creation jobs (2 MB since 2026-09-02). Gate failures are already pruned.
 
 ## The ranked list
 
-| # | What | Before | Expected | Workspace |
-| --- | --- | --- | --- | --- |
-| 1 | Open faults read through an index, and old bounce records dropped | up to 534 ms a call | under 1 ms | `open-faults-index` |
-| 2 | Race promotion starts from the few candidates | 934 ms mean, 2,801 ms at most | under 10 ms | `race-promotion-by-candidates` |
-| 3 | Timing for every operation in the metrics store | only holds past 250 ms, in the log | every operation | `state-operation-metrics` |
-| 4 | Test output leaves the feed rows, and the page asks for it | 324 MB of feed rows | under 40 MB with the output | `tests-output-on-demand` |
-| 5 | Reads get connections of their own and never wait for a write | one connection | reads run beside the writer | `state-reads-own-connections` |
-| 6 | The file is compacted once, then kept small in short steps | 3,355 MB | under 100 MB | `state-database-compaction` |
-| 7 | The hot operations that item 3 shows | not measured | set then | after 3 |
-| 8 | An ordinary boot beside a running daemon leaves that daemon's state alone | a defect, not a speed | no path without proof | `last-daemon-proof` |
-
-Items 1 to 4 are built and in the merge queue, and item 5's merge was asked for on
-2026-12-24 at 02:41. Its branch holds items 1 to 4 too, so at 02:43 it took the 44th
-place in the queue, and the merges of items 2 and 3 were withdrawn to spare two gates.
-Their branches are kept, and go back in line on their own if its gate finds a fault that
-is not quickly repaired. Items 5, 6 and 8 have been in work since
-2026-12-24, on branches cut from `tests-output-on-demand`: `state-reads-own-connections`,
-`state-database-compaction` and `last-daemon-proof`. Item 6 lands after item 5.
-The program held every new workspace, test run and measurement from 02:20 to 02:32 that
-day. Each of the three now makes one collected run when its work is finished.
+| # | What | Before | Expected | Workspace | Landed |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Open faults read through an index, and old bounce records dropped | up to 534 ms a call | under 1 ms | `open-faults-index` | with item 4 |
+| 2 | Race promotion starts from the few candidates | 934 ms mean, 2,801 ms at most | under 10 ms | `race-promotion-by-candidates` | 12-25, about 17:55 |
+| 3 | Timing for every operation in the metrics store | only holds past 250 ms, in the log | every operation | `state-operation-metrics` | 12-25, 15:15 |
+| 4 | Test output leaves the feed rows, and the page asks for it | 324 MB of feed rows | under 40 MB with the output | `tests-output-on-demand` | 12-25, about 17:55 |
+| 5 | Reads get connections of their own and never wait for a write | one connection | reads run beside the writer | `state-reads-own-connections` | 12-26, 07:04 |
+| 6 | The file is compacted once, then kept small in short steps | 3,355 MB | under 100 MB | `state-database-compaction` | 12-26, 08:21 |
+| 7 | The hot operations that item 3 shows | not measured | set then | this team | "Where it stands" |
+| 8 | An ordinary boot beside a running daemon leaves that daemon's state alone | a defect, not a speed | no path without proof | `last-daemon-proof` | 12-26, 07:04 |
 
 `registry-follow-revision` (another team, reviewed 2026-12-24) adds a revision that
 triggers move with every write the sidebar's registry is read from, in layout step 276.
@@ -107,34 +224,22 @@ ends while an older one still serves, Emacs starts a daemon that joins nothing. 
 takes the free boot claim and assumes it is alone: it applies every contract step,
 clears the older daemon's serving rows and releases its leases
 (`daemon/internal/boot/sequence.go`), and recovers merges without checking for it.
-It is built on `last-daemon-proof` (71ab5a8a22), and was reviewed on 2026-12-24 by
-reading only; none of its tests has run. It waits for
-`flat-schema-creation`, `tests-output-on-demand`, `exited-daemon-serving-rows` and
-`release-stranded-restart-holds` to land, then puts its own commits on main. The last
-of those conflicts with it in ten files, so what is resolved by hand is reviewed again.
-The review found one wait without a bound: the takeover waited for a start under way in
-a workspace whose move a dead daemon left part way. It now takes that workspace only when
-no start holds it (71ab5a8a22), and is asked to try once more when its other work is done.
+That was so until item 8 landed.
 - One helper gives boot, rollout and the store their proof, taken from the life locks
   after the file is stamped: "this daemon is the last", or "that daemon has ended".
   Nothing touches another daemon's rows, leases or merges, or applies a contract step,
   without one of the two. A look that fails is no proof.
 - A test boots a second daemon beside a living one.
-- Until it lands, no contract or constraint step may reach the state database while an
-  older daemon can run. This team adds none, and at each landing or question compares
-  `migrate.go` in every worktree, uncommitted work included, and on every queued branch
-  with master's, and tells the area lead of any that appears. On 2026-12-24 the only one
-  was step 229 on `remote-control-session-mode`, which was idle and not queued. The hold
-  ends when item 8 lands, and the area lead is told then.
+- While it was in work, no contract or constraint step might reach the state database.
+  That hold ended with its landing.
 
-Item 5 has one trap: a read made of several statements is consistent today only
-because nothing else can write meanwhile. Each must run in one read transaction
-before reads leave the writer's connection. `data_version` must stay on the
-writer's connection, because it tells another daemon's commits from our own.
+Item 5 had one trap: a read made of several statements was consistent only because
+nothing else could write meanwhile. Each now runs in one read transaction. `data_version`
+stays on the writer's connection, because it tells another daemon's commits from our own.
 
 ## Item 6: how the file is compacted, and kept small
 
-Agreed with the area lead on 2026-12-23. It is built once its three conditions hold.
+Agreed with the area lead on 2026-12-23, and live since 2026-12-26.
 
 Measured on 2026-12-24 at 00:36, host load 28 to 35, through the daemon's own SQLite
 driver, on a private clone of the live file with items 1 and 4 imitated. Eight runs,
@@ -174,7 +279,7 @@ The short steps, with the usual flushes, 40 to 80 of each:
   ran for about 58% of 15 hours on 2026-12-24, by the merge log. That share is
   approximate, because 81 gates were logged as begun and 76 as finished. A gate or a
   fixing turn loses nothing by a write that waits seconds. Built and reviewed on
-  2026-12-24 (`a9bc0d3f64`), its tests not run yet. A landing made by hand outside the
+  2026-12-24. A landing made by hand outside the
   daemon is not seen; it would be recorded late, and nothing lost.
 - **It takes the store's write turn.** Item 4 gave the store turns between the daemon's
   writes and a background pass, and a pass a connection of its own. The compaction uses
@@ -205,8 +310,8 @@ The short steps, with the usual flushes, 40 to 80 of each:
   the file then remembers, and new files are created with it. A background loop
   returns free space in steps of 256 pages whenever more than 16 MB is free. Item 4
   also ends the rewriting of feed rows of several MB. What made the file grow by
-  1.2 GB is not proven, so the file's size and free space become
-  metrics, which land with the compaction or before it.
+  1.2 GB is not proven, so the file's size and free space are
+  metrics.
 - **A trap.** Run through the driver's `Exec`, `incremental_vacuum(256)` frees one page
   and reports success. It must be run as a query and read to its end, and a test must
   count the pages it freed.
@@ -217,13 +322,15 @@ The short steps, with the usual flushes, 40 to 80 of each:
 
 ## Goals
 
+How far each is met is under "Where it stands".
+
 - No operation holds the writer's connection past 50 ms, the one compaction aside.
 - No read waits for a write.
 - The file under 0.1 GB, and staying there without anyone's help.
 
 ## Measured by the implementers
 
-Item 1, built on 2026-12-23 and not landed yet. Taken at 21:59 with the host load
+Item 1. Taken at 21:59 with the host load
 at 27 to 30, through the daemon's own SQLite driver, on a clone of a compact copy
 of the live database with 81,550 faults. Medians of 100 to 200 reads.
 
@@ -233,7 +340,7 @@ of the live database with 81,550 faults. Medians of 100 to 200 reads.
 | Whether a fault was ever recorded | 9.5 ms | 0.14 ms, once pruned |
 | Dropping 79,590 old records, in steps of 500 | | 0.76 s in all, 26 ms for the slowest delete |
 
-Item 2, in the merge queue since 2026-12-23 23:06. Taken at 23:04 with the host load
+Item 2. Taken at 23:04 with the host load
 at 32, with 35,000 passes against 3,079 candidates, old and new code in one process.
 Times are how long the connection was held.
 
@@ -244,7 +351,7 @@ Times are how long the connection was held.
 | Listing the gate failures not promoted | 10.8 ms | 0.5 ms |
 | Listing the findings | 1.5 ms | 0.3 ms |
 
-Item 4, which lands as one merge with item 1. Taken
+Item 4, which landed as one merge with item 1. Taken
 at about 22:25 with the host load at about 27, on a copy of the live file, before
 item 1 was merged into it. Both versions ran side by side. Read times are medians
 of 9 reads, in each of two rounds.
@@ -266,9 +373,9 @@ of 9 reads, in each of two rounds.
   itself records that. The stored rows are then moved in the background, one at a
   time, with no hold past 50 ms. An older build refuses the file by then, so none
   can meet a moved row.
-- Still to be measured: the running daemon, and how long a tab waits for its output.
+- How long a tab waits for its output was never measured live.
 
-The move as it now stands, back in the merge queue since 2026-12-24. Taken at 00:27 on
+The move as it landed. Taken at 00:27 on
 copies of the live file, four runs over 213 runs with output, host load 25 to 34.
 
 | What | Measured |
@@ -280,7 +387,7 @@ copies of the live file, four runs over 213 runs with output, host load 25 to 34
 | The daemon's longest read meanwhile | 4 to 22 ms, against 0.3 to 10 ms without it |
 | A later start, once it has finished | under 0.1 ms |
 
-Item 5, its merge asked for on 2026-12-24 at 02:41. Taken from 01:44 to 01:54, before the
+Item 5. Taken from 01:44 to 01:54, before the
 review's fixes and not repeated since. Old and new code in one process, on a private
 copy of the live file with 312 workspaces, 16 cores, host load 55 to 110.
 
@@ -300,10 +407,8 @@ copy of the live file with 312 workspaces, 16 cores, host load 55 to 110.
   to 51 us.
 - Two republishes of the sidebar can now read side by side, so an older one is dropped
   when a later one is already drawn.
-- Reviewed on 2026-12-24 by reading, with no fault found. One test failed in its own
-  run; its fix has not been run, and the merge gate is its first run.
 - To watch after the deploy: the size of the write-ahead log, because reads now overlap
-  commits. The metric for it lands with item 6.
+  commits. Item 6 brought its metric.
 - Reading one workspace was 2.4 s of a 24.5 s profile. By the CPU above it should fall
   to about 0.75 s. That is an estimate, to be checked with a new profile.
 
