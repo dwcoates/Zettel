@@ -18,7 +18,7 @@ with its own.
 | `refused-prompt-keeps-retry`, queued 2026-12-26 | nothing |
 | `handover-edges`, queued 2026-12-26 | nothing |
 | `shim-idle-leaks`, queued 2026-12-26 | nothing |
-| `feed-page-tail-first`, begun 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
+| `feed-page-tail-first`, queued 2026-12-26 | `perf-webapp-memory`, `perf-switching` |
 | `sidecar-drained-stays-dropped`, then `sidecar-run-endings`, queued 2026-12-26 | nothing |
 
 ## Free to start
@@ -46,6 +46,8 @@ landing adds the test.
 To close, once nothing of the branch is missing from master:
 
 - `feed-release-workspace` after `release-handed-over-views`.
+- `perf-webapp-memory` after `feed-page-tail-first`. `perf-switching` leads a team, so its
+  closing is the owner's.
 - `sweeps-keep-their-day` after `app-open-timing`.
 - `land-session-lighter` after `land-lock-helper-errors`, which holds all its commits.
 
