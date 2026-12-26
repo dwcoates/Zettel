@@ -10,6 +10,7 @@ import {
   PAGE_UNSHOWN_ATTRIBUTE,
   animatedElements,
   insertedElements,
+  liveUnshownAnimationsEnv,
   pauseAnimationsWhileUnshown,
   type AnimatedElement,
   type UnshownAnimationsEnv,
@@ -41,7 +42,7 @@ interface Page {
   clock: { ms: number };
   animated: FakeAnimated[];
   flushes: number;
-  /** Render COUNT frames, running what each was asked to run. */
+  /** Render COUNT frames at the clock's time, running what each was asked to run. */
   render(count: number): void;
   /** A fresh animated element, not yet in the page. */
   make(): FakeAnimated;
@@ -87,6 +88,7 @@ function start(shown: boolean, count = 0): Page {
     doc: document,
     presence,
     now: () => p.clock.ms,
+    frameTime: () => p.clock.ms,
     animated: () => [...p.animated],
     flush: () => {
       p.flushes += 1;
@@ -102,6 +104,18 @@ function start(shown: boolean, count = 0): Page {
   p.stop = pauseAnimationsWhileUnshown(env);
   page = p;
   return p;
+}
+
+/** Hide P, and render the frame its pause lands at. */
+function hide(p: Page): void {
+  p.presence.setShown(false);
+  p.render(1);
+}
+
+/** Show P, and render the frame its resume lands at. */
+function show(p: Page): void {
+  p.presence.setShown(true);
+  p.render(1);
 }
 
 const paused = (): boolean => document.documentElement.hasAttribute(PAGE_UNSHOWN_ATTRIBUTE);
@@ -241,29 +255,163 @@ describe("resuming a page the webhost shows again", () => {
   it("moves an element animated at the hide on by how long the page was hidden", () => {
     // Arrange
     const p = start(true, 1);
+    hide(p);
+    p.clock.ms += 700;
+
+    // Act
+    show(p);
+
+    // Assert
+    expect(p.animated[0].moves.map((m) => m.by)).toEqual([700]);
+  });
+
+  it("dates the freeze from the frame the pause landed at, however late", () => {
+    // Arrange
+    const p = start(true, 1);
     p.presence.setShown(false);
+    p.clock.ms += 120;
+    p.render(1);
+    p.clock.ms += 700;
+
+    // Act
+    show(p);
+
+    // Assert
+    expect(p.animated[0].moves.map((m) => m.by)).toEqual([700]);
+  });
+
+  it("dates the freeze to the frame the resume lands at, however late", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
+    p.clock.ms += 700;
+    p.presence.setShown(true);
+    p.clock.ms += 120;
+
+    // Act
+    p.render(1);
+
+    // Assert
+    expect(p.animated[0].moves.map((m) => m.by)).toEqual([820]);
+  });
+
+  it("counts a freeze whose pause landed at the very time of the show", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
+    p.presence.setShown(true);
+    p.clock.ms += 120;
+
+    // Act
+    p.render(1);
+
+    // Assert
+    expect(p.animated[0].moves.map((m) => m.by)).toEqual([120]);
+  });
+
+  it("moves nothing on a page hidden and shown again before a frame rendered", () => {
+    // Arrange
+    const p = start(true, 1);
+    p.presence.setShown(false);
+    p.clock.ms += 60;
+
+    // Act
+    show(p);
+
+    // Assert
+    expect(p.animated[0].moves).toEqual([]);
+  });
+
+  it("moves an element inserted while hidden though no frame rendered under the pause", () => {
+    // Arrange
+    const p = start(true);
+    p.presence.setShown(false);
+    const made = p.make();
+    p.insert(made);
+    p.clock.ms += 900;
+
+    // Act
+    show(p);
+
+    // Assert
+    expect(made.moves.map((m) => m.by)).toEqual([900]);
+  });
+
+  it("keeps the first freeze of a page hidden again before its resume landed", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
+    p.clock.ms += 300;
+    p.presence.setShown(true);
+    hide(p);
+    p.clock.ms += 400;
+
+    // Act
+    show(p);
+
+    // Assert
+    expect(p.animated[0].moves.map((m) => m.by)).toEqual([700]);
+  });
+
+  it("moves nothing before the frame the resume lands at", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
     p.clock.ms += 700;
 
     // Act
     p.presence.setShown(true);
 
     // Assert
-    expect(p.animated[0].moves.map((m) => m.by)).toEqual([700]);
+    expect(p.animated[0].moves).toEqual([]);
+  });
+
+  it("leaves an element inserted again between the show and its frame where it starts", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
+    p.clock.ms += 700;
+    p.presence.setShown(true);
+    p.insert(p.animated[0]);
+
+    // Act
+    p.render(1);
+
+    // Assert
+    expect(p.animated[0].moves).toEqual([]);
   });
 
   it("moves an element inserted while hidden on by how long since it was inserted", () => {
     // Arrange
     const p = start(false);
+    p.render(1);
     p.clock.ms += 300;
     const made = p.make();
     p.insert(made);
     p.clock.ms += 500;
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     expect(made.moves.map((m) => m.by)).toEqual([500]);
+  });
+
+  it("moves an element inserted while hidden on to the frame the resume lands at, however late", () => {
+    // Arrange
+    const p = start(false);
+    p.render(1);
+    const made = p.make();
+    p.insert(made);
+    p.clock.ms += 500;
+    p.presence.setShown(true);
+    p.clock.ms += 120;
+
+    // Act
+    p.render(1);
+
+    // Assert
+    expect(made.moves.map((m) => m.by)).toEqual([620]);
   });
 
   it("dates an element inserted again by its latest insertion", () => {
@@ -277,7 +425,7 @@ describe("resuming a page the webhost shows again", () => {
     p.clock.ms += 100;
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     expect(made.moves.map((m) => m.by)).toEqual([100]);
@@ -286,11 +434,11 @@ describe("resuming a page the webhost shows again", () => {
   it("moves every element after the pause is lifted and flushed, so a one-shot past its end stays ended", () => {
     // Arrange
     const p = start(true, 1);
-    p.presence.setShown(false);
+    hide(p);
     p.clock.ms += 100;
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     expect(p.animated[0].moves.map((m) => [m.underPause, m.flushedBefore])).toEqual([[false, true]]);
@@ -302,24 +450,24 @@ describe("resuming a page the webhost shows again", () => {
     const made = p.make();
     p.insert(made);
     p.clock.ms += 100;
-    p.presence.setShown(true);
+    show(p);
     p.clock.ms += 50;
-    p.presence.setShown(false);
+    hide(p);
     p.clock.ms += 400;
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     expect(made.moves.map((m) => m.by)).toEqual([100, 400]);
   });
 
-  it("stops watching insertions once shown", () => {
+  it("stops watching insertions once the resume has landed", () => {
     // Arrange
     const p = start(false);
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     expect(p.watching()).toBe(false);
@@ -331,11 +479,11 @@ describe("what the pause and the resume record", () => {
     // Arrange
     const capture = captureLogRecords();
     const p = start(true, 2);
-    p.presence.setShown(false);
+    hide(p);
     p.clock.ms += 1234;
 
     // Act
-    p.presence.setShown(true);
+    show(p);
 
     // Assert
     const record = await forwardedRecord(capture, "page.animations-resumed");
@@ -373,6 +521,41 @@ describe("stopping", () => {
 
     // Assert
     expect(paused()).toBe(false);
+  });
+
+  it("moves nothing at the frame of a show it was stopped before", () => {
+    // Arrange
+    const p = start(true, 1);
+    hide(p);
+    p.clock.ms += 100;
+    p.presence.setShown(true);
+    p.stop();
+
+    // Act
+    p.render(1);
+
+    // Assert
+    expect([p.animated[0].moves, p.watching()]).toEqual([[], false]);
+  });
+});
+
+describe("the live page's frame time", () => {
+  /** The live environment over a page whose timeline reads TIME. */
+  const envAt = (time: number | null) => {
+    const doc = document.implementation.createHTMLDocument();
+    Object.defineProperty(doc, "defaultView", { value: window });
+    Object.defineProperty(doc, "timeline", { value: { currentTime: time } });
+    const presence = createPresence(document, false);
+    presence.dispose();
+    return liveUnshownAnimationsEnv(doc, presence);
+  };
+
+  it("is the document timeline's", () => {
+    expect(envAt(812.5).frameTime()).toBe(812.5);
+  });
+
+  it("refuses a frame whose timeline has no time", () => {
+    expect(() => envAt(null).frameTime()).toThrow("no timeline time (null)");
   });
 });
 

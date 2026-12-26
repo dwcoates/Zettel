@@ -88,7 +88,7 @@ export interface ClampChars {
   /** The character at INDEX, or undefined past the clamp's text. */
   ch(index: number): string | undefined;
   /** Where the character at INDEX, one `ch` answers, is laid out. */
-  place(index: number): CharPlace;
+  placeOf(index: number): CharPlace;
   /** How many of the clamp's characters, in UTF-16 units and drawn or not, there are up to the end of the one at INDEX. */
   end(index: number): number;
 }
@@ -112,7 +112,7 @@ interface Laid {
 /** The first character at or after FROM and before END that has a box, or null when none does. */
 function nextLaid(chars: ClampChars, from: number, end = Infinity): { index: number; place: LaidPlace } | null {
   for (let index = from; index < end && chars.ch(index) !== undefined; index++) {
-    const place = chars.place(index);
+    const place = chars.placeOf(index);
     if (place.on !== "none") return { index, place };
   }
   return null;
@@ -182,7 +182,7 @@ export function ellipsisTrim(chars: ClampChars, contentRight: number, ellipsisWi
   if (!trimmableAt(cut.index)) return 0;
   for (let index = cut.index - 1; index >= 0; index--) {
     if (trimmableAt(index)) continue;
-    const place = chars.place(index);
+    const place = chars.placeOf(index);
     if (place.on !== "first") continue;
     return Math.max(0, contentRight - (place.right + ellipsisWidth + ELLIPSIS_TRIM_SLACK));
   }
@@ -297,7 +297,7 @@ export const domClampGeometry: ClampGeometry = {
         if (char === undefined) throw new Error(`ellipsis-trim: the clamp's text has no character ${index}`);
         return char.end;
       },
-      place(index) {
+      placeOf(index) {
         const rect = box(index);
         if (rect === null) return { on: "none" };
         if ((rect.top + rect.bottom) / 2 >= lineBottom()) return { on: "later" };

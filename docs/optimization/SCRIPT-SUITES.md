@@ -154,6 +154,72 @@ Ranked, as of 2026-12-24. Wall and CPU are of one gate unit unless said otherwis
   work itself, following `test-waits`.
 - `zettel test redundancy vitest` exists. `test-pruning` is validating it.
 
+**What the fault measurement should judge first (2026-12-24).** No case goes
+until that measurement, rebuilt by `shim-suite`, shows that the cases left catch
+every fault it caught. This list only says where to look, in order.
+
+What removal can save sets the order:
+
+- All 14,591 unit cases take about 26 s of wall inside tests in a full run, 1.8 ms
+  a case. 87 files (4,187 cases) were timed again after an overloaded run of the
+  whole suite, and took 9.2 s against 102.2 s in it. The files not timed again are
+  scaled by that 11.2. They are marked `~`.
+- So removing a third of the unit cases saves at most about 9 s in a run that
+  reuses nothing, and less in a gate, which runs only the files a change reaches.
+  Starting processes and loading modules, which costs more, does not shrink with a
+  case count.
+- The integration cases cost more each: 21 files, about 2,100 cases, and the two
+  largest take 15 s alone. A run of theirs drives the real modules in the test's
+  own process, so a fault in `src/` reaches them. They are measured with
+  `-config vitest.integration.config.ts`.
+
+| Order | Tests judged together | Seconds | Faults in | Why it looks redundant |
+| --- | --- | --- | --- | --- |
+| 1 | `test/integration/refusals` (358 cases), with `test/sidebar/verbs` (277), `test/link` (149), `test/composer/composer` (122) and `test/feed/asks/{cold-gate,permission,question}` (289) | 7.7, then ~0.3, ~0.2, 0.3 and 0.8 | `src/rpc/refusal.ts`, `src/rpc/refuse.ts`, `src/link.ts`, `src/sidebar/verbs.ts`, `src/composer/composer.ts`, `src/feed/asks/` | One case per refusal arm, through the whole app, where a unit table words the same arms. 107 pairs of cases have near-equal names between `composer` and `link`, 78 between `cold-gate` and `permission`. Needs the integration config. |
+| 2 | `test/integration/feed-kinds` (460), with the files of `test/feed/cards/` and `test/feed/rows/` (1,287) | 7.7, then ~2.4 | `src/feed/cards/`, `src/feed/rows/`, `src/feed/renderers.ts` | One feed row of each kind, drawn by the drawers the unit files test. Needs the integration config. |
+| 3 | `test/sidebar/{roster,sidebar,row,subsections,band-fit}` (952) | ~6.0 | `src/sidebar/` | A roster case draws whole rows and a sidebar case a whole roster. `band-fit` spends 69% of its time in 26 cases of one function. |
+| 4 | `test/feed/{feed,feed-view,bubble}` (722) | 3.1 | `src/feed/feed.ts`, `src/feed/feed-view.ts`, `src/feed/bubble.ts`, `src/scroll.ts` | The feed mounts the view the second file tests alone. Both `feed` and `bubble` re-open a tail, with near-equal case names. |
+| 5 | `test/feed/cards/response` (222) | 1.0 | `src/feed/cards/response.ts`, `src/bubble/` | 15 cases of the one-line cap take 38% of it. |
+| 6 | `test/status-mark` (249), with `test/footer/expanded` (297) and `test/sidebar/row` | 0.5 and 0.5 | `src/status-mark.ts`, `src/footer/expanded.ts`, `src/feed/child.ts`, `src/sidebar/row.ts` | Two tables of 78 cases take 90% of the file: each compares a child's mark with its sidebar row's, for every status. |
+| 7 | `test/footer/strip` (587) | ~0.6 | `src/footer/strip.ts` | 362 cases draw each step as the status, 64% of the time. |
+| 8 | `test/held/held-prompt` (284) | ~0.7 | `src/held/held-prompt.ts` | 8 cases of the folded prompt take 29% of it. |
+
+Rows 1 and 2 are done (2026-12-25). The rebuilt measurement had not landed, so
+faults were put in by hand, and the old and new files ran under each.
+
+- `refusals`: about 295 acts became 79. Each control is refused with one shared arm
+  and one of its own, which proves its wiring, and the arms that move the page are
+  drawn at six controls. The words of every arm are the unit tables', now checked
+  against the schema. Two arms (`notAChild`, `notSiblings`) had no unit case and
+  have one.
+  - The proof: with every arm's words broken, each of the 123 arms the old file
+    caught by name fails a unit case. With each control cut off from its own
+    words, every control the old file caught fails in the new one.
+  - Old and new side by side in one run at load 15: 7.3 to 4.2 CPU-s, 6.7 to 3.5 s.
+- `feed-kinds` stays as it was. Its read-only cases were made to share one page that
+  draws each different row once, with the cases that act on a row in a second file.
+  The same faults failed the same cases in both (338 rows drawn empty, 333 drawn
+  with what a case forbids), and every row drew alike alone and together, but it
+  saved nothing: 5.2 CPU-s in one file, 5.8 in two (the same run). A pushed row costs
+  about 3 ms since `settle` stopped reading the markup. Drawing 153 rows in one hook
+  also took 862 ms, and once over 3 s on a host with no core to spare. Do not
+  build it again.
+
+Not worth a measurement:
+
+- `test/main.test.ts` was the costliest unit file. Its modules are kept between
+  boots now, and its 51 cases take 1.6 s in all, 32.8 s before.
+- Every unit file not named here takes about 0.5 s or less.
+
+Two things for whoever runs it:
+
+- A table with one case for each arm of a contract holds that every arm is drawn.
+  A fault in code all arms share makes the rest of the table look redundant, so
+  each arm's own words must be among the faults, or the table is pinned.
+- Start with row 4 to see what a measurement costs: its three files were timed, and
+  need no integration config. If it uses more CPU than the cases it removes would
+  save in a month of gates, rows 5 to 8 are not worth measuring at all.
+
 ### 4. `shim-suite`: shim unit and integration (1,795 CPU-s)
 
 - The integration units are 718 CPU-s of it, about 48 a run for the largest.
@@ -377,6 +443,37 @@ The list:
    and the document, its link to Emacs, mounted topbar layers and a changed window
    size outlived their files. The boot's teardown now ends its own, and each file
    starts from a page torn down.
+
+Measured and left alone: `test/lint.test.ts`, with `lint-reach`, uses 40.2 CPU-s in
+25.3 s, on 1.6 cores where its unit holds one (2026-12-24, load about 19). It runs
+again only when the lint's own scripts or settings change, which 3 of the last 316
+landings on master did.
+
+**Where the next two pieces start (2026-12-25).**
+
+- The stylesheet's rule file, `webapp/rules/styles.rules.test.ts`: 7,511 lines, 656
+  `it` calls in 122 `describe` blocks over `src/styles.css` (10,736 lines).
+  - It cost 5.2 CPU-s a gate when each case parsed the sheet (2026-12-23).
+    `rules/stylesheet-text.ts` parses each text once a process since, and all 191
+    rule files together took 13.9 CPU-s in one process (one run at load 40). So time
+    the file alone before cutting it: most of its cost may be gone.
+  - `keyframesOf`, `mediaBlocksOf` and `selectorOf` there still read the whole
+    text on each call. Only `rulesOf` keeps its answer.
+  - A stylesheet edit reruns the whole file, since reuse is per file. Splitting it
+    saves nothing on such an edit; only fewer or cheaper cases do.
+  - 50 other files under `webapp/rules/` and `webapp/test/` name `styles.css`. Look
+    there for a second case of the same rule.
+- The CSS fault measurement: nothing makes a fault in CSS yet. `zettel test redundancy
+  vitest` breaks TypeScript only (Stryker, `testrun/internal/redundancy/vitestmeasure`).
+  - `test/css-text.ts` already splits a sheet into rules with their selectors and
+    declarations. A fault is one of them changed: a declaration dropped, a value
+    altered, a selector or a whole rule removed, a media query's condition flipped.
+  - The rule files read the sheet through `?raw` imports and `readFileSync`, so a
+    fault has to reach both. The WebKit files read it from disk
+    (`test/webkit/stylesheets.ts`).
+  - A case that lists every selector (`user-select: none` is forbidden on all) is
+    caught only by an ADDED declaration, so faults that add one are needed, or every
+    such case looks redundant.
 
 Measured and set aside: a gate transforms modules another worktree already
 transformed, because vitest keys its module cache by the worktree's path.

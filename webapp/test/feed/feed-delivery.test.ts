@@ -25,6 +25,7 @@ import { createAppContext } from "../../src/rpc/context.js";
 import { orderFor, withOrder, withoutOrder } from "../feed-order.js";
 import { captureLogRecords, forwardedRecords } from "../log-capture.js";
 import { fakePageSeen } from "../page-seen-fake.js";
+import { settle } from "../settled.js";
 import { useTreeLayout } from "../tree-layout.js";
 import {
   RecordingSink,
@@ -289,9 +290,6 @@ async function mountedFeed() {
     costs: { record: () => undefined, superseded, flush: () => undefined, dispose: () => undefined },
   });
   mountFeed(scrollHost().host, ctx, { renderers: createRowRenderers(ctx) });
-  const settle = async (): Promise<void> => {
-    for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
-  };
   await settle();
   return {
     ctx,

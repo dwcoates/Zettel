@@ -75,8 +75,8 @@ func (r *resolver) recordPlaced(placed []*placedRow) {
 				dlog.Merge(run[0].own(), run[0].shareable()))
 			continue
 		}
-		r.logger(ws).Info(opRowPlaced, "{count} rows were placed in the feed order at first draw, in one entry into the resolver",
-			runContext(run))
+		r.logger(ws).With(runContext(run)).Info(opRowPlaced, "{count} rows were placed in the feed order at first draw, in one entry into the resolver",
+			dlog.Context{"count": len(run)})
 	}
 }
 
@@ -101,7 +101,7 @@ func runContext(run []*placedRow) dlog.Context {
 		}
 		rows = append(rows, row)
 	}
-	return dlog.Merge(shared, dlog.Context{"count": len(run), "rows": rows})
+	return dlog.Merge(shared, dlog.Context{"rows": rows})
 }
 
 // own is what a placement states for its row alone.

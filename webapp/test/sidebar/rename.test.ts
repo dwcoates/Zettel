@@ -12,6 +12,7 @@ import { setWorkspaceNameRefusal } from "../../src/sidebar/rename.js";
 import type { RailContext, SidebarContext } from "../../src/sidebar/context.js";
 import type { CauseOf } from "../../src/sidebar/verbs.js";
 import { appContext, backlogSection, mergedSection, repoSection, roster, row, sidebarContext } from "./harness.js";
+import { ownRefusalArms } from "../arms.js";
 import { settle } from "../settled.js";
 
 afterEach(() => {
@@ -104,7 +105,7 @@ describe("renaming a workspace from its row", () => {
 });
 
 describe("setWorkspaceNameRefusal", () => {
-  it.each([
+  const worded = [
     ["a slug", { case: "invalidName", value: { name: "Bad", component: "Bad", rule: { case: "slug", value: {} } } }, '"Bad" is not lowercase words joined by hyphens'],
     ["a prefix", { case: "invalidName", value: { name: "A B/x", component: "A B", rule: { case: "prefix", value: {} } } }, 'the prefix "A B" is not letters and digits'],
     ["a workspace's name", { case: "nameTaken", value: { name: "x", holder: { case: "workspace", value: { id: "w" } } } }, "another workspace is already named x, or works on that branch"],
@@ -114,7 +115,13 @@ describe("setWorkspaceNameRefusal", () => {
     ["an existing branch", { case: "branchExists", value: { branch: "x" } }, "a branch named x already exists"],
     ["an existing directory", { case: "directoryExists", value: { dir: "/w/x" } }, "the directory /w/x already exists"],
     ["a move under way", { case: "moving", value: {} }, "it is moving for its previous rename right now; rename it again in a moment"],
-  ] as const)("words %s", (_name, cause, want) => {
+  ] as const;
+
+  it("is held to words for every arm of its own the schema declares", () => {
+    expect([...new Set(worded.map(([, cause]) => cause.case as string))].sort()).toEqual([...ownRefusalArms(SetWorkspaceNameErrorSchema)].sort());
+  });
+
+  it.each(worded)("words %s", (_name, cause, want) => {
     const error = create(SetWorkspaceNameErrorSchema, { cause: cause as never });
     expect(setWorkspaceNameRefusal(error.cause as CauseOf<typeof error>)).toBe(want);
   });

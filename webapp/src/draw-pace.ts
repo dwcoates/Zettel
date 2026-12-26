@@ -42,6 +42,7 @@
  * again after every row whichever queue drew it, and no queue starves another.
  */
 import { pageFrame } from "./frame.js";
+import { createListeners, type Listeners } from "./listeners.js";
 import { createLogger } from "./log.js";
 import { perDocument } from "./per-document.js";
 import { pagePresence, type Presence } from "./presence.js";
@@ -136,7 +137,7 @@ export interface DrawPace {
 /** One turn: when it began, and who waits for its end. */
 interface Turn {
   readonly startedAt: number;
-  readonly waiting: Set<() => void>;
+  readonly waiting: Listeners<[]>;
   readonly end: () => void;
   /** Whether an animation frame ends it, rather than a task. */
   readonly byFrame: boolean;
@@ -171,11 +172,11 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
   /** The queues with something to draw this turn, in the order they asked. */
   const line: HeldPass[] = [];
   /** Who waits for the line to move. */
-  const inLine = new Set<() => void>();
+  const inLine = createListeners();
 
   /** The line moved: whoever waits in it looks again. */
   const moveLine = (): void => {
-    for (const wake of [...inLine]) wake();
+    inLine.notify();
   };
 
   /** PASS is no longer in the line. */
@@ -293,14 +294,14 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
     };
     const begun: Turn = {
       startedAt: env.now(),
-      waiting: new Set(),
+      waiting: createListeners(),
       end: () => {
         if (fallback !== null) env.timers.clearTimeout(fallback);
         fallback = null;
         // A task that comes once the page's presence ended its turn ends nothing.
         if (turn !== begun) return;
         turn = null;
-        for (const wake of [...begun.waiting]) wake();
+        begun.waiting.notify();
       },
       byFrame,
       awaitFrame,
@@ -340,11 +341,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
       });
 
     /** Wait to be told by one of WAKES. */
-    const waitIn = (wakes: Set<() => void>): Promise<void> =>
-      wait((end) => {
-        wakes.add(end);
-        return () => wakes.delete(end);
-      });
+    const waitIn = (wakes: Listeners<[]>): Promise<void> => wait((end) => wakes.add(end));
 
     const tellDry = (): void => {
       const dropped = depth;
@@ -379,7 +376,7 @@ export function createDrawPace(env: DrawPaceEnv): DrawPace {
         while (!released) {
           if (disposed) {
             // Nothing ends this wait but the queue's own release.
-            await waitIn(new Set());
+            await waitIn(createListeners());
             continue;
           }
           const rest = hurried || env.presence.shown() ? 0 : restUntil - env.now();

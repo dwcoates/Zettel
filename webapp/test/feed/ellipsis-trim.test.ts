@@ -42,7 +42,7 @@ function placed(text: string, places: readonly CharPlace[]): CountedChars {
       return chars[index];
     },
     end: (index) => chars.slice(0, index + 1).join("").length,
-    place: (index) => {
+    placeOf: (index) => {
       measured++;
       return places[index];
     },
@@ -384,7 +384,7 @@ function rect(left: number, right: number, line: number): DOMRect {
 function places(clamp: HTMLElement): [string, CharPlace][] {
   const chars = domClampGeometry.chars(clamp);
   const read: [string, CharPlace][] = [];
-  for (let i = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++i)) read.push([ch, chars.place(i)]);
+  for (let i = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++i)) read.push([ch, chars.placeOf(i)]);
   return read;
 }
 
@@ -489,8 +489,8 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     const chars = domClampGeometry.chars(clamp);
 
     // Act
-    chars.place(1);
-    chars.place(1);
+    chars.placeOf(1);
+    chars.placeOf(1);
 
     // Assert -- the "b" asked for, and the "a" that says which line is the first.
     expect(rects).toHaveBeenCalledTimes(2);
@@ -538,7 +538,7 @@ describe("domClampGeometry.chars: what is read, and when", () => {
     clamp.append("ab");
 
     // Act
-    const place = (): CharPlace => domClampGeometry.chars(clamp).place(2);
+    const place = (): CharPlace => domClampGeometry.chars(clamp).placeOf(2);
 
     // Assert
     expect(place).toThrow(/no character 2/);

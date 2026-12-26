@@ -23,6 +23,7 @@ import { pagePresence, type PresenceCause } from "../src/presence.js";
 import { tearDownPage } from "../src/page-teardown.js";
 import { frameQueue } from "./frame-queue.js";
 import { captureLogRecords, forwardedRecords } from "./log-capture.js";
+import { settle } from "./settled.js";
 
 /** A pace on hand-run clocks, over a page the test shows and hides. */
 function paced(initial: { shown?: boolean; visible?: boolean } = {}) {
@@ -89,7 +90,7 @@ async function admits(pass: DrawPass): Promise<boolean> {
   void pass.admitted().then(() => {
     admitted = true;
   });
-  await flush();
+  await settle();
   return admitted;
 }
 
@@ -100,13 +101,9 @@ function ask(pass: DrawPass): () => Promise<boolean> {
     admitted = true;
   });
   return async () => {
-    await flush();
+    await settle();
     return admitted;
   };
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
 }
 
 /** Draw one frame of PASS and run it dry. */
@@ -149,7 +146,7 @@ describe("a turn on a shown page", () => {
     await pass.admitted();
     h.pass(DRAW_BUDGET_MS);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.frames.run();
     // Assert
@@ -163,7 +160,7 @@ describe("a turn on a shown page", () => {
     await pass.admitted();
     h.pass(DRAW_BUDGET_MS);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.pass(FRAME_FALLBACK_MS);
     // Assert
@@ -221,7 +218,7 @@ describe("a turn on a shown page", () => {
     h.frames.run();
     await drawOne(pass);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     h.tasks.run();
     const byTask = await admitted();
     // Act
@@ -275,7 +272,7 @@ describe("a turn on a shown page", () => {
     await drawOne(first);
     await drawOne(second);
     const asked = [ask(first), ask(second)];
-    await flush();
+    await settle();
     h.frames.run();
     const together = [await asked[0](), await asked[1]()];
     // Act: the first one's row spends the whole budget.
@@ -291,7 +288,7 @@ describe("a turn on a shown page", () => {
     const [busy, other] = [h.pace.pass(), h.pace.pass()];
     await busy.admitted();
     const others = ask(other);
-    await flush();
+    await settle();
     // Act: the busy queue has more, and asks again.
     const busys = ask(busy);
     // Assert
@@ -306,9 +303,9 @@ describe("a turn on a shown page", () => {
     const [head, next] = [h.pace.pass(), h.pace.pass()];
     ask(head);
     const admitted = ask(next);
-    await flush();
+    await settle();
     head.release();
-    await flush();
+    await settle();
     // Act
     h.frames.run();
     // Assert
@@ -327,7 +324,7 @@ describe("a turn where nothing is painted", () => {
     await pass.admitted();
     h.pass(DRAW_BUDGET_MS);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.tasks.run();
     // Assert
@@ -345,7 +342,7 @@ describe("the rest of an unshown page", () => {
     h.tasks.run();
     pass.filled(1);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     return { h, pass, admitted };
   }
 
@@ -402,7 +399,7 @@ describe("a released pass", () => {
     const pass = h.pace.pass();
     await drawOne(pass);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     pass.release();
     // Assert
@@ -415,10 +412,10 @@ describe("a released pass", () => {
     const pass = h.pace.pass();
     await drawOne(pass);
     ask(pass);
-    await flush();
+    await settle();
     // Act
     pass.release();
-    await flush();
+    await settle();
     // Assert
     expect(h.timers.size).toBe(0);
   });
@@ -477,10 +474,10 @@ describe("drawsUnseen", () => {
     await drawOne(pass);
     pass.filled(1);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.show(false);
-    await flush();
+    await settle();
     h.show(true);
     await admitted();
     // Assert
@@ -495,7 +492,7 @@ describe("drawsUnseen", () => {
     h.tasks.run();
     pass.filled(1);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     h.show(true);
     await admitted();
     const catchingUp = h.pace.drawsUnseen();
@@ -503,7 +500,7 @@ describe("drawsUnseen", () => {
     pass.ranDry();
     pass.filled(1);
     const next = ask(pass);
-    await flush();
+    await settle();
     h.frames.run();
     h.frames.run();
     const drawn = await next();
@@ -521,7 +518,7 @@ describe("a page shown while it is behind", () => {
     h.tasks.run();
     pass.filled(waiting);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     return { h, pass, admitted };
   }
 
@@ -547,7 +544,7 @@ describe("a page shown while it is behind", () => {
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
-    await flush();
+    await settle();
     // Act: no frame has come for longer than any other turn waits.
     h.pass(FIRST_FRAME_FALLBACK_MS - 1);
     // Assert
@@ -561,7 +558,7 @@ describe("a page shown while it is behind", () => {
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.pass(FIRST_FRAME_FALLBACK_MS);
     // Assert
@@ -576,7 +573,7 @@ describe("a page shown while it is behind", () => {
     h.frames.run();
     await drawOne(pass);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.frames.run();
     // Assert
@@ -591,12 +588,12 @@ describe("a page shown while it is behind", () => {
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
-    await flush();
+    await settle();
     h.see(true);
     const atOnce = await second();
     h.advance(DRAW_BUDGET_MS);
     const third = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.frames.run();
     // Assert
@@ -611,13 +608,13 @@ describe("a page shown while it is behind", () => {
     await pass.admitted();
     h.advance(DRAW_BUDGET_MS);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.show(true);
     const drawn = await admitted();
     h.advance(DRAW_BUDGET_MS);
     const next = ask(pass);
-    await flush();
+    await settle();
     // The unshown turn's task comes late, and ends nothing.
     h.tasks.run();
     // Assert
@@ -631,7 +628,7 @@ describe("a page shown while it is behind", () => {
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
-    await flush();
+    await settle();
     h.frames.run();
     h.frames.run();
     await second();
@@ -662,7 +659,7 @@ describe("a page shown while it is behind", () => {
     await admitted();
     h.advance(DRAW_BUDGET_MS);
     const second = ask(pass);
-    await flush();
+    await settle();
     h.frames.run();
     h.frames.run();
     await second();
@@ -760,7 +757,7 @@ describe("caughtUp", () => {
     const drawable = await admitted();
     const before = done;
     pass.ranDry();
-    await flush();
+    await settle();
     // Assert
     expect([drawable, before, done]).toEqual([true, false, true]);
   });
@@ -785,7 +782,7 @@ describe("a disposed pace", () => {
     const pass = h.pace.pass();
     await drawOne(pass);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.pace.dispose();
     h.frames.drain();
@@ -800,7 +797,7 @@ describe("a disposed pace", () => {
     await drawOne(pass);
     h.tasks.run();
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     h.pace.dispose();
     h.pass(UNSHOWN_REST_MS);
@@ -825,7 +822,7 @@ describe("a disposed pace", () => {
     const pass = pace.pass();
     pace.dispose();
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     pass.release();
     // Assert
@@ -854,8 +851,11 @@ describe("nextTask", () => {
         resolve();
       });
     });
-    await flush();
-    ran.push("microtasks");
+    // Each microtask queues the next, all ahead of any later task.
+    const chain = (left: number): void => {
+      queueMicrotask(() => (left === 0 ? ran.push("microtasks") : chain(left - 1)));
+    };
+    chain(10);
     await task;
     // Assert
     expect(ran).toEqual(["microtasks", "task"]);
@@ -889,7 +889,7 @@ describe("pageDrawPace", () => {
     await drawOne(pass);
     pass.filled(1);
     const admitted = ask(pass);
-    await flush();
+    await settle();
     // Act
     pagePresence().setShown(true);
     await admitted();

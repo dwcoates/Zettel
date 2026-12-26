@@ -2,7 +2,10 @@
 import { createControl } from "../../src/control.js";
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
-import { SelectAccountResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
+import {
+  SelectAccountErrorSchema,
+  SelectAccountResponseSchema,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_select_account_pb";
 import {
   TopbarAccountSchema,
   type TopbarAccount,
@@ -16,6 +19,7 @@ import {
 } from "../../src/topbar/account.js";
 import { drawTopbarAccount } from "../../src/topbar/strip.js";
 import { appContext, openPanel, topbarContext } from "./fixtures.js";
+import { oneofArms } from "../arms.js";
 import { settle } from "../settled.js";
 
 /** One option row, as the cell's `options` list takes it. */
@@ -251,19 +255,29 @@ describe("the pick", () => {
     expect(openLogin).not.toHaveBeenCalled();
   });
 
-  it("draws the refusal at the cell when the daemon does not know the root", async () => {
+  const causes: Readonly<Record<string, unknown>> = {
+    unknownWorkspace: {},
+    workspaceRefMismatch: { registryDir: "/elsewhere" },
+    transferringAway: { address: "127.0.0.1:9" },
+    notYetAdopted: {},
+    unknownAccount: {},
+  };
+
+  // ENUMERATED FROM THE SCHEMA: an arm added to the proto fails this test
+  // rather than quietly going undrawn.
+  it.each(oneofArms(SelectAccountErrorSchema, "cause"))("draws the %s refusal at the cell", async (arm) => {
     // ARRANGE / ACT
     const host = await pick(
       {
         selectAccount: () =>
           create(SelectAccountResponseSchema, {
-            result: { case: "error", value: { cause: { case: "unknownAccount", value: {} } } },
+            result: { case: "error", value: { cause: { case: arm, value: causes[arm] } as never } },
           }),
       },
       twoRoots(),
       "/Users/dev/.claude-work",
     );
     // ASSERT
-    expect(host.querySelector(".refusal")!.getAttribute("data-arm")).toBe("unknownAccount");
+    expect(host.querySelector(".refusal")!.getAttribute("data-arm")).toBe(arm);
   });
 });

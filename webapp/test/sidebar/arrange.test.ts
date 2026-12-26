@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
+  ArrangeSidebarErrorSchema,
   ArrangeSidebarResponseSchema,
   type ArrangeSidebarRequest,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_arrange_sidebar_pb";
@@ -18,6 +19,7 @@ import {
   successRevision,
   type HeldStep,
 } from "../../src/sidebar/arrange.js";
+import { ownRefusalArms } from "../arms.js";
 import { spyLog } from "../log-spy.js";
 import { appContext, roster, sidebarContext } from "./harness.js";
 
@@ -57,17 +59,23 @@ describe("the arrangement request", () => {
     ]);
   });
 
-  it.each([
-    ["unknownRepository", "repository"],
-    ["unknownSubsection", "subsection"],
-    ["blankName", "name"],
-    ["otherRepository", "own repository"],
-    ["anchorElsewhere", "try again"],
-    ["noOpenWorkspace", "open workspace"],
-    ["mainWorkspaceNotSortable", "main workspace"],
-    ["noRepositoryBlock", "try again"],
-  ])("says what the %s arm means", (arm, words) => {
-    expect(arrangeSidebarRefusal({ case: arm, value: {} } as never)).toContain(words);
+  /** What each of ArrangeSidebar's own arms must say. */
+  const WORDS: Readonly<Record<string, string>> = {
+    unknownRepository: "repository",
+    unknownSubsection: "subsection",
+    blankName: "name",
+    otherRepository: "own repository",
+    anchorElsewhere: "try again",
+    noOpenWorkspace: "open workspace",
+    mainWorkspaceNotSortable: "main workspace",
+    noRepositoryBlock: "try again",
+    notAChild: "only a child",
+    notSiblings: "own parent's children",
+    rowsBeforeSubsections: "above its subsections",
+  };
+
+  it.each(ownRefusalArms(ArrangeSidebarErrorSchema))("says what the %s arm means", (arm) => {
+    expect(arrangeSidebarRefusal({ case: arm, value: {} } as never)).toContain(WORDS[arm]);
   });
 
   it("says a repository's own workspaces stand above its subsections for the rowsBeforeSubsections arm", () => {
