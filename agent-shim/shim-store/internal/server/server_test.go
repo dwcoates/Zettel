@@ -863,14 +863,16 @@ func catchUpPage() *storev1.OpenAgentSessionRequest {
 	}
 }
 
-// writeThenOpen writes one valid entry stating THEN as its open.
-func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionRequest) *storev1.WriteBatchResponse {
+// writeThenOpen writes one valid entry stating THEN as its open, as the batch
+// NAMED when its writer numbered it.
+func writeThenOpen(t *testing.T, h *harness, named *storev1.WriterBatch, then *storev1.OpenAgentSessionRequest) *storev1.WriteBatchResponse {
 	t.Helper()
 	req := connect.NewRequest(&storev1.WriteBatchRequest{
-		WriteClass: interactiveClass(),
-		Producer:   "claude-shim:s1",
-		Batch:      &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
-		ThenOpen:   then,
+		WriteClass:  interactiveClass(),
+		Producer:    "claude-shim:s1",
+		Batch:       &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}},
+		ThenOpen:    then,
+		WriterBatch: named,
 	})
 	req.Header().Set(RequestIDHeader, "req-7")
 	res, err := h.client.WriteBatch(context.Background(), req)
@@ -883,6 +885,7 @@ func writeThenOpen(t *testing.T, h *harness, then *storev1.OpenAgentSessionReque
 func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 	tests := []struct {
 		name    string
+		named   *storev1.WriterBatch
 		written WriteResult
 		then    *storev1.OpenAgentSessionRequest
 		openErr error
@@ -905,6 +908,26 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 		{
 			name:      "a batch sent again after it landed answers the open too",
 			written:   WriteResult{Absorbed: 1},
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a numbered batch answers the open",
+			named:     &storev1.WriterBatch{WriterId: "writer-1", Number: 1},
+			written:   WriteResult{Written: 1},
+			then:      catchUpPage(),
+			wantOpens: []string{"known_through"},
+			want: func(opened *storev1.OpenAgentSessionResponse) bool {
+				return len(opened.GetSuccess().GetPage().GetLines()) == 1 && opened.GetSuccess().GetWatch() == nil
+			},
+		},
+		{
+			name:      "a numbered batch sent again answers the open too, though the answer kept for its number holds no page",
+			named:     &storev1.WriterBatch{WriterId: "writer-1", Number: 1},
+			written:   WriteResult{Resent: true},
 			then:      catchUpPage(),
 			wantOpens: []string{"known_through"},
 			want: func(opened *storev1.OpenAgentSessionResponse) bool {
@@ -949,7 +972,7 @@ func TestWriteBatchAnswersTheOpenItStates(t *testing.T) {
 			h := newHarness(t, store, 0)
 
 			// Act.
-			res := writeThenOpen(t, h, test.then)
+			res := writeThenOpen(t, h, test.named, test.then)
 
 			// Assert.
 			if res.GetSuccess() == nil {
@@ -976,7 +999,7 @@ func TestWriteBatchThatFailsPerformsNoOpen(t *testing.T) {
 	h := newHarness(t, store, 0)
 
 	// Act.
-	res := writeThenOpen(t, h, catchUpPage())
+	res := writeThenOpen(t, h, nil, catchUpPage())
 
 	// Assert.
 	if res.GetFailure() == nil || len(store.openedWith) != 0 {
@@ -1001,7 +1024,7 @@ func TestWriteBatchOpensOnceItsCommitOrderIsReleased(t *testing.T) {
 	}
 
 	// Act.
-	writeThenOpen(t, h, catchUpPage())
+	writeThenOpen(t, h, nil, catchUpPage())
 
 	// Assert.
 	if !free || written != 1 {
@@ -1015,7 +1038,7 @@ func TestWriteBatchsOpenIsRecordedAgainstTheWritesProcedureAndRequest(t *testing
 	h := newHarness(t, store, 0)
 
 	// Act: an open the server itself refuses.
-	writeThenOpen(t, h, &storev1.OpenAgentSessionRequest{PageOnly: true})
+	writeThenOpen(t, h, nil, &storev1.OpenAgentSessionRequest{PageOnly: true})
 
 	// Assert.
 	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "warn")

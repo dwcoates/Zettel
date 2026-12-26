@@ -476,7 +476,7 @@ describe("WriteBatch", () => {
   });
 
   /** Write one prompt of `main` stating a page-only repaint of its book as its open. */
-  const writeThenOpen = (client: Awaited<ReturnType<typeof store>>["client"]) =>
+  const writeThenOpen = (client: Awaited<ReturnType<typeof store>>["client"], writerBatch?: storev1.WriterBatch) =>
     client.writeBatch(
       create(storev1.WriteBatchRequestSchema, {
         writeClass: create(storev1.WriteClassSchema, {
@@ -485,6 +485,7 @@ describe("WriteBatch", () => {
         producer: "claude-shim:test",
         batch: create(storev1.EntryBatchSchema, { entries: [spawnEntry("main", "toolu_a", "toolu_a")] }),
         thenOpen: create(storev1.OpenAgentSessionRequestSchema, { agent: agentId("main"), pageOnly: true }),
+        ...(writerBatch === undefined ? {} : { writerBatch }),
       }),
     );
 
@@ -499,6 +500,21 @@ describe("WriteBatch", () => {
     const opened = response.result.case === "success" ? response.result.value.opened : undefined;
     const success = opened?.result.case === "success" ? opened.result.value : undefined;
     expect([success?.page?.lines.length, success?.watch]).toEqual([1, undefined]);
+  });
+
+  it("answers the open again for a numbered batch sent again, and lands it once", async () => {
+    // Arrange.
+    const { store: fake, client } = await store();
+    const named = create(storev1.WriterBatchSchema, { writerId: "writer-1", number: 1n });
+    await writeThenOpen(client, named);
+
+    // Act.
+    const response = await writeThenOpen(client, named);
+
+    // Assert.
+    const opened = response.result.case === "success" ? response.result.value.opened : undefined;
+    const success = opened?.result.case === "success" ? opened.result.value : undefined;
+    expect([success?.page?.lines.length, fake.book("main").length]).toEqual([1, 1]);
   });
 
   it("lands a write and answers no open once told to predate the open", async () => {

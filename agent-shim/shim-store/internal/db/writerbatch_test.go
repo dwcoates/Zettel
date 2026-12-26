@@ -73,6 +73,36 @@ func TestAResentNumberedBatchAppliesNothing(t *testing.T) {
 	}
 }
 
+// TestAResentNumberedBatchIsJudgedByItsNumberAlone: the resend carries a row the
+// first send did not, which no write id could absorb, so only the number keeps
+// it out. The page read after the resend holds the batch's own row once.
+func TestAResentNumberedBatchIsJudgedByItsNumberAlone(t *testing.T) {
+	// Arrange
+	d, _ := newStore(t)
+	mark := seedBook(t, d, "agent-1", 1)[0]
+	row := pageEntry("w-new", "u-new", "agent-1", frameItem(activityFrame("agent-1", "act-new", prose())))
+	extra := pageEntry("w-extra", "u-extra", "agent-1", frameItem(activityFrame("agent-1", "act-extra", prose())))
+	writeNumbered(t, d, "writer-1", 1, row)
+
+	// Act
+	again := writeNumbered(t, d, "writer-1", 1, row, extra)
+
+	// Assert
+	if !again.Resent || again.Written != 0 || len(again.Lines) != 0 {
+		t.Fatalf("resend = %+v, want it answered with nothing written and nothing to publish", again)
+	}
+	opened, err := d.OpenPage(ctx(), "agent-1", CatchUp(mark))
+	if err != nil {
+		t.Fatalf("OpenPage: %v", err)
+	}
+	if got := len(opened.Page.GetLines()); got != 1 {
+		t.Fatalf("the page after the resend holds %d lines, want the batch's one row", got)
+	}
+	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry WHERE write_id = 'w-extra'`); got != 0 {
+		t.Fatal("the row the resend added landed, want the number to keep it out")
+	}
+}
+
 func TestAResentNumberedBatchIsGivenTheAnswerItWasGiven(t *testing.T) {
 	// Arrange: one entry would move a stored row to another book, and one names
 	// no book the store can find.
