@@ -11,8 +11,7 @@ with its own.
 | Owner | Carries as well |
 | --- | --- |
 | `perf-daemon-state`, landing since 2026-12-26: the log-site tally and a handover's leases | nothing |
-| `perf-shim`, prompted 2026-12-26: a backup compared once across restarts, and what a live shim holds | nothing |
-| `perf-emacs`, landing since 2026-12-26: the false stall records, a shorter reload, the kinds of a long input wait | nothing |
+| `perf-shim`, landing since 2026-12-26: a new shim compares only what its backup gained | nothing |
 | `perf-webapp-feed`, prompted 2026-12-26: two records, name links once a page, a longer rest for unseen pages, their feeds opened in pieces | nothing |
 
 ## Free to start
@@ -52,7 +51,7 @@ owns it, two workspaces at a time, in this order:
 4. `perf-emacs`: under way, see above.
 5. `perf-shim`: under way, see above.
 6. `perf-webapp-feed`: under way, see above.
-7. `perf-merge-and-tools`: time the steps of the queue's status read before changing it.
+7. `perf-merge-and-tools`: nothing. See "Measured, and not worth a change".
 
 Asked and not yet ruled: whether `state/logs` gets a total size cap. The lead advises against it. The disk
 had 144 GB free on 2026-12-26 with 7.2 GB of logs, and a cap of 1 GB would keep under a day of history.
@@ -120,6 +119,10 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 - `perf-emacs`: the held piece of a deploy's reload, 117 ms before, about 50 worked out. `elisp.stall.input-wait` says
   what a long input wait was for. Unchanged modules are still loaded: only 24 of 97 could be left out, for 4 ms.
 
+- `perf-shim`: the shims' disk reads, 14.1 GB in 6 hours at 46 starts an hour before. Against it, a stand-down now waits
+  for the vendor process to exit: `shim_restart`, phase stand_down, was 0.05 s at the median and 0.10 s at the 90th
+  percentile, and may gain 0.13 to 0.25 s. If a restart is felt to be slower, weigh the two.
+
 ## Checked after its deploy
 
 - A restart of the sidecar (`perf-sidecar`), 2026-12-26: 58 and 54 MB of transcripts read by the first
@@ -131,6 +134,9 @@ Zettel's own processes used 0.17 to 0.22 cores and 0.06 to 0.08 W, rising throug
 
 ## Measured, and not worth a change
 
+- The merge queue's status read, 0.057 s at the median and 0.225 s at the 95th percentile: 137 reads in 7.6 hours are
+  about 10 s in all, and only agents wait for them. Its steps are not timed for that.
+- What a live shim holds (`perf-shim`, `SESSION.md`): 36 MB of heap, of which only the agent SDK passes 5 MB.
 - Hidden pages out of their window (`perf-webapp-memory`, 2026-12-26, `HIDDEN-PAGES.md`): it saves about 36 MB
   a page, but the switch back rises from 62 to 73 ms at the median and stops the editor for up to 254 ms.
 - The walk over every workspace after a landed merge. A landing is now its only caller while a
