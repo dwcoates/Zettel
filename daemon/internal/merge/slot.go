@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 // This file is a repository's TESTING SLOT and its KERNEL LOCK.

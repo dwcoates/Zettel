@@ -8,8 +8,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opBanner is the operation a comment's desktop banner records under.

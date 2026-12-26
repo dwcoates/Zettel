@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/filestate"
+	"zettel/shared/dlog"
 )
 
 // opHold is the operation the holds of the rollout slot are recorded under.

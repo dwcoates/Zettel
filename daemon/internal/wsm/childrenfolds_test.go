@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // childrenFoldedOf reads whether workspace ID's children are folded.

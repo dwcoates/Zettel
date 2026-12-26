@@ -24,13 +24,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/workspacesteps"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // A CREATE IS PENDING from the moment it is asked for until its outcome is

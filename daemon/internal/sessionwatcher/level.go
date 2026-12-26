@@ -3,8 +3,8 @@ package sessionwatcher
 import (
 	"sort"
 
-	"zettel/daemon/internal/dlog"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/dlog"
 )
 
 // THE LIVE-WORK LEVEL (owner ruling, 2026-10-07; conversation.v1

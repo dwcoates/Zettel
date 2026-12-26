@@ -8,12 +8,12 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/children"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // childRowsFeed records every row upserted into a feed, for the children forwarder.

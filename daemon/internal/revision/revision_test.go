@@ -14,9 +14,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // repoPromptsDir is the checkout's own briefs.

@@ -17,10 +17,10 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // THE NEXT ROUND: the daemon asks the merge queue lead where the merges waiting in

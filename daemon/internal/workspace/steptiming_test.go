@@ -8,10 +8,10 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
+	"zettel/shared/dlog"
 )
 
 // once answers 1 from the first time HELD says yes, and 0 before.

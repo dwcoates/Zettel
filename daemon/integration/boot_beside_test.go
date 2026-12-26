@@ -17,8 +17,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/daemonaddr"
 )
 
 // elderState is what an older daemon has in the state database that a daemon

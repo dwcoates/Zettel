@@ -7,9 +7,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The sink is the routing table: one frame in, one family function, one row.

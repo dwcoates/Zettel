@@ -24,7 +24,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"zettel/daemon/internal/mdfence"
+	"zettel/shared/mdfence"
 )
 
 // LineKind is what a line of a drawn markdown is.

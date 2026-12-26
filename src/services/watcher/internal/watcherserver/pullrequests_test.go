@@ -9,9 +9,9 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/prwatch"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 func subscribePR(r *rig) *connect.Request[watcherv1.SubscribePullRequestRequest] {

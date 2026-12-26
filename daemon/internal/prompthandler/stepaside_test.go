@@ -10,9 +10,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // fakeStepAside is the merge queue's step aside: whether the workspace's merge

@@ -3,9 +3,9 @@ package turnlatch
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // isClosed reports whether LATCH is closed.

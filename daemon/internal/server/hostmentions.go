@@ -5,7 +5,7 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // hostMentions decides when one host stream is sent its workspace's mention

@@ -3,7 +3,7 @@ package feed
 import (
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"

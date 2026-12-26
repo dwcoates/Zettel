@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/dlog"
+	"zettel/shared/shellword"
 )
 
 // standingRebase is a worktree's top with a rebase standing in it whose todo

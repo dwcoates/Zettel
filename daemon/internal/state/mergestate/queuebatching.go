@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // QueueBatching is one repository's batching mode: the switch, and what the

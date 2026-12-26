@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 // Tool is what a tool process is: the `tool` label of a tools group's series,

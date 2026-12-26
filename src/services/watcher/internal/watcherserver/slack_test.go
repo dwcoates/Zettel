@@ -9,8 +9,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/slackwatch"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/slackwatch"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 const slackURL = "https://acme.slack.com/archives/C1/p1730000000123456"

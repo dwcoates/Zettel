@@ -12,15 +12,15 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/loginrpc"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/publish"
 
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"

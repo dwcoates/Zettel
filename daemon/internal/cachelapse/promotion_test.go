@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 const (

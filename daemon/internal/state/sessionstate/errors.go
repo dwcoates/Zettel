@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ErrUnknownTerminalKind is returned when a session terminal of a kind outside

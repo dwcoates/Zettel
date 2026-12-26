@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestPowerPrefsPathsNamesTheDirAndEachPowerFile(t *testing.T) {

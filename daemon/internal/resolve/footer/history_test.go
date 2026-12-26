@@ -7,7 +7,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // replayedPage is a resumed session's opening catch-up page carrying one prior

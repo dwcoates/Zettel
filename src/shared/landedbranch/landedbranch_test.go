@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
 )
 
 const (

@@ -4,11 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeEndings answers one filed ending per turn.

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/gitclient"
 )
 
 // subjectOf resolves the harness workspace's subject for one source.

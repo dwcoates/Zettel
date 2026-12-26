@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // owedRevisionsDDL is the layout-145 addition: the revised final responses

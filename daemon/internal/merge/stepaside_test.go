@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // steppedAside queues the harness's own merge and steps it aside for a

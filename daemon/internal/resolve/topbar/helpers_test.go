@@ -5,7 +5,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // responseSettled is a settled response unit carrying U.

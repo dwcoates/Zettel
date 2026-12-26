@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PRODUCTION-CHECKS CHIP (topbar productionchecks.go) states the

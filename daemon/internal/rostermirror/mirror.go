@@ -42,12 +42,12 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/transportcut"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
+	"zettel/shared/transportcut"
 )
 
 // Op is every record's operation.

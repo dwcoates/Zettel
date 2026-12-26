@@ -1,6 +1,6 @@
 package persistentwifi
 
-import "zettel/daemon/internal/jsonrecord"
+import "zettel/shared/jsonrecord"
 
 // StoredMode is the user's own persistent-wifi choice, kept apart from what
 // the host runs: AC power forces the host's mode on (effectiveMode) without

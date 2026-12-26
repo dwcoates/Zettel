@@ -17,9 +17,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergestepword"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE MERGE QUEUE IS A SPACE (stage 6 of docs/archive/PLAN-sidebar-spaces-and-leads.md,

@@ -11,16 +11,16 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dirpath"
 
 	"zettel/logging"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // testLog is one tests round's log: its token and its path, and the path the

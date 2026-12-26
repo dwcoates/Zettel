@@ -13,9 +13,9 @@ import (
 	"strings"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/outputtext"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/outputtext"
 )
 
 // The operations this package's records carry.
@@ -30,7 +30,7 @@ const (
 
 // Runner runs one command in a directory and answers its combined output and
 // exit code; an error is a run that could not be classified at all
-// (internal/scriptrunner's contract, which production binds).
+// (src/shared/scriptrunner's contract, which production binds).
 type Runner interface {
 	Run(ctx context.Context, dir string, argv []string) (string, int, error)
 }

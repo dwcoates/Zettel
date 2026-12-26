@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/watchkeys"
 )
 
 // This file is the durable half of GITHUB MERGE QUEUE SUBSCRIPTIONS
-// (watcher.v1.SubscribeGithubMergeQueue, internal/prwatch): which
+// (watcher.v1.SubscribeGithubMergeQueue, src/services/watcher/internal/prwatch): which
 // workspace's agent is told about which repository branch's GitHub merge
 // queue, what it was already told (TOLD, the poller's snapshot, opaque here),
 // how the Watcher's reads of the queue fare, and the notices it is owed. It is

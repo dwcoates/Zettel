@@ -22,9 +22,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/changesignal"
+	"zettel/shared/dlog"
 )
 
 const opPace = "daemon.hotspotpace"

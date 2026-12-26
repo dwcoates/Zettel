@@ -7,19 +7,19 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
 	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/followserving"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // A FORK IS MADE AT ITS FIRST BRING-UP (docs/design/protobuf-design/fork-lineage.md).

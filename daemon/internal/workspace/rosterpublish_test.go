@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // waitSignal is a context that says each time something waits on it. A publish

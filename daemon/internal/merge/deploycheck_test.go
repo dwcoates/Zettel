@@ -18,9 +18,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // deployStarted is the instant the harness's deploys begin.

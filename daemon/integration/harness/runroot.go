@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 	"zettel/testrun/reap"
 )
 

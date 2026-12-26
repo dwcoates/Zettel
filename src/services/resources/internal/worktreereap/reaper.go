@@ -27,7 +27,7 @@
 // daemon start also sweeps the closed workspaces' worktrees alone
 // (Options.ClosedOnly): see schedule.go.
 //
-// See daemon/AGENTS.md "The landed-worktree reaper" for the safety gates.
+// See src/services/resources/AGENTS.md "The landed-worktree reaper" for the safety gates.
 package worktreereap
 
 import (
@@ -38,13 +38,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sweepguard"
-	"zettel/daemon/internal/wsrecord"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/sweepguard"
 )
 
 // The records this package writes.
@@ -61,7 +61,7 @@ const (
 	opLeftover = "daemon.worktreereap.leftover"
 )
 
-// Production windows. See daemon/AGENTS.md "The landed-worktree reaper".
+// Production windows. See src/services/resources/AGENTS.md "The landed-worktree reaper".
 const (
 	// DefaultIdleAfter is how long a worktree must have shown no activity
 	// before it is eligible at all. A worktree cut a moment ago sits at the

@@ -14,10 +14,10 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
 	"zettel/logging/shortage"
+	"zettel/shared/backoff"
+	"zettel/shared/dlog"
 )
 
 // BackoffFloor and BackoffCeiling bound the wait between tries. The ceiling is

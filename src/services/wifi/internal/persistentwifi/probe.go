@@ -15,7 +15,7 @@ import (
 // Runner runs one host tool and answers its combined output and exit code. An
 // error means the run could not be classified at all (the tool could not be
 // spawned, the context ended); a tool that ran and failed is a non-zero code
-// and a nil error. internal/scriptrunner's Runner is the production one.
+// and a nil error. src/shared/scriptrunner's Runner is the production one.
 type Runner interface {
 	Run(ctx context.Context, dir string, argv []string) (string, int, error)
 }

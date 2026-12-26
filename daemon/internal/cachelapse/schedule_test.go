@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // parkedSession is a session stood down while idle: the one park.

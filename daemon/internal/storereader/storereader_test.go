@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"

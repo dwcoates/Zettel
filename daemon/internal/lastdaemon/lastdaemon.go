@@ -48,8 +48,8 @@ import (
 	"fmt"
 	"os"
 
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/lastdaemon/internal/proof"
+	"zettel/shared/daemonaddr"
 )
 
 // The proofs, what they are made from, and what refuses their absence.

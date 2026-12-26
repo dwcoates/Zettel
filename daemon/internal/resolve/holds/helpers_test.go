@@ -8,9 +8,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // textBody draws a body of one text block per text block of CONTENT, so a

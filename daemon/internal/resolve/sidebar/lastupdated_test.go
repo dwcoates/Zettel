@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/shared/ids"
 )
 
 // ---- the update recency the editor's switcher orders by ----

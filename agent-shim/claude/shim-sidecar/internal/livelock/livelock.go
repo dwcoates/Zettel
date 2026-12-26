@@ -7,7 +7,7 @@
 // the process dies, however it dies. An inert shim with no session holds none.
 // So "the lock is held" is exactly "a live shim session owns this workspace's
 // conversation" — the same fact the daemon's own probe
-// (daemon/internal/sessionlock) reads before it spawns a shim, and one that
+// (src/shared/sessionlock) reads before it spawns a shim, and one that
 // needs no daemon, no database and no stale-pid bookkeeping. `<key>` is the
 // workspace's md5(cwd)[:8], which is also the directory the shim writes its
 // identity records under (`<state>/shim/<key>/`), so the two join by name.

@@ -4,12 +4,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/shared/ids"
 )
 
 // nop is every session watcher sink but the feed's, drawing nothing: a

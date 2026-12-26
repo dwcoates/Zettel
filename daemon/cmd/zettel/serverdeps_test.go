@@ -7,8 +7,6 @@ import (
 	"time"
 
 	"zettel/daemon/internal/desktopnotify"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/onscreenstate"
@@ -17,6 +15,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/workspace"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // silentClicks is a click sink no test clicks.

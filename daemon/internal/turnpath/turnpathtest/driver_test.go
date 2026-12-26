@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/turnpath"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // warn writes one warning of OPERATION as a step's act.

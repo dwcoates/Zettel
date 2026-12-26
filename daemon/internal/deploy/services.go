@@ -10,17 +10,17 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/buildreport"
 	"zettel/logging/logsite"
+	"zettel/shared/pathfollow"
 
 	"zettel/daemon/internal/buildid"
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/restarttiming"
 )
 
 // The labels of the services a deploy restarts: each is the launchd label,

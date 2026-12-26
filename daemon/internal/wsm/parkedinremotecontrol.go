@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // inRemoteControlPredicate selects the workspaces whose remote control is on,

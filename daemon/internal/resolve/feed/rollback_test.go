@@ -15,7 +15,7 @@ import (
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // fakeTurnSet is an in-memory durable turn set: a RolledBackTurnStore, a

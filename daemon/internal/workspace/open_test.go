@@ -22,10 +22,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/worktreereap"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/landedbranch"
 )
 
 // TestOpenStartsNoShim pins the owner ruling of 2026-10-28: opening a
@@ -396,7 +396,7 @@ func TestOpenNamesWhatTheExpiredWorktreePreserved(t *testing.T) {
 	f := newFixture(t)
 	ws := goneWorkspace(t, f)
 	withBranch(f, ws)
-	prefix := worktreereap.PreservedRefs(ws.ID)
+	prefix := landedbranch.PreservedRefs(ws.ID)
 	refs := []string{prefix + "20261101T000000Z", prefix + "20261110T000000Z"}
 	f.git.refsUnder = map[string][]string{prefix: refs}
 
@@ -431,7 +431,7 @@ func TestOpenOfARestoredWorkspaceWithNoPreservationSaysSoAtDebug(t *testing.T) {
 	}
 
 	// Assert.
-	if want := []string{worktreereap.PreservedRefs(ws.ID)}; !slices.Equal(f.git.listedRefs, want) {
+	if want := []string{landedbranch.PreservedRefs(ws.ID)}; !slices.Equal(f.git.listedRefs, want) {
 		t.Fatalf("listed ref prefixes = %v, want %v", f.git.listedRefs, want)
 	}
 	if found := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opOpen, Message: "the restored workspace's expired worktree was preserved; its uncommitted work is in these commits, and none of it was reapplied"}); len(found) != 0 {
@@ -461,7 +461,7 @@ func TestOpenRecordsAnUnlistablePreservationAtErrorAndStillOpens(t *testing.T) {
 		t.Fatalf("want one ERROR record of the failed listing, got %+v", f.log.logger.Records())
 	}
 	c := found[0].Context
-	if c["ref_prefix"] != worktreereap.PreservedRefs(ws.ID) || c["cause"] != "fatal: bad ref store" || c["branch"] != ws.Branch {
+	if c["ref_prefix"] != landedbranch.PreservedRefs(ws.ID) || c["cause"] != "fatal: bad ref store" || c["branch"] != ws.Branch {
 		t.Fatalf("failed listing context = %v", c)
 	}
 }

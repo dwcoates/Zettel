@@ -9,14 +9,14 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // TestRouteActivityGoesToTheFourSinksThatDrawFromIt covers the ordinary

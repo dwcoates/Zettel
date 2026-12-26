@@ -1,8 +1,8 @@
 package server
 
 import (
-	"zettel/learn/internal/graph"
 	learnv1 "zettel/proto/learn/v1"
+	"zettel/services/learn/internal/graph"
 )
 
 // THE ONE MAPPING between learn.v1 (the protocol) and package graph (the

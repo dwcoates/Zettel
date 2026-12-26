@@ -7,8 +7,8 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 // liveSet builds the watcher's set from the ids it lists.

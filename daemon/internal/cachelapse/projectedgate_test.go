@@ -12,8 +12,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func (f *fakeDB) SetProjectedColdGate(_ context.Context, id ids.WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error {

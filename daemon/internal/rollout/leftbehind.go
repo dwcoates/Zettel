@@ -7,15 +7,15 @@ import (
 	"os"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/shimapi"
+	"zettel/shared/standdown"
 )
 
 // This file is what a daemon that DIED left that only a cold boot used to put

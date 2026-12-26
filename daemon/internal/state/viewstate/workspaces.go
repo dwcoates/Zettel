@@ -1,8 +1,8 @@
 package viewstate
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // Selection is what one Select changed, READ BACK INSIDE THE WRITE'S OWN

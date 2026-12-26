@@ -11,10 +11,10 @@ import (
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/servicemain"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cserver"
+	"zettel/shared/inflight"
+	"zettel/shared/servicemain"
 )
 
 // Operations the server's records carry.

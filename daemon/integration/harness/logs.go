@@ -37,7 +37,7 @@ type LogRecord struct {
 	Message   string         `json:"message"`
 	Context   map[string]any `json:"context"`
 
-	// THE PROMOTED IDENTITY FIELDS (internal/dlog/record.go's reservedKeys).
+	// THE PROMOTED IDENTITY FIELDS (src/shared/dlog/record.go's reservedKeys).
 	// The contract requires every identifier to live in its OWN top-level
 	// field and never only inside context, so a test that joins two runtimes'
 	// records on one session reads them here rather than out of Context,
@@ -742,7 +742,7 @@ func (d *Daemon) AwaitWorkspaceLogRecord(workspaceDir, what string, pred func(Lo
 // turn, for one, which loses the terminal and hangs whatever was waiting on it.
 //
 // The pid scope is the same rule RunLog applies, and for the same reason: a
-// workspace sink now spans daemon instances (internal/dlog/sink.go appends to
+// workspace sink now spans daemon instances (src/shared/dlog/sink.go appends to
 // the standing target), so an unscoped count answers "somebody did this once"
 // where every caller means "THIS daemon did".
 func (d *Daemon) AwaitWorkspaceLogOperationCount(workspaceDir, operation string, n int) {
@@ -779,7 +779,7 @@ func (d *Daemon) AwaitWorkspaceLogRecordCount(workspaceDir, what string, n int, 
 // workspace sink, oldest first.
 //
 // A new daemon instance now APPENDS to the target the canonical link already
-// names (internal/dlog/sink.go), so the link ordinarily spans every instance
+// names (src/shared/dlog/sink.go), so the link ordinarily spans every instance
 // and this answers one file. It still answers several when the cap rolled a
 // generation or an instance found nothing safe to append to, which is exactly
 // when a test that spans a crash and a cold boot would otherwise read only

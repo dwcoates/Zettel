@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"zettel/daemon/internal/procgroup"
+	"zettel/shared/procgroup"
 )
 
 // readProcessState reads pid's state from the kernel's process table

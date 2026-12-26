@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // This file is what every GITHUB SUBSCRIPTION shares, whatever it follows (a

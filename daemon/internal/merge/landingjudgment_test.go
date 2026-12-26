@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // recordLandings records one queue landing per workspace, at the given

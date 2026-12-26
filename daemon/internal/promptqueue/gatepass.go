@@ -8,10 +8,10 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // AN AGENT'S PROMPT PASSES THE COLD GATE IT WAITS AT (owner ruling,

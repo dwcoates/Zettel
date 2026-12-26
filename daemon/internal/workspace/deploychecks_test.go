@@ -19,11 +19,11 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
 )
 
 // onTheDefaultModel records WS's session on the daemon's default model, so

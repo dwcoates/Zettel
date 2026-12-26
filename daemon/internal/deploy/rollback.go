@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/stateroot"
 )
 
 // A FAILED DEPLOY ROLLS BACK (owner ruling, 2026-09-28). Before the install

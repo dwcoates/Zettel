@@ -11,7 +11,7 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // paidRead is the payment for the read coldResponse states on vendor-1.

@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
 )
 
 // landedHead is the tip every arranged landed branch points at.

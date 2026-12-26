@@ -13,9 +13,9 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // fakeQueue records the lease re-evaluations the intake asked for.

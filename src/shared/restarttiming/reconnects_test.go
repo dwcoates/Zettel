@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
 )
 
 func TestAnExpectedReconnectIsTimedOnceFromItsRestart(t *testing.T) {

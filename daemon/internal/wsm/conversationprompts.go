@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // RecentConversationPrompts answers the most recent `limit` prompts of a

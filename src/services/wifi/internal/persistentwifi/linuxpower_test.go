@@ -6,7 +6,7 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func propsSignal(path dbus.ObjectPath, iface string, changed map[string]dbus.Variant, invalidated []string) *dbus.Signal {

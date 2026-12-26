@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/vendorcall"
+	"zettel/shared/vendorcall"
 )
 
 // EVERY RUN IS READ AS THE CLI'S EVENT STREAM (`--output-format stream-json

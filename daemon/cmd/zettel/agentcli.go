@@ -31,8 +31,6 @@ import (
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/agentverbs"
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/prioritywire"
@@ -40,11 +38,13 @@ import (
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/shimclient"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/workspacesubs"
 	"zettel/logging/clock"
+	"zettel/shared/dirpath"
+	"zettel/shared/envc"
+	"zettel/shared/stateroot"
+	"zettel/shared/watchkeys"
 )
 
 // THE AGENT API'S COMMANDS: seven nouns over the serving daemon's rpcs.

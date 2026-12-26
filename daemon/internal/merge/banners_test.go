@@ -7,10 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // raisedBanner is one desktop banner a merge reported: its resolution's end

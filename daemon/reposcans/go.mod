@@ -7,6 +7,7 @@ require (
 	zettel/daemon v0.0.0
 	zettel/logging v0.0.0-00010101000000-000000000000
 	zettel/proto v0.0.0
+	zettel/shared v0.0.0
 	zettel/testrun v0.0.0
 )
 
@@ -45,3 +46,17 @@ replace zettel/testrun => ../../testrun
 replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
 
 replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
+
+replace zettel/shared => ../../src/shared
+
+replace zettel/services/chessboard => ../../src/services/chessboard
+
+replace zettel/services/login => ../../src/services/login
+
+replace zettel/services/news-digest => ../../src/services/news-digest
+
+replace zettel/services/resources => ../../src/services/resources
+
+replace zettel/services/watcher => ../../src/services/watcher
+
+replace zettel/services/wifi => ../../src/services/wifi

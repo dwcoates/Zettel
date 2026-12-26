@@ -3,11 +3,11 @@ package worktreereap
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/landedbranch"
-	"zettel/daemon/internal/wsrecord"
 	"zettel/logging/logsite"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/landedbranch"
 )
 
 // opLandedBranch is the landed-branch pass's operation.

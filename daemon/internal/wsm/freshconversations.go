@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // freshConversationsDDL is the layout-237 addition: the vendor conversation

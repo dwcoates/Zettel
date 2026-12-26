@@ -25,10 +25,10 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitlayout"
 	"zettel/logging/clock"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/gitlayout"
 )
 
 // readyLockReason is what `git worktree list` says of a ready worktree's lock.

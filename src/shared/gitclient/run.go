@@ -24,8 +24,8 @@ import (
 	"time"
 	"zettel/logging/childgroup"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
 )
 
 // terminatingSignal reports the signal that killed the process, when one did.
@@ -238,7 +238,7 @@ func (in invocation) logContext() dlog.Context {
 
 // gitBinary is the git executable every invocation runs: "git", found on PATH,
 // unless the build named another. Test builds of the daemon link the mocked git
-// in here (`-ldflags -X zettel/daemon/internal/gitclient.gitBinary=<path>`,
+// in here (`-ldflags -X zettel/shared/gitclient.gitBinary=<path>`,
 // daemon/integration/harness), so a test daemon cannot reach the host's git
 // whatever its PATH holds.
 var gitBinary = "git"

@@ -45,7 +45,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // The fake's channel to itself. None of these names is repository-selecting,

@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const opCreationCatalog = "daemon.workspace.creation_catalog"

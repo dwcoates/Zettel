@@ -3,8 +3,8 @@ package topbar
 import (
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE REMOTE-CONTROL CHIP IS A WORKSPACE FACT, never a session one: the mode

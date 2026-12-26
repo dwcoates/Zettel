@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/learn/internal/zlog"
+	"zettel/services/learn/internal/zlog"
 )
 
 // ThreadID is a thread's identity: the daemon's workspace id for it.

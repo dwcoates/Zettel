@@ -4,10 +4,10 @@ import (
 	"context"
 	"maps"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is the merge-tab interrupt (zettel.v1.InterruptRequest

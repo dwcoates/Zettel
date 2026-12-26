@@ -12,9 +12,9 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const casesPkg = "daemon/internal/merge"

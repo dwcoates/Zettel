@@ -281,7 +281,7 @@ describe("workspace lock", () => {
     ["a trailing slash naming the same workspace", `${WORKTREE}/`],
   ])("derives the pinned lock file for %s", (_name, cwd) => {
     // Arrange: the Go side pins these same literals in
-    // daemon/internal/sessionlock/sessionlock_test.go, so the two derivations
+    // src/shared/sessionlock/sessionlock_test.go, so the two derivations
     // cannot drift into two locks over one workspace.
     isolateHome();
     // Act

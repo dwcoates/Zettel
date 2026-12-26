@@ -26,15 +26,15 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployedversion"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // TurnStarted is the daemon's own fact that StartTurn was ACCEPTED. It aliases

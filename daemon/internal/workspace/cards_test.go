@@ -8,7 +8,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // fakeServedFeed is a feed.Resolver that answers only the served-ask reads.

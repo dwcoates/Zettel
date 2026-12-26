@@ -15,17 +15,17 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // previousDaemon is the outgoing daemon writeHandoverManifest names, and so

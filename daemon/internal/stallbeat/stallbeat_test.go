@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resourcesclient"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // base is a moment on phase 0 of the cycle.

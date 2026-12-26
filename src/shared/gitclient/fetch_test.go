@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/recordlock"
 )
 
 func TestPrivateRemoteRefNamesTheDaemonsOwnNamespace(t *testing.T) {

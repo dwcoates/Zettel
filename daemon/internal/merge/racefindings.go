@@ -18,8 +18,8 @@ import (
 	"zettel/logging/logsite"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE QUEUE'S RACES ARE FOUND BY THE DAEMON (owner ruling, 2026-11-25). A

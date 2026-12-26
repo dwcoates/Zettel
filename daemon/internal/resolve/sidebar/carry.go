@@ -3,9 +3,9 @@ package sidebar
 import (
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A JOINING DAEMON PUBLISHES NO ARM IT HAS NOT THE FACTS FOR (2026-11-24).

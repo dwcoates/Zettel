@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // sealedBusyMove starts a dispatch-quiet move over a running turn and

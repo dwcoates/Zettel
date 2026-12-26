@@ -5,7 +5,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // watchSessionUpdates opens a WatchSession on CLIENT for as long as one call to

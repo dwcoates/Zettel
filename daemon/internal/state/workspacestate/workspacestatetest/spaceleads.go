@@ -6,8 +6,8 @@ package workspacestatetest
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // RepositoryLeadID is the id of the fixture lead SpaceLeads gives REPO.

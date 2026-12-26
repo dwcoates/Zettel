@@ -13,10 +13,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PROMPT ROWS. The author label is the origin's business, the drawn text

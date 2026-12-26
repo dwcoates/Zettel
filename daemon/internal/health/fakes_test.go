@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // errStub is what every unstubbed fake call answers with, so a test that

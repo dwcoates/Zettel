@@ -9,9 +9,9 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // EDITING A HELD PROMPT (owner spec, 2026-09-23; EditHeldPrompt).

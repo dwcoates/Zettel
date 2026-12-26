@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // A WAITING BATCH GROWS BEFORE ANOTHER IS MADE (owner rulings, 2026-12-26): the

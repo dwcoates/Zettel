@@ -5,7 +5,7 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // RESPONSE BRANCHES AS WORDS. A prompt that updates a response from its

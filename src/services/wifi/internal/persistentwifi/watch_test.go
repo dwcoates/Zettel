@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // lineServer serves a Unix socket in a short directory, writing each

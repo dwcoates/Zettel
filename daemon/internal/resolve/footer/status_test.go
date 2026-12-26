@@ -4,20 +4,20 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/resolve/turnfault"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // connected puts a serving link under the workspace so the disconnected arm —

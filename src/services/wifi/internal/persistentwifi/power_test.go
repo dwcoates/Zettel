@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/hostpower"
+	"zettel/shared/dlog"
 )
 
 // hearSource hands the controller one power source, as WatchPowerSource's

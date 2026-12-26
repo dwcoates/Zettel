@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // The shown section follows the selection (followshown.go).

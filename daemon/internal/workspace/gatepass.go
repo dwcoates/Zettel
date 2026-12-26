@@ -8,9 +8,9 @@ import (
 	"zettel/daemon/internal/promptapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PROMPT QUEUE'S PASS OF A COLD GATE (promptqueue.GatePasser): `workspace

@@ -1,9 +1,9 @@
 package linkstate
 
 import (
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/ids"
+	"zettel/shared/slacklink"
+	"zettel/shared/watchkeys"
 )
 
 // THE WATCHER'S FORMER TABLES (watcherservice.go). Every table below lives in

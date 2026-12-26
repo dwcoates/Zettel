@@ -1,6 +1,9 @@
 package scan
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -128,5 +131,68 @@ func TestCheckFindsAKeyCollision(t *testing.T) {
 	// Assert
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "hash to the key aaaaaaaaaaaa") {
 		t.Errorf("Check = %v, want one collision", errs)
+	}
+}
+
+// writeModule writes one file of source as a module of its own.
+func writeModule(t *testing.T, source string) string {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func TestScanReadsAContextKeyDeclaredInAConstModule(t *testing.T) {
+	// Arrange
+	keys := writeModule(t, "package keys\n\nconst Who = \"who\"\n")
+	calls := writeModule(t, "package p\n\nimport \"example.com/keys\"\n\nfunc F() { log.Error(\"op\", \"by {who}\", Context{keys.Who: 1}) }\n")
+	spec := Spec{Runtime: "daemon", Module: "example.com/mod", Root: calls, Calls: []Call{{Selector: "Error", Args: 3, Template: 1, Context: 2}}}
+	tests := []struct {
+		name    string
+		modules []Module
+		literal bool
+	}{
+		{name: "with the module named, the key resolves", modules: []Module{{Path: "example.com/keys", Root: keys}}, literal: true},
+		{name: "without it, the context is no literal", literal: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			spec.ConstModules = tt.modules
+			sites, err := Scan(spec)
+
+			// Assert
+			if err != nil || len(sites) != 1 || sites[0].LiteralContext != tt.literal {
+				t.Fatalf("Scan = %+v, %v; want one site with a literal context = %v", sites, err, tt.literal)
+			}
+		})
+	}
+}
+
+// requireRecorder records what Require and RequireAll report.
+type requireRecorder struct{ faults []string }
+
+func (r *requireRecorder) Helper() {}
+func (r *requireRecorder) Fatalf(format string, args ...any) {
+	r.faults = append(r.faults, fmt.Sprintf(format, args...))
+}
+func (r *requireRecorder) Errorf(format string, args ...any) { r.Fatalf(format, args...) }
+
+func TestRequireAllJudgesEveryModulesSitesTogether(t *testing.T) {
+	// Arrange
+	source := "package main\n\nfunc run() { log.Error(\"op\", \"the same words\", nil) }\n"
+	spec := func(module string) Spec {
+		return Spec{Runtime: "daemon", Module: module, Root: writeModule(t, source), Calls: []Call{{Selector: "Error", Args: 3, Template: 1, Context: 2}}}
+	}
+	report := &requireRecorder{}
+
+	// Act
+	sites := RequireAll(report, spec("example.com/one"), spec("example.com/two"))
+
+	// Assert
+	if len(sites) != 2 || len(report.faults) != 1 {
+		t.Fatalf("sites %v, faults %v; want both modules' sites and their one collision", sites, report.faults)
 	}
 }

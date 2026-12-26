@@ -18,8 +18,8 @@ import (
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/callstack"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Registry answers the directory the store registered a workspace at.

@@ -7,12 +7,12 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // This file is a merge REQUEST: its pre-state refusals, its durable record,

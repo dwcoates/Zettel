@@ -1,6 +1,6 @@
 // Package vendorcall is one vendor call of a one-shot run as plain numbers:
 // its model and the tokens it used. It holds no proto, so a program that runs
-// the vendor CLI (internal/headless) and is not the daemon states what it
+// the vendor CLI (src/shared/headless) and is not the daemon states what it
 // spent without importing a core package; the daemon files these calls as
 // spend entries (vendorspend.TallyHeadless).
 package vendorcall

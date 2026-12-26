@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 	"unsafe"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"zettel/daemon/internal/state/sessionstate"
 )

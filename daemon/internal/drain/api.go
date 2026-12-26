@@ -28,10 +28,10 @@ import (
 
 	"zettel/daemon/internal/bringup"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Controller is the drain and idle-sweep surface.

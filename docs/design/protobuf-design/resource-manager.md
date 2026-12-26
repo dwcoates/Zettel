@@ -120,7 +120,7 @@ The daemon is its only caller, over the unix socket a socket holder keeps
   `worktree-reap.lock`, in the kernel-lock directory).
 - The files it owns are the sweeps' own, under `<state root>/sweeps`: when each
   sweep last completed, so its schedule survives a restart, and what the last
-  trim of the Go build cache knew of it and the room it left. `daemon/AGENTS.md`,
+  trim of the Go build cache knew of it and the room it left. `src/services/resources/AGENTS.md`,
   "The storage sweep".
 - A daemon restart or a handover is followed at the next sample, since the
   host verb is asked each sample and the service never holds a pid the daemon

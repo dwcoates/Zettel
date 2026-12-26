@@ -14,11 +14,11 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // The operation names this package logs under.

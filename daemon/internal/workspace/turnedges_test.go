@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestTurnEdgeRunnerCarriesOutOnlyItsOwnEdge(t *testing.T) {

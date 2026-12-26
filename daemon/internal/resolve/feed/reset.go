@@ -3,9 +3,9 @@ package feed
 import (
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The operation this file's records carry.

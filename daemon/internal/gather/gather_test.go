@@ -11,20 +11,20 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"zettel/daemon/internal/promptapi"
-	briefs "zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	briefs "zettel/shared/prompts"
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 var instant = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)

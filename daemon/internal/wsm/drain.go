@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // PutDrainSchedule puts a drain schedule in force, replacing any current one. At

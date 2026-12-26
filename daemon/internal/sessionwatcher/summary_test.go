@@ -6,7 +6,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // recordingSummarySink records every /clear the summary keeper is told of.

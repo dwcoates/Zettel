@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE WORKSPACE ACTIVITY its status reads answer: the one short sentence the

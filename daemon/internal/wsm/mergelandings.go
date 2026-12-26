@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // This file is EVERY LANDING ONTO A REPOSITORY'S MAIN BRANCH, one row each,

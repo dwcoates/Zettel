@@ -1,8 +1,8 @@
 package feed
 
 import (
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
 )
 
 // A TURN AN EARLIER DAEMON OPENED IS DRAWN FROM ITS RECORD. The prompt queue

@@ -14,9 +14,9 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opTransferSuspension is the operation a transfer's suspension records under.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 func TestIsStandDownNamesEveryStopThisDaemonOrdered(t *testing.T) {

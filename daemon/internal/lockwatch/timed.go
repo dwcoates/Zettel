@@ -5,10 +5,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/callstack"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/ratewindow"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // HoldBudget is how long one hold of a TimedMutex may last before its release

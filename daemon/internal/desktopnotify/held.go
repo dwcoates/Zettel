@@ -4,8 +4,8 @@ import (
 	"maps"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opClaim is the operation the held banners' records carry: each banner held

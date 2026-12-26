@@ -16,12 +16,12 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/shorthash"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/shorthash"
 )
 
 // This file is a merge's DEPLOY: the three deploy stages its repository's

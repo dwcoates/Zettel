@@ -6,7 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // moveTarget is a move to a fresh directory under the test's temp dir.

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/vendorcall"
+	"zettel/shared/dlog"
+	"zettel/shared/vendorcall"
 )
 
 // waitBound bounds one wait on an event these tests' fakes give at once.

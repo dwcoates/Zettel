@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // accountUsageDDL is the last usage figures the daemon read for each ACCOUNT

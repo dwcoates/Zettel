@@ -10,14 +10,14 @@ import (
 
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/prompts"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeVerbs records the retarget and the undo asked of it.

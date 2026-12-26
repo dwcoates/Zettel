@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 const (

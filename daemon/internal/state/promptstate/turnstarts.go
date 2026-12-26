@@ -3,8 +3,8 @@ package promptstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // TurnStart is one recorded turn's start, with what decides whether it was an

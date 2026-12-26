@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestTheInstalledGitsVersionIsReadFromItsAnswer(t *testing.T) {

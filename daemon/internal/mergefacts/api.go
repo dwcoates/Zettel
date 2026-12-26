@@ -3,8 +3,8 @@ package mergefacts
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // MergeFacts is what the merge orchestrator tells the footer and the sidebar

@@ -8,8 +8,8 @@ import (
 	learnv1 "zettel/proto/learn/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // WHAT THE NEXT PROMPT REFERS TO, told to Emacs as state

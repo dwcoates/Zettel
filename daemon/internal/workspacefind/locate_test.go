@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
+	idspkg "zettel/shared/ids"
 )
 
 // locateRegistry is a registry of an open workspace, a hidden merge

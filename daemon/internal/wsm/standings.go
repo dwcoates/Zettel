@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // standingsDDL is the layout-64 addition: awaiting_correspondence, the

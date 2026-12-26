@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# test-wifi-helper.sh: the Wi-Fi helper's decisions (wifi-helper/standing.swift),
-# its Location Services seats (wifi-helper/seats.swift), its command line
-# (wifi-helper/args.swift), its hotspot join (wifi-helper/hotspot.swift) and its sharingd
-# session (wifi-helper/sharing.swift), each compiled with
-# its tests (wifi-helper/test-<source>.swift) and run here, each of their cases
+# test-wifi-helper.sh: the Wi-Fi helper's decisions (src/services/wifi/helper/standing.swift),
+# its Location Services seats (src/services/wifi/helper/seats.swift), its command line
+# (src/services/wifi/helper/args.swift), its hotspot join (src/services/wifi/helper/hotspot.swift) and its sharingd
+# session (src/services/wifi/helper/sharing.swift), each compiled with
+# its tests (src/services/wifi/helper/test-<source>.swift) and run here, each of their cases
 # reported through lib-harness-report.sh.
 #
 # Run with:   bash bin/test-wifi-helper.sh
@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../wifi-helper" && pwd)"
+HELPER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../src/services/wifi/helper" && pwd)"
 
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
@@ -47,7 +47,8 @@ run_tests() {
 # THE DEPLOY'S OLDER DAEMON RUNS THIS BUILD, so how it is run and where the app
 # carries its sources' hash are read from proto/vocab/staged-build.json, which
 # the daemon is held to as well (daemon/internal/deploy).
-VOCAB="$HELPER_DIR/../proto/vocab/staged-build.json"
+CHECKOUT="$(cd "$HELPER_DIR/../../../.." && pwd)"
+VOCAB="$CHECKOUT/proto/vocab/staged-build.json"
 HELPER_COMMAND="$(jq -er '.wifi_helper_command' "$VOCAB")"
 SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$VOCAB")"
 
@@ -81,7 +82,7 @@ reuse_case() {
     printf '#!/bin/sh\necho "%s ran" >&2\nexit 1\n' "$tool" >"$TMP/stubs/$tool"
     chmod +x "$TMP/stubs/$tool"
   done
-  PATH="$TMP/stubs:$PATH" deploy_build "$HELPER_DIR/.." "$TMP/out.app" "$TMP/reuse" 2>&1
+  PATH="$TMP/stubs:$PATH" deploy_build "$CHECKOUT" "$TMP/out.app" "$TMP/reuse" 2>&1
 }
 
 current="$(bash "$HELPER_DIR/build.sh" --source-hash)"
@@ -106,8 +107,12 @@ fi
 module="$TMP/module"
 rm -rf "$TMP/stubs" "$TMP/out.app"
 mkdir -p "$module/bin" "$TMP/stubs"
-cp -R "$HELPER_DIR" "$module/wifi-helper"
-cp "$HELPER_DIR/../bin/lib-home.sh" "$HELPER_DIR/../bin/lib-signing.sh" "$module/bin/"
+mkdir -p "$module/src/services/wifi"
+cp -R "$HELPER_DIR" "$module/src/services/wifi/helper"
+# The deploy's command names wifi-helper/build.sh, which forwards to the helper.
+mkdir -p "$module/wifi-helper"
+cp "$CHECKOUT/wifi-helper/build.sh" "$module/wifi-helper/build.sh"
+cp "$CHECKOUT/bin/lib-home.sh" "$CHECKOUT/bin/lib-signing.sh" "$module/bin/"
 printf '{"requirements": [{"id": "local-signing", "name": "case signing"}]}\n' >"$module/requirements.json"
 # shellcheck disable=SC2016 # the stub's own variables, expanded when it runs
 printf '#!/bin/sh\nwhile [ $# -gt 2 ] && [ "$1" != -o ]; do shift; done\n[ "$1" = -o ] && echo built >"$2"\n' >"$TMP/stubs/swiftc"

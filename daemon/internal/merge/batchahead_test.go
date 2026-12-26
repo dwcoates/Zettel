@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ahead gets the batches behind the head ready, as the queue's every change does.

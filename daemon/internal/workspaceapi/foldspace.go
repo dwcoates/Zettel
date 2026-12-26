@@ -1,7 +1,7 @@
 package workspaceapi
 
 import (
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // FoldRequester is who asked for a fold: the rpc it came by, and the request

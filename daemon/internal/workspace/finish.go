@@ -17,9 +17,9 @@ import (
 
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // Finish ends a workspace whose work was DELIVERED or ABANDONED, as BY asked:

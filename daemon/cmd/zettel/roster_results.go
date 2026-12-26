@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/rowvalues"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // resultWriter is the one write the roster's result sink makes.

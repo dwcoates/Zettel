@@ -9,8 +9,8 @@ import (
 
 	"zettel/logging/clock"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/dlog"
+	"zettel/shared/standdown"
 )
 
 // THE STATE DATABASE IS COMPACTED ONCE, AND KEPT SMALL FROM THEN ON. SQLite never

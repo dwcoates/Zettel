@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/recordlock/locktest"
+	"zettel/shared/inflight"
+	"zettel/shared/recordlock/locktest"
 )
 
 // A record lock's guarantees are about OTHER processes, so these cases run a

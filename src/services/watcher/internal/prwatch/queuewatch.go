@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The whole-queue follow: a workspace told each time a repository branch's

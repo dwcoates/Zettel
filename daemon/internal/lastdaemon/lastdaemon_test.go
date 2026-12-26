@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/daemonaddr"
 )
 
 // realProver is the production prover of daemon "self" on a state root of its

@@ -3,7 +3,7 @@ package workspacestate
 import (
 	"errors"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MoveTarget is where a rename moves a workspace: the branch and the worktree

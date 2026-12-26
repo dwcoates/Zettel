@@ -5,8 +5,8 @@ import (
 
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/appfreeze"
-	"zettel/daemon/internal/dlog"
+	"zettel/services/wifi/internal/appfreeze"
+	"zettel/shared/dlog"
 )
 
 const opQuiet = "daemon.persistentwifi.quiet"

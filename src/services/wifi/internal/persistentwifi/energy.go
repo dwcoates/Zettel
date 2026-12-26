@@ -9,7 +9,7 @@ import (
 	"zettel/logging/logsite"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const opEnergy = "daemon.persistentwifi.energy"

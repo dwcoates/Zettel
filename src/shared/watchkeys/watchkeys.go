@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"zettel/daemon/internal/slacklink"
+	"zettel/shared/slacklink"
 )
 
 // PullRequestKey names one pull request on github.com.

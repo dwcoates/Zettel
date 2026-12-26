@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/dlog"
+	"zettel/shared/usersetup"
 )
 
 func TestPmsetWriteRunsTheGrantedInvocation(t *testing.T) {

@@ -11,12 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
+	"zettel/shared/dirpath"
+	"zettel/shared/inflight"
 
 	"golang.org/x/sys/unix"
 )

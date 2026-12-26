@@ -14,10 +14,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
 )
 
 // This file is the bubble's four PARENT tabs (frontend.v1.FeedMergeTab): the

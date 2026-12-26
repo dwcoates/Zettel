@@ -10,7 +10,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"google.golang.org/protobuf/proto"
 )

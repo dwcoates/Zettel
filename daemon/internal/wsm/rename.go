@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // SetName records the workspace's new name (zettel.v1.SetWorkspaceName),

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE RECORDS THE DEPLOY CHECKS LEAVE OUT (owner ruling, 2026-11-19). A

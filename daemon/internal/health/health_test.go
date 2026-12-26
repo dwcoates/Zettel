@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestNewRefusesMissingCollaborators(t *testing.T) {

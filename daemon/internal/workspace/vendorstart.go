@@ -9,18 +9,18 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/opentabs"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 )
 
 // THE VENDOR-START RETRY RUN (docs/design/protobuf-design/vendor-start-resilience.md,

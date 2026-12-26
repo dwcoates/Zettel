@@ -16,9 +16,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestSubmitSessionActRefusesAKindThePathDoesNotCarry(t *testing.T) {

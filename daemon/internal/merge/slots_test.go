@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // remediatingEntry is a merge out of line for ASIDE at SLOT.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // routeAll is a Resolver that routes every directory to one root.

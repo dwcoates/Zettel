@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -18,16 +17,17 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsurl"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/textline"
 	"zettel/daemon/internal/tokenusage"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // resolver is the topbar resolver. One instance serves every workspace; each

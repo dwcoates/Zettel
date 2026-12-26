@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // A RENDER COSTS WHAT CHANGED, NOT WHAT THE REGISTRY HOLDS.

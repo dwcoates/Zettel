@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"sort"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A Dir is one directory whose log files the pass reads: every regular file

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // CreateTask records a new user task. A BLANK TITLE IS REFUSED: an untitled row

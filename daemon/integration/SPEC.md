@@ -285,7 +285,7 @@ and the handover is proven in `internal/drain`, `internal/rollout`,
   already on `main` (aged with `Repo.IdleWorktree`) and deletes its branch,
   and keeps an unlanded worktree and an open workspace's checkout, the answer
   naming each one's gate; every other edge case is the
-  `internal/worktreereap` unit suite's
+  `src/services/resources/internal/worktreereap` unit suite's
 
 ### news_digest_test.go
 - the daily news digest against one Atom source served from a loopback
@@ -296,7 +296,7 @@ and the handover is proven in `internal/drain`, `internal/rollout`,
   carried in "Since last week" with its reason and date; before any session
   starts the header's SDK version is `unknown`; a dismiss in one takes it
   down in every one; an unknown id is `unknown_digest`; a second refresh with nothing new is `nothing_new`.
-  Every other edge case is the `internal/newsdigest` unit suite's
+  Every other edge case is the `src/services/news-digest/internal/newsdigest` unit suite's
 
 ### Coverage the second adversarial audit added
 
@@ -403,7 +403,7 @@ a spec edit and never a rationalization in the suite.
 - CLOSEWORKSPACE EVICTS THE LOG SINK AND LEAVES THE LINK. daemon.md's LOG
   SURFACES ruling prescribes "eviction on workspace close": the SINK HANDLE is
   released, and the canonical link and its target stay on disk
-  (`internal/workspace/close.go`; pinned by `internal/dlog/surfaces_test.go`'s
+  (`internal/workspace/close.go`; pinned by `src/shared/dlog/surfaces_test.go`'s
   `TestEvictLeavesTheCanonicalLinkAndTargetOnDisk`), because a closed
   workspace's log is still the record of what it did. The close record is
   written through that same sink and therefore lands BEFORE the eviction

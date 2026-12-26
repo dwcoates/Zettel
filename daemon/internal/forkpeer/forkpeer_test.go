@@ -20,8 +20,8 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const parent = ids.WorkspaceID("parent")

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // withCanonicalDir replaces the open's canonicalizer, so a test models a

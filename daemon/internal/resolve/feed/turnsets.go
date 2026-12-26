@@ -6,9 +6,9 @@ import (
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // DURABLE TURN SETS. The feed refuses some turns' rows for good (a rollback

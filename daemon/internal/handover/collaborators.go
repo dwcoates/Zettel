@@ -1,9 +1,9 @@
 package handover
 
 import (
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // This file is what the package calls of the other components, each as an interface

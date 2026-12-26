@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/mergestate"
@@ -17,6 +15,8 @@ import (
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeRegistry answers the arrangement, merge queues and workspace records.

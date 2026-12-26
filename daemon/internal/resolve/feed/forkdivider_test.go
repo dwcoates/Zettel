@@ -8,7 +8,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // forkPointRow is the fork-point divider's row id for the generation whose

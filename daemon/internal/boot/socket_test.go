@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/shared/shimapi"
 )
 
 // TestAdoptsASurvivorTheLockDoesNotClaimButTheSocketReaches pins the run-9

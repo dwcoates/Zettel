@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/rollout"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 func TestTheExitClosesTheCreateGateNamingNoSuccessor(t *testing.T) {

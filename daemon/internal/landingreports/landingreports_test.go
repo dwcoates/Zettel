@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
 )
 
 // takingDB answers TakeDeployedLandings with taken, or err, and records the

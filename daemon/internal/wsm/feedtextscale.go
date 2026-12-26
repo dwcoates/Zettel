@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // PutFeedTextScale persists the feed text zoom, replacing any current value

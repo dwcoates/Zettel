@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func announced(t *testing.T, s *store, ws WorkspaceID, vendor string) bool {

@@ -15,7 +15,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE MERGE'S DEPLOYING STAGE SPANS ITS DEPLOY'S CHECK (owner request,

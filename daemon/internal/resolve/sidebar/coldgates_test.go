@@ -6,10 +6,10 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/ids"
 )
 
 // gateCard is a standing cold gate's card as the fleet hands it over.

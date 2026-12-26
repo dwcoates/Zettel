@@ -11,10 +11,10 @@ import (
 
 	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/procmetrics"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/webfootprint"
+	"zettel/services/resources/internal/webfootprint"
+	"zettel/shared/dlog"
+	"zettel/shared/procmetrics"
+	"zettel/shared/restarttiming"
 )
 
 func TestSnapshotAnswersBothSamples(t *testing.T) {

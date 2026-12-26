@@ -11,8 +11,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestKeepLiveWorkspaceAnswersTheKeepersResponse(t *testing.T) {

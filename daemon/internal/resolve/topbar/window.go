@@ -1,7 +1,7 @@
 package topbar
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE CONTEXT CHIP'S WINDOW FILL (topbar.proto TopbarContextChip.window_fill;

@@ -7,10 +7,10 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // TestTabRoundIsPartOfTheRowKey covers the append-only rule: a second round is a

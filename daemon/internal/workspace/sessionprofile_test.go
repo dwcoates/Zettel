@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
 )
 
 // THE SESSION PROFILE: every StartSession names the session it is, an agent's

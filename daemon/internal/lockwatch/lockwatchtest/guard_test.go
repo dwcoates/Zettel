@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // failures is a testing.TB that counts what would have failed the test.

@@ -9,11 +9,11 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/inflight"
 )
 
 // opFollow is the operation a follow's own records carry.

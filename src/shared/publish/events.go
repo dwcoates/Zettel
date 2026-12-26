@@ -3,7 +3,7 @@ package publish
 import (
 	"context"
 	"sync"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // Events fans EVENTS out to every live subscriber. The zero Events is ready to

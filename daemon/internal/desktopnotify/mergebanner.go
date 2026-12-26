@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The banner kinds a merge raises.

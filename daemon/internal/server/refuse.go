@@ -26,10 +26,10 @@ import (
 	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/classifierupdate"
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ONE REFUSAL PATH. Every component states its refusal as an ARM NAME —

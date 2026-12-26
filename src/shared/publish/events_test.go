@@ -6,7 +6,7 @@ import (
 
 	workspacev1 "zettel/proto/workspace/v1"
 
-	"zettel/daemon/internal/publish"
+	"zettel/shared/publish"
 )
 
 func TestEventsDeliversAnEventIdenticalToThePrevious(t *testing.T) {

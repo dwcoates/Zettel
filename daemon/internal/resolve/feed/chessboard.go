@@ -8,10 +8,10 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/chessboardrpc"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/unconfigured"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ---- THE CHESS BOARD ----

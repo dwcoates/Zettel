@@ -9,8 +9,8 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/slacklink"
+	"zettel/shared/watchkeys"
 )
 
 // The Slack commands: a workspace's thread subscriptions and posts

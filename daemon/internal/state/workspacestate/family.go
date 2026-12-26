@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	idspkg "zettel/daemon/internal/ids"
+	idspkg "zettel/shared/ids"
 )
 
 // A FAMILY STAYS IN ONE LIST OF THE ROSTER (zettel.v1 family.proto). A

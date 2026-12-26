@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/atomicfile"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/atomicfile"
+	"zettel/shared/dlog"
+	"zettel/shared/stateroot"
 )
 
 // cacheMemoryVersion is the layout of the file below. One of another layout is

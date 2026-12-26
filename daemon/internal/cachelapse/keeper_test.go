@@ -23,15 +23,15 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
 )
 
 const theWorkspace ids.WorkspaceID = "ws-backlogged"

@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 )
 
 // sessionTiming times the steps of ONE workspace's session start for the

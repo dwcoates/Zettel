@@ -103,8 +103,8 @@ func TestEveryCreateSpecBuilderGoesThroughNewCreateSpec(t *testing.T) {
 // functions that call NewCreateSpec, each as path:function.
 func createSpecBuilders(t *testing.T) (literals, callers []string) {
 	t.Helper()
-	root := filepath.Join("..", "..")
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	root := sourcescan.DaemonRoot(t)
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -346,16 +346,13 @@ func TestEveryReapedCheckGoesThroughHeld(t *testing.T) {
 func TestTheDaemonPostsToSlackOnlyWhenAnAgentAsks(t *testing.T) {
 	sourcescan.InPackage(t, internalWorkspaceDir)
 	// Arrange
-	daemon, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	gnsclient := filepath.Join(daemon, "internal", "gnsclient")
-	postVerb := filepath.Join(daemon, "internal", "slackwatch", "verbs.go")
+	daemon := sourcescan.DaemonRoot(t)
+	gnsclient := filepath.Join(daemon, "..", "src", "shared", "gnsclient")
+	postVerb := filepath.Join(daemon, "..", "src", "services", "watcher", "internal", "slackwatch", "verbs.go")
 	var spelling, posting []string
 
 	// Act
-	err = repofiles.WalkDir(daemon, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(daemon, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -386,7 +383,7 @@ func TestTheDaemonPostsToSlackOnlyWhenAnAgentAsks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(spelling) != 0 {
-		t.Errorf("a Slack command line is spelled in %v, want only in internal/gnsclient", spelling)
+		t.Errorf("a Slack command line is spelled in %v, want only in src/shared/gnsclient", spelling)
 	}
 	if len(posting) != 0 {
 		t.Errorf("Slack is posted to from %v, want only slackwatch's post verb", posting)
@@ -477,7 +474,7 @@ func TestFirstPageRequestsHaveNamedSitesOnly(t *testing.T) {
 func firstPageSites(t *testing.T, root string, watched map[string][]string) map[string][]string {
 	t.Helper()
 	got := map[string][]string{}
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -596,9 +593,9 @@ func TestTheContextArmsAreBuiltOnlyByProto(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(filepath.Join("..", ".."), func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
-			path == filepath.Join("..", "..", "internal", "workspaceapi", "queuebypass.go") {
+			path == filepath.Join(sourcescan.DaemonRoot(t), "internal", "workspaceapi", "queuebypass.go") {
 			return err
 		}
 		body, err := repofiles.ReadFile(path)

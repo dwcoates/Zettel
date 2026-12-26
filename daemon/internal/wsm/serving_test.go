@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 func TestClaimServingRecordsTheOwner(t *testing.T) {

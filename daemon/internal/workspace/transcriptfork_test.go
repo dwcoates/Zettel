@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
 )
 
 // forgottenSession is the vendor session id every transcript fork files.

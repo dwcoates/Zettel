@@ -4,8 +4,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/protohelpers/carry"
+	"zettel/shared/dlog"
 )
 
 // ONE CLIENT CARRIES EVERY FORWARDED RPC (zettel/protohelpers/carry, which says

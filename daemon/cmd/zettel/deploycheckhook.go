@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // opDeployCheckHook is the operation the deploy edges' hand-off to the merge

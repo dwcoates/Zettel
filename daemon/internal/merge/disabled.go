@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is a merge whose workspace is DISABLED (zettel.v1

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/workspace"
+	"zettel/shared/ids"
 )
 
 // recordingConnection is a shim connection told apart from another by its

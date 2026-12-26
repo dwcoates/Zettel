@@ -178,7 +178,7 @@ travel as ONE aggregated record at the end of a scenario, never one per event.
 
 **Three correlation hazards, each of which will silently produce zero matches
 if a reader assumes otherwise. All three are grounded in
-`daemon/internal/dlog/record.go`.**
+`src/shared/dlog/record.go`.**
 
 1. **There is no promoted `turn_id` record field.** Turn identity travels as
    an ordinary key inside `context`, and **the spelling differs by package**:
@@ -976,7 +976,7 @@ and they are cheap, deterministic, and immune to machine load.
 | daemon | `daemon/internal/rollout/handover.go:22` | `adoptionPoll` | 25 ms |
 | daemon | `daemon/internal/rollout/adopt.go:53` | `manifestPoll` | 25 ms |
 | daemon | `daemon/internal/rollout/spawn.go:134` | `ProcessSpawner.Poll` | 50 ms |
-| daemon | `daemon/internal/dlog/surfaces.go:16` | `scanInterval` | 30 s (log cap scan) |
+| daemon | `src/shared/dlog/surfaces.go:16` | `scanInterval` | 30 s (log cap scan) |
 | daemon | `daemon/internal/resolve/footer/api.go:192` | `DefaultMomentaryDwell` | **1500 ms** — how long the footer's `interrupting` / `loading` statuses stand before `retireMomentary`; governs row 5 |
 | daemon | `daemon/internal/shimclient/transport.go:45` | `defaultBackoff` | 100 ms ×2 → 5 s (daemon→shim redial) |
 | daemon | `daemon/internal/drain/controller.go:44` | `DefaultSweepEvery` | 5 min (idle sweep) |
@@ -1148,7 +1148,7 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
 
 7. **Three declared correlation fields are never populated.** `request_id`,
    `zettel_session_id` and `claude_session_id` are reserved and promoted
-   in `daemon/internal/dlog/record.go:41-46` and written by nothing in the
+   in `src/shared/dlog/record.go:41-46` and written by nothing in the
    daemon. A reader correlating on them gets silence, not an error.
 
 8. **Turn identity has two spellings and no promoted field.** `context.turn`

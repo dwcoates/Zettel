@@ -10,8 +10,8 @@ import (
 	"zettel/daemon/internal/state/linkstate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const ownedPullURL = "https://github.com/ChessCom/explanation-engine/pull/42"

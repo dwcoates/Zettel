@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessioncommand"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // ErrCompactionKey is a compaction whose idempotency key could not be minted:

@@ -412,8 +412,8 @@ func (l ProgramLink) Flag(programsDir string) string {
 // noGitHub and noSlack keep a test build's `gh` and `gns` off the host: each
 // is a path no file can hold.
 var (
-	noGitHub = ProgramLink{Var: "zettel/daemon/internal/ghclient.ghBinary", Value: "/dev/null/no-github-in-tests"}
-	noSlack  = ProgramLink{Var: "zettel/daemon/internal/gnsclient.gnsBinary", Value: "/dev/null/no-slack-in-tests"}
+	noGitHub = ProgramLink{Var: "zettel/services/watcher/internal/ghclient.ghBinary", Value: "/dev/null/no-github-in-tests"}
+	noSlack  = ProgramLink{Var: "zettel/shared/gnsclient.gnsBinary", Value: "/dev/null/no-slack-in-tests"}
 )
 
 // Programs is every program a run may build. A test build of the daemon runs
@@ -422,35 +422,35 @@ var (
 // build of it (harness.MockedGitLink and its neighbors), which its tests hold.
 var Programs = []Program{
 	{Name: "zettel", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel",
-		Links: []ProgramLink{{Var: "zettel/daemon/internal/gitclient.gitBinary", Program: "git"}, noGitHub, noSlack}},
+		Links: []ProgramLink{{Var: "zettel/shared/gitclient.gitBinary", Program: "git"}, noGitHub, noSlack}},
 	{Name: "fakeshim", Owner: "daemon", Module: "daemon", Package: "./integration/fakeshim", Fake: true},
 	{Name: "git", Owner: "daemon", Module: "daemon", Package: "./integration/fakegit/git", Fake: true},
 	{Name: "shim-store", Owner: "store", Module: "agent-shim/shim-store", Package: "."},
 	{Name: "shim-claude-sidecar", Owner: "sidecar", Module: "agent-shim/claude/shim-sidecar", Package: "."},
 	{Name: "shim-lock", Owner: "lock", Module: "agent-shim/shim-lock", Package: "."},
 	{Name: "vendor-holder", Owner: "vendor-holder", Module: "agent-shim/vendor-holder", Package: "."},
-	{Name: "learn", Owner: "learn", Module: "learn", Package: "."},
+	{Name: "learn", Owner: "learn", Module: "src/services/learn", Package: "."},
 	{Name: "zettel-tests", Owner: "testservice", Module: "testservice", Package: "."},
-	{Name: "zettel-wifi", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-wifi"},
-	{Name: "zettel-login", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-login"},
-	{Name: "zettel-chessboard", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-chessboard"},
-	{Name: "zettel-newsdigest", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-newsdigest"},
+	{Name: "zettel-wifi", Owner: "daemon", Module: "src/services/wifi", Package: "."},
+	{Name: "zettel-login", Owner: "daemon", Module: "src/services/login", Package: "."},
+	{Name: "zettel-chessboard", Owner: "daemon", Module: "src/services/chessboard", Package: "."},
+	{Name: "zettel-newsdigest", Owner: "daemon", Module: "src/services/news-digest", Package: "."},
 	// The Resource Manager's reaper runs git, so it is linked to the scripted
 	// git as the daemon is.
-	{Name: "zettel-resources", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-resources",
-		Links: []ProgramLink{{Var: "zettel/daemon/internal/gitclient.gitBinary", Program: "git"}}},
+	{Name: "zettel-resources", Owner: "daemon", Module: "src/services/resources", Package: ".",
+		Links: []ProgramLink{{Var: "zettel/shared/gitclient.gitBinary", Program: "git"}}},
 	// The Watcher's gh is a script its test writes and puts on its PATH
 	// (harness.ScriptedGitHub), under a name no host holds, so a Watcher given
 	// no script reaches nothing.
-	{Name: "zettel-watcher", Owner: "daemon", Module: "daemon", Package: "./cmd/zettel-watcher",
-		Links: []ProgramLink{{Var: "zettel/daemon/internal/ghclient.ghBinary", Value: "zettel-scripted-gh"}, noSlack}},
+	{Name: "zettel-watcher", Owner: "daemon", Module: "src/services/watcher", Package: ".",
+		Links: []ProgramLink{{Var: "zettel/services/watcher/internal/ghclient.ghBinary", Value: "zettel-scripted-gh"}, noSlack}},
 }
 
 // CoverageSystems are the suites whose code is a system the coverage
 // baseline measures: each one's statement coverage, every tier together, is
 // the reference a test removal is held to (testrun/coverage-baseline.json).
 // The generated protobufs, the test tooling and the e2e harness are not.
-var CoverageSystems = []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "logging", "protohelpers", "webapp", "shim"}
+var CoverageSystems = []string{"daemon", "shared", "chessboard", "login", "news-digest", "resources", "watcher", "wifi", "sidecar", "store", "lock", "vendor-holder", "logging", "protohelpers", "webapp", "shim"}
 
 // LookupProgram answers the program named name.
 func LookupProgram(name string) (Program, bool) {
@@ -505,12 +505,12 @@ var Suites = []Suite{
 	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/", "proto/vocab/staged-build.json")},
 	{Name: "bounded-lib-harness", Kind: Script, Path: "bin/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "swift-store-harness", Kind: Script, Path: "bin/test-swift-store.sh", Harness: true, Reuse: scripts(moduleScripts)},
-	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/")},
+	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/", "src/services/wifi/helper/")},
 	{Name: "service-lib-harness", Kind: Script, Path: "bin/test-lib-service.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "linux-vm-harness", Kind: Script, Path: "bin/test-linux-vm.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "worktrees-lib-harness", Kind: Script, Path: "bin/test-lib-worktrees.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
 	{Name: "fake-git-fixture-lib-harness", Kind: Script, Path: "bin/test-lib-fake-git-fixture.sh", Harness: true, Reuse: scripts(fakeGitScripts)},
-	{Name: "wifi-helper-harness", Kind: Script, Path: "bin/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "proto/vocab/staged-build.json")},
+	{Name: "wifi-helper-harness", Kind: Script, Path: "bin/test-wifi-helper.sh", Harness: true, Reuse: scripts(moduleScripts, "wifi-helper/", "src/services/wifi/helper/", "proto/vocab/staged-build.json")},
 	{Name: "harness-report-lib-harness", Kind: Script, Path: "bin/test-lib-harness-report.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "harness-stub-lib-harness", Kind: Script, Path: "bin/test-lib-harness-stub.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "runtime-harness", Kind: Script, Path: "bin/test-zettel-runtime.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/elisp-build.el")},
@@ -665,8 +665,25 @@ var Suites = []Suite{
 	// shim's replacement. Its tests re-execute their own binary as the child.
 	// Its root package's log site scan walks the holder's own tree.
 	{Name: "vendor-holder", Kind: GoModule, Path: "agent-shim/vendor-holder", Reuse: &Reuse{Units: map[string][]string{".": {"agent-shim/vendor-holder/"}}}},
-	{Name: "learn", Kind: GoModule, Path: "learn", Programs: map[string][]string{"integration": {"learn"}},
-		Reuse: &Reuse{Inputs: []string{"learn/"}}},
+	{Name: "learn", Kind: GoModule, Path: "src/services/learn", Programs: map[string][]string{"integration": {"learn"}},
+		Reuse: &Reuse{Inputs: []string{"src/services/learn/"}}},
+	// WHAT THE DAEMON AND THE AUXILIARY SERVICES SHARE, a module of its own.
+	{Name: "shared", Kind: GoModule, Path: "src/shared",
+		Reuse: &Reuse{Units: sharedUnitInputs,
+			Markdown: map[string][]string{"prompts": {"prompts/"}}}},
+	// THE AUXILIARY SERVICES, each a module of its own, so a change to the
+	// daemon reruns none of their tests but those that hold them to the
+	// daemon's own schema and contract.
+	{Name: "chessboard", Kind: GoModule, Path: "src/services/chessboard", Reuse: &Reuse{}},
+	{Name: "login", Kind: GoModule, Path: "src/services/login", Reuse: &Reuse{}},
+	{Name: "news-digest", Kind: GoModule, Path: "src/services/news-digest",
+		Reuse: &Reuse{Units: map[string][]string{"internal/newsdigest": {"prompts/"}},
+			Markdown: map[string][]string{"internal/newsdigest": {"prompts/"}}}},
+	{Name: "resources", Kind: GoModule, Path: "src/services/resources", Reuse: &Reuse{}},
+	{Name: "watcher", Kind: GoModule, Path: "src/services/watcher",
+		Reuse: &Reuse{Units: map[string][]string{"internal/slackwatch": {"prompts/"}},
+			Markdown: map[string][]string{"internal/slackwatch": {"prompts/"}}}},
+	{Name: "wifi", Kind: GoModule, Path: "src/services/wifi", Reuse: &Reuse{}},
 	// THE TEST SERVICE, which owns every merge gate's run so a daemon deploy
 	// never cuts one. Its tests start real child processes of its own.
 	{Name: "testservice", Kind: GoModule, Path: "testservice", Reuse: &Reuse{Inputs: []string{"testservice/"}}},
@@ -703,7 +720,9 @@ var Suites = []Suite{
 			"selection": append([]string{
 				"agent-shim/claude/shim-sidecar/go.mod", "agent-shim/logging/go/go.mod", "agent-shim/shim-lock/go.mod",
 				"agent-shim/shim-store/go.mod", "agent-shim/sockethold/go.mod", "agent-shim/vendor-holder/go.mod",
-				"daemon/go.mod", "daemon/reposcans/go.mod", "e2e/go.mod", "e2e/kit/go.mod", "learn/go.mod",
+				"daemon/go.mod", "daemon/reposcans/go.mod", "e2e/go.mod", "e2e/kit/go.mod", "src/shared/go.mod",
+				"src/services/chessboard/go.mod", "src/services/learn/go.mod", "src/services/login/go.mod", "src/services/news-digest/go.mod",
+				"src/services/resources/go.mod", "src/services/watcher/go.mod", "src/services/wifi/go.mod",
 				"lisp/testsupport/fakedaemon/go.mod", "proto/helpers/go/go.mod", "testrun/go.mod", "testservice/go.mod",
 				"webapp/src/", "webapp/test/", "agent-shim/claude/shim/src/", "agent-shim/claude/shim/test/", "lisp/",
 				"daemon/integration/", "agent-shim/claude/shim-sidecar/integration/", "agent-shim/shim-store/integration/",
@@ -711,9 +730,9 @@ var Suites = []Suite{
 			// The files that restate one fact, each held to the others.
 			"agreements": {
 				"agent-shim/logging/go/retention.go", "bin/logs-reader.go", "lisp/core.el", "doom/app/zettel/adapter-ui.el",
-				"daemon/AGENTS.md", "daemon/internal/storagesweep/sweep.go", "daemon/internal/storagesweep/buildcache.go",
-				"daemon/internal/storagesweep/growth.go",
-				"daemon/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
+				"daemon/AGENTS.md", "src/services/resources/internal/storagesweep/sweep.go", "src/services/resources/internal/storagesweep/buildcache.go",
+				"src/services/resources/internal/storagesweep/growth.go",
+				"src/services/resources/internal/worktreereap/reaper.go", "skills/zettel-runtime/SKILL.md", "skills/zettel-workspaces/",
 				"proto/src/zettel/v1/endpoint_prune_storage.proto", "proto/src/zettel/v1/endpoint_reap_worktrees.proto",
 				"metrics/store.json", "metrics/requirements.json", "metrics/scrape.yml",
 			},
@@ -724,7 +743,7 @@ var Suites = []Suite{
 			// loads, the local modules `go list` resolves for the
 			// service-isolation rule, and the test runner's reader of the
 			// Emacs app, which one rule holds to the shared parse.
-			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
+			"daemonrules":         {"testrun/internal/reuse/", "daemon/", "src/", "prompts/", "proto/gen/go/", "proto/helpers/go/", "agent-shim/logging/go/", "tree-sitter-tldr/"},
 			"internal/sourcescan": {"daemon/"},
 			// The scans of every file of the checkout that were each a shell
 			// harness's, one of them asking which values are this machine's
@@ -922,7 +941,7 @@ var Suites = []Suite{
 			// package proves each.
 			"scans": {"e2e/", "testdata/scenario-goldens/", "agent-shim/claude/shim/src/fake/",
 				"agent-shim/claude/shim/AGENTS.md", "webapp/test/webapp-layer/",
-				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/",
+				"daemon/cmd/zettel/", "daemon/integration/", "daemon/internal/", "src/",
 				"agent-shim/claude/shim-sidecar/internal/", "agent-shim/claude/shim/test/",
 				"e2e/SCENARIO-MATRIX.md"},
 		}, Markdown: map[string][]string{"stack": {"prompts/"}}}},
@@ -948,7 +967,7 @@ var Suites = []Suite{
 // ShellcheckRoots are the directories the shellcheck suite's script walks for
 // shell scripts: `bin/shellcheck.sh --roots`, spelled as Suite.Path is.
 var ShellcheckRoots = []string{
-	"bin/", "scripts/", "hooks/", "proto/scripts/", "skills/", "tree-sitter-tldr/", "wifi-helper/",
+	"bin/", "scripts/", "hooks/", "proto/scripts/", "skills/", "tree-sitter-tldr/", "wifi-helper/", "src/services/wifi/helper/",
 	"agent-shim/claude/shim/test/integration-support/", ".githooks/", ".claude/",
 }
 
@@ -957,8 +976,8 @@ var ShellcheckRoots = []string{
 // Suite.Path is. daemon/reposcans fails when a Go file lies outside them.
 var GoTrees = []string{
 	"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/logging/", "agent-shim/shim-lock/", "agent-shim/shim-store/",
-	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "learn/", "lisp/testsupport/", "proto/", "testrun/",
-	"testservice/", "tree-sitter-tldr/", "bin/",
+	"agent-shim/sockethold/", "agent-shim/vendor-holder/", "e2e/", "lisp/testsupport/", "proto/", "testrun/",
+	"testservice/", "tree-sitter-tldr/", "bin/", "src/",
 }
 
 // harness is a script suite's declaration: its one unit, the whole suite,
@@ -981,7 +1000,7 @@ var manifestInputs = []string{
 	"proto/requirements.json", "daemon/requirements.json", "agent-shim/claude/shim/requirements.json",
 	"agent-shim/shim-lock/requirements.json", "agent-shim/vendor-holder/requirements.json",
 	"agent-shim/shim-store/requirements.json", "agent-shim/claude/shim-sidecar/requirements.json",
-	"learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
+	"src/services/learn/requirements.json", "testservice/requirements.json", "webapp/requirements.json", "e2e/requirements.json",
 	"lisp/requirements.json", "metrics/requirements.json", "launcher/requirements.json",
 	"docs/user/USER-GUIDE.md", ".githooks/", "skills/", "skills/zettel-install/SKILL.md", "emacs/packages.json", "doom/app/zettel/packages.el",
 }
@@ -994,7 +1013,7 @@ var fakeGitScripts = []string{"bin/", "scripts/", ".githooks/", ".claude/"}
 
 // loggingDensityInputs are the trees the logging-density report scans: every
 // system's logging calls.
-var loggingDensityInputs = []string{"daemon/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
+var loggingDensityInputs = []string{"daemon/", "src/", "agent-shim/claude/shim-sidecar/", "agent-shim/shim-store/", "agent-shim/logging/go/",
 	"agent-shim/claude/shim/src/", "webapp/src/", "lisp/"}
 
 // The reasons shared by several suites that are never reused.
@@ -1160,6 +1179,16 @@ var shimUnitInputs = func() map[string][]string {
 	return out
 }()
 
+// sharedUnitInputs is what each shared package reads beyond its build graph.
+var sharedUnitInputs = map[string][]string{
+	// The briefs, read as data.
+	"prompts": {"prompts/"},
+	// The vocabulary, read as data.
+	"dlog": {"proto/vocab/"},
+	// gitclient pins the markers the merge queue's hook spells.
+	"gitclient": {".githooks/reference-transaction"},
+}
+
 // daemonUnitInputs is what each daemon package reads beyond its build graph,
 // found by running every package confined to its build graph alone
 // (2026-11-10, the integration pass 2026-11-11) and declaring each read it was
@@ -1177,18 +1206,14 @@ var daemonUnitInputs = map[string][]string{
 	"internal/merge":            {"prompts/"},
 	"internal/mergenotice":      {"prompts/"},
 	"internal/namingdigest":     {"prompts/"},
-	"internal/newsdigest":       {"prompts/"},
-	"internal/prompts":          {"prompts/"},
 	"internal/retarget":         {"prompts/"},
 	"internal/revision":         {"prompts/"},
-	"internal/slackwatch":       {"prompts/"},
 	"internal/wssummary":        {"prompts/"},
 	"internal/resolve/feed":     {"prompts/"},
 	"internal/workspace":        {"prompts/"},
 	// The vocabulary, read as data.
 	"internal/buildid":         {"proto/vocab/"},
 	"internal/deploy":          {"proto/vocab/staged-build.json"},
-	"internal/dlog":            {"proto/vocab/"},
 	"internal/paint":           {"proto/vocab/"},
 	"internal/resolve/footer":  {"proto/vocab/"},
 	"internal/resolve/sidebar": {"proto/vocab/"},
@@ -1210,8 +1235,6 @@ var daemonUnitInputs = map[string][]string{
 	// emacsapp reads the module's own requirements manifest, so the Emacs app
 	// every merge gate runs is held to the manifest as it is written.
 	"internal/emacsapp": {"requirements.json"},
-	// gitclient pins the markers the merge queue's hook spells.
-	"internal/gitclient": {".githooks/reference-transaction"},
 	// lifecycleconfig pins the repository's own lifecycle config to the
 	// pipeline its queue runs, and to the scripts it names.
 	"internal/lifecycleconfig": {".zettel/", "bin/test-all.sh", "bin/deploy-landing.sh", "bin/push-release.sh", "bin/hooks/"},

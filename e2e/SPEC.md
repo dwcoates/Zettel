@@ -420,7 +420,7 @@ itself.**
 
 Every real log sink the daemon and its shims write — the restart-scoped
 `daemon.run.log` and each per-workspace `daemon`/`shim`/`webapp` sink — is a
-file under the state root's `logs/` directory (`daemon/internal/dlog/sink.go`
+file under the state root's `logs/` directory (`src/shared/dlog/sink.go`
 `createTarget`); the `<workspace>/.claude/emacs/<sink>.log` paths are symlinks
 into it. The state root is a per-test temp dir the testing package deletes on
 the way out, so a failure used to leave nothing behind and the next diagnosis

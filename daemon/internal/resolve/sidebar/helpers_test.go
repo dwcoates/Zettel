@@ -9,25 +9,25 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
 	"zettel/protohelpers/rosterwalk"
+	"zettel/shared/shimapi"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployedversion"
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // epoch is the instant every test's timestamps are relative to, so no

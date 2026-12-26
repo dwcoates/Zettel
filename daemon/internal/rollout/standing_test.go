@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // TestStandingIsOwnedBeforeAnyHandover covers the ordinary case: a daemon that

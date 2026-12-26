@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/promptapi"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestUpdateAgentArmNamesEveryLandedKind(t *testing.T) {

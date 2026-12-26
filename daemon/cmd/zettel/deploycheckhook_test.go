@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // deployCheckOrchestrator records the deploy check calls it is given.

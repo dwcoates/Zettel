@@ -31,7 +31,7 @@ func TestAnswerStatesTheSelectionOfARequest(t *testing.T) {
 		want        Selection
 		testsDaemon bool
 	}{
-		{name: "changed paths", request: changed("learn/main.go"), want: Select([]string{"learn/main.go"})},
+		{name: "changed paths", request: changed("src/services/learn/main.go"), want: Select([]string{"src/services/learn/main.go"})},
 		{name: "a daemon change tests the daemon", request: changed("daemon/main.go"), want: Select([]string{"daemon/main.go"}), testsDaemon: true},
 		{name: "a full selection tests the daemon", request: changed("proto/x.proto"), want: Select([]string{"proto/x.proto"}), testsDaemon: true},
 		{name: "a change that selects nothing", request: changed("docs/x.md"), want: Select([]string{"docs/x.md"})},

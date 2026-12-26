@@ -5,7 +5,7 @@ import (
 	"net"
 	"strings"
 
-	"zettel/daemon/internal/watcherrpc"
+	"zettel/services/watcher/internal/watcherrpc"
 )
 
 // callEnd is what a failed host call says about the daemon.

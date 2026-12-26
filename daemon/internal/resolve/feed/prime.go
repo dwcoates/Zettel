@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE IS PRIMED BEFORE THE MUTEX IS TAKEN FOR IT (storework.go). The

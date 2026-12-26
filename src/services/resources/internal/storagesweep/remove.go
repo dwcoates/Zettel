@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // remove deletes path (a directory with everything under it, or a file) and

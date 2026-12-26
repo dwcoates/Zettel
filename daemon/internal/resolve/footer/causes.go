@@ -5,8 +5,8 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
+	"zettel/shared/dlog"
 )
 
 // WHY A FAULT STANDS, in one fixed plain English sentence per cause (owner

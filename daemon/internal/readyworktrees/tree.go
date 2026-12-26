@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/inflight"
+	"zettel/shared/recordlock"
 )
 
 // The states of a ready worktree, as its state file's suffix. A TREE GOES

@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The messages a release's records carry, one per outcome, shared by a fresh

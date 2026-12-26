@@ -12,18 +12,18 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
-	"zettel/daemon/internal/transportcut"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
+	"zettel/shared/transportcut"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // mainWatchKey is the known_through map's key for the MAIN agent's watch,

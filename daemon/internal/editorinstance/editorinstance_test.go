@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // fakeStore answers scripted verdicts and records what it was told.

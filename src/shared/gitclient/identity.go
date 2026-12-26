@@ -6,7 +6,7 @@ import (
 	"context"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // Identity is a git identity: a name and an email.

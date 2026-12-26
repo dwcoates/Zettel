@@ -29,7 +29,7 @@ import (
 	"strings"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // Route is the origin's mount point on the daemon's own mux. It ends in a

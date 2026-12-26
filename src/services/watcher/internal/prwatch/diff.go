@@ -14,7 +14,7 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 // told is what one subscriber was told of a pull request: the snapshot a

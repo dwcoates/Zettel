@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 // phaseSeconds answers the seconds of the one observation of deploy phase p,

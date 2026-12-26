@@ -3,7 +3,7 @@ package promptqueue
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE CLASSIFIER IS READIED WHILE THE PERSON TYPES (classifier.Judge.Prepare):

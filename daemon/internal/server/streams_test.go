@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protowire"
@@ -27,9 +27,9 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pageheld"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // footerView is one complete footer view, distinguished by the clock's instant

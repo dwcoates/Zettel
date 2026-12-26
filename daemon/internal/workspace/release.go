@@ -1,8 +1,8 @@
 package workspace
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ReleaseWorkspace drops what the fleet holds for WS beyond a few marks and

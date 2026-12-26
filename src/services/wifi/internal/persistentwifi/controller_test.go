@@ -11,8 +11,8 @@ import (
 	"zettel/logging/clock/clocktest"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wifiapi"
+	"zettel/shared/dlog"
+	"zettel/shared/wifiapi"
 )
 
 // harness is one controller over a fake runner.

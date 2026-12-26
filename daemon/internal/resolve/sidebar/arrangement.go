@@ -5,11 +5,11 @@ import (
 	"slices"
 	"sort"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ARRANGEMENT IS ONE ORDER, walked by two surfaces (zettel.v1

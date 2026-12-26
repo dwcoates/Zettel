@@ -5,15 +5,15 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/servicefixture/workspacestate"
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/slackwatch"
-	"zettel/daemon/internal/watcherstore"
-	"zettel/daemon/internal/watcherstore/watcherstoretest"
+	"zettel/services/watcher/internal/prwatch"
+	"zettel/services/watcher/internal/slackwatch"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore/watcherstoretest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE STORE IS THE WATCHER'S REAL ONE over the daemon's real one

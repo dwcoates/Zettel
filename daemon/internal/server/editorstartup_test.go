@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"connectrpc.com/connect"
 

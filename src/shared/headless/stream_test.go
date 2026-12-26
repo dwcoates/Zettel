@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/vendorcall"
+	"zettel/shared/dlog"
+	"zettel/shared/vendorcall"
 )
 
 // spendSink records every run's spend it is told.

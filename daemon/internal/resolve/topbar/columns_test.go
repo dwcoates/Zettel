@@ -6,7 +6,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestSharedColumnsStateWhatTheStripDraws(t *testing.T) {

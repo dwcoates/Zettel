@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // OpenMergeLedger opens a workspace's ledger for one merge lease. Reopening the

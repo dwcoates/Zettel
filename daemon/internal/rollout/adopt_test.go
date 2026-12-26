@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -21,17 +20,18 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
 )
 
 // writeHandoverManifest writes the incumbent's intent manifest naming one

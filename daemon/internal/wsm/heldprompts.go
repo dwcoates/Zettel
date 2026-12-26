@@ -10,9 +10,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // heldPromptColumns is the one select list every held-prompt read shares, so a

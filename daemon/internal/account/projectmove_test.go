@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestMoveProjectMovesTheFolderUnderEveryRoot(t *testing.T) {

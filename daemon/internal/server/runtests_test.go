@@ -27,10 +27,10 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/scriptrunner"
 )
 
 // fakeTests is the test script: it writes its scripted events to the events

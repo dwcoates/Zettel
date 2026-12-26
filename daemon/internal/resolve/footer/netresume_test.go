@@ -8,7 +8,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // resumeWaitOf is one standing wait for a piece of work.

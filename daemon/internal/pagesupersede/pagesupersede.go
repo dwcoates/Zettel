@@ -22,8 +22,8 @@ import (
 	"slices"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const op = "daemon.server.superseded_page_active"

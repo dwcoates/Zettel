@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 // The GitHub merge queue reads. Only GraphQL exposes a merge queue, so each

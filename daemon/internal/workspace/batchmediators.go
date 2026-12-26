@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/workspacestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE MERGE QUEUE'S BATCH MEDIATORS (merge/batchmediator.go): each a child of the

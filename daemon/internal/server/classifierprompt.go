@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ClassifierPrompt is the server's view of the routing brief's updater

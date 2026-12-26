@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 // THE FOOTER DRAWS ONLY THE MAIN AGENT'S WORK (owner ruling, 2026-09-30:

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // closingDB is the slice of a state client ObserveClosures wraps: the

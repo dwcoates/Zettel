@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
 )
 
 // A NEW WORKSPACE'S SHIM IS SPAWNED WHILE THE CREATE IS STILL AT WORK. A shim

@@ -4,8 +4,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A FAILURE ZETTEL RETRIES DRAWS NO ROW (owner ruling, 2026-11-15). The

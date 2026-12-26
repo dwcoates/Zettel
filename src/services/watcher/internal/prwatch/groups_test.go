@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 func TestGroupedKeepsEachKeysFirstPlace(t *testing.T) {

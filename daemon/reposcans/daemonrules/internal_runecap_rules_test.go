@@ -6,13 +6,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zettel/daemon/reposcans/internal/repofiles"
 
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // internalRunecapDir is the package these rules hold, under the daemon module's root.
-const internalRunecapDir = "internal/runecap"
+const internalRunecapDir = "../src/shared/runecap"
 
 // TestNoPackageHandRollsItsOwnRuneBound pins that the daemon's packages bound
 // text through this package rather than a truncateRunes of their own.
@@ -22,7 +21,7 @@ func TestNoPackageHandRollsItsOwnRuneBound(t *testing.T) {
 	var found []string
 
 	// Act
-	err := repofiles.WalkDir("..", func(path string, entry fs.DirEntry, walkErr error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}

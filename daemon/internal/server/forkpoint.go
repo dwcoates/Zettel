@@ -18,8 +18,8 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opForkPoint = "daemon.server.forkpoint"

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // mediationDDL is the layout-132 addition: the DEPLOY MEDIATION a

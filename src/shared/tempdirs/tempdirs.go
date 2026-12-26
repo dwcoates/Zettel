@@ -43,8 +43,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/envc"
+	"zettel/shared/dirpath"
+	"zettel/shared/envc"
 )
 
 // FixedRoots are the temporary roots every host is checked against, in the

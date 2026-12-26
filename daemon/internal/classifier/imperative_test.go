@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/prompts"
 )
 
 func TestFakeImperative(t *testing.T) {

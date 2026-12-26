@@ -6,9 +6,9 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // servingWatch answers every adoption waiting on its workspace's serving

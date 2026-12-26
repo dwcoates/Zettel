@@ -14,7 +14,7 @@ import (
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ---- the fake store ----

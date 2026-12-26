@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The workflow-run follow: a workspace told ONCE that a GitHub Actions run

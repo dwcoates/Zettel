@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	idspkg "zettel/shared/ids"
 )
 
 type fakeSessionList struct {

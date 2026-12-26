@@ -5,8 +5,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A PROMPT'S ECHO IS TIMED BY THE PAGE THAT DRAWS IT (prompt_echo and

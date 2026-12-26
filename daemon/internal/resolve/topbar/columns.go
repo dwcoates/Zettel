@@ -3,7 +3,7 @@ package topbar
 import (
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // sharedColumns is S's shared columns, the one place each is computed.

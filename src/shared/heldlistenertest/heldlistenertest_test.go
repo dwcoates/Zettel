@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // recorder is a testing.TB that records what the Listener reports and keeps

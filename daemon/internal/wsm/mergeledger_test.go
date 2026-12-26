@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 func TestOpenMergeLedgerRecordsTheLease(t *testing.T) {

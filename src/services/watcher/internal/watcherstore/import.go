@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE FIRST BUILD IMPORTS THE DAEMON'S FORMER WATCHER ROWS. Before the

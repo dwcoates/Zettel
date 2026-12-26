@@ -11,10 +11,10 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
 )
 
 var mainQueue = watcherstore.GithubMergeQueueKey{Owner: "o", Repo: "r", Branch: "main"}

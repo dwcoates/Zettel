@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 // AwaitDaemonState returns once the daemon's state file at DAEMONPATH is

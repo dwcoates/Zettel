@@ -1,8 +1,8 @@
 package viewstate
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // FoldMembers says which workspaces a fold that hides tabs folds: a

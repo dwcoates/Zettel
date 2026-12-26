@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 )
 
 // The shim's own refusal arm names, spelled exactly as the shim.v1 failure

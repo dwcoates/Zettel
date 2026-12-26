@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/watchkeys"
 )
 
 // This file is the durable half of PULL-REQUEST SUBSCRIPTIONS
-// (watcher.v1.SubscribePullRequest, internal/prwatch): which workspace's
+// (watcher.v1.SubscribePullRequest, src/services/watcher/internal/prwatch): which workspace's
 // agent is told about which GitHub pull request, what it was already told
 // (TOLD, the poller's snapshot, opaque here), how the Watcher's reads of the
 // pull request fare, and the notices it is owed.

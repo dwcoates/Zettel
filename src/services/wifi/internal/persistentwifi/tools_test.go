@@ -5,8 +5,9 @@ import (
 	"runtime"
 	"testing"
 
-	"zettel/daemon/internal/appfreeze"
 	"zettel/logging/zettelhome"
+	"zettel/services/wifi/internal/appfreeze"
+	"zettel/shared/wifiapp"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -175,7 +176,7 @@ func homeTools() Tools {
 	if err != nil {
 		panic(err)
 	}
-	t.WifiApp = WifiAppIn(home)
+	t.WifiApp = wifiapp.In(home)
 	return t
 }
 
@@ -247,20 +248,5 @@ func TestToolsFromEnvOnMacOS(t *testing.T) {
 				t.Fatalf("toolsFromEnv() = %+v, want %+v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestToolsFromEnvResolvesThisPlatformsTools(t *testing.T) {
-	// Act
-	_, err := ToolsFromEnv(func(k string) string {
-		if k == "HOME" {
-			return "/home/u"
-		}
-		return ""
-	})
-
-	// Assert
-	if err != nil {
-		t.Fatalf("ToolsFromEnv() error = %v", err)
 	}
 }

@@ -5,13 +5,13 @@ import (
 	"errors"
 	"testing"
 	"time"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/vendorcall"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/vendorcall"
 
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/envc"
+	"zettel/shared/headless"
+	"zettel/shared/prompts"
 )
 
 // routingBrief is the loaded brief every vendor-judge subject is served, so no

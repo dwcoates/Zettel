@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE REGISTRY ORDER is one order of every workspace, held as each row's

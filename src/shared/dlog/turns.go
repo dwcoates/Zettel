@@ -1,7 +1,7 @@
 package dlog
 
 import (
-	"zettel/daemon/internal/keyedmutex"
+	"zettel/shared/keyedmutex"
 )
 
 // turns are the locks that order the work done on ONE workspace's log files,

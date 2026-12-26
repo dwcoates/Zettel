@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/atomicfile"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/atomicfile"
+	"zettel/shared/inflight"
 )
 
 // LoopbackHost is the only interface the daemon ever binds. The daemon serves

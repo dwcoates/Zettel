@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/stateroot"
 )
 
 // This file resolves a request's SOURCE into what the merge works on: the

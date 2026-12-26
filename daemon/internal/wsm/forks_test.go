@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // forkedPair answers a parent and a child with a session row, the child owing a

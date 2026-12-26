@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestStateNextKeepalives(t *testing.T) {

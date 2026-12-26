@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/jsonrecord"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/jsonrecord"
 )
 
 // ErrHeldElsewhere is a sweep's answer while another PROCESS holds its kernel

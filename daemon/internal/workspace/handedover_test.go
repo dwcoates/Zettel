@@ -8,11 +8,11 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A START IN FLIGHT WHEN ITS WORKSPACE IS HANDED OVER serves nothing: the

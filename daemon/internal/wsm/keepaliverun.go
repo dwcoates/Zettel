@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // keepaliveRunDDL is the layout-152 addition: the workspace's KEEP-ALIVE RUN,

@@ -1,7 +1,7 @@
 package mergeapi
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // WaitElsewhere is why a merge in line waits though its place would admit it:

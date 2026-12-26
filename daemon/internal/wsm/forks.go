@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A FORK IS A POINTER, NEVER A COPY (docs/design/protobuf-design/fork-lineage.md).

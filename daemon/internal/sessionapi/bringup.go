@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 // ErrWorkspaceClosed refuses a start of a workspace marked closed. A closed

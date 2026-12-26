@@ -3,9 +3,9 @@ package chat
 import (
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // A THREAD'S NAME IS ITS FIRST QUESTION'S ABBREVIATION (owner ruling,

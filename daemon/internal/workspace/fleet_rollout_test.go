@@ -13,20 +13,20 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestWorkspaceFleetTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

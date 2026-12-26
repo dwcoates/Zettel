@@ -1,7 +1,7 @@
 package filestate
 
 import (
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // FileSpace is what the state database's file is made of.

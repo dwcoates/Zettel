@@ -9,8 +9,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/viewquiet"
+	"zettel/shared/ids"
 )
 
 // quietGate puts the harness's resolver behind a quiet gate, followed as the

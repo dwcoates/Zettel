@@ -6,8 +6,8 @@ import (
 
 	"zettel/logging/buildreport"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/stateroot"
 )
 
 func records(log *dlog.TestLogger, level, op string) []dlog.Record {

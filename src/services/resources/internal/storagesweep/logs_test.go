@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // discardCall is one DiscardWorkspace the sweep made.

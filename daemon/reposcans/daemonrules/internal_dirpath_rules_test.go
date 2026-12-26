@@ -14,25 +14,21 @@ import (
 )
 
 // internalDirpathDir is the package these rules hold, under the daemon module's root.
-const internalDirpathDir = "internal/dirpath"
+const internalDirpathDir = "../src/shared/dirpath"
 
 // TestNoPackageRespellsSame pins that every comparison of two directories by
 // their resolved symlinks is Same's, so no package keeps a drifting copy.
 func TestNoPackageRespellsSame(t *testing.T) {
 	sourcescan.InPackage(t, internalDirpathDir)
 	// Arrange
-	internal, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var copies []string
 
 	// Act
-	err = repofiles.WalkDir(internal, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == filepath.Join(internal, "dirpath") {
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == filepath.Join(sourcescan.DaemonRoot(t), internalDirpathDir) {
 			return nil
 		}
 		raw, err := repofiles.ReadFile(path)
@@ -64,7 +60,7 @@ func TestNoDaemonSourceHandRollsWithin(t *testing.T) {
 	var found []string
 
 	// Act
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"internal/dirpath"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/dirpath"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok && handRollsWithin(call) {
 				found = append(found, fset.Position(call.Pos()).String())

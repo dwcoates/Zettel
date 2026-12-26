@@ -9,11 +9,11 @@ import (
 	"strings"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/outputtext"
-	"zettel/daemon/internal/persistentwifi"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/dlog"
+	"zettel/shared/outputtext"
+	"zettel/shared/restarttiming"
+	"zettel/shared/stateroot"
+	"zettel/shared/wifiapp"
 )
 
 const opBuild = "daemon.deploy.build"
@@ -215,7 +215,10 @@ func (b *ScriptBuilder) steps(staging string) []buildStep {
 	if b.WifiInstalled != "" {
 		// THE HELPER'S OWN BUILD, not a build-frontend target: build.sh is the
 		// one build of the app, which the installer runs too
-		// (bin/requirements.sh, install_app_build).
+		// (bin/requirements.sh, install_app_build). The path named here is the
+		// forwarder to src/services/wifi/helper/build.sh: an older daemon
+		// deploying a newer checkout runs it too
+		// (proto/vocab/staged-build.json, "wifi_helper_command").
 		steps = append(steps, buildStep{
 			name: "wifi",
 			argv: []string{"bash", filepath.Join(b.ModuleRoot, "wifi-helper", "build.sh"), Staged{Dir: staging}.WifiApp(), "--reuse", b.WifiInstalled},
@@ -261,7 +264,7 @@ func (s Staged) DaemonBin() string { return filepath.Join(s.Dir, "daemon", "bin"
 
 // WifiApp is the staged Wi-Fi helper app.
 func (s Staged) WifiApp() string {
-	return filepath.Join(s.Dir, "wifi-helper", persistentwifi.WifiAppName)
+	return filepath.Join(s.Dir, "wifi-helper", wifiapp.Name)
 }
 
 // wifiSourceHash names a Wi-Fi helper app by the hash of the sources it was

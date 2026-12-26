@@ -11,8 +11,8 @@ import (
 	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // start is the instant every test's deploy begins at.

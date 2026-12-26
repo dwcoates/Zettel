@@ -1,4 +1,4 @@
-# learn/
+# src/services/learn/
 
 learn is Zettel's knowledge graph: every question asked in a chat thread,
 and its answer, as a node in a graph of questions asked of answers. This
@@ -56,5 +56,5 @@ the spoken term would clash in code.
 Run the suites with:
 
 ```bash
-../bin/background.sh go test ./...
+../../../bin/background.sh go test ./...
 ```

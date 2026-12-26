@@ -3,8 +3,8 @@ package wsm
 import (
 	"context"
 	"database/sql"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/shared/dlog"
 )
 
 // pullRequestsDDL is the layout-96 addition: the subscriptions, their owed

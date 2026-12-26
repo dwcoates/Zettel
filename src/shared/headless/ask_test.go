@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // scriptedRunner answers each Run with the next of its answers.

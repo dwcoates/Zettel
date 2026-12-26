@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE BRANCH'S COMMIT COUNT, as the roster's detail panel states it

@@ -31,14 +31,14 @@ import (
 
 	"path/filepath"
 	"strings"
-	"zettel/daemon/internal/appfreeze"
 	"zettel/logging/zettelhome"
+	"zettel/services/wifi/internal/appfreeze"
+	"zettel/shared/wifiapp"
 )
 
-// EnvToolsDir replaces the directory EVERY host tool is resolved from: each
-// tool becomes `<dir>/<its base name>`. It is the test and operator knob, the
-// sibling of ZETTEL_BROWSER_CMD; unset is the production layout.
-const EnvToolsDir = "ZETTEL_PERSISTENT_WIFI_TOOLS_DIR"
+// EnvToolsDir replaces the directory EVERY host tool is resolved from
+// (wifiapp.EnvToolsDir).
+const EnvToolsDir = wifiapp.EnvToolsDir
 
 // EnvHotspot names the phone hotspot the failover joins when Wi-Fi is lost
 // with the lid closed and the mode on. It is per-user and has no default:
@@ -71,7 +71,7 @@ type Tools struct {
 	// Ps lists the process table for the application freezer.
 	Ps string
 	// Pkill stops the Wi-Fi helper's asks a rebuilt helper replaced
-	// (StopAsks).
+	// (wifiapp.StopAsks).
 	Pkill string
 	// Open launches the Wi-Fi helper app (WifiApp) as its own app, so macOS
 	// attributes its Location Services permission to the helper and not to
@@ -100,27 +100,13 @@ func DefaultTools() Tools {
 		Caffeinate:   "/usr/bin/caffeinate",
 		Brightness:   "/opt/homebrew/bin/mac-brightness",
 		Ps:           "/bin/ps",
-		Pkill:        "/usr/bin/pkill",
+		Pkill:        wifiapp.DefaultPkill,
 		Open:         "/usr/bin/open",
 		// The path is the one macOS ships.
 		SystemProfiler: "/usr/sbin/system_profiler",
 		Log:            "/usr/bin/log",
 	}
 }
-
-// WifiAppIn is where Zettel installs its Wi-Fi helper app in HOME
-// (wifi-helper/build.sh's default).
-func WifiAppIn(home zettelhome.Home) string {
-	return home.Path(WifiAppName)
-}
-
-// WifiAppName is the Wi-Fi helper app's bundle name, installed by the deploy
-// (deploy.Live.WifiApp) and launched by the failover.
-const WifiAppName = "ZettelWifi.app"
-
-// wifiAppExecutable is the helper's executable inside its bundle
-// (wifi-helper/Info.plist's CFBundleExecutable).
-const wifiAppExecutable = "Contents/MacOS/zettel-wifi"
 
 // ToolsIn is every tool resolved from one directory by its base name.
 func ToolsIn(dir string) Tools {
@@ -138,7 +124,7 @@ func ToolsIn(dir string) Tools {
 		Open:           in(d.Open),
 		SystemProfiler: in(d.SystemProfiler),
 		Log:            in(d.Log),
-		WifiApp:        filepath.Join(dir, WifiAppName),
+		WifiApp:        filepath.Join(dir, wifiapp.Name),
 	}
 }
 
@@ -237,15 +223,6 @@ func configFromEnv(goos string, getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// ToolsFromEnv resolves only the macOS tools from getenv: what a process that
-// merely stops the Wi-Fi helper's waiting asks (StopAsks) needs, without the
-// lid, the power source, the hotspot or the freeze list, which belong to the
-// persistent-wifi service. The tools dir's rules are ConfigFromEnv's.
-func ToolsFromEnv(getenv func(string) string) (Tools, error) {
-	tools, _, err := toolsFromEnv(runtime.GOOS, getenv)
-	return tools, err
-}
-
 // toolsFromEnv resolves the tools of goos: the tools dir's, else the
 // production layout.
 func toolsFromEnv(goos string, getenv func(string) string) (Tools, LinuxTools, error) {
@@ -265,6 +242,6 @@ func toolsFromEnv(goos string, getenv func(string) string) (Tools, LinuxTools, e
 	if err != nil {
 		return Tools{}, LinuxTools{}, fmt.Errorf("persistentwifi: the Wi-Fi helper app cannot be found: %w", err)
 	}
-	tools.WifiApp = WifiAppIn(home)
+	tools.WifiApp = wifiapp.In(home)
 	return tools, LinuxTools{}, nil
 }

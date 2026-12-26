@@ -11,10 +11,10 @@ import (
 	"time"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // queueOf answers the harness's checked queue.

@@ -1,6 +1,7 @@
 // Package watcherrpc is the Watcher service's two connections: the service's
-// own socket (watcher.v1.Watcher), which the daemon dials, and the daemon's
-// host service (watcher.v1.WatcherHost), which the service dials.
+// own socket (watcher.v1.Watcher), which the daemon dials
+// (daemon/internal/watcherrpc), and the daemon's host service
+// (watcher.v1.WatcherHost), which the service dials.
 //
 // BOTH ENDS ARE HELD. The service's socket is a socket holder's
 // (com.zettel.sockethold.watcher), so a daemon's call made while the
@@ -24,12 +25,12 @@ import (
 	watcherv1 "zettel/proto/watcher/v1"
 	"zettel/proto/watcher/v1/watcherv1connect"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/servicemain"
-	"zettel/daemon/internal/transportcut"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/h2cserver"
+	"zettel/shared/servicemain"
+	"zettel/shared/transportcut"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -39,7 +40,7 @@ const EnvSocket = "ZETTEL_WATCHER_SOCKET"
 // Server serves watcher.v1.Watcher over Connect on a listener.
 type Server struct {
 	// h2c serves the handler, tracks every connection and closes each still
-	// open at Shutdown (internal/h2cserver).
+	// open at Shutdown (src/shared/h2cserver).
 	h2c *h2cserver.Server
 	log dlog.Logger
 }
@@ -61,13 +62,6 @@ func (s *Server) Serve(ln net.Listener) error { return s.h2c.Serve(ln) }
 // Shutdown stops accepting, waits for every request in flight within CTX, and
 // closes every connection still open.
 func (s *Server) Shutdown(ctx context.Context) error { return s.h2c.Shutdown(ctx) }
-
-// Dial answers the daemon's client of the service on its socket, and the
-// function that closes its idle connections.
-func Dial(socketPath string) (watcherv1connect.WatcherClient, func()) {
-	transport := h2cclient.UnixTransport(socketPath, nil)
-	return watcherv1connect.NewWatcherClient(&http.Client{Transport: transport}, "http://watcher.uds"), transport.CloseIdleConnections
-}
 
 // ErrNoDaemon is a host call made while daemon.addr names no daemon.
 var ErrNoDaemon = errors.New("watcherrpc: daemon.addr names no daemon")
@@ -94,27 +88,6 @@ func DaemonAbsent(err error) bool {
 func DaemonLeft(err error) bool {
 	var goAway http2.GoAwayError
 	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) || transportcut.EndedEarly(err) || errors.As(err, &goAway)
-}
-
-// standingDown marks a host call's Connect error as the daemon's own answer that
-// it is handing over or exiting.
-const standingDown = "zettel-daemon-standing-down"
-
-// StandingDown is the Connect error a host call is answered when CAUSE is this
-// daemon handing over or exiting rather than a failure (DaemonStandingDown
-// reads it back).
-func StandingDown(cause error) error {
-	err := connect.NewError(connect.CodeUnavailable, cause)
-	err.Meta().Set(standingDown, "true")
-	return err
-}
-
-// DaemonStandingDown reports whether ERR, a host call's, is a daemon's answer
-// that it is handing over or exiting (StandingDown). The next daemon takes the
-// same call.
-func DaemonStandingDown(err error) bool {
-	var answered *connect.Error
-	return errors.As(err, &answered) && answered.Meta().Get(standingDown) != ""
 }
 
 // DialHost answers the service's client of the daemon's host service: each

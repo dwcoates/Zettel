@@ -7,9 +7,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/ratewindow"
+	"zettel/shared/dlog"
 )
 
 // lockHoldBudget is how long one hold of the resolver's mutex may last before

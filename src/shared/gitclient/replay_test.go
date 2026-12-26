@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/dlog"
+	"zettel/shared/shellword"
 )
 
 // oid is a SHA-1 object id a test names by number.

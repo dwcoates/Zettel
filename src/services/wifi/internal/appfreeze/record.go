@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"syscall"
 
-	"zettel/daemon/internal/jsonrecord"
+	"zettel/shared/jsonrecord"
 )
 
 // Record is the frozen set: every process the quiet state may have stopped,

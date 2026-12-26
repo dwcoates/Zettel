@@ -9,7 +9,7 @@ import (
 	"os"
 	"sync/atomic"
 
-	"zettel/daemon/internal/h2cclient"
+	"zettel/shared/h2cclient"
 )
 
 // RefusedDials answers an http.Client whose first REFUSALS dials of the unix

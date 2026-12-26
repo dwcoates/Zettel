@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ErrFollowFailed is Await's error when the change report itself failed,

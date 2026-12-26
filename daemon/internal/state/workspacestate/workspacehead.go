@@ -1,8 +1,8 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/ids"
 	workspacev1 "zettel/proto/workspace/v1"
+	"zettel/shared/ids"
 )
 
 // WorkspaceHead is the part of a workspace's row a request is resolved by:

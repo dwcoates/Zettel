@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A DISABLED WORKSPACE TAKES NO PROMPT AND DELIVERS NONE

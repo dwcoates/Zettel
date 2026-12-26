@@ -11,8 +11,8 @@ import (
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PAGE VERDICT IS THE PAGE HALF OF WORKSPACE RESOURCE ALLOCATION (owner

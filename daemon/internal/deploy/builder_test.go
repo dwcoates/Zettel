@@ -16,11 +16,11 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
 )
 
 func newScriptBuilder(t *testing.T, answers map[string]runAnswer) (*ScriptBuilder, *scriptedRunner, *dlog.TestLogger) {

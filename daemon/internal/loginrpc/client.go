@@ -1,3 +1,8 @@
+// The daemon's client of the Login service (login.v1.Login), whose server the
+// service holds (src/services/login/internal/loginrpc). Everything said here is
+// login.v1's own messages; the daemon routes a workspace to its account root
+// and passes OpenLogin, SendLoginInput, CloseLogin and WatchLoginTerminal
+// through to the service.
 package loginrpc
 
 import (
@@ -11,11 +16,17 @@ import (
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/servicewatch"
 )
+
+// EnvSocket overrides the service socket's default path (the service's own
+// constant, the login service's loginrpc.EnvSocket, spells the same name): the
+// daemon's --login-socket beats it. It is stated here too so the daemon's
+// closure never imports the service.
+const EnvSocket = "ZETTEL_LOGIN_SOCKET"
 
 // Operations the client's records carry.
 const (

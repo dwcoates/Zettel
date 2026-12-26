@@ -14,7 +14,7 @@ import (
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // olderQueued holds "older" behind the running turn with a waiting verdict.

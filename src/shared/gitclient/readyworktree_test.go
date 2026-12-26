@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // readyTree makes the linked worktree ID at HOME/ID as git leaves a ready one:

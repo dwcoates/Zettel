@@ -6,14 +6,14 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/shimsocket"
+	"zettel/shared/dlog"
 )
 
 // stepNames is the fixture's reported steps by name, with a vendor retry's

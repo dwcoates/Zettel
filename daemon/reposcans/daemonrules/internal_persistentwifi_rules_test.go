@@ -7,7 +7,7 @@ import (
 )
 
 // internalPersistentwifiDir is the package these rules hold, under the daemon module's root.
-const internalPersistentwifiDir = "internal/persistentwifi"
+const internalPersistentwifiDir = "../src/services/wifi/internal/persistentwifi"
 
 // TestTheStandingIsHeardNeverRepeated pins the re-read to the host's own
 // change signals: a clock.Repeat beside them, or a second hand-rolled wait

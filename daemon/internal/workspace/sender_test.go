@@ -11,11 +11,11 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // fakeSenderClient answers each shim verb with whatever a test arranged.

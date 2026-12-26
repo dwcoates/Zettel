@@ -15,7 +15,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func subRef(id string) *zettelv1.SubsectionRef { return &zettelv1.SubsectionRef{Id: id} }

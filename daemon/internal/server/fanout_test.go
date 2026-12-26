@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 func fanOutWorkspace(id string) *workspacestate.Workspace {

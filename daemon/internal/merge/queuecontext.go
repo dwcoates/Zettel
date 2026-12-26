@@ -3,7 +3,7 @@ package merge
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const opQueueContext = "daemon.merge.set_context_optimization"

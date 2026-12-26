@@ -10,11 +10,11 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/unconfigured"
-	"zettel/daemon/internal/usersetup"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
+	"zettel/shared/usersetup"
 )
 
 // DefaultLaunchWindow is how long a launcher is given to exit before it is

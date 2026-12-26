@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
+	idspkg "zettel/shared/ids"
 )
 
 // at is a fixed instant DAYS days into the fixture's calendar.

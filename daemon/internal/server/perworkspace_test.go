@@ -3,8 +3,8 @@ package server
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 func TestPerWorkspaceMintsAnEntryOnFirstUse(t *testing.T) {

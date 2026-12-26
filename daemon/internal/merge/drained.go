@@ -13,8 +13,8 @@ import (
 	"zettel/logging/clock"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/backoff"
+	"zettel/shared/dlog"
 )
 
 // This file is a repository's QUEUE DRAIN: the scripts its deploy config runs

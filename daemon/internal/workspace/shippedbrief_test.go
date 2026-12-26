@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/prompts"
 )
 
 // shippedPromptsDir is the module's own brief corpus, as seen from this

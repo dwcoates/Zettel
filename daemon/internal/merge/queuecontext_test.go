@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestAQueueDoesOnlyTheHalvesItsRepositoryLeftOn(t *testing.T) {

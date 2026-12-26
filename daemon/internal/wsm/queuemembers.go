@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // A MERGE STANDING ON ITS QUEUE IS A MEMBER OF THE MERGE QUEUE'S SPACE (stage

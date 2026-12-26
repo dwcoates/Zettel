@@ -7,18 +7,19 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"zettel/shared/standdown"
 
 	"google.golang.org/protobuf/proto"
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/slackwatch"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherhost/watcherhosttest"
-	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/prwatch"
+	"zettel/services/watcher/internal/slackwatch"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherhost/watcherhosttest"
+	"zettel/services/watcher/internal/watcherrpc"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
 )
 
 var testPR = watcherstore.PullRequestKey{Owner: "o", Repo: "r", Number: 7}
@@ -167,7 +168,7 @@ func TestCreateSlackIntakeFailures(t *testing.T) {
 		{name: "a name no workspace can have", arrange: func(h *watcherhosttest.Host) { h.InvalidIntakeName = true }, want: slackwatch.ErrIntakeRefused},
 		{name: "no daemon up", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = onPort(1, syscall.ECONNREFUSED) }, want: slackwatch.ErrDaemonAway},
 		{name: "a daemon that left", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = onPort(1, syscall.ECONNRESET) }, want: slackwatch.ErrDaemonAway},
-		{name: "a daemon standing down", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = watcherrpc.StandingDown(errors.New("handing over")) }, want: slackwatch.ErrDaemonAway},
+		{name: "a daemon standing down", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = standdown.HostCall(errors.New("handing over")) }, want: slackwatch.ErrDaemonAway},
 		{name: "a daemon that does not answer", arrange: func(h *watcherhosttest.Host) { h.IntakeErr = errors.New("down") }},
 	}
 	for _, tt := range tests {

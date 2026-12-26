@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // The sites the fixtures write, by the function and template that key them.

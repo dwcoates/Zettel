@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/learn/internal/graph"
 	learnv1 "zettel/proto/learn/v1"
+	"zettel/services/learn/internal/graph"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 )

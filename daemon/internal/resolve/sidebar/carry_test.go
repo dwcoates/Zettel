@@ -4,14 +4,14 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergefacts"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // carriedChanges counts the status and visibility changes R recorded after

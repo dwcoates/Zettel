@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // fakeLogins records every session a completed login began, and every root a

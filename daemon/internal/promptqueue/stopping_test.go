@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
 )
 
 // A RUNNING TURN WHOSE KILL THE SHIM CONFIRMED IS STOPPING (2026-12-14,

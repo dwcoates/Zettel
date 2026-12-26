@@ -9,9 +9,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE IN REMOTE CONTROL IS NEVER GATED, NEVER PARKED AND NEVER

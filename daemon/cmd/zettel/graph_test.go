@@ -17,16 +17,16 @@ import (
 	"zettel/daemon/internal/chessboardrpc"
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
-	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/externalbrowser"
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/features"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/slackchannels"
 
@@ -34,9 +34,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/server"
-	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/workspace"
 	"zettel/logging/zettelhome"
+	"zettel/shared/sessionlock"
 )
 
 // TestAdoptedDeathWitnessReportsAFreeLockAsDeath pins that a workspace lock

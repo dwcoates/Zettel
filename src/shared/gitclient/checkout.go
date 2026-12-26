@@ -28,10 +28,10 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/proccpu"
 	"zettel/logging/childgroup"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/proccpu"
 )
 
 const (

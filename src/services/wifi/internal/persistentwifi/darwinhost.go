@@ -12,11 +12,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"zettel/shared/wifiapp"
 
 	"zettel/logging/clock"
 	"zettel/logging/hostpower"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // darwinHost is macOS's Host: pmset for the power settings, the energy mode
@@ -243,7 +244,7 @@ func (h *darwinHost) runHelper(ctx context.Context, verb string, flags []string,
 // launch and no other helper.
 func (h *darwinHost) stopHelperLaunch(ctx context.Context, verb, out string) error {
 	ended := fmt.Errorf("the Wi-Fi helper's %s was abandoned before it answered: %w", verb, ctx.Err())
-	_, err := pkillHelper(context.WithoutCancel(ctx), h.clock, h.runner, h.tools, verb+" launch", verb, " .*--out "+regexp.QuoteMeta(out)+"$")
+	_, err := wifiapp.Stop(context.WithoutCancel(ctx), h.clock, h.runner, wifiapp.Tools{App: h.tools.WifiApp, Pkill: h.tools.Pkill}, verb+" launch", verb, " .*--out "+regexp.QuoteMeta(out)+"$")
 	if err != nil {
 		return errors.Join(ended, fmt.Errorf("%w: %w", errHelperNotStopped, err))
 	}

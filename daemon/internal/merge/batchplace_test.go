@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 func TestABatchIsTestedOnceLandsAtOnceAndDeploysOnce(t *testing.T) {

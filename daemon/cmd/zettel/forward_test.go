@@ -14,8 +14,6 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/merge"
@@ -25,6 +23,8 @@ import (
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // recordingRelay is a workspace.HostRelay that records feed tail returns and

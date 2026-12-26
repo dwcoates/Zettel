@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/powerlabels/powerlabelstest"
+	"zettel/shared/powerlabels/powerlabelstest"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/server"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 
 	"zettel/logging/metrics"
 )

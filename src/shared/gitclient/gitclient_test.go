@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // commitLine renders one line of commitFormat output.

@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zettel/daemon/reposcans/internal/repofiles"
@@ -18,11 +17,11 @@ const internalCommandcatalogCatalogtestDir = "internal/commandcatalog/catalogtes
 func TestNoTestHandRollsANamedCatalog(t *testing.T) {
 	sourcescan.InPackage(t, internalCommandcatalogCatalogtestDir)
 	// Arrange.
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act.
-	err := repofiles.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

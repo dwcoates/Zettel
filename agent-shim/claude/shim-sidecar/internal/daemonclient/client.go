@@ -669,7 +669,7 @@ func addressLine(raw string) string {
 
 // pidLinePrefix marks the second line of a daemon.addr advertisement, which
 // carries the advertising daemon's process id. This mirrors
-// daemon/internal/daemonaddr's ReadAdvertisement, which this package cannot
+// src/shared/daemonaddr's ReadAdvertisement, which this package cannot
 // import: daemonaddr lives under a different module's internal tree, so the
 // on-disk shape is duplicated here rather than shared.
 const pidLinePrefix = "pid="

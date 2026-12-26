@@ -12,9 +12,9 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/stallbeat"
+	"zettel/shared/dlog"
 )
 
 // webhostRecord is a webhost ClientLog request carrying one record.

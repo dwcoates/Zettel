@@ -9,8 +9,8 @@ import (
 
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/shared/ids"
 )
 
 // TestInterruptedArmSetsTheInterruptedOutcome covers the one interruption

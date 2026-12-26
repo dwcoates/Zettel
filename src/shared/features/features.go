@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/usersetup"
 )
 
 // The features' names, as a requirements manifest's `enabled_by` names them.

@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A PROMPT'S PASS OF A COLD GATE IS SPENT ONCE, ACROSS DAEMONS. A prompt an

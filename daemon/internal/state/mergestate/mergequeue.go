@@ -1,7 +1,7 @@
 package mergestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MergeReturn is where ReturnRemediatedMerge put a merge back in line.

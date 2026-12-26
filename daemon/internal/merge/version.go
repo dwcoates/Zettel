@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
 
 	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"

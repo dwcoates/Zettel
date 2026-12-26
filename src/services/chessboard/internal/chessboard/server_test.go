@@ -12,8 +12,8 @@ import (
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/h2cclient"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // serverFixture is a Server over a boardsFixture, served on a unix socket

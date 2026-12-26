@@ -12,9 +12,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 const testOp = "daemon.test.watch"

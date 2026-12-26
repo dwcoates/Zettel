@@ -4,7 +4,7 @@ A workspace app for Claude Code agents: an Emacs frontend (`lisp/*.el`), a resid
 per-session TypeScript shim driving the Claude SDK (`agent-shim/claude/shim/`), a
 browser GUI (`webapp/`), two OS-managed services carrying the file plane
 (`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`), and learn
-(`learn/`), the OS-managed knowledge-graph service behind chat threads.
+(`src/services/learn/`), the OS-managed knowledge-graph service behind chat threads.
 
 The shim and the sidecar write the record store; the daemon only reads it,
 through the store's read-only face (`storeread.v1`, on a socket of its own),
@@ -14,12 +14,12 @@ there, so showing a conversation never needs a shim up.
 
 The knowledge graph and chat have a glossary of their own, and every term in
 it is the one word for its concept in code, protos and docs alike: see
-`learn/AGENTS.md` "Glossary". The planning record is
+`src/services/learn/AGENTS.md` "Glossary". The planning record is
 `docs/plans/knowledge-graph/PLAN.md`.
 
 On macOS the desktop notifications are posted by Zettel.app, a Swift app of
 this repository (`launcher/`), the launcher, not by the daemon or any Homebrew
-tool: see `launcher/AGENTS.md`. The knowledge-graph service in `learn/` is a different
+tool: see `launcher/AGENTS.md`. The knowledge-graph service in `src/services/learn/` is a different
 system.
 
 Zettel's metaprompt (`metaprompt.md`) governs every session here, then the
@@ -1639,7 +1639,7 @@ EXECs the daemon.
 - It is an `exec`, so the pid Emacs holds IS the daemon's. The sentinel,
   the boot wait's exit branch and `zettel-workspace-daemon--spawned-here-p` all
   keep watching the real process.
-- The daemon takes the file over at boot (`daemon/internal/dlog/stdio.go`):
+- The daemon takes the file over at boot (`src/shared/dlog/stdio.go`):
   it re-opens `daemon.stdio.log` as a rotating file and duplicates it onto
   fds 1 and 2, whether the inherited descriptor is still that file or one a
   predecessor rolled away, so the file rotates at 64 MiB and ages out three days after
@@ -2421,8 +2421,8 @@ What carries the cleanup out today:
   follows. A failed merge skips all of this, which is what keeps a failed
   one-shot open.
 - **The reaper sweeps the landed worktrees the queue never saw.**
-  `daemon/internal/worktreereap/reaper.go`, run by the Resource Manager service
-  (`daemon/AGENTS.md` "The landed-worktree reaper"): every linked worktree whose changes are already
+  `src/services/resources/internal/worktreereap/reaper.go`, run by the Resource Manager service
+  (`src/services/resources/AGENTS.md`, "The landed-worktree reaper"): every linked worktree whose changes are already
   on the default branch, once idle, clean and not an open workspace's, is
   removed, and its branch is deleted with `DeleteBranchAt` at the judged
   head. It only sees branches that still have a worktree.
@@ -2944,7 +2944,7 @@ Zettel runs on a Linux desktop through freedesktop standards, never one distribu
   - every Go module's tests, natively;
   - a webview drawing a page and running JavaScript under Xvfb.
 - **What is proven only against fakes**, because no Linux laptop was at hand:
-  - persistent wifi (`daemon/internal/persistentwifi/linuxhost.go`): the logind inhibitor that keeps a closed lid awake, nmcli's joins, leaves and scans, the power-saver profile, DPMS display sleep, and the lid heard from the kernel's lid switch;
+  - persistent wifi (`src/services/wifi/internal/persistentwifi/linuxhost.go`): the logind inhibitor that keeps a closed lid awake, nmcli's joins, leaves and scans, the power-saver profile, DPMS display sleep, and the lid heard from the kernel's lid switch;
   - the application freezer's Linux naming (an application is its executable);
   - links opening in `google-chrome`'s routed profile.
 - **Trying a change on Linux** is `bin/linux-vm.sh`: `create` makes the Lima VM once, and `smoke [REV]` starts it, pushes the commit into the VM's `~/Zettel` over Lima's ssh, runs the installer there, and stops the VM.
@@ -3023,7 +3023,7 @@ manifest, and `bin/requirements.sh` is the one program that reads them.
   - The daemon reads the module root's `requirements.json` at boot (`paths.RequirementsManifest`): its `env` entries are the per-user settings every daemon it spawns refreshes from Emacs's env file (`internal/userenv`, which reads its path from `env-file` in the state root, where Emacs records it at every link), so a checkout without a readable one refuses the daemon's boot rather than its first deploy.
   - The same read names the configured Emacs app (`install.source.<platform>.app` of the `emacs` entry, `internal/emacsapp`), whose executables every merge gate's PATH names first (`gateEnv`; the test runner reads the same entry through the same parse, `testrun/emacsapp`, for the `PATH` its units run with): the daemon's own PATH is the one the env file held when Emacs started, and after the app's rename (2026-12-19) it named a directory that no longer existed, so every ERT gate failed on `execvp() of 'emacs'` (2026-12-21). A manifest naming no Emacs refuses the boot; a configured app with no executable is a `daemon.merge.gate_emacs` WARN.
   - Every daemon reader of a manifest reads it through `internal/reqmanifest.Read`, never its own `os.ReadFile` and `json.Unmarshal`.
-  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `learn/`), and the root's `includes` names every one of them.
+  - Each system keeps its own `requirements.json` beside its code (`lisp/`, `daemon/`, `webapp/`, `proto/`, `e2e/`, `agent-shim/claude/shim/`, `agent-shim/shim-lock/`, `agent-shim/vendor-holder/`, `agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`), and the root's `includes` names every one of them.
   - An id two systems share (a toolchain like `go` or `node`) is declared identically in each, and the runner refuses any difference.
 - **Packages come from the platform's own package manager.**
   - macOS uses Homebrew (`brew`, `brew_cask`).

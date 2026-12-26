@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestProductionChecksOfResolvesTheRepositorysChip(t *testing.T) {

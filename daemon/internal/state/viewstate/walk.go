@@ -4,8 +4,8 @@ import (
 	"slices"
 	"sort"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	idspkg "zettel/shared/ids"
 )
 
 // Anchor is where an arrangement puts something among a list's entries:

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 // oweOne leaves the harness workspace's waiting merge owed: a transfer took it,

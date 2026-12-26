@@ -1,12 +1,12 @@
 package footer
 
 import (
-	"zettel/daemon/internal/shimapi"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/shared/dlog"
 )
 
 // status resolves the whole status family — the coarse status, its step and

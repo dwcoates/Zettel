@@ -1,8 +1,8 @@
 package mergeapi
 
 import (
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 // AbandonCause names WHY a queued merge left its queue before it ever ran.

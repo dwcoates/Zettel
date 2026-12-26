@@ -15,11 +15,11 @@ import (
 	"zettel/daemon/internal/state/displaystate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // lateDaemon is a daemon over stores of its own, on a clock the test sets.

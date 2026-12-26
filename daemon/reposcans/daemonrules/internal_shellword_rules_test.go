@@ -11,7 +11,7 @@ import (
 )
 
 // internalShellwordDir is the package these rules hold, under the daemon module's root.
-const internalShellwordDir = "internal/shellword"
+const internalShellwordDir = "../src/shared/shellword"
 
 // TestNoProductionSourceHandRollsTheQuoting fails on any daemon source outside
 // this package that spells the quote-escape idiom itself, so every caller goes
@@ -19,7 +19,7 @@ const internalShellwordDir = "internal/shellword"
 func TestNoProductionSourceHandRollsTheQuoting(t *testing.T) {
 	sourcescan.InPackage(t, internalShellwordDir)
 	// Arrange.
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	self, err := filepath.Abs(".")
 	if err != nil {
 		t.Fatalf("resolve this package: %v", err)
@@ -27,7 +27,7 @@ func TestNoProductionSourceHandRollsTheQuoting(t *testing.T) {
 	var offenders []string
 
 	// Act.
-	walkErr := repofiles.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+	walkErr := sourcescan.WalkTrees(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

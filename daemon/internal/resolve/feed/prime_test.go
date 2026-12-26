@@ -7,8 +7,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/shared/ids"
 )
 
 func TestPrimingReadsAWorkspacesFactsOnce(t *testing.T) {

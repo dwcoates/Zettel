@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
 )
 
 // The harness's queue_drained scripts.

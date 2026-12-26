@@ -2,11 +2,11 @@ package turnpath
 
 import (
 	"zettel/daemon/internal/children"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // childrenForwarder carries the roster's registries and arm moves, and the

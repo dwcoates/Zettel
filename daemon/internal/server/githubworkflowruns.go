@@ -11,9 +11,9 @@ import (
 	watcherv1 "zettel/proto/watcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/watcherapi"
+	"zettel/shared/dlog"
 )
 
 // The agent API's GitHub workflow-run follows: a workspace's subscription to

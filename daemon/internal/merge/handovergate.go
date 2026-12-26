@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/handovercheck"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // This file is the gate's HANDOVER CHECK (internal/handovercheck): for a

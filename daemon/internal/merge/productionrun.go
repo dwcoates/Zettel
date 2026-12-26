@@ -11,9 +11,9 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ON-DEMAND PRODUCTION RUN (zettel.v1.RunProductionCheck). A run tells

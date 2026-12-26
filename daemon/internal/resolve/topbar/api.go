@@ -35,14 +35,14 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/claudesettings"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // Resolver is the topbar's whole surface.

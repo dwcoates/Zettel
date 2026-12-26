@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
+	"zettel/shared/wifiapp"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // THE WI-FI SCAN (owner ruling, 2026-11-14): the failover joins only networks
@@ -113,7 +110,7 @@ const (
 // The helper's verbs (wifi-helper/main.swift).
 const (
 	verbScan      = "scan"
-	verbAuthorize = "authorize"
+	verbAuthorize = wifiapp.VerbAuthorize
 	verbHotspot   = "hotspot"
 )
 
@@ -197,58 +194,6 @@ func (c *Controller) askAuthorization(ctx context.Context) {
 		return
 	}
 	c.log.Info(opFailover, "asked macOS for the Wi-Fi helper's Location Services permission; its prompt waits for the owner", fields)
-}
-
-// Expected time and bound of pkillHelper's pkill, spawned the way the daemon
-// spawns it. The live daemon deploys on the same host the merge queue's test
-// gate runs on, so the healthy worst case is the one under that gate's load.
-// Measured 2026-11-17 19:07 in the gate's full run of the selected suites
-// (8 slots, 1146s of cpu in 180s): the deploy timed this stop of a one-line
-// fake pkill at 200ms, and the daemon's 259 spawns of a fake git across that
-// run's kept artifacts had a p99 of 78ms and a worst of 91ms. The expected
-// time is the 200ms the gate measured, and the bound 2.5 times it. The
-// earlier 140ms bound, measured 2026-11-16 at load average 4 to 6 (1500
-// pkills, worst 56ms), fired under that gate.
-const (
-	pkillHelperExpected = 200 * time.Millisecond
-	pkillHelperBound    = 500 * time.Millisecond
-)
-
-// StopAsks stops every authorize ask of the helper app installed in TOOLS
-// (TOOLS.WifiApp) that is still running, and reports whether one was. The
-// deploy calls it once it installed a rebuilt helper: an ask waits on the
-// owner unbounded and holds the bundle's one Location Services client, so an
-// ask of the build the install replaced (whose answer would go to the old
-// signature) kept every scan of the installed build from hearing its
-// standing (2026-11-16 02:53). The next scan asks again, from the installed
-// helper. A scan is never stopped: it ends on its own within scanBound.
-func StopAsks(ctx context.Context, clk clock.Source, r Runner, tools Tools) (bool, error) {
-	return pkillHelper(ctx, clk, r, tools, "asks", verbAuthorize, "( |$)")
-}
-
-// pkillHelper is THE ONE stop of Wi-Fi helper processes: `pkill -f` of the
-// helper executable installed in TOOLS (TOOLS.WifiApp) running VERB, the rest
-// of its argv matching TAIL (a regexp), bounded by pkillHelperBound on CLK. It
-// reports whether one was running; WHAT names the processes in an error.
-func pkillHelper(ctx context.Context, clk clock.Source, r Runner, tools Tools, what, verb, tail string) (bool, error) {
-	bounded, cancel := clk.WithTimeout(ctx, pkillHelperBound)
-	defer cancel()
-	exe := filepath.Join(tools.WifiApp, wifiAppExecutable)
-	pattern := "^" + regexp.QuoteMeta(exe) + " " + verb + tail
-	out, code, err := r.Run(bounded, runDir, []string{tools.Pkill, "-f", pattern})
-	switch {
-	case bounded.Err() != nil:
-		return false, fmt.Errorf("pkill of the Wi-Fi helper's %s did not end within %s (expected %s): %w", what, pkillHelperBound, pkillHelperExpected, bounded.Err())
-	case err != nil:
-		return false, fmt.Errorf("pkill could not be run: %w", err)
-	case code == 0:
-		return true, nil
-	case code == 1:
-		// pkill answers 1 when nothing matched: no such helper was running.
-		return false, nil
-	default:
-		return false, fmt.Errorf("pkill exited %d: %s", code, strings.TrimSpace(out))
-	}
 }
 
 // recordScanCauseLocked records a scan's failure once per distinct cause

@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/shared/ids"
 )
 
 var (

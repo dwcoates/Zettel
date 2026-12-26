@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
 )
 
 func TestRunGuard(t *testing.T) {

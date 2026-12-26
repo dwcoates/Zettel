@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/tempdirs/tempdirstest"
 
 	"zettel/daemon/internal/audiooutput"
 	"zettel/logging/zettelhome"

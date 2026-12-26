@@ -2,9 +2,9 @@
 // the platform's service manager keeps running, like the persistent-wifi
 // service. It owns Zettel's resource measures and sweeps
 // (docs/design/protobuf-design/resource-manager.md): the process collector and its
-// restart windows (internal/procmetrics), the web-content sampler
-// (internal/webfootprint), the daily storage sweep (internal/storagesweep)
-// and the daily landed-worktree reaper (internal/worktreereap). It serves
+// restart windows (src/shared/procmetrics), the web-content sampler
+// (src/services/resources/internal/webfootprint), the daily storage sweep (src/services/resources/internal/storagesweep)
+// and the daily landed-worktree reaper (src/services/resources/internal/worktreereap). It serves
 // resourcemanager.v1.ResourceManager to the Zettel daemon over a unix
 // socket a socket holder owns, so the daemon's connects queue until the
 // service accepts, and it serves its process and host series on its own
@@ -12,7 +12,7 @@
 //
 // IT IS ISOLATED FROM THE DAEMON (services/AGENTS.md, "An auxiliary service is
 // isolated from the daemon"): it reads the daemon's workspace and repository
-// records through a read-only connection of its own (internal/wsrecord),
+// records through a read-only connection of its own (src/services/resources/internal/wsrecord),
 // finds which workspace a process belongs to from the process's own argv, and
 // asks the daemon only its pid and its standing Emacs, through the host verb
 // its own package declares.
@@ -49,21 +49,21 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/durationknob"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/gitmetrics"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/powerlabels"
-	"zettel/daemon/internal/procmetrics"
-	"zettel/daemon/internal/resourcesrpc"
-	"zettel/daemon/internal/servicemain"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/webfootprint"
-	"zettel/daemon/internal/wsrecord"
 	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
+	"zettel/services/resources/internal/resourcesrpc"
+	"zettel/services/resources/internal/webfootprint"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/durationknob"
+	"zettel/shared/gitclient"
+	"zettel/shared/gitmetrics"
+	"zettel/shared/ids"
+	"zettel/shared/powerlabels"
+	"zettel/shared/procmetrics"
+	"zettel/shared/servicemain"
+	"zettel/shared/sessionlock"
+	"zettel/shared/stateroot"
 )
 
 // holderSocketName is the name of the listener the service takes from its
@@ -77,7 +77,7 @@ const (
 )
 
 // resourcesService names this command to the auxiliary services' shared steps
-// (internal/servicemain).
+// (src/shared/servicemain).
 var resourcesService = servicemain.Service{Program: "zettel-resources", Op: "daemon.resources.service", HolderSocket: holderSocketName, Build: buildreport.ServiceResources, ProbeTimeout: servicemain.ProbeTimeout}
 
 func main() {
@@ -255,7 +255,7 @@ func liveSessions(reader procmetrics.Reader, sockDir string) func() ([]ids.Works
 }
 
 // resolveKnob is one of this command's positive-duration knobs, read through
-// the one shared parse (internal/durationknob) and naming this command in its
+// the one shared parse (src/shared/durationknob) and naming this command in its
 // refusal.
 func resolveKnob(name, value string, fallback time.Duration) (time.Duration, error) {
 	d, err := durationknob.Resolve(name, value, fallback)

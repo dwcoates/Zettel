@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // rebaseDirFixture answers `rev-parse --git-path rebase-merge` with a path

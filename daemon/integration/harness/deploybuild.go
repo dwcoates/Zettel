@@ -11,9 +11,9 @@ import (
 
 	"zettel/logging/buildreport"
 
-	"zettel/daemon/internal/persistentwifi"
-	"zettel/daemon/internal/shellword"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/shellword"
+	"zettel/shared/wifiapp"
 )
 
 // THE DEPLOY'S FAKE BUILD.
@@ -229,8 +229,8 @@ func NewFakeDeployBuilder(t testing.TB, dir string, src DeploySources) *DeployBu
   printf 'harness shim-lock\n' > "$out/cache-bin/shim-lock"
   printf 'harness vendor-holder\n' > "$out/cache-bin/vendor-holder"
   printf 'harness sockethold\n' > "$out/cache-bin/sockethold"
-  mkdir -p "$out/wifi-helper/` + persistentwifi.WifiAppName + `/Contents/Resources"
-  printf 'harness\n' > "$out/wifi-helper/` + persistentwifi.WifiAppName + `/Contents/Resources/source-sha256"
+  mkdir -p "$out/wifi-helper/` + wifiapp.Name + `/Contents/Resources"
+  printf 'harness\n' > "$out/wifi-helper/` + wifiapp.Name + `/Contents/Resources/source-sha256"
   if [ "$(uname)" = Darwin ]; then
     mkdir -p "$out/cache-bin/Zettel.app/Contents/MacOS"
     printf ` + shellword.Quote(strings.TrimSuffix(fakeLauncherExecutable, "\n")+"\n") + ` > "$out/cache-bin/Zettel.app/Contents/MacOS/Zettel"

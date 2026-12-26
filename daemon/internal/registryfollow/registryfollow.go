@@ -22,13 +22,13 @@ import (
 	"errors"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/pathfollow"
-	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/pathfollow"
+	"zettel/shared/sqlrows"
 )
 
 const (

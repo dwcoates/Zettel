@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )

@@ -14,7 +14,7 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/gather"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Gathers runs workspace gathers (internal/gather).

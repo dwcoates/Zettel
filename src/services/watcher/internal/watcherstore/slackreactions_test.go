@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/watchkeys"
 )
 
 // p1 is the p1 priority, addressable.

@@ -18,8 +18,8 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/envc"
+	"zettel/shared/stateroot"
 )
 
 // THE `call` VERB: `zettel call [-state-dir DIR] [-workspace DIR] <Method> [JSON]`.

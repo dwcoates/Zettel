@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zettel/daemon/internal/dirpath"
+	"zettel/shared/dirpath"
 
 	"zettel/daemon/internal/state/sessionstate"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // servedLog writes one test log of the harness workspace's lease and answers

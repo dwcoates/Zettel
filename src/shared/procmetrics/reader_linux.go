@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/diskspace"
+	"zettel/shared/diskspace"
 )
 
 // Kernel is the real Reader: /proc, read through procfs.

@@ -3,7 +3,7 @@ package workspacestate
 import (
 	"errors"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // MergeQueueLeadName is the workspace name, branch and worktree directory a

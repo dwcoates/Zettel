@@ -6,11 +6,11 @@ import (
 	"maps"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // rosterWrite is the one shape of a roster sink that keeps a change durable:

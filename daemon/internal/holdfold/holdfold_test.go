@@ -9,7 +9,7 @@ import (
 	learnv1 "zettel/proto/learn/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // textBlock is one text block.

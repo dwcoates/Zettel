@@ -23,11 +23,11 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
 	"zettel/logging/shortage"
+	"zettel/shared/changesignal"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 const opWatch = "daemon.netwatch"

@@ -20,14 +20,14 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/kernelevent"
+	"zettel/shared/changesignal"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
+	"zettel/shared/ids"
+	"zettel/shared/recordlock"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {

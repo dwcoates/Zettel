@@ -11,7 +11,7 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // stateArm is the state arm TAB's kind draws.

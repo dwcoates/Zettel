@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/unconfigured"
+	"zettel/shared/dlog"
 )
 
 func TestPlatformFor(t *testing.T) {

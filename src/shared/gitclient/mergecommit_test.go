@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const commitMergeOp = "daemon.gitclient.commit_merge"

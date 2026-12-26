@@ -13,10 +13,11 @@ import (
 const logSiteScanFile = "logsite_scan_test.go"
 
 // handRolledLogSiteScan answers why SRC, a log site scan test, does not take
-// the shared shape (scan.Require), or "" when it does.
+// the shared shape (scan.Require, or scan.RequireAll over several modules), or
+// "" when it does.
 func handRolledLogSiteScan(src string) string {
 	switch {
-	case !strings.Contains(src, "scan.Require("):
+	case !strings.Contains(src, "scan.Require(") && !strings.Contains(src, "scan.RequireAll("):
 		return "does not call scan.Require"
 	case strings.Contains(src, "scan.Scan(") || strings.Contains(src, "scan.Check("):
 		return "scans or checks by hand beside scan.Require"
@@ -33,6 +34,7 @@ func TestTheLogSiteScanGuardRecognizesAHandRolledScan(t *testing.T) {
 		want string
 	}{
 		{name: "the shared shape", src: `var c = scan.Calls(3, 1, 2, "Info"); func T(t *testing.T) { scan.Require(t, spec) }`},
+		{name: "the shared shape over several modules", src: `scan.RequireAll(t, specs...)`},
 		{name: "no Require", src: `sites, err := scan.Scan(spec)`, want: "does not call scan.Require"},
 		{name: "a check beside Require", src: `scan.Require(t, spec); for _, f := range scan.Check(sites) {}`, want: "scans or checks by hand beside scan.Require"},
 		{name: "call shapes by hand", src: `var c = []scan.Call{{Selector: "Info"}}; scan.Require(t, spec)`, want: "spells its call shapes by hand instead of scan.Calls"},

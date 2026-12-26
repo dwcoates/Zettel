@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/sessionlock"
+	"zettel/shared/sessionlock"
 )
 
 // HeldShimLocks answers the lock files of KIND ("workspace" or "session") in

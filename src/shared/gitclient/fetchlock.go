@@ -6,7 +6,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/recordlock"
 )
 
 // THE FETCH LOCK IS WAITED FOR IN A PROCESS THAT HOLDS NO OTHER LOCK.

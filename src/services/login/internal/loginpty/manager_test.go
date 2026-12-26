@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/loginpty"
+	"zettel/services/login/internal/loginpty"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
 )
 
 // readDeadline bounds every wait for terminal output, so a broken expectation

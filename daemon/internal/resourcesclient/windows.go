@@ -10,10 +10,10 @@ import (
 
 	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/restarttiming"
 )
 
 // WindowCallBound bounds one OpenWindow or CloseWindow call, each answered

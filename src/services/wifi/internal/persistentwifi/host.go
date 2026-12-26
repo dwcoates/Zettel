@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 // THE HOST'S STANDING IS HEARD, NEVER RE-READ ON A BEAT (owner ruling,
@@ -14,7 +14,7 @@ import (
 // operating system says when each does:
 //
 //   - the Wi-Fi link: a network joined, lost or swapped moves an address, which
-//     the daemon's one network listener hears (internal/netwatch);
+//     the daemon's one network listener hears (src/shared/netwatch);
 //   - the mode: `pmset` writes the power settings into the power-management
 //     preference files, which the kernel follows (PowerChanges).
 //

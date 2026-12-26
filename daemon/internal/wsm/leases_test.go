@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/dlog"
 )
 
 func TestAcquireLeaseRoundTripsThePolicyMetadata(t *testing.T) {

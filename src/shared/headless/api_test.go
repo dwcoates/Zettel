@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestResolveBinPrefersTheConfiguredBinary(t *testing.T) {

@@ -20,12 +20,12 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // OpRegistry is the operation every record of the registry names.

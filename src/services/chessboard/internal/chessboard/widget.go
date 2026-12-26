@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE WIDGET BUILD. cee-webapp and this daemon both serve the widget from the

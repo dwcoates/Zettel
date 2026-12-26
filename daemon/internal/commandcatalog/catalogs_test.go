@@ -3,11 +3,12 @@ package commandcatalog
 import (
 	"testing"
 
-	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 
+	"google.golang.org/protobuf/proto"
+
 	"zettel/daemon/internal/commandcatalog/catalogtest"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestCatalog(t *testing.T) {

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // opProcess files the records of a vendor process's end that no caller is

@@ -1,10 +1,10 @@
 package footer
 
 import (
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE FOOTER'S FAULT CELL. The owner's ruling of 2026-09-13 is that every

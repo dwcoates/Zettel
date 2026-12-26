@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestAdmitMergeRefusesAnEntryNotInTheQueue(t *testing.T) {

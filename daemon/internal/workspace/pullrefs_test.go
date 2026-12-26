@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 func TestBindPullTarget(t *testing.T) {

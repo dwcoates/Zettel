@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // Standby keeps at most ONE process started ahead of its question (Prepared),

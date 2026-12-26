@@ -3,7 +3,7 @@ package deployapi
 import (
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // ErrAlreadyRollingOut refuses a second handover while one is in flight.

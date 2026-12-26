@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/gitlayout"
+	"zettel/shared/gitlayout"
 )
 
 func TestLoadOfAMissingFileIsAnEmptyWorld(t *testing.T) {

@@ -12,9 +12,9 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/agentverbs"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/sessioncommand"
+	"zettel/shared/dlog"
 )
 
 // CompactWorkspace submits the vendor's compaction to a workspace's prompt

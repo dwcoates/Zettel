@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestIgnoredRecordKindMatchesItsOperationAndText(t *testing.T) {

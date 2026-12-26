@@ -13,7 +13,7 @@ import (
 
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // HISTORY REPLAY goes through THE SAME per-family functions a live frame does,

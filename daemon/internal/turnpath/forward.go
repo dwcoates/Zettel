@@ -6,12 +6,12 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // historyForwarder is the feed resolver's history source, which is the session

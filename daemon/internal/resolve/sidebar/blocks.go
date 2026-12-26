@@ -1,9 +1,9 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // A FAMILY'S CHILDREN ARE GROUPED BY REPOSITORY (owner ruling, 2026-11-09;

@@ -7,10 +7,10 @@
 package wsm
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
-// The identity newtypes are aliases of internal/ids, the leaf that holds one
+// The identity newtypes are aliases of src/shared/ids, the leaf that holds one
 // spelling of each. Aliasing rather than redeclaring is what lets feedid —
 // which sits below wsm and may not import it — name the same types.
 type (

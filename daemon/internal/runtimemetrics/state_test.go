@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // fakeCounter answers arranged counts, or an error, and keeps the deadline

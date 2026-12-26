@@ -22,9 +22,9 @@ import (
 	rmv1 "zettel/proto/resourcemanager/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
 )
 
 // Operations the client's records carry.

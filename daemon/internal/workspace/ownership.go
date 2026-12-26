@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE SERVING STANDING COMES FROM THE ROLLOUT.

@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // linkedTree is a repository workspace's linked worktree on disk, with the

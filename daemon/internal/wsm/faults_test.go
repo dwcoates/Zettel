@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestOpenFaultMintsAnIdentity(t *testing.T) {

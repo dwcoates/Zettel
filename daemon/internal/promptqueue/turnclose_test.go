@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE DOOR ITSELF: the row closes and the feed is told together, and a failed

@@ -38,13 +38,13 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	learnv1 "zettel/proto/learn/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/learnclient"
-	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/publish"
 )
 
 // NodeID is a learn node's id.

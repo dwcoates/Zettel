@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestLinkedTreeOf(t *testing.T) {

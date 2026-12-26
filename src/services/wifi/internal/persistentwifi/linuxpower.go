@@ -6,8 +6,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/inflight"
+	"zettel/shared/pathfollow"
 )
 
 // ON LINUX THE MODE IS HEARD FROM logind (linuxHost): every inhibitor taken

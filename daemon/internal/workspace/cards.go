@@ -7,7 +7,7 @@ import (
 
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE SERVED-CARD RECORD.

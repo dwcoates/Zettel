@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // clearForForcedFinish takes out of a forced finish's way every merge that

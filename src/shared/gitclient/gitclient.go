@@ -22,10 +22,10 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitlayout"
-	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/gitlayout"
+	"zettel/shared/worktreedir"
 )
 
 // fieldSep separates the fields of one commit in a --format template. It is

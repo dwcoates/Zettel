@@ -11,8 +11,8 @@ import (
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 // THE TWO INPUTS TO A STANDING ASK: the card's clicks edit the question draft,

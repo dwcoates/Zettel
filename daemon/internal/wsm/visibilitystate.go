@@ -8,8 +8,8 @@ import (
 	"maps"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // parseVisibility reads a stored visibility; any other text is a corrupt

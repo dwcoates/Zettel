@@ -7,11 +7,11 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // footerOf answers the footer the fanned resolver projects, so a test can

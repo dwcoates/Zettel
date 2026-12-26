@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/servicefixture/workspacestate"
 )
 
 // prKey is the pull request every test follows.

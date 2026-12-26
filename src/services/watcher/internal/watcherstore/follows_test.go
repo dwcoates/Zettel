@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/state/linkstate"
-	"zettel/daemon/internal/state/noticestate"
+	"zettel/daemon/servicefixture/linkstate"
+	"zettel/daemon/servicefixture/noticestate"
 )
 
 // prURL is prKey's address, the link every owned-follow case stores.

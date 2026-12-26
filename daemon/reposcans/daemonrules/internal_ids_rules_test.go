@@ -12,7 +12,7 @@ import (
 )
 
 // internalIdsDir is the package these rules hold, under the daemon module's root.
-const internalIdsDir = "internal/ids"
+const internalIdsDir = "../src/shared/ids"
 
 // TestNoPackageHandRollsOptional fails a non-test source that spells
 // an optional id by hand instead of calling Optional.
@@ -23,7 +23,7 @@ func TestNoPackageHandRollsOptional(t *testing.T) {
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
@@ -58,7 +58,7 @@ func TestNoPackageHandRollsStrings(t *testing.T) {
 	fset := sourcescan.Files()
 
 	// Act
-	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(sourcescan.DaemonRoot(t), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "ids/ids.go") {
 			return err
 		}

@@ -468,7 +468,7 @@ export const denyEveryTool: CanUseToolLike = () =>
 /**
  * One HEADLESS, INFERENCE-ONLY call: a prompt in, the model's answer out, and
  * nothing else. The shim's counterpart of the daemon's `headless.KindInference`
- * (daemon/internal/headless/client.go), in the same shape:
+ * (src/shared/headless/client.go), in the same shape:
  *
  *   - NO TOOLS (`tools: []`, the daemon's `--tools ""`), so the answer is
  *     prose and never work;

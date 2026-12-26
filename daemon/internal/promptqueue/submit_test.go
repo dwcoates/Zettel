@@ -19,10 +19,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestQueueStateTransitionsRecordTheirBeforeAndAfter(t *testing.T) {

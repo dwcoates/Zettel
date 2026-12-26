@@ -11,10 +11,10 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/replyquote"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // opCreateFailedReport is the operation a failed create's report to its

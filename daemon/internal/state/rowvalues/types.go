@@ -1,7 +1,7 @@
 package rowvalues
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // TurnResult is the roster's durable read of a workspace's last turn result.

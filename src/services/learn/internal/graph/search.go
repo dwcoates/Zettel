@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"zettel/learn/internal/zlog"
+	"zettel/services/learn/internal/zlog"
 )
 
 // THE SEARCH INDEX is node_text (layoutTwoDDL): every node's question and its

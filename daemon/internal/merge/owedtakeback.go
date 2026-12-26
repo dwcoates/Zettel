@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/shared/backoff"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // This file is a TAKE-BACK THAT COULD NOT FINISH, and stays owed until it does.

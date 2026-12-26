@@ -9,14 +9,14 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/rowvalues"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startslots"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // summarizerRefusal is SummarizeConversation refused summarizer_failed with

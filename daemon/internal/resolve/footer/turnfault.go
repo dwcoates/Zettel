@@ -7,10 +7,10 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE TURN FAULT (owner ruling, 2026-10-06): a turn that ended abnormally puts

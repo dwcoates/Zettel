@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // memStore is an in-memory Store whose every operation can fail, and which

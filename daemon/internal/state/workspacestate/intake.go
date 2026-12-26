@@ -1,7 +1,7 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // IntakeCard is the feed card a `?` question's intake workspace was made for:

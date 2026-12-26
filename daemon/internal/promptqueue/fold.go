@@ -8,10 +8,10 @@ import (
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // FOLDING A HELD PROMPT INTO THE ONE AHEAD (owner request, 2026-09-30;

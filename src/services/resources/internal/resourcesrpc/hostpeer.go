@@ -14,11 +14,11 @@ import (
 	rmv1 "zettel/proto/resourcemanager/v1"
 	"zettel/proto/resourcemanager/v1/resourcemanagerv1connect"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/procmetrics"
-	"zettel/daemon/internal/standdown"
 	"zettel/logging/clock"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
+	"zettel/shared/procmetrics"
+	"zettel/shared/standdown"
 )
 
 // opHost is the operation of every record of the host client.

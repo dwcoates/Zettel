@@ -19,19 +19,19 @@ import (
 	"zettel/daemon/internal/buildid"
 	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latebound"
-	"zettel/daemon/internal/persistentwifi"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/testsclient"
 	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
+	"zettel/shared/dlog"
+	"zettel/shared/features"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
+	"zettel/shared/stateroot"
+	"zettel/shared/wifiapp"
 )
 
 // THE DAEMON'S OWN DEPLOY (internal/deploy), wired against the checkout this
@@ -97,10 +97,10 @@ type deployerParams struct {
 	Reports deploy.LandingReports
 	Clients deploy.Clients
 	Runner  deploy.Runner
-	// WifiTools is the persistent Wi-Fi tool set (persistentwifi.ToolsFromEnv),
+	// WifiTools is the persistent Wi-Fi tool set (wifiapp.FromEnv),
 	// so the deploy stops the helper's asks with the tools the persistent-wifi
 	// service uses: a harness's fakes under test, never the host's own pkill.
-	WifiTools persistentwifi.Tools
+	WifiTools wifiapp.Tools
 	// WifiSocket is the persistent-wifi service's socket, whose socket holder
 	// a restart of the service ensures.
 	WifiSocket string
@@ -202,13 +202,13 @@ type deployPaths struct {
 }
 
 // wifiAppOn is where a deploy on GOOS installs the Wi-Fi helper app under
-// HOME: the failover's own (persistentwifi.WifiAppIn) on macOS, the one
+// HOME: the failover's own (wifiapp.In) on macOS, the one
 // platform the helper is built for, and nowhere elsewhere.
 func wifiAppOn(goos string, home zettelhome.Home) string {
 	if goos != "darwin" {
 		return ""
 	}
-	return persistentwifi.WifiAppIn(home)
+	return wifiapp.In(home)
 }
 
 // resolveDeployPaths answers the host locations, the operator overrides first.
@@ -382,8 +382,8 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 		Holders: declaredNow,
 		StopWifiAsks: func(ctx context.Context) (bool, error) {
 			tools := p.WifiTools
-			tools.WifiApp = where.wifiApp
-			return persistentwifi.StopAsks(ctx, clock.System{}, p.Runner, tools)
+			tools.App = where.wifiApp
+			return wifiapp.StopAsks(ctx, clock.System{}, p.Runner, tools)
 		},
 		Launcher:  p.Launcher,
 		ReportDir: where.reportDir,

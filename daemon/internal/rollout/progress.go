@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ROLLOUT'S SHARE OF THE UPDATE LINE (owner request, 2026-09-27). The

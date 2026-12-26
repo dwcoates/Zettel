@@ -22,8 +22,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // Host is the daemon's host service, as the Watcher calls it

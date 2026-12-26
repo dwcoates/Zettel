@@ -16,15 +16,15 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/holdfold"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/promptstage"
-	"zettel/daemon/internal/runecap"
 	"zettel/daemon/internal/sessioncommand"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
+	"zettel/shared/runecap"
 )
 
 // The handler's operation names. Every logical branch records under one of

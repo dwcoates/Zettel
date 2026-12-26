@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // t0 is the instant every test's events are relative to.

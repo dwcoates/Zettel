@@ -17,9 +17,9 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/scriptrunner"
 )
 
 // This file tests the chain: chained rebasing, restacks, speculative gates and

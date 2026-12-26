@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE DATABASE HOLDS THE SPACE TREE'S SHAPE (stage 1 of the spaces plan,

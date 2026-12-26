@@ -6,12 +6,12 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opWithheld is the operation a withheld workspace's stand-down records under.

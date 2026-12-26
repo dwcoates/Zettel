@@ -18,14 +18,11 @@ const internalLifecycleconfigDir = "internal/lifecycleconfig"
 func TestNoProductionCodeHandBuildsAHook(t *testing.T) {
 	sourcescan.InPackage(t, internalLifecycleconfigDir)
 	// Arrange
-	daemon, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	daemon := sourcescan.DaemonRoot(t)
 	var byHand []string
 
 	// Act
-	err = repofiles.WalkDir(daemon, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(daemon, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -73,14 +70,11 @@ func TestEveryScriptIsCheckedByCheckScript(t *testing.T) {
 func TestNoProductionCodeReadsTheTestScriptByHand(t *testing.T) {
 	sourcescan.InPackage(t, internalLifecycleconfigDir)
 	// Arrange
-	daemon, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	daemon := sourcescan.DaemonRoot(t)
 	var byHand []string
 
 	// Act
-	err = repofiles.WalkDir(daemon, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(daemon, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -113,14 +107,11 @@ func TestNoProductionCodeReadsTheTestScriptByHand(t *testing.T) {
 func TestNoProductionCodeRunsAScriptHookByItsOwnPath(t *testing.T) {
 	sourcescan.InPackage(t, internalLifecycleconfigDir)
 	// Arrange
-	daemon, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	daemon := sourcescan.DaemonRoot(t)
 	var byHand []string
 
 	// Act
-	err = repofiles.WalkDir(daemon, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(daemon, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -151,14 +142,11 @@ func TestNoProductionCodeRunsAScriptHookByItsOwnPath(t *testing.T) {
 func TestEveryWorkspaceScriptHookEnvironmentIsHookEnvs(t *testing.T) {
 	sourcescan.InPackage(t, internalLifecycleconfigDir)
 	// Arrange
-	daemon, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	daemon := sourcescan.DaemonRoot(t)
 	var byHand []string
 
 	// Act
-	err = repofiles.WalkDir(daemon, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(daemon, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

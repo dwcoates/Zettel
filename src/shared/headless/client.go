@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/inflight"
 )
 
 // execCall is one vendor process to run to its end.

@@ -125,7 +125,7 @@ func wlRequireTheRecordJoins(t *testing.T, w *stack.World, ws *workspacev1.Works
 	}
 	// THE WORKSPACE ID IS THE DAEMON'S OWN, NOT THE REF'S. ClientLog stamps
 	// the routing identity the daemon resolved the record's workspace to
-	// (internal/dlog/surfaces.go), so it joins to the daemon's records for
+	// (src/shared/dlog/surfaces.go), so it joins to the daemon's records for
 	// this workspace rather than echoing the ref.
 	daemonRecords := w.Daemon.WorkspaceLog(ws.GetDir(), "daemon")
 	wlRequireJoin(t, "the daemon's own records", daemonRecords, "workspace_id", planted.WorkspaceID,

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestTheFinishRequestRoundTripsAndWithdrawsOnce(t *testing.T) {

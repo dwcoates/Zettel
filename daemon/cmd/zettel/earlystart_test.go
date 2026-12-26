@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/logging"
+	"zettel/shared/daemonaddr"
 )
 
 func TestStartAsRecordedLeavesAStateRootWithNoRecordAsItIs(t *testing.T) {

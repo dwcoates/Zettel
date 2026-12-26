@@ -53,14 +53,14 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/inflight"
+	"zettel/shared/worktreedir"
 )
 
 // The records this package writes.

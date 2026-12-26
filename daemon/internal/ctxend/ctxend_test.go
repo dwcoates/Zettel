@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 func TestIsNamesOnlyAContextEnding(t *testing.T) {

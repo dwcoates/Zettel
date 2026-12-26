@@ -17,7 +17,7 @@
 //     ones past a size, which it also trims on its own schedule: as the cache
 //     grows, and at least once an hour (see growth.go).
 //
-// Worktrees are the landed-worktree reaper's (internal/worktreereap), and
+// Worktrees are the landed-worktree reaper's (src/services/resources/internal/worktreereap), and
 // every other log is its writer's own retention's; neither is touched here.
 //
 // A DRY RUN judges exactly as a sweep does and deletes nothing, so what it
@@ -30,10 +30,10 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sweepguard"
-	"zettel/daemon/internal/wsrecord"
 	"zettel/logging/clock"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/sweepguard"
 )
 
 // The records this package writes.

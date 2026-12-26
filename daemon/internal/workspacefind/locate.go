@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	idspkg "zettel/shared/ids"
 
-	"zettel/daemon/internal/dirpath"
+	"zettel/shared/dirpath"
 )
 
 // Locating answers zettel.v1.LocateWorkspace: which workspace a name, a

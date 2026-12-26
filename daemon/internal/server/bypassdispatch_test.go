@@ -13,7 +13,7 @@ import (
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // holdingBypass makes the test workspace hold its repository's queue bypass

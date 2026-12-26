@@ -9,10 +9,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/turnfault"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PROSE FOLD. The shim forwards each fragment as the vendor emits it; the

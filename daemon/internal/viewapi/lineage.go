@@ -1,8 +1,8 @@
 package viewapi
 
 import (
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // A FORK'S INHERITED PAST IS ITS PARENT'S BOOK (docs/design/protobuf-design/

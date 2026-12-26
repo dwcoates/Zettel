@@ -15,8 +15,8 @@ import (
 	launcherv1 "zettel/proto/launcher/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // opLauncher is the operation every post to the launcher is recorded under.

@@ -11,7 +11,7 @@ import (
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/classifierupdate"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func classifierPromptRequest() *zettelv1.UpdateClassifierPromptRequest {

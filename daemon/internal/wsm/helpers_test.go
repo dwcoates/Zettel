@@ -10,7 +10,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // thisDaemon and otherDaemon are the two daemons of a handover, for the writes

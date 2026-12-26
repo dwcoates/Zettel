@@ -3,8 +3,8 @@ package mergeapi
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
+	"zettel/shared/ids"
 )
 
 // This file is the GITHUB MERGE QUEUE'S SHARE of the merge queue: a workspace

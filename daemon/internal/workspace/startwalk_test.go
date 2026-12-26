@@ -13,8 +13,6 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/claudesettings"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/sidebarapi"
@@ -26,6 +24,8 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/wssummary"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // drawnViews is what a walk's installs leave standing, by workspace.

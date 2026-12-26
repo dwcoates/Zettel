@@ -12,8 +12,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedorder"
+	"zettel/shared/dlog"
 )
 
 // durableRow is one durable row of a workspace at KEY, its encoded row

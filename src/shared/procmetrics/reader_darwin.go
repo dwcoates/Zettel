@@ -61,7 +61,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"zettel/daemon/internal/diskspace"
+	"zettel/shared/diskspace"
 )
 
 // Kernel is the real Reader.

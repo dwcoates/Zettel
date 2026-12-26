@@ -16,7 +16,7 @@
 # The second install calls no model (the fake vendor answers), signs in to
 # nothing (its Claude config root is empty). Its Wi-Fi keeper only stands by:
 # this script holds the machine for as long as it runs, whatever build the
-# running install's keeper is (daemon/internal/persistentwifi/onekeeper.go).
+# running install's keeper is (src/services/wifi/internal/persistentwifi/onekeeper.go).
 set -euo pipefail
 
 # Here-documents and here-strings go to regular files, never to a pipe whose
@@ -44,7 +44,7 @@ CHECK_HOME="${TMPDIR%/}/Zettel 2"
 export ZETTEL_HOME="$CHECK_HOME"
 export ZETTEL_FORBID_VENDOR_CALLS=1
 # A daemon registers a repository in the temporary directory only when told its
-# test run stands there (daemon/internal/tempdirs).
+# test run stands there (src/shared/tempdirs).
 export ZETTEL_TEMPORARY_REGISTRATION_TEST_ROOT="$CHECK_HOME"
 export ZETTEL_DEFAULT_CONFIG_DIR="$CHECK_HOME/check/claude"
 export CLAUDE_CONFIG_DIR="$ZETTEL_DEFAULT_CONFIG_DIR"

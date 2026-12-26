@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // DropFromBatch implements Orchestrator: the lead, or the batch's mediator for a

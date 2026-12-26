@@ -7,8 +7,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/watcherstore"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/watchkeys"
 )
 
 // The contract's spellings of the watcher's facts (watcher.v1

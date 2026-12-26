@@ -7,7 +7,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE ONE SECTION HEADING (docs/design/protobuf-design/2026-12-05-section-heading-menu.md;

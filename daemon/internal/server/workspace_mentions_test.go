@@ -14,8 +14,8 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/shared/ids"
 )
 
 // mentionRow is an open row naming workspace ID as NAME, in no stated

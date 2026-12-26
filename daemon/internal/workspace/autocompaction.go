@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opAutoCompaction is the operation every record of a workspace's

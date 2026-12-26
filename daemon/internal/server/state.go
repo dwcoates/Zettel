@@ -7,14 +7,14 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/noticestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/watchkeys"
 	"zettel/daemon/internal/workspacefind"
+	"zettel/shared/ids"
+	"zettel/shared/watchkeys"
 )
 
 // State is what the server's own answers read and write of the daemon's durable

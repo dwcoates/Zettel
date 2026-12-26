@@ -18,9 +18,9 @@ import (
 	"os"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/vendorcall"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/vendorcall"
 )
 
 // EnvClaudeBin names the vendor binary every headless run execs. AGENTS.md

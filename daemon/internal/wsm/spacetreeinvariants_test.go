@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 func TestTheSpaceTreeEnforcementStepsKinds(t *testing.T) {

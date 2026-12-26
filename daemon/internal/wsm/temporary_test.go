@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/tempdirs"
+	"zettel/shared/dlog"
+	"zettel/shared/tempdirs"
 )
 
 // outsideTheRun is a temporary folder this test run does NOT own: the run's

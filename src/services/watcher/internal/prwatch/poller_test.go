@@ -11,12 +11,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
 )
 
 func TestANewCommentIsToldOnceUnderItsOrigin(t *testing.T) {

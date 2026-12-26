@@ -17,10 +17,10 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
 	"zettel/logging/shortage"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 // FirstBound bounds the time from a new connection to a service's unix socket

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // landedSubscriptionsFixture is a layout-237 file holding one subscription

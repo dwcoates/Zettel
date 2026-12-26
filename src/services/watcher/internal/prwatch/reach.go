@@ -7,10 +7,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
 	"zettel/logging/clock"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/shared/backoff"
+	"zettel/shared/dlog"
 )
 
 // opReach is the operation the watcher's back-off is recorded under.

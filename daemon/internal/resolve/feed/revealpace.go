@@ -8,9 +8,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revealpace"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE REVEAL PACE (docs/design/protobuf-design/learned-rate-reveal.md). The webapp

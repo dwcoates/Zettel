@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 const standbyIdle = 10 * time.Second

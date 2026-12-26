@@ -54,7 +54,14 @@ type Spec struct {
 	// Skip reports a directory (relative to Root, slash-separated) whose
 	// files are not scanned: another module nested inside, or test data.
 	Skip func(rel string) bool
+	// ConstModules are the other modules whose constants the module's calls
+	// name (a context key declared beside the logger): read for their
+	// constants alone, never for sites.
+	ConstModules []Module
 }
+
+// Module is one Go module's path (go.mod's module line) and directory.
+type Module struct{ Path, Root string }
 
 // Site is one log call found in source.
 type Site struct {
@@ -76,20 +83,18 @@ type Site struct {
 // Position is the site's file and line, for a failure message.
 func (s Site) Position() string { return fmt.Sprintf("%s:%d", s.File, s.Line) }
 
-// Scan answers every log call in SPEC's module, in file and line order. A
-// file that does not parse, or a template argument that is a constant the
-// scan cannot resolve, is an error naming it.
-func Scan(spec Spec) ([]Site, error) {
+// readPackages parses every production .go file of the module at ROOT, by its
+// package's directory relative to ROOT.
+func readPackages(fset *token.FileSet, root string, skip func(rel string) bool) (map[string][]*ast.File, error) {
 	pkgs := map[string][]*ast.File{}
-	fset := token.NewFileSet()
-	err := filepath.WalkDir(spec.Root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(spec.Root, path)
+		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "node_modules" || (spec.Skip != nil && spec.Skip(rel))) {
+			if rel != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata" || d.Name() == "node_modules" || (skip != nil && skip(rel))) {
 				return filepath.SkipDir
 			}
 			if rel != "." {
@@ -110,10 +115,28 @@ func Scan(spec Spec) ([]Site, error) {
 		pkgs[dir] = append(pkgs[dir], f)
 		return nil
 	})
+	return pkgs, err
+}
+
+// Scan answers every log call in SPEC's module, in file and line order. A
+// file that does not parse, or a template argument that is a constant the
+// scan cannot resolve, is an error naming it.
+func Scan(spec Spec) ([]Site, error) {
+	fset := token.NewFileSet()
+	pkgs, err := readPackages(fset, spec.Root, spec.Skip)
 	if err != nil {
 		return nil, err
 	}
 	consts := moduleConsts(spec.Module, pkgs)
+	for _, m := range spec.ConstModules {
+		others, err := readPackages(fset, m.Root, nil)
+		if err != nil {
+			return nil, fmt.Errorf("scan: read the constants of %s: %w", m.Path, err)
+		}
+		for path, named := range moduleConsts(m.Path, others) {
+			consts[path] = named
+		}
+	}
 	var sites []Site
 	var errs []error
 	for dir, files := range pkgs {

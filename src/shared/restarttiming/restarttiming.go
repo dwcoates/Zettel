@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // Restart names the kind of restart, the series' `restart` label.

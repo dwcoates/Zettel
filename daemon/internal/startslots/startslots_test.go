@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // lineWatch answers a pool whose every lining is signalled on the channel.

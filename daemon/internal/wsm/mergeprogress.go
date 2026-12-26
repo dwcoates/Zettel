@@ -6,8 +6,8 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // mergeProgressDDL is the layout-28 addition: an ADMITTED merge's progress,

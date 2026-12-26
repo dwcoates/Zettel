@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/slacklink"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/slacklink"
+	"zettel/shared/sqlrows"
+	"zettel/shared/watchkeys"
 )
 
 // This file is the durable half of SLACK-THREAD SUBSCRIPTIONS
-// (watcher.v1.SubscribeSlackThread, internal/slackwatch): which workspace's
+// (watcher.v1.SubscribeSlackThread, src/services/watcher/internal/slackwatch): which workspace's
 // agent is told about which Slack thread and in which mode, the Watcher's
 // cursor into the thread (its channel's echo pipe, or a poll of the thread
 // itself), the messages waiting for the next digest, the last digest

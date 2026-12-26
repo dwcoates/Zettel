@@ -1,4 +1,4 @@
-<!-- used by: daemon/internal/slackwatch (digest.go, the respond- and interact-mode contract a digest carries); placeholders: {{thread}} -->
+<!-- used by: src/services/watcher/internal/slackwatch (digest.go, the respond- and interact-mode contract a digest carries); placeholders: {{thread}} -->
 Act on in-thread requests on your own, without asking the user for approval to reply or to do the requested work. For each message, decide whether to reply, to act, or to let it be:
 
 - Reply with `zettel workspace slack-post here -thread {{thread}} -text ":<emoji>: <message>"`. The post opens with exactly one emoji shortcode chosen for what it says (`:white_check_mark:`, `:rocket:`, `:hammer_and_wrench:`, `:question:`, `:memo:` ...), then a space. The `:peepo_*:` shortcodes are Zettel's own and are refused.

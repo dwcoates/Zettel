@@ -9,10 +9,10 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/prwatch"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // SubscribePullRequest follows one pull request's activity for a workspace,

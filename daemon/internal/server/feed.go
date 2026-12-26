@@ -14,9 +14,9 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The feed's three rpcs. OpenFeed mints the watch token and answers the newest
@@ -262,7 +262,7 @@ func (s *server) watchFeed(
 		return endStream(log, rpc, err)
 	}
 
-	// Every frame counts as work in flight until it is written (internal/inflight).
+	// Every frame counts as work in flight until it is written (src/shared/inflight).
 	pubs, ackPub := tail.Publications(streamCtx)
 	ackSelection, ackScale, ackOverlay, ackComposerEntry, ackQuestion, ackHighlight := func() {}, func() {}, func() {}, func() {}, func() {}, func() {}
 

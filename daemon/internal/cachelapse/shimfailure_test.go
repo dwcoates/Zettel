@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimapi"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/shimapi"
 )
 
 func TestShimCallFailedTriagesTheFailure(t *testing.T) {

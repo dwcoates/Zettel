@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/textline"
+	"zettel/shared/dlog"
 )
 
 const turnActivity = "Moved the footer's stall detail into its own row."

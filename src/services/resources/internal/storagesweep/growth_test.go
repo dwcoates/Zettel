@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // fakeVolume is the scripted volume the build cache lies on.

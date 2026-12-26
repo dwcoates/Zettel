@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	idspkg "zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	idspkg "zettel/shared/ids"
 )
 
 // subsectionAt is a subsection named NAME at PLACE.

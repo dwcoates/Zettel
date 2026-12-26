@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // continueText is the whole of the prompt the daemon sends after a forced

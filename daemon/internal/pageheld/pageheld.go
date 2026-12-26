@@ -77,10 +77,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // LoadReason is why a page was loaded: the moment Emacs's one load path took.

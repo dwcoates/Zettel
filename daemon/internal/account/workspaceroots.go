@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // WorkspaceConfigDirs answers the account root a workspace's headless calls

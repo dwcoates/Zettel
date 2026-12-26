@@ -6,8 +6,8 @@ import (
 
 	"zettel/logging/buildreport"
 
-	"zettel/daemon/internal/servicemain"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/servicemain"
+	"zettel/shared/stateroot"
 )
 
 func TestTheServiceIsTheLoginServicesOwn(t *testing.T) {

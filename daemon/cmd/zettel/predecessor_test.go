@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/daemonaddr"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/dlog"
 )
 
 func TestADeathReapedIsRecordedWithItsPanic(t *testing.T) {

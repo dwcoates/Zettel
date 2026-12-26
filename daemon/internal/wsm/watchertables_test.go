@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE DAEMON'S FORMER WATCHER TABLES ARE HISTORY (watchertables.go): no build

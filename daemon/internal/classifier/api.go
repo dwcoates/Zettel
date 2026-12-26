@@ -12,11 +12,11 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
 )
 
 // ExplicitInterrupts is the fast path: a prompt whose FIRST WORD is one of
@@ -119,7 +119,7 @@ type Judge interface {
 }
 
 // New builds the real judge: a headless vendor run, refused by guard when
-// vendor calls are forbidden. runner is the shared internal/headless client,
+// vendor calls are forbidden. runner is the shared src/shared/headless client,
 // which resolves the binary. promptsDir is where the routing brief is read AT
 // USE TIME. log and sched are the ready process's (headless.Standby).
 func New(guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger, sched clock.Scheduler) (Judge, error) {

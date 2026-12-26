@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // WHAT A ROSTER DERIVES ABOUT A WORKSPACE IS ITS SERVING DAEMON'S TO WRITE: its

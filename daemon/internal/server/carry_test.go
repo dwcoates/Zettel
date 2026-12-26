@@ -21,8 +21,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
 )
 
 type (

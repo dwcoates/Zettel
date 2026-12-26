@@ -10,7 +10,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/chessboardrpc"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // ChessSquares answers a feed chess board's square clicks

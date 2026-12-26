@@ -3,7 +3,7 @@ package runtimemetrics
 import (
 	"time"
 
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/gitclient"
 )
 
 // ObserveGitProcess implements gitclient.Meter over the daemon's own surface

@@ -3,9 +3,9 @@ package topbar
 import (
 	"fmt"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 )
 
 // The link states the render-colors topbar_connectivity table is keyed by.

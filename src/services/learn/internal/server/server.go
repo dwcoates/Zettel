@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"zettel/learn/internal/graph"
-	"zettel/learn/internal/zlog"
 	learnv1 "zettel/proto/learn/v1"
 	"zettel/proto/learn/v1/learnv1connect"
+	"zettel/services/learn/internal/graph"
+	"zettel/services/learn/internal/zlog"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"

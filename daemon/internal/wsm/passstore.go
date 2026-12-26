@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // A BACKGROUND PASS HAS A CONNECTION OF ITS OWN, so the daemon's writing connection

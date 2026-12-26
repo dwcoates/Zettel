@@ -15,8 +15,8 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
 )
 
 // checkScript is the pre-deploy script hook the hooks-only configs name.

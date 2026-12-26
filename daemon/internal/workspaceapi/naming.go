@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/refusalarm"
-	"zettel/daemon/internal/slugrule"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/slugrule"
 )
 
 const (

@@ -14,7 +14,7 @@ import (
 	"slices"
 	"sync"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // Set is one mutex per key. Its zero value is ready to use, and it must not

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/rollout"
+	"zettel/shared/h2cclient"
 
 	"connectrpc.com/connect"
 
@@ -21,7 +21,7 @@ import (
 
 // THE TEST BARRIER. A negative assertion -- "no push followed", "no StartTurn
 // was sent", "the file did not change" -- waits on the daemon's own report
-// that nothing it started is still in flight (AwaitIdle, internal/inflight),
+// that nothing it started is still in flight (AwaitIdle, src/shared/inflight),
 // never on a window. Every stream the harness opens is TAGGED, and the
 // barrier's answer names how many frames the daemon wrote on each tagged
 // stream, so the assertion first waits until its stream has RECEIVED that

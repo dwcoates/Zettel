@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // The metaprompt sentinels, pinned by ARCHITECTURE.md "Cross-system literals

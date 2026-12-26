@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 func TestReportJoiningAddrRoundTripsTheAddress(t *testing.T) {

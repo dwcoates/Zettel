@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/h2cserver"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 func TestRefusedDialsRefusesTheFirstDialsThenConnects(t *testing.T) {

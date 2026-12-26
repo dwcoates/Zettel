@@ -7,10 +7,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/worktreedir"
 )
 
 // A LEFTOVER is a directory in a repository's worktrees directory that git no

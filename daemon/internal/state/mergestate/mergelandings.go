@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // LandingPath is the way a landing reached the main branch.

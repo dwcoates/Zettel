@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/externalbrowser"
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/usersetup"
 )
 
 func TestSlackTeamsFromEnv(t *testing.T) {

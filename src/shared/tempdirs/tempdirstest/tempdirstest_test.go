@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/tempdirs"
+	"zettel/shared/tempdirs"
 )
 
 func TestMain(m *testing.M) { os.Exit(Main(m)) }

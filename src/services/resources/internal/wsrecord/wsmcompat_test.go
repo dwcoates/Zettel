@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
-	"zettel/daemon/internal/wsm"
-	"zettel/daemon/internal/wsm/wsmtest"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/daemon/servicefixture/workspacestate"
+	"zettel/daemon/servicefixture/wsm"
+	"zettel/daemon/servicefixture/wsmtest"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // TestTheReaderReadsWhatWsmWrites holds the reader's named columns to the

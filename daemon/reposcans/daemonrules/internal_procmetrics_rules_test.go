@@ -7,7 +7,7 @@ import (
 )
 
 // internalProcmetricsDir is the package these rules hold, under the daemon module's root.
-const internalProcmetricsDir = "internal/procmetrics"
+const internalProcmetricsDir = "../src/shared/procmetrics"
 
 // The host's CPU times are read by zettel/logging/hostcpu alone, the one
 // reader testrun's CPU governor shares, so the two can never disagree on what

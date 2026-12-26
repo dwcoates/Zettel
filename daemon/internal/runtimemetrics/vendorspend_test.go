@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/vendorspend"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/dlog"
 )
 
 // spendSurface is an open surface whose account labeler names /work the

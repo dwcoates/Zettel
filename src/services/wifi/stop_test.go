@@ -8,9 +8,9 @@ import (
 	"syscall"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/servicemain"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
+	"zettel/shared/servicemain"
 )
 
 // stoppingServer serves nothing until it is shut down.

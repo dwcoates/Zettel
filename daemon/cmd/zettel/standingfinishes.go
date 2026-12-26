@@ -1,8 +1,8 @@
 package main
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/shared/ids"
 )
 
 // leasesTellingStandingFinishes is the prompt queue's lease sink

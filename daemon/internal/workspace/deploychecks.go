@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -12,9 +11,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/ids"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/shimlife"
+	"zettel/shared/dlog"
 )
 
 // THE DEPLOY MEDIATOR (repoconfig.v1.LifecycleConfig.deploy_checks; owner

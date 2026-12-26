@@ -12,10 +12,10 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/workspaceapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const requestIDHeader = "X-Zettel-Request-Id"

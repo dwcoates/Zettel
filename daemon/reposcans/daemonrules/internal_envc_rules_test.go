@@ -12,7 +12,7 @@ import (
 )
 
 // internalEnvcDir is the package these rules hold, under the daemon module's root.
-const internalEnvcDir = "internal/envc"
+const internalEnvcDir = "../src/shared/envc"
 
 // handRolledTestRunRefusal is a test-run seam's refusal spelled out by hand
 // instead of through RequireTestRun.
@@ -23,11 +23,11 @@ var handRolledTestRunRefusal = regexp.MustCompile(`is a test-run seam and is hon
 func TestEveryTestRunSeamRefusesThroughRequireTestRun(t *testing.T) {
 	sourcescan.InPackage(t, internalEnvcDir)
 	// Arrange
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act
-	err := repofiles.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

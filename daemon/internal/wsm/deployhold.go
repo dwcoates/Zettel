@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // deployHoldDDL is the layout-67 addition: each repository's hold on its

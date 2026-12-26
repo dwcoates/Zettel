@@ -24,14 +24,26 @@ type TB interface {
 // sites found.
 func Require(t TB, spec Spec) []Site {
 	t.Helper()
-	sites, err := Scan(spec)
-	if err != nil {
-		t.Fatalf("scan the %s module's source: %v", spec.Module, err)
-		return nil
-	}
-	if len(sites) == 0 {
-		t.Fatalf("the scan of the %s module found no log call; it read no source", spec.Module)
-		return nil
+	return RequireAll(t, spec)
+}
+
+// RequireAll is Require for a runtime whose records come from several
+// modules: each is scanned, and Check judges their sites together, since they
+// share one set of keys.
+func RequireAll(t TB, specs ...Spec) []Site {
+	t.Helper()
+	var sites []Site
+	for _, spec := range specs {
+		found, err := Scan(spec)
+		if err != nil {
+			t.Fatalf("scan the %s module's source: %v", spec.Module, err)
+			return nil
+		}
+		if len(found) == 0 {
+			t.Fatalf("the scan of the %s module found no log call; it read no source", spec.Module)
+			return nil
+		}
+		sites = append(sites, found...)
 	}
 	for _, fault := range Check(sites) {
 		t.Errorf("%v", fault)

@@ -34,13 +34,13 @@ import (
 	"zettel/logging/buildreport"
 	"zettel/logging/metrics"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/loginpty"
-	"zettel/daemon/internal/loginrpc"
-	"zettel/daemon/internal/servicemain"
-	"zettel/daemon/internal/stateroot"
 	"zettel/logging/zettelhome"
+	"zettel/services/login/internal/loginpty"
+	"zettel/services/login/internal/loginrpc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/servicemain"
+	"zettel/shared/stateroot"
 )
 
 // holderSocketName is the name of the listener the service takes from its
@@ -144,5 +144,5 @@ func run(o options) (err error) {
 }
 
 // service names this command to the auxiliary services' shared steps
-// (internal/servicemain).
+// (src/shared/servicemain).
 var service = servicemain.Service{Program: "zettel-login", Op: "login.service", HolderSocket: holderSocketName, Build: buildreport.ServiceLogin, ProbeTimeout: servicemain.ProbeTimeout}

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/restarttiming/restarttimingtest"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/restarttiming"
+	"zettel/shared/restarttiming/restarttimingtest"
+	"zettel/shared/shimapi"
 )
 
 // sessionSteps flattens REC's session-start observations to

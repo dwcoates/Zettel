@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
 )
 
 func TestAOneShotRequestMarksTheRequesterAndRepublishesTheRoster(t *testing.T) {

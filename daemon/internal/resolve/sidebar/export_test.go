@@ -7,9 +7,9 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // RenderLevel exposes renderLevel, the level a render's timing record is

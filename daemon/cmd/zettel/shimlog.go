@@ -7,10 +7,10 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 const shimLogRollOperation = "daemon.cmd.shim_log_roll"

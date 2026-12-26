@@ -11,8 +11,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/servicefixture/lifecycleconfig"
+	"zettel/services/watcher/internal/watcherhost"
 )
 
 // Host records every host call. The zero value answers every call as a

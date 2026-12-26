@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/durationknob"
+	"zettel/shared/durationknob"
 )
 
 // TestEveryDurationKnobRefusesInTheSharedWords pins that the service's knobs
-// go through the one parse the daemon's do (internal/durationknob): a knob
+// go through the one parse the daemon's do (src/shared/durationknob): a knob
 // that hand-rolled its own would refuse in words of its own, and this table
 // would catch the divergence.
 func TestEveryDurationKnobRefusesInTheSharedWords(t *testing.T) {

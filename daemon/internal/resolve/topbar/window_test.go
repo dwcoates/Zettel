@@ -3,8 +3,8 @@ package topbar
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 func TestTheWindowFillIsTheFigureOverTheVendorsWindow(t *testing.T) {

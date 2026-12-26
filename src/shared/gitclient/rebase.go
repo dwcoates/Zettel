@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitlayout"
-	"zettel/daemon/internal/shellword"
+	"zettel/shared/dlog"
+	"zettel/shared/gitlayout"
+	"zettel/shared/shellword"
 )
 
 // This file holds the merge queue's REBASE and the other git the queue's

@@ -214,7 +214,7 @@ func TestSingletonServicesBindThroughTheSharedHelper(t *testing.T) {
 	// Arrange
 	root := sourcescan.RepoRoot(t)
 	handRolled := regexp.MustCompile(`net\.Listen\("unix"`)
-	for _, dir := range []string{"agent-shim/shim-store", "agent-shim/claude/shim-sidecar", "learn"} {
+	for _, dir := range []string{"agent-shim/shim-store", "agent-shim/claude/shim-sidecar", "src/services/learn"} {
 		scanned := 0
 		err := repofiles.WalkDir(filepath.Join(root, dir), func(path string, d os.DirEntry, err error) error {
 			if err != nil {

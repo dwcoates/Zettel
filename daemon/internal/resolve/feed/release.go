@@ -4,8 +4,8 @@ import (
 	"maps"
 	"runtime"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE ANOTHER DAEMON SERVES FOR GOOD IS RELEASED. A daemon left

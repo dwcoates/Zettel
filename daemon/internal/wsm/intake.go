@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // intakeWorkspacesDDL is the layout-115 addition: intake_workspaces, one row

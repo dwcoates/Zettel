@@ -481,10 +481,6 @@ emit_system() { # NAME
 
 # ---- document --------------------------------------------------------------
 
-# Several systems are commands of one Go module: go is asked for them together.
-# This report builds and edits nothing, so a set listed here stays true.
-deploy_stamp_list_go_together "$REPO_ROOT" "$REL_ROOT" "${SYSTEMS[@]}"
-
 GENERATED_AT="$(iso8601 "$(date +%s)")"
 printf '{\n  "generated_at": '
 put_str "$GENERATED_AT"

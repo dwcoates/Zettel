@@ -3,8 +3,8 @@ package rollout
 import (
 	"context"
 
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 )
 
 // This file is what the package calls of the other components, each as an interface

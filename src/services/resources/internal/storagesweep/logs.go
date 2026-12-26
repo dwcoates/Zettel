@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/wsrecord"
 	"zettel/logging/logsite"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
 )
 
 // The logs rule's reasons.

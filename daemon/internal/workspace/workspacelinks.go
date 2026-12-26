@@ -11,11 +11,11 @@ import (
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/textline"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // rpcChangeWorkspaceLinks is the rpc every links verb answers for.

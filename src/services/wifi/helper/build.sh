@@ -33,11 +33,11 @@ compile_app() {
 }
 # --compile-only BINARY: compile_app alone; nothing is bundled or signed.
 if [ "${1:-}" = --compile-only ]; then
-  compile_app "${2:?wifi-helper/build.sh: --compile-only needs the binary to write}"
+  compile_app "${2:?src/services/wifi/helper/build.sh: --compile-only needs the binary to write}"
   exit 0
 fi
-# shellcheck source=../bin/lib-home.sh
-. "$here/../bin/lib-home.sh"
+# shellcheck source=../../../../bin/lib-home.sh
+. "$here/../../../../bin/lib-home.sh"
 zettel="$(zettel_home)"
 out="${1:-$zettel/ZettelWifi.app}"
 # --reuse APP: an app already built from these same sources (the deploy hands
@@ -47,7 +47,7 @@ out="${1:-$zettel/ZettelWifi.app}"
 # changed (2026-11-18: every deploy prompted).
 reuse=""
 if [ "${2:-}" = --reuse ]; then
-  reuse="${3:?wifi-helper/build.sh: --reuse needs the app to reuse}"
+  reuse="${3:?src/services/wifi/helper/build.sh: --reuse needs the app to reuse}"
 fi
 if [ -n "$reuse" ] && [ -f "$reuse/Contents/Resources/source-sha256" ] \
   && [ "$(cat "$reuse/Contents/Resources/source-sha256")" = "$(source_hash "$here")" ]; then
@@ -56,7 +56,7 @@ if [ -n "$reuse" ] && [ -f "$reuse/Contents/Resources/source-sha256" ] \
   ditto "$reuse" "$out.new"
   rm -rf "$out"
   mv "$out.new" "$out"
-  echo "wifi-helper/build.sh: reused $reuse, built from the same sources; nothing was signed" >&2
+  echo "src/services/wifi/helper/build.sh: reused $reuse, built from the same sources; nothing was signed" >&2
   echo "$out"
   exit 0
 fi
@@ -72,9 +72,9 @@ source_hash "$here" >"$work/ZettelWifi.app/Contents/Resources/source-sha256"
 # it (2026-11-18). A certificate's signature names the certificate, which a
 # rebuild keeps. The identity is self-signed, so it is chosen by its hash:
 # codesign refuses an untrusted identity by name.
-# shellcheck source=../bin/lib-signing.sh
-. "$here/../bin/lib-signing.sh"
-identity="$(local_signing_identity "$here/..")"
+# shellcheck source=../../../../bin/lib-signing.sh
+. "$here/../../../../bin/lib-signing.sh"
+identity="$(local_signing_identity "$here/../../../..")"
 codesign --force --sign "$identity" --identifier com.zettel.wifi "$work/ZettelWifi.app"
 mkdir -p "$(dirname "$out")"
 rm -rf "$out.new"

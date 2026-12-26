@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/watcherstore/watcherstoretest"
+	"zettel/daemon/servicefixture/workspacestate"
+	"zettel/services/watcher/internal/watcherstore/watcherstoretest"
+	"zettel/shared/dlog"
 )
 
 // THE DAEMON'S SIDE OF EVERY CASE IS THE REAL STATE STORE

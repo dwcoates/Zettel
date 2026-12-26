@@ -6,9 +6,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // servingColumn is the column naming the daemon instance that serves a

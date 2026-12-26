@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
+	"zettel/shared/landedbranch"
+	"zettel/shared/recordlock"
 )
 
 // --- New ---------------------------------------------------------------------
@@ -1300,7 +1301,7 @@ func TestAClosedWorkspacesTreeExpiresByItsOwnIdleness(t *testing.T) {
 func TestAClosedWorkspacesExpiryIsPreservedUnderItsWorkspaceAndKeepsItsBranch(t *testing.T) {
 	// Arrange.
 	w, dir, ws := closedTree(t, 4*24*time.Hour, tree{})
-	ref := PreservedRefs(ws.ID) + "20260924T120000Z"
+	ref := landedbranch.PreservedRefs(ws.ID) + "20260924T120000Z"
 
 	// Act.
 	w.sweep()
@@ -1330,7 +1331,7 @@ func TestAClosedWorkspacesExpiryIsRecordedWithItsWorkspacePathBranchAndRef(t *te
 	got := records[0].Context
 	want := map[string]any{
 		dlog.KeyWorkspaceID: string(ws.ID), "workspace_name": "closed-name", "worktree": dir, "branch": "feat/closed",
-		"preserved_ref": PreservedRefs(ws.ID) + "20260924T120000Z", "preserved_sha": preservedSHA,
+		"preserved_ref": landedbranch.PreservedRefs(ws.ID) + "20260924T120000Z", "preserved_sha": preservedSHA,
 		"expiry_rule": string(expiryClosedIdle), "last_activity_signal": "workspace_closed",
 	}
 	for key, value := range want {

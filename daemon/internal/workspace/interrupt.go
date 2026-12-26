@@ -4,13 +4,13 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/transportcut"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/transportcut"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Interrupt stops what the target names.

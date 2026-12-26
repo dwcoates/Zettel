@@ -11,7 +11,7 @@ import (
 )
 
 // internalRecordlockDir is the package these rules hold, under the daemon module's root.
-const internalRecordlockDir = "internal/recordlock"
+const internalRecordlockDir = "../src/shared/recordlock"
 
 // Every lock file this package opens goes through openLockFile, the one open
 // OpenFile and OpenExisting share: a hand-rolled open elsewhere is a drifted
@@ -40,15 +40,15 @@ func TestEveryDaemonKernelLockGoesThroughThisPackage(t *testing.T) {
 	sourcescan.InPackage(t, internalRecordlockDir)
 	// Arrange.
 	allowed := map[string]bool{
-		filepath.Join("internal", "recordlock", "recordlock.go"): true,
-		filepath.Join("internal", "recordlock", "dirlock.go"):    true,
-		filepath.Join("internal", "sessionlock", "api.go"):       true,
+		filepath.Join("..", "src", "shared", "recordlock", "recordlock.go"): true,
+		filepath.Join("..", "src", "shared", "recordlock", "dirlock.go"):    true,
+		filepath.Join("..", "src", "shared", "sessionlock", "api.go"):       true,
 	}
-	root := filepath.Join("..", "..")
+	root := sourcescan.DaemonRoot(t)
 	var offenders []string
 
 	// Act.
-	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+	err := sourcescan.WalkTrees(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}

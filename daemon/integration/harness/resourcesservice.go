@@ -10,7 +10,7 @@ import (
 )
 
 // EVERY DAEMON'S RESOURCE MEASURES AND SWEEPS RUN ON A REAL RESOURCE MANAGER
-// OF ITS TEST (cmd/zettel-resources), never the owner's
+// OF ITS TEST (src/services/resources), never the owner's
 // ($ZETTEL_HOME/sock/resources.sock): the agent API's PruneStorage and
 // ReapWorktrees, the memory popups' process snapshot, the stall beat's web
 // footprint and every restart window go through it.

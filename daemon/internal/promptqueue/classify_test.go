@@ -16,11 +16,11 @@ import (
 	learnv1 "zettel/proto/learn/v1"
 
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // running installs a recorded running turn and tells the watcher about it, so

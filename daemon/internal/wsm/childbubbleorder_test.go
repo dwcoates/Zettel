@@ -8,9 +8,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/feedorder"
+	"zettel/shared/dlog"
 )
 
 // clumpKey is the deploy instant every pre-existing child bubble was keyed at.

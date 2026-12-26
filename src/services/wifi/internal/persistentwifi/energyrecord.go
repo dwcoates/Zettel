@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"zettel/daemon/internal/jsonrecord"
+	"zettel/shared/jsonrecord"
 )
 
 // EnergyRecord is the energy mode the machine ran in when the lid-closed

@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 // standing is what daemon.addr held at one moment, comparable with what it

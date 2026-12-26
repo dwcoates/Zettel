@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/textline"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ACTIVITY IS THE SUMMARY AT TURN RESOLUTION. The summary states the

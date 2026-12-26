@@ -17,13 +17,13 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"zettel/daemon/internal/ctxend"
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
-	"zettel/daemon/internal/sqlfile"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/logging/logsite"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlfile"
+	"zettel/shared/sqlrows"
+	"zettel/shared/tempdirs"
 )
 
 // LayoutVersion is the schema version this build writes. The file carries its

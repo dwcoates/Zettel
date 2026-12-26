@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opNotify is the operation the notification hook's records carry.

@@ -21,14 +21,14 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/learn/internal/graph"
-	"zettel/learn/internal/server"
-	"zettel/learn/internal/zlog"
 	"zettel/logging"
 	"zettel/logging/buildreport"
 	"zettel/logging/clock"
 	"zettel/logging/recordlog"
 	"zettel/logging/zettelhome"
+	"zettel/services/learn/internal/graph"
+	"zettel/services/learn/internal/server"
+	"zettel/services/learn/internal/zlog"
 )
 
 // shutdownGrace bounds the orderly drain of in-flight requests.

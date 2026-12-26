@@ -11,9 +11,9 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
 
 	"connectrpc.com/connect"
 
@@ -21,9 +21,9 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/commandcatalog/catalogtest"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // waitDeadline is how long a test waits for a frame to reach a sink before it

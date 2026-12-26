@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/sqlrows"
 )
 
 // REPOSITORY BLOCKS (owner ruling, 2026-11-09; zettel.v1

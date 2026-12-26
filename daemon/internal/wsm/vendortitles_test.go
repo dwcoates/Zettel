@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // mustPutVendorTitle records TITLE for WS, failing the test on any error.

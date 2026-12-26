@@ -6,7 +6,7 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // reasonFields is a drain reason as a record's context: the arm it names and,

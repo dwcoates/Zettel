@@ -74,10 +74,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/noticeloop"
-	"zettel/daemon/internal/untoldnotice"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/untoldnotice"
 )
 
 // op is the operation every record of this package carries.

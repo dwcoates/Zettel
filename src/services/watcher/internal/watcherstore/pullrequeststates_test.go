@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/state/linkstate"
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/servicefixture/linkstate"
+	"zettel/daemon/servicefixture/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // statePR is the pull request the state tests link and read.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 
 	"zettel/logging/logsite"
 )

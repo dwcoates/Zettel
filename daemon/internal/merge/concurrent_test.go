@@ -10,9 +10,9 @@ import (
 	"zettel/daemon/internal/state"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The scripts the concurrent configs name: the deploy stage's pull request,

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
 )
 
 func TestAwaitAsksAtOnceAndFollowsNothingMore(t *testing.T) {

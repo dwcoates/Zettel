@@ -1,4 +1,4 @@
-module zettel/learn
+module zettel/services/learn
 
 go 1.24.0
 
@@ -27,10 +27,10 @@ require (
 	zettel/protohelpers v0.0.0 // indirect
 )
 
-replace zettel/proto => ../proto/gen/go
+replace zettel/proto => ../../../proto/gen/go
 
-replace zettel/logging => ../agent-shim/logging/go
+replace zettel/logging => ../../../agent-shim/logging/go
 
-replace zettel/testrun => ../testrun
+replace zettel/testrun => ../../../testrun
 
-replace zettel/protohelpers => ../proto/helpers/go
+replace zettel/protohelpers => ../../../proto/helpers/go

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // TestAcceptFlushesTheStreamingContentType pins the acceptance mechanism: the

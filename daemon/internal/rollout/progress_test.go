@@ -9,8 +9,8 @@ import (
 
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/restarttiming"
 )
 
 // successorFaults answers the standing daemon-scoped successor faults.

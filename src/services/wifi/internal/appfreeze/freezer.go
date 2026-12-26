@@ -6,9 +6,9 @@ import (
 	"sync"
 	"syscall"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 const opFreeze = "daemon.appfreeze"

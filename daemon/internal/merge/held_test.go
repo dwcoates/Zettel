@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // THE HOLD'S SET AND CLEAR ARE INFO RECORDS, so the shared log says when a

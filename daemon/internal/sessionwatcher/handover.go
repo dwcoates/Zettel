@@ -1,9 +1,9 @@
 package sessionwatcher
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/shimapi"
 )
 
 // A RUNNING SESSION MOVES BETWEEN SHIMS UNDER ONE WATCHER. A stale shim is

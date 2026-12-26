@@ -4,7 +4,7 @@
 // Zettel runs, and the host's own CPU, memory, disk, open files and power, read from
 // the kernel at scrape time.
 //
-// It runs in the Resource Manager service (daemon/cmd/zettel-resources),
+// It runs in the Resource Manager service (src/services/resources),
 // never in the daemon, and reads the kernel and, once per sample, the two pids
 // only the daemon knows (Host). A slow kernel read therefore never stalls a
 // prompt or a switch, and a daemon deploy never cuts its counters.

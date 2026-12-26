@@ -9,8 +9,8 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherhost/watcherhosttest"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherhost/watcherhosttest"
 )
 
 func briefs(name string, values map[string]string) (string, error) {

@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // LAYOUT 234 UNPARENTS EVERY BACKLOGGED WORKSPACE THAT STILL HAS A PARENT. A

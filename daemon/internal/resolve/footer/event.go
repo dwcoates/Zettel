@@ -7,10 +7,10 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/textline"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // THE EVENTS THE STRIP DOES NOT DRAW: something the session just did or just

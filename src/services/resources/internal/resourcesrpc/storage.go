@@ -10,10 +10,10 @@ import (
 
 	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"zettel/daemon/internal/storagesweep"
+	"zettel/services/resources/internal/storagesweep"
 )
 
-// StorageSweep is the storage sweep PruneStorage runs (internal/storagesweep).
+// StorageSweep is the storage sweep PruneStorage runs (src/services/resources/internal/storagesweep).
 type StorageSweep interface {
 	// Sweep runs one sweep, or with dryRun judges one; it refuses with
 	// storagesweep.ErrSweepRunning or storagesweep.ErrHeldElsewhere, and any

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // KNOWN WI-FI IS GIVEN MACOS'S AUTO-JOIN BEFORE THE HOTSPOT (owner ruling,

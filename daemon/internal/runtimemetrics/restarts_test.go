@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 func TestARestartIsServedInItsBuckets(t *testing.T) {

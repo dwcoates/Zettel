@@ -13,10 +13,10 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shellword"
 	"zettel/daemon/internal/testcases"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shellword"
 )
 
 // This file reads a failing gate run's archive for every failing TEST, not

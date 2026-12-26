@@ -9,10 +9,10 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/storereader"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // LoadThrough answers LoadFeedThrough (endpoint_load_feed_through.proto):

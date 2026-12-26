@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // registerWith registers a linked workspace NAME under repoDir with FACTS

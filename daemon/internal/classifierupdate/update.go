@@ -31,13 +31,13 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/atomicfile"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/mdfence"
-	"zettel/daemon/internal/prompts"
 	"zettel/logging/logsite"
+	"zettel/shared/atomicfile"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/mdfence"
+	"zettel/shared/prompts"
 )
 
 // The rewrite call.

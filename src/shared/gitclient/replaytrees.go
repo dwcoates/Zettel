@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/outputtext"
+	"zettel/shared/outputtext"
 )
 
 // quotedBytes is how much of the end of git's output an error quotes.

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // ProductionCheck is one span a repository's lead is owed.

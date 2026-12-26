@@ -14,9 +14,9 @@ import (
 	chessboardv1 "zettel/proto/chessboard/v1"
 	"zettel/proto/chessboard/v1/chessboardv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cserver"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // testWait bounds a test's wait on a local unix socket exchange: each takes

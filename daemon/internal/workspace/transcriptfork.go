@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/namingdigest"
+	"zettel/shared/dlog"
 )
 
 // A TRANSCRIPT FORK (zettel.v1.WorkspaceContextOriginTranscript) forks a

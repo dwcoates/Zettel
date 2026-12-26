@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/nameprefix"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // rowContext is everything a row needs that is not the workspace record

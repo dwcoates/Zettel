@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // MergeCommit is a merge of Head into Base where Head already descends from

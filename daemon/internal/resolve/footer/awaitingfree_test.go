@@ -3,7 +3,7 @@ package footer
 import (
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // awaiting is a merge that holds the workspace and waits for it to fall free.

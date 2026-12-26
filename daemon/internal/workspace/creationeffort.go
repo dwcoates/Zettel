@@ -6,8 +6,8 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/effortlevel"
+	"zettel/shared/dlog"
 )
 
 // checkCreateEffort refuses a create whose requested effort the model its

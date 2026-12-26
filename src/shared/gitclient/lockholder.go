@@ -18,9 +18,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
 )
 
 // refusedLock is git's refusal to take a lock file another process holds,

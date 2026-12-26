@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/atomicfile"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/atomicfile"
+	"zettel/shared/stateroot"
 )
 
 // File is THE ONE SHAPE of such a record: one JSON file, replaced atomically

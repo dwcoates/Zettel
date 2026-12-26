@@ -3,9 +3,9 @@ package footer
 import (
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/viewbind"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ReleaseWorkspace implements Resolver. The accumulation, the topic and the

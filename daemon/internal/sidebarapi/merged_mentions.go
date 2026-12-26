@@ -1,6 +1,6 @@
 package sidebarapi
 
-import "zettel/daemon/internal/ids"
+import "zettel/shared/ids"
 
 // MergedMention is what a workspace mention needs of one merged workspace: who
 // it is, the name it is mentioned by, the name of its repository ("" when the

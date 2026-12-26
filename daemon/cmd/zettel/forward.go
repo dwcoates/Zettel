@@ -19,10 +19,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/deploy"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/latebound"
@@ -31,9 +29,11 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/turnpath"
-	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/untoldnotice"
 )
 
 // LATE BINDING, AND WHY THERE IS ANY.

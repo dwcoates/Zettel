@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/vocab"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/shimapi"
 )
 
 func TestAnUnobservedLinkIsNoSession(t *testing.T) {

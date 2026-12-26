@@ -3,8 +3,8 @@ package footer
 import (
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE PUBLISHED ACTIVITY LINE IS RECORDED WHENEVER IT CHANGES (set, replaced or

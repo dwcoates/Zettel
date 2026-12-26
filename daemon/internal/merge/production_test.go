@@ -18,10 +18,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/logsites"
-	"zettel/daemon/internal/slugrule"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/slugrule"
 )
 
 // priorDeploy is when the deploy before the production harness's began: a

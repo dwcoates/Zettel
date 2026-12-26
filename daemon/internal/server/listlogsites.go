@@ -12,8 +12,8 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/logsites"
+	"zettel/shared/dlog"
 )
 
 // LogSites answers the log sites that fired in a window (logsites.Tallier).

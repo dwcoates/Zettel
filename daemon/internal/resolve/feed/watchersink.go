@@ -1,9 +1,9 @@
 package feed
 
 import (
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/ids"
 )
 
 // WatcherSink is what the session watcher tells the feed of one workspace's

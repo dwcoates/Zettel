@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/sessionlock"
 )
 
 // Reason is why an entry was deleted (zettel.v1.PruneStorageReason).

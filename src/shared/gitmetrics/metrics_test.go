@@ -6,7 +6,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/gitclient"
 )
 
 func TestEveryGitProcessIsCountedByOperationAndOutcome(t *testing.T) {

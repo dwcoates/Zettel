@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/testsclient"
+	"zettel/shared/dlog"
+	"zettel/shared/scriptrunner"
 )
 
 // THE GATE RUNS ON THE TEST SERVICE (testsclient), NEVER IN THE DAEMON. A

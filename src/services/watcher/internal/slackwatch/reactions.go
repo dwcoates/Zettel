@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/backoff"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/slugrule"
-	"zettel/daemon/internal/watcherstore"
 	"zettel/logging/logsite"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/backoff"
+	"zettel/shared/dlog"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/slugrule"
 )
 
 // THE REACTION INITIATOR (zettel.v1 slack_reactions.proto): an emoji the

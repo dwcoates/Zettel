@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sidebarapi"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/dlog"
+	"zettel/shared/standdown"
 )
 
 // rosterPublishes runs the whole-registry publishes ONE AT A TIME, and serves

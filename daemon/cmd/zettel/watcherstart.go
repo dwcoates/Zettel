@@ -3,13 +3,13 @@ package main
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/workspace"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // startWatchers is the fleet's watcher starter: sessionwatcher.Start with the

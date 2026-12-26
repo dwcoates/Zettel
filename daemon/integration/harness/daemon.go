@@ -19,9 +19,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
-	"zettel/daemon/internal/h2cclient"
 	"zettel/daemon/internal/wssummary"
 	"zettel/logging/childgroup"
+	"zettel/shared/h2cclient"
 	"zettel/testrun/testenv"
 
 	workspacev1 "zettel/proto/workspace/v1"
@@ -30,18 +30,18 @@ import (
 
 	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/chessboard"
-	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/externalbrowser"
-	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/learnclient"
-	"zettel/daemon/internal/newsdigest"
-	"zettel/daemon/internal/procgroup"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/userenv"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/services/chessboard/chessboardfixture/chessboard"
+	"zettel/services/news-digest/newsdigestfixture/newsdigest"
+	"zettel/shared/daemonaddr"
+	"zettel/shared/features"
+	"zettel/shared/procgroup"
+	"zettel/shared/stateroot"
+	"zettel/shared/tempdirs"
 
 	"connectrpc.com/connect"
 )
@@ -137,7 +137,7 @@ const FakeShimDefaultBuildSHA = "fake"
 // TemporaryRegistrationEnv is the environment that lets a suite's daemon
 // register the directories the suite makes, every one of which lies under the
 // run root in /tmp -- a temporary root the registry otherwise refuses (owner
-// ruling, 2026-10-06; internal/tempdirs).
+// ruling, 2026-10-06; src/shared/tempdirs).
 //
 //   - tempdirs.EnvTestRoot names the RUN ROOT as the one exempt directory. It
 //     is honored only because ZETTEL_FORBID_VENDOR_CALLS is set too; every

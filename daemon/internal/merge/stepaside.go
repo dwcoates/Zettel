@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is A WAITING MERGE STEPPING ASIDE FOR AN IMPERATIVE PROMPT (owner

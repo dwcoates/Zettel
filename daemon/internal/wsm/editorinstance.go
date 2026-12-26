@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // NoteEditorInstance records the Emacs process identity a WatchDaemon carried

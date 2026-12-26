@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/stateroot"
 
 	"zettel/logging/zettelhome"
 )

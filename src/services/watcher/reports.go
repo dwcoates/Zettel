@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"sync"
 	"time"
+	"zettel/shared/standdown"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/slackwatch"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherrpc"
-	"zettel/daemon/internal/watcherstore"
 	"zettel/logging/clock"
+	"zettel/services/watcher/internal/prwatch"
+	"zettel/services/watcher/internal/slackwatch"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // reportBound bounds one report the watchers make to the daemon. A report is
@@ -192,7 +192,7 @@ func (r hostReports) CreateSlackIntake(ctx context.Context, req slackwatch.Intak
 	resp, err := r.host.CreateIntake(ctx, &watcherv1.CreateIntakeRequest{Request: watcherhost.RequestID("slack-intake", req.Name),
 		Repository: &watcherv1.Repository{Id: req.RepoID}, Name: req.Name, Brief: req.Brief, Values: req.Values})
 	if err != nil {
-		if end, _ := r.intakes.judge(err); end != daemonFault || watcherrpc.DaemonStandingDown(err) {
+		if end, _ := r.intakes.judge(err); end != daemonFault || standdown.AnsweredHostCall(err) {
 			return fmt.Errorf("create the intake %s: %w: %w", req.Name, slackwatch.ErrDaemonAway, err)
 		}
 		return fmt.Errorf("create the intake %s: %w", req.Name, err)

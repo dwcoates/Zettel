@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/gitclient"
 )
 
 // activityOf reads one worktree's last activity out of the world.

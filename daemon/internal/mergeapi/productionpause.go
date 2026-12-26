@@ -1,7 +1,7 @@
 package mergeapi
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // The refusal arms UpdateProductionPause answers beyond the queue's shared

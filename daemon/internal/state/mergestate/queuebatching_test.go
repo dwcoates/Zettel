@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestNoteRebasedForgetsTheOldestNothingWasLeftOutFor(t *testing.T) {

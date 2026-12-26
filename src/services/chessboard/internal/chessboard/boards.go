@@ -15,9 +15,9 @@ import (
 
 	chessboardv1 "zettel/proto/chessboard/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // callTimeout bounds one CEE call: a widget resolution walks the whole game
@@ -29,7 +29,7 @@ type Deps struct {
 	// Log is the service's global logger. Required.
 	Log dlog.Logger
 	// Run runs the backend's commands (npm, go, pkill, gns). Required;
-	// production binds internal/scriptrunner.
+	// production binds src/shared/scriptrunner.
 	Run Runner
 	// Getenv reads the service's environment, for the checkout. Required.
 	Getenv func(string) string
@@ -53,7 +53,7 @@ const (
 )
 
 // Telemetry is the service's metrics, as Boards reports to them
-// (internal/chessboardmetrics implements it).
+// (src/services/chessboard/internal/chessboardmetrics implements it).
 type Telemetry interface {
 	// CountResolution counts one finished resolution by its outcome
 	// (OutcomeReady or OutcomeUnavailable).

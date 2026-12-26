@@ -65,13 +65,14 @@ func aliasesIn(filename string, file *ast.File, aliases map[string]movedOriginal
 }
 
 // daemonImport answers the name SPEC's package goes by in its file and the
-// package's path inside the daemon's module, or false for any other package.
+// name the component map gives it (mapName), or false for a package of neither
+// the daemon's module nor the shared one.
 func daemonImport(spec *ast.ImportSpec) (name, pkg string, ours bool) {
 	imported, err := strconv.Unquote(spec.Path.Value)
 	if err != nil {
 		return "", "", false
 	}
-	pkg, ours = strings.CutPrefix(imported, daemonImportRoot)
+	pkg, ours = mapName(imported)
 	name = path.Base(imported)
 	if spec.Name != nil {
 		name = spec.Name.Name
@@ -167,7 +168,7 @@ func TestMovedNameUses(t *testing.T) {
 	const store = `package wsm
 import (
 	"time"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 	rows "zettel/daemon/internal/state/workspacestate"
 )
 type Workspace = rows.Workspace

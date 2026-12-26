@@ -40,6 +40,10 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.46.1 // indirect
 	zettel/protohelpers v0.0.0 // indirect
+	zettel/services/chessboard v0.0.0 // indirect
+	zettel/services/news-digest v0.0.0 // indirect
+	zettel/services/wifi v0.0.0 // indirect
+	zettel/shared v0.0.0 // indirect
 	zettel/tldr v0.0.0 // indirect
 	zettel/tldrprompt v0.0.0 // indirect
 )
@@ -57,3 +61,17 @@ replace zettel/testrun => ../../testrun
 replace zettel/tldr => ../../tree-sitter-tldr/tldr/src
 
 replace zettel/tldrprompt => ../../tree-sitter-tldr/tldr_prompt/src
+
+replace zettel/shared => ../../src/shared
+
+replace zettel/services/chessboard => ../../src/services/chessboard
+
+replace zettel/services/login => ../../src/services/login
+
+replace zettel/services/news-digest => ../../src/services/news-digest
+
+replace zettel/services/resources => ../../src/services/resources
+
+replace zettel/services/watcher => ../../src/services/watcher
+
+replace zettel/services/wifi => ../../src/services/wifi

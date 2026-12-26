@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/ids"
 )
 
 // RemediationStep is where a remediation workspace's finish stands.

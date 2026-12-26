@@ -9,7 +9,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // mustPutTurnAt records a turn of WS with TEXT and ORIGIN, started at AT,

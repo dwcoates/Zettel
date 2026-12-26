@@ -4,11 +4,11 @@ import (
 	"context"
 
 	"zettel/daemon/internal/bringup"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // State is what the drain reads and writes of the daemon's durable state: its

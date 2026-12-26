@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/displaystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const opTreeWrap = "daemon.workspace.tree_wrap_columns"

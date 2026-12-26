@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/dlog"
 )
 
 // statedAlone answers the layout the file at PATH says a daemon was last alone

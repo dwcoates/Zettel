@@ -11,9 +11,9 @@ import (
 	"zettel/daemon/internal/workspaceapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // Opens is what OpenTabs and ReportPageDrawn drive (internal/opentabs): the

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/envc"
+	"zettel/shared/envc"
 )
 
 // EnvTestStateInMemory asks a TEST RUN's daemon to keep its state database in

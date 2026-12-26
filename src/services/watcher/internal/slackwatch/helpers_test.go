@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gnsclient"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherhost/watcherhosttest"
-	"zettel/daemon/internal/watcherstore"
-	"zettel/daemon/internal/watcherstore/watcherstoretest"
 	"zettel/logging/clock/clocktest"
+	"zettel/services/watcher/internal/watcherhost/watcherhosttest"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore/watcherstoretest"
+	"zettel/shared/dlog"
+	"zettel/shared/gnsclient"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
 )
 
 // SLACK IS NEVER CALLED: every test runs a scripted gns over the real

@@ -3,7 +3,7 @@ package loginpty
 import (
 	"context"
 	"sync"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // subscriber is one attached viewer's stream.

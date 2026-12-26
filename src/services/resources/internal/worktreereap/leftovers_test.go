@@ -8,8 +8,8 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/worktreedir"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/worktreedir"
 )
 
 // leftover makes a directory NAME beside the worktrees holding a link per

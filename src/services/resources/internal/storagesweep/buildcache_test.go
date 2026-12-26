@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // cacheFile is one entry of the scripted build cache.

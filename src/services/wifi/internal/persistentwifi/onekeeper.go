@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
 )
 
 const opOneKeeper = "daemon.persistentwifi.one_keeper"

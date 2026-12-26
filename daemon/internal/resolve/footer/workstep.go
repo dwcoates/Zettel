@@ -7,9 +7,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/protoarm"
 )
 
 // THE WORKING STEP.

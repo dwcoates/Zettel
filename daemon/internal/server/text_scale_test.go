@@ -8,7 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // TestClampTextScale pins the clamp every surface's zoom goes through.

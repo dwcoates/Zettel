@@ -61,7 +61,7 @@ func (e excuse) covers(name string) bool {
 var ownWaits = map[string]excuse{
 	"agent-shim/logging/go/clock/":              {why: "the one home of every wait"},
 	"daemon/integration/":                       {why: "the daemon's integration harness, which keeps its bounds on grantedclock"},
-	"daemon/internal/heldlistenertest/":         {why: "helpers of tests"},
+	"src/shared/heldlistenertest/":              {why: "helpers of tests"},
 	"daemon/internal/sessionwatcher/watchtest/": {why: "helpers of tests"},
 	"daemon/internal/turnpath/turnpathtest/":    {why: "helpers of tests"},
 	"lisp/testsupport/":                         {why: "the fake daemon of the elisp tests"},

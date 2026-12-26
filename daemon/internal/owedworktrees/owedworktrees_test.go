@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fakeDB holds the leads and records each settle.

@@ -7,8 +7,8 @@ import (
 
 	"zettel/logging/logsite"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE ⇉ CHIP AND ITS PANEL ARE THE WORKSPACES THIS WORKSPACE IS SUBSCRIBED TO

@@ -20,10 +20,10 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/startslots"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // gate is a bounce action a test drives: it reports that it STARTED, then

@@ -3,8 +3,8 @@ package viewstate
 import (
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ShownSection is which of Open, Recently Merged and Backlog the section

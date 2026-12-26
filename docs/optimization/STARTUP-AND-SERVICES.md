@@ -136,7 +136,7 @@ Built 2026-12-24.
 
 ## Item 3: the sweeps' day, and the build cache's trim
 
-Built 2026-12-24. How it works is `daemon/AGENTS.md`, "The storage sweep".
+Built 2026-12-24. How it works is `src/services/resources/AGENTS.md`, "The storage sweep".
 
 - Each sweep keeps when it last completed under `<state root>/sweeps`, so a restart
   repeats none of them. The pass over closed workspaces' worktrees at every start

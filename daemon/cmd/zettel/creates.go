@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/rollout"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // awaitCreatesAtExit answers the exit's wait for the creates in flight: it

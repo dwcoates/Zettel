@@ -15,14 +15,14 @@ import (
 )
 
 // TestAFinishedWorkflowRunIsToldThroughTheRealWatcher joins the real Watcher
-// (cmd/zettel-watcher) with a real daemon, each process reached through the
+// (src/services/watcher) with a real daemon, each process reached through the
 // other's socket: the daemon passes the follow on, the Watcher reads the
 // workspace from the daemon's state file and the run from GitHub, and hands
 // its notice back to the daemon, which starts a turn on the workspace's shim.
 //
 // The run is already finished when it is asked about, so the follow wakes the
 // Watcher's own delivery and nothing waits for its next poll. That it wakes is
-// internal/watcherserver's to prove: without it the poll would still tell the
+// src/services/watcher/internal/watcherserver's to prove: without it the poll would still tell the
 // run here, only later.
 //
 // THE DAEMON IS ITS OWN: the suite's shared one keeps its state in memory,
@@ -46,7 +46,7 @@ func TestAFinishedWorkflowRunIsToldThroughTheRealWatcher(t *testing.T) {
 	if err != nil || resp.Msg.GetSuccess().GetAlreadyCompleted() == nil {
 		t.Fatalf("SubscribeGithubWorkflowRun = (%v, %v), want a run already finished", resp, err)
 	}
-	// How the notice reads is internal/prwatch's to prove, so only the facts
+	// How the notice reads is src/services/watcher/internal/prwatch's to prove, so only the facts
 	// that crossed are looked for here.
 	turn := f.shim.ExpectStartTurn()
 	if got := turn.GetOrigin(); got != conversationv1.PromptOrigin_PROMPT_ORIGIN_GITHUB_WORKFLOW_RUN_NOTICE {

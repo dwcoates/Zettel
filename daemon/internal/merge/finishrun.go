@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"zettel/daemon/internal/bounce"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // This file is ONE RUN OF A MERGE QUEUE LEAD'S DIRECT FINISH

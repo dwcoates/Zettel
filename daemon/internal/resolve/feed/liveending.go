@@ -4,9 +4,9 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // fileLiveEnding records a turn's ending for the banner, when it was drawn on

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/gitclient"
+	"zettel/shared/recordlock"
 )
 
 // sweepWith runs one sweep shaped by OPTS, failing on an error.

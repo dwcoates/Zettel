@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
 	"zettel/daemon/internal/mergefacts"
 	"zettel/daemon/internal/state/mergestate"
@@ -15,9 +15,9 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // This file is the STEP ASIDE and the queue's REPAIRS OUT OF LINE (owner

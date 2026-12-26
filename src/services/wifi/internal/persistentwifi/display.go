@@ -7,7 +7,7 @@ import (
 
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const opDisplay = "daemon.persistentwifi.display"

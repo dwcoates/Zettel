@@ -6,14 +6,14 @@ import (
 	"time"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/runecap"
-	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/textline"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
+	"zettel/shared/runecap"
+	"zettel/shared/standdown"
 )
 
 // opSummary is the operation the turn summary's records carry.

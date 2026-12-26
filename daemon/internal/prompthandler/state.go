@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
 )
 
 // State is what a submitted prompt reads and writes of the daemon's durable

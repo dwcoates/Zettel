@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/state/displaystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/dlog"
+	"zettel/shared/publish"
 )
 
 // ComposerSelections is the record of every candidate the reader took from a

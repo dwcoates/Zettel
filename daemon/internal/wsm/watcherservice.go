@@ -8,14 +8,14 @@ import (
 	"net/url"
 	"os"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // THE WATCHER'S TABLES ARE ITS OWN (services/AGENTS.md, "An auxiliary service
 // is isolated from the daemon"). Every subscription, owed notice, cursor and
 // pull-request state lives in the Watcher service's own file (`watcher.db`,
-// internal/watcherstore), which this store never writes. The tables of the
+// src/services/watcher/internal/watcherstore), which this store never writes. The tables of the
 // same names this layout still holds (watchertables.go) are add-only history
 // the Watcher imported once and no build writes any more.
 //

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/features"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/features"
+	"zettel/shared/ids"
 )
 
 // ErrOff is every Slack verb of a Watcher whose Slack features are off. The

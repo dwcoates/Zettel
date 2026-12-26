@@ -23,7 +23,7 @@ const loggingDir = "../agent-shim/logging/go"
 // repository is reposcans' TestNoOtherPackageWritesItsOwnClock.
 func TestTheMigratedSuitesShareTheScriptedClock(t *testing.T) {
 	sourcescan.InPackage(t, loggingDir)
-	for _, dir := range []string{"clock", "../../../daemon/internal/worktreereap", "../../../daemon/internal/newsdigest", "../../../daemon/internal/repodivergence"} {
+	for _, dir := range []string{"clock", "../../../src/services/resources/internal/worktreereap", "../../../src/services/news-digest/internal/newsdigest", "../../../daemon/internal/repodivergence"} {
 		files, err := repofiles.Glob(filepath.Join(dir, "*_test.go"))
 		if err != nil || len(files) == 0 {
 			t.Fatalf("globbing %s's tests: %v (%d files)", dir, err, len(files))

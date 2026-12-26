@@ -6,8 +6,8 @@ import (
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // ZETTEL'S RETRY OF A TURN THE VENDOR FAILED (owner ruling, 2026-10-20).

@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,10 +15,10 @@ import (
 // userProgramPackages are the daemon's packages that run a program the user
 // installed, found by name on PATH, each with that program.
 var userProgramPackages = map[string]string{
-	"zettel/daemon/internal/ghclient":  "gh",
-	"zettel/daemon/internal/gnsclient": "gns",
-	"zettel/daemon/internal/headless":  "claude",
-	"zettel/daemon/internal/loginpty":  "claude",
+	"zettel/services/watcher/internal/ghclient": "gh",
+	"zettel/shared/gnsclient":                   "gns",
+	"zettel/shared/headless":                    "claude",
+	"zettel/services/login/internal/loginpty":   "claude",
 }
 
 // serviceEntry is what this rule reads of a requirements.json `service`.
@@ -29,24 +28,25 @@ type serviceEntry struct {
 	EnvPassthrough []string `json:"env_passthrough"`
 }
 
-// servicePathViolations answers every service command under root/cmd that runs
-// a user's program while its entry in ENTRIES does not pass PATH through, as
-// "<command> runs <program>". A command with no entry is one too: nothing
-// says what it would run with.
+// servicePathViolations answers every service that runs a user's program while
+// its entry in ENTRIES does not pass PATH through, as "<binary> runs
+// <program>". A service with no entry is one too: nothing says what it would
+// run with.
 func servicePathViolations(root string, entries []serviceEntry, list closureLister) ([]string, error) {
-	cmds, err := serviceCommands(root)
+	names, err := serviceNames(root)
 	if err != nil {
 		return nil, err
 	}
 	var violations []string
 	runs := 0
-	for _, cmd := range cmds {
-		deps, err := list("./cmd/" + cmd)
+	for _, name := range names {
+		deps, err := list(serviceDir(name))
 		if err != nil {
-			return nil, fmt.Errorf("list the closure of %s: %w", cmd, err)
+			return nil, fmt.Errorf("list the closure of %s: %w", name, err)
 		}
+		binary := serviceBinary(name)
 		passes := slices.ContainsFunc(entries, func(e serviceEntry) bool {
-			return e.Kind == "service" && e.Binary == cmd && slices.Contains(e.EnvPassthrough, "PATH")
+			return e.Kind == "service" && e.Binary == binary && slices.Contains(e.EnvPassthrough, "PATH")
 		})
 		for _, dep := range deps {
 			program, ok := userProgramPackages[dep]
@@ -55,12 +55,12 @@ func servicePathViolations(root string, entries []serviceEntry, list closureList
 			}
 			runs++
 			if !passes {
-				violations = append(violations, fmt.Sprintf("%s runs %s", cmd, program))
+				violations = append(violations, fmt.Sprintf("%s runs %s", binary, program))
 			}
 		}
 	}
 	if runs == 0 {
-		return nil, fmt.Errorf("no service command under %s/cmd runs a user's program: the gate would pass vacuously", root)
+		return nil, fmt.Errorf("no service of %s runs a user's program: the gate would pass vacuously", root)
 	}
 	return violations, nil
 }
@@ -98,7 +98,7 @@ func TestEveryServiceThatRunsAUsersProgramIsGivenThePath(t *testing.T) {
 // TestServicePathGateWatchedToFailAndPass drives the gate over fixture
 // commands, closures and entries.
 func TestServicePathGateWatchedToFailAndPass(t *testing.T) {
-	const gh = "zettel/daemon/internal/ghclient"
+	const gh = "zettel/services/watcher/internal/ghclient"
 	tests := []struct {
 		name    string
 		entries []serviceEntry
@@ -107,20 +107,17 @@ func TestServicePathGateWatchedToFailAndPass(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "a service given the PATH passes", deps: []string{gh},
-			entries: []serviceEntry{{Kind: "service", Binary: "svc", EnvPassthrough: []string{"OTHER", "PATH"}}}},
+			entries: []serviceEntry{{Kind: "service", Binary: "zettel-svc", EnvPassthrough: []string{"OTHER", "PATH"}}}},
 		{name: "a service on the bare PATH fails", deps: []string{gh},
-			entries: []serviceEntry{{Kind: "service", Binary: "svc", EnvPassthrough: []string{"OTHER"}}}, want: []string{"svc runs gh"}},
+			entries: []serviceEntry{{Kind: "service", Binary: "zettel-svc", EnvPassthrough: []string{"OTHER"}}}, want: []string{"zettel-svc runs gh"}},
 		{name: "another service's PATH is not its own", deps: []string{gh},
-			entries: []serviceEntry{{Kind: "service", Binary: "other", EnvPassthrough: []string{"PATH"}}}, want: []string{"svc runs gh"}},
+			entries: []serviceEntry{{Kind: "service", Binary: "zettel-other", EnvPassthrough: []string{"PATH"}}}, want: []string{"zettel-svc runs gh"}},
 		{name: "no service running a user's program is an error, never a pass", deps: []string{"net/http"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			root := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(root, "cmd", "svc"), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			root := fixtureServices(t, "svc")
 
 			// Act
 			got, err := servicePathViolations(root, tt.entries, func(string) ([]string, error) { return tt.deps, nil })

@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"zettel/learn/internal/zlog"
 	"zettel/logging/logsite/scan"
+	"zettel/services/learn/internal/zlog"
 )
 
 // logCalls are recordlog.Logger's call shapes: a level method's template
@@ -18,7 +18,7 @@ var logCalls = scan.Calls(3, 1, 2, "Debug", "Info", "Warn", "Error")
 // (docs/developer/logging-contract.md "Log sites").
 func TestEveryLogSiteIsSound(t *testing.T) {
 	// Arrange
-	spec := scan.Spec{Runtime: zlog.Runtime, Module: "zettel/learn", Root: ".", Calls: logCalls}
+	spec := scan.Spec{Runtime: zlog.Runtime, Module: "zettel/services/learn", Root: ".", Calls: logCalls}
 
 	// Act and Assert
 	scan.Require(t, spec)

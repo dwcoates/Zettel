@@ -3,11 +3,11 @@ package runtimemetrics
 import (
 	"strings"
 	"testing"
-	"zettel/daemon/internal/powerlabels/powerlabelstest"
+	"zettel/shared/powerlabels/powerlabelstest"
 
 	"zettel/daemon/internal/deployedversion"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
+	"zettel/shared/dlog"
 )
 
 func TestTheSurfaceServesTheDeployedVersion(t *testing.T) {

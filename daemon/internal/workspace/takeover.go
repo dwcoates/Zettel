@@ -6,12 +6,12 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/shimapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A RUNNING SESSION MOVES FROM ONE SHIM TO THE NEXT (rollout, the carry). The

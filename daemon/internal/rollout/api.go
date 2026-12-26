@@ -28,25 +28,25 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/shimapi"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hotreload"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/restarttiming"
 )
 
 // MoveApplier runs and reads the moves renames owe (workspace.Verbs).
@@ -570,7 +570,7 @@ type Deps struct {
 	// Clock is the controller's view of time.
 	Clock Clock
 	// Restarts records how long shim replacements, transfers, a successor's
-	// takeover and its sessions' starts took (internal/restarttiming).
+	// takeover and its sessions' starts took (src/shared/restarttiming).
 	// runtimemetrics.Surface is the production one.
 	Restarts restarttiming.Recorder
 	// HotReload is the deploy's hot reload card (hotreload.Tracker): a

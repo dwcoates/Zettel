@@ -7,8 +7,8 @@ import (
 
 	learnv1 "zettel/proto/learn/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // holds reports whether the service keeps the test thread.

@@ -6,7 +6,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/deployprogress"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // updatePhase names the drawn update line's phase arm, "" when none stands.

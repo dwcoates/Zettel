@@ -16,11 +16,11 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/commandcatalog"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/paint"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 
 	"google.golang.org/protobuf/proto"
 )

@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // transcript builds one shim-side transcript with the fields a case cares

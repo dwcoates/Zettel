@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/state/mergestate"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
 )
 
 // A COMMIT AN EARLIER MERGE BRINGS IS NOT REPLAYED AGAIN (owner's go, 2026-12-25). A

@@ -7,13 +7,13 @@ import (
 	"os"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingbound"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/recordlock"
+	"zettel/shared/scriptrunner"
 )
 
 // This file runs A MERGE QUEUE LEAD'S LANDING SCRIPT (bin/land-direct.sh),

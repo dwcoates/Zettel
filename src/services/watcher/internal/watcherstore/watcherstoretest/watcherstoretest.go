@@ -13,12 +13,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/state/workspacestate"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/tempdirs"
-	"zettel/daemon/internal/wsm"
-	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/daemon/servicefixture/workspacestate"
+	"zettel/daemon/servicefixture/wsm"
+	"zettel/daemon/servicefixture/wsmtest"
+	"zettel/shared/dlog"
+	"zettel/shared/stateroot"
+	"zettel/shared/tempdirs"
 )
 
 // CopyFile copies FROM to TO.

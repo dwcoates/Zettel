@@ -5,8 +5,8 @@ import (
 	"io"
 	"sync"
 	"time"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/clock"
+	"zettel/shared/inflight"
 )
 
 // mirrorDepth is the terminal mirror's queue depth. It is generous because the

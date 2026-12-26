@@ -24,14 +24,14 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/headless"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/workspacesteps"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/headless"
+	"zettel/shared/ids"
+	"zettel/shared/prompts"
 )
 
 // mainWorktree makes a directory that looks like a repository's MAIN worktree,

@@ -1,6 +1,6 @@
 package main
 
-import "zettel/daemon/internal/ids"
+import "zettel/shared/ids"
 
 // releaseInOrder answers the one call that lets go of a workspace handed over
 // for good (rollout.Deps.ReleaseWorkspace), telling each holder in the order

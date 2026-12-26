@@ -2,9 +2,9 @@ package feed
 
 import (
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // DrawAcceptedPrompt draws an accepted prompt's row the instant the prompt queue

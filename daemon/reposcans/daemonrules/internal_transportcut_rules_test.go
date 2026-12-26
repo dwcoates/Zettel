@@ -9,7 +9,7 @@ import (
 )
 
 // internalTransportcutDir is the package these rules hold, under the daemon module's root.
-const internalTransportcutDir = "internal/transportcut"
+const internalTransportcutDir = "../src/shared/transportcut"
 
 // TestNoOtherPackageReadsACutStreamByHand pins Is and EndedEarly as the one judgement: a
 // daemon source outside this package that reads io.ErrUnexpectedEOF is
@@ -20,7 +20,7 @@ func TestNoOtherPackageReadsACutStreamByHand(t *testing.T) {
 	var sites []string
 
 	// Act
-	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"internal/transportcut"}, func(fset *token.FileSet, file *ast.File) {
+	sourcescan.EachDaemonSource(t, sourcescan.DaemonRoot(t), []string{"../src/shared/transportcut"}, func(fset *token.FileSet, file *ast.File) {
 		ast.Inspect(file, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if ok && sel.Sel.Name == "ErrUnexpectedEOF" {

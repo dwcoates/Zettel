@@ -1,8 +1,8 @@
 package deployapi
 
 import (
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // Intent is what the outgoing daemon MEANT to happen to one session. It is half

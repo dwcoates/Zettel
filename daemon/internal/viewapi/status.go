@@ -5,8 +5,8 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/protoarm"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/protoarm"
 )
 
 // FooterStatusName is the status arm's name, for logs and for the render-colors

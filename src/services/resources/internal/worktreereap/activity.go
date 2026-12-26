@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/gitclient"
 )
 
 // activity is a worktree's most recent sign of life and where it was read.

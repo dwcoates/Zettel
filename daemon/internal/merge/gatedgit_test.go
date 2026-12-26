@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/gitclient"
 )
 
 // counter is a sequence for a bare fake git.

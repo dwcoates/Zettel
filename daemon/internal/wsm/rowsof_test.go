@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // batchedRead is one read of a kind of row for several workspaces, beside the

@@ -9,9 +9,9 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/proflabel"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // requestLoggingServer owns the transport boundary around every generated RPC

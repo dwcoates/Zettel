@@ -540,7 +540,7 @@ func (r *Repo) RemoveWorktree(dir string) {
 // WriteGitDir lays out DIR's `.git` as `git init` does as far as git's own
 // discovery reads it, a HEAD on BRANCH beside objects and refs, so the daemon
 // resolves a fake main worktree from its layout as it does a real one
-// (internal/gitlayout).
+// (src/shared/gitlayout).
 func WriteGitDir(dir, branch string) error {
 	gitDir := filepath.Join(dir, ".git")
 	for _, sub := range []string{"objects", "refs"} {

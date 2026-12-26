@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 // Recorder keeps every observation it is given, in order. The zero value is

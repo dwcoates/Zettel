@@ -3,8 +3,8 @@ package wsm
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // workspaceCountsQuery counts, in the database, the rows listRosterMembers

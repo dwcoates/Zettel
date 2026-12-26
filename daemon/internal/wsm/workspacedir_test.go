@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
+	"zettel/shared/dlog"
 )
 
 // dirBehind is where moveBehind moves a workspace.

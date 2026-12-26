@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startingshim"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // spawnRecorded spawns SPEC's shim with its spawn DURABLE from the fork until

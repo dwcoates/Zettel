@@ -21,13 +21,13 @@ import (
 
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/creategate"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/prwatch"
-	"zettel/daemon/internal/watcherrpc"
+	"zettel/services/watcher/watcherfixture/prwatch"
+	"zettel/shared/dlog"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
+	"zettel/shared/standdown"
 )
 
 // fakeHostDB answers the registry from its fields.
@@ -580,7 +580,7 @@ func TestCreateIntakeCutByAStandDownIsNoFailure(t *testing.T) {
 	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
 
 	// Assert
-	if !watcherrpc.DaemonStandingDown(err) || r.failed("CreateIntake") {
+	if !standdown.AnsweredHostCall(err) || r.failed("CreateIntake") {
 		t.Fatalf("CreateIntake = %v; want the stand-down answered, and no failure recorded", err)
 	}
 	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opHost, Message: "this daemon stood down before a fired reaction's intake was made; the Watcher asks again"}); !ok {
@@ -597,7 +597,7 @@ func TestCreateIntakeWhileTheGateIsShutIsAnsweredAtOnce(t *testing.T) {
 	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
 
 	// Assert
-	if !watcherrpc.DaemonStandingDown(err) || len(r.verbs.intakes) != 0 || r.failed("CreateIntake") {
+	if !standdown.AnsweredHostCall(err) || len(r.verbs.intakes) != 0 || r.failed("CreateIntake") {
 		t.Fatalf("CreateIntake = %v, made %v; want the stand-down answered and nothing begun", err, r.verbs.intakes)
 	}
 	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "info", Operation: opHost, Message: "this daemon is standing down and admits no fired reaction's intake; the Watcher asks again"}); !ok {
@@ -639,7 +639,7 @@ func TestCreateIntakeEndsWithTheDaemon(t *testing.T) {
 	_, err := r.host.CreateIntake(context.Background(), connect.NewRequest(intake("i1")))
 
 	// Assert
-	if !watcherrpc.DaemonStandingDown(err) {
+	if !standdown.AnsweredHostCall(err) {
 		t.Fatalf("CreateIntake = %v, want the stand-down answered", err)
 	}
 }

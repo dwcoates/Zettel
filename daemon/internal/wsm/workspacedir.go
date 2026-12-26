@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"sync"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // This file is THE DIRECTORY A HANDLE KEEPS IN MEMORY for each workspace it

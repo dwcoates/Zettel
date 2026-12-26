@@ -12,11 +12,11 @@ import (
 	"errors"
 	"fmt"
 	"time"
-	"zettel/daemon/internal/shorthash"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/shorthash"
+	"zettel/shared/standdown"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
+	"zettel/shared/dlog"
 
 	"zettel/logging/causelog"
 )

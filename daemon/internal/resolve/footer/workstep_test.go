@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/shimapi"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // itemFrame builds one activity frame generically: the item arm named ARM

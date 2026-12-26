@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/watchkeys"
 )
 
 // This file is the durable half of the Slack REACTION INITIATOR
-// (watcher.v1.UpdateSlackReactionSettings, internal/slackwatch): its
+// (watcher.v1.UpdateSlackReactionSettings, src/services/watcher/internal/slackwatch): its
 // settings (one row), its bindings, and the ledger of every (message, emoji)
 // that fired or was recorded by the baseline. Its tables are schema.go's.
 //

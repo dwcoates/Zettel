@@ -13,7 +13,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // A MERGE'S PAINTED TEST OUTPUT IS STORED APART FROM ITS RUN'S ROW. The

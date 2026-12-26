@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
 )
 
 // The build cache rule's reasons.

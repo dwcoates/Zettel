@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 
 	"zettel/logging/causelog"
 

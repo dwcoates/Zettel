@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/watchkeys"
 )
 
 // This file is the durable half of GITHUB WORKFLOW-RUN SUBSCRIPTIONS
-// (watcher.v1.SubscribeGithubWorkflowRun, internal/prwatch): which
+// (watcher.v1.SubscribeGithubWorkflowRun, src/services/watcher/internal/prwatch): which
 // workspace's agent waits on which GitHub Actions run, how the Watcher's reads
 // of the run fare, and the one notice each is owed when the run completes.
 //

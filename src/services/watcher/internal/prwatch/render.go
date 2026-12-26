@@ -1,7 +1,7 @@
 package prwatch
 
 import (
-	"zettel/daemon/internal/shorthash"
+	"zettel/shared/shorthash"
 
 	"fmt"
 	"strings"

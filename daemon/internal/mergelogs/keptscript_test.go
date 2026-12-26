@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/lifecycleconfig"
-	"zettel/daemon/internal/scriptrunner"
+	"zettel/shared/scriptrunner"
 )
 
 func TestKeptRunFailureNamesHowTheScriptEnded(t *testing.T) {

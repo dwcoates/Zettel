@@ -1,5 +1,5 @@
 // Package chessboardmetrics holds the chess board service's own series. It is
-// its own package so internal/chessboard, which the service's closure holds,
+// its own package so src/services/chessboard/internal/chessboard, which the service's closure holds,
 // carries no metrics dependency (its Telemetry interface is implemented here).
 package chessboardmetrics
 

@@ -7,8 +7,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/procmetrics"
+	"zettel/shared/dlog"
+	"zettel/shared/procmetrics"
 )
 
 // HostMemory answers the host's memory pressure level (procmetrics.Kernel).

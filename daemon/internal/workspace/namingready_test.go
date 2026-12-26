@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/netstate"
+	"zettel/shared/dlog"
+	"zettel/shared/headless"
 )
 
 // openPrompt reports the create prompt PROMPT open in the fixture's

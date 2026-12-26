@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/envc"
+	"zettel/shared/envc"
 )
 
 func TestVendorGuardCheckPermitted(t *testing.T) {

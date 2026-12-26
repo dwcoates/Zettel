@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/deploystate"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // The instants lookingForLandings looks at beside the tabs' own: a gate's script

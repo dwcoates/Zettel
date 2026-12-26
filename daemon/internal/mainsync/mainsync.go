@@ -67,14 +67,14 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/briefprompt"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/ids"
 )
 
 // The operations this package records under.

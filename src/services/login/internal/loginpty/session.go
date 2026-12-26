@@ -10,7 +10,7 @@ import (
 
 	"github.com/creack/pty"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // Default geometry for a freshly spawned login terminal.

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"syscall"
 
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 )
 
 // HoldDirectory waits until this process holds the lock on the standing

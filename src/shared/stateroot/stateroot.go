@@ -82,7 +82,7 @@ func (l Layout) LaunchRecord() string { return filepath.Join(l.dir, "daemon-laun
 func (l Layout) DB() string { return filepath.Join(l.dir, "wsm.db") }
 
 // WatcherDBName is the Watcher service's state file's name in the state
-// root (internal/watcherstore), which the daemon attaches read-only.
+// root (src/services/watcher/internal/watcherstore), which the daemon attaches read-only.
 const WatcherDBName = "watcher.db"
 
 // WatcherDB is the Watcher service's state file.

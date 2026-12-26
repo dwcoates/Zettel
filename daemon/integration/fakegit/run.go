@@ -2128,7 +2128,7 @@ func tag(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 // addWorktree makes WT's directory and its admin directory and records it:
 // THE one way every `worktree add` of the fake creates a linked worktree. The
 // tree's `.git` names that admin directory, so the daemon reads the tree's own
-// state from the layout (internal/gitlayout), as it does a real one's.
+// state from the layout (src/shared/gitlayout), as it does a real one's.
 //
 // THE ADMIN FILES ARE WRITTEN BEFORE THE WORKTREE IS LISTED, as real git's
 // `worktree add` writes them (HEAD, commondir and gitdir, under a lock that

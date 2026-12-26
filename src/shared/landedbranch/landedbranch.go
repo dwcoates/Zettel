@@ -38,8 +38,8 @@ import (
 	"fmt"
 	"maps"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
 )
 
 // Git is the part of gitclient.Git a branch retirement asks.

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/holderensure"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 // serviceRestarts answers the (service, outcome) of every timed service

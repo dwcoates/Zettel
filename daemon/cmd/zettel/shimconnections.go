@@ -5,7 +5,6 @@ import (
 
 	"zettel/daemon/internal/boot"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
@@ -13,6 +12,7 @@ import (
 	"zettel/daemon/internal/workspace"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
+	"zettel/shared/ids"
 )
 
 // Each component names a shim connection by the calls it makes of one, so a

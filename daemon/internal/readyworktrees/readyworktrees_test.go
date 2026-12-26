@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/recordlock"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/recordlock"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {

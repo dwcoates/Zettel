@@ -26,7 +26,7 @@ func TestRemoteLifecycleImportsNoParkOrGateMachinery(t *testing.T) {
 		"zettel/daemon/internal/drain",
 		"zettel/daemon/internal/workspace",
 		"zettel/daemon/internal/cachelapse",
-		"zettel/daemon/internal/standdown",
+		"zettel/shared/standdown",
 	}
 
 	// Act

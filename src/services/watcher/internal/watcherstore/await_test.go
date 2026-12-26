@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 const awaitingMessage = "no daemon has run in this state root yet; the Watcher starts once one does"

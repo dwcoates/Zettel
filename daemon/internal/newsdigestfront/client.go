@@ -1,5 +1,5 @@
 // Package newsdigestfront is the daemon's side of the news digest service
-// (cmd/zettel-newsdigest, newsdigest.v1.NewsDigest): a PASSTHROUGH. The
+// (src/services/news-digest, newsdigest.v1.NewsDigest): a PASSTHROUGH. The
 // daemon holds no digest logic. It follows the service's standing digest and
 // translates it into the frontends' own message (frontend.v1.NewsDigestOverlay
 // inside zettel.v1.NewsDigestStanding), and passes the dismissal, the refresh
@@ -19,11 +19,11 @@ import (
 	"zettel/proto/newsdigest/v1/newsdigestv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/publish"
+	"zettel/shared/servicewatch"
 )
 
 // EnvSocket overrides the service socket's default path (the service's own

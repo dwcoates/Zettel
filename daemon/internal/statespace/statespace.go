@@ -33,10 +33,10 @@ import (
 	"context"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ratewindow"
 	"zettel/daemon/internal/state/filestate"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // The operations this package records under.

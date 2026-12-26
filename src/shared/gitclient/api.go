@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // Git is the leaf's whole surface.

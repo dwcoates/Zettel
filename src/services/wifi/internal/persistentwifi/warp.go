@@ -9,9 +9,9 @@ import (
 	"zettel/logging/logsite"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/jsonrecord"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/jsonrecord"
 )
 
 const opWarp = "daemon.persistentwifi.warp"

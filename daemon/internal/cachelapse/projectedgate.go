@@ -9,10 +9,10 @@ import (
 	"zettel/daemon/internal/state"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/lifecycle/remote"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE COLD GATE IS RAISED THE MOMENT THE CACHE LAPSES (owner ruling,

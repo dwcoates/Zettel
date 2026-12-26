@@ -9,8 +9,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ghrefs"
+	"zettel/shared/dlog"
 )
 
 // FindPullRequestOwner answers which workspace owns the pull request a

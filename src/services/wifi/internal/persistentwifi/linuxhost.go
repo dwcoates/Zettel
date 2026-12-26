@@ -15,9 +15,9 @@ import (
 
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // LINUX IS UNTESTED ON A REAL LAPTOP (owner ruling, 2026-11-14): no Linux

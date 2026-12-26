@@ -14,11 +14,11 @@ import (
 
 	"zettel/daemon/integration/fakeshim/shimfacts"
 	"zettel/daemon/integration/fakestore"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sessionwatcher/watchtest"
 	"zettel/daemon/internal/shimclient"
+	"zettel/shared/ids"
 )
 
 // shim is one workspace's shim, in memory: the client its session watcher

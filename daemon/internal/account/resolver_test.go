@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // newResolver builds a resolver over the two roots for a test.

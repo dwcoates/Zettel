@@ -11,7 +11,7 @@ import (
 )
 
 // internalDaemonaddrDir is the package these rules hold, under the daemon module's root.
-const internalDaemonaddrDir = "internal/daemonaddr"
+const internalDaemonaddrDir = "../src/shared/daemonaddr"
 
 // TestNoPackageHandRollsTheClientAddress pins the one choice of the address a
 // client is told: every package that tells one calls ClientAddress, and none
@@ -22,8 +22,8 @@ func TestNoPackageHandRollsTheClientAddress(t *testing.T) {
 		name string
 		dir  string
 	}{
-		{name: "the server's refusals", dir: "../server"},
-		{name: "the rollout's announcements and transfer pushes", dir: "../rollout"},
+		{name: "the server's refusals", dir: "../../../daemon/internal/server"},
+		{name: "the rollout's announcements and transfer pushes", dir: "../../../daemon/internal/rollout"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

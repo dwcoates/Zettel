@@ -8,7 +8,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/gitclient"
 )
 
 // ProcessName is the histogram every git process lands in, labeled by

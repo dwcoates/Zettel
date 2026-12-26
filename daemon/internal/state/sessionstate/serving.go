@@ -3,8 +3,8 @@ package sessionstate
 import (
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	idspkg "zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	idspkg "zettel/shared/ids"
 )
 
 // ServingRelease is one serving row ReleaseOthersServing or ReleaseEndedServing

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock/clocktest"
 	"zettel/logging/kernelevent"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 // waitBound is one wait's failure bound in these tests.

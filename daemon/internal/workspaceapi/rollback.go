@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
+	"zettel/shared/ids"
 )
 
 // RollbackRequest is a rollback the user confirmed.

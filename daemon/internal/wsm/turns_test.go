@@ -11,8 +11,8 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	learnv1 "zettel/proto/learn/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/shared/dlog"
 )
 
 func TestPutTurnRoundTripsTheDurableOrigin(t *testing.T) {

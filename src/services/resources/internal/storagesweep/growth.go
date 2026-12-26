@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/jsonrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/jsonrecord"
 )
 
 // DefaultBuildCacheCheckEvery is how often the volume's free space is read

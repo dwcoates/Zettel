@@ -7,19 +7,19 @@ import (
 )
 
 // TestEveryServiceCommandListensReportsAndRecordsThroughServicemain pins every
-// service command to the shared steps (internal/servicemain): one that took
+// service command to the shared steps (src/shared/servicemain): one that took
 // its listener, profiled its life for a test run, wrote its build report, recorded its metrics surface's
 // decisions, or ran and stopped its loops and server by hand would drift from
 // the others' records and refusals.
 func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testing.T) {
-	// Every command under cmd but the daemon's (serviceCommands), so a new
-	// service is held without being registered here.
-	cmds, err := serviceCommands(sourcescan.DaemonRoot(t))
+	// Every service under src/services (serviceNames), so a new one is held
+	// without being registered here.
+	cmds, err := serviceNames(sourcescan.DaemonRoot(t))
 	if err != nil || len(cmds) == 0 {
-		t.Fatalf("serviceCommands = %v, %v; want every service command under cmd", cmds, err)
+		t.Fatalf("serviceNames = %v, %v; want every service", cmds, err)
 	}
 	for _, cmd := range cmds {
-		dir := "cmd/" + cmd
+		dir := serviceDir(cmd)
 		t.Run(dir, func(t *testing.T) {
 			// Act
 			shared := map[string]int{}
@@ -39,7 +39,7 @@ func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testin
 			}
 			for call, n := range byHand {
 				if n != 0 {
-					t.Errorf("%s calls %s %d times by hand, outside internal/servicemain", dir, call, n)
+					t.Errorf("%s calls %s %d times by hand, outside src/shared/servicemain", dir, call, n)
 				}
 			}
 		})
@@ -49,23 +49,23 @@ func TestEveryServiceCommandListensReportsAndRecordsThroughServicemain(t *testin
 // ownLoopsGrace are the service commands whose loops' stop has a bound of its
 // own, each with why.
 var ownLoopsGrace = map[string]string{
-	"zettel-watcher": "a gns stream in flight ends only with its window",
+	"watcher": "a gns stream in flight ends only with its window",
 }
 
 // TestEveryServiceCommandStopsWithinTheSharedBounds pins every service
-// command's stop to the shared bounds (internal/servicemain, bounds.go), which
+// command's stop to the shared bounds (src/shared/servicemain, bounds.go), which
 // are sized from the steps of a stop on a loaded host: a command with a bound
 // of its own fires on the host's stalls once that bound is smaller than one.
 func TestEveryServiceCommandStopsWithinTheSharedBounds(t *testing.T) {
-	cmds, err := serviceCommands(sourcescan.DaemonRoot(t))
+	cmds, err := serviceNames(sourcescan.DaemonRoot(t))
 	if err != nil || len(cmds) == 0 {
-		t.Fatalf("serviceCommands = %v, %v; want every service command under cmd", cmds, err)
+		t.Fatalf("serviceNames = %v, %v; want every service", cmds, err)
 	}
 	for _, cmd := range cmds {
 		t.Run(cmd, func(t *testing.T) {
 			// Act
-			drain := sourcescan.Count(t, "cmd/"+cmd, "ShutdownGrace: servicemain.ShutdownGrace")
-			loops := sourcescan.Count(t, "cmd/"+cmd, "LoopsGrace: servicemain.LoopsGrace")
+			drain := sourcescan.Count(t, serviceDir(cmd), "ShutdownGrace: servicemain.ShutdownGrace")
+			loops := sourcescan.Count(t, serviceDir(cmd), "LoopsGrace: servicemain.LoopsGrace")
 
 			// Assert
 			if drain == 0 {
@@ -80,10 +80,10 @@ func TestEveryServiceCommandStopsWithinTheSharedBounds(t *testing.T) {
 
 // serviceServers are the auxiliary services' servers. A new one joins this
 // list in the change that adds it.
-var serviceServers = []string{"internal/wifirpc", "internal/watcherrpc", "internal/loginrpc", "internal/chessboard", "internal/newsdigestrpc", "internal/resourcesrpc"}
+var serviceServers = []string{"../src/services/wifi/internal/wifirpc", "../src/services/watcher/internal/watcherrpc", "../src/services/login/internal/loginrpc", "../src/services/chessboard/internal/chessboard", "../src/services/news-digest/internal/newsdigestrpc", "../src/services/resources/internal/resourcesrpc"}
 
 // TestEveryServiceServerServesThroughH2cserver pins every service server to
-// the one h2c server (internal/h2cserver), which tracks the connections it
+// the one h2c server (src/shared/h2cserver), which tracks the connections it
 // accepted and closes each still open at its stop: a server that built its
 // own http.Server or wrapped its listener's Accept by hand would drift from
 // the others in what it drains and closes at its stop.
@@ -103,7 +103,7 @@ func TestEveryServiceServerServesThroughH2cserver(t *testing.T) {
 			}
 			for call, n := range byHand {
 				if n != 0 {
-					t.Errorf("%s calls %s %d times by hand, outside internal/h2cserver", dir, call, n)
+					t.Errorf("%s calls %s %d times by hand, outside src/shared/h2cserver", dir, call, n)
 				}
 			}
 		})

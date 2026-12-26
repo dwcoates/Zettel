@@ -10,8 +10,8 @@ import (
 
 	"zettel/logging/clock/clocktest"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 // scriptedListener answers Accept from a script, one entry per call.

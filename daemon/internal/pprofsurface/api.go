@@ -8,7 +8,7 @@ package pprofsurface
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // Surface is a running profiling listener.

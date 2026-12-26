@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/filestate"
+	"zettel/shared/dlog"
 )
 
 func TestAHeldSlotLeavesTheDaemonServing(t *testing.T) {

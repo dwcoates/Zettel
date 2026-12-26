@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 func TestReleaseInOrder(t *testing.T) {

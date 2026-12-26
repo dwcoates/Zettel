@@ -5,12 +5,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/onscreenstate"
 	"zettel/daemon/internal/state/rowvalues"
-	"zettel/daemon/internal/watchkeys"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
+	"zettel/shared/ids"
+	"zettel/shared/watchkeys"
 )
 
 // Workspace is one registered workspace's durable record.

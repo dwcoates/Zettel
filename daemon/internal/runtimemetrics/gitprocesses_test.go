@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/gitclient"
+	"zettel/shared/gitclient"
 )
 
 func TestAGitProcessIsServedByOperationAndOutcome(t *testing.T) {

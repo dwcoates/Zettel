@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"time"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/ids"
+	"zettel/shared/sqlrows"
 
 	_ "modernc.org/sqlite"
 )

@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/procgroup"
 	"zettel/logging/logsite"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/procgroup"
 )
 
 // A shim this daemon ADOPTED is not its child, so none of the in-process fakes

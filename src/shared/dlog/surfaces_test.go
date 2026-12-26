@@ -16,8 +16,8 @@ import (
 	"time"
 	"zettel/logging"
 
-	"zettel/daemon/internal/dirpath"
 	"zettel/logging/logsite"
+	"zettel/shared/dirpath"
 )
 
 // mintedIDWidth is wsm.IDLength. It is spelled out rather than imported: wsm

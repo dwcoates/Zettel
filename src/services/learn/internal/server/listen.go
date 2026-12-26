@@ -4,8 +4,8 @@ import (
 	"net"
 	"time"
 
-	"zettel/learn/internal/zlog"
 	"zettel/logging/singletonsocket"
+	"zettel/services/learn/internal/zlog"
 )
 
 // probeTimeout bounds the dial that decides whether an existing socket has a

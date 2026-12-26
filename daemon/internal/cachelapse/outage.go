@@ -4,9 +4,9 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A LONG NETWORK OUTAGE PULLS THE NEAR KEEP-ALIVES FORWARD (owner request,

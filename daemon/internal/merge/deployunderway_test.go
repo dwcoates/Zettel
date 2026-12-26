@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
 )
 
 // leftToDeploysEnd is the record of a pass that left a check to its deploy's end.

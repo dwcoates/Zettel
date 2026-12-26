@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // persistentWifiLidDimDDL is the layout-99 addition: the built-in display's

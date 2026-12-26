@@ -9,7 +9,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protowire"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // LAYOUT 112 DROPS THE STORED COMMIT CONFLICT SECTIONS. A conflict

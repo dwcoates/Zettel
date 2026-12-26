@@ -16,13 +16,13 @@ import (
 
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gnsclient"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/slugrule"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
-	"zettel/daemon/internal/watchkeys"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/gnsclient"
+	"zettel/shared/ids"
+	"zettel/shared/slugrule"
+	"zettel/shared/watchkeys"
 )
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
@@ -1611,7 +1611,7 @@ func TestForkCommand(t *testing.T) {
 func TestEveryBriefComposesFromTheShippedPrompts(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "prompts"))
+	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "prompts"))
 	p1 := watchkeys.PriorityP1
 	r.subscribe(t, watcherstore.SlackThreadModeListen)
 	r.pend(t, "hi")
@@ -1639,7 +1639,7 @@ func TestEveryBriefComposesFromTheShippedPrompts(t *testing.T) {
 func TestTheIntakeBriefSplicesTheSharedNamingRule(t *testing.T) {
 	// Arrange
 	r := newRig(t)
-	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "prompts"))
+	r.w.deps.Briefs = watcherhost.BriefsFrom(filepath.Join("..", "..", "..", "..", "..", "prompts"))
 	rule, err := r.w.deps.Briefs(BriefNameRule, nil)
 	if err != nil {
 		t.Fatalf("compose the rule: %v", err)

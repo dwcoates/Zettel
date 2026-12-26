@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/url"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlfile"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlfile"
 )
 
 // create builds a fresh file at PATH, whole (sqlfile.CreateWhole): its schema,

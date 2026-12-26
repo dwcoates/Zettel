@@ -3,7 +3,7 @@ package deploystate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // DeployCheck is the deploy check a repository owes.

@@ -12,18 +12,18 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/state/linkstate"
+	"zettel/daemon/servicefixture/linkstate"
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/ghrefs"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/watcherhost/watcherhosttest"
-	"zettel/daemon/internal/watcherstore"
-	"zettel/daemon/internal/watcherstore/watcherstoretest"
+	"zettel/daemon/servicefixture/ghrefs"
 	"zettel/logging/clock/clocktest"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost/watcherhosttest"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/services/watcher/internal/watcherstore/watcherstoretest"
+	"zettel/shared/dlog"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
 )
 
 // GITHUB IS NEVER CALLED: fakeGH answers each path from a script, and the

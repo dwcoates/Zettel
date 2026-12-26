@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/state/workspacestate"
+	"zettel/daemon/servicefixture/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // ghQueueKey is the queue every test follows.

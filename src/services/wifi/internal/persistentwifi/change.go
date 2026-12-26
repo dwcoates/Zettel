@@ -10,8 +10,8 @@ import (
 
 	"zettel/logging/hostpower"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/usersetup"
+	"zettel/shared/dlog"
+	"zettel/shared/usersetup"
 )
 
 // energyModeLowPower is `pmset -a powermode`'s Low Power Mode, which the

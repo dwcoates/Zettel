@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/deploystate"
+	"zettel/shared/dlog"
 )
 
 // errFireWithdrawn ends a fire whose schedule was cancelled or replaced, or

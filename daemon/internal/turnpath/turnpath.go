@@ -60,7 +60,6 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/children"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/promptqueue"
@@ -71,6 +70,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wsm"
+	"zettel/shared/ids"
 )
 
 // Status is the views that draw a workspace's status, with every fault

@@ -231,7 +231,7 @@ func TestLoggerStampsEachRecordsSiteAndTemplate(t *testing.T) {
 			if len(records) != 1 {
 				t.Fatalf("records = %d, want 1", len(records))
 			}
-			wantSite := logsite.Key(RuntimeDaemon, "zettel/daemon/internal/dlog.TestLoggerStampsEachRecordsSiteAndTemplate", tc.wantTemplate)
+			wantSite := logsite.Key(RuntimeDaemon, "zettel/shared/dlog.TestLoggerStampsEachRecordsSiteAndTemplate", tc.wantTemplate)
 			got := records[0]
 			// A record that states no template says its message is it.
 			template, stated := got["template"]

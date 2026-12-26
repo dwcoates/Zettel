@@ -6,19 +6,19 @@ import (
 	"fmt"
 	"sync"
 	"time"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
 	"zettel/logging/logsite"
 	watcherv1 "zettel/proto/watcher/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/hotspotpace"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/untoldnotice"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
 	"zettel/logging/clock"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
+	"zettel/shared/dlog"
+	"zettel/shared/hotspotpace"
+	"zettel/shared/ids"
+	"zettel/shared/untoldnotice"
 )
 
 // The operations this package records under.

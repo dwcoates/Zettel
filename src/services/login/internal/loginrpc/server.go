@@ -1,8 +1,8 @@
 // Package loginrpc is the Login service's Connect surface (login.v1.Login)
 // and the daemon's client of it.
 //
-// The service (cmd/zettel-login) owns the login terminal per account root
-// (internal/loginpty); the daemon routes a workspace to its account root and
+// The service (src/services/login) owns the login terminal per account root
+// (src/services/login/internal/loginpty); the daemon routes a workspace to its account root and
 // passes OpenLogin, SendLoginInput, CloseLogin and WatchLoginTerminal through
 // to it. Everything this package says is login.v1's own messages, so it
 // imports no core proto package.
@@ -19,11 +19,11 @@ import (
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/loginpty"
-	"zettel/daemon/internal/servicemain"
+	"zettel/services/login/internal/loginpty"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cserver"
+	"zettel/shared/inflight"
+	"zettel/shared/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -55,7 +55,7 @@ type Server struct {
 	log     dlog.Logger
 	// h2c serves the handler, tracks every connection and closes each still
 	// open at Shutdown, whose Draining ends every stream: a stream outlives
-	// its request otherwise, and the drain would wait on it (internal/h2cserver).
+	// its request otherwise, and the drain would wait on it (src/shared/h2cserver).
 	h2c *h2cserver.Server
 }
 

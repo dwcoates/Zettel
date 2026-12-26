@@ -34,12 +34,12 @@ import (
 	"io/fs"
 	"os"
 	"sync"
-	"zettel/daemon/internal/standdown"
+	"zettel/shared/standdown"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // opRecount is the one operation every record of this package carries.

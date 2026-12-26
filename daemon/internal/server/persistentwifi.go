@@ -8,8 +8,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/ids"
+	"zettel/shared/publish"
 )
 
 // PersistentWifi is the server's view of the persistent-wifi service

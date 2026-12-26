@@ -7,12 +7,12 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/publish"
+	"zettel/shared/dlog"
+	"zettel/shared/publish"
 )
 
 // NewsDigest is the server's view of the daily news digest
-// (internal/newsdigest): the dismiss, the refresh, and the standing's
+// (src/services/news-digest/internal/newsdigest): the dismiss, the refresh, and the standing's
 // publication.
 type NewsDigest interface {
 	// Dismiss takes the standing digest down in every webview, or answers

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -21,6 +19,8 @@ import (
 	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/logging/metrics"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // toldWrites records what each observer's sink was told, in order.

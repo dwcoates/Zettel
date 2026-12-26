@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // disabledDDL is the layout-267 addition: when a workspace was disabled, NULL

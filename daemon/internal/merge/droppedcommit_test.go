@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/state/mergestate"
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // droppedOf answers the commits the harness's workspace's queue entry

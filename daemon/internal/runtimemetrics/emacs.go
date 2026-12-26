@@ -1,8 +1,8 @@
 package runtimemetrics
 
 import (
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/streamslot"
+	"zettel/shared/dlog"
 )
 
 // EmacsProcess is the pid of the Emacs whose WatchDaemon stream stands on this

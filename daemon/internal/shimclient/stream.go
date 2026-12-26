@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 	"sync"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/inflight"
 
 	"connectrpc.com/connect"
 )

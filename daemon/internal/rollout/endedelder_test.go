@@ -6,13 +6,13 @@ import (
 	"sync"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // anotherElder is the older daemon that outlives elderInstance.

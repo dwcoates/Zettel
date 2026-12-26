@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/state/displaystate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // fakeStore is the durable record in memory, with its two failures.

@@ -10,9 +10,9 @@ import (
 	"zettel/logging/clock"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sidebarapi"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // WithClock replaces the clock a status change is stamped by, the page verdicts

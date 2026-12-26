@@ -14,7 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/recordlock"
 )
 
 // sidecars are the files SQLite keeps beside a database.

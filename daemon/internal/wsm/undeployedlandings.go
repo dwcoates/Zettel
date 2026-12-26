@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"sort"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // This file is every landing in the daemon's own checkout waiting for the

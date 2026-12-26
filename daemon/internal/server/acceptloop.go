@@ -8,10 +8,10 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/hostshortage"
 	"zettel/logging/clock"
 	"zettel/logging/shortage"
+	"zettel/shared/dlog"
+	"zettel/shared/hostshortage"
 )
 
 // RetryAccept wraps a listener so a TRANSIENT accept failure is reported at

@@ -1,9 +1,9 @@
 package sidebar
 
 import (
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // EVERY WORKSPACE'S LOG SINK IS RESOLVED BEFORE THE ROSTER'S LOCK IS TAKEN TO

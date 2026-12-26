@@ -1,6 +1,6 @@
 package rollout
 
-import "zettel/daemon/internal/ids"
+import "zettel/shared/ids"
 
 // takeBack is one workspace's reclaim in progress, and the shim bounces asked
 // for while it runs.

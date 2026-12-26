@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/restarttiming"
 )
 
 func TestRecorderKeepsEveryObservationInOrder(t *testing.T) {

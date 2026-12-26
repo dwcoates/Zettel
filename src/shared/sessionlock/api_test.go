@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // TestResolveRunDirHonorsEnvOverride asserts the test override wins over the

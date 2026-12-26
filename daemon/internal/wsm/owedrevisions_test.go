@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // revisionOf is one owed revision of UNIT, revised to REVISED at AT ns.

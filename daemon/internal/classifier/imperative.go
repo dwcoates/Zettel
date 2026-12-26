@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/headless"
+	"zettel/shared/envc"
+	"zettel/shared/headless"
 )
 
 // BriefImperative is the imperative question's brief, read from the prompts

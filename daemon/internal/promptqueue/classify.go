@@ -14,10 +14,10 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/classifier"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/promptstage"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // hold parks a submission. It records the durable hold FIRST — the tray is a

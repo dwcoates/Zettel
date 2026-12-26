@@ -4,7 +4,7 @@
 // subscribes to one. An EVENT (a click, a reload request) is not a view and is
 // emitted through Events instead, which neither replays nor deduplicates. The subscription guarantee — never miss an update, never
 // end on a stale one — is implemented here once so no handler reimplements it.
-// See ARCHITECTURE.md "publish (internal/publish)" and docs/archive/overhaul/daemon.md
+// See ARCHITECTURE.md "publish (src/shared/publish)" and docs/archive/overhaul/daemon.md
 // "Resolvers and push duties".
 package publish
 
@@ -13,8 +13,8 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
-	"zettel/daemon/internal/changesignal"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/changesignal"
+	"zettel/shared/inflight"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -140,7 +140,7 @@ func (t *Topic[T]) Subscribe(ctx context.Context) <-chan T {
 }
 
 // SubscribeCounted is Subscribe for a consumer whose handling of each value
-// is work in flight (internal/inflight): every value is counted on the
+// is work in flight (src/shared/inflight): every value is counted on the
 // daemon's tracker from the instant it is published until the consumer calls
 // ack, once per value received, after it has written it. A stream that
 // writes each view to its client is the one consumer: a push the client has

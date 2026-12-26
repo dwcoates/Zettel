@@ -12,12 +12,12 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
-	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/storagesweep"
 	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
+	"zettel/services/resources/internal/storagesweep"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
+	"zettel/shared/stateroot"
 )
 
 // storageSweepLockName is the storage sweep's cross-process lock, in the

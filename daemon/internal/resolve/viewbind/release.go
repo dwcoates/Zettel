@@ -4,8 +4,8 @@ import (
 	"zettel/logging/logsite"
 
 	"zettel/daemon/internal/callstack"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // A WORKSPACE ANOTHER DAEMON SERVES FOR GOOD IS RELEASED here

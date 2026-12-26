@@ -23,7 +23,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"zettel/learn/internal/zlog"
+	"zettel/services/learn/internal/zlog"
 
 	_ "modernc.org/sqlite"
 )

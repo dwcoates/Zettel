@@ -25,11 +25,11 @@ import (
 
 	"zettel/logging/childgroup"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/procgroup"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
+	"zettel/shared/procgroup"
 )
 
 // Runner runs a script in a directory. It holds no state of a run, so

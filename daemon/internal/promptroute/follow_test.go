@@ -10,7 +10,7 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // TestFollowMakesTheCallWhereItsWorkspaceIsServed: a call goes to one daemon

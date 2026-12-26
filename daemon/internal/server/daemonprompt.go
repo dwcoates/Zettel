@@ -8,8 +8,8 @@ import (
 	"zettel/daemon/internal/promptapi"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
+	"zettel/shared/ids"
 )
 
 // submitDaemonPrompt is SubmitPrompt's body for a prompt ANOTHER DAEMON

@@ -11,7 +11,7 @@ import (
 
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // lostClosed is a harness whose lid is closed into the quiet state with the

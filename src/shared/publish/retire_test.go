@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/publish"
+	"zettel/shared/publish"
 )
 
 // retireBound bounds a wait for a subscriber's pump to leave: a goroutine

@@ -13,13 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/childproc"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/startingshim"
 	"zettel/logging/clock"
+	"zettel/shared/childproc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // The spawn environment's own names, beside envc's four contracts. They are

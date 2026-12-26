@@ -9,7 +9,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/sessionapi"
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 func TestHandedOver(t *testing.T) {

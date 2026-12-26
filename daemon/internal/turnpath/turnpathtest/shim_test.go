@@ -9,7 +9,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // asPrompt runs ACT as a step and answers its error, for a delivery the shim

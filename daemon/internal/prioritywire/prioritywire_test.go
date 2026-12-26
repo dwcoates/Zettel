@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/state/workspacestate"
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/watchkeys"
+	"zettel/shared/watchkeys"
 )
 
 var levels = []workspacestate.Priority{workspacestate.PriorityP05, workspacestate.PriorityP1, workspacestate.PriorityP2, workspacestate.PriorityP3}

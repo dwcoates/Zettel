@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/childproc"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/childproc"
 )
 
 // The test binary stands in for every program the check runs (git, go and

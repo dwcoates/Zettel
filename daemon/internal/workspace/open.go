@@ -8,15 +8,15 @@ import (
 	"os"
 	"path/filepath"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspacesteps"
-	"zettel/daemon/internal/worktreereap"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/landedbranch"
 )
 
 // reportOpenStage relays one stage to an Open's progress reporter, if the
@@ -513,14 +513,14 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 // worktree is. The reaper removes a closed workspace's worktree after its
 // idle window and keeps the branch, so the restore above brings back only
 // what was committed; whatever else the tree held is in the preservation
-// commits under the workspace's own ref prefix (worktreereap.PreservedRefs),
+// commits under the workspace's own ref prefix (landedbranch.PreservedRefs),
 // which this names at INFO. Nothing is reapplied: the commits stay until
 // somebody reads them.
 //
 // A LISTING GIT COULD NOT ANSWER IS AN ERROR RECORD AND NOT A FAILED OPEN:
 // the worktree is restored and usable, and the refs are still there to list.
 func (v *verbs) reportPreserved(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, repoDir string) {
-	prefix := worktreereap.PreservedRefs(record.ID)
+	prefix := landedbranch.PreservedRefs(record.ID)
 	refs, err := v.deps.Git.ListRefs(ctx, repoDir, prefix)
 	if err != nil {
 		log.Error(opOpen, "could not list what the restored workspace's expired worktree preserved", dlog.Context{

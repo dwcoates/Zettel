@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/childproc"
+	"zettel/shared/childproc"
 )
 
 // Mode is what a helper process does with PATH. A mode that answers its own

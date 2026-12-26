@@ -11,8 +11,8 @@ import (
 	"sort"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // encodeEvidence renders a fault's typed-arm fields as the JSON object the

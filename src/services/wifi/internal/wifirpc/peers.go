@@ -4,7 +4,7 @@ import (
 	"sort"
 	"sync"
 
-	"zettel/daemon/internal/changesignal"
+	"zettel/shared/changesignal"
 )
 
 // Peers is the set of processes connected to the service, by the pid the

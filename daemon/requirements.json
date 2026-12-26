@@ -400,7 +400,7 @@
     {
       "id": "gh",
       "kind": "program",
-      "why": "the daemon follows pull requests and GitHub merge queues, and posts pull-request comments, through the user's own gh login (internal/ghclient); without it those verbs answer GitHub unreachable and nothing else is affected",
+      "why": "the daemon follows pull requests and GitHub merge queues, and posts pull-request comments, through the user's own gh login (src/services/watcher/internal/ghclient); without it those verbs answer GitHub unreachable and nothing else is affected",
       "profile": "run",
       "optional": true,
       "platforms": [
@@ -420,7 +420,7 @@
       "id": "gns",
       "enabled_by": ["slack"],
       "kind": "program",
-      "why": "the Slack features read and follow Slack, and run the Slack reaction initiator, through the user's own gns command line (internal/gnsclient)",
+      "why": "the Slack features read and follow Slack, and run the Slack reaction initiator, through the user's own gns command line (src/shared/gnsclient)",
       "profile": "run",
       "platforms": [
         "darwin",

@@ -3,8 +3,8 @@ package workspace
 import (
 	"context"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/faultstate"
+	"zettel/shared/dlog"
 )
 
 // raiseDaemonFault opens FAULT as a DAEMON-SCOPED fault unless one of its kind

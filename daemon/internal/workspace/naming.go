@@ -1,16 +1,16 @@
 package workspace
 
 import (
-	"zettel/daemon/internal/slugrule"
+	"zettel/shared/slugrule"
 
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/worktreedir"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/worktreedir"
 )
 
 // The naming rule's constants. The rule itself — lowercase, hyphenated, at
@@ -123,7 +123,7 @@ func WorktreeDir(repoDir, branch string) (string, error) {
 
 // WorktreeParent answers the directory repoDir's new worktrees are made in,
 // by WorktreeDir's placement rule: the one rule the landed-worktree reaper
-// reads too (internal/worktreedir).
+// reads too (src/shared/worktreedir).
 var WorktreeParent = worktreedir.Parent
 
 // MainWorktreeDir answers the worktree a repository directory names

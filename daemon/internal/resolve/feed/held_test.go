@@ -12,9 +12,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prose"
 	"zettel/daemon/internal/resolve/holds"
+	"zettel/shared/ids"
 )
 
 // THE HELD SECTION (held.go): what has not yet settled into the root feed's

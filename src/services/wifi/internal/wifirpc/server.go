@@ -1,8 +1,8 @@
 // Package wifirpc is the persistent-wifi service's Connect surface
 // (persistentwifi.v1.PersistentWifi) and the daemon's client of it.
 //
-// The service (cmd/zettel-wifi) owns the persistent-wifi controller
-// (internal/persistentwifi); the daemon passes the topbar's mode change
+// The service (src/services/wifi) owns the persistent-wifi controller
+// (src/services/wifi/internal/persistentwifi); the daemon passes the topbar's mode change
 // through to it and follows the standing it publishes. The messages carried
 // are zettel.v1's, whole, so nothing is respelled between the topbar's
 // request and the controller's answer.
@@ -16,15 +16,15 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/wifiapi"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
+	"zettel/shared/wifiapi"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cserver"
-	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/servicemain"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cserver"
+	"zettel/shared/inflight"
+	"zettel/shared/publish"
+	"zettel/shared/servicemain"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -64,7 +64,7 @@ type Server struct {
 	controller Controller
 	log        dlog.Logger
 	// h2c serves the handler, tracks every connection and ends every standing
-	// watch at Shutdown (internal/h2cserver).
+	// watch at Shutdown (src/shared/h2cserver).
 	h2c *h2cserver.Server
 	// peers holds the pid of every process connected.
 	peers *Peers

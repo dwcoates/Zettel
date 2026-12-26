@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/envc"
+	"zettel/shared/dirpath"
+	"zettel/shared/envc"
 )
 
 // canon is dirpath.Canonical for a test, failing it on error.

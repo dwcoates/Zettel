@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/lockwatch/lockwatchtest"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimapi"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
 )
 
 // newSinksRoster is a roster on counted surfaces whose every resolve of a log

@@ -10,14 +10,14 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/atomicfile"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/faultstate"
-	"zettel/daemon/internal/stateroot"
+	"zettel/shared/atomicfile"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/shimapi"
+	"zettel/shared/stateroot"
 )
 
 // Manifest is the stand-down intent manifest: what the outgoing daemon meant

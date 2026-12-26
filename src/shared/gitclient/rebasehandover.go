@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 // This file hands a rebase that stopped on a conflict to an agent WHOLE: the

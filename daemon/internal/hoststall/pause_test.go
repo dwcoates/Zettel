@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock/clocktest"
+	"zettel/shared/dlog"
 )
 
 // pausingMonitor makes a monitor over C whose wall clock C.ahead sets and whose

@@ -5,10 +5,10 @@ import (
 	"context"
 	"slices"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergefacts"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // githubFacts are the merge facts a GitHub standing draws.

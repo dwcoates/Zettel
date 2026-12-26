@@ -38,10 +38,10 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/state/displaystate"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // WindowSize is how many of the most recent block speeds a window holds.

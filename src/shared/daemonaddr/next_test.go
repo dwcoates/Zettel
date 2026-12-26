@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/atomicfile"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/pathfollow"
+	"zettel/shared/atomicfile"
+	"zettel/shared/dlog"
+	"zettel/shared/pathfollow"
 )
 
 // nextBound is one wait's failure bound in these tests: the kernel's report

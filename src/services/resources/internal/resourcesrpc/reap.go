@@ -11,11 +11,11 @@ import (
 
 	rmv1 "zettel/proto/resourcemanager/v1"
 
-	"zettel/daemon/internal/worktreereap"
+	"zettel/services/resources/internal/worktreereap"
 )
 
 // WorktreeReaper is the landed-worktree reaper ReapWorktrees runs
-// (internal/worktreereap).
+// (src/services/resources/internal/worktreereap).
 type WorktreeReaper interface {
 	// SweepWith runs one sweep shaped by opts; it refuses with
 	// worktreereap.ErrSweepRunning or worktreereap.ErrHeldElsewhere, and any

@@ -3,11 +3,11 @@ package workspacefind
 import (
 	"fmt"
 
-	idspkg "zettel/daemon/internal/ids"
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
+	idspkg "zettel/shared/ids"
 
-	"zettel/daemon/internal/protoarm"
+	"zettel/shared/protoarm"
 )
 
 // Section is the roster section a workspace's row is drawn in.

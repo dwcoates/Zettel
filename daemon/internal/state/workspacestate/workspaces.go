@@ -3,7 +3,7 @@ package workspacestate
 import (
 	"strings"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // OriginatorEmojiAck is the stored spelling of the emoji-ack originator

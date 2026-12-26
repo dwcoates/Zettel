@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/workspacestate"
+	"zettel/shared/dlog"
 )
 
 // opPullTarget is the operation a workspace's pull request target is bound

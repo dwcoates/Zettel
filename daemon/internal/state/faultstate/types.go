@@ -3,7 +3,7 @@ package faultstate
 import (
 	"time"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // FaultScope narrows an OpenFaults query.

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/appfreeze"
-	"zettel/daemon/internal/childproc"
 	"zettel/logging/clock"
+	"zettel/services/wifi/internal/appfreeze"
+	"zettel/shared/childproc"
 )
 
 // The install skill's two verbs. They are run by hand from a shell

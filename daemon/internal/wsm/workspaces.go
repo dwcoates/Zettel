@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dirpath"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/logging/logsite"
+	"zettel/shared/dirpath"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/tempdirs"
 )
 
 // normalizeDir is the ONE spelling of a worktree directory this store keys on:

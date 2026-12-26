@@ -1,7 +1,7 @@
 package sessionlock
 
 import (
-	"zettel/daemon/internal/shimapi"
+	"zettel/shared/shimapi"
 )
 
 type (

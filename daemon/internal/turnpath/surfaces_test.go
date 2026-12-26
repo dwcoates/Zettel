@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"testing"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
+	"zettel/shared/ids"
 )
 
 // loadingRecorder records every SetShimLoading and SetReviving.

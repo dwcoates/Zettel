@@ -22,10 +22,17 @@ use (
 	./daemon/reposcans
 	./e2e
 	./e2e/kit
-	./learn
 	./lisp/testsupport/fakedaemon
 	./proto/gen/go
 	./proto/helpers/go
+	./src/services/chessboard
+	./src/services/learn
+	./src/services/login
+	./src/services/news-digest
+	./src/services/resources
+	./src/services/watcher
+	./src/services/wifi
+	./src/shared
 	./testrun
 	./testservice
 	./tree-sitter-tldr/tldr/src

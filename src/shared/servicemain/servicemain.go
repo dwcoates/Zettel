@@ -22,10 +22,10 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/profiling"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/inflight"
 	"zettel/logging/singletonsocket"
 	"zettel/logging/sockethold"
+	"zettel/shared/dlog"
+	"zettel/shared/inflight"
 )
 
 // Service names one auxiliary service to the shared steps.

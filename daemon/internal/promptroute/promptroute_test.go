@@ -22,9 +22,9 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/daemonpeers"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 const (

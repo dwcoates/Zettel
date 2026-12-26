@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
-	"zettel/daemon/internal/worktreedir"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
+	"zettel/shared/worktreedir"
 )
 
 // repositoryLead answers the workspace that leads REPO's own space.

@@ -14,7 +14,7 @@ import (
 	"sync"
 	"syscall"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // This file answers whether a rebase may be worked out in the object database

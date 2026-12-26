@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/state/promptstate"
+	"zettel/shared/dlog"
 )
 
 // THE 2026-10-13 INCIDENT, deterministically: the owner answered a cold gate

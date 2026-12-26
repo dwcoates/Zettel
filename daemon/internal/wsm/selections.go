@@ -11,7 +11,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // selectionsDDL is the layout-89 addition: the topbar's last-known controls,

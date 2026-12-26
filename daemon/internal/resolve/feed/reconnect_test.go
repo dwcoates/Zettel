@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // THE NETWORK COMING BACK ANSWERS A CONNECTION FAILURE (reconnect.go).

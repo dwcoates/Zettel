@@ -3,9 +3,9 @@ package prompthandler
 import (
 	"context"
 
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptapi"
 	frontendv1 "zettel/proto/frontend/v1"
+	"zettel/shared/ids"
 )
 
 // This file is what the package calls of the other components, each as an interface

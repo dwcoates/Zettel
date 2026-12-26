@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // tcpPair answers a client's end and the server's accepted end of one

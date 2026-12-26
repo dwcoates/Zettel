@@ -1,7 +1,7 @@
 package workspacestate
 
 import (
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // A FAMILY IS FILED BY ITS ROOT. A child workspace's row nests under its

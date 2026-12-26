@@ -3,7 +3,7 @@
 The services the platform's service manager keeps running: the shim-ecosystem
 services `com.zettel.shim-store` and `com.zettel.shim-claude-sidecar`,
 the knowledge-graph service `com.zettel.learn`, the test service
-`com.zettel.tests`, the Login service `com.zettel.login` (the vendor's login terminal per account root, with its socket holder), the news digest service `com.zettel.news-digest` (`daemon/AGENTS.md`, "The news digest is its own service"), the Resource Manager `com.zettel.resources`, the metrics store `com.zettel.victoriametrics`, and,
+`com.zettel.tests`, the Login service `com.zettel.login` (the vendor's login terminal per account root, with its socket holder), the news digest service `com.zettel.news-digest` (`src/services/news-digest/AGENTS.md`), the Resource Manager `com.zettel.resources`, the metrics store `com.zettel.victoriametrics`, and,
 on macOS alone, the launcher `app.zettel.launcher` (Zettel.app; `launcher/AGENTS.md`)
 with its socket holder `app.zettel.sockethold.launcher`. launchd runs them on macOS and the user's own systemd
 manager (`systemctl --user`) on Linux; on both they start at login and are
@@ -13,7 +13,7 @@ it is a macOS app, and Linux's banners are `notify-send`'s.
 ## One entry, rendered for either service manager
 
 Each service is ONE `service` entry in its system's `requirements.json`
-(`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `learn/`,
+(`agent-shim/shim-store/`, `agent-shim/claude/shim-sidecar/`, `src/services/learn/`,
 `testservice/`, `metrics/`, `launcher/`): its label, its program (built here,
 or an installed command), its arguments, environment and log files. A built
 program runs from the cache's `bin/` unless its build installs it elsewhere,
@@ -59,7 +59,7 @@ under launchd), which holds none of the programs the user installed. A service
 that runs one by name (`gh`, `gns`, `claude`) names `PATH` in its entry's
 `env_passthrough`. The Watcher and the news digest did not, and from their first
 start neither found its program (2026-12-23). `daemon/reposcans/daemonrules`
-holds every service of the daemon's module to it
+holds every auxiliary service to it
 (`TestEveryServiceThatRunsAUsersProgramIsGivenThePath`); a package that runs
 another such program joins its `userProgramPackages`.
 
@@ -151,8 +151,8 @@ passed; every other flag keeps its default.
   watchers, the `pmset` settings, the display sleep, the application freeze
   and the Wi-Fi failover (`docs/design/protobuf-design/persistent-wifi.md`, section
   15); the daemon passes the topbar's mode change through to it and follows
-  its standing. The service is a command of the daemon's module
-  (`daemon/cmd/zettel-wifi`), and its source stamp is its own package
+  its standing. The service is a Go module of its own
+  (`src/services/wifi`), and its source stamp is its own package
   closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running. The hotspot's name and the
   freeze list are the two per-user variables it reads, which its definition
@@ -176,8 +176,8 @@ passed; every other flag keeps its default.
   made while the holder keeps a dead daemon's address open waits in its queue. `--listen-fd`
   serves an already-listening socket a test harness hands over, and
   `ZETTEL_WATCHER_SOCKET` is the daemon's test-only socket override,
-  deliberately not set. The service is a command of the daemon's module
-  (`daemon/cmd/zettel-watcher`), and its source stamp is its own package
+  deliberately not set. The service is a Go module of its own
+  (`src/services/watcher`), and its source stamp is its own package
   closure (`bin/lib-deploy-stamp.sh`), so a daemon deploy that changes
   nothing it compiles from leaves it running.
 - `com.zettel.chessboard` — `--socket` (the Connect-over-UDS server path,
@@ -192,7 +192,7 @@ passed; every other flag keeps its default.
   explanation-engine checkout, starts `cee-webapp`, and keeps each feed chess
   board's state (`docs/design/protobuf-design/chessboard.md`); the daemon passes the
   feed's boards, the square clicks and the widget bundle through to it. It is a
-  command of the daemon's module (`daemon/cmd/zettel-chessboard`) whose
+  Go module of its own (`src/services/chessboard`) whose
   closure imports only `chessboard.v1`, and its source stamp is that closure
   (`bin/lib-deploy-stamp.sh`), so a daemon, frontend or core proto change leaves
   it running. Its definition carries `PATH` (it runs `npm`, `go`, `gns` and

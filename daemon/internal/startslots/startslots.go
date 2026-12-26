@@ -44,8 +44,8 @@ import (
 	"slices"
 	"sync"
 
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
 )
 
 // DefaultSize is how many vendor starts run at once: a quarter of the

@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/ghclient"
-	"zettel/daemon/internal/watcherhost"
-	"zettel/daemon/internal/watcherstore"
+	"zettel/services/watcher/internal/ghclient"
+	"zettel/services/watcher/internal/watcherhost"
+	"zettel/services/watcher/internal/watcherstore"
 )
 
 // perPage is the page size every list is read in: GitHub's largest.

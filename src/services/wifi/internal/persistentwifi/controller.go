@@ -8,17 +8,17 @@ import (
 	"sync"
 	"time"
 
-	"zettel/daemon/internal/pathfollow"
 	"zettel/logging/logsite"
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
+	"zettel/shared/pathfollow"
 
 	"google.golang.org/protobuf/proto"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/protoarm"
-	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/wifiapi"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/protoarm"
+	"zettel/shared/publish"
+	"zettel/shared/wifiapi"
 )
 
 // Operations every record of this package carries.

@@ -7,8 +7,8 @@ import (
 	"os"
 	"time"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
 )
 
 // Host is the machine's own controls the controller drives: the standing's

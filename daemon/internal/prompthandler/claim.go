@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // A DUPLICATE IS ONLY EVER A SUBMISSION THE QUEUE ACCEPTED.

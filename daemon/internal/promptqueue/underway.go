@@ -1,6 +1,6 @@
 package promptqueue
 
-import "zettel/daemon/internal/ids"
+import "zettel/shared/ids"
 
 // underway is a Submission on its way through the queue: what its sender asked
 // for, and what brought the queue to deliver it now, which no sender says.

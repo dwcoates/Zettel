@@ -1,8 +1,8 @@
 package shimclient
 
 import (
-	"zettel/daemon/internal/shimapi"
-	"zettel/daemon/internal/transportcut"
+	"zettel/shared/shimapi"
+	"zettel/shared/transportcut"
 )
 
 type (

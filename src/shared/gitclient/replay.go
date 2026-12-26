@@ -14,8 +14,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/outputtext"
+	"zettel/shared/dlog"
+	"zettel/shared/outputtext"
 )
 
 // This file is the merge queue's CLEAN REBASE: every commit is replayed in

@@ -7,11 +7,11 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/codespans"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/externalbrowser"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/mdinline"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 
 	frontendv1 "zettel/proto/frontend/v1"
 )

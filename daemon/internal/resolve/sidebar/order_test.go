@@ -9,9 +9,9 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 func TestRosterOrderIgnoresPriority(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/appfreeze"
-	"zettel/daemon/internal/dlog"
+	"zettel/services/wifi/internal/appfreeze"
+	"zettel/shared/dlog"
 )
 
 // hear hands the controller one lid state, as WatchLid's heard does.

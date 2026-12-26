@@ -9,8 +9,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/popuprelay"
+	"zettel/shared/dlog"
 )
 
 // PopupRelay carries the sidebar's popups to the shown workspace's page and

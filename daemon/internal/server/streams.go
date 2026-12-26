@@ -16,12 +16,12 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/protohelpers/rosterwalk"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/pageheld"
-	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/restarttiming"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
+	"zettel/shared/inflight"
+	"zettel/shared/publish"
+	"zettel/shared/restarttiming"
 )
 
 // THE SUBSCRIPTION INVARIANT, served once here for every standing stream:
@@ -539,7 +539,7 @@ func (s *server) serveHost(
 	streamCtx, cancel := s.streamContext(ctx)
 	defer cancel()
 
-	// Every push counts as work in flight until it is written (internal/inflight).
+	// Every push counts as work in flight until it is written (src/shared/inflight).
 	states, ackState := s.hostStateTopic(ws).SubscribeStream(streamCtx)
 	notices, ackNotice := s.hostNoticeTopic(ws).SubscribeStream(streamCtx)
 	events, ackEvent := s.hostEventStream(ws).SubscribeStream(streamCtx)
@@ -763,7 +763,7 @@ func (s *server) serveWeb(
 	streamCtx, cancel := s.streamContext(ctx)
 	defer cancel()
 
-	// Every push counts as work in flight until it is written (internal/inflight).
+	// Every push counts as work in flight until it is written (src/shared/inflight).
 	states, ackState := s.webStateTopic(ws).SubscribeStream(streamCtx)
 	events, ackEvent := s.webTopic(ws).SubscribeStream(streamCtx)
 	echoes, ackEcho := s.webEventStream(ws).SubscribeStream(streamCtx)
@@ -879,7 +879,7 @@ func (s *server) watchDaemon(
 	streamCtx, cancel := s.streamContext(ctx)
 	defer cancel()
 
-	// Every push counts as work in flight until it is written (internal/inflight).
+	// Every push counts as work in flight until it is written (src/shared/inflight).
 	states, ackState := s.daemonTopic.SubscribeStream(streamCtx)
 	ackEvent, ackFault, ackWifi, ackDigest := func() {}, func() {}, func() {}, func() {}
 

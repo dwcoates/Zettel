@@ -11,14 +11,14 @@ import (
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/claudesettings"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/wssummary"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // THE START'S TWO WALKS OVER EVERY WORKSPACE stand between the process's start

@@ -32,8 +32,8 @@ import (
 
 	"github.com/creack/pty"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/envc"
+	"zettel/shared/dlog"
+	"zettel/shared/envc"
 )
 
 // EnvClaudeBin names the vendor binary the login pty runs. AGENTS.md pins it

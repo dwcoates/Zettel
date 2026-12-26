@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // receiveWebIdentity reads the web stream up to its next `session_identity`

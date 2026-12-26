@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
+	"zettel/shared/dlog"
+	"zettel/shared/ids"
 )
 
 // mergeQueueLead registers the workspace leading the merge queue of the repository at

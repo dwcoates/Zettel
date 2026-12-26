@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/gitclient"
-	"zettel/daemon/internal/gitmetrics"
-	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/worktreereap"
-	"zettel/daemon/internal/wsrecord"
+	"zettel/services/resources/internal/worktreereap"
+	"zettel/services/resources/internal/wsrecord"
+	"zettel/shared/dlog"
+	"zettel/shared/gitclient"
+	"zettel/shared/gitmetrics"
+	"zettel/shared/ids"
 )
 
 // noRegistry is a registry nothing reads: these tests only build.

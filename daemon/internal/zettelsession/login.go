@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/account"
-	"zettel/daemon/internal/dlog"
+	"zettel/shared/dlog"
 )
 
 // LoginSessions is what a completed login begins: the tracker.

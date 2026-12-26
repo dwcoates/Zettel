@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 	"time"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/sqlrows"
 )
 
 func TestAdvanceInstantOnlyMovesForward(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/health"
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // failInstall makes the fresh daemon uninstallable: its live directory is

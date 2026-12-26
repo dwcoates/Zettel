@@ -7,7 +7,7 @@
 ;; network or the phone hotspot it is on.  Turning it on or off touches no
 ;; network: only the daemon's failover joins the hotspot, with the lid
 ;; closed and Wi-Fi lost.  The DAEMON owns both the reading
-;; and the change (internal/persistentwifi); this file is Emacs's half:
+;; and the change (src/services/wifi/internal/persistentwifi); this file is Emacs's half:
 ;;
 ;;   - the standing, as the daemon pushes it on WatchDaemon's
 ;;     `persistent_wifi' arm (`zettel-workspace-persistent-wifi-handle'), echoed

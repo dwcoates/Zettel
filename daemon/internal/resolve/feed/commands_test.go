@@ -9,8 +9,8 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/commandcatalog/catalogtest"
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/prose"
+	"zettel/shared/dlog"
 )
 
 // THE PROMPT'S KNOWN COMMANDS. A user-prompt row names every catalog command

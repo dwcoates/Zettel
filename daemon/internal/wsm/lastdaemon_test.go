@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
 	"zettel/daemon/internal/lastdaemon/lastdaemontest"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/shared/dlog"
+	"zettel/shared/tempdirs/tempdirstest"
 )
 
 // besideOption is an open's look that finds LIVING running, or fails with ERR.

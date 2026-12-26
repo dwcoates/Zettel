@@ -8,7 +8,7 @@ import (
 
 	conversationv1 "zettel/proto/conversation/v1"
 
-	"zettel/daemon/internal/ids"
+	"zettel/shared/ids"
 )
 
 // A MESSAGE FROM AN AGENT OF THIS SESSION is headed by its sender: by the

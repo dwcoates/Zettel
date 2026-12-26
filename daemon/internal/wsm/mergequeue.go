@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/sqlrows"
+	"zettel/shared/dlog"
+	"zettel/shared/sqlrows"
 )
 
 // normalizeRepoKey is the ONE spelling of a merge queue's repository key. It is

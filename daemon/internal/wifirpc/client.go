@@ -1,3 +1,7 @@
+// The daemon's client of the persistent-wifi service
+// (persistentwifi.v1.PersistentWifi), whose server the service holds
+// (src/services/wifi/internal/wifirpc). The daemon passes the topbar's mode
+// change through to it and follows the standing it publishes.
 package wifirpc
 
 import (
@@ -11,12 +15,22 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 	"zettel/proto/persistentwifi/v1/persistentwifiv1connect"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/h2cclient"
-	"zettel/daemon/internal/publish"
-	"zettel/daemon/internal/servicewatch"
 	"zettel/logging/clock"
+	"zettel/shared/dlog"
+	"zettel/shared/h2cclient"
+	"zettel/shared/publish"
+	"zettel/shared/servicewatch"
 )
+
+// EnvSocket overrides the service socket's default path (the service's own
+// constant, the wifi service's wifirpc.EnvSocket, spells the same name): the
+// daemon's --wifi-socket beats it. It is stated here too so the daemon's
+// closure never imports the service.
+const EnvSocket = "ZETTEL_PERSISTENT_WIFI_SOCKET"
+
+// SocketFile names the service's socket among Zettel's (zettelhome.Home.Socket),
+// as the service's own SocketFile does.
+const SocketFile = "persistent-wifi.sock"
 
 // Operations the client's records carry.
 const (

@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"zettel/learn/internal/graph"
-	"zettel/learn/internal/zlog"
 	sharedlogging "zettel/logging"
 	learnv1 "zettel/proto/learn/v1"
+	"zettel/services/learn/internal/graph"
+	"zettel/services/learn/internal/zlog"
 
 	"connectrpc.com/connect"
 )

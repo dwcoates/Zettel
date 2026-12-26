@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/recordlock"
+	"zettel/shared/dlog"
+	"zettel/shared/recordlock"
 )
 
 // THE THAW GUARD: NO FROZEN PROCESS OUTLIVES EVERY DAEMON.
