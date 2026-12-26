@@ -738,3 +738,49 @@ func TestTheAdoptionWaitCoversTheTransferInsideIt(t *testing.T) {
 		t.Fatalf("DefaultAdoptionWaitBound = %v, want at least %v: a transfer's wait (%v) and twice the slowest adoption", got, want, landingbound.Transfer)
 	}
 }
+
+func TestMergesComing(t *testing.T) {
+	const ws = ids.WorkspaceID("ws-merge")
+	is := map[ids.WorkspaceID]bool{ws: true}
+	tests := []struct {
+		name    string
+		arrange func(c *controller)
+		want    bool
+	}{
+		{name: "joining, named by no manifest yet", arrange: func(c *controller) { c.joiningMode = true }, want: true},
+		{name: "joining, created here", arrange: func(c *controller) { c.joiningMode, c.created = true, is }},
+		{name: "joining, owned with its merges still to be handed", arrange: func(c *controller) { c.joiningMode, c.joining, c.owned = true, is, is }, want: true},
+		{name: "its merges handed", arrange: func(c *controller) { c.joiningMode, c.joining, c.mergesHanded = true, is, is }},
+		{name: "taken over, its adoption running", arrange: func(c *controller) {
+			c.joining, c.rendezvous = is, map[ids.WorkspaceID]*entry{ws: {adopting: true}}
+		}, want: true},
+		{name: "taken over, owned with its merges still to be handed", arrange: func(c *controller) { c.joining, c.owned = is, is }, want: true},
+		{name: "taken over, kept by the older daemon that hands it here", arrange: func(c *controller) {
+			c.joining, c.rendezvous = is, map[ids.WorkspaceID]*entry{ws: {}}
+		}},
+		{name: "taken over, kept by an elder no manifest named", arrange: func(c *controller) {
+			c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: "elder"}
+		}},
+		{name: "handed on to a successor", arrange: func(c *controller) {
+			c.joining, c.owned, c.transferred = is, is, map[ids.WorkspaceID]string{ws: "successor"}
+		}},
+		{name: "no handover", arrange: func(*controller) {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.c.mu.Lock()
+			tt.arrange(h.c)
+			h.c.mu.Unlock()
+
+			// Act
+			got := h.c.MergesComing(ws)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("MergesComing = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

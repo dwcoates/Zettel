@@ -11,7 +11,7 @@ Every open race is yours to fix, whatever this deploy caused and however long ag
 Investigate cheaply: start from the digest, and read whole records only for the sites that look like this deploy's doing.
 
 What you have:
-- A digest of every warning and error since the last check, one line and one sample record per logging site: `{{digest}}`
+- A digest of every warning and error since this deploy's landing began, one line and one sample record per logging site: `{{digest}}`
 - The same, sampled live: `bin/logs.sh --all --level warn --since {{window_started}} --tally --sample 1`
   - Add `--runtime A,B` to narrow it, and drop `--tally --sample 1` only to read one site's records in full.
 - Errors Emacs drew only on screen: `zettel editor eval '(mapcar (lambda (name) (and (get-buffer name) (with-current-buffer name (buffer-substring-no-properties (max (point-min) (- (point-max) 2000)) (point-max))))) (list "*Compile-Log*" "*Warnings*" "*Backtrace*"))'`

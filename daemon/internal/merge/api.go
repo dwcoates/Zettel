@@ -517,6 +517,13 @@ type Orchestrator interface {
 	// not. A gate it held runs again from its start, spending no fixing
 	// attempt and pausing nothing (testservicehold.go).
 	TakeTestRunsOff(ctx context.Context) (func(answered error), error)
+	// EnterTestService puts RUN, a run on the test service that is no gate's (a
+	// redundancy measurement), under the same hold: it waits out a restart
+	// standing now, and answers the context the run's start and watch take, which
+	// the next restart cuts with the cause ErrTestServiceRestart, and the leave
+	// the caller calls once it is done. A cut run holds up no restart: the
+	// restarted service settles it as lost and ends it.
+	EnterTestService(ctx context.Context, run string) (context.Context, func(), error)
 	// SuspendForRestart brings a workspace's merge to a stopping point for a
 	// RestartWorkspace, exactly as a transfer does, and stops this daemon
 	// admitting any merge of it until ResumeAfterRestart. A merge that is
@@ -1284,6 +1291,9 @@ type Standing interface {
 	// daemon that does: its address or instance id, or a word saying it is not
 	// known (rollout.Controller.WhoServes).
 	WhoServes(ws ids.WorkspaceID) (daemon string, here bool)
+	// MergesComing reports whether a handover is still bringing WS's merges to
+	// this daemon (rollout.Controller.MergesComing).
+	MergesComing(ws ids.WorkspaceID) bool
 	// ServingStanding answers WS's serving standing on this daemon: the one
 	// every workspace verb refuses on (workspace.Ownership, read from
 	// rollout.Controller.Standing). It is not ServesWorkspace, which answers

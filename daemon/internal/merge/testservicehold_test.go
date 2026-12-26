@@ -309,3 +309,64 @@ func TestAMergeHandedOverWhileTheTestServiceRestartsRerunsItsGateInTheSuccessor(
 		t.Fatal("the queue was paused, want the merge resumed unpaused")
 	}
 }
+
+func TestARunUnderTheTestServicesHoldIsCutByItsRestart(t *testing.T) {
+	// Arrange: the run's caller never lets go of it.
+	h := newHarness(t)
+	on, leave, err := h.o.EnterTestService(context.Background(), "r9")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	release, err := h.o.TakeTestRunsOff(context.Background())
+
+	// Assert: the restart goes ahead, and a late leave is harmless.
+	if err != nil {
+		t.Fatalf("TakeTestRunsOff = %v, want no caller waited for", err)
+	}
+	if !errors.Is(context.Cause(on), ErrTestServiceRestart) {
+		t.Fatalf("cause = %v, want the restart", context.Cause(on))
+	}
+	leave()
+	release(nil)
+}
+
+func TestARunWaitsOutTheTestServicesRestart(t *testing.T) {
+	gone := errors.New("the caller went away")
+	tests := []struct {
+		name    string
+		end     func(release func(error), cancel context.CancelCauseFunc)
+		wantErr error
+	}{
+		{name: "until the service answers", end: func(release func(error), _ context.CancelCauseFunc) { release(nil) }},
+		{name: "until its caller goes away", end: func(_ func(error), cancel context.CancelCauseFunc) { cancel(gone) }, wantErr: gone},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			release, waiting := heldServiceRestart(t, h)
+			defer release(nil)
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			entered := make(chan error, 1)
+			go func() {
+				_, leave, err := h.o.EnterTestService(ctx, "r9")
+				if err == nil {
+					leave()
+				}
+				entered <- err
+			}()
+			<-waiting
+
+			// Act
+			tt.end(release, cancel)
+
+			// Assert
+			if err := <-entered; !errors.Is(err, tt.wantErr) {
+				t.Fatalf("EnterTestService = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

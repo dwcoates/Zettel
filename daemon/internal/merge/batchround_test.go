@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -130,6 +131,7 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 			"- `gamma` (no parent; 1 files; in lisp; placed at the front; shares files with `beta` (1)): Only short",
 		"left":    "delta",
 		"waiting": "`alpha` (child of `sidebar-work`)",
+		"passed":  "None.",
 		"must":    "- These were placed at the front of the queue, so the batch takes no other merge while one of them is left out: gamma.",
 		"ended":   "alpha, beta: its tests failed",
 	}
@@ -497,6 +499,89 @@ func TestAreasOf(t *testing.T) {
 			// Assert
 			if len(got)+len(tt.want) > 0 && !slices.Equal(got, tt.want) {
 				t.Fatalf("areasOf = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// aboard takes the merge of WS away from this daemon as a handover finds it: served
+// by the older daemon and not taken here. COMING says the handover still brings it.
+func aboard(b *batched, ws ids.WorkspaceID, coming bool) {
+	b.h.standing.serve(ws, false)
+	b.h.standing.mu.Lock()
+	b.h.standing.coming = map[ids.WorkspaceID]bool{ws: coming}
+	b.h.standing.mu.Unlock()
+	b.h.o.mu.Lock()
+	delete(b.h.o.repoOf, ws)
+	b.h.o.mu.Unlock()
+}
+
+func TestABatchIsAskedForOnlyOnceTheHandoverBroughtEveryMerge(t *testing.T) {
+	tests := []struct {
+		name   string
+		arrive func(b *batched)
+	}{
+		{name: "still served by the older daemon", arrive: func(b *batched) { aboard(b, "ws-beta", true) }},
+		{name: "served here with its merges still to be taken", arrive: func(b *batched) {
+			aboard(b, "ws-beta", false)
+			b.h.standing.serve("ws-beta", true)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			b := batching(t, "alpha", "beta")
+			tt.arrive(b)
+
+			// Act
+			b.round()
+
+			// Assert
+			if got := b.briefs(); len(got) != 0 {
+				t.Fatalf("briefs %v, want the lead asked nothing while a merge is on its way", got)
+			}
+			rec, ok := dlog.FindRecord(b.h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opBatching, Message: "a handover is still bringing merges in line to this daemon; the next batch is chosen once they are here"})
+			if !ok || !strings.Contains(fmt.Sprint(rec.Context["coming"]), "ws-beta") {
+				t.Fatalf("record %+v (%v), want the merge waited for named", rec, ok)
+			}
+
+			// Act: it arrives.
+			b.h.standing.serve("ws-beta", true)
+			holdMerges(b.h, "ws-beta")
+			b.round()
+
+			// Assert
+			// THE BRIEF IS COMPOSED AGAIN to await its answer, both told by then.
+			brief := b.lastBrief(t, BriefBatchChoose)
+			if got := brief["new"] + brief["waiting"]; !strings.Contains(got, "`alpha`") || !strings.Contains(got, "`beta`") {
+				t.Fatalf("brief %v, want both merges offered", brief)
+			}
+		})
+	}
+}
+
+func TestAMergeNoBatchCanTakeIsSaidToBeInLine(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(b *batched)
+	}{
+		{name: "its workspace busy on an older daemon", arrange: func(b *batched) { aboard(b, "ws-beta", false) }},
+		{name: "parked", arrange: func(b *batched) { b.entry("beta", func(e *wsm.MergeQueueEntry) { e.ColdGated = true }) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the lead was told of it before.
+			b := batching(t, "alpha", "beta")
+			b.setMode(t, func(m *wsm.QueueBatching) { m.Told = []wsm.BatchTold{{Workspace: "ws-beta", Name: "beta"}} })
+			tt.arrange(b)
+
+			// Act
+			b.round()
+
+			// Assert
+			got := b.lastBrief(t, BriefBatchChoose)
+			if got["left"] != "None." || got["passed"] != "beta" || strings.Contains(got["new"]+got["waiting"], "beta") {
+				t.Fatalf("brief %v, want beta in line and neither gone nor offered", got)
 			}
 		})
 	}

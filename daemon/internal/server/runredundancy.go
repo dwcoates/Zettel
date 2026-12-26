@@ -91,13 +91,29 @@ func (s *server) RunRedundancy(
 	}
 	// THE SERVICE APPENDS THE REQUEST FILE'S PATH, which it writes and removes.
 	argv := append(merge.TestCommandFor(dir, w.script, w.name), "--redundancy")
-	run, err := s.deps.TestService.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: s.deps.TestServiceEnv,
+	on, leave, err := s.onTestService(ctx, w.name+" redundancy")
+	if err != nil {
+		if ctx.Err() != nil {
+			log.Info(opRunRedundancy, "a measurement's caller went away before it was started", dlog.Context{"dir": dir, "cause": ctx.Err().Error()})
+			return ctx.Err()
+		}
+		log.Info(opRunRedundancy, "the daemon's exit came before a measurement was started; nothing was started", dlog.Context{"dir": dir, "cause": err.Error()})
+		return sendRedundancyRunnerFailed(stream, exitBeforeStartDetail)
+	}
+	defer leave()
+	run, err := s.deps.TestService.Start(on, testsclient.Spec{Dir: dir, Argv: argv, Env: s.deps.TestServiceEnv,
 		Label: w.name + " redundancy", Input: input, UnwatchedBound: testsclient.UnwatchedBound})
 	switch {
 	case standdown.CutShort(ctx, err):
 		log.Info(opRunRedundancy, "a measurement's caller went away as it was started; a run the service started anyway is stopped by its no-watcher bound",
 			dlog.Context{"dir": dir, "cause": err.Error()})
 		return ctx.Err()
+	case cutByRestart(on, err):
+		log.Info(opRunRedundancy, "a deploy restarted the test service as a measurement was started; its caller is told to run it again", dlog.Context{"dir": dir, "cause": err.Error()})
+		return sendRedundancyRunnerFailed(stream, restartLostDetail)
+	case standdown.CutShort(s.life, err):
+		log.Info(opRunRedundancy, "the daemon's exit cut a measurement's start; a run the service started anyway is stopped by its no-watcher bound", dlog.Context{"dir": dir, "cause": err.Error()})
+		return sendRedundancyRunnerFailed(stream, exitBeforeStartDetail)
 	case errors.Is(err, testsclient.ErrUnavailable):
 		log.Error(opRunRedundancy, "a measurement could not be started: the test service is unreachable", dlog.Context{"dir": dir, "cause": err.Error()})
 		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_ServiceUnavailable{
@@ -113,7 +129,7 @@ func (s *server) RunRedundancy(
 			dlog.Context{"dir": dir, "run": run, "cause": err.Error()})
 		return err
 	}
-	return s.relayRedundancy(ctx, opRunRedundancy, log, run, 1, redundancySink{
+	return s.relayRedundancy(ctx, on, opRunRedundancy, log, run, 1, redundancySink{
 		line: func(l *zettelv1.RedundancyRunLine) error {
 			return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Line{Line: l}})
 		},
@@ -165,16 +181,56 @@ func (s *server) WatchRedundancy(
 	}
 	from := max(req.Msg.GetFromLine(), 1)
 	s.log.Info(opWatchRedundancy, "watching a measurement for a caller", dlog.Context{"run": run, "from_line": from})
-	return s.relayRedundancy(ctx, opWatchRedundancy, s.log, run, from, sink)
+	on, leave, err := s.onTestService(ctx, run)
+	if err != nil {
+		if ctx.Err() != nil {
+			s.log.Info(opWatchRedundancy, "a measurement's watcher went away while the test service restarted", dlog.Context{"run": run, "cause": ctx.Err().Error()})
+			return ctx.Err()
+		}
+		f := s.redundancyExitFailure()
+		s.log.Info(opWatchRedundancy, "the daemon's exit came before a measurement was watched; the measurement goes on", dlog.Context{"run": run, "why": f.GetDetail()})
+		return sink.failure(f)
+	}
+	defer leave()
+	return s.relayRedundancy(ctx, on, opWatchRedundancy, s.log, run, from, sink)
+}
+
+// restartLostDetail is what a caller is told of a measurement the daemon's own
+// restart of the test service ended.
+const restartLostDetail = "a deploy restarted the test service, which ended the measurement; run it again"
+
+// exitBeforeStartDetail is what a caller is told of a measurement the daemon's exit
+// came before the start of.
+const exitBeforeStartDetail = "this daemon is stopping, and started no measurement; run it again"
+
+// onTestService puts RUN on the test service under its restarts' hold
+// (merge.Orchestrator.EnterTestService), within CTX and the daemon's life. It
+// answers the context the run's start and watch take, and its release.
+//
+// THE DAEMON'S OWN RESTART OF THE SERVICE IS TOLD, NEVER INFERRED from the error it
+// leaves (2026-12-26 02:55:21: a deploy's restart cut a measurement's watch, and
+// the daemon recorded its own act as the service being unreachable).
+func (s *server) onTestService(ctx context.Context, run string) (context.Context, func(), error) {
+	lived, release := ctxend.WithLife(ctx, s.life)
+	on, leave, err := s.deps.Merge.EnterTestService(lived, run)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return on, func() { leave(); release() }, nil
+}
+
+// cutByRestart reports whether ERR is a call a restart of the test service cut, ON
+// being the context onTestService answered it.
+func cutByRestart(on context.Context, err error) bool {
+	return err != nil && errors.Is(context.Cause(on), merge.ErrTestServiceRestart)
 }
 
 // relayRedundancy tells SINK run RUN's lines from line FROM on, then its end
 // or why the daemon tells no more of it. The run goes on whatever this relay
-// does.
-func (s *server) relayRedundancy(ctx context.Context, op string, log dlog.Logger, run string, from uint64, sink redundancySink) error {
-	lived, release := ctxend.WithLife(ctx, s.life)
-	defer release()
-	watchCtx, cancel := context.WithCancel(lived)
+// does. ON is the context onTestService answered for CTX, the caller's.
+func (s *server) relayRedundancy(ctx, on context.Context, op string, log dlog.Logger, run string, from uint64, sink redundancySink) error {
+	watchCtx, cancel := context.WithCancel(on)
 	defer cancel()
 	var sendErr error
 	end, err := s.deps.TestService.Watch(watchCtx, run, from, func(n uint64, text string) {
@@ -203,6 +259,10 @@ func (s *server) relayRedundancy(ctx context.Context, op string, log dlog.Logger
 	case standdown.CutShort(ctx, err):
 		gone(ctx.Err())
 		return ctx.Err()
+	case cutByRestart(on, err):
+		log.Info(op, "a deploy's restart of the test service ended a measurement; its caller is told to run it again", dlog.Context{"run": run})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: restartLostDetail,
+			Cause: &zettelv1.RedundancyRunFailure_Lost{Lost: &zettelv1.RedundancyRunLost{}}})
 	case standdown.CutShort(s.life, err):
 		// THE DAEMON'S EXIT ENDS THE RELAY, not the run: the caller watches it
 		// on whatever daemon serves next.

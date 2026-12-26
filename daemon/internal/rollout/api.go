@@ -247,6 +247,10 @@ type Controller interface {
 	// successor WS was handed to. It is UnknownDaemon where this daemon was
 	// told of neither.
 	WhoServes(ws ids.WorkspaceID) (daemon string, here bool)
+	// MergesComing reports whether the handover this daemon joined is still
+	// bringing WS's merges here. It is false for a workspace an older daemon
+	// keeps past this daemon's takeover, however long its work there runs.
+	MergesComing(ws ids.WorkspaceID) bool
 	// Join is the JOINING daemon's half: read the intent manifest, reconcile it
 	// against the kernel locks, arm the rendezvous, and adopt every headless
 	// workspace at once. A daemon that is not joining finds no manifest and

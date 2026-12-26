@@ -166,6 +166,13 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 		log.Info(opBatching, "merges have nothing to land, or cannot be merged; they end before the next batch is chosen", withField(fields, "merges", ids.Strings(line.ending)))
 		o.kick(repo)
 		return nil
+	case len(line.coming) > 0:
+		// A LINE READ MID-HANDOVER IS SHORT OF WHAT IS STILL ON ITS WAY
+		// (2026-12-26 02:28:14: the lead was offered 2 merges of 57 and told the
+		// rest had left). Each one's taking here offers its queue again
+		// (AdoptWorkspace, ReviewQueues), which runs this round again.
+		log.Info(opBatching, "a handover is still bringing merges in line to this daemon; the next batch is chosen once they are here", withField(fields, "coming", ids.Strings(line.coming)))
+		return nil
 	case len(line.merges) == 0:
 		log.Debug(opBatching, "no merge waits that a batch could take", fields)
 		return nil
@@ -421,6 +428,11 @@ type waitingLine struct {
 	// ending are the merges a batch would land nothing of: ones the main branch
 	// carries already, and ones that cannot be merged at all.
 	ending []ids.WorkspaceID
+	// coming are the merges in line a handover is still bringing to this daemon.
+	coming []ids.WorkspaceID
+	// passed names the merges in line, in no batch, that none can take now: one
+	// parked or behind a failed one, and one of a workspace not free here.
+	passed []string
 	// entries is the queue as it was read, and standing every merge on it.
 	entries  []wsm.MergeQueueEntry
 	standing map[ids.WorkspaceID]bool
@@ -483,11 +495,20 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm
 		out.standing[entry.Workspace] = true
 	}
 	for _, entry := range inLine(stored) {
-		if entry.State != wsm.MergeQueued || entry.Skipped() || entry.AheadFailed() ||
-			mode.BatchOf(entry.Workspace) != nil || slices.Contains(mode.Ending, entry.Workspace) {
+		if entry.State != wsm.MergeQueued || mode.BatchOf(entry.Workspace) != nil || slices.Contains(mode.Ending, entry.Workspace) {
 			continue
 		}
-		if _, away := o.awayOf(entry); away {
+		at, away := o.awayOf(entry)
+		if away && o.stillComing(entry, at) {
+			out.coming = append(out.coming, entry.Workspace)
+			continue
+		}
+		if away || entry.Skipped() || entry.AheadFailed() {
+			name, err := o.workspaceName(ctx, opBatching, entry.Workspace)
+			if err != nil {
+				return waitingLine{}, err
+			}
+			out.passed = append(out.passed, name)
 			continue
 		}
 		landed, err := o.landedMember(ctx, q.key, mode, entry.Workspace)
@@ -510,6 +531,16 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm
 		out.merges = append(out.merges, m)
 	}
 	return out, nil
+}
+
+// stillComing reports whether the merge of ENTRY, which this daemon may not act on
+// because of AT, is one a handover is still bringing here, rather than one an older
+// daemon keeps or a suspension of this daemon's own holds.
+func (o *orchestrator) stillComing(entry wsm.MergeQueueEntry, at away) bool {
+	if at.ws != entry.Workspace || o.holds(entry.Workspace) {
+		return false
+	}
+	return at.suspendedBy == untakenHere || o.deps.Standing.MergesComing(entry.Workspace)
 }
 
 // batchable answers the merge of ENTRY as a batch would take it,
@@ -639,7 +670,7 @@ func (o *orchestrator) batchBrief(ctx context.Context, q checkedQueue, line wait
 		fresh = append(fresh, said)
 	}
 	for _, t := range mode.Told {
-		if !slices.ContainsFunc(line.merges, func(m waitingMerge) bool { return m.entry.Workspace == t.Workspace }) {
+		if !line.standing[t.Workspace] {
 			gone = append(gone, t.Name)
 		}
 	}
@@ -652,6 +683,7 @@ func (o *orchestrator) batchBrief(ctx context.Context, q checkedQueue, line wait
 		"new":     cmp.Or(strings.Join(fresh, "\n"), "None."),
 		"left":    cmp.Or(strings.Join(gone, ", "), "None."),
 		"waiting": cmp.Or(strings.Join(still, ", "), "None."),
+		"passed":  cmp.Or(strings.Join(line.passed, ", "), "None."),
 		"must":    cmp.Or(strings.Join(o.mustTake(line, mode), "\n"), "- Nothing is required: take what lands best together."),
 	})
 }

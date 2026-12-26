@@ -40,9 +40,9 @@ import (
 //     failure recorded at ERROR by the restart: a gate then finds the service
 //     down as any gate would, and that is the host's fault (hostFault).
 
-// errTestServiceRestart is the cause a restart of the test service cuts a
+// ErrTestServiceRestart is the cause a restart of the test service cuts a
 // run on it with.
-var errTestServiceRestart = errors.New("merge: the test service is restarting; the run is taken off it, and runs again from its start once the service answers")
+var ErrTestServiceRestart = errors.New("merge: the test service is restarting; the run is taken off it, and runs again from its start once the service answers")
 
 // whyTestServiceRestart is why a gate's run the restart took off the service
 // was stopped (retireTestRun).
@@ -110,7 +110,7 @@ func (o *orchestrator) TakeTestRunsOff(ctx context.Context) (func(answered error
 	release := o.serviceRelease(hold)
 	log.Info(opTestService, "the test service is restarting: every gate's run is taken off it, and no gate runs on it until it answers again", dlog.Context{"gates": len(gates)})
 	for _, g := range gates {
-		g.cut(errTestServiceRestart)
+		g.cut(ErrTestServiceRestart)
 	}
 	bound := o.terminalDrainBound()
 	expired := clock.System{}.NewTimer(bound)
@@ -167,7 +167,7 @@ func (g *gateRun) enterTestService(ctx context.Context) (context.Context, func()
 // enterTestService waits out a restart's hold of the test service, then
 // enters a run of the orchestrator's on it: a gate's or a rule check's. It
 // answers the context the run's start and watch take, which a restart cuts
-// with errTestServiceRestart, and the leave the caller calls once it let go
+// with ErrTestServiceRestart, and the leave the caller calls once it let go
 // of the run, however the run ended. LOG and FIELDS name the caller in the
 // records of its wait.
 func (o *orchestrator) enterTestService(ctx context.Context, log dlog.Logger, fields dlog.Context) (context.Context, func(), error) {
@@ -202,6 +202,19 @@ func (o *orchestrator) enterTestService(ctx context.Context, log dlog.Logger, fi
 			return nil, nil, context.Cause(ctx)
 		}
 	}
+}
+
+// EnterTestService implements Orchestrator. THE CUT ITSELF LETS GO OF THE RUN, not
+// the caller: the caller may be blocked writing to a client that reads nothing,
+// and a restart waits for every run to let go.
+func (o *orchestrator) EnterTestService(ctx context.Context, run string) (context.Context, func(), error) {
+	watch, leave, err := o.enterTestService(ctx, o.deps.Log.Global(), dlog.Context{"run": run})
+	if err != nil {
+		return nil, nil, err
+	}
+	leave = sync.OnceFunc(leave)
+	context.AfterFunc(watch, leave)
+	return watch, leave, nil
 }
 
 // takenOff settles a gate whose run a restart of the test service took off

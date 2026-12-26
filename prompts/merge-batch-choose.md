@@ -28,6 +28,8 @@ Gone from the queue since then: {{left}}
 
 Still waiting, told to you earlier: {{waiting}}
 
+In line, but no batch can take them now (parked, or their workspace is busy on an older daemon): {{passed}}
+
 A merge that joins the queue after you chose can still go into the batch until its tests begin: `zettel merge-queue batch -add NAME ... -to <batch-name> -why "<why it lands with them>"`.
 
 If the command refuses, it says why, with the closest names for a merge it does not know: correct it and send the whole command again. The batch's merges are rebased as soon as the command is taken, and its tests begin once it heads the queue.
