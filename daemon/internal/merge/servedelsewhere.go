@@ -38,6 +38,10 @@ import (
 // has not recorded where to yet.
 const movingAway = "the daemon it is moving to"
 
+// untakenHere stands for the suspension of a merge whose workspace this daemon
+// serves already and whose merges it has not taken yet (holds).
+const untakenHere = "this daemon's taking of its merges"
+
 // away is why this daemon may not act on a workspace a merge touches.
 type away struct {
 	// ws is that workspace: the merge's own, or one its landing closes.
@@ -45,14 +49,24 @@ type away struct {
 	// daemon names the daemon serving it (Standing.WhoServes), "" while a
 	// suspension of this daemon's own holds its merges.
 	daemon string
-	// suspendedBy names that suspension, "" for a workspace served elsewhere.
+	// suspendedBy names that suspension, or untakenHere, "" for a workspace
+	// served elsewhere.
 	suspendedBy string
 }
 
 // awayOf answers the first workspace ENTRY's merge touches that this daemon
 // may not act on now, and false when it may act on them all: one another daemon
 // serves or its transfer took, and the merge's own while a suspension of this
-// daemon's own (a restart's, a repair's) holds its merges.
+// daemon's own (a restart's, a repair's) holds its merges, or while its merges
+// are still to be taken here.
+//
+// SERVED HERE IS NOT TAKEN HERE. An adoption makes the workspace this daemon's
+// before it takes the workspace's merges (AdoptWorkspace), and a pump that ran
+// in between admitted the merge under its ledger's lease; the take then found an
+// admitted merge with no progress record, read this daemon's own live run as a
+// dead process's, and deleted its lease (2026-12-26, deploy-tests-to-units). So
+// a merge is admitted only once it is held here, and the take that holds it
+// offers its queue again.
 func (o *orchestrator) awayOf(entry wsm.MergeQueueEntry) (away, bool) {
 	for _, ws := range entry.Touches() {
 		if at, gone := o.servedAway(ws); gone {
@@ -61,8 +75,14 @@ func (o *orchestrator) awayOf(entry wsm.MergeQueueEntry) (away, bool) {
 		o.mu.Lock()
 		why, taken := o.takenAway[ws]
 		o.mu.Unlock()
-		if taken && ws == entry.Workspace {
+		if ws != entry.Workspace {
+			continue
+		}
+		if taken {
 			return away{ws: ws, suspendedBy: why.by}, true
+		}
+		if !o.holds(ws) {
+			return away{ws: ws, suspendedBy: untakenHere}, true
 		}
 	}
 	return away{}, false

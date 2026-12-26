@@ -1331,6 +1331,7 @@ func TestARequestRecordedWithNoBranchMergesTheBranchCheckedOutAtAdmission(t *tes
 	if _, err := h.db.QueueMerge(context.Background(), h.repoKey(), theWorkspace, "lease-queued"); err != nil {
 		t.Fatalf("QueueMerge: %v", err)
 	}
+	holdMerges(h, theWorkspace)
 
 	// Act.
 	if err := h.admit(context.Background()); err != nil {

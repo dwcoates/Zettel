@@ -1706,6 +1706,12 @@ state keyed by WS-NAME + §9 REF via `zettel-workspace-host-ref' (nil ->
           (should (equal (zettel-workspace-host-ref "new") ref))
           (should (null (zettel-workspace-host-ref "old")))
           (should (not (member "old" (zettel-workspace--live-ws-names))))
+          ;; The tab joins the order once the daemon answers its open, which
+          ;; the rename may come before: the answer is by id, so it still
+          ;; places the tab under its new name.
+          (zettel-workspace-itest--wait-until
+           (lambda () (equal (zettel-workspace-roster-tab-order) '("new")))
+           nil "the renamed tab to take its place in the order")
           (should (equal (zettel-workspace-roster-tab-order) '("new")))
           ;; A following host push for the SAME id must update the NEW
           ;; name's composer gate — not a name nothing reads any more.

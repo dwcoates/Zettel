@@ -68,8 +68,13 @@ func TestAwayOf(t *testing.T) {
 		arrange func(h *harness)
 		want    away
 		waits   bool
+		untaken bool
 	}{
 		{name: "both served here", entry: closer, arrange: notServed()},
+		{name: "its own served here with its merges still to be taken", entry: plain, arrange: notServed(), untaken: true,
+			want: away{ws: theWorkspace, suspendedBy: untakenHere}, waits: true},
+		{name: "its own served elsewhere with its merges still to be taken", entry: plain, arrange: notServed(theWorkspace), untaken: true,
+			want: away{ws: theWorkspace, daemon: olderDaemon}, waits: true},
 		{name: "its own served elsewhere", entry: plain, arrange: notServed(theWorkspace),
 			want: away{ws: theWorkspace, daemon: olderDaemon}, waits: true},
 		{name: "the one it closes served elsewhere", entry: closer, arrange: notServed(closedByLanding),
@@ -90,6 +95,9 @@ func TestAwayOf(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
+			if !tt.untaken {
+				holdMerges(h, theWorkspace)
+			}
 			tt.arrange(h)
 
 			// Act
@@ -100,6 +108,44 @@ func TestAwayOf(t *testing.T) {
 				t.Fatalf("awayOf = %+v, %v; want %+v, %v", got, waits, tt.want, tt.waits)
 			}
 		})
+	}
+}
+
+// TestAMergeIsAdmittedOnlyOnceItsAdoptionHasTakenIt drives the pump into the
+// moment between a workspace's serving moving here and its merges being taken
+// here. An admission there was read by the take as a dead process's, which
+// deleted the live run's lease.
+func TestAMergeIsAdmittedOnlyOnceItsAdoptionHasTakenIt(t *testing.T) {
+	// Arrange: a merge in line this daemon serves the workspace of, and has
+	// not taken.
+	ctx := context.Background()
+	h := newHarness(t)
+	entry := queuedEntry(theWorkspace)
+	entry.Repo, entry.Ledger = h.repoKey(), "ledger-carried"
+	h.db.mu.Lock()
+	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{entry}
+	h.db.mu.Unlock()
+
+	// Act
+	_, _, early, earlyErr := h.o.admitFront(ctx, h.repoKey())
+	_, leasedEarly, leaseErr := h.db.Lease(ctx, theWorkspace)
+	adoptErr := h.o.AdoptWorkspace(ctx, theWorkspace)
+	front, _, admitted, admitErr := h.o.admitFront(ctx, h.repoKey())
+	lease, leased, heldErr := h.db.Lease(ctx, theWorkspace)
+
+	// Assert
+	if err := errors.Join(earlyErr, leaseErr, adoptErr, admitErr, heldErr); err != nil {
+		t.Fatal(err)
+	}
+	if early || leasedEarly {
+		t.Fatalf("before the take: admitted %v, leased %v; want the merge passed over with no lease", early, leasedEarly)
+	}
+	if !loggedLike(h, logLike{level: "info", op: opAdmit, text: "its workspace's merges are suspended here",
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "suspended_by": untakenHere}}) {
+		t.Fatalf("records = %+v, want the merge recorded as passed over until it is taken", h.logs.Records())
+	}
+	if !admitted || front != theWorkspace || !leased || lease.ID != "ledger-carried" {
+		t.Fatalf("after the take: front %q admitted %v, lease %+v held %v; want the merge admitted under its ledger", front, admitted, lease, leased)
 	}
 }
 

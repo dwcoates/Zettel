@@ -302,6 +302,70 @@ func TestASignalDuringAnUnansweredWriteLeavesTheCursorAtTheLastAck(t *testing.T)
 	}
 }
 
+// TestNothingStartsOnceTheShutdownHasBegun covers the tick that wins the cycle's
+// select beside the signal: whatever it was for, it reaches no store. Each call
+// it started once held the shutdown for a settle of its own.
+func TestNothingStartsOnceTheShutdownHasBegun(t *testing.T) {
+	tests := []struct {
+		name string
+		// suspended leaves production with no cursors, as an outage does.
+		suspended bool
+		act       func(s *sidecar)
+	}{
+		{name: "a poll", act: func(s *sidecar) { s.producing(s.pollAll) }},
+		{name: "a rescan", act: func(s *sidecar) { s.producing(s.rescan) }},
+		{name: "a recovery attempt that is due", suspended: true, act: func(s *sidecar) { s.attemptDue() }},
+		{name: "a write already past those gates", act: func(s *sidecar) { s.pollAll() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a file with bytes to write, and a shutdown that has begun.
+			store := &fakeStore{}
+			h := newHarness(t, store)
+			h.transcript(t, "sess-1", promptLine)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			if tc.suspended {
+				h.sc.cursors = nil
+				h.sc.nextAttemptAt = h.clock
+			}
+			shutdown, cancel := context.WithCancel(context.Background())
+			cancel()
+			h.sc.shutdown = shutdown
+			store.writeCalls = 0
+
+			// Act.
+			tc.act(h.sc)
+
+			// Assert.
+			if store.writeCalls != 0 {
+				t.Fatalf("write calls = %d, want none after the signal", store.writeCalls)
+			}
+			if tc.suspended && h.sc.cursors != nil {
+				t.Fatal("a recovery ran after the signal")
+			}
+		})
+	}
+}
+
+func TestACallAskedForAfterTheSignalHasEndedAlready(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	shutdown, stop := context.WithCancel(context.Background())
+	stop()
+	h.sc.shutdown = shutdown
+
+	// Act.
+	ctx, cancel := h.sc.rpcContext()
+	defer cancel()
+
+	// Assert.
+	if !h.sc.interrupted(ctx.Err()) {
+		t.Fatalf("the call's context stands at %v, want it ended by the shutdown", ctx.Err())
+	}
+}
+
 func TestWriteFailureAbandonsTheRestOfThePass(t *testing.T) {
 	// Arrange: two files, one failing write.
 	store := &fakeStore{}

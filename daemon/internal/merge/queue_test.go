@@ -1535,10 +1535,25 @@ func resumeWorld(t *testing.T, entries []wsm.MergeQueueEntry, resumed ...ids.Wor
 	h.db.mu.Lock()
 	h.db.queues[h.repoKey()] = entries
 	h.db.mu.Unlock()
+	for _, entry := range entries {
+		if entry.State == wsm.MergeQueued {
+			holdMerges(h, entry.Workspace)
+		}
+	}
 	for _, ws := range resumed {
 		recordTakeBack(h, ws, progressDoc{Repo: string(h.repoKey()), Step: TabTests})
 	}
 	return h
+}
+
+// holdMerges makes the merges of WORKSPACES ones h's daemon has taken
+// (orchestrator.holds), as an enqueue, a boot or an adoption leaves them.
+func holdMerges(h *harness, workspaces ...ids.WorkspaceID) {
+	h.o.mu.Lock()
+	defer h.o.mu.Unlock()
+	for _, ws := range workspaces {
+		h.o.repoOf[ws] = h.repoKey()
+	}
 }
 
 // recordTakeBack stands DOC as the progress record h's orchestrator took
@@ -2743,6 +2758,9 @@ func TestARestartKeepsAMergeHeldBehindTheMergeItWasPlacedBehind(t *testing.T) {
 	h := newHarness(t)
 	requestHeld(t, h)
 	h.restart(t)
+	if err := h.o.Recover(context.Background()); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
 
 	// Act
 	held, err := h.o.pumpOnce(context.Background(), h.repoKey())

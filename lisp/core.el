@@ -3776,6 +3776,51 @@ failure handling surfaces."
 ;; So a worker thread may neither busy-wait on a process nor tear one down
 ;; directly; both go through the wrappers below.
 
+;;;; ---- A look at the sockets ----
+
+(defvar zettel-workspace--socket-look-running nil
+  "Non-nil while `zettel-workspace--after-socket-look' looks at the sockets.")
+
+(defvar zettel-workspace--after-socket-look nil
+  "The functions waiting for the look at the sockets that runs now, oldest first.")
+
+(defun zettel-workspace--after-socket-look (fn)
+  "Have Emacs look at every socket once, then call FN with no arguments.
+For a timer that must not run ahead of what its sockets already hold.
+
+TIMERS ALONE CAN KEEP EMACS FROM ITS SOCKETS.  Before it looks at them, the
+command loop runs every timer that is due, redisplays, and looks for due
+timers again until none ran.  A chain of zero-delay timers is always due, so
+no connection opens and no output is read while one runs, though each timer
+runs on time (2026-12-26: 48 workspaces' pieces held 16 healthy dials past
+their 2.5s bound).
+
+ONE LOOK SERVES EVERY CALLER INSIDE IT.  The look runs due timers before the
+sockets, and one of them may ask for a look too: its FN waits for the look
+that runs already, so the looks never nest.  A FN that signals is recorded
+and the others go on."
+  (setq zettel-workspace--after-socket-look
+        (append zettel-workspace--after-socket-look (list fn)))
+  (unless zettel-workspace--socket-look-running
+    (unwind-protect
+        (let ((zettel-workspace--socket-look-running t))
+          (accept-process-output nil 0))
+      (zettel-workspace--socket-look-run-waiting))))
+
+(defun zettel-workspace--socket-look-run-waiting ()
+  "Run every function that waited for the look, oldest first.
+One that leaves by a throw leaves the rest to the next turn of the loop."
+  (unwind-protect
+      (while zettel-workspace--after-socket-look
+        (condition-case err
+            (funcall (pop zettel-workspace--after-socket-look))
+          (error
+           (zettel-workspace--error '(:zettel-workspace-central "process-wide logging and utility state")
+                              "elisp.socket-look.failed error={error}"
+                              :error (error-message-string err)))))
+    (when zettel-workspace--after-socket-look
+      (run-at-time 0 nil #'zettel-workspace--socket-look-run-waiting))))
+
 (defun zettel-workspace--defer-to-main-thread (thunk)
   "Schedule zero-arg THUNK to run on the main thread on the next event-loop tick.
 Safe to call from any thread, including the main thread itself.

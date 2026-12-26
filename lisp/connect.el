@@ -87,6 +87,7 @@
 (declare-function zettel-workspace-push-cost-measure "push-cost" (method bytes fn))
 (declare-function zettel-workspace--global-state-file "core" (relative))
 (declare-function zettel-workspace--now "core" ())
+(declare-function zettel-workspace--after-socket-look "core" (fn))
 (declare-function zettel-workspace--log-excerpt "core" (text &optional chars))
 
 ;;;; ---- Errors and customization ----
@@ -731,8 +732,7 @@ room for a daemon that pauses.")
 
 (defconst zettel-workspace-connect--dial-late-seconds 0.05
   "How late a wait of a dial's bound may end and still count.
-A later one spans time the editor's loop did not run, in which it could
-not have seen the connection open.")
+A later one spans time the editor's loop did not run, or the host slept.")
 
 (cl-defstruct (zettel-workspace-connect--dial
                (:constructor zettel-workspace-connect--dial-create)
@@ -1008,13 +1008,29 @@ turn of the loop: this may run while a throw unwinds the write."
 (defun zettel-workspace-connect--dial-waited (dial left wait due)
   "Count the WAIT that DIAL\='s bound was due to end at DUE, of LEFT seconds.
 A wait that ended late counts nothing: the loop was held, or the host
-slept, and Emacs runs the timer before it looks at the socket, which may
-have connected meanwhile.  So a held editor never fails a dial the kernel
-has already connected.  For the same reason a socket may have ended with
-its sentinel not run yet, and that end is acted on here.  Only a socket
-whose sentinel was taken off, by whoever closed it and wants to hear
-nothing, just stops holding its place."
+slept.  No wait says by itself that the socket has not connected: Emacs runs
+timers before it looks at sockets, and for as long as timers keep coming due
+it does not look at all.  So a dial still connecting is judged only after a
+look (`zettel-workspace--after-socket-look'), and one the kernel has already
+connected is never failed."
   (setf (zettel-workspace-connect--dial-timer dial) nil)
+  (let ((left (if (> (- (zettel-workspace--now) due) zettel-workspace-connect--dial-late-seconds)
+                  left
+                (- left wait))))
+    (if (zettel-workspace-connect--dial-opened-p dial)
+        (zettel-workspace-connect--dial-judge dial left)
+      (zettel-workspace--after-socket-look
+       (lambda ()
+         ;; One that opened in the look is written or waits its turn, and
+         ;; its connecting has no bound left to judge.
+         (unless (zettel-workspace-connect--dial-opened-p dial)
+           (zettel-workspace-connect--dial-judge dial left)))))))
+
+(defun zettel-workspace-connect--dial-judge (dial left)
+  "End DIAL, or wait on, with LEFT seconds of its bound remaining.
+A socket may have ended with its sentinel not run yet, and that end is acted
+on here.  Only a socket whose sentinel was taken off, by whoever closed it and
+wants to hear nothing, just stops holding its place."
   (cond
    ((zettel-workspace-connect--dial-ended-p dial))
    ((not (process-live-p (zettel-workspace-connect--dial-process dial)))
@@ -1028,13 +1044,8 @@ nothing, just stops holding its place."
          (if (eq (process-status process) 'failed)
              (format "failed with code %s\n" (process-exit-status process))
            "connection broken by remote peer\n")))))
-   (t
-    (let ((left (if (> (- (zettel-workspace--now) due) zettel-workspace-connect--dial-late-seconds)
-                    left
-                  (- left wait))))
-      (if (> left 0)
-          (zettel-workspace-connect--dial-wait dial left)
-        (zettel-workspace-connect--dial-expire dial))))))
+   ((> left 0) (zettel-workspace-connect--dial-wait dial left))
+   (t (zettel-workspace-connect--dial-expire dial))))
 
 (defun zettel-workspace-connect--dial-expire (dial)
   "Fail DIAL, not connected or not written in time, recording it once.

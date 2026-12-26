@@ -278,6 +278,20 @@ No turn runs but the ones BODY runs."
     (should (equal (list zettel-workspace-test-pieces--armed (length zettel-workspace-pieces--waiting))
                    '(1 1)))))
 
+(ert-deftest zettel-workspace-test-pieces-a-turn-looks-at-the-sockets-first ()
+  "No run of turns keeps Emacs from its sockets: each one looks, then runs."
+  (zettel-workspace-test-pieces--with
+    ;; Arrange
+    (zettel-workspace-test-pieces--add 'panels "a")
+    (let ((ran-before-look 'no-look))
+      (cl-letf (((symbol-function 'accept-process-output)
+                 (lambda (&rest _) (setq ran-before-look zettel-workspace-test-pieces--ran))))
+        ;; Act
+        (zettel-workspace-pieces--run-turn))
+      ;; Assert
+      (should (equal (list ran-before-look zettel-workspace-test-pieces--ran)
+                     '(nil ((panels "a"))))))))
+
 (ert-deftest zettel-workspace-test-pieces-the-turn-is-a-registered-zero-delay-timer ()
   "The turn comes at once after the editor's input, under one registry key."
   (zettel-workspace-test--with-clean-state

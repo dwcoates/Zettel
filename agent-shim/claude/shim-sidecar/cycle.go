@@ -573,6 +573,9 @@ func (s *sidecar) Run(stop <-chan os.Signal) error {
 	defer attemptT.Stop()
 
 	for {
+		// WORK STARTED AFTER THE SIGNAL IS WORK NOBODY WAITS FOR: a tick that is
+		// due beside the signal may still win this select, so `producing` and
+		// `attemptDue` start nothing once the shutdown has begun.
 		select {
 		case <-ctx.Done():
 			received := <-signalled
@@ -606,8 +609,9 @@ func (s *sidecar) Run(stop <-chan os.Signal) error {
 // producing runs one unit of work, and only while production is live. EVERY
 // periodic action goes through here, so "reads while the store is unreachable"
 // is one decision in one place rather than a condition each caller remembers.
+// So is "nothing starts once the shutdown has begun".
 func (s *sidecar) producing(work func()) {
-	if s.cursors != nil {
+	if s.cursors != nil && !s.stopping() {
 		work()
 	}
 }
@@ -623,9 +627,10 @@ func (s *sidecar) requireCursors(what string) {
 }
 
 // attemptDue runs the LADDER: it attempts recovery whenever production is
-// suspended and the armed deadline has passed, and does nothing otherwise.
+// suspended and the armed deadline has passed, and does nothing otherwise, nor
+// once the shutdown has begun.
 func (s *sidecar) attemptDue() {
-	if s.cursors != nil || s.attempting || s.now().Before(s.nextAttemptAt) {
+	if s.stopping() || s.cursors != nil || s.attempting || s.now().Before(s.nextAttemptAt) {
 		return
 	}
 	s.attempt()
@@ -2162,10 +2167,21 @@ func (s *sidecar) emit(what string, entries []*storev1.StoreEntry) bool {
 // signal to answer for itself, and only then cancelled — the ceiling on how
 // long a shutdown may wait for the store, with rpcTimeout still capping the
 // call as a whole.
+//
+// THE SETTLE IS THE CALL IN FLIGHT'S ALONE. A call asked for after the signal
+// is given a context that has ended already, so it never reaches the store.
+// Given a settle of its own, each such call held the shutdown for another
+// shutdownSettle against a wedged store, once per write the interrupted tick
+// still had to make.
 func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 	parent := s.shutdown
 	if parent == nil {
 		return s.rpcClock.WithTimeout(context.Background(), rpcTimeout)
+	}
+	if s.stopping() {
+		ended, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ended, cancel
 	}
 	ctx, cancel := s.rpcClock.WithTimeout(context.WithoutCancel(parent), rpcTimeout)
 	done := make(chan struct{})
@@ -2189,11 +2205,16 @@ func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 	}
 }
 
+// stopping reports that the shutdown has begun: the signal landed.
+func (s *sidecar) stopping() bool {
+	return s.shutdown != nil && s.shutdown.Err() != nil
+}
+
 // interrupted reports that this error is the shutdown cancelling an in-flight
 // store call rather than anything wrong with the store. Callers skip their
 // outage narration for it; storeWrite states the one INFO record.
 func (s *sidecar) interrupted(err error) bool {
-	return err != nil && s.shutdown != nil && s.shutdown.Err() != nil && errors.Is(err, context.Canceled)
+	return err != nil && s.stopping() && errors.Is(err, context.Canceled)
 }
 
 // withholdResidue is the RESIDUE RULE, applied where nothing can route around
