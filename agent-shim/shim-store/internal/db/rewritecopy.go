@@ -39,11 +39,15 @@ var errSchemaChanged = errors.New("the live database's schema changed during the
 
 // columnForm is how the second file stores a column, when not as it is.
 //
-// `written` answers what is stored from the live value, and `read` the live
-// value from what is stored, each a SQL expression over one %s. The copy uses
-// the first and the comparison the second, so a rewrite may store a row in
+// `written` answers what is stored from the live value, and `read` what a value
+// says, WHICHEVER FORM IT IS IN, each a SQL expression over one %s. The copy uses
+// the first and the comparison the second, on both files, because the live one
+// may hold some rows in the new form already. So a rewrite may store a row in
 // another form and still be proven to say the same.
 type columnForm struct{ written, read string }
+
+// asItIs is the form of every column no rewrite changes.
+var asItIs = columnForm{written: "%s", read: "%s"}
 
 // rewriteTable is one table of the second file.
 type rewriteTable struct {
@@ -80,7 +84,8 @@ type secondFile struct {
 	tables []*rewriteTable
 	// indexes are the statements of the indexes built after the tables.
 	indexes []string
-	// forms are the columns stored in another form, by "table.column".
+	// forms are the columns stored in another form, by "table.column", which a test
+	// may set in place of rewriteForms.
 	forms map[string]columnForm
 	// cutoffMs is the instant before which a ledger row is old enough for
 	// lateResendAge, fixed when the rewrite begins so that every part and the
@@ -248,9 +253,14 @@ func (s *secondFile) carrySchema(ctx context.Context) error {
 		return err
 	}
 	for _, index := range indexes {
-		if !contains(retiredIndexes, index[0]) {
-			s.indexes = append(s.indexes, index[1])
+		if contains(retiredIndexes, index[0]) {
+			continue
 		}
+		statement := index[1]
+		if reformed, ok := reformedIndexes[index[0]]; ok {
+			statement = reformed
+		}
+		s.indexes = append(s.indexes, statement)
 	}
 	return nil
 }
@@ -309,10 +319,14 @@ func (s *secondFile) describe(ctx context.Context, name string) (*rewriteTable, 
 
 // form is how a column is stored in the second file.
 func (s *secondFile) form(table, column string) columnForm {
-	if form, ok := s.forms[table+"."+column]; ok {
+	forms := s.forms
+	if forms == nil {
+		forms = rewriteForms
+	}
+	if form, ok := forms[table+"."+column]; ok {
 		return form
 	}
-	return columnForm{written: "%s", read: "%s"}
+	return asItIs
 }
 
 // insertFrom is the statement that copies rows of a table from the live file:

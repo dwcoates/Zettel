@@ -123,7 +123,7 @@ func TestAColumnStoredInAnotherFormIsComparedByWhatItSays(t *testing.T) {
 	want := tableDump(t, d, "cursor")
 	policy := testRewritePolicy()
 	policy.forms = map[string]columnForm{
-		"entry.frame": {written: "CAST(hex(%s) AS TEXT)", read: "unhex(%s)"},
+		"entry.frame": {written: "CAST(hex(%s) AS TEXT)", read: "CASE typeof(%[1]s) WHEN 'text' THEN unhex(%[1]s) ELSE %[1]s END"},
 	}
 
 	// Act: a whole rewrite, whose ledger rules read the frames in their new form.

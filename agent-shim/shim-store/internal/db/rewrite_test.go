@@ -12,6 +12,10 @@ import (
 	"time"
 
 	"zettel/logging/clock/clocktest"
+
+	"google.golang.org/protobuf/proto"
+
+	storev1 "zettel/proto/store/v1"
 )
 
 // bloatRows is how many ledger rows bloat puts in. A rewrite leaves behind those
@@ -22,6 +26,10 @@ const bloatRows = 3000
 func neededLedger(rows []string) []string {
 	return slices.DeleteFunc(slices.Clone(rows), func(row string) bool { return strings.Contains(row, "bloat-") })
 }
+
+// fullRunIndexDDL is entry_run_position as every database had it before it was
+// cut to the rows of runs.
+const fullRunIndexDDL = `CREATE INDEX entry_run_position ON entry(run_id, position)`
 
 // withRetiredIndexes gives a store the indexes a database had before they were
 // retired.
@@ -194,6 +202,25 @@ func TestARewriteKeepsEveryRowAndLeavesTheNeedlessOnesBehind(t *testing.T) {
 	}
 	if result, err := d.Checkpoint(ctx(), TriggerIdle); err != nil || result.Checkpointed != result.WALFrames {
 		t.Errorf("a checkpoint after the rewrite = %+v, %v", result, err)
+	}
+}
+
+// The live file keeps the index it has, and the rewritten one gets this build's.
+func TestARewriteBuildsAnIndexInItsNewForm(t *testing.T) {
+	// Arrange
+	d, _ := bloatedStore(t)
+	mustExec(t, d, `DROP INDEX entry_run_position`)
+	mustExec(t, d, fullRunIndexDDL)
+
+	// Act
+	mustRewrite(t, d, testRewritePolicy())
+
+	// Assert
+	if got := scalar[string](t, d, `SELECT sql FROM sqlite_schema WHERE name = 'entry_run_position'`); got != entryRunPositionDDL {
+		t.Errorf("the index is made by %q, want %q", got, entryRunPositionDDL)
+	}
+	if replay, err := d.BashRun(ctx(), "run-1"); err != nil || len(replay.Rows) != 1 {
+		t.Errorf("BashRun = %d rows, %v; want the one row of the run", len(replay.Rows), err)
 	}
 }
 
@@ -382,25 +409,104 @@ func TestARewriteStoppedWithTheStoreLeavesNothingBehind(t *testing.T) {
 	s.assertLogged(t, "info", "the rewrite was stopped with the store")
 }
 
-func TestAFinishedFileThatSavesTooLittleIsDeleted(t *testing.T) {
-	// Arrange: nothing to leave behind but one small index.
-	d, s := newFileStore(t)
-	writeOne(t, d, "a")
+// A file that saved less than its look expected still goes in: deleting it would
+// leave the look's reason standing, and the same rewrite would run every day.
+func TestAFinishedFileGoesInHoweverLittleItSaves(t *testing.T) {
+	// Arrange: a few free pages in a file of many times as many.
+	d, _ := newFileStore(t)
+	bloat(t, d)
+	mustExec(t, d, `UPDATE write_ledger SET applied_at_ms = ?`, testNow)
+	mustExec(t, d, `CREATE TABLE gone (what BLOB)`)
+	mustExec(t, d, `INSERT INTO gone (what) VALUES (zeroblob(20000))`)
+	mustExec(t, d, `DELETE FROM gone`)
 
 	// Act
 	report, err := d.Rewrite(ctx(), testRewritePolicy())
 
 	// Assert
-	if err != nil || report.Outcome != RewriteNotWorth {
-		t.Fatalf("Rewrite = %+v, %v; want it not worth it", report, err)
+	if err != nil || report.Outcome != RewriteReplaced {
+		t.Fatalf("Rewrite = %+v, %v; want the file replaced", report, err)
 	}
-	for _, left := range []string{rewriteSuffix, rewriteAttemptSuffix, keptFileSuffix} {
-		if exists(t, d.path+left) {
-			t.Errorf("%s is still there", left)
+	if report.NewBytes >= report.OldBytes || report.NewBytes*3 < report.OldBytes*2 {
+		t.Fatalf("%d bytes became %d; the test wants a small saving", report.OldBytes, report.NewBytes)
+	}
+}
+
+func TestASecondFileThatSavesNothingIsDeletedAndIsAFailure(t *testing.T) {
+	// Arrange: the file a rewrite has just made, which another makes no smaller.
+	d, s := newFileStore(t)
+	writeOne(t, d, "a")
+	mustRewrite(t, d, testRewritePolicy())
+
+	// Act
+	report, err := d.Rewrite(ctx(), testRewritePolicy())
+
+	// Assert: a failure, so none runs again for a day.
+	if !errors.Is(err, errNothingSaved) || report.Outcome != RewriteFailed {
+		t.Fatalf("Rewrite = %+v, %v; want errNothingSaved", report, err)
+	}
+	for suffix, want := range map[string]bool{rewriteSuffix: false, rewriteAttemptSuffix: true} {
+		if exists(t, d.path+suffix) != want {
+			t.Errorf("%s is there: %t, want %t", suffix, !want, want)
 		}
 	}
-	s.assertLogged(t, "info", "the new file is not a third smaller")
+	s.assertLogged(t, "error", "no smaller than the live one")
 	writeOne(t, d, "b")
+}
+
+// storePlain writes COUNT entries of about SIZE bytes in the form every frame had
+// before frames were compressed, and answers what each says by its key.
+func storePlain(t *testing.T, d *DB, count, size int) map[string]*storev1.StoreEntry {
+	t.Helper()
+	entries := map[string]*storev1.StoreEntry{}
+	for i := range count {
+		entry := settledProse(size + i)
+		entry.WriteId, entry.UpsertKey = fmt.Sprint("w-plain-", i), fmt.Sprint("u-plain-", i)
+		writeOK(t, d, entry)
+		setFrame(t, d, entry.GetUpsertKey(), marshaled(t, entry))
+		entries[entry.GetUpsertKey()] = entry
+	}
+	return entries
+}
+
+func TestARewriteCompressesTheRowsFromBeforeAndDoesItOnce(t *testing.T) {
+	// Arrange: most rows are as an earlier build stored them, one is small, one is
+	// compressed already, and one is replaced after its row was copied.
+	d, _ := newFileStore(t)
+	want := storePlain(t, d, 60, 8<<10)
+	small, large := unitWrite("w-small", "short"), settledProse(8<<10)
+	writeOK(t, d, small)
+	writeOK(t, d, large)
+	want[small.GetUpsertKey()], want[large.GetUpsertKey()] = small, large
+	d.jobClock = clocktest.NewElapsing(t, time.Unix(0, 0))
+	d.files.free = func(string) (int64, error) { return 1 << 40, nil }
+	var seen []RewriteReport
+	policy := testRewritePolicy()
+	policy.Observed = func(report RewriteReport) { seen = append(seen, report) }
+
+	// Act: a look, and the next one once the old file is gone.
+	for range 2 {
+		if _, err := d.lookAtFile(ctx(), policy.resolve()); err != nil {
+			t.Fatalf("lookAtFile: %v", err)
+		}
+		if err := os.Remove(d.path + keptFileSuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Remove: %v", err)
+		}
+	}
+
+	// Assert
+	if len(seen) != 1 || seen[0].Outcome != RewriteReplaced || seen[0].NewBytes*2 > seen[0].OldBytes {
+		t.Fatalf("rewrites = %+v, want one, to under half", seen)
+	}
+	for key, entry := range want {
+		stored := scalar[[]byte](t, d, `SELECT frame FROM entry WHERE upsert_key = ?`, key)
+		if compressed := stored[0] == compressedFrameLead; compressed != (key != small.GetUpsertKey()) {
+			t.Errorf("row %s compressed = %t", key, compressed)
+		}
+		if !proto.Equal(storedEntry(t, d, key), entry) {
+			t.Errorf("row %s no longer says what was written", key)
+		}
+	}
 }
 
 // aged makes a file beside the store that was last written AGE ago.
@@ -590,6 +696,19 @@ func TestTheJudgementOfAFile(t *testing.T) {
 		{"free pages alone", func(t *testing.T, d *DB) { bloat(t, d); mustExec(t, d, `DELETE FROM write_ledger`) }, true, 0},
 		{"nothing at all", func(*testing.T, *DB) {}, false, 0},
 		{"retired indexes and an empty ledger", withRetiredIndexes, false, 0},
+		{"long frames stored plain", func(t *testing.T, d *DB) { storePlain(t, d, 40, 8<<10) }, true, 0},
+		{"long frames stored compressed", func(t *testing.T, d *DB) {
+			for i := range 40 {
+				entry := settledProse(8 << 10)
+				entry.WriteId, entry.UpsertKey = fmt.Sprint("w-", i), fmt.Sprint("u-", i)
+				writeOK(t, d, entry)
+			}
+		}, false, 0},
+		{"long frames that do not shrink", func(t *testing.T, d *DB) {
+			for key := range storePlain(t, d, 40, 8<<10) {
+				setFrame(t, d, key, unshrinkable(8<<10))
+			}
+		}, false, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
@@ -604,8 +723,31 @@ func TestTheJudgementOfAFile(t *testing.T) {
 			if err != nil {
 				t.Fatalf("judgeFile: %v", err)
 			}
-			if judged.worth() != tt.worth || judged.leftBehind < tt.left || judged.bytes != info || judged.saving > judged.bytes {
+			if judged.worth() != tt.worth || judged.leftBehind < tt.left || judged.bytes != info || judged.saving() > judged.bytes {
 				t.Fatalf("judged = %+v (worth %t), want worth %t, at least %v of the ledger left behind, %d bytes", judged, judged.worth(), tt.worth, tt.left, info)
+			}
+		})
+	}
+}
+
+// A third that may come back, or a fifth that will not.
+func TestWhatMakesARewriteWorthIt(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		judged fileJudgement
+		worth  bool
+	}{
+		{"an empty file", fileJudgement{}, false},
+		{"a third in free pages", fileJudgement{bytes: 300, free: 100}, true},
+		{"just under a third in free pages", fileJudgement{bytes: 300, free: 99}, false},
+		{"a fifth for good", fileJudgement{bytes: 300, forGood: 60}, true},
+		{"just under a fifth for good", fileJudgement{bytes: 300, forGood: 59}, false},
+		{"a third of both kinds", fileJudgement{bytes: 300, free: 50, forGood: 50}, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act, Assert
+			if got := tt.judged.worth(); got != tt.worth {
+				t.Fatalf("worth() = %t, want %t", got, tt.worth)
 			}
 		})
 	}

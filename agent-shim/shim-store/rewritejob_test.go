@@ -48,7 +48,6 @@ func TestTheRewritesAreMeasured(t *testing.T) {
 		saved  float64
 	}{
 		{"a file replaced", replaced, map[string]uint64{"seconds replaced": 1, "held_seconds part": 1, "held_seconds writes": 1, "held_seconds reads": 1}, 500},
-		{"one not worth it", db.RewriteReport{Outcome: db.RewriteNotWorth, Duration: minute, OldBytes: 900, NewBytes: 800, PartHeld: ms}, map[string]uint64{"seconds not_worth": 1, "held_seconds part": 1}, 0},
 		{"one that failed at the swap", db.RewriteReport{Outcome: db.RewriteFailed, Duration: minute, OldBytes: 900, NewBytes: 400, PartHeld: ms, WritesHeld: ms, ReadsHeld: ms}, map[string]uint64{"seconds failed": 1, "held_seconds part": 1, "held_seconds writes": 1, "held_seconds reads": 1}, 0},
 		{"one stopped before any part", db.RewriteReport{Outcome: db.RewriteStopped, Duration: ms}, map[string]uint64{"seconds stopped": 1}, 0},
 	} {
@@ -61,7 +60,7 @@ func TestTheRewritesAreMeasured(t *testing.T) {
 
 			// Assert: every series is served, and only these counted.
 			got := gatherRewrites(t, m)
-			for _, series := range []string{"seconds replaced", "seconds not_worth", "seconds stopped", "seconds failed", "held_seconds part", "held_seconds writes", "held_seconds reads"} {
+			for _, series := range []string{"seconds replaced", "seconds stopped", "seconds failed", "held_seconds part", "held_seconds writes", "held_seconds reads"} {
 				metric, served := got["zettel_store_rewrite_"+series]
 				if !served {
 					t.Errorf("%s is not served", series)

@@ -25,7 +25,6 @@ import (
 	"sort"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -219,7 +218,7 @@ func frameWithText(ctx context.Context, tx *sql.Tx, b *openBlock) ([]byte, error
 		return nil, nil
 	}
 	setStartText(line, string(b.text))
-	written, err := proto.Marshal(entry)
+	written, err := storedFrame(entry)
 	if err != nil {
 		return nil, storagef(err, "re-serializing row %q with its open text", b.key)
 	}

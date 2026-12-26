@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/encoding/protowire"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
@@ -81,7 +80,7 @@ func frameLineKind(frame *conversationv1.AgentFrame) string {
 // them back on any later write of the same key (a failed hook's outcome
 // superseding its start), exactly as for any row.
 func hookStampsFrame(entry *storev1.StoreEntry) ([]byte, error) {
-	return proto.Marshal(&storev1.StoreEntry{
+	return storedFrame(&storev1.StoreEntry{
 		Plane:     entry.GetPlane(),
 		WriteId:   entry.GetWriteId(),
 		UpsertKey: entry.GetUpsertKey(),
@@ -243,7 +242,7 @@ func classify(entry *storev1.StoreEntry, index int) (routed, error) {
 			index, entry.GetPlace().GetAtMs(), r.writeID)
 	}
 
-	frame, err := proto.Marshal(entry)
+	frame, err := storedFrame(entry)
 	if err != nil {
 		return routed{}, invalidFieldf(entryField(index, ""), "entries[%d] (write_id=%q) cannot be re-serialized: %v", index, r.writeID, err)
 	}

@@ -66,7 +66,7 @@ func (d *DB) carryLostOutput(fields logging.Fields, r *routed, prior *storedRow)
 		return nil
 	}
 	output.Form = seenBeforeLost(kept).GetForm()
-	frame, err := proto.Marshal(r.entry)
+	frame, err := storedFrame(r.entry)
 	if err != nil {
 		return storagef(err, "re-serializing bash row %q with the output of the LOST terminal it replaces", r.upsertKey)
 	}

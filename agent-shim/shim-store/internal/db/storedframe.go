@@ -11,8 +11,8 @@ import (
 	storev1 "zettel/proto/store/v1"
 )
 
-// storedframe.go — the two forms an `entry.frame` is stored in, and the one
-// function that reads either.
+// storedframe.go — the two forms an `entry.frame` is stored in, the one function
+// that reads either, and the one that writes them.
 //
 //   - PLAIN: the serialized store.v1.StoreEntry itself.
 //   - COMPRESSED: a zero byte, the plain form's length as an unsigned varint,
@@ -23,10 +23,11 @@ import (
 // byte below 8. The zero byte therefore never begins a plain frame. The bytes 1
 // to 7 begin neither form, and proto.Unmarshal refuses them.
 //
-// NOTHING WRITES THE COMPRESSED FORM YET. A build that cannot read it would fail
-// every page holding one, and a deploy can be rolled back by one build, so the
-// writer lands after this reader is the build a rollback returns to. The
-// encoder is in this file's test.
+// A FRAME IS COMPRESSED AS ITS ROW IS WRITTEN, when it is long enough and comes
+// out shorter (storedForm). A row from before that is compressed by the next
+// rewrite of the file (frameForm, rewriterules.go), so a database holds both
+// forms for as long as the store runs, and nothing may tell them apart but
+// plainFrame.
 //
 // WHY ZSTD: the numbers are in docs/optimization/STORE.md, "Design: large
 // frames are stored compressed".
@@ -49,6 +50,53 @@ var (
 	errFrameLengthDamaged   = errors.New("the compressed frame's stated length cannot be read")
 	errFrameLengthDisagrees = errors.New("the compressed frame does not decompress to its stated length")
 )
+
+// compressFramesFrom is the shortest plain frame that is compressed. Below it a
+// row is small beside what its page and its indexes cost, and most lines of a
+// page are below it, so they are read as before (STORE.md has the timings).
+const compressFramesFrom = 1 << 10
+
+// frameEncoders is how many frames are compressed at once: the write path's, and
+// a rewrite's beside it. A further one waits for microseconds. Each keeps about
+// a megabyte of tables for as long as the store runs.
+const frameEncoders = 2
+
+// frameEncoder compresses whole frames, for any number of writers at once.
+var frameEncoder = newFrameEncoder()
+
+func newFrameEncoder() *zstd.Encoder {
+	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(frameEncoders), zstd.WithLowerEncoderMem(true))
+	if err != nil {
+		panic(fmt.Sprintf("shim-store db: the frame encoder's fixed options were refused: %v", err))
+	}
+	return encoder
+}
+
+// storedFrame is the ONE way an entry becomes a stored frame
+// (TestEveryStoredFrameIsWrittenThroughOneFunction).
+func storedFrame(entry *storev1.StoreEntry) ([]byte, error) {
+	plain, err := proto.Marshal(entry)
+	if err != nil {
+		return nil, err
+	}
+	return storedForm(plain), nil
+}
+
+// storedForm is the form a frame is stored in: compressed when it is long enough
+// and that makes it shorter, and as it is otherwise. A frame that is compressed
+// already is answered as it is.
+func storedForm(frame []byte) []byte {
+	if len(frame) < compressFramesFrom || frame[0] == compressedFrameLead {
+		return frame
+	}
+	compressed := binary.AppendUvarint([]byte{compressedFrameLead}, uint64(len(frame)))
+	// EncodeAll, never the streaming form: see unstatedSizeBelow.
+	compressed = frameEncoder.EncodeAll(frame, compressed)
+	if len(compressed) >= len(frame) {
+		return frame
+	}
+	return compressed
+}
 
 // frameDecoder decompresses whole frames, for any number of readers at once.
 var frameDecoder = newFrameDecoder()

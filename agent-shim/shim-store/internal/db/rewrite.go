@@ -115,8 +115,6 @@ type RewriteOutcome string
 const (
 	// RewriteReplaced: the new file is in place.
 	RewriteReplaced RewriteOutcome = "replaced"
-	// RewriteNotWorth: the finished second file was not small enough.
-	RewriteNotWorth RewriteOutcome = "not_worth"
 	// RewriteStopped: the store was shut down during it.
 	RewriteStopped RewriteOutcome = "stopped"
 	// RewriteFailed: it ended on an error, which its record names.
@@ -241,9 +239,9 @@ func (d *DB) lookAtFile(ctx context.Context, policy RewritePolicy) (time.Duratio
 	if err != nil {
 		return fail(err)
 	}
-	d.log.Log(base, "looked at the database file worth_rewriting={worth_rewriting} bytes={bytes} free_bytes={free_bytes} expected_saving={expected_saving} ledger_left_behind={ledger_left_behind} duration_ms={duration_ms}",
-		logging.Values{"worth_rewriting": judged.worth(), "bytes": judged.bytes, "free_bytes": judged.free, "expected_saving": judged.saving,
-			"ledger_left_behind": judged.leftBehind, "duration_ms": judged.took.Milliseconds()})
+	d.log.Log(base, "looked at the database file worth_rewriting={worth_rewriting} bytes={bytes} free_bytes={free_bytes} expected_saving={expected_saving} saved_for_good={saved_for_good} saved_by_compressing={saved_by_compressing} ledger_left_behind={ledger_left_behind} duration_ms={duration_ms}",
+		logging.Values{"worth_rewriting": judged.worth(), "bytes": judged.bytes, "free_bytes": judged.free, "expected_saving": judged.saving(),
+			"saved_for_good": judged.forGood, "saved_by_compressing": judged.frames, "ledger_left_behind": judged.leftBehind, "duration_ms": judged.took.Milliseconds()})
 	if !judged.worth() {
 		return policy.Every, nil
 	}
@@ -282,8 +280,13 @@ func (d *DB) lookAtFile(ctx context.Context, policy RewritePolicy) (time.Duratio
 	return policy.Every, nil
 }
 
-// Rewrite writes the database anew and swaps the new file in, if that is at
-// least a third smaller. It records every step, and its own end.
+// Rewrite writes the database anew and swaps the new file in. It records every
+// step, and its own end.
+//
+// A FINISHED FILE GOES IN HOWEVER MUCH SMALLER IT CAME OUT. That is what keeps
+// one look's reason from being the next look's: whatever the file was rewritten
+// for is no longer in it. Deleting a file for having saved less than was expected
+// would leave the reason standing, and the same rewrite would run every day.
 //
 // THE MARKER IS WRITTEN FIRST and removed on every end but a failure. So a
 // rewrite that took the store down with it counts as a failure at the next
@@ -318,6 +321,10 @@ func (d *DB) Rewrite(ctx context.Context, policy RewritePolicy) (RewriteReport, 
 	}
 	return report, err
 }
+
+// errNothingSaved is a second file no smaller than the live one, though the look
+// before it expected a saving. The look then judges wrongly, which is a fault.
+var errNothingSaved = errors.New("the second file is no smaller than the live one")
 
 // errNotCleared is a rewrite that could not put away what it used.
 var errNotCleared = errors.New("clearing up after the rewrite failed")
@@ -384,11 +391,8 @@ func (d *DB) rewrite(ctx context.Context, policy RewritePolicy, base logging.Fie
 	if err := d.fillSecondFile(ctx, s, base); err != nil {
 		return err
 	}
-	if report.NewBytes*3 > report.OldBytes*2 {
-		report.Outcome = RewriteNotWorth
-		d.log.Log(base, "the new file is not a third smaller, so it is deleted old_bytes={old_bytes} new_bytes={new_bytes}",
-			logging.Values{"old_bytes": report.OldBytes, "new_bytes": report.NewBytes})
-		return nil
+	if report.NewBytes >= report.OldBytes {
+		return fmt.Errorf("%w: %d bytes, and the live one %d", errNothingSaved, report.NewBytes, report.OldBytes)
 	}
 	if err := d.trySwap(ctx, s, base); err != nil {
 		return err
@@ -504,24 +508,42 @@ func (s *secondFile) waitForNextTry(ctx context.Context) error {
 type fileJudgement struct {
 	// bytes is the live file's size and free what its free pages hold.
 	bytes, free int64
-	// saving is what a rewrite is expected to take off.
-	saving int64
+	// forGood is what a rewrite would take off once and never have to again:
+	// retired indexes, ledger rows nobody asks about, and what frames shed by
+	// being compressed, which is also in frames.
+	forGood, frames int64
 	// leftBehind is the share of the ledger's rows that would be left out, by
 	// its sample, and zero when it was not asked.
 	leftBehind float64
 	took       time.Duration
 }
 
-// worth reports whether at least a third of the file would go.
-func (j fileJudgement) worth() bool { return j.bytes > 0 && j.saving*3 >= j.bytes }
+// saving is what a rewrite is expected to take off.
+func (j fileJudgement) saving() int64 { return j.free + j.forGood }
 
-// ledgerSample is how many ledger rows a look reads to judge the rest by.
-const ledgerSample = 1000
+// worth reports whether enough of the file would go: a third of it, or a fifth
+// that would stay gone. Free pages are filled again by the rows to come, so
+// taking them off is worth less than what never comes back.
+//
+// NEITHER CAN HOLD AGAIN BECAUSE OF THE SAME BYTES: a rewrite leaves no free page
+// and no retired index, and it stores every frame as storedForm answers it, which
+// is what the next look compares with.
+func (j fileJudgement) worth() bool {
+	return j.bytes > 0 && (j.saving()*3 >= j.bytes || j.forGood*5 >= j.bytes)
+}
+
+// ledgerSample and frameSample are how many rows of each table a look reads to
+// judge the rest by. Frames need more: a few long ones hold half of the bytes.
+const (
+	ledgerSample = 1000
+	frameSample  = 4000
+)
 
 // judgeFile reads what a rewrite would save. The free pages stand in the file's
-// header. Only while a retired index is there does it also measure the ledger
-// and that index, which reads all their pages, and judge a sample of the
-// ledger's rows: once they are gone, what is left behind is freed pages alone.
+// header, and the frames are judged by a sample. Only while a retired index is
+// there does it also measure the ledger and that index, which reads all their
+// pages, and judge a sample of the ledger's rows: once they are gone, a rewrite
+// leaves no more of the ledger behind than its sweep does.
 func (d *DB) judgeFile(ctx context.Context) (fileJudgement, error) {
 	started := d.mono()
 	var pages, freePages, pageSize int64
@@ -534,7 +556,11 @@ func (d *DB) judgeFile(ctx context.Context) (fileJudgement, error) {
 		}
 	}
 	judged := fileJudgement{bytes: pages * pageSize, free: freePages * pageSize}
-	judged.saving = judged.free
+	var err error
+	if judged.frames, err = d.sampleFrames(ctx); err != nil {
+		return fileJudgement{}, err
+	}
+	judged.forGood = judged.frames
 	named, err := d.scanStringPairs(ctx, `SELECT name, tbl_name FROM sqlite_schema WHERE type = 'index' OR name = ?`, ledgerTable)
 	if err != nil {
 		return fileJudgement{}, storagef(err, "reading the indexes to judge the database file")
@@ -563,7 +589,7 @@ func (d *DB) judgeFile(ctx context.Context) (fileJudgement, error) {
 	if judged.leftBehind, err = d.sampleLedger(ctx); err != nil {
 		return fileJudgement{}, err
 	}
-	judged.saving += retiredBytes + int64(math.Round(judged.leftBehind*float64(ledgerBytes)))
+	judged.forGood += retiredBytes + int64(math.Round(judged.leftBehind*float64(ledgerBytes)))
 	judged.took = d.mono().Sub(started)
 	return judged, nil
 }
@@ -582,27 +608,55 @@ func (d *DB) treeBytes(ctx context.Context, names []string) (int64, error) {
 	return total, nil
 }
 
+// sampleRows reads COUNT rows spread evenly over a table's rowids, each with a
+// query of its own that binds the rowid to start at. It reads none of an empty
+// table.
+func (d *DB) sampleRows(ctx context.Context, table string, count int64, query string, into any, judge func()) error {
+	var first, last *int64
+	if err := d.read.queryRow(ctx, []any{&first, &last}, fmt.Sprintf(`SELECT (SELECT min(rowid) FROM %[1]s), (SELECT max(rowid) FROM %[1]s)`, table)); err != nil {
+		return storagef(err, "reading the range of %s to judge it", table)
+	}
+	if first == nil {
+		return nil
+	}
+	for i := range count {
+		at := *first + int64(float64(*last-*first)*float64(i)/float64(count))
+		if err := d.read.queryRow(ctx, []any{into}, query, at); err != nil {
+			return storagef(err, "judging a sample of %s", table)
+		}
+		judge()
+	}
+	return nil
+}
+
 // sampleLedger judges ledgerSample rows spread evenly over the ledger by the
 // rules of the copy, and answers the share that would be left behind.
 func (d *DB) sampleLedger(ctx context.Context) (float64, error) {
-	var first, last *int64
-	if err := d.read.queryRow(ctx, []any{&first, &last}, `SELECT (SELECT min(rowid) FROM write_ledger), (SELECT max(rowid) FROM write_ledger)`); err != nil {
-		return 0, storagef(err, "reading the ledger's range to judge it")
-	}
-	if first == nil {
-		return 0, nil
-	}
 	query := `SELECT ` + ledgerLeftBehind("main", "e.frame", d.now()-lateResendAge.Milliseconds()) + ` FROM write_ledger l WHERE l.rowid >= ? ORDER BY l.rowid LIMIT 1`
+	var behind bool
 	var left int
-	for i := range int64(ledgerSample) {
-		at := *first + int64(float64(*last-*first)*float64(i)/ledgerSample)
-		var behind bool
-		if err := d.read.queryRow(ctx, []any{&behind}, query, at); err != nil {
-			return 0, storagef(err, "judging a sample of the ledger")
-		}
+	err := d.sampleRows(ctx, ledgerTable, ledgerSample, query, &behind, func() {
 		if behind {
 			left++
 		}
+	})
+	return float64(left) / ledgerSample, err
+}
+
+// sampleFrames answers how many bytes the entries' frames would shed by being
+// stored as a rewrite stores them, judged by frameSample rows. A row that is
+// compressed already, or that does not shrink, sheds none.
+func (d *DB) sampleFrames(ctx context.Context) (int64, error) {
+	var frame []byte
+	var shed int64
+	if err := d.sampleRows(ctx, "entry", frameSample, `SELECT frame FROM entry WHERE position >= ? ORDER BY position LIMIT 1`, &frame, func() {
+		shed += int64(len(frame) - len(storedForm(frame)))
+	}); err != nil || shed == 0 {
+		return 0, err
 	}
-	return float64(left) / ledgerSample, nil
+	var rows int64
+	if err := d.read.queryRow(ctx, []any{&rows}, `SELECT count(*) FROM entry`); err != nil {
+		return 0, storagef(err, "counting the entries to judge their frames")
+	}
+	return int64(math.Round(float64(shed) / frameSample * float64(rows))), nil
 }

@@ -917,6 +917,12 @@ func (d *DB) closePool(pool *sql.DB, logged logsite.Message, wrapped string) err
 	return nil
 }
 
+// entryRunPositionDDL is the index a bash run's rows are read by. IT HOLDS NOTHING
+// BUT ROWS WITH A RUN: every other row used to take a place in it that no
+// statement could ask for, which was one page of nearly every commit. A database
+// from before that has the full index until its next rewrite (reformedIndexes).
+const entryRunPositionDDL = `CREATE INDEX entry_run_position ON entry(run_id, position) WHERE run_id IS NOT NULL`
+
 // schemaDDL is the WHOLE schema, and it is the only DDL in this package.
 //
 // NO `IF NOT EXISTS` ANYWHERE, on purpose: this statement only ever runs
@@ -945,7 +951,7 @@ CREATE TABLE entry (
 CREATE INDEX entry_book_position  ON entry(book_agent_id, position);
 CREATE INDEX entry_book_write_seq ON entry(book_agent_id, write_seq);
 CREATE INDEX entry_write_seq      ON entry(write_seq);
-CREATE INDEX entry_run_position  ON entry(run_id, position);
+` + entryRunPositionDDL + `;
 
 CREATE TABLE agent (
   agent_id              TEXT PRIMARY KEY,

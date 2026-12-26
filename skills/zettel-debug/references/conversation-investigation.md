@@ -40,8 +40,10 @@ for a bash run or detached-work row) and always use a bounded `LIMIT`. The
 database is on the order of a gigabyte or more, so an unscoped or unindexed
 predicate can run for minutes — check `EXPLAIN QUERY PLAN` for a `SEARCH …
 USING INDEX` line before trusting a new query. The payload (`entry.frame`) is
-an opaque serialized `StoreEntry`; SQLite can answer envelope questions but
-cannot decode message content.
+an opaque serialized `StoreEntry`, compressed when it is long; SQLite can answer
+envelope questions but cannot decode message content. `length(frame)` is the size
+as stored, and `hex(substr(frame, 1, 1)) = '00'` says that a frame is compressed
+(`agent-shim/shim-store/AGENTS.md`, "A stored frame has two forms").
 
 ## Schema surface
 

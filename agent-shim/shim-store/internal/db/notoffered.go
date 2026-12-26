@@ -1,8 +1,6 @@
 package db
 
 import (
-	"google.golang.org/protobuf/proto"
-
 	conversationv1 "zettel/proto/conversation/v1"
 	"zettel/shim-store/internal/logging"
 )
@@ -65,7 +63,7 @@ func (d *DB) carryNotOffered(fields logging.Fields, r *routed, prior *storedRow)
 	if !unmodeledNotOffered(pageLineActivity(stored.GetAgentUpdate().GetServeableFrame())) || !markNotOffered(incoming) {
 		return nil
 	}
-	frame, err := proto.Marshal(r.entry)
+	frame, err := storedFrame(r.entry)
 	if err != nil {
 		return storagef(err, "re-serializing row %q with its call marked as to a tool the session does not offer", r.upsertKey)
 	}
