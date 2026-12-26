@@ -1,8 +1,8 @@
 import type ts from "typescript";
 
-/** One file of the lint's program: hashes of its text, of what another file sees of it and of what it puts in the global scope ("" for nothing), what its imports resolved to, and whether it is global as a whole. */
+/** One file of the lint's program, or one declaration of a generated bindings file (which has no text of its own): hashes of its text, of what another file sees of it and of what it puts in the global scope ("" for nothing), what its imports resolved to, and whether it is global as a whole. */
 export interface FileShape {
-  text: string;
+  text?: string;
   outside: string;
   imports: Record<string, string>;
   global: string;

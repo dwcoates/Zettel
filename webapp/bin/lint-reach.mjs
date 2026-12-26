@@ -22,6 +22,13 @@
  * changed, the files that see it are those that mention a name declared there:
  * a mention counts as an import of the declaring file. Where a name is not
  * needed, every file is reached.
+ *
+ * A GENERATED BINDINGS FILE IS SEEN BY ITS DECLARATIONS (`declarationsOf`), each
+ * held apart: half the package imports something of the feed's messages, and
+ * half of all landings regenerate some message, so while such a file was seen
+ * whole, a comment in a `.proto` linted 630 files again (2026-12-26). A file that
+ * imports a declaration by name sees that one and, at any distance, what its
+ * type names. One that takes the file any other way sees all of it.
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -54,6 +61,11 @@ function isCalledInPlace(fn) {
 /** Everything another file can see of SOURCE, as one text: equal texts are seen alike. */
 export function outsideOf(source) {
   if (source.isDeclarationFile || ts.isJsonSourceFile(source) || SPEAKING_COMMENT.test(source.text)) return source.text;
+  return seenOf(source, [source]);
+}
+
+/** What another file can see of NODES, parts of SOURCE. */
+function seenOf(source, nodes) {
   const seen = [];
   // A variable a hidden body assigns is narrowed differently outside that body.
   const assigned = (node) => {
@@ -77,8 +89,67 @@ export function outsideOf(source) {
       seen.push(")");
     }
   };
-  see(source);
+  nodes.forEach(see);
   return seen.join("\n");
+}
+
+/** A generated bindings file, by its name relative to the package. */
+const BINDINGS = /^\.\..*_pb\.ts$/;
+
+/** Every identifier in NODES. */
+function wordsIn(nodes) {
+  const words = new Set();
+  const read = (node) => {
+    if (ts.isIdentifier(node)) words.add(node.text);
+    ts.forEachChild(node, read);
+  };
+  nodes.forEach(read);
+  return words;
+}
+
+/**
+ * What each name that SOURCE, a generated bindings file, declares looks like to
+ * a file importing it: `seen`, its text, and `words`, every name that text
+ * holds. Undefined when a statement is none of what the generator writes: an
+ * import by name, and an exported type, enum or constant of a written type. Such
+ * a constant's value is seen by no other file.
+ */
+function declarationsOf(source) {
+  const found = new Map();
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement)) {
+      if (importedNames(statement.moduleSpecifier) === undefined) return undefined;
+      continue;
+    }
+    if (!ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) return undefined;
+    let name;
+    let nodes = [statement];
+    if (ts.isTypeAliasDeclaration(statement) || ts.isEnumDeclaration(statement)) name = statement.name;
+    else if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const) !== 0 && statement.declarationList.declarations.length === 1) {
+      const [constant] = statement.declarationList.declarations;
+      if (!ts.isIdentifier(constant.name) || constant.type === undefined) return undefined;
+      name = constant.name;
+      nodes = [constant.name, constant.type];
+    } else return undefined;
+    const text = SPEAKING_COMMENT.test(statement.getFullText(source)) ? statement.getFullText(source) : seenOf(source, nodes);
+    const known = found.get(name.text) ?? { seen: "", words: new Set() };
+    found.set(name.text, { seen: `${known.seen}${statement.kind} ${text}\n`, words: new Set([...known.words, ...wordsIn(nodes)]) });
+  }
+  return found;
+}
+
+/**
+ * The names the import or re-export that LITERAL is the module of takes from
+ * it, or undefined for one that may take anything: a whole module, a default, an
+ * `import()`, an import for its effect.
+ */
+function importedNames(literal) {
+  const statement = literal.parent;
+  let named;
+  if (statement !== undefined && ts.isImportDeclaration(statement) && statement.importClause !== undefined && statement.importClause.name === undefined) named = statement.importClause.namedBindings;
+  if (statement !== undefined && ts.isExportDeclaration(statement)) named = statement.exportClause;
+  if (named === undefined || !(ts.isNamedImports(named) || ts.isNamedExports(named))) return undefined;
+  return named.elements.map((element) => ({ name: (element.propertyName ?? element.name).text, as: element.name.text }));
 }
 
 /**
@@ -199,8 +270,8 @@ export function programOf(root, read, before) {
     literals.map((literal) => {
       const answer = ts.resolveModuleName(literal.text, from, opts, host, resolved, redirected, ts.getModeForUsageLocation(source, literal, opts));
       const target = answer.resolvedModule === undefined ? "" : nameOf(answer.resolvedModule.resolvedFileName);
-      if (!imports.has(from)) imports.set(from, new Map());
-      imports.get(from).set(literal.text, target);
+      if (!imports.has(from)) imports.set(from, []);
+      imports.get(from).push({ spec: literal.text, target, names: importedNames(literal) });
       return answer;
     });
   const program = ts.createProgram({ rootNames, options, host });
@@ -216,21 +287,56 @@ export function programOf(root, read, before) {
     for (const declared of globals.names ?? []) declarers.set(declared, [...(declarers.get(declared) ?? []), name]);
   }
 
+  const bindings = new Map();
+  for (const { source, name, globals } of own) {
+    // The compiler asks for the JSX runtime of every file, and finds none from outside the package.
+    const byName = (imports.get(source.fileName) ?? []).every(({ target, names }) => names !== undefined || target === "");
+    if (!BINDINGS.test(name) || globals.declared !== "" || !byName) continue;
+    const declarations = declarationsOf(source);
+    if (declarations !== undefined) bindings.set(name, declarations);
+  }
+  /** What importing NAMES of TARGET sees: those declarations of a bindings file, else the file. */
+  const seenBy = ({ spec, target, names }) =>
+    bindings.has(target) && names !== undefined && names.every(({ name }) => bindings.get(target).has(name))
+      ? names.map(({ name }) => [`${spec} ${name}`, `${target}#${name}`])
+      : [[spec, target]];
+  const sorted = (seen) => Object.fromEntries([...seen].sort(([a], [b]) => (a < b ? -1 : 1)));
+
   const files = {};
   for (const { source, name, globals } of own) {
     const text = hashOf(source.text);
     const known = before?.files[name];
-    const seen = new Map(imports.get(source.fileName));
-    if (declarers.size > 0) {
-      for (const [word] of source.text.matchAll(WORDS)) {
-        for (const declarer of declarers.get(word) ?? []) if (declarer !== name) seen.set(`global ${word} of ${declarer}`, declarer);
+    const seen = new Map((imports.get(source.fileName) ?? []).flatMap(seenBy));
+    const mention = (words, into) => {
+      for (const word of words) {
+        for (const declarer of declarers.get(word) ?? []) if (declarer !== name) into.set(`global ${word} of ${declarer}`, declarer);
       }
+    };
+    if (declarers.size > 0) mention([...source.text.matchAll(WORDS)].map(([word]) => word), seen);
+    const declarations = bindings.get(name);
+    if (declarations !== undefined) {
+      const taken = new Map((imports.get(source.fileName) ?? []).flatMap(({ spec, target, names = [] }) => names.map((one) => [one.as, seenBy({ spec, target, names: [one] })[0]])));
+      const parts = new Map();
+      for (const [declared, { seen: look, words }] of declarations) {
+        const sees = new Map();
+        for (const word of words) {
+          if (taken.has(word)) sees.set(...taken.get(word));
+          else if (word !== declared && declarations.has(word)) sees.set(word, `${name}#${word}`);
+        }
+        mention(words, sees);
+        const part = `${name}#${declared}`;
+        parts.set(declared, part);
+        files[part] = { outside: hashOf(look), imports: sorted(sees), global: "", whole: false };
+      }
+      // Whoever takes the file whole sees each of its declarations.
+      files[name] = { text, outside: "", imports: sorted(parts), global: "", whole: false };
+      continue;
     }
     files[name] = {
       text,
       // Outside the package lie generated bindings and small shared modules: their whole text is their outside.
       outside: known?.text === text ? known.outside : name.startsWith("..") ? text : hashOf(outsideOf(source)),
-      imports: Object.fromEntries([...seen].sort(([a], [b]) => (a < b ? -1 : 1))),
+      imports: sorted(seen),
       global: globals.declared === "" ? "" : hashOf(globals.declared),
       whole: globals.names === undefined,
     };
