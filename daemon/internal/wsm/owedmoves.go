@@ -38,25 +38,6 @@ CREATE TABLE owed_moves (
 );
 `
 
-// MoveTarget is where a rename moves a workspace: the branch and the worktree
-// directory its new name resolves to.
-type MoveTarget struct {
-	Branch string
-	Dir    string
-}
-
-// OwedMove is the move a rename owes a workspace.
-type OwedMove struct {
-	Workspace WorkspaceID
-	// From is the branch and the directory the workspace had when the move
-	// was first owed: what the move moves away from.
-	From MoveTarget
-	// To is where it moves to.
-	To MoveTarget
-	// Moving is set once the move stood the workspace's shim down.
-	Moving bool
-}
-
 // Rename records workspace ID's new NAME, owes it to the workspace's agent
 // (owed_renames), and, when TO is set, owes the move of its branch and
 // directory to TO, all in one transaction. A move already owed keeps where it
@@ -117,11 +98,6 @@ func (s *store) rename(ctx context.Context, op string, id WorkspaceID, name stri
 		return err
 	})
 }
-
-// ErrMoveInFlight refuses a second rename of a workspace whose move has
-// already stood its shim down: the move's steps are under way, and the
-// rename waits for them to end.
-var ErrMoveInFlight = errors.New("the workspace's move is under way")
 
 // owedMoveColumns are the columns scanOwedMove decodes.
 const owedMoveColumns = `workspace_id, from_branch, from_dir, to_branch, to_dir, moving`

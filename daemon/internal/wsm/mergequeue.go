@@ -97,7 +97,7 @@ func (s *store) requestMerge(ctx context.Context, op string, repo RepoKey, id Wo
 		return err
 	}
 	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "source": source.Kind.String(), "requested_at": at}
-	if err := source.validate(); err != nil {
+	if err := source.Validate(); err != nil {
 		s.log.Error(op, "refused a merge request whose source contradicts itself", withError(fields, err))
 		return fmt.Errorf("wsm: merge request for %s: %w", id, err)
 	}
@@ -394,7 +394,7 @@ func admittedAhead(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID)
 func (s *store) MoveMerge(ctx context.Context, repo RepoKey, id WorkspaceID, move MergeMove) (MergeMoveOutcome, error) {
 	const op = "daemon.wsm.move_merge"
 	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "move": move.String()}
-	if !move.valid() {
+	if !move.Valid() {
 		err := fmt.Errorf("wsm: undeclared merge move %d", int(move))
 		s.log.Error(op, "refused an undeclared merge move", withError(fields, err))
 		return MergeMoveOutcome{}, err
@@ -476,7 +476,7 @@ func unmovedOutcome(ctx context.Context, tx *sql.Tx, key RepoKey, seq int64, sid
 func (s *store) MoveMergeTo(ctx context.Context, repo RepoKey, id WorkspaceID, anchor WorkspaceID, side MergeSide) (bool, error) {
 	const op = "daemon.wsm.move_merge_to"
 	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "anchor": string(anchor), "side": side.String()}
-	if !side.valid() {
+	if !side.Valid() {
 		err := fmt.Errorf("wsm: undeclared merge side %d", int(side))
 		s.log.Error(op, "refused an undeclared merge side", withError(fields, err))
 		return false, err
@@ -584,7 +584,7 @@ func waitingInLine(ctx context.Context, tx *sql.Tx, key RepoKey) ([]waitingRow, 
 func (s *store) PlaceMerge(ctx context.Context, repo RepoKey, id WorkspaceID, place MergePlace) (bool, error) {
 	const op = "daemon.wsm.place_merge"
 	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "place": place.Kind.String()}
-	if !place.Kind.valid() {
+	if !place.Kind.Valid() {
 		err := fmt.Errorf("wsm: undeclared merge place %d", int(place.Kind))
 		s.log.Error(op, "refused an undeclared merge place", withError(fields, err))
 		return false, err
@@ -815,7 +815,7 @@ func (s *store) setMergeQueueState(ctx context.Context, op string, repo RepoKey,
 	fields[dlog.KeyWorkspaceID] = string(id)
 	fields["state"] = state.String()
 	fields["from"] = from.String()
-	if !state.valid() {
+	if !state.Valid() {
 		err := fmt.Errorf("wsm: undeclared merge queue state %d", int(state))
 		s.log.Error(op, "refused an undeclared merge queue state", withError(fields, err))
 		return err
@@ -998,16 +998,6 @@ WHERE repo_key = ? AND workspace_id = ?`,
 	return placed, nil
 }
 
-// MergeReturn is where ReturnRemediatedMerge put a merge back in line.
-type MergeReturn struct {
-	// Position is the merge's one-based place among the entries in line.
-	Position int
-	// Behind is the merge directly ahead of it in line, empty when it heads.
-	Behind WorkspaceID
-	// Lease is the merge lease the return dropped, empty when it held none.
-	Lease LeaseID
-}
-
 // takeFirstWaitingPlace moves ID, standing at the back of KEY's queue, to the
 // first waiting place: the place of the first merge waiting in line that the
 // caller does not name WORKED ON, taking that merge's front mark. BEHINDFIXERS
@@ -1062,14 +1052,6 @@ func takeFirstWaitingPlace(ctx context.Context, tx *sql.Tx, key RepoKey, id Work
 	_, err = tx.ExecContext(ctx, `UPDATE merge_queue SET source_front = ? WHERE repo_key = ? AND workspace_id = ?`, front, key, id)
 	return err
 }
-
-// MergeStepFixes is the step a merge's progress record names while it fixes
-// its tests and once it is back in line from doing so. It is THE ONE
-// SPELLING: the merge package's TabFixes is this constant, so the record the
-// merge package writes and the store's read of it (takeFirstWaitingPlace)
-// cannot drift apart. The layout-126 step reads the same spelling, as
-// shipped.
-const MergeStepFixes = "fixes"
 
 // returnPlaceOf answers where ID stands in KEY's line: its one-based place
 // among the entries in line, and the entry in line directly ahead of it.
@@ -1464,13 +1446,6 @@ const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id
 // mergeWorkspaceDisabled reads whether an entry's workspace is disabled.
 const mergeWorkspaceDisabled = `EXISTS (SELECT 1 FROM workspaces WHERE workspaces.id = merge_queue.workspace_id AND workspaces.disabled_at IS NOT NULL)`
 
-// Skipped reports that the entry waits at its place and is passed over: its
-// workspace stands at its cold gate, or is disabled. A merge being worked on
-// when its workspace is disabled is no waiting one: it is put back first.
-func (e MergeQueueEntry) Skipped() bool {
-	return e.ColdGated || (e.Disabled && e.State == MergeQueued)
-}
-
 // scanMergeQueue is the one queue-decoding path, so both readers reject an
 // undeclared state identically and number positions the same way. TAIL is the
 // read's own WHERE and ORDER BY; the columns are always mergeQueueColumns. The rows
@@ -1517,7 +1492,7 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 		}
 		row := fmt.Sprintf("%s/%s", entry.Repo, entry.Workspace)
 		entry.State = MergeQueueState(state)
-		if !entry.State.valid() {
+		if !entry.State.Valid() {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "state", Err: fmt.Errorf("unknown merge queue state %d", state)}
 		}
 		// THE REQUEST DECODES AS IT DOES OFF THE QUEUE (requestScan); the
@@ -1531,16 +1506,16 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 		entry.EnqueuedAt = sqlrows.FromNanos(enqueued)
 		entry.Ledger = LeaseID(ledger.String)
 		entry.Slot = MergeSlot(slot)
-		if !entry.Slot.valid() {
+		if !entry.Slot.Valid() {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "slot", Err: fmt.Errorf("unknown merge slot %d", slot)}
 		}
 		entry.SlotSince = sqlrows.FromNanos(slotSince)
 		entry.Aside = MergeAside(aside)
-		if !entry.Aside.valid() {
+		if !entry.Aside.Valid() {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "aside", Err: fmt.Errorf("unknown merge aside %d", aside)}
 		}
 		entry.Clock = MergeClock{Phase: MergeClockPhase(phase), Waited: time.Duration(waited), Held: held}
-		if !entry.Clock.Phase.valid() {
+		if !entry.Clock.Phase.Valid() {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "clock_phase", Err: fmt.Errorf("unknown merge clock phase %d", phase)}
 		}
 		if since != 0 {
@@ -1581,12 +1556,12 @@ func (s *store) SetMergeQueuePaused(ctx context.Context, repo RepoKey, pause *Me
 	var by, name, pauser, cause sql.NullString
 	hard, toLand := false, false
 	if pause != nil {
-		if err := pause.validate(); err != nil {
+		if err := pause.Validate(); err != nil {
 			s.log.Error(op, "refused a merge queue pause whose record is malformed", withError(fields, err))
 			return err
 		}
 		at = sql.NullInt64{Int64: sqlrows.Nanos(pause.At), Valid: true}
-		by = sql.NullString{String: pause.By.Kind.column(), Valid: true}
+		by = sql.NullString{String: pause.By.Kind.Column(), Valid: true}
 		if pause.By.Kind == MergeQueuePauserWorkspace {
 			name = sql.NullString{String: pause.By.Name, Valid: true}
 			pauser = sql.NullString{String: string(pause.By.Workspace), Valid: true}
@@ -1595,7 +1570,7 @@ func (s *store) SetMergeQueuePaused(ctx context.Context, repo RepoKey, pause *Me
 			cause = sql.NullString{String: pause.By.Cause, Valid: true}
 		}
 		hard, toLand = pause.Hard, pause.ToLand
-		fields["by"] = pause.By.Kind.column()
+		fields["by"] = pause.By.Kind.Column()
 		fields["hard"] = hard
 		fields["to_land"] = toLand
 	}

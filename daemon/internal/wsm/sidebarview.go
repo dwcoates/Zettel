@@ -173,40 +173,11 @@ const shownSectionDDL = `
 ALTER TABLE sidebar_view ADD COLUMN shown_section TEXT NOT NULL DEFAULT 'open' CHECK (shown_section IN ('open', 'recently_merged', 'backlog'));
 `
 
-// ShownSection is which of Open, Recently Merged and Backlog the section
-// heading shows (frontend.v1.RosterShownSection). The zero value is Open.
-type ShownSection int
-
-const (
-	// ShowsOpen shows the Open section, the space tree.
-	ShowsOpen ShownSection = iota
-	// ShowsRecentlyMerged shows the Recently Merged section.
-	ShowsRecentlyMerged
-	// ShowsBacklog shows the Backlog.
-	ShowsBacklog
-)
-
-// column is the section as sidebar_view.shown_section stores it.
-func (s ShownSection) column() string {
-	switch s {
-	case ShowsOpen:
-		return "open"
-	case ShowsRecentlyMerged:
-		return "recently_merged"
-	case ShowsBacklog:
-		return "backlog"
-	}
-	panic(fmt.Sprintf("wsm: unknown shown section %d", int(s)))
-}
-
-// String names the section for a record.
-func (s ShownSection) String() string { return s.column() }
-
 // shownSectionOf reads a stored shown_section back. A value no build writes
 // is a broken store, answered as an error.
 func shownSectionOf(stored string) (ShownSection, error) {
 	for _, s := range []ShownSection{ShowsOpen, ShowsRecentlyMerged, ShowsBacklog} {
-		if s.column() == stored {
+		if s.Column() == stored {
 			return s, nil
 		}
 	}
@@ -216,74 +187,7 @@ func shownSectionOf(stored string) (ShownSection, error) {
 // SetShownSection records SECTION as the one the section heading shows.
 func (s *store) SetShownSection(ctx context.Context, section ShownSection) error {
 	return s.updateSidebarView(ctx, "daemon.wsm.set_shown_section", dlog.Context{"section": section.String()},
-		`UPDATE sidebar_view SET shown_section = ? WHERE id = 1`, section.column())
-}
-
-// SidebarView is the sidebar's durable view state that belongs to no row.
-type SidebarView struct {
-	// MergedFolded is whether the Recently Merged section is collapsed.
-	MergedFolded bool
-	// BacklogFolded is whether the backlog is collapsed.
-	BacklogFolded bool
-	// OpenFolded is whether the open-workspaces section is collapsed.
-	OpenFolded bool
-	// MergedHeight is the Recently Merged section's height.
-	MergedHeight SectionHeight
-	// BacklogHeight is the backlog's height.
-	BacklogHeight SectionHeight
-	// Shown is which of Open, Recently Merged and Backlog the section heading
-	// was last picked to show. The roster draws the section the resolver
-	// settled, which follows the selection (resolve/sidebar/followshown.go).
-	Shown ShownSection
-	// KeysNarrowedTo is the lead of the space the number keys were last
-	// narrowed to by a select, nil for none. The roster narrows by it only
-	// while the selection sits in that space and the space is unfolded with
-	// members.
-	KeysNarrowedTo *WorkspaceID
-}
-
-// SectionHeight is a band section's height: FITTED by the page (the zero
-// value), or SIZED to a number of lines by a drag of the rules beside it. The
-// fields are unexported so a line count without the sized mark, or the mark
-// without its count, cannot be built.
-type SectionHeight struct {
-	sized bool
-	lines uint32
-}
-
-// FittedHeight is the height of a section the page fits by its share of the
-// rail.
-func FittedHeight() SectionHeight { return SectionHeight{} }
-
-// SizedHeight is the height of a section sized to show LINES lines.
-func SizedHeight(lines uint32) SectionHeight { return SectionHeight{sized: true, lines: lines} }
-
-// Lines is the sized height's line count, and false for a fitted height.
-func (h SectionHeight) Lines() (uint32, bool) { return h.lines, h.sized }
-
-// BandSection names a band section a height is recorded for.
-type BandSection string
-
-// The band sections, each named by its sidebar_view column.
-const (
-	BandMerged  BandSection = "merged_lines"
-	BandBacklog BandSection = "backlog_section_lines"
-)
-
-// SectionHeightChange is one band section's new height.
-type SectionHeightChange struct {
-	Section BandSection
-	Height  SectionHeight
-}
-
-// column is the sidebar_view column SECTION's height lives in. A section no
-// constant names is a caller's bug.
-func (b BandSection) column() string {
-	switch b {
-	case BandMerged, BandBacklog:
-		return string(b)
-	}
-	panic(fmt.Sprintf("wsm: %q names no band section", string(b)))
+		`UPDATE sidebar_view SET shown_section = ? WHERE id = 1`, section.Column())
 }
 
 // heightValue is HEIGHT as its column stores it: NULL for fitted.
@@ -304,11 +208,6 @@ func heightOf(lines sql.NullInt64) (SectionHeight, error) {
 	}
 	return SizedHeight(uint32(lines.Int64)), nil
 }
-
-// DefaultSidebarView is the view nobody has changed: the recently-merged band
-// EXPANDED, so a just-merged workspace is in sight until the user folds the
-// band away (owner ruling 2026-10-08).
-var DefaultSidebarView = SidebarView{MergedFolded: false}
 
 // SetMergedSectionFolded records whether the Recently Merged section is
 // collapsed, leaving the rest of the view as it stands.
@@ -343,26 +242,12 @@ func (s *store) SetSectionHeights(ctx context.Context, changes []SectionHeightCh
 			return err
 		}
 		for _, c := range changes {
-			if _, err := tx.ExecContext(ctx, `UPDATE sidebar_view SET `+c.Section.column()+` = ? WHERE id = 1`, heightValue(c.Height)); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE sidebar_view SET `+c.Section.Column()+` = ? WHERE id = 1`, heightValue(c.Height)); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
-}
-
-// SectionHeightFields is the record context every height write carries: each
-// section's column naming its lines, or "fitted".
-func SectionHeightFields(changes []SectionHeightChange) dlog.Context {
-	fields := dlog.Context{}
-	for _, c := range changes {
-		if lines, sized := c.Height.Lines(); sized {
-			fields[c.Section.column()] = lines
-		} else {
-			fields[c.Section.column()] = "fitted"
-		}
-	}
-	return fields
 }
 
 // mintSidebarView inserts the singleton at DefaultSidebarView when nobody has

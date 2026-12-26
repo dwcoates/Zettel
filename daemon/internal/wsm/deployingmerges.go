@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -74,64 +73,6 @@ CREATE TABLE deploying_merges (
 const deployingMergeStageDDL = `
 ALTER TABLE deploying_merges ADD COLUMN stage INTEGER NOT NULL DEFAULT 2 CHECK (stage IN (0, 1, 2));
 `
-
-// DeployingStage is how far a deploying merge's deploy has come: which
-// deploy carries it, and whether that deploy's check is owed. The stages
-// only move forward.
-type DeployingStage int
-
-const (
-	// DeployingLanded: no deploy has committed over the landing yet.
-	DeployingLanded DeployingStage = iota
-	// DeployingCovered: a deploy committed over the landing, and has not owed
-	// its check.
-	DeployingCovered
-	// DeployingChecked: the deploy that covers the landing owes its check.
-	DeployingChecked
-)
-
-// String names the stage in records.
-func (s DeployingStage) String() string {
-	switch s {
-	case DeployingLanded:
-		return "landed"
-	case DeployingCovered:
-		return "covered"
-	case DeployingChecked:
-		return "checked"
-	}
-	return fmt.Sprintf("DeployingStage(%d)", int(s))
-}
-
-// DeployingMerge is a queue's landed merge whose deploy's check is still
-// owed.
-type DeployingMerge struct {
-	// Repo is the queue's key.
-	Repo RepoKey
-	// Workspace is the workspace the merge ran in, landing its own branch.
-	Workspace WorkspaceID
-	// Lease is the merge's ledger, which its bubble and its stages are read
-	// under.
-	Lease LeaseID
-	// Name is Workspace's name.
-	Name string
-	// Branch is the branch it landed.
-	Branch string
-	// TargetDir is the worktree it landed in.
-	TargetDir string
-	// ActiveSince is when its run was admitted, which its head clock counts
-	// from.
-	ActiveSince time.Time
-	// DeployingSince is when its deploying step began, or its teardown when
-	// its run never saw that step begin (Timed false).
-	DeployingSince time.Time
-	// Timed reports whether DeployingSince is the step's own start, so the
-	// step's span is measured when the check ends.
-	Timed bool
-	// Stage is how far its deploy has come. RecordDeployingMerge records
-	// every row at DeployingLanded, whatever M says.
-	Stage DeployingStage
-}
 
 // RecordDeployingMerge records M as its queue's landed merge still
 // deploying, at DeployingLanded, and answers the row it replaced, nil when
@@ -249,15 +190,6 @@ func (s *store) DeployingMergeOf(ctx context.Context, repo RepoKey) (*DeployingM
 	return out, err
 }
 
-// MergeQueueDeploying is a queue's entries and its landed merge still
-// deploying, read together.
-type MergeQueueDeploying struct {
-	// Entries are the queue's entries in order (MergeQueue).
-	Entries []MergeQueueEntry
-	// Deploying is its landed merge still deploying, nil for none.
-	Deploying *DeployingMerge
-}
-
 // MergeQueueDeployingOf answers REPO's queue entries and its landed merge
 // still deploying in ONE snapshot of the store. Read apart, a landing that
 // leaves its line as it is recorded deploying (LeaveQueueDeploying) could
@@ -322,13 +254,6 @@ func (s *store) EndDeployingMerge(ctx context.Context, repo RepoKey, from Deploy
 func endDeployingMergeInTx(ctx context.Context, tx *sql.Tx, key RepoKey, from DeployingStage) (*DeployingMerge, error) {
 	return scanDeployingMerge(tx.QueryRowContext(ctx,
 		`DELETE FROM deploying_merges WHERE repo_key = ? AND stage >= ? RETURNING `+deployingMergeColumns, string(key), int(from)))
-}
-
-// CoveredLandings is what a deploy's commit covered: the landed merges still
-// deploying it moved to DeployingCovered, and the remediation finishes
-// deploying it marked covered.
-type CoveredLandings struct {
-	Merges, Finishes int
 }
 
 // CoverDeployingLandings marks every landing still waiting for the deploy

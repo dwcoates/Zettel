@@ -22,20 +22,6 @@ CREATE TABLE workspace_untold_notices (
 );
 `
 
-// UntoldWorkspaceNotice is a subscriber's latest notice about one followed
-// workspace that may not have been told yet.
-type UntoldWorkspaceNotice struct {
-	// Subscriber is the workspace whose agent the notice is for.
-	Subscriber WorkspaceID
-	// Followed is the workspace the notice is about.
-	Followed WorkspaceID
-	// Turn is the turn the notice was submitted as; empty when its submission
-	// failed and nothing was submitted.
-	Turn TurnID
-	// Sentences states every change the notice says, oldest first.
-	Sentences []string
-}
-
 // UntoldWorkspaceNotice answers SUBSCRIBER's untold notice about FOLLOWED, and
 // whether one is recorded.
 func (s *store) UntoldWorkspaceNotice(ctx context.Context, subscriber, followed WorkspaceID) (UntoldWorkspaceNotice, bool, error) {

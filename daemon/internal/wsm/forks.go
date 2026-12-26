@@ -124,40 +124,6 @@ ALTER TABLE fork_lineage_by_conversation RENAME TO fork_lineage;
 ALTER TABLE fork_uninherited_turns_by_conversation RENAME TO fork_uninherited_turns;
 `
 
-// PendingFork is a fork the create recorded and the bring-up has not made.
-type PendingFork struct {
-	// Workspace is the fork.
-	Workspace WorkspaceID
-	// Parent is the workspace whose conversation it forks.
-	Parent WorkspaceID
-	// ParentVendorSessionID is the conversation an OWN fork copies (Parent is
-	// Workspace), and empty for a fork of another workspace, which forks the
-	// conversation that workspace runs.
-	ParentVendorSessionID string
-	// Transcript is where an own fork of a TRANSCRIPT FILE reads the
-	// conversation it copies, and zero for every other fork, whose
-	// conversation is filed under its workspace's own directory and root.
-	Transcript ForkTranscript
-}
-
-// ForkTranscript is where a transcript file's conversation is filed: the
-// working directory it ran in and the account root it is filed under
-// (account.TranscriptSource).
-type ForkTranscript struct {
-	Dir         string
-	AccountRoot string
-}
-
-// IsZero reports whether T names no transcript.
-func (t ForkTranscript) IsZero() bool {
-	return t == ForkTranscript{}
-}
-
-// Own reports whether FORK copies one of its workspace's own conversations.
-func (fork PendingFork) Own() bool {
-	return fork.ParentVendorSessionID != ""
-}
-
 // validPendingFork refuses a pending fork whose parts disagree: an own fork
 // names its workspace as its parent and the conversation it copies, a fork
 // of another workspace names a different parent and no conversation, and a
@@ -191,27 +157,6 @@ func insertPendingFork(ctx context.Context, tx *sql.Tx, fork PendingFork) error 
 		`INSERT INTO pending_forks (workspace_id, parent_workspace_id, parent_vendor_session_id, parent_dir, parent_account_root) VALUES (?, ?, ?, ?, ?)`,
 		fork.Workspace, fork.Parent, parentVendor, parentDir, parentRoot)
 	return err
-}
-
-// ForkLineage is one made fork: where its inherited past is read from.
-type ForkLineage struct {
-	// Workspace is the fork.
-	Workspace WorkspaceID
-	// Parent is the workspace it was forked from.
-	Parent WorkspaceID
-	// ParentVendorSessionID is the conversation an OWN fork copied, which the
-	// walk continues through; empty for a fork of another workspace, whose
-	// walk continues through the conversation that workspace runs. Recorded
-	// by ResolveFork from the pending fork, never set by its caller.
-	ParentVendorSessionID string
-	// ParentBook is the agent the parent's stored history is filed under.
-	ParentBook string
-	// ThroughMs is the inclusive upper bound, epoch ms, on the places of the
-	// parent book's inherited rows.
-	ThroughMs int64
-	// Uninherited are the parent's turns open at the fork, and those rolled
-	// back before it: their rows are not the fork's, wherever they are placed.
-	Uninherited []TurnID
 }
 
 // PutPendingFork records that a workspace is to be forked from its parent.

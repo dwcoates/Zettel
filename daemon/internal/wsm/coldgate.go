@@ -34,16 +34,6 @@ CREATE TABLE cold_gate (
 );
 `
 
-// ColdGateRecord is one workspace's recorded cold gate.
-type ColdGateRecord struct {
-	// VendorSessionID is the conversation the gate stands on.
-	VendorSessionID string
-	// Cold is the shim's judgment of the conversation's cost.
-	Cold *conversationv1.SessionCold
-	// ConfigDir is the account root the parked conversation spends from.
-	ConfigDir string
-}
-
 // ColdGate answers workspace ID's recorded cold gate, false when none is
 // recorded.
 func (s *store) ColdGate(ctx context.Context, id WorkspaceID) (ColdGateRecord, bool, error) {

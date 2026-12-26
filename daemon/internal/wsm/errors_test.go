@@ -217,13 +217,13 @@ func TestUndeclaredArmsAreInvalid(t *testing.T) {
 		name string
 		got  bool
 	}{
-		{name: "lease holder", got: LeaseHolder(99).valid()},
-		{name: "lease policy", got: LeasePolicy(99).valid()},
+		{name: "lease holder", got: LeaseHolder(99).Valid()},
+		{name: "lease policy", got: LeasePolicy(99).Valid()},
 		{name: "priority", got: Priority(99).Valid()},
-		{name: "hold kind", got: HoldKind(99).valid()},
-		{name: "turn close", got: TurnClose(99).valid()},
-		{name: "classification arm", got: ClassificationArm(99).valid()},
-		{name: "merge queue state", got: MergeQueueState(99).valid()},
+		{name: "hold kind", got: HoldKind(99).Valid()},
+		{name: "turn close", got: TurnClose(99).Valid()},
+		{name: "classification arm", got: ClassificationArm(99).Valid()},
+		{name: "merge queue state", got: MergeQueueState(99).Valid()},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

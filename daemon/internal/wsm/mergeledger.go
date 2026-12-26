@@ -197,10 +197,6 @@ WHEN NEW.ended_at IS NOT NULL AND NEW.held_since IS NOT NULL
 BEGIN SELECT RAISE(ABORT, 'merge_tab_intervals: a settled round is never held'); END;
 `
 
-// TabOutcomeRestarted is the outcome of a round a later step cut before it
-// settled (RecordTabInterval).
-const TabOutcomeRestarted = "restarted"
-
 // settledLiveRoundsDDL is the layout-155 addition: every round left live in
 // a ledger before RecordTabInterval kept one live round per ledger is settled
 // `restarted` at the next round's start, and every live round of a ledger no

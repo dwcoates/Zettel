@@ -44,7 +44,7 @@ func TestARepositoryIsBornWithItsOneShotsSpace(t *testing.T) {
 	got, err := oneShotsSubsection(context.Background(), s.db(), main.Repo)
 
 	// Assert: made with the repository, standing only once it holds a member.
-	if err != nil || !got.OneShots || got.Name != OneShotsSubsectionName || got.CreatedBy != nil || got.stands {
+	if err != nil || !got.OneShots || got.Name != OneShotsSubsectionName || got.CreatedBy != nil || got.Stands {
 		t.Fatalf("one-shots space = %+v, %v; want the repository's own, named %q, standing not yet", got, err, OneShotsSubsectionName)
 	}
 	lead, err := s.Workspace(context.Background(), WorkspaceID(got.ID))

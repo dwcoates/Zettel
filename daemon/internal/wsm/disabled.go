@@ -16,10 +16,6 @@ const disabledDDL = `
 ALTER TABLE workspaces ADD COLUMN disabled_at INTEGER;
 `
 
-// Disabled reports whether the workspace is disabled: it accepts no prompt
-// and runs no session until it is enabled (zettel.v1.SetWorkspaceDisabled).
-func (w Workspace) Disabled() bool { return w.DisabledAt != nil }
-
 // SetDisabled records a workspace disabled as of AT, or enabled. Disabling one
 // already disabled keeps the instant it was first disabled at. An unknown
 // workspace is refused (ErrNotFound).

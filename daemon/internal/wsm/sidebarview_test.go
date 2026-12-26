@@ -420,5 +420,5 @@ func TestAShownSectionNoStoreWritesPanicsOnItsColumn(t *testing.T) {
 	}()
 
 	// Act
-	_ = ShownSection(99).column()
+	_ = ShownSection(99).Column()
 }

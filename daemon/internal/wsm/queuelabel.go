@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -18,14 +17,6 @@ const queueLabelDDL = `
 ALTER TABLE workspaces ADD COLUMN queue_label TEXT;
 ALTER TABLE workspaces ADD COLUMN queue_label_since INTEGER;
 `
-
-// QueueLabel is the word the sidebar draws a workspace's merge at work with.
-type QueueLabel struct {
-	Word string
-	// Since is when the workspace was last given the word: what its row's
-	// timer counts from.
-	Since time.Time
-}
 
 // ErrIncompleteQueueLabel refuses a label missing its word or its instant.
 var ErrIncompleteQueueLabel = errors.New("wsm: a merge queue label names its word and when it was given")

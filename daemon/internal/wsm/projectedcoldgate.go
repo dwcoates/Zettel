@@ -35,16 +35,6 @@ CREATE TABLE projected_cold_gate (
 );
 `
 
-// ProjectedColdGate is one workspace's projected cold gate.
-type ProjectedColdGate struct {
-	Workspace WorkspaceID
-	// DueAt is when the cache lapses if no keep-alive follows: the instant
-	// the gate is due.
-	DueAt time.Time
-	// Cold is the gate's facts as the shim projected them.
-	Cold *conversationv1.SessionCold
-}
-
 // SetProjectedColdGate records WS's projected cold gate, replacing any earlier
 // one. A projection with no cold facts is refused.
 func (s *store) SetProjectedColdGate(ctx context.Context, id WorkspaceID, dueAt time.Time, cold *conversationv1.SessionCold) error {

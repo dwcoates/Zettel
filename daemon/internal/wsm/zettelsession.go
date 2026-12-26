@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -62,45 +60,6 @@ ALTER TABLE zettel_session DROP COLUMN bytes_sent;
 ALTER TABLE zettel_session DROP COLUMN bytes_received;
 `
 
-// SessionBegan is what began Zettel's session.
-type SessionBegan string
-
-// The causes a session can have.
-const (
-	// SessionBeganLogin is a login made through Zettel's own login flow.
-	SessionBeganLogin SessionBegan = "login"
-	// SessionBeganEditorStart is this Emacs starting.
-	SessionBeganEditorStart SessionBegan = "editor_start"
-)
-
-// ZettelSession is Zettel's session as it is persisted.
-type ZettelSession struct {
-	// StartedAt is when the session began.
-	StartedAt time.Time
-	// Began is what began it.
-	Began SessionBegan
-}
-
-// LogContext is the session's structured context, the one shape every record
-// about a session carries.
-func (s ZettelSession) LogContext() dlog.Context {
-	return dlog.Context{
-		"started_at": s.StartedAt.UTC().Format(time.RFC3339Nano),
-		"began":      string(s.Began),
-	}
-}
-
-// validate refuses a session the table could not hold faithfully.
-func (s ZettelSession) validate() error {
-	switch {
-	case s.StartedAt.IsZero():
-		return errors.New("wsm: a session has the instant it began")
-	case s.Began != SessionBeganLogin && s.Began != SessionBeganEditorStart:
-		return fmt.Errorf("wsm: %q is not a cause a session can have", s.Began)
-	}
-	return nil
-}
-
 // ZettelSession loads the session, reporting false when none has begun.
 func (s *store) ZettelSession(ctx context.Context) (ZettelSession, bool, error) {
 	var (
@@ -125,7 +84,7 @@ func (s *store) ZettelSession(ctx context.Context) (ZettelSession, bool, error) 
 			StartedAt: sqlrows.FromNanos(startedAt),
 			Began:     SessionBegan(began),
 		}
-		if err := out.validate(); err != nil {
+		if err := out.Validate(); err != nil {
 			return &DecodeError{Table: "zettel_session", Row: "1", Err: err}
 		}
 		found = true
@@ -138,7 +97,7 @@ func (s *store) ZettelSession(ctx context.Context) (ZettelSession, bool, error) 
 func (s *store) PutZettelSession(ctx context.Context, session ZettelSession) error {
 	const op = "daemon.wsm.put_zettel_session"
 	fields := session.LogContext()
-	if err := session.validate(); err != nil {
+	if err := session.Validate(); err != nil {
 		s.log.Error(op, "refused a session the table cannot hold", withError(fields, err))
 		return err
 	}

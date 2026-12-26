@@ -4,29 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
 )
-
-// TurnStart is one recorded turn's start, with what decides whether it was an
-// agent turn: its origin, and its text when that text may be a slash command.
-// It is what a read over every workspace's turn history (FindWorkspaces's turn
-// window) takes, without the full text of every prompt ever sent.
-type TurnStart struct {
-	// Workspace is the workspace the turn ran in.
-	Workspace WorkspaceID
-	// StartedAt is when the turn was opened.
-	StartedAt time.Time
-	// Origin is the turn's prompt origin, decoded.
-	Origin conversationv1.PromptOrigin
-	// CommandText is the turn's full text when it may begin with a slash
-	// command, and empty when it certainly does not.
-	CommandText string
-}
 
 // turnStartColumns select a turn's start and origin, and its text only when
 // the text may begin with a slash command.

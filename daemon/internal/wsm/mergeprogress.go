@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
@@ -41,19 +40,6 @@ CREATE TABLE merge_progress (
 );
 ALTER TABLE merge_queue ADD COLUMN ledger_id TEXT;
 `
-
-// MergeProgress is one admitted merge's durable progress record.
-type MergeProgress struct {
-	// Workspace is the requester the merge runs in.
-	Workspace WorkspaceID
-	// Lease is the merge's occupancy lease: its ledger and bubble identity.
-	Lease LeaseID
-	// UpdatedAt is when the record was last written.
-	UpdatedAt time.Time
-	// Document is the orchestrator's record of where the merge stands. The
-	// store keeps it whole and never interprets it.
-	Document []byte
-}
 
 // PutMergeProgress records a merge's progress, replacing whatever the
 // workspace's row held. A record with no workspace, no lease or no document

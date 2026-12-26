@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -79,31 +78,6 @@ CREATE TABLE reveal_block_speeds (
 );
 `
 
-// RevealKind is which kind of streamed block a speed window measures. Prose
-// and thinking are kept apart because they stream at different speeds.
-type RevealKind string
-
-// The two block kinds, spelled as a reveal_block_speeds row stores them.
-const (
-	RevealKindProse    RevealKind = "prose"
-	RevealKindThinking RevealKind = "thinking"
-)
-
-// valid reports whether k is one of the two kinds.
-func (k RevealKind) valid() bool {
-	return k == RevealKindProse || k == RevealKindThinking
-}
-
-// RevealSpeedWindow is one model's window of block speeds for one block kind.
-type RevealSpeedWindow struct {
-	// Model is the model id the blocks streamed under.
-	Model string
-	// Kind is the block kind the speeds were measured in.
-	Kind RevealKind
-	// CharsPerSecond are the blocks' arrival speeds, oldest first.
-	CharsPerSecond []float64
-}
-
 // PutRevealSpeedWindow replaces the stored window of w's model and kind with
 // w, all or nothing. An empty model, an unknown kind, an empty window, or a
 // speed that is not a positive finite number is a bug in the caller (the
@@ -132,19 +106,12 @@ func (s *store) PutRevealSpeedWindow(ctx context.Context, w RevealSpeedWindow) e
 	})
 }
 
-// ValidRevealSpeed reports whether v is a block speed: a positive finite
-// chars/sec. The one test every holder of a speed applies (the pacer on
-// Observe, this store on write and on read).
-func ValidRevealSpeed(v float64) bool {
-	return v > 0 && !math.IsInf(v, 0)
-}
-
 // validRevealSpeedWindow answers why w cannot be stored, or nil.
 func validRevealSpeedWindow(w RevealSpeedWindow) error {
 	switch {
 	case w.Model == "":
 		return errors.New("wsm: a reveal speed window needs its model")
-	case !w.Kind.valid():
+	case !w.Kind.Valid():
 		return fmt.Errorf("wsm: unknown reveal kind %q", w.Kind)
 	case len(w.CharsPerSecond) == 0:
 		return errors.New("wsm: a reveal speed window holds at least one speed")
@@ -181,7 +148,7 @@ func (s *store) RevealSpeedWindows(ctx context.Context) ([]RevealSpeedWindow, er
 				return err
 			}
 			key := fmt.Sprintf("%s/%s/%d", model, kind, position)
-			if !RevealKind(kind).valid() {
+			if !RevealKind(kind).Valid() {
 				return &DecodeError{Table: "reveal_block_speeds", Row: key, Field: "kind", Err: fmt.Errorf("a stored kind is prose or thinking")}
 			}
 			if !ValidRevealSpeed(speed) {

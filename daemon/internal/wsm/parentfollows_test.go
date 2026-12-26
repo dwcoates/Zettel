@@ -80,7 +80,7 @@ func TestParentEdgeCheckRefusesAFollowingWithNoParent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			err := tt.edge.check("ws-child")
+			err := tt.edge.Check("ws-child")
 
 			// Assert
 			if (err != nil) != tt.wantErr {

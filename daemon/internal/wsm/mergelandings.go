@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -102,60 +101,6 @@ func nullableDuration(d time.Duration) any {
 	return int64(d)
 }
 
-// LandingPath is the way a landing reached the main branch.
-type LandingPath string
-
-// The landing paths.
-const (
-	// LandingThroughQueue is a merge the repository's merge queue ran and
-	// landed: a workspace's finish, a one-shot's, an async merge.
-	LandingThroughQueue LandingPath = "queue"
-	// LandingQueueBypass is land-direct.sh run by the workspace holding the
-	// repository's queue bypass mode.
-	LandingQueueBypass LandingPath = "queue_bypass"
-	// LandingMergeQueueLead is the merge queue lead's own fix, landed directly
-	// by the daemon's remediation finish.
-	LandingMergeQueueLead LandingPath = "deploy_mediator"
-	// LandingDirect is land-direct.sh run by a caller holding neither role.
-	LandingDirect LandingPath = "direct"
-)
-
-// LandingPaths is every landing path, the queue's first.
-var LandingPaths = []LandingPath{LandingThroughQueue, LandingQueueBypass, LandingMergeQueueLead, LandingDirect}
-
-// valid reports whether p is one of LandingPaths.
-func (p LandingPath) valid() bool {
-	return slices.Contains(LandingPaths, p)
-}
-
-// MergeLanding is one landing onto a repository's main branch.
-type MergeLanding struct {
-	// Repo is the queue key of the repository landed on.
-	Repo RepoKey
-	// Head is the main branch's commit once the landing was done.
-	Head string
-	// Path is the way it landed.
-	Path LandingPath
-	// Branch is the branch that landed.
-	Branch string
-	// Workspace and WorkspaceName are the workspace whose landing it was,
-	// both empty for a direct landing no workspace asked for.
-	Workspace     WorkspaceID
-	WorkspaceName string
-	// LandedAt is when it landed.
-	LandedAt time.Time
-	// Duration is how long the merge took from its enqueue to its landing;
-	// zero when not recorded (a landing before layout 226, or one the queue
-	// did not make).
-	Duration time.Duration
-	// Version is the version tag the landing created, "" when it moved none
-	// or was recorded before layout 226.
-	Version string
-	// JudgedAt is when how the landing's deploy ended was told to its
-	// workspace's followers; zero while it has not been (TakeUnjudgedMergeLandings).
-	JudgedAt time.Time
-}
-
 // mergeLandingColumns are the columns scanLandingRows reads, in its order.
 const mergeLandingColumns = `head, path, branch, workspace_id, workspace_name, landed_at, COALESCE(duration, 0), COALESCE(version, ''), COALESCE(judged_at, 0)`
 
@@ -174,16 +119,13 @@ func scanLandingRows(rows *sql.Rows, repo RepoKey) ([]MergeLanding, error) {
 		if judged != 0 {
 			l.JudgedAt = sqlrows.FromNanos(judged)
 		}
-		if !l.Path.valid() {
+		if !l.Path.Valid() {
 			return nil, &DecodeError{Table: "merge_landings", Row: l.Head, Field: "path", Err: fmt.Errorf("unknown landing path %q", path)}
 		}
 		out = append(out, l)
 	}
 	return out, rows.Err()
 }
-
-// ErrIncompleteLanding refuses a landing record missing what names it.
-var ErrIncompleteLanding = errors.New("wsm: a landing names its repository, head, path, branch and instant")
 
 // RecordMergeLanding records LANDING, answering whether it was new: a second
 // record of the same repository and head keeps the first. A record missing
@@ -194,7 +136,7 @@ func (s *store) RecordMergeLanding(ctx context.Context, landing MergeLanding) (b
 	fields := dlog.Context{
 		"repo": string(landing.Repo), "head": landing.Head, "path": string(landing.Path), "branch": landing.Branch,
 		dlog.KeyWorkspaceID: string(landing.Workspace), "landed_at": landing.LandedAt}
-	if landing.Repo == "" || landing.Head == "" || landing.Branch == "" || landing.LandedAt.IsZero() || !landing.Path.valid() {
+	if landing.Repo == "" || landing.Head == "" || landing.Branch == "" || landing.LandedAt.IsZero() || !landing.Path.Valid() {
 		s.log.Error(op, "refused an incomplete landing record", withError(fields, ErrIncompleteLanding))
 		return false, ErrIncompleteLanding
 	}

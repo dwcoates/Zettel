@@ -110,27 +110,6 @@ DELETE FROM off_queue_merges
  WHERE EXISTS (SELECT 1 FROM merge_queue q WHERE q.workspace_id = off_queue_merges.workspace_id);
 `
 
-// MergeLeftAdopted is the cause an adopted record carried: a merge workspace
-// found open with no request standing, its request's values lost. Only
-// layout 129's adoption step (adoptOffQueueMergesDML) writes it, and layout
-// 222 drops every such record (retiredAsyncMergesDDL).
-const MergeLeftAdopted = "adopted"
-
-// OffQueueMerge is one merge's request standing off its queue.
-type OffQueueMerge struct {
-	// Workspace is the merge's workspace, landing its own branch.
-	Workspace WorkspaceID
-	// Cause is why it left its queue (merge.AbandonCause and the queue's
-	// other causes).
-	Cause string
-	// LeftAt is when it left.
-	LeftAt time.Time
-	// RequestedAt is when the request was first put on its queue.
-	RequestedAt time.Time
-	// Source is the request, with no placement: Front and Behind are unset.
-	Source MergeSource
-}
-
 // leaveQueueInTx is THE ONE TRANSITION a queue row leaves its queue through,
 // in the exit's own transaction: a cause that ends the request (EndsRequest:
 // a landing, the workspace's close) deletes the row and its request; every
@@ -334,19 +313,10 @@ func (r *requestScan) source(table, row string) (MergeSource, error) {
 		return MergeSource{}, &DecodeError{Table: table, Row: row, Field: "version", Err: err}
 	}
 	src.Version = version
-	if err := src.validate(); err != nil {
+	if err := src.Validate(); err != nil {
 		return MergeSource{}, &DecodeError{Table: table, Row: row, Field: "source", Err: err}
 	}
 	return src, nil
-}
-
-// RequeuePlacement is where a requeued merge joins its queue: at the back
-// (the zero value), at the front, or behind a merge in line (Behind, the
-// merge's workspace, and BehindName, the name it was asked behind by).
-type RequeuePlacement struct {
-	Front      bool
-	Behind     WorkspaceID
-	BehindName string
 }
 
 // RequeueOffQueueMerge puts workspace ID's request off its queue back on
@@ -385,7 +355,7 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 		rec := loaded[0]
 		source = rec.Source
 		source.Front, source.Behind, source.BehindName = place.Front, place.Behind, place.BehindName
-		if err := source.validate(); err != nil {
+		if err := source.Validate(); err != nil {
 			return fmt.Errorf("wsm: requeue of workspace %s: %w", id, err)
 		}
 		// THE REQUEST ROW IS WRITTEN BEFORE THE RECORD GOES, so the merge

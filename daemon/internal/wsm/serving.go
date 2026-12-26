@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
@@ -253,13 +252,6 @@ func (s *store) ReleaseServing(ctx context.Context, id WorkspaceID, daemon Insta
 	})
 }
 
-// ServingRelease is one serving row ReleaseOthersServing or ReleaseEndedServing
-// cleared: the workspace, and the instance its row named.
-type ServingRelease struct {
-	Workspace WorkspaceID
-	Instance  InstanceID
-}
-
 // ReleaseOthersServing clears every serving row naming an instance other
 // than the daemon LAST names, in one transaction, and answers the rows it
 // cleared.
@@ -334,21 +326,6 @@ func (s *store) releaseServingWhere(ctx context.Context, op string, fields dlog.
 		return nil, err
 	}
 	return released, nil
-}
-
-// ReleasedServingContext is the log context of a release of other instances'
-// serving rows: how many rows, their workspaces, and the distinct instances
-// they named. The cold boot's release and the takeover's record it alike.
-func ReleasedServingContext(released []ServingRelease) dlog.Context {
-	workspaces := make([]string, 0, len(released))
-	instances := make([]string, 0, len(released))
-	for _, r := range released {
-		workspaces = append(workspaces, string(r.Workspace))
-		if !slices.Contains(instances, string(r.Instance)) {
-			instances = append(instances, string(r.Instance))
-		}
-	}
-	return dlog.Context{"released": len(released), "workspaces": workspaces, "gone_instances": instances}
 }
 
 // ServedByOthers lists every serving row naming an instance other than

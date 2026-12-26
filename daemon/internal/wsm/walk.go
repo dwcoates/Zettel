@@ -68,23 +68,6 @@ func Walk[R any](roots []R, place func(R) int64, subs []Subsection) []WalkEntry[
 	return out
 }
 
-// Anchor is where an arrangement puts something among a list's entries:
-// BeforeWorkspace, BeforeSubsection, or AtEnd.
-type Anchor interface{ anchor() }
-
-// BeforeWorkspace is just before root workspace ID.
-type BeforeWorkspace struct{ ID WorkspaceID }
-
-// BeforeSubsection is just before subsection ID.
-type BeforeSubsection struct{ ID SubsectionID }
-
-// AtEnd is after every entry of the list.
-type AtEnd struct{}
-
-func (BeforeWorkspace) anchor()  {}
-func (BeforeSubsection) anchor() {}
-func (AtEnd) anchor()            {}
-
 // walkStep is one entry of a stored walk: a root in no subsection, or a
 // subsection and its roots in registry order.
 type walkStep struct {
@@ -233,7 +216,7 @@ func (w repoWalk) rowIndex(at Anchor) (int, error) {
 		if i < 0 {
 			return 0, &UnknownSubsectionError{ID: a.ID}
 		}
-		if slices.ContainsFunc(w[:i], func(step walkStep) bool { return step.sub != nil && step.sub.stands }) {
+		if slices.ContainsFunc(w[:i], func(step walkStep) bool { return step.sub != nil && step.sub.Stands }) {
 			return 0, ErrRowsBeforeSubsections
 		}
 		return w.rowsEnd(), nil

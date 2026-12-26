@@ -30,16 +30,6 @@ ALTER TABLE workspaces ADD COLUMN context_from TEXT REFERENCES workspaces(id) ON
 ALTER TABLE workspaces ADD COLUMN requested_by TEXT REFERENCES workspaces(id) ON DELETE SET NULL;
 `
 
-// MayAct reports whether ASKER may act on the workspace's own work -- land
-// it, or mark it a one-shot: the user (an empty ASKER), the workspace itself,
-// its owner (its parent), or the workspace its merge lands into. Every
-// workspace may land itself, whatever its context (owner request,
-// 2026-11-09).
-func (ws Workspace) MayAct(asker WorkspaceID) bool {
-	return asker == "" || asker == ws.ID || (ws.Parent != nil && asker == *ws.Parent) ||
-		(ws.LandsInto != nil && asker == *ws.LandsInto)
-}
-
 // landsIntoColumn reads, beside a workspace row, the workspace its merge
 // lands into: the one whose worktree is its creation job's target directory
 // (Workspace.LandsInto). A target directory that is no workspace's (the

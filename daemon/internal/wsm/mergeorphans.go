@@ -9,33 +9,6 @@ import (
 	"zettel/daemon/internal/sqlrows"
 )
 
-// OrphanedMergeState is what one sweep of the merge state no queue entry
-// names removed.
-type OrphanedMergeState struct {
-	// ProgressRecords is how many progress records were dropped.
-	ProgressRecords int
-	// ClosedRounds are the live ledger rounds settled as abandoned, each as
-	// it stood before the sweep settled it.
-	ClosedRounds []AbandonedRound
-	// ReleasedLeases are the merge leases released, each as it stood.
-	ReleasedLeases []Lease
-}
-
-// AbandonedRound is one live ledger round the sweep settled as abandoned.
-type AbandonedRound struct {
-	// Lease is the ledger the round belongs to.
-	Lease LeaseID
-	// Workspace is the workspace whose merge ran under that ledger.
-	Workspace WorkspaceID
-	// Round and Kind name the round within its ledger.
-	Round int
-	Kind  string
-	// HeldSince is when the merge was suspended at the round, nil when it
-	// was not held. The sweep clears the hold as it settles the round: a
-	// settled round is never held (HoldMergeRound).
-	HeldSince *time.Time
-}
-
 // SweepOrphanedMergeState removes what a merge left behind once nothing of it
 // remains in its queue: a merge lease whose workspace has no queue entry, a
 // progress record whose workspace has no queue entry, and every ledger round

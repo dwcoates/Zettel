@@ -28,26 +28,6 @@ CREATE TABLE composer_mentions (
 );
 `
 
-// ComposerMentionKind is what a composer mention names.
-type ComposerMentionKind string
-
-// The two kinds, spelled as the table's CHECK spells them.
-const (
-	// ComposerMentionCommand is a slash command, by name without the slash.
-	ComposerMentionCommand ComposerMentionKind = "command"
-	// ComposerMentionWorkspace is a workspace, by name.
-	ComposerMentionWorkspace ComposerMentionKind = "workspace"
-)
-
-// ComposerMention is one name a workspace's final responses mentioned, and
-// the instant (epoch ms) the latest response mentioning it settled.
-type ComposerMention struct {
-	Workspace     WorkspaceID
-	Kind          ComposerMentionKind
-	Name          string
-	MentionedAtMs int64
-}
-
 // PutComposerMentions records MENTIONS, each moving its row's instant forward
 // to its own when that is later and leaving it as it stands otherwise. A
 // mention with an unknown kind, an empty name or no instant is a bug in the
