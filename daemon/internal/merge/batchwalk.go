@@ -25,6 +25,9 @@ type batchWalk struct {
 	// tests and lands the batch.
 	next wsm.BatchMember
 	last bool
+	// ready is whether next, the last, is rebased where it stands already: only its
+	// tests are left.
+	ready bool
 	// base is the target's tip, and onto the commit next is rebased onto.
 	base, onto string
 }
@@ -36,6 +39,7 @@ func walkBatch(members []wsm.BatchMember, base string, heads map[ids.WorkspaceID
 	for i, m := range members {
 		out.next, out.last = m, i == len(members)-1
 		if out.last || !broughtIn(m, out.onto, heads[m.Workspace]) {
+			out.ready = out.last && m.Base == out.onto && m.Head == heads[m.Workspace]
 			break
 		}
 		out.onto = m.MergeCommit
@@ -89,8 +93,8 @@ func (o *orchestrator) walkOf(ctx context.Context, repo wsm.RepoKey, batch wsm.Q
 	}
 	heads := map[ids.WorkspaceID]string{}
 	for _, m := range members {
-		// A MERGE NEVER BROUGHT IN needs no head: it is next whatever it is.
-		if m.MergeCommit == "" {
+		// A MERGE NEVER REBASED HERE needs no head: it is next whatever it is.
+		if m.Base == "" {
 			continue
 		}
 		if heads[m.Workspace], err = o.deps.Git.ResolveRef(ctx, dir, m.Branch); err != nil {

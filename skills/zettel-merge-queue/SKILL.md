@@ -123,10 +123,17 @@ Either kind (a landing child's placement and version go on its own
 
 ## 3. Answer the merge's prompts (later turns)
 
-- a. A conflict-resolution prompt: resolve the conflicted files in the worktree
-  the prompt names, so the result builds, and `git add` them. CRITICAL: NEVER
-  run `git rebase --continue`, `--abort` or `--skip`; the queue continues the
-  rebase itself.
+- a. A conflict-resolution prompt: finish the WHOLE rebase in this one turn, in
+  the worktree the prompt names. Resolve the conflicted files so the result
+  builds, `git add` them, continue with the exact command the prompt gives, and
+  do the same at every later stop until git says the rebase is done.
+  - CRITICAL: NEVER end the turn with the rebase unfinished, and NEVER run
+    `git rebase --abort`.
+  - The queue then checks the rebase. When it is not finished, or a commit is
+    missing, it prompts again saying exactly what is left; after three attempts
+    in all the merge fails.
+  - A commit the rebase drops on purpose is declared from that turn:
+    `merge-queue dropped-commit -commit SHA -reason TEXT`.
 - b. A test-failure prompt: remediate as a TARGETED loop over exactly the
   failing cases it hands over: run them with the commands it gives, fix, rerun,
   until every one passes; then commit the fix with its tests and end the turn.
@@ -208,10 +215,14 @@ Either kind (a landing child's placement and version go on its own
     together and in what order. Zettel chooses none itself. They run as
     ordinary merges, each rebased onto the one before it with a merge commit
     and version of its own, are tested once, landed at once and deployed once.
-  - Each batch has a workspace of its own, its MEDIATOR, which repairs its
-    conflicts and failing tests; the merges' own workspaces do not. A workspace
-    may be asked about its change. A batch whose tests failed steps aside while
+  - Each merge's own workspace rebases it and resolves its conflicts, one merge
+    at a time. Each batch has a workspace of its own, its MEDIATOR, which repairs
+    its failing tests. A batch whose tests failed steps aside while
     its mediator fixes it, another runs meanwhile, and the fixed one goes next.
+  - Two batches are kept ready while enough merges wait: the one at the head,
+    and one behind it that is rebased onto the main branch, its conflicts
+    resolved, while the first tests, and rebased again whenever the main branch
+    moves. A batch whose tests are being fixed does not count as one.
   - The mediator closes by itself once its batch's deploy is approved. The
     sidebar draws the batch as the mediator's row with its merges beneath it.
   - A merge that cannot be landed in its batch leaves the queue with cause
@@ -224,7 +235,7 @@ Either kind (a landing child's placement and version go on its own
   - `batch MERGE... -name NAME -why TEXT` chooses the next one in landing order,
     only in answer to a brief that asks for it. NAME names its mediator.
   - `batch -add MERGE... -to NAME -why TEXT` puts more merges at the end of the
-    batch at the head, until its tests begin.
+    batch NAME, at the head or behind it, until its tests begin.
   - `batch -drop MERGE -why TEXT` takes a merge out of its batch and off the
     queue. The batch's mediator may say it too, of its own batch.
   - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`
@@ -394,6 +405,8 @@ Either kind (a landing child's placement and version go on its own
   'after X lands' is this, never a queue subscription.
 - A repository whose `.zettel/lifecycle.yaml` sets `deploy_checks` holds
   its queue's head after every deploy until the deploy is checked.
+  - A queue that lands in batches gets its next batch ready meanwhile: chosen,
+    rebased, its conflicts resolved, and tested. Only its landing waits.
   - Deploys in a row form a chain. The repository keeps ONE standing merge
     queue lead across every deploy, on Opus at low effort: it checks each
     deploy, fixes what it dispatches to itself in the same turn (finishing on

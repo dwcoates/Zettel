@@ -1,9 +1,28 @@
-<!-- used by: daemon internal/merge/process.go (run.conflict); placeholders: {{conflict_commit}}, {{source_branch}}, {{worktree_dir}}, {{target_branch}}, {{conflicted_files}}, {{after_give_up}} -->
-The merge queue is landing {{source_branch}} on {{target_branch}}. It is rebasing {{source_branch}} onto {{target_branch}}'s tip in the worktree {{worktree_dir}}, one commit at a time, and replaying the commit {{conflict_commit}} CONFLICTED in: {{conflicted_files}}.
+<!-- used by: daemon internal/merge/rebasehandover.go (run.conflictBrief); placeholders: {{source_branch}}, {{worktree_dir}}, {{target_branch}}, {{state}}, {{commits_to_come}}, {{continue_command}}, {{after_give_up}} -->
+The merge queue is landing {{source_branch}} on {{target_branch}}. Its rebase onto {{target_branch}}'s tip, in the worktree {{worktree_dir}}, met a conflict. Finish the WHOLE rebase in this one turn; the queue does not continue it for you.
 
-The rebase is stopped in progress in {{worktree_dir}}. Resolve the conflict there: edit each conflicted file to the right result, then `git add` it. Make the result build and pass as you would leave any commit: when the resolution needs a change in another file to build (a renamed symbol, a changed signature), make that change too and `git add` it. Do NOT run `git rebase --continue`, `--skip` or `--abort`, and do not commit, reset or check out a branch: when your turn ends the queue checks that nothing is still conflicted and continues the rebase itself.
+{{state}}
 
-If {{target_branch}} already carries ALL of {{source_branch}}'s work under other commits (the same change landed separately), say so, then make this commit change nothing: restore every file it touches to the rebase's HEAD version (`git restore --source=HEAD --staged --worktree <file>` for each), so the rebase drops it. Declare it before your turn ends, naming where {{target_branch}} carries the work:
+{{commits_to_come}}
+
+Work in {{worktree_dir}}, at every stop until git says the rebase is done:
+
+1. Edit each conflicted file to the right result, then `git add` it. Make the result build as you would leave any commit: when the resolution needs a change in another file to build (a renamed symbol, a changed signature), make that change too and `git add` it.
+2. Continue with exactly this command, which opens no editor and records your resolution so the same conflict is never asked again:
+
+   `{{continue_command}}`
+
+3. If it stops on another commit, go back to step 1. A file git says it "Resolved ... using previous resolution" is already edited: check it and `git add` it.
+
+Check a resolution narrowly: build what it changed, and run only the tests of the files it touched. The queue tests the whole branch once it is in. Keep what both sides mean to do, never weaken a test, and when the other side's change is unclear, read its commits.
+
+Do NOT run `git rebase --abort`, do not check out another branch, and do not end your turn while the rebase stands. When it ends, the queue checks the branch: it must stand on {{target_branch}}'s tip, with nothing uncommitted and no commit missing. Whatever is left comes back to you, and after three attempts in all the merge fails.
+
+A commit that is rightly gone from the branch must be declared, one command per commit, before your turn ends: one you skipped or resolved to no change, and one git dropped by itself ("dropping ... patch contents already upstream"). Name it by its id from before the rebase, as listed above or as git names it:
+
+`zettel merge-queue dropped-commit -commit <commit> -reason "<why the branch no longer needs it>"`
+
+If {{target_branch}} already carries ALL of {{source_branch}}'s work under other commits (the same change landed separately), say so, then make every commit change nothing: at each stop restore every file it touches to the rebase's HEAD version (`git restore --source=HEAD --staged --worktree <file>` for each), so the rebase drops it. Declare that once for the whole branch, naming where {{target_branch}} carries the work:
 
 `zettel merge-queue already-landed -reason "<the commit or change on {{target_branch}} that carries this branch's work>"`
 

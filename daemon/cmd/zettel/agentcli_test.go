@@ -4619,7 +4619,7 @@ func TestGiveUpRefusesWhatItCannotSend(t *testing.T) {
 // agent sends from its repair turn shares queueOwnRepair's shape: each refuses
 // a named merge in queueOwnRepair's own words.
 func TestEveryOwnRepairVerbIsQueueOwnRepairs(t *testing.T) {
-	for _, verb := range []string{"give-up", "already-landed"} {
+	for _, verb := range []string{"give-up", "already-landed", "dropped-commit"} {
 		t.Run(verb, func(t *testing.T) {
 			// Arrange
 			f := newCLIFixture()
@@ -4675,6 +4675,24 @@ func TestAlreadyLandedRefusesWhatItCannotSend(t *testing.T) {
 				t.Fatalf("exit %d, sent %d; want a usage failure and nothing sent", code, len(f.client.requests))
 			}
 		})
+	}
+}
+
+func TestDroppedCommitNamesTheCallersOwnMergeTheCommitAndItsReason(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+
+	// Act
+	code := f.run(mergeQueueNoun, "dropped-commit", "-commit", "774e33bd4b", "-reason", "reverted since")
+
+	// Assert
+	if code != exitSuccess {
+		t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+	}
+	req := only[*zettelv1.UpdateMergeQueueRequest](t, f)
+	dropped := req.GetDroppedCommit()
+	if dropped.GetWorkspace().GetId() != "ws-caller" || dropped.GetCommit() != "774e33bd4b" || dropped.GetReason() != "reverted since" || req.GetRequester().GetWorkspace().GetWorkspace().GetId() != "ws-caller" {
+		t.Fatalf("request = %v, want the commit declared by the caller on its own merge, with its reason", req)
 	}
 }
 

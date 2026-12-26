@@ -136,34 +136,46 @@ func batchingWords(now time.Time, b merge.BatchingStatus) string {
 	said := "on, no batch at hand"
 	switch {
 	case b.Batch != nil:
-		said = batchWords(*b.Batch)
+		waiting := "rebased and ready, its tests wait for the fix of the last deploy"
+		if b.Batch.Passed {
+			waiting = "passed its tests, lands once the last deploy is approved"
+		}
+		said = batchWords(*b.Batch, waiting)
 	case b.Unanswered:
 		said = "the queue waits for the merge queue lead to choose the next batch, last asked " + ago(now, b.AskedAt)
 	case !b.AskedAt.IsZero():
 		said = "the merge queue lead chooses the next batch, asked " + ago(now, b.AskedAt)
 	}
 	for _, behind := range b.Repairing {
-		place := "out of line"
-		if behind.Stage == merge.BatchWaiting {
-			place = "next"
+		place := "next"
+		if behind.Stage == merge.BatchFixingTests {
+			place = "out of line"
 		}
-		said += "; " + place + ", " + batchWords(behind)
+		said += "; " + place + ", " + batchWords(behind, "waiting for the head of the queue")
+	}
+	switch {
+	case b.Batch == nil:
+	case b.Unanswered:
+		said += "; the merge queue lead has not chosen another, last asked " + ago(now, b.AskedAt)
+	case !b.AskedAt.IsZero():
+		said += "; the merge queue lead chooses another, asked " + ago(now, b.AskedAt)
 	}
 	return said
 }
 
-// batchWords says which merges batch B lands together and what it is at.
-func batchWords(b merge.BatchStatus) string {
+// batchWords says which merges batch B lands together and what it is at, WAITING
+// saying what one that waits waits for.
+func batchWords(b merge.BatchStatus, waiting string) string {
 	mediator, batch := cmp.Or(b.Mediator, "the merge queue lead"), ""
 	if b.Mediator != "" {
 		batch = "batch " + b.Mediator + ", "
 	}
 	step := map[merge.BatchStage]string{
 		merge.BatchTesting:            "testing",
-		merge.BatchResolvingConflicts: mediator + " resolves a conflict of " + b.Resolving,
+		merge.BatchResolvingConflicts: b.Resolving + " resolves its conflicts",
 		merge.BatchFixingTests:        mediator + " fixes its tests",
 		merge.BatchLanded:             "landed, its deploy is checked",
-		merge.BatchWaiting:            "waiting for the head of the queue",
+		merge.BatchWaiting:            waiting,
 	}[b.Stage]
 	return fmt.Sprintf("%s%d %s together (%s), %s", batch, len(b.Merges), plural(len(b.Merges), "merge", "merges"), strings.Join(b.Merges, ", "), step)
 }

@@ -26,6 +26,17 @@ func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, e
 	return o.held(ctx, repo, deployHold.holdsQueue)
 }
 
+// preparesBatch reports whether REPO's queue, held for its last deploy alone, may
+// get its next batch ready: choose it, rebase its merges, resolve their conflicts and
+// run its tests, everything but its landing, which waits for the hold's end
+// (untilLandable). It begins as the deploy's daemon takes the queue on, or at
+// the deploy's end when it started none (owner rulings, 2026-12-25). A pause, a
+// handover, and a fix under way, whose landing would move the target, hold that too.
+func (o *orchestrator) preparesBatch(ctx context.Context, repo wsm.RepoKey) (bool, error) {
+	held, err := o.held(ctx, repo, func(h deployHold) bool { return !h.letsPrepare(o.startedAt) })
+	return !held, err
+}
+
 // speculationHeld reports whether REPO's queue may start no new SPECULATIVE
 // work behind its head now -- a chain's extension:
 // it is paused, a handover holds it, a fix is dispatched for the deploy its
@@ -133,6 +144,13 @@ func (h deployHold) holdsQueue() bool {
 // head: a fix dispatched or finishing would make it stale.
 func (h deployHold) holdsSpeculation() bool {
 	return h.finish != nil || (h.check != nil && h.check.Dispatched)
+}
+
+// letsPrepare reports whether H lets the queue's next batch be got ready by a daemon
+// that began at STARTED: a check is owed, no fix is under way, and the check's
+// deploy ended or started this very daemon.
+func (h deployHold) letsPrepare(started time.Time) bool {
+	return h.check != nil && !h.holdsSpeculation() && (h.check.DeployEnding != "" || started.After(h.check.OwedAt))
 }
 
 // heldBy names what holds the queue, a standing finish before a check (a

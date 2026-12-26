@@ -68,7 +68,8 @@ func batching(t *testing.T, names ...string) *batched {
 		b.git.commitOn(b.repairs, "fix")
 	}
 	h.queue.onSubmit = func(sub promptqueue.Submission) {
-		if sub.WS != "ws-fixer" && !b.repairer(sub.WS) {
+		// A MERGE'S OWN WORKSPACE answers its conflicts, and nothing else here.
+		if sub.WS != "ws-fixer" && !b.repairer(sub.WS) && sub.Origin.String() != conflictRepairOrigin {
 			return
 		}
 		h.db.mu.Lock()

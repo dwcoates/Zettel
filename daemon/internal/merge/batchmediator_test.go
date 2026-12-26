@@ -258,7 +258,8 @@ func (b *batched) finish(ws ids.WorkspaceID) {
 func TestAMediatorClosedUnderItsBatchIsReopenedToRepairIt(t *testing.T) {
 	// Arrange
 	b := batching(t, "alpha", "beta")
-	b.git.conflict("beta1", "alpha1", "x.go")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
 	b.chooses(t, "alpha beta")
 	b.h.mediators.onCreate = func() { b.finish("mediator-batch-1") }
 
@@ -278,7 +279,8 @@ func TestABatchWithNoMediatorIsTheLeadsToRepair(t *testing.T) {
 	// Arrange: the batch was chosen in a build that made no mediators.
 	b := batching(t, "alpha", "beta")
 	b.leadRepairs = true
-	b.git.conflict("beta1", "alpha1", "x.go")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
 	b.chooses(t, "alpha beta")
 	b.round()
 	b.setMode(t, func(m *wsm.QueueBatching) { m.Batch.Mediator = "" })
@@ -288,7 +290,7 @@ func TestABatchWithNoMediatorIsTheLeadsToRepair(t *testing.T) {
 
 	// Assert
 	if n := len(submissionsTo(b.h, "ws-fixer", BriefBatchRepair+" ")); n != 1 {
-		t.Fatalf("the lead was handed %d repairs, want the conflict", n)
+		t.Fatalf("the lead was handed %d repairs, want the failing tests", n)
 	}
 	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) {
 		t.Fatalf("landed %v, want both once repaired", got)

@@ -1405,12 +1405,13 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	if got := h.footer.last().State; got != StateMerged {
 		t.Fatalf("state = %q, want merged", got)
 	}
-	// Git was told to go on: the rebase the conflict stopped ran to its end.
+	// The queue continued to the conflict and handed the rebase over there, and
+	// the session it was handed to ran it to its end.
 	h.git.mu.Lock()
 	commands, finished := slices.Clone(h.git.rebaseCommands), h.git.rebaseFinished
 	h.git.mu.Unlock()
-	if len(commands) != 3 || commands[1] != "continue" || commands[2] != "continue" || !finished {
-		t.Fatalf("rebase commands = %v, finished %v, want the start and two continues to its end", commands, finished)
+	if len(commands) != 2 || commands[1] != "continue" || !h.git.seen("hand_over_rebase") || !finished {
+		t.Fatalf("rebase commands = %v, handed over %v, finished %v, want the start, one continue to the conflict, and the rebase handed over and run to its end", commands, h.git.seen("hand_over_rebase"), finished)
 	}
 	// The rebase continued in the ONE rebasing tab, and the resolution is its
 	// own subtab of the resolving-conflicts tab, settled with the commit on the
@@ -1436,14 +1437,13 @@ func TestAConflictIsResolvedByTheRequestersSessionAndTheRebaseContinues(t *testi
 	}
 }
 
-// TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge holds git's failure
+// TestAContinueThatFailsFailsTheMerge holds git's failure
 // apart from a commit replayed: it was once lost, and the commit counted as on
 // the tip.
-func TestAContinueThatFailsAfterAResolvedConflictFailsTheMerge(t *testing.T) {
-	// Arrange.
+func TestAContinueThatFailsFailsTheMerge(t *testing.T) {
+	// Arrange: the queue's own continue, past the break after the first commit.
 	h := newHarness(t)
 	landing(h, 2)
-	h.git.rebaseConflicts[1] = []string{"a.go"}
 	h.git.continueErr = &gitclient.Error{Stderr: "fatal: could not write the index\n", ExitCode: 128}
 
 	// Act.
@@ -2048,24 +2048,26 @@ func TestAConflictFailsTheMergeOnlyAfterItsAttemptsOnOneCommitRunOut(t *testing.
 	}
 }
 
-func TestAConflictsAttemptsStartAfreshOnTheNextCommit(t *testing.T) {
-	// Arrange: two commits conflict; each needs two attempts. Four in all is
-	// over the bound, but never more than two in a row on one commit.
+func TestEveryLaterConflictOfARebaseIsTheSameTurnsToResolve(t *testing.T) {
+	// Arrange: two commits conflict. The first turn resolves one and leaves the
+	// rebase stopped on the other, and the second finishes it.
 	h := newHarness(t)
 	landing(h, 2)
 	h.git.rebaseConflicts[1] = []string{"a.go"}
-	h.git.rebaseConflicts[2] = []string{"b.go"}
-	h.git.conflicted = [][]string{{"a.go"}, nil, {"b.go"}, nil}
+	h.git.conflicted = [][]string{{"b.go"}}
 
 	// Act.
 	admitted(t, h)
 
 	// Assert.
-	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 4 {
-		t.Fatalf("conflict briefs = %d, want 4: two per commit", got)
+	if got := h.queue.countOrigin(conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 2 {
+		t.Fatalf("conflict briefs = %d, want 2: the attempts count on the rebase, not on a commit", got)
+	}
+	if n := slices.Index(h.git.calls, "continue_rebase"); n >= 0 {
+		t.Fatal("the queue continued the rebase itself, want its session to")
 	}
 	if got := h.footer.last().State; got != StateMerged {
-		t.Fatalf("state = %q, want merged: the count resets when the rebase advances", got)
+		t.Fatalf("state = %q, want merged", got)
 	}
 }
 
@@ -2095,29 +2097,30 @@ func TestAPassingGateStartsTheFixingCountOver(t *testing.T) {
 }
 
 func TestAResolvedConflictStartsTheCountOver(t *testing.T) {
-	// Arrange: a run one attempt short of the bound on a commit, whose
-	// resolution resolved it.
+	// Arrange: a run one attempt short of the bound, whose session finished
+	// the rebase.
 	h := newHarness(t)
+	enqueue(t, h)
 	r := ledgeredRun(t, h)
 	r.subject = subject{dir: h.sourceD, branch: "feature", targetDir: h.targetD}
-	commit := commits(1)[0]
-	r.conflictCommit, r.conflictAttempts = commit.SHA, MaxConflictAttempts-1
-	p := &replay{commits: commits(1)}
+	r.conflictAttempts, r.handedOver = MaxConflictAttempts-1, true
+	h.git.finishedOnto = "tip-sha"
+	p := &replay{commits: h.git.between, tip: "tip-sha"}
+	p.commits, _ = h.git.CommitsBetween(context.Background(), h.sourceD, "tip-sha", "feature")
 	round := r.openTab(context.Background(), TabConflicts)
-	// The commit's subtab stands as the conflict left it: replayed up to it,
-	// its resolution handed to the session.
 	r.rebasing.beginReplay(p.commits, 1)
 	r.rebasing.reachCommit(0, 1)
 	r.rebasing.Commits[0].Conflict = &conflictView{Span: span{StartedMS: 1}, Files: []string{"a.go"}}
 
 	// Act.
-	if _, err := r.conflictSettled(context.Background(), p, round, wsm.CloseCompleted, commit, "master", false); err != nil {
-		t.Fatalf("conflictSettled: %v", err)
-	}
+	left, ended, err := r.resolutionEnded(context.Background(), p, round, wsm.CloseCompleted, "master", false)
 
 	// Assert.
-	if r.conflictAttempts != 0 || r.conflictCommit != "" {
-		t.Fatalf("count = %d on %q, want it started over", r.conflictAttempts, r.conflictCommit)
+	if err != nil || ended != nil || left != nil {
+		t.Fatalf("resolutionEnded = (%+v, %+v, %v), want the rebase finished", left, ended, err)
+	}
+	if r.conflictAttempts != 0 || r.handedOver {
+		t.Fatalf("count = %d, handed over %v, want both started over", r.conflictAttempts, r.handedOver)
 	}
 }
 
@@ -2523,7 +2526,7 @@ func TestARebasesRecordCountsTheConflictsItsDurationHolds(t *testing.T) {
 	h := newHarness(t)
 	landing(h, 3)
 	h.git.rebaseConflicts[1] = []string{"a.go"}
-	h.git.rebaseConflicts[3] = []string{"b.go"}
+	h.git.conflicted = [][]string{{"b.go"}}
 
 	// Act.
 	admitted(t, h)
@@ -3611,7 +3614,7 @@ func TestRecordRebaseRecordsTheRebaseAndClearsEveryEarlierStepsFacts(t *testing.
 	commits := []gitclient.Commit{{SHA: "a1", Subject: "one"}, {SHA: "a2", Subject: "two"}}
 
 	// Act.
-	err := r.recordRebase(context.Background(), "master", "tip-sha", "head-sha", commits)
+	err := r.recordRebase(context.Background(), "master", &replay{commits: commits, head: "head-sha", tip: "tip-sha"})
 
 	// Assert.
 	if err != nil {
@@ -3765,7 +3768,7 @@ func TestEveryRepairBriefSaysWhatAGiveUpLeavesItsAgent(t *testing.T) {
 			// Act
 			var text string
 			if tt.brief == BriefConflictResolve {
-				text, err = r.conflictBrief(gitclient.Commit{SHA: "abc1234", Subject: "x"}, []string{"a.go"}, "master")
+				text, err = r.conflictBrief(&replay{commits: []gitclient.Commit{{SHA: "abc1234", Subject: "x"}}}, shortfall{what: "x conflicted", standing: true}, "master")
 			} else {
 				text, err = r.fixBrief(1, failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "the failing tests"}, "master")
 			}

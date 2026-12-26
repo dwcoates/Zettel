@@ -276,6 +276,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"release-escalation": {usage: "release-escalation -repository here|DIR", run: queueReleaseEscalation},
 		"give-up":            {usage: "give-up -reason TEXT", run: queueGiveUp},
 		"already-landed":     {usage: "already-landed -reason TEXT", run: queueAlreadyLanded},
+		"dropped-commit":     {usage: "dropped-commit -commit SHA -reason TEXT", run: queueDroppedCommit},
 		"subscribe":          {usage: "subscribe [-repository here|DIR]", run: queueSubscribe},
 		"check":              {usage: "check approve|escalate [-problems]|dispatch -summary TEXT (problems are JSON on stdin) | check ignore -operation OP [-message TEXT] -why TEXT | check unignore -operation OP [-message TEXT]", run: queueDeployCheck},
 		"unsubscribe":        {usage: "unsubscribe [-repository here|DIR]", run: queueUnsubscribe},
@@ -3213,7 +3214,7 @@ func queueBatch(c *cliCall, args []string) int {
 		return c.usageFailed("-why is required, in a sentence")
 	}
 	if *add != (strings.TrimSpace(*to) != "") || (*add && len(names) == 0) {
-		return c.usageFailed("-add MERGE... and -to NAME go together: the merges, and the batch at the head of the queue they are added to")
+		return c.usageFailed("-add MERGE... and -to NAME go together: the merges, and the batch they are added to")
 	}
 	if (len(names) > 0 && !*add) != (strings.TrimSpace(*name) != "") {
 		return c.usageFailed("-name names the next batch's mediator: it is required with that batch's merges, and goes with nothing else")
@@ -3274,15 +3275,39 @@ var queueAlreadyLanded = queueOwnRepair("already-landed", "where the target carr
 			AlreadyLanded: &zettelv1.UpdateMergeQueueAlreadyLanded{Workspace: ref, Reason: reason}}}
 	})
 
+// queueDroppedCommit declares, from the conflict resolution the queue gave the
+// calling workspace, that its rebase drops one commit on purpose, and why
+// (zettel.v1.UpdateMergeQueueRequest.dropped_commit). It takes -commit beside
+// queueOwnRepair's flags; a missing one is the daemon's to refuse.
+func queueDroppedCommit(c *cliCall, args []string) int {
+	var commit string
+	return queueOwnRepairWith("dropped-commit", "why the commit is dropped, in a sentence or two (required)",
+		"-reason says why the commit is dropped",
+		func(fs *flag.FlagSet) {
+			fs.StringVar(&commit, "commit", "", "the dropped commit, as the conflict's brief lists it (required)")
+		},
+		func(ref *workspacev1.WorkspaceRef, reason string) *zettelv1.UpdateMergeQueueRequest {
+			return &zettelv1.UpdateMergeQueueRequest{Action: &zettelv1.UpdateMergeQueueRequest_DroppedCommit{
+				DroppedCommit: &zettelv1.UpdateMergeQueueDroppedCommit{Workspace: ref, Commit: commit, Reason: reason}}}
+		})(c, args)
+}
+
 // queueOwnRepair is a merge-queue verb only a merge's own agent sends from
 // its repair turn, about its own workspace's merge: it takes no merge and a
 // required -reason (REASONUSAGE; a blank one is refused saying
 // REASONMISSING), and sends the request ACTION builds for the calling
 // workspace.
 func queueOwnRepair(verb, reasonUsage, reasonMissing string, action func(*workspacev1.WorkspaceRef, string) *zettelv1.UpdateMergeQueueRequest) func(*cliCall, []string) int {
+	return queueOwnRepairWith(verb, reasonUsage, reasonMissing, func(*flag.FlagSet) {}, action)
+}
+
+// queueOwnRepairWith is queueOwnRepair for a verb with flags of its own, which
+// MORE defines.
+func queueOwnRepairWith(verb, reasonUsage, reasonMissing string, more func(*flag.FlagSet), action func(*workspacev1.WorkspaceRef, string) *zettelv1.UpdateMergeQueueRequest) func(*cliCall, []string) int {
 	return func(c *cliCall, args []string) int {
 		fs, stateDir := c.flags()
 		reason := fs.String("reason", "", reasonUsage)
+		more(fs)
 		positionals, ok := c.parse(fs, args)
 		if !ok {
 			return exitFailure

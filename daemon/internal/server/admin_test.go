@@ -1390,6 +1390,71 @@ func TestUpdateMergeQueueAnswersAnAlreadyLandedDeclarationWithNoRepairTurnAsItsA
 	}
 }
 
+// droppedCommitRequest is a dropped-commit declaration of WS's merge, asked by
+// ASKER, naming COMMIT and saying REASON.
+func droppedCommitRequest(asker, ws *workspacev1.WorkspaceRef, commit, reason string) *zettelv1.UpdateMergeQueueRequest {
+	return &zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(asker), Action: &zettelv1.UpdateMergeQueueRequest_DroppedCommit{
+		DroppedCommit: &zettelv1.UpdateMergeQueueDroppedCommit{Workspace: ws, Commit: commit, Reason: reason}}}
+}
+
+func TestUpdateMergeQueueRecordsTheAskersDroppedCommitWithItsReason(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+
+	// Act.
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(droppedCommitRequest(ref(), ref(), "774e33bd4b", "reverted since")))
+
+	// Assert.
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("UpdateMergeQueue = (%v, %v), want success", resp, err)
+	}
+	if want := string(testWorkspaceID) + ": 774e33bd4b: reverted since"; len(h.Merge.declaredDropped) != 1 || h.Merge.declaredDropped[0] != want {
+		t.Fatalf("declared %v, want %q", h.Merge.declaredDropped, want)
+	}
+}
+
+func TestUpdateMergeQueueRefusesADroppedCommitItCannotRecord(t *testing.T) {
+	other := &workspacev1.WorkspaceRef{Id: "ws-other", Dir: "/tmp/other"}
+	tests := []struct {
+		name string
+		req  *zettelv1.UpdateMergeQueueRequest
+	}{
+		{name: "another workspace's agent", req: droppedCommitRequest(other, ref(), "774e33bd4b", "reverted")},
+		{name: "a blank reason", req: droppedCommitRequest(ref(), ref(), "774e33bd4b", " ")},
+		{name: "no commit", req: droppedCommitRequest(ref(), ref(), "", "reverted")},
+		{name: "a commit named too short", req: droppedCommitRequest(ref(), ref(), "774e33", "reverted")},
+		{name: "a name that is no commit id", req: droppedCommitRequest(ref(), ref(), "HEAD~1abc", "reverted")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+
+			// Act.
+			_, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(tt.req))
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Merge.declaredDropped) != 0 {
+				t.Fatalf("UpdateMergeQueue = %v, declared %v; want invalid and nothing declared", err, h.Merge.declaredDropped)
+			}
+		})
+	}
+}
+
+func TestUpdateMergeQueueAnswersADroppedCommitWithNoRepairTurnAsItsArm(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.Merge.declareDroppedErr = &merge.RefusalError{Arm: merge.ArmNoRepairTurn, Reason: "no conflict resolution runs"}
+
+	// Act.
+	resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(droppedCommitRequest(ref(), ref(), "774e33bd4b", "reverted")))
+
+	// Assert.
+	if err != nil || resp.Msg.GetError().GetNoRepairTurn() == nil {
+		t.Fatalf("UpdateMergeQueue = (%v, %v), want no_repair_turn", resp, err)
+	}
+}
+
 func TestClientLogFilesAWebhostRecordCentrally(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)

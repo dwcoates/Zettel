@@ -510,10 +510,13 @@ func TestDecideStandingRebase(t *testing.T) {
 	tests := []struct {
 		name     string
 		standing bool
+		finished bool
 		resolved *wsm.ResolvedRebase
 		tip      string
 		want     standingVerdict
 	}{
+		{name: "the merge's own rebase its session finished is checked", finished: true, resolved: resolved, tip: "tip-1", want: checkFinished},
+		{name: "one finished whose target moved is checked before the branch rebases on", finished: true, resolved: resolved, tip: "tip-2", want: checkFinished},
 		{name: "nothing standing rebases afresh", tip: "tip-1", want: noRebaseStanding},
 		{name: "nothing standing with a stale resolved rebase rebases afresh", resolved: resolved, tip: "tip-1", want: noRebaseStanding},
 		{name: "a rebase no repair of the merge's own worked on is a cut run's leftover", standing: true, tip: "tip-1", want: abortCutLeftover},
@@ -523,7 +526,7 @@ func TestDecideStandingRebase(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := decideStandingRebase(tc.standing, tc.resolved, tc.tip)
+			got := decideStandingRebase(tc.standing, tc.finished, tc.resolved, tc.tip)
 
 			// Assert
 			if got != tc.want {
@@ -560,6 +563,7 @@ func TestSettleStandingRebase(t *testing.T) {
 	tests := []struct {
 		name         string
 		standing     bool
+		finished     bool
 		resolved     *wsm.ResolvedRebase
 		wantContinue bool
 		wantAbort    bool
@@ -574,12 +578,17 @@ func TestSettleStandingRebase(t *testing.T) {
 		{name: "a resolved rebase whose target moved is continued and kept, never aborted", standing: true, resolved: resolvedOn("tip-0"),
 			wantContinue: true, wantKept: true, wantVerdict: "continue_then_rebase", wantText: "it is continued and kept, never aborted, and the branch then rebases onto the new tip"},
 		{name: "a resolved rebase no longer standing is cleared", resolved: resolvedOn("tip-1")},
+		{name: "one its session finished is checked and kept", finished: true, resolved: resolvedOn("tip-1"),
+			wantContinue: true, wantKept: true, wantVerdict: "check_finished", wantText: "finished its rebase with no run there to read it"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h, r := settleWorld(t, tc.resolved)
 			h.git.leftStanding = tc.standing
+			if tc.finished {
+				h.git.refs["feature"], h.git.finishedOnto = "head-2", tc.resolved.Tip
+			}
 
 			// Act
 			got, err := r.settleStandingRebase(context.Background(), "tip-1")

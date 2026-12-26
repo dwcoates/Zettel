@@ -363,7 +363,7 @@ func TestEveryCheckedInBriefLoads(t *testing.T) {
 
 func TestTheRebaseConflictBriefKeepsItsPlaceholderSet(t *testing.T) {
 	// Arrange.
-	want := []string{"conflict_commit", "source_branch", "worktree_dir", "target_branch", "conflicted_files", "after_give_up"}
+	want := []string{"source_branch", "worktree_dir", "target_branch", "state", "commits_to_come", "continue_command", "after_give_up"}
 
 	// Act.
 	got, err := Load(repoPromptsDir, "merge-conflict-resolve")

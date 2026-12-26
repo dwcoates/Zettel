@@ -810,6 +810,10 @@ type DB interface {
 	// carries all of the branch's work, saying REASON
 	// (ResolvedRebase.AlreadyLanded).
 	DeclareAlreadyLanded(ctx context.Context, repo RepoKey, id WorkspaceID, reason string) error
+	// DeclareDroppedCommit records on the resolved rebase a merge's entry
+	// carries its repairing turn's declaration that the rebase drops COMMIT
+	// on purpose, saying REASON (ResolvedRebase.Dropped).
+	DeclareDroppedCommit(ctx context.Context, repo RepoKey, id WorkspaceID, commit, reason string) error
 	// MoveMerge moves a waiting merge one place up or down its queue, past
 	// the nearest waiting merge on that side, answering whether it moved and,
 	// when it did not, why.

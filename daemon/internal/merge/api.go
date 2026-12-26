@@ -55,7 +55,8 @@ type MergeFacts = footer.MergeFacts
 // time. A missing brief is LOUD: the round refuses rather than sending an
 // empty prompt.
 const (
-	// BriefConflictResolve is the conflict-resolution agent's brief.
+	// BriefConflictResolve is the brief of the session that finishes a rebase
+	// that met a conflict.
 	BriefConflictResolve = "merge-conflict-resolve"
 	// BriefTestFailureResolve is the test-failure-resolution agent's brief.
 	BriefTestFailureResolve = "merge-test-failure-resolve"
@@ -241,6 +242,10 @@ type Orchestrator interface {
 	// resolution the queue gave it, that the target already carries all of
 	// its branch's work, saying REASON (alreadylanded.go).
 	AlreadyLanded(ctx context.Context, ws ids.WorkspaceID, reason string) error
+	// DroppedCommit records WS's own agent's declaration, from the conflict
+	// resolution the queue gave it, that its rebase drops COMMIT on purpose,
+	// saying REASON (droppedcommit.go).
+	DroppedCommit(ctx context.Context, ws ids.WorkspaceID, commit, reason string) error
 	// OffQueueMergeNamed answers the workspace whose request off its queue
 	// NAME names, one the status leaves out included (offqueue.go).
 	OffQueueMergeNamed(ctx context.Context, name string) (ids.WorkspaceID, error)

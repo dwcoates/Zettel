@@ -1445,7 +1445,7 @@ func (s *store) AllMergeQueues(ctx context.Context) (map[RepoKey][]MergeQueueEnt
 // columns its scan does not expect. The three before the request's are read from
 // the workspaces' records: the workspace the entry's own closes once it lands,
 // that one's name, and whether it has finished.
-const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id, source_front, source_behind, slot, slot_since, aside, clock_phase, clock_since, clock_waited, clock_held, waits_on, waits_on_name, waits_on_left, cold_gated, ` + mergeWorkspaceDisabled + `, resolved_tip, resolved_branch_head, resolved_turn, resolved_already_landed, ` +
+const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id, source_front, source_behind, slot, slot_since, aside, clock_phase, clock_since, clock_waited, clock_held, waits_on, waits_on_name, waits_on_left, cold_gated, ` + mergeWorkspaceDisabled + `, resolved_tip, resolved_branch_head, resolved_turn, resolved_already_landed, resolved_dropped_commits, ` +
 	`(SELECT r.landing_close_after FROM workspaces r WHERE r.id = merge_queue.workspace_id), ` +
 	`(SELECT c.name FROM workspaces r JOIN workspaces c ON c.id = r.landing_close_after WHERE r.id = merge_queue.workspace_id), ` +
 	`(SELECT c.closed FROM workspaces r JOIN workspaces c ON c.id = r.landing_close_after WHERE r.id = merge_queue.workspace_id), ` + requestColumns
@@ -1475,32 +1475,33 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 	loaded := map[RepoKey][]MergeQueueEntry{}
 	for rows.Next() {
 		var (
-			entry     MergeQueueEntry
-			state     int64
-			enqueued  int64
-			ledger    sql.NullString
-			front     bool
-			behind    sql.NullString
-			slot      int64
-			slotSince int64
-			aside     int64
-			phase     int64
-			since     int64
-			waited    int64
-			held      bool
-			waitsOn   sql.NullString
-			waitsName sql.NullString
-			waitsLeft sql.NullString
-			resTip    sql.NullString
-			resHead   sql.NullString
-			resTurn   sql.NullString
-			resLanded sql.NullString
-			closes    sql.NullString
-			closesAs  sql.NullString
-			closed    sql.NullBool
-			req       requestScan
+			entry      MergeQueueEntry
+			state      int64
+			enqueued   int64
+			ledger     sql.NullString
+			front      bool
+			behind     sql.NullString
+			slot       int64
+			slotSince  int64
+			aside      int64
+			phase      int64
+			since      int64
+			waited     int64
+			held       bool
+			waitsOn    sql.NullString
+			waitsName  sql.NullString
+			waitsLeft  sql.NullString
+			resTip     sql.NullString
+			resHead    sql.NullString
+			resTurn    sql.NullString
+			resLanded  sql.NullString
+			resDropped sql.NullString
+			closes     sql.NullString
+			closesAs   sql.NullString
+			closed     sql.NullBool
+			req        requestScan
 		)
-		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &entry.Disabled, &resTip, &resHead, &resTurn, &resLanded, &closes, &closesAs, &closed}, req.targets()...)...); err != nil {
+		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &entry.Disabled, &resTip, &resHead, &resTurn, &resLanded, &resDropped, &closes, &closesAs, &closed}, req.targets()...)...); err != nil {
 			return nil, err
 		}
 		row := fmt.Sprintf("%s/%s", entry.Repo, entry.Workspace)
@@ -1542,7 +1543,7 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 		if entry.WaitsOnLeft != "" && entry.WaitsOn == "" {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "waits_on_left", Err: fmt.Errorf("records the cause %q a merge ahead left for, but waits on no merge", entry.WaitsOnLeft)}
 		}
-		if entry.Resolved, err = decodeResolvedRebase(row, resTip, resHead, resTurn, resLanded); err != nil {
+		if entry.Resolved, err = decodeResolvedRebase(row, resTip, resHead, resTurn, resLanded, resDropped); err != nil {
 			return nil, err
 		}
 		entry.Position = len(loaded[entry.Repo]) + 1

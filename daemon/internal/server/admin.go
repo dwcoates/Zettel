@@ -144,6 +144,12 @@ func (s *server) UpdateMergeQueue(
 		})
 	}
 
+	if dropped := req.Msg.GetDroppedCommit(); dropped != nil {
+		return s.actOnQueuedMerge(ctx, rpc, dropped.GetWorkspace(), resp, func(ws ids.WorkspaceID) error {
+			return s.deps.Merge.DroppedCommit(ctx, ws, dropped.GetCommit(), dropped.GetReason())
+		})
+	}
+
 	if context := req.Msg.GetContextOptimization(); context != nil {
 		change := merge.ContextOptimizationChange{Compaction: context.Compaction, ModelSwitch: context.ModelSwitch}
 		if err := s.deps.Merge.SetContextOptimization(ctx, *scopeOf(context.GetRepository()), change); err != nil {
@@ -319,6 +325,8 @@ func mergeQueueActionName(req *zettelv1.UpdateMergeQueueRequest) string {
 		return "give_up"
 	case *zettelv1.UpdateMergeQueueRequest_AlreadyLanded:
 		return "already_landed"
+	case *zettelv1.UpdateMergeQueueRequest_DroppedCommit:
+		return "dropped_commit"
 	case *zettelv1.UpdateMergeQueueRequest_IgnoredRecords:
 		return "ignored_records"
 	case *zettelv1.UpdateMergeQueueRequest_ContextOptimization:
@@ -342,6 +350,9 @@ func mergeQueueTarget(req *zettelv1.UpdateMergeQueueRequest) *workspacev1.Worksp
 	}
 	if landed := req.GetAlreadyLanded(); landed != nil {
 		return landed.GetWorkspace()
+	}
+	if dropped := req.GetDroppedCommit(); dropped != nil {
+		return dropped.GetWorkspace()
 	}
 	if ref, _, ok := mergeMoveOf(req); ok {
 		return ref

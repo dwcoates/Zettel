@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -181,6 +182,15 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 	return out
 }
 
+// shortOfLanding reports whether STEP gets a merge ready to land.
+func shortOfLanding(step footer.MergeStep) bool {
+	switch step {
+	case footer.StepRebasing, footer.StepConflictResolution, footer.StepTesting, footer.StepFixing:
+		return true
+	}
+	return false
+}
+
 // heldByQueue reports whether the hold of ENTRY's queue (QUEUEHELD) holds
 // ENTRY's merge. A queue's hold stops a merge's own steps but never a turn:
 // a merge out of line runs its repair turn whatever its queue does, and a
@@ -190,6 +200,11 @@ func renderTab(tab *frontendv1.FeedMergeTab, hold bubbleHold) *frontendv1.FeedMe
 // It is the one answer the roster's stages and the bubble both draw by.
 func (o *orchestrator) heldByQueue(queueHeld bool, entry wsm.MergeQueueEntry) bool {
 	if !queueHeld || entry.State == wsm.MergeRemediating {
+		return false
+	}
+	// A REBASE AND ITS TESTS RUN UNDER A DEPLOY'S HOLD, as the next batch is got ready
+	// (preparesBatch); what else holds a queue leaves no run standing at one.
+	if r, running := o.runFor(entry.Workspace); running && shortOfLanding(r.currentStep()) {
 		return false
 	}
 	_, turning := o.deps.TurnInFlight(entry.Workspace)

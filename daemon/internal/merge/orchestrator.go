@@ -79,7 +79,9 @@ const holderMerge = "merge"
 
 // orchestrator is the merge queue's one implementation.
 type orchestrator struct {
-	deps Deps
+	// startedAt is when this daemon began to serve merges.
+	startedAt time.Time
+	deps      Deps
 	// openHookLog creates a script hook's log: createLog, which a test
 	// replaces to exercise a log that cannot be kept.
 	openHookLog func(path string) (io.WriteCloser, error)
@@ -109,7 +111,10 @@ type orchestrator struct {
 	// batch leaves the queue, by workspace, while it does (leaveBatch). Guarded by
 	// mu.
 	batchRounds map[wsm.RepoKey]*batchRound
-	batchDrops  map[ids.WorkspaceID]string
+	// batchTending are the rebases of the batches behind a queue's head, kept as
+	// batchRounds is (batchahead.go).
+	batchTending map[wsm.RepoKey]*batchRound
+	batchDrops   map[ids.WorkspaceID]string
 	// mediatorLocks serialize each queue's makings of a batch's mediator
 	// (makeMediator). closingMediators are the mediators being closed
 	// (closeMediators), guarded by mu.
@@ -429,6 +434,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		deps.Home = home
 	}
 	o := &orchestrator{
+		startedAt:          deps.Now(),
 		deps:               deps,
 		openHookLog:        func(path string) (io.WriteCloser, error) { return createLog(path) },
 		lockDir:            filepath.Join(deps.StateDir, "merge-locks"),
@@ -442,6 +448,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		checking:           map[checkClaim]bool{},
 		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
 		batchRounds:        map[wsm.RepoKey]*batchRound{},
+		batchTending:       map[wsm.RepoKey]*batchRound{},
 		batchDrops:         map[ids.WorkspaceID]string{},
 		closingMediators:   map[ids.WorkspaceID]bool{},
 		batchChoiceBound:   batchChoiceBound,

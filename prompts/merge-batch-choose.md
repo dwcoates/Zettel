@@ -1,11 +1,11 @@
 <!-- used by: daemon internal/merge/batchround.go (batchBrief); placeholders: {{new}}, {{left}}, {{waiting}}, {{must}}, {{ended}} -->
-The merge queue is ready for its next batch. Choose which waiting merges land together, and in what order. ANSWER NOW, in this turn, with this one command:
+The merge queue keeps two batches ready, one at its head and one behind it, and it is short of one. Choose which waiting merges land together, and in what order. ANSWER NOW, in this turn, with this one command:
 
 `zettel merge-queue batch NAME NAME ... -name <batch-name> -why "<why these land together>"`
 
-An answer is required, and it must be quick: choose from what this message says and what you already know. Do not read code, run tests or ask anyone. Nothing lands until you answer: Zettel chooses no merge itself.
+An answer is required, and it must be quick: choose from what this message says and what you already know. Do not read code, run tests or ask anyone. Zettel chooses no merge itself: until you answer, the queue has nothing more to get ready.
 
-Zettel makes a workspace called `<batch-name>` for the batch, its mediator: every conflict and failing test in the batch goes to it, not to you and not to the merges' own workspaces. Name it for what the batch lands, in a few lowercase words joined by hyphens, as a branch is named. It closes by itself once you approve the batch's deploy.
+Zettel makes a workspace called `<batch-name>` for the batch, its mediator: every failing test in the batch goes to it, not to you and not to the merges' own workspaces, which resolve only their own conflicts. Name it for what the batch lands, in a few lowercase words joined by hyphens, as a branch is named. It closes by itself once you approve the batch's deploy.
 
 What a good batch is:
 
@@ -30,4 +30,4 @@ Still waiting, told to you earlier: {{waiting}}
 
 A merge that joins the queue after you chose can still go into the batch until its tests begin: `zettel merge-queue batch -add NAME ... -to <batch-name> -why "<why it lands with them>"`.
 
-If the command refuses, it says why, with the closest names for a merge it does not know: correct it and send the whole command again. The batch starts as soon as the command is taken.
+If the command refuses, it says why, with the closest names for a merge it does not know: correct it and send the whole command again. The batch's merges are rebased as soon as the command is taken, and its tests begin once it heads the queue.

@@ -74,10 +74,13 @@ type run struct {
 	// leaves the run out on both sides whichever side of that write the read
 	// fell. Guarded by o.mu.
 	leftLine bool
-	// conflictCommit is the commit the run's conflict attempts count on, and
-	// conflictAttempts how many it has had in a row (process.go conflict).
-	conflictCommit   string
+	// conflictAttempts is how many turns the standing rebase's session has had
+	// to finish it, the one running included (rebasehandover.go). handedOver is
+	// whether a session was handed that rebase, and handedFrom the first commit
+	// it answers for: git replayed those before it under the queue's own eyes.
 	conflictAttempts int
+	handedOver       bool
+	handedFrom       int
 	// background reports the resolving rebase of a merge an earlier build
 	// left out of line for a waiting merge's conflict (rebasewaiting.go): it
 	// records no progress, and its merge returns to the line once it settles.
@@ -545,11 +548,12 @@ func (r *run) address(key tabKey) {
 		r.o.deps.Feed.SetOutputAddress(r.ws, &wsm.OutputAddress{Feed: ref.Feed, Parent: &ref})
 		return
 	}
-	// IN ITS BATCH'S BUBBLE only a repair's turn draws, the mediator's own: a turn
-	// draws in its own workspace's feeds alone, so a configured prompt's, which runs
-	// in the merge's workspace, draws on that one's main feed.
+	// IN ITS BATCH'S BUBBLE only a test repair's turn draws, the mediator's own: a
+	// turn draws in its own workspace's feeds alone, so a conflict resolution's or a
+	// configured prompt's, which runs in the merge's workspace, draws on that one's
+	// main feed.
 	r.o.deps.Feed.SetOutputAddress(r.ws, nil)
-	if key.id != rowConflictResolution && key.id != rowTestsRunFixing {
+	if key.id != rowTestsRunFixing {
 		return
 	}
 	r.mu.Lock()

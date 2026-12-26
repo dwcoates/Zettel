@@ -161,11 +161,15 @@ type progressDoc struct {
 	ChainBase   string     `json:"chain_base,omitempty"`
 	Tested      *testedDoc `json:"tested,omitempty"`
 	FixesUsed   int        `json:"fixes_used"`
-	// ConflictCommit is the commit the conflict attempts count on and
-	// ConflictAttempts how many it has had in a row, so a restart neither
-	// spends an attempt nor forgets the ones spent.
-	ConflictCommit   string `json:"conflict_commit,omitempty"`
-	ConflictAttempts int    `json:"conflict_attempts,omitempty"`
+	// ConflictAttempts is how many turns the rebase's session has had to
+	// finish it, so a restart neither spends an attempt nor forgets the ones
+	// spent. HandedOver and HandedFrom are the run's own (run.handedOver).
+	ConflictAttempts int  `json:"conflict_attempts,omitempty"`
+	HandedOver       bool `json:"handed_over,omitempty"`
+	HandedFrom       int  `json:"handed_from,omitempty"`
+	// ConflictLeft is what the running resolution was told the rebase lacks
+	// (shortfall.what), empty in an earlier build's record.
+	ConflictLeft string `json:"conflict_left,omitempty"`
 
 	// Rebasing, Conflicts, Testing and Fixing are the bubble's rebasing,
 	// resolving-conflicts, tests and fixing-tests tabs as last drawn
@@ -423,7 +427,7 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 		doc.Displaced = nil
 	}
 	doc.ChainBase, doc.FixesUsed = r.chainBase, r.fixesUsed
-	doc.ConflictCommit, doc.ConflictAttempts = r.conflictCommit, r.conflictAttempts
+	doc.ConflictAttempts, doc.HandedOver, doc.HandedFrom = r.conflictAttempts, r.handedOver, r.handedFrom
 	if r.tested != nil {
 		tested := *r.tested
 		doc.Tested = &tested
@@ -558,7 +562,7 @@ func (r *run) restoreFrom(doc progressDoc) {
 		r.displaced = &Displaced{Turn: ids.TurnID(doc.Displaced.Turn), Text: doc.Displaced.Text}
 	}
 	r.chainBase, r.fixesUsed = doc.ChainBase, doc.FixesUsed
-	r.conflictCommit, r.conflictAttempts = doc.ConflictCommit, doc.ConflictAttempts
+	r.conflictAttempts, r.handedOver, r.handedFrom = doc.ConflictAttempts, doc.HandedOver, doc.HandedFrom
 	if doc.Tested != nil {
 		tested := *doc.Tested
 		r.tested = &tested

@@ -48,6 +48,9 @@ type QueueBatching struct {
 	// branch stands rebased on another merge of a batch, which the main branch
 	// may never carry.
 	Bases map[WorkspaceID]BatchBase `json:"bases,omitempty"`
+	// Rebased are the merges the queue rebased, the newest last, so a branch cut from
+	// one of them does not replay its commits again. A landed one is kept too.
+	Rebased []RebasedMerge `json:"rebased,omitempty"`
 	// Ended is the last batch that ended without landing, told to the lead with
 	// its next request; nil when there is nothing to tell.
 	Ended *BatchEnded `json:"ended,omitempty"`
@@ -55,10 +58,10 @@ type QueueBatching struct {
 	Request *BatchRequest `json:"request,omitempty"`
 	// Batch is the batch at the head of the queue, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
-	// Repairing are the batches that stepped aside, in the order they did: one
-	// whose tests failed, while they are fixed, and one that gave way to such
-	// a batch, fixed, before its own tests began. Each goes back to the head,
-	// ahead of any new batch, once its last merge is back in line.
+	// Repairing are the batches behind the head: one whose tests failed, while
+	// they are fixed and until the head is free, and one that waits its turn,
+	// rebased meanwhile. A fixed one goes to the head first, then the rest in
+	// this order.
 	Repairing []QueueBatch `json:"repairing,omitempty"`
 	// Landed are the batches that landed, the newest last: the newest always,
 	// and an older one while a merge of it still stands in line to conclude.
@@ -92,6 +95,92 @@ type BatchBase struct {
 	// that rebase put them on.
 	Base string `json:"base"`
 	Next string `json:"next"`
+	// LeftOut are the commits its rebases left out because another merge brought
+	// them, replayed again onto anything that does not carry that merge.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+	// Plan is the rebase onto Next under way, nil once it finished and when it
+	// replays plainly all the branch holds.
+	Plan *RebasePlan `json:"plan,omitempty"`
+}
+
+// RebasePlan is a rebase as it was decided before its first command.
+type RebasePlan struct {
+	// Head is where the branch stood before it, and Commits what it replays, oldest
+	// first.
+	Head    string   `json:"head"`
+	Commits []string `json:"commits"`
+	// LeftOut becomes the base's once the rebase finished.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+}
+
+// Settled is B once its rebase finished.
+func (b BatchBase) Settled() BatchBase {
+	b.LeftOut = nil
+	if b.Plan != nil {
+		b.LeftOut = b.Plan.LeftOut
+	}
+	b.Plan = nil
+	return b
+}
+
+// LeftOut is what a branch that stood at From shares with a merge that stood at Of
+// before the queue rebased it (RebasedMerge.Heads).
+type LeftOut struct {
+	Of   string `json:"of"`
+	From string `json:"from"`
+}
+
+// RebasedMerge is a merge the queue rebased: the heads its branch stood at before, as
+// other branches may hold them, and where its last rebase left it.
+type RebasedMerge struct {
+	Workspace WorkspaceID `json:"workspace"`
+	Heads     []string    `json:"heads"`
+	Now       string      `json:"now"`
+}
+
+// rebasedKept is how many merges' rebases a queue remembers, the newest: three batches
+// of the largest size, since each costs every later rebase two git reads. A forgotten
+// one costs a later branch only the conflicts it repeats.
+const rebasedKept = 24
+
+// NoteRebased records that WS's branch, which stood at FROM, stands at NOW after a
+// rebase. A head the queue's own last rebase left is not kept: a branch is cut from
+// what a workspace committed.
+func (m *QueueBatching) NoteRebased(ws WorkspaceID, from, now string) {
+	noted := RebasedMerge{Workspace: ws}
+	if at := slices.IndexFunc(m.Rebased, func(b RebasedMerge) bool { return b.Workspace == ws }); at >= 0 {
+		noted = m.Rebased[at]
+		m.Rebased = slices.Delete(m.Rebased, at, at+1)
+	}
+	if from != noted.Now && !slices.Contains(noted.Heads, from) {
+		noted.Heads = append(slices.Clone(noted.Heads), from)
+	}
+	noted.Now = now
+	m.Rebased = append(m.Rebased, noted)
+	// ONE A BRANCH LEFT COMMITS OUT FOR IS NEVER FORGOTTEN: whether they come back
+	// is read from it.
+	spare := len(m.Rebased) - rebasedKept
+	m.Rebased = slices.DeleteFunc(m.Rebased, func(b RebasedMerge) bool {
+		if spare <= 0 || m.leftOutFor(b) {
+			return false
+		}
+		spare--
+		return true
+	})
+}
+
+// leftOutFor reports whether a branch left out commits because B brought them.
+func (m *QueueBatching) leftOutFor(b RebasedMerge) bool {
+	for _, base := range m.Bases {
+		left := base.LeftOut
+		if base.Plan != nil {
+			left = slices.Concat(left, base.Plan.LeftOut)
+		}
+		if slices.ContainsFunc(left, func(l LeftOut) bool { return slices.Contains(b.Heads, l.Of) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // BatchEnded is a batch that ended without landing, its merges left in line.
@@ -170,6 +259,9 @@ type QueueBatch struct {
 	Repaired bool `json:"repaired,omitempty"`
 	// Tested is whether its tests have begun, from when on it takes no more merges.
 	Tested bool `json:"tested,omitempty"`
+	// Passed is what its tests passed on while a deploy's check held its landing,
+	// nil until then. A batch that is still that lands without testing again.
+	Passed *BatchPass `json:"passed,omitempty"`
 	// Target is the checkout the batch lands in, empty for the repository's main
 	// one.
 	Target string `json:"target,omitempty"`
@@ -178,6 +270,14 @@ type QueueBatch struct {
 	// LandedAt is when it landed: the landing instant of every member, which
 	// concludes on its own just after. Zero before the batch lands.
 	LandedAt time.Time `json:"landed_at,omitzero"`
+}
+
+// BatchPass is a passed test run of a batch: the target's tip it ran from, and its last
+// merge's branch and that branch's tree.
+type BatchPass struct {
+	Base string `json:"base"`
+	Head string `json:"head"`
+	Tree string `json:"tree"`
 }
 
 // BatchMember is one merge of a batch as it stood when it was chosen.

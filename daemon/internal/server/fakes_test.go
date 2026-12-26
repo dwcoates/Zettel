@@ -1837,6 +1837,10 @@ type fakeMerge struct {
 	// declareLandedErr answers.
 	declaredLanded   []string
 	declareLandedErr error
+	// declaredDropped is every DroppedCommit asked, with its commit and
+	// reason, which declareDroppedErr answers.
+	declaredDropped   []string
+	declareDroppedErr error
 	// requeues records every Requeue, answered requeued and requeueErr;
 	// discards every Discard, answered discarded and discardErr, each running
 	// the close it was handed when discarded is async.
@@ -2042,6 +2046,11 @@ func (f *fakeMerge) GiveUp(_ context.Context, ws ids.WorkspaceID, reason string)
 func (f *fakeMerge) AlreadyLanded(_ context.Context, ws ids.WorkspaceID, reason string) error {
 	f.declaredLanded = append(f.declaredLanded, string(ws)+": "+reason)
 	return f.declareLandedErr
+}
+
+func (f *fakeMerge) DroppedCommit(_ context.Context, ws ids.WorkspaceID, commit, reason string) error {
+	f.declaredDropped = append(f.declaredDropped, string(ws)+": "+commit+": "+reason)
+	return f.declareDroppedErr
 }
 
 func (f *fakeMerge) Evict(_ context.Context, ws ids.WorkspaceID) error {
