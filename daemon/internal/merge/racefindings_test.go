@@ -273,7 +273,7 @@ func TestAPassingGatePromotesAnEarlierGatesFailure(t *testing.T) {
 	h := newHarness(t)
 	landing(h, 1)
 	ctx := context.Background()
-	if err := h.db.RecordGateFailures(ctx, h.repoKey(), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "other-merge", FailedAt: time.Unix(1, 0), Failure: "boom"}}); err != nil {
+	if err := h.db.RecordGateFailures(ctx, h.repoKey(), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "other-merge", GateBegunAt: time.Unix(1, 0), Failure: "boom"}}); err != nil {
 		t.Fatal(err)
 	}
 	h.runner.runs = []scriptedRun{{Output: "[zettel-tests] daemon: passed in 3s\n", Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "", "TestRacy")}}}
@@ -289,6 +289,87 @@ func TestAPassingGatePromotesAnEarlierGatesFailure(t *testing.T) {
 	logged := h.recordsFor("info", opRaceFinding, "a test that failed in a merge gate passed on the same inputs: its failure is a race, handed to the merge queue lead's next check")
 	if len(logged) != 1 || logged[0].Context["finding"] != "daemon/TestRacy" || logged[0].Context["event"] != RaceFindingNew {
 		t.Fatalf("records %+v, want the finding recorded once", logged)
+	}
+}
+
+// TestAGatesFailureIsDatedByTheGatesStart covers both gates: a fix that
+// deploys while a gate runs is one the gate's code lacks, so the gate's
+// failure is dated before it.
+func TestAGatesFailureIsDatedByTheGatesStart(t *testing.T) {
+	tests := []struct {
+		name    string
+		harness func(t *testing.T) *harness
+		repo    func(h *harness) wsm.RepoKey
+		act     func(t *testing.T, h *harness)
+	}{
+		{name: "a merge's gate",
+			harness: func(t *testing.T) *harness {
+				h := newHarness(t)
+				landing(h, 1)
+				h.git.fixesCommitNothing = true
+				return h
+			},
+			repo: func(h *harness) wsm.RepoKey { return h.repoKey() },
+			act:  func(t *testing.T, h *harness) { admitted(t, h) }},
+		{name: "a remediation's gate",
+			harness: finishing,
+			repo:    deployCheckKey,
+			act: func(t *testing.T, h *harness) {
+				if err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch); err != nil {
+					t.Fatalf("FinishRemediation: %v", err)
+				}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := tt.harness(t)
+			h.runner.runs = []scriptedRun{{Output: "[zettel-tests] ERROR: daemon failed after 4s with exit code 1\n", Code: 1,
+				Units: []*testrunv1.TestRunUnitEnded{unit("daemon", "d1", "racy_test.go:9: lost the race", "!TestRacy")}}}
+			var during time.Time
+			h.runner.before = func() {
+				if during.IsZero() {
+					during = h.clock()
+				}
+			}
+
+			// Act
+			tt.act(t, h)
+
+			// Assert
+			got, err := h.db.PromoteRaces(context.Background(), tt.repo(h), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}})
+			if err != nil || len(got.Promoted) != 1 {
+				t.Fatalf("PromoteRaces = (%+v, %v), want the gate's failure kept", got, err)
+			}
+			if begun := got.Promoted[0].Finding.LastSeen; during.IsZero() || !begun.Before(during) {
+				t.Fatalf("the failure is dated %v, want before %v, when its gate was running", begun, during)
+			}
+		})
+	}
+}
+
+func TestAFailureOlderThanItsRacesFixIsRecordedAsFixed(t *testing.T) {
+	// Arrange: the race is found and fixed, and a gate begun before the fix's
+	// deploy failed the test too.
+	h := newHarness(t)
+	ctx := context.Background()
+	repo := deployCheckKey(h)
+	foundRace(t, h)
+	if err := h.db.CloseRaceFindings(ctx, repo, []wsm.RaceFindingRef{racyRef}, time.Unix(100, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.RecordGateFailures(ctx, repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d2", Merge: "merge-b", GateBegunAt: time.Unix(99, 0)}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	h.o.promoteRaces(ctx, repo, []wsm.TestPass{{Ref: racyRef, InputsDigest: "d2"}}, nil)
+
+	// Assert
+	fixed := h.recordsFor("info", opRaceFinding, "a test that failed in a merge gate begun before its race's fix deployed passed on the same inputs: the race stays fixed")
+	handed := h.recordsFor("info", opRaceFinding, "a test that failed in a merge gate passed on the same inputs: its failure is a race, handed to the merge queue lead's next check")
+	if len(fixed) != 1 || fixed[0].Context["event"] != RaceFindingRecurred || fixed[0].Context["fixed_at"] == nil || len(handed) != 0 {
+		t.Fatalf("records fixed %+v, handed %+v; want the race recorded as staying fixed", fixed, handed)
 	}
 }
 
@@ -363,7 +444,7 @@ func TestAWorkspacesRunPromotesItsRepositorysCandidates(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			repo := wsm.RepoKey(h.targetD + "/.git")
-			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", FailedAt: time.Unix(1, 0)}}); err != nil {
+			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
 				t.Fatal(err)
 			}
 			h.git.commonDirErr = tt.commonDirErr
@@ -441,7 +522,7 @@ func TestAPassMatchingNoCandidateOfItsTestIsRecordedOnlyForAWorkspacesRun(t *tes
 			// Arrange
 			h := newHarness(t)
 			repo := wsm.RepoKey(h.targetD + "/.git")
-			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", FailedAt: time.Unix(1, 0)}}); err != nil {
+			if err := h.db.RecordGateFailures(context.Background(), repo, []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "m", GateBegunAt: time.Unix(1, 0)}}); err != nil {
 				t.Fatal(err)
 			}
 
@@ -471,7 +552,7 @@ func TestAPassMatchingNoCandidateOfItsTestIsRecordedOnlyForAWorkspacesRun(t *tes
 func foundRace(t *testing.T, h *harness) {
 	t.Helper()
 	ctx := context.Background()
-	if err := h.db.RecordGateFailures(ctx, deployCheckKey(h), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "merge-a", FailedAt: time.Unix(1, 0), Failure: "racy_test.go:9: lost the race", Artifacts: "/archive/a"}}); err != nil {
+	if err := h.db.RecordGateFailures(ctx, deployCheckKey(h), []wsm.GateTestFailure{{Ref: racyRef, InputsDigest: "d1", Merge: "merge-a", GateBegunAt: time.Unix(1, 0), Failure: "racy_test.go:9: lost the race", Artifacts: "/archive/a"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.db.PromoteRaces(ctx, deployCheckKey(h), []wsm.TestPass{{Ref: racyRef, InputsDigest: "d1"}}); err != nil {

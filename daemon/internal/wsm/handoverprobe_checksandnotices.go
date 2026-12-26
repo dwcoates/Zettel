@@ -309,7 +309,7 @@ var corpusChecksAndNotices = []corpusStep{
 		open := RaceFindingRef{Suite: "e2e", Test: "TestTheProbeRaces"}
 		candidate := RaceFindingRef{Suite: "daemon", Test: "TestTheProbeFailed"}
 		failure := func(ref RaceFindingRef, digest, merge string, at time.Time) GateTestFailure {
-			return GateTestFailure{Ref: ref, InputsDigest: digest, Merge: merge, FailedAt: at, Failure: "it failed", Artifacts: "merge-logs/" + merge + ".log"}
+			return GateTestFailure{Ref: ref, InputsDigest: digest, Merge: merge, GateBegunAt: at, Failure: "it failed", Artifacts: "merge-logs/" + merge + ".log"}
 		}
 		if err := db.RecordGateFailures(ctx, repo.key, []GateTestFailure{
 			failure(fixed, "digest-1", "merge-1", at),

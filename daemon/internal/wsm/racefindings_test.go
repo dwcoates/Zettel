@@ -19,7 +19,7 @@ var raceTest = RaceFindingRef{Suite: "e2e", Test: "TestLanding"}
 
 // failedIn is LANDING's gate failure under DIGEST in MERGE at AT.
 func failedIn(merge, digest string, at time.Time) GateTestFailure {
-	return GateTestFailure{Ref: raceTest, InputsDigest: digest, Merge: merge, FailedAt: at, Failure: "boom in " + merge, Artifacts: "/archive/" + merge}
+	return GateTestFailure{Ref: raceTest, InputsDigest: digest, Merge: merge, GateBegunAt: at, Failure: "boom in " + merge, Artifacts: "/archive/" + merge}
 }
 
 // recordFailures records FAILURES in REPO, failing the test on an error.
@@ -57,7 +57,7 @@ func TestAPassThatMatchesNoCandidateOfItsTestIsAnsweredUnmatched(t *testing.T) {
 			failures: []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d2", instant)}, passDigest: "d1"},
 		{name: "a test with no candidate is not unmatched", passDigest: "d1"},
 		{name: "another test's candidate leaves the pass alone",
-			failures: []GateTestFailure{{Ref: other, InputsDigest: "d1", Merge: "merge-a", FailedAt: instant}}, passDigest: "d2"},
+			failures: []GateTestFailure{{Ref: other, InputsDigest: "d1", Merge: "merge-a", GateBegunAt: instant}}, passDigest: "d2"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -133,6 +133,27 @@ func TestUnpromotedGateFailuresAnswersTheMergesFailuresNoPassPromoted(t *testing
 	}
 }
 
+// raceFixed is when fixedThenFailed's fix deployed.
+var raceFixed = instant.Add(2 * time.Minute)
+
+// fixedThenFailed arranges LANDING's race found, taken on and fixed at
+// raceFixed, with a failure under d2 of merge-b's gate begun at BEGUN awaiting
+// a pass.
+func fixedThenFailed(begun time.Time) func(t *testing.T, s *store, repo RepoKey) {
+	return func(t *testing.T, s *store, repo RepoKey) {
+		t.Helper()
+		recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+		promote(t, s, repo, "d1")
+		if err := s.TakeOnRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, instant.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.FixRaceFindings(context.Background(), repo, raceFixed); err != nil {
+			t.Fatal(err)
+		}
+		recordFailures(t, s, repo, failedIn("merge-b", "d2", begun))
+	}
+}
+
 func TestAPassUnderAFailuresDigestPromotesItToARaceFinding(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -141,6 +162,7 @@ func TestAPassUnderAFailuresDigestPromotesItToARaceFinding(t *testing.T) {
 		wantPromoted bool
 		wantNew      bool
 		wantReopened bool
+		wantFixed    bool
 		wantMerges   []string
 		wantRecur    int
 		wantFailure  string
@@ -165,19 +187,21 @@ func TestAPassUnderAFailuresDigestPromotesItToARaceFinding(t *testing.T) {
 				recordFailures(t, s, repo, failedIn("merge-b", "d2", instant.Add(time.Hour)))
 			},
 			passDigest: "d2", wantPromoted: true, wantMerges: []string{"merge-a", "merge-b"}, wantRecur: 2, wantFailure: "boom in merge-b"},
-		{name: "a recurrence after the fix deployed reopens it",
-			arrange: func(t *testing.T, s *store, repo RepoKey) {
-				recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
-				promote(t, s, repo, "d1")
-				if err := s.TakeOnRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, instant.Add(time.Minute)); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := s.FixRaceFindings(context.Background(), repo, instant.Add(2*time.Minute)); err != nil {
-					t.Fatal(err)
-				}
-				recordFailures(t, s, repo, failedIn("merge-b", "d2", instant.Add(time.Hour)))
-			},
+		{name: "a gate begun after the fix deployed reopens it",
+			arrange:    fixedThenFailed(instant.Add(time.Hour)),
 			passDigest: "d2", wantPromoted: true, wantReopened: true, wantMerges: []string{"merge-a", "merge-b"}, wantRecur: 2, wantFailure: "boom in merge-b"},
+		{name: "a gate begun before the fix deployed leaves it fixed, however late its failure is promoted",
+			arrange:    fixedThenFailed(raceFixed.Add(-time.Nanosecond)),
+			passDigest: "d2", wantPromoted: true, wantFixed: true, wantMerges: []string{"merge-a", "merge-b"}, wantRecur: 2, wantFailure: "boom in merge-b"},
+		{name: "a gate begun as the fix's deploy did leaves it fixed",
+			arrange:    fixedThenFailed(raceFixed),
+			passDigest: "d2", wantPromoted: true, wantFixed: true, wantMerges: []string{"merge-a", "merge-b"}, wantRecur: 2, wantFailure: "boom in merge-b"},
+		{name: "failures from both sides of the fix reopen it",
+			arrange: func(t *testing.T, s *store, repo RepoKey) {
+				fixedThenFailed(instant.Add(time.Second))(t, s, repo)
+				recordFailures(t, s, repo, failedIn("merge-c", "d2", instant.Add(time.Hour)))
+			},
+			passDigest: "d2", wantPromoted: true, wantReopened: true, wantMerges: []string{"merge-a", "merge-b", "merge-c"}, wantRecur: 3, wantFailure: "boom in merge-c"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -204,8 +228,8 @@ func TestAPassUnderAFailuresDigestPromotesItToARaceFinding(t *testing.T) {
 				t.Fatalf("promotion new %v reopened %v, want %v %v", p.New, p.Reopened, tt.wantNew, tt.wantReopened)
 			}
 			f := p.Finding
-			if !slices.Equal(f.Merges, tt.wantMerges) || f.Recurrences != tt.wantRecur || f.Failure != tt.wantFailure || !f.Open() {
-				t.Fatalf("finding = %+v, want open, merges %v, %d recurrences, failure %q", f, tt.wantMerges, tt.wantRecur, tt.wantFailure)
+			if !slices.Equal(f.Merges, tt.wantMerges) || f.Recurrences != tt.wantRecur || f.Failure != tt.wantFailure || f.Open() == tt.wantFixed || (f.FixedAt != nil) != tt.wantFixed {
+				t.Fatalf("finding = %+v, want fixed %v and open otherwise, merges %v, %d recurrences, failure %q", f, tt.wantFixed, tt.wantMerges, tt.wantRecur, tt.wantFailure)
 			}
 		})
 	}
@@ -220,7 +244,7 @@ func TestAGatesPassesAreAnsweredInTheirOrder(t *testing.T) {
 	repo, elsewhere := RepoKey(t.TempDir()), RepoKey(t.TempDir())
 	ref := func(test string) RaceFindingRef { return RaceFindingRef{Suite: "daemon", Test: test} }
 	failure := func(test, digest string) GateTestFailure {
-		return GateTestFailure{Ref: ref(test), InputsDigest: digest, Merge: "merge-a", FailedAt: instant}
+		return GateTestFailure{Ref: ref(test), InputsDigest: digest, Merge: "merge-a", GateBegunAt: instant}
 	}
 	recordFailures(t, s, repo, failure("TestB", "b1"), failure("TestA", "a1"), failure("TestC", "c1"), failure("TestD", "d1"))
 	recordFailures(t, s, elsewhere, failure("TestNeverFailed", "n1"))
@@ -320,7 +344,7 @@ func TestFixingRaceFindingsMarksOnlyThoseTakenOn(t *testing.T) {
 	repo := RepoKey(t.TempDir())
 	other := RaceFindingRef{Suite: "daemon", Test: "TestOther"}
 	recordFailures(t, s, repo, failedIn("merge-a", "d1", instant),
-		GateTestFailure{Ref: other, InputsDigest: "o1", Merge: "merge-a", FailedAt: instant})
+		GateTestFailure{Ref: other, InputsDigest: "o1", Merge: "merge-a", GateBegunAt: instant})
 	promote(t, s, repo, "d1")
 	if _, err := s.PromoteRaces(context.Background(), repo, []TestPass{{Ref: other, InputsDigest: "o1"}}); err != nil {
 		t.Fatal(err)
@@ -477,13 +501,13 @@ func TestIncompleteRaceRecordsAreRefusedAtError(t *testing.T) {
 		call func(s *store, repo RepoKey) error
 	}{
 		{name: "a gate failure with no digest", op: "daemon.wsm.record_gate_failures", call: func(s *store, repo RepoKey) error {
-			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: raceTest, Merge: "m", FailedAt: instant}})
+			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: raceTest, Merge: "m", GateBegunAt: instant}})
 		}},
 		{name: "a gate failure with no test", op: "daemon.wsm.record_gate_failures", call: func(s *store, repo RepoKey) error {
-			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: RaceFindingRef{Suite: "e2e"}, InputsDigest: "d", Merge: "m", FailedAt: instant}})
+			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: RaceFindingRef{Suite: "e2e"}, InputsDigest: "d", Merge: "m", GateBegunAt: instant}})
 		}},
 		{name: "a gate failure with no merge", op: "daemon.wsm.record_gate_failures", call: func(s *store, repo RepoKey) error {
-			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: raceTest, InputsDigest: "d", FailedAt: instant}})
+			return s.RecordGateFailures(context.Background(), repo, []GateTestFailure{{Ref: raceTest, InputsDigest: "d", GateBegunAt: instant}})
 		}},
 		{name: "a pass with no digest", op: "daemon.wsm.promote_races", call: func(s *store, repo RepoKey) error {
 			_, err := s.PromoteRaces(context.Background(), repo, []TestPass{{Ref: raceTest}})
@@ -597,8 +621,8 @@ func TestPassesOfOneCallAreSettledInOrder(t *testing.T) {
 			wantRecurrences: []string{"e2e/TestLanding 2"}},
 		{name: "each test is judged by its own candidates, in the order of the passes",
 			failures: append([]GateTestFailure{
-				{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-c", FailedAt: instant},
-				{Ref: otherRaceTest, InputsDigest: "o2", Merge: "merge-d", FailedAt: instant},
+				{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-c", GateBegunAt: instant},
+				{Ref: otherRaceTest, InputsDigest: "o2", Merge: "merge-d", GateBegunAt: instant},
 			}, twoDigests...),
 			passes:          []TestPass{passUnder("o1"), {Ref: otherRaceTest, InputsDigest: "o1"}, passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "d1"}},
 			wantRecurrences: []string{"daemon/TestOther 1", "e2e/TestLanding 1"},
@@ -916,7 +940,7 @@ func TestUnpromotedGateFailuresJudgesEachFailureByItsDigestInOrder(t *testing.T)
 	repo := RepoKey(t.TempDir())
 	never := RaceFindingRef{Suite: "daemon", Test: "TestNever"}
 	recordFailures(t, s, repo, failedIn("merge-a", "d1", instant), failedIn("merge-a", "d2", instant),
-		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-a", FailedAt: instant})
+		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-a", GateBegunAt: instant})
 	if _, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "o1"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -939,7 +963,7 @@ func TestRaceFindingsAnswersEachFindingWhole(t *testing.T) {
 	s, _ := testStore(t)
 	repo := RepoKey(t.TempDir())
 	recordFailures(t, s, repo, failedIn("merge-a-late", "d1", instant.Add(2*time.Hour)), failedIn("merge-z-early", "d2", instant.Add(time.Hour)),
-		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-z-early", FailedAt: instant, Failure: "other", Artifacts: "/o"})
+		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-z-early", GateBegunAt: instant, Failure: "other", Artifacts: "/o"})
 	passes := []TestPass{passUnder("d2"), passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "o1"}}
 	if got, err := s.PromoteRaces(context.Background(), repo, passes); err != nil || len(got.Promoted) != 3 {
 		t.Fatalf("PromoteRaces = %+v, %v; want three promotions", got, err)
@@ -1013,7 +1037,7 @@ func TestARaceReadsStatementsDoNotGrowWithItsRows(t *testing.T) {
 				promoted = append(promoted, TestPass{Ref: ref, InputsDigest: "d1"})
 				standing = append(standing, TestPass{Ref: ref, InputsDigest: "d2"})
 				for _, digest := range []string{"d1", "d2"} {
-					failures = append(failures, GateTestFailure{Ref: ref, InputsDigest: digest, Merge: "merge-a", FailedAt: instant})
+					failures = append(failures, GateTestFailure{Ref: ref, InputsDigest: digest, Merge: "merge-a", GateBegunAt: instant})
 				}
 			}
 			recordFailures(t, s, repo, failures...)

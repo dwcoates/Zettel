@@ -344,7 +344,7 @@ func (r *run) gate(ctx context.Context, g *gateRun) (verdict gateVerdict, err er
 	}
 	// EVERY GATE THAT RAN IS READ FOR RACES, passed or failed: its failures
 	// are candidates, and its passes promote earlier gates' candidates.
-	r.o.observeGateRaces(ctx, r.repo, g.name, g.log.events, result.ArchivePath, r.o.deps.Now())
+	r.o.observeGateRaces(ctx, r.repo, g.name, g.log.events, result.ArchivePath, g.begun)
 	if result.Passed {
 		// A PASS THAT IS NOT THE LAST START'S SETTLES NOTHING: the tab stays
 		// live, and the run goes on to the rest.
