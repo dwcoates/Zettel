@@ -14,14 +14,14 @@ func TestHeldKeepsItsLinesUntilTheyAreReleased(t *testing.T) {
 	// Act
 	h.Log.Infof("plan: %d units", 2)
 	h.Log.Errorf("ert could not be planned")
-	h.Log.Block([]byte("a block"))
+	h.Log.Block("open\n", []byte("a block"), "shut\n")
 	before := out.String()
 	h.Release(log)
 	first := out.String()
 	h.Release(log)
 
 	// Assert
-	want := "[zettel-tests] plan: 2 units\n[zettel-tests] ERROR: ert could not be planned\na block\n"
+	want := "[zettel-tests] plan: 2 units\n[zettel-tests] ERROR: ert could not be planned\nopen\na block\nshut\n"
 	if before != "" || first != want {
 		t.Fatalf("held %q and then released %q, want nothing and then %q", before, first, want)
 	}

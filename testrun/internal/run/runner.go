@@ -665,13 +665,11 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		// The block is bracketed by a line naming its unit and suite and by
 		// the unit's verdict line, so a reader of the interleaved run (the
 		// merge gate's tests tab) attributes every line to its suite.
-		r.Log.Infof("unit %s [%s] output:", c.id, spec.Suite)
 		shown := c.output.Bytes()
 		if spec.Display != nil {
 			shown = spec.Display(shown, res.Outcome == Passed)
 		}
-		r.Log.Block(shown)
-		r.reportUnit(res)
+		r.reportUnit(res, shown)
 		r.tellEnded(res, shown)
 		cancelled := q.Done(c.id, res.Outcome == Passed)
 		select {
@@ -682,7 +680,7 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		for _, u := range cancelled {
 			now := r.Clock.Now()
 			cres := Result{Spec: byID[u.ID], Outcome: Cancelled, Exit: 1, Start: now, End: now, CancelledBy: c.id}
-			r.reportUnit(cres)
+			r.reportUnit(cres, nil)
 			r.tellEnded(cres, nil)
 			finishUnit(cres)
 		}
@@ -769,13 +767,11 @@ func (r *Runner) reportStopped(s Spec, c completion) {
 	if c.err != nil {
 		r.Log.Errorf("unit %s (%s) could not be waited on as the run was stopped: %v", s.ID, s.Suite, c.err)
 	}
-	r.Log.Infof("unit %s [%s] output:", s.ID, s.Suite)
 	shown := c.output.Bytes()
 	if s.Display != nil {
 		shown = s.Display(shown, false)
 	}
-	r.Log.Block(shown)
-	r.Log.Infof("unit %s (%s) was stopped with the run, so it has no verdict", s.ID, s.Suite)
+	r.Log.Block(outputLine(s), shown, infoLine("unit %s (%s) was stopped with the run, so it has no verdict", s.ID, s.Suite))
 }
 
 // leftRunning names every unit still RUNNING, the longest first, with how
@@ -1090,19 +1086,23 @@ func (r *Runner) suiteList(suites map[string]*SuiteResult, order []string) []Sui
 	return out
 }
 
-// reportUnit prints one unit's line. Deliberately NOT the suite verdict's
-// "<name>: passed in" shape, which the merge gate parses as a suite.
-func (r *Runner) reportUnit(res Result) {
+// reportUnit prints what one unit SHOWED and its verdict line, or the verdict
+// alone for a unit that never ran. The verdict is deliberately NOT the suite
+// verdict's "<name>: passed in" shape, which the merge gate parses as a suite.
+func (r *Runner) reportUnit(res Result, shown []byte) {
 	id, suite := res.Spec.ID, res.Spec.Suite
 	switch res.Outcome {
 	case Passed:
-		r.Log.Infof("unit %s [%s] ok, %.3fs wall, %.3fs cpu", id, suite, res.Wall(), res.Usage.CPU)
+		r.Log.Block(outputLine(res.Spec), shown, infoLine("unit %s [%s] ok, %.3fs wall, %.3fs cpu", id, suite, res.Wall(), res.Usage.CPU))
 	case Failed:
-		r.Log.Errorf("unit %s [%s] FAILED with exit code %d after %.3fs", id, suite, res.Exit, res.Wall())
+		r.Log.Block(outputLine(res.Spec), shown, errorLine("unit %s [%s] FAILED with exit code %d after %.3fs", id, suite, res.Exit, res.Wall()))
 	case Cancelled:
 		r.Log.Errorf("unit %s [%s] NOT RUN: its dependency %s did not pass", id, suite, res.CancelledBy)
 	}
 }
+
+// outputLine is the line that opens unit S's output block.
+func outputLine(s Spec) string { return infoLine("unit %s [%s] output:", s.ID, s.Suite) }
 
 // reportSuite prints the suite verdict line the merge gate parses.
 func (r *Runner) reportSuite(sr SuiteResult) {

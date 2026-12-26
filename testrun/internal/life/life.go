@@ -95,12 +95,19 @@ func (w *FallbackWriter) Write(p []byte) (int, error) {
 	return w.file.Write(p)
 }
 
-// CutLog is the log of a runner or a warden: its sentinel's relay on stdout
-// and stderr, and the run's log file at path once the relay is gone
-// (FallbackWriter). It takes SIGPIPE, so a write to the broken relay answers
+// CutLog is the log of a runner or a warden: its sentinel's relay of stdout,
+// and the run's log file at path once the relay is gone (FallbackWriter).
+//
+// ITS ERRORS GO TO STDOUT TOO, through the one writer, because the order of a
+// run's lines is read (run.Log). The sentinel copies stdout and stderr each by
+// itself, so an error on stderr could overtake the lines printed before it, or
+// land in the middle of one. stderr is left to what no log prints, a crash.
+//
+// It takes SIGPIPE, so a write to the broken relay answers
 // EPIPE instead of ending the process before its cleanup; a handler, unlike
 // SIG_IGN, is not inherited by the units.
 func CutLog(path string) *run.Log {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
-	return &run.Log{Out: &FallbackWriter{Primary: os.Stdout, Path: path}, Err: &FallbackWriter{Primary: os.Stderr, Path: path}}
+	w := &FallbackWriter{Primary: os.Stdout, Path: path}
+	return &run.Log{Out: w, Err: w}
 }

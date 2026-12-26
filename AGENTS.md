@@ -958,6 +958,13 @@ unreachable from a live process.
     so `bin/test-all.sh` and every gate see no difference. The runner leads
     the run's SESSION and starts every unit inside it (units keep their own
     process groups).
+  - EVERY LINE OF A RUN'S LOG, AN ERROR INCLUDED, IS ON THE RUNNER'S STDOUT
+    (`life.CutLog`), a unit's block written whole between the line that opens
+    it and the line that closes it (`run.Log.Block`). The sentinel copies the
+    runner's stdout and stderr each by itself, so lines on two streams lose
+    their order, and the merge gate reads a unit's block by it: in 46 of 203
+    failed units, over 185 gate archives, the verdict had come before the block
+    (2026-12-24).
   - The sentinel holds the write end of the runner's LIFELINE pipe. However
     the sentinel dies, a gate's SIGKILL included, the kernel closes it; the
     runner reads EOF, cancels the run, reaps its session (never itself, its

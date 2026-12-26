@@ -245,6 +245,58 @@ func TestInterleavedUnitBlocksAreAttributedToTheirOwnSuites(t *testing.T) {
 	}
 }
 
+func TestABlockOfAUnitStoppedWithItsRunEndsAtThatLine(t *testing.T) {
+	// Arrange: two units of different suites stopped with the run. The first
+	// one's output names the other's end, which closes nothing of its own.
+	output := strings.Join([]string{
+		"[zettel-tests] unit daemon:x#00 [daemon] output:",
+		"unit webapp#00 (webapp) was stopped with the run",
+		"daemon's last line",
+		"[zettel-tests] unit daemon:x#00 (daemon) was stopped with the run, so it has no verdict",
+		"[zettel-tests] unit webapp#00 [webapp] output:",
+		"webapp's last line",
+		"[zettel-tests] unit webapp#00 (webapp) was stopped with the run, so it has no verdict",
+	}, "\n")
+
+	// Act
+	sections := splitSuiteOutput(output, []string{"daemon", "webapp"})
+
+	// Assert
+	lines := strings.Split(output, "\n")
+	if want := strings.Join(lines[:4], "\n"); sections["daemon"] != want {
+		t.Errorf("the daemon section is\n%s\nwant\n%s", sections["daemon"], want)
+	}
+	if want := strings.Join(lines[4:], "\n"); sections["webapp"] != want {
+		t.Errorf("the webapp section is\n%s\nwant\n%s", sections["webapp"], want)
+	}
+}
+
+func TestWhatTheRunnerSaysOfAUnitBelongsToItsSuite(t *testing.T) {
+	tests := []struct {
+		name, line, suite string
+	}{
+		{name: "a unit that could not start", line: "[zettel-tests] ERROR: unit daemon:x (daemon) could not start: no such file", suite: "daemon"},
+		{name: "a killed unit", line: "[zettel-tests] ERROR: unit daemon:x (daemon) used no CPU for 3m0s and is killed", suite: "daemon"},
+		{name: "a word in parentheses that is no selected suite", line: "[zettel-tests] unit daemon:x (again) waits", suite: "webapp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: another suite settles between the line and the daemon's end.
+			output := tt.line + "\n[zettel-tests] webapp: passed in 4s\n[zettel-tests] ERROR: daemon failed after 5s with exit code 1\n"
+
+			// Act
+			sections := splitSuiteOutput(output, []string{"daemon", "webapp"})
+
+			// Assert
+			for suite, section := range sections {
+				if got, want := strings.Contains(section, tt.line), suite == tt.suite; got != want {
+					t.Errorf("the %s section holds the line: %v, want %v:\n%s", suite, got, want, section)
+				}
+			}
+		})
+	}
+}
+
 // TestClampTailStartsOnALineBoundary covers the excerpt the brief carries: it
 // starts at a line rather than mid-word.
 func TestClampTailStartsOnALineBoundary(t *testing.T) {
