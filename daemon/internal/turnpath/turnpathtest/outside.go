@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/accountstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -38,7 +39,6 @@ import (
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/revealpace"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/turnpath"
@@ -409,7 +409,7 @@ func (t measurements) FoldShimMeasurements(ws ids.WorkspaceID, m *shimv1.ShimMea
 
 type attention struct{ *Told }
 
-func (t attention) Notify(_ context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error {
+func (t attention) Notify(_ context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error {
 	t.note("Attention.Notify", ws, note)
 	return nil
 }

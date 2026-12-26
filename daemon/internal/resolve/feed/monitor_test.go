@@ -3,12 +3,12 @@ package feed
 import (
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // watchedCommand is the start a command monitor is armed with.
@@ -57,7 +57,7 @@ func (h *harness) monitorCard() *frontendv1.FeedSimpleToolCall {
 // liveMonitors publishes the session watcher's live set holding UNITS as monitors.
 func (h *harness) liveMonitors(units ...string) {
 	h.t.Helper()
-	live := sessionwatcher.LiveWorkSet{}
+	live := sessionapi.LiveWorkSet{}
 	for _, unit := range units {
 		live.Monitors = append(live.Monitors, &conversationv1.DetachedWorkId{Value: unit})
 	}

@@ -1,12 +1,12 @@
 package feed
 
 import (
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // A ROW IS DRAWN WHERE ITS OWN TURN DRAWS. The prompt queue records every turn
@@ -26,7 +26,7 @@ import (
 
 // AddressTurn records the address TURN draws at; nil draws it on the root
 // feed.
-func (r *resolver) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress) {
+func (r *resolver) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -45,7 +45,7 @@ func (r *resolver) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessio
 
 // addressTurn stores a copy of the address TURN draws at, or forgets the turn
 // when it has none.
-func (s *wsState) addressTurn(turn ids.TurnID, addr *sessionwatcher.OutputAddress) {
+func (s *wsState) addressTurn(turn ids.TurnID, addr *promptstate.OutputAddress) {
 	if turn == "" {
 		return
 	}

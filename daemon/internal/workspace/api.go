@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/mergelogs"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewapi"
 	repoconfigv1 "zettel/proto/repoconfig/v1"
@@ -46,7 +47,6 @@ import (
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wssummary"
@@ -695,7 +695,7 @@ type Verbs interface {
 	// banner (the daemon's own, decided on Emacs's focus) and sets the roster's
 	// attention marker, which SelectWorkspace and AsksSettled clear. It is the
 	// session watcher's LifecycleSink notification hook, wired by the server.
-	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error
+	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error
 	// AsksSettled clears the roster's attention marker when the last ask that
 	// raised it settles. It is the session watcher's LifecycleSink
 	// asks-settled hook, and Notify's counterpart: an answered ask is a SEEN
@@ -1092,7 +1092,7 @@ type Running struct {
 	// Turn is the open turn, nil when none is.
 	Turn *ids.TurnID
 	// LiveWork is the detached work still live.
-	LiveWork sessionwatcher.LiveWorkSet
+	LiveWork sessionapi.LiveWorkSet
 }
 
 // Ownership answers a workspace's serving standing. It is an interface so the
@@ -1133,7 +1133,7 @@ type Cards interface {
 	// AbandonRefusedAsk settles, as abandoned, a card the shim refused an
 	// answer to `no_open_ask`, when the views still stand it: the session
 	// that posed it is gone. It reports whether a standing card was settled.
-	AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool
+	AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool
 	// ColdGate answers the standing cold gate's served menu, false when no
 	// gate stands.
 	ColdGate(ws ids.WorkspaceID) (ServedColdGate, bool)

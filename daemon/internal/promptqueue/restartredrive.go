@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // A TURN THE DAEMON'S OWN STAND-DOWN CUT IS RESUMED ON THE NEXT SESSION THAT
@@ -103,7 +103,7 @@ const opResume = "daemon.promptqueue.resume_after_restart"
 
 // oweResumption records the resumption a stand-down owes when a live turn
 // closes interrupted while the daemon stands down.
-func (q *queue) oweResumption(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
+func (q *queue) oweResumption(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose, log dlog.Logger) {
 	if how != promptstate.CloseKilled || !q.deps.StandingDown() {
 		return
 	}
@@ -136,7 +136,7 @@ func (q *queue) oweResumption(ctx context.Context, ws ids.WorkspaceID, turn ids.
 // closed under another daemon, and owed_resumptions references no turn row
 // (wsm.OweResumption), so nothing about the failed turn needs to be known
 // here.
-func (q *queue) oweRetry(ctx context.Context, ws ids.WorkspaceID, departed Watcher, departure sessionwatcher.Departure, bounced bool, log dlog.Logger) {
+func (q *queue) oweRetry(ctx context.Context, ws ids.WorkspaceID, departed Watcher, departure sessionapi.Departure, bounced bool, log dlog.Logger) {
 	if !departed.RetryOwed() {
 		return
 	}
@@ -170,7 +170,7 @@ func (q *queue) oweRetry(ctx context.Context, ws ids.WorkspaceID, departed Watch
 // forever, so a dead turn of origin PROMPT_ORIGIN_RESUME_AFTER_RESTART keeps
 // its agent-died close, which draws the failure for the user to act on.
 // Every close that is not a shim's death passes through unchanged.
-func (q *queue) resumeShimCrash(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) sessionwatcher.TurnClose {
+func (q *queue) resumeShimCrash(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose, log dlog.Logger) promptstate.TurnClose {
 	if how != promptstate.CloseAgentDied {
 		return how
 	}

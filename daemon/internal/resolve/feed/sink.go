@@ -3,13 +3,13 @@ package feed
 import (
 	"errors"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // The sink is the routing table: one frame in, one family function, one row.
@@ -496,7 +496,7 @@ func (r *resolver) OnStandingWork(ws ids.WorkspaceID, work *conversationv1.Agent
 // OnLiveWorkChanged settles every detached shell, every detached subagent's
 // bubble, and every monitor's card, that left the live set without its own
 // terminal having settled it.
-func (r *resolver) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionwatcher.LiveWorkSet) {
+func (r *resolver) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionapi.LiveWorkSet) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()

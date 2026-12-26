@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -200,7 +201,7 @@ func newInProcess(t *testing.T) *inProcess {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	started := shimfacts.StartedSession("vendor-"+t.Name(), shimfacts.DefaultBuildSHA, shimfacts.DefaultModel)
-	w, err := sessionwatcher.Start(ctx, d.ws, d.client, sessionwatcher.Session{Started: started, Opening: sessionwatcher.WorkspaceOpened()},
+	w, err := sessionwatcher.Start(ctx, d.ws, d.client, sessionwatcher.Session{Started: started, Opening: sessionapi.WorkspaceOpened()},
 		sessionwatcher.Sinks{
 			Feed: resolver, Footer: nopFooter{}, Topbar: nop{}, Sidebar: nop{}, Holds: nop{}, Lifecycle: nop{},
 			Commands: nop{}, CacheLapse: nop{}, RemoteControl: nop{}, Clock: clock.System{},

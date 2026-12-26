@@ -6,7 +6,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/state/promptstate"
 )
 
@@ -87,7 +86,7 @@ func (q *queue) takeTry(ws ids.WorkspaceID, turn ids.TurnID) (promptstate.HeldPr
 
 // reholdFailedTry puts the tried prompt of TURN back on the hold when its turn
 // failed under a vendor block. The caller holds the delivery lock (d).
-func (q *queue) reholdFailedTry(ctx context.Context, d *delivery, turn ids.TurnID, how sessionwatcher.TurnClose, log dlog.Logger) {
+func (q *queue) reholdFailedTry(ctx context.Context, d *delivery, turn ids.TurnID, how promptstate.TurnClose, log dlog.Logger) {
 	tried, ok := q.takeTry(d.ws, turn)
 	if !ok {
 		return

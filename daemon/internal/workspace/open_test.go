@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/worktreereap"
 )
 
@@ -788,7 +788,7 @@ func TestCloseBlockerCountsTheLiveWorkItems(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{
+	f.running.LiveWork = sessionapi.LiveWorkSet{
 		Agents: []*conversationv1.AgentId{{Value: "agent-1"}},
 		Shells: []*conversationv1.DetachedWorkId{{Value: "w-1"}, {Value: "w-2"}},
 	}

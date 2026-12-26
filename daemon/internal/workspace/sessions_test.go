@@ -605,7 +605,7 @@ type fakeWatcher struct {
 	// turnOpened is what TurnOpened answers.
 	turnOpened chan struct{}
 	// live is what LiveWork answers.
-	live sessionwatcher.LiveWorkSet
+	live sessionapi.LiveWorkSet
 	// standDown is the fixture's shared step order, appended to when the
 	// daemon declares the session ending.
 	standDown *[]string
@@ -747,8 +747,8 @@ func (w *fakeWatcher) SessionFactsIn() bool { return w.factsIn }
 func (w *fakeWatcher) OnStandDownRefusedLive(*conversationv1.SessionLive) {}
 
 // ShimLive answers no statement, as nothing here takes one.
-func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {
-	return sessionwatcher.ShimLive{}, false
+func (w *fakeWatcher) ShimLive() (sessionapi.ShimLive, bool) {
+	return sessionapi.ShimLive{}, false
 }
 
 // KeepaliveAlone answers false: no fixture here has a keep-alive out.
@@ -765,7 +765,7 @@ func (w *fakeWatcher) SetMainAgent(*conversationv1.AgentId) {}
 func (w *fakeWatcher) OnTurnOpened(ids.WorkspaceID, *conversationv1.AgentPrompt, *conversationv1.HistoryPage) {
 }
 
-func (w *fakeWatcher) LiveWork() sessionwatcher.LiveWorkSet { return w.live }
+func (w *fakeWatcher) LiveWork() sessionapi.LiveWorkSet { return w.live }
 
 // fixtureSDKVersion is the Agent SDK version the fixture shim reports.
 const fixtureSDKVersion = "0.2.97"
@@ -987,9 +987,9 @@ type fleetFixture struct {
 	// shimAliveErr is the kernel refusing to answer about a recorded spawn.
 	shimAliveErr error
 	// openings is every Opening a watcher was started with, in order.
-	openings []sessionwatcher.Opening
+	openings []sessionapi.Opening
 	// openAtAttach is every watcher start's Session.OpenAtAttach, in order.
-	openAtAttach [][]sessionwatcher.OpenTurn
+	openAtAttach [][]sessionapi.OpenTurn
 	// sentAtWatch is how many turn senders the feed held at each watcher start.
 	sentAtWatch []int
 	// watchErr, when set, is what starting a watcher answers.
@@ -4837,7 +4837,7 @@ func (*quietLifecycle) OnVendorSessionID(ids.WorkspaceID, string) {}
 func (*quietLifecycle) OnConversationAnnouncedFresh(ids.WorkspaceID, string) {}
 
 // OnDeparted takes the departure and does nothing.
-func (*quietLifecycle) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionwatcher.Departure) {
+func (*quietLifecycle) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionapi.Departure) {
 }
 
 // A LOCK WHOSE OWNER IS GOING AWAY IS WAITED OUT: held over a stale socket
@@ -6513,7 +6513,7 @@ func TestBusyJudgesTheWorkInFlightOnTheSession(t *testing.T) {
 		{name: "no session", want: false},
 		{name: "a turn in flight", start: true, arrange: func(w *fakeWatcher) { w.turn = &turn }, want: true},
 		{name: "live detached work", start: true, arrange: func(w *fakeWatcher) {
-			w.live = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}
+			w.live = sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}
 		}, want: true},
 		{name: "the vendor states itself busy", start: true, arrange: func(w *fakeWatcher) { w.vendorBusy = true }, want: true},
 		{name: "an idle session", start: true, arrange: func(*fakeWatcher) {}, want: false},

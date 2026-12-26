@@ -5,19 +5,19 @@ import (
 	"sort"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // LiveWorkSet is the watcher's set of live detached work. It aliases the
 // watcher's spelling — exactly as the roster's does — so the strip's
 // `background` arm and the roster's `idle_async` arm cannot drift apart by
 // holding two shapes of the same fact.
-type LiveWorkSet = sessionwatcher.LiveWorkSet
+type LiveWorkSet = sessionapi.LiveWorkSet
 
 // OnLiveWorkChanged takes the watcher's AUTHORITATIVE live-work set.
 //
@@ -104,7 +104,7 @@ func releaseRunsAgain(s *wsState, live LiveWorkSet) []string {
 			continue
 		}
 		delete(s.retiredWork, id)
-		released = append(released, sessionwatcher.NameAgent+id)
+		released = append(released, sessionapi.NameAgent+id)
 	}
 	return released
 }
@@ -133,21 +133,21 @@ func reconcileLiveWork(s *wsState, live LiveWorkSet, now time.Time) (dropped, ad
 		s.tok.forgetAgent(row.createdAgent)
 		s.rememberRetired(row)
 		delete(s.agents, unit)
-		dropped = append(dropped, sessionwatcher.NameAgent+unit)
+		dropped = append(dropped, sessionapi.NameAgent+unit)
 	}
 	for id := range s.shells {
 		if rowIsListed(shells, id) {
 			continue
 		}
 		delete(s.shells, id)
-		dropped = append(dropped, sessionwatcher.NameShell+id)
+		dropped = append(dropped, sessionapi.NameShell+id)
 	}
 	for unit := range s.monitors {
 		if rowIsListed(monitors, unit) {
 			continue
 		}
 		delete(s.monitors, unit)
-		dropped = append(dropped, sessionwatcher.NameMonitor+unit)
+		dropped = append(dropped, sessionapi.NameMonitor+unit)
 	}
 
 	for _, id := range sortedKeys(agents) {
@@ -162,9 +162,9 @@ func reconcileLiveWork(s *wsState, live LiveWorkSet, now time.Time) (dropped, ad
 		// run rather than a zero time, which would draw a runtime measured from
 		// the epoch; the run's own start frame installs the true instant.
 		s.agents[id] = s.minimalAgentRow(id, id, now, provenanceLiveWorkSet)
-		added = append(added, sessionwatcher.NameAgent+id)
+		added = append(added, sessionapi.NameAgent+id)
 		if retiredAny(s, id) {
-			readded = append(readded, sessionwatcher.NameAgent+id)
+			readded = append(readded, sessionapi.NameAgent+id)
 		}
 	}
 	for _, id := range sortedKeys(shells) {
@@ -172,9 +172,9 @@ func reconcileLiveWork(s *wsState, live LiveWorkSet, now time.Time) (dropped, ad
 			continue
 		}
 		s.shells[id] = &shellRow{work: id, startedAt: now, order: s.nextOrder()}
-		added = append(added, sessionwatcher.NameShell+id)
+		added = append(added, sessionapi.NameShell+id)
 		if retiredAny(s, id) {
-			readded = append(readded, sessionwatcher.NameShell+id)
+			readded = append(readded, sessionapi.NameShell+id)
 		}
 	}
 	for _, id := range sortedKeys(monitors) {
@@ -182,7 +182,7 @@ func reconcileLiveWork(s *wsState, live LiveWorkSet, now time.Time) (dropped, ad
 			continue
 		}
 		s.monitors[id] = &monitorRow{unit: id, startedAt: now, order: s.nextOrder()}
-		added = append(added, sessionwatcher.NameMonitor+id)
+		added = append(added, sessionapi.NameMonitor+id)
 	}
 	return dropped, added, readded
 }

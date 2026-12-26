@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/paint"
-	"zettel/daemon/internal/sessionwatcher"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -372,7 +371,7 @@ func TestFeedDecisionsRecordTheirSelectedBranches(t *testing.T) {
 			name: "an addressed turn selects its address", condition: "the turn is addressed",
 			act: func(r *resolver) {
 				lease := ids.LeaseID("lease-7")
-				r.AddressTurn(testWorkspace, "turn-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+				r.AddressTurn(testWorkspace, "turn-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 				turn := ids.TurnID("turn-1")
 				r.outputPlacement(r.state(testWorkspace), &turn)
 			},
@@ -927,7 +926,7 @@ func TestUpsertAtTurnAddressLandsOnTheRootForATurnWithNoAddress(t *testing.T) {
 	// Arrange: a merge's address stands, but this turn was not handed it.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-9")
-	h.resolver.SetOutputAddress(testWorkspace, &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.resolver.SetOutputAddress(testWorkspace, &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 
 	// Act.
 	h.resolver.UpsertAtTurnAddress(testWorkspace, "turn-1",
@@ -1263,7 +1262,7 @@ func TestAnAgenticTabsRowsNestUnderItByTheTurnsAddress(t *testing.T) {
 	mergeFeed := feedid.Feed{Merge: &lease}
 	tab := feedid.Ref{WS: testWorkspace, Feed: mergeFeed,
 		Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: "lease-7", Sub: "conflicts:1"}}
-	h.resolver.AddressTurn(testWorkspace, "repair-1", &sessionwatcher.OutputAddress{
+	h.resolver.AddressTurn(testWorkspace, "repair-1", &promptstate.OutputAddress{
 		Feed: mergeFeed, Parent: &tab,
 	})
 

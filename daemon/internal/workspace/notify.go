@@ -6,7 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sessionapi"
 )
 
 // opNotify is the operation the notification hook's records carry.
@@ -25,7 +25,7 @@ const opAsksSettled = "daemon.workspace.asks_settled"
 //
 // A permission ask fires this like any other notification: the ask is the
 // notification, and there is no second path for it.
-func (v *verbs) Notify(ctx context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error {
+func (v *verbs) Notify(ctx context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error {
 	_, log, err := v.owned(ctx, "WatchHostWorkspace", ws)
 	if err != nil {
 		return err

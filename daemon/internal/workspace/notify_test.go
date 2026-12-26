@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sessionapi"
 )
 
 func TestNotifyRaisesADesktopBanner(t *testing.T) {
@@ -13,7 +13,7 @@ func TestNotifyRaisesADesktopBanner(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act.
-	err := f.verbs.Notify(context.Background(), "w1", sessionwatcher.HostNotification{
+	err := f.verbs.Notify(context.Background(), "w1", sessionapi.HostNotification{
 		Kind: "agent_addressed", Text: "the agent is waiting on you",
 	})
 
@@ -33,7 +33,7 @@ func TestNotifySetsTheAttentionMarker(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act.
-	if err := f.verbs.Notify(context.Background(), "w1", sessionwatcher.HostNotification{
+	if err := f.verbs.Notify(context.Background(), "w1", sessionapi.HostNotification{
 		Kind: "permission_requested", ToolName: "Bash",
 	}); err != nil {
 		t.Fatalf("Notify: %v", err)
@@ -51,7 +51,7 @@ func TestNotifyRefusesAnUntypedNotification(t *testing.T) {
 	f.workspace("w1", t.TempDir())
 
 	// Act.
-	err := f.verbs.Notify(context.Background(), "w1", sessionwatcher.HostNotification{Text: "something"})
+	err := f.verbs.Notify(context.Background(), "w1", sessionapi.HostNotification{Text: "something"})
 
 	// Assert.
 	asRefusal(t, err, ArmUnservedAnswer)
@@ -65,7 +65,7 @@ func TestNotifyRefusesAnUnknownWorkspace(t *testing.T) {
 	f := newFixture(t)
 
 	// Act.
-	err := f.verbs.Notify(context.Background(), "nope", sessionwatcher.HostNotification{Kind: "agent_addressed"})
+	err := f.verbs.Notify(context.Background(), "nope", sessionapi.HostNotification{Kind: "agent_addressed"})
 
 	// Assert.
 	asRefusal(t, err, ArmUnknownWorkspace)
@@ -78,7 +78,7 @@ func TestAsksSettledClearsTheAttentionMarker(t *testing.T) {
 	// Arrange: an ask raised the marker.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	if err := f.verbs.Notify(context.Background(), "w1", sessionwatcher.HostNotification{
+	if err := f.verbs.Notify(context.Background(), "w1", sessionapi.HostNotification{
 		Kind: "permission_requested", ToolName: "Bash",
 	}); err != nil {
 		t.Fatalf("Notify: %v", err)

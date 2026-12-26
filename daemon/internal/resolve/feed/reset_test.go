@@ -5,12 +5,12 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE RESET IS A BIND'S. A workspace pointed at a DIFFERENT vendor
@@ -180,7 +180,7 @@ func TestAResetDropsTheTurnAddresses(t *testing.T) {
 	// swapped out.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-7")
-	h.resolver.AddressTurn(testWorkspace, "turn-9", &sessionwatcher.OutputAddress{
+	h.resolver.AddressTurn(testWorkspace, "turn-9", &promptstate.OutputAddress{
 		Feed: feedid.Feed{Merge: &lease},
 	})
 

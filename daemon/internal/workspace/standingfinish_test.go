@@ -10,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -18,7 +19,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // standingRequest is a fixture whose w1 holds a standing delivered finish
@@ -290,7 +290,7 @@ func TestEachBlockerClearingFinishesTheStandingRequest(t *testing.T) {
 // clearBlockers clears every blocker the table arranges.
 func clearBlockers(f *fixture) {
 	f.running.Turn = nil
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{}
+	f.running.LiveWork = sessionapi.LiveWorkSet{}
 	delete(f.merge.facts, "w1")
 	f.db.lease = nil
 	f.db.noOpenChildrenErr = nil
@@ -552,7 +552,7 @@ func TestTheBlockedRefusalAndTheStandingFinishCarryTheSameEvidence(t *testing.T)
 	// Arrange
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
+	f.running.LiveWork = sessionapi.LiveWorkSet{Agents: []*conversationv1.AgentId{{Value: "agent-1"}}}
 	blocked := &viewapi.FinishBlocked{LiveWork: 1, Detail: "1 detached agents and 0 detached shells are still live", Reason: "live_work"}
 
 	// Act

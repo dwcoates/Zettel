@@ -3,12 +3,12 @@ package footer
 import (
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // OnHistoryPage reconciles the strip to a conversation this daemon process
@@ -101,12 +101,12 @@ func lastTurnSpan(page *conversationv1.HistoryPage, main string) (turn string, s
 			continue
 		}
 		if entry.GetEntry().GetUserPrompt() != nil && start == nil {
-			start = sessionwatcher.PlaceOf(entry)
+			start = sessionapi.PlaceOf(entry)
 		}
 		frame := entry.GetEntry().GetAgentFrame()
 		if frame != nil && frame.GetAgentId().GetValue() == main && end == nil &&
 			(frame.GetSuccess() != nil || frame.GetFailure() != nil) {
-			end = sessionwatcher.PlaceOf(entry)
+			end = sessionapi.PlaceOf(entry)
 		}
 	}
 	switch {

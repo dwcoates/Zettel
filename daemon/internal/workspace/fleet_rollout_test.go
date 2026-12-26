@@ -192,7 +192,7 @@ func TestTurnMayRun(t *testing.T) {
 			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{turnMayRun: true}, sessionStarted: true})
 		}, want: true},
 		{name: "a watched session with live detached work alone", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
-			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
+			f.fleet.remember(ws, &live{client: f.client, watcher: &fakeWatcher{live: sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "work-1"}}}, vendorBusy: true}, sessionStarted: true})
 			f.probeState = shimapi.StateHeld
 		}, want: false},
 		{name: "no session and a free lock", arrange: func(*fleetFixture, ids.WorkspaceID) {}, want: false, wantProbes: 1},
@@ -1765,7 +1765,7 @@ func TestAnInstallHandsTheWatcherTheTurnsOpenAtAttach(t *testing.T) {
 	if len(f.openAtAttach) != 1 {
 		t.Fatalf("watchers started = %d, want exactly one", len(f.openAtAttach))
 	}
-	want := []sessionwatcher.OpenTurn{
+	want := []sessionapi.OpenTurn{
 		{ID: "turn-1", StartedAt: started},
 		{ID: "turn-2", StartedAt: started.Add(time.Minute)},
 	}
@@ -2722,7 +2722,7 @@ func TestAwaitTurnEndOfAHeldTurnMovesPastAWatcherClosedBeforeIt(t *testing.T) {
 			// unbuffered send returns once the wait standing on it took the
 			// answer), and the session comes up on its own watcher, where the
 			// turn ends.
-			inert.turnErr <- sessionwatcher.ErrClosedBeforeTurn
+			inert.turnErr <- sessionapi.ErrClosedBeforeTurn
 			if tt.gap {
 				f.fleet.remember("ws-1", &live{client: f.client})
 			}
@@ -2755,7 +2755,7 @@ func TestAwaitTurnEndReturnsAWatchersCloseUnchanged(t *testing.T) {
 		held  bool
 		close error
 	}{
-		{name: "a close before a turn that was not held", close: sessionwatcher.ErrClosedBeforeTurn},
+		{name: "a close before a turn that was not held", close: sessionapi.ErrClosedBeforeTurn},
 		{name: "a close of a watcher that had the held turn", held: true, close: sessionapi.ErrWatcherClosed},
 	}
 	for _, tt := range tests {

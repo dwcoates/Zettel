@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -12,7 +13,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -2291,8 +2291,8 @@ func TestShellEndingRendersNothingForAFrameThatIsNotATerminal(t *testing.T) {
 // orange dot forever.
 
 // liveShells is the watcher's live-work publication naming these shells.
-func liveShells(works ...string) sessionwatcher.LiveWorkSet {
-	var live sessionwatcher.LiveWorkSet
+func liveShells(works ...string) sessionapi.LiveWorkSet {
+	var live sessionapi.LiveWorkSet
 	for _, work := range works {
 		live.Shells = append(live.Shells, &conversationv1.DetachedWorkId{Value: work})
 	}
@@ -2424,8 +2424,8 @@ func TestAShellHeldBeforeItWasDrawnIsSettledLostWhenItLeavesAfterDrawing(t *test
 // ---- A DETACHED SUBAGENT THAT LEFT THE LIVE SET ----
 
 // liveAgents is the watcher's live-work publication naming these subagents.
-func liveAgents(agents ...string) sessionwatcher.LiveWorkSet {
-	var live sessionwatcher.LiveWorkSet
+func liveAgents(agents ...string) sessionapi.LiveWorkSet {
+	var live sessionapi.LiveWorkSet
 	for _, agent := range agents {
 		live.Agents = append(live.Agents, &conversationv1.AgentId{Value: agent})
 	}
@@ -4043,8 +4043,8 @@ func (h *harness) levelMode() {
 
 // processEnded is the empty set the watcher publishes when the vendor process
 // ends.
-func processEnded() sessionwatcher.LiveWorkSet {
-	return sessionwatcher.LiveWorkSet{ProcessEnded: true}
+func processEnded() sessionapi.LiveWorkSet {
+	return sessionapi.LiveWorkSet{ProcessEnded: true}
 }
 
 // replayedRunningSubZettelays a detached subagent the record shows

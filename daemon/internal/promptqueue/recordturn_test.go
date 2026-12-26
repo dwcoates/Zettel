@@ -10,7 +10,6 @@ import (
 
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // recordturn_test.go covers recordTurn: every turn this queue opens is recorded
@@ -19,10 +18,10 @@ import (
 // turn by.
 
 // mergeTabAddress is a merge tab's output address.
-func mergeTabAddress() *sessionwatcher.OutputAddress {
+func mergeTabAddress() *promptstate.OutputAddress {
 	lease := ids.NewLeaseID()
 	parent := feedid.Ref{WS: theWorkspace, Feed: feedid.Feed{Merge: &lease}, Row: feedid.RowKey{Kind: feedid.KindMergeTab, ID: string(lease)}}
-	return &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}, Parent: &parent}
+	return &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}, Parent: &parent}
 }
 
 // recordWithOrigin records turn t1 of the given origin.

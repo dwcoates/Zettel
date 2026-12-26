@@ -1,13 +1,13 @@
 package feed
 
 import (
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // A PAGE CARRIES THE PROMPTS OF THE TURNS IT TOUCHES (docs/protobuf-design/
@@ -136,7 +136,7 @@ func (r *resolver) drawEarlierSteps(s *wsState, head *conversationv1.HistoryEntr
 	at := r.outputPlacement(s, &turn)
 	stamp := &conversationv1.TurnId{Value: string(turn)}
 	defer s.drawingEntry(stamp)()
-	defer s.placingEntry(sessionwatcher.PlaceOf(head))()
+	defer s.placingEntry(sessionapi.PlaceOf(head))()
 	row := &frontendv1.FeedRow{
 		Id:   r.rowID(s.id, at.feed, feedid.RowKey{Kind: feedid.KindPrompt, ID: string(turn), Sub: earlierStepsSub}),
 		Turn: stamp,

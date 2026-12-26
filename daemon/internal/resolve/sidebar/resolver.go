@@ -34,7 +34,6 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -1981,7 +1980,7 @@ func sessionUpdateArm(update *conversationv1.SessionUpdate) (string, func(*wsSta
 }
 
 // OnLink drives the init, severed, dead and start_failed arms.
-func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
+func (r *resolver) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	r.mutateWorkspace(ws, "daemon.sidebar.on_link", logsite.Msg("the roster took a link state"),
 		dlog.Context{"link": linkName(link)}, func(s *wsState) {
 			s.link = link
@@ -2028,7 +2027,7 @@ func terminalOutcome(success *conversationv1.AgentSuccess, failure *conversation
 }
 
 // linkName spells a link state for the record.
-func linkName(link sessionwatcher.LinkState) string {
+func linkName(link shimapi.LinkState) string {
 	switch link {
 	case shimapi.LinkDialing:
 		return "dialing"

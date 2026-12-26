@@ -1,13 +1,13 @@
 package workspace
 
 import (
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE SERVED-CARD RECORD.
@@ -71,7 +71,7 @@ func (c *cards) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (viewapi.Sta
 
 // AbandonRefusedAsk settles a refused answer's card where its views are fed,
 // in the workspace's session watcher (Fleet.AbandonRefusedAsk).
-func (c *cards) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
+func (c *cards) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
 	return c.fleet.AbandonRefusedAsk(ws, kind, id)
 }
 

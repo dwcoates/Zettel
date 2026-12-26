@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -24,7 +25,6 @@ import (
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/startslots"
 )
 
@@ -142,7 +142,7 @@ type Queue interface {
 	SubmitSessionAct(ctx context.Context, ws ids.WorkspaceID, act Act) error
 	// OnTurnEnded is the LifecycleSink's turn end: pop the queue and deliver
 	// the next prompt.
-	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose)
+	OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose)
 	// OnTurnFolded is the LifecycleSink's fold: the turn never ran, its prompt
 	// taken into INTO. It closes unrun, and the prompt's fate follows INTO's.
 	OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID)
@@ -151,11 +151,11 @@ type Queue interface {
 	// under the origin and words its prompt row stated, and the roster takes
 	// its turn fact, exactly as for a turn the queue delivered, so its end
 	// closes through the one door.
-	OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn)
+	OnTurnAdopted(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn)
 	// OnTurnHeldAtAttach is the LifecycleSink's turn the shim adopted while no
 	// daemon watched: its durable row is recorded when none exists, so its end
 	// closes through the one door.
-	OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn)
+	OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionapi.AdoptedTurn)
 	// OnTurnsEndedUnobserved is the LifecycleSink's adoption reconciliation:
 	// each turn ended while no daemon was watching, so its durable row is
 	// closed as orphaned. Nothing is popped or delivered: none of them was the
@@ -245,7 +245,7 @@ type Queue interface {
 	// ReplacesShim) -- under the same delivery lock OnFree decides under, so
 	// the two can never both take it. It never blocks: the decision runs on a
 	// goroutine of its own, which Drain joins.
-	OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionwatcher.Departure)
+	OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessionapi.Departure)
 	// Reviving reports whether a background revival this queue started for
 	// the workspace is still in flight: from before its bring-up spawns a shim
 	// until the prompt it holds has been handed to that shim. The idle sweep
@@ -657,13 +657,13 @@ type Watcher interface {
 	RetryOwed() bool
 	// Departed reports that the watched shim is gone. A departed watcher's
 	// turn and live work ended with the shim, so a bounce never waits on them.
-	Departed() (sessionwatcher.Departure, bool)
+	Departed() (sessionapi.Departure, bool)
 	// ShimGone reports that the watched shim is gone: departed, or reaped
 	// with its departure still on its way (sessionwatcher.Watcher.ShimGone).
 	ShimGone() bool
 	// LiveWork is the live detached work: what a bounce registered on the
 	// workspace waits on besides the turn.
-	LiveWork() sessionwatcher.LiveWorkSet
+	LiveWork() sessionapi.LiveWorkSet
 	// Free is the watcher's own freeness judgement: its facts are in, and
 	// they leave no turn in flight, no live work and no vendor activity. A pure attach whose
 	// facts have not arrived is NOT free, whatever TurnInFlight answers.
@@ -674,7 +674,7 @@ type Watcher interface {
 	OnStandDownRefusedLive(live *conversationv1.SessionLive)
 	// ShimLive reports the shim's standing statement of work live in it
 	// (sessionwatcher.Watcher.ShimLive).
-	ShimLive() (sessionwatcher.ShimLive, bool)
+	ShimLive() (sessionapi.ShimLive, bool)
 	// KeepaliveAlone reports that an unanswered keep-alive is all that keeps
 	// the workspace from being free (sessionwatcher.Watcher.KeepaliveAlone).
 	KeepaliveAlone() bool

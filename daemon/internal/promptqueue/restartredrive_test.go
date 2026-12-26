@@ -8,12 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // sentOrigins answers every origin the fake shim was asked to start a turn with.
@@ -432,7 +432,7 @@ const (
 func TestADepartureThatCutsAnOwedRetryOwesTheWorkspaceItsResumption(t *testing.T) {
 	tests := []struct {
 		name         string
-		departure    sessionwatcher.Departure
+		departure    sessionapi.Departure
 		standingDown bool
 		bounced      bool
 		owing        bool

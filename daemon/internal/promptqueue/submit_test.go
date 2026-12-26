@@ -22,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -1164,7 +1163,7 @@ func TestARevivedSessionThatHasSinceDepartedIsNotAFailedRevival(t *testing.T) {
 	h.reviveHook = func() {
 		h.noSession = false
 		h.clientReaped = true
-		h.watcher.depart(sessionwatcher.Departure{Cause: "exit"})
+		h.watcher.depart(sessionapi.Departure{Cause: "exit"})
 	}
 
 	// Act
@@ -1189,7 +1188,7 @@ func TestARevivedSessionThatHasSinceDepartedKeepsItsHolds(t *testing.T) {
 	h.reviveHook = func() {
 		h.noSession = false
 		h.clientReaped = true
-		h.watcher.depart(sessionwatcher.Departure{Cause: "exit"})
+		h.watcher.depart(sessionapi.Departure{Cause: "exit"})
 	}
 
 	// Act

@@ -35,10 +35,10 @@ import (
 // rows a successor would replay are already standing.
 
 // openingFor decides how the next watcher for ws begins. It is the ONLY
-// production caller of sessionwatcher.WorkspaceOpened and
-// sessionwatcher.TranscriptSelected, and TestReplayOpeningsHaveOneCallerEach
+// production caller of sessionapi.WorkspaceOpened and
+// sessionapi.TranscriptSelected, and TestReplayOpeningsHaveOneCallerEach
 // holds it to that.
-func (f *Fleet) openingFor(ws ids.WorkspaceID) sessionwatcher.Opening {
+func (f *Fleet) openingFor(ws ids.WorkspaceID) sessionapi.Opening {
 	f.mu.Lock()
 	selected := f.selected[ws]
 	prior, watched := f.watched[ws]
@@ -46,15 +46,15 @@ func (f *Fleet) openingFor(ws ids.WorkspaceID) sessionwatcher.Opening {
 	f.mu.Unlock()
 	switch {
 	case selected:
-		return sessionwatcher.TranscriptSelected()
+		return sessionapi.TranscriptSelected()
 	case watched:
 		// OFF THE FLEET'S LOCK: the watcher takes its own, and it calls the
 		// fleet's sinks while holding it.
-		return sessionwatcher.ResumeFrom(prior.Pointers())
+		return sessionapi.ResumeFrom(prior.Pointers())
 	case handed:
-		return sessionwatcher.ResumeFrom(carried)
+		return sessionapi.ResumeFrom(carried)
 	default:
-		return sessionwatcher.WorkspaceOpened()
+		return sessionapi.WorkspaceOpened()
 	}
 }
 
@@ -163,7 +163,7 @@ type sessionNotingLifecycle struct {
 // went with nothing stopping it (the ended-shim invariant, terminalrecord.go)
 // off the watcher's goroutine: a departure must not block, and its record is
 // a store write. An ordered departure's end is the stop's own to record.
-func (s sessionNotingLifecycle) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.Watcher, departure sessionwatcher.Departure) {
+func (s sessionNotingLifecycle) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.Watcher, departure sessionapi.Departure) {
 	s.LifecycleSink.OnDeparted(ws, departed, departure)
 	if departure.Ordered {
 		return

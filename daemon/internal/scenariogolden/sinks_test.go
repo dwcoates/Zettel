@@ -3,6 +3,9 @@ package scenariogolden
 import (
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
+	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
@@ -44,12 +47,12 @@ func (nop) OnSubagent(ids.WorkspaceID, *conversationv1.DetachedWorkId, *conversa
 func (nop) OnSessionUpdate(ids.WorkspaceID, *conversationv1.SessionUpdate)                      {}
 func (nop) OnSessionStarted(ids.WorkspaceID, *conversationv1.SessionStarted)                    {}
 func (nop) OnHistoryPage(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.HistoryPage) {}
-func (nop) OnLink(ids.WorkspaceID, sessionwatcher.LinkState)                                    {}
-func (nop) OnLiveWorkChanged(ids.WorkspaceID, sessionwatcher.LiveWorkSet)                       {}
-func (nop) OnTurnEnded(ids.WorkspaceID, ids.TurnID, sessionwatcher.TurnClose)                   {}
+func (nop) OnLink(ids.WorkspaceID, shimapi.LinkState)                                           {}
+func (nop) OnLiveWorkChanged(ids.WorkspaceID, sessionapi.LiveWorkSet)                           {}
+func (nop) OnTurnEnded(ids.WorkspaceID, ids.TurnID, promptstate.TurnClose)                      {}
 func (nop) OnTurnFolded(_ ids.WorkspaceID, _, _ ids.TurnID)                                     {}
-func (nop) OnTurnAdopted(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                           {}
-func (nop) OnTurnHeldAtAttach(ids.WorkspaceID, sessionwatcher.AdoptedTurn)                      {}
+func (nop) OnTurnAdopted(ids.WorkspaceID, sessionapi.AdoptedTurn)                               {}
+func (nop) OnTurnHeldAtAttach(ids.WorkspaceID, sessionapi.AdoptedTurn)                          {}
 func (nop) OnTurnsEndedUnobserved(ids.WorkspaceID, []ids.TurnID)                                {}
 func (nop) OnJoiningRestored(ids.WorkspaceID, ids.TurnID, ids.TurnID)                           {}
 func (nop) OnQueryDied(ids.WorkspaceID)                                                         {}
@@ -57,10 +60,10 @@ func (nop) OnSkillsChanged(ids.WorkspaceID, []string)                           
 func (nop) OnVendorSessionID(ids.WorkspaceID, string)                                           {}
 func (nop) OnConversationAnnouncedFresh(ids.WorkspaceID, string)                                {}
 func (nop) OnFree(ids.WorkspaceID, bool)                                                        {}
-func (nop) OnNotification(ids.WorkspaceID, sessionwatcher.HostNotification)                     {}
+func (nop) OnNotification(ids.WorkspaceID, sessionapi.HostNotification)                         {}
 func (nop) OnAsksSettled(ids.WorkspaceID)                                                       {}
 func (nop) OnLinkFault(ids.WorkspaceID, sessionwatcher.LinkFault)                               {}
-func (nop) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionwatcher.Departure)        {}
+func (nop) OnDeparted(ids.WorkspaceID, sessionwatcher.Watcher, sessionapi.Departure)            {}
 func (nop) OnWatchOpenRefused(ids.WorkspaceID, sessionwatcher.WatchOpenRefusal)                 {}
 func (nop) OnWatchOpened(ids.WorkspaceID)                                                       {}
 func (nop) OnLinkRestored(ids.WorkspaceID)                                                      {}

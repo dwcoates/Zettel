@@ -25,7 +25,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 func TestDeliverRecordsTheTurnBeforeItReachesTheShim(t *testing.T) {
@@ -412,7 +411,7 @@ func TestDeliverDrawsAMergeTurnsAcceptedPromptAtTheMergeAddress(t *testing.T) {
 	// Arrange: a merge stands an address at one of its tabs, and submits.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-1")
-	h.feed.SetOutputAddress("ws-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.feed.SetOutputAddress("ws-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 	sub := submission("t1", "resolve the conflict")
 	sub.Origin = conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR
 	// Act
@@ -429,7 +428,7 @@ func TestDeliverDrawsAUserPromptSentMidMergeOnTheRootFeed(t *testing.T) {
 	// Arrange: a merge stands an address, and the user sends a prompt.
 	h := newHarness(t)
 	lease := ids.LeaseID("lease-1")
-	h.feed.SetOutputAddress("ws-1", &sessionwatcher.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
+	h.feed.SetOutputAddress("ws-1", &promptstate.OutputAddress{Feed: feedid.Feed{Merge: &lease}})
 	// Act
 	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
 		t.Fatalf("Submit: %v", err)

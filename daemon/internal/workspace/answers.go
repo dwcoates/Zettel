@@ -18,7 +18,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that
@@ -78,7 +77,7 @@ func (v *verbs) AnswerPermission(ctx context.Context, ws ids.WorkspaceID, answer
 			// has no route to that agent) is a different answer from
 			// `no_open_ask` (the card is stale), and the user acts differently
 			// on each. Neither is hidden.
-			return v.shimRefusedAnswer(log, "AnswerPermission", ws, sessionwatcher.AskKindPermission, ask.GetValue(), refusal)
+			return v.shimRefusedAnswer(log, "AnswerPermission", ws, sessionapi.AskKindPermission, ask.GetValue(), refusal)
 		}
 		log.Error(opAnswerPerm, "the permission answer was not accepted", dlog.Context{
 			"ask": ask.GetValue(), "cause": err.Error(),
@@ -134,7 +133,7 @@ func (v *verbs) AnswerQuestion(ctx context.Context, ws ids.WorkspaceID, answer *
 	}
 	if err := shim.Answer(ctx, served.Agent, answer); err != nil {
 		if refusal, ok := AsShimRefusal(err); ok {
-			return v.shimRefusedAnswer(log, "AnswerQuestion", ws, sessionwatcher.AskKindQuestion, ask.GetValue(), refusal)
+			return v.shimRefusedAnswer(log, "AnswerQuestion", ws, sessionapi.AskKindQuestion, ask.GetValue(), refusal)
 		}
 		log.Error(opAnswerQuestion, "the question answer was not accepted", dlog.Context{
 			"ask": ask.GetValue(), "cause": err.Error(),
@@ -157,7 +156,7 @@ func (v *verbs) AnswerQuestion(ctx context.Context, ws ids.WorkspaceID, answer *
 // settle's own path (sessionwatcher.Watcher.AbandonRefusedAsk) and the caller
 // is told the ask's session ended (ArmAskSessionEnded), never that it was
 // already answered. Any other shim arm reaches the caller as the shim said it.
-func (v *verbs) shimRefusedAnswer(log dlog.Logger, rpc string, ws ids.WorkspaceID, kind sessionwatcher.AskKind, ask string, refusal *ShimRefusal) error {
+func (v *verbs) shimRefusedAnswer(log dlog.Logger, rpc string, ws ids.WorkspaceID, kind sessionapi.AskKind, ask string, refusal *ShimRefusal) error {
 	if refusal.Arm == ArmShimNoOpenAsk && v.deps.Cards.AbandonRefusedAsk(ws, kind, ask) {
 		return refuse(log, rpc, ArmAskSessionEnded,
 			fmt.Sprintf("the session that posed %s %q no longer holds it, so the card was settled abandoned and nothing was sent (%s)", kind, ask, refusal.Detail), false)

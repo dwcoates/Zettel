@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
@@ -27,7 +28,6 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -963,7 +963,7 @@ type fakeWatcher struct {
 	mu sync.Mutex
 
 	inFlight   *ids.TurnID
-	live       sessionwatcher.LiveWorkSet
+	live       sessionapi.LiveWorkSet
 	mainAgents []string
 	opened     []*conversationv1.AgentPrompt
 	opening    []ids.TurnID
@@ -974,7 +974,7 @@ type fakeWatcher struct {
 	// in flight does.
 	refuseJoins bool
 	// departure is the watched shim's departure, nil while it runs.
-	departure *sessionwatcher.Departure
+	departure *sessionapi.Departure
 	// retryOwed is the shim's latest vendor-error retry statement naming a
 	// retry still to be made (RetryOwed).
 	retryOwed bool
@@ -996,7 +996,7 @@ type fakeWatcher struct {
 	refusedLive []*conversationv1.SessionLive
 	// shimLive is the shim's standing statement of live work, which Free
 	// honors as the real watcher does; clearShimLive drops it.
-	shimLive *sessionwatcher.ShimLive
+	shimLive *sessionapi.ShimLive
 	// keepaliveOut is an unanswered keep-alive, all that keeps the workspace
 	// from being free unless work stands beside it.
 	keepaliveOut bool
@@ -1022,7 +1022,7 @@ func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.refusedLive = append(w.refusedLive, live)
-	stated := sessionwatcher.ShimLive{LiveWork: len(live.GetLiveWork())}
+	stated := sessionapi.ShimLive{LiveWork: len(live.GetLiveWork())}
 	if value := live.GetTurnInFlight().GetValue(); value != "" {
 		turn := ids.TurnID(value)
 		stated.Turn = &turn
@@ -1031,11 +1031,11 @@ func (w *fakeWatcher) OnStandDownRefusedLive(live *conversationv1.SessionLive) {
 }
 
 // ShimLive answers the standing statement.
-func (w *fakeWatcher) ShimLive() (sessionwatcher.ShimLive, bool) {
+func (w *fakeWatcher) ShimLive() (sessionapi.ShimLive, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.shimLive == nil {
-		return sessionwatcher.ShimLive{}, false
+		return sessionapi.ShimLive{}, false
 	}
 	return *w.shimLive, true
 }
@@ -1112,11 +1112,11 @@ func (w *fakeWatcher) RetryOwed() bool {
 	return w.retryOwed
 }
 
-func (w *fakeWatcher) Departed() (sessionwatcher.Departure, bool) {
+func (w *fakeWatcher) Departed() (sessionapi.Departure, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.departure == nil {
-		return sessionwatcher.Departure{}, false
+		return sessionapi.Departure{}, false
 	}
 	return *w.departure, true
 }
@@ -1139,7 +1139,7 @@ func (w *fakeWatcher) reap() {
 
 // depart records the watched shim as gone, as the real watcher does on its
 // dead link or its close.
-func (w *fakeWatcher) depart(d sessionwatcher.Departure) {
+func (w *fakeWatcher) depart(d sessionapi.Departure) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.departure = &d
@@ -1151,14 +1151,14 @@ func (w *fakeWatcher) TurnInFlight() *ids.TurnID {
 	return w.inFlight
 }
 
-func (w *fakeWatcher) LiveWork() sessionwatcher.LiveWorkSet {
+func (w *fakeWatcher) LiveWork() sessionapi.LiveWorkSet {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.live
 }
 
 // detached sets the live detached work the watcher reports.
-func (w *fakeWatcher) detached(live sessionwatcher.LiveWorkSet) {
+func (w *fakeWatcher) detached(live sessionapi.LiveWorkSet) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.live = live
@@ -1302,10 +1302,10 @@ type fakeFeed struct {
 	rolledBack []ids.TurnID
 	// prompts are the accepted prompts the feed was asked to draw, in order.
 	prompts []acceptedPrompt
-	address *sessionwatcher.OutputAddress
+	address *promptstate.OutputAddress
 	// turnAddrs are the addresses HandTurn handed over, by turn; nil
 	// entries are turns handed over with no address.
-	turnAddrs map[ids.TurnID]*sessionwatcher.OutputAddress
+	turnAddrs map[ids.TurnID]*promptstate.OutputAddress
 	// turnSenders are the senders HandTurn handed over, by turn; nil entries
 	// are turns handed over with no sender.
 	turnSenders     map[ids.TurnID]*ids.WorkspaceID
@@ -1435,7 +1435,7 @@ type acceptedPrompt struct {
 	turn   ids.TurnID
 	origin conversationv1.PromptOrigin
 	said   *conversationv1.UserSaid
-	at     *sessionwatcher.OutputAddress
+	at     *promptstate.OutputAddress
 	sender *ids.WorkspaceID
 }
 
@@ -1457,7 +1457,7 @@ func (f *fakeFeed) accepted() []acceptedPrompt {
 
 // OutputAddress answers a copy of the standing output address, as the resolver
 // does.
-func (f *fakeFeed) OutputAddress(_ ids.WorkspaceID) *sessionwatcher.OutputAddress {
+func (f *fakeFeed) OutputAddress(_ ids.WorkspaceID) *promptstate.OutputAddress {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.address == nil {
@@ -1472,7 +1472,7 @@ func (f *fakeFeed) HandTurn(turn promptstate.Turn) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.turnAddrs == nil {
-		f.turnAddrs = map[ids.TurnID]*sessionwatcher.OutputAddress{}
+		f.turnAddrs = map[ids.TurnID]*promptstate.OutputAddress{}
 		f.turnSenders = map[ids.TurnID]*ids.WorkspaceID{}
 	}
 	f.turnAddrs[turn.ID] = turn.Address
@@ -1481,7 +1481,7 @@ func (f *fakeFeed) HandTurn(turn promptstate.Turn) {
 
 // turnAddress answers the address a turn was handed over with, and whether
 // it was handed over at all.
-func (f *fakeFeed) turnAddress(turn ids.TurnID) (*sessionwatcher.OutputAddress, bool) {
+func (f *fakeFeed) turnAddress(turn ids.TurnID) (*promptstate.OutputAddress, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	addr, ok := f.turnAddrs[turn]
@@ -1490,7 +1490,7 @@ func (f *fakeFeed) turnAddress(turn ids.TurnID) (*sessionwatcher.OutputAddress, 
 
 // SetOutputAddress records the standing output address a merge's own turns
 // are recorded at.
-func (f *fakeFeed) SetOutputAddress(_ ids.WorkspaceID, addr *sessionwatcher.OutputAddress) {
+func (f *fakeFeed) SetOutputAddress(_ ids.WorkspaceID, addr *promptstate.OutputAddress) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.address = addr
@@ -1511,7 +1511,7 @@ type fakeSidebar struct {
 	Sidebar
 	mu    sync.Mutex
 	turns []*viewapi.TurnStarted
-	ends  []sessionwatcher.TurnClose
+	ends  []promptstate.TurnClose
 }
 
 func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
@@ -1522,7 +1522,7 @@ func (f *fakeSidebar) SetTurn(_ ids.WorkspaceID, turn *viewapi.TurnStarted) {
 
 func (f *fakeSidebar) AckTurn(_ ids.WorkspaceID) {}
 
-func (f *fakeSidebar) SetTurnEnded(_ ids.WorkspaceID, how sessionwatcher.TurnClose) {
+func (f *fakeSidebar) SetTurnEnded(_ ids.WorkspaceID, how promptstate.TurnClose) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ends = append(f.ends, how)
@@ -1536,10 +1536,10 @@ func (f *fakeSidebar) rosterTurns() []*viewapi.TurnStarted {
 }
 
 // rosterEnds answers the recorded turn-end facts.
-func (f *fakeSidebar) rosterEnds() []sessionwatcher.TurnClose {
+func (f *fakeSidebar) rosterEnds() []promptstate.TurnClose {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]sessionwatcher.TurnClose(nil), f.ends...)
+	return append([]promptstate.TurnClose(nil), f.ends...)
 }
 
 // fakeNetwork answers the network's state with a scripted verdict, and

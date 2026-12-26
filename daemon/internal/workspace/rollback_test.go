@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -430,8 +430,8 @@ func TestIsRollbackRefusal(t *testing.T) {
 }
 
 // mixedLiveWork is one live item of every kind.
-func mixedLiveWork() sessionwatcher.LiveWorkSet {
-	return sessionwatcher.LiveWorkSet{
+func mixedLiveWork() sessionapi.LiveWorkSet {
+	return sessionapi.LiveWorkSet{
 		Agents:   []*conversationv1.AgentId{{Value: "agent-1"}},
 		Shells:   []*conversationv1.DetachedWorkId{{Value: "shell-1"}},
 		Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}},
@@ -440,16 +440,16 @@ func mixedLiveWork() sessionwatcher.LiveWorkSet {
 }
 
 func TestRollBackOverLiveWorkIsRefusedUntilAllOfItMayEnd(t *testing.T) {
-	oneMonitor := sessionwatcher.LiveWorkSet{Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}}
+	oneMonitor := sessionapi.LiveWorkSet{Monitors: []*conversationv1.DetachedWorkId{{Value: "monitor-1"}}}
 	all := []string{"agent-1", "monitor-1", "pending-1", "shell-1"}
 	tests := []struct {
 		name   string
-		live   sessionwatcher.LiveWorkSet
+		live   sessionapi.LiveWorkSet
 		mayEnd []string
 		// want is the work the refusal names; nil rolls back.
 		want []string
 	}{
-		{name: "no work asks nothing", live: sessionwatcher.LiveWorkSet{}},
+		{name: "no work asks nothing", live: sessionapi.LiveWorkSet{}},
 		{name: "one monitor", live: oneMonitor, want: []string{"monitor-1"}},
 		{name: "one of every kind", live: mixedLiveWork(), want: all},
 		{name: "all of it agreed to", live: mixedLiveWork(), mayEnd: all},
@@ -494,7 +494,7 @@ func TestRollBackTheShimRefusesOverLiveWorkNamesWhatEitherSideHolds(t *testing.T
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "shell-1"}, {Value: "shell-2"}}}
+	f.running.LiveWork = sessionapi.LiveWorkSet{Shells: []*conversationv1.DetachedWorkId{{Value: "shell-1"}, {Value: "shell-2"}}}
 	f.shim.rollBackErr = &RollbackEndsWork{Work: []string{"shell-2", "agent-1"}}
 
 	// Act.

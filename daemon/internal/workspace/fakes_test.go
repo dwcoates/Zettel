@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/deployapi"
 	"zettel/daemon/internal/mergeapi"
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/linkstate"
@@ -53,7 +54,6 @@ import (
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/turnlatch"
@@ -4957,7 +4957,7 @@ type fakeCards struct {
 	abandoned     []string
 }
 
-func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
+func (c *fakeCards) AbandonRefusedAsk(_ ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
 	key := string(kind) + ":" + id
 	if !c.stillStanding[key] {
 		return false

@@ -3,13 +3,13 @@ package feed
 import (
 	"context"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // HISTORY REPLAY. Rows are built from replayed entries by THE SAME per-family
@@ -291,7 +291,7 @@ func (r *resolver) replayStamped(s *wsState, agent *conversationv1.AgentId, at *
 		s.replayUnstamped++
 	}
 	defer s.drawingEntry(at.GetTurn())()
-	defer s.placingEntry(sessionwatcher.PlaceOf(at))()
+	defer s.placingEntry(sessionapi.PlaceOf(at))()
 	r.replayEntry(s, agent, entry, at.GetAt())
 }
 

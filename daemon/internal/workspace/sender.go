@@ -94,7 +94,7 @@ func (f *Fleet) Watcher(ws ids.WorkspaceID) (sessionwatcher.Watcher, bool) {
 // which settles it abandoned when the views still stand it
 // (sessionwatcher.Watcher.AbandonRefusedAsk). With no watcher up there is no
 // stream the views stand it from, and false is the answer.
-func (f *Fleet) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionwatcher.AskKind, id string) bool {
+func (f *Fleet) AbandonRefusedAsk(ws ids.WorkspaceID, kind sessionapi.AskKind, id string) bool {
 	watcher, ok := f.Watcher(ws)
 	if !ok {
 		return false

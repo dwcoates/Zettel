@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -45,11 +46,11 @@ type TurnStarted = viewapi.TurnStarted
 // LiveWorkSet is the watcher's authoritative set of live detached work. It
 // aliases the watcher's spelling so the roster's `idle_async` arm and the
 // freeness answer cannot disagree about what is still running.
-type LiveWorkSet = sessionwatcher.LiveWorkSet
+type LiveWorkSet = sessionapi.LiveWorkSet
 
 // TurnClose is how a turn ended. It aliases the watcher's spelling, which
 // aliases WSM's, so the durable record and the roster's dot cannot disagree.
-type TurnClose = sessionwatcher.TurnClose
+type TurnClose = promptstate.TurnClose
 
 // Resolver is the roster's whole surface. The roster is EDITOR-GLOBAL: one
 // stream serves every webview alike.

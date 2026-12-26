@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/holds"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // state is stateOf for a test that has not released WS, which panics when it
@@ -418,7 +418,7 @@ func TestALateSessionFrameIsAnErrorAndDrawsNothing(t *testing.T) {
 		}},
 		{"OnStandingWork", func(r *resolver, ws ids.WorkspaceID) { r.OnStandingWork(ws, &conversationv1.AgentDetachedWork{}) }},
 		{"OnBash", func(r *resolver, ws ids.WorkspaceID) { r.OnBash(ws, nil, &conversationv1.AgentBash{}) }},
-		{"OnLiveWorkChanged", func(r *resolver, ws ids.WorkspaceID) { r.OnLiveWorkChanged(ws, sessionwatcher.LiveWorkSet{}) }},
+		{"OnLiveWorkChanged", func(r *resolver, ws ids.WorkspaceID) { r.OnLiveWorkChanged(ws, sessionapi.LiveWorkSet{}) }},
 		{"OnSessionUpdate", func(r *resolver, ws ids.WorkspaceID) { r.OnSessionUpdate(ws, &conversationv1.SessionUpdate{}) }},
 		{"OnSessionStarted", func(r *resolver, ws ids.WorkspaceID) { r.OnSessionStarted(ws, &conversationv1.SessionStarted{}) }},
 		{"OnHistoryPage", func(r *resolver, ws ids.WorkspaceID) { r.OnHistoryPage(ws, agent, &conversationv1.HistoryPage{}) }},

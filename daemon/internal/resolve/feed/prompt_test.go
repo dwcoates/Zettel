@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/prose"
+	"zettel/daemon/internal/state/promptstate"
 
 	"google.golang.org/protobuf/proto"
 
@@ -16,7 +17,6 @@ import (
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/replyquote"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE PROMPT ROWS. The author label is the origin's business, the drawn text
@@ -484,7 +484,7 @@ func TestAPromptOfAnAddressedTurnStaysAUserPrompt(t *testing.T) {
 	created := &conversationv1.AgentId{Value: "agent-explore"}
 	h.spawnSubagent("spawn-1", created, "Explore", "map the daemon")
 	lease := ids.LeaseID("lease-7")
-	h.resolver.AddressTurn(testWorkspace, "turn-2", &sessionwatcher.OutputAddress{
+	h.resolver.AddressTurn(testWorkspace, "turn-2", &promptstate.OutputAddress{
 		Feed: feedid.Feed{Merge: &lease},
 	})
 

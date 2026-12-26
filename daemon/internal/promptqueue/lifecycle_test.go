@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 func TestOnTurnEndedStampsTheTurnsClose(t *testing.T) {
@@ -503,7 +503,7 @@ func TestOnTurnsEndedUnobservedRecordsAFailedCloseAndClosesTheRest(t *testing.T)
 
 // vendorStartedTurn is a turn the vendor started on its own, as the watcher
 // hands it over: its origin, and no words.
-var vendorStartedTurn = sessionwatcher.AdoptedTurn{
+var vendorStartedTurn = sessionapi.AdoptedTurn{
 	Turn: "vendor-turn", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED,
 }
 
@@ -624,13 +624,13 @@ func TestOnTurnHeldAtAttachRecordsAMissingRow(t *testing.T) {
 	startedAt := time.Date(2026, 12, 23, 22, 47, 24, 0, time.UTC)
 	tests := []struct {
 		name       string
-		held       sessionwatcher.AdoptedTurn
+		held       sessionapi.AdoptedTurn
 		wantOrigin conversationv1.PromptOrigin
 		wantStart  *time.Time
 	}{
-		{"stated by the shim", sessionwatcher.AdoptedTurn{Turn: "held-turn", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL, StartedAt: &startedAt},
+		{"stated by the shim", sessionapi.AdoptedTurn{Turn: "held-turn", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL, StartedAt: &startedAt},
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL, &startedAt},
-		{"held by a shim that states no adopted turns", sessionwatcher.AdoptedTurn{Turn: "held-turn"},
+		{"held by a shim that states no adopted turns", sessionapi.AdoptedTurn{Turn: "held-turn"},
 			conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, nil},
 	}
 	for _, tt := range tests {
@@ -658,7 +658,7 @@ func TestOnTurnHeldAtAttachLeavesAnExistingRow(t *testing.T) {
 	h := newHarness(t)
 	h.db.turns["held-turn"] = &promptstate.Turn{ID: "held-turn", Workspace: theWorkspace, Text: "as written"}
 	// Act
-	h.q.OnTurnHeldAtAttach(theWorkspace, sessionwatcher.AdoptedTurn{Turn: "held-turn"})
+	h.q.OnTurnHeldAtAttach(theWorkspace, sessionapi.AdoptedTurn{Turn: "held-turn"})
 	// Assert
 	if got := h.db.turns["held-turn"]; got.Text != "as written" || got.Origin != "" {
 		t.Fatalf("row = %+v, want it as the predecessor wrote it", got)
@@ -682,7 +682,7 @@ func TestOnTurnHeldAtAttachRecordsAStoreFailureAtError(t *testing.T) {
 			tt.fail(h.db)
 			before := len(h.log.Records())
 			// Act
-			h.q.OnTurnHeldAtAttach(theWorkspace, sessionwatcher.AdoptedTurn{Turn: "held-turn"})
+			h.q.OnTurnHeldAtAttach(theWorkspace, sessionapi.AdoptedTurn{Turn: "held-turn"})
 			// Assert
 			if _, written := h.db.turns["held-turn"]; written {
 				t.Fatal("a row was written through a failing store")
@@ -1132,7 +1132,7 @@ func TestOnTurnEndedStillRaisesItsBannerWhenAnotherTurnAskedForAMerge(t *testing
 func TestOnTurnAdoptedRecordsARemoteControlTurnAsSaid(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	adopted := sessionwatcher.AdoptedTurn{
+	adopted := sessionapi.AdoptedTurn{
 		Turn: "remote-turn", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL,
 		Said: &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
 			Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: "fix the build"}},

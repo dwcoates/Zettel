@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -140,11 +141,11 @@ func (f *fakeFreeQueue) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.Tur
 	f.restored = append(f.restored, string(ws)+"/"+string(turn)+"<-"+string(into))
 }
 
-func (f *fakeFreeQueue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
+func (f *fakeFreeQueue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn) {
 	f.adopted = append(f.adopted, string(ws)+"/"+string(adopted.Turn))
 }
 
-func (f *fakeFreeQueue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+func (f *fakeFreeQueue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionapi.AdoptedTurn) {
 	f.held = append(f.held, string(ws)+"/"+string(held.Turn))
 }
 
@@ -157,7 +158,7 @@ func (f *fakeFreeQueue) OnTurnsEndedUnobserved(ws ids.WorkspaceID, turns []ids.T
 
 func (f *fakeFreeQueue) OnFree(ws ids.WorkspaceID) { f.frees = append(f.frees, ws) }
 
-func (f *fakeFreeQueue) OnDeparted(ws ids.WorkspaceID, departed promptqueue.Watcher, departure sessionwatcher.Departure) {
+func (f *fakeFreeQueue) OnDeparted(ws ids.WorkspaceID, departed promptqueue.Watcher, departure sessionapi.Departure) {
 	f.departures = append(f.departures, departedAt{ws: ws, departed: departed, departure: departure})
 }
 
@@ -165,7 +166,7 @@ func (f *fakeFreeQueue) OnDeparted(ws ids.WorkspaceID, departed promptqueue.Watc
 type departedAt struct {
 	ws        ids.WorkspaceID
 	departed  promptqueue.Watcher
-	departure sessionwatcher.Departure
+	departure sessionapi.Departure
 }
 
 // departingWatcher is a stand-in for the watcher a departure names.
@@ -677,11 +678,11 @@ func TestTheFreenessEdgeReachesTheStandingFinishes(t *testing.T) {
 // sink hands the workspace verbs.
 type noticingVerbs struct {
 	notified []ids.WorkspaceID
-	notes    []sessionwatcher.HostNotification
+	notes    []sessionapi.HostNotification
 	settled  []ids.WorkspaceID
 }
 
-func (v *noticingVerbs) Notify(_ context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error {
+func (v *noticingVerbs) Notify(_ context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error {
 	v.notified = append(v.notified, ws)
 	v.notes = append(v.notes, note)
 	return nil
@@ -700,7 +701,7 @@ func TestAHostNotificationIsRaisedThroughTheWorkspaceVerbs(t *testing.T) {
 	forwarder.Bind(verbs)
 	sink := newTestLifecycle(dlog.NewTestLogger())
 	sink.attention = forwarder.Load
-	note := sessionwatcher.HostNotification{Kind: sessionwatcher.NotificationPermissionRequested}
+	note := sessionapi.HostNotification{Kind: sessionapi.NotificationPermissionRequested}
 
 	// Act.
 	sink.OnNotification("ws-1", note)
@@ -749,7 +750,7 @@ func TestTheDepartureEdgeReachesTheQueueNamingItsWatcher(t *testing.T) {
 	sink := newTestLifecycle(dlog.NewTestLogger())
 	sink.queue = queue
 	watcher := &departingWatcher{}
-	departure := sessionwatcher.Departure{Ordered: false, Cause: sessionwatcher.DepartureLinkDead}
+	departure := sessionapi.Departure{Ordered: false, Cause: sessionapi.DepartureLinkDead}
 
 	// Act
 	sink.OnDeparted("ws-1", watcher, departure)
@@ -786,7 +787,7 @@ func TestAVendorStartedTurnTheWatcherAdoptedReachesTheQueue(t *testing.T) {
 	sink.queue = queue
 
 	// Act
-	sink.OnTurnAdopted("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED})
+	sink.OnTurnAdopted("ws-1", sessionapi.AdoptedTurn{Turn: "turn-v", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED})
 
 	// Assert
 	if len(queue.adopted) != 1 || queue.adopted[0] != "ws-1/turn-v" {
@@ -801,7 +802,7 @@ func TestATurnTheWatcherFoundHeldAtAttachReachesTheQueue(t *testing.T) {
 	sink.queue = queue
 
 	// Act
-	sink.OnTurnHeldAtAttach("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v"})
+	sink.OnTurnHeldAtAttach("ws-1", sessionapi.AdoptedTurn{Turn: "turn-v"})
 
 	// Assert
 	if len(queue.held) != 1 || queue.held[0] != "ws-1/turn-v" {
@@ -1274,7 +1275,7 @@ func TestTheDepartureEdgeReachesTheCacheKeeper(t *testing.T) {
 	sink.caches = caches
 
 	// Act
-	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
+	sink.OnDeparted("ws-1", &departingWatcher{}, sessionapi.Departure{Ordered: true, Cause: sessionapi.DepartureClosed})
 
 	// Assert
 	if len(caches.departed) != 1 || caches.departed[0] != "ws-1" {
@@ -1289,7 +1290,7 @@ func TestADepartureBeforeTheCacheKeeperIsWiredIsAnError(t *testing.T) {
 	sink.queue = &fakeFreeQueue{}
 
 	// Act
-	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
+	sink.OnDeparted("ws-1", &departingWatcher{}, sessionapi.Departure{Ordered: true, Cause: sessionapi.DepartureClosed})
 
 	// Assert
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.cmd.lifecycle", Message: "a shim departed before the cache keeper was wired; a keep-alive in flight on it is awaited to its bound"}); !ok {
@@ -1430,7 +1431,7 @@ type turnEndOrder struct {
 	told []string
 }
 
-func (o *turnEndOrder) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, _ sessionwatcher.TurnClose) {
+func (o *turnEndOrder) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, _ promptstate.TurnClose) {
 	o.told = append(o.told, "queue "+string(ws)+"/"+string(turn))
 }
 

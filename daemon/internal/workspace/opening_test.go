@@ -266,10 +266,10 @@ func TestWatchPointersAnswersTheLastWatchersPointers(t *testing.T) {
 // departure it is handed on.
 type departedSink struct {
 	sessionwatcher.LifecycleSink
-	departures []sessionwatcher.Departure
+	departures []sessionapi.Departure
 }
 
-func (s *departedSink) OnDeparted(_ ids.WorkspaceID, _ sessionwatcher.Watcher, departure sessionwatcher.Departure) {
+func (s *departedSink) OnDeparted(_ ids.WorkspaceID, _ sessionwatcher.Watcher, departure sessionapi.Departure) {
 	s.departures = append(s.departures, departure)
 }
 
@@ -301,7 +301,7 @@ func TestAShimThatDiesRecordsItsSessionsEnd(t *testing.T) {
 			sink := sessionNotingLifecycle{LifecycleSink: inner, fleet: f.fleet, shim: watched}
 
 			// Act
-			sink.OnDeparted(ws.ID, nil, sessionwatcher.Departure{Ordered: tc.ordered, Cause: sessionwatcher.DepartureLinkDead})
+			sink.OnDeparted(ws.ID, nil, sessionapi.Departure{Ordered: tc.ordered, Cause: sessionapi.DepartureLinkDead})
 			if err := inflight.Default.AwaitIdleFor(context.Background(), []string{string(ws.ID)}); err != nil {
 				t.Fatalf("AwaitIdleFor: %v", err)
 			}

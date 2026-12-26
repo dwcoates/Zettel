@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -168,7 +169,7 @@ func (w *Workspace) bringUp(ctx context.Context, wiring turnpath.SessionWiring) 
 		return fmt.Errorf("record the session: %w", err)
 	}
 	watcher, err := sessionwatcher.Start(w.d.ctx, w.ID, w.shim,
-		sessionwatcher.Session{Started: w.shim.started, Opening: sessionwatcher.WorkspaceOpened()}, wiring.Sinks, w.d.Log)
+		sessionwatcher.Session{Started: w.shim.started, Opening: sessionapi.WorkspaceOpened()}, wiring.Sinks, w.d.Log)
 	if err != nil {
 		return fmt.Errorf("start the session watcher: %w", err)
 	}

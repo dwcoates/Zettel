@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/state"
+	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -73,7 +75,7 @@ type lifecycleSink struct {
 // Attention is the slice of the workspace verbs that raises and clears a
 // workspace's host notification and attention marker.
 type Attention interface {
-	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionwatcher.HostNotification) error
+	Notify(ctx context.Context, ws ids.WorkspaceID, note sessionapi.HostNotification) error
 	AsksSettled(ctx context.Context, ws ids.WorkspaceID) error
 }
 
@@ -382,13 +384,13 @@ func (s *lifecycleSink) reportBuild(ws ids.WorkspaceID, build string) {
 // OnTurnAdopted records, through the queue that owns the turn rows, a turn
 // the shim adopted: one the vendor started on its own, or one a claude.ai
 // prompt started.
-func (s *lifecycleSink) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
+func (s *lifecycleSink) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionapi.AdoptedTurn) {
 	s.queue.OnTurnAdopted(ws, adopted)
 }
 
 // OnTurnHeldAtAttach records, through the queue that owns the turn rows, a
 // turn the shim adopted while no daemon watched.
-func (s *lifecycleSink) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+func (s *lifecycleSink) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionapi.AdoptedTurn) {
 	s.queue.OnTurnHeldAtAttach(ws, held)
 }
 
@@ -515,7 +517,7 @@ func (s *lifecycleSink) OnFree(ws ids.WorkspaceID, workEnded bool) {
 // OnDeparted is the departure edge: a dead shim's registered bounce is decided
 // by the queue at once rather than waiting for a revival, and the cache keeper
 // stops awaiting a keep-alive the shim never answers.
-func (s *lifecycleSink) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.Watcher, departure sessionwatcher.Departure) {
+func (s *lifecycleSink) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.Watcher, departure sessionapi.Departure) {
 	s.queue.OnDeparted(ws, departed, departure)
 	if s.caches == nil {
 		s.log.Error("daemon.cmd.lifecycle", "a shim departed before the cache keeper was wired; a keep-alive in flight on it is awaited to its bound", dlog.Context{
@@ -529,7 +531,7 @@ func (s *lifecycleSink) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.W
 // OnTurnEnded pops the queue and releases a hold-for-turn-end, then tells
 // the deploy checks: THE CLOSE IS STAMPED FIRST (the queue's turn end), so a
 // dispatched fixer's check reads the turn as ended.
-func (s *lifecycleSink) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatcher.TurnClose) {
+func (s *lifecycleSink) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how promptstate.TurnClose) {
 	s.queue.OnTurnEnded(ws, turn, how)
 	s.turnEnded(ws)
 }
@@ -545,7 +547,7 @@ func (s *lifecycleSink) OnTurnFolded(ws ids.WorkspaceID, turn, into ids.TurnID) 
 // answered inside the watcher, from the same set, and the roster hears the set
 // on its own sink. It is recorded rather than dropped silently, so a future
 // consumer is added here rather than discovered to be missing.
-func (s *lifecycleSink) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionwatcher.LiveWorkSet) {
+func (s *lifecycleSink) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionapi.LiveWorkSet) {
 	s.log.Debug("daemon.cmd.lifecycle", "the live-work set changed", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws),
 		"agents":            len(live.Agents),
@@ -556,7 +558,7 @@ func (s *lifecycleSink) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionwatche
 
 // OnNotification raises the host notification and the roster's attention
 // marker through the verbs, which own both.
-func (s *lifecycleSink) OnNotification(ws ids.WorkspaceID, note sessionwatcher.HostNotification) {
+func (s *lifecycleSink) OnNotification(ws ids.WorkspaceID, note sessionapi.HostNotification) {
 	verbs, ok := s.attention()
 	if !ok {
 		s.log.Error("daemon.cmd.lifecycle", "a notification arrived before the workspace verbs existed", dlog.Context{

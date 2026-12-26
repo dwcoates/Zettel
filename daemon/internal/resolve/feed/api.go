@@ -109,7 +109,7 @@ type Resolver interface {
 	// IT starts drawn at; nil withdraws it. It redirects no other turn and
 	// moves no row: the prompt queue records it on a turn the holder starts,
 	// and only that turn draws there (turnaddress.go).
-	SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.OutputAddress)
+	SetOutputAddress(ws ids.WorkspaceID, addr *promptstate.OutputAddress)
 	// SetPullTarget installs the GitHub repository a workspace's
 	// `#<number>` references link into, nil for none: every prose and prompt
 	// the feed draws afterwards links them (pullrefs.go). The workspace
@@ -139,7 +139,7 @@ type Resolver interface {
 	// OutputAddress answers a copy of the address standing for one
 	// workspace, nil when none stands. The prompt queue reads it as it
 	// records a turn the lease holder started.
-	OutputAddress(ws ids.WorkspaceID) *sessionwatcher.OutputAddress
+	OutputAddress(ws ids.WorkspaceID) *promptstate.OutputAddress
 	// HandTurn hands over what a turn's record says of its drawing: the address
 	// it draws at and the workspace whose agent sent it. It is the ONE way a
 	// turn's record reaches the feed from outside, so a caller cannot hand one
@@ -152,7 +152,7 @@ type Resolver interface {
 	// feed: the address the prompt queue recorded on the turn
 	// (promptstate.Turn.Address), handed over as it is recorded, so the live draw and
 	// every replay (TurnAddresses) place the turn from one fact.
-	AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessionwatcher.OutputAddress)
+	AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *promptstate.OutputAddress)
 	// SenderTurn records the workspace whose agent sent one turn's prompt, nil
 	// for a prompt no agent sent: the sender the prompt queue recorded on the
 	// turn (promptstate.Turn.SentBy), handed over as it is recorded, so the live draw

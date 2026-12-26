@@ -113,7 +113,7 @@ func TestADepartureAfterAMoveIsRecordedForTheNextShim(t *testing.T) {
 	}
 
 	// Act
-	sinks.Lifecycle.OnDeparted(ws.ID, nil, sessionwatcher.Departure{Cause: sessionwatcher.DepartureLinkDead})
+	sinks.Lifecycle.OnDeparted(ws.ID, nil, sessionapi.Departure{Cause: sessionapi.DepartureLinkDead})
 	if err := inflight.Default.AwaitIdleFor(context.Background(), []string{string(ws.ID)}); err != nil {
 		t.Fatalf("AwaitIdleFor: %v", err)
 	}

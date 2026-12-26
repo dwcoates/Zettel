@@ -21,7 +21,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/turnfault"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -1167,7 +1166,7 @@ func (r *resolver) retireMomentary(ws ids.WorkspaceID) {
 // ---- FooterSink -----------------------------------------------------------
 
 // OnLink is the connectivity change the footer reflects.
-func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
+func (r *resolver) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	r.mutate(ws, "daemon.footer.on_link", logsite.Msg("the footer took a link state"),
 		dlog.Context{"link": linkName(link)}, func(s *wsState) {
 			if !s.linkSeen || s.link != link {
@@ -1701,7 +1700,7 @@ func without(order []string, id string) []string {
 
 // linkName is the link state's spelling in logs and in the render-colors
 // tables.
-func linkName(link sessionwatcher.LinkState) string {
+func linkName(link shimapi.LinkState) string {
 	switch link {
 	case shimapi.LinkDialing:
 		return "dialing"

@@ -1,7 +1,7 @@
 package footer
 
 import (
-	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 )
@@ -100,9 +100,9 @@ func launchedWork(s *wsState, previous, next LiveWorkSet) []string {
 			out = append(out, prefix+id)
 		}
 	}
-	take(sessionwatcher.NameAgent, agentIDSet(previous.Agents), agentIDSet(next.Agents))
-	take(sessionwatcher.NameShell, workIDSet(previous.Shells), workIDSet(next.Shells))
-	take(sessionwatcher.NameMonitor, workIDSet(previous.Monitors), workIDSet(next.Monitors))
+	take(sessionapi.NameAgent, agentIDSet(previous.Agents), agentIDSet(next.Agents))
+	take(sessionapi.NameShell, workIDSet(previous.Shells), workIDSet(next.Shells))
+	take(sessionapi.NameMonitor, workIDSet(previous.Monitors), workIDSet(next.Monitors))
 	return out
 }
 

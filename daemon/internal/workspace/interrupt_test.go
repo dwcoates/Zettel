@@ -10,12 +10,12 @@ import (
 	"connectrpc.com/connect"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/sessionapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // runningTurn arranges an open turn with the given number of live detached
@@ -23,7 +23,7 @@ import (
 func runningTurn(f *fixture, agents int) {
 	turn := ids.TurnID("t1")
 	f.running.Turn = &turn
-	f.running.LiveWork = sessionwatcher.LiveWorkSet{}
+	f.running.LiveWork = sessionapi.LiveWorkSet{}
 	for i := 0; i < agents; i++ {
 		f.running.LiveWork.Agents = append(f.running.LiveWork.Agents,
 			&conversationv1.AgentId{Value: string(rune('a' + i))})

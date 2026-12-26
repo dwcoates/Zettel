@@ -225,7 +225,7 @@ func (f *Fleet) movedLocked() {
 // A WAIT FOR A TURN THAT HAS NOT REACHED A SESSION IS NEVER BOUND TO ONE
 // WATCHER. Whether the turn stands held is read before each wait on a
 // standing watcher. When that watcher closes answering
-// sessionwatcher.ErrClosedBeforeTurn and the turn stood held before the wait,
+// sessionapi.ErrClosedBeforeTurn and the turn stood held before the wait,
 // the turn was undelivered when the wait began and never went to the shim
 // through that watcher, so the wait moves on to the workspace's next watcher
 // (or, with none standing, waits through the hold as above). An adopted inert
@@ -274,7 +274,7 @@ func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 			if errors.Is(err, sessionapi.ErrWatcherClosed) && f.isHandedOver(ws) {
 				return 0, ErrTurnMovedAway
 			}
-			if !held || !errors.Is(err, sessionwatcher.ErrClosedBeforeTurn) {
+			if !held || !errors.Is(err, sessionapi.ErrClosedBeforeTurn) {
 				return how, err
 			}
 			f.logFor(ctx, ws).Info("daemon.workspace.await_turn_end", "the watcher closed before the held turn reached it; its end is awaited on the workspace's next watcher", dlog.Context{"turn": string(turn)})
@@ -750,15 +750,15 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 // opened after that read is in neither that read nor this daemon's prompt queue.
 // Its rows arrive only on the watches this attach opens, so handing the turns
 // over before those watches open leaves no turn drawn without them.
-func (f *Fleet) takeOpenTurns(ctx context.Context, ws ids.WorkspaceID) ([]sessionwatcher.OpenTurn, error) {
+func (f *Fleet) takeOpenTurns(ctx context.Context, ws ids.WorkspaceID) ([]sessionapi.OpenTurn, error) {
 	open, err := f.deps.DB.OpenTurns(ctx, ws)
 	if err != nil {
 		return nil, fmt.Errorf("read the turns open at attach: %w", err)
 	}
-	turns := make([]sessionwatcher.OpenTurn, 0, len(open))
+	turns := make([]sessionapi.OpenTurn, 0, len(open))
 	for _, t := range open {
 		f.deps.Feed.HandTurn(t)
-		turns = append(turns, sessionwatcher.OpenTurn{ID: t.ID, StartedAt: t.StartedAt})
+		turns = append(turns, sessionapi.OpenTurn{ID: t.ID, StartedAt: t.StartedAt})
 	}
 	return turns, nil
 }
@@ -853,7 +853,7 @@ func (f *Fleet) NoteAdoptedSession(ws ids.WorkspaceID) {
 // for ONE decision only — whether there is a conversation here at all — because
 // a workspace with no session record has nothing to watch. Every FACT about the
 // session comes from the shim's re-announcement on the watch itself.
-func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, openAtAttach []sessionwatcher.OpenTurn) error {
+func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimclient.Client, openAtAttach []sessionapi.OpenTurn) error {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("workspace: install a shim for %q: %w", ws, err)

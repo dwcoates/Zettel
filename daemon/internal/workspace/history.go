@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"zettel/daemon/internal/sessionapi"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -11,7 +12,6 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/sessionwatcher"
 )
 
 // THE FEED'S HISTORY SOURCE (feed.HistorySource). History is loaded only on a
@@ -211,7 +211,7 @@ func (f *Fleet) readEndedInStandDown(ws ids.WorkspaceID, err error) error {
 func (f *Fleet) noteHistoryWithoutWatcher(ws ids.WorkspaceID, target *conversationv1.AgentId, page *conversationv1.HistoryPage) {
 	agent := target
 	if target == nil {
-		agent = sessionwatcher.PageAgent(page)
+		agent = sessionapi.PageAgent(page)
 		if agent != nil {
 			f.deps.Feed.OnMainAgent(ws, agent)
 			f.deps.Footer.OnMainAgent(ws, agent)
