@@ -27,7 +27,7 @@ var homePathKinds = []string{".go", ".ts", ".mjs", ".el", ".sh", ".swift", ".jso
 // contract they share, the contract's shell harness, and the user guide, which
 // tells a person where their own files go.
 var homePathOwners = regexp.MustCompile(`^(proto/vocab/home\.json|agent-shim/logging/(go/zettelhome/[a-z_]+\.go|ts/home\.ts)|` +
-	`bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift|docs/USER-GUIDE\.md)$`)
+	`bin/(test-)?lib-home\.sh|lisp/home\.el|launcher/Sources/ZettelLauncher/Home\.swift|docs/user/USER-GUIDE\.md)$`)
 
 // homePathExempt reports whether rel is never read: the rename's own tooling,
 // and the investigations and the changelog, which describe the old layout; and

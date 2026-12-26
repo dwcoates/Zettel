@@ -83,8 +83,9 @@ immediately."
 (defmacro zettel-workspace--boot-info (template &rest named)
   "Emit a bootstrap-phase notice of TEMPLATE and NAMED to the QUIET sink.
 A log-site macro like `zettel-workspace--info' (TEMPLATE a literal with {name}
-placeholders, NAMED their :name VALUE pairs; docs/developer/logging-contract.md \"Log
-sites\"), delivered through `zettel-workspace--boot-emit'."
+placeholders, NAMED their :name VALUE pairs;
+docs/developer/logging-contract.md \"Log sites\"),
+delivered through `zettel-workspace--boot-emit'."
   `(zettel-workspace--boot-emit nil (zettel-workspace--log-msg ,template ,@named)))
 
 (defmacro zettel-workspace--boot-warn (template &rest named)

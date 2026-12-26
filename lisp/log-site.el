@@ -526,8 +526,9 @@ Written as the value itself, `:elapsed_ms (zettel-workspace-log-measuring
 MS)', so it can name no field its call does not have.  FORM is a number at
 run time: a duration, a size.  Declare a field so only when no reader ever
 needs one record's own value of it, for a repeated record's count keeps the
-least and the greatest alone (docs/developer/logging-contract.md \"A field that only
-measures is declared by its call\").
+least and the greatest alone
+(docs/developer/logging-contract.md \"A field that only measures is declared
+by its call\").
 
 The log macros read it at expansion; anywhere else it is a defect."
   (error "Zettel log site: %S is not the named value of a log call"
@@ -606,8 +607,8 @@ every dynamic value goes in a NAMED argument, :name VALUE, one per
 placeholder; a value written (prin1-to-string EXPR) renders as `%S' would,
 and one written (zettel-workspace-log-measuring EXPR) only measures.
 A non-literal template, a malformed one, or names that do not match its
-placeholders fail at macroexpansion.  See docs/developer/logging-contract.md \"Log
-sites\" and log-site.el.")
+placeholders fail at macroexpansion.
+See docs/developer/logging-contract.md \"Log sites\" and log-site.el.")
      (let ((expanded (zettel-workspace-log-site--expand-site ',name template named)))
        (cl-list* ',emitter ,@lead (list 'quote (car expanded)) (cdr expanded)))))
 
