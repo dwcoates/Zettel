@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 func TestRowNamesItsRepository(t *testing.T) {
@@ -996,7 +996,7 @@ func TestAPushThatRestatesTheSameStatusKeepsTheViewedMarker(t *testing.T) {
 func TestAnotherWorkspacesStatusChangeLeavesThisMarkerStanding(t *testing.T) {
 	// Arrange: two workspaces, one of them done and viewed.
 	r := arrange(t, workspace(string(theWS), "one"), workspace("w2", "two"))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 	r.SetTurnEnded(theWS, promptstate.CloseCompleted)
@@ -1100,10 +1100,10 @@ func TestALinkBlipLeavesTheViewedMarkerStanding(t *testing.T) {
 	// Arrange: a done row the user has interacted with.
 	r := finished(t, arrange(t))
 	r.SetInteracted(theWS, afterTurnEnd)
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act: the route comes back.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 
 	// Assert: done to severed and back is no turn, so the row stays PARTIAL.
 	row := onlyRow(t, r)
@@ -1123,7 +1123,7 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 	}{
 		{name: "none", arrange: func(*testing.T, sidebarResolver) {}, want: "none"},
 		{name: "init", arrange: func(_ *testing.T, r sidebarResolver) {
-			r.OnLink(theWS, shimclient.LinkDialing)
+			r.OnLink(theWS, shimapi.LinkDialing)
 		}, want: "init"},
 		{name: "ready", arrange: func(t *testing.T, r sidebarResolver) { live(t, r) }, want: "ready"},
 		{name: "submitting", arrange: func(t *testing.T, r sidebarResolver) {
@@ -1165,11 +1165,11 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		}, want: "vendor_blocked"},
 		{name: "severed", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.OnLink(theWS, shimclient.LinkRedialing)
+			r.OnLink(theWS, shimapi.LinkRedialing)
 		}, want: "severed"},
 		{name: "start_failed", arrange: func(_ *testing.T, r sidebarResolver) {
-			r.OnLink(theWS, shimclient.LinkDialing)
-			r.OnLink(theWS, shimclient.LinkDead)
+			r.OnLink(theWS, shimapi.LinkDialing)
+			r.OnLink(theWS, shimapi.LinkDead)
 		}, want: "start_failed"},
 		{name: "degraded", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
@@ -1177,7 +1177,7 @@ func TestAnInteractionDrawsEveryStatusPartial(t *testing.T) {
 		}, want: "degraded"},
 		{name: "dead", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
-			r.OnLink(theWS, shimclient.LinkDead)
+			r.OnLink(theWS, shimapi.LinkDead)
 		}, want: "dead"},
 		{name: "merging", arrange: func(t *testing.T, r sidebarResolver) {
 			live(t, r)
@@ -1273,13 +1273,13 @@ func TestAvailabilityFollowsTheBringUpAndTheShimLink(t *testing.T) {
 	cases := []struct {
 		name       string
 		bringingUp bool
-		links      []shimclient.LinkState
+		links      []shimapi.LinkState
 		want       string
 	}{
 		{name: "a bring-up under way with no link yet", bringingUp: true, want: "pending"},
-		{name: "a bring-up whose link connected", bringingUp: true, links: []shimclient.LinkState{shimclient.LinkConnected}, want: "available"},
-		{name: "a link that died before it ever connected", links: []shimclient.LinkState{shimclient.LinkDialing, shimclient.LinkDead}, want: "unavailable"},
-		{name: "a link that connected and then died", links: []shimclient.LinkState{shimclient.LinkConnected, shimclient.LinkDead}, want: "available"},
+		{name: "a bring-up whose link connected", bringingUp: true, links: []shimapi.LinkState{shimapi.LinkConnected}, want: "available"},
+		{name: "a link that died before it ever connected", links: []shimapi.LinkState{shimapi.LinkDialing, shimapi.LinkDead}, want: "unavailable"},
+		{name: "a link that connected and then died", links: []shimapi.LinkState{shimapi.LinkConnected, shimapi.LinkDead}, want: "available"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1339,7 +1339,7 @@ func TestTheRosterRecordsEachPublishedStatusArmChange(t *testing.T) {
 		{
 			name: "an arm change is recorded with the arm, the arm it replaced, and the fact that moved it",
 			act: func(r sidebarResolver) {
-				r.OnLink(theWS, shimclient.LinkConnected)
+				r.OnLink(theWS, shimapi.LinkConnected)
 			},
 			want: []dlog.Context{
 				{"arm": "ready", "previous_arm": "none", "cause": "daemon.sidebar.on_link", "workspace_id": string(theWS)},
@@ -1348,7 +1348,7 @@ func TestTheRosterRecordsEachPublishedStatusArmChange(t *testing.T) {
 		{
 			name: "a fact that leaves the arm where it stands records nothing",
 			act: func(r sidebarResolver) {
-				r.OnLink(theWS, shimclient.LinkConnected)
+				r.OnLink(theWS, shimapi.LinkConnected)
 				r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 				r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 			},
@@ -1744,7 +1744,7 @@ func mirroredResolver(t *testing.T) (sidebar.Resolver, *dlog.TestSurfaces, func(
 		reports++
 	}))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	if got := statusName(onlyRow(t, r)); got != "ready" {
 		t.Fatalf("arranged status = %q, want ready", got)

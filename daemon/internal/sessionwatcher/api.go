@@ -16,6 +16,7 @@ import (
 	"time"
 	"zettel/logging/clock"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -30,7 +31,7 @@ import (
 // LinkState is the daemon-to-shim hop of connectivity truth, as the watcher
 // republishes it. It aliases the shim client's spelling so the two never
 // drift; the render-colors topbar_connectivity table is keyed by it.
-type LinkState = shimclient.LinkState
+type LinkState = shimapi.LinkState
 
 // TurnClose is how a turn ended. It aliases wsm's spelling so the durable
 // record and the lifecycle notification cannot disagree.

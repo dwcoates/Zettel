@@ -1239,7 +1239,7 @@ type Sessions interface {
 	// none does (Fleet.ServedByElder).
 	ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error)
 	// StandingDown reports whether this daemon has begun standing down, when
-	// it starts no session (shimclient.ErrStandingDown). A caller that answers
+	// it starts no session (shimapi.ErrStandingDown). A caller that answers
 	// before its start runs reads it to refuse up front.
 	StandingDown() bool
 	// Live reports whether the workspace has nothing for a start to do: a

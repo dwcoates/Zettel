@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimclient"
 )
 
 // itemFrame builds one activity frame generically: the item arm named ARM
@@ -164,7 +164,7 @@ func TestAnUnnamedMainAgentNamesNoStep(t *testing.T) {
 	// Arrange: the link is up, and the main agent is never named.
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 	h.r.SetTurn(testWS, &TurnStarted{At: instant})
 	h.r.OnTurnOpened(testWS, testTurnID)
 

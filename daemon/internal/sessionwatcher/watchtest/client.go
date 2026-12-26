@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -185,11 +186,11 @@ type Client struct {
 	SessionLabeled bool
 	AgentOpens     chan AgentOpen
 	BashOpens      chan BashOpen
-	Links          chan shimclient.LinkState
+	Links          chan shimapi.LinkState
 	// Conns is what Connections answers; an adopted client starts
 	// connected once.
 	Conns atomic.Uint64
-	Exits chan shimclient.ExitInfo
+	Exits chan shimapi.ExitInfo
 	// RefusedOpens carries the procedure of every watch open the fake
 	// answered with an error, the moment it answers. With the watcher's
 	// opens made off its lock, it is how a test knows a refused open was
@@ -219,10 +220,10 @@ type Client struct {
 	BashErr      error
 	SessionCount int
 	// ReapedExit is the decoded exit Reaped answers, nil when nothing was ReapedExit.
-	ReapedExit *shimclient.ExitInfo
+	ReapedExit *shimapi.ExitInfo
 	// Exiting, when set, is the inferred exit Died answers for a process that
 	// reads Exiting before its reap is in: the EOF-before-reap order, staged.
-	Exiting *shimclient.ExitInfo
+	Exiting *shimapi.ExitInfo
 	// StandDownLatched is the shim's stand-down latch, which the real client sets
 	// the moment a KillSession is asked of it.
 	StandDownLatched bool
@@ -256,7 +257,7 @@ func (c *Client) StandDownOrdered() bool {
 }
 
 // SetReaped arranges the decoded exit a dead link's fault carries.
-func (c *Client) SetReaped(info shimclient.ExitInfo) {
+func (c *Client) SetReaped(info shimapi.ExitInfo) {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	c.ReapedExit = &info
@@ -332,8 +333,8 @@ func NewClient() *Client {
 		SessionOpens: make(chan *Stream[*shimv1.WatchSessionResponse], 8),
 		AgentOpens:   make(chan AgentOpen, 32),
 		BashOpens:    make(chan BashOpen, 32),
-		Links:        make(chan shimclient.LinkState, 8),
-		Exits:        make(chan shimclient.ExitInfo),
+		Links:        make(chan shimapi.LinkState, 8),
+		Exits:        make(chan shimapi.ExitInfo),
 		RefusedOpens: make(chan string, 64),
 	}
 	c.Conns.Store(1)
@@ -401,7 +402,7 @@ func (c *Client) WatchBash(ctx context.Context, work *conversationv1.DetachedWor
 	return stream, nil
 }
 
-func (c *Client) Connectivity() <-chan shimclient.LinkState { return c.Links }
+func (c *Client) Connectivity() <-chan shimapi.LinkState { return c.Links }
 
 func (c *Client) Connections() uint64 { return c.Conns.Load() }
 
@@ -411,7 +412,7 @@ func (c *Client) Connections() uint64 { return c.Conns.Load() }
 // because it announces no new connection.
 func (c *Client) LinkBack() {
 	c.Conns.Add(1)
-	c.Links <- shimclient.LinkConnected
+	c.Links <- shimapi.LinkConnected
 }
 
 // NextAgentOpen returns the next WatchAgent the watcher opened, a stashed one
@@ -652,32 +653,32 @@ func (c *Client) ForkSession(context.Context, *shimv1.ForkSessionRequest) (*shim
 }
 
 func (c *Client) Occupy(string) (func(), error) { panic("sessionwatcher must not take the lease") }
-func (c *Client) Kill(context.Context, shimclient.KillAttribution) error {
+func (c *Client) Kill(context.Context, shimapi.KillAttribution) error {
 	panic("sessionwatcher must never kill: attach ends nothing")
 }
-func (c *Client) Detach()                            { panic("sessionwatcher must not detach the client") }
-func (c *Client) Exited() <-chan shimclient.ExitInfo { return c.Exits }
-func (c *Client) PID() int                           { return 4242 }
+func (c *Client) Detach()                         { panic("sessionwatcher must not detach the client") }
+func (c *Client) Exited() <-chan shimapi.ExitInfo { return c.Exits }
+func (c *Client) PID() int                        { return 4242 }
 
 // Died answers the reaped exit, or the staged exiting one when no reap is in.
-func (c *Client) Died() (shimclient.ExitInfo, bool) {
+func (c *Client) Died() (shimapi.ExitInfo, bool) {
 	if info, ok := c.Reaped(); ok {
 		return info, true
 	}
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	if c.Exiting == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *c.Exiting, true
 }
 
 // Reaped answers the decoded exit the fake was told to hold.
-func (c *Client) Reaped() (shimclient.ExitInfo, bool) {
+func (c *Client) Reaped() (shimapi.ExitInfo, bool) {
 	c.Mu.Lock()
 	defer c.Mu.Unlock()
 	if c.ReapedExit == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *c.ReapedExit, true
 }

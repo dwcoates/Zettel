@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 // ---- the last turn result outlives the daemon that saw it ----
@@ -36,7 +36,7 @@ func resultResolver(t *testing.T, stored *promptstate.TurnResult) (sidebar.Resol
 	rec := workspace(string(theWS), "one")
 	rec.Result = stored
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	return r, reports
 }
@@ -129,7 +129,7 @@ func viewedResolver(t *testing.T, stored *promptstate.TurnResult, viewed string)
 	rec.Result = stored
 	rec.ViewedStatus = viewed
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	return r, reports
 }
@@ -242,7 +242,7 @@ func TestALinkFollowedBeforeADraftWasLeftViewsNothing(t *testing.T) {
 func TestALiveTurnBeforeTheRegistryIsNotOverwrittenByTheRecord(t *testing.T) {
 	// Arrange: the adopted shim's running turn is told before the registry.
 	r, _ := newResolver(t)
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.OnTurnRunningAtAttach(theWS, "turn-1", nil)
 
@@ -656,7 +656,7 @@ func TestASettledRowHandsTheRecordAgainWhatWasDecidedHere(t *testing.T) {
 			rec := workspace(string(theWS), "one")
 			rec.Result = done
 			r.SetRegistry(registry(rec))
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 			tt.here(r)
 			results, viewed, statuses = nil, nil, 0
@@ -686,10 +686,10 @@ func TestARestoredViewedFactWaitsOutTheBringUpsArms(t *testing.T) {
 	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkDialing)
+	r.OnLink(theWS, shimapi.LinkDialing)
 
 	// Act: the link connects and the row settles on its restored done.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Assert.
@@ -715,7 +715,7 @@ func TestATurnBeforeTheRestoredArmDropsTheRestoredViewedFact(t *testing.T) {
 	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	rec.ViewedStatus = "done"
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.SetTurn(theWS, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 

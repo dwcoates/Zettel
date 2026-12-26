@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/lockwatch/lockwatchtest"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -69,7 +69,7 @@ func TestALogSinkIsResolvedOffTheRostersLock(t *testing.T) {
 		{name: "a select of a workspace on the central sink", ws: gone.ID, want: false,
 			change: func(r sidebar.Resolver) { r.SetSelection(selectionOf(gone, w1), sidebar.SelectStamp{ID: "sel"}) }},
 		{name: "a change of a workspace on the central sink", ws: gone.ID, want: false,
-			change: func(r sidebar.Resolver) { r.OnLink(gone.ID, shimclient.LinkConnected) }},
+			change: func(r sidebar.Resolver) { r.OnLink(gone.ID, shimapi.LinkConnected) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,9 +102,9 @@ func TestAnOpenWorkspacesSinkIsTriedAgainOnceItsDirectoryIsBack(t *testing.T) {
 		change func(r sidebar.Resolver)
 		want   bool
 	}{
-		{name: "a change of the workspace", want: true, change: func(r sidebar.Resolver) { r.OnLink(gone.ID, shimclient.LinkConnected) }},
+		{name: "a change of the workspace", want: true, change: func(r sidebar.Resolver) { r.OnLink(gone.ID, shimapi.LinkConnected) }},
 		{name: "a registry install", want: true, change: func(r sidebar.Resolver) { r.SetRegistry(registry(w1, gone)) }},
-		{name: "a change of another workspace", want: false, change: func(r sidebar.Resolver) { r.OnLink(w1.ID, shimclient.LinkConnected) }},
+		{name: "a change of another workspace", want: false, change: func(r sidebar.Resolver) { r.OnLink(w1.ID, shimapi.LinkConnected) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -132,7 +132,7 @@ func TestAWorkspaceDroppedAndBroughtBackInOneBatchKeepsItsSink(t *testing.T) {
 	// Arrange: a render under way, so both registries land in the next batch.
 	fx := newCombineFixture(t)
 	a, b, c := workspace(string(wsA), "a"), workspace(string(wsB), "b"), workspace(string(wsC), "c")
-	held := fx.holdRender(t, func() { fx.r.OnLink(wsA, shimclient.LinkConnected) })
+	held := fx.holdRender(t, func() { fx.r.OnLink(wsA, shimapi.LinkConnected) })
 
 	// Act
 	dones := fx.queueBehind(t,
@@ -165,12 +165,12 @@ func TestAMovedWorkspaceTakesItsNewDirectorysSinkInOneBatch(t *testing.T) {
 	<-fx.queued
 	moved := b
 	moved.Dir = b.Dir + "-renamed"
-	held := fx.holdRender(t, func() { fx.r.OnLink(wsA, shimclient.LinkConnected) })
+	held := fx.holdRender(t, func() { fx.r.OnLink(wsA, shimapi.LinkConnected) })
 
 	// Act
 	dones := fx.queueBehind(t,
 		func() { fx.r.SetRegistry(withSpaceLeads(registry(a, moved))) },
-		func() { fx.r.OnLink(wsB, shimclient.LinkConnected) })
+		func() { fx.r.OnLink(wsB, shimapi.LinkConnected) })
 	close(fx.gate.released)
 	<-held
 	for _, done := range dones {
@@ -269,9 +269,9 @@ func TestALongRenderIsRecordedAsAHoldOfTheRostersLock(t *testing.T) {
 
 	// Act
 	slow = lockwatch.HoldBudget
-	r.OnLink("w1", shimclient.LinkConnected)
+	r.OnLink("w1", shimapi.LinkConnected)
 	slow = 0
-	r.OnLink("w1", shimclient.LinkDead)
+	r.OnLink("w1", shimapi.LinkDead)
 
 	// Assert
 	recs := dlog.FilterRecords(surfaces.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.sidebar.lock_held"})

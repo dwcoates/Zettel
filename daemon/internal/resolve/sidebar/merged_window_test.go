@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/viewstate"
 )
@@ -426,7 +426,7 @@ func TestMergedPageRowsCarryTheirMergedStatus(t *testing.T) {
 	// Arrange: a live workspace whose merge lands.
 	r, _ := newResolver(t)
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.SetMerge(theWS, mergeStates["merged"])
 
@@ -449,7 +449,7 @@ func TestMergedPageFeedsNoDurableSink(t *testing.T) {
 		sidebar.WithStatusChangeSink(func(ids.WorkspaceID, time.Time) { mu.Lock(); reports++; mu.Unlock() }),
 		sidebar.WithResultSink(func(ids.WorkspaceID, *promptstate.TurnResult) { mu.Lock(); reports++; mu.Unlock() }))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.SetRegistry(registry(mergedAt(string(theWS), 0)))
 	mu.Lock()
 	before := reports
@@ -522,7 +522,7 @@ func TestAMergedWorkspacesArmMoveIsStillAStatusChange(t *testing.T) {
 		changes = append(changes, ws)
 	}))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.SetMerge(theWS, mergeStates["merged"])
 	r.SetRegistry(registry(mergedAt(string(theWS), 0)))
 	mu.Lock()
@@ -530,7 +530,7 @@ func TestAMergedWorkspacesArmMoveIsStillAStatusChange(t *testing.T) {
 	mu.Unlock()
 
 	// Act: its session ends, which recedes it to inactive.
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDead)
 
 	// Assert.
 	mu.Lock()

@@ -8,12 +8,12 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // THE QUEUE'S DELIVERY SURFACE.
@@ -193,7 +193,7 @@ func (s *sender) startTurn(ctx context.Context, turn ids.TurnID, said *conversat
 		// prompt arrived (seen under load: "the shim refused the turn ...
 		// the shim died: unavailable: dial unix ...: connection refused",
 		// TestAPromptSentRightAfterAShimDiesIsDelivered).
-		if errors.Is(err, shimclient.ErrShimDied) {
+		if errors.Is(err, shimapi.ErrShimDied) {
 			return nil, fmt.Errorf("%w: %w", promptapi.ErrShimDied, err)
 		}
 		// NOR IS ONE THIS DAEMON STOOD DOWN UNDER THE CALL (forQueue): a kill
@@ -221,7 +221,7 @@ func (s *sender) startTurn(ctx context.Context, turn ids.TurnID, said *conversat
 // that prompt as delivered (promptapi.ErrPromptRecorded) rather than holding
 // it to be said twice.
 func forQueue(err error) error {
-	if errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, promptapi.ErrPromptRecorded) {
+	if errors.Is(err, shimapi.ErrStandDownOrdered) && !errors.Is(err, promptapi.ErrPromptRecorded) {
 		return fmt.Errorf("%w: %w", promptapi.ErrShimStoodDown, err)
 	}
 	return err

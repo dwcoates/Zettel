@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"zettel/daemon/internal/deployapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/daemon/internal/workspaceapi"
@@ -80,7 +81,7 @@ var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's par
 // one of each at its own bound. A shim this daemon let go for another to adopt is
 // waited out within the same bound. A shim being spawned is not one of them: it
 // takes the lock in StartSession, which this daemon calls connected.
-const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
+const DefaultForkConnectBound = shimapi.DefaultAdoptBound + shimapi.GracefulKillBound
 
 // DefaultForkAnswerBound bounds one answer about a fork's parent from the daemon
 // that serves it (ForkPeers), which may first wait out, each within its own
@@ -482,7 +483,7 @@ func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Clien
 		if cut := startCut(ctx, log, "the parent shim's fork point", err); cut != nil {
 			return nil, fmt.Errorf("%w: ask the parent's shim for the fork point: %w", ErrForkRefused, cut)
 		}
-		if errors.Is(err, shimclient.ErrDetached) || errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrDetached) || errors.Is(err, shimapi.ErrStandDownOrdered) {
 			// THIS DAEMON LET THE SHIM GO WHILE IT WAS ASKED, to hand the parent on
 			// or to stop it: neither says anything of the conversation.
 			log.Info(opBringUp, "this daemon let the fork's parent's shim go while it was asked for the fork point", dlog.Context{"cause": err.Error()})

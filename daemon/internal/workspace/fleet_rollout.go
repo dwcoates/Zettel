@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -1513,7 +1514,7 @@ func (f *Fleet) StandDownFinished(ctx context.Context, ws ids.WorkspaceID) (int,
 	// ARMED BEFORE THE KILL, as teardown arms it: the exit is one this daemon
 	// ordered.
 	client.StandDown()
-	if err := client.Kill(ctx, shimclient.KillAttribution{
+	if err := client.Kill(ctx, shimapi.KillAttribution{
 		Actor: "workspace.stand_down_finished", Reason: "its workspace is finished and no daemon holds it",
 	}); err != nil {
 		return client.PID(), false, fmt.Errorf("workspace: stand down the leftover shim of %q: %w", ws, err)
@@ -1613,9 +1614,9 @@ func (f *Fleet) RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, co
 // parked shim, and without it the surfaces draw whatever link they last knew
 // over the gate the user has to answer.
 func (f *Fleet) standCarriedColdGate(ws ids.WorkspaceID, vendorSessionID string, cold *conversationv1.SessionCold, configDir string) {
-	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkConnected)
-	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkConnected)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkConnected)
+	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkConnected)
+	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkConnected)
+	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkConnected)
 	f.raiseColdGate(ws, vendorSessionID, cold, configDir, RaiseStanding)
 	f.publishHost(ws)
 }
@@ -1626,7 +1627,7 @@ func (f *Fleet) standCarriedColdGate(ws ids.WorkspaceID, vendorSessionID string,
 // the same path -- watcher told first, terminals written, then the process --
 // as every other stand-down in the daemon.
 //
-// THE ASK LEAVES THE KILL ITS ROOM (shimclient.GracefulKillBound) inside the
+// THE ASK LEAVES THE KILL ITS ROOM (shimapi.GracefulKillBound) inside the
 // caller's bound. An ask that hung to the bound's end left the kill no time to
 // see the process go: a shim that was stopped was reported as one still
 // running, and the faults that end with a shim stayed open.
@@ -1635,7 +1636,7 @@ func (f *Fleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	f.oweCutTurn(ctx, ws)
 	ask, end := ctx, context.CancelFunc(func() {})
 	if bound, bounded := ctx.Deadline(); bounded {
-		ask, end = clock.System{}.WithDeadline(ctx, bound.Add(-shimclient.GracefulKillBound))
+		ask, end = clock.System{}.WithDeadline(ctx, bound.Add(-shimapi.GracefulKillBound))
 	}
 	f.askForcedEnd(ask, ws)
 	end()

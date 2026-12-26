@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -282,7 +283,7 @@ type FleetDeps struct {
 	// Now supplies the instants the fleet stamps; nil means time.Now.
 	Now func() time.Time
 	// AdoptBound bounds ONE adoption of an already-running shim. Zero means
-	// shimclient.DefaultAdoptBound, which is where the sizing is stated; it is
+	// shimapi.DefaultAdoptBound, which is where the sizing is stated; it is
 	// a field for the same reason Probe is, so the give-up is exercised
 	// without waiting the real bound out.
 	AdoptBound time.Duration
@@ -540,7 +541,7 @@ type Fleet struct {
 	// another daemon. Spent by the watcher that starts. See opening.go.
 	carried map[ids.WorkspaceID]sessionapi.Pointers
 	// reapedAt is, per workspace, when the last shim THIS DAEMON HELD for it
-	// was concluded gone (shimclient.ExitInfo.At). Nothing that shim wrote can
+	// was concluded gone (shimapi.ExitInfo.At). Nothing that shim wrote can
 	// be later, so a transcript last written at or before it has no writer
 	// this daemon cannot account for. See noteReap and newestAdoptable.
 	reapedAt map[ids.WorkspaceID]time.Time
@@ -726,7 +727,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	}
 	adoptBound := deps.AdoptBound
 	if adoptBound <= 0 {
-		adoptBound = shimclient.DefaultAdoptBound
+		adoptBound = shimapi.DefaultAdoptBound
 	}
 	forkConnectBound := deps.ForkConnectBound
 	if forkConnectBound <= 0 {
@@ -1514,9 +1515,9 @@ func (f *Fleet) MarkUnserved(ws ids.WorkspaceID) {
 	f.deps.Log.Global().Info(opBringUp, "this daemon serves no session for an undetermined workspace; its views say so", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws),
 	})
-	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
+	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
+	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
 }
 
 // Start brings a workspace's session up: the mount IS the revival.
@@ -2473,14 +2474,14 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// wrong with this workspace, and the next daemon revives it. The arm is
 	// `spawn_failed`, which is the arm the caller already read for this state
 	// and the only landed one that fits; the error additionally wraps
-	// shimclient.ErrStandingDown so the register can tell the departure from a
+	// shimapi.ErrStandingDown so the register can tell the departure from a
 	// shim that genuinely would not come up.
 	if f.deps.Supervisor.StandingDown() {
 		log.Info(opBringUp, "no shim is brought up: this daemon is standing down", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 		})
-		return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
-			refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
+		return nil, pathNone, fmt.Errorf("%w: %w", shimapi.ErrStandingDown,
+			refuse(log, "OpenWorkspace", ArmSpawnFailed, shimapi.ErrStandingDown.Error(), false))
 	}
 	// A DAEMON BRINGS UP ONLY WHAT IT SERVES (2026-10-30 17:49:27: the
 	// outgoing daemon of a long handover took a prompt for a workspace its
@@ -2746,15 +2747,15 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 			// shim at all.
 		})
 		release()
-		if errors.Is(err, shimclient.ErrStandingDown) {
+		if errors.Is(err, shimapi.ErrStandingDown) {
 			// THE SUPERVISOR BEGAN STANDING DOWN between the check above and
 			// this spawn: the supervisor's own refusal is the authoritative
 			// answer, and it is the same refusal, recorded the same way.
 			log.Info(opBringUp, "no shim is brought up: this daemon began standing down as the spawn was asked", dlog.Context{
 				dlog.KeyWorkspaceID: string(ws), "socket": udsPath,
 			})
-			return nil, pathNone, fmt.Errorf("%w: %w", shimclient.ErrStandingDown,
-				refuse(log, "OpenWorkspace", ArmSpawnFailed, shimclient.ErrStandingDown.Error(), false))
+			return nil, pathNone, fmt.Errorf("%w: %w", shimapi.ErrStandingDown,
+				refuse(log, "OpenWorkspace", ArmSpawnFailed, shimapi.ErrStandingDown.Error(), false))
 		}
 		if err != nil && errors.Is(err, context.Canceled) && ctx.Err() != nil {
 			// THE CALLER WITHDREW THE BRING-UP: its context was cancelled (a
@@ -2847,7 +2848,7 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 		Evidence:  map[string]string{"stderr_tail": cause.Error()},
 		OpenedAt:  f.now(),
 	}
-	var death *shimclient.BringUpDeathError
+	var death *shimapi.BringUpDeathError
 	if errors.As(cause, &death) {
 		log.Debug("daemon.workspace.flow_decision", "selected a workspace flow branch: errors.As(cause, &death)", dlog.Context{"function": "workspace", "condition": "errors.As(cause, &death)"})
 		fault.Evidence["exit_code"] = strconv.Itoa(death.Exit.Code)
@@ -2863,9 +2864,9 @@ func (f *Fleet) noteStartFailed(ctx context.Context, log dlog.Logger, ws ids.Wor
 	// step; this states the line that explains it, out of the fault's own
 	// evidence so the two cannot disagree.
 	f.deps.Footer.SetStartFailed(ws, &viewapi.StartFailed{Detail: health.StartFailedDetail(fault)})
-	f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-	f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+	f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
+	f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
+	f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
 	f.publishHost(ws)
 }
 
@@ -3341,7 +3342,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 		// would not come up, but because the daemon killed the shim it was
 		// asking. The error is still returned and the bring-up still stops;
 		// only the record says which of the two happened.
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			log.Info(opBringUp, "the StartSession call ended in a stand-down this daemon ordered",
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("start session for %q: %w", ws, err)
@@ -3349,7 +3350,7 @@ func (f *Fleet) askToStartSession(ctx context.Context, log dlog.Logger, ws ids.W
 		// A START THAT FAILED AFTER THE HANDOVER IS NOT A FAILED START
 		// EITHER: its shim is the successor's since the Detach
 		// (shimTakenFrom).
-		if errors.Is(err, shimclient.ErrDetached) {
+		if errors.Is(err, shimapi.ErrDetached) {
 			log.Info(opBringUp, "the StartSession call ended in the handover of its shim to a successor",
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("start session for %q: %w", ws, err)
@@ -4139,9 +4140,9 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// THE CALLER'S BOUND REACHES THE KILL. It did not: this handed Kill no
 	// context at all, so the drain's stand-down sat through the whole SIGTERM
 	// grace and the escalation after it whatever its own budget said. The
-	// bound is real now, and shimclient.GracefulKillBound is what a caller
+	// bound is real now, and shimapi.GracefulKillBound is what a caller
 	// must leave for a graceful stop to fit inside it.
-	killErr := session.client.Kill(ctx, shimclient.KillAttribution{
+	killErr := session.client.Kill(ctx, shimapi.KillAttribution{
 		Actor:  "workspace.stop",
 		Reason: reason,
 		Force:  force,
@@ -4164,15 +4165,15 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 	// footer, topbar and sidebar showing a live link for a session nothing is
 	// serving. The error below is what says the reap was never witnessed.
 	if drawn {
-		f.deps.Sinks.Footer.OnLink(ws, shimclient.LinkDead)
-		f.deps.Sinks.Topbar.OnLink(ws, shimclient.LinkDead)
-		f.deps.Sinks.Sidebar.OnLink(ws, shimclient.LinkDead)
+		f.deps.Sinks.Footer.OnLink(ws, shimapi.LinkDead)
+		f.deps.Sinks.Topbar.OnLink(ws, shimapi.LinkDead)
+		f.deps.Sinks.Sidebar.OnLink(ws, shimapi.LinkDead)
 	}
 	// THE END IS RECORDED BEFORE THIS RETURNS (terminalrecord.go), on every
 	// path that leaves no shim behind: a kill that answered, and one whose
 	// bound ran out with the SIGKILL already gone out. A SIGKILL that could
 	// not be sent may leave the shim running, so that stop records nothing.
-	if killErr == nil || errors.Is(killErr, shimclient.ErrSIGKILLed) {
+	if killErr == nil || errors.Is(killErr, shimapi.ErrSIGKILLed) {
 		if err := f.recordStopEnded(ctx, ws, reason); err != nil {
 			return errors.Join(err, killErrOf(ws, killErr))
 		}
@@ -4468,7 +4469,7 @@ func (f *Fleet) holds(ws ids.WorkspaceID, client shimclient.Client) bool {
 // ErrShimTaken when the shim was taken from that start while it ran, and nil
 // when the start still holds it. It is taken when the fleet no longer holds
 // CLIENT (a handover's transfer, a kill), and when the call itself failed
-// after the handover's Detach (shimclient.ErrDetached): a handover that
+// after the handover's Detach (shimapi.ErrDetached): a handover that
 // lands between the fleet's release of the entry and the call's return is
 // caught by the first, and a call that failed on the handed-over shim before
 // the entry was released by the second. Every start path labels its failure through this
@@ -4479,7 +4480,7 @@ func (f *Fleet) shimTakenFrom(ws ids.WorkspaceID, client shimclient.Client, err 
 	if err == nil {
 		return nil
 	}
-	if f.holds(ws, client) && !errors.Is(err, shimclient.ErrDetached) {
+	if f.holds(ws, client) && !errors.Is(err, shimapi.ErrDetached) {
 		return nil
 	}
 	return fmt.Errorf("start session for %q: %w: %w", ws, ErrShimTaken, err)
@@ -4730,7 +4731,7 @@ var (
 )
 
 // adoptBounded dials an already-running shim under the ONE adoption bound
-// (`shimclient.DefaultAdoptBound`), and records the attempt on both sides of
+// (`shimapi.DefaultAdoptBound`), and records the attempt on both sides of
 // the call.
 //
 // THE BOUND IS THE WHOLE POINT. `shimclient.bringUp` is a dial ladder with no

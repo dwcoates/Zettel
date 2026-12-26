@@ -13,6 +13,7 @@ import (
 
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -330,7 +331,7 @@ type fakeShim struct {
 	mu       sync.Mutex
 	detached bool
 	killReq  []*shimv1.KillSessionRequest
-	killed   []shimclient.KillAttribution
+	killed   []shimapi.KillAttribution
 	// killAnswer is what KillSession answers; the zero value is success.
 	killAnswer *shimv1.KillSessionResponse
 	killErr    error
@@ -338,16 +339,16 @@ type fakeShim struct {
 	// process refuses to go down.
 	forceErr error
 	// exited carries the one ExitInfo the test reaps it with.
-	exited chan shimclient.ExitInfo
+	exited chan shimapi.ExitInfo
 	// forced announces every force-kill, so a test synchronizes on one having
 	// happened rather than spinning on a counter.
-	forced chan shimclient.KillAttribution
+	forced chan shimapi.KillAttribution
 	// order records the engine's steps against this shim, so a test asserts the
 	// SEQUENCE and not merely that each happened.
 	order *steps
 	// died is the exit Reaped answers once the test has killed the process
 	// out from under the engine; nil while it runs.
-	died *shimclient.ExitInfo
+	died *shimapi.ExitInfo
 	// onKillSession, when set, runs as KillSession is asked, so a test acts
 	// at the point of no return.
 	onKillSession func()
@@ -413,8 +414,8 @@ func (s *fakeShim) HangUp() {
 func newFakeShim(pid int, order *steps) *fakeShim {
 	return &fakeShim{
 		pid:    pid,
-		exited: make(chan shimclient.ExitInfo, 1),
-		forced: make(chan shimclient.KillAttribution, 4),
+		exited: make(chan shimapi.ExitInfo, 1),
+		forced: make(chan shimapi.KillAttribution, 4),
 		order:  order,
 	}
 }
@@ -464,7 +465,7 @@ func (s *fakeShim) KillRequests() []*shimv1.KillSessionRequest {
 	return append([]*shimv1.KillSessionRequest(nil), s.killReq...)
 }
 
-func (s *fakeShim) Kill(_ context.Context, attr shimclient.KillAttribution) error {
+func (s *fakeShim) Kill(_ context.Context, attr shimapi.KillAttribution) error {
 	s.mu.Lock()
 	s.killed = append(s.killed, attr)
 	err := s.forceErr
@@ -482,23 +483,23 @@ func (s *fakeShim) SetForceError(err error) {
 	s.mu.Unlock()
 }
 
-func (s *fakeShim) ForceKills() []shimclient.KillAttribution {
+func (s *fakeShim) ForceKills() []shimapi.KillAttribution {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]shimclient.KillAttribution(nil), s.killed...)
+	return append([]shimapi.KillAttribution(nil), s.killed...)
 }
 
-func (s *fakeShim) Exited() <-chan shimclient.ExitInfo { return s.exited }
+func (s *fakeShim) Exited() <-chan shimapi.ExitInfo { return s.exited }
 
 // Died answers the fake's reaped exit: this suite stages no exiting process.
-func (s *fakeShim) Died() (shimclient.ExitInfo, bool) { return s.Reaped() }
+func (s *fakeShim) Died() (shimapi.ExitInfo, bool) { return s.Reaped() }
 
 // Reaped answers the exit Die recorded.
-func (s *fakeShim) Reaped() (shimclient.ExitInfo, bool) {
+func (s *fakeShim) Reaped() (shimapi.ExitInfo, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.died == nil {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
 	return *s.died, true
 }
@@ -507,13 +508,13 @@ func (s *fakeShim) Reaped() (shimclient.ExitInfo, bool) {
 // bind its socket does.
 func (s *fakeShim) Die() {
 	s.mu.Lock()
-	s.died = &shimclient.ExitInfo{PID: s.pid, Code: 1}
+	s.died = &shimapi.ExitInfo{PID: s.pid, Code: 1}
 	s.mu.Unlock()
 }
 
 // Reap makes the process observably gone, which is what the engine's gate
 // waits for.
-func (s *fakeShim) Reap() { s.exited <- shimclient.ExitInfo{PID: s.pid, Code: 0} }
+func (s *fakeShim) Reap() { s.exited <- shimapi.ExitInfo{PID: s.pid, Code: 0} }
 
 // steps records the engine's ordered steps.
 type steps struct {
@@ -999,7 +1000,7 @@ func (f *fakeFleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 		return nil
 	}
 	_, _ = shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true})
-	return shim.Kill(ctx, shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
+	return shim.Kill(ctx, shimapi.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
 }
 
 func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) (Resumed, error) {

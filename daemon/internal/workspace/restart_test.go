@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 func TestRestartDelegatesToTheRelaunchEngine(t *testing.T) {
@@ -673,7 +673,7 @@ func TestStartNotZettelFaultTellsADepartureOrAVendorFaultFromAFailure(t *testing
 		wantNot bool
 	}{
 		{name: "the fleet's lifetime ended", err: fmt.Errorf("start: %w", context.Canceled), wantNot: true},
-		{name: "the daemon is standing down", err: fmt.Errorf("start: %w", shimclient.ErrStandingDown), wantNot: true},
+		{name: "the daemon is standing down", err: fmt.Errorf("start: %w", shimapi.ErrStandingDown), wantNot: true},
 		{name: "the start's shim was taken from it mid-start", err: fmt.Errorf("start: %w", ErrShimTaken), wantNot: true},
 		{name: "the vendor would not start", err: fmt.Errorf("start: %w", &startLabel{vendor: true, err: errFake}), wantNot: true},
 		{name: "the network could not be reached", err: fmt.Errorf("start: %w", &startLabel{network: true, err: errFake}), wantNot: true},

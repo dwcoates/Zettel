@@ -3,13 +3,13 @@ package footer
 import (
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/deployprogress"
 	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
-	"zettel/daemon/internal/shimclient"
 )
 
 // productionSubagent is the subagent whose own monitor and shell the owner saw
@@ -269,7 +269,7 @@ func TestAStatedOwnerTheCarrierContradictsIsKeptOutAtError(t *testing.T) {
 // where a boot's adoption announces restored work.
 func mainUnnamedLink(h *harness) {
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 }
 
 func TestWorkIsHeldOutWhileTheMainAgentIsUnnamed(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/visibilitystate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -15,7 +16,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/logging/clock/clocktest"
 )
@@ -299,7 +299,7 @@ func TestTheKeptTreeIsTheTreeAFreshBuildDraws(t *testing.T) {
 		{name: "a workspace joins a GitHub merge queue", act: func(r sidebarResolver, _ queueFixture) {
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-plain", Place: 1, Total: 2}})
 		}, built: false},
-		{name: "a workspace's session links", act: func(r sidebarResolver, _ queueFixture) { r.OnLink("w-plain", shimclient.LinkConnected) }, built: false},
+		{name: "a workspace's session links", act: func(r sidebarResolver, _ queueFixture) { r.OnLink("w-plain", shimapi.LinkConnected) }, built: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

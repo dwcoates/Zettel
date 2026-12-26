@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/opentabs"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -143,13 +143,13 @@ func TestASpawnRefusedByAStandingDownSupervisorIsNotAFailure(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.supervisor.spawnErr = shimclient.ErrStandingDown
+	f.supervisor.spawnErr = shimapi.ErrStandingDown
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, shimclient.ErrStandingDown) {
+	if !errors.Is(err, shimapi.ErrStandingDown) {
 		t.Fatalf("Start = %v, want the standing-down refusal", err)
 	}
 	if got := openKinds(f); got[health.KindShimStartFailed] != 0 {

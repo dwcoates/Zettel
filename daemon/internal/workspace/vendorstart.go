@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -259,7 +260,7 @@ func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			}
 			return started, nil
 		}
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			return nil, err
 		}
 		// THE SHIM ALREADY RUNS ITS SESSION: a start on a held shim whose

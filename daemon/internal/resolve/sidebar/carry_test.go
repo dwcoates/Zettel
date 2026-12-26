@@ -4,13 +4,13 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -152,7 +152,7 @@ func TestACarriedArmWaitsForTheFactsAndTheBringUp(t *testing.T) {
 			// Arrange
 			r, _ := joinedMirroring(t, "cold_gate")
 			r.SetIncumbentArms(nil)
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 			r.SetBringingUp(theWS, tc.bringUp)
 
@@ -246,7 +246,7 @@ func TestACarriedRowIsLetGoOnlyByWhatEstablishesItsFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			r, _ := joinedMirroring(t, "cold_gate")
-			r.OnLink(theWS, shimclient.LinkConnected)
+			r.OnLink(theWS, shimapi.LinkConnected)
 			r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 			// Act

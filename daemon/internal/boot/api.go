@@ -30,6 +30,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
@@ -56,7 +57,7 @@ import (
 // fleet's own adoptions are bounded by the same one, and a boot and a revival
 // that gave up at different instants would be two answers to one question.
 // The sizing lives with the constant.
-const DefaultAdoptBound = shimclient.DefaultAdoptBound
+const DefaultAdoptBound = shimapi.DefaultAdoptBound
 
 // Report is what one boot reconciled. It is returned rather than only logged
 // so the daemon can answer for its own startup.

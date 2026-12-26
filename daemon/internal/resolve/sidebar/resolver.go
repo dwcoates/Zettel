@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -34,7 +35,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/daemon/internal/vocab"
@@ -1986,7 +1986,7 @@ func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
 		dlog.Context{"link": linkName(link)}, func(s *wsState) {
 			s.link = link
 			s.linkSeen = true
-			if link == shimclient.LinkConnected {
+			if link == shimapi.LinkConnected {
 				s.everConnected = true
 			}
 		})
@@ -2030,13 +2030,13 @@ func terminalOutcome(success *conversationv1.AgentSuccess, failure *conversation
 // linkName spells a link state for the record.
 func linkName(link sessionwatcher.LinkState) string {
 	switch link {
-	case shimclient.LinkDialing:
+	case shimapi.LinkDialing:
 		return "dialing"
-	case shimclient.LinkConnected:
+	case shimapi.LinkConnected:
 		return "connected"
-	case shimclient.LinkRedialing:
+	case shimapi.LinkRedialing:
 		return "redialing"
-	case shimclient.LinkDead:
+	case shimapi.LinkDead:
 		return "dead"
 	default:
 		return "unknown"

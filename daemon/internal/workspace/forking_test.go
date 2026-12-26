@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/turnlatch"
 )
 
@@ -1396,8 +1396,8 @@ func TestAShimLetGoWhileItIsAskedIsWaitedOut(t *testing.T) {
 		then func(f *fleetFixture, parent ids.WorkspaceID)
 		want error
 	}{
-		{name: "handed on", err: shimclient.ErrDetached, want: ErrForkParentMoved, then: func(f *fleetFixture, parent ids.WorkspaceID) { f.stopServing(parent) }},
-		{name: "stopped", err: shimclient.ErrStandDownOrdered, then: func(f *fleetFixture, parent ids.WorkspaceID) {
+		{name: "handed on", err: shimapi.ErrDetached, want: ErrForkParentMoved, then: func(f *fleetFixture, parent ids.WorkspaceID) { f.stopServing(parent) }},
+		{name: "stopped", err: shimapi.ErrStandDownOrdered, then: func(f *fleetFixture, parent ids.WorkspaceID) {
 			f.fleet.mu.Lock()
 			defer f.fleet.mu.Unlock()
 			f.fleet.removeStoodDownLocked(parent)

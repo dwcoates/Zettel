@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ratelimittest"
-	"zettel/daemon/internal/shimclient"
 )
 
 // ptr is the address of a value, which is how an optional scalar is set.
@@ -84,7 +84,7 @@ func TestABringUpFailureStatesAPlainCauseWhateverItsOwnAccount(t *testing.T) {
 
 			// Act
 			h.r.SetStartFailed(testWS, &StartFailed{Detail: tc.detail})
-			h.r.OnLink(testWS, shimclient.LinkDead)
+			h.r.OnLink(testWS, shimapi.LinkDead)
 
 			// Assert
 			if got := zettelLine(t, h); got != "the agent process could not start" {
@@ -100,7 +100,7 @@ func TestTheBringUpFailureLineStandsUnderTheStartFailedStep(t *testing.T) {
 
 	// Act
 	h.r.SetStartFailed(testWS, &StartFailed{Detail: "exit 1: boom"})
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if h.view(t).GetStrip().GetStatus().GetZettelFault().GetStartFailed() == nil {
@@ -113,11 +113,11 @@ func TestASuccessfulLinkClearsTheBringUpFailureLine(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetStartFailed(testWS, &StartFailed{Detail: "exit 1: boom"})
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
 	connected(h)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	if got := zettelLine(t, h); got != "the agent process died" {
@@ -129,10 +129,10 @@ func TestTheBringUpFailuresOwnAccountIsRecordedOnce(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetStartFailed(testWS, &StartFailed{Detail: "exit 1: boom"})
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Assert
 	recs := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.footer.start_failed_activity"})
@@ -573,7 +573,7 @@ func TestEachStatusShowsItsOneSource(t *testing.T) {
 		}, "working", usageLine},
 		{"permission", func(h *harness) { h.r.OnPermission(testWS, mainAgent, permissionStart("p-1", "rm -rf")) }, "permission", usageLine},
 		{"question", func(h *harness) { h.r.OnQuestion(testWS, mainAgent, questionStart("q-1", "which?")) }, "question", usageLine},
-		{"starting", func(h *harness) { h.r.OnLink(testWS, shimclient.LinkDialing) }, "starting", usageLine},
+		{"starting", func(h *harness) { h.r.OnLink(testWS, shimapi.LinkDialing) }, "starting", usageLine},
 		{"loading", func(h *harness) {
 			h.r.SetTurn(testWS, &TurnStarted{At: instant})
 			h.r.OnActivity(testWS, mainAgent, memoryInjection("CLAUDE.md"))
@@ -608,13 +608,13 @@ func TestEachStatusShowsItsOneSource(t *testing.T) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindStateUnreadable, false))
 		}, "zettel_fault", why("the daemon cannot read its stored state")},
 		{"a severed link with no fault recorded", func(h *harness) {
-			h.r.OnLink(testWS, shimclient.LinkRedialing)
+			h.r.OnLink(testWS, shimapi.LinkRedialing)
 		}, "zettel_fault", why("the connection to the agent process was lost")},
 		{"a recorded fault of the drawn step", func(h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindWatchOpenRefused, false))
 		}, "zettel_fault", why("the daemon and the agent process disagree about what is running")},
 		{"a failed bring-up over a recorded fault", func(h *harness) {
-			h.r.OnLink(testWS, shimclient.LinkRedialing)
+			h.r.OnLink(testWS, shimapi.LinkRedialing)
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindBounceDied, false))
 			h.r.SetStartFailed(testWS, &StartFailed{Detail: "exit 1"})
 		}, "zettel_fault", why("the agent process could not start")},
@@ -675,7 +675,7 @@ func TestADeploysProgressStandsOverEveryStatusesOwnLine(t *testing.T) {
 	}{
 		{"idle", func(h *harness) {}},
 		{"working", func(h *harness) { h.r.SetTurn(testWS, &TurnStarted{At: instant}) }},
-		{"a fault", func(h *harness) { h.r.OnLink(testWS, shimclient.LinkRedialing) }},
+		{"a fault", func(h *harness) { h.r.OnLink(testWS, shimapi.LinkRedialing) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

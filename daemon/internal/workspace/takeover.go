@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
@@ -138,7 +139,7 @@ func (f *Fleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	current := f.sessions[ws]
 	if letGo == nil || current != letGo {
 		f.mu.Unlock()
-		if err := c.Kill(ctx, shimclient.KillAttribution{
+		if err := c.Kill(ctx, shimapi.KillAttribution{
 			Actor: "workspace.take_over", Reason: "the workspace's session was stopped while it moved to this shim", Force: true,
 		}); err != nil {
 			log.Error(opTakeOver, "the session was stopped while it moved to a new shim, and that shim could not be stopped", dlog.Context{"shim_pid": c.PID(), "cause": err.Error()})

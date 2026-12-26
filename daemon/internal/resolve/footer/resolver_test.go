@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -1051,7 +1051,7 @@ func TestAFrameForAnUnboundWorkspaceIsRecordedNotACrash(t *testing.T) {
 	// Act
 	recovered := func() (got any) {
 		defer func() { got = recover() }()
-		r.OnLink("ws-unbound", shimclient.LinkConnected)
+		r.OnLink("ws-unbound", shimapi.LinkConnected)
 		return nil
 	}()
 
@@ -1237,7 +1237,7 @@ func TestTheClockFreezesAtTheTurnsEnd(t *testing.T) {
 			h.r.SetTurnEnded(testWS, promptstate.CloseCompleted)
 		}},
 		{name: "a dead shim", end: func(h *harness) {
-			h.r.OnLink(testWS, shimclient.LinkDead)
+			h.r.OnLink(testWS, shimapi.LinkDead)
 		}},
 		{name: "a dead query", end: func(h *harness) {
 			h.r.OnSessionUpdate(testWS, queryDiedUpdate())
@@ -1373,7 +1373,7 @@ func TestAnUnboundWorkspaceIsResolvedThroughTheRegistry(t *testing.T) {
 			// Act
 			recovered := func() (got any) {
 				defer func() { got = recover() }()
-				r.OnLink("ws-unbound", shimclient.LinkConnected)
+				r.OnLink("ws-unbound", shimapi.LinkConnected)
 				return nil
 			}()
 
@@ -1535,7 +1535,7 @@ func TestOpenItemsWithNoMainAgentNamedAreRefusedLoudly(t *testing.T) {
 	// Arrange: the link is up but the main agent was never named.
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Act
 	h.r.OnTurnRunningAtAttach(testWS, testTurnID, nil, []*conversationv1.SessionOpenActivity{

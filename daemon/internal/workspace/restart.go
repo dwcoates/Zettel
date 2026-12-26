@@ -12,7 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
 )
@@ -345,7 +345,7 @@ func startNotZettelFault(err error) (string, bool) {
 		return "met a vendor that would not start; its vendor fault stands", true
 	case ctxend.Is(err):
 		return "ended when its context was cancelled", true
-	case errors.Is(err, shimclient.ErrStandingDown):
+	case errors.Is(err, shimapi.ErrStandingDown):
 		return "stopped because this daemon is standing down", true
 	case errors.Is(err, ErrShimTaken):
 		return "ended when its shim was taken from it (handed to a successor, or stopped)", true

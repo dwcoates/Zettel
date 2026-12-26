@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -45,7 +46,7 @@ func throughShim[T any](f *Fleet, ws ids.WorkspaceID, read func(shimclient.Clien
 		return none, viewapi.ErrNoHistorySource
 	}
 	answer, err := read(client)
-	if errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if errors.Is(err, shimapi.ErrStandDownOrdered) {
 		return none, f.readEndedInStandDown(ws, err)
 	}
 	return answer, err

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/logging/clock/clocktest"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -186,7 +186,7 @@ func TestTheCombinedCommit(t *testing.T) {
 		fx := newCombineFixture(t)
 		leader := fx.holdRender(t, func() { fx.r.SetBringingUp(wsA, true) })
 		waiters := fx.queueBehind(t,
-			func() { fx.r.OnLink(wsB, shimclient.LinkDead) },
+			func() { fx.r.OnLink(wsB, shimapi.LinkDead) },
 			func() { fx.r.SetOpening(wsC, true) })
 
 		// Act
@@ -329,8 +329,8 @@ func TestThePostingView(t *testing.T) {
 		// Arrange
 		fx := newCombineFixture(t)
 		leader := fx.holdRender(t, func() { fx.r.SetBringingUp(wsA, true) })
-		fx.r.Posting().OnLink(wsB, shimclient.LinkConnected)
-		fx.r.Posting().OnLink(wsC, shimclient.LinkConnected)
+		fx.r.Posting().OnLink(wsB, shimapi.LinkConnected)
+		fx.r.Posting().OnLink(wsC, shimapi.LinkConnected)
 		fx.r.Posting().SetOpening(wsB, true)
 		for want := 1; want <= 3; want++ {
 			if depth := <-fx.queued; depth != want {

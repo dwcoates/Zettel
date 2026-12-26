@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -544,7 +545,7 @@ func TestShimRefusedAnswersARefusalFromAShimStandingDownAsTheStandDown(t *testin
 			if !ok || refusal.Verb != "SetSessionModel" || refusal.Arm != "vendor_refused" || refusal.Detail != "Query closed before response received" {
 				t.Fatalf("err = %v, want the refusal kept whole in the chain", err)
 			}
-			if got := errors.Is(err, shimclient.ErrStandDownOrdered); got != tt.wantStoodDown {
+			if got := errors.Is(err, shimapi.ErrStandDownOrdered); got != tt.wantStoodDown {
 				t.Fatalf("errors.Is(err, ErrStandDownOrdered) = %v, want %v", got, tt.wantStoodDown)
 			}
 		})
@@ -671,7 +672,7 @@ func TestEveryShimVerbAnswersARefusalFromAShimStandingDownAsTheStandDown(t *test
 			if !ok || refusal.Verb != tt.verb || refusal.Detail != stoodDownFailureDetail {
 				t.Fatalf("err = %v, want %s's refusal kept in the chain", err, tt.verb)
 			}
-			if !errors.Is(err, shimclient.ErrStandDownOrdered) {
+			if !errors.Is(err, shimapi.ErrStandDownOrdered) {
 				t.Fatalf("err = %v, want the stand-down", err)
 			}
 			if got := errors.Is(err, promptapi.ErrShimStoodDown); got != tt.forQueue {

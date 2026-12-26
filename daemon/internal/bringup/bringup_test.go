@@ -15,7 +15,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
@@ -139,7 +139,7 @@ func TestRunClassifiesEachWorkspacesOutcome(t *testing.T) {
 		{
 			name: "a start this daemon stood down is stood down",
 			arrange: func(f *fixture) {
-				f.startErr["a"] = fmt.Errorf("start: %w", shimclient.ErrStandDownOrdered)
+				f.startErr["a"] = fmt.Errorf("start: %w", shimapi.ErrStandDownOrdered)
 			},
 			want: func(r Report) []ids.WorkspaceID { return r.StoodDown },
 		},
@@ -220,8 +220,8 @@ func TestRunDoesNotRecordAStandDownAsAnError(t *testing.T) {
 		name string
 		err  error
 	}{
-		{name: "a stand-down this daemon ordered", err: shimclient.ErrStandDownOrdered},
-		{name: "a spawn refused because the daemon is standing down", err: shimclient.ErrStandingDown},
+		{name: "a stand-down this daemon ordered", err: shimapi.ErrStandDownOrdered},
+		{name: "a spawn refused because the daemon is standing down", err: shimapi.ErrStandingDown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -466,7 +466,7 @@ func TestRunDoesNotTimeAStartItNeverRanOrCutShort(t *testing.T) {
 		{
 			"a start this daemon stood down",
 			func(f *fixture) context.Context {
-				f.startErr["a"] = fmt.Errorf("start: %w", shimclient.ErrStandDownOrdered)
+				f.startErr["a"] = fmt.Errorf("start: %w", shimapi.ErrStandDownOrdered)
 				return context.Background()
 			},
 		},
@@ -575,8 +575,8 @@ func TestIsStandDownNamesEveryStopThisDaemonOrdered(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{name: "a stand-down the supervisor ordered", err: fmt.Errorf("start: %w", shimclient.ErrStandDownOrdered), want: true},
-		{name: "a spawn refused while standing down", err: fmt.Errorf("start: %w", shimclient.ErrStandingDown), want: true},
+		{name: "a stand-down the supervisor ordered", err: fmt.Errorf("start: %w", shimapi.ErrStandDownOrdered), want: true},
+		{name: "a spawn refused while standing down", err: fmt.Errorf("start: %w", shimapi.ErrStandingDown), want: true},
 		{name: "a workspace no longer served here", err: fmt.Errorf("start: %w", ErrNotServed), want: true},
 		{name: "a shim that would not spawn", err: errors.New("the shim would not spawn"), want: false},
 		{name: "no error", err: nil, want: false},

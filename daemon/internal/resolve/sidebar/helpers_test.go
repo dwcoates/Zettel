@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/daemon/internal/vocab"
 )
@@ -283,7 +283,7 @@ func (f *fanned) OnSessionUpdate(ws ids.WorkspaceID, update *conversationv1.Sess
 	f.Resolver.OnSessionUpdate(ws, update)
 }
 
-func (f *fanned) OnLink(ws ids.WorkspaceID, link shimclient.LinkState) {
+func (f *fanned) OnLink(ws ids.WorkspaceID, link shimapi.LinkState) {
 	f.bindFooter(ws)
 	f.footer.OnLink(ws, link)
 	f.Resolver.OnLink(ws, link)

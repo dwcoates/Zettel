@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/visibilitystate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 )
 
@@ -63,7 +63,7 @@ func foldedOne() sidebar.Registry {
 // liveSession brings WS to a proven, idle session: its link connected and its
 // session started.
 func liveSession(r sidebar.Resolver, ws ids.WorkspaceID) {
-	r.OnLink(ws, shimclient.LinkConnected)
+	r.OnLink(ws, shimapi.LinkConnected)
 	r.OnSessionStarted(ws, &conversationv1.SessionStarted{VendorSessionId: "vendor-" + string(ws)})
 }
 
@@ -208,7 +208,7 @@ func TestAFoldedStartingWorkspaceIsVisible(t *testing.T) {
 	r.SetRegistry(foldedOne())
 
 	// Act: the session is dialing, which draws the grey init mark.
-	r.OnLink(theWS, shimclient.LinkDialing)
+	r.OnLink(theWS, shimapi.LinkDialing)
 
 	// Assert
 	if got := visibilities(t, r)[string(theWS)]; got != "unselected_visible" {

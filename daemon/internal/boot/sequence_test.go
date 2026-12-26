@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -2217,7 +2218,7 @@ func TestAStandDownDuringTheBringUpIsNotAFailedBringUp(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimclient.ErrStandDownOrdered)
+	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimapi.ErrStandDownOrdered)
 
 	// Act.
 	_, brought := h.runAndBringUp(t)
@@ -2238,7 +2239,7 @@ func TestAStandDownDuringTheBringUpIsNotRecordedAsAnError(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.register(t, t.TempDir(), sessionlock.StateFree)
-	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimclient.ErrStandDownOrdered)
+	h.startErrs[ws.ID] = fmt.Errorf("start session for %q: %w", ws.ID, shimapi.ErrStandDownOrdered)
 
 	// Act.
 	h.runAndBringUp(t)

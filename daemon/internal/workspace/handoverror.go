@@ -7,7 +7,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/rollout"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 // HandedOver answers whether ERR is a HANDOVER rather than a failure: the
@@ -21,7 +21,7 @@ func HandedOver(err error) bool {
 		return true
 	}
 	return errors.Is(err, bringup.ErrNotServed) ||
-		errors.Is(err, shimclient.ErrStandingDown) ||
+		errors.Is(err, shimapi.ErrStandingDown) ||
 		errors.Is(err, rollout.ErrNotYetAdopted) ||
 		errors.Is(err, bounce.ErrMovedAway) ||
 		errors.Is(err, context.Canceled)

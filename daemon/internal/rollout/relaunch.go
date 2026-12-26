@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -468,7 +469,7 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 	if errors.Is(err, ErrResumeRestarted) {
 		return fresh, Resumed{}, err
 	}
-	if errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if errors.Is(err, shimapi.ErrStandDownOrdered) {
 		// THIS DAEMON STOOD THE NEW SHIM DOWN UNDER THE RESUME: a kill or a
 		// close of the workspace raced the bounce (2026-11-20, integration
 		// TestQueryDiedDrawsTheTurnsTerminal on the canonical daemon), and the
@@ -569,7 +570,7 @@ func (c *controller) retirePrelaunch(ctx context.Context, fresh shimclient.Clien
 		// a move that stops before then has no prelaunch to retire.
 		return
 	}
-	if err := fresh.Kill(ctx, shimclient.KillAttribution{
+	if err := fresh.Kill(ctx, shimapi.KillAttribution{
 		Actor:  "rollout.relaunch",
 		Reason: fmt.Sprintf("a %s bounce failed or was deferred before the prelaunched shim was installed", reason),
 		Force:  true,
@@ -678,7 +679,7 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 	// stand-down rpc forever, and an unbounded call never reaches the window
 	// or the SIGKILL behind it -- the restart that exists for a stuck
 	// workspace would then be stuck itself. The bound contains the shim's own
-	// teardown worst case (shimclient.DefaultStandBound).
+	// teardown worst case (shimapi.DefaultStandBound).
 	callCtx, endCall := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
 	answer, err := old.KillSession(callCtx, &shimv1.KillSessionRequest{Force: force})
 	endCall()
@@ -713,7 +714,7 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 			// A STAND-DOWN THIS DAEMON HAD ALREADY ORDERED (a keep-alive
 			// cycle's drain.CycleDown racing the restart) is no failure:
 			// the shim left as it was told, by the other order.
-			if errors.Is(err, shimclient.ErrStandDownOrdered) {
+			if errors.Is(err, shimapi.ErrStandDownOrdered) {
 				c.log.Info(opRelaunch, "the forced stand-down lost a race with a stand-down this daemon had already ordered, and the shim left; the gate is passed", left)
 				return nil
 			}
@@ -762,8 +763,8 @@ func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws id
 // killAndReap force-kills the old shim and waits for the reap gate: the
 // kernel's exit event, so at most one vendor binary ever touches the
 // session's transcript.
-func (c *controller) killAndReap(ctx context.Context, old shimclient.Client, exited <-chan shimclient.ExitInfo, ws ids.WorkspaceID, reason RelaunchReason, why string, fields dlog.Context) error {
-	if err := old.Kill(ctx, shimclient.KillAttribution{
+func (c *controller) killAndReap(ctx context.Context, old shimclient.Client, exited <-chan shimapi.ExitInfo, ws ids.WorkspaceID, reason RelaunchReason, why string, fields dlog.Context) error {
+	if err := old.Kill(ctx, shimapi.KillAttribution{
 		Actor:  "rollout.relaunch",
 		Reason: fmt.Sprintf("%s during a %s relaunch", why, reason),
 		Force:  true,
@@ -787,16 +788,16 @@ func (c *controller) killAndReap(ctx context.Context, old shimclient.Client, exi
 // gate. A shim still running at the window's end never vouched that nothing
 // is live in it, so it is left serving untouched and the bounce is deferred,
 // at ERROR: the shim did not answer.
-func (c *controller) awaitUnansweredStandDown(ctx context.Context, exited <-chan shimclient.ExitInfo, ws ids.WorkspaceID, callErr error, fields dlog.Context) error {
+func (c *controller) awaitUnansweredStandDown(ctx context.Context, exited <-chan shimapi.ExitInfo, ws ids.WorkspaceID, callErr error, fields dlog.Context) error {
 	c.log.Debug(opRelaunch, "the unforced stand-down call failed; waiting out the window for the shim to leave, and never forcing it",
 		dlog.WithCause(fields, callErr))
 	select {
 	case info := <-exited:
 		exit := dlog.Merge(dlog.WithCause(fields, callErr), dlog.Context{"pid": info.PID, "exit_code": info.Code, "signal": info.Signal})
 		// A CALL THAT FAILED ONLY UNDER THE STAND-DOWN THIS DAEMON ORDERED
-		// (shimclient.ErrStandDownOrdered) is the shim doing what it was
+		// (shimapi.ErrStandDownOrdered) is the shim doing what it was
 		// told: it took the stand-down and left before its answer arrived.
-		if errors.Is(callErr, shimclient.ErrStandDownOrdered) {
+		if errors.Is(callErr, shimapi.ErrStandDownOrdered) {
 			c.log.Info(opRelaunch, "the shim took the unforced stand-down and left before its answer arrived; the gate is passed", exit)
 			return nil
 		}

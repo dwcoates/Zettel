@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
@@ -19,7 +20,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/logging/clock"
 )
@@ -468,9 +468,9 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 		// teardown that does not wait on this lease (a landed merge closing
 		// its workspace and removing its worktree) ended the shim while the
 		// directive was in flight, so the session is gone for a reason this
-		// daemon chose (shimclient.ErrStandDownOrdered), and the park is
+		// daemon chose (shimapi.ErrStandDownOrdered), and the park is
 		// deferred to find it gone.
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			log.Info(why.op, "this daemon stood the session down under the hibernate directive; deferring the park",
 				dlog.WithCause(fields, err))
 			return parkDeferred
@@ -523,7 +523,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 		log.Info(why.op, "the shim refused the stand-down after its hibernate ack: work went live in between; deferring the park",
 			dlog.WithCause(fields, err))
 		return parkDeferred
-	case errors.Is(err, shimclient.ErrSIGKILLed):
+	case errors.Is(err, shimapi.ErrSIGKILLed):
 		// THE PARK HAPPENED: the shim acked the hibernate, its stop ran out of
 		// the bound, and the SIGKILL that followed ended it. Only its reap is
 		// still owed, so the park is recorded below like any other; deferring

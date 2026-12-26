@@ -2,11 +2,11 @@ package drain
 
 import (
 	"zettel/daemon/internal/deployapi"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 const (
-	DefaultStandBound = shimclient.DefaultStandBound
+	DefaultStandBound = shimapi.DefaultStandBound
 )
 
 var (

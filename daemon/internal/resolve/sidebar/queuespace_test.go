@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/state/workspacestate/workspacestatetest"
 	"zettel/logging/clock/clocktest"
 
@@ -422,7 +422,7 @@ func TestAnActiveMembersRowCarriesItsSessionsOwnStatus(t *testing.T) {
 			r.SetRegistry(newQueueFixture().reg)
 			beneath := statusName(openRowOf(t, latest(t, r), tt.ws).GetRow())
 			if tt.turn {
-				r.OnLink(tt.ws, shimclient.LinkConnected)
+				r.OnLink(tt.ws, shimapi.LinkConnected)
 				r.OnSessionStarted(tt.ws, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 				r.SetTurn(tt.ws, &viewapi.TurnStarted{At: epoch, Act: viewapi.ActPrompt})
 				r.AckTurn(tt.ws)

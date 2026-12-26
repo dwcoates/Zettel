@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -25,7 +26,6 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
@@ -118,7 +118,7 @@ func TestRosterPublishesNothingBeforeAnyRegistry(t *testing.T) {
 	r, _ := newResolver(t)
 
 	// Act: a live frame with no registry behind it.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 
 	// Assert: a roster built from live frames alone would name no workspaces.
 	r.Settle()
@@ -258,7 +258,7 @@ func TestANukedWorkspacesSessionFactsAreForgotten(t *testing.T) {
 	// Arrange: a workspace whose session was live, then nuked and re-registered.
 	r, _ := newResolver(t)
 	r.SetRegistry(registry(workspace("w1", "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Act.
@@ -277,7 +277,7 @@ func TestRosterRecordsAFrameForAWorkspaceTheRegistryDoesNotCarry(t *testing.T) {
 	r.SetRegistry(registry(workspace("w1", "one")))
 
 	// Act.
-	r.OnLink(ids.WorkspaceID("w-stranger"), shimclient.LinkConnected)
+	r.OnLink(ids.WorkspaceID("w-stranger"), shimapi.LinkConnected)
 
 	// Assert.
 	var found bool
@@ -358,7 +358,7 @@ func TestAViewIsPublishedBeforeAnotherChangeCanPublishItsOwn(t *testing.T) {
 	rec := workspace(string(theWS), "one")
 	rec.Result = &promptstate.TurnResult{End: promptstate.TurnResultDone}
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 
 	// Act
@@ -987,7 +987,7 @@ func TestARegisteredWorkspaceWhoseSinkCannotResolveLogsCentrallyAsOrdinary(t *te
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
 
 	// Act: a fact that moves the row's status arm.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 
 	// Assert.
 	var routed bool
@@ -1243,7 +1243,7 @@ func TestARenderRecordsItsCauseAndWhatItWalked(t *testing.T) {
 	mark := len(surfaces.Records())
 
 	// Act
-	r.OnLink("one", shimclient.LinkConnected)
+	r.OnLink("one", shimapi.LinkConnected)
 
 	// Assert
 	rec, ok := dlog.FindRecord(surfaces.Records()[mark:], dlog.RecordQuery{Operation: "daemon.sidebar.rendered",
@@ -1315,7 +1315,7 @@ func markSinkResolver(t *testing.T) (sidebar.Resolver, func() []markReport) {
 	marks := &markRecorder{}
 	r, _ := newResolver(t, marks.option())
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	marks.reset()
 	return r, marks.recorded
@@ -1513,12 +1513,12 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 		want        time.Time
 	}{
 		{name: "nothing told since", act: func(sidebarResolver) {}, want: first},
-		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
-		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimclient.LinkConnected) }, want: moved},
+		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimapi.LinkConnected) }, want: first},
+		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimapi.LinkConnected) }, want: moved},
 		{name: "the workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged(theWS) }, want: moved},
 		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, mergeapi.MergeFacts{}) }, want: moved},
 		{name: "another workspace's change, then its own footer publishing what stood", act: func(r sidebarResolver) {
-			r.OnLink("w2", shimclient.LinkConnected)
+			r.OnLink("w2", shimapi.LinkConnected)
 			r.FooterStatusChanged(theWS)
 		}, want: moved},
 		{name: "another workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged("w2") }, want: first},
@@ -1532,7 +1532,7 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 		// after it.
 		{name: "a queue stated before the interaction, then a change about another workspace",
 			before: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) },
-			act:    func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
+			act:    func(r sidebarResolver) { r.OnLink("w2", shimapi.LinkConnected) }, want: first},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/clock/clocktest"
@@ -14,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 )
 
 // ---- the update recency the editor's switcher orders by ----
@@ -94,7 +94,7 @@ func statusChangeResolver(t *testing.T, durable *time.Time) (sidebar.Resolver, *
 	rec := workspace(string(theWS), "one")
 	rec.StatusChangedAt = durable
 	r.SetRegistry(registry(rec))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	mu.Lock()
 	reports = nil

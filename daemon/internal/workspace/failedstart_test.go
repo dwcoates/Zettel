@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimsocket"
 )
 
@@ -262,10 +262,10 @@ func TestAFailedStartSessionIsRecordedByItsCause(t *testing.T) {
 	}{
 		{
 			name:        "a stand-down this daemon ordered",
-			startErr:    fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrStandDownOrdered),
+			startErr:    fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrStandDownOrdered),
 			wantLevel:   "info",
 			wantMessage: standDownMessage,
-			wantIs:      shimclient.ErrStandDownOrdered,
+			wantIs:      shimapi.ErrStandDownOrdered,
 		},
 		{
 			name:        "the bring-up's caller went away before the shim answered",
@@ -333,7 +333,7 @@ func TestAShimThatDiesDuringItsBringUpFilesItsExitAndStderr(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	f.supervisor.spawnErr = &shimclient.BringUpDeathError{Exit: shimclient.ExitInfo{PID: 4242, Code: 7, Stderr: "no such module"}}
+	f.supervisor.spawnErr = &shimapi.BringUpDeathError{Exit: shimapi.ExitInfo{PID: 4242, Code: 7, Stderr: "no such module"}}
 
 	// Act.
 	err := f.fleet.Start(context.Background(), ws.ID)
@@ -359,7 +359,7 @@ func TestAShimDyingWhileItStartsRefusesTheStartWithItsOwnAccount(t *testing.T) {
 	// Arrange.
 	f := newFleetFixture(t)
 	ws := f.workspace("w1")
-	death := &shimclient.BringUpDeathError{Exit: shimclient.ExitInfo{PID: 7, Code: 7, Stderr: "boom: the vendor binary is missing"}}
+	death := &shimapi.BringUpDeathError{Exit: shimapi.ExitInfo{PID: 7, Code: 7, Stderr: "boom: the vendor binary is missing"}}
 	f.supervisor.spawnErr = death
 
 	// Act.

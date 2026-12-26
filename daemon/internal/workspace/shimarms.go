@@ -4,9 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
-
-	"zettel/daemon/internal/shimclient"
 )
 
 // The shim's own refusal arm names, spelled exactly as the shim.v1 failure
@@ -55,7 +54,7 @@ type standingDowner interface {
 // call in flight is refused for it (2026-11-25 18:02:50, prod-mediator: a
 // SetSessionEffort was answered vendor_refused "Query closed before response
 // received" by the shim a skills_changed bounce was standing down). It is
-// answered as shimclient.ErrStandDownOrdered, the same answer as a call the
+// answered as shimapi.ErrStandDownOrdered, the same answer as a call the
 // stand-down cut at the transport, with the refusal kept in the chain, so
 // every caller that reads the arm (AsShimRefusal, ShimRefusal.Is) still
 // reads it and every caller that reads the stand-down records it at INFO.
@@ -65,7 +64,7 @@ type standingDowner interface {
 func shimRefused(client standingDowner, verb, arm, detail string) error {
 	refusal := &ShimRefusal{Verb: verb, Arm: arm, Detail: detail}
 	if client.StandingDown() {
-		return fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, refusal)
+		return fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, refusal)
 	}
 	return refusal
 }

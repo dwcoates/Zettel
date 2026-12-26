@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gnsurl"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -1005,7 +1005,7 @@ func TestTheStripGetsItsControlsBackOnRevival(t *testing.T) {
 	h.r.SetParked(testWS, true)
 
 	// Act: the reviving spawn's own link state is what lifts the park.
-	h.r.OnLink(testWS, shimclient.LinkConnected)
+	h.r.OnLink(testWS, shimapi.LinkConnected)
 
 	// Assert
 	view := h.view(t)
@@ -1882,7 +1882,7 @@ func TestAParkDrawsTheDeadLinkAsConnected(t *testing.T) {
 	// Arrange: the reader's hops are held, and the stood-down shim's link is dead.
 	h := newHarness(t)
 	h.ready(t)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
 	h.r.SetParked(testWS, true)
@@ -1987,7 +1987,7 @@ func TestThePublishedParkCarriesTheNextKeepalive(t *testing.T) {
 		{name: "a revival lifts the park", want: sessionstate.ParkNone, arrange: func(r *resolver) {
 			r.SetNextKeepalive(testWS, next)
 			r.SetParked(testWS, true)
-			r.OnLink(testWS, shimclient.LinkConnected)
+			r.OnLink(testWS, shimapi.LinkConnected)
 		}},
 	}
 	for _, tt := range tests {

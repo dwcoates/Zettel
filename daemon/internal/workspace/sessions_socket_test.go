@@ -12,7 +12,7 @@ import (
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/sessionlock"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/state/viewstate"
 )
@@ -231,7 +231,7 @@ func TestStartRaisesAFaultWhenTheLocksOwnerIsUnreachable(t *testing.T) {
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
 	}
-	dead := []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	dead := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
 	if !slices.Equal(f.links.links, dead) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
 	}
@@ -256,7 +256,7 @@ func TestStartRaisesAFaultWhenAnAdoptionFails(t *testing.T) {
 	if got := faultKinds(f.db.dbFaults); len(got) != 1 || got[0] != health.KindShimStartFailed {
 		t.Fatalf("faults = %v, want exactly one %s", got, health.KindShimStartFailed)
 	}
-	dead := []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	dead := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
 	if !slices.Equal(f.links.links, dead) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
 	}

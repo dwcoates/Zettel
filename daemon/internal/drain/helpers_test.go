@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/deploystate"
@@ -325,7 +325,7 @@ func (s *fakeStand) KillSession(ctx context.Context, ws ids.WorkspaceID, force b
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	if s.db != nil && (err == nil || errors.Is(err, shimclient.ErrSIGKILLed)) {
+	if s.db != nil && (err == nil || errors.Is(err, shimapi.ErrSIGKILLed)) {
 		detail, _ := shimlife.StandDownDetailOf(ctx)
 		if werr := s.db.ParkSession(context.WithoutCancel(ctx), ws, detail, s.at()); werr != nil {
 			return werr

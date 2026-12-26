@@ -10,7 +10,7 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/restarttiming/restarttimingtest"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	shimv1 "zettel/proto/shim/v1"
 )
 
@@ -51,8 +51,8 @@ func TestSessionTimingRecordsAStepFromItsStart(t *testing.T) {
 	}{
 		{"a step that succeeded", nil, []string{"vendor/resume/ok"}},
 		{"a step that failed", errors.New("refused"), []string{"vendor/resume/failed"}},
-		{"a step cut short by an ordered stand-down", shimclient.ErrStandDownOrdered, nil},
-		{"a step refused by a standing-down supervisor", shimclient.ErrStandingDown, nil},
+		{"a step cut short by an ordered stand-down", shimapi.ErrStandDownOrdered, nil},
+		{"a step refused by a standing-down supervisor", shimapi.ErrStandingDown, nil},
 		{"a step of a workspace no longer served here", fmt.Errorf("start: %w", bringup.ErrNotServed), nil},
 	}
 	for _, tt := range tests {

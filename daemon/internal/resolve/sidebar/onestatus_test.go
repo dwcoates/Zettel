@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/viewapi"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -84,7 +84,7 @@ func newSurfaces(t *testing.T, session *sessionstate.Session) *surfaces {
 }
 
 // link feeds one link state to both.
-func (s *surfaces) link(state shimclient.LinkState) {
+func (s *surfaces) link(state shimapi.LinkState) {
 	s.footer.OnLink(theWS, state)
 	s.roster.OnLink(theWS, state)
 }
@@ -127,19 +127,19 @@ var linkCases = []linkCase{
 		s.footer.SetBringingUp(theWS, true)
 		s.roster.SetBringingUp(theWS, true)
 	}},
-	{name: "dialing", session: true, apply: func(s *surfaces) { s.link(shimclient.LinkDialing) }},
-	{name: "connected", session: true, apply: func(s *surfaces) { s.link(shimclient.LinkConnected) }},
+	{name: "dialing", session: true, apply: func(s *surfaces) { s.link(shimapi.LinkDialing) }},
+	{name: "connected", session: true, apply: func(s *surfaces) { s.link(shimapi.LinkConnected) }},
 	{name: "redialing", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
-		s.link(shimclient.LinkRedialing)
+		s.link(shimapi.LinkConnected)
+		s.link(shimapi.LinkRedialing)
 	}},
 	{name: "dead after serving", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
-		s.link(shimclient.LinkDead)
+		s.link(shimapi.LinkConnected)
+		s.link(shimapi.LinkDead)
 	}},
-	{name: "dead before serving", session: true, apply: func(s *surfaces) { s.link(shimclient.LinkDead) }},
+	{name: "dead before serving", session: true, apply: func(s *surfaces) { s.link(shimapi.LinkDead) }},
 	{name: "degraded", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.OnSessionUpdate(theWS, degradedUpdate())
 		s.roster.OnSessionUpdate(theWS, degradedUpdate())
 	}},
@@ -148,23 +148,23 @@ var linkCases = []linkCase{
 	// with its state to the roster, and the network fault through the one
 	// fault door to both.
 	{name: "a vendor start being retried", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.OpenFault(theWS, domainFault("v-1", health.KindVendorStartRetrying))
 		s.roster.SetVendorStart(theWS, sidebar.VendorStartRetrying)
 	}},
 	{name: "a vendor start that stopped, over the link its stop killed", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.OpenFault(theWS, domainFault("v-1", health.KindVendorStartFailed))
 		s.roster.SetVendorStart(theWS, sidebar.VendorStartStopped)
-		s.link(shimclient.LinkDead)
+		s.link(shimapi.LinkDead)
 	}},
 	{name: "the network unreachable", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.OpenFault(theWS, domainFault("n-1", health.KindNetworkUnreachable))
 		s.roster.NetworkFaultOpened(theWS, "n-1")
 	}},
 	{name: "the network unreachable while a vendor start is retried", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.OpenFault(theWS, domainFault("v-1", health.KindVendorStartRetrying))
 		s.roster.SetVendorStart(theWS, sidebar.VendorStartRetrying)
 		s.footer.OpenFault(theWS, domainFault("n-1", health.KindNetworkUnreachable))
@@ -173,7 +173,7 @@ var linkCases = []linkCase{
 	// A shim taken back after a failed handover that never re-reported its
 	// session state: the rollout states it to both surfaces at once.
 	{name: "state unreported after a take-back", session: true, apply: func(s *surfaces) {
-		s.link(shimclient.LinkConnected)
+		s.link(shimapi.LinkConnected)
 		s.footer.SetStateUnreported(theWS, true)
 		s.roster.SetStateUnreported(theWS, true)
 	}},
@@ -620,7 +620,7 @@ func TestTheFooterAndTheRosterAgreeWhereTheWalkNeverReaches(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s := newSurfaces(t, &sessionstate.Session{Workspace: theWS})
-			s.link(shimclient.LinkConnected)
+			s.link(shimapi.LinkConnected)
 
 			// Act
 			tt.apply(t, s)

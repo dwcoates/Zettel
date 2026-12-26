@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"zettel/daemon/internal/promptapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	"zettel/daemon/internal/viewapi"
 	"zettel/logging/logsite"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
-	"zettel/daemon/internal/shimclient"
 )
 
 // AnswerPermission delivers a permission card's verdict to the agent that
@@ -382,7 +382,7 @@ func (v *verbs) reraiseRefusedColdGate(log dlog.Logger, ws ids.WorkspaceID, vend
 // that outran its bound fails with context.DeadlineExceeded too, and on
 // 2026-10-20 that deadline was read as the daemon standing down: no fault, no
 // gate, and a workspace left neither parked nor up, with nothing to retry it.
-// The one error read as it is shimclient.ErrStandingDown, the supervisor's own
+// The one error read as it is shimapi.ErrStandingDown, the supervisor's own
 // word that this daemon exits: no gate stands again on it, since every answer
 // it then drew would be refused the same way.
 func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, vendorSessionID, choice string, err error) ColdGateAnswerSettled {
@@ -401,7 +401,7 @@ func (v *verbs) coldGateSettled(ctx context.Context, log dlog.Logger, ws ids.Wor
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerResumed)
 		log.Info(opColdGate, "answered the cold gate", dlog.Context{"choice": choice})
 		return ColdGateAnswerSettled{Outcome: GateAnswerResumed}
-	case ctx.Err() != nil || errors.Is(err, shimclient.ErrStandingDown):
+	case ctx.Err() != nil || errors.Is(err, shimapi.ErrStandingDown):
 		v.deps.ColdGateAnswers.CountColdGateAnswer(ws, choice, GateAnswerAbandoned)
 		v.deps.Footer.SetColdGateAnswer(ws, nil)
 		log.Info(opColdGate, "the answered cold gate's re-open was abandoned as the daemon stood down",

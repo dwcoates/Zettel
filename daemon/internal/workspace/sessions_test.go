@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sidebarapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -122,7 +123,7 @@ type fakeClient struct {
 	response  *shimv1.StartSessionResponse
 	startErr  error
 	pid       int
-	kills     []shimclient.KillAttribution
+	kills     []shimapi.KillAttribution
 	killErr   error
 	// standDown is the fixture's shared step order, appended to on the shim's
 	// own KillSession.
@@ -242,13 +243,13 @@ func (c *fakeClient) KillTurn(_ context.Context, req *shimv1.KillTurnRequest) (*
 }
 
 // Died answers the fake's reaped exit: this suite stages no exiting process.
-func (c *fakeClient) Died() (shimclient.ExitInfo, bool) { return c.Reaped() }
+func (c *fakeClient) Died() (shimapi.ExitInfo, bool) { return c.Reaped() }
 
-func (c *fakeClient) Reaped() (shimclient.ExitInfo, bool) {
+func (c *fakeClient) Reaped() (shimapi.ExitInfo, bool) {
 	if !c.reaped {
-		return shimclient.ExitInfo{}, false
+		return shimapi.ExitInfo{}, false
 	}
-	return shimclient.ExitInfo{PID: c.pid, Signal: "SIGKILL", At: c.reapedAt}, true
+	return shimapi.ExitInfo{PID: c.pid, Signal: "SIGKILL", At: c.reapedAt}, true
 }
 
 // fakeCarriedSummary is the summary text the fake answers every carry with.
@@ -478,7 +479,7 @@ func (c *fakeClient) SetSessionRemoteControl(_ context.Context, req *shimv1.SetS
 	return &shimv1.SetSessionRemoteControlResponse{Result: &shimv1.SetSessionRemoteControlResponse_Success{Success: success}}, nil
 }
 
-func (c *fakeClient) Kill(ctx context.Context, attr shimclient.KillAttribution) error {
+func (c *fakeClient) Kill(ctx context.Context, attr shimapi.KillAttribution) error {
 	c.killCtxErr = append(c.killCtxErr, ctx.Err())
 	if c.killErr != nil {
 		return c.killErr
@@ -545,7 +546,7 @@ func (s *fakeSupervisor) Spawn(_ context.Context, spec shimclient.Spec) (shimcli
 	// a fixture that spawned happily while standing down would let a guard
 	// that never reads the latch pass every test about reading it.
 	if s.StandingDown() {
-		return nil, shimclient.ErrStandingDown
+		return nil, shimapi.ErrStandingDown
 	}
 	if s.spawnErr != nil {
 		return nil, s.spawnErr
@@ -1010,10 +1011,10 @@ func (f *fleetFixture) atEachWait(look func()) {
 // fleet states the link itself only on the gate-parked bring-up, where no
 // watcher opens to state it.
 type recordingLinkSink struct {
-	links []shimclient.LinkState
+	links []shimapi.LinkState
 }
 
-func (s *recordingLinkSink) note(link shimclient.LinkState) {
+func (s *recordingLinkSink) note(link shimapi.LinkState) {
 	s.links = append(s.links, link)
 }
 
@@ -1024,21 +1025,21 @@ type footerLinkSink struct {
 	rec *recordingLinkSink
 }
 
-func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
+func (s footerLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
 
 type topbarLinkSink struct {
 	sessionwatcher.TopbarSink
 	rec *recordingLinkSink
 }
 
-func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
+func (s topbarLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
 
 type sidebarLinkSink struct {
 	sessionwatcher.SidebarSink
 	rec *recordingLinkSink
 }
 
-func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link shimclient.LinkState) { s.rec.note(link) }
+func (s sidebarLinkSink) OnLink(_ ids.WorkspaceID, link shimapi.LinkState) { s.rec.note(link) }
 
 // newFleetFixture arranges a fleet whose lock probe reports free and whose
 // bring-up succeeds.
@@ -2434,7 +2435,7 @@ func TestAGateParkedBringUpTellsEverySurfaceItsShimIsGone(t *testing.T) {
 	}
 
 	// Assert
-	want := []shimclient.LinkState{shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead}
+	want := []shimapi.LinkState{shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead}
 	if len(f.links.links) != len(want) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the gate's shim is gone", f.links.links)
 	}
@@ -3166,8 +3167,8 @@ func TestStopTellsTheViewsTheLinkIsDeadEvenWhenTheKillFails(t *testing.T) {
 	if err == nil {
 		t.Fatal("Stop() error = nil, want the kill's failure surfaced")
 	}
-	want := []shimclient.LinkState{
-		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
+	want := []shimapi.LinkState{
+		shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead,
 	}
 	if len(f.links.links) != len(want) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
@@ -3554,7 +3555,7 @@ func TestABringUpStandDownIsNotAFailedStartSession(t *testing.T) {
 	}{
 		{
 			name:      "the daemon stood the shim down under the start",
-			startErr:  fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrStandDownOrdered),
+			startErr:  fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrStandDownOrdered),
 			wantLevel: "info",
 		},
 		{
@@ -4379,8 +4380,8 @@ func TestMarkUnservedTellsTheViewsTheLinkIsDead(t *testing.T) {
 	f.fleet.MarkUnserved(ws.ID)
 
 	// Assert
-	want := []shimclient.LinkState{
-		shimclient.LinkDead, shimclient.LinkDead, shimclient.LinkDead,
+	want := []shimapi.LinkState{
+		shimapi.LinkDead, shimapi.LinkDead, shimapi.LinkDead,
 	}
 	if fmt.Sprint(f.links.links) != fmt.Sprint(want) {
 		t.Fatalf("OnLink calls = %v, want the footer, topbar and roster each told the link is dead", f.links.links)
@@ -6197,7 +6198,7 @@ func TestAStopRecordsTheShimsEndOnTheSessionRecord(t *testing.T) {
 		{name: "a park", reason: shimlife.StandDownKeepaliveCycle, kind: sessionstate.TerminalParked},
 		{name: "a kill", reason: shimlife.StandDownKill, kind: "killed"},
 		{name: "a park whose kill escalated to the SIGKILL", reason: shimlife.StandDownHibernate,
-			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimclient.ErrSIGKILLed, context.DeadlineExceeded), kind: sessionstate.TerminalParked},
+			killErr: fmt.Errorf("pgid 1 was SIGKILLed: %w: %w", shimapi.ErrSIGKILLed, context.DeadlineExceeded), kind: sessionstate.TerminalParked},
 		{name: "the daemon's own exit", reason: shimlife.StandDownShutdown},
 		{name: "a handover", reason: shimlife.StandDownHandover},
 		{name: "a kill whose SIGKILL could not be sent", reason: shimlife.StandDownKeepaliveCycle,

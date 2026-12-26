@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	statepkg "zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -414,7 +415,7 @@ func TestCaptureDisplacedEndsOnlyTheTurn(t *testing.T) {
 		},
 		{
 			name: "a kill the shim's stand-down cut leaves the turn captured", openTurns: []promptstate.Turn{record},
-			killTurnErr:  fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Verb: "KillTurn", Arm: "query_dead", Detail: "Query closed before response received"}),
+			killTurnErr:  fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, &ShimRefusal{Verb: "KillTurn", Arm: "query_dead", Detail: "Query closed before response received"}),
 			wantCaptured: true, wantMarked: true, wantKills: 1,
 			wantLevel: "info", wantMsg: "the displaced turn's shim went under the kill; its session ends with it",
 			wantCause: "the shim was stood down by this daemon: shim KillTurn refused: query_dead: Query closed before response received",
@@ -1543,7 +1544,7 @@ func TestABoundedStandDownLeavesTheKillItsRoom(t *testing.T) {
 	f.client.killSessionHangs = true
 	f.fleet.deps.DB = endedReadsDB{fakeDB: f.db}
 	f.fleet.remember(ws.ID, &live{client: f.client, sessionStarted: true})
-	bounded, end := context.WithTimeout(context.Background(), shimclient.GracefulKillBound+10*time.Millisecond)
+	bounded, end := context.WithTimeout(context.Background(), shimapi.GracefulKillBound+10*time.Millisecond)
 	defer end()
 
 	// Act.

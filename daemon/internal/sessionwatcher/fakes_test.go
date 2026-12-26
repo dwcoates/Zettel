@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionwatcher/watchtest"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/logging/clock/clocktest"
 
@@ -23,7 +24,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
-	"zettel/daemon/internal/shimclient"
 )
 
 // waitDeadline is how long a test waits for a frame to reach a sink before it
@@ -805,7 +805,7 @@ func newHarnessRefusingAgents(t *testing.T, session Session, refusal error) *har
 // refusedOpenError is a watch open the SHIM refused, shaped exactly as the
 // shim client shapes one: a StreamOpenError wrapping the Connect refusal.
 func refusedOpenError(procedure string, code connect.Code, message string) error {
-	return &shimclient.StreamOpenError{
+	return &shimapi.StreamOpenError{
 		Procedure: procedure,
 		Err:       connect.NewError(code, errors.New(message)),
 	}
@@ -2001,7 +2001,7 @@ func (h *harness) relink(t *testing.T) *shimv1.WatchAgentRequest {
 	// TestAWatchOfAnAgentWhoseNewestPageWasLoadedCatchesUp waited forever on
 	// a connected edge that was never published).
 	h.rec.untilEvent(t, "the severing's sidebar.OnLink", func(e event) bool {
-		return e.name() == "sidebar.OnLink" && e.link == shimclient.LinkRedialing
+		return e.name() == "sidebar.OnLink" && e.link == shimapi.LinkRedialing
 	})
 	// THE SEVERING IS RAISED BEFORE THE LINK IS PUBLISHED (setLinkLocked),
 	// so the sidebar's link edge read above settles whether one was.
@@ -2021,7 +2021,7 @@ func (h *harness) relink(t *testing.T) *shimv1.WatchAgentRequest {
 	// The predicate names the CONNECTED edge, so a severing's edge the caller
 	// has not yet read is never taken for it.
 	seen := h.rec.untilEvent(t, "the re-connected link's sidebar.OnLink", func(e event) bool {
-		return e.name() == "sidebar.OnLink" && e.link == shimclient.LinkConnected
+		return e.name() == "sidebar.OnLink" && e.link == shimapi.LinkConnected
 	})
 	// A RAISED SEVERING ENDS WITH THE RE-OPENED WATCH (linkRestoredLocked):
 	// its telling is awaited here, so it never lands among what a test

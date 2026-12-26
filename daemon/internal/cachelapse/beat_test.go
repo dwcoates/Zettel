@@ -8,13 +8,13 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 func sentAnswer() *shimv1.SendKeepaliveSuccess {
@@ -130,7 +130,7 @@ func TestSendBackloggedKeepalivesReportsEachOutcome(t *testing.T) {
 			level: "info", message: "the backlogged workspace's shim holds no session; it has no cache to keep"},
 		{name: "the submission failed", served: true, err: &BeatSubmitFailed{Detail: "stream closed"}, outcome: "failed",
 			level: "error", message: "could not send the backlogged workspace its keep-alive"},
-		{name: "the shim died under the call", served: true, err: fmt.Errorf("%w: unexpected EOF", shimclient.ErrShimDied), outcome: "failed",
+		{name: "the shim died under the call", served: true, err: fmt.Errorf("%w: unexpected EOF", shimapi.ErrShimDied), outcome: "failed",
 			level: "info", message: "the shim died under the keep-alive call; the death is recorded by daemon.shimclient.exit"},
 		{name: "the shim cannot be reached", served: true, err: errors.New("connection refused"), outcome: "failed",
 			level: "error", message: "could not send the backlogged workspace its keep-alive"},

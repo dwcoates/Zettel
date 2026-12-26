@@ -3,6 +3,7 @@ package sessionwatcher
 import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -42,7 +43,7 @@ func (w *watcher) TakeUp(client shimclient.Client) error {
 	fields := w.heldFieldsLocked()
 	fields["shim_pid_before"], fields["shim_pid"] = before, client.PID()
 	w.log.Info("daemon.sessionwatcher.take_up", "the next shim took the running session up; its watches open where the last shim's ended", fields)
-	w.setLinkLocked(shimclient.LinkConnected)
+	w.setLinkLocked(shimapi.LinkConnected)
 	w.openFleetLocked()
 	inflight.Standing(func() { w.runLink(client) })
 	return nil
@@ -59,7 +60,7 @@ func (w *watcher) Lost(reason string) {
 	fields := w.heldFieldsLocked()
 	fields["reason"] = reason
 	w.log.Info("daemon.sessionwatcher.lost", "no shim took the let-go session up; its work ended", fields)
-	w.setLinkLocked(shimclient.LinkDead)
+	w.setLinkLocked(shimapi.LinkDead)
 	// UNORDERED, though this daemon asked the shim to let go: what the daemon
 	// ordered was a move, and the work's end is a loss to be recovered from.
 	departed := w.departLocked(DepartureNotTakenUp, false)

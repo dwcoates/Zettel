@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/viewquiet"
 	"zettel/logging/clock/clocktest"
 )
@@ -42,7 +42,7 @@ func quietResolver(t *testing.T) (sidebar.Resolver, *viewquiet.Gate, *skipCounte
 			changes = append(changes, ws)
 		}))
 	r.SetRegistry(registry(workspace(string(theWS), "one")))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	mu.Lock()
 	changes = nil

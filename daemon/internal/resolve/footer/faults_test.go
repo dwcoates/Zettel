@@ -4,12 +4,12 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/viewstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // faultOf is the fault the health package would hand the footer for one kind,
@@ -234,7 +234,7 @@ func TestTheLinkStateOutranksAFaultForTheDisconnectedStep(t *testing.T) {
 	h.r.OpenFault(testWS, faultOf(t, "fault-1", health.KindShimDied, false))
 
 	// Act — the link is DIALING, which is the live truth about it
-	h.r.OnLink(testWS, shimclient.LinkDialing)
+	h.r.OnLink(testWS, shimapi.LinkDialing)
 
 	// Assert
 	status := h.view(t).GetStrip().GetStatus()
@@ -378,7 +378,7 @@ func TestAVendorFaultOutranksADeadLinkThatNeverConnected(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.r.SetParticipants(testWS, true, true)
-	h.r.OnLink(testWS, shimclient.LinkDead)
+	h.r.OnLink(testWS, shimapi.LinkDead)
 
 	// Act
 	h.r.OpenFault(testWS, vendorFaultOf(t, "fault-1", health.KindVendorStartFailed))
@@ -476,7 +476,7 @@ func TestARedialingLinkOutranksAStandingVendorFault(t *testing.T) {
 	h.r.OpenFault(testWS, vendorFaultOf(t, "vendor", health.KindVendorStartRetrying))
 
 	// Act
-	h.r.OnLink(testWS, shimclient.LinkRedialing)
+	h.r.OnLink(testWS, shimapi.LinkRedialing)
 
 	// Assert
 	if got := faultStep(h.view(t).GetStrip().GetStatus()); got != "severed" {

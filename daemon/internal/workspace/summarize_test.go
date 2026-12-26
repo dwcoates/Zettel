@@ -9,13 +9,13 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/startslots"
 )
 
@@ -253,7 +253,7 @@ func TestSummarizeLabelsEachFailure(t *testing.T) {
 		},
 		{
 			name:        "a call the handover's detach cut is the handover's doing",
-			callErr:     fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrDetached),
+			callErr:     fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrDetached),
 			wantLevel:   "info",
 			wantMessage: "the SummarizeConversation call ended in the handover of its shim to a successor",
 		},
@@ -570,15 +570,15 @@ func TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp(t *testing.T
 		},
 		{
 			name:    "a shim this daemon is standing down",
-			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrStandDownOrdered },
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimapi.ErrStandDownOrdered },
 		},
 		{
 			name:    "a shim handed to a successor",
-			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrDetached },
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimapi.ErrDetached },
 		},
 		{
 			name:    "a shim that died",
-			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimclient.ErrShimDied },
+			arrange: func(f *fleetFixture) { f.client.watchSessionErr = shimapi.ErrShimDied },
 		},
 	}
 	for _, tt := range tests {

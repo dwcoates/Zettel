@@ -3,13 +3,13 @@ package topbar
 import (
 	"strings"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/resolve/viewbind"
-	"zettel/daemon/internal/shimclient"
 )
 
 // usageFingerprint is a usage's figures, the operand of the session totals'
@@ -130,7 +130,7 @@ type wsState struct {
 	defaultModel     string
 
 	// link is the last observed link state.
-	link shimclient.LinkState
+	link shimapi.LinkState
 	// linkSeen reports whether any link state has been observed.
 	linkSeen bool
 	// parked is the daemon's deliberate stand-down of an idle session, the

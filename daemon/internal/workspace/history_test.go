@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -14,7 +15,6 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/storereader"
 )
 
@@ -405,7 +405,7 @@ func TestAResumeTellsTheFeedNoNewBook(t *testing.T) {
 
 // standDownErr is a history read a stand-down this daemon ordered cut short,
 // shaped as the shim client wraps it.
-var standDownErr = fmt.Errorf("%w: unavailable: use of closed network connection", shimclient.ErrStandDownOrdered)
+var standDownErr = fmt.Errorf("%w: unavailable: use of closed network connection", shimapi.ErrStandDownOrdered)
 
 func TestFleetReadInheritedSurfacesAFailedStoreRead(t *testing.T) {
 	// Arrange.

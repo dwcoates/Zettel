@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
@@ -22,7 +23,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 )
 
@@ -478,7 +478,7 @@ func TestSweepRecordsTheParkWhenTheStandDownWasSIGKILLed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws := h.workspace(t, instant.Add(-2*time.Hour))
-	h.stand.killErr[ws] = fmt.Errorf("stop session: kill the shim: pgid 1 was SIGKILLed: %w: %w", shimclient.ErrSIGKILLed, context.DeadlineExceeded)
+	h.stand.killErr[ws] = fmt.Errorf("stop session: kill the shim: pgid 1 was SIGKILLed: %w: %w", shimapi.ErrSIGKILLed, context.DeadlineExceeded)
 
 	// Act
 	hibernated, err := h.c.Sweep(context.Background(), instant)
@@ -1303,7 +1303,7 @@ func TestSweepRecordsAnOrderedStandDownUnderTheDirectiveAtInfo(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	ws := h.workspace(t, instant.Add(-2*time.Hour))
-	h.stand.hibernateErr[ws] = fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, errors.New("unavailable: use of closed network connection"))
+	h.stand.hibernateErr[ws] = fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, errors.New("unavailable: use of closed network connection"))
 
 	// Act.
 	if _, err := h.c.Sweep(context.Background(), instant); err != nil {

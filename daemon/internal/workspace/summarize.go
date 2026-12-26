@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -115,14 +116,14 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 				fields["vendor_session_id"], f.summarizeBound, summarizeExpected)
 			return nil, markCompaction(labeled(fmt.Errorf("%w: %w", vendorStartRefusal(log, ws, detail), err), false, true, detail), true)
 		}
-		if errors.Is(err, shimclient.ErrStandDownOrdered) {
+		if errors.Is(err, shimapi.ErrStandDownOrdered) {
 			log.Info(opSummarize, "the SummarizeConversation call ended in a stand-down this daemon ordered", dlog.WithCause(fields, err))
 			return nil, fmt.Errorf("summarize before the start for %q: %w", ws, err)
 		}
 		// A SUMMARY THAT FAILED AFTER THE HANDOVER is not the summarizer's
 		// failure: the shim it ran on is the successor's now (shimTakenFrom),
 		// and the shim client has already said so at info.
-		if errors.Is(err, shimclient.ErrDetached) {
+		if errors.Is(err, shimapi.ErrDetached) {
 			log.Info(opSummarize, "the SummarizeConversation call ended in the handover of its shim to a successor", dlog.WithCause(fields, err))
 			return nil, fmt.Errorf("summarize before the start for %q: %w", ws, err)
 		}
@@ -207,8 +208,8 @@ func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, 
 		// A CALLER THAT LEFT, a stand-down this daemon ordered, a shim handed
 		// over and a shim that died are no fault of the watch's: the summary's
 		// own call ends the same way next, and states which it was.
-		if ctx.Err() == nil && !errors.Is(err, shimclient.ErrStandDownOrdered) && !errors.Is(err, shimclient.ErrDetached) &&
-			!errors.Is(err, shimclient.ErrShimDied) {
+		if ctx.Err() == nil && !errors.Is(err, shimapi.ErrStandDownOrdered) && !errors.Is(err, shimapi.ErrDetached) &&
+			!errors.Is(err, shimapi.ErrShimDied) {
 			log.Warn(opSummarize, "the summary holds its start's slot throughout: the watch for the summarizer's process would not open",
 				dlog.Context{"cause": err.Error()})
 		}

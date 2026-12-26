@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -653,7 +654,7 @@ type Deps struct {
 	StandDownWindow time.Duration
 	// StandDownCallBound bounds the stand-down's KillSession call itself, and
 	// one whole stand-down through the fleet (standDownLive). Zero means
-	// shimclient.DefaultStandBound, which contains the shim's own teardown worst
+	// shimapi.DefaultStandBound, which contains the shim's own teardown worst
 	// case; it is a field so a hung shim is exercised without waiting the real
 	// bound out.
 	StandDownCallBound time.Duration
@@ -1176,7 +1177,7 @@ func New(deps Deps) (Controller, error) {
 		deps.StandDownWindow = DefaultStandDownWindow
 	}
 	if deps.StandDownCallBound <= 0 {
-		deps.StandDownCallBound = shimclient.DefaultStandBound
+		deps.StandDownCallBound = shimapi.DefaultStandBound
 	}
 	if deps.AdoptionWaitBound <= 0 {
 		deps.AdoptionWaitBound = DefaultAdoptionWaitBound

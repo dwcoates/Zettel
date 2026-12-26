@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/viewapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -195,7 +196,7 @@ func TestThroughShimCutShortByAnOrderedStandDownIsNoSource(t *testing.T) {
 	_, err := throughShim(f.fleet, ws, func(shimclient.Client) (string, error) { return "", standDownErr })
 
 	// Assert.
-	if !errors.Is(err, viewapi.ErrNoHistorySource) || !errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if !errors.Is(err, viewapi.ErrNoHistorySource) || !errors.Is(err, shimapi.ErrStandDownOrdered) {
 		t.Fatalf("err = %v, want ErrNoHistorySource carrying the stand-down", err)
 	}
 }

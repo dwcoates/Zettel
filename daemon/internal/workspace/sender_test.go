@@ -11,11 +11,11 @@ import (
 
 	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/sessionapi"
+	"zettel/daemon/internal/shimapi"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // fakeSenderClient answers each shim verb with whatever a test arranged.
@@ -256,28 +256,28 @@ func TestSenderStartTurnCarriesThePromptRecordedRefusalForTheQueue(t *testing.T)
 
 func TestSenderStartTurnMarksAShimThatDiedUnderTheCallForTheQueue(t *testing.T) {
 	// Arrange
-	died := fmt.Errorf("%w: unavailable: dial unix /s.sock: connect: connection refused", shimclient.ErrShimDied)
+	died := fmt.Errorf("%w: unavailable: dial unix /s.sock: connect: connection refused", shimapi.ErrShimDied)
 	s := newTestSender(&fakeSenderClient{startTurnErr: died})
 
 	// Act
 	_, err := s.StartTurn(context.Background(), "turn-1", nil, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil)
 
 	// Assert
-	if !errors.Is(err, promptapi.ErrShimDied) || !errors.Is(err, shimclient.ErrShimDied) {
+	if !errors.Is(err, promptapi.ErrShimDied) || !errors.Is(err, shimapi.ErrShimDied) {
 		t.Fatalf("StartTurn = %v, want the queue's shim-died error with the shim client's in its chain", err)
 	}
 }
 
 func TestSenderStartTurnMarksAShimThisDaemonStoodDownUnderTheCallForTheQueue(t *testing.T) {
 	// Arrange
-	stoodDown := fmt.Errorf("%w: unavailable: use of closed network connection", shimclient.ErrStandDownOrdered)
+	stoodDown := fmt.Errorf("%w: unavailable: use of closed network connection", shimapi.ErrStandDownOrdered)
 	s := newTestSender(&fakeSenderClient{startTurnErr: stoodDown})
 
 	// Act
 	_, err := s.StartTurn(context.Background(), "turn-1", nil, conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT, nil)
 
 	// Assert
-	if !errors.Is(err, promptapi.ErrShimStoodDown) || !errors.Is(err, shimclient.ErrStandDownOrdered) {
+	if !errors.Is(err, promptapi.ErrShimStoodDown) || !errors.Is(err, shimapi.ErrStandDownOrdered) {
 		t.Fatalf("StartTurn = %v, want the queue's stood-down error with the shim client's in its chain", err)
 	}
 }
@@ -1203,9 +1203,9 @@ func TestForQueueAnswersTheStandDownAsTheQueuesStoodDown(t *testing.T) {
 		err           error
 		wantStoodDown bool
 	}{
-		{name: "a call the stand-down cut at the transport", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, plain), wantStoodDown: true},
-		{name: "a refusal from a shim being stood down", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, &ShimRefusal{Verb: "StartTurn", Arm: "query_dead"}), wantStoodDown: true},
-		{name: "a prompt the vendor already recorded stays recorded", err: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, recorded), wantStoodDown: false},
+		{name: "a call the stand-down cut at the transport", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, plain), wantStoodDown: true},
+		{name: "a refusal from a shim being stood down", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, &ShimRefusal{Verb: "StartTurn", Arm: "query_dead"}), wantStoodDown: true},
+		{name: "a prompt the vendor already recorded stays recorded", err: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, recorded), wantStoodDown: false},
 		{name: "any other failure", err: plain, wantStoodDown: false},
 	}
 	for _, tt := range tests {

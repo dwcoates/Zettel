@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -161,7 +161,7 @@ func TestAKeepaliveTheShimCouldNotBeAskedForIsUndelivered(t *testing.T) {
 func TestAKeepaliveUnderAShimThatDiedIsNotTheKeepersFailure(t *testing.T) {
 	// Arrange
 	h := dueHarness(t, nil)
-	h.shim.beatErr = fmt.Errorf("%w: unexpected EOF", shimclient.ErrShimDied)
+	h.shim.beatErr = fmt.Errorf("%w: unexpected EOF", shimapi.ErrShimDied)
 
 	// Act
 	h.keeper.sendBeat(context.Background(), theWorkspace, now)

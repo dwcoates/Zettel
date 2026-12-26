@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/accountstate"
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -13,7 +14,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
-	"zettel/daemon/internal/shimclient"
 )
 
 // The account roots the tests bind workspaces to.
@@ -56,7 +56,7 @@ func bindOther(t *testing.T, h *harness) {
 		t.Fatalf("SetWorkspaceDir: %v", err)
 	}
 	h.r.SetParticipants(otherWS, true, true)
-	h.r.OnLink(otherWS, shimclient.LinkConnected)
+	h.r.OnLink(otherWS, shimapi.LinkConnected)
 }
 
 // usageOfWS is the usage the idle workspace's cell draws.
@@ -452,7 +452,7 @@ func TestTheActivityCellIsNeverEmptyUnderAnyStatus(t *testing.T) {
 		}, "background"},
 		{"degraded", func(_ *testing.T, h *harness) { h.r.SetStateUnreported(testWS, true) }, "degraded"},
 		{"vendor_fault", func(_ *testing.T, h *harness) { h.r.OnSessionUpdate(testWS, rejectedFiveHour()) }, "vendor_fault"},
-		{"zettel_fault", func(_ *testing.T, h *harness) { h.r.OnLink(testWS, shimclient.LinkRedialing) }, "zettel_fault"},
+		{"zettel_fault", func(_ *testing.T, h *harness) { h.r.OnLink(testWS, shimapi.LinkRedialing) }, "zettel_fault"},
 		{"network_fault", func(t *testing.T, h *harness) {
 			h.r.OpenFault(testWS, faultOf(t, "f-1", health.KindNetworkUnreachable, false))
 		}, "network_fault"},

@@ -73,6 +73,7 @@ import (
 	"sync"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/sqlrows"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
@@ -91,7 +92,6 @@ import (
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/sessionwhy"
-	"zettel/daemon/internal/shimclient"
 	"zettel/logging/clock"
 )
 
@@ -1052,7 +1052,7 @@ type shimFailure struct {
 // shim holding no session, which each caller answers in its own terms. A
 // SHIM THAT DIED UNDER THE CALL is not this keeper's failure: the death is
 // recorded once, by daemon.shimclient.exit, so it is INFO here. Nor is a SHIM
-// THIS DAEMON WAS STANDING DOWN (shimclient.ErrStandDownOrdered): the shim did
+// THIS DAEMON WAS STANDING DOWN (shimapi.ErrStandDownOrdered): the shim did
 // what it was told, and the stand-down is recorded where it was ordered. A call the
 // daemon's exit cancelled is INFO (leaving). Anything else is an ERROR. It is
 // THE ONE triage of a failed shim call in this package
@@ -1060,9 +1060,9 @@ type shimFailure struct {
 // the one triage recorded at ERROR.
 func shimCallFailed(ctx context.Context, log dlog.Logger, op string, words shimFailure, fields dlog.Context, err error) bool {
 	switch {
-	case errors.Is(err, shimclient.ErrStandDownOrdered):
+	case errors.Is(err, shimapi.ErrStandDownOrdered):
 		log.Log(dlog.LevelInfo, op, words.stoodDown, dlog.WithCause(fields, err))
-	case errors.Is(err, shimclient.ErrShimDied):
+	case errors.Is(err, shimapi.ErrShimDied):
 		log.Log(dlog.LevelInfo, op, words.died, dlog.WithCause(fields, err))
 	case leaving(ctx, log, op, words.doing, err):
 	default:

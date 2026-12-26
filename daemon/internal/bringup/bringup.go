@@ -27,7 +27,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/state/sessionstate"
@@ -230,7 +230,7 @@ var ErrWorkspaceClosed = errors.New("bringup: the workspace is closed; only the 
 // session until it is enabled (zettel.v1.SetWorkspaceDisabled), whoever asks.
 // It IS a stand-down this daemon ordered, so every start site records it as
 // one (IsStandDown) and none reads it as a failed start.
-var ErrWorkspaceDisabled = fmt.Errorf("bringup: the workspace is disabled; it runs no session until it is enabled: %w", shimclient.ErrStandDownOrdered)
+var ErrWorkspaceDisabled = fmt.Errorf("bringup: the workspace is disabled; it runs no session until it is enabled: %w", shimapi.ErrStandDownOrdered)
 
 // ErrNotServed marks a start that failed because the workspace stopped being
 // this daemon's while it ran: a handover moved it to a successor, whose own
@@ -252,7 +252,7 @@ var ErrServedElsewhere = fmt.Errorf("bringup: another daemon serves the workspac
 // by, so a stop a start ran into is never an ERROR at one site and a stand-down
 // at another.
 func IsStandDown(err error) bool {
-	return errors.Is(err, shimclient.ErrStandDownOrdered) || errors.Is(err, shimclient.ErrStandingDown) ||
+	return errors.Is(err, shimapi.ErrStandDownOrdered) || errors.Is(err, shimapi.ErrStandingDown) ||
 		errors.Is(err, ErrNotServed)
 }
 

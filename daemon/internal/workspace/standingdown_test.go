@@ -8,7 +8,7 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 )
 
 // The bring-up on a daemon that has begun standing down. Measured at realtest
@@ -63,7 +63,7 @@ func TestStartCarriesTheStandingDownSentinelWhileTheDaemonIsStandingDown(t *test
 	err := f.fleet.Start(context.Background(), ws.ID)
 
 	// Assert.
-	if !errors.Is(err, shimclient.ErrStandingDown) {
+	if !errors.Is(err, shimapi.ErrStandingDown) {
 		t.Fatalf("Start error = %v, want it to carry shimclient.ErrStandingDown", err)
 	}
 }

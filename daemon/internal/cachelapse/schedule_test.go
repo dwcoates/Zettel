@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/workspacestate"
 	shimv1 "zettel/proto/shim/v1"
@@ -17,7 +18,6 @@ import (
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // parkedSession is a session stood down while idle: the one park.
@@ -490,8 +490,8 @@ func TestABeatThatCouldNotBeAskedIsRetried(t *testing.T) {
 		level string
 	}{
 		{name: "a failed submission", err: &BeatSubmitFailed{Detail: "boom"}, level: "error"},
-		{name: "a shim that died under the call", err: fmt.Errorf("%w: unavailable: unexpected EOF", shimclient.ErrShimDied), level: "info"},
-		{name: "a shim this daemon was standing down", err: fmt.Errorf("%w: unavailable: use of closed network connection", shimclient.ErrStandDownOrdered), level: "info"},
+		{name: "a shim that died under the call", err: fmt.Errorf("%w: unavailable: unexpected EOF", shimapi.ErrShimDied), level: "info"},
+		{name: "a shim this daemon was standing down", err: fmt.Errorf("%w: unavailable: use of closed network connection", shimapi.ErrStandDownOrdered), level: "info"},
 		{name: "a shim that cannot be reached", err: errors.New("connection refused"), level: "error"},
 	}
 	for _, tt := range tests {

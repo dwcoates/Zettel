@@ -1,12 +1,12 @@
 package footer
 
 import (
+	"zettel/daemon/internal/shimapi"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/resolve/ladder"
-	"zettel/daemon/internal/shimclient"
 )
 
 // status resolves the whole status family — the coarse status, its step and
@@ -169,14 +169,14 @@ func (r *resolver) zettelFault(s *wsState, log dlog.Logger) *frontendv1.FooterSt
 	// daemon's own doing. So while a vendor-start fault stands, only a route
 	// still being dialed or redialed, or a standing Zettel fault, claims
 	// this rung; the vendor rung draws the rest (owner ruling, 2026-10-02).
-	if s.link != shimclient.LinkDialing && s.link != shimclient.LinkRedialing && r.standingFault(s, health.FaultStatusVendorFault) != nil {
+	if s.link != shimapi.LinkDialing && s.link != shimapi.LinkRedialing && r.standingFault(s, health.FaultStatusVendorFault) != nil {
 		return r.zettelByFault(s, log)
 	}
 	// A STANDING COLD GATE RUNS NO SHIM until it is answered (owner ruling,
 	// 2026-10-27): its route being down is the gate's own state, never a
 	// fault, so only a RECORDED fault (a failed answer's re-open) claims this
 	// rung, and otherwise the gate's `waiting` rung draws the workspace.
-	if s.coldGate.Standing && s.link == shimclient.LinkDead {
+	if s.coldGate.Standing && s.link == shimapi.LinkDead {
 		return r.zettelByFault(s, log)
 	}
 	// A SHIM A RELAUNCH STOOD DOWN IS NO FAULT (2026-11-23): the relaunch
@@ -185,7 +185,7 @@ func (r *resolver) zettelFault(s *wsState, log dlog.Logger) *frontendv1.FooterSt
 	// stale shim's stand-down drew `dead` until its replacement linked, and
 	// the roster published each workspace dead and back. Only a RECORDED
 	// fault (a failed resume's) claims the rung while the relaunch stands.
-	if s.replacing && s.link == shimclient.LinkDead {
+	if s.replacing && s.link == shimapi.LinkDead {
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: a relaunch is replacing the stood-down shim",
 			dlog.Context{"function": "status", "branch": "a relaunch is replacing the stood-down shim"})
 		return r.zettelByFault(s, log)
@@ -193,24 +193,24 @@ func (r *resolver) zettelFault(s *wsState, log dlog.Logger) *frontendv1.FooterSt
 	arm := &frontendv1.FooterStatusZettelFault{}
 	substatus := ""
 	switch {
-	case s.link == shimclient.LinkDialing:
+	case s.link == shimapi.LinkDialing:
 		// THE SHIM IS BEING DIALED: the session is booting, which the
 		// starting rung draws. The link state is the live truth about the
 		// link, so a standing fault does not outrank it here; the starting
 		// cell carries the fault's line instead.
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkDialing", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkDialing"})
 		return nil
-	case s.link == shimclient.LinkRedialing:
+	case s.link == shimapi.LinkRedialing:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkRedialing", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkRedialing"})
 		arm.Substatus = &frontendv1.FooterStatusZettelFault_Severed{
 			Severed: &frontendv1.FooterSubStatusZettelFaultSevered{}}
 		substatus = health.FaultSubStatusSevered
-	case s.link == shimclient.LinkDead && s.everConnected:
+	case s.link == shimapi.LinkDead && s.everConnected:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkDead && s.everConnected", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkDead && s.everConnected"})
 		arm.Substatus = &frontendv1.FooterStatusZettelFault_Dead{
 			Dead: &frontendv1.FooterSubStatusZettelFaultDead{}}
 		substatus = health.FaultSubStatusDead
-	case s.link == shimclient.LinkDead:
+	case s.link == shimapi.LinkDead:
 		log.Debug("daemon.footer.status_decision", "selected a footer status branch: case s.link == shimclient.LinkDead", dlog.Context{"function": "status", "branch": "case s.link == shimclient.LinkDead"})
 		arm.Substatus = &frontendv1.FooterStatusZettelFault_StartFailed{
 			StartFailed: &frontendv1.FooterSubStatusZettelFaultStartFailed{}}
@@ -266,7 +266,7 @@ func (r *resolver) zettelFault(s *wsState, log dlog.Logger) *frontendv1.FooterSt
 // zettel_fault rung above has already drawn any fault of the session's
 // own that stands, and an impaired daemon ranks below this rung.
 func (r *resolver) starting(s *wsState, log dlog.Logger) *frontendv1.FooterStatus {
-	booting := s.linkSeen && s.link == shimclient.LinkDialing ||
+	booting := s.linkSeen && s.link == shimapi.LinkDialing ||
 		!s.linkSeen && ladder.AwaitingBringUp(s.linkSeen, s.turn != nil, s.sessionStarted, s.bringingUp)
 	if !booting {
 		return nil

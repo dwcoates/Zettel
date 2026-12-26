@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/linkstate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/workspacestate"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
-	"zettel/daemon/internal/shimclient"
 )
 
 // mainWorkspaceID is the main-worktree workspace a failed create reports to.
@@ -223,7 +223,7 @@ func TestAHandedOverCreateIsNotReported(t *testing.T) {
 	v := f.verbs.(*verbs)
 
 	// Act.
-	v.reportCreateFailure(context.Background(), spec, fmt.Errorf("create: start the session: %w", shimclient.ErrStandingDown))
+	v.reportCreateFailure(context.Background(), spec, fmt.Errorf("create: start the session: %w", shimapi.ErrStandingDown))
 
 	// Assert.
 	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelDebug, Operation: opCreateFailedReport})

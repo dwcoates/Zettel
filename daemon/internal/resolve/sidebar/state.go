@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -18,7 +19,6 @@ import (
 	"zettel/daemon/internal/repodivergence"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/semver"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/streamslot"
 )
 
@@ -28,7 +28,7 @@ type wsState struct {
 	// started reports whether a session has announced itself.
 	started bool
 	// link is the last observed daemon-to-shim link state.
-	link shimclient.LinkState
+	link shimapi.LinkState
 	// linkSeen reports whether any link state has been observed at all.
 	linkSeen bool
 	// everConnected distinguishes a shim that died from one that never
@@ -618,7 +618,7 @@ func (s *wsState) live(session *sessionstate.Session) bool {
 	if session != nil && session.Terminal != nil {
 		return false
 	}
-	if s.linkSeen && s.link == shimclient.LinkDead && !s.replacing {
+	if s.linkSeen && s.link == shimapi.LinkDead && !s.replacing {
 		return false
 	}
 	return s.started || s.linkSeen || session != nil

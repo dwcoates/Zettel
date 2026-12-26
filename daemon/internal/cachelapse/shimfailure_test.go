@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/shimapi"
 	"zettel/logging/logsite"
 )
 
@@ -23,9 +23,9 @@ func TestShimCallFailedTriagesTheFailure(t *testing.T) {
 		message string
 	}{
 		{name: "a shim that died under the call", ctx: context.Background(),
-			err: fmt.Errorf("%w: unexpected EOF", shimclient.ErrShimDied), level: "info", message: "the shim died"},
+			err: fmt.Errorf("%w: unexpected EOF", shimapi.ErrShimDied), level: "info", message: "the shim died"},
 		{name: "a shim this daemon was standing down", ctx: context.Background(),
-			err: fmt.Errorf("%w: use of closed network connection", shimclient.ErrStandDownOrdered), level: "info", message: "the shim was being stood down"},
+			err: fmt.Errorf("%w: use of closed network connection", shimapi.ErrStandDownOrdered), level: "info", message: "the shim was being stood down"},
 		{name: "a call the daemon's exit cancelled", ctx: cancelled,
 			err: context.Canceled, level: "info", message: "the daemon is leaving; doing the call ended with it"},
 		{name: "any other failure", ctx: context.Background(),

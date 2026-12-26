@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -20,7 +21,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/ratelimittest"
 	"zettel/daemon/internal/resolve/sidebar"
-	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/vocab"
 )
 
@@ -49,7 +49,7 @@ func arrange(t *testing.T, ws ...workspacestate.Workspace) sidebarResolver {
 // the session has announced itself, which is where `ready` sits.
 func live(t *testing.T, r sidebarResolver) sidebarResolver {
 	t.Helper()
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	return r
 }
@@ -59,7 +59,7 @@ func TestRowIsReadyOnceTheLinkConnectsEvenBeforeSessionStarted(t *testing.T) {
 	r := arrange(t)
 
 	// Act: the route is connected but no SessionStarted has arrived yet.
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 
 	// Assert: a CONNECTED route is proven and is not a link fault, so the row
 	// is not `init` (a BLUE, link-fault color) — it falls through to the
@@ -77,7 +77,7 @@ func TestRowIsDeadWhenAConnectedShimIsGone(t *testing.T) {
 	r := live(t, arrange(t))
 
 	// Act.
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDead)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "dead" {
@@ -94,9 +94,9 @@ func TestARowKeepsItsStatusAcrossARelaunchsReplacement(t *testing.T) {
 
 	// Act.
 	r.SetReplacing(theWS, true)
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDead)
 	during := statusName(onlyRow(t, r))
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.SetReplacing(theWS, false)
 	after := statusName(onlyRow(t, r))
 
@@ -111,8 +111,8 @@ func TestRowIsStartFailedWhenTheShimNeverConnected(t *testing.T) {
 	r := arrange(t)
 
 	// Act: dead without ever having connected is a startup that failed.
-	r.OnLink(theWS, shimclient.LinkDialing)
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDialing)
+	r.OnLink(theWS, shimapi.LinkDead)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "start_failed" {
@@ -403,7 +403,7 @@ func TestRowIsInactiveWhenClosedWithItsSessionParked(t *testing.T) {
 	closed := workspace(string(theWS), "one")
 	closed.Finished = true
 	r := live(t, arrange(t, closed))
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDead)
 	reg := registry(closed)
 	reg.Sessions = []sessionstate.Session{{
 		Workspace: theWS,
@@ -450,7 +450,7 @@ func TestInactiveDominatesTheMergePipeline(t *testing.T) {
 func TestTheMergePipelineDominatesTheLink(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act.
 	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging"})
@@ -468,7 +468,7 @@ func TestTheLinkDominatesATerminalMerge(t *testing.T) {
 	r.SetMerge(theWS, mergeapi.MergeFacts{State: "failed"})
 
 	// Act.
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "severed" {
@@ -521,7 +521,7 @@ func TestTheLinkDominatesTheSessionLifecycle(t *testing.T) {
 	r.OnActivity(theWS, agent("a1"), &conversationv1.AgentActivity{})
 
 	// Act: the route is what a session state is reported OVER.
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "severed" {
@@ -737,7 +737,7 @@ func TestRowIsThinkingOnceTheShimTakesTheTurn(t *testing.T) {
 func TestAParkedSessionKeepsAnIdleArm(t *testing.T) {
 	// Arrange: a proven, idle session whose shim the sweep then stood down.
 	r := live(t, arrange(t))
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act: the park lands on the durable record.
 	r.SetRegistry(sidebar.Registry{
@@ -829,8 +829,8 @@ func TestTheRowNeverReadsReadyBeforeInit(t *testing.T) {
 		Repositories: []workspacestate.Repository{repo},
 		Sessions:     []sessionstate.Session{{Workspace: theWS}},
 	})
-	r.OnLink(theWS, shimclient.LinkDialing)
-	r.OnLink(theWS, shimclient.LinkConnected)
+	r.OnLink(theWS, shimapi.LinkDialing)
+	r.OnLink(theWS, shimapi.LinkConnected)
 	r.OnSessionStarted(theWS, &conversationv1.SessionStarted{VendorSessionId: "vendor-1"})
 	r.SetBringingUp(theWS, false)
 
@@ -1372,7 +1372,7 @@ func TestATurnDiedFaultGivesWayToTheLinksOwnArm(t *testing.T) {
 	r.SetTurnEnded(theWS, promptstate.CloseAgentDied)
 
 	// Act.
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "severed" {
@@ -1543,7 +1543,7 @@ func TestAMergeInFlightDominatesTheLink(t *testing.T) {
 	// Arrange: the daemon owns the merge, so it is knowable whatever the
 	// route is doing.
 	r := live(t, arrange(t))
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Act.
 	r.SetMerge(theWS, mergeapi.MergeFacts{State: "merging", Step: mergeapi.StepTesting})
@@ -1661,10 +1661,10 @@ func TestTheVendorStartRunDrawsTheVendorFault(t *testing.T) {
 	tests := []struct {
 		name  string
 		state sidebar.VendorStart
-		link  shimclient.LinkState
+		link  shimapi.LinkState
 	}{
-		{"retrying over a connected link", sidebar.VendorStartRetrying, shimclient.LinkConnected},
-		{"stopped over the dead link its stop left", sidebar.VendorStartStopped, shimclient.LinkDead},
+		{"retrying over a connected link", sidebar.VendorStartRetrying, shimapi.LinkConnected},
+		{"stopped over the dead link its stop left", sidebar.VendorStartStopped, shimapi.LinkDead},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1703,7 +1703,7 @@ func TestADeadLinkOutranksANetworkFault(t *testing.T) {
 	r.NetworkFaultOpened(theWS, "net-1")
 
 	// Act.
-	r.OnLink(theWS, shimclient.LinkDead)
+	r.OnLink(theWS, shimapi.LinkDead)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "dead" {
@@ -1761,7 +1761,7 @@ func TestARedialingLinkOutranksTheVendorStartRun(t *testing.T) {
 	r.SetVendorStart(theWS, sidebar.VendorStartStopped)
 
 	// Act.
-	r.OnLink(theWS, shimclient.LinkRedialing)
+	r.OnLink(theWS, shimapi.LinkRedialing)
 
 	// Assert.
 	if got := statusName(onlyRow(t, r)); got != "severed" {
@@ -2075,7 +2075,7 @@ func TestResumingTheQueueDropsTheMergePausedMarker(t *testing.T) {
 func TestPausingOneRepositoryMarksOnlyItsRows(t *testing.T) {
 	// Arrange: w1 merges on theRepo and w2 on otherQueue.
 	r := live(t, arrange(t, workspace(string(theWS), "one"), workspace("w2", "two")))
-	r.OnLink("w2", shimclient.LinkConnected)
+	r.OnLink("w2", shimapi.LinkConnected)
 	r.OnSessionStarted("w2", &conversationv1.SessionStarted{VendorSessionId: "vendor-2"})
 	r.SetMerge(theWS, queuedFacts())
 	r.SetMerge("w2", queuedFacts())

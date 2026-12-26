@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/shimapi"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/daemon/internal/state/viewstate"
@@ -21,7 +22,6 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/shimclient"
 )
 
 // standDownWindow is the window the harness wires for the stand-down.
@@ -344,7 +344,7 @@ func TestAResumeWhoseShimThisDaemonStoodDownEndsUnregistered(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	ws, _ := h.workspace(t)
-	h.fleet.resumeErr[ws] = fmt.Errorf("start session: %w", shimclient.ErrStandDownOrdered)
+	h.fleet.resumeErr[ws] = fmt.Errorf("start session: %w", shimapi.ErrStandDownOrdered)
 
 	// Act
 	err := runRelaunch(t, h, ws, ReasonRestartVerb)
@@ -1231,7 +1231,7 @@ func TestAFailedForcedStandDownTheShimLeftIsRecordedByItsCause(t *testing.T) {
 	}{
 		{
 			name:    "a stand-down this daemon had already ordered is INFO",
-			cause:   fmt.Errorf("kill session: %w", shimclient.ErrStandDownOrdered),
+			cause:   fmt.Errorf("kill session: %w", shimapi.ErrStandDownOrdered),
 			level:   "info",
 			message: "the forced stand-down lost a race with a stand-down this daemon had already ordered, and the shim left; the gate is passed",
 		},
@@ -2176,7 +2176,7 @@ func TestAnUnansweredStandDownWhoseShimLeftIsRecordedByWhyItsCallFailed(t *testi
 		wantMsg   string
 	}{
 		{name: "a call cut by the stand-down this daemon ordered is the shim obeying, at INFO",
-			callErr: fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, errFake), wantLevel: "info",
+			callErr: fmt.Errorf("%w: %w", shimapi.ErrStandDownOrdered, errFake), wantLevel: "info",
 			wantMsg: "the shim took the unforced stand-down and left before its answer arrived; the gate is passed"},
 		{name: "any other failed call is a fault, at WARN", callErr: errFake, wantLevel: "warn",
 			wantMsg: "the unforced stand-down call failed, but the shim left inside the window; the gate is passed"},
