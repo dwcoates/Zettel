@@ -287,6 +287,10 @@ describe("drawFooterStatus: a step is drawn as the status", () => {
     expect(recorded("merging", { detail: { case: "rebasing", value: { replayed: 3, total: 7 } } }, "rebasing").textContent).toBe("rebasing 3/7");
   });
 
+  it("says a merge waits on the user after the record's word", () => {
+    expect(recorded("merging", { detail: { case: "waitingOnUser", value: {} } }, "fixing tests").textContent).toBe("fixing tests: waiting on you");
+  });
+
   it("names no step on the cell of an arm whose substatus is unset", () => {
     const { row } = drawStrip({ status: status("idle", {}) });
     expect(row.querySelector(".footer-status")?.hasAttribute("data-substatus")).toBe(false);

@@ -343,6 +343,10 @@ export function drawFooterStatusWord(
     case "githubMergeQueue":
       // The owned pull request's place in its GitHub merge queue.
       return withStatusFigure(cell, " ", "position", `GitHub ${step.value.place}/${step.value.total}`);
+    case "waitingOnUser":
+      // The merge's session has an ask open, which the record's word cannot say.
+      cell.appendChild(document.createTextNode(": waiting on you"));
+      return cell;
     case "awaitingFree":
       // What the merge, which has not started, waits on: the awaited
       // workspace's turn and detached work, as the daemon counted them.

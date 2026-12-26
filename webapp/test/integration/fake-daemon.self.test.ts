@@ -369,7 +369,7 @@ describe("unknown-field injection", () => {
 describe("view streams", () => {
   it("pushes the scripted footer on open", async () => {
     // Arrange
-    fake.setFooter(WORKSPACE_ID, footerView({ status: "merging", substatus: "queued" }));
+    fake.setFooter(WORKSPACE_ID, footerView({ status: "merging", substatus: "enqueued" }));
     // Act
     const [push] = await take(client.watchFooter({ workspace: workspaceRef() }), 1);
     // Assert
