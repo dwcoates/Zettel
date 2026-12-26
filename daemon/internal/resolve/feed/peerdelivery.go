@@ -45,14 +45,6 @@ type PeerDeliverySource interface {
 	ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (PeerDeliveryEnds, error)
 }
 
-// PeerDeliveryEnds is each end of a delivery as the store answered it: the main
-// agent id of the session holding that end's record, "" when no recorded
-// session holds it.
-type PeerDeliveryEnds struct {
-	Sender    string
-	Recipient string
-}
-
 // peerDeliveryLookupBound bounds one store lookup. A lookup is one indexed read
 // through one shim round trip.
 const peerDeliveryLookupBound = 10 * time.Second

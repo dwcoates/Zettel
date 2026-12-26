@@ -62,3 +62,24 @@ var (
 	SaidText              = promptstate.SaidText
 	SaidTextWithImages    = promptstate.SaidTextWithImages
 )
+
+type (
+	AskKind                    = viewapi.AskKind
+	ImageResolver              = viewapi.ImageResolver
+	LineageSegment             = viewapi.LineageSegment
+	PeerDeliveryEnds           = viewapi.PeerDeliveryEnds
+	QuestionDraftOutcome       = viewapi.QuestionDraftOutcome
+	StandingAsk                = viewapi.StandingAsk
+	TurnEnding                 = viewapi.TurnEnding
+	UnservedQuestionValueError = viewapi.UnservedQuestionValueError
+	VendorTaskAgent            = viewapi.VendorTaskAgent
+)
+
+const (
+	AskPermission = viewapi.AskPermission
+	AskQuestion   = viewapi.AskQuestion
+)
+
+var (
+	ErrQuestionNotStanding = viewapi.ErrQuestionNotStanding
+)

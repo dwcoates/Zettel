@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -127,3 +128,9 @@ type StatusFacts struct {
 	// PermissionMode is the mode in force, in its wire spelling.
 	PermissionMode string
 }
+
+// ImageResolver turns a record's image reference — a host path or a URL — into
+// a `src` a webview can load, plus the alt text. That resolution is the
+// daemon's and never the client's, and it is injected because how a host path
+// becomes a fetchable URL is the server's business rather than this package's.
+type ImageResolver func(*conversationv1.ImageBlock) (src string, alt string, err error)

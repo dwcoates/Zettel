@@ -1,0 +1,15 @@
+# What the other components take of the feed, for daemon/reposcans/movedecls -spec:
+# values of the drawn turns, asks and forks, and the errors a question's draft
+# answers, are the views' contract.
+internal/resolve/feed	TurnEnding	internal/viewapi
+internal/resolve/feed	LineageSegment	internal/viewapi
+internal/resolve/feed	PeerDeliveryEnds	internal/viewapi
+internal/resolve/feed	QuestionDraftOutcome	internal/viewapi
+internal/resolve/feed	StandingAsk	internal/viewapi
+internal/resolve/feed	AskKind	internal/viewapi
+internal/resolve/feed	AskPermission	internal/viewapi
+internal/resolve/feed	AskQuestion	internal/viewapi
+internal/resolve/feed	ErrQuestionNotStanding	internal/viewapi
+internal/resolve/feed	UnservedQuestionValueError	internal/viewapi
+internal/resolve/feed	VendorTaskAgent	internal/viewapi
+internal/resolve/feed	ImageResolver	internal/viewapi

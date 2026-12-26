@@ -450,12 +450,6 @@ type Resolver interface {
 	MintSubFeedHead(ws ids.WorkspaceID, head *frontendv1.FeedId, headFeed feedid.Feed, sub feedid.Feed, label string)
 }
 
-// ImageResolver turns a record's image reference — a host path or a URL — into
-// a `src` a webview can load, plus the alt text. That resolution is the
-// daemon's and never the client's, and it is injected because how a host path
-// becomes a fetchable URL is the server's business rather than this package's.
-type ImageResolver func(*conversationv1.ImageBlock) (src string, alt string, err error)
-
 // Deps are the feed resolver's collaborators. They are injected rather than
 // reached for so each can be faked in a test, and so the leaf packages this
 // resolver draws from (feedid, paint, prompts) can land in parallel with it.
