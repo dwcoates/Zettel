@@ -71,6 +71,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"zettel/daemon/integration/fakegit"
@@ -178,33 +179,16 @@ func mainIn(m *testing.M, module, root string) int {
 	// fake shim and the mocked git come from its programs directory, the
 	// daemon already linked to that same mocked git. Outside a run, this
 	// process builds each itself, into one directory made on the first build.
-	dir := ""
-	binDir := func() (string, error) {
-		if dir != "" {
-			return dir, nil
-		}
-		made, err := os.MkdirTemp(root, "zettel-integration-bin-")
-		if err != nil {
-			return "", fmt.Errorf("harness: binary dir: %w", err)
-		}
-		dir = made
-		return dir, nil
-	}
+	binDir := sync.OnceValues(func() (string, error) { return newBinDir(root) })
 	for _, b := range []struct {
-		path      *string
-		name, pkg string
-		// dir is the module the build runs in, the daemon's when empty.
-		dir     string
-		covered bool
-		// links are the -ldflags -X bindings the build sets, read when it
-		// runs.
-		links func() []string
+		path *string
+		programBuild
 	}{
 		// The scripted `git`, FIRST: the daemon is linked to it. It is built
 		// under its real name because it is placed first on the daemon's
 		// PATH: nothing in a test ever reaches the real binary.
-		{&gitBinary, "git", "./integration/fakegit/git", "", false, nil},
-		{&fakeshimBinary, "fakeshim", "./integration/fakeshim", "", false, nil},
+		{&gitBinary, programBuild{"git", "./integration/fakegit/git", "", false, nil}},
+		{&fakeshimBinary, programBuild{"fakeshim", "./integration/fakeshim", "", false, nil}},
 		// ONLY THE DAEMON IS INSTRUMENTED. The two fakes are harness
 		// scaffolding, not a system under test, and both inherit the
 		// daemon's environment when they run — an instrumented fake would
@@ -213,63 +197,33 @@ func mainIn(m *testing.M, module, root string) int {
 		// THE DAEMON RUNS THE MOCKED GIT BY CONSTRUCTION: it is linked in as
 		// the daemon's git binary, so no PATH a test or a child sets can
 		// reach the host's git.
-		{&daemonBinary, "zettel", "./cmd/zettel", "", true, func() []string { return []string{MockedGitLink(gitBinary), NoGitHubLink, NoSlackLink} }},
+		{&daemonBinary, programBuild{"zettel", "./cmd/zettel", "", true, func() []string { return []string{MockedGitLink(gitBinary), NoGitHubLink, NoSlackLink} }}},
 		// THE TEST SERVICE EVERY DAEMON'S MERGE GATES RUN ON (testservice.go):
 		// a real one, as our own system, never the owner's.
-		{&testsBinary, "zettel-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil},
+		{&testsBinary, programBuild{"zettel-tests", ".", filepath.Join(filepath.Dir(module), "testservice"), false, nil}},
 		// THE PERSISTENT-WIFI SERVICE EVERY DAEMON'S TOPBAR CHANGES THE MODE
 		// THROUGH (wifiservice.go): a real one over the fake host, never the
 		// owner's.
-		{&wifiBinary, "zettel-wifi", "./cmd/zettel-wifi", "", false, nil},
+		{&wifiBinary, programBuild{"zettel-wifi", "./cmd/zettel-wifi", "", false, nil}},
 		// THE LOGIN SERVICE EVERY DAEMON'S LOGIN VERBS PASS THROUGH TO
 		// (loginservice.go): a real one over the fake vendor binary, never the
 		// owner's.
-		{&loginBinary, "zettel-login", "./cmd/zettel-login", "", false, nil},
+		{&loginBinary, programBuild{"zettel-login", "./cmd/zettel-login", "", false, nil}},
 		// THE CHESS BOARD SERVICE EVERY DAEMON'S FEED BOARDS RUN ON
 		// (chessboardservice.go): a real one with no checkout to resolve,
 		// never the owner's.
-		{&chessboardBinary, "zettel-chessboard", "./cmd/zettel-chessboard", "", false, nil},
+		{&chessboardBinary, programBuild{"zettel-chessboard", "./cmd/zettel-chessboard", "", false, nil}},
 		// THE NEWS DIGEST SERVICE EVERY DAEMON'S DIGEST COMES FROM
 		// (newsdigestservice.go): a real one over the test's own sources, never
 		// the owner's.
-		{&newsDigestBinary, "zettel-newsdigest", "./cmd/zettel-newsdigest", "", false, nil},
+		{&newsDigestBinary, programBuild{"zettel-newsdigest", "./cmd/zettel-newsdigest", "", false, nil}},
 		// THE RESOURCE MANAGER EVERY DAEMON'S MEASURES AND SWEEPS GO
 		// THROUGH (resourcesservice.go): a real one, never the owner's. Its
 		// reaper runs git, so it is linked to the mocked git as the daemon
 		// is: no PATH a test or a child sets can reach the host's git.
-		{&resourcesBinary, "zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return []string{MockedGitLink(gitBinary)} }},
+		{&resourcesBinary, programBuild{"zettel-resources", "./cmd/zettel-resources", "", false, func() []string { return []string{MockedGitLink(gitBinary)} }}},
 	} {
-		path, err := testenv.ProgramOr(os.Getenv, b.name, func() (string, error) {
-			d, err := binDir()
-			if err != nil {
-				return "", err
-			}
-			out := filepath.Join(d, b.name)
-			// An instrumented build when coverage is on; the plain build
-			// otherwise. `-cover` changes only what the binary WRITES, never
-			// what it does.
-			// -buildvcs=false: a test build never asks git to stamp the binary
-			// (no test runs real git, owner rule).
-			buildArgs := []string{"build", "-buildvcs=false"}
-			if b.covered {
-				buildArgs = append(buildArgs, CoverageBuildArgs(CoverageRoot())...)
-			}
-			if b.links != nil {
-				buildArgs = append(buildArgs, "-ldflags="+strings.Join(b.links(), " "))
-			}
-			buildArgs = append(buildArgs, "-o", out, b.pkg)
-			cmd := exec.Command("go", buildArgs...)
-			cmd.Dir = module
-			if b.dir != "" {
-				cmd.Dir = b.dir
-			}
-			cmd.Stderr = os.Stderr
-			cmd.Stdout = os.Stderr
-			if _, err := TimedStep(os.Stderr, "harness", "go build "+b.pkg, func() (struct{}, error) { return struct{}{}, cmd.Run() }); err != nil {
-				return "", fmt.Errorf("harness: go build %s: %w", b.pkg, err)
-			}
-			return out, nil
-		})
+		path, err := b.resolve(module, binDir)
 		if err != nil {
 			// Recorded as well as fatal here: DaemonBinary reports it to any
 			// test that asks for the daemon.
@@ -282,6 +236,61 @@ func mainIn(m *testing.M, module, root string) int {
 	// The template checkout is this process's own, and every daemon lays its
 	// own beside its state (newDaemonCheckout), so none is ever shared.
 	return runPinned(m, module, root)
+}
+
+// programBuild is how this process builds one program outside a test run.
+type programBuild struct {
+	name, pkg string
+	// dir is the module the build runs in, the daemon's when empty.
+	dir     string
+	covered bool
+	// links are the -ldflags -X bindings the build sets, read when it runs.
+	links func() []string
+}
+
+// resolve answers the test run's build of the program, or builds it into
+// BINDIR with the daemon module at MODULE.
+func (b programBuild) resolve(module string, binDir func() (string, error)) (string, error) {
+	return testenv.ProgramOr(os.Getenv, b.name, func() (string, error) {
+		d, err := binDir()
+		if err != nil {
+			return "", err
+		}
+		out := filepath.Join(d, b.name)
+		// An instrumented build when coverage is on; the plain build
+		// otherwise. `-cover` changes only what the binary WRITES, never
+		// what it does.
+		// -buildvcs=false: a test build never asks git to stamp the binary
+		// (no test runs real git, owner rule).
+		buildArgs := []string{"build", "-buildvcs=false"}
+		if b.covered {
+			buildArgs = append(buildArgs, CoverageBuildArgs(CoverageRoot())...)
+		}
+		if b.links != nil {
+			buildArgs = append(buildArgs, "-ldflags="+strings.Join(b.links(), " "))
+		}
+		buildArgs = append(buildArgs, "-o", out, b.pkg)
+		cmd := exec.Command("go", buildArgs...)
+		cmd.Dir = module
+		if b.dir != "" {
+			cmd.Dir = b.dir
+		}
+		cmd.Stderr = os.Stderr
+		cmd.Stdout = os.Stderr
+		if _, err := TimedStep(os.Stderr, "harness", "go build "+b.pkg, func() (struct{}, error) { return struct{}{}, cmd.Run() }); err != nil {
+			return "", fmt.Errorf("harness: go build %s: %w", b.pkg, err)
+		}
+		return out, nil
+	})
+}
+
+// newBinDir is a directory under ROOT for the programs this process builds.
+func newBinDir(root string) (string, error) {
+	made, err := os.MkdirTemp(root, "zettel-integration-bin-")
+	if err != nil {
+		return "", fmt.Errorf("harness: binary dir: %w", err)
+	}
+	return made, nil
 }
 
 // runPinned lays out the suite's template checkout under parent, self-checks

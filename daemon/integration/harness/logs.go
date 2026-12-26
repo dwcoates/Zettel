@@ -74,14 +74,10 @@ func (d *Daemon) WifiRunLogPath() string {
 }
 
 // WifiRunLog reads every record the persistent-wifi service wrote to its run
-// log. The service outlives the daemons over its state root, so unlike the
-// daemon's run log it is not scoped to one process.
+// log (serviceRunLog).
 func (d *Daemon) WifiRunLog() []LogRecord {
 	d.t.Helper()
-	if _, err := os.Stat(d.WifiRunLogPath()); err != nil {
-		return nil
-	}
-	return readLog(d.t, d.WifiRunLogPath())
+	return d.serviceRunLog(d.WifiRunLogPath())
 }
 
 // ResourcesRunLogPath is the Resource Manager's run log, under the state
@@ -91,14 +87,22 @@ func (d *Daemon) ResourcesRunLogPath() string {
 }
 
 // ResourcesRunLog reads every record the Resource Manager wrote to its run
-// log. The service outlives the daemons over its state root, so unlike the
-// daemon's run log it is not scoped to one process.
+// log (serviceRunLog).
 func (d *Daemon) ResourcesRunLog() []LogRecord {
 	d.t.Helper()
-	if _, err := os.Stat(d.ResourcesRunLogPath()); err != nil {
+	return d.serviceRunLog(d.ResourcesRunLogPath())
+}
+
+// serviceRunLog reads every record one of the daemon's services wrote to its
+// run log at PATH, none when it wrote no log. A service outlives the daemons
+// over its state root, so unlike the daemon's run log it is not scoped to one
+// process.
+func (d *Daemon) serviceRunLog(path string) []LogRecord {
+	d.t.Helper()
+	if _, err := os.Stat(path); err != nil {
 		return nil
 	}
-	return readLog(d.t, d.ResourcesRunLogPath())
+	return readLog(d.t, path)
 }
 
 // WorkspaceLogPath is one of a workspace's per-workspace log sinks
