@@ -1966,6 +1966,8 @@ func (d *fakeDB) Forget(_ context.Context, id ids.WorkspaceID) (wsm.ForgetReport
 	}
 	d.forgotten = append(d.forgotten, id)
 	delete(d.workspaces, id)
+	// THE ROW'S DIRECTORY IS FREE AGAIN, as the store's delete leaves it.
+	maps.DeleteFunc(d.byDir, func(_ string, ws wsm.Workspace) bool { return ws.ID == id })
 	for request, ws := range d.serviceRequests {
 		if ws == id {
 			delete(d.serviceRequests, request)
