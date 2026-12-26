@@ -1,37 +1,42 @@
 # Tier moves: where it stands
 
-Which Go integration and e2e tests stay, and where the rest go. Led by
-`test-tier-moves`.
+Which Go integration and e2e tests stay, and where the rest went. Led by
+`test-tier-moves`. Every group is on master as of 2026-12-26.
 
-- `STAY.tsv`: the tests that stay, with the component each proves. Work on these.
+- `STAY.tsv`: the tests that stay, with the component each proves.
 - `audit-<group>.tsv`: every audited test, its verdict and why. A note may name a
   test of another group as it stood when the row was written; whether that test
   still stands is `STAY.tsv`'s to say.
 - `audit-gained-tests.tsv` holds the tests master gained after the audit of
   2026-12-23, judged on 2026-12-26.
+- `GAPS.md`: what no kept test crosses.
 - `DESIGN-CAUSES.md`: the production code that forced tests to this tier, and who
   fixes it.
 - `RULES.md`: how a test is judged. `MOVER-BRIEF.md`: how a group is moved.
 
-| Suite | Tests audited | Stay | Gained since, not audited | State on 2026-12-26 |
-| --- | --- | --- | --- | --- |
-| daemon/integration | 274 | 32 | 1 | Moved. |
-| e2e steps | 59 | 6 | 0 | Moved. The kept steps are listed in `STAY.tsv`; its perf measurements, outside the gate, stay too. |
-| store | 188 | 10 | 0 | Moved. |
-| sidecar | 138 | 21 | 0 | Moved. Four tests run the sidecar; the other 17 are its harness's own unit tests, beside the helpers they test. Four of the 138 came after the audit, and were judged with the rest. |
-| learn | 3 | 1 | 0 | Moved. |
+## What stands
 
-In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
-it, share its setup or tune its waits. A `not-audited` row there is a test master
-gained after the audit of 2026-12-23: it stands, and nobody has judged yet
-whether it needs a running program.
+Counted from the tree on 2026-12-26. Every test counted has its row in
+`STAY.tsv`, and every row its test.
 
-## What is not on master yet
+| Suite | Tests on 2026-12-23 | On 2026-12-26 | What they are |
+| --- | --- | --- | --- |
+| daemon/integration | 274 | 33 | 30 of the 274, one that joins two of them (`TestATestsDaemonIsProfiledAndCountedUnderItsTest`), and two master gained since: the real Watcher's, written for `GAPS.md`, and a boot beside a living daemon. |
+| e2e steps | 59 | 6 | The steps of four scenarios. |
+| The page's half of the e2e steps | 18 | 3 | Run by the e2e deploy step. The files of the other 15 still stand and nothing runs them: whether they may go is a question in `../OWNER-TODO.md`. |
+| e2e measurements | 10 | 10 | 6 Go tests and the page's 4, in the perf phase, outside the merge gate. |
+| store | 188 | 10 | |
+| sidecar | 138 | 21 | 4 run the sidecar. 17 are unit tests of its harness, beside the helpers they test. Four of the 138 came after 2026-12-23. |
+| learn | 3 | 1 | |
 
-| Work | Workspace | On 2026-12-26 |
-| --- | --- | --- |
-| The rows of `audit-realtest-and-processes.tsv` for `gitclient`, `zettel-wsm-probe` and the elisp driver's tests | `test-pruning` | Not in this branch |
+A Go integration test or e2e step with no row in `STAY.tsv` is one nobody has
+judged. Judge it by `RULES.md` before sharing its setup or tuning its waits.
 
-After the landings: an audit of the `not-audited` rows, the CPU of the tests that
-stay, measured in the gates, and the scoreboard. Their mean before, over three
-days of merge gates, was about 36 CPU-seconds a gate for the daemon's.
+What the moves saved is in `../SCOREBOARD.md`.
+
+## What is not this area's
+
+The rows of `audit-realtest-and-processes.tsv` are not tests of this tier. The
+unit tests there that start processes (`gitclient`, `zettel-wsm-probe`, the elisp
+driver's and others) are left to `test-pruning`. The realtests wait on a question
+in `../OWNER-TODO.md`.

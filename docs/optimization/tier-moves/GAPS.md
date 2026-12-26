@@ -7,11 +7,11 @@ either, except where a row says so.
 | Boundary | Today | What happens |
 | --- | --- | --- |
 | A real daemon replaces a real shim in the middle of a turn | The daemon's tests use the fake shim; the e2e deploy step replaces the daemon only | Needs the parts below first |
-| `zettel-watcher` and the daemon | `TestAFinishedWorkflowRunIsToldThroughTheRealWatcher` runs both: a follow goes out, and the notice comes back as a turn on the fake shim | Written, and passed on 2026-12-26 |
-| A deploy with the real `bin/build-frontend.sh` | The daemon's tests use a fake build script; the script has its own shell tests | With the workspace `deploy-config-in-binary` |
-| A real store restarts under a live shim, sidecar and daemon | The end of `TestDaemonLifecycle/ColdGate`: the store is restarted behind the holder's code, and the next answer is drawn once with nothing lost | Written, and passed on 2026-12-25. Not in it: a restart while a turn or a detached shell runs, whose watch the store ends as Unavailable and not cleanly |
+| `zettel-watcher` and the daemon | `TestAFinishedWorkflowRunIsToldThroughTheRealWatcher` runs both: a follow goes out, and the notice comes back as a turn on the fake shim | Closed: on master since 2026-12-26 |
+| A deploy with the real `bin/build-frontend.sh` | The daemon's tests use a fake build script; the script has its own shell tests. Both sides are held to `proto/vocab/staged-build.json`: what the script stages, where, and the lines the daemon reads | Closed without a test that runs the two together: on master since 2026-12-26 |
+| A real store restarts under a live shim, sidecar and daemon | The end of `TestDaemonLifecycle/ColdGate`: the store is restarted behind the holder's code, and the next answer is drawn once with nothing lost | Closed: on master since 2026-12-26. Not in it: a restart while a turn or a detached shell runs, whose watch the store ends as Unavailable and not cleanly |
 | The socket holder program with the daemon or the store | A stand-in in the test's process that runs the same `sockethold.Serve` as the program | Open: what is left untested together is how launchd hands the program its sockets, and its own restart. learn uses no holder |
-| The sidecar's diagnostics to a real daemon | The end of `TestTurns/SkillInvocation` waits for one in the workspace's own log. The deploy step now fails on a refused one | Written, and passed on 2026-12-25 |
+| The sidecar's diagnostics to a real daemon | The end of `TestTurns/SkillInvocation` waits for one in the workspace's own log. The deploy step fails on a refused one | Closed: on master since 2026-12-26 |
 | Emacs with a real daemon; the launcher with a real daemon; the built webapp in a browser engine | Each is tested against a fake of the other side | Not planned: no test may drive Emacs, and the realtests are a question in `../OWNER-TODO.md` |
 
 Measure first, then decide: the daemon's harness starts six real helper services
@@ -33,9 +33,11 @@ then the halves are proven apart: the holder in the shim's
 
 ## The Wi-Fi helper's build script and the daemon
 
-A deploy's older daemon runs the newer `wifi-helper/build.sh`, and both spell
-`--reuse` and `Contents/Resources/source-sha256` for themselves
-(`daemon/internal/deploy/builder.go`). Nothing holds the two together. A renamed
-flag fails the deploy; a renamed path only builds and signs the helper again.
-Once `deploy-config-in-binary` has landed, both belong in its
-`proto/vocab/staged-build.json`, held from each side as the build's facts are.
+Closed on 2026-12-26. A deploy's older daemon runs the newer
+`wifi-helper/build.sh`, so the command it runs (the script, the place of the
+output argument and `--reuse`) and the app's `Contents/Resources/source-sha256`
+stand in `proto/vocab/staged-build.json`, where a fact may be added but never
+removed. `daemon/internal/deploy` holds the daemon to them,
+`bin/test-wifi-helper.sh` the script, and `bin/test-requirements.sh` the
+installer, which reads the hash in the installed app. Where the app is staged is not among them:
+the daemon chooses the path and tells the script.

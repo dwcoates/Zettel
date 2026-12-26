@@ -10744,6 +10744,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         lastLevelKey,
         vendorBusy,
         servedVendorBusyLast,
+        placesFragments,
       },
       parts: {
         pushes: pushes.carry(),
@@ -10812,6 +10813,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     lastLevelKey = engine.lastLevelKey;
     vendorBusy = engine.vendorBusy;
     servedVendorBusyLast = engine.servedVendorBusyLast;
+    placesFragments = engine.placesFragments;
     // THE RUNTIME IS THIS PROCESS'S; the agent binary is the child's.
     announcedStart = create(conversationv1.SessionStartedSchema, {
       ...engine.announcedStart,

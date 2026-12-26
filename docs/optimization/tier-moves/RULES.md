@@ -29,10 +29,11 @@ applies it more strictly: the owner wants drastically fewer integration tests.
 ## What a published list adds
 
 `STAY.tsv` is the list the other areas work from: `file`, `test`, `component`,
-`reason`, `proves`. A test not on it, in a group marked published, is leaving, so
-nobody should convert it. The component is one of: `feed`, `footer-topbar`,
-`sidebar`, `prompt-queue`, `sessions`, `merge-queue`, `deploy-handover`,
-`notifications`, `server`, `boot`.
+`reason`, `proves`. Every group is published, so a test not on it is one nobody has
+judged. The component is one of: `feed`, `footer-topbar`, `sidebar`,
+`prompt-queue`, `sessions`, `merge-queue`, `deploy-handover`, `notifications`,
+`server`, `boot`, `store`, `sidecar`, `store-sidecar`, `learn`, `webapp`, `perf`,
+`harness`.
 
 ## How to judge
 
@@ -84,9 +85,8 @@ e2e step, with a header row:
   in the same change.
 - A helper that no test uses any more goes with the tests.
 
-A sidecar replacement drives a read directly (`pollOnce`, `pollAll`, or the tailer
-and converter). It never starts `Run` and never depends on `PollInterval` or a
-ticker, because `test-waits` is replacing the poll loop with file events.
+A sidecar replacement drives a read directly (`pollOnce`, or the tailer and
+converter). It never starts `Run`.
 - A test that needs time takes `clocktest.Fake` (`NewFake`, `NewElapsing`,
   `AwaitArmed`, `Advance`). `clocktest.Scripted` and `clocktest.Manual` are
   going, and a rule will refuse any clock written by hand, in tests too

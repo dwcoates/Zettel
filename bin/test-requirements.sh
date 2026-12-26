@@ -1681,6 +1681,10 @@ test_an_app_permission_naming_an_unknown_permission_is_refused() {
 APP_BUILD='{"id": "helper", "kind": "app_build", "why": "w", "profile": "run", "platforms": ["darwin"], "app": "Helper.app", "build": {"module": "helper/build.sh"}}'
 LOCATION='{"id": "helper-location", "kind": "location_permission", "why": "w", "profile": "run", "platforms": ["darwin"], "app": "Helper.app"}'
 
+# The file in the helper's app that holds its sources' hash, which the helper's
+# real build writes (bin/test-wifi-helper.sh) and the runner reads.
+SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$MODULE/proto/vocab/staged-build.json")"
+
 # helper_build HASH: the case's helper build script, answering HASH under
 # --source-hash and otherwise building the app stamped with it.
 helper_build() {
@@ -1688,17 +1692,17 @@ helper_build() {
   printf '#!/bin/bash
 printf "%%s %%s\n" helper-build "$*" >>"%s/transcript"
 if [ "$1" = --source-hash ]; then echo %s; exit 0; fi
-mkdir -p "$1/Contents/Resources"
-echo %s >"$1/Contents/Resources/source-sha256"
+mkdir -p "$1/%s"
+echo %s >"$1/%s"
 ' \
-    "$CASE" "$1" "$1" >"$CASE/module/helper/build.sh"
+    "$CASE" "$1" "${SOURCE_HASH_FILE%/*}" "$1" "$SOURCE_HASH_FILE" >"$CASE/module/helper/build.sh"
   chmod +x "$CASE/module/helper/build.sh"
 }
 
 # built_helper HASH: the helper already built in the cache, stamped HASH.
 built_helper() {
-  mkdir -p "$Z/Helper.app/Contents/Resources"
-  echo "$1" >"$Z/Helper.app/Contents/Resources/source-sha256"
+  mkdir -p "$Z/Helper.app/${SOURCE_HASH_FILE%/*}"
+  echo "$1" >"$Z/Helper.app/$SOURCE_HASH_FILE"
 }
 
 # helper_open STANDING: an `open` that answers a scan with STANDING in the

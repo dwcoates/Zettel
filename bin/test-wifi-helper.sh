@@ -44,6 +44,29 @@ run_tests() {
   [ "$rc" -eq $((failed > 0)) ] || fail "the $source tests' exit matches their cases" "exit $rc with $failed failing"
 }
 
+# THE DEPLOY'S OLDER DAEMON RUNS THIS BUILD, so how it is run and where the app
+# carries its sources' hash are read from proto/vocab/staged-build.json, which
+# the daemon is held to as well (daemon/internal/deploy).
+VOCAB="$HELPER_DIR/../proto/vocab/staged-build.json"
+HELPER_COMMAND="$(jq -er '.wifi_helper_command' "$VOCAB")"
+SOURCE_HASH_FILE="$(jq -er '.wifi_helper_source_hash' "$VOCAB")"
+
+# deploy_build MODULE OUT INSTALLED: MODULE's helper built into OUT as the
+# deploy builds it. Its home is the harness's own, since a build told no OUT
+# writes the app in use.
+deploy_build() {
+  local words argv=() word
+  read -ra words <<<"$HELPER_COMMAND"
+  for word in "${words[@]:1}"; do
+    case "$word" in
+      "{out}") argv+=("$2") ;;
+      "{installed}") argv+=("$3") ;;
+      *) argv+=("$word") ;;
+    esac
+  done
+  ZETTEL_HOME="$TMP/home" bash "$1/${words[0]}" "${argv[@]}"
+}
+
 # A BUILD OF UNCHANGED SOURCES REUSES THE INSTALLED APP (build.sh --reuse):
 # signing uses the local identity's key, which can prompt for the keychain's
 # password, so only a change of sources may sign. The stubs fail any compile
@@ -51,18 +74,18 @@ run_tests() {
 reuse_case() {
   local hash="$1"
   rm -rf "$TMP/reuse" "$TMP/out.app" "$TMP/stubs"
-  mkdir -p "$TMP/reuse/Contents/Resources" "$TMP/stubs"
-  printf '%s\n' "$hash" >"$TMP/reuse/Contents/Resources/source-sha256"
-  printf 'kept\n' >"$TMP/reuse/Contents/Resources/marker"
+  mkdir -p "$TMP/reuse/${SOURCE_HASH_FILE%/*}" "$TMP/stubs"
+  printf '%s\n' "$hash" >"$TMP/reuse/$SOURCE_HASH_FILE"
+  printf 'kept\n' >"$TMP/reuse/Contents/marker"
   for tool in swiftc codesign; do
     printf '#!/bin/sh\necho "%s ran" >&2\nexit 1\n' "$tool" >"$TMP/stubs/$tool"
     chmod +x "$TMP/stubs/$tool"
   done
-  PATH="$TMP/stubs:$PATH" bash "$HELPER_DIR/build.sh" "$TMP/out.app" --reuse "$TMP/reuse" 2>&1
+  PATH="$TMP/stubs:$PATH" deploy_build "$HELPER_DIR/.." "$TMP/out.app" "$TMP/reuse" 2>&1
 }
 
 current="$(bash "$HELPER_DIR/build.sh" --source-hash)"
-if out="$(reuse_case "$current")" && [ "$(cat "$TMP/out.app/Contents/Resources/marker" 2>/dev/null)" = kept ] \
+if out="$(reuse_case "$current")" && [ "$(cat "$TMP/out.app/Contents/marker" 2>/dev/null)" = kept ] \
   && [[ $out == *"nothing was signed"* ]] && [[ $out != *"ran"* ]]; then
   pass "a build of unchanged sources copies the installed app and signs nothing"
 else
@@ -74,6 +97,28 @@ elif [[ $out == *"swiftc ran"* ]]; then
   pass "a build of changed sources compiles anew rather than reusing the installed app"
 else
   fail "a build of changed sources compiles anew rather than reusing the installed app" "$out"
+fi
+
+# A BUILD WRITES ITS SOURCES' HASH WHERE THE DAEMON READS IT. The build runs in
+# a module of its own, whose manifest names an identity that only the stubbed
+# keychain holds; the stubs stand in for the compiler and codesign, so nothing
+# is compiled or signed.
+module="$TMP/module"
+rm -rf "$TMP/stubs" "$TMP/out.app"
+mkdir -p "$module/bin" "$TMP/stubs"
+cp -R "$HELPER_DIR" "$module/wifi-helper"
+cp "$HELPER_DIR/../bin/lib-home.sh" "$HELPER_DIR/../bin/lib-signing.sh" "$module/bin/"
+printf '{"requirements": [{"id": "local-signing", "name": "case signing"}]}\n' >"$module/requirements.json"
+# shellcheck disable=SC2016 # the stub's own variables, expanded when it runs
+printf '#!/bin/sh\nwhile [ $# -gt 2 ] && [ "$1" != -o ]; do shift; done\n[ "$1" = -o ] && echo built >"$2"\n' >"$TMP/stubs/swiftc"
+printf '#!/bin/sh\nexit 0\n' >"$TMP/stubs/codesign"
+printf '#!/bin/sh\necho "  1) ABC \\"case signing\\""\n' >"$TMP/stubs/security"
+chmod +x "$TMP/stubs/"*
+if out="$(ZETTEL_SIGNING_IDENTITY="" PATH="$TMP/stubs:$PATH" deploy_build "$module" "$TMP/out.app" "$TMP/not-installed.app" 2>&1)" \
+  && [ "$(cat "$TMP/out.app/$SOURCE_HASH_FILE" 2>&1)" = "$current" ]; then
+  pass "a build writes the hash of its sources where the daemon reads it"
+else
+  fail "a build writes the hash of its sources where the daemon reads it" "$out" "$(find "$TMP/out.app" -type f 2>&1)"
 fi
 
 # THE WHOLE APP COMPILES AS THE DEPLOY BUILDS IT (build.sh --compile-only, the

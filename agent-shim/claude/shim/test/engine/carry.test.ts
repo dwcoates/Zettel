@@ -217,6 +217,7 @@ const OWNERS: readonly Owner[] = [
       stopRetired: BLOCKS,
       stopBound: BLOCKS,
       rollingBack: BLOCKS,
+      rollbackHolds: `held only while a rollback is under way: ${BLOCKS}`,
       restartSettling: BLOCKS,
       rollbackBoot: BLOCKS,
       verbsRunning: BLOCKS,

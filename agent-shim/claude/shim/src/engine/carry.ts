@@ -137,6 +137,8 @@ export interface CarriedEngine {
   readonly lastLevelKey: string | undefined;
   readonly vendorBusy: boolean;
   readonly servedVendorBusyLast: boolean | undefined;
+  /** Carried, so a block opening before the daemon's first watch on the next shim still states its positions. */
+  readonly placesFragments: boolean;
 }
 
 /** Everything one shim hands the next about a session. */

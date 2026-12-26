@@ -1575,7 +1575,8 @@ landing however many commits it carries) run `deploy.Deployer.Deploy`:
 1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`:
    `bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` for
    each target `proto/vocab/staged-build.json` lists with what it stages, the
-   launcher on macOS alone). THE STAGED LAYOUT ONLY GROWS, which
+   launcher on macOS alone, and on macOS the Wi-Fi helper's own build by the
+   command that file states). THE STAGED LAYOUT ONLY GROWS, which
    `TestTheStagedBuildOnlyGrows` holds that file to: the deploy is run by the running daemon, built from the
    previous revision, which hashes and installs what the new revision's script
    staged at the paths compiled into it, so a renamed staged path fails the

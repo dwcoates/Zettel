@@ -2611,9 +2611,7 @@ describe("the turn loop", () => {
     await realPrompt(h, "turn-1");
     const folded = h.fold.contexts.length;
     const watched = async (placesFragments: boolean): Promise<void> => {
-      const call = new AbortController();
-      call.abort();
-      for await (const _ of h.engine.watchAgent(create(shimv1.WatchAgentRequestSchema, { placesFragments }), call.signal));
+      await watchedOnce(h, placesFragments);
       await h.engine.onSdkMessage(answering(h, resultMessage()));
     };
 
@@ -11448,6 +11446,13 @@ async function join(h: Harness, turnId: string): Promise<string> {
 /** A frame answering `answers` in a turn that consumed every send in `all`. */
 const consumed = (message: SdkMessage, answers: string, all: string[]): SdkMessage =>
   ({ ...message, user_message_uuid: answers, user_message_uuids: all }) as SdkMessage;
+
+/** Open and leave one `WatchAgent` of H's main agent, by a daemon that does or does not place fragments. */
+async function watchedOnce(h: Harness, placesFragments: boolean): Promise<void> {
+  const call = new AbortController();
+  call.abort();
+  for await (const _ of h.engine.watchAgent(create(shimv1.WatchAgentRequestSchema, { placesFragments }), call.signal));
+}
 
 /** Open a real turn, without waiting on anything it produces. */
 async function realPrompt(h: Harness, turnId: string): Promise<void> {
@@ -26838,6 +26843,22 @@ describe("handing the session to another shim", () => {
       next.queries[0]?.query.emit(answering(first, resultMessage()));
       await drainTurns();
       expect((await startDuring(next, "turn-2")).result.case).toBe("success");
+    });
+
+    it.each([true, false])("tells the fold whether the daemon places fragments before any watch of its own: %s", async (places) => {
+      // Arrange: the daemon watched the first shim alone.
+      const first = await holding();
+      await realPrompt(first, "turn-1");
+      await drainTurns();
+      await watchedOnce(first, places);
+      const next = successorOf(first);
+      startedSession(await next.engine.startSession(attachRequest(await letGoOf(first))));
+
+      // Act.
+      await next.engine.onSdkMessage(answering(first, resultMessage()));
+
+      // Assert.
+      expect(next.fold.contexts.at(-1)?.placesFragments).toBe(places);
     });
 
     it("names the build it is, and the child's own version", async () => {
