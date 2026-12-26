@@ -458,7 +458,9 @@ unit".
   loaded. A helper whose child process reads for a test file therefore looks
   each of those files up itself, for every file it serves: the WebKit pages'
   bundler does (`webapp/test/webkit/bundle.ts`), and is the one place a webkit
-  test may run esbuild. An Emacs batch has no such check.
+  test may run esbuild. An Emacs batch has no such check, so an ERT file that
+  declares inputs of its own (`Reuse.Units`) runs in a batch of its own
+  (`suites.ertRunsAlone`), and no other file's sandbox holds them.
 - **Every keyed unit runs in ONE canonical environment**, whichever process
   started its run (the daemon, from Emacs's env file, or the launchd tests
   service): the runner sets `PATH` itself (below), keeps only the variables a

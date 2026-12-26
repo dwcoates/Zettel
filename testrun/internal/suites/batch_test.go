@@ -225,18 +225,37 @@ func TestERTAreaIsTheModuleFamily(t *testing.T) {
 	}
 }
 
+// feedPackage is a package directory of n vitest files of the area feed, and
+// their names.
+func feedPackage(t *testing.T, n int) (dir string, files []string) {
+	t.Helper()
+	dir, files = t.TempDir(), numbered("test/feed", n)
+	for _, f := range files {
+		write(t, filepath.Join(dir, f), "import \"../../src/feed/a\";\n", 0o644)
+	}
+	return dir, files
+}
+
+func TestVitestBatchesKeepAFileWithDeclaredInputsBesideTheOthers(t *testing.T) {
+	// Arrange
+	dir, files := feedPackage(t, sizes.Min)
+	s := roster.Suite{Name: "webapp", Kind: roster.Vitest, Reuse: &roster.Reuse{Units: map[string][]string{files[0]: {"data/"}}}}
+
+	// Act
+	got, err := vitestBatches(s, dir, files, "")
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Name != "feed" || !slices.Equal(got[0].Files, files) {
+		t.Fatalf("batches = %+v, want one feed batch of every file", got)
+	}
+}
+
 func TestVitestBatchesPrefixEveryAreaAndKeepANeverReusedFileAlone(t *testing.T) {
 	// Arrange
-	dir := t.TempDir()
-	files := numbered("test/feed", sizes.Min)
-	for _, f := range files {
-		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("import \"../../src/feed/a\";\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir, files := feedPackage(t, sizes.Min)
 	s := roster.Suite{Name: "webapp", Reuse: &roster.Reuse{Never: map[string]string{files[0]: "reads the clock"}}}
 
 	// Act
@@ -284,16 +303,7 @@ func TestBatchingLabelNamesEveryBatchedSuitesSizesInRosterOrder(t *testing.T) {
 
 func TestVitestBatchesCutBySuitesOwnBatching(t *testing.T) {
 	// Arrange: five feed files in a suite whose batches hold at most two.
-	dir := t.TempDir()
-	files := numbered("test/feed", 5)
-	for _, f := range files {
-		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("import \"../../src/feed/a\";\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	dir, files := feedPackage(t, 5)
 	s := roster.Suite{Name: "webapp", Kind: roster.Vitest, Reuse: &roster.Reuse{}, Batch: &roster.Batching{Max: 2, Min: 1}}
 
 	// Act

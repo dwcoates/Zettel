@@ -165,7 +165,7 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 	prepared := &Prepared{Unit: dump, Chunk: func(id string, items []string) run.Spec {
 		return started([]string{"emacs", "--dump-file", image, "-batch", "-Q"}, id, items, nil)
 	}}
-	splits := batchSplits(s.Name, s.Name, BatchFiles(items, ERTArea, neverReused(s), PooledArea, s.Batching()), chunk, named)
+	splits := batchSplits(s.Name, s.Name, BatchFiles(items, ERTArea, ertRunsAlone(s), PooledArea, s.Batching()), chunk, named)
 	var atomic []run.Spec
 	for i := range splits {
 		splits[i].Prepared = prepared
@@ -185,6 +185,27 @@ func ertUnits(l Layout, s roster.Suite) (Units, error) {
 		splits[i].ScopesNamesPerItem = true
 	}
 	return Units{Atomic: atomic, Splits: splits}, nil
+}
+
+// ertRunsAlone answers whether an ERT file runs in a batch of its own: one the
+// roster never reuses, or one it declares inputs for (Reuse.Units). A batch's
+// sandbox allows what any file of it declares, and nothing records what each
+// ERT file reads, so a batch-mate that read that data undeclared would pass, and
+// its pass be reused after the data changed. Alone, the file costs one more
+// Emacs start, about 0.3s (2026-12-26), when it reruns. Vitest records each
+// file's reads (reuse.batchreads.go), so its declared files stay batched.
+func ertRunsAlone(s roster.Suite) func(string) bool {
+	never := neverReused(s)
+	return func(f string) bool {
+		if never(f) {
+			return true
+		}
+		if s.Reuse == nil {
+			return false
+		}
+		_, declares := s.Reuse.Units[f]
+		return declares
+	}
 }
 
 // fakeDaemonHarness is how a test file takes the harness that talks to the

@@ -29,7 +29,8 @@ import (
 // too small to be worth a process are pooled (roster.Batching, each suite its
 // own). A file its suite never reuses (roster Reuse.Never) is a
 // batch of its own, named by the file, so it does not take its batch-mates'
-// reuse with it.
+// reuse with it. So is an ERT file that declares inputs of its own
+// (ertRunsAlone), so no other file's sandbox holds them.
 
 // BatchingLabel names every batched suite's batch sizes, for the run-wide
 // test-time series a run pushes (testtimes.Report.Batching), so runs under

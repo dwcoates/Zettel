@@ -1553,6 +1553,101 @@ func TestERTFilesRunInBatches(t *testing.T) {
 	}
 }
 
+// batchesOf is each split's files by its group.
+func batchesOf(splits []Split) map[string][]string {
+	out := map[string][]string{}
+	for _, sp := range splits {
+		out[sp.Group] = sp.Items
+	}
+	return out
+}
+
+func TestAnERTFileThatDeclaresInputsRunsInABatchOfItsOwn(t *testing.T) {
+	declares := func(files ...string) *roster.Reuse {
+		r := &roster.Reuse{Units: map[string][]string{}}
+		for _, f := range files {
+			r.Units[f] = []string{"data/"}
+		}
+		return r
+	}
+	tests := []struct {
+		name  string
+		reuse *roster.Reuse
+		want  map[string][]string
+	}{
+		{name: "a file with declared inputs, the rest staying together", reuse: declares("test-b.el"),
+			want: map[string][]string{"ert/test-b.el": {"test-b.el"}, "ert/pooled": {"test-a.el", "test-c.el", "test-helpers.el"}}},
+		{name: "two files that declare the same inputs, each alone", reuse: declares("test-a.el", "test-b.el"),
+			want: map[string][]string{"ert/test-a.el": {"test-a.el"}, "ert/test-b.el": {"test-b.el"}, "ert/pooled": {"test-c.el", "test-helpers.el"}}},
+		{name: "a file never reused beside one with declared inputs",
+			reuse: &roster.Reuse{Units: map[string][]string{"test-b.el": {"data/"}}, Never: map[string]string{"test-c.el": "reads the clock"}},
+			want:  map[string][]string{"ert/test-b.el": {"test-b.el"}, "ert/test-c.el": {"test-c.el"}, "ert/pooled": {"test-a.el", "test-helpers.el"}}},
+		{name: "a suite whose files declare nothing", reuse: &roster.Reuse{Inputs: []string{"data/"}},
+			want: map[string][]string{"ert/pooled": {"test-a.el", "test-b.el", "test-c.el", "test-helpers.el"}}},
+		{name: "a suite with no reuse declared",
+			want: map[string][]string{"ert/pooled": {"test-a.el", "test-b.el", "test-c.el", "test-helpers.el"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			module := ertModule(t, map[string]string{"test-a.el": "", "test-b.el": "", "test-c.el": ""})
+			s := roster.Suite{Name: "ert", Kind: roster.ERT, Path: "lisp", Reuse: tt.reuse}
+
+			// Act
+			u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, s)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := batchesOf(u.Splits); len(u.Splits) != len(tt.want) || !maps.EqualFunc(got, tt.want, slices.Equal) {
+				t.Fatalf("batches = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestEveryFileTheERTRosterDeclaresInputsForRunsAlone(t *testing.T) {
+	// Arrange
+	s, ok := roster.Lookup("ert")
+	if !ok || len(s.Reuse.Units) == 0 {
+		t.Fatalf("the roster's ert suite is %+v, want one whose files declare inputs", s)
+	}
+	module, err := filepath.Abs(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := ERTFiles(filepath.Join(module, "lisp"), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	u, err := ertUnits(Layout{Repo: module, Work: t.TempDir()}, s)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned := map[string]int{}
+	batches := batchesOf(u.Splits)
+	for _, sp := range u.Splits {
+		for _, f := range sp.Items {
+			planned[f]++
+		}
+	}
+	for f := range s.Reuse.Units {
+		if got := batches["ert/"+f]; !slices.Equal(got, []string{f}) {
+			t.Errorf("%s declares inputs and its own batch holds %v, want it alone", f, got)
+		}
+	}
+	for _, f := range files {
+		if planned[f] != 1 {
+			t.Errorf("%s is in %d batches, want one", f, planned[f])
+		}
+	}
+}
+
 func TestAnERTChunkIsToldItsOwnFilesAloneInTheSuitesOrder(t *testing.T) {
 	// Arrange: a suite of three files, whose aggregator loads the helpers first.
 	module := ertModule(t, map[string]string{"test-a.el": "", "test-b.el": ""})

@@ -483,10 +483,14 @@ var Suites = []Suite{
 	{Name: "workspace-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "workspace-open-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
+		// EACH FILE NAMED HERE RUNS IN A BATCH OF ITS OWN
+		// (suites.ertRunsAlone): a batch's sandbox holds what every file of it
+		// may read, so beside others it would hide their undeclared reads of
+		// the same data. Each entry costs one more Emacs start when it reruns.
+		//
 		// What a test file reads from the suite's directory as data.
-		// A file that lists lisp/ itself belongs in ert-rules: a batch's
-		// sandbox holds what every file of it may read, so one that reads
-		// all of lisp/ would hide what the others read undeclared.
+		// A file that lists lisp/ itself belongs in ert-rules, whose every
+		// file reads all of it.
 		"test-threads.el": {"lisp/open-chats.zettel-workspace-chats"},
 		"test-spell.el":   {"lisp/requirements.json"},
 		// What a test file reads or loads from beside it.

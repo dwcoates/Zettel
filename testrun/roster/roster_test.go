@@ -956,10 +956,9 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 	}
 }
 
-// A batch's sandbox holds what every file of it may read, so an ERT file that
-// may read or list the whole suite directory would let the files batched with
-// it do what their keys do not hold. The rule suite is keyed on the directory
-// whole, so files that list it live there.
+// An ERT file that declares the whole suite directory reruns on every edit in
+// it, and would hold rule tests the gate is to run first. The rule suite is
+// keyed on the directory whole, so files that list it live there.
 func TestNoBatchedERTFileMayReadItsWholeSuiteDirectory(t *testing.T) {
 	for _, s := range Suites {
 		if s.Kind != ERT || s.Reuse == nil {
