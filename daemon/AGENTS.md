@@ -3349,7 +3349,9 @@ and re-cut, and a lead's owed worktree. None of them calls
   for whoever is still at work on one.
 - **Undoing a failed take** removes only the take's own tree, known by its id,
   and only the branch that tree is on. Never remove by the workspace's directory
-  or by a branch's name there: another workspace may hold either.
+  or by a branch's name there: another workspace may hold either. A branch a
+  failed switch made without moving the tree onto it is removed by the switch
+  itself (`gitclient.SwitchToNewBranch`), which knows that none stood before.
 - **None ready is ordinary.** The worktree is then made with `worktree add`,
   recorded as `origin` `made` with its reason. A take that FAILS after its claim
   removes its tree and fails the create at ERROR; it never falls back to a make.

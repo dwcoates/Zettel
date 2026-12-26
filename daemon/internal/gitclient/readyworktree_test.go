@@ -56,7 +56,7 @@ func TestEveryCheckoutOfAWholeTreeIsWrittenByFourProcesses(t *testing.T) {
 		{"a merge's worktree", func(g testGit) error { return g.AddWorktree(ctx, "/repo", "/wt", "x") }},
 		{"a ready worktree", func(g testGit) error { return g.AddReadyWorktree(ctx, "/repo", "/wt", "abc") }},
 		{"a ready worktree refreshed", func(g testGit) error { return g.RefreshReadyWorktree(ctx, "/wt", "abc") }},
-		{"a take's new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/wt", "x", "main") }},
+		{"a take's new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/repo", "/wt", "x", "main") }},
 		{"a take's existing branch", func(g testGit) error { return g.SwitchToBranch(ctx, "/wt", "x") }},
 	}
 	for _, tc := range tests {
@@ -95,8 +95,6 @@ func TestTheReadyWorktreesGitCommands(t *testing.T) {
 			[][]string{{"worktree", "add", "--lock", "--reason", readyLockReason, "--detach", "/wt", "abc"}, {"status", "--porcelain"}}, noLog},
 		{"refreshing one keeps it detached and settles its index", func(g testGit) error { return g.RefreshReadyWorktree(ctx, "/wt", "abc") },
 			[][]string{{"switch", "--detach", "abc"}, {"status", "--porcelain"}}, noLog},
-		{"a new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/wt", "x", "main") },
-			[][]string{{"switch", "-c", "x", "main"}}, noLog[:1]},
 		{"an existing branch, never guessed from a remote", func(g testGit) error { return g.SwitchToBranch(ctx, "/wt", "x") },
 			[][]string{{"switch", "--no-guess", "x"}}, noLog[:1]},
 	}
@@ -123,6 +121,104 @@ func TestTheReadyWorktreesGitCommands(t *testing.T) {
 	}
 }
 
+func TestSwitchToNewBranchMakesTheBranchAtTheRequestedCommit(t *testing.T) {
+	// Arrange
+	git, _ := newTestClient(t)
+	fake := newFakeGit(t, fails(1, "", "show-ref"), ok(addHead+"\n", "rev-parse"), ok("", "switch"))
+
+	// Act
+	err := git.SwitchToNewBranch(context.Background(), "/repo", "/wt", "x", "main")
+
+	// Assert
+	calls := fake.calls()
+	if err != nil || len(calls) != 3 {
+		t.Fatalf("SwitchToNewBranch = %v after %v; want two reads and the switch", err, subjects(calls))
+	}
+	fake.assertSubject(2, "switch", "-c", "x", "main")
+	if calls[2].dashCDir() != "/wt" || !slices.Equal(calls[2].settings(), []string{"checkout.workers=4"}) {
+		t.Fatalf("the switch ran in %q under %v; want the ready worktree and four workers", calls[2].dashCDir(), calls[2].settings())
+	}
+}
+
+func TestAFailedSwitchLeavesNoBranchItMade(t *testing.T) {
+	const operation = "daemon.gitclient.switch_to_new_branch"
+	tests := []struct {
+		name string
+		// stood and made say the branch stood before the switch, and that the
+		// switch had made it when it failed.
+		stood, made bool
+		deletion    gitFixture
+		wantDeleted bool
+		wantCause   string
+		wantLevel   string
+	}{
+		{name: "made, HEAD not yet on it", made: true, deletion: ok("", "update-ref"), wantDeleted: true, wantLevel: "info"},
+		{name: "not made", deletion: ok("", "update-ref"), wantLevel: "info"},
+		{name: "somebody else's", stood: true, deletion: ok("", "update-ref"), wantLevel: "info"},
+		{name: "made, and git refuses to delete it", made: true, deletion: fails(1, "fatal: it moved\n", "update-ref"), wantDeleted: true, wantCause: "it moved", wantLevel: "error"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			git, surfaces := newTestClient(t)
+			marker := filepath.Join(t.TempDir(), "branch-made")
+			failing := fails(128, "fatal: the hook failed\n", "switch")
+			if tc.made {
+				failing.MakeDir = marker
+			}
+			stands := ok("", "show-ref")
+			if !tc.stood {
+				stands.IfPresent = marker
+			}
+			fake := newFakeGit(t, failing, stands, fails(1, "", "show-ref"), ok(addHead+"\n", "rev-parse"), tc.deletion)
+
+			// Act
+			err := git.SwitchToNewBranch(context.Background(), "/repo", "/wt", "fix", "main")
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), "the hook failed") || !strings.Contains(err.Error(), tc.wantCause) {
+				t.Fatalf("SwitchToNewBranch = %v, want the switch's failure joined with %q", err, tc.wantCause)
+			}
+			deletion, deleted := fake.find("update-ref")
+			if deleted != tc.wantDeleted {
+				t.Fatalf("branch deleted = %v, want %v", deleted, tc.wantDeleted)
+			}
+			if deleted && (strings.Join(deletion.subject(), " ") != "update-ref -d refs/heads/fix "+addHead || deletion.dashCDir() != "/repo") {
+				t.Fatalf("deletion = %v in %q, want only the commit the switch cut, from the repository", deletion.subject(), deletion.dashCDir())
+			}
+			if _, logged := recordFor(surfaces.records(), tc.wantLevel, operation); !logged {
+				t.Fatalf("records = %+v, want the outcome at %s", surfaces.records(), tc.wantLevel)
+			}
+		})
+	}
+}
+
+func TestACancelledSwitchStillDeletesTheBranchItMade(t *testing.T) {
+	// Arrange
+	git, _ := newTestClient(t)
+	fifo := newFifo(t)
+	marker := filepath.Join(t.TempDir(), "branch-made")
+	stands := ok("", "show-ref")
+	stands.IfPresent = marker
+	fake := newFakeGitProcess(t, blocks(fifo, "switch"), stands, fails(1, "", "show-ref"), ok(addHead+"\n", "rev-parse"), ok("", "update-ref"))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- git.SwitchToNewBranch(ctx, "/repo", "/wt", "fix", "main") }()
+	awaitOpen(t, fifo)
+	if err := os.Mkdir(marker, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	cancel()
+	err := <-done
+
+	// Assert
+	if _, deleted := fake.find("update-ref"); !IsCancelled(err) || !deleted {
+		t.Fatalf("SwitchToNewBranch = %v, branch deleted %v; want the cancellation, and the branch gone", err, deleted)
+	}
+}
+
 func TestAReadyWorktreesGitFailureIsReturned(t *testing.T) {
 	ctx := context.Background()
 	refuse := []gitFixture{fails(128, "fatal: no\n")}
@@ -134,7 +230,9 @@ func TestAReadyWorktreesGitFailureIsReturned(t *testing.T) {
 		{"the add", refuse, func(g testGit) error { return g.AddReadyWorktree(ctx, "/repo", "/wt", "abc") }},
 		{"the add's status", []gitFixture{fails(128, "fatal: no\n", "status"), ok("")}, func(g testGit) error { return g.AddReadyWorktree(ctx, "/repo", "/wt", "abc") }},
 		{"the refresh", refuse, func(g testGit) error { return g.RefreshReadyWorktree(ctx, "/wt", "abc") }},
-		{"the switch to a new branch", refuse, func(g testGit) error { return g.SwitchToNewBranch(ctx, "/wt", "x", "main") }},
+		{"the look for a new branch", refuse, func(g testGit) error { return g.SwitchToNewBranch(ctx, "/repo", "/wt", "x", "main") }},
+		{"the commit of a new branch", []gitFixture{fails(1, "", "show-ref"), fails(128, "fatal: no\n", "rev-parse")}, func(g testGit) error { return g.SwitchToNewBranch(ctx, "/repo", "/wt", "x", "main") }},
+		{"the switch to a new branch", []gitFixture{fails(128, "fatal: no\n", "switch"), ok("")}, func(g testGit) error { return g.SwitchToNewBranch(ctx, "/repo", "/wt", "x", "main") }},
 		{"the switch to an existing branch", refuse, func(g testGit) error { return g.SwitchToBranch(ctx, "/wt", "x") }},
 		{"the settings", refuse, func(g testGit) error { _, err := g.CheckoutFacts(ctx, "/repo", "main"); return err }},
 		{"the hook and the commit", []gitFixture{ok("", "config"), fails(128, "fatal: no\n", "rev-parse")}, func(g testGit) error { _, err := g.CheckoutFacts(ctx, "/repo", "main"); return err }},
@@ -891,7 +989,7 @@ func TestOnlyTheGitNobodyWaitsForYieldsToEveryOther(t *testing.T) {
 	}{
 		{"making a ready worktree", func(g testGit) error { return g.AddReadyWorktree(ctx, "/repo", "/wt", "abc") }, true},
 		{"refreshing one", func(g testGit) error { return g.RefreshReadyWorktree(ctx, "/wt", "abc") }, true},
-		{"a take's new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/wt", "x", "main") }, false},
+		{"a take's new branch", func(g testGit) error { return g.SwitchToNewBranch(ctx, "/repo", "/wt", "x", "main") }, false},
 		{"a take's existing branch", func(g testGit) error { return g.SwitchToBranch(ctx, "/wt", "x") }, false},
 		{"a workspace's own worktree", func(g testGit) error { return g.CreateWorktree(ctx, "/repo", "x", "main", "/wt") }, false},
 	}

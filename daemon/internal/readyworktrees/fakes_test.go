@@ -116,7 +116,7 @@ func (g *fakeGit) RefreshReadyWorktree(ctx context.Context, dir, commit string) 
 	return g.call(ctx, "refresh", dir, commit)
 }
 
-func (g *fakeGit) SwitchToNewBranch(ctx context.Context, dir, branch, baseRef string) error {
+func (g *fakeGit) SwitchToNewBranch(ctx context.Context, _, dir, branch, baseRef string) error {
 	if err := g.call(ctx, "switch-new", dir, branch, baseRef); err != nil {
 		return err
 	}

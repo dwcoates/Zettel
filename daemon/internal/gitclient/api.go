@@ -257,8 +257,8 @@ type WorkspaceWorktrees interface {
 	// and settles its index.
 	RefreshReadyWorktree(ctx context.Context, dir, commit string) error
 	// SwitchToNewBranch creates branch at baseRef and checks it out in the
-	// ready worktree at dir.
-	SwitchToNewBranch(ctx context.Context, dir, branch, baseRef string) error
+	// ready worktree at dir. One that fails leaves no branch it made.
+	SwitchToNewBranch(ctx context.Context, repoDir, dir, branch, baseRef string) error
 	// SwitchToBranch checks the existing branch out in the ready worktree at
 	// dir.
 	SwitchToBranch(ctx context.Context, dir, branch string) error

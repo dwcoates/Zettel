@@ -27,6 +27,7 @@ import (
 
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // readyLockReason is what `git worktree list` says of a ready worktree's lock.
@@ -336,12 +337,43 @@ func (c *client) MoveReadyWorktree(ctx context.Context, repoDir, from, to string
 	return nil
 }
 
-// SwitchToNewBranch creates BRANCH at BASEREF and checks it out in DIR. `git
-// switch -c` makes the branch as `worktree add -b` does, upstream included, and
-// makes it only once the tree is switched, so a switch that fails leaves none.
-func (c *client) SwitchToNewBranch(ctx context.Context, dir, branch, baseRef string) error {
-	_, err := c.checkOut(ctx, "daemon.gitclient.switch_to_new_branch", dir, checkingOut("switch", "-c", branch, baseRef)...)
-	return err
+// SwitchToNewBranch creates BRANCH at BASEREF and checks it out in DIR, a ready
+// worktree of the repository at REPODIR. `git switch -c` makes the branch as
+// `worktree add -b` does, upstream included.
+//
+// A SWITCH THAT FAILS LEAVES NO BRANCH IT MADE. Git makes the branch before it
+// moves HEAD, with the repository's hooks run between the two, so a switch
+// killed there leaves a branch no worktree is on, which nobody could tell from
+// one cut by hand afterwards. What stood is therefore read first, as an add's is
+// (beforeAdd).
+func (c *client) SwitchToNewBranch(ctx context.Context, repoDir, dir, branch, baseRef string) error {
+	const operation = "daemon.gitclient.switch_to_new_branch"
+	made, head, err := c.branchToMake(ctx, operation, dir, branch, baseRef)
+	if err != nil {
+		return err
+	}
+	if _, err := c.checkOut(ctx, operation, dir, checkingOut("switch", "-c", branch, baseRef)...); err != nil {
+		return c.discardFailedSwitch(ctx, operation, added{repoDir: repoDir, worktreeDir: dir, branch: made, head: head}, err)
+	}
+	return nil
+}
+
+// discardFailedSwitch deletes the branch the switch that failed with CAUSE made,
+// and answers CAUSE, joined with the deletion's own failure. The tree is its
+// caller's to remove. Like discardFailedAdd it outlives CTX.
+func (c *client) discardFailedSwitch(ctx context.Context, operation string, before added, cause error) error {
+	ctx, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), cleanupBound)
+	defer cancel()
+	fields := dlog.Context{"dir": before.repoDir, "worktree_dir": before.worktreeDir, "branch": before.branch, "cause": cause.Error()}
+	removed, err := c.discardBranch(ctx, before)
+	fields["branch_removed"] = removed
+	if err != nil {
+		fields["cleanup_cause"] = err.Error()
+		c.log.Global().Error(operation, "the branch a failed switch made could not be removed", fields)
+		return errors.Join(cause, fmt.Errorf("gitclient: remove what the failed switch of %s made: %w", before.worktreeDir, err))
+	}
+	c.log.Global().Info(operation, "removed what a failed switch made", fields)
+	return cause
 }
 
 // SwitchToBranch checks the EXISTING branch BRANCH out in DIR. `--no-guess`

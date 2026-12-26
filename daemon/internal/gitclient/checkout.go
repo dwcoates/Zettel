@@ -275,17 +275,24 @@ func (c *client) beforeAdd(ctx context.Context, operation, repoDir, worktreeDir,
 	if branch == "" {
 		return before, nil
 	}
-	stood, err := c.branchExists(ctx, operation, repoDir, branch)
-	if err != nil || stood {
-		// A branch that stands is not this add's to remove; git refuses the add.
-		return before, err
-	}
-	head, err := c.ResolveRef(ctx, repoDir, baseRef)
-	if err != nil {
+	if before.branch, before.head, err = c.branchToMake(ctx, operation, repoDir, branch, baseRef); err != nil {
 		return added{}, err
 	}
-	before.branch, before.head = branch, head
 	return before, nil
+}
+
+// branchToMake answers the branch a git run in dir is about to create at
+// baseRef, and the commit it will be at. The name is empty when branch already
+// stands: it is not that git's to remove, and git refuses to make it.
+func (c *client) branchToMake(ctx context.Context, operation, dir, branch, baseRef string) (made, head string, err error) {
+	stood, err := c.branchExists(ctx, operation, dir, branch)
+	if err != nil || stood {
+		return "", "", err
+	}
+	if head, err = c.ResolveRef(ctx, dir, baseRef); err != nil {
+		return "", "", err
+	}
+	return branch, head, nil
 }
 
 // discardFailedAdd removes what the add that failed with cause made, and

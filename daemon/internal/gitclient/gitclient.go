@@ -803,7 +803,8 @@ func (c *client) deleteBranch(ctx context.Context, operation, repoDir, branch st
 		return nil
 	}
 
-	_, err = c.run(ctx, operation, repoDir, "branch", "-D", branch)
+	// WATCHED, as every git that writes a ref is: it runs the repository's hooks.
+	_, err = c.checkOut(ctx, operation, repoDir, "branch", "-D", branch)
 	return err
 }
 

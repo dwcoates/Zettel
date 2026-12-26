@@ -506,7 +506,7 @@ func (p *Pool) install(ctx context.Context, req request, tree *tree, fields dlog
 		if req.baseRef == "" {
 			return p.deps.Git.SwitchToBranch(ctx, tree.dir(), req.branch)
 		}
-		return p.deps.Git.SwitchToNewBranch(ctx, tree.dir(), req.branch, req.baseRef)
+		return p.deps.Git.SwitchToNewBranch(ctx, req.repoDir, tree.dir(), req.branch, req.baseRef)
 	}); err != nil {
 		return p.undo(ctx, req, tree, err)
 	}
@@ -532,8 +532,9 @@ func (p *Pool) install(ctx context.Context, req request, tree *tree, fields dlog
 // ONLY THE TAKE'S OWN TREE AND ITS OWN BRANCH ARE REMOVED. The tree is known by
 // its id wherever the move left it: in the ready directory, at REQ's directory,
 // or inside a directory that appeared there meanwhile. A NEW branch is the
-// take's exactly when that tree is on it, since git makes none that exists; a
-// switch killed half way may have made it too.
+// take's exactly when that tree is on it, since git makes none that exists; one
+// a failed switch made and never moved the tree to is gone already
+// (gitclient's SwitchToNewBranch).
 func (p *Pool) undo(ctx context.Context, req request, tree *tree, cause error) error {
 	ctx, cancel := p.deps.Clock.WithTimeout(context.WithoutCancel(ctx), p.deps.Bound)
 	defer cancel()
