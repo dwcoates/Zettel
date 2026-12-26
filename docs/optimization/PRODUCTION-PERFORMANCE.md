@@ -95,7 +95,8 @@ Each team's own document holds the detail and how it was measured.
 - **The app's start** took 6.2 s from opening it to a drawn page, 2.4 s of that the
   owner's own Emacs configuration.
 - **Web pages.** A hidden page never gives its freed memory back, because WebKit takes
-  it for visible: about 170 MB, and 123 once it has left its window for 6 s.
+  it for visible. Since the freed children and the kept layers it holds about 135 MB,
+  and 99 out of its window, which slows the switch back (`HIDDEN-PAGES.md`).
 - **Not worth doing.** The learn, login, wifi, news and tests services and the
   launcher (6 to 30 MB each, idle). An instruction to agents not to search the whole
   disk: 28 of 37,822 commands in a day did, about 20 minutes in all, so they do not
